@@ -462,6 +462,7 @@ A variable driving two phases is held only while the data can see neither of the
 
 A hold on an invisible phase is decided per stage.
 Each stage of a plan after the first also reads the previous stage's answer, and holds again from the start a phase that answer could not see.
+Beside a phase fitted by Pawley, the phase must also fail the screen.
 `Refinement.run_stage`, `Refinement.cherry_pick` and the GUI's stage-by-stage path have no previous answer, so they decide from the screen alone.
 If the phase appears while a stage solves, the stage lifts the hold, solves a second time, and lists the parameters in `StageResult.released`.
 It never solves a third time.
@@ -472,10 +473,10 @@ Both lists are empty on every fit whose phases are all visible.
 
 The line between seen and unseen is `RefinementPlan.phase_support_sigma`, mirrored by `PlanSpec.phase_support_sigma`.
 A phase counts as seen when its scale sits at least that many esds from zero, the esd taken against the counting noise.
-Where no stage refines the scale, as in a plan of your own that frees none or with the scale held by `Refinement.hold`, the stored value is the one you gave, not a measurement.
-The test then reads the scale the data give: one least-squares step from the stage's answer with the scale freed.
-Beside a phase fitted by Pawley, that step keeps the Pawley intensities at the stage's answer.
-`PHASE_UNCONSTRAINED` says when its reading took that scale.
+Where no stage refines the scale, because the plan frees none or `Refinement.hold` holds it, the test reads the scale the data give: one least-squares step from the stage's answer with the scale freed.
+`PHASE_UNCONSTRAINED` says when it did.
+Beside a phase fitted by Pawley, the test also frees the Pawley intensities, which can draw any line they cover.
+A phase wholly under Pawley lines then usually reads as unseen, present or not, and one with lines in the clear is read on those.
 The default is {{ PHASE_SUPPORT_SIGMA }}.
 A higher number holds more phases, and `None` skips the significance test:
 

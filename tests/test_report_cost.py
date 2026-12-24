@@ -361,3 +361,27 @@ def test_the_correlation_listings_run_in_array_time_at_joint_fit_size():
     lines_loop, _ = _lines_run(
         lambda: _top_correlations_sorted(small, free[:m], 5))
     assert lines_loop > m * (m - 1) // 2
+
+
+def test_the_arms_read_the_same_from_one_shared_drawing():
+    """``build_report`` draws each phase once for both arms (WP-2004)."""
+    model, values = _brucite_model(15.0, 120.0)
+    values["instrument.background.c0"] = 40.0
+    values["instrument.profile.y"] = 0.02             # the strain arm's second read
+    drawn = strain_mod.drawn_phases(model, values)
+    texture = texture_mod.analyse_texture(model, values, drawn=drawn)
+    strain = strain_mod.analyse_strain(model, values, drawn=drawn)
+    assert texture == texture_mod.analyse_texture(model, values)
+    assert strain == strain_mod.analyse_strain(model, values)
+
+
+def test_a_width_models_normal_matrix_is_the_groups_own_projected():
+    """One matrix over a Λ per group serves every width model (WP-2004)."""
+    model, values = _brucite_model(15.0, 120.0)
+    drawn = strain_mod._Drawn(model, values, 0)
+    width = drawn.current + 0.05
+    at = strain_mod._Trial(drawn, width, np.linspace(0.8, 1.2, drawn.n_group))
+    jac = np.random.default_rng(1).random((drawn.n_group, 3))[drawn.group]
+    direct = drawn.normal(drawn.planes(width), at.amp, jac, at.resid)
+    for x, y in zip(at.projected(jac), direct, strict=True):
+        np.testing.assert_allclose(x, y, rtol=1e-9, atol=1e-9 * np.abs(y).max())

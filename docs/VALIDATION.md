@@ -440,6 +440,14 @@ Satellites of a propagation vector (Phase.propagation_vector).
 
 **State:** not yet validated.
 
+### `propagation_vector_search`
+
+Propagation vectors ranked against satellite positions (search_kvector).
+
+**Verified by:** unit tests `tests/test_indexing_kvector.py::test_the_poisson_binomial_tail_is_exact`, `tests/test_indexing_kvector.py::test_the_bound_is_booles_arithmetic_over_the_k_scored`, `tests/test_indexing_kvector.py::test_a_planted_line_k_scores_above_its_null`, `tests/test_indexing_ksearch.py::test_the_crowding_p_is_the_exact_form_of_the_sampled_one`
+
+**State:** not yet validated.
+
 ### `background_curve`
 
 Chebyshev / P-spline background and air scatter.
@@ -623,6 +631,14 @@ Distortion-mode amplitudes in a stated child.
 Subgroups: t- and k-subgroups, conjugacy classes, standard settings.
 
 **Verified by:** unit tests `tests/test_subgroups.py::test_each_published_subgroup_is_present_with_its_transformation`, `tests/test_subgroups.py::test_pmmm_has_eight_fmmm_subgroups`
+
+**State:** not yet validated.
+
+### `fourier_maps`
+
+Observed and difference Fourier maps of a Rietveld fit (fourier_maps).
+
+**Verified by:** unit tests `tests/test_fourier_map.py::test_a_model_partitioning_its_own_pattern_leaves_no_difference_density`, `tests/test_fourier_map.py::test_the_atom_a_model_lacks_is_the_top_difference_peak`, `tests/test_fourier_map.py::test_a_dispersive_source_states_its_phase_convention`
 
 **State:** not yet validated.
 

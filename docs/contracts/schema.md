@@ -1331,6 +1331,22 @@ the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
 
+Also in 0.64 (#1692): ``MomentEvidence.cosited_with``,
+``MomentEvidence.cosited_magnitude`` and ``MomentEvidence.cosited_magnitude_esd``,
+the moment per position of a mixed-occupancy magnetic site and its esd.
+``MomentEvidence`` rides in ``FitReport`` and in ``SeriesEntry.magnetic``, so
+both carry the fields.  Additive and defaulted (empty, or ``None``), the 0.25 → 0.26
+rule; an older build refuses a record carrying the keys.
+``MomentEvidence.cosited_delta_chi2_zero`` (the build on #1725, ruled
+2026-12-10) joins them: the rise of the data χ² when the position's moment is
+held at zero, which a co-sited ``supported`` is read on.  Same rule.
+``MomentEvidence.cosited_esd_excludes`` joins them too: the dot-paths of the
+group's moment angles that ``cosited_magnitude_esd`` leaves out at their fitted
+values (``MOMENT_ANGLE_STATIONARY``'s).  Same rule.  On a
+co-sited modulus row, ``RefinedParameter.interval`` now holds the position's
+profile interval on |Σ occ·m| (its ``value``), a widening of that field's
+meaning on such a row alone (ruled by Mike on PR #1725, 2026-12-10).
+
 Also in 0.64 (WP-2005, Yue's review of 2026-12-12): ``RefinementResult.air_scatter_chi2_share``,
 the fraction of χ² a 1/(2θ) column would remove from a P-spline fit that declares no air term,
 in place of the removed ``AIR_SCATTER_UNDECLARED`` code's number; and, per pattern of a joint
@@ -1390,10 +1406,10 @@ Also in 0.64 (WP-2018): ``CandidateGroup.delta_bic`` may be ``None``, where the
 predicted χ² is not positive, and was 0 there.  ``ParameterCandidate.delta_bic``
 and ``CandidateGroup.delta_bic_raw_n``, already optional, are ``None`` there too.
 
-Also in 0.64 (WP-2005): ``RefinementResult.roughness_depression`` and
-``PatternResult.roughness_depression`` are new, ``None`` where the geometry
+Also in 0.64 (WP-2005): ``RefinementResult.roughness_intensity_decrease`` and
+``PatternResult.roughness_intensity_decrease`` are new, ``None`` where the geometry
 declares no roughness.  ``SeriesEntry`` gains ``restraints``, ``absorption``,
-``microstructure``, ``air_scatter_chi2_share``, ``roughness_depression`` and
+``microstructure``, ``air_scatter_chi2_share``, ``roughness_intensity_decrease`` and
 ``low_angle_residual``, each a copy of the pattern's own result field and empty where that is.
 
 Also in 0.64 (WP-2005): ``Identifiability.roughness_absorption`` is new, R² of

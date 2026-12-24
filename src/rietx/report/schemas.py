@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.31"
+THRESHOLDS_VERSION = "1.33"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -136,10 +136,16 @@ TEXTURE_DELTA_BIC = 10.0
 #: ``STRAIN_MAX_GRAM_CONDITION`` is the scale-normalised Gram condition beyond
 #: which the individual patterns are reported unresolved: the headline
 #: "directional by N×" survives that, the per-pattern breakdown does not.
+#: ``STRAIN_WIDTH_SIGMA`` is how many of its own esds a fitted width must stand
+#: from zero before it is named, the number
+#: :data:`~rietx.schemas.plan.PHASE_SUPPORT_SIGMA` asks of a phase's scale.
+#: *(Chosen: WP-2004, 2026-12-24 — of the width and not its square, since a
+#: pattern answers near zero in proportion to a Lorentzian width)*
 STRAIN_MIN_R2 = 0.5
 STRAIN_MIN_ANISOTROPY = 1.3
 STRAIN_MIN_REFLECTIONS = 6
 STRAIN_MAX_GRAM_CONDITION = 1e3
+STRAIN_WIDTH_SIGMA = 3.0
 
 #: Abstained-branch honesty (WP-1054), measured on the LaB₆ misfit-injection
 #: fixtures (tests/test_fitreport_layers.py), 2026-08-12.
@@ -869,10 +875,15 @@ class StrainAnalysis(Base):
     templates already cover, but of hkl — and a Stephens block on it is worth
     declaring.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
-    reads as "widths along (00l) are 3.4× those along (hk0)".  The ratio
-    and the hkl fields are ``None`` when no two reflections carry enough
-    leverage to contrast at all, and when the fitted width reaches zero along
-    a quotable direction, where a ratio has no value.
+    reads as "widths along (00l) are 3.4× those along (hk0)".  A direction is
+    named only where its width stands 3 of its esds from zero
+    (:data:`STRAIN_WIDTH_SIGMA`, the number asked of a phase's scale), and the ratio needs both.  Where the narrowest width
+    does not, ``detected`` tests the broadest against the upper end of the
+    narrowest's 3 esds instead.  ``narrowest_over_esd`` is the narrowest
+    width over its esd, the number the 3 is compared with.  The esds are the
+    width fit's own, so they leave out what the arm holds, such as the
+    instrument's widths.  All are ``None`` when no two reflections carry
+    enough leverage to contrast at all.
 
     ``instrument_y_included`` says which widths were read.  ``False``: the
     phase's own strain width, with the instrument's Lorentzian ``Y`` taken
@@ -922,6 +933,7 @@ class StrainAnalysis(Base):
     anisotropy: float | None = None
     broadest_hkl: tuple[int, int, int] | None = None
     narrowest_hkl: tuple[int, int, int] | None = None
+    narrowest_over_esd: float | None = None
     n_patterns: int = 0
     gram_condition: float | None = None
     separable: bool = False
@@ -1685,6 +1697,29 @@ class StageReport(Base):
 #: to divide it back out.
 MOMENT_SUPPORT_SIGMA = 3.0
 
+#: The rise of the data χ², in units of the fit's own χ²_red·f², above which a
+#: mixed-occupancy position's moment is supported (issue #1692, the #1725
+#: review's card 3, ruled 2026-12-10): holding the position's moment at zero and
+#: refitting everything else must raise χ² by more than this
+#: (:func:`rietx.report.magnetic.position_supported`).  ``MOMENT_SUPPORT_SIGMA``
+#: squared, the likelihood-ratio statistic at the 3σ the esd ratio stands for.
+#: **Not an exact 3σ point**: on the boundary |M| = 0 the null is a χ̄²
+#: mixture (Self & Liang, 1987, J. Am. Statist. Assoc. 82, 605, Cases 4-5),
+#: whose weights depend on the position's moment DOFs and on what else the
+#: fit frees.  Calibrated on synthetic development data only: two co-sited
+#: atoms on one position (Fe³⁺/Cr³⁺ on a P 1 cell, and four MAGNDATA k = 0
+#: structures read by rietx), truth 0 above 9 on 0 of 1 585 and 1 of 600
+#: fits (2026-12-09, a measurement outside rietx), and 3 of 400 fits with
+#: truth 0 above 9 on a position whose moment interferes with other moments
+#: held non-collinear (the audit row's measurement).  Every one of these
+#: figures is for a true moment of zero.  How often a real moment is missed
+#: was measured on one family only: 85 of 100 fits supported at 0.5 μ_B over
+#: 8-130° 2θ, and none when only satellites below 35° 2θ are in range (the
+#: audit row has the detail).  Self & Liang's § 4 reads such a
+#: null by its largest component (χ²ₙ, n the position's DOFs), a dissent named
+#: here.
+COSITED_SUPPORT_DELTA_CHI2 = MOMENT_SUPPORT_SIGMA ** 2
+
 #: |rho| above which two magnetic sites' modulus DOFs (``moment.dof0``) are
 #: read as a powder-degenerate pair (Q4/Q5 follow-up to WP-1327) rather than
 #: two independently measured moduli.  0.95 is Prince's "worthwhile"
@@ -1781,10 +1816,47 @@ class MomentEvidence(Base):
     #: for an ordinary row.
     paired_magnitude: float | None = None
     paired_magnitude_esd: float | None = None
+    #: paths of the other ``MomentEvidence`` rows whose atoms share this
+    #: atom's position (a mixed-occupancy site, frozen at compile:
+    #: ``MagneticSites.cosited``) -- empty for an atom alone on its position.
+    #: Each modulus of such a group is not separately determined: the powder
+    #: measures the moment per position (issue #1692).  A co-sited row is
+    #: never also a :attr:`paired_with` row, the quadrature sum being the
+    #: wrong invariant for atoms on one position.
+    cosited_with: list[str] = Field(default_factory=list)
+    #: the moment per position the powder measures where :attr:`cosited_with`
+    #: is non-empty, |Σ occ_j·m_j| over the group, the form factors taken at
+    #: Q → 0 (unequal ones leave a weak Q-dependence the combination does not
+    #: carry), with its esd propagated through the fit's own covariance of
+    #: every modulus, angle and occupancy in the group except the angles
+    #: :attr:`cosited_esd_excludes` names.  The esd is ``None``
+    #: where that covariance was not in hand, or a modulus of the group has
+    #: none; the magnitude is ``None`` for an atom alone on its position.
+    cosited_magnitude: float | None = None
+    cosited_magnitude_esd: float | None = None
+    #: the dot-paths of the group's moment angles that
+    #: :attr:`cosited_magnitude_esd` leaves out, read at their fitted values:
+    #: those the covariance left out at a symmetry-fixed direction
+    #: (``MOMENT_ANGLE_STATIONARY``, issue #1692).  Empty where no angle of the
+    #: group was left out, where the esd is ``None``, and for a lone atom.
+    cosited_esd_excludes: list[str] = Field(default_factory=list)
+    #: the statistic a co-sited row's :attr:`supported` is read on: how far the
+    #: data χ² rises when the position's moment is held at zero and everything
+    #: else the fit freed is refitted (from a fresh copy of the fitted model,
+    #: two starts), in units of the fit's χ²_red·f², measured from the fit's
+    #: own χ².  Negative where that refit found a lower χ² than the fit.
+    #: ``None`` for an atom alone on its position, and where the refit was not
+    #: run (a reopened result, a fit the package runs for itself, a group the
+    #: refit cannot pin, which :attr:`note` names).
+    cosited_delta_chi2_zero: float | None = None
     #: the null test: ``True`` or ``False`` where the modulus carries an esd
     #: to test against, ``None`` where it does not (stated and held, or left
     #: out of the covariance as unmeasured) — "not tested", which a defaulted
-    #: ``True`` used to read as an answer
+    #: ``True`` used to read as an answer.  On a co-sited row
+    #: (:attr:`cosited_with`) it is the **position's** verdict, read on
+    #: :attr:`cosited_delta_chi2_zero` and never on an esd (``None`` where no
+    #: zero-moment refit gave one), never this atom's own modulus's (issue
+    #: #1692, :func:`rietx.report.magnetic.position_supported`)
     supported: bool | None = None
     note: str = ""
 

@@ -19,12 +19,13 @@ from datetime import UTC, datetime
 from functools import wraps
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
 if TYPE_CHECKING:
     from .io.exporters import ReflectionRow
+    from .optimize.step_covariance import StepCovariance
     from .report.body_misfit import ReleasedArm
     from .schemas.fraction import FractionProfile
     from .schemas.interval import ParameterInterval
@@ -141,13 +142,14 @@ from .optimize.qpa import (
     unmeasured_reason,
 )
 from .optimize.statistics import (
+    COLUMN_SEPARATION_FLOOR,
     OBS_PER_PARAMETER_MIN,
     OBS_PER_PARAMETER_PREFERRED,
-    PINV_RCOND,
     berar_lelann_factor,
     compute_statistics,
     count_free_parameters,
     data_support,
+    marginal_rows,
     residual_is_noise,
     structure_r_factors,
 )
@@ -171,10 +173,12 @@ from .params.vector import (
 from .report.distortion import distortion_totals as _distortion_totals
 from .report.magnetic import (
     _magnetic_fraction,
+    cosited_moments,
     low_angle_asymmetry_findings,
     magnetic_width_findings,
     moment_angle_stationary_diagnostics,
     moment_unsupported_diagnostics,
+    stationary_angle_paths,
 )
 from .report.schemas import (
     THRESHOLDS_VERSION,
@@ -435,7 +439,13 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
     0.5224 ± 0.0033 Le Bail, and with the cell held Le Bail refines λ to
     1.540605 ± 3e-6 Å.  Until then ``.source.lines.`` was force-fixed here,
     the wavelength with it, so a Pawley calibration of λ on a standard could
-    not run.
+    not run.  Re-measured on three laboratory patterns, SRM 660c, the FAP
+    tutorial and SRM 1976a (WP-2017 group J, 2026-11-16, each acceptance
+    protocol with the weight free): on SRM 660c 0.5125 and 0.5146 repeat,
+    while Le Bail now reads 0.5133 ± 0.0029 (its partition has settled to a
+    tolerance since WP-1542; not checked as the cause).  Pawley is within
+    0.34σ of Rietveld on all three; Le Bail is 1.9σ and 2.8σ below it on
+    FAP and SRM 1976a (combined σ; 4.3 and 11 plain esds).
     """
     if not isinstance(mode, str):
         m = _PHASE_PATH.match(path)
@@ -1206,7 +1216,7 @@ def _unmeasured_phases(model: CompiledModel,
 #: already names.  With several displacement columns the reading is the sine
 #: between the scale's column and their span, and the pair is the scale's
 #: column against its projection there, so the same floor applies.
-SCALE_B_SEPARATION_FLOOR = 2.0 * math.sqrt(PINV_RCOND)
+SCALE_B_SEPARATION_FLOOR = COLUMN_SEPARATION_FLOOR
 
 #: The step in θ each displacement column is read with: Å² for a ``biso``,
 #: Å² of U for an ADP DOF.  A forward difference is **exact for the question
@@ -2473,7 +2483,8 @@ def _hold_unsupported_phases(model: CompiledModel, table: ParameterTable,
     whenever its conditional z passes while the marginal one does not, and
     the stage then chases the noise, collapses it, restores it and solves
     again.  A plan's free set only grows, so the marginal z here is no larger
-    to first order.
+    to first order.  Beside a Pawley phase a phase is held only when both
+    call it unseen (:func:`_start_support`, WP-2062).
 
     The reading was taken where the previous answer stood, and three things
     can move a phase off it before this stage starts.  A stage seed writes a
@@ -2511,7 +2522,8 @@ def _hold_unsupported_phases(model: CompiledModel, table: ParameterTable,
     if prior is not None:
         # one plan, one structure: the two vectors index the same phases
         support = _start_support(support, prior, set(table.moving_paths),
-                                 seeded_phases)
+                                 seeded_phases,
+                                 beside_pawley=bool(_phases_beside_pawley(model, True)))
     held = _unsupported_phase_paths(model, table, support, sigma=sigma,
                                     tried=tried)
     reach = _reach_beyond_self(table, held)
@@ -2521,7 +2533,7 @@ def _hold_unsupported_phases(model: CompiledModel, table: ParameterTable,
 
 
 def _start_support(screen: np.ndarray, prior, moving: set[str],
-                   seeded_phases) -> np.ndarray:
+                   seeded_phases, *, beside_pawley: bool = False) -> np.ndarray:
     """A stage's starting reading: the screen beside the previous answer's.
 
     The smaller of the two, as :func:`_hold_unsupported_phases` gives the
@@ -2531,7 +2543,32 @@ def _start_support(screen: np.ndarray, prior, moving: set[str],
     a real phase stored low was held at every start and released at every
     answer, a second solve per stage.  A seeded phase's prior is dropped
     (``inf``), and then the screen stands.
+
+    **Beside a Pawley phase it is the larger**, so a phase is held at the start
+    only when both call it unseen (WP-2062).  The prior there is marginal over
+    the Pawley intensities, so it sees a mostly covered phase through its few
+    clear lines alone.  While its cell is still off those lines miss their
+    peaks, and the prior is low for a phase that is there.  A low prior then
+    says that the phase is not found yet, and holding the cell on it is what
+    stops the next stage finding it: 0.05 % off, 22 of 24 such fits kept the
+    cell held to the end of ``mccusker_default``.  The screen says whether the
+    phase's columns have a gradient to refine on, and the answer judges what
+    they found.
+
+    It has two costs, both on an absent phase whose scale the caller holds.
+    It pays a second solve per stage, whether its lines are covered or in the
+    clear.  And one stored at 93 % of what the Pawley phase draws, or at three
+    times that, more often reads as seen at some answer and keeps its cell
+    free: 14 and 16 of 32 such plans end held, against 18 and 32 with the
+    smaller reading.  Asking for the larger only where freeing the intensities
+    is what took the phase under the threshold removes the first cost for a
+    phase in the clear, and it was measured and not taken: with the scale held
+    at 2 % of the true one, 11 of 24 present phases then ended held, against 0.
     """
+    if beside_pawley:
+        prior = np.array(prior, dtype=np.float64)
+        prior[list(seeded_phases)] = 0.0
+        return np.maximum(np.asarray(screen, dtype=np.float64), prior)
     prior = np.array(prior, dtype=np.float64)
     prior[list(seeded_phases)] = np.inf
     out = np.minimum(np.asarray(screen, dtype=np.float64), prior)
@@ -3207,12 +3244,25 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     freeing none, or a user hold) holds the caller's value, so its screen reads that choice:
     it is read instead at the scale one Gauss-Newton step freeing it would
     reach (:func:`_fitted_scale_theta`, WP-2320), with no screen bound and
-    never below zero, where a solve bounded at zero would stop.  Beside a
-    Pawley phase that step holds the Pawley intensities, as it holds another
-    phase's scale, so where their lines cover the phase's the reading follows
-    the scale handed in, and ``PHASE_UNCONSTRAINED`` says so (WP-2062).  The
-    solve's own Jacobian is reused unless a held column must be freed;
-    ``set_vary`` can decline a row, so only what it freed is held again.
+    never below zero, where a solve bounded at zero would stop.  The
+    solve's own Jacobian is reused unless a held column must be freed or the
+    fit has a Pawley phase; ``set_vary`` can decline a row, so only what it
+    freed is held again.
+
+    **Beside a Pawley phase the reading is marginal over its intensities**,
+    a refined scale's and an unrefined one's alike (WP-2062).  Another
+    Rietveld phase's scale is left out because two such phases would each
+    call the other's intensity a split, and the hold would land on one that
+    is there (:func:`_significance_columns`).  A Pawley phase is never held,
+    so its lines keep a carrier whatever this one reads.  With its
+    intensities held, they had already absorbed what the stored scale left
+    under their lines, and the reading was of the stored value: an absent
+    phase wholly under Pawley lines read up to 88σ.  Now it usually reads as
+    noise does, present or absent, since the data cannot tell the two apart.
+    A phase with lines in the clear is read on those lines, so its reading
+    falls with the overlap.  The limit is a stored scale that alone draws
+    most of what the Pawley phase draws: at 93 % of it, 7 of 24 absent phases
+    still read over 3σ.
 
     ``sigma`` is the threshold the readers will compare against: the plan's
     ``phase_support_sigma``, or :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`
@@ -3272,19 +3322,28 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
         th = table.x0()
         # what the solver's closures take: a Pawley phase's intensities ride
         # after the table's columns, at the answer the solve pinned into the
-        # model.  The covariance leaves their columns out, as it does another
-        # phase's scale (:func:`_significance_columns`)
-        x = (th if model.pawley is None
-             else np.concatenate([th, model.pawley_x0()]))
-        if freed or outcome.jac is None:
+        # model.  ``outcome.jac`` carries the table's columns alone
+        mixed = model.pawley is not None
+        x = np.concatenate([th, model.pawley_x0()]) if mixed else th
+        if freed or outcome.jac is None or mixed:
             jac = np.asarray(_jacobian_for(model, table, backend)(x),
-                             dtype=np.float64)[:, :len(th)]
+                             dtype=np.float64)
         else:
             jac = np.asarray(outcome.jac, dtype=np.float64)
         if not np.all(np.isfinite(jac)):
             # a stage stopped on a non-finite model (WP-2048) can be measured
             # where its Jacobian is not finite: no covariance, the screen stands
             return out
+        resid = (np.asarray(_make_residual(model, table)(x), dtype=np.float64)
+                 if unfitted else None)
+        if resid is not None and not np.all(np.isfinite(resid)):
+            # no step from a non-finite residual (WP-2048): the screen stands
+            unfitted, resid = [], None
+        if mixed:
+            try:
+                jac, resid = marginal_rows(jac, resid, len(th))
+            except np.linalg.LinAlgError:
+                return out  # no covariance (issue #225): the screen stands
         column_reach = table.column_reach()
         for ip in seen:
             columns = [c for c in _significance_columns(
@@ -3297,12 +3356,7 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
                               _scale_significance(table, th, jac, columns, ip))
             except np.linalg.LinAlgError:
                 pass  # no covariance: the screen stands
-        if unfitted:
-            resid = np.asarray(_make_residual(model, table)(x), dtype=np.float64)
-            index = {p: k for k, p in enumerate(table.free_paths)}
-            if not np.all(np.isfinite(resid)):
-                # no step from a non-finite residual (WP-2048): the screen stands
-                unfitted = []
+        index = {p: k for k, p in enumerate(table.free_paths)}
         for ip in unfitted:
             columns = [c for c in _significance_columns(
                 free, [c for c in held_of[ip] if c in freed], column_reach, ip)
@@ -3354,6 +3408,16 @@ def _scales_read_at_the_data(models: Sequence[CompiledModel],
             if entry.tie is None and not entry.locked:
                 out.add(ip)
     return out
+
+
+def _phases_beside_pawley(model: CompiledModel, decided: bool) -> set[int]:
+    """The Rietveld phases of a fit that has a Pawley phase, whose significance
+    :func:`_answer_significance` read marginal over the Pawley intensities
+    (WP-2062).  Empty where no stage's answer decided the reading, which is
+    then the screen."""
+    if not decided or model.pawley is None or model.mode != "rietveld":
+        return set()
+    return {ip for ip, phase in enumerate(model.phases) if phase.mode == "rietveld"}
 
 
 class NoPhasesError(ValueError):
@@ -3716,8 +3780,9 @@ class Refinement:
         #: object has still fitted.  Never carried into a trial.
         self._fit_cut: dict[str, float] = {}
         #: whether ``fit`` and ``run_stage`` compute the profile interval of
-        #: each moment angle the stationary-angle test left out of the answer
-        #: stage's covariance (WP-2002, B2;
+        #: the modulus of each site with a moment angle the stationary-angle
+        #: test left out of the answer stage's covariance, and of an angle a
+        #: free flat rotation stopped (WP-2060, WP-2354;
         #: ``parameter_interval.attach_stationary_intervals``).  ``False`` on a
         #: tree the package runs for itself and discards: :meth:`_trial` sets
         #: it, which is also what keeps the interval's own refits from
@@ -3729,6 +3794,19 @@ class Refinement:
         #: the rows a package trial holds fixed, each on its own (WP-2341,
         #: A9; :meth:`_pin`).  Empty on every tree a caller holds.
         self._pins: tuple[str, ...] = ()
+        #: whether ``fit`` and ``run_stage`` refit each mixed-occupancy
+        #: position with its moment held at zero, the statistic its support
+        #: verdict is read on (issue #1692, the #1725 build;
+        #: ``strategy.cosited_support.attach_position_support``).  Two refits a
+        #: position, so unlike ``_auto_intervals`` it stays on in the solve's
+        #: and a series' own fits, whose eligibility reads that verdict;
+        #: :meth:`_trial` turns it off, which also keeps the refits from
+        #: starting refits of their own.
+        self._auto_support = True
+        #: ``(result, {group dof0 paths: PositionNull})``: those refits, keyed
+        #: to the result they were measured against.  Never serialized, and
+        #: dropped with ``result_``.
+        self._position_nulls: tuple | None = None
         #: whether ``run_stage`` stops after the statistics and returns a
         #: :class:`_ProfileRefit` in place of a result (WP-2354, C1a).  Only a
         #: trial whose caller reads nothing else sets it, through
@@ -3977,6 +4055,7 @@ class Refinement:
         self.result_ = None
         self._answer_covariance = None
         self._answer = None
+        self._position_nulls = None
         self.stage_reports_ = []
 
     def _freeze_answer(self) -> dict:
@@ -4011,7 +4090,7 @@ class Refinement:
         return (self._fitted_y is not None
                 and values.get(INSTRUMENT_Y) == self._fitted_y)
 
-    def _recompute_answer(self, data: PatternData) -> None:
+    def _recompute_answer(self, data: PatternData, *, covariance: bool = True) -> None:
         """Give the head node its result back, without a fit (WP-2391).
 
         A checkout leaves ``result_`` empty, since a node stores its state and
@@ -4021,24 +4100,56 @@ class Refinement:
         refined value's esd are the ones the fit recorded, where the node
         still holds a fit's values: a stage measures itself on the windows it
         started from, so a replay of it can differ (4.84 % for 4.49 % on one
-        intermediate stage).  :meth:`report` then answers as after the fit,
-        less what needs the covariance, which no node keeps.  Writes nothing,
+        intermediate stage).
+
+        The covariance is computed again too, since a node keeps each
+        parameter's own esd and nothing between two of them (WP-1990): one
+        Jacobian at the fitted step's stored values, no fit, checked against
+        the esds the step recorded (:mod:`rietx.optimize.step_covariance`).
+        So the weight fractions, the volumes, the distances and :meth:`report`
+        carry the esds they had after the fit, and one the check refuses is
+        absent.  A node that only freed, held or tied a parameter still holds
+        its fit's values, so it is given that fit's result.  Writes nothing,
         and no node.
+
+        ``covariance=False`` leaves that part out and marks the answer
+        ``esds_due``: a window draws the curve first and asks again.
         """
+        self._take_answer(self._drawn_answer(data, covariance=covariance))
+
+    def _drawn_answer(self, data: PatternData, *, covariance: bool = True) -> tuple:
+        """The head's answer as :meth:`_take_answer` reads it, nothing changed here."""
         tree = self._require_history()
         node = tree["head"]
-        result, model = _replay_parts(tree, node.id, data)
         fit = tree._fit_behind(node.id)
+        result, model, table, measured = _replay_parts(
+            tree, node.id if fit is None else fit.id, data,
+            esds=None if fit is None else "all" if covariance else "recorded")
+        result.node_id = node.id
         if fit is not None:
             result.statistics = fit.metrics.statistics.model_copy()
-            for row in result.parameters:
-                row.stderr = fit.metrics.stderr.get(row.path, row.stderr)
+        return result, model, table, measured, fit is not None and not covariance
+
+    def _take_answer(self, drawn: tuple) -> None:
+        """Make :meth:`_drawn_answer`'s answer the one on hand."""
+        result, model, table, measured, due = drawn
         # an edit in another thread may have moved the head while this compiled,
         # and dropped the result this would put back beside its values
-        if self._head_id != node.id:
+        if self._head_id != result.node_id:
             return
-        self._model, self._answer_covariance = model, None
-        self._answer = self._freeze_answer()
+        self._model = model
+        self._answer_covariance = (None if measured is None else (
+            result, table, measured.theta, measured.stderr,
+            measured.correlation, measured.subspace))
+        self._answer = self._freeze_answer() | {
+            "from_node": True,
+            # every esd of the step was found again, or nobody has looked yet
+            "esds_whole": measured is not None and not measured.withheld,
+            "esds_due": due}
+        # the frozen models carry their esds, as after a fit: the CIF's cell,
+        # coordinates and displacements read them there
+        _apply_esds(table, result.parameters, self._answer["structure"],
+                    self._answer["instrument"])
         if not self._answer["instrument_y_refined"]:
             # another process's stages may have refined it: not known here
             self._answer["instrument_y_refined"] = None
@@ -4313,6 +4424,7 @@ class Refinement:
                                  history=False)
             self._carry_into(ref)
         ref._auto_intervals = False
+        ref._auto_support = False
         ref._statistics_only = statistics_only
         ref._fit_holds_only = fit_holds_only
         return ref
@@ -6637,13 +6749,13 @@ class Refinement:
 
         A moment angle the fit's covariance left out at a direction the
         symmetry fixes (``MOMENT_ANGLE_STATIONARY``, WP-1929) has no esd and
-        still has an interval.  It is two-sided, and it steps from the
-        angle's half-width in ``StageResult.moment_angle_tests``: the distance
-        either side at which χ², everything else held, rises by χ²_red·f².
-        ``fit`` and ``run_stage`` already compute it at the default level, on
-        a copy of the models, and store it on the row
-        (``RefinedParameter.interval``, WP-2002); this call repeats those
-        refits, on a branch.
+        still has an interval, which the fit leaves to this call (WP-2354).  It is
+        two-sided, and it steps from the angle's half-width in
+        ``StageResult.moment_angle_tests``: the distance either side at which
+        χ², everything else held, rises by χ²_red·f².
+        The modulus beside such an angle needs no call: ``fit`` and
+        ``run_stage`` compute its interval at the default level, on a copy of
+        the models, and store it on the row (``RefinedParameter.interval``).
 
         Opt-in and read-only: 6-30 refits a side as measured, all on a branch
         with ``telemetry=False``, so the working
@@ -8757,9 +8869,16 @@ class Refinement:
                                        outcome.discarded_subspace)
             self._answer = self._freeze_answer()
             self._stamp(self.result_, tree)
+            if self._auto_support:
+                # #1692 (the #1725 build): each co-sited position's support is
+                # read on a refit with its moment held at zero, on copies
+                from .strategy.cosited_support import attach_position_support
+
+                attach_position_support(self, data, cancel=cancel)
             if self._auto_intervals:
-                # WP-2002, B2: an angle the answer stage left out of its
-                # covariance carries its profile interval in place of an esd.
+                # WP-2060: the modulus beside an angle the answer stage left
+                # out of its covariance carries its profile interval, since its
+                # esd assumes the angle sits on the direction.
                 # After the stamp, which it never moves (no node, HEAD kept),
                 # and before ``fit_end``, so the run ends when the result does
                 from .strategy.parameter_interval import (
@@ -9566,8 +9685,13 @@ class Refinement:
                                        outcome.discarded_subspace)
             self._answer = self._freeze_answer()
             self._stamp(self.result_, tree)
+            if self._auto_support:
+                # ``fit``'s rule (#1692), on this stage's own record
+                from .strategy.cosited_support import attach_position_support
+
+                attach_position_support(self, data, cancel=cancel)
             if self._auto_intervals:
-                # ``fit``'s rule (WP-2002, B2), on this stage's own record
+                # ``fit``'s rule (WP-2060), on this stage's own record
                 from .strategy.parameter_interval import (
                     attach_stationary_intervals,
                 )
@@ -10029,6 +10153,9 @@ class Refinement:
         live = self._answer_covariance
         kw.setdefault("covariance", live if live is not None
                       and live[0] is self.result_ else None)
+        nulls = self._position_nulls
+        kw.setdefault("position_nulls", nulls[1] if nulls is not None
+                      and nulls[0] is self.result_ else None)
         return build_report(self.result_, model=self._model,
                             values=answer["values"], plan=plan,
                             structure=answer["structure"],
@@ -13774,15 +13901,23 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         model, values, y_calc=y_calc, moving=table.moving_paths)
 
     # WP-1929: the moment angles the answer stage's covariance left out at a
-    # stationary direction, read off its own record.  The rows carry no
+    # stationary direction, read off its own record.  Their moduli carry no
     # interval yet: ``attach_stationary_intervals`` rebuilds this finding
-    # once they do (WP-2002)
+    # once they do (WP-2060)
     if stage_results:
         diagnostics = diagnostics + moment_angle_stationary_diagnostics(
             stage_results[-1], params, structure=structure)
     # WP-2060: a modulus the data do not support, the FitReport's verdict on
-    # the result, where its esd would otherwise read as an interval
-    diagnostics = diagnostics + moment_unsupported_diagnostics(params)
+    # the result, where its esd would otherwise read as an interval.  On a
+    # mixed-occupancy position the verdict is the position's moment, its esd
+    # through this answer's own covariance (issue #1692)
+    diagnostics = diagnostics + moment_unsupported_diagnostics(
+        params, cosited_moments(
+            model, values, stderr_phys,
+            None if stderr_internal is None else
+            (None, table, theta, stderr_internal, correlation, discarded),
+            stationary=(stationary_angle_paths(stage_results[-1])
+                        if stage_results else ())))
     # a form-factor row evaluated past its fitted range, read off the
     # model's own compile-time check, once per result
     diagnostics = diagnostics + _form_factor_range_diagnostics(model)
@@ -13845,7 +13980,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         stage_results, decided=decided, sigma=support_sigma,
         quantified=model.mode == "rietveld", unmeasured=unmeasured_now,
         read_at_data=_scales_read_at_the_data([model], [table], decided),
-        pawley_held=model.pawley is not None)
+        beside_pawley=_phases_beside_pawley(model, decided))
 
     # A phase whose scale and B the range cannot separate (WP-1534), and what
     # its fraction is conditional on.  Read off the stage records, which carry
@@ -13877,7 +14012,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # case a batch caller hits: a status of "converged" that is true of the
     # solver and false of the answer (WP-1028 §§(c),(d)).
     diagnostics = (diagnostics
-                   + _far_from_data_diagnostics(model, y_calc, y_bkg, stats)
+                   + _far_from_data_diagnostics(model, y_calc, y_bkg, stats,
+                                              values, table.free_bounds())
                    + _max_iter_diagnostics(stage_results)
                    + _lebail_cap_diagnostics(stage_results)
                    + _slow_descent_diagnostics(stage_results))
@@ -13957,7 +14093,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         texture=_phase_texture(model, values, structure),
         data_support=support,
         air_scatter_chi2_share=_air_scatter_chi2_share(model, values, y_calc, stats),
-        roughness_depression=_roughness_depression(model, values),
+        roughness_intensity_decrease=_roughness_intensity_decrease(model, values),
         low_angle_residual=_low_angle_residual(model, values, y_calc, stats, ticks,
                                                tick_support),
         absorption=absorption, identifiability=identifiability,
@@ -14156,6 +14292,33 @@ def _restore_lebail(states: list[ReflectionState], model: CompiledModel) -> None
         keys = _reflection_keys(state.hkl, state.satellite_order)
         lookup = {key: state.intensity[i] for i, key in enumerate(keys)}
         _scatter_lebail(lookup, model.phases[state.phase_index])
+
+
+def _recorded_pawley_stderr(states: list[ReflectionState],
+                            model: CompiledModel) -> np.ndarray:
+    """The esd a step recorded for each Pawley column, ``inf`` where it has none.
+
+    A merged group's esd is its summed intensity's
+    (:func:`_merged_group_states`)."""
+    pb = model.pawley
+    out = np.full(pb.n, np.inf)
+    for state in states:
+        ip = state.phase_index
+        if (state.stderr is None or not 0 <= ip < len(model.phases)
+                or model.phases[ip].mode != "pawley"):
+            continue
+        own = dict(zip(_reflection_keys(state.hkl, state.satellite_order),
+                       state.stderr, strict=True))
+        # a merged group has no satellites: only a phase without k merges
+        for g in state.merged_groups or []:
+            own.update({(*h, 0): g.stderr for h in g.hkl})
+        cp, r0 = model.phases[ip], pb.refl_slices[ip][0]
+        for k, key in enumerate(_reflection_keys(cp.reflections.hkl,
+                                                 cp.reflections.satellite_order)):
+            value = own.get(key)
+            if value is not None:
+                out[pb.refl_col[r0 + k]] = value
+    return out
 
 
 #: a Pawley overlap group is reported unresolved when *any* member carries a
@@ -14639,7 +14802,7 @@ def _species_fallback_diagnostics(structure: Structure,
     so this is silent there, the same gate ``_dispersion_diagnostics`` uses
     for the reciprocal reason (an X-ray core-level effect neutron has none of).
     """
-    from .crystallography.scattering import detect_fallback
+    from .crystallography.scattering import detect_fallback, written_species
 
     if instrument.source.kind in NEUTRON_SOURCE_KINDS:
         return []
@@ -14668,16 +14831,25 @@ def _species_fallback_diagnostics(structure: Structure,
             continue
         frac_text = ("undefined because the ion's own electron count is zero"
                      if delta is None else f"{delta:+.1%}")
+        # an isotope keeps its mass number, the neutron half of the label
+        neutral = written_species(fb.species)[0]
+        mass = neutral[:len(neutral) - len(fb.element)]
         out.append(Diagnostic(
             level="warning", code="SPECIES_FALLBACK_NEUTRAL", where=where,
             value=delta,
             message=(f"{fb.species!r} is absent from the Waasmaier-Kirfel "
                      f"table and was scattered as neutral {fb.element}, with "
                      f"{fb.returned_electrons:.4g} electrons against the "
-                     f"ion's {fb.true_electrons:.0f} ({frac_text})."),
-            suggestion=(f"Accept neutral {fb.element} as the model, or "
-                        "substitute a tabulated ion of the same element with "
-                        "a nearby charge as a deliberate approximation."),
+                     f"ion's {fb.true_electrons:.0f} ({frac_text}). The two "
+                     "differ most at low angle."),
+            suggestion=(
+                (f"The table has no ion of {fb.element} between the neutral "
+                 "atom and this one. " if fb.ion_between is None else
+                 f"Write {mass}{fb.ion_between} for this species to come closer: "
+                 "it is the table's nearest ion between the neutral atom and "
+                 "this one. ")
+                + f"Write {neutral} to accept the neutral atom, which ends "
+                "this warning."),
         ))
     return out
 
@@ -14831,35 +15003,122 @@ def _declared_wavelengths(instrument: Instrument) -> list[float]:
             for p in getattr(instrument.source, "wavelength_parameters", ())]
 
 
-#: Rwp above which a fit is reported as a **model/data mismatch** rather than
-#: a converged refinement.  Not a quality bar — an honestly bad Rietveld fit
-#: lands at 0.2-0.5 — and its placement is fixed at both ends by measurement
-#: rather than taste (WP-1028 §(c)):
-#:
-#: * **Rwp = 1 is exactly "no better than y_calc ≡ 0"**, since Σw·Δ² = Σw·y_obs²
-#:   there.  That is not the ceiling of the broken cases, it is their
-#:   *attractor*: with the cell 3 % off, every reflection sits outside its
-#:   frozen evaluation window, the only escape the solver has is to drive the
-#:   scale to zero, and it converges — ``status="converged"`` — at Rwp
-#:   0.99999.  A bar at 1.0 would miss the commonest failure by 1e-5.
-#: * The failures that do exceed it exceed it enormously: 72.25 on a Le Bail
-#:   fit from the source paper's own starting cells, 2.6e3 on a three-phase
-#:   one.
-#:
-#: So 0.8 sits in a gap three orders of magnitude wide at the top and ~0.3
-#: wide at the bottom, and catches the zero-scale attractor that is the whole
-#: point.
-MODEL_FAR_FROM_DATA_RWP = 0.8
+#: ``MODEL_FAR_FROM_DATA``'s test is Hamilton's (1965) R-factor ratio test of the
+#: fit against a **background-only** fit of the same data, at this level
+#: (Hamilton 1965, Acta Cryst. 18, 502).  It replaced the bar ``Rwp > 0.8``
+#: (WP-2017 group K, ruled by Yue 2026-11-17).  Between 0.001 and 0.05 at most
+#: 2 of the 260 probe rows change verdict, so the level is not tuned.
+MODEL_FAR_FROM_DATA_ALPHA = 0.05
+
+
+def _background_only_chi2(model: CompiledModel, values: dict | None,
+                          y_bkg, free_bounds=None) -> tuple[float, int]:
+    """χ² (Σ((y_obs − fit)/σ)², unreduced) of the best fit of the data by the
+    **background alone** — the declared linear background refitted from
+    scratch, the P-spline penalty rows, the fixed part and the declared humps
+    and sharp peaks kept at the fit's values — and
+    the number of coefficients that fit spent.  Linear least squares: the
+    background is linear in its coefficients (``CompiledModel.bkg_design``).
+
+    With ``values`` and ``free_bounds`` (each free path's lower and upper
+    limit), a coefficient the fit held stays at its value here too, and a free
+    one stays inside its limits.  Refitting either past what the fit was
+    allowed would give the background-only model a freedom the fit did not
+    have, so the two would not be nested and a correct phase over a background
+    held or bounded a few per cent off would read as a collapse."""
+    import numpy as np
+
+    y_obs = np.asarray(model.y_obs, dtype=np.float64)
+    sig = np.asarray(model.sigma, dtype=np.float64)
+    design = np.asarray(model.bkg_design, dtype=np.float64)
+    n_bkg = design.shape[0]
+    extra = np.zeros_like(y_obs)
+    if values is not None and n_bkg:
+        coeffs = np.array([float(values[p]) for p in model.bkg_paths])
+        extra = np.asarray(y_bkg, dtype=np.float64) - coeffs @ design
+    elif model.fixed_background is not None:
+        extra = np.asarray(model.fixed_background, dtype=np.float64)
+    if values is not None and getattr(model, "peak_components", ()):
+        # ``y_bkg`` carries the humps but not the declared sharp peaks, and a
+        # peak that is not a phase's must not stand in for the phases
+        extra = extra + np.asarray(model.extra_peak_curve(values), dtype=np.float64)
+    pen = (None if model.bkg_penalty is None
+           else np.asarray(model.bkg_penalty, dtype=np.float64))
+    pen_target = None if pen is None else np.zeros(pen.shape[0])
+    lo = hi = None
+    if values is not None and free_bounds is not None and n_bkg:
+        limits = [free_bounds.get(p, (0.0, 0.0)) for p in model.bkg_paths]
+        lo, hi = np.array(limits, dtype=np.float64).T
+        free = lo < hi
+        if not free.all():
+            extra = extra + coeffs[~free] @ design[~free]
+            design = design[free]
+            if pen is not None:
+                pen_target = -(pen[:, ~free] @ coeffs[~free])
+                pen = pen[:, free]
+            lo, hi = lo[free], hi[free]
+            n_bkg = design.shape[0]
+    target = (y_obs - extra) / sig
+    if n_bkg == 0:
+        return float(target @ target), 0
+    a = design.T / sig[:, None]
+    rows, rhs = a, target
+    if pen is not None:
+        rows, rhs = np.vstack([a, pen]), np.concatenate([target, pen_target])
+    sol = lapack.lstsq(rows, rhs, rcond=None)[0]
+    if lo is not None and (np.any(sol < lo) or np.any(sol > hi)):
+        from scipy.optimize import lsq_linear
+
+        sol = lsq_linear(rows, rhs, bounds=(lo, hi), method="bvls").x
+    r = target - a @ sol
+    return float(r @ r), n_bkg
 
 
 def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
-                               stats) -> list[Diagnostic]:
+                               stats, values: dict | None = None,
+                               free_bounds=None) -> list[Diagnostic]:
     """``MODEL_FAR_FROM_DATA``: the answer is not a refinement of this model.
 
     The defect this exists for is a *silent* one — the refinement does not
     error at Rwp = 7225 %, it returns ``status="converged"`` with the profile
     terms pinned to bounds, and a batch caller reads the status and believes
     it (WP-1028 §(c)), and at that Rwp nobody builds a report.
+
+    **The test** (WP-2017 group K, Yue 2026-11-17): the error fires when the
+    model's χ² is no better than a background-only fit's, by Hamilton's (1965,
+    Acta Cryst. 18, 502) R-factor ratio test at α =
+    :data:`MODEL_FAR_FROM_DATA_ALPHA`, via
+    :func:`rietx.report.layer2.hamilton_justified`.  The restricted model is
+    the declared background refitted alone, a coefficient the fit held staying
+    held and a bounded one inside its limits, so that the two are nested; the added parameters are the free ones
+    beyond it. Where the test has no degrees of freedom left (as many
+    parameters as channels), the two χ² are compared directly. The old bar
+    ``Rwp > 0.8`` is gone, not kept beside it: it missed a full collapse on
+    unthinned FAP (scale to zero at Rwp 0.693, reported usable) and flagged 15
+    of 96 correct fits at 0.05-0.2 counts a channel, where this test flags
+    none; between α = 0.001 and 0.05 at most 2 of 260 probe rows change
+    verdict.
+
+    **An exception to DESIGN Rule 4** ("An Rwp comparison is never its
+    evidence"), ruled by Yue on 2026-11-17 and recorded here, where it acts,
+    not in the rule: the comparison is a *significance test against the nested
+    background-only model*, never a ranking of alternatives by Rwp.  Toby
+    (2006, *Powder Diffraction* 21, 67) notes that a background-only fit "can
+    give relatively small χ² or Rwp values", which is why Rwp alone cannot
+    say.
+
+    **Three known limits.**  A *partial capture* — the scale at 0.2-25 % of the
+    true value, or one phase of several lost — can read usable under this test,
+    because its model does carry Bragg intensity.  In group K's batch 112 of
+    281 displaced fits that missed the answer are silent, 102 of them above
+    Rwp 0.8, so a series can accept such a frame and seed the next from it.
+    Its Rwp is printed for the reader.  A *wrong phase* can read usable too: the
+    test counts channels as independent, a misfit is not, and a few overlaps
+    make a small gain significant.  Of 30 wrong single-phase fits to laboratory
+    patterns 12 are silent, 7 of them at Rwp 0.809-0.822.  And group K's batch
+    is Rietveld: a correct but weak phase can be flagged in Pawley, which spends
+    one parameter per reflection, and in Le Bail, whose partition can end above
+    the background-only χ² (``docs/wp/2017-batch/group_k_followups.py``).
 
     The **cause is measured, not asserted**: the diagnostic reports what share
     of the observed above-background intensity the model actually put
@@ -14868,23 +15127,56 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     evaluated outside the window it was compiled with, so it contributes
     nothing anywhere.  A model that is merely *wrong* still has peaks.
     """
-    if stats.rwp <= MODEL_FAR_FROM_DATA_RWP:
-        return []
     import numpy as np
 
+    from rietx.report.layer2 import _hamilton_f, hamilton_justified
+
+    sig = np.asarray(model.sigma, dtype=np.float64)
+    resid = (np.asarray(model.y_obs, dtype=np.float64)
+             - np.asarray(y_calc, dtype=np.float64)) / sig
+    chi2_full = float(resid @ resid)
+    if chi2_full <= 0.0:       # an exact fit is the opposite of a collapse
+        return []
+    chi2_bkg, n_bkg = _background_only_chi2(model, values, y_bkg, free_bounds)
+    n = int(len(resid))
+    n_free = int(stats.n_free_parameters)
+    if free_bounds is not None:
+        n_bkg_free = sum(1 for p in model.bkg_paths if p in free_bounds)
+    else:
+        n_bkg_free = n_bkg
+    n_added = max(n_free - n_bkg_free, 1)
+    if hamilton_justified(chi2_bkg, chi2_full, n, n_bkg, n_added,
+                          alpha=MODEL_FAR_FROM_DATA_ALPHA):
+        return []
+    if (_hamilton_f(chi2_bkg, chi2_full, n, n_bkg, n_added) is None
+            and chi2_full < chi2_bkg):     # no dof left: untested, not a collapse
+        return []
     bragg_calc = float(np.sum(np.asarray(y_calc) - np.asarray(y_bkg)))
     obs_excess = float(np.sum(np.asarray(model.y_obs) - np.asarray(y_bkg)))
     share = ""
     if obs_excess > 0.0:
         share = (f" The model accounts for {bragg_calc / obs_excess:.1%} of "
                  f"the observed above-background intensity.")
+    suggestion = ("Do not read the status, the parameter values or their "
+                  "esds. Check the cell, the wavelength, the zero shift and "
+                  "the 2θ range, then re-index if the cell is in doubt.")
+    # a right cell can draw this error on a weak pattern (group K's follow-up),
+    # by a different route in each structure-free mode
+    modes = {cp.mode for cp in getattr(model, "phases", ())}
+    if "pawley" in modes:
+        suggestion += (" Or the Bragg signal is too weak to support one free "
+                       "intensity per reflection.")
+    if "lebail" in modes:
+        suggestion += (" Or the Bragg signal is too weak for the Le Bail "
+                       "partition, which can then end worse than the "
+                       "background alone.")
     return [Diagnostic(
         level="error", code="MODEL_FAR_FROM_DATA",
-        message=f"Rwp = {stats.rwp:.1%}.{share}",
+        message=(f"Rwp = {stats.rwp:.1%}; the fit is no better than the "
+                 f"background alone (Hamilton, α = "
+                 f"{MODEL_FAR_FROM_DATA_ALPHA:g}).{share}"),
         where=[],
-        suggestion="Do not read the status, the parameter values or their "
-                   "esds. Check the cell, the wavelength, the zero shift and "
-                   "the 2θ range, then re-index if the cell is in doubt.",
+        suggestion=suggestion,
     )]
 
 
@@ -15979,7 +16271,7 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                quantified: bool = False,
                                unmeasured: set[int] | None = None,
                                read_at_data: Collection[int] = (),
-                               pawley_held: bool = False,
+                               beside_pawley: Collection[int] = (),
                                ) -> list[Diagnostic]:
     """``PHASE_UNCONSTRAINED`` — a phase the data cannot see, and what was done.
 
@@ -16047,10 +16339,10 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     ``read_at_data`` names the phases whose reading took the scale the data
     give, because no stage refined it (:func:`_scales_read_at_the_data`), and
     the message says so: the value beside it is the one handed in (WP-2320,
-    ruled 2026-12-07).  ``pawley_held`` says the fit has a Pawley phase, whose
-    intensities that reading holds: they have absorbed what the handed-in
-    scale left under their lines, so the message does not claim the reading
-    is free of that value (WP-2062).
+    ruled 2026-12-07).  ``beside_pawley`` names the phases read marginal over a
+    Pawley phase's intensities (:func:`_phases_beside_pawley`).  Such a phase
+    can read low because it is hidden rather than absent, and the reading
+    cannot say which, so the message and the suggestion say that (WP-2062).
     """
     n_phases = len(support_by_phase)
     held_paths, held_stages = _held_by_phase(stage_results or [], n_phases)
@@ -16104,13 +16396,14 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
         if ip in read_at_data and not (no_lines or scale_only):
             # the stored scale is the caller's, so the reading is not of it
             clauses.append(
-                "No stage refined its scale, so it was read at the scale the "
-                "data give with the Pawley intensities held. Where Pawley "
-                "lines cover this phase's lines, that scale follows the value "
-                "handed in."
-                if pawley_held else
                 "No stage refined its scale, so it was read at the "
                 "scale the data give rather than the value handed in.")
+        hidden = ip in beside_pawley and not (no_lines or scale_only)
+        if hidden:
+            clauses.append(
+                "It was read with the Pawley intensities free. Where Pawley "
+                "lines cover this phase's lines, the data cannot show whether "
+                "the phase is present.")
         # a phase with no line in range has its scale held too (WP-1958), and
         # the scale is not a structural parameter, so it is named on its own
         # (a joint fit's per-pattern scale is scoped ``pattern.h.``).  A held
@@ -16202,7 +16495,10 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 if scale_only else
                 "Treat those values as unmeasured. Take the phase out of the "
                 "model, or seed its scale off the floor before you free "
-                "anything else of it."),
+                "anything else of it."
+                + (" If Pawley lines cover its lines, only a line of it that "
+                   "no Pawley line covers can show it, or a fit of the Pawley "
+                   "phase from its structure." if hidden else "")),
         ))
     return out
 
@@ -16565,20 +16861,20 @@ def _occupancy_flag_diagnostics(values: dict[str, float], moving: set[str],
     return out
 
 
-def _roughness_depression(model: CompiledModel,
-                          values: dict[str, float]) -> float | None:
+def _roughness_intensity_decrease(model: CompiledModel,
+                                  values: dict[str, float]) -> float | None:
     """The largest fraction of intensity the surface-roughness correction
     removes at any reflection, or ``None`` where the model has none.
 
-    Written as :attr:`RefinementResult.roughness_depression`, and per pattern
-    of a joint fit as :attr:`PatternResult.roughness_depression`.  Until
+    Written as :attr:`RefinementResult.roughness_intensity_decrease`, and per pattern
+    of a joint fit as :attr:`PatternResult.roughness_intensity_decrease`.  Until
     WP-2005 ``ROUGHNESS_UNCONSTRAINED`` compared it with 1 %, a limit of
     rietx's own; nothing here compares it with a bar.
 
     Read at the **reflection** positions, not over the 2θ grid.  Real data
     forced this (WP-0502): the IUCr round-robin patterns start at 5° 2θ but
     their first reflection is at 25-32°, and a grid-based fence happily
-    reported a 27 % depression that no modelled peak ever experienced.
+    reported a 27 % decrease that no modelled peak ever experienced.
     """
     if model.roughness is None or not model.n_points:
         return None
@@ -16598,7 +16894,7 @@ def _roughness_regime_diagnostics(model: CompiledModel,
     ``ROUGHNESS_UNCONSTRAINED`` — a Suortti block ended exactly at one of its
     two off states, b = 0 or a = 1, and the esds beside it depend on which.  A
     correction that is small and not off is a number the reader weighs
-    (:func:`_roughness_depression`), never a finding (WP-2005).
+    (:func:`_roughness_intensity_decrease`), never a finding (WP-2005).
 
     ``ROUGHNESS_OUTSIDE_REGIME`` — Pitschke only, and taken from that paper's
     own Eq (18): the derivation holds for sinθ ≥ τ, and below τ the
@@ -16615,7 +16911,7 @@ def _roughness_regime_diagnostics(model: CompiledModel,
     import numpy as np
 
     base = "instrument.geometry.surface_roughness"
-    # at the reflections, for the reason _roughness_depression gives
+    # at the reflections, for the reason _roughness_intensity_decrease gives
     positions = _reflection_bragg_angles(model, values)
     if not positions.size:
         return []
@@ -16899,10 +17195,15 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     return _replay_parts(tree, node_id, data)[0]
 
 
-def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
-                  ) -> tuple[RefinementResult, CompiledModel]:
+def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
+                  esds: Literal["recorded", "all"] | None = None,
+                  ) -> tuple[RefinementResult, CompiledModel, ParameterTable, StepCovariance | None]:
     """:func:`replay`'s answer with the model it compiled, which
-    :meth:`Refinement._recompute_answer` keeps for the report."""
+    :meth:`Refinement._recompute_answer` keeps for the report.
+
+    ``esds="recorded"`` puts the step's own esd on each row.  ``"all"`` computes
+    the covariance again too (WP-1990), so every esd built from it is there, and
+    returns it last; ``None`` where it was not asked for or not measured."""
     node = tree[node_id]
     expected = tree.header.data_fingerprint
     if expected:
@@ -17005,17 +17306,42 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)
 
+    measured = None
+    if esds == "all":
+        from .optimize.step_covariance import covariance_at
+        measured = covariance_at(model, table, node.metrics.stderr,
+                                 node.metrics.statistics)
+    if esds and model.pawley is not None:
+        # each intensity's esd is on the step already
+        model.pawley.stderr = _recorded_pawley_stderr(state.reflections, model)
+    theta = table.x0() if measured is None else measured.theta
     result = _build_result(
-        model, table, table.x0(), mode=state.mode,
+        model, table, theta, mode=state.mode,
+        **({} if measured is None else
+           {"stderr_internal": measured.stderr, "correlation": measured.correlation,
+            "discarded": measured.subspace, "esd_inflation": measured.esd_inflation,
+            "background_esd": measured.background_esd}),
         status=node.metrics.status or "converged", stage_results=[],
         diagnostics=twins + list(node.diagnostics), structure=structure,
         # ``PHASE_UNCONSTRAINED`` read against the threshold the stage ran
         # at, or the default where the node is not a stage (WP-2002, B1)
         phase_support_sigma=node.action.phase_support_sigma,
         held_scales=set(node.metrics.held_scale_phases))
+    if esds:
+        # each row's esd is the one the fit recorded, whatever the recomputed
+        # covariance can say of two rows; a runaway cell's stays withheld
+        withheld = _cell_runaway_withheld(table, (
+            p for d in node.diagnostics if d.code == "CELL_RUNAWAY" for p in d.where))
+        for row in result.parameters:
+            row.stderr = (None if row.path in withheld
+                          else node.metrics.stderr.get(row.path))
+            # the factor is this solve's only where every esd is
+            row.stderr_uncorrected = _uncorrected(
+                row.stderr, None if measured is None or measured.withheld
+                else measured.esd_inflation)
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
-    return result, model
+    return result, model, table, measured
 
 
 def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:

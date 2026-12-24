@@ -186,21 +186,24 @@ class RefinedParameter(Base):
     when 1.9.0's parametric fits already carried equation-set rows that an empty
     list would have called measured.
 
-    **``interval`` is the profile interval of a moment angle the fit left out
-    of its covariance, or of that site's modulus** (WP-2002, B2; WP-2060).
-    The stationary-angle test (``StageResult.moment_angle_tests``, WP-1929)
-    takes such an angle's column out, so its ``stderr`` stays ``None``.  The
-    data still determine the angle through curvature, so the fit computes its
-    95 % profile interval (:class:`~rietx.schemas.interval.ParameterInterval`,
-    the answer ``Refinement.profile_interval`` returns) and stores it here.
-    The modulus of each such site gets one too, because its ``stderr``, kept
-    on the row, assumes the angles sit on the direction (ruled by Mike on
-    #1075, 2026-11-04).  One writer: ``parameter_interval.attach_stationary_intervals``,
-    which ``fit`` and ``run_stage`` call for every angle the answer-producing
-    stage left out.  ``None`` says no interval is quoted: any other row, a
-    joint fit (which has no profile verb), a package-internal trial, a fit
-    cancelled while its intervals ran, a result stored before the field, and
-    a modulus whose profile found the data χ² a whole cut below the fit, which
+    **``interval`` is the profile interval of a moment's modulus beside an
+    angle the fit left out of its covariance** (WP-2060).  The stationary-angle
+    test (``StageResult.moment_angle_tests``, WP-1929) takes such an angle's
+    column out.  The modulus's ``stderr``, kept on the row, then assumes the
+    angles sit on the direction, so the fit computes its 95 % profile interval
+    (:class:`~rietx.schemas.interval.ParameterInterval`, the answer
+    ``Refinement.profile_interval`` returns) and stores it here (ruled by Mike
+    on #1075, 2026-11-04).  One writer:
+    ``parameter_interval.attach_stationary_intervals``, which ``fit`` and
+    ``run_stage`` call after the answer-producing stage.  ``None`` says no
+    interval was computed or none is quoted, never that the row needs none:
+    the angle itself, whose ``stderr`` is ``None`` too and whose interval
+    ``Refinement.profile_interval`` computes on request (WP-2354, ruled by
+    Mike on #1075, 2026-12-10; a result 1.10 to 1.14 wrote carries it here, and
+    so does an angle under ``MOMENT_ANGLE_FLAT_ROTATION``),
+    any other row, a joint fit (which has no profile verb), a package-internal
+    trial, a fit cancelled while its intervals ran, a result stored before the
+    field, and a modulus whose profile found the data χ² a whole cut below the fit, which
     ``MOMENT_ANGLE_STATIONARY`` reports with the lowest point instead.
 
     **``stderr_uncorrected`` is the esd other programs print** (WP-2002, B4).
@@ -693,7 +696,9 @@ class PhaseQuantity(Base):
     #: How many esds from zero the phase's scale is, the one number the support
     #: hold and ``PHASE_UNCONSTRAINED`` decide on (the scale over its esd
     #: against counting noise, or the screen ``‖y_p/σ‖₂`` where that is already
-    #: lower: at most that many σ either way).  Written for every phase of a
+    #: lower: at most that many σ either way).  Beside a phase fitted by Pawley
+    #: the esd lets the Pawley intensities move too, so a phase wholly under
+    #: their lines reads low, in the specimen or not.  Written for every phase of a
     #: Rietveld fit, whether or not the finding fired, so a reader of
     #: ``result.qpa`` alone sees it.  A projection of that test, never a second
     #: one, pinned equal to it as ``RefinedParameter.at_bound`` is pinned to
@@ -1473,9 +1478,9 @@ class MomentAngleTest(Base):
     χ²_red·f².  The angles pass when it is at most ``cut``, the 95 % point of
     the χ̄² mixture for ``len(paths)`` one-sided directions (Self & Liang,
     1987; Shapiro, 1985).  Their columns then leave the covariance, so each
-    has no esd, and their values stand.  On a single fit each such angle's
-    row carries its profile interval instead (``RefinedParameter.interval``,
-    WP-2002).
+    has no esd, and their values stand.  On a single fit
+    ``Refinement.profile_interval`` computes such an angle's interval on
+    request (WP-2354).
 
     ``paths`` are free columns.  A caller's ``vars.X`` driving only moment
     angles is one of them.  The angles it drives share its verdict.
@@ -2238,8 +2243,8 @@ class PatternResult(Base):
     #: this pattern's own :attr:`RefinementResult.air_scatter_chi2_share`, on
     #: its own background and counts (WP-2005); ``for_pattern`` swaps it in.
     air_scatter_chi2_share: float | None = None
-    #: this pattern's own :attr:`RefinementResult.roughness_depression`
-    roughness_depression: float | None = None
+    #: this pattern's own :attr:`RefinementResult.roughness_intensity_decrease`
+    roughness_intensity_decrease: float | None = None
     #: this pattern's own :attr:`RefinementResult.low_angle_residual`
     #: (WP-2005); ``for_pattern`` swaps it in.
     low_angle_residual: "LowAngleResidual | None" = None
@@ -3220,10 +3225,10 @@ class RefinementResult(Base):
     #: before the field.  One writer: ``refine._build_result``.
     air_scatter_chi2_share: float | None = None
     #: the largest fraction of intensity the refined surface roughness removes
-    #: at any reflection (``refine._roughness_depression``), whatever its size:
+    #: at any reflection (``refine._roughness_intensity_decrease``), whatever its size:
     #: near zero, the data had nothing to say about it (WP-2005).  ``None``
     #: where no roughness model is declared
-    roughness_depression: float | None = None
+    roughness_intensity_decrease: float | None = None
 
     #: The fit's residual over the channels below its first reflection
     #: (:class:`LowAngleResidual`).  No threshold reads it and it asserts no
@@ -3597,7 +3602,7 @@ class RefinementResult(Base):
                                 for a in hr.phase_agreement]
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
         view.air_scatter_chi2_share = hr.air_scatter_chi2_share
-        view.roughness_depression = hr.roughness_depression
+        view.roughness_intensity_decrease = hr.roughness_intensity_decrease
         view.low_angle_residual = (hr.low_angle_residual.model_copy()
                                    if hr.low_angle_residual is not None else None)
         view.absorption = (hr.absorption.model_copy(deep=True)

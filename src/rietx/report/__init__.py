@@ -104,7 +104,7 @@ from .schemas import (
     UnmatchedPeak,
     VerificationOutcome,
 )
-from .strain import analyse_strain
+from .strain import analyse_strain, drawn_phases
 from .texture import analyse_texture
 
 __all__ = [
@@ -360,8 +360,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                  top_n: int = 15, match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
                  min_peak_sigma: float = 5.0,
                  covariance: tuple | None = None,
-                 instrument_y_refined: bool | None = None) -> FitReport:
-    """Build the report, going as deep as the inputs allow.
+                 instrument_y_refined: bool | None = None,
+                 position_nulls=None) -> FitReport:
+    """Build the report as deep as the inputs allow.
 
     Parameters
     ----------
@@ -397,7 +398,15 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         ``Refinement.report()`` passes and nothing serializes.  With it, a
         powder-degenerate moment pair whose moduli lie on a discarded
         direction still folds into its quadrature sum when the data determine
-        that sum (WP-2230); without it such a pair is left unfolded.
+        that sum (WP-2230), and the moment arm propagates the esd of a
+        mixed-occupancy position's moment through it (issue #1692); without
+        it such a pair is left unfolded and the position is named on its rows
+        with no esd.
+    position_nulls:
+        The fit's zero-moment refit of each mixed-occupancy position
+        (``report.magnetic.PositionNull``), which ``Refinement.report()``
+        passes and nothing serializes.  A co-sited row's ``supported`` is read
+        on it; without it the row says the position was not tested.
     instrument_y_refined:
         Whether the ``instrument.profile.y`` in ``values`` was refined on this
         pattern, copied to each :class:`~rietx.report.schemas.StrainAnalysis`.
@@ -497,7 +506,11 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         # guard flagged, read off the same record
         conditional=flat_rotation_fired(result.stages[-1] if result.stages
                                         else None),
-        covariance=covariance)
+        # the pair fold (WP-2230) and a mixed-occupancy position's moment
+        # (#1692) both take their esd from the answer's own covariance
+        covariance=covariance,
+        # the #1725 build (#1725): a co-sited verdict reads its zero-moment refit
+        nulls=position_nulls)
     if result.axis == "tof":
         # **Layer 1 and Layer 2 do not run on a flight-time fit, and the
         # report says so rather than returning an empty action list.**  Two
@@ -540,14 +553,16 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # the maturity gate: an uncorrected intensity or width *direction* is a
     # common *cause* of an immature fit, so these must still speak when the rest
     # of Layer 1 abstains.
-    report.texture = analyse_texture(shapes, values)
+    drawn = drawn_phases(shapes, values)
+    report.texture = analyse_texture(shapes, values, drawn=drawn)
     # phases carrying the spherical-harmonics texture (WP-1960), whose
     # remedy for a leftover single-axis signature is the order, never a
     # March-Dollase block the schema would refuse beside it
     harmonic = frozenset(ip for ip, cp in enumerate(model.phases)
                          if cp.tex_basis is not None)
     report.strain = analyse_strain(model, values,
-                                   instrument_y_refined=instrument_y_refined)
+                                   instrument_y_refined=instrument_y_refined,
+                                   drawn=drawn if shapes is model else None)
     # The satellite arm (WP-1326) is computed here, on the same terms and for
     # the same reason as texture and strain: intensity the model puts nowhere
     # is a *cause* of an immature fit, so the arm must still speak when the

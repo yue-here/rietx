@@ -51,8 +51,8 @@ and the evidence for an atom placed there is the refit with it.
 over the cell.  That σ is the map's own spread, signal and noise together, so
 on a difference map with a large real peak it understates that peak's
 significance.  It is not a counting-statistics esd, and it is not a bar: the
-complete 11-BM NAC model leaves difference peaks to about 5σ of its own map
-(WP-1901's handover), so what significance an atom needs is the reader's call.
+complete 11-BM NAC model leaves difference peaks to about 3σ of its own map,
+and a lab fluorapatite fit to 4.6σ (WP-1901's handover), so what significance an atom needs is the reader's call.
 """
 
 from __future__ import annotations
@@ -62,9 +62,12 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
+from .._display import fourier_maps_text, summarise
 from ..crystallography.lattice import cell_volume, d_spacings, direct_metric_tensor
 from ..crystallography.structure_factor import structure_factors_ab
 from ..crystallography.symmetry import expand_positions, reflection_orbits, resolve_group
+from ..optimize.statistics import measured_mask
+from ..schemas.pattern import is_tof_model
 
 if TYPE_CHECKING:
     from ..model.forward import CompiledModel
@@ -72,6 +75,19 @@ if TYPE_CHECKING:
     from ..schemas.structure import Structure
 
 _CELL_KEYS = ("a", "b", "c", "alpha", "beta", "gamma")
+
+#: Grid points across d_min when the caller names no ``grid_step``: the
+#: default step is d_min divided by this, so many samples across the shortest
+#: fringe the data resolve.  The no-aliasing floor still applies on top of it.
+#: Tier 3, ours: three real families (11-BM NAC, lab fluorapatite, the PbSO4
+#: round robin) and calculated patterns (``rietx._audit``'s row, WP-1901).
+GRID_SAMPLES_PER_D_MIN = 3
+
+#: The radius, in grid spacings, within which an extremum is dropped as an
+#: image of a stronger one already listed (``FourierMap.n_merged`` counts
+#: them).  Tier 3, ours: four calculated patterns, never varied on a real one
+#: (``rietx._audit``'s row, WP-1901).
+MERGE_GRID_SPACINGS = 1.0
 
 
 @dataclass(frozen=True)
@@ -94,7 +110,7 @@ class MapPeak:
     nearest_distance: float | None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class FourierMap:
     """One synthesis on the grid, with its σ and its extrema.
 
@@ -103,8 +119,8 @@ class FourierMap:
     the unit of every ``significance``.  ``peaks`` are the maxima above zero,
     highest first; ``holes`` the minima below zero, deepest first.  Neither is
     thresholded: a significance cut is the reader's (WP-1901).  ``n_merged``
-    counts the extrema left out of the two lists as lying within one grid
-    spacing of an image of a stronger one kept.
+    counts the extrema left out of the two lists as lying within
+    ``MERGE_GRID_SPACINGS`` grid spacings of an image of a stronger one kept.
     """
 
     kind: Literal["observed", "difference"]
@@ -113,6 +129,11 @@ class FourierMap:
     peaks: tuple[MapPeak, ...]
     holes: tuple[MapPeak, ...]
     n_merged: int
+
+    def __repr__(self) -> str:
+        fields = ", ".join(f"{name}={summarise(value)!r}"
+                           for name, value in vars(self).items())
+        return f"FourierMap({fields})"
 
 
 @dataclass(frozen=True)
@@ -124,7 +145,12 @@ class FourierMaps:
     the maps were drawn on, which the no-aliasing rule may make finer than
     the step asked for; ``n_reflections`` counts the unique reflections with
     an observed share, ``n_unobserved`` those the partition could give none,
-    left out of both maps.  A reflection has no share when its calculated
+    left out of both maps.  ``n_off_data`` counts those left out because no
+    fitted channel lies near the top of their primary line (:func:`_on_data`):
+    a reflection past an end of the range or in an excluded region, or one only
+    a harmonic puts on the data.  Its share would be the counts under a tail
+    over that tail's calculated ones, noise over almost nothing.
+    A reflection has no share when its calculated
     counts W_k are zero, for either of two causes: no profile in the fitted
     range (a dead position, an empty frozen window), or a |F_calc|² that this
     model makes exactly zero.  The second is model bias at its strongest: a
@@ -144,24 +170,45 @@ class FourierMaps:
     grid_step: float
     n_reflections: int
     n_unobserved: int
+    n_off_data: int
     units: str
     phase_convention: str
     caveats: tuple[str, ...]
 
+    def __str__(self) -> str:
+        return fourier_maps_text(self)
 
-def fourier_maps(refinement: Refinement, phase: int = 0, *,
+    def _repr_pretty_(self, p, cycle) -> None:
+        p.text(str(self))
+
+
+def fourier_maps(refinement: Refinement, phase: int | None = None, *,
                  grid_step: float | None = None) -> FourierMaps:
-    """Observed and difference Fourier maps of ``phase`` at the last fit's answer.
+    """Observed and difference Fourier maps of one phase at the last fit's answer.
 
-    The refinement must have run a Rietveld fit: the observed magnitudes are
-    the partition of the data by the structural model, which a Le Bail or
-    Pawley fit has none of.  ``grid_step`` (Å) is the largest spacing between
-    grid points along each axis; ``None`` takes a third of ``d_min``, three
-    samples across the shortest fringe the data resolve.  The grid is enlarged
-    beyond that wherever needed so that no reflection index aliases.
+    ``refinement`` must have run a Rietveld fit (``Refinement.fit``): the
+    observed magnitudes are the data partitioned by the structural model, which
+    a Le Bail or Pawley fit has none of, so either raises.  ``phase`` is the
+    phase's index; it may be left out only when the fit has one phase, and a
+    fit with several raises naming them rather than mapping the first.
+    ``grid_step`` (Å) is the largest spacing between grid points along each
+    axis; ``None`` takes ``d_min / GRID_SAMPLES_PER_D_MIN``, that many samples
+    across the shortest fringe the data resolve.  The grid is enlarged beyond
+    that wherever needed so that no reflection index aliases.
+
+    A difference peak is a place to look, never evidence for the fit that
+    made the map: the observed magnitudes and the phases are this model's
+    (``FourierMaps.caveats``).  The evidence for an atom placed on a peak is
+    the refit with it.  Provisional (WP-1901): the fields may still change.
     """
-    model = getattr(refinement, "_model", None)
-    answer = getattr(refinement, "_answer", None)
+    from ..refine import Refinement
+
+    if not isinstance(refinement, Refinement):
+        raise TypeError(
+            f"fourier_maps got {type(refinement).__name__}: pass the Refinement "
+            "that ran the fit (ref, not the result ref.fit() returned); a joint "
+            "or a sequential fit's maps are not built")
+    model, answer = refinement._model, refinement._answer
     if model is None or answer is None:
         raise RuntimeError("fourier_maps needs a fitted Refinement: call fit() first")
     return fourier_maps_from_model(model, answer["values"], answer["structure"],
@@ -169,7 +216,7 @@ def fourier_maps(refinement: Refinement, phase: int = 0, *,
 
 
 def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
-                            structure: Structure, phase: int = 0, *,
+                            structure: Structure, phase: int | None = None, *,
                             grid_step: float | None = None) -> FourierMaps:
     """:func:`fourier_maps` over a compiled model and decoded values.
 
@@ -180,10 +227,19 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         raise ValueError(
             "a Fourier map needs the structural model's partition of the data; "
             f"this model's mode is {model.mode!r}, which carries no phases")
-    if not 0 <= phase < len(model.phases):
-        raise IndexError(f"phase {phase} is out of range: the model has "
-                         f"{len(model.phases)}")
+    if is_tof_model(model):
+        raise NotImplementedError(
+            "a Fourier map of a time-of-flight bank is not built: its counts are "
+            "not yet shared out among the reflections (yue-here/rietx issue #193)")
+    phase = _phase_index(phase, len(model.phases), structure)
     cp = model.phases[phase]
+    if cp.mode != "rietveld" or cp.f2_table is not None:
+        how = ("holds extracted intensities" if cp.f2_table is not None
+               else f"was fitted by {'Pawley' if cp.mode == 'pawley' else cp.mode}")
+        raise ValueError(
+            f"phase {phase} ({structure.phases[phase].name!r}) {how}, not from its "
+            "structure, so nothing gives its reflections a phase; a Fourier map "
+            "needs a phase fitted from its structure")
     refl = cp.reflections
     if refl.satellite_order is not None or cp.magnetic is not None \
             or cp.nuclear_mask is not None:
@@ -197,9 +253,16 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
     cell = tuple(float(values[f"phases.{phase}.cell.{k}"]) for k in _CELL_KEYS)
     i_obs, i_calc = model.structure_intensity_partition(values)[phase]
     mult = np.asarray(refl.multiplicity, dtype=np.float64)
-    live = np.isfinite(i_obs) & np.isfinite(i_calc)
-    if not np.any(live):
+    shared = np.isfinite(i_obs) & np.isfinite(i_calc)
+    if not np.any(shared):
         raise ValueError("no reflection of this phase has an observed share")
+    live = shared & _on_data(model, values, phase)
+    n_off_data = int((shared & ~live).sum())
+    if not np.any(live):
+        raise ValueError(
+            f"the fitted data hold the top of none of this phase's {n_off_data} "
+            "reflections, only their tails, so none has a measured magnitude to "
+            "map; fit a range that holds its peaks")
     f_obs = np.sqrt(np.maximum(i_obs[live], 0.0) / mult[live])
     f_calc = np.sqrt(np.maximum(i_calc[live], 0.0) / mult[live])
     hkl = np.asarray(refl.hkl, dtype=np.intp)[live]
@@ -219,7 +282,7 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
     coeff_diff = np.repeat(f_obs - f_calc, sizes) * unit_phase
 
     lengths = np.array(cell[:3])
-    step = d_min / 3.0 if grid_step is None else float(grid_step)
+    step = d_min / GRID_SAMPLES_PER_D_MIN if grid_step is None else float(grid_step)
     hmax = np.abs(members).max(axis=0)
     shape = tuple(_fft_size(max(int(np.ceil(lengths[i] / step)), 2 * int(hmax[i]) + 1))
                   for i in range(3))
@@ -231,7 +294,8 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
     sites = [(atoms[j].label, np.asarray(xyz[j], dtype=np.float64))
              for j in range(cp.sites.n_asym)]
     metric = direct_metric_tensor(*cell)
-    merge = float(max(lengths[i] / shape[i] for i in range(3)))
+    spacing = float(max(lengths[i] / shape[i] for i in range(3)))
+    merge = MERGE_GRID_SPACINGS * spacing
     images = _atom_images(group, sites)
 
     def _map(kind, grid):
@@ -252,10 +316,11 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         "look, never evidence for the fit that partitioned it",
         f"resolution: reflections to d_min = {d_min:.3f} Å, "
         f"{int(live.sum())} with an observed share and "
-        f"{int((~live).sum())} without, which are left out of both maps "
+        f"{int((~shared).sum())} without, which are left out of both maps "
         "(no profile in the fitted range, or a |F_calc|² this model makes "
         "exactly zero, which hides from the difference map what the model "
-        "lacks there)",
+        f"lacks there), and {n_off_data} left out because the data hold only "
+        "their tails",
         "F(000) is omitted: each map has zero mean over the cell",
     ) + (("negative nuclear density is real for a species with b < 0",)
          if neutron else ())
@@ -266,15 +331,54 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         observed=_map("observed", rho_obs),
         difference=_map("difference", rho_diff),
         d_min=d_min,
-        grid_step=merge,
+        grid_step=spacing,
         n_reflections=int(live.sum()),
-        n_unobserved=int((~live).sum()),
+        n_unobserved=int((~shared).sum()),
+        n_off_data=n_off_data,
         units="fm/Å³" if neutron else "e/Å³",
         phase_convention=(
             "phase of A (f0 + f'), magnitude sqrt(|A|^2 + |B|^2): f'' is declared"
             if dispersive else "phase of F = A: no f'' declared, so exact"),
         caveats=caveats,
     )
+
+
+def _on_data(model: CompiledModel, values: dict[str, float], ip: int) -> np.ndarray:
+    """Which reflections the fitted channels hold the top of, (N,) bool.
+
+    :func:`~rietx.optimize.statistics.measured_mask`, the package's rule for a
+    peak the grid measured, on the **primary** emission line alone.  The count
+    of observations asks it of any line, since a reflection seen by one line is
+    an observation; here the counts have to weigh the reflection, and a harmonic
+    at 1 % of the primary puts reflections to half its d_min on the data with
+    nothing but noise to weigh them by.  A monochromator box widens the line's
+    top by its own width.
+    """
+    peaks = model.phase_peaks(ip, values)
+    pos, gamma, eta, _ = peaks[0]
+    boxes = model.box_widths(values, peaks)
+    return measured_mask(model.tt, pos, np.asarray(model.peak_fwhm(gamma, eta))
+                         + (0.0 if boxes is None else np.asarray(boxes[0])))
+
+
+def _phase_index(phase: int | None, n: int, structure: Structure) -> int:
+    """The phase to map: the one there is, or the one the caller named.
+
+    A fit with several phases and none named leaves a choice open, so it
+    raises listing them, the way ``read_pattern`` treats a file of several
+    scans read with no ``scan=`` (DESIGN-RULES.md, Rule 1).
+    """
+    if phase is None:
+        if n == 1:
+            return 0
+        names = ", ".join(f"{i} ({p.name!r})" for i, p in enumerate(structure.phases))
+        raise ValueError(f"this fit has {n} phases, so name the one to map with "
+                         f"phase=<index>: {names}")
+    if isinstance(phase, bool) or not isinstance(phase, (int, np.integer)):
+        raise TypeError(f"phase must be a phase index (an int), got {phase!r}")
+    if not 0 <= phase < n:
+        raise IndexError(f"phase {phase} is out of range: the model has {n}")
+    return int(phase)
 
 
 def _fft_size(n: int) -> int:
@@ -348,7 +452,8 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
     two grid points gives those two points the same value to the bit, and a
     strict test on all 26 keeps neither, dropping the atom from the list
     (LaMnO₃'s La1 at y = ¼ on a 54-point b axis, WP-1901's review).
-    Each is refined by an axis-wise parabola, then dropped if it lies within
+    Each is refined by an axis-wise parabola; taken from the highest fitted
+    value down, one is dropped if it lies within
     ``merge`` (Å, one grid spacing) of an image of a stronger one already
     kept: a map with the space group's symmetry repeats each peak over the
     orbit, and the list keeps one.
@@ -373,17 +478,11 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
                 other = np.roll(g, (di, dj, dk), axis=(0, 1, 2))
                 is_max &= (g >= other) if (di, dj, dk) > (0, 0, 0) else (g > other)
     idx = np.argwhere(is_max)
-    order = np.argsort(-g[tuple(idx.T)])
     shape = np.array(grid.shape)
-    reach = np.ceil(merge * np.sqrt(np.diag(np.linalg.inv(metric))) * shape
-                    + 1.0).astype(np.intp)
-    windows = [np.arange(n) if 2 * r + 1 >= n else np.arange(-r, r + 1)
-               for r, n in zip(reach, shape)]
-    filed: dict[tuple[int, int, int], list[np.ndarray]] = {}
-    occupied = np.zeros(grid.shape, dtype=bool)
-    kept: list[MapPeak] = []
-    n_merged = 0
-    for row in idx[order]:
+    # fitted before ranked: the merge keeps the strongest copy of a peak and the
+    # list is ordered by ``height``, so both read the fitted value
+    fitted = []
+    for row in idx:
         # f(t) = f0 + ½(f₊ − f₋)t + ½(f₋ − 2f0 + f₊)t² per axis: the vertex
         # sits at t* = ½(f₋ − f₊)/(f₋ − 2f0 + f₊) and rises ¼(f₊ − f₋)t*
         frac = np.empty(3)
@@ -398,7 +497,17 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
             off = 0.5 * (fm - fp) / curv if curv < 0.0 else 0.0
             frac[axis] = (row[axis] + off) / shape[axis]
             height_fit += 0.25 * (fp - fm) * off
-        frac = np.mod(frac, 1.0)
+        fitted.append((height_fit, np.mod(frac, 1.0), row))
+    fitted.sort(key=lambda entry: -entry[0])
+    reach = np.ceil(merge * np.sqrt(np.diag(np.linalg.inv(metric))) * shape
+                    + 1.0).astype(np.intp)
+    windows = [np.arange(n) if 2 * r + 1 >= n else np.arange(-r, r + 1)
+               for r, n in zip(reach, shape)]
+    filed: dict[tuple[int, int, int], list[np.ndarray]] = {}
+    occupied = np.zeros(grid.shape, dtype=bool)
+    kept: list[MapPeak] = []
+    n_merged = 0
+    for height_fit, frac, row in fitted:
         box = [np.mod(row[a] + windows[a], shape[a]) for a in range(3)]
         near = [im for i, j, k in np.argwhere(occupied[np.ix_(*box)])
                 for im in filed[(int(box[0][i]), int(box[1][j]), int(box[2][k]))]]
