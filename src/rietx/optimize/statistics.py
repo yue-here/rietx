@@ -24,6 +24,7 @@ correlated with its predecessor, S'' ≥ S, and multiplies every esd by √(S''/
 from __future__ import annotations
 
 import fnmatch
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -56,6 +57,13 @@ STRUCTURAL_PARAMETER_GLOB = "phases.*.atoms.*"
 #: phase's scale and displacement pair falls under this cut (WP-1534), so the
 #: hold fires exactly where the esd would otherwise be a confident zero.
 PINV_RCOND = 1e-15
+
+#: Under this share of its own length a column cannot be told from the
+#: column, or from the span, it is read against: 2·√:data:`PINV_RCOND` ≈
+#: 6.3e-8, where the cut above drops the pair (derived at
+#: :func:`marginal_rows`).  One number with two readers, that function and
+#: ``refine.SCALE_B_SEPARATION_FLOOR``.
+COLUMN_SEPARATION_FLOOR = 2.0 * math.sqrt(PINV_RCOND)
 
 #: A Jacobian column whose largest entry has a binary exponent beyond ±this is
 #: rescaled by :func:`column_rescale` before anything squares it.  Inside the
@@ -1000,6 +1008,62 @@ def _off_span(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     :func:`_span_basis` (orthonormal), so the projector is ``q qᵀ``.
     """
     return v - q @ (q.T @ v)
+
+
+def marginal_rows(jac: np.ndarray, resid: np.ndarray | None, n_kept: int,
+                  ) -> tuple[np.ndarray, np.ndarray | None]:
+    """The first ``n_kept`` columns of ``jac``, and ``resid``, with the span of
+    the columns after them projected out.
+
+    By the Frisch-Waugh-Lovell theorem (Frisch & Waugh, 1933, *Econometrica*
+    1, 387; Lovell, 1963, *J. Am. Statist. Assoc.* 58, 993), a least-squares
+    step and a covariance built on the answer are the ones the full matrix
+    gives its first ``n_kept`` columns.  ``refine._answer_significance`` reads
+    a phase marginal over a Pawley block's intensities this way (WP-2062).
+
+    **A column the block absorbs whole comes back exactly zero**, so every
+    consumer reads it as it reads a column with no gradient, which is what is
+    left of it.  **The cut**, :data:`COLUMN_SEPARATION_FLOOR`, **is derived
+    and not chosen**.  A unit column at angle φ to the
+    block's span and its unit projection there give the equilibrated pair
+    ``[[1, c], [c, 1]]``, c = cos φ, whose smaller eigenvalue is
+    1 − c ≈ r²/2 for r = sin φ, the share of its length the column keeps.  The
+    pseudo-inverse discards it when r²/2 < 2·:data:`PINV_RCOND`, that is
+    when r < 2·√PINV_RCOND ≈ 6.3e-8.  That is the covariance's own cut for a
+    pair exactly.  In a matrix of P columns λmax can reach P rather than 2, so
+    the covariance's cut can be √(P/2) higher, 27 times at 1500 intensities.
+    Discarded in the full matrix, the direction
+    returns a small esd rather than none (:func:`discarded_directions`): of two
+    phases on one cell, the hidden one's scale read hundreds of σ.  Where the
+    block's lines are distinct or coincide, rounding leaves 1e-16 of a column
+    in the span, far under the cut.  Where two of them lie 2e-7 to 1e-5 of a
+    width apart it leaves 1e-4 to 1e-3, which the cut does not take.
+
+    The projector is built from the block's normal matrix through the guarded
+    inverse rather than by :func:`_span_basis`' QR, which took 1.0 s on 206
+    intensities over 48 006 points against 0.36 s for this.  Forming that matrix
+    squares the condition number, so the projection is applied twice: the
+    second pass removes what rounding left of the first.  The block's columns
+    are scaled inside the product rather than in a copy, which on 1500
+    intensities over 48 000 points was 576 MB.
+    """
+    jac = np.asarray(jac, dtype=np.float64)
+    kept, block = jac[:, :n_kept], jac[:, n_kept:]
+    e, inv_d, s, _ = _equilibrated_normal(block)
+    k = _psd_pinv(e, PINV_RCOND)
+    if s is not None:
+        block = block * s  # far columns only: their products would underflow
+    k *= np.outer(inv_d, inv_d)
+
+    def off(v: np.ndarray) -> np.ndarray:
+        v = v - block @ (k @ (block.T @ v))
+        return v - block @ (k @ (block.T @ v))
+
+    out = off(kept)
+    # norms rather than squares: a column of 1e-170 squares to zero (WP-1463)
+    absorbed = column_norms(out) <= COLUMN_SEPARATION_FLOOR * column_norms(kept)
+    out[:, absorbed] = 0.0
+    return out, None if resid is None else off(np.asarray(resid, dtype=np.float64))
 
 
 def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
