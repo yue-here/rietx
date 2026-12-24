@@ -249,12 +249,11 @@ its tier.
   right in thinking this level of mistake is hard to miss by callers". The error therefore goes, which supersedes the
   rulings of 2026-11-17 (the error) and 2026-11-22 (its tier). He ruled nothing else here but the name
   `rwp_without_phases`: "Go with your leans on the two we discussed", this name being one of the two.
-  *Settled by Claude, waiting for Yue:* a series steps over a frame no better than its background alone; the test counts
-  N/f² observations; and the field that records it is named `carried`. The name sits near two unrelated ones, the
-  series' `carry=` argument and `on_error="carry"`. The two audit rows, `SeriesEntry.carried` and
-  `report.layer2._BACKGROUND_TEST_ALPHA`, carry no `approved` date, so
-  `test_audit_table.py::test_an_audited_row_carries_its_evidence` fails until he rules. The table has no state for a
-  new tier-3 row that waits: `unaudited` is refused for a new name by `tests/audit_delta.py`.
+  *Approved by Yue, 2026-12-24:* "Option 1 for the series". A frame whose fit is no better than its background alone is
+  retried, and then starts no other frame. The audit rows `SeriesEntry.carried` and
+  `report.layer2._BACKGROUND_TEST_ALPHA` carry that date.
+  *Settled by Claude:* the test counts N/f² observations, and the field that records the act is named `carried`. The name
+  was put to Yue and not answered. It sits near two unrelated ones, the series' `carry=` argument and `on_error="carry"`.
   *Done:* `Statistics.rwp_without_phases`, the Rwp of the background refitted with no phase, for a single fit
   and per pattern of a joint one. It prints beside Rwp, on the same line, wherever a result prints its Rwp: `summary()`,
   `print(result)`, a series' pattern rows and the last fit of `print(refinement)`. This departs from the ruling of
@@ -281,13 +280,13 @@ its tier.
   seeds nothing from it. It takes a phase faint beside the misfit: three LaB₆ ramps over a background held 5 % low (40
   counts, 2000 counts, and 2000 counts with the phase 20 times weaker) carried all seven frames at either count.
   *Gates* (Windows 11, Python 3.12, `[dev]`, `main` at `18f6499fa` merged in): the fast suite, 23669 passed, 634
-  skipped, 3 failed. One failure is the audit test above. The other two are `test_gui_dist.py`'s, because `gui/src`
+  skipped, 3 failed. One failure was the audit test of the two rows, which had no date then. The other two are `test_gui_dist.py`'s, because `gui/src`
   changed and `main` builds the dist. The solve tests with their slow rows, 290 passed; the slow series and family rows,
   15 passed. Before the last three changes, vitest 1311 passed. Ruff clean, Vale 0 errors. `tests.reader_output` within
   its budget. The tutorials' text outputs gained the printed pair alone; notebook 05 was rebuilt from its failed-pattern
   cells on. There, on Windows, the pattern after the 2 % jump ends at Rwp 0.91 on `main` and here alike, where the
   committed output recovers it at 0.04. That output is kept, and the cause is not known.
-  *Left:* Yue's answers above. The scripts in `docs/wp/2017-batch/` import a spy this change removed, and run
+  *Left:* nothing of Yue's. The scripts in `docs/wp/2017-batch/` import a spy this change removed, and run
   at the commits they name.
 
 - **2026-12-24** — `roughness_depression` renamed to `roughness_intensity_decrease`, on branch

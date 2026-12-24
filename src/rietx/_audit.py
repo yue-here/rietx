@@ -4149,7 +4149,7 @@ ROWS: tuple[Row, ...] = (
                   "trigger _reseed_needed (a rejected best attempt: diverged, or an "
                   "error-level diagnostic since C2 q5, settled by Claude 2026-10-26; one no better than the "
                   "background alone, an error until WP-2005 and this trigger's own clause since, "
-                  "settled by Claude 2026-12-24, waiting for the maintainer; or the caller's own "
+                  "approved by the maintainer 2026-12-24; or the caller's own "
                   "reseed_factor) or a raised warm rung; on main under the removed 1.25 fence "
                   "it fired on planted 35 and tut05-broken 1, none on the other six families "
                   "(2003-batch/batch.md, C1); on this tree it fires on the path guide's 800 K "
@@ -4737,7 +4737,7 @@ ROWS: tuple[Row, ...] = (
                   "it fires on none from a converged start (WP-2224 § Measured); its one firing is injected, tests/test_refit_single.py::test_a_rejected_one_stage_fit_falls_back_to_the_plan patching _passed_over"),
         grounds=("Says out loud that the package ran a second fit, as SEQUENTIAL_RESEED "
                  "does for the series' ladder; the trigger is the series' own test "
-                 "(ruled by the maintainer 2026-11-03; its background clause settled by Claude 2026-12-24, waiting for him) and the fallback is the 2026-11-19 "
+                 "(ruled by the maintainer 2026-11-03; its background clause approved 2026-12-24) and the fallback is the 2026-11-19 "
                  "ruling (WP-2224 § Context, design 3)."),
         approved="2026-11-19", scope=("all",)),
     Row("WAVELENGTH_CALIBRATION", "code", tier=1, ambiguity=1,
@@ -5375,8 +5375,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("records that the kept attempt is the cold rung on a warm-startable pattern "
                   "(sequential.py _chain); since WP-2003 the escalation it records fires on a "
                   "rejected (diverged, or an error-level code: C2 q5, settled by Claude 2026-10-26) or "
-                  "raised warm rung, or one no better than the background alone (WP-2005, settled by "
-                  "Claude 2026-12-24, waiting for the maintainer), and on Rwp only under the caller's "
+                  "raised warm rung, or one no better than the background alone (WP-2005, approved by "
+                  "the maintainer 2026-12-24), and on Rwp only under the caller's "
                   "reseed_factor; on "
                   "main under the removed 1.25 fence planted 35 and tut05-broken 1, none under "
                   "the status-only trigger, CPD 0 (2003-batch/batch.md, C1)"),
@@ -5525,7 +5525,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.sequential.SeriesEntry.seeded_from", "action", tier=3, ambiguity=1,
         evidence=("WP-1051's quarantine (sequential.py _chain): a rejected kept attempt "
                   "(diverged, or an error-level code since C2 q5, settled by Claude 2026-10-26), or one no "
-                  "better than the background alone (WP-2005, settled by Claude 2026-12-24, waiting for the maintainer), seeds no "
+                  "better than the background alone (WP-2005, approved by the maintainer 2026-12-24), seeds no "
                   "successor, joins no median and supplies no first-rung sample, so the next "
                   "pattern warm-starts from the last accepted one; on the measured families "
                   "it fires once, tut05-broken scan12 under q5, so scan13 starts from scan11 "
@@ -5553,9 +5553,10 @@ ROWS: tuple[Row, ...] = (
                   "converged blank"),
         grounds=("Rule 1's protection: a fit that found no phase holds no cell to start the next one "
                  "from, and none a trajectory should step to. The act is WP-1051's for a rejected "
-                 "fit. That it also covers a frame no better than its background, by the count N/f2 and "
-                 "with no error raised, is settled by Claude 2026-12-24 (WP-2005) and waits for Yue, with "
-                 "the field's name. No approved date until he rules.")),
+                 "fit. That it also covers a frame no better than its background alone is Yue's "
+                 "approval of 2026-12-24, \"Option 1 for the series\": retried, then starts no other "
+                 "frame. The count N/f2 and the field's name are Claude's picks (WP-2005)."),
+        approved="2026-12-24"),
     Row("rietx.schemas.sequential.SeriesEntry.floored", "action", tier=3, ambiguity=1,
         evidence=("WP-1329, WP-1301's hold along the series (sequential.py "
                   "_floor_unsupported_moments): an unsupported modulus is scaled to "
@@ -11238,8 +11239,10 @@ ROWS: tuple[Row, ...] = (
                  "evidence\"), ruled by Yue on 2026-11-17 with the level: the comparison is a "
                  "significance test against the nested background-only model, never a ranking of rival "
                  "fits. That ruling was for the "
-                 "count N and an error, which is gone (WP-2005). The count N/f2 is settled by Claude "
-                 "2026-12-24 and waits for Yue. No approved date until he rules.")),
+                 "count N and an error, which is gone (WP-2005). Its use for a series' retry is "
+                 "approved by Yue 2026-12-24, \"Option 1 for the series\". The count N/f2 is "
+                 "Claude's pick."),
+        approved="2026-12-24"),
     Row("rietx.report.layer2.NESTED_COST_MARGIN", "constant", tier=2, value=2.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: 2 ln B from 2 to 6 is "
                   "'positive' evidence, so 2 is the band's lower edge and an excess of the "

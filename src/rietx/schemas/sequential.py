@@ -85,8 +85,7 @@ def _rejected(fit) -> bool:
     code a later change adds becomes a ladder and a quarantine trigger the
     day it lands.  That collapse no longer carries a code (WP-2005): the chain
     retries it and steps over it through :func:`_passed_over`, and calls it
-    neither rejected nor failed.  That clause is settled by Claude and waits
-    for the maintainer.
+    neither rejected nor failed, as the maintainer approved 2026-12-24.
 
     An expression over the level, never a list of codes, for ``usable``'s
     reason: an error-level code written later counts the day it lands.  It is
