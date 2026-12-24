@@ -1375,14 +1375,15 @@ def refuse_moved_attachment(active: str, path) -> None:
                 f"report one phase's worth of a statement about all of them. "
                 f"Write the phases out, or read the .OUT TOPAS writes with the "
                 f"loops already expanded.")
-    for m in _LOAD.finditer(active):
+    masked = _masked(active)
+    for m in _LOAD.finditer(masked):
         if m.group(1) in _KEYWORDS_READ:
             raise TopasInpError(
                 f"{path}: `load {m.group(1)}` enters a list of `{m.group(1)}` "
                 f"values in one brace block instead of repeating the keyword, "
                 f"so this reader — which reads `{m.group(1)}` where it is "
                 f"written — would see one of them and silently drop the rest.")
-    if m := _MOVE_TO.search(active):
+    if m := _MOVE_TO.search(masked):
         raise TopasInpError(
             f"{path}: `move_to` walks TOPAS's internal data tree, so the cards "
             f"after it attach somewhere this reader cannot follow from the "

@@ -5302,7 +5302,9 @@ def test_a_result_topas_wrote_is_read_without_a_word(tmp_path, written, value):
 _KEYWORD_NAMES = sorted(
     {re.sub(r"\(\?i:|\)", "", k) for k in topas._SITE_CHILDREN if "\\" not in k}
     | set(topas._CELL_KEYS) | set(topas._VALUE_KEYWORDS) | set(coverage.PHASE_SCOPE)
-    | {"occ", "site", "hat", "Rs", "bkg", "r_wp", "gof", "space_group", "phase_name"})
+    | {"occ", "site", "hat", "Rs", "bkg", "r_wp", "gof", "space_group", "phase_name",
+       "str", "xdd", "hkl_Is", "xo_Is", "d_Is", "load", "move_to", "capillary_diameter_mm",
+       "neutron_data", "Cubic", "CuKa5", "LP_Factor", "TCHZ_Peak_Type"})
 
 #: A slot of :data:`_EQ_PHASE` with an equation over one name, and what it reads.
 _NAMED_IN = {
