@@ -3718,6 +3718,10 @@ def _data_d_min(data: PatternData, instrument: Instrument,
     return float(lam / (2.0 * np.sin(np.radians(tt_hi / 2.0))))
 
 
+#: What :func:`_judge_magnetic_reach` can say, which a fit's steps record.
+_MAGNETIC_REACH_CODES = ("MAGNETIC_P1_CHECK_CAPPED", "MAGNETIC_P1_CHECK_SKIPPED")
+
+
 def _judge_magnetic_reach(statements: list[Structure], d_min: float, *,
                           to_data_dmin: bool, checked_to: float | None,
                           what: str, override: str
@@ -9473,7 +9477,13 @@ class Refinement:
                     # constant-wavelength node's api_call keeps its text
                     lorentz_window_tol=lorentz_tol if _is_tof(model) else None,
                     tie_axial_ratios=stage.tie_axial_ratios,
-                ), model, table, outcome, stage_record,
+                ), model, table, outcome,
+                    # how far the magnetic check reached is a fact of the data
+                    # and the statement, so every step fitted to them says it,
+                    # as ``run_stage``'s node does; a step drawn again checks
+                    # nothing (WP-1990)
+                    stage_record + [d for d in diagnostics
+                                    if d.code in _MAGNETIC_REACH_CODES],
                     held_scales=_held_scale_phases(stage_results[-1]),
                     window_loss=stage_results[-1].window_loss, curves=hold.curves)
         diagnostics.extend(restated.values())

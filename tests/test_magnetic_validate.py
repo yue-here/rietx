@@ -984,6 +984,24 @@ def test_a_rejected_warm_refit_keeps_the_capped_warning(low_cap, monkeypatch):
     assert len(_capped(second.diagnostics)) == 1
 
 
+@pytest.mark.parametrize("verb", ["fit", "run_stage"])
+def test_a_step_of_the_history_keeps_the_capped_warning(low_cap, spy, verb):
+    """A result drawn again after a checkout says what its fit said (WP-1990),
+    once, with no second check; so does a report built from it."""
+    ref, data = _bct_refinement(), _pattern(140.0)
+    if verb == "fit":
+        fit = ref.fit(data, plan=_SCALE_ONLY, telemetry=False)
+    else:
+        fit = ref.run_stage(data, rx.Stage("s", turn_on=["phases.*.scale"]),
+                            telemetry=False)
+    checks = list(spy)
+    ref.checkout(ref.history.head)
+    ref.report()
+    assert _capped(ref.result_.diagnostics) == _capped(fit.diagnostics)
+    assert len(_capped(fit.diagnostics)) == 1
+    assert spy == checks
+
+
 def test_a_series_record_carries_the_capped_warning(low_cap, tmp_path, monkeypatch):
     """The record is written inside the run, so the warning has to be on the
     series before then: ``series_result.json`` and ``summary.txt`` say what the

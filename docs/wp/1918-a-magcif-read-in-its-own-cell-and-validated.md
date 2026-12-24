@@ -624,6 +624,10 @@ transcriptions were deliberately not copied. TOPAS is a black box.
     cells up to 3e-6 (relative) and 3e-4° off, the check reported an error on 131 of 133 phases before
     and on 0 of 134 after. With exact cells it is silent on 375 of 375, and the intensities equal a
     separate sum over the cell to 4e-15.
+  - *Merged with main's history steps (WP-1990).* A result drawn again after a checkout lost
+    `MAGNETIC_P1_CHECK_CAPPED`, because `fit` kept it off its stages' nodes and `run_stage` did not.
+    Each stage's node now records it, so the step and its report say what the fit said, with no
+    second check.
   - *Left:* `Refinement.branch` does not carry the reach the check was run to, so a branch fitted to
     data below 1 Å gives no `MAGNETIC_P1_CHECK_CAPPED`. That is with Mike.
   - *Next:* V-b's two report fields, then I-c.
