@@ -468,7 +468,7 @@ def test_a_classs_magcif_holds_the_magnetic_phase_alone(tmp_path, order):
                                  cif_dir=tmp_path, **KW)
     best = solution.best
     path = next(tmp_path.glob(f"class{best.class_index}_*.mcif"))
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     assert [w for w in text.split() if w.startswith("data_")] == ["data_perovskite"]
     # the fit's own numbers and pattern are on that block
     assert "_pd_proc_ls_prof_wR_factor" in text and "_pd_calc_intensity" in text
