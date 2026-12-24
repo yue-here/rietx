@@ -125,7 +125,7 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage (#2585, a bug): at k ≠ 0 `solve_magnetic` refines the cell
+- **2026-12-24, from the issue triage in PR #2595 (#2585, a bug): at k ≠ 0 `solve_magnetic` refines the cell
   and Biso the caller fixed.** Checked at `0b6208092` (Windows, `[dev]`) with the issue's script: after
   `set_vary(..., False)` on a = 3.901 Å, c = 10.2 Å and Biso 0.4 and 0.6, the solve at (½, ½, 0) returns
   3.89999, 10.19998, 0.376 and 0.596 with no diagnostic. At k = 0 all four stay. `carrier._restated`

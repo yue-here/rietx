@@ -254,7 +254,7 @@ the cheaper of the two at the time; the skill row is required either way.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage (#2565, a bug): `MAGNETIC_WIDTH_UNMODELLED` still counts
+- **2026-12-24, from the issue triage in PR #2595 (#2565, a bug): `MAGNETIC_WIDTH_UNMODELLED` still counts
   forbidden reflections on a k ≠ 0 child read from rounded coordinates.** It is the case the
   2026-12-23 entry for PR #2543 leaves open. Checked at `0b6208092` (Windows, `[dev]`): on the issue's P_S-1 child, the
   coordinates rounded to five decimals add 43 rows to the nuclear set, at up to 4.6e-9 of the
@@ -264,7 +264,7 @@ the cheaper of the two at the time; the skill row is required either way.
   parent's symmetry where the phase carries its parent and k; put a read child's coordinates back on
   the copies its parent requires, and say so; or state the limit in the message. A higher floor is
   not a fix: by the issue's figures the weakest real row is only 7 times the strongest rounded one.
-- **2026-12-24, from the issue triage (#2589, a test defect, one line): a formula test edits the cached table, so six
+- **2026-12-24, from the issue triage in PR #2595 (#2589, a test defect, one line): a formula test edits the cached table, so six
   later cases of `tests/test_cross_backend.py` fail in the same process.** From PR #2543.
   `test_a_formula_with_no_finite_slope_takes_the_forward_difference` changes the table `_state(config)`
   shares between tests. Checked at `0b6208092` (Windows, `[dev]`): 6 failed, 95 passed over the three tests

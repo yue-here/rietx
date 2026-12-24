@@ -59,7 +59,7 @@ pull `alpha1` down.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage: four time-of-flight issues, all reproduced.** Checked at `0b6208092` (Windows, `[dev]`),
+- **2026-12-24, from the issue triage in PR #2595: four time-of-flight issues, all reproduced.** Checked at `0b6208092` (Windows, `[dev]`),
   each with its issue's own script. All four are Mike's area, and he filed them.
   - **#2594, a silent wrong curve.** `predict(result.tof)` is wrong beside an excluded region on a
     counts bank: off by 72.0 at 21989 µs, where the calculated intensity is 64.0. `result.y_calc` and

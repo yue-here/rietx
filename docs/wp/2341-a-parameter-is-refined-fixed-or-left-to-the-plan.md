@@ -506,7 +506,7 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ### Inherited
 
-- **2026-12-24, from the issue triage (#2574, a bug, and its other half in #2585): a function that
+- **2026-12-24, from the issue triage in PR #2595 (#2574, a bug, and its other half in #2585): a function that
   rebuilds a phase does not carry the refine setting over.** Two failures, one mechanism. Checked at `0b6208092` (Windows, `[dev]`),
   each function given a phase with every setting `None`, `False` or `True`:
 

@@ -40,7 +40,7 @@ tier did catch defects in authors' own runs and, after merging, in the nightly.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage: #2588, a pointer.**
+- **2026-12-24, from the issue triage in PR #2595: #2588, a pointer.**
   `test_a_proposal_waits_for_a_running_fit_and_then_asks[auto]` (`tests/test_gui_agent_modes.py`)
   fails when the proposal arrives after 0.3 s. Reproduced at `0b6208092` with the issue's 0.5 s
   delay. Another shift is fixing it (its claim is `browser-flakes-and-nightly-dist`), and the issue

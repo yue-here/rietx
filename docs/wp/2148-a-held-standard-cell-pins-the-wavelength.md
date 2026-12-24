@@ -83,7 +83,7 @@ merge.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage (#2573, a silent wrong number): λ freed alone in a second
+- **2026-12-24, from the issue triage in PR #2595 (#2573, a silent wrong number): λ freed alone in a second
   `fit` is calibrated against cells the first `fit` measured with it.** Checked at `0b6208092` (Windows, `[dev]`)
   on synthetic Si + CeO₂, λ started 300 ppm low and every cell undecided. The first `fit` moves both
   cells to −299 and −300 ppm. The second frees λ alone and returns it unmoved, −300.0 ppm at an esd of

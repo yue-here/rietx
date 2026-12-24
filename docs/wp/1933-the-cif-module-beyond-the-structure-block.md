@@ -172,7 +172,7 @@ and alert lists are in 1319's Context.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage (#2548, a bug): a CIF whose two H-M tags name different
+- **2026-12-24, from the issue triage in PR #2595 (#2548, a bug): a CIF whose two H-M tags name different
   settings is read from `_space_group_name_H-M_alt`, and nothing says so.** Checked at `0b6208092` (Windows, `[dev]`)
   on a minimal diamond block with no operator loop and no Hall symbol. `_alt` `F d -3 m:1` beside the
   older `_symmetry_space_group_name_H-M` `F d -3 m:2` reads as `:1`, and the swap reads as `:2`.

@@ -76,7 +76,7 @@ unverified.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage (#2570, a proposal from Mike): stacking faults computed inside
+- **2026-12-24, from the issue triage in PR #2595 (#2570, a proposal from Mike): stacking faults computed inside
   the fit, with refinable probabilities.** It is this WP's scoping, done from outside, and it answers
   most of § What the scoping decides. Read there before starting any task here.
   *Prior art*, by the issue (the task below): DIFFaX simulates only. FAULTS refines probabilities by the recursion,

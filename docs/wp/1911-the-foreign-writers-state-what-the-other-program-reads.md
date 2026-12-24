@@ -213,7 +213,7 @@ a `tests/data/README.md` row.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage (#2582): `write_fullprof_pcr` writes a fitted background as a
+- **2026-12-24, from the issue triage in PR #2595 (#2582): `write_fullprof_pcr` writes a fitted background as a
   flat line at height 10, and a Python caller is not told.** Checked at `0b6208092` (Windows, `[dev]`): a Chebyshev
   fit at about 240 counts writes `5.0 10.0 0.0` and `155.0 10.0 0.0`, with `diagnostics` empty. The
   docstring says a background other than a manual one does not travel, and the GUI's export dialog
