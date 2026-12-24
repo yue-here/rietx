@@ -138,6 +138,33 @@ one per pattern.
 
 ## Handover log
 
+### 2026-12-24 (3rd session) — approved as built, and the guide leads with a known volume
+
+Yue approved the restraint on a formula as it stands. The guide now opens it with its best
+use, a cell volume known from another measurement. On a simulated rutile pattern that
+restraint cuts the volume's esd from 0.0034 to 0.0019 Å³. How to limit one parameter now has a
+guide of its own, and the restraint guide sends the reader there.
+
+- *Ruling.* "2610: A." (Yue, 2026-12-24). A is the design as built: the name
+  `ExpressionRestraint`, a formula whose names are looked up in `paths` and then among the
+  variables, and a new entry in a stored project. The other options were B, variables only as
+  `tie(expression=)` reads them, and C, the same form named `Penalty`. The ruling is on this
+  WP's own options, so `docs/rulings.md` does not carry it.
+- *Done.* Merged main `18f6499fa`, with no conflict.
+  - `guides/restrain.md` § Restrain a formula leads with `a*a*c` near 62.460(2) Å³. § Put a limit
+    on a quantity links to `guide-limit` and `guide-limit-equation` in `limit.md` (PR #2620) and
+    keeps what a bound cannot state, the hinge and the `sigma` table.
+  - `limit.md` links back for a quantity computed from several parameters. `switching/topas.md`
+    says that a limit on one parameter is its `max`.
+  - `reference/parametric.md` loses two sentences that #2620 also wrote. It now says that a
+    linear equation carries `PARAMETRIC_OUT_OF_RANGE` only if it also ends outside.
+  - The release fragment's example is the volume.
+- *Measured* (Windows 11, Python 3.12, `[dev]`, neither jax nor torch).
+@@GATES@@
+- *Not built.* The printed result still names no restraint, so a loose hinge is silent there. A
+  line for a restraint that does not hold is a separate change.
+- *Next.* Nothing here. Merge #2610 once CI is green.
+
 ### 2026-12-24 (2nd session) — five fresh agents tried the formula restraint
 
 Five agents who had only the manual and the skill were given two tasks each: keep a cell
