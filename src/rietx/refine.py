@@ -240,7 +240,7 @@ from .schemas.results import (
     _stage_lines,
 )
 from .schemas.sequential import _rejected
-from .schemas.structure import Phase, Structure
+from .schemas.structure import Phase, Structure, is_scaffold_phase
 from .strategy.calibration import check_calibrant, settle_stage, settle_wavelength
 from .strategy.refit import RETIRED_FIT_KEYWORDS, _all_at_once, _collapse, check_staged
 from .strategy.staged import (
@@ -10416,49 +10416,129 @@ class Refinement:
                          mode: Mode | None = None,
                          two_theta_limits: tuple[float, float] | None = None
                          ) -> list["ReflectionRow"]:
-        """Every (emission line, reflection) as typed rows, after a fit or from a pattern.
+        """Every (emission line, reflection) as typed rows: a fit's, a pattern's or a 2θ range's.
 
         See :func:`rietx.io.exporters.reflection_table`.  In Le Bail/Pawley
         mode the intensities are the extracted/refined ones held on the model.
         On a time-of-flight bank there is one row per reflection, placed by
         ``tof`` in µs, with ``wavelength`` and ``two_theta`` ``None``.
 
-        With no ``data``, the rows of the last fit.  **With ``data`` no fit is
+        With no argument, the rows of the last fit.  **With ``data`` no fit is
         needed** (WP-1947, issue #891): the rows of :meth:`evaluate` on that
         pattern at the current values, which are the rows an empty-stage fit
         reports, from the same phase peaks the forward model draws, so a tick
         list needs no extinction test of its own.  ``mode`` and
         ``two_theta_limits`` (default this refinement's own, the last fit's, as
-        the no-pattern form reads them) mean what they mean to
-        :meth:`evaluate`, and only with ``data``; after a fit, on the pattern it
-        ran on, the two forms therefore list the same reflections.  Nothing
-        on this refinement is written or replaced.  That form is a scan's:
-        a bank's pattern is refused by name, as :meth:`evaluate` refuses it.
+        the no-argument form reads them) mean what they mean to
+        :meth:`evaluate`; after a fit, on the pattern it ran on, the two forms
+        therefore list the same reflections.
+
+        **With ``two_theta_limits`` alone no pattern is needed either** (#990):
+        the reflections of the models at their current values whose 2θ lies in
+        the range, ends included, ``0 < low < high < 180``.  Intensities come
+        from each phase's atoms, or from the table a phase with
+        ``intensities="extracted"`` holds, so a range is refused where they
+        would have to come from a pattern: under Le Bail or Pawley mode
+        (``mode="rietveld"`` lists what the atoms give), on a phase with
+        ``intensities="pawley"``, on the placeholder atom of a cell-only phase,
+        and on a held table that lacks a reflection of the range.
+
+        Every row carries ``relative_intensity``, the strongest row of its
+        phase in the returned table at 100.  The first two forms also list
+        reflections just outside the data, whose tails reach it, so the row at
+        100 may be one of those.  Coincident reflections stay separate rows.
+        Nothing on this refinement is written or replaced.  Both argument forms
+        are a scan's: a bank's is refused by name, as :meth:`evaluate` refuses
+        it.
         """
         from .io.exporters import reflection_table
 
         if mode is not None:
             check_mode(mode)
+        if data is not None and not isinstance(data, PatternData):
+            raise TypeError(
+                f"reflection_table() takes a PatternData first, not "
+                f"{type(data).__name__}. A 2θ range is passed by name: "
+                f"reflection_table(two_theta_limits=(low, high)).")
+        if data is None and two_theta_limits is not None:
+            return self._rows_in_range(mode, two_theta_limits)
         if data is not None:
             require_two_theta(data, "Refinement.reflection_table()",
                               instrument=self.instrument)
             _refuse_without_phases(self.structure, "reflection_table")
             return self._evaluated(data, mode, two_theta_limits).reflection_table()
-        if mode is not None or two_theta_limits is not None:
+        if mode is not None:
             raise ValueError(
-                "reflection_table(mode=..., two_theta_limits=...) describe an "
-                "evaluation and need the pattern to evaluate on: "
-                "ref.reflection_table(data, mode=...). With no pattern the "
-                "rows are the last fit's, under its own mode and limits.")
+                "reflection_table(mode=...) with no range would need the pattern "
+                "to evaluate on: ref.reflection_table(data, mode=...). Without "
+                "a pattern, ref.reflection_table(two_theta_limits=(low, high)) "
+                "lists what the atoms give. With no argument the rows are the "
+                "last fit's, under its own mode.")
         if self._model is None or self.result_ is None:
             raise RuntimeError(
-                "reflection_table() with no pattern lists the last fit's "
-                "rows, and this Refinement has not been fitted. Pass the "
-                "pattern to list them at the current values: "
-                "ref.reflection_table(data).")
+                "reflection_table() with no argument lists the last fit's "
+                "rows, and this Refinement has not been fitted. To list them "
+                "at the current values, pass the pattern, "
+                "ref.reflection_table(data), or a range, "
+                "ref.reflection_table(two_theta_limits=(low, high)).")
         # the answer frozen with the result, as in report() (WP-1421)
         answer = self._answer
         return reflection_table(self._model, answer["values"], answer["structure"])
+
+    def _rows_in_range(self, mode: Mode | None, limits: tuple[float, float]
+                       ) -> list["ReflectionRow"]:
+        """:meth:`reflection_table` over a range with no pattern: the forward
+        model's rows, read off a compile on a throwaway grid spanning it.
+
+        No row depends on the grid, since intensities are integrated (a 0.01°,
+        0.1° and 1° grid gave bit-identical rows on three COD structures).
+        """
+        from .io.exporters import _with_relative_intensity, reflection_table
+
+        require_two_theta(None, "Refinement.reflection_table()",
+                          instrument=self.instrument)
+        _refuse_without_phases(self.structure, "reflection_table")
+        try:
+            lo, hi = (float(x) for x in limits)
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"two_theta_limits is a (low, high) pair of degrees, not "
+                f"{limits!r}.") from None
+        if not 0.0 < lo < hi < 180.0:
+            raise ValueError(
+                f"two_theta_limits must satisfy 0 < low < high < 180 degrees, "
+                f"not ({lo:g}, {hi:g}).")
+        for phase in self.structure.phases:
+            if phase.intensities != "extracted" and is_scaffold_phase(phase):
+                raise ValueError(
+                    f"phase {phase.name!r} is a cell with a placeholder atom "
+                    f"(lebail_scaffold), so a range has no intensities to "
+                    f"list. Give it its atoms, or pass the pattern with "
+                    f"mode='lebail' or mode='pawley'.")
+        mode = mode or self._mode
+        if _frees_intensities(phase_modes(self.structure, mode)):
+            raise ValueError(
+                "a range with no pattern cannot list intensities that come "
+                "from a fit (" + (
+                    f"mode={mode!r}; mode='rietveld' lists what the atoms give"
+                    if mode != "rietveld" else
+                    "a phase has intensities='pawley'; set it to 'structure' "
+                    "to list what its atoms give"
+                ) + "). Pass the pattern, or call with no argument after a fit.")
+        trial = self._trial(record=False)
+        table = ParameterTable(trial.structure, trial.instrument)
+        trial._declare_variables(table)
+        trial._apply_ties(table)
+        # compile_model refuses a range under ten points, hence sixteen
+        grid = PatternData(two_theta=np.linspace(lo, hi, 16).tolist(),
+                           intensity=[0.0] * 16)
+        # nothing moves, as in the pattern form's empty stage: a free magnetic
+        # width would otherwise split its rows into nuclear and magnetic
+        model = _compile_for(trial.structure, trial.instrument, grid, mode=mode,
+                             moving_paths=set())
+        rows = reflection_table(model, table.decode(table.x0()), trial.structure)
+        return _with_relative_intensity(
+            [r for r in rows if lo <= r.two_theta <= hi], trial.structure)
 
     def write_reflection_table(self, path: str | Path, **kw) -> None:
         """Write the reflection table to the file ``path``, CSV or TSV by its

@@ -27,7 +27,7 @@ References
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import gemmi
@@ -54,7 +54,7 @@ from ..schemas.results import (
     QuantitativePhaseAnalysis,
     RefinementResult,
 )
-from ..schemas.structure import Structure
+from ..schemas.structure import Structure, is_scaffold_phase
 from .cif.blocks import block_name, write_document, write_structure_block
 from .cif.numbers import LINE_MAX, number, text
 from .cif.powder import write_pattern_block, write_reflection_loop
@@ -159,12 +159,19 @@ class ReflectionRow:
     #: ``two_theta`` (issue #1985).  Written by :func:`reflection_table`'s
     #: bank branch.
     tof: float | None = None
+    #: ``intensity`` over the strongest row of the same phase in this table,
+    #: × 100 (#990).  Rows are compared as they stand: coincident reflections
+    #: are not summed, nor a reflection's nuclear and magnetic rows.  ``None``
+    #: where every row of the phase is zero, and where the intensities are
+    #: computed from the placeholder atom of a cell-only phase, which says
+    #: nothing about any substance.
+    relative_intensity: float | None = None
 
 
 REFLECTION_COLUMNS = (
     "phase", "line", "wavelength", "h", "k", "l", "d",
     "two_theta", "multiplicity", "f_squared", "intensity", "satellite_order",
-    "component", "merged_group",
+    "component", "merged_group", "relative_intensity",
 )
 
 #: A bank's table: the flight time where a scan has its line, wavelength and
@@ -173,6 +180,7 @@ REFLECTION_COLUMNS = (
 BANK_REFLECTION_COLUMNS = (
     "phase", "h", "k", "l", "d", "tof", "multiplicity", "f_squared",
     "intensity", "satellite_order", "component", "merged_group",
+    "relative_intensity",
 )
 
 
@@ -271,7 +279,29 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
             else:  # Le Bail / Pawley: intensity is extracted/refined, not from |F|²
                 f2 = None
             _emit(model.phase_peaks(ip, values), f2, "total")
-    return rows
+    return _with_relative_intensity(rows, structure)
+
+
+def _with_relative_intensity(rows: list[ReflectionRow], structure: Structure
+                             ) -> list[ReflectionRow]:
+    """``rows`` with each one's :attr:`ReflectionRow.relative_intensity` set
+    against the strongest row of its phase among them."""
+    strongest: dict[int, float] = {}
+    for r in rows:
+        strongest[r.phase_index] = max(strongest.get(r.phase_index, 0.0),
+                                       r.intensity)
+    placeholder = {ip for ip, p in enumerate(structure.phases)
+                   if p.intensities == "structure" and is_scaffold_phase(p)}
+    out = []
+    for r in rows:
+        top = strongest[r.phase_index]
+        # |F|² there was computed from the placeholder; a fit's extracted or
+        # refined intensity on the same phase has f_squared None and is real
+        unknown = r.phase_index in placeholder and r.f_squared is not None
+        # divide first: 100 * x / x is not 100.0 for every x
+        out.append(replace(r, relative_intensity=None if unknown or not top > 0.0
+                           else 100.0 * (r.intensity / top)))
+    return out
 
 
 def _merged_group_numbers(model: CompiledModel, ip: int, n: int) -> list[int | None]:
@@ -317,6 +347,7 @@ def write_reflection_table(rows: list[ReflectionRow], path: str | Path, *,
                     "" if r.f_squared is None else _g(r.f_squared),
                     _g(r.intensity), r.satellite_order, r.component,
                     "" if r.merged_group is None else r.merged_group,
+                    "" if r.relative_intensity is None else _g(r.relative_intensity),
                 ])
                 continue
             w.writerow([
@@ -325,6 +356,7 @@ def write_reflection_table(rows: list[ReflectionRow], path: str | Path, *,
                 "" if r.f_squared is None else _g(r.f_squared), _g(r.intensity),
                 r.satellite_order, r.component,
                 "" if r.merged_group is None else r.merged_group,
+                "" if r.relative_intensity is None else _g(r.relative_intensity),
             ])
 
 
