@@ -728,6 +728,11 @@ def _special_details(result: RefinementResult, structure: Structure) -> list[str
                     "SCOR; the TOPAS Technical Reference describes no such "
                     "factor")
         out.append(esd + ".")
+    if result._derived_esds_lost:
+        out.append("This model was taken back from the refinement's history, which "
+                   "keeps the su of each parameter. The correlations between them "
+                   "could not all be computed again, so the su of a cell volume, a "
+                   "distance or an angle written without one is not known.")
     # a refined value with no esd says so, as the profile text does (WP-2219)
     no_su = {p.path for p in result.parameters if p.stderr is None}
     tag = "_pd_proc_ls_special_details"
@@ -1014,8 +1019,12 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
             + (", with the Berar-Lelann factor" if result.statistics.esd_inflation
                is not None else "") + ".")
     if any(su is None for su in sus):
-        details.append("A value written without su depends on nothing refined, "
-                       "or is fixed by symmetry.")
+        details.append(
+            "A value written without su depends on nothing refined, is fixed by "
+            "symmetry, or has an su that is not known "
+            "(_pd_proc_ls_special_details)." if result._derived_esds_lost else
+            "A value written without su depends on nothing refined, "
+            "or is fixed by symmetry.")
     if dropped:
         details.append(f"{dropped} row{'s' if dropped > 1 else ''} whose image "
                        "needs a lattice translation beyond the one-digit symmetry "

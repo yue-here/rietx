@@ -273,8 +273,8 @@ open under the same track; neither tiers a gate.
       clears the 5σ peak floor in 146 places, and `add_impurity_phase` reads 0.90 on a specimen with no
       impurity (`test_stiff_background_reports_the_misfit_between_the_peaks`). Fix the peak floor's
       baseline.
-- [ ] The clash table: gates that read the same misfit, the background screen against the
-      Layer-0 peak-cluster regions (WP-1055), abstention against maturity.
+- [x] The clash table: gates that read the same misfit, the background screen against the
+      Layer-0 peak-cluster regions (WP-1055), abstention against maturity (entry of 2026-12-24, third).
 - [ ] The batch to the maintainer, each brief opening with its stakes line (the record
       § The rule, 2026-10-20); rulings dated into the table.
 - [ ] Approved demotions; the `THRESHOLDS_VERSION` bump once, with 2003's rulings folded
@@ -290,7 +290,9 @@ open under the same track; neither tiers a gate.
       error"), in the three `summary()` methods and in `usable_under`'s docstring. A test
       covers an `allow` on `MODEL_FAR_FROM_DATA`. The low-count case that makes this matter
       (Rwp > 0.8 on a well-fitted pattern averaging under about 1.6 counts a channel,
-      inferred) is that code's threshold, which WP-2005 owns.
+      inferred) is that code's threshold, which WP-2005 owns. *(Dated 2026-12-24: the low-count case is
+      gone. PR #1577 replaced the 0.8 bar, and no correct Rietveld fit at 0.05 to 1 counts a channel is flagged. What
+      can still be flagged is a correct but weak phase in Pawley or Le Bail.)*
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
 - [x] `layer2.py`'s impurity-cap action (~713) and `reindex_or_recheck_cell` (~1022) name
       `refine_sample_displacement` among their alternatives on every geometry, a parameter
@@ -342,7 +344,82 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-24 (third) — the clash table: which statements of a report read one misfit (ghostshift runner, branch `wp2004-clash-table`)
+
+One known fault at a time was planted in the eight `rietx compare` standards, in the measured pattern and in a noise-only
+simulation of it, and refitted twice without the cure: **760 reports**, 33 pairs of statements counted (`2004-batch/`,
+`clash_plant.py` and `clash_table.py`; Windows, `[dev]`, development data). The sizes were 0.05, 0.2 and 1 FWHM for a wrong
+zero or cell, and two for most others. Biso was not planted on brucite, where it passes the bound. A wrong scale was not planted,
+since every refit frees it.
+
+| Pair | Reports | Outcome |
+|---|---|---|
+| `unmatched_calc` "too little intensity" / the position or width trend | 62 % of 42 288 rows sit on a line with ≥ 90 % of its intensity, 11 % on one with < 50 % | **Clash, fixed**: the text says the observed curve falls below the calculated one |
+| a region's `gates_passed` / Layer 1 abstains | 176 | **Clash, fixed**: the text called `gates_passed` the only field to branch on. With the zero 1 FWHM off, 14 of 14 passing regions' readings were near 0.38 of the shift |
+| a sample width suggested for lines drawn too broad / that width at 0 | 39 | **Clash, fixed**: not suggested; 0 on the changed tree |
+| impurity suggested / none planted | 232 of 696 (54 of 64 with one planted) | Clash. `wp2004-report-rows-rest` removes the suggestion |
+| strong peaks left out as a shift / no position suggestion | 97 of 113 | Clash, same branch |
+| texture detected / impurity suggested | 16 | Already hedged by `caveat`, which that branch removes with the suggestion |
+| `unmatched_obs` "no reflection" / the satellite arm "on a reflection" | 1 858 of 18 780 rows | Clash: 0.08° against 0.4 FWHM. `wp2004-match-window` changes the 0.08°; the satellite radius is Mike's |
+| strain detected / none planted, simulated | 10, all brucite | Two strong lines carry that pattern. The same report names the zero or width. Recorded for the strain verdict's brief |
+| background off the peaks (χ² ≥ 3, d < 1) / Layer 0's peaks | 191 | No clash. Peak tails give the same numbers as a stiff background, and both are printed without a verdict |
+| background off the peaks / background absorbing ≥ 0.3 | 3 | No clash: the stiff and the free failure speak apart |
+| immature by Rwp / ≥ 40 % of the misfit readable | 53 | The maturity limits stay (2026-12-23); the text fix covers it |
+| abstained / texture, strain or gap ≥ 1.5 speaks | 68 | By design: a direction is a cause of immaturity |
+| gap ≥ 1.5 / a position or width suggestion above 0.25 | 3 | No clash |
+| gap ≤ 1.1 / an intensity suggestion above 0.25 | 4 | No clash. 38 at any confidence |
+| two position suggestions / called separable | 23 of 106 | Four of 21 short refits named the wrong one of zero and cell at ≥ 0.5. The separability limit stays (2026-12-23) |
+| size or strain / the instrument's widths | 161 | One trend, repeated by design and named as alternatives |
+| asymmetry suggested / none planted, simulated | 13 | A fixed 0.5 for a displaced line's shape. Recorded, not changed |
+| `PEAK_WIDTH_LAW_MISMATCH` / widths right, simulated | 30 | Outside `report/`: on brucite the census measured 0.046° for lines drawn 0.223° wide. WP-2005's |
+| texture / Biso or scale; Biso / scale; GoF² / χ²; trend / microstructure separable; `expected_delta_chi2`; `MODEL_FAR_FROM_DATA` / immature | 0 each | No clash |
+
+The other pairs are in `clash_counts.json`. The report was silent in 74 reports with Layer 1 on and a GoF of 1.3 or more, mostly
+under a stiff background, a wrong occupancy or a wrong Biso. Its numbers move there and nothing more is printed (ruled 2026-11-21).
+
+**What moved.** On the re-run, 41 active suggestions in 39 reports are gone, and every other suggestion and confidence is
+identical. `THRESHOLDS_VERSION` 1.34. No row changed in the audit table, and no threshold moved.
+
+**Settled by Claude, checked blind 2026-12-24** (reader text and reader output, delegated 2026-11-22):
+- The `unmatched_calc` text says what the code measures. The alternative was a new observed-over-calculated field, which no case asks for.
+- `abstained_reason` is read before `gates_passed`. The alternative was a gate code that fails every region, which reports a failure nobody measured.
+- The width suggestion is not emitted. Claude's first pick kept it, marked inactive. The checker preferred the asymmetry
+  suggestion's rule in the same function (a parameter at 0 asked for less), and that stands.
+- The peaks left out as a shift are recorded and not rebuilt. **If Yue refuses `wp2004-report-rows-rest`**, `UnidentifiedPhase`
+  owes the left-out count, and `_impurity_evidence`'s docstring a true reason.
+- Strain's false detections on brucite are a count for that same brief. If `detected` stays, "measures the specimen, not the
+  residual" is false under a wrong zero or width, and is owed a correction.
+
+**Where it meets the waiting branches.** `wp2004-match-window` gains conflicts in `report.md`, `help.py`, `layer0.py` and
+`schemas.py`: keep this text and that branch's radius. `wp2004-peak-floor` gains one in `concepts/report.md`.
+`wp2004-report-rows-rest` gains none: every file it conflicts in conflicted with stack 9 already.
+
+**Gates** (Windows, `[dev]`): fast tests of every file naming the report, the docs or the GUI, 19 160 passed, 545 skipped,
+43 xfailed and 2 failed. Both failures are `test_gui_dist.py`, since the GUI's build is left to main (`GUI_DIST_PUBLISH`); with a local build that file passes, 17. Slow report
+rows 4 passed, SRM 660c 6 passed, alarms 9 passed and 1 xfailed, GUI vitest 1 312 passed. The LaB₆ printout loses one line, a
+suggestion at confidence 0.10 to free a strain that is already 0.
+
+### 2026-12-24 (second) — what the report's screens cost (ghostshift runner, first commit of `wp2004-report-rows-rest`)
+
+The strain and texture screens take about a third of the time they did. A plain fit never paid it.
+`Refinement.report()` does, and so do `fit(stage_reports=True)` and the GUI's Report tab. Run in turn on one PC, both screens
+together fell from 0.21 to 0.10 s on fluorite and from 3.50 to 1.33 s on fluorapatite (development data; Windows). The aim of
+5 % of the shortest fit is **not reached**: on fluorite, whose fit takes 1.4 s, the screens take 9 % of it. `r2` moved by at
+most 0.0053 over 28 patterns, and no verdict moved.
+
+*Merged in the c4aacd stack:* the solve that survives a peak whose columns underflow, from the entry below, now
+works on a copy of the matrix, because the width fits and the texture screen share it. A test holds that. The width
+esds of the entry below are read off that shared matrix too. Read again after the merge, on the same fits: on the
+eight standards r2 moved by at most 0.0013, and the ratios and the narrowest width over its esd agree to four digits. On one
+simulated acridine pattern r2 went from 0.578 to 0.589. The row of
+`_GAIN_SHARE` is the one `generality-review` asked for, tier 3.
+
+**Not in it.** The branch's other commits remove the impurity suggestion and the limits of the strain verdict. They wait for Yue.
+*2026-12-24:* this entry's commit is on `main`, in PR #2612.
+
 ### 2026-12-24 — the report's screens: a verdict that no longer follows its solver (ghostshift runner, branch `wp2004-screen-defects`)
+
+*2026-12-24:* merged in PR #2601, all but the match window below.
 
 Base: stack 7 (`3d8978820`). All standards below are development data; Windows, `[dev]`, loaded PC.
 
@@ -386,7 +463,7 @@ fitted width sits near zero, so the quotient is large. The next paragraph answer
 
 *A ratio only between widths the data see* (2026-12-24, branch `strain-ratio-esd`). Every fitted width now has an
 esd, from the normal matrix of the Stephens fit, scaled and inverted as the package's own is. A width under 3 of its
-esds (`PHASE_SUPPORT_SIGMA`, WP-1523's rule for an unseen phase) is not named. The ratio needs both.
+esds (`STRAIN_WIDTH_SIGMA`, equal to `PHASE_SUPPORT_SIGMA`, WP-1523's number for an unseen phase) is not named. The ratio needs both.
 `StrainAnalysis.narrowest_over_esd` carries the number.
 
 | patterns | axis right, before → after | `detected` | ratio quoted | ratio over the true one |
@@ -411,6 +488,15 @@ Settled by Claude, each checked blind by the `decision-check` agent on 2026-12-2
 *What the esd does not cover.* It is the width fit's own, with the instrument's widths and the background held. On weaker
 strain with the profile refined, ratios with the narrowest width at 5 to 38 esds still read 1.7 to 5.6 times too large.
 The help entry of `anisotropy` says so.
+
+*Tried and dropped: 3 esds of the width's square* (2026-12-24). It asks 6 of the width's own, because a pattern near
+zero answers in proportion to a Lorentzian width and not to its square. On 1 400 isotropic patterns of 8 to 11 lines it lowers the false
+`detected` from 93 to 36, and on 2 000 with an axis planted the right ones from 1 736 to 1 545.
+
+*The width over its esd, against a refit with the width held at zero* (2026-12-24, 28 phases with the narrowest width at
+3 to 13 of its esds). The root of the rise in χ² over χ²_red is what the ratio should equal. Its median is 0.86 of it, from 0.42
+to 2.0. In five of the 28 the root is under 3, so there the esd is somewhat small. The square's ratio is half
+the width's by its definition, and lies further off.
 
 *Left as it is.* The arm folds the instrument's Y in only where a width is exactly zero. A width that is not zero and not
 seen could ask the same. It would change which column is read, so it needs its own measurement.
@@ -519,6 +605,7 @@ height over its esd in the texture arm, and of the largest intensity in the stra
 ### 2026-12-23 (part B) — twelve limits become numbers, `HIGH_CORRELATION` becomes `info` (ghostshift runner, branch `wp2004-limits-to-numbers`)
 
 On brief 3's answer ("skip it", the entry below). The branch stands on `wp2004-rulings-1223`.
+*2026-12-24:* merged in PR #2601.
 
 **What a reader sees.** `tests.reader_output` on the SRM 660c fit loses one summary line: "Fitted
 `instrument.geometry.sample_displacement` = -0.0791559 stands 67σ from 0 but is exchangeable with the held

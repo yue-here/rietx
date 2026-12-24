@@ -187,7 +187,7 @@ class SeriesEntry(Base):
     absorption: AbsorptionCorrection | None = None
     microstructure: list[PhaseMicrostructure] = Field(default_factory=list)
     air_scatter_chi2_share: float | None = None
-    roughness_depression: float | None = None
+    roughness_intensity_decrease: float | None = None
     low_angle_residual: LowAngleResidual | None = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
 
@@ -2023,17 +2023,38 @@ class SeriesResult(Base):
                              f"independent cold pair reproduces "
                              f"{s.cold_ratio:.2f}× of it")
 
-        held = sorted({p for e in self.entries for d in e.diagnostics
-                       if d.code == "PHASE_UNCONSTRAINED" for p in d.where})
-        n_held = sum(any(d.code == "PHASE_UNCONSTRAINED" for d in e.diagnostics)
-                     for e in self.entries)
+        # PHASE_UNCONSTRAINED's ``where`` names the paths it held and the
+        # paths of the findings it absorbed, a scale on its floor among them.
+        # A floored value is a limit the fit reached, not one handed in, so
+        # it is told apart by its row's ``at_bound``, the bound findings'
+        # projection, rather than listed as held
+        held_by: dict[str, set[int]] = {}
+        bound_by: dict[str, set[int]] = {}
+        for i, e in enumerate(self.entries):
+            on_bound = {r.path for r in e.parameters if r.at_bound}
+            for d in e.diagnostics:
+                if d.code != "PHASE_UNCONSTRAINED":
+                    continue
+                for p in d.where:
+                    (bound_by if p in on_bound else held_by).setdefault(
+                        p, set()).add(i)
+        held = sorted(held_by)
+        bound = sorted(bound_by)
+        n_held = len(set().union(*held_by.values()))
+        n_bound = len(set().union(*bound_by.values()))
         if held:
             lines.append(f"    phase support: held in {n_held} of "
                          f"{len(self.entries)} patterns ({', '.join(held[:4])}"
                          f"{' …' if len(held) > 4 else ''}) — a held value is "
                          f"the one you handed in, not a measurement, so it is "
                          f"not a point on a trajectory either")
-        else:
+        if bound:
+            lines.append(f"    phase support: on a bound in {n_bound} of "
+                         f"{len(self.entries)} patterns ({', '.join(bound[:4])}"
+                         f"{' …' if len(bound) > 4 else ''}) — of a phase the "
+                         f"data cannot see, so the value is the limit, not a "
+                         f"measurement")
+        if not (held or bound):
             lines.append("    phase support: every phase carried the data in "
                          "every pattern (no PHASE_UNCONSTRAINED)")
 

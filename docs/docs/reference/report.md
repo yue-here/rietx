@@ -41,7 +41,7 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.thresholds_version` | the version of the gate thresholds | always |
 | `FitReport.rwp`, `FitReport.gof` | the result's Rwp and goodness of fit | always |
 | `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always; `regions` is empty on a time-of-flight bank |
-| `FitReport.unmatched` | residual peaks no calculated reflection explains, and calculated reflections with too little intensity under them | always; empty on a time-of-flight bank |
+| `FitReport.unmatched` | residual peaks no calculated reflection explains, and calculated reflections the observed curve falls below | always; empty on a time-of-flight bank |
 | `FitReport.tof_regions`, `FitReport.tof_unmatched` | the same two lists on a time-of-flight bank, in µs ([On a time-of-flight bank](#on-a-time-of-flight-bank)) | empty on a scan, and on a bank report built without the compiled model |
 | `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always; empty on a time-of-flight bank |
 | `FitReport.summary` | the report as prose, one sentence a line | always |
@@ -93,13 +93,14 @@ On the NAC Rietveld fit 15 of 53 regions are kept, and they carry 74 % of χ².
 
 `FitReport.unmatched` holds `UnmatchedPeak` entries of two kinds.
 An `unmatched_obs` entry is a local maximum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} high, with no calculated tick within {{ LAYER0_MATCH_TOL_DEG }}°.
-An `unmatched_calc` entry is a local minimum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} deep within {{ LAYER0_MATCH_TOL_DEG }}° of a tick: a predicted reflection with too little intensity under it.
+An `unmatched_calc` entry is a local minimum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} deep within {{ LAYER0_MATCH_TOL_DEG }}° of a tick: a predicted reflection the observed curve falls below.
+A reflection drawn at a wrong position or width leaves one with its whole intensity there, so an entry is no sign by itself that the reflection is weak or absent.
 
 | Field | Is | Reads as |
 |---|---|---|
 | `UnmatchedPeak.two_theta` | its position, in degrees | where to look |
 | `UnmatchedPeak.height_over_sigma` | its height in units of the local esd | how strong the evidence is |
-| `UnmatchedPeak.kind` | `"unmatched_obs"` or `"unmatched_calc"` | which side is missing: an observed peak the model lacks, or a predicted line with no intensity under it |
+| `UnmatchedPeak.kind` | `"unmatched_obs"` or `"unmatched_calc"` | which curve is higher: the observed one, away from any line, or the calculated one, at a line |
 | `UnmatchedPeak.flank` | a `FlankEvidence` on every `unmatched_obs` entry; `None` on an `unmatched_calc` one | where the peak sits against the peaks the model draws |
 
 Each entry is one local peak or trough of the residual, at least five channels from the next.
@@ -214,7 +215,7 @@ On the NAC Rietveld fit 14 of the 15 kept regions are attributed.
 | `RegionAttribution.gram_condition` | the condition number of the columns' Gram matrix, each column scaled to unit length | the resolvability gate's statistic: how collinear the columns are in this region |
 | `RegionAttribution.chi2_reduced` | the mean (Δ/σ)² over the region's channels | the significance gate's statistic |
 | `RegionAttribution.has_significant_misfit` | whether `chi2_reduced` exceeds {{ MIN_REGION_CHI2_RED }} | false is a legitimate answer: the region is already fitted to the noise |
-| `RegionAttribution.gates_passed` | true when no gate refused | the field to branch on |
+| `RegionAttribution.gates_passed` | true when no gate refused | the field to branch on, once `FitReport.abstained_reason` is `None`: on an abstained report a region can pass and still be wrong |
 | `RegionAttribution.gate_failures` | one `GateFailure` per refusal | which gate refused, with the numbers |
 
 ### Basis coefficients
@@ -433,6 +434,7 @@ On a synthetic LaB₆ fit with the cell 0.0005 Å off, it predicted 16.16 and fr
 The action a position trend maps to is chosen by geometry, as the templates are.
 `refine_sample_displacement` and `refine_sample_transparency` belong to `bragg_brentano`, and the two capillary offsets to `debye_scherrer`.
 A suggestion naming a parameter the geometry force-fixes would be one nobody can act on.
+For the same reason a trend that asks for narrower lines does not suggest a sample size or strain width that is at its lower bound in every phase.
 `flat_plate_transmission` models neither displacement nor transparency.
 On that geometry a `cos_theta` or `sin_2theta` trend is reported as a shape with no action.
 The diagnosis, a flat specimen off the axis, is right, and there is no parameter a suggestion could free.

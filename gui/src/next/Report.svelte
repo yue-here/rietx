@@ -226,13 +226,13 @@
       <span>GoF <span class="mono tabular">{hl.gof.toFixed(3)}</span></span>
       <span class="muted">Layer 1 on <span class="mono tabular">{hl.gated}</span> regions</span>
       <!-- two counts, not one: an observed peak with no tick is an impurity or a
-           wrong cell, a calculated peak with no intensity what a mispositioned
+           wrong cell, an observed curve below a calculated peak what a mispositioned
            model produces at every peak -->
       {#if hl.unindexed}
         <span class="warn" title="Observed peaks with no calculated reflection nearby">{hl.unindexed} unindexed</span>
       {/if}
-      {#if hl.unobserved}
-        <span class="muted" title="Calculated peaks with no observed intensity: a mispositioned or absent phase, not an impurity">{hl.unobserved} unobserved</span>
+      {#if hl.belowCalc}
+        <span class="muted" title="Places where the observed curve falls below a calculated peak: a wrong position or width, or a weak or absent phase">{hl.belowCalc} calculated above observed</span>
       {/if}
     </p>
 
@@ -320,7 +320,7 @@
     {/if}
 
     {#if unmatched.length}
-      <h3>Peaks with no partner</h3>
+      <h3>Unmatched peaks</h3>
       <table class="rtable peaks">
         <thead><tr><th>2θ</th><th class="num">Height</th><th>Kind</th></tr></thead>
         <tbody>
@@ -328,7 +328,7 @@
             <tr onclick={() => frame(p.two_theta - 0.3, p.two_theta + 0.3)}>
               <td><button class="pick mono" title="Frame this peak on the pattern">{p.two_theta.toFixed(3)}°</button></td>
               <td class="num mono">{num(p.height_over_sigma).toFixed(0)}σ</td>
-              <td>{p.kind === "unmatched_obs" ? "Observed, no reflection" : "Calculated, no intensity"}</td>
+              <td>{p.kind === "unmatched_obs" ? "Observed, no reflection" : "Calculated above observed"}</td>
             </tr>
           {/each}
         </tbody>

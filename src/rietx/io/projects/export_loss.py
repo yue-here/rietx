@@ -20,6 +20,12 @@ in a few words, and the closest equivalent the file holds, if any.  A
 around one write, so a Python caller's diagnostics are unchanged.  The words
 sit beside the message they shorten, at the site, rather than in a table read
 back from the message.
+
+What a writer never writes is a third case (WP-1911, #2582): a fitted
+background in a ``.pcr``, which this package does not translate into
+FullProf's points, polynomials or Chebyshev series, or a sample width in a
+``.EXP`` written with no histogram.  Refusing it would refuse nearly every
+export, so :func:`not_written` names it at either ``strict``.
 """
 
 from __future__ import annotations
@@ -40,6 +46,9 @@ CODE = "EXPORT_SETTING_CHANGED"
 #: form rietx's own reader of that format refuses (info): a different
 #: consequence, so a different code rather than a level on one.
 CODE_READ_BACK = "EXPORT_NOT_READ_BACK"
+#: The code for what the model carries and the file leaves out at either
+#: ``strict`` (warning), because refusing it would refuse nearly every export.
+CODE_NOT_WRITTEN = "EXPORT_FIELD_NOT_WRITTEN"
 
 
 @dataclass(frozen=True)
@@ -144,6 +153,77 @@ def setting_changed(strict: bool, diagnostics: list | None, refusal: str, *,
     else:
         diagnostics.append(Diagnostic(level="warning", code="EXPORT_SETTING_CHANGED",
                                       where=[where], message=message))
+
+
+def not_written(diagnostics: list | None, *, where, file: str, what: str,
+                instead: str, suggestion: str) -> None:
+    """Name what ``file`` leaves out, whatever ``strict`` is (#2582).
+
+    ``what`` completes "The {file} does not state …".  ``instead`` is a
+    few sentences: what stands in its place, and whether it is held.
+    ``suggestion`` is what to do in the other program.  With no list to
+    append to it says nothing, as every other writer note does.  The site
+    calls :func:`record` for the export dialog itself, one line per setting.
+    """
+    if diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="warning", code="EXPORT_FIELD_NOT_WRITTEN",
+            message=f"The {file} does not state {what}. {instead}",
+            suggestion=suggestion, where=list(where)))
+
+
+def and_list(words: list[str]) -> str:
+    """``a``, ``a and b`` or ``a, b and c``, for a message."""
+    return " and ".join(filter(None, [", ".join(words[:-1]), words[-1]]))
+
+
+def intensities_not_written(diagnostics: list | None, structure, *, file: str,
+                            program: str) -> None:
+    """Name each phase whose peak intensities rietx does not take from its atoms.
+
+    Such a phase is marked in ``Phase.intensities``, and each mark has its own
+    note.  ``"pawley"`` refines the intensities.  ``"extracted"`` holds them
+    while the scale refines, to reach a weight fraction, so a fit there with
+    free intensities would lose what the phase is for.  FullProf's counterpart
+    is ``Jbt = 3``: intensities held as a file gives them (``Irf = 2``) and the
+    scale refined (``docs/practice.md`` § A structure-free phase beside a
+    structural one).  The table is |F|² (:meth:`rietx.Refinement.extracted_phase`),
+    and which form a ``Jbt = 3`` file expects is not checked.  No GSAS
+    counterpart is known here.
+
+    The phase has atoms of its own, since
+    :func:`refuse_without_atoms` stopped one with only the placeholder.  The
+    file states those atoms, so the other program computes these intensities
+    from atoms the fit did not use.  A phase that ``fit(mode="pawley")`` or
+    ``"lebail"`` treated as structure-free is not named, because nothing in
+    the ``Structure`` records the mode.
+    """
+    check = f"Before you refine in {program}, check the phase's atoms in the file"
+    kinds = {
+        "pawley": ("which rietx fits without a structure",
+                   f"{check}, or fit the phase without a structure there too."),
+        "extracted": (
+            "which rietx holds as |F|² extracted from another fit while the "
+            "scale refines",
+            {"FullProf": "In FullProf, give the phase the same intensities in a "
+                         "reflection file, in the form FullProf reads, and "
+                         "refine its scale (Jbt = 3 with Irf = 2).",
+             "GSAS": f"{check}. A fit without a structure there gives the phase "
+                     "no meaningful weight fraction."}[program]),
+    }
+    for kind, (how, suggestion) in kinds.items():
+        phases = [(i, ph) for i, ph in enumerate(structure.phases)
+                  if ph.intensities == kind]
+        if not phases:
+            continue
+        where = [f"phases.{i}.intensities" for i, _ in phases]
+        record(where, "Peak intensities", "computed from the atoms")
+        names = and_list([repr(ph.name) for _, ph in phases])
+        not_written(
+            diagnostics, where=where, file=file,
+            what=f"the peak intensities of {names}, {how}",
+            instead=f"{program} computes them from the atoms in the file instead.",
+            suggestion=suggestion)
 
 
 # The TOPAS and GSAS writers reach their refusals through several helper
