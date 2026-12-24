@@ -9824,6 +9824,12 @@ ROWS: tuple[Row, ...] = (
                  "squares shows the gap."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.optimize.identifiability.TOP_CORRELATIONS_K", "constant", value=5),
+    Row("rietx.optimize.lapack._GRAM_TILE", "constant", tier=1, value=96,
+        evidence=("numerical setting: the rows of a block in which gram forms a normal matrix, so "
+                  "that OpenBLAS runs no syrk on every logical core. It regroups one sum, so it "
+                  "moves time and no answer beyond rounding; tests/test_lapack_fallback.py::"
+                  "test_gram_is_the_plain_product_to_its_rounding_bound holds it to that bound "
+                  "and to numpy's own bits up to one block (WP-1335)")),
     Row("rietx.optimize.least_squares._CHAIN_RANK_RTOL", "constant", tier="invariant",
         value=1e-10,
         evidence=("answer-invariant: it chooses between a directional peak-chain column per "
