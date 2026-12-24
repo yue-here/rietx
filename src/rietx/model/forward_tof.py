@@ -1324,9 +1324,18 @@ def listed_extent(structure: Structure, src: TOFSource, tof_min: float,
     return before, after
 
 
+def solved_lines_of(model) -> list | None:
+    """Each phase's hkl as ``model`` listed them, for ``solved_lines``; ``None``
+    for a constant-wavelength model, whose list no width decides."""
+    if not isinstance(model, CompiledTOFModel):
+        return None
+    return [cp.reflections.hkl for cp in model.phases]
+
+
 def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
                                d_lo: float, d_hi: float,
-                               tof_min: float, tof_max: float):
+                               tof_min: float, tof_max: float,
+                               solved: np.ndarray | None = None):
     """``(reflections, past_margin)``: every line in ``d_lo``-``d_hi``, and
     every line past it whose own width and tail reach the data (#2531).
 
@@ -1337,6 +1346,12 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     (:func:`_line_reach`).  The list is frozen with the windows and sized again
     with them at the next compile, so a width that grows during a fit brings
     its lines in there.  ``past_margin`` marks those lines.
+
+    ``solved`` is the hkl a solve ran on, given by the compile its result is
+    measured on.  The lines past the margin are then those of the solve and no
+    others.  Judged again at the refined widths, a line near the edge of its
+    reach could enter or leave after the last solve, and the result's curve and
+    χ² would be of a list its parameters were never fitted to.
 
     **The Lorentzian reach is the scan's 2 %, not this arm's 1e-4.**  Held to
     1e-4 a Lorentzian is about 1600 FWHM long.  Real banks' instrument files
@@ -1363,7 +1378,11 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     # the first d below the margin whose line falls short: halve until one
     # does, then bisect.  A grid the enumerator would refuse is never asked for.
     near, far = d_lo, 0.5 * d_lo
-    if reaches_from_below(d_lo):
+    if solved is not None:
+        if len(solved):
+            near = min(near, float(d_spacings(solved, *cell).min())
+                       * (1.0 - D_RANGE_SLACK))
+    elif reaches_from_below(d_lo):
         while reaches_from_below(far) and grid_points(far) <= MAX_HKL_GRID_POINTS:
             near, far = far, 0.5 * far
         while near - far > D_RANGE_SLACK * near:
@@ -1385,8 +1404,13 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     below = d < d_lo * (1.0 - D_RANGE_SLACK)
     above = d > d_hi * (1.0 + D_RANGE_SLACK)
     ok, pos, lo, _hi = _line_reach(src, phase, ip, d)
-    keep = np.where(above, ok & (pos - lo <= tof_max),
-                    np.where(below, reaches_from_below(d), True))
+    if solved is None:
+        keep = np.where(above, ok & (pos - lo <= tof_max),
+                        np.where(below, reaches_from_below(d), True))
+    else:
+        ran = {tuple(h) for h in solved.tolist()}
+        keep = ~(above | below) | (ok & np.array(
+            [tuple(h) in ran for h in refl.hkl.tolist()], dtype=bool))
     past = (above | below)[keep]
     if keep.all():
         return refl, past
@@ -1401,7 +1425,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                       restraint_weight_scale: float = 1.0,
                       window_slack_us: float | None = None,
                       orbit_split: list | None = None,
-                      lorentz_window_tol: float | None = None
+                      lorentz_window_tol: float | None = None,
+                      solved_lines: list | None = None
                       ) -> CompiledTOFModel:
     """Freeze reflection lists and evaluation windows for one TOF stage.
 
@@ -1434,6 +1459,10 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     loosened.  It has no effect on the Gaussian branch, whose windows are the
     one-rule windows bit for bit.  A staged plan passes a coarse value in every
     declared stage but the last (``RefinementPlan.stage_lorentz_window_tols``).
+
+    ``solved_lines`` is each phase's hkl from the model a solve ran on
+    (:func:`solved_lines_of`): the compile a result is measured on keeps the
+    solve's lines past the margin (:func:`_generate_bank_reflections`).
 
     What this refuses, by name
     --------------------------
@@ -1735,7 +1764,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         # (``compile_phase_sites``) already read them.  ``None`` is the label's
         # group, the same object as before.
         refl, past = _generate_bank_reflections(
-            src, phase, ip, cell, d_lo, d_hi, tof_min, tof_max)
+            src, phase, ip, cell, d_lo, d_hi, tof_min, tof_max,
+            None if solved_lines is None else solved_lines[ip])
         # A time-of-flight bank scatters off the same nuclei a constant-
         # wavelength neutron bank does, so the neutron scattering-length table
         # is the one that resolves — the branch T-1 already widened in

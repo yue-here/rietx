@@ -100,7 +100,7 @@ from .model.forward import (
     rewindow,
     window_loss,
 )
-from .model.forward_tof import CompiledTOFModel, compile_tof_model
+from .model.forward_tof import CompiledTOFModel, compile_tof_model, solved_lines_of
 from .model.geometry import cell_volumes, fit_geometry_table
 from .model.microstructure import floored_paths, microstructure_table
 from .model.origin import (
@@ -944,7 +944,8 @@ def _compile_for(structure: Structure, instrument: Instrument,
                  window_area_tol: float | None = None,
                  orbit_split: list | None = None,
                  lorentz_window_tol: float | None = None,
-                 movement_slack: bool | None = None) -> AnyCompiledModel:
+                 movement_slack: bool | None = None,
+                 solved_lines: list | None = None) -> AnyCompiledModel:
     """Compile against whichever forward model this **pair** names.
 
     The one routing point, so the four call sites in this module read alike and
@@ -977,7 +978,9 @@ def _compile_for(structure: Structure, instrument: Instrument,
     constant-wavelength compiler's as well: a bank's windows are sized in
     flight time per side and take no movement slack, so it is dropped there.
     ``None`` leaves the compiler's own default and names nothing, as a compile
-    outside a stage always did.
+    outside a stage always did.  ``solved_lines`` reaches the flight-time
+    compiler only: a bank's list past its margin follows the widths, so a
+    result's compile is handed the solve's.
     """
     extra = {} if movement_slack is None else {"movement_slack": movement_slack}
     if data.axis == "tof" or instrument.source.kind == "neutron_tof":
@@ -986,7 +989,7 @@ def _compile_for(structure: Structure, instrument: Instrument,
             moving_paths=moving_paths,
             restraint_weight_scale=restraint_weight_scale,
             window_slack_us=window_slack, orbit_split=orbit_split,
-            lorentz_window_tol=lorentz_window_tol)
+            lorentz_window_tol=lorentz_window_tol, solved_lines=solved_lines)
     return compile_model(
         structure, instrument, data, mode=mode, two_theta_limits=limits,
         moving_paths=moving_paths,
@@ -9384,7 +9387,10 @@ class Refinement:
             # a bank's Lorentzian windows at the answer tolerance whatever the
             # stage ran at: a result is never measured on coarse windows
             # (issue #193, the diagnostic-tense condition)
-            lorentz_window_tol=None)
+            lorentz_window_tol=None,
+            # and the solve's far lines, or a width refined across a line's
+            # reach would report a curve the solve never saw
+            solved_lines=solved_lines_of(model))
         # and the solve's moment frames, never the fresh compile's: this one is
         # built at the fitted cell, so a last stage that moved an angle would
         # otherwise read the refined moment DOFs in a frame they were never

@@ -68,6 +68,7 @@ from .model.forward import (
     recorded_window_tol,
     window_loss,
 )
+from .model.forward_tof import solved_lines_of
 from .model.microstructure import floored_paths, microstructure_table
 from .model.origin import check_joint_origin_sharing, check_origin_ties
 from .model.restraints import summarise_restraints
@@ -3726,7 +3727,8 @@ class JointRefinement:
                          restraint_weight_scale=old.restraint_weight_scale,
                          window_area_tol=recorded_window_tol(window_tol),
                          orbit_split=orbit_split_of(old),
-                         lorentz_window_tol=getattr(old, "lorentz_window_tol", None))
+                         lorentz_window_tol=getattr(old, "lorentz_window_tol", None),
+                         solved_lines=solved_lines_of(old))
             for s, ins, d, lim, tab, old in zip(
                 self.mtable.structures, self.mtable.instruments, data, limits,
                 self.mtable.tables, models, strict=True)]

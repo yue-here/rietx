@@ -290,9 +290,8 @@ def test_a_line_past_the_end_no_longer_moves_the_answer():
 
 def test_a_width_that_grows_brings_its_line_in_at_the_next_compile():
     """The list is frozen with the windows, at the widths a stage starts from.
-    Started too narrow, a stage solves without (1 0 0).  The compile at its
-    answer lists the line, so a one-stage fit says its frozen model was not the
-    one reported, and a second stage fits with it."""
+    Started too narrow, a stage solves without (1 0 0), and its result is of
+    that list.  A second stage lists the line and fits with it."""
     data, scale = cropped_truth(T100 / 1.03)
     widths = ["instrument.source.profile_tof.sig1",
               "instrument.source.profile_tof.gam1", "phases.0.scale"]
@@ -307,11 +306,33 @@ def test_a_width_that_grows_brings_its_line_in_at_the_next_compile():
         ref = rx.Refinement(cubic(scale), bank(start))
         result = ref.fit(data, plan=rx.RefinementPlan(stages=[
             rx.Stage(f"s{k}", on) for k, on in enumerate(stages)]))
-        assert (1, 0, 0) in listed(ref._model)
+        assert ((1, 0, 0) in listed(ref._model)) is (len(stages) == 2)
         chi2[len(stages)] = chi_squared(data, result)
-        if len(stages) == 1:
-            assert "FROZEN_COMPILE_STALE" in {d.code for d in result.diagnostics}
     assert chi2[2] < 1.0 < 100.0 < chi2[1]
+
+
+@pytest.mark.parametrize("joint", [False, True])
+def test_a_result_is_measured_on_the_lines_its_solve_had(joint):
+    """The bank ends where (1 0 0) is just short of its reach at the true
+    widths, and the fit starts 10 % above them, so the stage solves with the
+    line and refines its widths back across that edge.  Listed again at the
+    answer, the line left the result: Rwp 9e-5 solved, 0.030 reported."""
+    data, scale = cropped_truth(T100 / 1.0389)
+    every = ["*phases.0.scale", "phases.0.cell.a", "phases.0.atoms.*.biso",
+             "*instrument.background.c*", "*profile_tof.sig1", "*profile_tof.gam1"]
+    start = bank(dict(WIDE, sig1=1.1 * WIDE["sig1"], gam1=1.1 * WIDE["gam1"]))
+    plan = rx.RefinementPlan(stages=[rx.Stage("all", every)])
+    model = cubic(1.03 * scale, A0 * 1.0001, 0.6)
+    if joint:
+        ref = rx.JointRefinement(model, [start, start.model_copy(deep=True)])
+        result = ref.fit([data, data], plan=plan)
+        lists = [listed(m) for m in ref._models]
+    else:
+        ref = rx.Refinement(model, start)
+        result = ref.fit(data, plan=plan)
+        lists = [listed(ref._model)]
+    assert all((1, 0, 0) in rows for rows in lists)
+    assert result.statistics.rwp == pytest.approx(result.stages[-1].rwp, abs=1e-4)
 
 
 def test_a_far_tail_does_not_free_a_scale_and_a_b_one_line_cannot_separate():
