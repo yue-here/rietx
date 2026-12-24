@@ -1088,7 +1088,7 @@ measured number.
 
 ### 2026-12-24 (second, ghostshift runner) — the exchange scan reads a fixed row again
 
-PR #PRNUM. `report.identifiability.exchanges` is where a reader learns that a parameter held in the fit
+PR #2621. `report.identifiability.exchanges` is where a reader learns that a parameter held in the fit
 could have carried what a refined one carries. PR #2464 made `vary=False` a hold. The scan frees each
 held parameter for one Jacobian, and `ParameterTable.set_vary` declines a hold. So every row the caller
 fixed left the list: by `set_vary(path, False)`, on the model, or by a loaded calibration.
