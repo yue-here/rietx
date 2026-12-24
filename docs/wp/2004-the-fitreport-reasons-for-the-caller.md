@@ -391,7 +391,12 @@ the trigger of 2026-11-16. The judge read no trigger, since no action or warning
 **It is the strain part of `wp2004-report-rows-rest`**, with one change: the scatter the evidence is read against is never under the
 pattern's own noise. So that branch owes only its impurity part, which `wp2004-peak-list-ruled` lands.
 
-**Gates**: GATES_HERE
+**Gates** (Windows, `[dev]`): the 47 fast files that name the report, the audit table, the docs or the skill, 3 523 passed and 2 skipped
+here, 3 529 and 2 on `wp2004-strain-verdict`. The slow Stephens rows passed on both, 7. On that branch GUI vitest passed 54 in three files,
+and svelte-check found nothing. Ruff, Vale (0 errors) and CI's lint checks passed. **One slow row fails, and it fails the same
+way on the base** (`29f5f95b2`): `test_the_standards_fire_what_the_pin_says` counts one warning fewer over the eight
+standards. The change that dropped it came in with the merged branches, and its re-pin is owed there.
+`test_gui_dist.py` was not run, since the GUI's build is left to main.
 
 ### 2026-12-24 (third) — the clash table: which statements of a report read one misfit (ghostshift runner, branch `wp2004-clash-table`)
 
