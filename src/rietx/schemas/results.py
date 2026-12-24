@@ -137,9 +137,11 @@ class RefinedParameter(Base):
 
     **``at_bound`` has three states, and one of them is "nobody looked"**
     (WP-1076).  ``True``/``False`` are answers about a *measured* row;
-    ``None`` says the question was not asked of this row, which happens two
+    ``None`` says the question was not asked of this row, which happens three
     ways: the result was assembled without a guard report (``refine.replay``,
-    which is evaluate-only, and any hand-built result), and a **tied** row,
+    which is evaluate-only, and any hand-built result); a history step the GUI
+    draws again, which reads its own recorded findings, cannot say whether an
+    inequality held a width (as Γ_G² ≥ 0 holds U, V and W; WP-1990); and a **tied** row,
     which is not in the free vector and so is never tested — its value
     follows its sources, and it can sit on its own declared bound while every
     source is interior.  A free scale or width on its floor of 0 is tested
@@ -495,9 +497,11 @@ class Identifiability(Base):
 
     This carrier exists because these statistics cannot be recovered from a
     stored result.  J is an N×P array that is never serialized (a history node
-    stores state, not curves), so anything read off it has to be screened at
-    fit time or lost — unlike Rwp or a residual, which any consumer can
-    recompute from the arrays already here.
+    stores state, not curves), so a result read back from a file has only what
+    was screened when it was made — unlike Rwp or a residual, which any
+    consumer can recompute from the arrays already here.  A window that moves
+    to a history step has the step's state and the pattern, so it takes the
+    Jacobian again and screens that (WP-1990).
 
     It arrived **additive and defaulted**, which under the rule of the day left
     ``SCHEMA_VERSION`` where it was — the events rule of WP-1043 one rank over,
@@ -535,8 +539,11 @@ class Identifiability(Base):
     residual's θ carries the intensity block and the fitted span the scan
     projects onto is not the table's — see the scan's docstring).  Absent
     (``None`` on the result) ⇔ nothing measured it — a ``replay`` of a
-    history node (evaluate-only, no solve).  Read ``None`` as "not measured
-    here", never as "no degeneracy".
+    history node (evaluate-only, no solve), or a step whose recorded esds its
+    Jacobian does not reproduce.  Where only some of them come back, the three
+    absorption tables keep the rows that rest on those, and the other three
+    are empty.  Read ``None`` as "not measured here", never as "no
+    degeneracy".
 
     A joint fit (WP-1341) screens each pattern's own rows, so its
     ``background_absorption``, ``extra_peak_absorption`` and
@@ -712,8 +719,9 @@ class PhaseQuantity(Base):
     #: ``FLOOR_HIT``, a width on its zero floor being the correction off).
     #: The phase's own ``scale`` is not listed (a held scale leaves no
     #: fraction).  ``[]`` is a measurement: nothing was held and nothing was on
-    #: a bound; ``None`` is none made (``Refinement.qpa``, or a replay with neither
-    #: a guard nor a stage record).
+    #: a bound; ``None`` is none made (``Refinement.qpa``, a replay with neither
+    #: a guard nor a stage record, or a history step drawn again where a free
+    #: column has no esd and nothing says why, WP-1990).
     conditional_on: list[str] | None = None
 
 
@@ -2281,13 +2289,15 @@ class PatternResult(Base):
 # result already carries, and adds the rows that need the compiled model
 # (Layer 1, suggest, a deliverable) around them.
 # ----------------------------------------------------------------------
-def _stage_lines(stages: list[StageResult], max_shift_over_esd: float | None) -> list[str]:
+def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | None) -> list[str]:
     """Section 1: per-stage status, and the last stage's convergence number.
 
     ``max_shift_over_esd`` (McCusker et al. 1999 §7) is the answer-producing
     solve's own number, not one per stage — ``Statistics`` carries it exactly
     once, on the fit as a whole.
     """
+    if stages is None:
+        return ["  stages: not recorded at a step of the history"]
     lines = []
     for i, s in enumerate(stages):
         ftol = f"{s.ftol:.0e}" if s.ftol is not None else "solver default"
@@ -3088,7 +3098,10 @@ class RefinementResult(Base):
     mode: Mode
     parameters: list[RefinedParameter]
     statistics: Statistics
-    stages: list[StageResult] = Field(default_factory=list)
+    #: one record per stage the fit ran.  ``None`` on a history step drawn again
+    #: (WP-1990): a node keeps no stage record, and an empty list would say no
+    #: stage ran.  ``refine.replay`` runs none and returns ``[]``.
+    stages: list[StageResult] | None = Field(default_factory=list)
     diagnostics: list[Diagnostic] = Field(default_factory=list)
     provenance: Provenance
 
@@ -3408,7 +3421,8 @@ class RefinementResult(Base):
     #: :class:`~rietx.schemas.pattern.PatternData` is at hand; ``None`` for
     #: any other result, for a time-of-flight bank's (its cuts are in
     #: microseconds, and the record is in 2θ degrees), and for one written before
-    #: 0.63.
+    #: 0.63.  A history step the GUI draws again has it where the step's R_exp
+    #: shows the same channels are fitted now (WP-1990).
     fit_range: FitRange | None = None
 
     # Per-pattern slices of a joint refinement (WP-0308);

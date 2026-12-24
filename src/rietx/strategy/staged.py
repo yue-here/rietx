@@ -3371,14 +3371,20 @@ def _correlation_findings(corr, free: list[str], threshold: float
     return high, flat
 
 
-def check_guards(table, outcome, threshold: float,
-                 model=None, scan_exchangeability: bool = False) -> GuardReport:
-    """Correlation, bound, ADP-, strain- and
-    resolution-shape guards.
+def measure_screens(report: GuardReport, table, outcome, model=None, *,
+                    scan_exchangeability: bool = False, absent: Sequence[str] = ()):
+    """Fill ``report``'s ``measured_*`` fields and return the correlation they read.
 
-    ``scan_exchangeability`` additionally runs the WP-1056 held-parameter
-    scan (one extra evaluate-only Jacobian), which only the answer-producing
-    stage should pay for — ``_run_stage`` passes ``stage_index == n_stages``.
+    The one writer of those fields: :func:`check_guards` calls it on a solve's
+    outcome, and a history step on its Jacobian taken again (WP-1990).  The
+    matrix returned is the resolved one the guards threshold, ``None`` where
+    there is none.
+
+    ``absent`` names free columns the caller cannot vouch for.  An R² of one,
+    or on a block that holds one, is left out, by the rule
+    :func:`~rietx.optimize.statistics.block_projection_r2` has for a ``nan``
+    column.  The worst pairs, the soft modes and the exchange scan rank or
+    span every column, so any absent column leaves all three empty.
     """
     import numpy as np
 
@@ -3389,19 +3395,12 @@ def check_guards(table, outcome, threshold: float,
         roughness_absorption,
     )
 
-    report = GuardReport()
-    report.nonpositive_adps = check_adp_positive_definite(table)
-    report.nonpositive_strain = check_stephens_positive(table, model)
-    report.nonpositive_texture = check_texture_positive(table, model)
-    report.nonpositive_peak_width = check_peak_width_positive(table, model)
-    report.nonpositive_resolution = check_resolution_positive(table, model)
-    report.large_biso = check_biso_plausible(table, model)
-    report.negative_biso = check_biso_negative(table, model)
-    report.unsupported_resolution = check_resolution_supported(table, model)
-    report.narrow_humps = check_hump_width(table, model)
     free = table.free_paths
-
-    if outcome.correlation is not None and len(free) > 1:
+    if len(free) < 2:
+        return None
+    gone = [i for i, p in enumerate(free) if p in absent]
+    corr = None
+    if outcome.correlation is not None:
         corr = np.asarray(outcome.correlation)
         if outcome.jac is not None and not outcome.n_aux:
             # a ρ against a direction the Jacobian cannot resolve is rounding
@@ -3418,23 +3417,28 @@ def check_guards(table, outcome, threshold: float,
                 # ``soft_modes``' rule below: the stage already said so
                 if getattr(outcome, "covariance_error", None) is None:
                     raise
-        report.high_correlations, report.flat_directions = (
-            _correlation_findings(corr, free, threshold))
-        # measured once (WP-1056): the same matrix the loop above thresholds
-        report.measured_top_correlations = top_correlations(corr, free)
+        # measured once (WP-1056): the same matrix the guards threshold
+        if not gone:
+            report.measured_top_correlations = top_correlations(corr, free)
 
-    if outcome.jac is not None and len(free) > 1:
+    if outcome.jac is not None:
+        jac = outcome.jac
+        if gone:
+            jac = np.array(jac, dtype=np.float64)
+            jac[:, gone] = np.nan
         # the screened table travels to the result whole (WP-1055)
         peak_prefixes = (model.peak_component_prefixes() if model is not None
                          else frozenset())
         report.measured_background_absorption = background_absorption(
-            outcome.jac, free, peak_prefixes)
+            jac, free, peak_prefixes)
         report.measured_extra_peak_absorption = extra_peak_absorption(
-            outcome.jac, free, peak_prefixes)
+            jac, free, peak_prefixes)
         report.measured_roughness_absorption = roughness_absorption(
-            outcome.jac, free, peak_prefixes)
+            jac, free, peak_prefixes)
+        if gone:
+            return corr
         try:
-            report.measured_soft_modes = soft_modes(outcome.jac, free)
+            report.measured_soft_modes = soft_modes(jac, free)
         except np.linalg.LinAlgError:
             # the unit-column Gram is the matrix the esd computation already
             # failed to eigensolve (WP-1333, issue #225): the stage has said so
@@ -3445,6 +3449,39 @@ def check_guards(table, outcome, threshold: float,
                 raise
         if scan_exchangeability and model is not None:
             report.measured_exchangeability = exchangeability_scan(model, table)
+    return corr
+
+
+def check_guards(table, outcome, threshold: float,
+                 model=None, scan_exchangeability: bool = False) -> GuardReport:
+    """Correlation, bound, ADP-, strain- and
+    resolution-shape guards.
+
+    ``scan_exchangeability`` additionally runs the WP-1056 held-parameter
+    scan (one extra evaluate-only Jacobian), which only the answer-producing
+    stage should pay for — ``_run_stage`` passes ``stage_index == n_stages``.
+    """
+    import numpy as np
+
+    report = GuardReport()
+    report.nonpositive_adps = check_adp_positive_definite(table)
+    report.nonpositive_strain = check_stephens_positive(table, model)
+    report.nonpositive_texture = check_texture_positive(table, model)
+    report.nonpositive_peak_width = check_peak_width_positive(table, model)
+    report.nonpositive_resolution = check_resolution_positive(table, model)
+    report.large_biso = check_biso_plausible(table, model)
+    report.negative_biso = check_biso_negative(table, model)
+    report.unsupported_resolution = check_resolution_supported(table, model)
+    report.narrow_humps = check_hump_width(table, model)
+    free = table.free_paths
+
+    corr = measure_screens(report, table, outcome, model,
+                           scan_exchangeability=scan_exchangeability)
+    if corr is not None:
+        report.high_correlations, report.flat_directions = (
+            _correlation_findings(corr, free, threshold))
+
+    if outcome.jac is not None and len(free) > 1:
         try:
             # no esds, nothing to qualify.  The matrix is the one the
             # covariance cut: a moment angle the stationary test left out

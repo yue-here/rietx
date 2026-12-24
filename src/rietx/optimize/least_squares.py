@@ -4214,6 +4214,19 @@ def lorentzian_width_inequalities(model: CompiledModel, table: ParameterTable,
     return out
 
 
+def model_inequalities(model: CompiledModel, table: ParameterTable,
+                       x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
+    """The LM rows the model itself puts on a combination of columns: the strain
+    cone, the texture's positivity and the width floors.  A tied entry's own
+    bounds are :func:`tied_bound_inequalities`'."""
+    return (strain_cone_inequalities(model, table, x0)
+            + texture_positivity_inequalities(model, table, x0)
+            + gaussian_width_inequalities(model, table, x0)
+            + lorentzian_width_inequalities(model, table, x0)
+            + tof_gamma_inequalities(model, table, x0)
+            + tof_sigma_sq_inequalities(model, table, x0))
+
+
 def _joint_width_inequalities(models: list[CompiledModel], mtable, x0: np.ndarray
                               ) -> list["lm_mod.LinearInequality"]:
     """The single fit's Γ_G² and Γ_L rows, asked of each pattern and laid on
@@ -5039,12 +5052,7 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
         # *starting* point, because feasibility is maintained rather than
         # restored (see the builders)
         ineqs = _pad_inequalities(
-            strain_cone_inequalities(model, table, x0[:n_table])
-            + texture_positivity_inequalities(model, table, x0[:n_table])
-            + gaussian_width_inequalities(model, table, x0[:n_table])
-            + lorentzian_width_inequalities(model, table, x0[:n_table])
-            + tof_gamma_inequalities(model, table, x0[:n_table])
-            + tof_sigma_sq_inequalities(model, table, x0[:n_table])
+            model_inequalities(model, table, x0[:n_table])
             + tied_bound_inequalities(table, x0[:n_table], lo[:n_table],
                                       hi[:n_table]), n_aux)
         from . import lm as lm_mod

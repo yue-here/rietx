@@ -389,6 +389,12 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "describe"),
     "_reader_diagnostics": (
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
+    "_model_diagnostics": (
+        (ABSENT,), "a single fit's group of the rows on the model (WP-1990); a "
+                   "joint fit calls each at the scope its own row gives"),
+    "_answer_diagnostics": (
+        (ABSENT,), "a single fit's group of the rows on the answer (WP-1990); a "
+                   "joint fit calls each at the scope its own row gives"),
     "_background_point_diagnostics": (
         (ABSENT,), "a joint fit refuses a manual background (WP-2382), so "
                    "there is no held point to read"),

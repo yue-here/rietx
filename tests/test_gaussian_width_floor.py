@@ -549,6 +549,25 @@ def test_the_widths_a_gaussian_row_holds_are_named_and_read_at_bound(touching):
     assert flagged == _bound_hit_paths(result)
 
 
+def test_a_history_step_never_says_such_a_width_was_clear(touching_fit):
+    """Whether a row held U, V and W is the solver's record, and a node keeps
+    none of it, so a step drawn again reads ``None`` there and not False
+    (WP-1990).  A row that names none of the other columns leaves them to the
+    step's own bound findings, which answer False."""
+    _, data, result = touching_fit
+    structure, ins = _models(true=False)
+    ref = Refinement(structure, ins)
+    ref.fit(data, plan=PLAN, telemetry=False)
+    ref.checkout(ref._head_id)
+    ref._recompute_answer(data)
+    again = {p.path: p.at_bound for p in ref.result_.parameters}
+    live = {p.path: p.at_bound for p in result.parameters}
+    held = [f"instrument.profile.{k}" for k in "uvw"]
+    assert [(live[p], again[p]) for p in held] == [(True, None)] * 3
+    clear = [p for p in again if not p.startswith("instrument.profile.")]
+    assert clear and all(again[p] is live[p] is False for p in clear)
+
+
 def test_a_width_a_gaussian_row_holds_is_profiled_on_both_sides(touching_fit):
     """No end of U, V or W is pinned at its value, though each reads
     ``at_bound`` True (WP-2018 Q4).
