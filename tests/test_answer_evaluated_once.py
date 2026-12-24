@@ -1,11 +1,10 @@
 """A fit evaluates each compiled model at an answer once (WP-2354, C2).
 
 A stage's Rwp, its history node's metrics and its window loss read one model
-at one set of values, and so do the answer's ``FROZEN_COMPILE_STALE`` χ² and
-the result's curves.  Each is now computed once and handed on.  Two claims are
+at one set of values.  Each is now computed once and handed on.  Two claims are
 tested.  The handed-on curves are the bits a fresh evaluation gives, which is
 what each reader computed before the change.  And the readers that used to
-evaluate again (the node, the frozen χ², the result, the frozen half of the
+evaluate again (the node, the result, the frozen half of the
 window loss) evaluate nothing.
 """
 

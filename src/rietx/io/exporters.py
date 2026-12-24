@@ -31,7 +31,7 @@ References
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import gemmi
@@ -59,7 +59,7 @@ from ..schemas.results import (
     QuantitativePhaseAnalysis,
     RefinementResult,
 )
-from ..schemas.structure import Structure
+from ..schemas.structure import Structure, needs_atoms
 from .cif.blocks import block_name, write_document, write_structure_block
 from .cif.numbers import LINE_MAX, number, text
 from .cif.powder import write_pattern_block, write_reflection_loop
@@ -93,6 +93,10 @@ class ReflectionRow:
     rather than computed from the structure.  ``intensity`` is the modelled
     integrated intensity of this (line, reflection): in Rietveld mode
     scale·multiplicity·|F|²·P·(line weight)·Lp·extinction·absorption·roughness.
+    Both are ``None`` on a phase that states a cell and no atoms
+    (:func:`~rietx.schemas.structure.lebail_scaffold`), except where a Le Bail
+    or Pawley fit supplied the intensity: its positions are right and nothing
+    says how strong its lines are.
 
     **On a phase carrying moments, ``f_squared`` is not that |F|²** (issue
     #613).  The intensity is built from ⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩, and on a
@@ -136,7 +140,7 @@ class ReflectionRow:
     two_theta: float | None  # deg, apparent position; None on a bank
     multiplicity: int
     f_squared: float | None
-    intensity: float
+    intensity: float | None
     #: m of Q = H + m·k for a satellite of a phase carrying a propagation
     #: vector (WP-1326); 0 on every nuclear reflection, which is every row of
     #: a phase that declares no k.  ``h``/``k``/``l`` stay the **parent**
@@ -164,12 +168,17 @@ class ReflectionRow:
     #: ``two_theta`` (issue #1985).  Written by :func:`reflection_table`'s
     #: bank branch.
     tof: float | None = None
+    #: ``intensity`` over the strongest row of the same phase in this table,
+    #: × 100 (#990).  Rows are compared as they stand: coincident reflections
+    #: are not summed, nor a reflection's nuclear and magnetic rows.  ``None``
+    #: where every row of the phase is zero, and where ``intensity`` is.
+    relative_intensity: float | None = None
 
 
 REFLECTION_COLUMNS = (
     "phase", "line", "wavelength", "h", "k", "l", "d",
     "two_theta", "multiplicity", "f_squared", "intensity", "satellite_order",
-    "component", "merged_group",
+    "component", "merged_group", "relative_intensity",
 )
 
 #: A bank's table: the flight time where a scan has its line, wavelength and
@@ -178,6 +187,7 @@ REFLECTION_COLUMNS = (
 BANK_REFLECTION_COLUMNS = (
     "phase", "h", "k", "l", "d", "tof", "multiplicity", "f_squared",
     "intensity", "satellite_order", "component", "merged_group",
+    "relative_intensity",
 )
 
 
@@ -231,6 +241,9 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
             ) for j in range(len(hkl)))
             continue
         group_of = _merged_group_numbers(model, ip, len(hkl))
+        # computed from the placeholder atom of a cell-only phase, |F|² and the
+        # intensity say nothing about any substance
+        unknown = cp.mode == "rietveld" and needs_atoms(structure.phases[ip])
 
         def _emit(peaks, f2, component: str) -> None:
             # ``f2`` is a list, one array per line, where the lines each have
@@ -247,7 +260,7 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                         d=float(d[j]), two_theta=float(pos[j]),
                         multiplicity=int(mult[j]),
                         f_squared=None if own is None else float(own[j]),
-                        intensity=float(intensity[j]),
+                        intensity=None if unknown else float(intensity[j]),
                         satellite_order=0 if order is None else int(order[j]),
                         component=component, phase_index=ip,
                         merged_group=group_of[j],
@@ -270,13 +283,31 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                 # a satellite carries no nuclear structure factor, and this is
                 # the same masked quantity the forward model folded into the
                 # intensity
-                f2 = (model._nuclear_f2(ip, d, values, cell)
+                f2 = (None if unknown
+                      else model._nuclear_f2(ip, d, values, cell)
                       if cp.line_sites is None
                       else model._line_f2(ip, d, values, cell))
             else:  # Le Bail / Pawley: intensity is extracted/refined, not from |F|²
                 f2 = None
             _emit(model.phase_peaks(ip, values), f2, "total")
-    return rows
+    return _with_relative_intensity(rows)
+
+
+def _with_relative_intensity(rows: list[ReflectionRow]) -> list[ReflectionRow]:
+    """``rows`` with each one's :attr:`ReflectionRow.relative_intensity` set
+    against the strongest row of its phase among them."""
+    strongest: dict[int, float] = {}
+    for r in rows:
+        if r.intensity is not None:
+            strongest[r.phase_index] = max(strongest.get(r.phase_index, 0.0),
+                                           r.intensity)
+    out = []
+    for r in rows:
+        top = strongest.get(r.phase_index, 0.0)
+        # divide first: 100 * x / x is not 100.0 for every x
+        out.append(replace(r, relative_intensity=None if r.intensity is None
+                           or not top > 0.0 else 100.0 * (r.intensity / top)))
+    return out
 
 
 def _merged_group_numbers(model: CompiledModel, ip: int, n: int) -> list[int | None]:
@@ -320,16 +351,20 @@ def write_reflection_table(rows: list[ReflectionRow], path: str | Path, *,
                 w.writerow([
                     r.phase, r.h, r.k, r.l, _g(r.d), _g(r.tof), r.multiplicity,
                     "" if r.f_squared is None else _g(r.f_squared),
-                    _g(r.intensity), r.satellite_order, r.component,
+                    "" if r.intensity is None else _g(r.intensity),
+                    r.satellite_order, r.component,
                     "" if r.merged_group is None else r.merged_group,
+                    "" if r.relative_intensity is None else _g(r.relative_intensity),
                 ])
                 continue
             w.writerow([
                 r.phase, r.line, _g(r.wavelength), r.h, r.k, r.l, _g(r.d),
                 _g(r.two_theta), r.multiplicity,
-                "" if r.f_squared is None else _g(r.f_squared), _g(r.intensity),
+                "" if r.f_squared is None else _g(r.f_squared),
+                "" if r.intensity is None else _g(r.intensity),
                 r.satellite_order, r.component,
                 "" if r.merged_group is None else r.merged_group,
+                "" if r.relative_intensity is None else _g(r.relative_intensity),
             ])
 
 
@@ -409,7 +444,8 @@ def qpa_table_csv(qpa: QuantitativePhaseAnalysis, *, delimiter: str = ",") -> st
             q.name, "" if q.weight_fraction is None else _g(q.weight_fraction),
             "" if q.weight_fraction_stderr is None else _g(q.weight_fraction_stderr),
             "" if q.weight_fraction_corrected is None else _g(q.weight_fraction_corrected),
-            _g(q.scale), _g(q.cell_mass), _g(q.cell_volume), _g(q.zmv),
+            _g(q.scale), "" if q.cell_mass is None else _g(q.cell_mass),
+            _g(q.cell_volume), "" if q.zmv is None else _g(q.zmv),
             "" if q.mu_r is None else _g(q.mu_r),
             "" if q.brindley_tau is None else _g(q.brindley_tau),
             "" if q.particle_radius_um is None else _g(q.particle_radius_um),

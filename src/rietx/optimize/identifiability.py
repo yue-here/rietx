@@ -27,9 +27,9 @@ handover): projection R² is a property of the design matrix over the sampled
 range, *not* of the fit.  On the E2 fixture (planted −0.02 mm displacement,
 never freed, absorbed by a compensating zero_shift at 128 σ) and on its clean
 reference (zero_shift at 1.6 σ from 0) the held-displacement R² is 0.999945
-on **both**.  So this module reports numbers only; the two-condition
-discriminator — R² high *and* a partner significantly away from its null —
-is applied where the nulls are known, in :mod:`rietx.report`.
+on **both**.  So this module reports numbers only, and
+:mod:`rietx.report`, where the nulls are known, puts the partner's distance
+from its null beside the R².  Neither passes a verdict.
 
 The scan's extra cost is one Jacobian evaluation at the converged point
 (candidates freed all at once, never one at a time), on the numpy reference
@@ -48,7 +48,7 @@ from . import lapack
 from .statistics import _is_blocked, block_projection_r2, column_norms
 
 #: how many worst-|ρ| pairs the carrier keeps — a size cap, not a judgment
-#: threshold (the report decides where comment starts)
+#: threshold
 TOP_CORRELATIONS_K = 5
 
 #: how many of the softest modes the carrier keeps.  A listing cap: a mode left
@@ -73,8 +73,8 @@ EXCHANGE_MIN_LOADING = 0.05
 #: ``mode_fixed``-held paths are excluded by the scan itself: a mode-fixed
 #: path (Le Bail/Pawley scale, atoms) is held because the mode's own
 #: intensity machinery replaces it, and that machinery lives outside θ where
-#: the projection cannot see it — its row would read "not exchangeable"
-#: about a designed-in degeneracy, the confident wrong singleton this WP
+#: the projection cannot see it — its row would show a low R²
+#: on a designed-in degeneracy, the confident wrong singleton this WP
 #: exists to prevent.  Pinned by test.
 EXCHANGE_CANDIDATE_GLOBS = [
     "instrument.zero_shift",
@@ -94,10 +94,10 @@ EXCHANGE_CANDIDATE_GLOBS = [
 
 #: Parameters whose *identity value* is a physically meaningful null: the
 #: aberration corrections, exactly zero when the instrument is ideal.  The
-#: report's exchangeability discriminator needs a null to ask "is the fitted
+#: report's ``partner_significance`` needs a null to ask "is the fitted
 #: partner significantly away from it" — a partner without one (a cell edge,
-#: a scale) supports no significance statement and licenses no exchange
-#: sentence.  Kept beside the family list so the two cannot drift apart.
+#: a scale) has no such significance, and its row reports ``None``.  Kept
+#: beside the family list so the two cannot drift apart.
 NULL_IDENTITY: dict[str, float] = {
     "instrument.zero_shift": 0.0,
     "instrument.geometry.sample_displacement": 0.0,
@@ -254,8 +254,8 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
     the converged intensities too, and each candidate is projected onto the
     free table columns *and* every intensity column, the span the solve
     actually moved in.  A candidate the intensities can imitate (a profile
-    width against a block that rescales every peak) reads as exchangeable
-    there, which it is.  ``partners`` names table paths only: an intensity
+    width against a block that rescales every peak) reads a high R²
+    there, rightly.  ``partners`` names table paths only: an intensity
     column has no path, and its loading is a nuisance the projection absorbs.
     """
     from ..refine import mode_fixed_path

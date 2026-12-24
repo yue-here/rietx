@@ -58,7 +58,6 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 | `Statistics.esd_inflation` | the Bérar-Lelann factor | what the reported esds were multiplied by to account for that serial correlation; already applied |
 | `Statistics.n_points`, `Statistics.n_free_parameters` | N and P | the counts the rest is read against |
 | `Statistics.max_shift_over_esd` | the largest \|Δθ\|/esd over the last accepted step, both sides in the parameter's own units; the step the shift test read, where that test ended the solve | the convergence quantity: converged when at most {{ MAX_SHIFT_CONVERGED }} {cite}`mccusker1999` |
-| `Statistics.identifiability_clause` | the report's identifiability sentence, verbatim | the sentence the report's summary carries, delivered beside the numbers |
 
 `Statistics.chi2` is the reduced χ² and not Σw δ².
 The two differ by a factor of N − P, which on a real pattern is several thousand.
@@ -69,18 +68,13 @@ It is `None` when it cannot be measured: no accepted step, no esds, or a replay.
 A joint fit measures it over the joint parameter vector.
 A `PatternResult`'s own statistics leave it `None`, and `RefinementResult.for_pattern` carries the joint figure onto one pattern's view.
 
-`build_report` writes `Statistics.identifiability_clause`, and a fit alone leaves it `None`.
-It is also `None` when nothing crossed a comment threshold.
-Neither `None` is a verdict about the fit.
-The evidence behind the sentence is `FitReport.identifiability` ([About the report](../concepts/report.md)).
-
 Every figure in the block, and `RefinementResult.y_calc` beside it, is measured on a fresh compile at the values the result returns.
 The last stage solved on a compile whose peak windows and quadrature node counts were frozen at the values the stage started from.
-When the two χ² differ by more than 1 %, the result carries [`FROZEN_COMPILE_STALE`](diagnostics-refinement.md#frozen_compile_stale) with both figures in its message.
+`RefinementResult.stages[-1].rwp` keeps that compile's Rwp. A gap between the two says the last stage carried its peaks past the windows it was solved on, so solve once more with an empty stage and compare. A plan's closing stage does this already.
 The esds are not re-measured.
 They are the last solve's, read off its Jacobian, and the history node keeps the frozen compile's figures.
-A Pawley result reports the frozen compile's figures and never carries `FROZEN_COMPILE_STALE`, because its intensity block belongs to the solve.
-A joint fit compiles each pattern again at its answer and compares each pattern's χ², naming the worst.
+A Pawley result reports the frozen compile's figures, because its intensity block belongs to the solve.
+A joint fit compiles each pattern again at its answer.
 
 The literature is not consistent about which quantity is called χ².
 The IUCr guidelines {cite}`mccusker1999` write χ² = Rwp/Rexp and say it should approach 1.
@@ -222,7 +216,8 @@ Nothing here refuses anything.
 The number is evidence, read beside the fit and never as a gate on it.
 A ratio below {{ OBS_PER_PARAMETER_MIN }} is a reason to hold parameters, and it does not mean the fit is wrong.
 [Identifiability](#identifiability) answers the sharper question of which parameter is unsupported.
-A ratio below {{ OBS_PER_PARAMETER_PREFERRED }} raises [`DATA_SUPPORT_LOW`](diagnostics-refinement.md#data_support_low), as a warning below {{ OBS_PER_PARAMETER_MIN }} and as information between the two.
+A ratio below {{ OBS_PER_PARAMETER_MIN }} raises the warning [`DATA_SUPPORT_LOW`](diagnostics-refinement.md#data_support_low).
+A ratio from there up to {{ OBS_PER_PARAMETER_PREFERRED }} raises [`DATA_SUPPORT_BELOW_PREFERRED`](diagnostics-refinement.md#data_support_below_preferred), as information.
 
 ## Identifiability
 
@@ -234,8 +229,9 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 
 | Field | Is | Reads as |
 |---|---|---|
-| `Identifiability.background_absorption` | dot-path → the block projection R² of that structural column onto the background column span | how much of a parameter the background could imitate; every screened path is listed, including those under the guard threshold, and these are the numbers the [`BACKGROUND_ABSORPTION`](diagnostics-refinement.md#background_absorption) diagnostic decided on |
+| `Identifiability.background_absorption` | dot-path → the block projection R² of that structural column onto the background column span | how much of a parameter the background could imitate; every screened path is listed, with no threshold |
 | `Identifiability.extra_peak_absorption` | the same R², onto the span of the declared sharp peaks | how much of a parameter a declared peak could imitate; evidence only, with no threshold, and empty when no peak is declared or freed |
+| `Identifiability.roughness_absorption` | the same R² between surface roughness and the displacement parameters, both ways, once the scale and the background have taken what they can | how far the two could imitate each other, with no threshold; the esd of each already carries it. Empty when no roughness is free |
 | `Identifiability.top_correlations` | the pairs with the largest \|ρ\|, each a `CorrelationPair`, worst first | which two refined parameters moved together |
 | `Identifiability.soft_modes` | the softest directions of the scale-normalised normal matrix, each a `SoftMode` | the same problem where it involves three parameters or more, which no pairwise list can show |
 | `Identifiability.exchangeability` | one `ExchangeRow` per held parameter screened | whether a parameter you held could have been absorbed by the ones you refined |
@@ -251,7 +247,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 | `ExchangeRow.r2` | the block projection R² of its column onto the span of the free ones, evaluated at the converged values with the candidate freed on a copy of the vary set and never refined |
 | `ExchangeRow.partners` | dot-path → signed loading of the reconstruction, kept above 0.05: which fitted values absorb the held parameter's signature |
 
-The two absorption tables partition the declared extra components by kind.
+The background and extra-peak tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.
 The softest modes are carried whatever their eigenvalues. Near 0, the parameters can trade against each other.
 
@@ -268,7 +264,7 @@ Read `None` as "not measured here", never as "no degeneracy".
 
 A joint fit screens each pattern's own rows.
 Its `Identifiability.background_absorption` keys carry a `pattern.<h>.` prefix, shared paths included, and `RefinementResult.for_pattern` hands one pattern's view its own rows without the prefix.
-A joint fit also runs the declared-peak screen per pattern, keyed the same way, and the correlation and soft-mode screens over the joint matrix.
+A joint fit also runs the declared-peak and roughness screens per pattern, keyed the same way, and the correlation and soft-mode screens over the joint matrix.
 Only `exchangeability` stays empty, because its held-parameter scan re-compiles one model and a joint fit has one per pattern.
 
 ### Background component counts
@@ -367,7 +363,7 @@ Each entry is a `Diagnostic`:
 | `Diagnostic.where` | the parameter paths involved |
 | `Diagnostic.value` | the headline number where the code has one, such as a correlation's ρ or an absorption's block R²; `None` means no single number, not zero |
 | `Diagnostic.explanation` | what the code means and why it fires |
-| `Diagnostic.view` | the rendered view that shows the finding, such as `"plot_for_vlm.residual"`; `None` where no view has been checked for the code, which is most codes |
+| `Diagnostic.view` | the rendered view that shows the finding, such as `"plot_for_vlm.overview"`; `None` where no view has been checked for the code, which is most codes |
 
 `Diagnostic.explanation` is the same for every finding with that code, so it is looked up in `rietx.help.DIAGNOSTIC_HELP` when read.
 It is `None` for a code this version does not describe.
@@ -436,8 +432,8 @@ print(ref.summary(deliverable="qpa"))
 ```
 
 A figure takes a title only when you ask for one.
-`RefinementResult.plot` (`rietx.viz.plots.plot_result`), `PatternData.plot` and `SeriesResult.plot` (`rietx.viz.plots.plot_trajectory`) accept `title=`, which draws your words above the figure in the panel's own type.
-Without it no title is drawn.
+`RefinementResult.plot` (`rietx.viz.plots.plot_result`), `PatternData.plot`, `SeriesResult.plot` (`rietx.viz.plots.plot_trajectory`) and every other matplotlib figure accept `title=`, which draws your words above the figure in the panel's own type.
+Without it no title of yours is drawn.
 For a paper the caption is the title, and the fit statistics stay a corner annotation either way.
 A notebook cell or a batch of thirty patterns has no caption, and that is where the keyword belongs:
 
@@ -446,8 +442,8 @@ A notebook cell or a batch of thirty patterns has no caption, and that is where 
 result.plot(path="p03.png", title="pattern 3 of 30, 250 °C")
 ```
 
-`plot_for_vlm` refuses `title=` by name.
-Its panel titles are the evidence the vision model reads, and a title prefixed to them would push those numbers further along the line.
+On `plot_for_vlm` your title has a line of its own above the montage, because the panel titles are the evidence the vision model reads.
+`annotate=False` takes the fit statistics off the figure, for a caption that gives them ([The keywords every figure shares](figures.md#the-keywords-every-figure-shares)).
 
 `plot=` writes `plot_for_vlm` to that path and names it on the last line.
 It draws the regions the text names, with their numbers in the panel titles, so the picture confirms the text rather than standing in for it:

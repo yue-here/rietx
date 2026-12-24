@@ -60,6 +60,7 @@ from rietx.indexing.engines import (
     SEARCH_POOL_MULTIPLE,
 )
 from rietx.indexing.extinction import DENSITY_Z_TOLERANCE
+from rietx.indexing.ksearch import K_SEARCH_GRID_DENOMINATOR
 from rietx.indexing.reduce import NIGGLI_EPS_RELATIVE
 from rietx.model.absorption import CYLINDER_MU_R_MAX
 from rietx.model.forward import (
@@ -118,8 +119,6 @@ from rietx.refine import (
     BACKGROUND_POINT_WINDOW,
     BACKGROUND_POINT_Z,
     SCALE_B_SEPARATION_FLOOR,
-    SIZE_FLAG_SIZE_A,
-    STRAIN_FLAG_WIDTH,
 )
 from rietx.report.layer0 import (
     LAYER0_MATCH_TOL_DEG,
@@ -382,15 +381,14 @@ MYST_SUBSTITUTIONS = {
     # an overlap group's restraint scale, floored against its phase (WP-2311)
     "PAWLEY_GROUP_SCALE_FLOOR_REL": f"{PAWLEY_GROUP_SCALE_FLOOR_REL:g}",
     # where a Le Bail partition hands over from plain cycles to Newton (WP-2316)
+    "K_SEARCH_GRID_DENOMINATOR": str(K_SEARCH_GRID_DENOMINATOR),
     "LEBAIL_GAP_TOL": f"{LEBAIL_GAP_TOL:g}",
     "LEBAIL_MISFIT_STREAK": str(LEBAIL_MISFIT_STREAK),
     "LEBAIL_NEWTON_START_SHARE": f"{LEBAIL_NEWTON_START_SHARE:g}",
     "LEBAIL_NEWTON_DECREMENT": f"{LEBAIL_NEWTON_DECREMENT:g}",
     "SKIP_EXTENT_FWHM_RATIO": SKIP_EXTENT_FWHM_RATIO,
     "STRAIN_CAP_RANGE_FRACTION": STRAIN_CAP_RANGE_FRACTION,
-    "STRAIN_FLAG_WIDTH": STRAIN_FLAG_WIDTH,
     "SIZE_CAP_RANGE_FRACTION": SIZE_CAP_RANGE_FRACTION,
-    "SIZE_FLAG_SIZE_NM": SIZE_FLAG_SIZE_A / 10.0,
     "SUGGEST_MIN_GAIN": SUGGEST_MIN_GAIN,
     "SUPERCELL_CHANCE_ALPHA": SUPERCELL_CHANCE_ALPHA,
     "SYMMETRY_ANGLE_TOL_DEG": SYMMETRY_ANGLE_TOL_DEG,

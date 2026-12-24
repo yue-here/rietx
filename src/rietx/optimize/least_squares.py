@@ -4780,17 +4780,15 @@ def _longest_line_wavelength(model: CompiledModel) -> float | None:
     """The source's **longest** emission line (Å), or ``None`` if it has none.
 
     The one selector every reading of a size coefficient as a crystallite goes
-    through: the ``SIZE_UNUSUALLY_SMALL`` flag in
-    :func:`rietx.refine._size_flag_diagnostics`, the microstructure block and
-    the joint fit's size sharing, which import it rather than repeating these
-    two lines.  **Longest** because the Scherrer size is per wavelength and a
+    through: the microstructure block and the joint fit's size sharing, which
+    import it rather than repeating these two lines.  **Longest** because the Scherrer size is per wavelength and a
     longer λ implies a *larger* crystallite for the same coefficient: the most
     permissive attribution, and therefore the one that can never trip a
     genuine fit on account of a Kα2 offset.
 
     ``None`` is "this source states no wavelength", a fact about the model.
-    What to do about it is each caller's: the flag has nothing to read a size
-    with, so it returns no diagnostic.  The solver's size bound
+    What to do about it is each caller's: the microstructure block reads its
+    strains and leaves its sizes ``None``.  The solver's size bound
     (:func:`~rietx.params.vector.size_cap`) needs no wavelength since the 2 nm
     floor went (WP-2002), so it does not call this.
     """

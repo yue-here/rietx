@@ -30,6 +30,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 
 from ...schemas.common import Diagnostic
+from ...schemas.structure import is_scaffold_phase
 
 #: The code every writer uses for a setting it changed (warning): the other
 #: program computes a different pattern from the file than rietx computes from
@@ -81,6 +82,24 @@ def record(where, setting: str, instead: str | None = None) -> None:
     if losses is not None:
         paths = (where,) if isinstance(where, str) else tuple(where)
         losses.append(Loss(paths, setting, instead))
+
+
+def refuse_without_atoms(structure, verb: str) -> None:
+    """Refuse a phase that states a cell and no atoms, whatever ``strict`` is.
+
+    Its one atom is a placeholder
+    (:func:`~rietx.schemas.structure.lebail_scaffold`), and the other program
+    would calculate intensities from it.  A setting has a closest equivalent to
+    write.  Atoms nobody stated have none.
+    """
+    bare = [ph.name for ph in structure.phases if is_scaffold_phase(ph)]
+    if bare:
+        one = len(bare) == 1
+        raise ValueError(
+            f"{verb}: phase{'' if one else 's'} {', '.join(map(repr, bare))} "
+            f"state{'s' if one else ''} a cell and no atoms, and the file states "
+            "a structure. Give the phase its atoms, or remove it from the "
+            "structure you write")
 
 
 def check_strict(strict: bool, diagnostics: list | None) -> None:
