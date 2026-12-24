@@ -161,7 +161,7 @@ def test_b_is_bimodal_both_limits_are_the_identity():
 
     This is a genuine refinement hazard (a flat-gradient dead zone the
     optimiser can wander into), which is why the staged plan seeds b near the
-    sensitive region and roughness_depression is defined on the modelled
+    sensitive region and roughness_intensity_decrease is defined on the modelled
     depression rather than on b itself.
     """
     a = 0.5
@@ -180,7 +180,7 @@ def test_b_is_bimodal_both_limits_are_the_identity():
 def test_the_sensitive_b_moves_out_as_the_lowest_fitted_angle_rises():
     """Data starting at 20 deg is sensitive to a different b than data from 5.
 
-    The staged-plan seed and the reading of roughness_depression both depend
+    The staged-plan seed and the reading of roughness_intensity_decrease both depend
     on this, so pin it.
     """
     grid = np.geomspace(1e-3, 5.0, 4000)
@@ -731,30 +731,30 @@ def test_the_roughness_screen_reaches_a_single_and_a_joint_result():
     plt.close("all")
 
 
-def test_a_dead_roughness_correction_reads_as_a_depression_near_zero():
+def test_a_dead_roughness_correction_reads_as_an_intensity_decrease_near_zero():
     """Both dead branches of the Suortti model give the same number: a large b
     is exactly as inert as a zero one, so the parameter would show only half
     the cases.  The size is a field and no finding (WP-2005): the 1 % line that
     made it a warning was rietx's own."""
-    from rietx.refine import _roughness_depression, _roughness_regime_diagnostics
+    from rietx.refine import _roughness_intensity_decrease, _roughness_regime_diagnostics
 
     for b in (1e-6, 60.0):
         model, values = _lab6_bb(RoughnessSuortti(
             a=Parameter(value=0.5, min=0.0, max=1.0),
             b=Parameter(value=b, min=0.0, max=100.0)))
-        assert 0.0 <= _roughness_depression(model, values) < 1e-3, b
+        assert 0.0 <= _roughness_intensity_decrease(model, values) < 1e-3, b
         assert not _roughness_regime_diagnostics(model, values), b
 
     # ... and a correction that genuinely bites
     model, values = _lab6_bb(RoughnessSuortti(
         a=Parameter(value=0.4, min=0.0, max=1.0),
         b=Parameter(value=0.3, min=0.0, max=5.0)))
-    assert _roughness_depression(model, values) > 0.05
+    assert _roughness_intensity_decrease(model, values) > 0.05
     assert not _roughness_regime_diagnostics(model, values)
 
     # no roughness model: no number, never a zero
     model, values = _lab6_bb(None)
-    assert _roughness_depression(model, values) is None
+    assert _roughness_intensity_decrease(model, values) is None
 
 
 def test_a_switched_off_suortti_block_says_its_esds_depend_on_the_off_state():
@@ -946,7 +946,7 @@ def test_injected_roughness_is_recovered_and_is_resolved_not_merely_fitted():
     pytest.param("corundum", marks=pytest.mark.xfail(strict=False, reason=(
         "walks the roughness <-> Biso flat direction to b = 4.92 +/- 3.52, Biso "
         "0.233 -> 0.417, at roughness_absorption 0.91, under HIGH_CORRELATION "
-        "(rho -0.99) and a roughness_depression of 1 % or more (under it on "
+        "(rho -0.99) and a roughness_intensity_decrease of 1 % or more (under it on "
         "Windows, 2026-12-24, where it passes), since qpa_plan ran "
         "lines_axial before sample_broadening (WP-2017 § Inherited, kept by the "
         "maintainer 2026-11-19; macOS arm64, one platform measured)"))),
@@ -1032,7 +1032,7 @@ def test_qarr_pure_phases_cannot_constrain_roughness(phase_name):
     #    is inert because a has gone to 1.0 is not a claim — R is identically 1
     #    there, so b has no gradient and its esd means nothing; the depression
     #    reads near zero there.)
-    if on.roughness_depression >= 0.01:
+    if on.roughness_intensity_decrease >= 0.01:
         assert b.stderr is None or b.stderr > b.value, (
             f"{phase_name}: b = {b.value:.4g} ± {b.stderr:.4g} claims a "
             f"resolved roughness from a pattern with no low-angle reflections")

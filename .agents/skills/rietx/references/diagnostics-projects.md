@@ -23,11 +23,10 @@ is raised. The two writers take the same list (`write_topas_inp(...,
 diagnostics=[])`) for the one `_SPECIES_WRITTEN_NEUTRAL` row each emits.
 So the question a project reader answers is not "is my fit wrong"
 but **"is the model I just imported the model that file describes"**, asked
-before a fit exists; the recipe reader answers a related but distinct question
+before a fit; the recipe reader answers a related but distinct question
 of its own, below. GSAS and GSAS-II have a file of their own, §7h,
 [`references/diagnostics-gsas.md`](diagnostics-gsas.md), holding four file
-kinds between them and the writers that put three of them back, under the same
-criterion.
+kinds and three writers; Jana's, §7k, [`references/diagnostics-jana.md`](diagnostics-jana.md).
 
 The TOPAS `.inp` reader's magnetic rows (`TOPAS_MAGNETIC_GROUP_READ`,
 `TOPAS_MOMENT_CONVENTION`) and the FullProf `.pcr` reader's
@@ -85,7 +84,7 @@ each.
 | Code | What it means you must not do |
 |---|---|
 | `RECIPE_FLAG_DROPPED` | (warning) Compare this fit's free-parameter count, esds or χ² against the reference engine's as if the two refined the same problem. The flag was not honoured for GSAS-II's constant Lorentzian `Z`, a hump's Lorentzian γ, or a size/strain half that `LG_eta` put at exactly its off state (held there so the recipe's η stands). The starting model is unchanged (each is at its identity), so the answer is a fit to the same data with one fewer degree of freedom. `where` names what carries the difference instead |
-| `RECIPE_FIELD_DROPPED` | (info) Assume every field of the recipe reached the model. A **fixed** value at its identity was dropped: `Z = 0`, a hump's γ under one 2θ step (a width these data cannot hold), `refinement_cycles` (the stopping rule here is the solver's ftol), and a `PNC` (neutron) instrument's `Polariz.` (`NeutronSource` pins K = 1). The *record* of what the recipe said is now this diagnostic and not the model |
+| `RECIPE_FIELD_DROPPED` | (info) Assume every field of the recipe reached the model. A **fixed** value at its identity was dropped: `Z = 0`, a hump's γ under one 2θ step (a width these data cannot hold), `refinement_cycles` (the stopping rule here is the solver's ftol), and a `PNC` (neutron) instrument's `Polariz.` (`NeutronSource` pins K = 1). The *record* of what the recipe said is now this diagnostic and not the model. A name *close to an absent field* is a likely typo: correct it, read again |
 | `RECIPE_FLAG_TRANSLATED` | (info) Look for a mixing parameter in the result. There is none; `where` gives the two coefficients a freed `LG_eta` became |
 | `RECIPE_ENGINE_DEFAULT_DECLINED` | (info) Read a difference from the reference engine's broadening as a disagreement about the data. GSAS-II fills a null size or strain magnitude with its own project default (1 µm, 1000 × 10⁻⁶ Δd/d; Measured: off its committed output, not read from a manual). On a synchrotron pattern the strain default alone is 0.057°·tanθ, a quarter of the peak width at the top of the range (Measured), so the instrument terms will differ by however much that was. Another engine's project default is not physics; if you want it, state it in the recipe |
 | `RECIPE_BACKGROUND_HELD_AT_ZERO` | (warning) Quote a fraction, Biso or occupancy, unless the background was subtracted |

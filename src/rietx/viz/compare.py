@@ -925,9 +925,9 @@ VARIANTS: tuple[Variant, ...] = (
             "baseline's seconds.",
             _with_tail),
     Variant("roughness_suortti", "+ surface roughness (Suortti)",
-            "Low-angle intensity depression, Suortti (1972). Bounded ≤ 1 "
+            "Low-angle intensity decrease, Suortti (1972). Bounded ≤ 1 "
             "everywhere. Note b is bimodal — both b → 0 and b → ∞ are the "
-            "identity — so read result.roughness_depression, not the value of b.",
+            "identity — so read result.roughness_intensity_decrease, not the value of b.",
             _with_roughness_suortti, geometries=("bragg_brentano",)),
     Variant("roughness_pitschke", "+ surface roughness (Pitschke)",
             "The same aberration, Pitschke et al. (1993). Empirical below "

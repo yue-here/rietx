@@ -49,7 +49,8 @@ It re-checks every binding rather than assuming it, and each failure raises with
 | the history was recorded against a different pattern | `ValueError`, naming both fingerprints |
 | the history log holds no node to resume from | `ValueError` |
 
-A `project.json` that fails validation raises pydantic's error before any of these.
+A `project.json` holding a field or word this build does not know raises a `ValueError` before any of these.
+Its message names the file, the place in it, such as `plan.stages.0.tie_axial`, and the name that is close.
 An older release's project may spell component paths the old way in its saved plan.
 `Project.open` rewrites those paths in the text before reading it, so the plan's globs still free what they freed.
 

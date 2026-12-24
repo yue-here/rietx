@@ -184,7 +184,7 @@ class SeriesEntry(Base):
     absorption: AbsorptionCorrection | None = None
     microstructure: list[PhaseMicrostructure] = Field(default_factory=list)
     air_scatter_chi2_share: float | None = None
-    roughness_depression: float | None = None
+    roughness_intensity_decrease: float | None = None
     low_angle_residual: LowAngleResidual | None = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
 

@@ -67,10 +67,12 @@ def main(case: str, first: int, seeds: int) -> None:
             seconds = time.perf_counter() - start
             said, ratio = "none", float("nan")
             if row.broadest_hkl is not None:
-                hi, lo = truth[row.broadest_hkl], truth[row.narrowest_hkl]
-                ratio = row.anisotropy / (hi / lo)
-                said = ("REVERSED" if hi < lo
-                        else "right" if hi >= 0.95 * widest else "wrong")
+                hi = truth[row.broadest_hkl]
+                said = "right" if hi >= 0.95 * widest else "wrong"
+                if row.anisotropy is not None:     # quoted only where both widths are seen
+                    lo = truth[row.narrowest_hkl]
+                    ratio = row.anisotropy / (hi / lo)
+                    said = "REVERSED" if hi < lo else said
             print(f"{case} {seed} {tag} {said} detected {row.detected} r2 {row.r2 or 0.0:.2f} "
                   f"ratio/truth {ratio:.2f} {row.broadest_hkl} {row.narrowest_hkl} "
                   f"{seconds:.1f} s", flush=True)

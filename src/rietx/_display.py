@@ -574,6 +574,32 @@ def wrapped_note(text: str, indent: str = "", *, notebook: bool = False) -> list
 # Refinement (not a schema, so it has no tree)
 # ---------------------------------------------------------------------------
 
+#: Peaks and holes of each map that a printed ``FourierMaps`` shows.
+MAP_ROWS = 5
+
+
+def fourier_maps_text(maps) -> str:
+    """A ``FourierMaps``: its resolution caveat, then each map's σ and its
+    first few peaks and holes."""
+    lines = [f"FourierMaps: {maps.phase} ({maps.space_group}), {maps.units}",
+             f"  {maps.caveats[1]}"]
+    for m in (maps.difference, maps.observed):
+        lines.append(f"  {m.kind} map: σ {significant(m.sigma)}, "
+                     f"{len(m.peaks)} peaks, {len(m.holes)} holes")
+        rows = [(kind, " ".join(f"{round(x, 3) % 1:.3f}" for x in p.xyz), significant(p.height),
+                 "-" if p.significance is None else significant(p.significance),
+                 "-" if p.nearest_atom is None else
+                 f"{p.nearest_atom} at {p.nearest_distance:.2f} Å")
+                for kind, listed in (("peak", m.peaks), ("hole", m.holes))
+                for p in listed[:MAP_ROWS]]
+        if rows:
+            lines += table_text(("", "x y z", "height", "significance",
+                                 "nearest atom"), rows, "    ")
+    lines.append("  .peaks and .holes of each map list the rest, "
+                 ".caveats what the maps rest on")
+    return "\n".join(lines)
+
+
 def refinement_text(ref) -> str:
     """A ``Refinement``'s head lines, then its free rows as a table.
 

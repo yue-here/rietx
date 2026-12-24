@@ -122,7 +122,7 @@ from __future__ import annotations
 
 import fnmatch
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from pathlib import Path
@@ -186,7 +186,7 @@ SOLVE_TOP_K = 3
 #: :data:`SOLVE_K_OFFSET_MARGIN_DEG` of the winner's satellite fit, because a
 #: satellite match alone cannot separate two k's that index the same peaks
 #: equally well — measured on Ba₂FeSbSe₅ at 1.5 K (the published
-#: k = (½,0,½) pattern of Phys. Rev. B **103**, 054115, not vendored), where
+#: k = (½,0,½) pattern of Phys. Rev. B **103**, 054115, in ``tests/data``), where
 #: k=(1/2,0,1/2) and k=(1/2,1/2,0) both index the same 11 peaks (worst offsets 0.100 deg and
 #: 0.181 deg) and only the moment refinement's intensity can tell them apart.
 SOLVE_K_TRIALS = 2
@@ -448,10 +448,10 @@ class MomentMinimum:
     ``chi2`` is the absolute weighted residual sum of squares at the
     declared stages' windows, the precision every trial is ranked at — never
     the winner's closing stage.  Every minimum of a trial is the same model
-    with the same free count, so two minima's ΔBIC is N_eff·ln(χ²_b/χ²_a) at
-    the ranking's N/f² (:func:`rietx.report.layer2.delta_bic`).  The raw
-    difference of their ``chi2`` is about χ²_red·f² times that, and is not a
-    ΔBIC.  ``moduli`` is each moment-carrying site's |m| in μ_B under the
+    with the same free count, so two minima's ΔBIC is N_eff·ln(χ²_b/χ²_a)
+    (:func:`rietx.report.layer2.delta_bic`), at the N/f² of the class's own
+    lowest minimum where ``MOMENT_MINIMA_TIED`` reads it.  The raw difference
+    of their ``chi2`` is about χ²_red·f² times that, and is not a ΔBIC.  ``moduli`` is each moment-carrying site's |m| in μ_B under the
     crystal-axis cosine metric (:attr:`MomentRow.magnitude`'s), and ``esds``
     each one's esd (``None`` where the fit gave none), both read at the best of
     ``starts`` at the ranking's windows.  ``start_chi2`` is every start's
@@ -539,8 +539,11 @@ class MagneticTrial:
     #: there, its χ², every start's χ² and every site's |m| and esd, so two
     #: assignments of
     #: the moduli the pattern cannot tell apart are both on the record, not
-    #: only the one a start happened to reach first (issue #1424).  ``None`` on
-    #: a refused trial, like :attr:`n_minima`
+    #: only the one a start happened to reach first (issue #1424).  Two entries
+    #: can still be two stops of one assignment, and that is not tested:
+    #: ``MOMENT_MINIMA_TIED`` in :attr:`MagneticSolution.diagnostics` gives the
+    #: range the entries within the tie width span, for a class the solve
+    #: leaves in play (:func:`_in_play`).  ``None`` on a refused trial, like :attr:`n_minima`
     minima: tuple["MomentMinimum", ...] | None = None
     #: which start won, named
     start: str | None = None
@@ -794,6 +797,7 @@ class MagneticSolution:
                 "Rwp", "GoF", "dBIC", "R_mag", "|m| (mu_B)", "held")
         widths = (5, 10, 14, 6, 4, 3, 3, 8, 6, 10, 6, 20, 10)
         rows = ["", "  ".join(c.ljust(w) for c, w in zip(cols, widths))]
+        ties = [d for d in self.diagnostics if d.code == "MOMENT_MINIMA_TIED"]
         for trial in self.trials:
             if trial.status != "refined":
                 rows.append("  ".join(str(v).ljust(w) for v, w in zip(
@@ -810,7 +814,8 @@ class MagneticSolution:
                 + ("-" if best.esd is None else f"{best.esd:.3f}")
                 + ("" if best.supported else
                    " (not tested)" if best.supported is None
-                   else " (unsupported)"))
+                   else " (unsupported)")
+                + (" (not unique)" if self._tied_site(trial, best.label, ties) else ""))
             rows.append("  ".join(str(v).ljust(w) for v, w in zip(
                 (trial.class_index, trial.bns_number,
                  f"{trial.irrep}{trial.direction}", trial.site,
@@ -851,9 +856,21 @@ class MagneticSolution:
                 self.trials, self.tied))
         if self.subgroup_note:
             rows.append(f"  subgroup descent: {self.subgroup_note}")
+        rows.extend(f"  ! {d.message}" for d in ties)
         for note in self.caveats:
             rows.append(f"  ! {note}")
         return "\n".join(head + rows)
+
+    def _tied_site(self, trial, label: str, ties) -> bool:
+        """Whether ``label``'s modulus in ``trial`` is one a
+        ``MOMENT_MINIMA_TIED`` of ``ties`` leaves open."""
+        if trial._structure is None:
+            return False
+        atoms = trial._structure.phases[0].atoms
+        paths = {f"phases.0.atoms.{j}.moment.dof0"
+                 for j, a in enumerate(atoms) if a.label == label}
+        return any(paths & set(d.where) and d.message.startswith(
+            _class_name(trial.class_index, self.k) + ": ") for d in ties)
 
     def write_magcifs(self, directory) -> list[str]:
         """Write one magCIF per refined class, and return the paths.
@@ -1410,7 +1427,8 @@ def _maximal_subgroups(winner_candidate: MagneticCandidate, classes):
 
 def _descend(parent, winner_trial: "MagneticTrial",
             winner_candidate: MagneticCandidate, classes, magnetic, g_map,
-            plan, instrument, data, limits, tie_width: float, zero: bool
+            plan, instrument, data, limits, tie_width: float, zero: bool,
+            *, reference_counts: Mapping[int, float]
             ) -> tuple[tuple["SubgroupAudit", ...], str, tuple[Diagnostic, ...]]:
     """Issue #390's descent audit: one step down the winner's own group-subgroup
     lattice, refit from its solution, reported against it by ΔBIC.
@@ -1418,6 +1436,11 @@ def _descend(parent, winner_trial: "MagneticTrial",
     Only a k = 0 statement is warm-started today — a k != 0 supercell's
     child cell can differ in atom count between two candidates, and matching
     them up is future work, flagged rather than attempted.
+
+    A subgroup it prefers is a class the solve leaves in play, so its refit's
+    stops are read for ``MOMENT_MINIMA_TIED`` too, here because the refit is
+    kept nowhere else.  ``reference_counts`` maps a class to the N/f² its
+    nuclear reference charges.
     """
     from ..report.layer2 import delta_bic
 
@@ -1435,12 +1458,12 @@ def _descend(parent, winner_trial: "MagneticTrial",
     # the winner is the restricted model here, so its count is charged
     n_effective = _effective_count(winner_trial._result)
     audits: list[SubgroupAudit] = []
-    beat: list[tuple[float, MagneticCandidate]] = []
+    beat: list[tuple[float, MagneticCandidate, _ClassStops]] = []
     #: subgroups whose refit stopped short of a minimum: their χ² is an upper
     #: bound, so a margin that beats the winner still does, and one that does
     #: not is the budget's answer rather than the data's
     short: list[str] = []
-    for _index, _members, candidate, _site_label in maximal:
+    for index, _members, candidate, _site_label in maximal:
         try:
             child = _state_k0_warm(parent, candidate, magnetic,
                                    winner_trial._structure, g_map)
@@ -1452,9 +1475,12 @@ def _descend(parent, winner_trial: "MagneticTrial",
                     refusal="forbids a moment on every named site"))
                 continue
             child_structure = Structure(phases=[child])
-            (_start, ref, result), _n_starts, _minima = _best_start(
-                _starts(child_structure, instrument, data, plan, True,
-                       owners, limits))
+            starts = _starts(child_structure, instrument, data, plan, True,
+                             owners, limits)
+            (_start, ref, result), _n_starts, minima = _best_start(starts)
+            stops = {name: (r.fitted_structure, res.status)
+                     for name, r, res in starts}
+            del starts
         except Exception as exc:      # noqa: BLE001 - reported, never swallowed
             audits.append(SubgroupAudit(
                 bns_number=candidate.bns_number, label=candidate.label,
@@ -1475,10 +1501,18 @@ def _descend(parent, winner_trial: "MagneticTrial",
         if result.status != "converged":
             short.append(f"{candidate.label} ({result.status!r})")
         if margin is not None and margin > tie_width:
-            beat.append((margin, candidate))
+            _rows, _n, pairs = _moment_rows(ref, result, ref.fitted_structure)
+            beat.append((margin, candidate, _ClassStops(
+                minima, stops, tuple(owners), n_points,
+                # a class refused before its reference was fitted has no count
+                # of its own: the winner's reference is of the same data
+                reference_counts.get(
+                    index, reference_counts[winner_trial.class_index]),
+                _solve_inflation(result), pairs,
+                name=_class_name(index, None) + " (descent refit)", refit=True)))
     if beat:
         beat.sort(key=lambda row: -row[0])
-        margin, candidate = beat[0]
+        margin, candidate, class_stops = beat[0]
         diagnostics = (Diagnostic(
             level="warning", code="MAGNETIC_SUBGROUP_PREFERRED",
             message=(f"The descent audit found {candidate.label} "
@@ -1491,6 +1525,9 @@ def _descend(parent, winner_trial: "MagneticTrial",
             value=margin),)
         note = (f"MAGNETIC_SUBGROUP_PREFERRED: {candidate.label} "
                 f"({candidate.bns_number}) beats the winner by {margin:.1f} BIC")
+        tie = _minima_tie(class_stops, tie_width)
+        if tie is not None:
+            diagnostics += (tie,)
         return tuple(audits), note, diagnostics
     refined_margins = [a.delta_bic_over_winner for a in audits
                        if a.delta_bic_over_winner is not None]
@@ -1607,8 +1644,9 @@ def _trial_refinement(structure, instrument, ties=None, hold=()):
     return ref
 
 
-def _class_ties(structure, zero: bool, extra_ties=()):
-    """The ties one class's trial carries: anti-centring at k ≠ 0, then the caller's."""
+def _class_ties(structure, zero: bool, extra_ties=None):
+    """The ties one class's trial carries: anti-centring at k ≠ 0, then
+    ``extra_ties`` (the parent's Biso ties, :func:`_starts`)."""
     ties = None if zero else anti_translation_ties(structure.phases[0], 0)
     if extra_ties:
         ties = list(ties or ()) + list(extra_ties)
@@ -1616,7 +1654,7 @@ def _class_ties(structure, zero: bool, extra_ties=()):
 
 
 def _plan_fits_a_moment(structure, instrument, plan, zero: bool,
-                        extra_ties=()) -> bool:
+                        extra_ties=None) -> bool:
     """Whether ``plan`` leaves any moment row of one class free at its end.
 
     Asked of the parameter table the trial would run on, ties and holds
@@ -1626,7 +1664,7 @@ def _plan_fits_a_moment(structure, instrument, plan, zero: bool,
     """
     ref = _trial_refinement(structure, instrument,
                             _class_ties(structure, zero, extra_ties),
-                            _CELL_HOLD if extra_ties else ())
+                            () if extra_ties is None else _CELL_HOLD)
     table = ref._table_for(structure)
     table.set_vary(["*"], False)
     table.set_vary(sorted(ref._plan_frees(plan)), True)
@@ -1858,12 +1896,16 @@ def _without_cell(plan: RefinementPlan) -> RefinementPlan:
         for stage in plan.stages])
 
 
-#: the globs a tied (``tie_to_parent``) trial holds, whatever its plan names
-_CELL_HOLD = ("phases.*.cell.*",)
+#: What a tied trial (a fallback child, or ``tie_to_parent``) holds, whatever
+#: its plan names: every row that moves the child's cell.  A child that carries
+#: its ``parent_cell`` is moved by the parent's cell, which the first glob
+#: matches, and by the lattice strains between the two, which it does not.  A
+#: child without strains has no row for the second glob, which then holds nothing.
+_CELL_HOLD = ("phases.*.cell.*", "phases.*.parent_cell.strain.*")
 
 
 def _starts(child_structure, instrument, data, plan, zero: bool,
-            owners: Sequence[str], limits=None, extra_ties=()):
+            owners: Sequence[str], limits=None, extra_ties=None):
     """Every start for one candidate, converged; the flat one plus one per site.
 
     **Why a sweep at all.**  A moment stage with several magnetic sites is not
@@ -1883,9 +1925,13 @@ def _starts(child_structure, instrument, data, plan, zero: bool,
     well as the flat one, and the best converged minimum is the one reported.
 
     A single-site class has one start, because there is nothing to hold out.
+
+    ``extra_ties`` is the parent's nuclear freedom: its Biso ties, with the cell
+    held.  An empty tuple still holds the cell (each parent atom has one child
+    atom, so there is nothing to tie); ``None`` holds nothing.
     """
     ties = _class_ties(child_structure, zero, extra_ties)
-    hold = _CELL_HOLD if extra_ties else ()
+    hold = () if extra_ties is None else _CELL_HOLD
     out = [("flat", *_fit(child_structure, instrument, data, plan, ties,
                           limits, hold))]
     if len(owners) < 2:
@@ -1949,20 +1995,21 @@ def _same_minimum(a, b) -> bool:
     Starts of one trial carry the same sites in the same order; a pair that
     does not is two minima, never one.
     """
-    from ..schemas.structure import MOMENT_FLOOR_MU_B
-
     if [site[0] for site in a] != [site[0] for site in b]:
         return False
-    for (_label, m_a, s_a), (_label_b, m_b, s_b) in zip(a, b):
-        m_a, m_b = max(m_a, MOMENT_FLOOR_MU_B), max(m_b, MOMENT_FLOOR_MU_B)
-        measured = (s_a is not None and s_b is not None
-                    and math.isfinite(s_a) and math.isfinite(s_b))
-        if not measured:
-            if not (m_a <= MOMENT_FLOOR_MU_B and m_b <= MOMENT_FLOOR_MU_B):
-                return False
-        elif not abs(m_a - m_b) <= SOLVE_MINIMUM_MODULUS_SIGMA * math.hypot(s_a, s_b):
-            return False
-    return True
+    return all(_site_agrees(m_a, s_a, m_b, s_b)
+               for (_label, m_a, s_a), (_label_b, m_b, s_b) in zip(a, b))
+
+
+def _site_agrees(m_a, s_a, m_b, s_b) -> bool:
+    """Whether one site's |m| at two stops is one value, by
+    :func:`_same_minimum`'s test for a single site."""
+    m_a, m_b = max(m_a, MOMENT_FLOOR_MU_B), max(m_b, MOMENT_FLOOR_MU_B)
+    measured = (s_a is not None and s_b is not None
+                and math.isfinite(s_a) and math.isfinite(s_b))
+    if not measured:
+        return m_a <= MOMENT_FLOOR_MU_B and m_b <= MOMENT_FLOOR_MU_B
+    return abs(m_a - m_b) <= SOLVE_MINIMUM_MODULUS_SIGMA * math.hypot(s_a, s_b)
 
 
 def _distinct_minima(ranked) -> tuple[MomentMinimum, ...]:
@@ -1992,8 +2039,248 @@ def _distinct_minima(ranked) -> tuple[MomentMinimum, ...]:
         for names, chi2s, sites in groups)
 
 
+@dataclass(frozen=True)
+class _ClassStops:
+    """The places one class's starts stopped, with what :func:`_minima_tie`
+    needs to judge them: kept until the ranking has said whether the class is
+    in play."""
+
+    minima: tuple[MomentMinimum, ...]
+    #: a start's name → its fitted structure and status
+    stops: Mapping[str, tuple[Structure, str]]
+    #: the parent sites carrying a moment
+    owners: tuple[str, ...]
+    n_points: int
+    #: the N/f² the class's nuclear reference charges, the dBIC column's
+    reference_count: float
+    #: f of the class's own lowest minimum, ``None`` where that fit gave none
+    inflation: float | None
+    #: the class's ``MOMENT_PAIR_DEGENERATE`` rows
+    degenerate: Sequence[Diagnostic] = ()
+    #: what the message opens with (:func:`_class_name`)
+    name: str = "class 0"
+    #: whether these are the descent audit's refit and not a listed trial's
+    refit: bool = False
+
+    @property
+    def count(self) -> float:
+        """The observations a gap between two stops charges: N/f² of the
+        class's own lowest minimum, or the reference's where it has no f.
+
+        Every stop is one model, so the noise that matters is what that model
+        leaves.  The reference's f carries the magnetic misfit no trial has."""
+        from ..optimize.statistics import effective_sample_size
+
+        if self.inflation is None:
+            return self.reference_count
+        return effective_sample_size(self.n_points, self.inflation)
+
+
+def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
+    """``MOMENT_MINIMA_TIED``: the places one class's starts stopped within
+    ``tie_width`` ΔBIC of its lowest, with the range each modulus spans over
+    them and none picked (#1424), or ``None``.
+
+    Every minimum is the same model with the same free count, so a gap is
+    N_eff·ln(χ²_b/χ²_a) (:func:`rietx.report.layer2.delta_bic` with nothing
+    added) at :attr:`_ClassStops.count`, read against the same tie width the
+    ranking's classes are (:data:`SOLVE_TIE_DELTA_BIC` by default).
+
+    The warning is raised where any two places differ on two or more parent
+    sites (``owners``, :func:`_moment_owner`), whichever is lowest, and then
+    lists every place within the width, the lowest first.  A difference on one
+    site only is one moment the class leaves open, and is left to the record
+    and the ``n_minima`` caveat.  Sites are the parent's since k ≠ 0 splits one
+    parent site into child atoms whose moduli are tied to one another; where
+    they are not tied, a swap between two of them is not reported.  A site
+    with an esd at one place differs only by that esd, one at the floor counts
+    as exact, and one with no esd differs unless the difference prints as 0.00
+    (:func:`_site_agrees`).
+
+    **Whether two close places are one assignment is not tested.**  A tilt the
+    pattern barely sees adds to |m| and is in no esd, so two starts of one
+    assignment can stop up to 6 combined esds apart on both sites, and so can
+    two nearly equal moments exchanged.  The range is as wide as the places are
+    apart in either case, so a narrow one reads as the small matter it is.
+
+    Where exactly two parent sites differ, |m_a + m_b| and |m_a − m_b| are
+    computed at **each** place from its own signed crystal-axis components
+    under its own cell, and given only where all of them agree: two sites
+    related by a translation that leaves |F_m|² invariant at equal Biso do, and
+    two sites that tie for another reason need not.  They come without an esd,
+    and the message says so: a direction the pattern barely determines moves
+    them at every place alike, most where the smaller of the two is near zero.
+    They are withheld where the two sites are one of the class's
+    ``MOMENT_PAIR_DEGENERATE`` pairs (``degenerate``), of which the pattern
+    measures the quadrature sum and nothing else.
+    No claim is made that the list is complete or that the range holds the true
+    moduli, since only the places a start reached are on it.
+    """
+    from ..crystallography.magnetic.operators import moment_magnitude
+    from ..report.layer2 import delta_bic
+
+    minima, stops, owners = cls.minima, cls.stops, cls.owners
+    listed = [(m, delta_bic(m.chi2, minima[0].chi2, cls.n_points, 0,
+                            n_effective=cls.count)) for m in minima]
+    # a χ² that is not positive leaves the gap undefined, which is no tie
+    listed = [(m, gap) for m, gap in listed
+              if gap is not None and gap <= tie_width]
+
+    def esds_of(entry) -> dict[str, float]:
+        """Each measured |m|'s esd, 0 for a moment at the floor."""
+        moduli, out = dict(entry.moduli), {}
+        for label, s in entry.esds:
+            if moduli[label] <= MOMENT_FLOOR_MU_B:
+                out[label] = 0.0
+            elif s is not None and math.isfinite(s):
+                out[label] = s
+        return out
+
+    def differing(a, b) -> set[str]:
+        """The labels whose |m| differs between two places."""
+        esd_a, esd_b, m_b = esds_of(a), esds_of(b), dict(b.moduli)
+        out = set()
+        for label, m in a.moduli:
+            if label in esd_a and label in esd_b:
+                same = _site_agrees(m, esd_a[label], m_b[label], esd_b[label])
+            else:
+                esd = esd_a.get(label, esd_b.get(label, 0.0))
+                same = (round(abs(m - m_b[label]), 2) == 0
+                        or _site_agrees(m, esd, m_b[label], 0.0))
+            if not same:
+                out.add(label)
+        return out
+
+    def owner_of(label) -> str:
+        return _moment_owner(label, owners) or label
+
+    apart = [differing(a, b) for k, (a, _g) in enumerate(listed)
+             for b, _h in listed[k + 1:]]
+    if not any(len({owner_of(x) for x in labels}) >= 2 for labels in apart):
+        return None
+
+    # the atoms that differ somewhere in the set, by parent site in atom order
+    moved = set().union(*apart)
+    atoms: dict[str, list[str]] = {}
+    for label, _m in listed[0][0].moduli:
+        atoms.setdefault(owner_of(label), []).append(label)
+    differ = {owner: [x for x in labels if x in moved]
+              for owner, labels in atoms.items() if moved & set(labels)}
+
+    def named(texts: list[dict[str, str]]) -> list[tuple[str, str]]:
+        """What names each value: the parent site where all its atoms read the
+        same in every one of ``texts``, else the atom.  Labels of the first."""
+        out = []
+        for owner, labels in differ.items():
+            one = labels == atoms[owner] and all(
+                len({text[label] for label in labels}) == 1 for text in texts)
+            out += [(owner, labels[0])] if one else [(x, x) for x in labels]
+        return out
+
+    sizes = [{label: f"{m:.2f}" for label, m in entry.moduli}
+             for entry, _gap in listed]
+
+    def sized(entry, label) -> str:
+        m, esd = dict(entry.moduli)[label], dict(entry.esds)[label]
+        if m <= MOMENT_FLOOR_MU_B:
+            return "0.00"
+        if esd is None or not math.isfinite(esd):
+            return f"{m:.2f} (no esd)"
+        return f"{m:.3f} ± {esd:.3f}"
+
+    def place(entry, gap, size) -> str:
+        where = f"from {entry.starts[0]!r}, " + (
+            "the lowest" if entry is minima[0] else
+            f"{gap:.2f} BIC worse than the lowest")
+        status = stops[entry.starts[0]][1]
+        if status != "converged":
+            where += f"; this start stopped at {status!r}"
+        return (", ".join(f"{name} {sized(entry, label)}" for name, label in
+                          named([size])) + f" μ_B ({where})")
+
+    def span(label) -> str:
+        values = [dict(entry.moduli)[label] for entry, _gap in listed]
+        digits = 2 if f"{min(values):.2f}" != f"{max(values):.2f}" else 3
+        return f"{min(values):.{digits}f} to {max(values):.{digits}f}"
+
+    def one_modulus(entry) -> bool:
+        """Whether each differing parent site has one measured |m| here."""
+        moduli, esds = dict(entry.moduli), esds_of(entry)
+        return all(label in esds and _site_agrees(
+            moduli[labels[0]], esds.get(labels[0]), moduli[label], esds[label])
+            for labels in differ.values() for label in labels)
+
+    def sum_and_difference(entry, a, b) -> tuple[float, float]:
+        phase = stops[entry.starts[0]][0].phases[0]
+        cell = tuple(float(getattr(phase.cell, k).value)
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        m = {x.label: x.moment.values() for x in phase.atoms
+             if x.moment is not None}
+        return tuple(moment_magnitude([x + sign * y for x, y in zip(m[a], m[b])],
+                                      cell) for sign in (1, -1))
+
+    paths = {atom.label: f"phases.0.atoms.{j}.moment.dof0" for j, atom in
+             enumerate(stops[listed[0][0].starts[0]][0].phases[0].atoms)}
+    owner_at = {path: owner_of(label) for label, path in paths.items()}
+    quadrature = any({owner_at.get(path) for path in d.where} == set(differ)
+                     for d in cls.degenerate)
+
+    message = (f"{cls.name}: {len(listed)} places where the starts stopped have a "
+               f"χ² within the tie width of {tie_width:.1f} BIC of the lowest, and "
+               f"over them the moduli span "
+               + ", ".join(f"{name} {span(label)}" for name, label in named(sizes))
+               + " μ_B. The places: "
+               + "; ".join(place(m, gap, size) for (m, gap), size in
+                           zip(listed, sizes)) + ". ")
+    a, b = [labels[0] for labels in differ.values()][:2]
+    pairs = []
+    if len(differ) == 2 and not quadrature and all(one_modulus(m) for m, _gap in listed):
+        pairs = [sum_and_difference(m, a, b) for m, _gap in listed]
+        esds = [math.hypot(esds_of(m)[a], esds_of(m)[b]) for m, _gap in listed]
+        if any(abs(x - y) > SOLVE_MINIMUM_MODULUS_SIGMA
+               * math.hypot(esds[i], esds[j])
+               for j, pair in enumerate(pairs) for i in range(j)
+               for x, y in zip(pairs[i], pair)):
+            pairs = []
+    if pairs:
+        plus, minus = (f"{min(x):.2f}" + (
+            "" if f"{min(x):.2f}" == f"{max(x):.2f}" else f" to {max(x):.2f}")
+            for x in zip(*pairs))
+        message += (f"Within {SOLVE_MINIMUM_MODULUS_SIGMA:g} combined esds they "
+                    f"agree on the vector sum |m({a}) + m({b})| = "
+                    f"{plus} and difference |m({a}) − m({b})| = {minus} μ_B. "
+                    f"No esd is given for these two: where the pattern barely "
+                    f"determines a moment's direction, a small tilt changes "
+                    f"both, and a true value near zero reads too large. ")
+    elif quadrature:
+        message += ("Their quadrature sum is determined, as "
+                    "MOMENT_PAIR_DEGENERATE gives it. ")
+    message += ("Quote the places together, never one alone: the moduli of one "
+                "place belong together. The range leaves out the esds, and the "
+                "true moduli can lie outside it, since only places a start "
+                "reached are known. Whether two close places are one assignment "
+                "is not tested. ")
+    if cls.inflation is None:
+        message += (f"ΔBIC here counts {cls.count:.0f} observations, as the "
+                    f"dBIC column does: this class's fit gave no esds to count "
+                    f"its own by. ")
+    else:
+        message += (f"ΔBIC here counts {cls.count:.0f} observations, N/f² of "
+                    f"this class's own fit, not the {cls.reference_count:.0f} "
+                    f"of the dBIC column, which are the nuclear reference's. ")
+    message += ("These places are the refit MAGNETIC_SUBGROUP_PREFERRED "
+                "compares with the winner, not the fit in this class's own "
+                "row." if cls.refit else
+                "Any moments the solution reports for this class continue from "
+                "the lowest place, picked by χ² alone.")
+    return Diagnostic(
+        level="warning", code="MOMENT_MINIMA_TIED", message=message,
+        where=[paths[label] for labels in differ.values() for label in labels],
+        value=listed[1][1])
+
+
 def _dead_globs(plan, result) -> tuple[str, ...]:
-    """Stage free-list globs that freed nothing — reported, never silent.
+    """Stage free-list globs with nothing free at the fit's end — reported, never silent.
 
     A ``Stage`` entry matching no parameter is accepted without a word, and the
     two ways that happens are a typo and a term this pattern's forward model
@@ -2002,8 +2289,6 @@ def _dead_globs(plan, result) -> tuple[str, ...]:
     differ from the ones the caller believes were compared, so it goes in the
     answer's caveats.
     """
-    import fnmatch
-
     freed = [p.path for p in result.parameters if p.vary]
     dead = []
     for stage in plan.stages:
@@ -2056,6 +2341,14 @@ def _moment_rows(ref, result, structure
     return tuple(rows), n_moment, tuple(moment_pair_diagnostics(evidence))
 
 
+def _class_name(class_index: int, k) -> str:
+    """``class N``, with the propagation vector when it is not Γ."""
+    name = f"class {class_index}"
+    if any(Fraction(str(c)) != 0 for c in k or ()):
+        name += " (k = (" + ", ".join(str(c) for c in k) + "))"
+    return name
+
+
 def _named_for_class(diagnostics, class_index: int, k) -> tuple[Diagnostic, ...]:
     """``diagnostics`` of one class's moment rows, each message opening with the
     class (and the propagation vector when it is not Γ) it came from.
@@ -2063,9 +2356,7 @@ def _named_for_class(diagnostics, class_index: int, k) -> tuple[Diagnostic, ...]
     The solution carries the pairs of **every** class of every k tried, and a
     pair's ``where`` is two parameter paths that two classes share, so without
     the class a pair found for a rival reads as the winner's (#742)."""
-    where = f"class {class_index}"
-    if any(c != 0 for c in k):
-        where += " (k = (" + ", ".join(str(c) for c in k) + "))"
+    where = _class_name(class_index, k)
     return tuple(d.model_copy(update={"message": f"{where}: {d.message}"})
                  for d in diagnostics)
 
@@ -2248,6 +2539,25 @@ def _budget_rivals(trials, floor: float) -> list["MagneticTrial"]:
             and t.delta_bic > max(floor, 0.0)]
 
 
+def _blocking_rivals(trials, tie_width: float) -> list["MagneticTrial"]:
+    """The budget-stopped trials that turn the ranking into an abstention: the
+    ones :func:`_rank` names in its reason."""
+    best = _best_eligible_delta_bic(trials)
+    return _budget_rivals(trials, 0.0 if best is None else best - tie_width)
+
+
+def _in_play(trials, tied, tie_width: float) -> list["MagneticTrial"]:
+    """The classes of one k that its ranking leaves a reader to weigh: the
+    best and those tied with it, or on a budget abstention, which ties nothing,
+    the leader and the rivals :func:`_rank` names.  Empty where nothing is
+    eligible.  ``solve_magnetic`` adds the best class of an unseparated k, and
+    :func:`_descend` judges a subgroup it prefers."""
+    if tied:
+        return [t for t in trials if t.class_index in tied]
+    leader = sorted(_eligible_trials(trials), key=lambda t: -t.delta_bic)[:1]
+    return leader + _blocking_rivals(trials, tie_width)
+
+
 def _best_eligible_delta_bic(trials) -> float | None:
     """The best ΔBIC among one k's eligible trials, or ``None``.
 
@@ -2402,8 +2712,7 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
                              -(t.delta_bic if t.delta_bic is not None
                                else -math.inf)))
     ordered = eligible + rest
-    rivals = _budget_rivals(
-        trials, eligible[0].delta_bic - tie_width if eligible else 0.0)
+    rivals = _blocking_rivals(trials, tie_width)
     if rivals:
         names = ", ".join(f"class {t.class_index} ({t.label}, ΔBIC "
                           f"{t.delta_bic:.1f}, {t.stopped_short})"
@@ -2616,14 +2925,31 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     their tails; a caller's plan keeps its own ``closing_window_tol`` for every
     fit, the winner's included.
 
-    ``tie_to_parent=True`` (default ``False``, which is the behaviour above
-    unchanged) takes a k ≠ 0 trial's nuclear freedom from the parent: the child
-    cell is held at the parent-derived cell (``phases.*.cell.*`` leaves every
-    stage) and the child Biso of one parent atom are tied to one another
-    (``SupercellStatement.site_map``), for the trial **and** for the nuclear
-    reference it is scored against, so ΔBIC still compares models that free the
-    same set.  A k = 0 trial is not touched.  Reported as
-    ``SOLVE_B_TIED_PER_PARENT_SITE`` (info) on the solution.  Proposed in #724.
+    **A class the parent's group cannot state** (for example a k that lowers
+    the crystal class), under the default ``nuclear_group="parent"`` (the
+    child is then stated under the magnetic group's nuclear part,
+    :func:`_supercell`'s fallback), always takes its nuclear freedom from the
+    parent: the child cell is held at the parent-derived cell
+    (``phases.*.cell.*`` leaves every stage) and the child Biso of one parent
+    atom are tied to one another (``SupercellStatement.site_map``), for the
+    trial **and** for the nuclear reference it is scored against, so every
+    class stated this way is ranked on the parent's nuclear model, and each ΔBIC
+    compares a trial with a reference that frees the same set.  At a k where
+    some classes take the parent route and some do not, the first keep their
+    free cell and Biso unless ``tie_to_parent=True``.  Freed, the child rows fit
+    magnetic intensity in the reference and tilt powder invariances in the
+    trial (a moment pair reported as 5.65 / 0.01 μ_B where only their quadrature sum is measured).  A
+    lowered nuclear symmetry, such as a magnetostrictive strain, is not a
+    default freedom of the ranking.  ``tie_to_parent=True`` (default
+    ``False``) does the same for a k ≠ 0 trial on the parent route, whose child
+    keeps the parent's group; an explicit ``tie_to_parent=False`` still holds a
+    fallback child.  The way to rank such a child with its own nuclear freedom
+    is ``nuclear_group="magnetic"`` without ``tie_to_parent=True``: it states the
+    identical child and does not tie it, and at a k the parent's group can state
+    it also lowers the nuclear group of those classes.  A k = 0 trial is not
+    touched, and neither is a displacive child (:func:`~.crystallography.representation.distortion.
+    displacive_statement`).  Reported as ``SOLVE_B_TIED_PER_PARENT_SITE``
+    (info) on the solution.  Proposed in #724.
 
     ``cif_dir`` writes one magCIF per refined class (:meth:`
     MagneticSolution.write_magcifs`).  Nothing is written without it.
@@ -2882,6 +3208,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     #: (``run_k`` extends this) — merged into the result's own diagnostics
     #: below, beside K_VECTOR_UNSEPARATED.
     pair_diagnostics: list[Diagnostic] = []
+    #: (k, class index) → the places the class's starts stopped, for the
+    #: classes with more than one, read for MOMENT_MINIMA_TIED once the ranking
+    #: has said which classes are in play
+    class_stops: dict[tuple, _ClassStops] = {}
     #: the one ``SOLVE_B_TIED_PER_PARENT_SITE`` row, once a trial has been tied
     tied_note: list[Diagnostic] = []
 
@@ -2890,11 +3220,12 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     #: child cell happened to be built first
     reference_of: dict[tuple, tuple] = {}
 
-    def reference_for(child_structure, extra_ties=()) -> tuple:
+    def reference_for(child_structure, extra_ties=None) -> tuple:
         child = child_structure.phases[0]
         key = (child.space_group, tuple(round(v, 9)
                                         for v in child.cell.lengths_angles()),
-               len(child.atoms), tuple(extra_ties))
+               len(child.atoms),
+               None if extra_ties is None else tuple(extra_ties))
         if key not in references:
             bare = Structure(phases=[child.model_copy(update={
                 "atoms": [a.model_copy(update={"moment": None})
@@ -2903,10 +3234,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             ref_plan = _reference_closing(nuclear_plan, plan, child_structure,
                                           instrument)
             _r, res = _fit(bare, instrument, data,
-                           _without_cell(ref_plan) if extra_ties
-                           else ref_plan,
-                           list(extra_ties) or None, limits=limits,
-                           hold=_CELL_HOLD if extra_ties else ())
+                           ref_plan if extra_ties is None
+                           else _without_cell(ref_plan),
+                           list(extra_ties or ()) or None, limits=limits,
+                           hold=() if extra_ties is None else _CELL_HOLD)
             if res.status != "converged":
                 caveats.append(
                     f"the nuclear reference of a {len(child.atoms)}-atom "
@@ -2941,8 +3272,13 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         return found
 
     def state_class(kk, index, candidate) -> tuple:
-        """One class as a refinable structure, with the ties it adds."""
-        extra = ()
+        """One class as a refinable structure, with the ties it adds.
+
+        The ties are ``None`` where the class keeps its own nuclear freedom,
+        and a tuple where it takes the parent's; an empty tuple still holds
+        the cell, with nothing to tie (:func:`_starts`).
+        """
+        extra = None
         if all(c == 0 for c in kk):
             child = _state_k0(parent, candidate, magnetic, magnitude,
                               g_map)
@@ -2960,28 +3296,64 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 g={parent.atoms[j].label: g_map.get(label)
                    for j, label, _i in magnetic},
                 magnitude=magnitude, nuclear_group=nuclear_group)
-            if used != nuclear_group:
+            fallback = used != nuclear_group
+            if fallback:
+                way_out = "" if tie_to_parent else (
+                    f"Passing nuclear_group={used!r} yourself states the same "
+                    f"child and also unties it: its cell and Biso then "
+                    f"refine. ")
                 caveats.append(
-                    f"class {index}: the parent's own group is not a group "
-                    f"of the magnetic cell (k lowers the crystal class), so "
-                    f"the child phase is stated under the magnetic group's "
-                    f"nuclear part instead — nuclear_group={used!r}. Its "
-                    f"asymmetric unit is larger than the parent's and its "
-                    f"coordinates are correspondingly less constrained; "
-                    f"they are held here, as they must be")
+                    f"class {index}: the parent's own group cannot state "
+                    f"this class in the magnetic cell (for example a k that "
+                    f"lowers the crystal class), so the child phase is "
+                    f"stated under the magnetic group's nuclear part "
+                    f"instead: the fallback chose nuclear_group={used!r} "
+                    f"for this class, the call did not. {way_out}That "
+                    f"group can leave the child's cell, coordinates and Biso "
+                    f"less constrained than the parent's group does. Here the "
+                    f"cell is held at the parent-derived cell and the child "
+                    f"takes one Biso per parent atom, in the trial and in its "
+                    f"nuclear reference. Coordinates move only if plan= frees "
+                    f"them")
             child_structure = Structure(phases=[statement.phase])
-            if tie_to_parent:
+            # A fallback child always takes the parent's nuclear freedom: its
+            # class is a magnetic hypothesis on one nuclear model, the
+            # parent's, and a child whose free cell and per-copy Biso buy χ²
+            # in the trial and in its own reference ranks classes on
+            # different references.  Measured on Ba2FeSbSe5 1.5 K (G4.1,
+            # k = (1/2, 0, 1/2)): the free rows tilt an exact powder
+            # invariance of the two Fe orbits, m1^2 + m2^2, into
+            # 5.65 / 0.01 mu_B with child Biso -14 to +20 A^2; held, the
+            # pair's quadrature sum reads 5.44 mu_B and Biso 0.02 to 2.0 A^2.
+            # Parent-route children are tied only under tie_to_parent=True,
+            # and displacive children (displacive_statement) never here.
+            if tie_to_parent or fallback:
                 extra = _parent_site_ties(statement)
                 if not tied_note:
                     tied_note.append(Diagnostic(
                         level="info", code="SOLVE_B_TIED_PER_PARENT_SITE",
                         message=(
-                            "tie_to_parent: a k != 0 trial holds the "
-                            "child cell at the parent-derived cell and "
+                            ("tie_to_parent: a k != 0 trial holds the "
+                             if tie_to_parent else
+                             "a trial whose class the parent's group "
+                             "cannot state (for example a k that lowers "
+                             "the crystal class; the child stated under "
+                             "the magnetic group's nuclear part) holds "
+                             "the ")
+                            + "child cell at the parent-derived cell and "
                             "ties the child Biso of one parent atom to "
                             "one another, in the trial and in its "
-                            "nuclear reference. Coordinates stay held "
-                            "as before.")))
+                            "nuclear reference. Coordinates move only if "
+                            "plan= frees them."
+                            + ("" if tie_to_parent else
+                               " tie_to_parent=False does not undo "
+                               "this. The fallback chose "
+                               "nuclear_group='magnetic' for these "
+                               "classes; passing nuclear_group='magnetic' "
+                               "yourself ranks the identical child untied, "
+                               "so its cell and Biso refine. At a k the "
+                               "parent's group can state, that also lowers "
+                               "the nuclear group of those classes."))))
         return child_structure, extra
 
     fits_moment: dict[tuple, bool] = {}
@@ -3003,7 +3375,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             try:
                 fits = _plan_fits_a_moment(
                     child_structure, instrument,
-                    _without_cell(plan) if extra else plan, zero, extra)
+                    plan if extra is None else _without_cell(plan),
+                    zero, extra)
             except Exception:     # noqa: BLE001 - its trial meets it again
                 continue
             fits_moment[(kk, index)] = fits
@@ -3020,16 +3393,19 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             drift = None
             try:
                 child_structure, extra = stated(kk, index, candidate)
-                trial_plan = _without_cell(plan) if extra else plan
+                trial_plan = plan if extra is None else _without_cell(plan)
                 reference_of[(kk, index)] = reference_for(child_structure, extra)
                 chi2_ref, p_ref = reference_of[(kk, index)][:2]
                 owners = [label for _j, label, _i in magnetic
                           if any(a.moment is not None
                                  and _moment_owner(a.label, [label]) == label
                                  for a in child_structure.phases[0].atoms)]
-                (start, ref, result), n_starts, minima = _best_start(
-                    _starts(child_structure, instrument, data, trial_plan, zero,
-                            owners, limits, extra))
+                starts = _starts(child_structure, instrument, data, trial_plan,
+                                 zero, owners, limits, extra)
+                (start, ref, result), n_starts, minima = _best_start(starts)
+                stops = {name: (r.fitted_structure, res.status)
+                         for name, r, res in starts}
+                del starts
                 moments, n_moment_free, pair_diag = _moment_rows(
                     ref, result, ref.fitted_structure)
                 count = _free_row_rank(child_structure, instrument, data,
@@ -3037,7 +3413,19 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 n_moment, caller_fixed = count.k, count.caller_fixed
                 pair_diagnostics.extend(
                     _named_for_class(pair_diag, index, kk))
-                dead = _dead_globs(trial_plan, result)
+                # the caller's own spelling: _without_cell leaves the cell glob
+                # out of a held child's plan, and the caller is told so
+                dead = _dead_globs(trial_plan if package_plan else plan, result)
+                # a glob whose every row is held, tied or fixed did match
+                rows = [r.path for r in ref.parameters()] if dead else []
+                blocked = [g for g in dead
+                           if any(fnmatch.fnmatch(path, g) for path in rows)]
+                dead = [g for g in dead if g not in blocked]
+                if blocked:
+                    caveats.append(
+                        f"class {index}: the stage free list names "
+                        f"{', '.join(blocked)}. Every parameter that matches "
+                        f"is held, tied or fixed at the end of this trial")
                 if dead:
                     caveats.append(
                         f"class {index}: the stage free list names "
@@ -3056,6 +3444,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                         f"the trial's minima with its χ². This count is measured "
                         f"only on synthetic k = 0 neutron P n m a sets of two and "
                         f"four magnetic sites; untested beyond them")
+                    class_stops[(kk, index)] = _ClassStops(
+                        minima, stops, tuple(owners),
+                        int(result.statistics.n_points),
+                        reference_of[(kk, index)][6], _solve_inflation(result),
+                        pair_diag, name=_class_name(index, kk))
                 if not zero:
                     drift = anti_translation_residual(
                         ref.fitted_structure.phases[0])
@@ -3220,6 +3613,18 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
     ordered, tied, verdict, why = _rank(trials, tie_width)
 
+    # MOMENT_MINIMA_TIED speaks for the classes still in play, so it waits for
+    # the ranking; the other classes keep ``minima`` and the n_minima caveat
+    in_play = [(kk, t.class_index) for t in _in_play(trials, tied, tie_width)]
+    if any(d.code == "K_VECTOR_UNSEPARATED" for d in k_diagnostics):
+        k_runner, runs = next((k_i, ts) for k_i, ts in k_runs
+                              if tuple(str(c) for c in k_i) == k_trial_rows[1].k)
+        in_play.append((k_runner, max(_eligible_trials(runs),
+                                      key=lambda t: t.delta_bic).class_index))
+    tie_diagnostics = [
+        tie for key in in_play if key in class_stops
+        and (tie := _minima_tie(class_stops[key], tie_width)) is not None]
+
     # Issue #390's descent audit: after the winner is chosen, look one step down its
     # own group-subgroup lattice among the classes already enumerated at its
     # own k, and say plainly whether the ranking above missed a subgroup the
@@ -3239,7 +3644,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             subgroup_audit, subgroup_note, descent_diagnostics = _descend(
                 parent, winner_trial, winner_candidate, winner_classes,
                 magnetic, g_map, plan, instrument, data, limits, tie_width,
-                zero)
+                zero, reference_counts={
+                    i: ref_i[6] for (k_i, i), ref_i in reference_of.items()
+                    if k_i == kk})
     if package_plan and verdict == "solved" and ordered:
         try:
             closed = _close(ordered[0], data, limits, mask)
@@ -3301,6 +3708,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         n_magnetic_channels=int(mask.sum()), caveats=tuple(caveats),
         k_trials=k_trial_rows,
         diagnostics=k_diagnostics + tuple(pair_diagnostics)
+                   + tuple(tie_diagnostics)
                    + tuple(ion_g_diagnostics) + descent_diagnostics
                    + tuple(tied_note),
         subgroup_audit=subgroup_audit, subgroup_note=subgroup_note,

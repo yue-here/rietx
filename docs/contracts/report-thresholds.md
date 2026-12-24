@@ -479,8 +479,8 @@ for; the other ``TEXTURE_MIN_*`` did not move.  On the same eight standards
 
 1.31 → 1.32 (WP-2004): a strain ratio is quoted only between widths the data
 see.  Each fitted width now has an esd, from the Stephens fit's own
-covariance.  A width under 3 of its esds from zero (``PHASE_SUPPORT_SIGMA``,
-an existing number) is not named, so ``StrainAnalysis.narrowest_hkl`` and
+covariance.  A width under 3 of its esds from zero (``STRAIN_WIDTH_SIGMA``,
+new, equal to ``PHASE_SUPPORT_SIGMA``) is not named, so ``StrainAnalysis.narrowest_hkl`` and
 ``anisotropy`` are ``None`` where the narrowest is, and ``broadest_hkl`` too
 where the broadest is.  ``narrowest_over_esd`` is new, the number the 3 is
 compared with.  Where the narrowest width alone is not seen, ``detected``
@@ -489,6 +489,15 @@ holds the broadest over the upper end of the narrowest's 3 esds to
 nothing before and ``detected`` was False.  No ``STRAIN_MIN_*`` moved.  On the
 eight standards of ``rietx compare`` no ``detected`` changes, and corundum's
 ratio, 1.73, is no longer quoted.
+
+1.32 → 1.33 (PR #2327, Part of #724): two ``MomentEvidence`` rows that both
+lack an esd are a powder-degenerate pair when the fit's covariance determines
+their quadrature sum, whatever their correlation.  They were one only at
+|ρ| ≥ ``MOMENT_PAIR_RHO_MIN``.  Such a pair now fills ``paired_with``,
+``paired_magnitude`` and ``paired_magnitude_esd``.  The pair's ``note`` and the
+``MOMENT_PAIR_DEGENERATE`` message also say what each modulus would be if the
+two were equal.  The bump also carries WP-2230's fold of a pair without esds
+above that bar, which no version recorded.  No threshold moved.
 
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
