@@ -3647,6 +3647,38 @@ def _sites_of(structure: Structure) -> list[list[tuple[float, ...]]]:
             for p in structure.phases]
 
 
+def _recorded_stage(action: NodeAction, name: str = "") -> Stage:
+    """The stage a ``"stage"`` node's ``action`` records."""
+    # the node's own numbers, an explicit 0 included: ``NodeAction``
+    # carries the frozen 100 and 3 for a node written before the fields
+    return Stage(action.name or name, list(action.turn_on),
+                 turn_off=list(action.turn_off),
+                 max_iter=action.max_iter,
+                 lebail_cycles=action.lebail_cycles,
+                 lebail_tol=action.lebail_tol,
+                 seed=action.seed, strain_seed=action.strain_seed,
+                 restraint_weight_scale=action.restraint_weight_scale,
+                 ftol=action.ftol,
+                 window_slack_deg=action.window_slack_deg,
+                 # the Lorentzian window tolerance the stage was handed,
+                 # a Stage field, so a coarse stage compiles its windows
+                 lorentz_window_tol=action.lorentz_window_tol,
+                 tie_axial_ratios=action.tie_axial_ratios)
+
+
+def _recorded_settings(action: NodeAction) -> dict[str, float | None]:
+    """The plan settings a stage ran under, ``run_stage``'s keywords rather
+    than the ``Stage``'s (WP-2002, B1): the 3σ and 0.98 for a node written
+    before the fields."""
+    return {"correlation_guard": action.correlation_guard,
+            "phase_support_sigma": action.phase_support_sigma,
+            # a declared stage's record says None and ran at the declared 2 %,
+            # which run_stage's own None is again since WP-2222
+            "window_area_tol": recorded_window_tol(action.window_area_tol),
+            # None for a node written before the field: its ftol alone
+            "shift_over_esd_tol": action.shift_over_esd_tol}
+
+
 def _compile_cut(model: CompiledModel) -> dict[str, float]:
     """``model``'s peak cut and restraint weight as ``compile_model`` keywords:
     the area fraction its windows drop and their slack, as the compile resolved
@@ -3974,9 +4006,10 @@ class Refinement:
         #: carried beside ``_plan_settings``, and read with it by
         #: :meth:`_run_refit`.  ``None`` before any fit.
         self._answer_stage: Stage | None = None
-        #: ``(y_obs, σ)`` of the fit a trial is read against
-        #: (:meth:`_weigh_as_fitted`).  ``None`` on every tree a caller holds.
-        self._answer_sigma: tuple[np.ndarray, np.ndarray] | None = None
+        #: ``(y_obs, σ, the pattern's own esds)`` of the fit a trial is read
+        #: against (:meth:`_weigh_as_fitted`).  ``None`` on every tree a caller
+        #: holds.
+        self._answer_sigma: tuple | None = None
 
         # history state
         self.history: RefinementTree | None = None
@@ -4344,6 +4377,12 @@ class Refinement:
         # and what a fit leaves of its pattern, for the CIF's loop and summary()
         self._sigma_from_file = facts["drawn_on"].sigma is not None
         self._excluded_regions = list(facts["drawn_on"].excluded_regions)
+        # and the settings that step ran under, or a refit read against this
+        # answer runs under those of whichever fit this object made last (#2607)
+        fit = self.history._fit_behind(result.node_id)
+        if fit is not None and fit.action.kind == "stage":
+            self._answer_stage = _recorded_stage(fit.action)
+            self._plan_settings = _recorded_settings(fit.action)
         self.result_ = result
 
     def _have_answer(self) -> bool:
@@ -4680,8 +4719,7 @@ class Refinement:
             self._carry_into(ref)
         ref._auto_intervals = False
         ref._auto_support = False
-        ref._answer_sigma = (self._answer_sigma if self._model is None else
-                             (self._model.y_obs, self._model.sigma))
+        ref._answer_sigma = self._fitted_sigma()
         # and for the trial's whole life at the split its fit was solved at: a
         # refit that pins a coordinate of a collapsed pair is still of that fit
         if ref._orbit_split is None and ref._answer_split is not None:
@@ -4717,17 +4755,27 @@ class Refinement:
                               to_minimum=to_minimum, **own),
             cancel=cancel, telemetry=False, **settings)
 
+    def _fitted_sigma(self) -> tuple | None:
+        """``(y_obs, σ, the pattern's own esds)`` of the fit on hand, a
+        trial's being the fit it was made from; ``None`` before any."""
+        if self._model is None or self._fit_pattern is None:
+            return self._answer_sigma
+        return self._model.y_obs, self._model.sigma, self._fit_pattern.sigma
+
     @staticmethod
-    def _weigh_as_fitted(model: AnyCompiledModel,
-                         fitted: tuple[np.ndarray, np.ndarray] | None) -> None:
-        """Give ``model`` the σ of the fit it is read against, ``fitted``'s.
+    def _weigh_as_fitted(model: AnyCompiledModel, data: PatternData,
+                         fitted: tuple | None) -> None:
+        """Give ``model``, compiled on ``data``, the σ of the fit it is read
+        against, ``fitted``'s (:meth:`_fitted_sigma`).
 
         A measured background with its own counting error widens σ at the scale
         a compile starts from (WP-1309), so a compile at the answer would weigh
         the channels differently from the fit that moved the scale there.
-        Only where both read the same observations.
+        Only where both read the same observations with the same esds: the
+        same counts passed with other esds are weighed by those.
         """
-        if fitted is not None and np.array_equal(fitted[0], model.y_obs):
+        if (fitted is not None and fitted[2] == data.sigma
+                and np.array_equal(fitted[0], model.y_obs)):
             model.sigma = fitted[1]
 
     def _pin(self, paths: Iterable[str]) -> None:
@@ -6889,7 +6937,7 @@ class Refinement:
                                  cut.get("window_area_tol")),
                              orbit_split=self._split_now())
         if self._model is not None:
-            self._weigh_as_fitted(model, (self._model.y_obs, self._model.sigma))
+            self._weigh_as_fitted(model, data, self._fitted_sigma())
         # a "centroid" phase's origin rows, or the probe's covariance
         # reads the floating origin as a flat direction (WP-1912)
         model.origin = compile_origin(model, table)
@@ -7178,33 +7226,8 @@ class Refinement:
             raise ValueError(
                 f"{node.id} records a {node.action.kind!r} action; only stage "
                 "nodes can be cherry-picked")
-        # the node's own numbers, an explicit 0 included: ``NodeAction``
-        # carries the frozen 100 and 3 for a node written before the fields
-        stage = Stage(node.action.name or "cherry-pick",
-                      list(node.action.turn_on),
-                      turn_off=list(node.action.turn_off),
-                      max_iter=node.action.max_iter,
-                      lebail_cycles=node.action.lebail_cycles,
-                      lebail_tol=node.action.lebail_tol,
-                      seed=node.action.seed, strain_seed=node.action.strain_seed,
-                      restraint_weight_scale=node.action.restraint_weight_scale,
-                      ftol=node.action.ftol,
-                      window_slack_deg=node.action.window_slack_deg,
-                      # the Lorentzian window tolerance the stage was handed,
-                      # a Stage field, so a coarse stage compiles its windows
-                      lorentz_window_tol=node.action.lorentz_window_tol,
-                      tie_axial_ratios=node.action.tie_axial_ratios)
-        # and the plan settings the stage ran under, which are run_stage's
-        # keywords rather than the Stage's (WP-2002, B1): the 3σ and 0.98 for
-        # a node written before the fields
-        return self.run_stage(
-            data, stage, correlation_guard=node.action.correlation_guard,
-            phase_support_sigma=node.action.phase_support_sigma,
-            # a declared stage's record says None and ran at the declared 2 %,
-            # which run_stage's own None is again since WP-2222
-            window_area_tol=recorded_window_tol(node.action.window_area_tol),
-            # None for a node written before the field: its ftol alone
-            shift_over_esd_tol=node.action.shift_over_esd_tol)
+        return self.run_stage(data, _recorded_stage(node.action, "cherry-pick"),
+                              **_recorded_settings(node.action))
 
     # ------------------------------------------------------------------
     # fitting
@@ -7784,7 +7807,7 @@ class Refinement:
                 # on a stage whose answer a later one refits (_run_stage); a bank's
                 # windows have no such slack, _compile_for dropping it there
                 movement_slack=movement_slack)
-            self._weigh_as_fitted(new_model, self._answer_sigma)
+            self._weigh_as_fitted(new_model, data, self._answer_sigma)
             table.push_moment_frames(new_model)
             outside = ([b.removesuffix(".microstrain")
                         for b in strain_cone_outside(new_model, table, table.x0())]
@@ -8789,8 +8812,12 @@ class Refinement:
         Decided from the coordinates, but for an atom still where the last
         answer left it, at that occupancy: it keeps the larger count the
         answer was solved at (WP-2418).  A collapsed split pair is otherwise
-        read as one atom on its mirror, and its scattering halved.  An atom
-        moved or re-occupied since is the caller's statement, decided afresh.
+        read as one atom on its mirror, and its scattering halved.  The rule
+        does not ask the occupancy: the caller declared the general position,
+        and a count that changed between calls would be a second model of the
+        same values.  An atom moved or re-occupied since is the caller's new
+        statement, decided afresh, so the remedy ``SITE_MULTIPLICITY_KEPT``
+        names (one atom at occupancy 1) holds the atoms it says.
         """
         split = [phase_orbit_split(p) for p in self.structure.phases]
         if self._answer_split is None:
@@ -10366,7 +10393,8 @@ class Refinement:
             raise ValueError("qpa() has no fraction to form: the model has no phase.")
         table = ParameterTable(self.structure, self.instrument)
         model = compile_model(self.structure, self.instrument, data,
-                              mode="rietveld", moving_paths=set(table.moving_paths))
+                              mode="rietveld", moving_paths=set(table.moving_paths),
+                              orbit_split=self._split_now())
         values = table.decode(table.x0())
         unmeasured = sorted(_lineless_phases(model))
         # a phase fitted by Pawley beside Rietveld ones, or holding extracted
@@ -10894,7 +10922,8 @@ class Refinement:
             table = ParameterTable(structure, self.instrument)
             theta, stderr_internal, correlation = table.x0(), None, None
             discarded = None
-            sites_of = [compile_phase_sites(p) for p in structure.phases]
+            sites_of = [compile_phase_sites(p, ops=ops) for p, ops in
+                        zip(structure.phases, self._split_now(), strict=True)]
         if request is None:
             return geometry_from_sites(sites_of, table, theta, structure,
                                        stderr_internal=stderr_internal,
@@ -11027,7 +11056,7 @@ class Refinement:
         # nothing moves, as in the pattern form's empty stage: a free magnetic
         # width would otherwise split its rows into nuclear and magnetic
         model = _compile_for(trial.structure, trial.instrument, grid, mode=mode,
-                             moving_paths=set())
+                             moving_paths=set(), orbit_split=trial._split_now())
         rows = reflection_table(model, table.decode(table.x0()), trial.structure)
         rows = [r for r in rows if lo <= r.two_theta <= hi]
         if not rows:

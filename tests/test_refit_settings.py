@@ -300,6 +300,44 @@ def test_each_stage_field_is_carried_by_a_refit_or_its_own():
     assert refit_stage(None, "refit") == Stage("refit", [])
 
 
+def test_the_same_counts_with_other_esds_are_weighed_by_those(fitted):
+    """The fit's σ is kept only for the pattern the fit weighed.  Kept for any
+    pattern of the same counts, doubled esds left χ² where it was."""
+    setting, ref, data = fitted
+    if setting == "blank-sigma":
+        pytest.skip("the blank's own share of σ does not double")
+    doubled = data.model_copy(update={"sigma": (2.0 * data.sig()).tolist()})
+    chi2 = data_chi2(ref.evaluate(data).statistics)
+    assert data_chi2(ref.evaluate(doubled).statistics) == pytest.approx(
+        chi2 / 4.0, rel=1e-12)
+    _, resid, n_data, _, _ = ref._probe_state(
+        ref._probe_table("rietveld"), doubled, "rietveld", ref._two_theta_limits)
+    assert float(resid[:n_data] @ resid[:n_data]) == pytest.approx(
+        chi2 / 4.0, rel=1e-12)
+
+
+@pytest.mark.parametrize("first, then", [("default", "slack"),
+                                         ("slack", "default")])
+def test_an_answer_checked_out_is_refitted_under_its_own_settings(
+        data, first, then):
+    """``report()`` after a checkout gives the step its result back, and a
+    refit read against it runs as that step did, never as the later fit.  Under
+    the later fit's settings the ends were absent and ±14.5 esd."""
+    plans = {s: RefinementPlan(
+        stages=[Stage("all", FREE, **SETTINGS[s].get("stage", {}))],
+        shift_over_esd_tol=None, closing_window_tol=None) for s in (first, then)}
+    ref = rx.Refinement(*_models())
+    node = ref.fit(data, plan=plans[first], telemetry=False).node_id
+    ref.fit(data, plan=plans[then], telemetry=False)
+    ref.checkout(node)
+    ref.report()
+    row = ref.result_.parameter(A)
+    iv = ref.profile_interval(data, A)
+    assert iv.lower_stop == iv.upper_stop == "threshold"
+    assert (iv.lower - row.value) / row.stderr == pytest.approx(-1.96, rel=0.04)
+    assert (iv.upper - row.value) / row.stderr == pytest.approx(1.96, rel=0.04)
+
+
 def test_the_default_window_is_named_by_the_plan(data):
     """What a default fit's refit takes is the declared stages' fraction."""
     ref, _ = _fitted(data, "default")

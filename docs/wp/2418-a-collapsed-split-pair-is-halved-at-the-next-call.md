@@ -72,6 +72,12 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
     the trial stands. Every table build rederives those rows to zero, so an absolute value added the
     fit's own step, and each earlier probe's, again.
 
+  - `/code-review high --fix` found three more, each fixed. After a checkout and `report()`, a refit
+    ran under the settings of whichever fit the object made last, and now runs under the recorded
+    step's. The fit's σ was kept for any pattern with the same counts, and is now kept only where the
+    esds agree too. `qpa`, the distances and the ranged `reflection_table` counted a collapsed site
+    afresh.
+
   *Measured* (Windows, `[dev]`, Python 3.12, simulated patterns).
   - The issue's pattern, LaB6 and Si, 1e5 counts in the strongest channel. The 95 % interval of the
     LaB6 cell edge, in esds, and ΔBIC of a zero shift whose true value is 0:

@@ -284,6 +284,12 @@ def test_what_reads_the_fitted_model_reads_its_count(truth, collapsed):
     ref, res = collapsed
     np.testing.assert_array_equal(ref.predict(GRID), np.asarray(res.y_calc))
     assert _rwp(ref.evaluate(truth)) == pytest.approx(_rwp(res), abs=1e-12)
+    # the atoms a weight fraction counts, and the |F|² a reflection list gives
+    assert ref.qpa(truth).phases[0].zmv == pytest.approx(
+        res.qpa.phases[0].zmv, rel=1e-12)
+    fitted, listed = (max(r.f_squared for r in rows) for rows in (
+        ref.reflection_table(), ref.reflection_table(two_theta_limits=(10.0, 150.0))))
+    assert listed == pytest.approx(fitted, rel=1e-6)
     *_, model = ref._probe_state(ref._probe_table("rietveld"), truth,
                                  "rietveld", None)
     assert len(orbit_split_of(model)[0][O1][0]) == 8
