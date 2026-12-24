@@ -279,6 +279,13 @@ its tier.
   that mode. At 11σ to 18σ the Le Bail cell had walked 0.9 to 7 % off in all six draws, so a refusal there is
   right; one of the six is accepted. A test of the cost's own free-intensity solve would accept the 36σ case, and
   it also accepts the walked cells. It is not built.
+  *Gates* (Windows 11, Python 3.12, `[dev]`): the fast suite once with `main` at
+  `18f6499fa` merged in, 23664 passed, 634 skipped, 7 failed. Five failures were this change's and are fixed; their
+  files then passed. The other two are `test_gui_dist.py`'s, because `gui/src` changed and `main` builds the dist.
+  Slow rows of the twelve files that touch this, 21 passed. Vitest 1311 passed. Ruff clean, Vale 0 errors.
+  `tests.reader_output` within its budget. The tutorials' text outputs gained the printed pair alone; notebook 05 was
+  rebuilt from its failed-pattern cells on. There, on Windows, the pattern after the 2 % jump ends at Rwp 0.91 on
+  `main` and here alike, where the committed output recovers it at 0.04. That output is kept.
   *Left:* nothing of the ruling. The scripts in `docs/wp/2017-batch/` import a spy this change removed, and run
   at the commits they name.
 

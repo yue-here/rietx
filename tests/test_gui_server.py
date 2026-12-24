@@ -6825,14 +6825,14 @@ def test_a_refine_says_how_it_ran_on_the_run_and_result_routes(
     assert "which the last fit held" in run["how"]["plan_line"]
 
     # in stages: the one stage was rejected, so the plan ran from its start
-    real = refine_mod._rejected
+    real = refine_mod._passed_over
     calls: list = []
 
     def rejected_once(result):
         calls.append(result)
         return len(calls) == 1 or real(result)
 
-    monkeypatch.setattr(refine_mod, "_rejected", rejected_once)
+    monkeypatch.setattr(refine_mod, "_passed_over", rejected_once)
     run = _refine(client)
     assert (run["how"]["ran"], run["how"]["reason"]) == ("stages", "fallback")
     assert run["how"]["diverged"] is False
