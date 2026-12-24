@@ -3642,7 +3642,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: a free rigid-body rotation or shift whose Jacobian column is "
                   "zero has no information in the data; fires exactly then (refine.py "
                   "_rigid_body_unsupported)")),
-    Row("ROUGHNESS_ABSORPTION", "code"),
     Row("ROUGHNESS_OUTSIDE_REGIME", "code", tier=2, ambiguity=1,
         evidence=("Pitschke, Hermann & Mattern (1993) Eq 18: the derivation holds for sin(theta) >= "
                   "tau; fires where tau exceeds sin(theta) of the lowest reflection, where the "
@@ -11305,7 +11304,6 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-12"),
     Row("rietx.strategy.staged.RESOLUTION_CONE_TOL", "constant", tier=1, value=1e-09,
         evidence="numerical floor: same association-order argument as STEPHENS_CONE_TOL"),
-    Row("rietx.strategy.staged.ROUGHNESS_ABSORPTION_GUARD", "constant", value=0.9),
     Row("rietx.strategy.staged.ROUGHNESS_SEED", "constant", tier=3, value=0.3,
         evidence=("_ROUGHNESS_STAGE's seed, recorded per model on StageResult.seeded. Suortti's "
                   "b: start-invariant from 0.3 and 0 on five lab patterns from three families "
@@ -13355,7 +13353,6 @@ ROWS: tuple[Row, ...] = (
     Row("RIGID_BODY_UNSUPPORTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: a zero column carries no information, so holding it loses "
                   "none")),
-    Row("ROUGHNESS_ABSORPTION.suggestion", "suggestion", value=1),
     Row("ROUGHNESS_OUTSIDE_REGIME.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names the angle at which sin(theta) = tau and the other roughness "
                   "model, which has no such limit; picks neither")),
@@ -13609,8 +13606,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_CAPPED",
     "PEAK_WIDTH_LAW_MISMATCH",
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
-    "ROUGHNESS_ABSORPTION",
-    "ROUGHNESS_ABSORPTION.suggestion",
     "SIZE_UNUSUALLY_SMALL",
     "SIZE_UNUSUALLY_SMALL.suggestion",
     "SPACE_GROUP_SETTING_ASSUMED",
@@ -13782,7 +13777,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD",
     "rietx.strategy.magnetic.SOLVE_D_MIN",
     "rietx.strategy.staged.HUMP_MIN_WIDTH_MULT",
-    "rietx.strategy.staged.ROUGHNESS_ABSORPTION_GUARD",
 )
 
 #: The code rows still without a response, sorted.  Written once when the
@@ -13908,7 +13902,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "RECIPE_SCHEMA_UNTESTED",
     "RESOLUTION_NOT_POSITIVE",
     "RIGID_BODY_UNSUPPORTED",
-    "ROUGHNESS_ABSORPTION",
     "ROUGHNESS_OUTSIDE_REGIME",
     "ROUGHNESS_UNCONSTRAINED",
     "SCALE_B_INSEPARABLE",

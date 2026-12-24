@@ -428,7 +428,9 @@ background that can reproduce a structural parameter and the suggestion
 ``Identifiability.background_absorption`` and
 ``BackgroundEvidence.worst_absorption`` keep every number.  A stored report
 that names the kind, or ``collect_better_data``, opens without that
-suggestion.  No fitted number moved.
+suggestion.  ``ROUGHNESS_ABSORPTION`` is removed with its 0.9
+(``ROUGHNESS_ABSORPTION_GUARD``), and ``Identifiability.roughness_absorption``
+is new and keeps every number.  No fitted number moved.
 
 1.28 → 1.29 (WP-2004, the maintainer's ruling of 2026-12-23): twelve limits
 that chose when the report printed a verdict sentence are removed with the

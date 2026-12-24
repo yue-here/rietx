@@ -280,7 +280,7 @@ class Stage:
 #: flexible background will each happily absorb, and unlike extinction it has no
 #: |F|²-dependence to distinguish it.  Letting the structure settle first leaves
 #: roughness only its own (θ-only, low-angle-weighted) signature to fit — and
-#: whatever is left over is what the ROUGHNESS_ABSORPTION guard measures.
+#: ``Identifiability.roughness_absorption`` measures the overlap that is left.
 #:
 #: The glob matches only instruments that declared a block, so it is safe in
 #: any plan (same property as the preferred-orientation stage).  The seed lifts
@@ -1832,11 +1832,6 @@ class GuardFinding:
                    limit=limit)
 
     @classmethod
-    def roughness_absorption(cls, path: str, r2: float) -> "GuardFinding":
-        return cls("ROUGHNESS_ABSORPTION", (path,), float(r2),
-                   f"{path} (R²={r2:.2f})")
-
-    @classmethod
     def nonpositive_adp(cls, site: str, min_eigenvalue: float) -> "GuardFinding":
         return cls("ADP_NOT_POSITIVE_DEFINITE", (site,), float(min_eigenvalue),
                    f"{site} (min eigenvalue {min_eigenvalue:+.2e} Å²)")
@@ -1982,8 +1977,8 @@ class GuardReport:
     result.  No threshold reads them: a code that did fired on 1 of 18 public
     fits and stayed silent on two backgrounds far too flexible (WP-2005).
 
-    The three ``measured_*`` fields after it (WP-1056) are the
-    parameter-space evidence: ``measured_top_correlations``
+    The three last ``measured_*`` fields (WP-1056) are the parameter-space
+    evidence: ``measured_top_correlations``
     is read from the same matrix in the same call as ``high_correlations``,
     ``measured_soft_modes`` from the same final Jacobian, and
     ``measured_exchangeability`` from one extra evaluate-only Jacobian at the
@@ -2026,10 +2021,6 @@ class GuardReport:
     # parameters sharing a direction the covariance solve discards (WP-1535):
     # a combination of columns, which no pairwise ρ reaches
     discarded_directions: list[GuardFinding] = field(default_factory=list)
-    # two-way surface-roughness degeneracy (WP-0502): either roughness is not
-    # identifiable from this data, or a displacement parameter is now hiding
-    # in it.  Same block-R² statistic as measured_background_absorption.
-    roughness_correlations: list[GuardFinding] = field(default_factory=list)
     # declared background peaks that are no longer describing a *broad* feature
     # — a fitted width approaching the instrumental resolution is a reflection
     # being eaten, not diffuse scattering (see check_hump_width)
@@ -2042,6 +2033,11 @@ class GuardReport:
     #: the seam's other member.  Reported, never thresholded.  Empty when no
     #: peak component is declared or freed.
     measured_extra_peak_absorption: dict[str, float] = field(default_factory=dict)
+    #: R² between surface roughness and the displacement parameters, both ways
+    #: (WP-0502).  Reported, never thresholded (WP-2005): at 0.9 a code fired
+    #: as often on fits that recovered the roughness as on fits that could
+    #: not, and the esd told the two apart.  Empty with no roughness free.
+    measured_roughness_absorption: dict[str, float] = field(default_factory=dict)
     # not findings either (WP-1056): the parameter-space evidence, as
     # schemas.results rows — CorrelationPair / SoftMode / ExchangeRow
     measured_top_correlations: list = field(default_factory=list)
@@ -2050,8 +2046,7 @@ class GuardReport:
 
     def findings(self) -> list[GuardFinding]:
         """Every finding, in the order the diagnostics are emitted in
-        (``refine._guard_diagnostics``): narrow peaks come *before* the
-        roughness absorption findings, matching that loop order.
+        (``refine._guard_diagnostics``).
 
         **Every** ``list[GuardFinding]`` field reaches this list, which
         ``tests/test_capabilities.py`` holds true by ``dataclasses.fields``
@@ -2064,23 +2059,7 @@ class GuardReport:
                 *self.nonpositive_peak_width, *self.unsupported_resolution,
                 *self.flat_directions, *self.discarded_directions,
                 *self.large_biso, *self.negative_biso,
-                *self.nonpositive_resolution, *self.narrow_humps,
-                *self.roughness_correlations]
-
-
-#: R² beyond which surface roughness and the displacement parameters are
-#: reported as mutually substitutable (see
-#: ``optimize.statistics.roughness_absorption``, which projects out the scale
-#: and background first — without that every number saturates near 0.96).
-#: Measured on a synthetic large-cell lab pattern, varying only the low-angle
-#: cutoff: R²(Suortti b) = 0.06 with the fit reaching 7° 2θ (20 reflections
-#: below 40°), 0.62 from 15°, then 0.91 / 0.93 / 0.95 from 20° / 30° / 45° —
-#: the crossing happens exactly as the low-angle reflections that give the
-#: depression its lever arm drop out of range.  0.9 sits in that gap.
-#:
-#: Deliberately loose: roughness genuinely *is* a Q-dependent intensity trend, so partial overlap with the ADPs is expected physics and
-#: only near-total overlap is a finding.
-ROUGHNESS_ABSORPTION_GUARD = 0.9
+                *self.nonpositive_resolution, *self.narrow_humps]
 
 
 #: The multiple of the **instrumental** FWHM at its own position below which a
@@ -3256,9 +3235,8 @@ def _correlation_findings(corr, free: list[str], threshold: float
 
 
 def check_guards(table, outcome, threshold: float,
-                 roughness_threshold: float = ROUGHNESS_ABSORPTION_GUARD,
                  model=None, scan_exchangeability: bool = False) -> GuardReport:
-    """Correlation, bound, roughness-absorption, ADP-, strain- and
+    """Correlation, bound, ADP-, strain- and
     resolution-shape guards.
 
     ``scan_exchangeability`` additionally runs the WP-1056 held-parameter
@@ -3316,6 +3294,8 @@ def check_guards(table, outcome, threshold: float,
             outcome.jac, free, peak_prefixes)
         report.measured_extra_peak_absorption = extra_peak_absorption(
             outcome.jac, free, peak_prefixes)
+        report.measured_roughness_absorption = roughness_absorption(
+            outcome.jac, free, peak_prefixes)
         try:
             report.measured_soft_modes = soft_modes(outcome.jac, free)
         except np.linalg.LinAlgError:
@@ -3340,12 +3320,6 @@ def check_guards(table, outcome, threshold: float,
             # ``soft_modes``' rule above: the stage already said so
             if getattr(outcome, "covariance_error", None) is None:
                 raise
-        for path, r2 in sorted(roughness_absorption(
-                outcome.jac, free, peak_prefixes).items(),
-                               key=lambda kv: -kv[1]):
-            if r2 > roughness_threshold:
-                report.roughness_correlations.append(
-                    GuardFinding.roughness_absorption(path, r2))
 
     report.at_bounds = bound_findings(
         table.bounds(), free, outcome.theta,

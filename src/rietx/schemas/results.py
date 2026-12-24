@@ -535,8 +535,9 @@ class Identifiability(Base):
     history node (evaluate-only, no solve).  Read ``None`` as "not measured
     here", never as "no degeneracy".
 
-    A joint fit (WP-1341) screens each pattern's own rows,
-    so its ``background_absorption`` and ``extra_peak_absorption`` keys are
+    A joint fit (WP-1341) screens each pattern's own rows, so its
+    ``background_absorption``, ``extra_peak_absorption`` and
+    ``roughness_absorption`` keys are
     ``pattern.<h>.``-scoped, shared paths included, and
     :meth:`RefinementResult.for_pattern` hands one pattern's view its own
     rows, unscoped: a declared peak is one instrument's (WP-2028).
@@ -560,6 +561,14 @@ class Identifiability(Base):
     #: one block or the other, never both, by its declared aggregate.  Empty
     #: when no peak component is declared or freed.
     extra_peak_absorption: dict[str, float] = Field(default_factory=dict)
+    #: R² between surface roughness and the displacement parameters
+    #: (:func:`~rietx.optimize.statistics.roughness_absorption`, WP-2005),
+    #: once the scale and the background have taken what they can: each
+    #: roughness parameter on the displacement block's span, and each
+    #: displacement parameter on the roughness block's.  Evidence only, with
+    #: no threshold; the esd of either already carries the overlap.  Empty
+    #: when no roughness parameter, or no displacement parameter, is free.
+    roughness_absorption: dict[str, float] = Field(default_factory=dict)
     top_correlations: list[CorrelationPair] = Field(default_factory=list)
     soft_modes: list[SoftMode] = Field(default_factory=list)
     exchangeability: list[ExchangeRow] = Field(default_factory=list)
@@ -3587,8 +3596,8 @@ class RefinementResult(Base):
                 return any(path.startswith(prefix) or not path.startswith("pattern.")
                            for path in paths)
 
-            # this pattern's background and declared-peak screens, as a
-            # single fit spells them (WP-1341, WP-2028): the joint result
+            # this pattern's background, declared-peak and roughness screens,
+            # as a single fit spells them (WP-1341, WP-2028): the joint result
             # scopes every row pattern.<h>..  The joint matrix's tables are
             # the fit's, one measurement of what was solved, so a view keeps
             # each entry that touches its own rows or a shared one, whole, its
@@ -3599,6 +3608,7 @@ class RefinementResult(Base):
             view.identifiability = ident.model_copy(update={
                 "background_absorption": mine(ident.background_absorption),
                 "extra_peak_absorption": mine(ident.extra_peak_absorption),
+                "roughness_absorption": mine(ident.roughness_absorption),
                 "top_correlations": [
                     c.model_copy(update={"path_a": spelt(c.path_a),
                                          "path_b": spelt(c.path_b)})

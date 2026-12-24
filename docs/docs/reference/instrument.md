@@ -506,6 +506,8 @@ Each is exactly no correction at its default values.
 
 `RoughnessSuortti.b` gives the same loss at two values, one on each side of a peak, and past about 3 the correction does nothing.
 `RefinementResult.roughness_depression` is the largest fraction of intensity the correction removes at any reflection, so it reads near zero on either dead branch.
+`Identifiability.roughness_absorption` is the fraction of each roughness parameter's effect that the displacement parameters can reproduce, and the reverse.
+Read it beside the esds, which already carry that overlap.
 [`ROUGHNESS_UNCONSTRAINED`](diagnostics-corrections.md#roughness_unconstrained) reports a Suortti correction that ended exactly off.
 [`ROUGHNESS_OUTSIDE_REGIME`](diagnostics-corrections.md#roughness_outside_regime) reports a τ above sin θ of the lowest reflection, and [`ROUGHNESS_PAST_TURNOVER`](diagnostics-corrections.md#roughness_past_turnover) one between half of it and all of it.
 `RoughnessSuortti.kind` and `RoughnessPitschke.kind` name the model, so a saved instrument comes back as the model it was.

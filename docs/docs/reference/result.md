@@ -231,6 +231,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 |---|---|---|
 | `Identifiability.background_absorption` | dot-path → the block projection R² of that structural column onto the background column span | how much of a parameter the background could imitate; every screened path is listed, with no threshold |
 | `Identifiability.extra_peak_absorption` | the same R², onto the span of the declared sharp peaks | how much of a parameter a declared peak could imitate; evidence only, with no threshold, and empty when no peak is declared or freed |
+| `Identifiability.roughness_absorption` | the same R² between surface roughness and the displacement parameters, both ways, once the scale and the background have taken what they can | how far the two could imitate each other, with no threshold; the esd of each already carries it. Empty when no roughness is free |
 | `Identifiability.top_correlations` | the pairs with the largest \|ρ\|, each a `CorrelationPair`, worst first | which two refined parameters moved together |
 | `Identifiability.soft_modes` | the softest directions of the scale-normalised normal matrix, each a `SoftMode` | the same problem where it involves three parameters or more, which no pairwise list can show |
 | `Identifiability.exchangeability` | one `ExchangeRow` per held parameter screened | whether a parameter you held could have been absorbed by the ones you refined |
@@ -245,7 +246,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 | `ExchangeRow.r2` | the block projection R² of its column onto the span of the free ones, evaluated at the converged values with the candidate freed on a copy of the vary set and never refined |
 | `ExchangeRow.partners` | dot-path → signed loading of the reconstruction, kept above 0.05: which fitted values absorb the held parameter's signature |
 
-The two absorption tables partition the declared extra components by kind.
+The background and extra-peak tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.
 The softest modes are carried whatever their eigenvalues. Near 0, the parameters can trade against each other.
 
@@ -262,7 +263,7 @@ Read `None` as "not measured here", never as "no degeneracy".
 
 A joint fit screens each pattern's own rows.
 Its `Identifiability.background_absorption` keys carry a `pattern.<h>.` prefix, shared paths included, and `RefinementResult.for_pattern` hands one pattern's view its own rows without the prefix.
-A joint fit also runs the declared-peak screen per pattern, keyed `pattern.<h>.` like the background screen, and the correlation and soft-mode screens over the joint matrix, so `extra_peak_absorption`, `top_correlations` and `soft_modes` are filled there.
+A joint fit also runs the declared-peak and roughness screens per pattern, keyed `pattern.<h>.` like the background screen, and the correlation and soft-mode screens over the joint matrix, so `extra_peak_absorption`, `roughness_absorption`, `top_correlations` and `soft_modes` are filled there.
 Only `exchangeability` stays empty, because its held-parameter scan re-compiles one model and a joint fit has one per pattern.
 
 ### Background component counts

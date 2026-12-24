@@ -290,7 +290,6 @@
   "diagnostics:RESTRAINT_ON_FIXED_BODY_GEOMETRY",
   "diagnostics:RESTRAINT_PAIRS_STALE",
   "diagnostics:RIGID_BODY_UNSUPPORTED",
-  "diagnostics:ROUGHNESS_ABSORPTION",
   "diagnostics:ROUGHNESS_OUTSIDE_REGIME",
   "diagnostics:ROUGHNESS_PAST_TURNOVER",
   "diagnostics:ROUGHNESS_UNCONSTRAINED",
