@@ -584,6 +584,11 @@ class _CellFill(NamedTuple):
     written: str | None    #: ``"?"`` or ``"."``, or ``None`` where the item is absent
 
 
+def _short_hm(sg) -> list[str]:
+    """The parts of a tabulated symbol, without the axes it writes ``1``."""
+    return [part for part in sg.hm.split() if part != "1"]
+
+
 def _named_settings(symbol: str) -> dict[str, gemmi.SpaceGroup]:
     """Every tabulated setting an H-M symbol can mean, keyed by extended symbol.
 
@@ -597,14 +602,12 @@ def _named_settings(symbol: str) -> dict[str, gemmi.SpaceGroup]:
              if (sg := gemmi.find_spacegroup_by_name(symbol, alpha, gamma,
                                                      origin)) is not None}
 
-    def short(sg) -> list[str]:
-        return [part for part in sg.hm.split() if part != "1"]
-
     for sg in list(found.values()):
         if (sg.crystal_system_str() == "monoclinic"
-                and "".join(symbol.split()).lower() == "".join(short(sg)).lower()):
+                and "".join(symbol.split()).lower() == "".join(_short_hm(sg)).lower()):
             found.update({other.xhm(): other for other in gemmi.spacegroup_table()
-                          if other.number == sg.number and short(other) == short(sg)})
+                          if other.number == sg.number
+                          and _short_hm(other) == _short_hm(sg)})
     return found
 
 
@@ -1287,13 +1290,25 @@ def _hm_settings(token: str) -> set[str]:
     the axes the short form (``P n m a``) leaves out: a twofold beside a plane,
     and in a cubic symbol the fourfold too.  A monoclinic symbol keeps its one
     twofold (``C 1 21/c 1`` is not ``C 1 c 1``).
+
+    gemmi's one answer is widened where the symbol says less than it.  Without
+    its blanks ``P 3 2`` is P32, and it is also P321 or P312 less an axis written
+    ``1``.  An e-glide symbol (``C c c e``) is answered in origin 1 alone.  Two
+    symbols of one operator list (``C c c a:1`` and ``C c c b:1``) get one name.
     """
     symbol = re.sub(r"\((\d)\)", r"\1", gemmi.cif.as_string(token).strip())
     known = _named_settings(symbol)
     if not known and (" -3" in symbol or symbol.count("/") > 1):
         known = _named_settings(
             re.sub(r"(?<= )(?:21?|4[1-3]?(?=/\w -3))/(?=\w)", "", symbol))
-    return set(known)
+    if not known:
+        return set()
+    parts = symbol.lower().split()
+    settings = [*known.values(), *(sg for sg in gemmi.spacegroup_table()
+                                   if [p.lower() for p in _short_hm(sg)] == parts)]
+    if ":" not in symbol:
+        settings += [gemmi.SpaceGroup(f"{sg.hm}:2") for sg in settings if sg.ext == "1"]
+    return {gemmi.find_spacegroup_by_ops(sg.operations()).xhm() for sg in settings}
 
 
 def _one_statement(ddlm: str, a: str, b: str) -> str | None:
@@ -1417,40 +1432,54 @@ def _join_split_loops(block) -> None:
 
 
 def _compare_symbols(block, path: str, spelled: dict[str, str]) -> None:
-    """Read the H-M symbol that says more, or that the operators bear out.
+    """Read the H-M symbol the file settles on, or refuse two that contradict.
 
     ``name_H-M_alt`` and ``name_H-M_full`` (``_symmetry_space_group_name_H-M``)
-    are two items, and gemmi reads the first alone.  So a dotted ``alt`` read
-    beside the older tag would replace, without a word, the setting that tag
-    states.  Where either is dotted, the symbol that names fewer settings is
-    read, and one no table holds gives way to the other.
+    are two items, and gemmi reads the first alone.  What each means is compared
+    (:func:`_hm_settings`), and one rule holds however each tag is spelled.
 
     Two symbols that share no setting contradict each other.  Operators or a
-    Hall symbol then decide which is read (:func:`_symbol_settled`): the
-    dictionary lets ``alt`` name an unconventional setting.  With neither, a
-    dotted ``alt`` is refused.  An undotted one is read without a word, which
-    is issue #2548 and still to be built (WP-1933).
+    Hall symbol then decide which is read (:func:`_symbol_settled`), and with
+    neither the file is refused (the maintainer's ruling of 2026-12-24, issue
+    #2548).  A space-group number settles nothing here: the ruling names the two
+    statements that do, and they are the ones the core dictionary says define a
+    setting.
+
+    Two that share a setting agree, and the one that names fewer is read: a bare
+    ``P 21/m`` leaves its axis open and ``P 1 1 21/m`` beside it says which.  A
+    symbol no table holds gives way to one that a table does.  A bracketed label
+    names an operator list and is kept.  So is an undotted ``alt``, which gemmi
+    reads by itself, where operators or a Hall symbol decide the setting without
+    it or the cell's angles contradict the other symbol.
     """
     columns = [block.find_values(tag) for tag in _HM_TAGS]
     if any(len(c) != 1 or _states_nothing(c[0]) for c in columns):
         return
     alt, full = (c[0] for c in columns)
+    if split_group_label(gemmi.cif.as_string(alt)) is not None:
+        return
     known = [_hm_settings(token) for token in (alt, full)]
-    dotted = [tag.lower() in spelled for tag in _HM_TAGS]
     if all(known) and not known[0] & known[1]:
         read = _symbol_settled(block, alt, full)
-        if read is None and not dotted[0]:
-            return
-    elif any(known) and any(dotted):
-        read = _one_statement("_space_group.name_H-M_alt", alt, full)
+        if read is None:
+            tags = [spelled.get(tag.lower(), tag) for tag in _HM_TAGS]
+            raise ValueError(
+                f"{path}: {tags[0]} {alt} and {tags[1]} {full} name different space "
+                f"groups or settings, and nothing in the file settles which is "
+                f"right (its symmetry operators or a Hall symbol would), so it is "
+                f"not read; delete the one that is wrong, or correct it")
     else:
-        return
-    if read is None:
-        tags = [spelled.get(tag.lower(), tag) for tag in _HM_TAGS]
-        raise ValueError(
-            f"{path}: {tags[0]} {alt} and {tags[1]} {full} name different space "
-            f"groups or settings, and no operators or Hall symbol say which the "
-            f"atoms are in, so the file is not read; delete the one that is wrong")
+        read = _one_statement("_space_group.name_H-M_alt", alt, full)
+        if read != full or read == alt:
+            return
+        if not any(tag.lower() in spelled for tag in _HM_TAGS):
+            angles = {name: gemmi.cif.as_number(token)
+                      for name in ("alpha", "beta", "gamma")
+                      if (token := block.find_value(_CELL_TAGS[name])) is not None}
+            if _settled_setting(block) is not None or all(
+                    _angles_contradict(gemmi.SpaceGroup(name), angles)
+                    for name in known[1]):
+                return
     if read != alt:
         columns[0][0] = full
         spelled[_HM_TAGS[0].lower()] = spelled.get(_HM_TAGS[1].lower(), _HM_TAGS[1])
@@ -1924,7 +1953,9 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     group of another type than the symbol's (a lost centring, a lost
     generator), the file is refused naming both groups (issue #913); another
     setting or origin of the symbol's group reads in the loop's setting, as
-    before.  A coordinate written ``.`` or ``?`` is refused by site and tag, and
+    before.  Two H-M symbols that name different groups or settings are refused
+    naming both, unless operators or a Hall symbol settle the setting (issue
+    #2548).  A coordinate written ``.`` or ``?`` is refused by site and tag, and
     an impossible cell number (a length of 0) by tag.  A cell item the file
     leaves out, or writes ``.`` or ``?``, is filled where its space group ties or
     fixes it, and ``diagnostics`` receives one ``CIF_CELL_FILLED_FROM_SYMMETRY``;

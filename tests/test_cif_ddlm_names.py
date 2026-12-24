@@ -348,22 +348,9 @@ def test_a_dotted_alt_symbol_does_not_replace_the_older_tags_setting(
     assert not diagnostics
 
 
-@pytest.mark.parametrize("extra", [
-    "_space_group_name_H-M_alt 'P b n m'\n_space_group.name_H-M_full 'P n m a'\n",
-    "_symmetry_space_group_name_H-M 'P n m a'\n_space_group.name_H-M_alt 'P b n m'\n"
-    + _loop("_space_group_symop_operation_xyz", [
-        op.triplet() for op in gemmi.SpaceGroup("P b n m").operations()]),
-], ids=["DDL1 alt", "operators"])
-def test_an_alt_symbol_in_an_unconventional_setting_is_read(tmp_path, extra):
-    """The dictionary lets ``name_H-M_alt`` name a setting the full symbol does not."""
-    text = (_diamond("").split("_space_group_name")[0] + extra
-            + "loop_\n_atom_site" + _diamond("").split("loop_\n_atom_site")[1])
-    structure, _ = _read(tmp_path, text)
-    assert structure.phases[0].space_group == "P b n m"
-
-
 _ALT, _FULL, _OLD = ("_space_group.name_H-M_alt", "_space_group.name_H-M_full",
                      "_symmetry_space_group_name_H-M")
+_ALT1 = "_space_group_name_H-M_alt"
 
 
 def _two_symbols(tags, symbols, extra: str = "") -> str:
@@ -401,13 +388,118 @@ def test_symbols_that_contradict_are_read_where_the_file_settles_them(
     "", "_space_group_name_Hall 'nonsense'\n",
     _loop("_space_group_symop_operation_xyz", ["nonsense"]),
 ], ids=["nothing", "a Hall symbol of no group", "operators that do not parse"])
-@pytest.mark.parametrize("tags", [(_ALT, _OLD), (_ALT, "_space_group_name_H-M_alt"),
-                                  (_FULL, _OLD), (_ALT, _FULL)])
+@pytest.mark.parametrize("tags", [(_ALT, _OLD), (_ALT, _ALT1), (_FULL, _OLD),
+                                  (_ALT, _FULL), (_ALT1, _OLD), (_ALT1, _FULL)])
 def test_symbols_that_contradict_are_refused_where_nothing_settles_them(
         tmp_path, tags, extra):
     with pytest.raises(ValueError, match="delete the one that is wrong") as refusal:
         _read(tmp_path, _two_symbols(tags, ("P n m a", "P b n m"), extra))
     assert "'P n m a'" in str(refusal.value) and "'P b n m'" in str(refusal.value)
+
+
+#: ``alt`` and the older item, in each spelling of the two tags
+_EVERY_SPELLING = [(a, f) for a in (_ALT1, _ALT) for f in (_OLD, _FULL)]
+
+
+@pytest.mark.parametrize("tags", _EVERY_SPELLING)
+@pytest.mark.parametrize("alt, full", [
+    ("F d -3 m:1", "F d -3 m:2"), ("P n m a", "P b n m"), ("R -3 m:H", "R -3 m:R"),
+    ("P n m a", "P n a 21"), ("P n n n:1", "F d -3 m"), ("P 21/c", "P 21/n"),
+    ("P 1", "P n m a")])
+def test_one_refusal_however_the_tags_are_spelled(tmp_path, tags, alt, full):
+    """Issue #2548, ruled 2026-12-24.  A space-group number does not settle it,
+    whichever symbol it agrees with: only operators or a Hall symbol do."""
+    numbers = [gemmi.find_spacegroup_by_name(s).number for s in (alt, full)]
+    for extra in ("", *(f"_space_group_IT_number {n}\n" for n in numbers)):
+        for one, two in ((alt, full), (full, alt)):
+            with pytest.raises(ValueError) as refusal:
+                _read(tmp_path, _two_symbols(tags, (one, two), extra))
+            assert str(refusal.value) == (
+                f"{tmp_path / 'x.cif'}: {tags[0]} '{one}' and {tags[1]} '{two}' name "
+                f"different space groups or settings, and nothing in the file settles "
+                f"which is right (its symmetry operators or a Hall symbol would), so "
+                f"it is not read; delete the one that is wrong, or correct it")
+
+
+@pytest.mark.parametrize("tags", _EVERY_SPELLING)
+@pytest.mark.parametrize("one, two, group", [
+    ("P n m a", "pnma", "P n m a"),
+    ("P n m a", "P 21/n 21/m 21/a", "P n m a"),
+    ("C m c e", "C m c a", "C m c a"),
+    ("C c c e:2", "C c c a:2", "C c c a:2"),
+    ("C c c b:1", "C c c a:1", None),
+    ("P 21/c", "P 1 21/c 1", "P 1 21/c 1"),
+    ("P 21/m", "P 1 1 21/m", "P 1 1 21/m"),
+    ("P 3 2", "P 3 2 1", "P 3 2 1"),
+    ("R 3 :H", "R 3:H", "R 3:H"),
+    ("F d -3 m", "F d -3 m:1", "F d -3 m:1"),
+    ("F d -3 m", "F d -3 m:2", "F d -3 m:2"),
+    ("C c c e", "C c c a:2", "C c c a:2"),
+    ("P n m a", "no table holds this", "P n m a"),
+])
+def test_symbols_that_agree_are_never_refused(tmp_path, tags, one, two, group):
+    """Two spellings of one setting agree, and a symbol that leaves the setting
+    open is answered by one that names it, whichever tag holds which."""
+    for pair in ((one, two), (two, one)):
+        text = _two_symbols(tags, pair)
+        if one == "P 3 2":             # gemmi alone reads it as P 32
+            text = text.replace("_cell_angle_gamma 90", "_cell_angle_gamma 120")
+        structure, diagnostics = _read(tmp_path, text)
+        assert _group(structure) == (group or pair[0])
+        assert diagnostics == []
+
+
+def test_no_spelling_of_a_tabulated_symbol_contradicts_it():
+    """The refusal rests on what a symbol means, so each way of writing one of
+    gemmi's settings has to share a setting with the symbol itself."""
+    settings = cifmod._hm_settings
+    for sg in gemmi.spacegroup_table():
+        symbol = sg.xhm()
+        for spelling in (sg.hm, symbol.replace(":", " :"), symbol.replace(" ", ""),
+                         symbol.lower(), symbol.replace(" ", "_"),
+                         " ".join(p for p in sg.hm.split() if p != "1")):
+            named = settings(gemmi.cif.quote(spelling))
+            assert not named or named & settings(gemmi.cif.quote(symbol)), (
+                symbol, spelling)
+
+
+def test_a_bare_symbol_two_tags_repeat_keeps_its_open_origin(tmp_path):
+    """Neither tag says which origin, so origin 1 is read and said (WP-2006)."""
+    structure, diagnostics = _read(
+        tmp_path, _two_symbols((_ALT1, _OLD), ("F d -3 m", "Fd-3m")))
+    assert _group(structure) == "F d -3 m:1"
+    assert [d.code for d in diagnostics] == ["SPACE_GROUP_SETTING_ASSUMED"]
+
+
+@pytest.mark.parametrize("angles, alt, legacy, read", [
+    ((90, 90, 120), "R -3 m", "R -3 m:R", "R -3 m:H"),
+    ((90, 100, 90), "P 21/m", "P 1 1 21/m", "P 1 21/m 1")])
+def test_a_bare_undotted_symbol_the_cell_answers_stays_as_it_read(
+        tmp_path, angles, alt, legacy, read):
+    """Such a file opened and fitted before #2548, on the axes its cell states."""
+    text = _two_symbols((_ALT1, _OLD), (alt, legacy))
+    for name, angle in zip(("alpha", "beta", "gamma"), angles):
+        text = text.replace(f"_cell_angle_{name} 90", f"_cell_angle_{name} {angle}")
+    assert _group(_read(tmp_path, text)[0]) == read
+
+
+def test_an_operator_list_under_its_own_label_is_kept(tmp_path):
+    """A bracketed label names the loop beside it, here one no table holds."""
+    label, ops = "P 1 [doubled along a]", ["x,y,z", "x+1/2,y,z"]
+    structure, _ = _read(tmp_path, _two_symbols(
+        (_ALT1, _OLD), (label, "P 1"), _loop("_space_group_symop_operation_xyz", ops)))
+    assert _group(structure) == label
+    assert structure.phases[0].symmetry_operations == ops
+
+
+def test_a_magnetic_files_ordinary_symbols_are_not_compared(tmp_path):
+    """That path is not this rule's: its operators are the magnetic ones."""
+    text = _magnetic(tmp_path)
+    alone, _ = _read(tmp_path, text.replace(
+        "_cell_length_a", f"{_ALT1} 'I m a 2'\n_cell_length_a", 1))
+    both, _ = _read(tmp_path, text.replace(
+        "_cell_length_a", f"{_ALT1} 'I m a 2'\n{_OLD} 'I b m 2'\n_cell_length_a", 1))
+    assert _group(alone) == _group(both)
 
 
 def test_a_quoted_placeholder_beside_a_value_is_not_a_second_value(tmp_path):
@@ -489,19 +581,23 @@ def test_a_repeated_label_is_refused_under_the_files_aniso_tag(tmp_path):
         _read(tmp_path, text)
 
 
-@pytest.mark.parametrize("tag", ["_space_group.name_H-M_alt", "_space_group.name_H-M_full"])
-def test_a_dotted_symbol_does_not_take_the_magnetic_operators_place(tmp_path, tag):
-    """A magCIF's nuclear group comes from its magnetic operators, here ``I b m 2``
-    for a file whose parent symbol is ``I m a 2``."""
+def _magnetic(tmp_path) -> str:
+    """A magCIF whose operators say ``I b m 2`` and whose parent symbol ``I m a 2``."""
     from tests.test_magcif import _magcif, _moment_loop
 
-    text = _magcif(
+    return _magcif(
         tmp_path, "ima2", parent="I m a 2", it=46, bns="46.245", symbol="I m' a' 2",
         cell=(5.0, 15.0, 5.5, 90.0, 90.0, 90.0),
         operations=("x,y,z,+1", "-x,-y,z,+1", "x,-y+1/2,z,-1", "-x,y+1/2,z,-1"),
         centerings=("x,y,z,+1", "x+1/2,y+1/2,z+1/2,+1"), sites=("Fe1 Fe3+ 0 0 0 1",),
         moment_loop=_moment_loop([("Fe1", "0.0", "0.0", "2.0", "0,0,mz")])
     ).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("tag", ["_space_group.name_H-M_alt", "_space_group.name_H-M_full"])
+def test_a_dotted_symbol_does_not_take_the_magnetic_operators_place(tmp_path, tag):
+    """A magCIF's nuclear group comes from its magnetic operators."""
+    text = _magnetic(tmp_path)
     alone, said = _read(tmp_path, text)
     both, said_too = _read(tmp_path, text.replace(
         "_cell_length_a", f"{tag} 'I m a 2'\n_cell_length_a", 1))
