@@ -417,19 +417,17 @@ AIR_GAIN_CHEBYSHEV_TERMS = 4
 #: :func:`background_envelope`'s own window for the reason that function gives
 #: for it — wider than any Bragg FWHM — and the median is taken over the
 #: envelope rather than over the intensities so a peak cannot be the level its
-#: own flanks are compared with.  Three degrees is also comfortably wider than
-#: the longest run this function will report (:data:`CUTOFF_MIN_DEG`), which is
-#: what stops a dropout from dragging down the level that is meant to expose
-#: it: at 0.1° steps that is 10 channels inside a 30-channel median.
+#: own flanks are compared with.  A gap wider than half of it would drag the
+#: median down, so :func:`dead_channels` withholds such a gap first.
 DEAD_LEVEL_WINDOW_DEG = ENVELOPE_WINDOW_DEG
 
 #: How many times :func:`dead_channels` re-derives which channels to withhold
 #: from its level estimate before taking the mask as settled.  Each pass walks
 #: the mask one median-window further into a long dropout, so the cap bounds a
-#: dropout this converges on at roughly that many windows; past it the run is
-#: declined by the length test anyway, which is the outcome the cap exists to
-#: reach *cleanly* rather than to avoid.  Not a tuning: on every fixture and
-#: every synthetic measured the mask settles on pass 2 or 3.
+#: dropout this converges on at roughly that many windows.  A long gap is
+#: withheld before the first pass and does not wait for them.  Not a tuning:
+#: on every fixture and every synthetic measured the mask settles on pass 2
+#: or 3.
 _DEAD_REPAIR_PASSES = 6
 
 
@@ -577,13 +575,11 @@ class DeadChannelRun(Base):
     caller is the interval to exclude, which is why the two 2θ bounds are the
     first two fields.
 
-    It is :class:`SignalCutoff`'s peer and the two do not overlap by
-    construction: a collapse of :data:`CUTOFF_MIN_DEG` or longer is an
-    instrument that stopped and belongs to :func:`signal_cutoffs`, and anything
-    shorter is this — "a dip or a gap in the first channels", which is what
-    that function's own docstring calls the case it declines — **at either
-    end of the range or in the interior** (WP-1415): a short dropout is judged
-    by its weight-ratio signature, not by where it sits, and that signature is
+    It is :class:`SignalCutoff`'s peer and answers another question.  A cutoff
+    is a level that collapsed at an end of the range; this is a run of any
+    length, **at either end or in the interior** (WP-1415), whose channels
+    outvote live ones.  A run is judged by its weight-ratio signature, not by
+    where it sits or how long it is, and that signature is
     what tells it apart from a genuine edge cliff (measured on the public D1B
     file and a private Mythen operando set, with a wide margin either side of
     :data:`DEAD_WEIGHT_RATIO_MIN` — see :func:`dead_channels`).
@@ -738,7 +734,7 @@ class PatternDiagnostics(Base):
       seeing the sample (:func:`signal_cutoffs`), each a :class:`SignalCutoff`.
       Empty means the pattern's own ends are at its own interior level, which
       is the ordinary case and the one every other field here assumes.
-    * ``dead_channels`` — short interior runs that measure nothing and outvote
+    * ``dead_channels`` — runs of any length that measure nothing and outvote
       the pattern while doing it (:func:`dead_channels`), each a
       :class:`DeadChannelRun`.  Empty means none was found **or none could
       be**: the test needs a measured σ, so a pattern under the Poisson
@@ -1183,15 +1179,20 @@ def signal_cutoffs(
             for edge in ("low", "high") if any(c.edge == edge for c in cutoffs)]
 
 
+def _repeated_empty(counts: np.ndarray) -> np.ndarray:
+    """Channels in a run of two or more that hold one same value at or below 0."""
+    same = (counts[1:] == counts[:-1]) & (counts[1:] <= 0.0)
+    return np.append(same, False) | np.append(False, same)
+
+
 def dead_channels(
     two_theta: np.ndarray, y: np.ndarray, sigma: np.ndarray | None = None, *,
     level_fraction: float = DEAD_LEVEL_FRACTION,
     weight_ratio_min: float = DEAD_WEIGHT_RATIO_MIN,
     window_deg: float = DEAD_LEVEL_WINDOW_DEG,
-    max_run_deg: float = CUTOFF_MIN_DEG,
 ) -> list[DeadChannelRun]:
-    """Short runs inside the range that outvote the pattern while measuring
-    nothing — a dead detector cell, a masked channel, a gap between banks.
+    """Runs of any length that outvote the pattern while measuring nothing: a
+    dead detector cell, a masked channel, a gap between detector modules.
 
     Model-free, like everything else here, and it **reports and applies
     nothing**: the interval it names is the caller's to exclude, because
@@ -1251,13 +1252,20 @@ def dead_channels(
     rule is the interior rule, unchanged, with one relaxation — an
     edge-touching run is judged **against whichever side has a neighbour**
     rather than declined outright, and a run touching both ends (the whole
-    pattern) still has none and is still declined.  A run of
-    :data:`CUTOFF_MIN_DEG` or longer in the **middle** is still declined: the
-    level a long run is judged against cannot survive it — a dropout wider
-    than :data:`DEAD_LEVEL_WINDOW_DEG` drags down the very estimate meant to
-    expose it, and the honest failure there is silence rather than the
-    spurious one-channel run the length test alone produced.  That case stays
-    owned by nobody today; only the edge case was #274's second ask.
+    pattern) still has none and is still declined.
+
+    **No length limit.**  A gap wider than half of ``window_deg`` drags down
+    the very median meant to expose it, so a run of 1° or more used to be
+    declined, and one of 3° could come back as its first few channels.  Two
+    kinds of channel are now withheld from the level before it is first taken.
+    One already outweighs the pattern's *median* channel ``weight_ratio_min``
+    times.  The other sits in a run of one repeated value at or below zero,
+    which is how an integration program fills a detector gap (pyFAI writes 0,
+    and its users -1 or -2).  Being withheld is not a finding: every run still
+    has to pass the level and weight tests.  Measured on planted gaps of 0.3
+    to 20° under four background shapes: each one filled with 0 or -1 under a
+    level of 130 counts or more is returned at its exact ends, and no live
+    channel with it.  648 Poisson scans with no gap return nothing.
     """
     tt = np.asarray(two_theta, dtype=np.float64)
     counts = np.asarray(y, dtype=np.float64)
@@ -1302,12 +1310,27 @@ def dead_channels(
     # correct neighbouring value).  A synthetic four channels from the top (the
     # comment above) never exercised this because real data still existed
     # beyond the dropout there; #274's own file does not have that luxury.
+    # A window over a gap wider than half of it is mostly gap, so that median
+    # never flags the gap.  These two kinds of channel are withheld before the
+    # first pass, because neither needs a level (the docstring says why).
+    held = _repeated_empty(counts)
+    typical = _finite_median(sig)
+    if typical and typical > 0:
+        with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+            held |= (sig > 0) & ((typical / sig) ** 2 >= weight_ratio_min)
+    if held.all():
+        held[:] = False                   # nothing live left to judge against
     repaired = counts
     suspect = np.zeros(len(counts), bool)
+    if held.any():
+        suspect = held
+        repaired = counts.copy()
+        repaired[suspect] = np.interp(
+            tt[suspect], tt[~suspect], counts[~suspect])
     for _ in range(_DEAD_REPAIR_PASSES):
         coarse = median_filter(repaired, size=width, mode="reflect")
         with np.errstate(invalid="ignore"):
-            found = (coarse > 0) & (counts < level_fraction * coarse)
+            found = held | ((coarse > 0) & (counts < level_fraction * coarse))
         if found.all() or not found.any() or np.array_equal(found, suspect):
             break
         suspect = found
@@ -1323,8 +1346,6 @@ def dead_channels(
 
     out: list[DeadChannelRun] = []
     for a, b in _runs(low):
-        if tt[b] - tt[a] >= max_run_deg:
-            continue                      # too long — see the docstring
         # Bounded by a live channel at the level on every side it *has* one,
         # or declined.  A run touching both ends is the whole pattern and has
         # no neighbour anywhere — declined, as always.  A run touching one
@@ -1333,11 +1354,9 @@ def dead_channels(
         # weight-ratio test below is what actually separates a dead edge pair
         # from a signal_cutoffs-shaped cliff (measured on the public D1B file
         # and a private Mythen operando set, and separately checked against
-        # private neutron PSD holds — see the docstring).  For a genuinely *interior* run this is unchanged and
-        # still load-bearing: one long enough to drag the level down is one
-        # whose own edge channel is the only one still reading below it.
-        # Without some bound a 1.9° interior dropout came back as a spurious
-        # *one-channel* run rather than as nothing.
+        # private neutron PSD holds — see the docstring).  For an *interior*
+        # run it is what stops a gap that dragged the level down from being
+        # quoted by its first channels alone.
         touches_low_edge = a == 0
         touches_high_edge = b == len(tt) - 1
         if touches_low_edge and touches_high_edge:

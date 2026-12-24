@@ -27,7 +27,7 @@ An empty finding prints as `none`, and a check that could not run prints as `not
 | `PatternDiagnostics.n_points` | the channels measured, less any excluded region | |
 | `PatternDiagnostics.two_theta_min`, `PatternDiagnostics.two_theta_max` | the range, in degrees | |
 | `PatternDiagnostics.signal_cutoffs` | ends of the range where the level collapsed and stayed down, each a `SignalCutoff` | read this one first ([Signal cutoffs](#signal-cutoffs)) |
-| `PatternDiagnostics.dead_channels` | short runs that measure nothing and outvote the pattern while doing it, each a `DeadChannelRun` | an empty list also means the check could not run, because it needs the file's own σ ([Dead channels](#dead-channels)) |
+| `PatternDiagnostics.dead_channels` | runs that measure nothing and outvote the pattern while doing it, each a `DeadChannelRun` | an empty list also means the check could not run, because it needs the file's own σ ([Dead channels](#dead-channels)) |
 | `PatternDiagnostics.coverage_plateau` | the bulk pattern's σ²/max(y, 1), the median over the middle half of the range | 1.0 is pure Poisson counting; any other value says the file's σ is something else, such as merged detectors or a monitor normalisation; `None` means σ was not measured, so nothing was checked |
 | `PatternDiagnostics.coverage_regions` | stretches whose σ carries more variance per count than that plateau, each a `CoverageRegion` | the pattern's statistical weight is not uniform across its range ([Counting coverage](#counting-coverage)) |
 | `PatternDiagnostics.steps_per_fwhm` | the median, over the resolved peaks, of how many channels span a peak's FWHM | [Peak sampling](#peak-sampling); `None` when no peak was measurable |
@@ -90,9 +90,10 @@ That σ²/y stays flat also separates a cutoff from a coverage region: the file'
 
 ## Dead channels
 
-`PatternDiagnostics.dead_channels` lists runs shorter than a cutoff, judged wherever they sit, in the interior or touching either end of the range.
+`PatternDiagnostics.dead_channels` lists runs of any length, in the interior or touching either end of the range.
 A run spanning the whole pattern is not judged, because it has no live neighbour to be weighed against.
-A dead or masked detector cell, a gap between banks or a channel the electronics dropped has its intensity fall to nothing, and its esd falls with it.
+A dead or masked detector cell, a gap between detector modules or a channel the electronics dropped has its intensity fall to nothing, and its esd falls with it.
+A program that integrates an area detector may fill a gap with one value, such as pyFAI's default of 0.
 Weights are 1/σ², so such a channel does more than contribute nothing.
 It outvotes its neighbours, and the background model is pulled down to meet it.
 
