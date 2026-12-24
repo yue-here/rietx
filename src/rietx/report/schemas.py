@@ -112,14 +112,21 @@ MIN_COEF_SIGNIFICANCE = 3.0
 SEPARABILITY_MIN_SS_RATIO = 2.0
 
 #: March-Dollase texture diagnostic (:mod:`.texture`).  ``TEXTURE_MIN_R2`` is the
-#: fraction of the intensity misfit a single-axis March model must explain before
-#: texture is *detected*; ``TEXTURE_MIN_STRENGTH`` the departure of the fitted r
-#: from 1 (r ≈ 1 is no texture however good the "fit"); ``TEXTURE_MIN_REFLECTIONS``
-#: the number of intensity-bearing reflections below which the pattern is not
-#: enough to point at an axis.
+#: fraction of the misfit in the peak heights a single-axis March model must
+#: explain before texture is *detected*; ``TEXTURE_MIN_STRENGTH`` the departure of
+#: the fitted r from 1 (r ≈ 1 is no texture however good the "fit").
+#: ``TEXTURE_MIN_REFLECTIONS`` is arithmetic: a trial fits a scale, a temperature
+#: factor and r, so three heights are met exactly on any axis and the fourth is
+#: the first that can disagree.
 TEXTURE_MIN_R2 = 0.5
 TEXTURE_MIN_STRENGTH = 0.03
 TEXTURE_MIN_REFLECTIONS = 4
+
+#: The lead that settles a texture question, in ΔBIC: of the best axis over no
+#: texture before texture is detected, and over the next axis before the axis is
+#: named.  Kass & Raftery (1995, *J. Am. Stat. Assoc.* **90**, 773) call a
+#: difference above 10 "very strong" evidence.
+TEXTURE_DELTA_BIC = 10.0
 
 #: Stephens anisotropic-strain diagnostic (:mod:`.strain`).  ``STRAIN_MIN_R2``
 #: is the fraction of the width misfit a Laue-allowed Stephens model must
@@ -917,19 +924,37 @@ class TrendAnalysis(Base):
     misfit_share: float = 0.0
 
 
+class TextureCandidate(Base):
+    """One axis of :attr:`TextureAnalysis.candidates`, at its own best r.
+
+    ``axis`` stands for every axis symmetry makes equivalent to it.
+    ``march_coefficient`` is ``None`` where the fit was still improving at an
+    end of the range searched, 0.25 to 4, so no r was found.  ``r2`` is the
+    share of the misfit in the peak heights a texture on this axis explains.
+    ``delta_bic`` is how far it trails the first candidate, 0 for that one;
+    Kass & Raftery (1995) call more than 10 very strong evidence.
+    """
+
+    axis: tuple[int, int, int]
+    march_coefficient: float | None
+    r2: float
+    delta_bic: float
+
+
 class TextureAnalysis(Base):
     """Single-axis March-Dollase preferred-orientation diagnostic, per phase.
 
-    ``detected`` is the *only* field to branch on.  ``best_axis`` is evidence,
-    not a verdict (WP-1054): it always carries the best-scoring crystallographic
-    direction (integer hkl) whenever enough reflections informed the fit, so a
-    consumer reading a sub-threshold ``r2`` can still see *which* axis got that
-    score.  ``march_coefficient`` is the fitted r on that axis (< 1 or > 1 →
-    platy or needle, the sense depending on geometry — see
-    :mod:`rietx.model.preferred_orientation`).  ``r2`` is the fraction of
-    the intensity misfit that model explains.  ``runner_up_axis`` is the best
-    *non-equivalent* alternative — when its ``runner_up_r2`` is close to ``r2``
-    the axis is not cleanly resolved (distinct habits happen to fit similarly).
+    ``detected`` says the peak heights are wrong the way a texture makes them,
+    with very strong evidence over no texture (:data:`TEXTURE_DELTA_BIC`).
+    Which axis is a separate question, since platy crystals along one often
+    look like needles along another (WP-2004).  ``candidates`` ranks the axes,
+    best first, down to and including the first that trails by
+    :data:`TEXTURE_DELTA_BIC`.  ``best_axis`` (integer hkl) and its
+    ``march_coefficient`` are filled only where the leader is that far ahead of
+    every other axis, and are ``None`` otherwise.  A coefficient below or above
+    1 is platy or needle, the sense depending on geometry — see
+    :mod:`rietx.model.preferred_orientation`.  ``r2`` is the leader's.
+    ``n_reflections_used`` counts reflections at one position once.
     ``caveat``, when set, names evidence elsewhere in the report that can
     manufacture this signature (currently: strong unmatched observed peaks —
     un-modelled intensity leaks into the per-reflection extraction, so an
@@ -939,12 +964,11 @@ class TextureAnalysis(Base):
 
     phase_index: int
     best_axis: tuple[int, int, int] | None = None
-    march_coefficient: float = 1.0
+    march_coefficient: float | None = None
     r2: float = 0.0
     n_reflections_used: int = 0
     detected: bool = False
-    runner_up_axis: tuple[int, int, int] | None = None
-    runner_up_r2: float = 0.0
+    candidates: list[TextureCandidate] = Field(default_factory=list)
     caveat: str | None = None
 
 

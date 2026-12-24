@@ -696,15 +696,19 @@ def test_veto_reads_a_plan_that_fixes_by_its_last_glob():
 # ----------------------------------------------------------------------
 # texture → typed action (the WP-0307 orphan, claimed by WP-0602)
 # ----------------------------------------------------------------------
-def _texture(detected=True, r2=0.82, runner_r2=0.1, **kw):
+def _texture(detected=True, r2=0.82, trails=30.0, **kw):
     from rietx.report import TextureAnalysis
 
-    # best_axis is always populated since WP-1054 (evidence, not a verdict);
+    # an axis is named only where the next trails by 10 or more (WP-2004);
     # ``detected`` alone decides whether an action is emitted
-    base = dict(phase_index=0, best_axis=(0, 0, 1),
-                march_coefficient=0.71, r2=r2, n_reflections_used=17,
-                detected=detected, runner_up_axis=(1, 1, 0),
-                runner_up_r2=runner_r2)
+    named = trails >= 10
+    base = dict(phase_index=0, best_axis=(0, 0, 1) if named else None,
+                march_coefficient=0.71 if named else None, r2=r2,
+                n_reflections_used=17, detected=detected,
+                candidates=[dict(axis=(0, 0, 1), march_coefficient=0.71, r2=r2,
+                                 delta_bic=0.0),
+                            dict(axis=(1, 1, 0), march_coefficient=1.3, r2=0.7,
+                                 delta_bic=trails)])
     base.update(kw)
     return TextureAnalysis(**base)
 
@@ -724,13 +728,15 @@ def test_texture_action_emitted_only_when_detected():
     assert action.expected_delta_chi2 is None
 
 
-def test_texture_action_ambiguous_axis_caps_confidence():
+def test_texture_action_names_no_axis_where_two_fit_alike():
     from rietx.report import texture_actions
 
-    (action,) = texture_actions([_texture(runner_r2=0.75)])
+    (action,) = texture_actions([_texture(trails=4.0)])
     assert action.confidence <= 0.4
-    assert "not cleanly resolved" in action.rationale
-    assert "(1, 1, 0)" in action.rationale        # runner-up named, per §6
+    assert "does not say along which axis" in action.rationale
+    assert "(0, 0, 1) r=0.710" in action.rationale
+    assert "(1, 1, 0) r=1.300" in action.rationale
+    assert "one on each of these axes in turn" in action.rationale
 
 
 def test_texture_action_is_vetoed_by_a_plan_that_frees_r():

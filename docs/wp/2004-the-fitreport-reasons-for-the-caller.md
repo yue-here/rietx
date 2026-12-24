@@ -353,6 +353,37 @@ so it is no control.
 *Met on the way*: (1 0 1) and (1 0 -1) coincide in a trigonal class, and left apart the block gave one all the
 width and the other none. They now share one width, the intensity-weighted mean of their variances.
 
+**The texture axis, and the three `TEXTURE_MIN_*` rows.** *Reproduced* with 75 planted textures: five standards,
+three axes each, r 0.5, 0.7, 0.85, 1.2 and 1.6, each refitted with the standard's own plan and no texture.
+
+| standard | detected, old → new | wrong axis given, old → new | right axis named, new | planted axis listed, new |
+|---|---|---|---|---|
+| corundum | 13 → 13 | 3 → 0 | 8 | 5 |
+| SRM 660c | 10 → 8 | 0 → 0 | 6 | 2 |
+| fluorite | 8 → 5 | 2 → 0 | 2 | 3 |
+| zincite | 14 → 13 | 4 → 0 | 6 | 7 |
+| NAC | 6 → 10 | 1 → 0 | 5 | 5 |
+| all | 51 → 49 | 10 → 0 | 27 | 22 |
+
+*Cause*: platy along one axis resembles needles along another, and the arm always gave its best scorer. The score was
+read off intensities partitioned under overlap, weighted by area and not by σ, on a grid of r. *Fix*: every
+trial is an exact solve on the pattern's χ², r is solved for, and the ranking is kept. An axis is named where the
+next trails by 10 in ΔBIC (Schwarz 1978; Kass & Raftery 1995). The count is Kish's effective number of peak
+heights. With the plain count, zincite planted on (1 0 1) at r 0.7 was named (1 0 2).
+*Detection* asks that lead over no texture too. Without it the pore fixture of WP-1057, whose misfit is
+missing contents, read as texture at r² 0.53.
+
+*Real texture*: CPD brucite is platy along (0 0 1). There a March r on (0 0 1) refines to 0.656(9) and
+GoF falls from 7.2 to 2.8. The old arm called texture and named (2 0 -1). The new one calls none: about
+two strong lines carry that pattern. It lists (0 0 1) among 17 axes. **This is a loss**: a true detection with a wrong axis
+became silence with a ranking. Zincite as measured shows the same limit from the other side. r on (1 0 0) refines to 0.956(5)
+and on (0 0 1) to 1.023(3), and each lowers GoF from 1.55 to 1.50.
+
+*The limits*: `TEXTURE_MIN_REFLECTIONS` is arithmetic and now counts heights, coincident lines once.
+`TEXTURE_MIN_STRENGTH` was planted at r 0.97 to 0.995 with counting noise alone: the phase scale moves by at most
+0.4 %. `TEXTURE_MIN_R2` changes no verdict on the 75 once the evidence bar stands. Cost per
+phase 0.07 to 0.65 s, against 0.06 to 1.03 s.
+
 ### 2026-12-23 (last) — the three briefs answered: two suggestions dropped, nine gates kept (ghostshift runner, branch `wp2004-rulings-1223`)
 
 **Ruled by Yue 2026-12-23**, on the three briefs of the entry below: "1. Drop both. 2. Stay silent.

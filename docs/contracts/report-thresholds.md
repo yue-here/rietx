@@ -409,7 +409,15 @@ changed with the number of steps.  ``StrainAnalysis.settled`` is new: False
 where a width fit ran out of steps, and ``detected`` is then False.
 ``STRAIN_MIN_*`` did not move.  On the eight standards of ``rietx compare`` as
 fitted, brucite's ``detected`` goes from True to False and the other eight
-phases stay False.
+phases stay False.  The texture arm ranks its axes on the pattern's χ².
+``TextureAnalysis.candidates`` (``TextureCandidate``) is new and replaces
+``runner_up_axis`` and ``runner_up_r2``.  ``best_axis`` and
+``march_coefficient`` are ``None`` unless the next axis trails by
+``TEXTURE_DELTA_BIC``, where 0.4 filled them always.  ``detected`` also asks
+that lead over no texture, and ``n_reflections_used`` counts coincident
+reflections once.  ``TEXTURE_AXIS_AMBIGUITY`` is removed; ``TEXTURE_MIN_*``
+did not move.  On the same eight standards ``detected`` goes from True to
+False on brucite and nowhere else.
 
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a

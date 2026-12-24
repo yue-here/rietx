@@ -471,6 +471,24 @@ SRM 660c fixture, ignoring two holder lines moves the cell 0.4 ppm and reports a
 the clean fit's. Rwp rises 4.4× in the same arm, and an esd scales with √χ², so the larger
 esd reports the worse fit; it does not measure the bias.
 
+## Which axis a March-Dollase texture has
+
+Surveyed 2026-12-24 for WP-2004, on when the report may name an axis.
+
+- International Tables C, § 2.3.3 (read in the library copy). "The preferred-orientation plane is selected
+  by trial and error." The route it gives refines each of the first dozen allowed hkl and takes the lowest
+  R(Bragg). It warns that specimens of one material may show different planes, and that the plane found may never
+  have occurred in the crystal morphology.
+- GSAS-II and EXPGUI (manual pages). The user states the axis, and r refines along it.
+- O'Connor & Li (abstract only, the paper is behind a paywall) urge caution with the March formula.
+- Dollase (1986) is the model's source. It is not held on this machine, so its text on choosing the
+  axis was not read.
+
+So practice tries axes and keeps the best scorer, or takes the axis from the user's knowledge of the
+habit. No source found says when two axes score too close to choose. rietx keeps the trial over
+axes and adds that test: an axis is named when the next trails by more than 10 in ΔBIC (Kass & Raftery
+1995, "very strong"), and the axes are ranked otherwise.
+
 ## When a peak counts as explained by a reflection
 
 Surveyed 2026-11-01 for WP-1977, on when Layer 0 should call a residual peak unindexed.

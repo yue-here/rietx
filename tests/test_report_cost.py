@@ -17,16 +17,10 @@ from rietx.crystallography import satellites as crystal_satellites
 from rietx.crystallography import stephens
 from rietx.crystallography.symmetry import (
     get_spacegroup,
-    reflection_orbits,
     rotation_matrices,
 )
 from rietx.history.aggregate import _summarize_run
 from rietx.model.forward import compile_model
-from rietx.model.preferred_orientation import (
-    cos2_alpha,
-    march_term,
-    orbit_layout,
-)
 from rietx.optimize import identifiability, lapack
 from rietx.params.vector import ParameterTable
 from rietx.report import strain as strain_mod
@@ -126,50 +120,23 @@ def test_the_width_fits_normal_matrix_is_the_same_in_blocks(monkeypatch):
                                        atol=1e-12 * np.abs(y).max())
 
 
-def _score_axis_loop(f, w, cos2, seg, counts):
-    """The one-r-at-a-time loop ``_score_axis`` replaced: the oracle."""
-    W = float(w.sum())
-    if W <= 0.0:
-        return 1.0, 0.0
-    fbar = float((w * f).sum() / W)
-    base_ss = float((w * (f - fbar) ** 2).sum())
-    if base_ss <= 0.0:
-        return 1.0, 0.0
-    best_r, best_ss = 1.0, base_ss
-    for r in texture_mod._R_GRID:
-        term = march_term(cos2, r)
-        p = np.bincount(seg, weights=term, minlength=len(counts)) / counts
-        denom = float((w * p * p).sum())
-        if denom <= 0.0:
-            continue
-        s = float((w * f * p).sum() / denom)
-        if s <= 0.0:
-            continue
-        ss = float((w * (f - s * p) ** 2).sum())
-        if ss < best_ss:
-            best_ss, best_r = ss, float(r)
-    return best_r, 1.0 - best_ss / base_ss
+@pytest.mark.parametrize("rows", [1, 50])
+def test_the_blocked_texture_grid_reads_the_same(rows, monkeypatch):
+    """Blocks of one r, and of 50 with a short last block of 21."""
+    members = 4000
 
+    class Heights:
+        def gain(self, p):
+            return (p * np.arange(1, len(p) + 1)[:, None]).sum(0)
 
-@pytest.mark.parametrize("symbol", ["P -3 m 1", "I 21 3", "P 1 21/c 1"])
-@pytest.mark.parametrize("rows", [None, 1, 50])
-def test_the_blocked_texture_grid_scores_bit_identically(symbol, rows, monkeypatch):
-    rng = np.random.default_rng(11)
-    hkl = rng.integers(-5, 6, size=(60, 3))
-    hkl = hkl[np.any(hkl != 0, axis=1)]
-    members, seg, counts = orbit_layout(reflection_orbits(get_spacegroup(symbol), hkl))
-    if rows is not None:
-        # blocks of one r, and of 50 r values with a short last block of 21,
-        # so a block's rows and the seams between blocks are both tested
-        monkeypatch.setattr(texture_mod, "_BLOCK_ELEMENTS", rows * len(members))
-    n = len(counts)
-    f = 1.0 + 0.3 * rng.standard_normal(n)
-    w = rng.random(n)
-    gstar = np.diag([0.1, 0.1, 0.05])
-    for axis in [(0, 0, 1), (1, 1, 0), (1, 2, 1)]:
-        cos2 = cos2_alpha(members, np.array(axis), gstar)
-        assert (texture_mod._score_axis(f, w, cos2, seg, counts)
-                == _score_axis_loop(f, w, cos2, seg, counts))
+    def factor(rs):
+        x = np.log(np.asarray(rs))
+        return np.stack([1.0 - (x - 0.3) ** 2, 2.0 - np.abs(x - 0.3)])
+
+    whole = texture_mod._best_r(Heights(), factor, members)
+    monkeypatch.setattr(texture_mod, "_BLOCK_ELEMENTS", rows * members)
+    assert texture_mod._best_r(Heights(), factor, members) == whole
+    assert whole[0] == pytest.approx(np.exp(0.3), rel=1e-3)
 
 
 def test_the_strain_basis_is_computed_once_and_handed_out_as_a_copy():

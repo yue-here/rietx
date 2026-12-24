@@ -9846,7 +9846,6 @@ ROWS: tuple[Row, ...] = (
                   "(1e-9 relative, below that noise) and was chosen over GSAS-II 5.8.4's 1e-3 "
                   "relative stop (about 6 cost units there, already 'strong'); ruled by the "
                   "maintainer 2026-11-20 (WP-2220)")),
-    Row("rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY", "constant", value=0.8),
     Row("rietx.report.localisation.SPLIT_TOLERANCE_DEG", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: two child ticks computed from one cell closer than "
                   "1e-6 deg 2theta are one position (333 and 511 of a cubic parent), so "
@@ -10195,9 +10194,49 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.STRAIN_MIN_ANISOTROPY", "constant", value=1.3),
     Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", value=0.5),
     Row("rietx.report.schemas.STRAIN_MIN_REFLECTIONS", "constant", value=6),
-    Row("rietx.report.schemas.TEXTURE_MIN_R2", "constant", value=0.5),
-    Row("rietx.report.schemas.TEXTURE_MIN_REFLECTIONS", "constant", value=4),
-    Row("rietx.report.schemas.TEXTURE_MIN_STRENGTH", "constant", value=0.03),
+    Row("rietx.report.schemas.TEXTURE_DELTA_BIC", "constant", tier=2, value=10.0,
+        evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: a difference above 10 is "
+                  "'very strong' evidence, the band extinction.DECISIVE_DELTA_BIC cites. Asked "
+                  "of the best axis over no texture before texture is detected, and over the next "
+                  "axis before one is named. The count it charges is Kish's effective one over the "
+                  "peak heights. On 75 March textures planted in five measured patterns (corundum, SRM 660c, "
+                  "fluorite, zincite, NAC; three axes each, r 0.5 to 1.6) and refitted without one, "
+                  "development data (Windows, 2026-12-24, WP-2004): detected on 49, an axis named on "
+                  "27 and right on all 27, the planted axis in the list on the other 22. The arm it "
+                  "replaces detected 51 and gave a wrong axis on 10. With the plain count of heights "
+                  "the bar named 42 and one was wrong. "
+                  "tests/test_texture_arm_planted.py")),
+    Row("rietx.report.schemas.TEXTURE_MIN_R2", "constant", tier=3, value=0.5,
+        evidence=("asks that texture explain at least half of what the peak heights get wrong. "
+                  "It binds after TEXTURE_DELTA_BIC, where many heights make a small share "
+                  "significant: on 75 March textures planted in five measured patterns (corundum, SRM 660c, "
+                  "fluorite, zincite, NAC; three axes each, r 0.5 to 1.6) and refitted without one, "
+                  "development data (Windows, 2026-12-24, WP-2004) "
+                  "it changes no verdict the evidence bar leaves. The nine phases of rietx compare "
+                  "scored by it with no texture planted read 0.00 to 0.54"),
+        grounds=("Reports only; r2 and the ranking are on the record whatever the verdict, and a "
+                 "suggestion to refine r would not mend a fit whose larger misfit is something "
+                 "else"),
+        approved_by="checked", approved="2026-12-24"),
+    Row("rietx.report.schemas.TEXTURE_MIN_REFLECTIONS", "constant", tier=1, value=4,
+        evidence=("arithmetic: a trial fits a scale, a temperature factor and r, so three peak "
+                  "heights are met exactly on any axis and the fourth is the first that can "
+                  "disagree. Reflections at one position are one height. "
+                  "tests/test_texture_arm_planted.py::"
+                  "test_three_heights_are_met_by_any_axis_so_four_are_asked_for cuts corundum to "
+                  "its first three lines")),
+    Row("rietx.report.schemas.TEXTURE_MIN_STRENGTH", "constant", tier=3, value=0.03,
+        evidence=("below it an uncorrected texture moves no result a user quotes. Planted at r "
+                  "0.97 to 0.995 on corundum, SRM 660c, fluorite and zincite with counting noise "
+                  "alone, two axes each, and refitted without texture, the phase scale moves by at "
+                  "most 0.4 %, and refits of patterns with none planted scatter as widely. "
+                  "On zincite r 0.99 scores r2 0.91, so the score alone would "
+                  "call it. Development data (Windows, 2026-12-24, WP-2004). "
+                  "tests/test_texture_arm_planted.py::"
+                  "test_a_texture_too_weak_to_move_a_result_is_not_called"),
+        grounds=("Reports only; the leader's r is on the record beside the verdict, and the user "
+                 "acts on a phase fraction, which 0.4 % of a scale does not move"),
+        approved_by="checked", approved="2026-12-24"),
     Row("rietx.report.schemas.TRAJECTORY_MAX_ACTIONS", "constant", tier=1, value=5,
         evidence=("cap on what a report lists (generality.md § The rule, tier 1): a "
                   "trajectory rung keeps the first five active suggestions in the "
@@ -10359,19 +10398,25 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.texture._BLOCK_ELEMENTS", "constant", tier="invariant",
         evidence="Answer-invariant by construction: a memory bound that only partitions "
                  "the r grid (WP-1335); "
-                 "tests/test_report_cost.py::test_the_blocked_texture_grid_scores_bit_identically "
-                 "holds blocks of one r and of 50 to the one-r-at-a-time loop's scores, to the bit.",
+                 "tests/test_report_cost.py::test_the_blocked_texture_grid_reads_the_same "
+                 "holds blocks of one r and of 50 to the whole grid's answer.",
         value=2097152),
     Row("rietx.report.texture._EQUIV_REF_R", "constant", tier=1, value=0.5,
         evidence=("numerical setting (generality.md § The rule, tier 1): the r at which two March "
-                  "axes' orbit-averaged patterns are compared for identity, to name the runner-up "
-                  "axis; tests/test_texture.py::test_the_equivalence_reference_r_decides_no_verdict "
+                  "axes' orbit-averaged patterns are compared for identity, to rank one axis of "
+                  "each equivalent set; tests/test_texture.py::test_the_equivalence_reference_r_decides_no_verdict "
                   "finds the same merged pairs at every r tried from 0.2 to 3 (0.95 and 1.05 the "
                   "nearest to 1, where every pattern is flat) over the 11 Laue classes and a "
                   "rhombohedral cell: merged pairs agree to rounding (4e-12), every other pair "
                   "differs by more than 1e-4. On a full scan the merged pairs are the ones the "
                   "class's rotations relate. A scan of a few reflections can merge up to 9 of 1176 "
                   "more (-3 and 6/m), at every r alike, and then the tied axis is not named (WP-2004)")),
+    Row("rietx.report.texture._FREE_RIDGE", "constant", tier=1, value=1e-10,
+        evidence=("numerical floor: the ridge that keeps the free heights' normal matrix solvable "
+                  "where two peaks coincide. The gain is read at the undamped matrix, so its cost "
+                  "is second order: r2 is the same to 1e-5 and the next axis's lag to 1e-3 at 1e-7, "
+                  "1e-8, 1e-10 and 1e-12 on the nine phases of the eight standards of rietx compare "
+                  "(Windows, 2026-12-24, WP-2004)")),
     Row("rietx.report.texture._ORDER_RANK_TOL", "constant", tier=1, value=1e-08,
         evidence=("numerical floor: the rank cut of the order screen's weighted solve "
                   "(WP-1974), on columns scaled to their unpartitioned norm, so for a column "
@@ -13588,7 +13633,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.refine._dedup_high_correlations.suggestion",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
     "rietx.report.layer2.IMPURITY_SIGMA",
-    "rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY",
     "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
     "rietx.report.satellites._FWHM_FALLBACK_DEG",
     "rietx.report.schemas.COLLECT_DATA_CONFIDENCE",
@@ -13620,9 +13664,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
     "rietx.report.schemas.STRAIN_MIN_R2",
     "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
-    "rietx.report.schemas.TEXTURE_MIN_R2",
-    "rietx.report.schemas.TEXTURE_MIN_REFLECTIONS",
-    "rietx.report.schemas.TEXTURE_MIN_STRENGTH",
     "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
     "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
