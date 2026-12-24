@@ -30,5 +30,5 @@ read the modulus `moment.dof0`, `StageResult.held` and `moment_turned`, or
 | code | what you must not assume, and what to do |
 |---|---|
 | `NEUTRON_RESONANT_ABSORBER` | Quote an occupancy or a displacement parameter on that site **without first checking this wavelength is away from the resonance**. The neutron twin of `DISPERSION_NEGLECTED`; it fires for any non-X-ray source, TOF included, and reports where it cannot refuse. A wavelength-resolved fit may not use one thermal value at all |
-| `NEUTRON_STRONG_ABSORBER` | Quote a scale or a displacement parameter before the specimen's µR or µt is on the geometry. Cd, Eu, Sm or Gd is in the structure |
+| `NEUTRON_STRONG_ABSORBER` | Quote a scale or a displacement parameter before the specimen's µR or µt is on the geometry. Cd, Eu, Sm or Gd is in the structure. Silent once either is declared, and on a TOF bank |
 | `HARMONIC_HELD` | Quote the harmonic fraction at all. Free `instrument.source.lines.*.weight` in a stage **after** the profile and the scale have settled |

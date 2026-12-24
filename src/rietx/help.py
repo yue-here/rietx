@@ -2771,8 +2771,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "structural parameter refined, the least McCusker et al. (1999) accept. A "
             "refinement with too many parameters does not fail. It reports large esds, "
             "while the count of profile points hides the shortage. Hold the least "
-            "determined parameters, add restraints, or extend the 2θ range to add "
-            "reflections. More points across the same peaks do not help."
+            "determined parameters, or extend the 2θ range to add reflections. More "
+            "points across the same peaks do not help. Restraints support the fit too, "
+            "but the ratio counts reflections alone, so it does not change."
         ),
     ),
     "DECLARED_RANGE_NOT_RESTORED": HelpEntry(
@@ -4372,9 +4373,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "varies with wavelength near a nuclear resonance. The table carries only the "
             "real thermal value. Away from the resonance that value is right. Near it, "
             "both the amplitude and the phase of the element's contribution are wrong, "
-            "and no agreement index shows it. Check your wavelength against the "
-            "resonance before you quote an occupancy or displacement parameter on that "
-            "site."
+            "and no agreement index shows it. The message gives the resonance's "
+            "wavelength beside yours. If they are close, do not quote an occupancy or "
+            "displacement parameter on that site."
         ),
     ),
     "NEUTRON_STRONG_ABSORBER": HelpEntry(
@@ -5731,8 +5732,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A stage ran out of iterations before it converged. The result reports the "
             "status of the last stage only, so it can read as converged while an earlier "
             "stage did not. Fit again from the answer, or raise max_iter on that stage. "
-            "A stage that keeps stopping there frees parameters the data cannot tell "
-            "apart, so free fewer at once."
+            "If it stops there again, free fewer parameters at once."
         ),
     ),
     "STAGE_NOT_FINITE": HelpEntry(

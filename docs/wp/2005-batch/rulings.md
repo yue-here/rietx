@@ -219,8 +219,8 @@ removal PR, and the result field's design is his (magnetic path, `docs/milestone
 
 Written blind-check picks beside the author's, on a tree without the author's. All data here is
 development data. "The eleven patterns" are NIST SRM 660c LaB6, the CPD round robin's corundum,
-zincite, fluorite and brucite, GSAS-II's fluorapatite, a LaB6 capillary and a LaB6-cBN mixture
-(lab); NAC on APS 11-BM (synchrotron); Co3O4 on ILL D1B and LaMnO3 on NIST BT-1 (neutron).
+zincite, fluorite and brucite, and GSAS-II's fluorapatite (lab); NAC, a LaB6 capillary and a
+LaB6-cBN mixture on APS 11-BM (synchrotron); Co3O4 on ILL D1B and LaMnO3 on NIST BT-1 (neutron).
 
 | Row | Outcome | Measured | Alternative |
 |---|---|---|---|
@@ -230,8 +230,9 @@ zincite, fluorite and brucite, GSAS-II's fluorapatite, a LaB6 capillary and a La
 | `HARMONIC_HELD.suggestion` | removed | none; the row's own response is "nothing", and the caller may have measured the fraction | keep |
 | `CORRELATION_GUARD` and the two defaults that quote it | tier 2 | GSAS-II lists pairs above 0.95 to 0.99 (`docs/practice.md`) | tier 3 |
 | `LEBAIL_ALTERNATION_STOPPED.suggestion`, `COVARIANCE_UNAVAILABLE.suggestion` | kept for the cycle cap alone; no longer names correlated parameters | none; a fit with no covariance has no correlation to read | drop both |
-| `PATTERN_UNDERSAMPLED`, its suggestion, `SAMPLING_*` | tier 1 on McCusker's five steps; the suggestion tier 2; the two constants tier 3 | the count is 0.91 to 1.20 of the refined width over the step on the eleven patterns; one verdict in 40 differs, thinned copies included | a field |
+| `PATTERN_UNDERSAMPLED`, its suggestion, `SAMPLING_*` | tier 1 on McCusker's five steps; the suggestion tier 2; the two constants tier 3 | on the eleven patterns the count is 0.91 to 1.20 of the fitted figure for the peaks it counted and 0.73 to 1.07 of that for every reflection; one verdict in 40 differs, or two, thinned copies included | a field |
 | `CONSTRAINT_ACTIVE.suggestion` | no advice to restart | four restarts of the seven fits that raise it: a constrained row moves by up to 2.53 esd, and a fit that never raises it by up to 3.97 (profile terms) | keep the advice (the author's first pick) |
+| `LOW_ANGLE_EDGE_FWHM` | new name for the 2 widths `low_angle_residual` had inline; tier 3 | the eight standards: from 2 to 3 widths the ratio moves by at most 5 % on seven, and 0.103 to 0.060 on brucite; at 1 width it reads up to 4.8 times more | 3 widths |
 | `STAGE_MAX_ITER.suggestion` | fit again or raise `max_iter`; free fewer if it stops there again | 25 planted hits: a second fit cleared 19, a split stage 0 of 10. Three real hits, from wrong starts: a second fit cleared two, and nothing cleared a cell 5 % off. No degenerate stall was tried | the old advice |
 | `MODEL_FAR_FROM_DATA.suggestion` | no figure for how close the cell must be | 150 wrong starts on 6 patterns, 41 lost, 22 of them flagged. A cell 1 % off is lost on NAC and SRM 660c; three patterns recover from 2 % | say 0.5 % (the author's first pick) |
 | `PATTERN_DEAD_CHANNELS`, its three `DEAD_LEVEL_*`/`DEAD_WEIGHT_*` limits and its suggestion | waits for the maintainer | 27 of 58 files with a measured σ, all ILL D1B, all truly dead; no false hit in 1 260 planted trials on seven patterns; silent below about 100 counts of background, and on D1B's second dead pair at 0.8° | list the interval and stay silent |

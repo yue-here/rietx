@@ -14396,23 +14396,29 @@ def _resonant_absorber_diagnostics(structure: Structure,
     sits = "; ".join(f"{n} {e:.4g} eV = {lam:.3g} A"
                      for s in sorted(flagged, key=lambda k: -flagged[k])
                      for n, (e, lam) in resonance_wavelengths(s).items())
+    # A bank has no single wavelength to set beside the resonance.
+    bank = instrument.source.kind == "neutron_tof"
     out = [Diagnostic(
         level="info", code="NEUTRON_RESONANT_ABSORBER",
         where=sorted(where),
         message=(f"This structure contains a resonant absorber ({named}). The "
-                 f"lowest resonance is at {sits}, and this source's "
-                 f"wavelength is {instrument.source.primary_wavelength:.4g} A."),
-        suggestion="Check that this wavelength is away from the resonance "
-                   "before you quote an occupancy or a displacement parameter "
-                   "on that site. A wavelength-resolved fit (a range of "
-                   "wavelengths, or TOF) may not use one thermal value at all.",
+                 f"lowest resonance is at {sits}, and "
+                 + ("a time-of-flight bank covers a range of wavelengths."
+                    if bank else "this source's wavelength is "
+                    f"{instrument.source.primary_wavelength:.4g} A.")),
+        suggestion="The fit uses the thermal scattering length. Near the "
+                   "resonance that value is wrong, and an occupancy or a "
+                   "displacement parameter on that site is wrong with it. A "
+                   "wavelength-resolved fit (a range of wavelengths, or TOF) "
+                   "may not use one thermal value at all.",
     )]
     # The second consequence, and a second code (WP-2005): how much of the beam
     # the specimen eats is a different question from whether b is complex.
-    # Silent once the caller has declared the specimen's absorption.
+    # Silent once the caller has declared the specimen's absorption, and on a
+    # time-of-flight bank, which refuses µR and so cannot follow the advice.
     geometry = instrument.geometry
     declared = getattr(geometry, "mu_r", None) or getattr(geometry, "mu_t", None)
-    strong = {} if declared else {s: v for s, v in flagged.items()
+    strong = {} if declared or bank else {s: v for s, v in flagged.items()
                                   if v >= RESONANT_ABSORBER_SEVERE_BARN}
     if strong:
         named = ", ".join(f"{s} {v:.0f} barn" for s, v in

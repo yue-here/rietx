@@ -3044,14 +3044,17 @@ ROWS: tuple[Row, ...] = (
         scope=("all",)),
     Row("PATTERN_UNDERSAMPLED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: fires below STEPS_PER_FWHM_MIN, tier 2 on McCusker et al. (1999) "
-                  "section 2 (Question E). Against the refined widths over the step, on 11 patterns "
-                  "(NIST SRM 660c LaB6, four CPD round-robin phases (corundum, zincite, fluorite, "
-                  "brucite), GSAS-II's fluorapatite, a LaB6 capillary and a LaB6-cBN mixture, all "
-                  "lab; NAC on APS 11-BM; Co3O4 on ILL D1B; LaMnO3 on NIST BT-1; all development "
-                  "data), the measured count is 0.91 to 1.20 of it, and the verdict at five differs "
-                  "in 1 of 40 rows once each pattern is also thinned 2 to 8 times (5.001 against "
-                  "4.89); settled by Claude 2026-12-24, checked blind "
-                  "(docs/wp/2005-batch/rulings.md); gates nothing"),
+                  "section 2 (Question E). Measured 2026-12-24 on 11 patterns (lab: NIST SRM 660c "
+                  "LaB6, four CPD round-robin phases (corundum, zincite, fluorite, brucite), GSAS- "
+                  "II's fluorapatite; synchrotron: NAC, a LaB6 capillary and a LaB6-cBN mixture on "
+                  "APS 11-BM; neutron: Co3O4 on ILL D1B, LaMnO3 on NIST BT-1; all development "
+                  "data), whole and thinned 2, 4 and 8 times: against the fitted widths of the "
+                  "peaks it counted, the count at full sampling is 0.91 to 1.20 of the true one and "
+                  "the verdict at five differs in 1 of 40 rows. Against the fitted widths of every "
+                  "reflection it is 0.73 to 1.07, and 2 of 40 differ (fluorapatite 4.65 against "
+                  "5.10, SRM 660c at half sampling 4.84 against 5.19): resolved peaks are the "
+                  "narrower, low-angle ones, so near five it warns early; settled by Claude "
+                  "2026-12-24, checked blind (docs/wp/2005-batch/rulings.md); gates nothing"),
         response="warning",
         responds="read an intensity- or width-derived number (a fraction, an ADP, a size, a strain, an instrument width) as less certain than its esd, and re-collect at a step near FWHM/5 where it must be quotable",
         scope=("qpa", "structure", "microstructure", "calibration", "magnetic")),
@@ -5489,13 +5492,13 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-22"),
     Row("rietx.background.diagnostics.SAMPLING_HEIGHT_FRACTION", "constant", tier=3, value=0.03,
         evidence=("chooses which peaks the median step count covers, in a unit the declared sigma "
-                  "cannot move; swept 0.015 to 0.05 (WP-1415). Reference: the refined peak widths "
-                  "over the step, on the 11 patterns PATTERN_UNDERSAMPLED's row names (lab, "
-                  "synchrotron and neutron; 2026-12-24), where the count is 0.91 to 1.20 of it at "
-                  "full sampling. Halving the number moves the count by up to 28 %, doubling it by "
-                  "up to 18 %. Failing case: near five steps it can decide the warning, and did in "
-                  "1 of 40 rows (the LaB6 capillary at every fourth step, 5.00 measured and 4.9 "
-                  "fitted)"),
+                  "cannot move; swept 0.015 to 0.05 (WP-1415). Reference: the fitted widths, over "
+                  "the step, of the peaks this number itself selects, on the 11 patterns "
+                  "PATTERN_UNDERSAMPLED's row names (lab, synchrotron and neutron; 2026-12-24); the "
+                  "count is 0.91 to 1.20 of it at full sampling, and 0.73 to 1.07 of the figure "
+                  "over every reflection. Halving the number moves the count by up to 28 %, "
+                  "doubling it by up to 18 %. Failing case: near five steps it can decide the "
+                  "warning, as on fluorapatite, 4.65 here and 5.10 over every reflection"),
         grounds=("The guideline's sentence is about a pattern's peaks as a whole, so a median over "
                  "the stronger ones is the reading, and the limit is McCusker's five, not this "
                  "number; settled by Claude 2026-12-24, checked blind "
@@ -5506,7 +5509,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("chooses which maxima the median step count covers: noise maxima on one 1e5-count "
                   "peak read 1.38 steps instead of 3.2 without it (WP-1071). Halving and doubling "
                   "it move the count by at most 1.9 % on the 11 patterns PATTERN_UNDERSAMPLED's row "
-                  "names, full and thinned (2026-12-24). Failing case: none of them crossed five"),
+                  "names, full and thinned (2026-12-24). No failing case found"),
         grounds=("No refiner reads a noise maximum as a peak, and the limit the count is compared "
                  "with is McCusker's five, not this number; settled by Claude 2026-12-24, checked "
                  "blind (docs/wp/2005-batch/rulings.md)."),
@@ -9904,15 +9907,17 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.MAGNETIC_TICK_PURITY", "constant", value=0.05),
     Row("rietx.refine.LOW_ANGLE_EDGE_FWHM", "constant", tier=3, value=2.0,
         evidence=("where RefinementResult.low_angle_residual's region ends below the first "
-                  "reflection; two widths keep the peak's own flank out (a Lorentzian holds 1/17 of "
-                  "its height there). Measured 2026-12-24 on the eight comparison standards (NIST "
-                  "lab LaB6, four CPD round-robin phases, GSAS-II's fluorapatite, NAC on APS 11-BM, "
-                  "a LaB6 capillary; development data): from 2 to 3 widths the ratio moves by up to "
-                  "5 %, and at 1 width it reads up to 3.6 times the value at 2, the flank's own "
-                  "misfit. Failing case: brucite, whose flank still counts at 2 (0.103 against "
-                  "0.060 at 3)"),
+                  "reflection, in that reflection's instrument width; two keep the peak's own flank "
+                  "out (a Lorentzian holds 1/17 of its height there). Measured 2026-12-24 on the "
+                  "eight comparison standards (lab: NIST SRM 660c LaB6, four CPD round-robin "
+                  "phases, GSAS-II's fluorapatite; synchrotron: NAC and a LaB6 capillary on APS "
+                  "11-BM; development data): from 2 to 3 widths the ratio moves by up to 5 % on "
+                  "seven, and at 1 width it reads up to 4.8 times the value at 2, the flank's own "
+                  "misfit. Failing case: brucite, 0.103 at 2 and 0.060 at 3; a specimen that "
+                  "broadens its peaks far past the instrument's width leaves flank in the region"),
         grounds=("The boundary and the channel count travel beside the ratio, no limit reads it, "
-                 "and no refiner would count a peak's flank as the region below it."),
+                 "and no refiner would count a peak's flank as the region below it; settled by "
+                 "Claude 2026-12-24, checked blind (docs/wp/2005-batch/rulings.md)."),
         approved="2026-12-24",
         approved_by="checked"),
     Row("rietx.refine.MODEL_FAR_FROM_DATA_RWP", "constant", tier=3, value=0.8,
@@ -12884,7 +12889,7 @@ ROWS: tuple[Row, ...] = (
     Row("FLOOR_HIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: a scale or width cannot go below zero, so a wider bound cannot help "
                   "and the measurement is one-sided; names an upper limit or dropping the term, and "
-                  "for a displacement parameter four causes of a negative Biso; picks neither")),
+                  "for a displacement parameter absorption, species and occupancy; picks neither")),
     Row("FULLPROF_MAGNETIC_PHASE_OMITTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=('read both sites (fullprof.py:3730, :3743): names the one flag (leave '
                   'nuclear_only off) that reads the phase or says why it cannot; ranks no '
@@ -13161,8 +13166,9 @@ ROWS: tuple[Row, ...] = (
                   "interval is the likelihood statement, kept at m >= 0 where the sign is "
                   "unseen (WP-2060)")),
     Row("NEUTRON_RESONANT_ABSORBER.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("physics: the check that decides whether the thermal value applies, the "
-                  "resonance's wavelength against the instrument's, both of them in the message")),
+        evidence=("physics: when the thermal value fails, and what it then reaches; both "
+                  "wavelengths are in the message at constant wavelength, and a time-of-flight bank "
+                  "has no single one")),
     Row("NEUTRON_STRONG_ABSORBER.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("physics: absorption left out is a reparameterisation of scale and Biso "
                   "(model/absorption.py; exact for a capillary, Rouse 1970), so it names the two "
@@ -13630,7 +13636,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.symmetry.rhombohedral_restated_diagnostic.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
-    Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", value=1),
+    Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: hands on the suggestion of the strongest hit on a pair, "
+                  "FLAT_DIRECTION's own (tiered on its row) or none for HIGH_CORRELATION; adds no "
+                  "advice")),
     Row("rietx.schemas.results._cap_one_code.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names result.diagnostics, the stored list that keeps every "
@@ -13775,7 +13784,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
-    "rietx.refine._dedup_high_correlations.suggestion",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
     "rietx.report.layer2.IMPURITY_SIGMA",
     "rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY",

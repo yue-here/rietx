@@ -390,6 +390,18 @@ def test_a_declared_absorption_ends_the_strong_absorber_warning():
             ] == ["NEUTRON_RESONANT_ABSORBER"]
 
 
+def test_a_resonant_absorber_on_a_time_of_flight_bank_is_reported():
+    """A bank has no single wavelength; the check used to raise there."""
+    from test_tof_refine import bank  # noqa: PLC0415
+
+    from rietx.refine import _resonant_absorber_diagnostics  # noqa: PLC0415
+
+    fired = _resonant_absorber_diagnostics(_one_species("Gd"), bank())
+    # a bank refuses µR, so it gets no advice to declare one
+    assert [d.code for d in fired] == ["NEUTRON_RESONANT_ABSORBER"]
+    assert "covers a range of wavelengths" in fired[0].message
+
+
 def test_the_strong_absorber_line_sits_in_a_gap_of_the_table():
     """1000 barn picks four elements, and so does any line from 100 to 2500, so
     the number decides nothing (WP-2005)."""
