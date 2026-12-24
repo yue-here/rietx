@@ -11,7 +11,8 @@ phase = phase.model_copy(update={"modulation": rx.Modulation(
     vectors=[rx.ModulationVector(
         line="(0,0,γ)", lambdas=[rx.Parameter(value=0.31, vary=True)])],
     satellite_orders=(1,))})
-result = rx.Refinement(rx.Structure(phases=[phase]), instrument).fit(data, mode="pawley")
+result = rx.Refinement(rx.Structure(phases=[phase]), instrument).fit(
+    data, mode="pawley", plan="mccusker_default")
 ```
 
 `rietx.Modulation` and `rietx.ModulationVector` are {ref}`provisional by declaration <provisional-by-declaration>`.
