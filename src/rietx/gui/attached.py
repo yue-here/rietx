@@ -9,6 +9,7 @@ works there with the whole Python API, and offers what it found::
 
     live = attach()
     print(live)                    # the project, where it stands, unapplied edits
+    live.view                      # the 2theta range and the row they are looking at
     live.report()                  # the FitReport of the fit on the person's screen
     p = live.copy_project()        # a Project of your own, at the same step
     p.refinement.use_preset("mccusker_default")      # what a standard fit refines
@@ -24,7 +25,7 @@ their working state stays where it was, and they accept the branch or decline it
 In auto mode the window makes it current, and they can go back.
 :attr:`AttachedGui.proposal_mode` says which, and nothing here can change it.
 
-The window's Agent panel shows the person what is going on (WP-2398): the
+The window's History tab shows the person what is going on (WP-2398): the
 proposals, the fit running in a copy as it goes, and what
 :meth:`AttachedGui.working` says.  They write notes there, and
 :meth:`AttachedGui.wait_for_reply` brings those and their answers.
@@ -73,8 +74,10 @@ PROPOSED_FROM_NOTE = "proposed_from"
 #: The words of its row in the window (WP-2398), on the step offered; the
 #: settings offered with it, as JSON, ``name -> [theirs, yours]``; and what
 #: became of it, absent while it waits (WP-2392).  ``accepted``: it was made current, by Accept, by auto or by a move
-#: to its step.  ``declined``: by Decline or Go back.  Empty once it is offered
-#: again, which reads as waiting (:func:`proposal_answer`).
+#: to its step, whether or not they stand there now.  ``declined``: by Decline.
+#: Accepting a declined one overwrites it, and offering either again empties it,
+#: which reads as waiting (:func:`proposal_answer`).  Until WP-2417 Go back wrote
+#: ``declined`` too.
 PROPOSED_SETTINGS_NOTE = "proposed_settings"
 PROPOSAL_ANSWER_NOTE = "proposal_answer"
 PROPOSED_TITLE_NOTE = "proposed_title"
@@ -87,6 +90,10 @@ PROPOSAL_REASON_NOTE = "proposal_reason"
 #: A proposal's steps are marked as its own, and any other step says nothing.
 MADE_BY_NOTE = "made_by"
 PERSON = "person"
+#: Who wrote a step's label (WP-2417): :data:`PERSON` where it is a note written
+#: in the window, since an edit's label is the window's own words for it.  The
+#: History tab's graph keeps a branch in sight that has one.
+NOTED_BY_NOTE = "noted_by"
 
 #: A title is one row of a narrow panel.
 TITLE_MAX = 60
@@ -401,7 +408,8 @@ class Reply:
     """
 
     #: ``"note"``: they wrote one.  ``"accepted"``, ``"declined"``: their answer
-    #: to a proposal.  ``"went_back"``: they left one that was current.
+    #: to a proposal, and the last one stands: an accept can follow a decline or
+    #: a return.  ``"went_back"``: they left one that was current.
     #: ``"stopped"``: they stopped a fit in your copy.
     kind: Literal["note", "accepted", "declined", "went_back", "stopped"]
     #: The note, or the reason they gave; empty when they gave none.
@@ -430,6 +438,66 @@ class Reply:
         return (line + ", and gave no reason"
                 + (", perhaps only to look at their own fit" if self.kind == "went_back" else "")
                 + ": offer nothing more until they write, in a note or in your chat")
+
+
+@dataclass(frozen=True)
+class View:
+    """What the person has on screen, as their page last said it (WP-2401).
+
+    Read it when they say "this peak" or "this atom".  The reflections in
+    ``two_theta`` are in ``result().ticks``, and ``result().tick_hkl`` beside
+    them.  It holds what shows: a choice made on a tab they have left is not in
+    it.  It follows the page within a second, and a browser that crashed leaves
+    its last one.
+
+    The person can keep any of it from you, and ``withheld`` says which.  Ask
+    them what they mean then, and do not guess it from the fit.
+    """
+
+    #: The graph that is up, such as ``"pattern"`` or ``"structure"``; ``None``
+    #: when the graphs are hidden.
+    graph: str | None
+    #: The 2theta range that graph is zoomed to.  ``None``: all of it, or a
+    #: graph with no zoom, so read it with ``graph``.
+    two_theta: tuple[float, float] | None
+    #: The dot-paths of the parameters and atoms they have selected, as
+    #: ``"phases.0.atoms.4"``.  ``[]``: none.  ``None``: withheld.
+    selected: list[str] | None
+    #: The 2theta of the peak they have selected in the peak list.
+    selected_peak: float | None
+    #: The label of the series' pattern that is drawn, or marked on the
+    #: ``"map"``.  ``None`` on ``"pattern"``: the project's own, which
+    #: :meth:`AttachedGui.result` reads.  ``"trends"`` draws no one pattern.
+    pattern_label: str | None
+    #: The names of the fields above that the person withheld.  Each is ``None``
+    #: and says nothing of the screen, but ``selected`` holds what they chose since.
+    withheld: list[str] = field(default_factory=list)
+    #: The person turned this off in the window's Settings, so every field is withheld.
+    turned_off: bool = False
+
+    def __str__(self) -> str:
+        if self.turned_off:
+            return ("not told: the person turned this off in the window's Settings. "
+                    "Ask them what they mean")
+        at = ("" if self.graph is None else f"the {self.graph} graph" + (
+            "" if self.two_theta is None else
+            " at {:.2f} to {:.2f} degrees 2theta".format(*self.two_theta)))
+        if self.pattern_label is not None:
+            at += f", drawing {self.pattern_label} of a series, which result() does not read"
+        chosen = list(self.selected or [])
+        if self.selected_peak is not None:
+            chosen.append(f"the peak at {self.selected_peak:.3f}")
+        return "; ".join(filter(None, [
+            at, "selected " + ", ".join(chosen) if chosen else "",
+            f"the person withheld {', '.join(self.withheld)}" if self.withheld else "",
+        ])) or "no graph"
+
+
+def _view(said: dict | None) -> "View | None":
+    if said is None:
+        return None
+    return View(**{**said, "two_theta": tuple(said["two_theta"])
+                   if said["two_theta"] else None})
 
 
 def _replies(items: list[dict]) -> "list[Reply]":
@@ -482,6 +550,10 @@ class AttachedGui:
     #: What the person has sent and :meth:`wait_for_reply` has not brought you yet.
     #: Looking here does not mark it read.
     unread: "list[Reply]"
+    #: What the person has on screen: the 2theta range and what they have
+    #: selected.  ``None`` when no page has said, as after they close it.  What
+    #: they keep from you is named in its ``withheld`` and is never ``None`` here.
+    view: "View | None"
     #: What every call carries, kept out of the repr.
     _key: str | None = field(default=None, repr=False)
 
@@ -496,6 +568,8 @@ class AttachedGui:
 
         doc = ask("/api/project")
         tree = ask("/api/history")
+        # one look: what waits to be read, and what is on the person's screen
+        look = ask("/api/agent/wait_for_reply?look=1")
         return cls(url=url, path=Path(ask("/api/version")["project"]),
                    head=tree["head"], nodes=tree["nodes"],
                    running=ask("/api/run/state")["state"],
@@ -503,7 +577,9 @@ class AttachedGui:
                    project_settings={k: doc["doc"][k] for k in SETTINGS},
                    unapplied=ask("/api/recovery")["draft"],
                    scratch_of=doc.get("scratch_of"),
-                   unread=_replies(ask("/api/agent/wait_for_reply?look=1")["items"]),
+                   unread=_replies(look["items"]),
+                   # a window of an earlier rietx does not say
+                   view=_view(look.get("view")),
                    _key=key)
 
     def __getattr__(self, name: str):
@@ -532,6 +608,8 @@ class AttachedGui:
                  f"  at {self.head} ({at['name'] or at['kind']}{fit}), "
                  f"{len(self.nodes)} steps, {self.running}"]
         lines.append("  " + ", ".join(f"{k} {v}" for k, v in self.project_settings.items()))
+        if self.view is not None:
+            lines.append(f"  on the person's screen: {self.view}")
         if self.scratch_of:
             lines.append(f"  a scratch copy of {self.scratch_of}")
         if self.unapplied:

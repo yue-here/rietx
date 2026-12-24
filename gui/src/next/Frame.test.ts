@@ -27,6 +27,7 @@ const applyAction = vi.fn(async (kind: string, _paths?: string[]) => ({
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; },
   api: {
+    agentView: () => {},
     settings: async () => ({ ui: settingsUi }),
     patchSettings: (ui: any) => patchSettings(ui),
     patchProject: (patch: any) => patchProject(patch),
@@ -48,7 +49,9 @@ vi.mock("../api", () => ({
     report: () => report(),
     applyAction: (kind: string, paths?: string[]) => applyAction(kind, paths),
     events: async () => ({ events: [] }),
-    history: async () => ({ head: "n0001", n_nodes: 2, nodes: [
+    agent: async () => ({ mode: "approval", notice: null, waiting: [], held: {}, taken: null, attached: false,
+                          agent: { state: "away", title: null }, notes: [], rows: [] }),
+    history: async () => ({ head: "n0001", n_nodes: 2, turns: [], nodes: [
       { id: "n0000", parents: [], children: ["n0001"], label: "", created_utc: "2026-11-22T10:00:00+00:00",
         kind: "root", name: "", action: {}, api_call: "", status: null, n_iterations: null, rwp: null,
         gof: null, n_free: null, n_diagnostics: 0, diagnostics: [], tags: [], scores: {}, notes: {} },
@@ -163,10 +166,12 @@ describe("the panels", () => {
     expect(picked("Graphs")).toBe("Background");
     tab(7);
     expect(picked("Model")).toBe("Plan");
+    tab(9);
+    expect(picked("Model")).toBe("History");
     tab(2, true);
-    expect(picked("Console, history and report")).toMatch(/^History/);
+    expect(picked("Console and report")).toBe("Report");
     tab(2, true);
-    expect(document.querySelector('section[aria-label="Console, history and report"]')).toBeNull();
+    expect(document.querySelector('section[aria-label="Console and report"]')).toBeNull();
     // a tab whose panel is hidden brings it back
     key("b");
     expect(byLabel("Show the graphs")).not.toBeNull();
@@ -177,7 +182,7 @@ describe("the panels", () => {
 
   it("show the bottom panel from the status bar and ⌘J, hidden at first", async () => {
     await boot();
-    const bottom = () => document.querySelector('section[aria-label="Console, history and report"]');
+    const bottom = () => document.querySelector('section[aria-label="Console and report"]');
     expect(bottom()).toBeNull();
     byLabel("Show the console")!.click();
     flushSync();
@@ -193,7 +198,7 @@ describe("the panels", () => {
     expect(model.style.flex).toBe("0 1 640px");
     byLabel("Show the console")!.click();
     flushSync();
-    const bottom = document.querySelector<HTMLElement>('section[aria-label="Console, history and report"]')!;
+    const bottom = document.querySelector<HTMLElement>('section[aria-label="Console and report"]')!;
     expect(bottom.style.flex).toBe("0 0 260px");
     // a double-click on a grip resets the size, and the project forgets it
     patchProject.mockClear();
@@ -296,26 +301,20 @@ describe("the panels", () => {
     expect(Object.keys(patchProject.mock.calls[0][0].ui)).toEqual(["side_width"]);
   });
 
-  it("label the History tab with its node count and offer Graph or Table there (WP-2211)", async () => {
+  it("show History in the right panel, in three views, and keep the choice (WP-2417)", async () => {
     await boot();
-    byLabel("Show the console")!.click();
-    for (let i = 0; i < 16; i++) await tick();
-    flushSync();
-    const tab = [...document.querySelectorAll<HTMLButtonElement>('section[aria-label="Console, history and report"] [role="tab"]')]
-      .find((t) => t.textContent!.startsWith("History"))!;
-    expect(tab.textContent!.replace(/\s+/g, " ").trim()).toBe("History2");
-    expect(tab.querySelector(".count")!.textContent).toBe("2");
-    expect(document.querySelector('[aria-label="History view"]')).toBeNull();
+    const tab = [...document.querySelectorAll<HTMLButtonElement>('[role=tablist][aria-label="Model"] [role="tab"]')]
+      .find((t) => t.textContent!.trim() === "History")!;
     tab.click();
+    for (let i = 0; i < 16; i++) await tick();
     flushSync();
     const view = document.querySelector('[aria-label="History view"]')!;
     expect([...view.querySelectorAll("button")].map((b) => [b.textContent, b.getAttribute("aria-pressed")]))
-      .toEqual([["Graph", "true"], ["Table", "false"]]);
-    // the graph by default, the table on request
-    expect(document.querySelectorAll(".grow").length).toBe(2);
-    (view.querySelectorAll("button")[1] as HTMLButtonElement).click();
+      .toEqual([["Timeline", "true"], ["Graph", "false"], ["Table", "false"]]);
+    (view.querySelectorAll("button")[2] as HTMLButtonElement).click();
     flushSync();
     expect(document.querySelectorAll("table.hist tbody tr").length).toBe(2);
+    expect(patchSettings).toHaveBeenLastCalledWith({ history_view: "table" });
   });
 });
 
@@ -325,7 +324,7 @@ describe("the Report tab (WP-2247)", () => {
     { level: "error", code: "DIVERGED", message: "diverged" },
     { level: "note", code: "SOMETHING", message: "a note" },
   ] };
-  const panel = () => document.querySelector('section[aria-label="Console, history and report"]');
+  const panel = () => document.querySelector('section[aria-label="Console and report"]');
   const current = () => panel()?.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
 
   it("opens from the status bar's count of findings, which closes it again", async () => {
@@ -481,7 +480,7 @@ describe("the palette and the keys", () => {
       "Workflow: Series",
       // every command (WP-2214 row 242): the first GUI's that had no home yet,
       // each tab, the File menu's rows and the shown graph's menus
-      "Refine ticked", "Run plan: this project's plan", "Run indexing", "Show the history", "Show the Text tab",
+      "Refine ticked", "Run plan: this project's plan", "Run indexing", "Show the History tab", "Show the Text tab",
       "Show the Parameters tab", "Show the Pattern graph", "Edit the instrument…",
       "File: Open…", "File: Save a copy…", "File: Close project",
       "Pattern graph: Show only the data", "Pattern graph: Copy image"]));
@@ -492,7 +491,7 @@ describe("the palette and the keys", () => {
     expect(console_.querySelector("kbd")!.textContent).toMatch(/J$/);
     console_.querySelector("button")!.click();
     flushSync();
-    expect(document.querySelector('section[aria-label="Console, history and report"]')).not.toBeNull();
+    expect(document.querySelector('section[aria-label="Console and report"]')).not.toBeNull();
   });
 
   it("lists the keys on ?, and not while typing", async () => {

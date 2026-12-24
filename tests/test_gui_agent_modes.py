@@ -100,7 +100,40 @@ def test_accept_makes_it_current_with_its_fit_on_screen_and_go_back_returns(wind
     back = session.agent_answer({"node_id": out.node, "answer": "go_back"})
     assert back["head"] == _head(session) == mine and back["notice"] is None
     assert out.node in session.project.history.nodes
-    assert "(declined)" in str(attach(state_dir=state))
+    # they accepted it and left it, which is no decline (WP-2417)
+    assert "(was current, and they left it)" in str(attach(state_dir=state))
+    assert _answers(session.project, out.node) == ["accepted"]
+
+
+@pytest.mark.parametrize("first", ["decline", "go_back"])
+def test_an_answered_proposal_can_be_accepted_later(window, first):
+    """A changed mind, after the person's own work has gone on (WP-2417)."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    before = list(session.project.doc.excluded_regions)
+    copy.set_excluded_regions([(15.0, 20.0)])
+    _edit(copy, 0.002)
+    out = live.propose(copy, "a zero shift", title="A try", project_settings=["excluded_regions"])
+    if first == "go_back":
+        session.agent_answer({"node_id": out.node, "answer": "accept"})
+    session.agent_answer({"node_id": out.node, "answer": first, "reason": "not yet"})
+    assert list(session.project.doc.excluded_regions) == before
+    _edit(session.project, 0.001)
+    mine = _head(session)
+    live.wait_for_reply(0)
+    again = session.agent_answer({"node_id": out.node, "answer": "accept"})
+    assert again["head"] == _head(session) == out.node and again["taken"]["from"] == mine
+    # the settings offered with it come back too, and nothing is lost
+    assert [tuple(r) for r in session.project.doc.excluded_regions] == [(15.0, 20.0)]
+    assert mine in session.project.history.nodes
+    # the agent is told, and the reason given with the first answer is not this one's
+    assert [(r.kind, r.node) for r in live.wait_for_reply(0)] == [("accepted", out.node)]
+    assert not session.project.history[out.node].notes.get("proposal_reason")
+    assert "(current)" in str(attach(state_dir=state))
+    # one that is current, or that the person works on from, has no second Accept
+    with pytest.raises(GuiError, match="not what the window asks about"):
+        session.agent_answer({"node_id": out.node, "answer": "accept"})
 
 
 def test_decline_moves_nothing_and_deletes_nothing(window):

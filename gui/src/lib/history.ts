@@ -1,19 +1,10 @@
-/** The history DAG's geometry and labels, as pure functions.
+/** A history step's labels, numbers and lane colours, as pure functions
+ *  (WP-1008). The Graph's rows and lines are `next/historyGraph.ts`'s.
  *
- * The panel is a *view* over `GET /api/history` — no new history semantics, and
- * no graph library: this DAG is thirty nodes of one project, so lane assignment
- * is a dozen lines and drawing it is a handful of straight SVG segments per
- * edge.  Separated from the component for the reason the parameter table's
- * logic is: "which lane does this node sit in" and "what does this node's badge
- * say" are questions with answers that can be asserted without a DOM.
- *
- * Two facts from the server shape everything here.  The node list arrives in
- * `tree.order`, which is **insertion order and therefore topological** — ids are
- * sequential and a parent is always appended before its children — so lanes can
- * be assigned in one forward pass with no sorting.  And a node carries no state:
- * `rwp`/`gof`/`n_free` are its cached metrics and a parameter value is not in the
- * payload at all, which is why the compare view asks `/api/history/diff` instead
- * of subtracting two node states the client does not have.
+ * A node of `GET /api/history` carries no state: `rwp`/`gof`/`n_free` are its
+ * cached metrics and a parameter value is not in the payload at all, which is
+ * why the compare view asks `/api/history/diff` instead of subtracting two node
+ * states the client does not have.
  */
 
 import { TICKED, TICKED_STAGE } from "./refine";
@@ -41,153 +32,6 @@ export interface HistoryNode {
   tags: string[];
   scores: Record<string, number>;
   notes: Record<string, string>;
-}
-
-export interface Placed {
-  node: HistoryNode;
-  /** index into the node list, top to bottom */
-  row: number;
-  /** which vertical rail the node's dot sits on */
-  lane: number;
-}
-
-export interface Edge {
-  from: string;
-  to: string;
-  fromRow: number;
-  toRow: number;
-  fromLane: number;
-  toLane: number;
-  /** the lane this edge's vertical run occupies, held from `fromRow` to `toRow` */
-  lane: number;
-  /**
-   * True where `from` is not `to`'s **first** parent — drawn dashed.
-   *
-   * Not "`to` is a merge", which dashed both of a merge's edges and, once the
-   * runs became long, put three dashed rows in the middle of the trunk.  The
-   * first parent is the lineage `Refinement.lineage` follows and the one
-   * `rwpDelta` reads against; a second is a rival strategy that was folded in,
-   * and that is the edge worth marking.
-   */
-  merge: boolean;
-}
-
-/** One straight piece of an edge, in (lane, row) coordinates.
- *
- * Either a vertical run (`fromLane === toLane`) or a crossing over exactly one
- * row.  Nothing else exists — see {@link edgeSegments}. */
-export interface Segment {
-  fromLane: number;
-  fromRow: number;
-  toLane: number;
-  toRow: number;
-}
-
-/**
- * Assign every node a row and a lane, git-graph style.
- *
- * A lane is a branch being continued, and the thing that holds one is an
- * **arc**: one parent→child edge, which claims a lane at the parent's row and
- * gives it up at the child's.  That reservation is the whole difference from a
- * tip-following pass (WP-1217).  A tip is free the moment its node is drawn, so
- * a lane could be handed to a new branch while an edge was still due to travel
- * down it, and the drawing was then left choosing between a line through other
- * people's nodes and a diagonal across ten rows.  Reserving the lane for the
- * arc's whole span removes the choice: every edge has a clear lane to run in,
- * and {@link edgeSegments} never has to lean sideways over more than one row.
- *
- * A node's own lane is the leftmost arc arriving at it, so a merge lands in the
- * lane of its first parent and frees the rest.  A node's **first** child
- * continues its lane and every later one opens a fresh one — which is exactly
- * where a fork appears in this DAG, there being no moving refs here (only `head`
- * and tags, WP-1008), so a lane is a *drawn* thing rather than a named one.
- * Lanes a merge freed are reused, so a long log does not widen forever; a lane
- * an arc is still travelling down is not free and is not reused.
- */
-export function layout(nodes: readonly HistoryNode[]) {
-  const rowOf = new Map(nodes.map((node, row) => [node.id, row]));
-
-  // parent → its children, in row order: `nodes` is topological, so the first
-  // child appended is the nearest one below, and it is the one that keeps the lane
-  const kids = new Map<string, string[]>();
-  for (const child of nodes) {
-    for (const parent of child.parents) {
-      if (!rowOf.has(parent)) continue;   // a parent outside this payload: invent nothing
-      const list = kids.get(parent);
-      if (list) list.push(child.id);
-      else kids.set(parent, [child.id]);
-    }
-  }
-
-  const held: Array<Edge | null> = [];    // lane → the arc travelling down it
-  const placed: Placed[] = [];
-  const edges: Edge[] = [];
-  const free = () => {
-    const at = held.indexOf(null);
-    return at === -1 ? held.length : at;
-  };
-
-  nodes.forEach((node, row) => {
-    const arriving: number[] = [];
-    held.forEach((arc, at) => { if (arc && arc.to === node.id) arriving.push(at); });
-    const lane = arriving.length ? arriving[0] : free();
-    for (const at of arriving) held[at] = null;
-    held[lane] = null;
-    placed.push({ node, row, lane });
-
-    (kids.get(node.id) ?? []).forEach((id, k) => {
-      const own = k === 0 ? lane : free();  // the first child continues the lane
-      const arc: Edge = {
-        from: node.id, to: id,
-        fromRow: row, toRow: rowOf.get(id) as number,
-        fromLane: lane, toLane: -1,       // the child's lane is known once it is placed
-        lane: own, merge: false,
-      };
-      held[own] = arc;
-      edges.push(arc);
-    });
-  });
-
-  const laneOf = new Map(placed.map((p) => [p.node.id, p.lane]));
-  const parents = new Map(nodes.map((n) => [n.id, n.parents]));
-  for (const edge of edges) {
-    edge.toLane = laneOf.get(edge.to) as number;
-    edge.merge = (parents.get(edge.to) as string[]).indexOf(edge.from) > 0;
-  }
-  return { placed, edges, lanes: Math.max(1, held.length) };
-}
-
-/**
- * An edge as straight pieces: at most one crossing, and it spans one row.
- *
- * The complaint this answers is that a child ten rows below its parent in
- * another lane was drawn as a single curve across the whole gap — a shallow
- * diagonal that is hard to follow and reads as a slope rather than a relation.
- * A git graph does not do that: a line runs down its lane and steps sideways
- * once.  *Which* end it steps at follows from {@link layout}'s reservation and
- * needs no second rule — the edge steps out of the lane it does not hold and
- * runs down the one it does, so a fork crosses in the row below its parent (the
- * parent's lane belongs to an earlier child) and a merge crosses in the row
- * above its child (the child's lane belongs to its first parent).
- *
- * Adjacent rows are the one shape with no vertical run: the crossing *is* the
- * edge, and it still spans one row.
- */
-export function edgeSegments(edge: Edge): Segment[] {
-  const { fromLane, fromRow, toLane, toRow, lane } = edge;
-  if (toRow - fromRow <= 1 || (lane === fromLane && lane === toLane)) {
-    return [{ fromLane, fromRow, toLane, toRow }];
-  }
-  const out: Segment[] = [];
-  let top = fromRow;
-  if (lane !== fromLane) {
-    out.push({ fromLane, fromRow, toLane: lane, toRow: fromRow + 1 });
-    top = fromRow + 1;
-  }
-  const bottom = lane === toLane ? toRow : toRow - 1;
-  if (bottom > top) out.push({ fromLane: lane, fromRow: top, toLane: lane, toRow: bottom });
-  if (lane !== toLane) out.push({ fromLane: lane, fromRow: toRow - 1, toLane, toRow });
-  return out;
 }
 
 /**

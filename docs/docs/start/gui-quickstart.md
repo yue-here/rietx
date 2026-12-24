@@ -102,13 +102,12 @@ The model has five tabs:
 | `Interactive` | sliders that move a value and show the pattern before you apply it |
 | `Plan` | the stages a fit runs, and what each one frees |
 | `Text` | the whole project as one editable text document |
-| `Agent` | your coding agent's work on this project, and your notes to it |
+| `History` | every state the refinement has passed through, to compare or return to, with your coding agent's work among them |
 
 Under the model is the action bar, with `Run plan` and `Refine ticked`. Under everything is the
 status bar. The button at its left end, `>_`, opens the bottom panel.
-That panel has three tabs: `Console`, the log of what ran; `History`, every
-state the refinement has passed through; and `Report`, what the package says
-about the last fit.
+That panel has two tabs: `Console`, the log of what ran, and `Report`, what the
+package says about the last fit.
 
 Each tab strip ends in a `?`. It opens a short note on the tab that is up, with
 a link to the section of this manual about it. Rest the pointer on any button,
@@ -212,7 +211,8 @@ four rows:
    waits for that choice. A two-column text file has no picker.
    `How the file was read` names the reader that claimed the file and holds its
    options and diagnostics. This is where you find out that a scan was stored
-   backwards, or that an attenuator factor has been applied to the counts.
+   backwards, or that an attenuator factor has been applied to the counts. A
+   warning, such as points whose esd is zero, is also a line above it.
 2. `Phases`. `Add phase` takes a CIF (`From a CIF…`) or a typed space group
    and cell (`Space group and cell…`), as many as the specimen holds. The typed
    form offers only the cell parameters the symmetry leaves free, so a `b` under
@@ -220,9 +220,14 @@ four rows:
    project starts from the pattern alone, which is the right start when the
    cell is what you are looking for. See
    [Peaks and indexing](../reference/gui-workflows.md#peaks-and-indexing).
+   Where a CIF left something out or needed a correction, a line under its phase
+   says so: `b: missing cell parameter taken from the space group`.
+   `How the file was read` under it gives the value and the reason. The Report
+   tab keeps both after the project is made.
 3. `Instrument`. One line says the geometry and the source, and a tag says
    where that came from: the data file's header, a saved instrument profile, or
-   `assumed`. `Change…` opens the form.
+   `assumed`. `Change…` opens the form. An instrument profile that needed a
+   correction says so as a CIF does.
 4. `Project`. The name and the folder the `.rex` directory goes in. Both follow
    the data file until you type in them.
 

@@ -571,6 +571,67 @@ def test_an_intensity_model_never_seeds_a_width_it_force_fixes(mode):
     assert not any("magnetic_lor" in p.path for p in res.parameters)
 
 
+@pytest.mark.parametrize("pawley", [0, 1])
+def test_a_width_tied_across_a_pawley_phase_refines_on_the_other(pawley):
+    """Issue #2512: one magnetic width shared by a Rietveld phase and a phase
+    refined by Pawley.  The Pawley phase draws no magnetic component, so its
+    half of the tie reaches no row, and the tie is legal: the fit raised,
+    advising a recompile that ``fit`` had already done.  The width and its esd
+    are the ones the Rietveld phase gives alone."""
+    def phases(size, moment):
+        out = [_mnf2(size=size, moment=(0.0, 0.0, moment)) for _ in range(2)]
+        for axis, value in (("a", 5.6), ("b", 5.6), ("c", 3.9)):
+            getattr(out[1].cell, axis).value = value
+        for ph, name in zip(out, "AB", strict=True):
+            ph.name, ph.scale.value = name, 0.02
+        return out
+
+    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
+    ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
+    tt = np.arange(8.0, 140.0, 0.1)
+    blank = rx.PatternData(two_theta=tt.tolist(),
+                           intensity=np.zeros_like(tt).tolist())
+    y = np.asarray(rx.Refinement(rx.Structure(phases=phases(0.22, 4.6)),
+                                 ins.model_copy(deep=True)).predict(blank)) + 5.0
+    y = y + np.random.default_rng(7).normal(size=y.size) * np.sqrt(y)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+    live = f"phases.{1 - pawley}.magnetic_lor_size"
+
+    def fit(tied):
+        start = phases(0.0, 4.0)
+        start[pawley].intensities = "pawley"
+        ref = rx.Refinement(rx.Structure(phases=start), ins.model_copy(deep=True))
+        if tied:
+            ref.tie_equal(["phases.*.magnetic_lor_size"])
+        res = ref.fit(data, telemetry=False, plan=rx.RefinementPlan(stages=[
+            rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+            rx.Stage("moment", ["phases.*.atoms.*.moment.dof*"]),
+            rx.Stage("widths", ["phases.*.magnetic_lor_size" if tied else live])]))
+        return {p.path: p for p in res.parameters}[live]
+
+    tied, alone = fit(True), fit(False)
+    assert abs(alone.value - 0.22) < 4 * alone.stderr
+    assert tied.value == pytest.approx(alone.value, abs=1e-3 * alone.stderr)
+    assert tied.stderr == pytest.approx(alone.stderr, rel=1e-6)
+
+
+def test_a_width_free_on_a_pawley_phase_alone_is_still_refused():
+    """The refusal's other arm: with nothing else on the column, the width of a
+    phase that draws no magnetic component is a zero column, and the message
+    does not advise a recompile, which could not help."""
+    from rietx.optimize.least_squares import _check_magnetic_width_compiled
+
+    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
+    structure = rx.Structure(phases=[_mnf2()])
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    table.set_vary(["phases.0.magnetic_lor_size"], True)
+    model = compile_model(structure, ins, _neutron_data(_mnf2(), ins), mode="pawley",
+                          moving_paths=set(table.moving_paths))
+    with pytest.raises(ValueError, match="intensities are extracted"):
+        _check_magnetic_width_compiled(model, table)
+
+
 # ================================================ the staging rule
 
 def test_the_preset_is_the_three_step_order():

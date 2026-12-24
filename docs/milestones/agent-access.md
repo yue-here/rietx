@@ -43,6 +43,7 @@ out of it.
 | 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | [2401](../wp/2401-an-attached-agent-reads-what-the-person-is-looking-at.md) (what the person looks at), [2402](../wp/2402-a-proposal-names-the-agent-that-made-it.md) (which agent proposed) |
 | 3a Two modes | approval or auto, set by the person in the window; the notice, Compare and Accept of piece 3 came with it | [2392](../wp/2392-approval-and-auto-modes.md) |
 | 3b The panel | one list in the right panel: notes, turns and proposals, the agent's fit drawn live | [2398](../wp/2398-the-agent-panel.md) |
+| 3c History beside it | One History tab in the right panel holds every step and the agent's work, in three views, and an offer declined or left can still be accepted | [2417](../wp/2417-history-in-the-right-panel-and-an-offer-accepted-after-all.md) |
 | 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | [2397](../wp/2397-one-writer-per-project.md) |
 | 5 A door with a key | every route of `rietx gui` asks for a key, one check in front of all of them; `attach` loses its provisional mark only after it. `rietx watch` and `rietx compare` ask for none (ruled 2026-12-22: "no key for now"), until people run rietx on shared machines | [2403](../wp/2403-every-gui-route-asks-for-a-key.md) |
 | 6 The extension | the Claude Desktop extension, for people who do not use Python | [2404](../wp/2404-the-claude-desktop-extension.md) |
@@ -113,7 +114,7 @@ What he said, in order:
 | Who made a step | The window marks each step it commits, and a proposal is marked already. The page labels them You and Agent. A step with neither mark gets no label | The mark is a `notes` key, so the stored format does not change and an older rietx still opens the project. It is left out of the comparison that matches a copy's steps to the person's. A test walks every route that commits a step |
 | Turns | One press of Refine, one proposal, or a run of hand edits is one row in History, opened to see its steps. The row carries Rwp before and after and the counts of parameters freed and held, computed by rietx from the steps | A call id is written as a `notes` key at commit, because the steps of one press cannot be recovered from what they carry today. Python computes the grouping, in the history the page already reads |
 | The agent's fit, live | The window draws the calculated curve of a fit running in the agent's copy, dashed, at each stage, with Stop | A prototype comes first. `copy_project()` puts a copy in a folder the window owns, and the window looks there, so no route takes a path. It uses WP-2391's run reader, which first comes out of the watching window's class. A copy fitted over another range draws part of a curve, and the row says so |
-| Notes to the agent | A box in the panel, present while an agent is attached. A note carries what the person has zoomed or selected (the range in view; the selection, and a read without a note, are WP-2401). Declining a proposal can carry a reason. A call that waits lets an agent sleep until a note or a decision arrives | A reason is a note beside the answer WP-2392 writes, and `Proposal.status` gains no value. A note on a step is an annotation, and a free note lives in the window's memory. One call to the window is capped at 120 s, so the wait repeats |
+| Notes to the agent | A box in the panel, present while an agent is attached. A note carries what the person has zoomed or selected (the range in view. An agent reads the selection, and the view without a note, from `attach().view`, WP-2401. A note's own selection is an open question in WP-2402). Declining a proposal can carry a reason. A call that waits lets an agent sleep until a note or a decision arrives | A reason is a note beside the answer WP-2392 writes, and `Proposal.status` gains no value. A note on a step is an annotation, and a free note lives in the window's memory. One call to the window is capped at 120 s, so the wait repeats |
 | A released hold | An offer that releases a hold the person set says so in its row | A hold binds a plan. An agent can release one in its copy |
 
 **Rule 1 is enforced since WP-2397** (PR #2411). A second window, or an agent that fits a
@@ -178,7 +179,7 @@ What the trial found beyond his rulings:
 | A decline with no reason gives the agent nothing to act on | The agent offers nothing more until the person writes, in a note or in its chat. They may have gone back only to look at their own fit. Asked for that fit, the agent offers it again and the same step waits (WP-2404, his trial of 2026-12-23) |
 | While the agent fits it cannot wait on the window, so the line says nobody is listening | The line needs a third state |
 | At full scale the proposal's curve covers the data and the last fit | Open, and his to judge |
-| Console and Report stay in the bottom panel in the prototype | Open, and his to judge |
+| Console and Report stay in the bottom panel in the prototype | They stay there. He moved History out of it on 2026-12-23: "I think the history panel should be moved out of console and into the right panel". The same day he chose one History tab for the steps and the agent's work, as a list, a graph or a table (WP-2417) |
 
 The two calls the prototype added, `working(title)` and `no_offer(title)`, carry prototype
 names. The names are the maintainer's, and he has ruled on them
@@ -223,7 +224,8 @@ He took each recommendation put to him:
 - the proposed fit is violet, and so is any step compared in History;
 - it lies over the last fit;
 - Console and Report stay in the bottom panel;
-- the Approval or Auto menu sits at the head of the Agent tab;
+- the Approval or Auto menu sits at the head of the Agent tab (since 2026-12-23 of History, which
+  holds the agent's work, WP-2417);
 - the names are `working`, `finish_without_proposal`, `wait_for_reply`, `Reply`, `unread`, `title`
   and `project_settings`, the last on `propose` and on `Proposal`.
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ageText, changes, changeText, doingText, feed, HEARD_AGE_AFTER, HELD_WORDS, liveText, noticeText,
-         outOfView, rowsText, turnTitle, type Doing, type Live, type Note, type Row, type Turn } from "./agent";
+import { ageText, changes, changeText, choseSomething, doingText, feed, HEARD_AGE_AFTER, HELD_WORDS, isLeft, liveText,
+         movedOnText, noticeText, outOfView, rowsText, seesText, stateText, turnTitle, type Doing, type Live, type Note,
+         type Row, type Seen, type Turn } from "./agent";
 import { differsMost } from "./compare";
 
 const turn = (over: Partial<Turn> = {}): Turn => ({
@@ -101,6 +102,25 @@ describe("the agent panel's one list (WP-2398)", () => {
     expect(outOfView({ top: 300, bottom: 330 }, room)).toBe(true);
   });
 
+  it("keeps an answered proposal open to a changed mind (WP-2417)", () => {
+    const offer = (over: Partial<Turn>) => turn({ kind: "proposal", nodes: ["b"], tip: "b", current: false, ...over });
+    expect(stateText(offer({ answer: "declined" }), "a", false)).toBe("declined");
+    // accepted, then stepped back from by any route: never "declined"
+    expect(stateText(offer({ answer: "accepted" }), "a", false)).toBe("you left it");
+    expect(stateText(offer({ answer: "accepted", current: true }), "c", false)).toBe("accepted");
+    expect(stateText(offer({ answer: "accepted", current: true }), "b", false)).toBe("current");
+    expect(stateText(offer({}), "a", true)).toBe("waiting");
+    expect([offer({ answer: "declined" }), offer({ answer: "accepted" }), offer({ answer: "accepted", current: true }),
+            offer({}), turn({ current: false })].map(isLeft)).toEqual([true, true, false, false, false]);
+    // offered again under its own step (WP-2404): its old answer is blank, and it waits
+    expect(stateText(offer({ answer: "" }), "a", true)).toBe("waiting");
+    expect(isLeft(offer({ answer: "" }))).toBe(false);
+    // a → b is the offer, a → c the person's own work since
+    const nodes = new Map([["a", []], ["b", ["a"]], ["c", ["a"]]].map(([id, parents]) => [id, { id, parents }])) as any;
+    expect(movedOnText(offer({}), "a", nodes)).toBe("");
+    expect(movedOnText(offer({}), "c", nodes)).toMatch(/Your later steps stay in History/);
+  });
+
   it("says each reason in one sentence, and the notice by its title", () => {
     for (const words of Object.values(HELD_WORDS)) expect(words).toMatch(/^[A-Z][^.]*\.$/);
     expect(noticeText({ state: "current", node: "n", title: "A try", why: "because" }))
@@ -128,5 +148,33 @@ describe("where two fits differ most (WP-2398)", () => {
     const noise = fine.map((_, i) => Math.sin(i * 7));
     const same = { arrays: { ...curves.arrays, two_theta: fine, fitted: Int32Array.from(fine.keys()), delta: noise } } as never;
     expect(differsMost(same, { tt: fine.map((x) => Number(x.toFixed(5))), delta: noise })).toBeNull();
+  });
+});
+
+describe("what an attached agent sees, on the status bar (WP-2401)", () => {
+  const seen = (over: Partial<Seen> = {}): Seen => ({ graph: "pattern", two_theta: null, selected: [],
+    selected_peak: null, pattern_label: null, withheld: [], turned_off: false, ...over });
+  const named = new Map([["phases.0.atoms.4", "atom O1"], ["phases.0.cell.a", "a"]]);
+  const said = (over: Partial<Seen>) => seesText(seen(over), named, "Pattern").replace("Agent sees: ", "");
+
+  it("names the range and the one thing selected, as the window does", () => {
+    expect(said({ two_theta: [24, 31], selected: ["phases.0.atoms.4"] })).toBe("24.0–31.0° 2θ, atom O1");
+    expect(said({ selected: ["phases.0.atoms.4", "phases.0.cell.a"] })).toBe("2 selected");
+    expect(said({ two_theta: [24, 31], selected_peak: 25.816 })).toBe("24.0–31.0° 2θ, peak at 25.82°");
+    expect(said({ pattern_label: "T300" })).toBe("pattern T300");
+  });
+
+  it("names the graph where nothing is chosen, since the agent reads that too", () => {
+    expect(said({})).toBe("Pattern graph");
+    expect(seesText(seen({ graph: null }), named, null)).toBe("Agent sees: no graph");
+    expect(choseSomething(seen())).toBe(false);
+  });
+
+  it("says what is withheld, and takes no second × for it", () => {
+    const kept = { selected: null, withheld: ["two_theta", "selected"] };
+    expect(said(kept)).toBe("Pattern graph, range and selection withheld");
+    expect(choseSomething(seen(kept))).toBe(false);
+    expect(said({ selected: ["phases.0.cell.a"], withheld: ["two_theta"] })).toBe("a, range withheld");
+    expect(said({ two_theta: [24, 31], selected: null, withheld: ["selected"] })).toBe("24.0–31.0° 2θ, selection withheld");
   });
 });

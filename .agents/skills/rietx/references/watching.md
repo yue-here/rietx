@@ -174,8 +174,8 @@ macOS arm64.)*
 **9d.10 A joint fit is one run, with no picture and a row per pattern.**
 `JointRefinement.fit` and `refine_joint` take `events=`, `cancel=`,
 `telemetry=`, `label=` and `progress=` as `fit` does, and record one directory
-for the whole job. `rietx watch` lists it and follows its status, but draws no
-curves, because the live view draws one pattern. Read a pattern off the
+for the whole job. `rietx watch` follows its status, but draws no
+curves. Read a pattern off the
 events instead: `stage_end` carries a `patterns` list, one row per
 pattern with its `pattern_index` and its Rwp. A cancel raises as in 9d.9,
 with `node_id` `None`, since a joint fit keeps no history.
@@ -190,7 +190,8 @@ back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit:
 `live.result()`, `live.report()`. Fit in `p = live.copy_project()`: only the
 window writes their folder. Say `live.working("title")`, then
 `live.propose(p, "why", title="title", project_settings=[...])` or
-`live.finish_without_proposal("title")`. Read `.status`. `hold` any value you fixed,
-or their next fit frees it. Loop on `live.wait_for_reply()` for notes and
-answers. Declined or left with no reason: offer nothing more until they write to you.
+`live.finish_without_proposal("title")`. Read `.status`. `hold` what you fixed,
+or their next fit frees it. Asked about "this peak", `attach()`
+again, read `live.view`, ask if `withheld`. Loop on `live.wait_for_reply()` for notes and
+answers. Declined or left with no reason: wait until they write.
 *(Measured: WP-2390.)*

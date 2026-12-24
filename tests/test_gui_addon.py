@@ -240,7 +240,7 @@ def test_a_proposal_waits_and_the_answer_comes_back(window):
         edits=[{"find": PLAN_END, "replace": STAGE}])
     text = say(tools, "app_propose", title="Broader fluorite peaks", why="The humps are fluorite.",
                **{"try": 1})
-    assert "waits in the window's Agent tab" in text and "no plan" in text
+    assert "waits in the window's History tab" in text and "no plan" in text
     assert window.standing == before
     node = next(k for k, n in window.session.project.history.nodes.items()
                 if n.notes.get(attached.PROPOSED_NOTE) == "The humps are fluorite.")

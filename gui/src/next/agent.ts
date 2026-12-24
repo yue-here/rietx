@@ -1,9 +1,37 @@
 /** The words and the order of the agent panel's one list (WP-2392, WP-2398). */
 
 import { METHOD_WORDS, type PhaseMethod } from "../lib/method";
-import { rwpText, stepName, type HistoryNode } from "./history";
+import { isBehind, LEFT, rwpText, stepName, type HistoryNode } from "./history";
 
 export type AgentMode = "approval" | "auto";
+
+/** What the person has on screen (`rietx.gui.View`, WP-2401). */
+export interface OnScreen {
+  graph: string | null;
+  /** the zoom, null at full scale and on a graph with none */
+  two_theta: [number, number] | null;
+  /** the dot-paths selected */
+  selected: string[];
+  /** the selected picked peak's 2θ */
+  selected_peak: number | null;
+  /** the series' pattern drawn, null for the project's own */
+  pattern_label: string | null;
+}
+
+/** What an agent reads of it, as the server answers each report: less what the
+ *  person withholds. A field named in `withheld` is null, or for `selected`
+ *  holds what they chose since. */
+export interface Seen extends Omit<OnScreen, "selected"> {
+  selected: string[] | null;
+  withheld: string[];
+  turned_off: boolean;
+}
+
+/** A thing selected in a panel: its dot-path, and its name on screen. */
+export interface Picked {
+  path: string;
+  words: string;
+}
 
 /** One row for a stretch of the history (`rietx.gui.agent.turns`). */
 export interface Turn {
@@ -119,11 +147,30 @@ export const HELD_WORDS: Record<string, string> = {
   running: "Your fit was running.",
   unapplied: "You have unapplied edits.",
   moved: "You have gone on since.",
-  declined: "It builds on one you left.",
+  declined: "You left this offer, or one it builds on.",
   unread: "It had not read what you sent.",
 };
 
-/** The status bar's line, for a person whose Agent tab is not on screen. */
+/** What a row's end says of it. `head` is the step the person stands at. */
+export function stateText(t: Turn, head: string | null, waiting: boolean): string {
+  if (t.tip === head) return "current";
+  if (waiting) return "waiting";
+  if (t.answer) return t.answer === "accepted" && !t.current ? LEFT : t.answer;
+  return t.kind === "proposal" && !t.current ? "continued below" : "";
+}
+
+/** A proposal the person declined or left. Accept still takes it: a mind can
+ *  change (Yue, 2026-12-23, WP-2417). */
+export const isLeft = (t: Turn): boolean => t.kind === "proposal" && !!t.answer && !t.current;
+
+/** What accepting costs a person who has gone on since the agent took its copy,
+ *  or "" where the proposal goes on from the step they stand at. */
+export function movedOnText(t: Turn, head: string | null, nodes: ReadonlyMap<string, HistoryNode>): string {
+  return head && !isBehind(head, t.tip, nodes)
+    ? "Accepting goes to this proposal's own fit. Your later steps stay in History." : "";
+}
+
+/** The status bar's line, for a person who does not have History on screen. */
 export function noticeText(n: Notice): string {
   return `${n.state === "waiting" ? "Agent proposes" : "Agent's fit is current"}: ${n.title ?? n.why}`;
 }
@@ -156,6 +203,28 @@ export function feed(turns: readonly Turn[], notes: readonly Note[], rows: reado
 }
 
 export const WHO: Record<string, string> = { agent: "Agent", person: "You" };
+
+/** What an attached agent can see now, for the status bar (WP-2401). `named`
+ *  gives a path its name on screen and `graph` is the name of the tab up. */
+export function seesText(seen: Seen, named: ReadonlyMap<string, string>, graph: string | null): string {
+  const paths = seen.selected ?? [];
+  const chosen = [
+    seen.pattern_label === null ? "" : `pattern ${seen.pattern_label}`,
+    seen.two_theta ? rangeText(seen.two_theta) : "",
+    paths.length > 1 ? `${paths.length} selected` : paths.map((p) => named.get(p) ?? p)[0] ?? "",
+    seen.selected_peak === null ? "" : `peak at ${seen.selected_peak.toFixed(2)}°`,
+  ].filter(Boolean);
+  const range = seen.withheld.includes("two_theta");
+  const rest = seen.withheld.some((name) => name !== "two_theta");
+  const kept = range && rest ? "range and selection withheld" : range ? "range withheld" : rest ? "selection withheld" : "";
+  if (!chosen.length) chosen.push(graph ? `${graph} graph` : "no graph");
+  return `Agent sees: ${[...chosen, kept].filter(Boolean).join(", ")}`;
+}
+
+/** Whether the line names something the person chose, which its × withholds. */
+export function choseSomething(seen: Seen): boolean {
+  return !!(seen.two_theta || seen.selected?.length || seen.selected_peak !== null || seen.pattern_label !== null);
+}
 
 /** What a turn did, in a few words. */
 export function turnTitle(t: Turn, nodes: ReadonlyMap<string, HistoryNode>): string {

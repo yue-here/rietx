@@ -674,7 +674,7 @@ def test_every_tab_and_step_fits_the_narrowest_windows(browser, gui, width):
             step.click()
             look((workflow, step.inner_text()))
     page.locator(CONSOLE).click()
-    for tab in ("Console", "History", "Report"):
+    for tab in ("Console", "Report"):
         page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
         look(tab)
     assert not spills, spills
@@ -1611,6 +1611,8 @@ def test_a_manual_background_is_edited_on_the_plot_and_moves_nothing(browser, tm
             page.wait_for_timeout(100)
         assert moved[k] > added[k] and len(moved) == len(added), (added, moved)
         page.wait_for_selector('[aria-label="Background point"]')
+        page.wait_for_timeout(600)  # the page's own wait (WP-2401)
+        assert client.get("/api/agent/wait_for_reply?look=1")[1]["view"]["selected"] == [f"instrument.background.h{k}"]
         _frames(page, 4)
         page.locator('[aria-label="Background point"] button', has_text="Held").click()
         page.wait_for_function(
@@ -2179,7 +2181,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
 #: The History tab's own places, beside the window's: the tab strip, its view
 #: choice and every row with its two buttons.
 HISTORY_LANDMARKS = WINDOW_LANDMARKS + [
-    "section.bottom", "section.bottom > .tabs", "section.bottom > .tabs > *",
+    "section.model > .tabs > *", ".htop > *",
     "table.hist tr", "table.hist button", ".legend .key .gut", ".legend .gut.row",
 ]
 
@@ -2193,8 +2195,7 @@ def _history_window(browser, tmp_path_factory):
     _wait_idle(client)
     url = httpd.link
     page = _open_window(browser, url)
-    page.get_by_role("button", name="Show the console", exact=True).click()
-    page.get_by_role("tab", name=re.compile(r"^History")).click()
+    page.get_by_role("tab", name="History", exact=True).click()
     page.locator('[aria-label="History view"] button', has_text="Table").click()
     page.wait_for_selector("table.hist tbody tr")
     _frames(page)
@@ -2336,8 +2337,9 @@ def test_restore_then_apply_reaches_the_node_and_revert_changes_nothing(
 
 
 def test_no_history_control_moves_the_window(browser, tmp_path_factory):
-    """The view choice asks for the panel to change; every other press of the
-    History tab moves no place: a row's menu, the ? box, Esc out of each."""
+    """The view choice and a row's click ask for the list to change; every other
+    press of the History tab moves no place: a row's menu, the ? box, Esc out of
+    each. A row opens under itself, so no row above it moves (WP-2417)."""
     httpd, client, page = _history_window(browser, tmp_path_factory)
     try:
         before = page.evaluate(SNAP, HISTORY_LANDMARKS)
@@ -2358,10 +2360,6 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         assert menu["y"] >= 0 and menu["y"] + menu["height"] <= 900, menu
         check("a row's menu")
         page.keyboard.press("Escape")
-        # a row's click shows its details in the pane already there (row 155)
-        _row(page, "scale").locator("td.what").click()
-        page.wait_for_selector('aside[aria-label="Node details"] .dth:has-text("scale")')
-        check("a row's click")
         page.get_by_role("button", name="About the History tab", exact=True).click()
         page.wait_for_selector(".helpbox")
         box = page.locator(".helpbox").bounding_box()
@@ -2369,48 +2367,20 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         check("the ? box")
         page.keyboard.press("Escape")
         check("Esc")
+        window_before = page.evaluate(SNAP, WINDOW_LANDMARKS)
+        row = _row(page, "scale")
+        at = row.bounding_box()["y"]
+        row.locator("td.what").click()
+        page.wait_for_selector('section[aria-label="Step details"]')
+        _frames(page)
+        assert abs(row.bounding_box()["y"] - at) <= 1
+        assert not _moved(window_before, page.evaluate(SNAP, WINDOW_LANDMARKS))
+        row.locator("td.what").click()
+        expect_gone = page.locator('section[aria-label="Step details"]')
+        assert expect_gone.count() == 0
+        check("a row opened and closed")
         assert not page.errors, page.errors
         assert not failures, "\n".join(failures)
-    finally:
-        page.close()
-        httpd.shutdown()
-
-
-def test_the_history_panes_hold_their_widths_and_move_no_row(browser, tmp_path_factory):
-    """A node's details sit in a 440 px pane at the History tab's right, and
-    Compare values… swaps it for the value diff at 640 px (WP-2211, questions 6
-    and 7, ruled 2026-12-01). Opening the diff narrows the list as ruled and
-    moves no row up or down, nor any place outside the tab; × puts every place
-    back."""
-    httpd, client, page = _history_window(browser, tmp_path_factory)
-    try:
-        side = page.locator("aside.side")
-        assert round(side.bounding_box()["width"]) == 440
-        head = client.get("/api/history")[1]["head"]
-        assert page.locator('aside[aria-label="Node details"] .facts').text_content().startswith(f"Node{head}")
-        before = page.evaluate(SNAP, HISTORY_LANDMARKS)
-        window_before = page.evaluate(SNAP, WINDOW_LANDMARKS)
-        _row(page, "scale").locator("td.what").click(button="right")
-        page.get_by_role("menuitem", name="Compare values…", exact=True).click()
-        page.wait_for_selector('aside[aria-label="Compare values"] .dtab tbody tr')
-        _frames(page)
-        assert round(side.bounding_box()["width"]) == 640
-        assert page.evaluate("document.documentElement.scrollWidth") <= 1440
-        assert page.locator(".dtab thead th").all_text_contents()[3:] == ["Δ", "Δ %"]
-        moved = _moved(window_before, page.evaluate(SNAP, WINDOW_LANDMARKS))
-        assert not moved, moved
-        after = page.evaluate(SNAP, HISTORY_LANDMARKS)
-        rows = [k for k in before if k.startswith("table.hist tr")]
-        shifted = [k for k in rows if k in after and (abs(after[k][1] - before[k][1]) > 1
-                                                       or abs(after[k][3] - before[k][3]) > 1)]
-        assert not shifted, shifted
-        side.get_by_role("button", name="Close", exact=True).click()
-        page.wait_for_selector('aside[aria-label="Node details"] .dth:has-text("scale")')
-        _frames(page)
-        assert round(side.bounding_box()["width"]) == 440
-        moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
-        assert not moved, moved
-        assert not page.errors, page.errors
     finally:
         page.close()
         httpd.shutdown()
@@ -2420,37 +2390,37 @@ _LIST_WIDTHS = """() => { const h = document.querySelector('.history');
   return h && h.offsetParent ? [h.scrollWidth, h.clientWidth] : null; }"""
 
 
-def test_a_narrow_window_keeps_the_history_rows_whole(browser, tmp_path_factory):
+@pytest.mark.parametrize("width", [1440, 1000])
+def test_the_value_diff_takes_the_lists_place_in_a_narrow_tab(browser, tmp_path_factory, width):
     """The list keeps the width its rows need (the maintainer, 2026-12-02: at
-    1000 px the list beside the diff was "completely pointless"). Where a pane
-    cannot sit beside that floor, the details fold away and the diff, which
-    was asked for, takes the list's place; × brings the list back (WP-2211,
-    ruled 2026-12-01). The window never scrolls sideways."""
+    1000 px the list beside the diff was "completely pointless"). The right
+    panel holds no list and diff side by side at its opening width, so the
+    diff, which was asked for, takes the list's place, and × brings the list
+    back (WP-2211, WP-2417). The window never scrolls sideways."""
     httpd, client, page = _history_window(browser, tmp_path_factory)
     try:
-        page.set_viewport_size({"width": 1000, "height": 900})
+        page.set_viewport_size({"width": width, "height": 900})
         _frames(page)
         scroll, client_w = page.evaluate(_LIST_WIDTHS)
         assert scroll <= client_w, (scroll, client_w)
-        assert page.locator('aside[aria-label="Node details"]').count() == 0
+        window_before = page.evaluate(SNAP, WINDOW_LANDMARKS)
         _row(page, "scale").locator("td.what").click(button="right")
         page.get_by_role("menuitem", name="Compare values…", exact=True).click()
         page.wait_for_selector('aside[aria-label="Compare values"] .dtab tbody tr')
         _frames(page)
         assert page.evaluate(_LIST_WIDTHS) is None
+        assert page.locator(".dtab thead th").all_text_contents()[3:] == ["Δ", "Δ %"]
         side = page.locator('aside[aria-label="Compare values"]').bounding_box()
-        assert side["x"] == 0 and round(side["width"]) == 1000, side
-        assert page.evaluate("document.documentElement.scrollWidth") <= 1000
-        page.locator("aside.side").get_by_role("button", name="Close", exact=True).click()
+        panel = page.locator("section.model").bounding_box()
+        assert side["x"] >= panel["x"] and side["x"] + side["width"] <= width, (side, panel)
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        moved = _moved(window_before, page.evaluate(SNAP, WINDOW_LANDMARKS))
+        assert not moved, moved
+        page.locator('aside[aria-label="Compare values"]').get_by_role("button", name="Close", exact=True).click()
         page.wait_for_selector("table.hist tbody tr")
         _frames(page)
         scroll, client_w = page.evaluate(_LIST_WIDTHS)
         assert scroll <= client_w, (scroll, client_w)
-        # wide again: the details return beside the list at their width
-        page.set_viewport_size({"width": 1440, "height": 900})
-        page.wait_for_selector('aside[aria-label="Node details"]')
-        _frames(page)
-        assert round(page.locator("aside.side").bounding_box()["width"]) == 440
         assert not page.errors, page.errors
     finally:
         page.close()
@@ -2952,7 +2922,7 @@ SWEEP_STATES = [
     ("Plan tab", [("model", "Plan")], "section.model"),
     ("Text tab", [("model", "Text")], "section.model"),
     ("Console", [("bottom", "Console")], "section.bottom"),
-    ("History", [("bottom", "History")], "section.bottom"),
+    ("History tab", [("model", "History")], "section.model"),
     ("Report", [("bottom", "Report")], "section.bottom"),
 ]
 
@@ -3041,6 +3011,8 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
                 seen[c["sig"]] = seen.get(c["sig"], 0) + 1
                 # a tab asks for its own pane to change, so only the frame is held
                 marks = NEXT_LANDMARKS if c["tab"] else SWEEP_LANDMARKS
+                # the History view last pressed is kept, and a fresh page opens on it
+                assert client.post("/api/settings", {"ui": {"history_view": None}})[0] == 200
                 page = _sweep_open(browser, url, steps, width)
                 try:
                     i = _sweep_find(page, root, c["sig"], nth)

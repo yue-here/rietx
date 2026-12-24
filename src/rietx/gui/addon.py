@@ -434,8 +434,8 @@ class Tools:
                 for k, (a, b) in out.project_settings.items()) + ".")
         lines.append(
             "It is now the person's fit, because their window is set to Auto. Go back, in the "
-            "window's Agent tab, returns to their own." if out.status == "current" else
-            "It waits in the window's Agent tab, where the person presses Accept or Decline. "
+            "window's History tab, returns to their own." if out.status == "current" else
+            "It waits in the window's History tab, where the person presses Accept or Decline. "
             "Their fit has not moved. app_look says what they answered.")
         if one.plan_edited:
             lines.append("The plan in their window is still their own: a proposal carries the "
@@ -500,7 +500,7 @@ def _explain(exc: Exception) -> str:
         return _RUNNING
     if code == "OFFER_WAITS":
         return ("That try is offered already, and it still waits for the person to press Accept or "
-                "Decline in the window's Agent tab. Nothing changed.")
+                "Decline in the window's History tab. Nothing changed.")
     if code == "OFFER_TAKEN":
         return ("The person has accepted that try already, and their fit stands on it or goes on "
                 "from it. There is nothing to offer.")

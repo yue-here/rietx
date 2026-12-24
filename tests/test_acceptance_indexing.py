@@ -301,7 +301,7 @@ def qpa_mixture_index():
 #:
 #: **The tier is `consistency`, never `certificate`, and brucite is the proof
 #: it has to be**: its specimen's *a* sits **+1750 ppm** from Zigan &
-#: Rothbauer's cell, which is 30× the ±85 ppm goniometer-radius floor and far
+#: Rothbauer's cell, which is far
 #: outside anything the measurement could resolve.  A literature cell is a cell
 #: for *the mineral*, and a real specimen has its own composition, its own
 #: solid solution and its own temperature.  So these rows assert the lattice

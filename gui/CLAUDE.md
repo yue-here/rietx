@@ -581,9 +581,13 @@ Each was found in a browser, and jsdom cannot see it.
 
 ## History and report
 
-`next/History.svelte`, `lib/history.ts`, `next/Report.svelte`,
-`src/rietx/report/apply.py`.
+`next/History.svelte`, `next/history.ts`, `next/historyGraph.ts`, `lib/history.ts`,
+`next/Report.svelte`, `src/rietx/report/apply.py`.
 
+- **Three views, one set of rows** (WP-2417). `historyGraph.ts:graph` alone folds.
+  Try a change on `gui_heavy_history.py`.
+- **Only a note of the person's keeps its branch in sight** (WP-2417, `NOTED_BY_NOTE`):
+  an edit's label is the window's own.
 - **An applicable action is one stage** (WP-1012). `stage_for` returns a `StageSpec`, so
   applying travels the per-stage Run path: one `run_stage`, one node, the same 409.
   Undo is a `checkout`.
@@ -603,10 +607,10 @@ Each was found in a browser, and jsdom cannot see it.
   the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
   there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
   the reflection table is `_EXPORT_AT_A_STEP`).
-- **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
-  parent is dashed.
-- **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,
-  lightness and chroma per theme in `app.css`, the distance in `test_gui_palette.py`.
+- **A line runs down its lane and turns once, never on a slope** (WP-1217,
+  `historyGraph.ts:rails`); only a second parent is dashed.
+- **Lanes are half a palette in each place** (WP-1217): `LANE_HUES`, lightness and chroma
+  per theme in `app.css`, the distance in `test_gui_palette.py`.
 - **A format is declared per family and its width is a promise the formatter keeps**
   (WP-1217). `PLACES` is keyed by `rietx.help.PARAMETER_HELP`'s globs and crossed against
   `help_keys.json` both ways; `formatSide` goes exponential past `VALUE_CHARS`, and under
