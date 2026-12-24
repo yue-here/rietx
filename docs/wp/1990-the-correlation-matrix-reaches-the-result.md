@@ -158,7 +158,16 @@ disagree.
   - **For Yue:** the place and words of the put-back line (the status bar for about 5 s, and the Console), and of
     `fitted over other channels` in the Report tab. Also the `Restore` button on a History row. It loads a step's
     values as pending edits and leaves the regions, range and mode alone, as before. Should it bring them too?
-  - **Gates**: running when this was written, see the next commit.
+  - **Gates**, Windows 11, Python 3.12, `[dev]` and playwright, on a machine other sessions shared. The history,
+    project, joint, series, server, session, manual, skill, report and tree-wide files, fast selection: 7409 passed,
+    24 skipped, 7 xfailed, 4 failed. Three were caps and quotes in this branch's prose, now fixed. The fourth read
+    `refine.py` while it was edited. All four files pass on rerun (480 passed, 1 skipped). The history, project,
+    server, agent-panel and watching files after the last code change: 2429 passed, 3 xfailed. Slow rows that replay or
+    move to a step, nine files: 41 passed, 2 xfailed. vitest: 1312 passed. Browser files for undo, inventory and agent:
+    43 passed, 5 failed. Two of `test_gui_agent_browser.py` fail on the base too. Three inventory cases failed under
+    load. Two pass alone.
+  - **Found, not fixed: the inventory's series case has a race.** Its `loaded()` adds the three files again where the
+    table has not filled yet, then waits for exactly three rows. Under load the base fails the same way, with 6 rows.
 
 - **2026-12-24, a history step stores what its fit's run said** — on branch `history-step-findings`, from the
   eleventh stack of the shift (ghostshift runner, unattended). No PR yet: the shift lead merges it.
