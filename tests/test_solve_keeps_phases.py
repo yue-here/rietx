@@ -307,6 +307,7 @@ def test_a_tie_to_the_magnetic_phase_is_named_and_can_be_held(
         assert trial._structure.phases[int(target[7])].atoms[0].biso.value == held
 
 
+@pytest.mark.xdist_group("solve-keeps-phases-k")
 def test_a_cell_tie_of_a_supercell_solve_is_held_by_tie_to_parent(
         supercell_with_impurity):
     """At k ≠ 0 the magnetic cell is stated anew, so the caveat names what does
@@ -323,6 +324,7 @@ def test_a_cell_tie_of_a_supercell_solve_is_held_by_tie_to_parent(
     assert solution.best._structure.phases[1].cell.c.value == pytest.approx(2 * c, abs=1e-9)
 
 
+@pytest.mark.xdist_group("solve-keeps-phases")
 def test_a_variable_a_kept_tie_reads_through_another_is_kept(with_impurity):
     """``vars.a`` is itself tied: its tie is kept with it, and one that no kept
     tie reads goes."""
@@ -348,6 +350,31 @@ def test_a_kept_tie_is_not_called_a_glob_that_freed_nothing(with_impurity):
     solution = rx.solve_magnetic(ref, data, **KW)
     assert solution.verdict == "solved", solution.reason
     assert not [c for c in solution.caveats if "freed no parameter" in c]
+
+
+@pytest.mark.xdist_group("solve-keeps-phases")
+def test_a_kept_tie_whose_source_no_stage_frees_is_called_one(with_impurity):
+    """No stage of the built-in plan frees ``vars.w``, so the width stands still."""
+    _ref, data = with_impurity
+
+    def constrain(r):
+        r.add_variable("w", 0.05)
+        r.tie("instrument.profile.x", "vars.w")
+    solution = rx.solve_magnetic(_tied(data, constrain), data, **KW)
+    assert [c for c in solution.caveats
+            if "instrument.profile.x, which freed no parameter" in c]
+
+
+def test_a_tie_that_reaches_the_solved_phase_through_a_variable_is_dropped():
+    """Kept, it would hold the aluminium Biso at the variable's stored value
+    while the plan frees every other Biso."""
+    ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), aluminium(1.0)]), S.neutron())
+    ref.add_variable("a", 0.4)
+    ref.tie("vars.a", "phases.0.atoms.0.biso")
+    ref.tie("phases.1.atoms.0.biso", "vars.a")
+    carried = M._carried_constraints(ref, 0)
+    assert not carried.ties and not carried.variables
+    assert carried.dropped == ("vars.a", "phases.1.atoms.0.biso")
 
 
 def test_a_carried_magnetic_phase_the_fit_has_moved_is_not_judged_again():

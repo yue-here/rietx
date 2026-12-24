@@ -367,7 +367,7 @@ It refuses a Le Bail or Pawley fit of several phases by the names of the others,
 An impurity whose atoms you do not know can stay in a Rietveld fit with `Phase.intensities = "pawley"`, and the trials keep it so.
 The magnetic phase itself needs `intensities = "structure"`.
 At k ≠ 0 a solved phase with an anisotropic displacement block on any atom is refused in every class, with that reason on `MagneticTrial.refusal`; refit it with an isotropic Biso first.
-A tie of the nuclear refinement, and any variable it reads, is kept in every trial unless it names a path of the magnetic phase.
+A tie of the nuclear refinement, and any variable it reads, is kept in every trial unless it reaches a path of the magnetic phase, directly or through another tie.
 Those are dropped, because each trial numbers that phase's atoms anew, and `MagneticSolution.caveats` names each one and says how to hold its value.
 At k ≠ 0 that phase's cell is stated anew too, so there only `tie_to_parent=True` holds it.
 Everything else, such as no unexplained intensity or a tie at the top, is reported.

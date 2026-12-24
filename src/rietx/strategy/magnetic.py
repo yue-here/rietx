@@ -1594,7 +1594,8 @@ def _supercell(parent, candidate, *, species, ions, magnitude, nuclear_group,
 
 
 def _carried_constraints(refinement, ip: int) -> _Carried:
-    """Sort ``refinement``'s ties by whether they touch phase ``ip`` (#2485).
+    """Sort ``refinement``'s ties by whether they reach phase ``ip`` (#2485),
+    directly or through another tie: one kept without its source would freeze.
 
     A variable is kept, with the tie that sets it, when a kept tie reads it.
     """
@@ -1605,8 +1606,12 @@ def _carried_constraints(refinement, ip: int) -> _Carried:
     reads = {target: ([f"{VAR_PREFIX}{n}" for n in Expression(spec.expression).names]
                       if spec.expression is not None else [p for p, _c in spec.terms])
              for target, spec in refinement._ties.items()}
-    dropped = tuple(t for t, sources in reads.items()
-                    if any(p.startswith(own) for p in (t, *sources)))
+    lost = {t for t, sources in reads.items()
+            if any(p.startswith(own) for p in (t, *sources))}
+    while more := {t for t, sources in reads.items()
+                   if t not in lost and lost.intersection(sources)}:
+        lost |= more
+    dropped = tuple(t for t in reads if t in lost)
     kept = {t for t in reads if t not in dropped and not is_variable_path(t)}
     read: set[str] = set()
     todo = list(kept)
@@ -2889,7 +2894,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     if carried.dropped:
         caveats.append(
             f"the nuclear refinement ties {', '.join(carried.dropped)} to or "
-            f"from phase {parent.name!r}, whose atoms each trial numbers anew. "
+            f"from phase {parent.name!r}, directly or through another tie. Each "
+            f"trial numbers that phase's atoms anew. "
             f"No trial and no nuclear reference keeps those ties, so each of "
             f"these paths refines wherever the plan frees it. To hold one at "
             f"its fitted value instead, untie(path), then set_vary(path, "
@@ -3221,11 +3227,12 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 n_moment, caller_fixed = count.k, count.caller_fixed
                 pair_diagnostics.extend(
                     _named_for_class(pair_diag, index, kk))
-                # the caller's own globs, less those that name a kept tie: its
-                # row moves with its source
+                # the caller's own globs, less those that name a kept tie whose
+                # row moved with its source
+                moved = [p.path for p in result.parameters if p.path in carried.ties]
                 dead = [g for g in _dead_globs(trial_plan, result)
                         if any(g in stage.turn_on for stage in plan.stages)
-                        and not fnmatch.filter(carried.ties, g)]
+                        and not fnmatch.filter(moved, g)]
                 if dead:
                     caveats.append(
                         f"class {index}: the stage free list names "

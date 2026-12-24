@@ -1237,7 +1237,7 @@ small moment. A pattern that is not the one the nuclear fit used is refused befo
 *Done, #2485.* `_with_phase` builds every trial and reference structure: the magnetic phase
 restated in its group, every other phase kept at its own index and refined as the plan says.
 ΔBIC charges, and the solution reports, the solved phase's moments only. `tie_to_parent` holds
-that phase's cell and no other's. A tie that names no path of the magnetic phase is kept, with
+that phase's cell and no other's. A tie that reaches no path of the magnetic phase is kept, with
 the variables it reads; the rest are named in a caveat, with the way to hold the value. A phase
 that declares its own `intensities` is carried so. A Le Bail or Pawley fit of several phases, and
 a magnetic phase that declares free intensities, are refused by name. Each class's magCIF holds
