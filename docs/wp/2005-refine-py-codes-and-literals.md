@@ -234,6 +234,11 @@ its tier.
   history file never held the field and opens as before. A result or series saved from the stack's
   development build carries the old key and is refused, naming it; run the fit again. The GUI opens such a project
   and says the last series answer could not be read; the patterns stay listed.
+  *Gates* (Windows 11, Python 3.12, `[dev]`, `-n 2`): the files naming the field and the tree-wide ones, fast
+  selection, 1379 passed, 1 skipped, 1 failed. The failure is stack 9's own, the same on `8c11c698c`: the built
+  bibliography page is 50199 characters, over its 50000 cap (`test_manual.py`). Slow rows of
+  `test_surface_roughness.py`, `test_sequential.py` and `test_schemas.py`: 9 passed, 1 xpassed. Ruff clean, Vale
+  0 errors. `tests.reader_output`: only the stack's two known lines against `main`. Not run: the whole suite.
 - **2026-12-24** — the species-fallback survey, on branch `wp2005-species-fallback` from
   `wp2005-refine-py-next` (ghostshift runner, unattended; no PR, it joins the next stack).
   *Done:* two surveys in `docs/practice.md`: § "An ion missing from the X-ray table", and § "A background
