@@ -266,7 +266,7 @@ A large difference means the stage moved far enough for its fixed reflection lis
 The `RefinementResult` a fit returns is measured the second way, by one more compile at the values it returns.
 So a result reproduces from its own parameters.
 The node it produced keeps the as-optimised figure.
-When the two χ² differ by more than 1 %, the result carries [`FROZEN_COMPILE_STALE`](diagnostics-refinement.md#frozen_compile_stale).
+`StageResult.rwp` of the last stage is that figure too, so a result shows both without its history.
 
 A node that ran no fit has empty metrics: `root`, `set_vary`, `set_value`, `set_tie`, `set_variable`, an old `set_hold`, `edit_model` and `merge`.
 A stage whose globs matched nothing is not one of them.

@@ -24,7 +24,7 @@ from rietx.report import (
     hamilton_justified,
     predict_then_verify,
 )
-from rietx.report.schemas import LEBAIL_GAP_NOTABLE, VALIDITY_RADIUS_FWHM
+from rietx.report.schemas import VALIDITY_RADIUS_FWHM
 from tests.test_schemas import make_lab6
 
 WAVELENGTH = 1.5405929
@@ -696,15 +696,19 @@ def test_veto_reads_a_plan_that_fixes_by_its_last_glob():
 # ----------------------------------------------------------------------
 # texture → typed action (the WP-0307 orphan, claimed by WP-0602)
 # ----------------------------------------------------------------------
-def _texture(detected=True, r2=0.82, runner_r2=0.1, **kw):
+def _texture(detected=True, r2=0.82, trails=30.0, **kw):
     from rietx.report import TextureAnalysis
 
-    # best_axis is always populated since WP-1054 (evidence, not a verdict);
+    # an axis is named only where the next trails by 10 or more (WP-2004);
     # ``detected`` alone decides whether an action is emitted
-    base = dict(phase_index=0, best_axis=(0, 0, 1),
-                march_coefficient=0.71, r2=r2, n_reflections_used=17,
-                detected=detected, runner_up_axis=(1, 1, 0),
-                runner_up_r2=runner_r2)
+    named = trails >= 10
+    base = dict(phase_index=0, best_axis=(0, 0, 1) if named else None,
+                march_coefficient=0.71 if named else None, r2=r2,
+                n_reflections_used=17, detected=detected,
+                candidates=[dict(axis=(0, 0, 1), march_coefficient=0.71, r2=r2,
+                                 delta_bic=0.0),
+                            dict(axis=(1, 1, 0), march_coefficient=1.3, r2=0.7,
+                                 delta_bic=trails)])
     base.update(kw)
     return TextureAnalysis(**base)
 
@@ -724,13 +728,15 @@ def test_texture_action_emitted_only_when_detected():
     assert action.expected_delta_chi2 is None
 
 
-def test_texture_action_ambiguous_axis_caps_confidence():
+def test_texture_action_names_no_axis_where_two_fit_alike():
     from rietx.report import texture_actions
 
-    (action,) = texture_actions([_texture(runner_r2=0.75)])
+    (action,) = texture_actions([_texture(trails=4.0)])
     assert action.confidence <= 0.4
-    assert "not cleanly resolved" in action.rationale
-    assert "(1, 1, 0)" in action.rationale        # runner-up named, per §6
+    assert "does not say along which axis" in action.rationale
+    assert "(0, 0, 1) r=0.710" in action.rationale
+    assert "(1, 1, 0) r=1.300" in action.rationale
+    assert "one on each of these axes in turn" in action.rationale
 
 
 def test_texture_action_is_vetoed_by_a_plan_that_frees_r():
@@ -1058,8 +1064,7 @@ def test_double_injection_keeps_the_impurity_call(truth):
 
 
 # ----------------------------------------------------------------------
-# WP-1057: purpose-grade evidence — the Le Bail gap, the resolution-limited
-# abstention flavour, and the contents-type intensity clause
+# WP-1057: purpose-grade evidence — the Le Bail gap, the abstention kind, and the numbers a wrong structure leaves
 # ----------------------------------------------------------------------
 def _pore_proxy_data(seed=17):
     """Data from LaB₆ + a guest scatterer (O at the 1b site, occ 0.6,
@@ -1088,13 +1093,13 @@ def _pore_proxy_data(seed=17):
     return structure, ins, data
 
 
-def test_pore_proxy_gap_and_contents_clause():
+def test_pore_proxy_leaves_its_reading_in_numbers():
     """The WP-1057 headline scenario: a converged host fit over data whose
     scattering contents it lacks.  Measured (2026-11-02): Rwp 0.0403,
     GoF 2.96, partition Rwp 0.0143 → ratio 2.82; intensity carries 82 % of
     χ² in 8 gated regions split 5+/3−, best angular template R² = 0.01.  The
-    report must carry the gap and name the contents signature — and still
-    invent no action, because none applies."""
+    report must carry the gap and the per-region intensity errors of both
+    signs, and invent no action, because none applies."""
     structure, ins, data = _pore_proxy_data()
     ref = rx.Refinement(structure, ins)
     result = ref.fit(data, plan="mccusker_default")
@@ -1106,112 +1111,66 @@ def test_pore_proxy_gap_and_contents_clause():
     assert gap.rwp_rietveld == pytest.approx(result.statistics.rwp, rel=1e-6)
     assert gap.rwp_lebail < gap.rwp_rietveld
     assert gap.ratio > 2.0, gap                    # measured 2.82
-    assert "Le Bail partition" in report.summary
-    assert "intensity model carries the misfit" in report.summary
 
-    # the contents-type clause names the pattern; the evidence stays where
-    # it always was, in the gated per-region coefficients
-    assert "alternate in sign" in report.summary
-    assert "un-modelled scattering contents" in report.summary
+    # errors of both signs across the regions, which a scale, an ADP or a
+    # texture cannot make: the gated per-region coefficients carry it
     sig = [c.value for a in report.attribution if a.gates_passed
            for c in a.coefficients if c.kind == "intensity" and c.significant]
     assert sum(1 for v in sig if v > 0) >= 2, sig
     assert sum(1 for v in sig if v < 0) >= 2, sig
 
-    # honest silence preserved: naming the inference must not manufacture
-    # actions the closed vocabulary cannot express
+    # no action in the closed vocabulary fits this misfit, so none is listed
     assert not [a for a in report.suggested_actions if a.active]
 
     _plot_state(ref.fitted_structure, ref.fitted_instrument, data,
                 "wp1057_pore_proxy")
 
 
-def test_broad_abstention_is_resolution_limited():
-    """The broad-peak abstention names the data's resolution, not model
-    error: gram failures dominate the tally (measured 12 of 12 failing
-    regions, 5 failing nothing else at median local R² 0.957) and the gap
-    stays flat (measured ratio 1.00 — the partition's peaks are displaced
-    identically, so position misfit can never masquerade as an intensity
-    story)."""
+def test_broad_abstention_leaves_its_reason_in_the_gates():
+    """On peaks too broad to tell the corrections apart the layer abstains as
+    ``unreadable``, and the per-region numbers say why: every misfitting
+    region fails the Gram gate, and the five that fail nothing else (0.36 of
+    χ²) explain their own misfit well (median local R² 0.957 measured).  The gap stays flat, since
+    the partition's peaks are displaced identically."""
     structure, ins, data = _broad_truth(0.6)
     perturbed = ins.model_copy(deep=True)
     perturbed.zero_shift.value = 0.05
 
     report = _report_for(structure, perturbed, data)
     assert report.abstained_reason
-    assert report.abstained_kind == "resolution_limited"
-    assert "resolution-limited" in report.abstained_reason
-    assert "not evidence the model is wrong" in report.abstained_reason
-    assert "indistinguishable" in report.abstained_reason
+    assert report.abstained_kind == "unreadable"
+
+    codes = [({g.code for g in a.gate_failures}, a) for a in report.attribution]
+    misfitting = [c for c, _a in codes if "no_significant_misfit" not in c]
+    assert misfitting and all("gram_condition" in c for c in misfitting)
+    only = [a.r2 for c, a in codes if c == {"gram_condition"}]
+    assert len(only) >= 3 and np.median(only) > 0.9, only
 
     assert report.lebail_gap is not None
-    assert report.lebail_gap.ratio < LEBAIL_GAP_NOTABLE, report.lebail_gap
-    assert "Le Bail partition" not in report.summary
+    assert report.lebail_gap.ratio == pytest.approx(1.0, abs=0.05)
 
-    _plot_state(structure, perturbed, data, "wp1057_broad_resolution_limited")
-
-
-def test_resolution_limited_abstention_emits_collect_better_data():
-    """``collect_better_data``'s one writer, firing (WP-1106).
-
-    On the resolution-limited abstention the data, not the model, is what the
-    report ran out of — so the data-quality reading leads the list, above the
-    shift-capped phantom-impurity call (0.5 against 0.3 measured here), with
-    the instrument-vs-specimen fork stated in its rationale rather than
-    resolved by fiat.  The other candidate writer, a
-    ``PATTERN_UNDERSAMPLED``-conditioned emission, was measured and rejected:
-    every bundled synthetic fixture trips that diagnostic beside converged
-    GoF ≈ 1.01 fits (the E2 loop test's ``suggested_actions == []`` on such a
-    fixture is the standing pin), so it would have stamped this action onto
-    reports whose data supported the whole refinement.
-    """
-    from rietx.report.schemas import COLLECT_DATA_CONFIDENCE, IMPURITY_SHIFT_CAP
-
-    structure, ins, data = _broad_truth(0.6)
-    perturbed = ins.model_copy(deep=True)
-    perturbed.zero_shift.value = 0.05
-
-    report = _report_for(structure, perturbed, data)
-    assert report.abstained_kind == "resolution_limited"
-    top = report.suggested_actions[0]
-    assert top.kind == "collect_better_data"
-    assert top.confidence == COLLECT_DATA_CONFIDENCE > IMPURITY_SHIFT_CAP
-    assert top.execution == "advice" and top.parameter_paths == []
-    assert "no re-measurement sharpens it" in top.rationale
-    assert "narrower receiving slit" in top.rationale
-
-    # the sharp converged reference stays silent — the writer is the
-    # abstention flavour, not the breadth of the peaks
-    sharp = _report_for(*_truth())
-    assert "collect_better_data" not in [a.kind for a in sharp.suggested_actions]
+    _plot_state(structure, perturbed, data, "wp1057_broad_abstention")
 
 
 def test_sharp_converged_reference_stays_silent(truth):
     """The no-noise control: a converged correct model gets the gap field
-    (measured ratio 1.00 — the partition is not a noise-floor estimator, so
-    ≲ 1 is the healthy reading) and neither summary clause, and no
-    abstention kind."""
+    (measured ratio 0.79 — the partition is not a noise-floor estimator, so
+    ≲ 1 is the healthy reading) and no abstention kind."""
     structure, ins, data = truth
     report = _report_for(structure, ins, data)
 
     assert report.layer1_available and report.abstained_kind is None
     gap = report.lebail_gap
     assert gap is not None
-    assert gap.ratio < LEBAIL_GAP_NOTABLE, gap
-    assert "Le Bail partition" not in report.summary
-    assert "alternate in sign" not in report.summary
+    assert gap.ratio < 1.05, gap
 
     _plot_state(structure, ins, data, "wp1057_sharp_reference")
 
 
-def test_wrong_cell_abstentions_classify_as_model_error(truth):
-    """The classifier must never read a wrong cell as resolution-limited.
-    The +0.4 % state fails the Gram gate in 8 of its 10 failing regions too
-    — which is why gram dominance alone cannot separate the flavours — and
-    classifies "immature" on the Rwp arm (0.72); a milder +0.1 % state
-    (Rwp 0.33) abstains via the explained-fraction clause with widespread
-    validity failures and defers to the position family: "unreadable", with
-    no resolution wording."""
+def test_wrong_cell_abstentions_are_immature_then_unreadable(truth):
+    """The kind reads Rwp first.  The +0.4 % cell sits at Rwp 0.72, above the
+    maturity limit, and is ``immature``; the milder +0.1 % cell (Rwp 0.33) is
+    below it and abstains on the readable share, as ``unreadable``."""
     structure, ins, data = truth
 
     p = structure.model_copy(deep=True)
@@ -1223,7 +1182,6 @@ def test_wrong_cell_abstentions_classify_as_model_error(truth):
     p2.phases[0].cell = rx.Cell.cubic(4.1568 * 1.001)
     report2 = _report_for(p2, ins, data)
     assert report2.abstained_kind == "unreadable"
-    assert "resolution-limited" not in (report2.abstained_reason or "")
 
 
 # ----------------------------------------------------------------------
@@ -1335,13 +1293,12 @@ def _gap_and_fixed_point(ref, monkeypatch):
 def test_the_lebail_gap_is_the_settled_partitions(overlapped, monkeypatch):
     """The gap's partition stops once its ratio has settled.  A fixed five
     cycles, which the report ran until 2026-12-23, left this pattern's
-    intensities near their flat start: the ratio read 1.17 against 1.93, and the
-    summary said nothing of a structure that is wrong."""
+    intensities near their flat start: the ratio read 1.17 against 1.93, on a
+    structure that is wrong."""
     from rietx.report import lebail_gap
 
     report = overlapped.report()
     gap = report.lebail_gap
-    assert "intensity model carries the misfit" in report.summary
     assert gap.settled is True and gap.n_cycles > 5
 
     model, rwp = overlapped._model, overlapped.result_.statistics.rwp
@@ -1349,7 +1306,7 @@ def test_the_lebail_gap_is_the_settled_partitions(overlapped, monkeypatch):
     values = table.decode(table.x0())
     five = lebail_gap(model, values, rwp_rietveld=rwp, n_cycles=5, tol=0.0)
     assert (five.n_cycles, five.settled) == (5, None)
-    assert five.ratio < LEBAIL_GAP_NOTABLE < gap.ratio
+    assert five.ratio < 1.3 and gap.ratio > 1.8          # measured 1.17, 1.93
 
     again, fixed_point = _gap_and_fixed_point(overlapped, monkeypatch)
     assert again == gap
@@ -1439,45 +1396,6 @@ def _exchange(report, held):
             return row
     raise AssertionError(f"no exchange row for {held}: "
                          f"{report.identifiability.exchanges}")
-
-
-def _assert_exchange_clause_shape(summary):
-    """The three properties the exchange clause must keep (WP-1063), asserted
-    as *shape* rather than as a second copy of the sentence.
-
-    A pin holding a duplicate of a string that lives in the source is the
-    guard that goes quiet (``tests/CLAUDE.md`` § Guards that go quiet): it
-    passes while the two drift apart.  What is load-bearing here is not the
-    wording but that the sentence (1) claims about this **fit** and not about
-    the data, (2) names the forbidden action beside the sanctioned one, since
-    naming only the degeneracy is what invited seven of twenty WP-1059 cells
-    onto the ridge, and (3) says which value the held rival takes in the
-    experiment — 1003's "held with the rival free" was underspecified, and the
-    lazy converged state is not one of the two rivals.
-
-    WP-1065 adds (4): the sentence says what the experiment's outcome
-    *licenses*, on both branches, quoting the strength grade from
-    ``RIVAL_DECISIVE_MIN_CHI2_RATIO`` rather than restating it — round 3's
-    solvable control went 0/7 valid because agents ran the swap, won it, and
-    had nowhere to read that winning it is an answer — and it does so without
-    smuggling a verdict token; the verdict stays the reader's.
-    """
-    from rietx.report import RIVAL_DECISIVE_MIN_CHI2_RATIO
-
-    assert "This fit cannot tell" in summary          # the claim's level
-    assert "Do not free both into one fit" in summary  # the forbidden action
-    assert "ridge" in summary
-    assert "held at its null" in summary              # which value
-    assert "compare χ²" in summary                    # the experiment
-    # the follow-through (WP-1065): what the outcome licenses, both branches,
-    # with the strength grade quoted live from the named constant
-    assert f"≥ {RIVAL_DECISIVE_MIN_CHI2_RATIO - 1:.0%}" in summary
-    assert "data has chosen" in summary               # the decisive license
-    assert "without caveat" in summary
-    assert "not chosen" in summary                    # the tie branch stated
-    assert "ambiguous" not in summary                 # no smuggled verdict
-    assert "compare_rivals" not in summary            # not the API
-    assert "the data cannot tell" not in summary      # the pre-0.8 claim
 
 
 def test_position_templates_and_actions_agree_geometry_by_geometry():
@@ -1659,15 +1577,11 @@ def test_final_jacobian_is_undamped(truth):
         np.max(np.abs(outcome.jac - fresh)))
 
 
-def test_e2_converged_report_names_the_exchange(truth):
+def test_e2_converged_report_carries_the_exchange(truth):
     """The WP-1053 E2 miss, closed: the baseline preset absorbs a planted
     −0.02 mm displacement into a compensating zero (χ²_red ≈ 1.01, spike
-    table in the WP handover) and before this WP the *converged* report
-    carried no trace of it.  Now the summary names the pair and the row
-    carries the evidence: R² = 0.9999 with the partner 168σ from its null."""
-    from rietx.report import is_exchangeable
-    from rietx.report.schemas import EXCHANGE_PARTNER_MIN_SIGNIFICANCE, EXCHANGEABLE_MIN_R2
-
+    table in the WP handover).  The *converged* report carries it as two
+    numbers: R² = 0.9999 with the partner 168σ from its null."""
     structure, ins, data = truth
     start = ins.model_copy(deep=True)
     start.geometry.sample_displacement.value = -0.02
@@ -1675,30 +1589,22 @@ def test_e2_converged_report_names_the_exchange(truth):
     assert ref.fitted_instrument.geometry.sample_displacement.value == -0.02
 
     row = _exchange(report, "instrument.geometry.sample_displacement")
-    assert row.r2 > EXCHANGEABLE_MIN_R2                    # measured 0.9999
+    assert row.r2 > 0.999                                  # measured 0.9999
     assert row.partner == "instrument.zero_shift"
-    assert row.partner_significance > 20 * EXCHANGE_PARTNER_MIN_SIGNIFICANCE
-    assert row.exchangeable and is_exchangeable(row.r2, row.partner_significance)
+    assert row.partner_significance > 100                  # measured 168
     # the loadings name the compensators: zero first, then the cell edge
     assert abs(row.partners["instrument.zero_shift"]) > 1.0
-    assert "exchangeable with the held instrument.geometry.sample_displacement" \
-        in report.summary
-    _assert_exchange_clause_shape(report.summary)
-    assert "ambiguous" not in report.summary  # the verdict is the reader's
-    # transparency rides the same fitted zero — honest multiplicity, in the
-    # table (measured R² 0.97) while the summary names only the worst row
-    assert _exchange(report, "instrument.geometry.sample_transparency").exchangeable
-    # the same sentence beside the numbers (WP-1108): one render, two writes,
-    # pinned as the exact appended substring — the shim projection's needle
-    clause = result.statistics.identifiability_clause
-    assert clause is not None and clause in report.summary.splitlines()
+    # transparency rides the same fitted zero, so it is in the table too
+    transparency = _exchange(report, "instrument.geometry.sample_transparency")
+    assert transparency.r2 > 0.9                           # measured 0.97
+    assert transparency.partner == "instrument.zero_shift"
 
 
-def test_clean_reference_stays_quiet_and_delta_r_calibrates(truth):
-    """The acceptance's negative control *and* the reason the discriminator
-    has two conditions: the clean fit measures the same R² = 0.9999 as E2
+def test_clean_reference_moves_no_partner_and_delta_r_calibrates(truth):
+    """The acceptance's negative control *and* the reason an exchange
+    is read on two numbers: the clean fit measures the same R² = 0.9999 as E2
     (a design-matrix property of the window), and only the partner's 1.6σ
-    keeps it quiet.  δR on Gaussian noise: slope ≈ 1, intercept ≈ 0
+    separates them.  δR on Gaussian noise: slope ≈ 1, intercept ≈ 0
     (measured 1.004 / −0.0004)."""
     structure, ins, data = truth
     ref, result, report = _fit_and_report(structure, ins.model_copy(deep=True),
@@ -1708,10 +1614,6 @@ def test_clean_reference_stays_quiet_and_delta_r_calibrates(truth):
     row = _exchange(report, "instrument.geometry.sample_displacement")
     assert row.r2 > 0.99                     # same design matrix as E2 …
     assert row.partner_significance < 5.0    # … nothing riding it (1.6σ)
-    assert not any(e.exchangeable for e in ev.exchanges)
-    assert "exchangeable" not in report.summary
-    # no clause, no license field: None is the honest empty state (WP-1108)
-    assert result.statistics.identifiability_clause is None
     assert min(m.eigenvalue for m in ev.soft_modes) > 3e-3   # measured 1.2e-02
     # the esd-qualifying trio is quoted together, raw
     assert ev.chi2_reduced == pytest.approx(result.statistics.chi2)
@@ -1756,7 +1658,7 @@ def test_e8_short_window_reports_the_collinear_triangle():
     a plan that frees displacement instead of the planted zero converges
     (χ²_red 0.95, Rwp 0.0127) with displacement +0.037 against a truth of 0.
     The report now carries the whole triangle: fitted displacement 119σ from
-    null but exchangeable with the held zero (R² = 1.0000), the
+    null while the held zero reproduces it (R² = 1.0000), the
     displacement↔cell soft mode, and the u/v/w combination — the evidence for ``ambiguous`` in a *converged* report."""
     from rietx.strategy.staged import RefinementPlan, Stage
 
@@ -1780,9 +1682,7 @@ def test_e8_short_window_reports_the_collinear_triangle():
     row = _exchange(report, "instrument.zero_shift")
     assert row.r2 > 0.999                                  # measured 0.99999
     assert row.partner == "instrument.geometry.sample_displacement"
-    assert row.exchangeable
-    assert "exchangeable with the held instrument.zero_shift" in report.summary
-    _assert_exchange_clause_shape(report.summary)
+    assert row.partner_significance > 50                   # measured 119
 
     ev = report.identifiability
     triangle = [m for m in ev.soft_modes
@@ -1819,6 +1719,7 @@ def test_identifiability_carrier_is_additive(truth):
 
     old = Identifiability(background_absorption={"phases.0.scale": 0.1})
     assert old.top_correlations == [] and old.exchangeability == []
+    assert old.roughness_absorption == {}
 
     full = Identifiability(
         background_absorption={},
@@ -1831,46 +1732,22 @@ def test_identifiability_carrier_is_additive(truth):
 
 
 # ----------------------------------------------------------------------
-# WP-1108 — the license beside the numbers: the statistics placement
+# The identifiability sentence, removed in thresholds version 1.29
 # ----------------------------------------------------------------------
-def test_license_rides_statistics_and_summary_from_one_render(truth):
-    """The identifiability clause is delivered twice from one render
-    (WP-1108): ``build_report`` appends it to the summary for that string's
-    readers and writes the same object to
-    ``result.statistics.identifiability_clause`` — the block measured agent
-    consumers grep back out of a piped response (protocol 2.2: in context
-    4/4 there against 3/4 in the summary, the v1.1 appendix).  A copy is
-    legal only as one authority rendering once, so the pair is pinned
-    bit-identical and the field is pinned to the renderer's own answer."""
-    from rietx.report import identifiability_clause
-    from rietx.schemas.results import ExchangeRow, Identifiability, RefinedParameter
+@pytest.mark.parametrize("stored", [None, "Two held parameters trade with the free ones."])
+def test_a_stored_identifiability_clause_opens_and_is_dropped(truth, stored):
+    """``Statistics.identifiability_clause`` was written into every result from
+    WP-1108 until version 1.29, null where nothing fired.  A file holding
+    either still opens, without the sentence."""
+    from rietx.schemas.results import RefinementResult
 
-    structure, ins, data = truth
-    result, _model, _values = _result_for(structure, ins, data)
-    # a firing exchange, hand-planted the way a fit would have screened it:
-    # the carrier holds the row, the parameters hold the partner's value/esd
-    result.identifiability = Identifiability(exchangeability=[
-        ExchangeRow(held="instrument.geometry.sample_displacement", r2=0.9999,
-                    partners={"instrument.zero_shift": -1.4})])
-    result.parameters = [RefinedParameter(
-        path="instrument.zero_shift", value=0.0317, stderr=0.0005)]
-    assert result.statistics.identifiability_clause is None  # no writer yet
-
-    report = build_report(result)
-    clause = result.statistics.identifiability_clause
-    assert clause is not None
-    assert report.summary.endswith("\n" + clause)        # bit-identical pair
-    assert clause == identifiability_clause(report.identifiability)
-    # the license is in the statistics block: the grep an agent runs on the
-    # serialized document returns the sentence itself, not a pointer
+    result, _model, _values = _result_for(*truth)
     dumped = result.model_dump(mode="json")
-    assert dumped["statistics"]["identifiability_clause"] == clause
-    assert "data has chosen" in dumped["statistics"]["identifiability_clause"]
-    # idempotent: a second build re-renders the same answer, and its own
-    # fresh summary carries the same appended substring
-    report2 = build_report(result)
-    assert result.statistics.identifiability_clause == clause
-    assert report2.summary.endswith("\n" + clause)
+    assert "identifiability_clause" not in dumped["statistics"]
+    dumped["statistics"]["identifiability_clause"] = stored
+    again = RefinementResult.model_validate(dumped)
+    assert again.model_dump(mode="json")["statistics"] == result.model_dump(
+        mode="json")["statistics"]
 
 
 @pytest.mark.parametrize("missing", ["structure", "instrument", "both"])
@@ -1888,66 +1765,8 @@ def test_a_model_without_what_it_was_compiled_from_is_refused(truth, missing):
     assert build_report(result).layer1_available is False
 
 
-def test_license_field_stays_none_when_nothing_fires(truth):
-    """``None`` is the honest empty state (WP-1076) and covers both causes —
-    no report built, and nothing crossed a comment threshold — never a
-    verdict about the fit."""
-    structure, ins, data = truth
-    result, model, values = _result_for(structure, ins, data)
-    assert result.statistics.identifiability_clause is None
-    build_report(result, model=model, values=values, structure=structure, instrument=ins)
-    assert result.statistics.identifiability_clause is None
-    dumped = result.model_dump(mode="json")
-    assert dumped["statistics"]["identifiability_clause"] is None
-
-
-def test_a_serialized_answer_delivers_the_license_beside_the_numbers():
-    """The acceptance pin: a real serialized answer carries the field inside
-    ``result.statistics``, bit-identical to what the 2.2 ``report_stat`` arm
-    delivered — the clause the answer's *own* report evidence renders, which
-    is exactly the shim projection's equivalence check
-    (``run_refine._project_license_placement``) satisfied by the package
-    itself.  The summary keeps its copy: the placement decision moved nothing
-    out (the WP-1108 design note).
-
-    It was one ``refine_json`` call until WP-1303; the response it validated
-    is assembled here from the two dumps it wrapped, so what the shim's
-    projection is held to is unchanged.
-    """
-    from rietx.report import identifiability_clause
-    from rietx.report.schemas import IdentifiabilityEvidence
-    from rietx.schemas.plan import PlanSpec
-
-    structure, ins, data = _truth(disp=-0.10)      # the R1 shape: a genuinely
-    start = ins.model_copy(deep=True)              # displaced specimen, fitted
-    start.geometry.sample_displacement.value = 0.0  # the lazy way (zero free)
-    plan = PlanSpec.model_validate({"stages": [
-        {"name": "scale_bkg",
-         "turn_on": ["phases.*.scale", "instrument.background.*"]},
-        {"name": "zero", "turn_on": ["instrument.zero_shift"]},
-        {"name": "cell", "turn_on": ["phases.*.cell.*"]},
-        {"name": "profile_w", "turn_on": ["instrument.profile.w"]},
-    ]})
-    ref = rx.Refinement(structure, start)
-    result = ref.fit(data, plan=plan)
-    # the report is built *before* the result is dumped, because building it is
-    # what writes the clause into ``result.statistics`` (WP-1108's declared
-    # write) — the envelope did the same two steps in the same order
-    report = ref.report(plan=plan)
-    response = {"result": result.model_dump(mode="json"),
-                "report": report.model_dump(mode="json")}
-    clause = response["result"]["statistics"]["identifiability_clause"]
-    assert clause is not None
-    assert clause == identifiability_clause(IdentifiabilityEvidence
-                                            .model_validate(
-                                                response["report"]
-                                                ["identifiability"]))
-    assert clause in response["report"]["summary"].splitlines()
-    assert "data has chosen" in clause             # the license, greppable
-
-
 # ----------------------------------------------------------------------
-# WP-1063 — the swap the clause names, run on demand
+# WP-1063 — the swap that settles an exchange, run on demand
 # ----------------------------------------------------------------------
 @pytest.fixture(scope="module")
 def displaced():
@@ -1970,17 +1789,17 @@ def displaced():
     return ref, data, ref.report()
 
 
-def test_compare_rivals_answers_the_clause_it_is_named_by(displaced):
+def test_compare_rivals_settles_an_exchange_the_fit_could_not(displaced):
     """The R1 shape, decided: the fit absorbed a real −0.10 mm displacement
-    into the zero and reports the pair as exchangeable at R² = 0.9999 — and
-    the swap separates them by a factor of ~3 in χ², recovering the planted
-    displacement to five digits.  Which is the point of the reworded clause:
-    'this fit cannot tell' is true, 'the data cannot tell' was not."""
+    into the zero and reports the pair at R² = 0.9999, the zero far from its
+    null — and the swap separates them by a factor of ~3 in χ², recovering the
+    planted displacement to five digits.  The fit cannot tell; the data can."""
     from rietx.report import compare_rivals
 
     ref, data, report = displaced
     finding = _exchange(report, "instrument.geometry.sample_displacement")
-    assert finding.exchangeable and finding.partner == "instrument.zero_shift"
+    assert finding.r2 > 0.999 and finding.partner == "instrument.zero_shift"
+    assert finding.partner_significance > 20
 
     comparison = compare_rivals(ref, data, finding)
     held_freed, partner_freed = comparison.rivals
@@ -2067,7 +1886,7 @@ def test_a_pair_member_with_no_null_is_refused_by_name(displaced):
 def test_a_pawley_fit_measures_the_exchange_and_runs_its_rivals():
     """WP-2062: the displaced specimen of ``displaced``, fitted in Pawley mode
     the same lazy way.  The scan projects the held displacement onto the free
-    columns *and* the intensity block, and still finds it exchangeable with
+    columns *and* the intensity block, and still finds it reproduced by
     the zero, since no intensity can shift a peak; the swap then recovers the
     planted displacement with both rivals refitting the intensities."""
     from rietx.report import compare_rivals
@@ -2106,7 +1925,7 @@ def test_comparing_before_a_fit_is_refused(truth):
 
 def test_an_exchange_row_with_no_partner_is_refused_by_name():
     """``ExchangeFinding.partner`` is None when no loading names a nulled
-    parameter; that row can never be ``exchangeable``, and it has no swap."""
+    parameter; that row has no significance, and it has no swap."""
     from rietx.report.layer2 import _rival_pair
     from rietx.report.schemas import ExchangeFinding
 

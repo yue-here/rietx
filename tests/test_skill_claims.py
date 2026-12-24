@@ -142,10 +142,9 @@ def _shift_band():
 def _rival_ratio():
     """The orientation is measured on a real fit by
     `test_fitreport_layers.test_chi2_ratio_orientation_is_held_over_partner`;
-    here the schema's statement of it and the band's value."""
+    here the schema's statement of it."""
     from rietx.report.schemas import RivalComparison
 
-    assert rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO == 1.10
     assert "``rivals[0].chi2 / rivals[1].chi2``" in RivalComparison.__doc__
     assert "index 0 frees the finding's **held** candidate" in RivalComparison.__doc__
 
@@ -167,17 +166,15 @@ CLAIMS: dict[str, Callable[[], None]] = {
     "Gaussian and Lorentzian halves of 0.6·H combine to about H": _width_seed,
     "| size · strain | 1/cosθ · tanθ |": _size_strain_signatures,
     "or the default P-spline": _background_zero,
-    "Above a correlation of 0.98 (`HIGH_CORRELATION`)": _correlation_guard,
+    "`HIGH_CORRELATION` (info) lists each pair above |ρ| = 0.98": _correlation_guard,
     "(`occ₁ = 1 − occ₀` is `scale=-1, offset=1`)": _complementary_occupancy,
     "Above 0.1 under `converged`": _shift_band,
-    "If max(r, 1/r) of its `chi2_ratio` r (held over partner) is at least "
-    "`rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO` (1.10)": _rival_ratio,
+    "Its `chi2_ratio` is held over partner, so below 1 the held one fits better": _rival_ratio,
     "Rietveld over Le Bail Rwp: ≫ 1": _lebail_gap_orientation,
 }
 
 #: fragment of the body -> why its number is not the package's to pin.
 NOT_CLAIMS: dict[str, str] = {
-    "The starting cell is within ~1 %": "a rule of thumb for the fixed peak windows; no package constant",
     "The starting width is within ×2": "a tolerance the agent applies; no package constant",
     "McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36": "a citation",
     "no occupancy above 1": "physics, not a package setting",

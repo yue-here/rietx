@@ -249,11 +249,9 @@ def test_summary_refuses_a_plan_beside_a_report():
 def test_summary_leaves_the_result_as_it_found_it(tmp_path):
     """The evidence behind the ``Refinement.summary`` seat's answer-invariant
     rows in ``rietx._audit``: every option of the view reads a finished fit
-    and moves nothing in it.  The one field it writes is the report's
-    declared cross-document write, ``Statistics.identifiability_clause``
-    (WP-1108), a sentence and no fitted number."""
+    and moves nothing in it."""
     def answer(res):
-        return res.model_dump(mode="json", exclude={"statistics": {"identifiability_clause"}})
+        return res.model_dump(mode="json")
 
     ref, result = _fit()
     before = answer(result)
