@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), screens, findings and files are the fit's (PR #2615), and it stores what the run said; PR #1475 builds the other tasks
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), screens, findings and files are the fit's (PR #2615), it stores what the run said, and going back to it restores its settings; PR #1475 builds the other tasks
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-10-16 — a view over what the fit already computes; the one defect in it is a suggestion naming a field that does not exist, which misleads but changes no number
@@ -115,6 +115,50 @@ disagree.
 - Issue #992.
 
 ## Handover log
+
+- **2026-12-24, going back to a step gives the fit's model and settings** — on branch `history-step-redraw`, on
+  top of `history-step-findings` (ghostshift runner, unattended). No PR yet: the shift lead merges it.
+  - **Ruled by Yue on 2026-12-24, for item 3 below:** "Go with your lean on excluded region history. Essentially it
+    should behave as people expect with history (fully restoring the previous state)". The measure is "general
+    software usage. I'm not 100% though, since this is new territory for xrd". **Settled by Claude on that principle:**
+    option 3 of the brief, a stored field, and not option 2. It is in [rulings.md](../rulings.md).
+  - **1. A step whose site multiplicity was kept is drawn as its fit.** The step the fit started from has the atom off
+    the special position, so the count is read there (`refine._fitted_sites`). No field is stored. On the split pair of
+    `test_site_multiplicity_kept.py` a return drew 24.1 % for a fit at 7e-8 %. The two are now equal, and the CIF is
+    the fit's line for line. Where earlier steps give several counts and none gives back the recorded Rwp, the nearest
+    is drawn and no file is written.
+  - **2. The words for other channels.** The Report tab says `fitted over other channels` beside the Rwp. `replay`
+    carries `HISTORY_OTHER_CHANNELS` (warning, new). Since item 3 both concern only steps from before the field.
+  - **3. A step stores its excluded regions** (`RefinementState.excluded_regions`; `None` is not on record, `[]` is
+    nothing excluded). `Make current`, `Branch from here…`, `checkout` and `branch` set the project's regions, 2θ range
+    and mode to the step's. One line says what changed, a `UserWarning` in Python. `replay` and a step's curve use
+    the step's own regions. `Project.run_stage` with no range set now fits the whole pattern, as `Project.fit` does.
+    `⌘Z` leaves the settings alone, so after "exclude, then fit" the first undo takes back the fit.
+  - **Siblings of item 1**, other choices of a fit that a return cannot know:
+
+    | Choice | Measured | Now |
+    |---|---|---|
+    | free directions of a kept site | y came back with no esd | the fit's, same esds |
+    | a full site 2e-4 off its mirror, merged by the return | 46.7 % for a fit at 2.6e-9 % | drawn at 1.6e-3 %, files refused |
+    | excluded regions (fluorapatite with ice lines) | 11.05 % for a step recorded at 26.44 % | equal on new steps, said on old ones |
+    | regions of a single stage in `summary()` | the line was missing | there |
+    | an anisotropic tensor on the split pair | none found: a tensor the mirror allows closes and draws, one it forbids stops short at y = 0.2505 | nothing to do |
+    | `fit` itself, a `vary=True` atom landing on a fully fixed position | raises at the end | not fixed, WP-2418 |
+
+    Moment frames are Mike's.
+  - **Known limits.** An edit's step holds the last fit's mode, since the mode also says how its stored intensities
+    are read. So: fit in Rietveld, switch to Le Bail, tick a parameter, fit, go back to the tick, and Rietveld returns.
+    A setting changed after the last step is on no record. `checkout` in Python reaches `project.json` at the next
+    `Project.save`. An older rietx refuses a history with the field.
+  - **Settled by Claude, checked blind** (ten calls, ten the same pick; the checker had met the code while searching,
+    so it is weak evidence): the count read from an earlier step; the step's regions over the caller's in `replay`; the
+    new code; the `UserWarning`; an edit's step holding the settings in force; no save inside `checkout`; Accept and Go
+    back keeping the settings the person had. The checker added two things. A nearest start that matches nothing is
+    a guess, so its files are refused. No ruling covers the merge of a site's own images, so that is existing behaviour.
+  - **For Yue:** the place and words of the put-back line (the status bar for about 5 s, and the Console), and of
+    `fitted over other channels` in the Report tab. Also the `Restore` button on a History row. It loads a step's
+    values as pending edits and leaves the regions, range and mode alone, as before. Should it bring them too?
+  - **Gates**: running when this was written, see the next commit.
 
 - **2026-12-24, a history step stores what its fit's run said** — on branch `history-step-findings`, from the
   eleventh stack of the shift (ghostshift runner, unattended). No PR yet: the shift lead merges it.
