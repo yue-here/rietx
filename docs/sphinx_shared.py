@@ -140,7 +140,11 @@ from rietx.report.schemas import (
     VALIDITY_RADIUS_FWHM,
 )
 from rietx.schemas.fraction import FRACTION_PROFILE_DCHI2
-from rietx.schemas.indexing import MAX_RELATIVE_SIGMA_Q, MIN_LINES_PER_DOF
+from rietx.schemas.indexing import (
+    MAX_RELATIVE_SIGMA_Q,
+    MIN_LINES_CUBIC,
+    MIN_LINES_PER_DOF,
+)
 from rietx.schemas.interval import PARAMETER_INTERVAL_MAX_REFITS
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import RIGID_BODY_OVERLAP_FACTOR
@@ -314,6 +318,7 @@ MYST_SUBSTITUTIONS = {
     "AXIS_STEP": AXIS_STEP,
     "MAX_AMBIGUITY_INDEX": MAX_AMBIGUITY_INDEX,
     "MAX_RELATIVE_SIGMA_Q": MAX_RELATIVE_SIGMA_Q,
+    "MIN_LINES_CUBIC": MIN_LINES_CUBIC,
     "MIN_LINES_PER_DOF": MIN_LINES_PER_DOF,
     # the formula-volume window (WP-1510, a ceiling only since WP-2030): the
     # scatter of one crystal, and Hofmann's band, whose upper edge is the ceiling
