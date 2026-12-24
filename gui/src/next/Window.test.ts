@@ -27,6 +27,10 @@ let planned: any[] = [];
 const patchProject = vi.fn(async (body: any): Promise<any> =>
   ({ ...served, doc: { ...served.doc, ui: body.ui ?? {} } }));
 const putRecovery = vi.fn(async () => ({}));
+const agentView = vi.fn(async (_path: string, _view: any, _withhold?: boolean): Promise<any> => null);
+const patchSettings = vi.fn(async (_ui: any): Promise<any> => ({}));
+let attached = false;
+let ui: any = {};
 const TEXT = 'rxt 1\nproject "fap"\n';
 const putTextdoc = vi.fn(async (text: string, _rev: string, validateOnly: boolean) =>
   validateOnly ? { would_change: true } : { text, revision: "r2", applied: ["ref.set_values({...})"] });
@@ -34,12 +38,12 @@ const putTextdoc = vi.fn(async (text: string, _rev: string, validateOnly: boolea
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; empty = false; },
   api: {
-    settings: async () => ({ ui: {} }),
-    patchSettings: async () => ({}),
+    settings: async () => ({ ui }),
+    patchSettings: (patch: unknown) => patchSettings(patch),
     version: async () => ({ package_version: "9.9.9" }),
     project: async () => served,
     patchProject: (body: unknown) => patchProject(body),
-    runState: async () => ({ state: "idle", run: {} }),
+    runState: async () => ({ state: "idle", run: {}, agent: { mode: "approval", n: 0, attached } }),
     capabilities: async () => ({}),
     help: async () => ({ docs_url: null }),
     recent: async () => ({ recent }),
@@ -59,6 +63,8 @@ vi.mock("../api", () => ({
     history: async () => ({ head: "n1", nodes: [{ id: "n0", kind: "root", parents: [] },
                                                 { id: "n1", kind: "stage", parents: ["n0"] }] }),
     checkout: (node: string) => checkout(node),
+    agentView: (path: string, view: unknown, withhold?: boolean) =>
+      withhold ? agentView(path, view, true) : agentView(path, view),
     textdoc: async () => ({ text: TEXT, revision: "r1" }),
     putTextdoc: (t: string, r: string, v: boolean) => putTextdoc(t, r, v),
   },
@@ -94,6 +100,10 @@ beforeEach(() => {
   served = PROJECT;
   runFit.mockClear();
   checkout.mockClear();
+  agentView.mockReset();
+  patchSettings.mockReset();
+  attached = false;
+  ui = {};
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 });
 
@@ -287,6 +297,108 @@ describe("the action bar", () => {
     flushSync();
     expect(bar()).toContain("9.28 %");
     expect(bar()).toContain("1.66");
+  });
+});
+
+describe("what an agent is told of the screen (WP-2401)", () => {
+  const whole = { graph: "pattern", two_theta: null, selected: [], selected_peak: null, pattern_label: null };
+
+  it("is the graph that is up, said once as it settles, and none while the graphs are hidden", async () => {
+    await boot();
+    expect(agentView).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1));
+    expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", whole);
+    button("Hide the graphs")!.click();
+    flushSync();
+    await vi.waitFor(() => expect(agentView).toHaveBeenLastCalledWith(
+      "/tmp/fap.rex", { ...whole, graph: null }));
+    expect(agentView).toHaveBeenCalledTimes(2);
+  });
+
+  it("is said again on the return to this window, and withdrawn as the page closes", async () => {
+    await boot();
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(2));
+    expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", whole);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", null);
+  });
+
+  it("is not said by a tab behind another, until the person turns to it", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    try {
+      await boot();
+      button("Hide the graphs")!.click();
+      flushSync();
+      await new Promise((resolve) => setTimeout(resolve, 400)); // past the page's own wait
+      expect(agentView).not.toHaveBeenCalled();
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1));
+      expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", { ...whole, graph: null });
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  const seen = { ...whole, two_theta: [24, 31], withheld: [], turned_off: false };
+  const line = () => document.querySelector("footer .sees .words")?.textContent?.trim() ?? "";
+  const box = () => document.querySelector<HTMLInputElement>(".dlg input[type=checkbox]")!;
+
+  it("is said on the status bar as the server answers it, while an agent is attached", async () => {
+    agentView.mockResolvedValue(seen);
+    await boot();
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalled());
+    await tick();
+    expect(line()).toBe("");
+    unmount(app!);
+    attached = true;
+    await boot();
+    await vi.waitFor(() => expect(line()).toBe("Agent sees: 24.0–31.0° 2θ"));
+    // the page sends the view with the ×, and says what the server then hands out
+    agentView.mockResolvedValue({ ...seen, two_theta: null, withheld: ["two_theta"] });
+    button("Withhold from the agent")!.click();
+    expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", whole, true);
+    await vi.waitFor(() => expect(line()).toBe("Agent sees: Pattern graph, range withheld"));
+    expect(button("Withhold from the agent")).toBeUndefined();
+  });
+
+  it("is not sent once Settings turns it off, and is sent again when it is on", async () => {
+    attached = true;
+    agentView.mockResolvedValue(seen);
+    await boot();
+    await vi.waitFor(() => expect(line()).not.toBe(""));
+    document.querySelector<HTMLButtonElement>("footer .sees .words")!.click();
+    flushSync();
+    expect(box().checked).toBe(true);
+    box().click();
+    flushSync();
+    expect(patchSettings).toHaveBeenLastCalledWith({ agent_view: false });
+    expect(line()).toBe("");
+    const sent = agentView.mock.calls.length;
+    window.dispatchEvent(new Event("focus"));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(agentView).toHaveBeenCalledTimes(sent);
+    box().click();
+    flushSync();
+    await vi.waitFor(() => expect(line()).toBe("Agent sees: 24.0–31.0° 2θ"));
+  });
+
+  it("stays on where the server did not take the choice", async () => {
+    await boot();
+    patchSettings.mockRejectedValue(new Error("refused"));
+    button("Settings")!.click();
+    flushSync();
+    box().click();
+    await vi.waitFor(() => expect(box().checked).toBe(true));
+  });
+
+  it("is never sent by a window opened with it off", async () => {
+    ui = { agent_view: false };
+    await boot();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(agentView).not.toHaveBeenCalled();
   });
 });
 

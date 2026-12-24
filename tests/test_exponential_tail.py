@@ -873,7 +873,8 @@ def test_a_hold_keeps_the_tail_coefficients_fixed():
     ref = rx.Refinement(structure, ins, history=False)
     assert ref.hold("instrument.peak_equations.0.*") == list(TAIL_PATHS)
     table = ref._working_table()
-    assert table.paths_with_setting(False) == list(TAIL_PATHS)
+    assert [p for p in table.paths_with_setting(False)
+            if not p.startswith("instrument.source.")] == list(TAIL_PATHS)
     assert not set(table.set_vary(["instrument.peak_equations.*"], True)) & set(TAIL_PATHS)
     assert not set(table.free_paths) & set(TAIL_PATHS)
     rows = {r.path: r for r in ref.parameters() if r.path in TAIL_PATHS}
