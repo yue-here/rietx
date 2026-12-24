@@ -740,8 +740,10 @@ def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
             sources = [s for s, moved in reach.items() if s != path and path in moved
                        ] or [path]
             fixed = [s for s in sources if mode_fixed_column(reach.get(s, [s]), pmodes)]
+            # a bank's incident spectrum is held by the mode too and belongs to
+            # no phase; the bank's compile refuses the row by its own rule
             held = [p for p in (path, *(p for s in fixed for p in reach.get(s, [s])))
-                    if mode_fixed_path(p, pmodes)]
+                    if mode_fixed_path(p, pmodes) and _PHASE_PATH.match(p)]
             if not held or freed.intersection(sources).difference(fixed):
                 continue
             ip = int(_PHASE_PATH.match(held[0]).group(1))

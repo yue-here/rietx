@@ -31,6 +31,7 @@ A, C, SCALE = 4.02, 4.05, 0.5
 GRID = np.exp(np.arange(np.log(11000.0), np.log(52000.0), 1e-3))
 SPECTRUM = [1.0, 5.0, 0.08, 2.0, 0.003] + [0.0] * 6
 PT = "instrument.source.profile_tof."
+SPECTRUM_P2 = "instrument.source.incident_spectrum.p2"
 SHAPE = ["phases.*.cell.a", "phases.*.cell.c", PT + "sig1", PT + "beta0",
          "phases.*.lor_strain"]
 PLAN = rx.RefinementPlan(stages=[
@@ -481,6 +482,20 @@ def test_le_bail_is_refused(data):
 def test_a_pawley_phase_in_a_rietveld_fit_is_refused(data):
     s = perovskite()
     s.phases[0].intensities = "pawley"
+    _refused(r"\['T'\].*Rietveld fit.*mode='pawley'", data, mode="rietveld", structure=s)
+
+
+@pytest.mark.parametrize("row", [
+    rx.LinearRestraint(terms=[(SPECTRUM_P2, 1.0)], target=5.0, sigma=1.0),
+    rx.ExpressionRestraint(expression="p", paths={"p": SPECTRUM_P2}, target=5.0,
+                           sigma=1.0)], ids=["linear", "expression"])
+def test_a_restraint_on_the_spectrum_beside_a_pawley_phase_is_refused(row, data):
+    """The mode holds the spectrum, which belongs to no phase, so the check of
+    rows on held values has no phase to name: it died on an ``AttributeError``
+    before the bank could say what it does not take."""
+    s = perovskite()
+    s.phases[0].intensities = "pawley"
+    s.restraints = [row]
     _refused(r"\['T'\].*Rietveld fit.*mode='pawley'", data, mode="rietveld", structure=s)
 
 
