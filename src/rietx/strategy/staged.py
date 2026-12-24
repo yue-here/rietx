@@ -1890,6 +1890,17 @@ class GuardFinding:
                    detail=f" (ρ={cos:+.3f}{gap})", limit=limit)
 
     @classmethod
+    def constraint_active(cls, label: str, paths: tuple[str, ...]
+                          ) -> "GuardFinding":
+        """The free columns an inequality block's rows hold at the answer
+        (:func:`row_findings`, WP-2018 Q4).  ``label`` is the block's
+        (``"instrument.profile (phases.0)"`` for the Γ_G² floor).  It sits in
+        ``GuardReport.at_bounds`` beside the box's findings, so ``at_bound``
+        reads it, and its code is ``CONSTRAINT_ACTIVE``, the diagnostic that
+        reports the block and whose message names these paths."""
+        return cls("CONSTRAINT_ACTIVE", tuple(paths), None, label)
+
+    @classmethod
     def tied_at_bound(cls, path: str, gap_over_esd: float, *,
                       limit: tuple[str, float]) -> "GuardFinding":
         """A tied value held on its own limit by the row the LM step keeps
@@ -3000,6 +3011,28 @@ def _exact_active_bounds(outcome):
     return active
 
 
+def solved_bounds(outcome, bounds):
+    """The box ``outcome``'s solve held, where it recorded one, else ``bounds``.
+
+    ``bounds`` is the table's own ``bounds()`` now.  The two differ where a
+    limit is anchored at a value the commit has since moved: the default cell
+    window, re-centred on the answer, reads the answer as interior although
+    the solver stopped on the window's edge (WP-2018 C3a, Q13).  So the bound
+    test reads the limits the solver used (:attr:`~rietx.optimize.
+    least_squares.LSQOutcome.bounds`), and the table's only on a column a
+    chart change moved, which the record marks ``nan``, or where no solve
+    recorded a box.
+    """
+    import numpy as np
+
+    used = getattr(outcome, "bounds", None)
+    lo, hi = (np.asarray(b, dtype=np.float64) for b in bounds)
+    if used is None or len(used[0]) != len(lo):
+        return lo, hi
+    ulo, uhi = (np.asarray(b, dtype=np.float64) for b in used)
+    return (np.where(np.isnan(ulo), lo, ulo), np.where(np.isnan(uhi), hi, uhi))
+
+
 def bound_findings(bounds, free: list[str], theta, *,
                    cos=None, esd=None, active=None) -> list[GuardFinding]:
     """Free paths whose bound **carried load** — the one place this happens.
@@ -3143,6 +3176,39 @@ def bound_findings(bounds, free: list[str], theta, *,
         # outward would be *lowering* θ, i.e. g > 0; −1 at an upper one
         if sign * c > 0.0 and abs(c) >= BOUND_HIT_COS_MIN:
             out.append(GuardFinding.at_bound(path, c, scaled, limit=which))
+    return out
+
+
+def row_findings(outcome, free: list[str]) -> list[GuardFinding]:
+    """The inequality rows that hold the answer, one finding per block, as
+    :func:`bound_findings` takes the box (WP-2018 Q4).
+
+    WP-1929 keeps a row on its bound in the matrix and flags it
+    ``at_bound``.  A Γ_G² row is that bound on a combination of columns:
+    where the data ask for no Gaussian width at a reflection, the row holds
+    U, V, W and the phase's Gaussian terms together, and before this they
+    read ``at_bound`` False beside free-fit esds, with the only record a
+    ``CONSTRAINT_ACTIVE`` naming no path.  So every free column a holding
+    row reaches is reported, read off the driver's own test
+    (:attr:`~rietx.optimize.least_squares.LSQOutcome.active_rows`: on the
+    face, positive multiplier) where its box set is exact
+    (:func:`_exact_active_bounds`), and nowhere else.
+
+    A tied entry's own bound rows are left out: :func:`tied_bound_findings`
+    reports the tied value, which is the row's meaning, and its source
+    columns are not the thing held.
+    """
+    rows = getattr(outcome, "active_rows", None)
+    if not rows or _exact_active_bounds(outcome) is None:
+        return []
+    out: list[GuardFinding] = []
+    for label in sorted(rows):
+        if pressed_tied_paths({label: 1}):
+            continue
+        mask = rows[label]
+        paths = tuple(p for p, m in zip(free, mask, strict=False) if m)
+        if paths:
+            out.append(GuardFinding.constraint_active(label, paths))
     return out
 
 
@@ -3393,10 +3459,14 @@ def check_guards(table, outcome, threshold: float,
                 raise
 
     report.at_bounds = bound_findings(
-        table.bounds(), free, outcome.theta,
+        solved_bounds(outcome, table.bounds()), free, outcome.theta,
         cos=getattr(outcome, "residual_cosine", None),
         esd=getattr(outcome, "stderr_internal", None),
         active=_exact_active_bounds(outcome))
+    # the rows an LM inequality block holds at the answer, taken as the box
+    # is (WP-2018 Q4): ``at_bound`` projects them, ``CONSTRAINT_ACTIVE`` names
+    # them, and ``refine._guard_diagnostics`` leaves them to that finding
+    report.at_bounds += row_findings(outcome, free)
     # a tied value the LM step held on its own limit (WP-1325): the esds are
     # built only when a tied bound row pressed, which a default table never has
     pressed = pressed_tied_paths(getattr(outcome, "truncated_by", None))
