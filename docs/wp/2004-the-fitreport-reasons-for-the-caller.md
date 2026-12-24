@@ -373,6 +373,8 @@ where one degree covers much more of the pattern, they also missed shadows. A st
 
   A gap of 1.2° is left out by the limit alone, and no field says so. A longer one is often named in part, and a caller who excludes
   only that part keeps the rest in the fit. Branch `dead-gap-long` measures this case.
+  *Measured again with that branch merged (stack 13):* the table is the same, since these runs count. A gap filled with one value
+  at or below zero is now named whole at any length (WP-2337).
 - **The skill has no line on plotting the pattern before the first fit.** The line needs a source outside rietx. McCusker et al. 1999
   ask for a look at the difference plot during the refinement and at the background fit, and say nothing on the raw pattern.
   `docs/practice.md` has only the programs' views of a raw series. A text search of the 83 papers held on Rietveld refinement found none.
