@@ -1541,7 +1541,7 @@ npm --prefix gui test && npm --prefix gui run check
   *Questions for Yue*: none new. The open ones on this PR stand (`strict`, the two code
   names, the writers' default). The TOPAS absorption and the GSAS refusals above join
   the default question. *(The TOPAS half was answered on 2026-12-24 in WP-1911, PR #2628: a typed
-  radius or thickness is refused at the default, and a transmission plate is written and named.)*
+  radius or thickness is refused at the default, and so is every transmission plate.)*
   Next: Yue reads the list on the review page.
 
 - **2026-12-17, export dialog words** — The export dialog's two lists now name each

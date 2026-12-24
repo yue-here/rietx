@@ -218,7 +218,7 @@ A term with no TOPAS statement here is refused by name rather than dropped:
 - a background other than the Chebyshev and P-spline ones;
 - a polarisation K outside 1/2 to 1, which has no `LP_Factor` angle;
 - a capillary offset;
-- an absorption correction, or surface roughness. The correction is on where you state `mu_r` or `mu_t`, and where rietx works one out from `capillary_radius_mm` or `thickness_mm`. Set `mu_r` to 0 to turn it off for a capillary. For a flat plate, set `mu_t` and `thickness_mm` to `None`;
+- an absorption correction, or surface roughness. The correction is on where you state `mu_r` or `mu_t`, and where rietx works one out from `capillary_radius_mm` or `thickness_mm`. Set `mu_r` to 0 to turn it off for a capillary. For a flat plate in reflection, set `mu_t` and `thickness_mm` to `None`. A flat plate in transmission keeps a sec θ factor that nothing turns off, so writing one always needs `strict=False` ([Terms a TOPAS file omits](#sec-topas-omits));
 - a [peak equation](#sec-peak-equations), on a phase or on the instrument;
 - a λ/n harmonic, and a declared extra component;
 - a phase with both a magnetic-only width and extinction, since rietx's one Sabine factor on the summed |F|² has no two-`str` statement in TOPAS.
@@ -229,11 +229,13 @@ A polarisation outside the range becomes the nearest `LP_Factor`.
 Everything else on the list is left out.
 The magnetic-only width with extinction stays refused.
 
+(sec-topas-omits)=
 ### Terms a TOPAS file omits
 
 rietx multiplies the intensities of a flat plate in transmission by sec θ, since the illuminated volume grows as the plate tilts.
-The file does not state that factor.
-`TOPAS_FIELD_NOT_WRITTEN` names it and gives its size over your range, a factor of 1.99 between 10° and 120° 2θ.
+The file does not state that factor, so `write_topas_inp` with `pattern=` refuses the geometry.
+The message gives the factor's size over your range, 1.99 between 10° and 120° 2θ.
+With `strict=False` and `diagnostics=[]` the file is written without it, and [`EXPORT_SETTING_CHANGED`](diagnostics-projects.md#export_setting_changed) says so.
 A refinement in TOPAS without the factor returns displacement parameters that are too low, by about 0.9 Å² over that range with Cu Kα.
 Over 5° to 60° with Mo Kα the shift is 0.13 Å².
 

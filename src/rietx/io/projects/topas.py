@@ -6378,11 +6378,10 @@ def from_structure(structure: Structure, *,
     ``str``-level lines without it (a free width written over its name). A
     whole input names only a preferred orientation with r ≠ 1 under
     ``TOPAS_FIELD_NOT_WRITTEN``, the one phase term it neither writes nor
-    refuses.  The refusals include an absorption correction, stated or worked
-    out by rietx from a capillary radius or a thickness, and a peak equation.
-    A transmission plate with neither ``mu_t`` nor ``thickness_mm`` is written,
-    and ``TOPAS_FIELD_NOT_WRITTEN`` names its sec(theta) factor with its size:
-    that geometry cannot switch the factor off (WP-1911).
+    refuses.  The refusals include a peak equation and an absorption correction:
+    one you state, one rietx works out from a capillary radius or a thickness,
+    and the sec(theta) factor of a transmission plate, which that geometry
+    cannot switch off (WP-1911).
 
     With ``instrument=`` and no ``pattern=`` the file is the ``str`` blocks
     with their peak shape.  It never states the data, the wavelengths, the
@@ -6752,31 +6751,9 @@ def _refined_diagnostics(structure: Structure, instrument,
     out = written_neutral_diagnostics(
         structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS")
     out += _not_written_diagnostics(structure, whole=instrument is not None)
-    if instrument is not None:
-        out += (_no_pattern_diagnostics(instrument) if pattern is None
-                else _plate_diagnostics(instrument, pattern))
+    if instrument is not None and pattern is None:
+        out += _no_pattern_diagnostics(instrument)
     return out
-
-
-def _plate_diagnostics(instrument, pattern) -> list[Diagnostic]:
-    """The sec(theta) factor of a transmission plate with no absorption stated,
-    at either ``strict``: that geometry cannot switch it off, so refusing it
-    would refuse every such export (WP-1911)."""
-    from .export_loss import plate_factor_alone, record
-    from .topas_input import plate_factor_words
-
-    if not plate_factor_alone(instrument.geometry):
-        return []
-    record("instrument.geometry.kind", "Absorption correction")
-    return [Diagnostic(
-        level="warning", code="TOPAS_FIELD_NOT_WRITTEN",
-        where=["instrument.geometry.kind"],
-        message=("The file states no 1/cos(theta) intensity factor. rietx applies "
-                 "one to a flat plate in transmission, since the plate's "
-                 f"illuminated volume grows with angle, and {plate_factor_words(pattern)}."),
-        suggestion=("Add the factor to the peak intensities in TOPAS before you "
-                    "compare results. Without it, displacement parameters refined "
-                    "there come out lower."))]
 
 
 def _no_pattern_diagnostics(instrument) -> list[Diagnostic]:

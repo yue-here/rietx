@@ -701,16 +701,20 @@ land alone before the transform exists.
       the setting that switches the correction off, and `strict=False`. Size: NAC at 1.54 Å in a
       capillary of radius 0.25 mm differs by 0.49 of the tallest peak after the best single scale;
       at 0.41 Å and 0.4 mm by 0.0001. Fluorapatite on a flat plate 0.05 mm thick, 0.009.
-    - *A transmission plate with neither* has no switch, so the default writes it and names the
-      factor with its size over the fitted range (`TOPAS_FIELD_NOT_WRITTEN`, a comment line in the
-      file and the GUI's export list).
+    - *A transmission plate* is refused too, stated absorption or not (below). rietx has no switch
+      for its factor, so the message gives the size over the fitted range and `strict=False` alone.
+      With `strict=False` the file is written and `EXPORT_SETTING_CHANGED` gives the size. Checked by a run:
+      the GUI's export still writes such a project, with that note.
     - No example, tutorial, GUI example project or case in `tests/topas_export_cases.py` uses a
       radius, a thickness or a transmission plate, so none of them changes from written to refused.
     - A `mu_r` of 0 means no correction, and TOPAS refused it on main. It is written now.
-  - **Question for Yue: should a transmission plate be refused at the default?** Naming it breaks
-    the rule that a file computing a different pattern is refused. Refusing it stops every
-    export of that geometry, and the user has nothing to switch off. FullProf's writer refuses it
-    on main, so the two writers now differ. Measured as the pattern with the factor against the
+  - **A transmission plate is refused at the default: settled by Claude under the 2026-12-18 ruling.**
+    Yue accepted that day that a file which would state a different pattern is refused at the default
+    (WP-2378). FullProf's writer already refuses this model, and the generality judge failed the
+    exception an earlier state of this PR made. *The alternative* is to write the file with a warning.
+    Its case: a refusal stops every default export of that geometry, which worked before, and the user has nothing
+    to switch off in rietx. It loses because `strict=False` is the way on, and because a caller who passes
+    no `diagnostics=` would see no warning. The size, as the pattern with the factor against the
     pattern without it (`Kα1` alone, no background):
 
     | Structure | Radiation, 2θ | sec θ, last over first | Largest difference after the best scale, of the tallest peak | Common shift of B that stands in for the factor | What is left after it |
@@ -723,7 +727,7 @@ land alone before the transform exists.
     | Fluorapatite | Mo, 5-60° | 1.15 | 0.004 | −0.14 Å² | 0.0002 |
 
     So a refinement in TOPAS fits about as well, and every displacement parameter comes out low by
-    about the shift in the table. Writing the factor into TOPAS ends the question. It needs a
+    about the shift in the table. Writing the factor into TOPAS would end the refusal. It needs a
     TOPAS run.
   - Measured:
     - Bytes, this branch against main c6972defa, Windows 11, Python 3.12. 582 writes over
@@ -816,15 +820,19 @@ land alone before the transform exists.
     > Evidence that would change the verdict: a maintainer's ruling for the exception, or both
     > writers treating the model alike with the reason in the WP.
 
-    Author: it stays a warning until Yue answers the question above, because main wrote this file
-    without a word and a refusal would stop an export that works today.
+    Author: changed after this verdict. The writer now refuses the model at its default, the first
+    of the judge's two ways, and `topas._plate_diagnostics` is gone.
   - Tests (Windows 11, Python 3.12, `[dev]`, main c6972defa merged): the 37 test files of the
     writers, their readers, help, audit table, skill, manual and GUI file menu, slow rows
     included, 3316 passed, 1 skipped, 4 xfailed. Ruff, Vale, the audit, skill, rulebook and
     printout limits and a fresh `sphinx -W` build pass.
     Fast selection at a9a224c03, the last commit that touches code: 24103 passed, 642 skipped,
     44 xfailed. Main's own count was not measured. The 18 tests added take 3.4 s in all.
-  - Next: Yue's answer on the transmission plate, then Parts B to D's decisions as before.
+    After the plate's refusal, with main a0a97dea8 merged: the export-loss, TOPAS, FullProf,
+    help, audit-table, skill, manual, docs-consistency, portability and GUI file-menu tests, slow rows included,
+    gave 2482 passed, 1 skipped and 3 xfailed. Ruff, Vale, the audit and printout checks and a fresh
+    `sphinx -W` build pass. The fast and the slow suite were not run again after it.
+  - Next: Parts B to D's decisions as before.
 
 - **2026-12-24** (ghostshift runner, #2582 only, PR #2611). A FullProf file written from a fit
   does not hold the fitted background. It holds two points at height 10 that FullProf does not

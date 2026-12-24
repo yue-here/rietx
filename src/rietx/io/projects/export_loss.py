@@ -232,7 +232,7 @@ def lose_peak_equations(lose, rows, *, program: str) -> None:
 
 def absorption_in_use(geometry) -> tuple[str, str, str] | None:
     """``(path, why, how to switch it off)`` where rietx applies an absorption
-    correction, else None.
+    correction, else None.  The third is empty on a transmission plate.
 
     Stated or implied (``CompiledModel._absorption``): a ``mu_r`` above 0; a
     capillary radius, from which rietx estimates one; a ``mu_t`` or a thickness
@@ -257,8 +257,7 @@ def absorption_in_use(geometry) -> tuple[str, str, str] | None:
         if plate_factor_alone(geometry):
             return "instrument.geometry.kind", why, ""
         return (f"instrument.geometry.{name}",
-                f"{why}, and {clear} adds the plate's absorption",
-                f"Set {clear} to None to leave the absorption off in rietx")
+                f"{why}, and {clear} adds the plate's absorption", "")
     elif clear:
         return (f"instrument.geometry.{name}",
                 f"{clear} {'are' if ' and ' in clear else 'is'} declared, so "

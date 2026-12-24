@@ -777,20 +777,26 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     # stated or implied, since the pattern changes either way: NAC at 1.54 Å
     # in a capillary of radius 0.25 mm differs from the same model without one
     # by 0.49 of its largest peak, after the best single scale (WP-1911)
-    absorbing = absorption_in_use(geom)
-    if plate_factor_alone(geom):
-        # nothing here can be switched off, so a refusal would stop every such
-        # export; `plate_factor_words` gives the caller the size instead
-        notes.append("not in this file: the 1/cos(theta) intensity factor rietx "
-                     "applies to a flat plate in transmission")
-    elif absorbing is not None:
-        lost(f"{absorbing[1]}, and this writer does not state the correction "
-             f"in TOPAS, so the file can compute a different pattern. "
-             f"{absorbing[2]}, or pass strict=False with diagnostics=[] to write "
+    if (absorbing := absorption_in_use(geom)) is not None:
+        path, why, off = absorbing
+        way, size = f"{off}, or pass" if off else "Pass", ""
+        message = "Absorption correction. The file states none."
+        if geom.kind == "flat_plate_transmission":
+            # rietx has no switch for sec(theta), so the refusal gives its size
+            factor = plate_factor_words(pattern)
+            size = f": that factor {factor}"
+            if plate_factor_alone(geom):
+                too_low = ("Displacement parameters refined in TOPAS without it "
+                           "come out too low")
+                size += f". {too_low}"
+                message = ("1/cos(theta) intensity factor of a flat plate in "
+                           f"transmission. The file states none. The factor "
+                           f"{factor}. {too_low}.")
+        lost(f"{why}, and this writer does not state the correction "
+             f"in TOPAS, so the file can compute a different pattern{size}. "
+             f"{way} strict=False with diagnostics=[] to write "
              f"the file without it",
-             where=absorbing[0],
-             message="Absorption correction. The file states none.",
-             setting="Absorption correction")
+             where=path, message=message, setting="Absorption correction")
     if getattr(source, "harmonics", None):
         lost("a λ/n harmonic has no TOPAS statement in this writer",
              where="instrument.source.harmonics",
@@ -866,7 +872,7 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
 
 def plate_factor_words(pattern) -> str:
     """How far a transmission plate's sec(theta) factor changes the intensities
-    over the fitted range, for the note that names it (WP-1911).
+    over the fitted range, for the refusal and the note (WP-1911).
 
     :func:`~rietx.model.absorption.flat_plate_transmission_absorption` at
     µt = 0 is the factor itself, so the size is its ratio across the range.
@@ -875,7 +881,7 @@ def plate_factor_words(pattern) -> str:
 
     tt, *_ = _fit_points(pattern)
     first, last = flat_plate_transmission_absorption(tt[[0, -1]], 0.0)
-    return (f"it raises the intensity at {tt[-1]:.4g}° by a factor of "
+    return (f"raises the intensity at {tt[-1]:.4g}° by a factor of "
             f"{last / first:.3g} over that at {tt[0]:.4g}°")
 
 

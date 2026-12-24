@@ -4573,9 +4573,6 @@ ROWS: tuple[Row, ...] = (
                   'and an equation refused, with instrument=); '
                   'topas._no_pattern_diagnostics, one note per instrument term away '
                   'from its off state when instrument= comes without pattern=; '
-                  'topas._plate_diagnostics, for a transmission plate with no absorption '
-                  'stated, whose sec(theta) factor (ITC C Table 6.3.3.1 (3a) at mu t = 0) has no '
-                  'switch, with the ratio of the factor over the fitted range; '
                   'export_loss.intensities_not_written, for a phase marked pawley or extracted; and '
                   'export_loss.constraints_left_out and flags_left_out, for declared restraints '
                   'and rigid bodies and for a free parameter the file does not refine; and '
@@ -15415,15 +15412,11 @@ ROWS: tuple[Row, ...] = (
     Row("TOPAS_FEATURE_REFUSED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=('read the two sites (topas.py:3752, :3761): point to model.phases and '
                   'model.time_of_flight for what the file states')),
-    Row("TOPAS_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=3,
-        evidence=("read the three sites (topas._not_written_diagnostics, "
-                  "_no_pattern_diagnostics, _plate_diagnostics): state the terms in TOPAS "
+    Row("TOPAS_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
+        evidence=("read the two sites (topas._not_written_diagnostics, "
+                  "_no_pattern_diagnostics): state the terms in TOPAS "
                   "before comparing, and pass pattern= for the instrument terms this writer "
-                  "can state. For a transmission plate's sec(theta) factor: that "
-                  "displacement parameters refined without it come out lower (WP-1911, "
-                  "2026-12-24: NAC and fluorapatite, 10-120 degrees at Cu Ka1, the common B that "
-                  "stands in for the factor is -0.87 and -0.90 A^2), and to add the factor "
-                  "there. Names no value")),
+                  "can state. Names no value")),
     Row("TOPAS_MAGNETIC_GROUP_READ.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('read topas.py:4102: pass to_structure(magnetic_symmetry=...) with an operator '
                   'list if the file uses another setting; the argument that overrides the '

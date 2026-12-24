@@ -361,11 +361,9 @@ def test_a_lost_setting_names_itself_for_the_dialog():
 
 @pytest.mark.parametrize("change", [
     lambda g: setattr(g, "thickness_mm", 0.5),
-    lambda g: (setattr(g, "kind", "flat_plate_transmission"),
-               setattr(g, "thickness_mm", 0.5)),
     lambda g: (setattr(g, "kind", "debye_scherrer"),
                setattr(g, "capillary_radius_mm", 0.25)),
-], ids=["thickness", "transmission thickness", "capillary radius"])
+], ids=["thickness", "capillary radius"])
 def test_topas_refuses_the_absorption_rietx_infers(tmp_path, change):
     """An absorption rietx applies with no µR or µt stated changes the pattern
     as a stated one does, so the default refuses it too (WP-1911), as
@@ -384,28 +382,39 @@ def test_topas_refuses_the_absorption_rietx_infers(tmp_path, change):
         "Absorption correction. The file states none."]
 
 
-@pytest.mark.parametrize("strict", [True, False])
-def test_topas_names_a_transmission_plates_factor_with_its_size(tmp_path, strict):
-    """That geometry always applies sec(theta) and has no switch, so a refusal
-    would stop every export of it. The size is the factor's own ratio over the
+@pytest.mark.parametrize("name, value", [
+    ("mu_t", None), ("mu_t", 0.0), ("mu_t", 0.4), ("thickness_mm", 0.5)])
+def test_topas_refuses_a_transmission_plates_factor_with_its_size(tmp_path, name, value):
+    """That geometry always applies sec(theta) (ITC C Table 6.3.3.1 (3a)), so it
+    is refused as any other absorption is, and as ``write_fullprof_pcr`` does.
+    Nothing switches it off, so the one way on is ``strict=False``, and clearing a
+    stated absorption is not offered. The size is the factor's own ratio over the
     fitted range."""
     inst = _xray(1.54)
     inst.geometry.kind = "flat_plate_transmission"
+    setattr(inst.geometry, name, value)
     pattern = _pattern()
-    d = []
-    with collecting() as losses:
-        write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
-                        pattern=pattern, diagnostics=d, strict=strict)
-    (note,) = [n for n in d if "cos(theta)" in n.message]
-    assert note.code == "TOPAS_FIELD_NOT_WRITTEN" and note.level == "warning"
-    assert note.where == ["instrument.geometry.kind"]
     tt = pattern.tt()
     size = (np.cos(np.radians(tt[0] / 2)) / np.cos(np.radians(tt[-1] / 2)))
-    assert f"by a factor of {size:.3g} over" in note.message
-    assert _changed(d) == []
+    size = f"by a factor of {size:.3g} over"
+    with pytest.raises(ValueError, match=f"{size} .* Pass strict=False with "
+                                         r"diagnostics=\[\]") as refusal:
+        write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
+                        pattern=pattern, diagnostics=[])
+    assert "to None" not in str(refusal.value)
+    assert not (tmp_path / "a.inp").exists()
+    d = []
+    with collecting() as losses:
+        write_topas_inp(_cubic("Mn"), tmp_path / "b.inp", instrument=inst,
+                        pattern=pattern, diagnostics=d, strict=False)
+    (note,) = _changed(d)
+    # B comes out low without sec(theta) alone; an absorption acts against it
+    alone = not value
+    assert ("too low" in str(refusal.value)) is alone
+    assert note.where == [f"instrument.geometry.{'kind' if alone else name}"]
+    assert ("cos(theta)" in note.message and size in note.message) is alone
     assert [x.setting for x in losses] == ["Absorption correction"]
-    assert "not in this file: the 1/cos(theta) intensity factor" in (
-        tmp_path / "a.inp").read_text(encoding="utf-8")
+    assert (tmp_path / "b.inp").exists()
 
 
 # --- what a file leaves out at either strict (WP-1911, #2582) ---------------
