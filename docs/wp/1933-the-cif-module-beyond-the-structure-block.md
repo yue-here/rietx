@@ -186,14 +186,20 @@ and alert lists are in 1319's Context.
   `_compare_symbols` and needs #2474 first.
   *The fence it needs:* the issue proposes refusing any such file. A file with operators reads right
   today, so the refusal keeps #2474's condition.
-  *Waits on Yue:* a refusal of a non-magnetic file `main` reads today is his (`docs/rulings.md`
-  § Triggers, 2026-12-22). Asked in the 2026-12-24 triage. The other form is a warning that names
-  both tags and keeps `_alt`.
+  *Ruled by Yue, 2026-12-24 (stated on #2548):* refuse a file whose two symbols contradict each
+  other, but only where it gives no operators and no Hall symbol that settle the setting; the message
+  names both. *Built on #2474's sync branch, for a file that spells either symbol with a dot:*
+  `_symbol_settled` picks the symbol the operators or Hall symbol bear out, so one item stated twice
+  as two symbols reads too, and an operator loop or Hall symbol that names no tabulated setting
+  settles nothing. Two undotted symbols whose operators bear out the older one now read as well;
+  they were refused as operators against `_alt` (#913). *Left:* the refusal of two undotted symbols
+  with nothing to settle them. It is the `not dotted[0]` return in `_compare_symbols`.
   *Practice, read 2026-12-24:* GSAS-II's CIF importer takes the older tag first and cctbx takes
   `_alt` first. Neither compares the two, so they can read one such file in two different groups.
 
 - **2026-12-23, on PR #2474 (Mike's, open), which fixes the entry below: a file that states one item
   under both its names, with values that really differ, is refused, and the error names both.**
+  *Two H-M symbols are the exception since 2026-12-24:* operators or a Hall symbol settle them (above).
   *Settled by Claude, and not ruled by Yue,* who had said that day "resolve anything you're sure of,
   and bring any real decisions to me as full briefs". *Grounds:* the dictionary lists the old name as
   an alias, so the file states one item twice, and CIF does not allow that. rietx has nothing to pick
