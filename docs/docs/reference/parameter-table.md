@@ -356,7 +356,7 @@ A runaway in the final stage leaves the cell at its start values and withholds i
 The sample strain and size widths get the other two default bounds, armed only on a term that has already reached them.
 A strain width is held to the width the fitted 2θ range can express, and a size width to the same width read through 1/cos θ ({ref}`the strain bound <sec-strain-cap>`, {ref}`the size bound <sec-size-cap>`).
 No default bound limits the crystallite size itself.
-`SIZE_UNUSUALLY_SMALL` speaks below its threshold and bounds nothing.
+`RefinementResult.microstructure` gives the size a width implies.
 
 ## Editing the table
 

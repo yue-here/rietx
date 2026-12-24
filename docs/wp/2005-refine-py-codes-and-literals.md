@@ -1,6 +1,6 @@
 # WP-2005 — `refine.py`'s codes and its inline literals
 
-Milestone: generality · Status: 🔄 2026-12-23 — rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 16 codes left, each itemised in the 2026-12-09 handover entry
+Milestone: generality · Status: 🔄 2026-12-23 — rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 2026-12-24: 6 more removed, 14 names left, 4 of them codes, listed in the handover entry
 Track: The audits
 Depends on: 2002
 Priority: P3 2026-10-23 — 2002 closed, its last item touching no code here; codes, not actions; a verdict here is a flag the caller reads, and the workaround is to read past it
@@ -216,6 +216,55 @@ its tier.
 
 ## Handover log
 
+- **2026-12-24** — the 58 names of `refine.py` still unaudited, sorted on branch `wp2005-refine-py-next`
+  (ghostshift runner, unattended; no PR, it joins the next stack). It sits on the stack that carries PR
+  #2136 and on WP-2004's `wp2004-limits-to-numbers`.
+  *Done:*
+  - Three splits. `DATA_SUPPORT_LOW` (under 3) and `DATA_SUPPORT_BELOW_PREFERRED` (3 to 5);
+    `NEUTRON_RESONANT_ABSORBER` and `NEUTRON_STRONG_ABSORBER`; `ROUGHNESS_OUTSIDE_REGIME` and
+    `ROUGHNESS_PAST_TURNOVER`. `ROUGHNESS_UNCONSTRAINED` keeps its exact case, and
+    `RefinementResult.roughness_depression` holds the number its 1 % line read.
+  - Six codes removed: `BACKGROUND_ABSORPTION`, `ROUGHNESS_ABSORPTION`, `FROZEN_COMPILE_STALE`,
+    `SIZE_UNUSUALLY_SMALL`, `STRAIN_UNUSUALLY_LARGE` and `LOW_ANGLE_UNMODELLED`. The last one's reading
+    is `RefinementResult.low_angle_residual`; the roughness R² is `Identifiability.roughness_absorption`.
+  - A series entry carries its pattern's `restraints`, `absorption`, `microstructure`,
+    `air_scatter_chi2_share`, `roughness_depression` and `low_angle_residual`. That closes the
+    2026-12-23 entry's known gap.
+  - The suggestions tiered or reworded, with their measurements in `2005-batch/rulings.md`.
+  - Two defects fixed on the way. A stored report holding a verdict WP-2004 removed would not open
+    (`ExchangeFinding.exchangeable`, `abstained_kind="resolution_limited"`). A fit of a time-of-flight bank
+    with Cd, Eu, Gd, Sm or Yb in the structure raised `AttributeError` in the resonant-absorber check.
+  *Settled by Claude, 2026-12-24*, each with its measurement and alternative in the last table of
+  `2005-batch/rulings.md`. A fresh agent judged the batch blind. Where it differed, its pick was taken for
+  two suggestions, and the calls on `PAWLEY_OVERLAP_UNRESOLVED` and `HUMP_TOO_NARROW` went to the maintainer.
+  The `generality-review` agent failed one row, the dead-channel window, which is back on the baseline.
+  *Hump measurement*, one hump planted in four patterns (fitted width over the instrumental FWHM, warnings):
+  real hump of 30 to 150 widths, right within 1 %, 0 of 24; real feature of 5 or 8, 0 of 12; of 3, fitted
+  2.9 to 3.0, 6 of 6; an unmodelled line on three lab patterns, 1.0 to 2.0, 24 of 24; the same on a
+  synchrotron pattern, 18, 0 of 8, since a hump's width floor is 0.1°.
+  *Left, 14 names:* for the maintainer `PATTERN_DEAD_CHANNELS`, its suggestion and three constants,
+  `PAWLEY_OVERLAP_UNRESOLVED`, its suggestion and `PAWLEY_UNRESOLVED_REL`, `HUMP_TOO_NARROW`, its suggestion
+  and `HUMP_MIN_WIDTH_MULT` (its time-of-flight half is Mike's); for Mike `MAGNETIC_TICK_PURITY`; and
+  `SPECIES_FALLBACK_NEUTRAL` with its suggestion, which need a survey of what GSAS-II, RIETAN-FP, BGMN, MAUD
+  and EasyDiffraction do with an ion missing from their tables.
+  *Notes:*
+  - Mike's open #2533 reads `PAWLEY_UNRESOLVED_REL` (0.3) twice more, for the lines past the data in a
+    time-of-flight bank's Pawley fit: whether such a line's intensity starts the next stage, and whether a
+    group of only such lines is reported as an overlap or as off the data. It must widen the row when it lands.
+  - For Mike: on a bank `NEUTRON_RESONANT_ABSORBER` is reported without a wavelength, and
+    `NEUTRON_STRONG_ABSORBER` stays silent because a bank refuses µR.
+  - A joint fit's agreement on its last stage's own windows is per pattern only in the `stage_end` event.
+  - `STEPHENS_STRAIN_NOT_POSITIVE` still advises comparing a few starts. The restarts measured for
+    `CONSTRAINT_ACTIVE` ran the default driver, so they do not settle that advice under `solver="trf"`.
+  *Gates* (Windows 11, Python 3.12, `[dev]`, other suites running): the touched, tree-walking and
+  reader-facing test files, fast selection, 3922 passed, 9 skipped (one new test failed on its own import
+  in that run and passed alone after the fix); the slow rows of the touched files, `test_suite_alarms.py`
+  among them, 37 passed, 2 skipped, 1 xfailed, 1 xpassed. The eight comparison standards return the same Rwp,
+  parameters, codes and summary bit for bit against the merge base. `tests.reader_output`: two lines change
+  against `main`, WP-2004's exchange sentence and the restart advice. `tests.audit_delta`: 0 new at
+  `unaudited`. Ruff clean, Vale 0 errors on the manual pages it touches. Not run: the whole suite, the browser tests, the darwin goldens
+  (they skip here), and a jax or torch environment.
+  *Next:* the maintainer's answers on the three briefs, then the species-fallback survey.
 - **2026-12-23** — PR #2136 synced onto `main` `3567b5ee9` on our branch `wp2005-sync-c4aacd`, about 60
   PRs after its last merge (ghostshift runner, unattended; no commit was pushed to Mike's branch).
   Every fix of the two reviews is in. Yue ruled the field's name, under `### Inherited`.

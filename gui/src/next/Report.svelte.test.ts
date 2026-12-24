@@ -85,6 +85,16 @@ afterEach(() => {
 });
 
 describe("the Report tab", () => {
+  it("prints a texture axis only where the report names one", async () => {
+    const row = { detected: true, r2: 0.94, candidates: [] };
+    report.mockResolvedValueOnce({ apply: APPLY, report: { ...REPORT, texture: [
+      { ...row, phase_index: 0, best_axis: [0, 0, 1], march_coefficient: 0.7 },
+      { ...row, phase_index: 1, best_axis: null, march_coefficient: null }] } } as any);
+    open();
+    await settle();
+    expect(text(document.body)).toContain("Texture: phase 1 along 001, r = 0.700, R² 0.94");
+    expect(text(document.body)).toContain("Texture: phase 2, axis not settled, R² 0.94");
+  });
   it("reads nothing while hidden, and reads once it shows", async () => {
     const { props } = open({ shown: false });
     await settle();

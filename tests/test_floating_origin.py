@@ -1836,3 +1836,26 @@ def test_a_joint_fit_accepts_a_centroid_where_nothing_floats():
     ins = _zincite_instrument()
     rx.JointRefinement(rx.Structure(phases=[phase]),
                        [ins, ins.model_copy(deep=True)])
+
+
+def test_a_long_site_list_is_cut_in_the_message_and_whole_in_where():
+    """Twelve sites carry their weights in ``ORIGIN_FIXED_ON_POLAR_AXIS``'s
+    message; the rest are counted, and ``where`` names every one (WP-2005)."""
+    from types import SimpleNamespace
+
+    from rietx.model.origin import OriginPhaseRows
+    from rietx.refine import _CENTROID_SITES_NAMED, _centroid_finding
+
+    axis = (0, 0, 1)
+    for n in (_CENTROID_SITES_NAMED, _CENTROID_SITES_NAMED + 3):
+        paths = [f"phases.0.atoms.{i}.dof.0" for i in range(n)]
+        rows = OriginPhaseRows(
+            phase=0, space_group="P 63 m c", axes=(axis,),
+            labels=tuple(f"A{i}" for i in range(n)),
+            sites=tuple(f"phases.0.atoms.{i}" for i in range(n)),
+            b=np.ones(n), a=np.arange(1.0, n + 1.0), clipped=None, converged=True)
+        (rec,) = [SimpleNamespace(candidates={axis: paths})]
+        d = _centroid_finding(rec, ["xyz"], rows, lambda p: p)
+        assert d.where == paths
+        assert f"A{_CENTROID_SITES_NAMED - 1} " in d.message
+        assert ("and 3 more" in d.message) == (n > _CENTROID_SITES_NAMED)

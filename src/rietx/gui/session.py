@@ -85,7 +85,7 @@ from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
-from ..schemas.structure import Structure, label_segment_fault
+from ..schemas.structure import Structure, is_scaffold_phase, label_segment_fault
 from ..strategy.refit import WARM_REFIT_STAGE, _all_at_once, _collapse, check_staged
 from ..strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -2416,6 +2416,11 @@ class GuiSession:
                            where=["phase"]) from None
         except ValueError as exc:
             raise GuiError(str(exc), where=["probability"]) from None
+        if is_scaffold_phase(structure.phases[int(phase)]):
+            # said here: the drawing's module imports no schema (WP-1505)
+            built["note"] = ". ".join(x for x in (
+                "This phase states a cell and no atoms; the atom drawn is a "
+                "placeholder", built["note"]) if x)
         # the planar rings ride with the drawing they were found on, for the
         # drawer's "fill planar rings" (WP-1548); a ring is the server's to find
         # as a polyhedron is, and the walk is bounded (rings.MAX_RING_DEGREE)
@@ -6196,7 +6201,7 @@ class GuiSession:
             # them; a Pawley phase that keeps its own is written from those
             # (WP-2393).  Le Bail's phases carry no scale to state
             bare = [ph.name for ph in p.refinement.structure.phases
-                    if method_mod.needs_atoms(ph)]
+                    if is_scaffold_phase(ph)]
             if bare or p.doc.mode == "lebail":
                 what = (f"phase {', '.join(map(repr, bare))} has" if bare
                         else "a Le Bail project has")
