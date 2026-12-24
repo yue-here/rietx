@@ -260,7 +260,13 @@ from .schemas.structure import (
     needs_atoms,
 )
 from .strategy.calibration import settle_stage, settle_wavelength
-from .strategy.refit import RETIRED_FIT_KEYWORDS, _all_at_once, _collapse, check_staged
+from .strategy.refit import (
+    RETIRED_FIT_KEYWORDS,
+    _all_at_once,
+    _collapse,
+    _RestartPlan,
+    check_staged,
+)
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
     CORRELATION_GUARD,
@@ -3635,6 +3641,12 @@ def _snapshot_sinks(*candidates) -> list:
     return sinks
 
 
+def _sites_of(structure: Structure) -> list[list[tuple[float, ...]]]:
+    """Each atom's ``(x, y, z, occ)``, phase by phase."""
+    return [[(a.x.value, a.y.value, a.z.value, a.occ.value) for a in p.atoms]
+            for p in structure.phases]
+
+
 def _compile_cut(model: CompiledModel) -> dict[str, float]:
     """``model``'s peak cut and restraint weight as ``compile_model`` keywords:
     the area fraction its windows drop and their slack, as the compile resolved
@@ -4019,6 +4031,13 @@ class Refinement:
         #: (WP-2052).  ``None`` outside a call: a compile then decides it from
         #: the coordinates, as a fresh ``Refinement`` does.
         self._orbit_split: list | None = None
+        #: ``(split, sites)`` of the last answer: the split it was solved at
+        #: and each atom's ``(x, y, z, occ)`` there (WP-2418).  The next call
+        #: reads it through :meth:`_split_now`, so an atom the fit refined as
+        #: one of a split pair keeps its site count when the pair has
+        #: collapsed onto its special position.  Dropped by an edit and a
+        #: checkout.
+        self._answer_split: tuple[list, list] | None = None
         #: this refinement's own constraints (WP-1070), path → the affine
         #: dependence declared for it.  The one authority for *which* ties
         #: ``untie`` can release: the symmetry ties are rederived by every
@@ -4614,6 +4633,7 @@ class Refinement:
         self._pending_reflections = [r.model_copy(deep=True) for r in state.reflections]
         self._merge_twins()
         self._invalidate_fit()
+        self._answer_split = None
 
     def branch(self, node_id: str | None = None) -> "Refinement":
         """A second working tree over the same history, for a rival strategy."""
@@ -4662,6 +4682,10 @@ class Refinement:
         ref._auto_support = False
         ref._answer_sigma = (self._answer_sigma if self._model is None else
                              (self._model.y_obs, self._model.sigma))
+        # and for the trial's whole life at the split its fit was solved at: a
+        # refit that pins a coordinate of a collapsed pair is still of that fit
+        if ref._orbit_split is None and ref._answer_split is not None:
+            ref._orbit_split = ref._split_now()
         ref._statistics_only = statistics_only
         ref._fit_holds_only = fit_holds_only
         return ref
@@ -4766,6 +4790,7 @@ class Refinement:
         # against was solved at.  ``None`` outside a call, as for a fresh one.
         ref._orbit_split = (None if self._orbit_split is None
                             else list(self._orbit_split))
+        ref._answer_split = self._answer_split
         # The branch is built from ``self.instrument``, which carries the last
         # stage's *refined* λ — so its own ``__init__`` snapshot would declare a
         # refined value.  A branch is "a second working tree over the same
@@ -4967,6 +4992,8 @@ class Refinement:
             # caveat the construction snapshot documents.
             self._declared_wavelengths = _declared_wavelengths(self.instrument)
         self._invalidate_fit()
+        # the split of a model this one replaces, a trial's too
+        self._orbit_split = self._answer_split = None
         if self.history is None:
             return None
         node = self.history.add(
@@ -6859,7 +6886,8 @@ class Refinement:
                                  "restraint_weight_scale", 1.0),
                              window_slack=cut.get("window_slack_deg"),
                              window_area_tol=recorded_window_tol(
-                                 cut.get("window_area_tol")))
+                                 cut.get("window_area_tol")),
+                             orbit_split=self._split_now())
         if self._model is not None:
             self._weigh_as_fitted(model, (self._model.y_obs, self._model.sigma))
         # a "centroid" phase's origin rows, or the probe's covariance
@@ -8752,8 +8780,33 @@ class Refinement:
         """
         if self._orbit_split is not None:
             return False
-        self._orbit_split = [phase_orbit_split(p) for p in self.structure.phases]
+        self._orbit_split = self._split_now()
         return True
+
+    def _split_now(self) -> list:
+        """Each site's orbit split for a compile starting from this state.
+
+        Decided from the coordinates, but for an atom still where the last
+        answer left it, at that occupancy: it keeps the larger count the
+        answer was solved at (WP-2418).  A collapsed split pair is otherwise
+        read as one atom on its mirror, and its scattering halved.  An atom
+        moved or re-occupied since is the caller's statement, decided afresh.
+        """
+        split = [phase_orbit_split(p) for p in self.structure.phases]
+        if self._answer_split is None:
+            return split
+        kept, sites = self._answer_split
+        now = _sites_of(self.structure)
+        if [len(p) for p in now] != [len(p) for p in sites]:
+            return split
+        return [[was if at == here and len(was[0]) > len(new[0]) else new
+                 for was, at, here, new in zip(*phase, strict=True)]
+                for phase in zip(kept, sites, now, split, strict=True)]
+
+    def _keep_split(self) -> None:
+        """Record the split and sites of the answer the models now hold."""
+        self._answer_split = (orbit_split_of(self._model),
+                              _sites_of(self.structure))
 
     def _fit_lebail_alternation(self, data: PatternData, *,
                                 plan: RefinementPlan, **kw) -> RefinementResult:
@@ -9134,6 +9187,7 @@ class Refinement:
                 # stage declaring its own ftol ran none (WP-2317 R6)
                 "shift_over_esd_tol": plan.stage_shift_tols()[-1]}
             self._answer_stage = plan.run_stages()[-1]
+            self._keep_split()
             _apply_esds(table, self.result_.parameters, self.structure,
                         self.instrument)
             self._answer_covariance = (self.result_, table, outcome.theta,
@@ -9941,6 +9995,7 @@ class Refinement:
                                    "window_area_tol": window_area_tol,
                                    "shift_over_esd_tol": shift_over_esd_tol}
             self._answer_stage = stage
+            self._keep_split()
             _apply_esds(table, rows, self.structure, self.instrument)
             if self._statistics_only:
                 return _ProfileRefit(
@@ -10004,6 +10059,10 @@ class Refinement:
         carries an esd, and every structural and instrument value is the one
         the models hold (WP-1947, issue #890).
 
+        **After a fit the two are measured alike**: on the windows and under
+        the restraint weight of the stage that fit ended on, and at each
+        site's fitted multiplicity (WP-2418), as :meth:`predict` draws a grid.
+
         **It is the empty stage, run where the caller cannot see it.**
         ``fit(data, plan=RefinementPlan(stages=[Stage("evaluate", [])]))``
         evaluated without moving anything and nothing documented it; it also
@@ -10053,13 +10112,19 @@ class Refinement:
         so the result and the rows are the same evaluation's.  Unset, the
         mode and the limits are this refinement's own, the last fit's.
         """
+        cut = self._answer_compile()
         trial = self._trial(record=False)
         # it frees nothing, so no setting is asked of it
         trial._evaluating = True
         trial.fit(data, mode=mode or self._mode,
                   two_theta_limits=(two_theta_limits if two_theta_limits is not None
                                     else self._two_theta_limits),
-                  plan=RefinementPlan(stages=[Stage("evaluate", [])]),
+                  plan=_RestartPlan(
+                      stages=[Stage("evaluate", [],
+                                    restraint_weight_scale=cut.get(
+                                        "restraint_weight_scale", 1.0),
+                                    window_slack_deg=cut.get("window_slack_deg"))],
+                      window_tol=cut.get("window_area_tol")),
                   telemetry=False)
         return trial
 
@@ -10110,8 +10175,9 @@ class Refinement:
         that cut.  So ``predict(result.two_theta)`` returns ``y_calc`` bit for
         bit too.  The
         exception is a site the fit left on a special position
-        (``SITE_MULTIPLICITY_KEPT``).  ``y_calc`` keeps the solve's orbit
-        count there, and a grid counts the orbit afresh (WP-2052).  At
+        (``SITE_MULTIPLICITY_KEPT``), read after an edit or a checkout.
+        ``y_calc`` keeps the solve's orbit count there, and the grid then
+        counts the orbit afresh (WP-2418).  At
         ``compile_model``'s default cut instead, that grid differs from
         ``y_calc`` on all 5751 channels of the fluorapatite tutorial under
         ``mccusker_default``, by up to 1.4e-3 of the strongest peak.
@@ -10205,7 +10271,7 @@ class Refinement:
             cut["window_slack"] = cut.pop("window_slack_deg")
         model = _compile_for(self.structure, self.instrument, grid,
                              mode=mode, moving_paths=set(table.moving_paths),
-                             **cut)
+                             orbit_split=self._split_now(), **cut)
         if structure_free:
             _carry_lebail(self._model, model)
         return model.evaluate(table.decode(table.x0()))
