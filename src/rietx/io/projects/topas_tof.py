@@ -303,6 +303,12 @@ def _law(text: str, names: dict):
         f = _Eq(text, names)
         f(1.0)
     except (_Unreadable, ZeroDivisionError, OverflowError, ValueError) as exc:
+        # a parameter with no value is the declaration's fault, and said there
+        absent = getattr(names, "unresolved", {})
+        laws = _topas._over_d_spacing({n: r.expr for n, r in absent.items()})
+        for name in sorted(_topas._named(text) & (absent.keys() - laws)):
+            return None, (f"`= {text.strip()};` does not read"
+                          + _unread([_named_read(name)], names))
         return None, (f"`= {text.strip()};` does not read: {exc}. Write a number, "
                       f"or an equation this reader evaluates, in its place")
     _say_reached(text, names)

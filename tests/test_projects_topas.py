@@ -5135,19 +5135,101 @@ def test_a_slot_with_a_written_number_keeps_the_coupling(tmp_path):
     assert model.phases[0].vary["a"] is True
 
 
-@pytest.mark.parametrize("equation", ["If(k > 1, 0.9, 0.8)", "0.2 + nowhere"])
-def test_a_request_the_reader_cannot_answer_is_said(tmp_path, equation):
-    """The 0 is kept, since main read it, and it is not kept in silence."""
-    model, said = _said(tmp_path, "prm k 1.7", occ=f"= {equation};: 0")
-    assert model.phases[0].sites[2].occupancy == 0.0
-    (one,) = said
-    assert f"`= {equation};: 0` was read as 0" in one.message
-    assert one.where == ["phases.ABO3.sites.2.occ"]
-    # through a declaration, the statement quoted is the declaration's
-    model, said = _said(tmp_path, f"prm k 1.7\nprm p = {equation};: 0", b="beq = 2 p;")
-    (one,) = said
-    assert f"`p = {equation};: 0`" in one.message
-    assert one.where == ["phases.ABO3.sites.1.beq"]
+#: An equation this reader cannot evaluate, and what the refusal says stopped it.
+_UNREADABLE = [("If(k > 1, 0.9, 0.8)", "it calls If, which this reader does not evaluate"),
+               ("0.2 + nowhere", "it names nowhere, which the file does not declare"),
+               ("k % 2", "it is arithmetic this reader does not evaluate")]
+_ZERO_IS_NO_VALUE = " The 0 after an equation asks TOPAS to write the value there, so it is no value."
+_REMEDY = "Write the value as a number in place of the equation, or remove the equation."
+
+
+def _with_equation(slots, equation, written):
+    """``slots`` of :data:`_WRITTEN_SLOTS` with their equation replaced."""
+    return {k: re.sub(r"= ?[^;]*;", lambda m: f"= {equation};", v.format(written))
+            for k, v in slots.items()}
+
+
+@pytest.mark.parametrize("equation, why", _UNREADABLE)
+@pytest.mark.parametrize("slot", [s for s in _WRITTEN_SLOTS if s != "prm"] + ["la"])
+def test_a_request_the_reader_cannot_answer_refuses(tmp_path, slot, equation, why):
+    """Yue, 2026-12-24: "Topas: refuse. Let the user remove/refactor it
+    themselves". It read as 0 with a warning. Every keyword that takes the tail
+    refuses, with the text it has where nothing stands after the equation."""
+    slots = (dict(cell="a 3.9\n lam ymin_on_ymax 0.001 la = k;{} lo 1.5 lh 0.5")
+             if slot == "la" else _WRITTEN_SLOTS[slot][0])
+    with pytest.raises(TopasInpError) as asked:
+        _said(tmp_path, "prm k 1.7", **_with_equation(slots, equation, ": 0"))
+    msg = str(asked.value)
+    assert "said.inp" in msg and slot.split()[0] in msg
+    assert f"Its equation '= {equation};: 0' does not resolve: " in msg
+    assert why in msg and msg.endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
+    plain = _with_equation(slots, equation, "")
+    if slot in ("la", "lo", "weight_percent"):
+        # these three read as absent with nothing after the equation
+        model, said = _said(tmp_path, "prm k 1.7", **plain)
+        assert model.wavelength in (None, 1.5) and said == []
+        assert model.phases[0].weight_percent is None
+        return
+    with pytest.raises(TopasInpError) as bare:
+        _said(tmp_path, "prm k 1.7", **plain)
+    assert str(bare.value) == msg.replace(_ZERO_IS_NO_VALUE, "").replace(";: 0", ";")
+
+
+@pytest.mark.parametrize("equation, why", _UNREADABLE)
+def test_a_request_behind_a_parameter_refuses_where_it_is_used(tmp_path, equation, why):
+    prms = f"prm k 1.7\nprm p = {equation};: 0"
+    with pytest.raises(TopasInpError, match="cannot read beq from site line") as err:
+        _said(tmp_path, prms, b="beq = 2 p;")
+    msg = str(err.value)
+    assert why in msg and msg.endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
+    if "nowhere" not in equation:
+        assert f"p is declared as 'p = {equation};: 0'" in msg
+    # and nowhere else: nothing reads `p`, or TOPAS's own number stands
+    model, said = _said(tmp_path, prms)
+    assert model.phases[0].sites[1].beq == 0.4 and said == []
+    model, said = _said(tmp_path, prms, b="beq = 2 p;: 0.62000")
+    assert model.phases[0].sites[1].beq == 0.62 and said == []
+
+
+@pytest.mark.parametrize("card, slot", [
+    ("TCHZ_Peak_Type(pku, {}, pkv, 0, !pkw, 0.003, !pkx, 0, pky, 0, !pkz, 0)",
+     "TCHZ_Peak_Type's slot 1 value"),
+    ("Rs {}", "states an Rs whose value"), ("Radius({})", "states Radius(None,)")])
+@pytest.mark.parametrize("through", [False, True])
+def test_a_request_in_the_profile_refuses_the_instrument(tmp_path, card, slot, through):
+    """The profile and the radius are refused where they are used, as they are
+    with nothing after the equation, so the structure still reads."""
+    from rietx.io.projects.topas import to_instrument
+
+    equation = "= If(k > 1, 0.9, 0.8);: 0"
+    if through and card.startswith("Rs"):
+        given = "= p;"
+    else:
+        given = "p" if through else equation
+    text = f"prm k 1.7\nprm p {equation}\n" + card.format(given)
+    if not card.startswith("TCHZ"):
+        text += ("\nTCHZ_Peak_Type(pku, 0.001, pkv, 0, !pkw, 0.003, !pkx, 0, "
+                 "pky, 0, !pkz, 0)")
+    model, said = _said(tmp_path, text)
+    assert model.phases[0].cell["a"] == 3.9 and said == []
+    with pytest.raises(ValueError) as err:
+        to_instrument(model, rx.Instrument.bragg_brentano(radiation="CuKa"))
+    msg = str(err.value)
+    assert "said.inp" in msg and slot in msg and "it calls If, " in msg
+    assert equation in msg and _ZERO_IS_NO_VALUE + " " + _REMEDY in msg
+
+
+def test_a_skipped_block_keeps_the_edge_it_states(tmp_path):
+    """A block with no ``space_group`` is not read as a phase, so its equation
+    refuses nothing. The edge is still listed: a block that states a cell is one
+    `to_structure` does not drop in silence."""
+    text = ("prm k 1.7\n" + _EQ_PHASE.format(cell="a 3.9", a="", b="", ox="0", occ="1")
+            + 'str\n  phase_name "Q"\n  a = If(k > 1, 4, 5);: 0\n')
+    model = read_topas_inp(_inp(tmp_path, "skipped.inp", text))
+    (block,) = model.skipped_blocks
+    assert block.cell == {"a": None} and "carrying a cell (a)" in str(block)
+    with pytest.raises(TopasInpError, match="carrying a cell"):
+        to_structure(model)
 
 
 @pytest.mark.parametrize("written, value", [("0.62000", 0.62), ("0.00000", 0.0)])

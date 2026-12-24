@@ -2389,7 +2389,7 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
     ``prm a2 = 2 a1;`` above ``prm a1 = 3;`` is a legal file. The number after an
     equation (``; : 0.012``) is what TOPAS last wrote there, and it is bound only
     where the equation cannot be evaluated or rests on a parameter with several
-    values, as in :func:`_read_tail`.
+    values, as in :func:`_read_tail`. A ``: 0`` binds nothing.
 
     **``existing_prm`` edits are applied in file order** (version 9, § 2.11;
     version 6, § 2.7): "Evaluated sequentially and allows for the modification
@@ -2739,7 +2739,8 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
         found = False
         for m in _EQUATION_NAME.finditer(expr):
             name = m.group()
-            if name in symbols or name == "Pi" or unknown_call(expr, m):
+            if name == "Pi" or unknown_call(expr, m) or (
+                    name in symbols and name not in unresolved):
                 continue
             if name in chain:
                 cycle = chain[chain.index(name):] + [name]
@@ -2776,8 +2777,9 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
         stated = unresolved[name].statement or f"= {unresolved[name].expr};"
         parts.append(f"{name} is declared as '{stated}', and "
                      f"{stopper(unresolved[name].expr)}")
-    return (f" Its equation '{read.statement or f'= {read.expr};'}' does not "
-            f"resolve: " + "; ".join(parts) + "."
+    stated = read.statement or f"= {read.expr};"
+    return ((f" Its equation '{stated}'" if ";" in stated else f" '{stated}'")
+            + " does not resolve: " + "; ".join(parts) + "."
             + (" The 0 after an equation asks TOPAS to write the value there, "
                "so it is no value." if asked else "")
             + " Write the value as a number in place of the equation, or remove "
@@ -3750,16 +3752,17 @@ def read_topas_inp(path: str | Path, *,
     ``TOPAS_CELL_COUPLING_DROPPED`` — but **only** where the phase's space group
     does not tie the pair itself, because where it does the built model states
     what the file stated and there is nothing to report
-    (:func:`_symmetry_reproduces`). A value read from an equation this reader
-    could not evaluate, or from a parameter an ``existing_prm`` changes in a way
-    it could not follow, appends one ``TOPAS_VALUE_UNSETTLED`` quoting the
-    statement. All of this happens whether or not a list is
+    (:func:`_symmetry_reproduces`). A value read from a parameter an
+    ``existing_prm`` changes in a way this reader could not follow, or from one
+    the file gives several values, appends one ``TOPAS_VALUE_UNSETTLED`` quoting
+    the statement. All of this happens whether or not a list is
     passed — the model is the same — so ``diagnostics`` makes it *visible*, it
     does not change what is built.
 
     The channel is the **report** arm of "report or refuse, never drop", not a
     way to turn a refusal into a silent drop. A stated-but-unreadable key still
-    **refuses** here, and :func:`to_structure` still refuses to build a
+    **refuses** here, a bare ``: 0`` after an equation being no value
+    (:func:`_read_tail`), and :func:`to_structure` still refuses to build a
     ``Structure`` that omits a cell-bearing skipped block while other phases build
     (the weight fractions would no longer sum) — that refusal must hold whether
     or not a caller passed a list, so it is not routed through the channel.
@@ -4210,7 +4213,7 @@ def read_topas_inp(path: str | Path, *,
                 if read is None or read.value is None:
                     raise TopasInpError(
                         f"{path}: {phase.name}: cannot read {axis} from "
-                        f"site line: {text.strip()!r}{why(read)}")
+                        f"site line: {text.strip()!r}.{why(read)}")
                 reads[axis] = read
             # A **stated** `beq` the reader cannot resolve refuses, naming the
             # line, exactly as `x` on the same line already does — defaulting it
