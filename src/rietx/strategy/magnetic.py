@@ -2081,7 +2081,9 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
     minima, stops, owners = cls.minima, cls.stops, cls.owners
     listed = [(m, delta_bic(m.chi2, minima[0].chi2, cls.n_points, 0,
                             n_effective=cls.count)) for m in minima]
-    listed = [(m, gap) for m, gap in listed if gap <= tie_width]
+    # a χ² that is not positive leaves the gap undefined, which is no tie
+    listed = [(m, gap) for m, gap in listed
+              if gap is not None and gap <= tie_width]
 
     def esds_of(entry) -> dict[str, float]:
         """Each measured |m|'s esd, 0 for a moment at the floor."""

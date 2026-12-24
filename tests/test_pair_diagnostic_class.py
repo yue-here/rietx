@@ -553,6 +553,13 @@ def test_a_sum_is_given_only_where_every_two_places_agree_on_it():
     assert "|m(" not in found.message
 
 
+@pytest.mark.parametrize("chi2", [(0.0, 1000.0), (0.0, 0.0)])
+def test_a_place_whose_gap_is_undefined_is_no_tie(chi2):
+    """``delta_bic`` is ``None`` where a χ² is not positive, so no gap can be
+    read against the tie width and no tie is claimed."""
+    assert _tie(("flat", chi2[0], _TRUTH), ("swap", chi2[1], _SWAP)) is None
+
+
 def test_a_range_under_the_second_decimal_is_not_printed_as_none():
     found = _tie(("flat", 1000.0, {"Mn1": 3.501, "Mn2": 0.701}),
                  ("b", 1000.1, {"Mn1": 3.504, "Mn2": 0.704}), esd=0.0005)
