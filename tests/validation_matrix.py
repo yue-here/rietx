@@ -3734,6 +3734,12 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         "test_satellites.py::test_the_manuals_two_worked_examples_on_a_c_lattice",
         "test_satellites.py::test_a_satellite_orbit_is_a_multiplicity",
     ),
+    "propagation_vector_search": (
+        "test_indexing_kvector.py::test_the_poisson_binomial_tail_is_exact",
+        "test_indexing_kvector.py::test_the_bound_is_booles_arithmetic_over_the_k_scored",
+        "test_indexing_kvector.py::test_a_planted_line_k_scores_above_its_null",
+        "test_indexing_ksearch.py::test_the_crowding_p_is_the_exact_form_of_the_sampled_one",
+    ),
     "background_estimation": (
         "test_profiles_background.py::test_the_whittaker_baseline_solves_its_defining_system",
         "test_profiles_background.py::test_arpls_recovers_baseline_under_peaks",
