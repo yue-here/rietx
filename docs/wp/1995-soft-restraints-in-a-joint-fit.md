@@ -174,8 +174,8 @@ than a restraint in most cases, and the guide now says which to reach for first.
   - A linear equation loses its bound too when its starting line crosses the limit, as
     when each pattern starts at its own fitted edge. The LM driver drops a constraint that
     is violated at the start (`least_squares`). The same warning reports it. The guide says to
-    start inside. WP-2156 records the drop. The docstring of `joint._parametric_range_diagnostics` and the code's help
-    entry still say the default driver always holds a linear target.
+    start inside, and WP-2156 records the drop. The docstring of
+    `joint._parametric_range_diagnostics` and the code's help entry still say the default driver always holds a linear target.
   - The hinge at sigma 5e-5, 1e-5 and 1e-6 Å leaves 0.00344, 0.00187 and 0.00001 Å of the
     0.0035 Å excess. `deviation_over_sigma` is 69, 187 and 10, so it does not separate a
     limit that held from one that did not. `computed` does.
@@ -187,8 +187,14 @@ than a restraint in most cases, and the guide now says which to reach for first.
 - *Not built.* `print(result)` and the summary name no restraint, so a loose hinge is silent
   there. One line, `restraints: 1 row, restraints.0 0.00344 past its target (69 sigma)`, with no
   threshold, would show it. No diagnostic code: WP-2005 removed `RESTRAINT_TENSION`.
-- *Merged* main `652a88196` and then the docs-only `c3626286e`, with #1725's work in `joint.py` and `refine.py`.
-- *Suites* (Windows 11, Python 3.12, `[dev]`, neither jax nor torch). The joint, multi-pattern, project, sequential, backend, cross-backend and restraint files, slow rows included: 1011 passed, 380 skipped, 2 xfailed. The fast suite: 22690 passed, 642 skipped, 45 xfailed, 2 failed. Both failures were the feature registry missing the new theory heading. It is added, and the registry, docs and manual tests pass on the final tree. The whole suite was not run a second time.
+- *Merged* main `652a88196` with #1725's work in `joint.py` and `refine.py`, and
+  `c3626286e` (#2606) after the suites, which changes `refine.py` beside this work.
+- *Suites* (Windows 11, Python 3.12, `[dev]`, neither jax nor torch). The joint,
+  multi-pattern, project, sequential, backend, cross-backend and restraint files, slow rows included: 1011 passed, 380 skipped, 2 xfailed. The fast
+  suite: 22690 passed, 642 skipped, 45 xfailed, 2 failed. Both failures were the feature registry
+  missing the new theory heading. It is added, and the registry, docs and manual tests pass. The whole suite was not run
+  again. After #2606 the restraint, joint, Pawley-beside-Rietveld, audit and registry files gave
+  1763 passed, 1 sk. CI runs the rest.
   `tests.reader_output` exits 0.
 - *Beside it.* WP-2156 (whether a formula target's bound is held) and WP-2422 (a guide on
   limiting a parameter) take the rest of the trial. The new guide section covers part of 2422's
