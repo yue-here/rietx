@@ -5595,9 +5595,9 @@ class ParameterTable:
         """Clear the hold on each held entry at ``paths``, returning them.
 
         For a measurement that frees a held row and fixes it again before it
-        returns, the support test's alone (WP-2320); :meth:`_restore_holds`
-        puts each hold back.  Nothing is rebuilt, since only ``set_vary``
-        reads the flag.
+        returns: the support test's (WP-2320) and the exchange scan's;
+        :meth:`_restore_holds` puts each hold back.  Nothing is rebuilt, since
+        only ``set_vary`` reads the flag.
         """
         lifted = [e for e in self.entries if e.path in paths and e.held]
         for e in lifted:
