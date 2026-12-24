@@ -100,7 +100,7 @@ def test_a_phase_above_the_floor_still_takes_every_gauss_newton_step(monkeypatch
     # the shared steps solve two columns, one amplitude and one Λ for the
     # phase, before the per-reflection steps (WP-2348)
     shared = [s for s in solves if s[1] == 2]
-    assert 1 <= len(shared) <= strain_mod._GAUSS_NEWTON_ITERATIONS
+    assert 1 <= len(shared) <= strain_mod._SHARED_STEPS_MAX
     assert solves[:len(shared)] == shared
     assert len(solves) - len(shared) == strain_mod._GAUSS_NEWTON_ITERATIONS
 
