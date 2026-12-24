@@ -371,7 +371,7 @@ the last one, which is 2026-12-24 too. So it can land from 2026-12-25 with a new
 on the 142.
 
 **Open: the other stop on acridine.** `_GAIN_TOL` ends both width fits. On 26 simulated acridine patterns r2 reads up to
-0.067 higher than with both stops 100 times tighter. 23 of those tighter fits reach the cap of 100 steps
+0.078 higher than with both stops 100 times tighter, 0.067 of it from `_GAIN_TOL`. 23 of those tighter fits reach the cap of 100 steps
 (`_MAX_STEPS`), so the minimum itself is not known. A run with a higher cap would settle whether 0.1 is
 tight enough there. The row says so.
 

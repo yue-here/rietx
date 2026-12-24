@@ -6269,8 +6269,8 @@ ROWS: tuple[Row, ...] = (
                  "inside it is the file's rounding, one past it is still reported "
                  "(tests/test_cif_stated_columns.py, WP-2037)",
         value=0.5),
-    Row("rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL", "constant", value=0.001,
-        evidence=("for the maintainer: 1e-3 is exactly what printing to three decimals can move a "
+    Row("rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL", "constant", tier=3, value=0.001,
+        evidence=("1e-3 is exactly what printing to three decimals can move a "
                   "site: a coordinate is off by at most 5e-4, a row carries up to three of them, "
                   "and three-decimal numbers leave a whole number of thousandths. Over the 564 "
                   "tabulated settings, 6 006 random special positions so printed: 379 miss the "
@@ -6284,9 +6284,13 @@ ROWS: tuple[Row, ...] = (
                   "its special position by default, on distance alone; GSAS-II 5.8.4 warns and "
                   "moves nothing (docs/practice.md, How close a site must be). The move is reported, and leaving it would double the atoms. Of "
                   "1 789 Crystallography Open Database files drawn at random, 578 state the item "
-                  "and none has a site this moves")),
-    Row("rietx.crystallography.cif.DUPLICATE_U_TOLERANCE", "constant", value=0.0002,
-        evidence=("for the maintainer: rietx's own margin over arithmetic. Two copies of one value "
+                  "and none has a site this moves"),
+        grounds=("Ruled by the maintainer 2026-12-24 (\"Approve\", WP-2006 Ruling 15). It moves a "
+                 "site only onto the multiplicity its own row states, and reports the move. "
+                 "Dissenter: GSAS-II, which warns and moves nothing."),
+        approved="2026-12-24"),
+    Row("rietx.crystallography.cif.DUPLICATE_U_TOLERANCE", "constant", tier=3, value=0.0002,
+        evidence=("rietx's own margin over arithmetic. Two copies of one value "
                   "differ by at most 1e-4 where U is printed to four decimals, 1.3e-4 in U where B "
                   "is printed to two, 1.1e-4 across the two; the rest of 2e-4 is margin. Two copies "
                   "printed coarser (U to three decimals, B to one) can differ by 1e-3 and are "
@@ -6295,7 +6299,11 @@ ROWS: tuple[Row, ...] = (
                   "past it the file is refused. Of 1 789 Crystallography Open Database files "
                   "(2026-12-24) one lists a site twice, with equal U, so the value decided none. "
                   "tests/test_cif_sites_coincide.py::test_the_displacement_bar_is_a_value_printed_to_four_decimals "
-                  "pins both sides")),
+                  "pins both sides"),
+        grounds=("Ruled by the maintainer 2026-12-24 (\"Approve\", WP-2006 Ruling 15). It drops a "
+                 "copy that states the same atom, with a report, and never chooses between two "
+                 "values further apart."),
+        approved="2026-12-24"),
     Row("rietx.crystallography.cif.OCCUPANCY_TOLERANCE", "constant", tier=1, value=0.01,
         evidence=("arithmetic: two occupancies printed to two decimals are together off by at "
                   "most 0.01, so a split that fills its position is inside it "
@@ -15497,8 +15505,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.background.diagnostics.DEAD_LEVEL_FRACTION",
     "rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG",
     "rietx.background.diagnostics.DEAD_WEIGHT_RATIO_MIN",
-    "rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL",
-    "rietx.crystallography.cif.DUPLICATE_U_TOLERANCE",
     "rietx.crystallography.magcif.MOMENT_FORM_AGREEMENT_MU_B",
     "rietx.crystallography.magnetic.isotropy.CROSS_IRREP_DRAWS",
     "rietx.crystallography.magnetic.isotropy.DEFAULT_CELL_SCALE",
