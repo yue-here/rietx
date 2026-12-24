@@ -300,6 +300,31 @@ def test_a_mixed_cell_fixes_what_the_fixed_edge_is_mixed_with():
     assert (swapped.cell.a.vary, swapped.cell.b.vary, swapped.cell.c.vary) == (False, True, None)
 
 
+def test_a_bound_on_the_cell_goes_with_its_axis():
+    """An undecided edge is refined after the move, so the caller's box has to come too."""
+    old = _phase("P 1 21/c 1", MONO, GENERAL)
+    old.cell.a = Parameter(value=MONO[0], min=MONO[0], max=5.4)        # on its bound
+    old.cell.beta = Parameter(value=MONO[4], min=100.0, max=110.0)
+
+    def boxes(phase):
+        Phase.model_validate_json(phase.model_dump_json())              # value inside its box
+        return {n: (getattr(phase.cell, n).min, getattr(phase.cell, n).max) for n in ("a", "c", "beta")}
+
+    free = (-np.inf, np.inf)
+    assert boxes(S.change_basis(old, np.eye(3))) == {"a": (MONO[0], 5.4), "c": free, "beta": (100.0, 110.0)}
+    # a, c swapped with b reversed: β is unchanged.  2a: twice the box.  −a, −b, c: 180° − β
+    assert boxes(S.change_basis(old, SWAP_AC)) == {"a": free, "c": (MONO[0], 5.4), "beta": (100.0, 110.0)}
+    assert boxes(S.change_basis(old, _stretched(0, 2)))["a"] == (2 * MONO[0], 10.8)
+    assert boxes(S.change_basis(old, ((-1, 0, 0), (0, -1, 0), (0, 0, 1))))["beta"] == (70.0, 80.0)
+    # c′ = a + c: a′ is still a, and nothing bounds c′ or β′
+    assert boxes(S.change_basis(old, MIX_AC)) == {"a": (MONO[0], 5.4), "c": free, "beta": free}
+    # a cubic b and c follow a, whatever their own boxes say
+    cubic = _phase("P m -3 m", (4.0, 4.0, 4.0, 90, 90, 90), [("Fe", (0, 0, 0))])
+    cubic.cell.a = Parameter(value=4.0, min=3.9, max=4.1)
+    turned = S.change_basis(cubic, ((0, 0, 1), (1, 0, 0), (0, 1, 0)))
+    assert (turned.cell.a.min, turned.cell.a.max) == (3.9, 4.1)
+
+
 def test_a_flag_on_what_symmetry_fixes_is_not_read():
     """A tied edge and a fixed angle or coordinate never move, so their flags fix nothing else:
     ParameterTable reads a on a tetragonal cell and ignores b (WP-2341)."""

@@ -1101,6 +1101,9 @@ nobody had fixed. Each number now keeps its setting: undecided, fixed or refine.
   it. The cost is that a free number mixed with a fixed one becomes fixed too.
 - **Symmetry.** A flag on a tied edge, or on an angle or coordinate symmetry fixes, is not read. The
   parameter table does not read it either.
+- **Bounds.** A box on a cell parameter now goes with its axis where the axes are only relabelled or
+  multiplied. It used to be dropped always, which did no harm while the parameter came back fixed.
+  Where axes mix it is still dropped, and the docstring says so.
 - **Settled by Claude under the module's own contract:** `restate_phase_in_p1` still fixes the cell
   and every atom, whatever the original's settings. The issue names it among the functions to
   change. Its docstring rules that "freeing a copy would refine a different model", since the ties
@@ -1109,9 +1112,9 @@ nobody had fixed. Each number now keeps its setting: undecided, fixed or refine.
   41 free, 16 of them with no esd, GoF 1.57 and γ = 89.993°.
 - **A hole in that contract, closed.** The P1 copy's tensors and moments came back undecided, so a
   plan refined them even where the caller had fixed the original. They are now fixed.
-- **Checked.** 18 of the 22 new cases, in `test_crystallography_setting.py` and `test_magnetic_p1.py`,
+- **Checked.** 19 of the 23 new cases, in `test_crystallography_setting.py` and `test_magnetic_p1.py`,
   fail on main's source. The other four start from everything fixed, which main returned anyway.
-  With the change both files pass (109). One test moves every parameter the
+  With the change both files pass (110). One test moves every parameter the
   new phase leaves free, at random, over four space groups and seven changes of basis, and finds
   that nothing the caller fixed moves. Reader output is unchanged.
 - **Not done:** the three places under § Inherited. Issue #2574 stays open for them.
