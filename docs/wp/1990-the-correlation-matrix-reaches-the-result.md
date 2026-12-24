@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-23 — a history step's covariance is computed again (PR #2590); PR #1475 builds the other tasks
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-10-16 — a view over what the fit already computes; the one defect in it is a suggestion naming a field that does not exist, which misleads but changes no number
@@ -47,7 +47,7 @@ disagree.
 ### Inherited
 
 - **2026-11-21, issue triage (#1624 item 2): a second consumer, the strain surface's
-  confidence band.** WP-1318 (PR #1620, open on 2026-11-21) draws the Stephens strain surface
+  confidence band.** WP-1318 (PR #1620) draws the Stephens strain surface
   (`rx.viz.plot_strain_surface` over `crystallography.stephens.directional_sigma2`) with no
   band. ε²(u) is linear in the S_HKL coefficients, so its variance in direction u is
   mᵀ·Cov_S·m, with m the monomials at B⁻¹u and Cov_S = B_L·Cov_θ·B_Lᵀ over the Laue basis of
@@ -57,8 +57,8 @@ disagree.
   rows' own esds gives Cov_θ = D·ρ·D, so the band can be built on this field once it exists.
   WP-1318 closes with #1620, so the band is folded here as this field's first consumer: a
   task drawing it on `plot_strain_surface`, after #1620 merges, with the out-of-cone region
-  handled as the figure handles it today. Checked at `c1033a0e8`: `directional_sigma2` and
-  `plot_strain_surface` are not on `main` yet.
+  handled as the figure handles it today. Both functions landed with WP-1318's close on
+  2026-12-23.
 
 - **2026-12-22, WP-2406: the covariance of a fit drawn again from its node.** The GUI now draws the
   step that Make current, ⌘Z or Accept lands on. A node keeps each parameter's esd and no
@@ -81,12 +81,12 @@ disagree.
 - [ ] Decide storage: on the final answer only, or on every history node.
   Measure first: the packed lower triangle of P = 300 is ~45k floats, and a
   history node is ~10 kB today (root CLAUDE.md § Conventions).
-- [ ] Rebuild the covariance of a node from one Jacobian at its restored values, with no step taken
+- [x] Rebuild the covariance of a node from one Jacobian at its restored values, with no step taken
   and nothing stored, and lift the export refusal of WP-2406 for the files it makes true. Check
   that the rebuilt esds match the ones the fit recorded, with held parameters, parameters at a
   bound and tied ones included. The windows a stage started from differ from a replay's, so measure
   the gap first. The HTML report is refused for another reason: a node does not say which channels
-  its Rwp counted.
+  its Rwp counted. Done 2026-12-23 (§ Handover log).
 - [ ] `Identifiability.correlation` (paths in table order, packed lower
   triangle), `None` where not measured; `SCHEMA_VERSION` bump under WP-1117.
 - [ ] An export: a labelled table and a CSV writer beside the existing
@@ -115,6 +115,72 @@ disagree.
 - Issue #992.
 
 ## Handover log
+
+- **2026-12-23, a history step's covariance (PR #2590)** — the second task only. PR #1475 holds the
+  others and says it leaves this one. After Accept, `Make current`, Go back or `⌘Z` the refined
+  CIF, the phase fractions, the result, the report and a script's `live.result()` have every esd the
+  fit had. No fit runs and the stored format is unchanged. The session was a ghostshift runner, on
+  the lead's settlement: recompute at the move, on WP-2404's measurement.
+  - **What a move lost.** Every esd built from more than one parameter: weight and mole fractions
+    and their covariance, cell volumes, distances, angles, torsions, size and strain, distortion
+    totals, a Pawley fit's background esd and a merged Pawley group's sum. The CIF also lost each
+    single parameter's esd (cell, coordinates, Biso), since the models it reads carry none after a
+    checkout. All come back through one path, `optimize/step_covariance.covariance_at`.
+  - **How it checks itself.** The step stores each parameter's own esd. A recomputed one more than
+    1 % off is marked unmeasured, and whatever is built on it is absent. The solve's own code
+    computes it (`measure_uncertainties`, moved out of `run_least_squares` with no number changed).
+    Four things of the stage are taken from the step: its windows, its restraint weight, its χ² and
+    its serial-correlation factor. The χ² is needed because a stage solved on the windows its start
+    gave it. Which columns the stage held is not stored, so both readings are tried.
+  - **Measured on** 382 fitted steps of the suite's own fits (16 test files, each step compared
+    with the esds its own fit had just reported): mixtures of three and four phases, Pawley,
+    Le Bail, magnetic, time of flight, Stephens strain, restraints, phases held for want of
+    signal. No derived esd that was kept is more than 1 % off.
+
+    | Last step of the fit | Steps | Every esd back | Some withheld | None back |
+    |---|---|---|---|---|
+    | Rietveld | 59 | 57 | 2 | 0 |
+    | Pawley | 4 | 4 | 0 | 0 |
+    | Le Bail | 26 | 11 | 10 | 5 |
+
+    Of 250 earlier Rietveld and Pawley steps, 235 have every esd back. The other 15 lost some to
+    columns 1.0 to 13 % off, nearly all in the intermediate width stages of the round-robin mixtures, which stop
+    before they converge. The bar is not a gap in these numbers: a few columns sit just past it. The
+    two last steps lost size and strain readings, and kept their weight fractions. A covariance
+    between two scales is not checked by the bar. On 61 steps an entry of the scale or fraction
+    covariance moved by more than 1 % of itself, and where it is close to zero by many times. Read
+    as a correlation it moved by at most 0.004 on the round-robin mixture 1a, the one fit measured
+    that way. A Le Bail stage
+    divides the intensities again after its last solve, so its esds differ by one common factor.
+    A step on a bound and a cancelled fit are tests. On a copy of the lab project all twelve
+    fitted steps have both fractions' esds. For three of them they were also read from the exported
+    file, after `Make current` in the built page with real clicks.
+  - **Cost** (loaded Mac, load 25 to 48, so the ratios are what count). With the
+    covariance and the distances' esds a redraw takes 1.4 to 1.5 times as long: 446 to 665 ms on a two-phase lab project,
+    432 to 591 ms on the NAC example, 1100 to 1684 ms on four phases (7251 points, 48 free). Scaled to the
+    unloaded redraws WP-2404 measured (155 and 277 ms), the first two add about 75 and 100 ms. No panel of
+    the window prints one of these esds. So a move draws as fast as before, and the first file,
+    report or script that states one computes them, once per move.
+  - **Left out, with the reason.** A moment angle's profile interval costs refits. The table of
+    correlations, the soft modes, the exchange scan and `at_bound` are the guards', and the report
+    says they are not measured. `stages` describes a run. After `Restore` and `Apply` the step is an
+    edit, called `Current values`, with no fit behind it. The HTML report stays refused, since a step does not
+    record which points its Rwp counted. A joint fit keeps no history, so it has no move.
+  - **Python is unchanged.** `Refinement.checkout` leaves no result at all, and `rx.replay` returns
+    one with no esd. Giving either the covariance would change what a default call costs and
+    returns. Whether `replay` should take an `esds=` argument is a new API name, so it is the
+    maintainer's.
+  - **Settled by Claude, not blind-checked:** (1) the bar of 1 %, the lead's "about 1 %". Under the
+    IUCr's rule of 19 an error under 2.6 % moves a quoted esd by less than half a unit in its last
+    digit, so 2 % would serve too. The `generality-review` judge called the first grounds weak
+    and asked for tier 3, or tier 1 with a test on the derived esds. The row stays at tier 1 and the
+    four-phase round-robin fit now carries that test. Magnetic and Le Bail steps rest on the survey
+    alone, and the judge has not read the answer. It also asked that a report name the parameters
+    whose esds were withheld. That is not built: the esd reads `None` there. (2) An agreeing column
+    shows the recorded esd and not the recomputed one, so one quantity has one esd everywhere. (3) The menu offers a file before its esds are known, and the
+    export refuses in words where they did not come back.
+  - **Next:** #1475's tasks. Once it merges, `Identifiability.correlation` can be filled at a step
+    from the same matrix.
 
 - **2026-10-16** — created, from the 2026-10-16 issue triage (issue #992).
   Checked against the tree at `138d55dc`: `Identifiability` has no matrix

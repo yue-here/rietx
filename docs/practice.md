@@ -244,9 +244,15 @@ A test the field applies to the final cycle, separate from what stops a program.
 TOPAS limits the move of each parameter type in one iteration, to "stabilize refinement"
 (Technical Reference v9 § 2.18 and Table 2-1, read 2026-11-19). A cell length may move between
 0.995·Val − 0.05 and 1.005·Val + 0.05 Å, and a Beq by ±10 Å². Part of its reach from a far start
-rests on these limits. rietx, GSAS-II and FullProf take the damped Gauss-Newton step with no
-limit per type (checked (source) for rietx and GSAS-II, (manual) for FullProf's relaxation
-factors, which scale a shift rather than bound it).
+rests on these limits. A peak's own width (`pv_fwhm`, `h1`, `h2`, `spv_h1`, `spv_h2`) may move
+between 1e-6 and 2·Val + 20 calculation steps. A width of many more than 20 steps at most about
+doubles, and one of 10 steps may reach 40. The floor is the only lower limit. A z-matrix distance
+moves between 0.5·Val and 2·Val, and `scale` has only its floor of 1e-11 (Table 2-1, re-read
+2026-12-23). rietx's report also bounds each step of its own per-reflection width extraction, at
+double and half the width and a 50 % change of intensity (`report/strain.py`, WP-2348). The
+values are rietx's own. rietx's fit, GSAS-II and FullProf take the damped
+Gauss-Newton step with no limit per type (checked (source) for rietx and GSAS-II, (manual) for
+FullProf's relaxation factors, which scale a shift rather than bound it).
 
 ## A site's multiplicity during a fit
 
@@ -1434,7 +1440,7 @@ the axial apertures per pattern before fitting lines.
 So no program surveyed refines the doublet ratio of a peak fit by default. GSAS-II and
 WinPLOTR both offer it as a flag the user sets. Of the three programs read, GSAS-II alone
 applies a nonzero axial term by default. rietx refines the ratio only in a Rietveld plan that
-names it: the `lines_axial` stage of the `lab_bragg_brentano` and `lab_calibrate` presets, and
+names it: the `lines_axial` stage of the `lab_bragg_brentano` and `instrument_calibrate` presets, and
 of the round-robin QPA test's own plan. WP-2055 measured why the picker should not: on the 16 IUCr round-robin
 patterns the fitted ratio runs from 0 to 0.462 on one tube and one diffractometer, so it is
 absorbing profile shape, not measuring the tube.
@@ -2729,6 +2735,32 @@ Measured on rietx at `f9adf0e57` with the NAC example (11-BM, `cod_1000236.cif`)
 - A typo in a plan name, a solver, a reader option or a literal parameter path raises at the call
   and names the valid choices or the nearest path.
 
+## The keywords a library's figure functions share
+
+Surveyed 2026-12-23 for WP-2419, by one agent. The question was what a set of plotting functions
+in one Python package should have in common. The sources are plotting libraries. How the seven
+programs' own scripting interfaces draw a figure was not checked.
+
+| Source | The caller's own axes | Page size | Its own text on the figure | Returns | Read |
+|---|---|---|---|---|---|
+| seaborn, axes-level (`scatterplot`, `heatmap`) | `ax=None`, which means the current axes. They "don't modify anything beyond the axes that they are drawn into" | the caller's figure | `heatmap(annot=None)`: `True` writes each cell's value | the axes | checked (source), [`matrix.py`](https://github.com/mwaskom/seaborn/blob/c1cb287835852406691aed60ea0c62710f2c6b18/seaborn/matrix.py) and [the overview](https://seaborn.pydata.org/tutorial/function_overview.html) |
+| seaborn, figure-level (`relplot`) | none: "Cannot be part of a larger matplotlib figure" | `height=5`, `aspect=1`, of each panel | not checked | a `FacetGrid` | checked (source), `relational.py` and the same overview |
+| Carroll, Aizenman & Caswell, *yourplotlib* (a 2019 talk) | keyword-only `ax=None`, then the current axes | a style sheet | not covered | the artists added | page summary, [the page](https://colcarroll.github.io/yourplotlib/) |
+| scikit-learn display objects | `.plot(ax=None)` on an object holding the computed data. A plot of several panels takes a list of axes, or splits one | the caller's figure | not covered | the display, with `ax_` and `figure_` | page summary, [the developers' guide](https://scikit-learn.org/stable/developers/plotting.html) |
+| pandas `Series.hist` | `ax=None`: "If not passed, uses gca()" | `figsize=None` | none seen | not checked | checked (source), `pandas/plotting/_core.py` |
+| pymatgen `get_plot` (a calculated powder pattern) | `ax=None`: a new figure | fixed, 16 × 10 | `annotate_peaks="compact"`; `None` drops the hkl labels | the axes | checked (source), [`core.py`](https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/src/pymatgen/analysis/diffraction/core.py) |
+
+Resolution: matplotlib 3.11.2 draws and saves at 100 dots per inch unless told (checked (source),
+`rcParamsDefault`). The notes for authors of the IUCr journals ask at least 600 for a bitmap, and
+a figure width under 8.8 cm for one column (from a search summary; the notes were not read).
+
+**What it adds up to.** One axis divides the functions: whether the figure belongs to the caller
+or to the function. A function of the first sort takes `ax=` as a keyword and touches nothing
+else. One of the second sort takes a page size and no axes. What `ax=None` means is not settled:
+seaborn, *yourplotlib* and pandas take the current axes, and pymatgen makes a figure. A
+switch for the library's own text is common, under a name of the library's choosing. No source
+read here states one default resolution for a package.
+
 ## Naming an atom
 
 Surveyed 2026-11-16 for WP-2140's first task, one agent, manuals and documentation only (no
@@ -3159,7 +3191,7 @@ Surveyed 2026-12-09 for WP-2358. The question: does any program ship a library o
 
 | Program | The library, in its own words | What an entry holds | Which step uses it | A user's own calibrant | Temperature | What the result records |
 |---|---|---|---|---|---|---|
-| rietx | None today. The user builds the phase and holds its cell with `Refinement.hold("phases.0.cell.*")`, then fits with `lab_calibrate` (examples/guides/calibrate.py:27-28). checked (source). | Whatever the user's phase holds. No certificate, uncertainty or use class. checked (source). | Instrument profile and zero on a powder pattern. checked (source). | Any CIF or Structure. checked (source). | None. checked (source). | A hold node in history, with no name for the standard. Inferred. |
+| rietx (since WP-2358) | `rx.Structure.from_standard("SRM 640c")`. Twelve NIST names: 640c to 640g, 660a, 660c, the four oxides of 674b, 676a (listed by `rx.capabilities().standards`). checked (source). | The certified cell with its uncertainty and temperature, the certificate and its uses, the atoms, and the size and strain the certificate states, held fixed on the phase. 674b's sizes are quoted and not applied, since its own line list contradicts them. checked (source), `src/rietx/data/nist_srm.json`. | The instrument profile, the zero and the wavelength, by `instrument_calibrate` on a powder pattern. checked (source). | A cell and a space group by Pawley, or any CIF or Structure, its cell fixed. checked (source). | None. The certificate's temperature is carried. checked (source). | The phase's name, its fixed cell, and the widths the certificate set (`STANDARD_WIDTH_HELD`). checked (source). |
 | GSAS-II 5.8.4 | Dictionary `Calibrants` (ImageCalibrants.py:61-85) with keys `'LaB6  SRM660'`, `660a` to `660c`; `'Si    SRM640c'` to `640f`; `'CeO2  SRM674b'`; `'Al2O3 SRM676a'`; `'MgO  @ 298K'`; `'Ni   @ 298K'`, `@ 80K`; `'NaCl @ 298K'`; `'Pt   @ 298K'`; `'Ag behenate'`; `'LaB6 & CeO2'`. checked (source). | A tuple: Bravais number, space group (may be empty), cell as six numbers, lines to skip, limits (dmin, pixel limit, cutoff), optional absent-line list (lines 5-28). No uncertainty, certificate or use class. | 2D image calibration: rings are drawn from the entry (GSASIIimage.py:1004-1040; GSASIIimgGUI.py:1616-1650). Powder calibration is separate: `DoCalibInst` fits Lam and Zero against d-calc from the user's own indexed peaks, with no entry (GSASIIpwd.py:2230; GSASIIpwdGUI.py:2605-2629). checked (source). | A file `UserCalibrants.py` with `Calibrants={...}` in the same tuple form, in the install directory or `~/.GSASII`. A duplicate key overrides (ImageCalibrants.py:44-56, 88-108; UserCalibrants.py.example). Minimum: Bravais number, cell, skip count, limits. checked (source). | None as a field. Temperature lives in the key text, and Ni at 80 K and 100 K are separate keys with separate cells. checked (source). | Only the key string `data['calibrant']`, plus skip and limits (GSASIIimgGUI.py:1616-1622). The cell is looked up again at run time. A missing key warns (GSASIIimage.py:1009). checked (source). |
 | pyFAI (main) | `CALIBRANT_FACTORY`: names of `.D` files in src/pyFAI/resources/calibration, about 40, among them `LaB6_SRM660a` to `660c`, `Si_SRM640` to `640e`, `alpha_Al2O3_SRM676a_2015`, `CeO2`, `Cr2O3`, `TiO2`, `ZnO`, `AgBh`. checked (source). | A `.D` text file. Comment header `# Calibrant:`, `# Cell:` (with space group), `# Ref:` (certificate name or URL), then one line per reflection: d in Å, `(h k l)`, multiplicity, relative intensity (calibrant_config.py:116-126). The code uses the d list. The cell is only a comment. No uncertainty or use class. checked (source). | 2D image geometry (pyFAI-calib2, Jupyter calibration). Not profile fitting. checked (source and manual), calibration.rst. | Three routes. A `.D` file by path (`Calibrant(filename)`, `calib2 -c FILE`). A d list in memory (`Calibrant(dspacing=[...])`). A cell, via `Cell.cubic(4.156826).save(name, doi=..., dmin=...)` or `.to_calibrant()` (cell.py:405-445; make_calibrant tutorial). Minimum: a d list, or a cell. The registry scans only the package directory. checked (source and manual). | None for standards. An optional `eos` field (thermal and pressure terms, 298 K reference) serves high-pressure materials (calibrant_config.py:48, 125). checked (source). | The `.poni` file may carry an extra key `Calibrant` (ponifile.py:71), read back by calib2 (app/calib2.py:395). A name or path, not the cell. checked (source). |
 | Dioptas | A drop-down. The manual names none except LaB6 in a figure caption. checked (manual). | Not stated. Inferred: pyFAI-style d lists. | 2D image calibration. checked (manual). | A text file of d-spacings in `dioptas/resources/calibrants`, seen after a restart. checked (manual). | Not mentioned. checked (manual). | Saves a pyFAI `.poni`. The manual says to choose the calibrant again after loading one. checked (manual). |
@@ -3191,7 +3223,7 @@ Surveyed 2026-12-09 for WP-2358. The question: how an established program or bea
 
 | Program | What a calibration frees together | The standard's cell | Which standard serves λ, which the resolution | λ against zero or displacement | Who decides λ is refinable |
 |---|---|---|---|---|---|
-| rietx (today) | `lab_calibrate` frees, stage by stage: scale and background; zero and sample displacement; W; U, V, X, Y; emission-line weights and S/L; Biso. It never frees λ. The capillary offsets stay fixed unless a goniometer radius is declared and a plan frees them (checked (source), `strategy/staged.py`, `schemas/instrument.py`) | Never freed by the preset; a free λ beside a free cell is refused (checked (source), `ParameterTable.check_wavelength_against_cell`) | One plan for both jobs, with every Lorentzian width given to the instrument (checked (source)) | `HIGH_CORRELATION` and `FLAT_DIRECTION` report a pair the data cannot separate (checked (source)) | The user's plan. No preset frees λ (checked (source)) |
+| rietx (since WP-2358) | `instrument_calibrate` frees, stage by stage: scale and background; zero, sample displacement and λ; W; U, V, X, Y; emission-line weights and S/L, with H/L tied to it where no slit height is declared (GSAS-II's one SH/L, WP-2012); Biso. λ stays put where the instrument fixes it, as an anode's name does, or where the standard's cell is not fixed. The capillary offsets stay fixed unless a goniometer radius is declared and a plan frees them (checked (source), `strategy/staged.py`, `schemas/instrument.py`) | Never freed by the preset; a free λ beside a free cell is refused (checked (source), `ParameterTable.check_wavelength_against_cell`) | One plan for both jobs. Every Lorentzian width goes to the instrument, except the size and strain a library standard's certificate states, which stay on the phase (checked (source)) | `HIGH_CORRELATION` and `FLAT_DIRECTION` report a pair the data cannot separate (checked (source)) | The instrument and the cell. `instrument_calibrate` frees an undecided λ against a fixed cell (checked (source), `strategy/calibration.py`) |
 | GSAS-II 5.8.4 | Calibrate fits peak positions first: Lam, Zero and Shift (Bragg-Brentano) or DisplaceX/Y (Debye-Scherrer), each only if its flag is on. Then Gaussian U, V, W alone. Alpha and beta only for types A and B. X, Y and SH/L are not in this routine (checked (source), `GSASIIpwd.py:2279-2330, 2557-2600`) | Fixed. Peaks are indexed against the standard's cell and the d-spacings are held (checked (source), `:2235-2240`). The CW tutorial starts with the certified a = 4.15689 Å (SRM 660b) and later refines the lattice, saying this "should not be needed for a standard" (checked (web page)) | The help page says to fit the instrument terms "only to calibration materials" and not to refit them on samples (checked (manual), `help/powderinst.html:1605`). The tutorial uses LaB6 for the profile. No λ standard is named (checked (web page)) | A warning in the help only: "combining refinement of Lam (wavelength) and lattice parameter" may be unstable (checked (manual), `powderinst.html:1647`). `DoCalibInst` has no check (checked (source)). The Lam and Shift derivatives are different functions of 2θ, so the pair is separable on a wide range (inferred) | The user's flag. A single `Lam` gets a Refine box. A Kα1/Kα2 pair (`Lam1`, `Lam2`) has none. Every flag is False on load (checked (source), `GSASIIpwdGUI.py:2980-3009`, `GSASIIstrIO.py:3851`) |
 | TOPAS 9 | No calibration routine. The user writes an INP. `lo` is an equation, so `@` makes it refinable. `calculate_Lam` refits the reference wavelength to the peak of the emission profile (checked (manual), `lam` keyword, § 6) | The user's choice. The only calibration INP found, 11-BM's LaB6 fit, holds `cell_a` and `cell_volume` without `@` (checked (web page)) | Not stated in the manual. 11-BM's example fits LaB6 for the profile (checked (web page)) | Not discussed in the manual (not found: `Zero_Error`, `Specimen_Displacement` are listed in § 22.1.7 with no caveat) | The user. The 11-BM LaB6 INP holds `lo 0.413850` and refines `Zero_Error(@)`, `Strain_L/G`, `CS_L/G`, `beq`, scale; the page calls the file outdated (checked (web page)) |
 | FullProf | Zero, Sycos (displacement), Sysin (transparency), Lambda, each with its own codeword on one line; U, V, W, X, Y, Z; asymmetry. No sequence is prescribed (checked (manual), p. 83 of the PDF) | "Cell parameters should be fixed if wavelength is to be refined" (checked (manual), p. 83) | The manual says to refine "a standard pattern with no sample broadening" first and keep the result in a resolution file (checked (manual), p. 15). `readme_irf.inf` repeats this. Shipped IRFs for ID31, SNBL and SLS carry LaB6 profiles and the λ they were measured at (checked (shipped files)) | Cell versus λ only, as above. Zero against Sycos is not discussed (not found) | The user's codeword. "Only a single wavelength can be refined" (checked (manual), p. 83) |
@@ -3534,6 +3566,33 @@ open window.
   ([blog](https://claude.com/blog/auto-mode-default-in-claude-code), one vendor, arguing for its
   own feature). So a person reviews a whole piece of work, with its reason.
 - No source compares live edits with offers on the same task (searched, none found).
+
+### Telling an agent what the person is looking at
+
+Surveyed 2026-12-23 for WP-2401. How a program gives an agent the person's current view, so
+"this" needs no name. Read, not run.
+
+| Program | What the agent gets | When it is sent | What the person sees and controls |
+|---|---|---|---|
+| Claude Code in VS Code ([guide](https://code.claude.com/docs/en/vs-code-guide.md), read again 2026-12-23) | the selected text and the open file's path | with each prompt, by default; a queued prompt keeps the selection it was sent with | the prompt box shows how many lines are selected. An X beside the count drops that selection, and the count returns when the person selects different text. Two settings, Attach Selection and Attach Open File, turn each off for good |
+| Zed ([agent panel](https://zed.dev/docs/ai/agent-panel), search result only) | the selection | when the person adds it, by a key or a menu | what they added |
+| Cursor (two forum threads, [124752](https://forum.cursor.com/t/is-there-a-way-to-disable-adding-active-tab-to-every-chat/124752) and [133878](https://forum.cursor.com/t/please-stop-automatically-adding-tab/133878), search result only) | the name of the open tab | with each chat | people ask for a switch, and no reply seen names one |
+| claudecode.nvim, the same protocol ([PROTOCOL.md](https://github.com/coder/claudecode.nvim/blob/main/PROTOCOL.md)) | file, text, start and end of the selection | a message at each change, after 100 ms at rest (checked (source)); two tools also read it, one for the active editor and one for the last selection | nothing in the protocol |
+| VS Code Copilot ([context](https://code.visualstudio.com/docs/copilot/chat/copilot-chat-context)) | the selection | when the person writes `#selection` | the words they typed |
+| Blender, a community MCP server | the selected objects, the active one and the mode | when the agent asks | not read; search result only |
+
+- **The page or editor reports, and the server keeps the last report.** An agent then reads it
+  when it needs it.
+- **A selection goes by its name or place in the document**, with the range beside it.
+- **They differ on a selection the person has moved away from.** claudecode.nvim has a tool for
+  each reading.
+- **A program that sends the view unasked says so on screen, and lets the person drop one
+  selection or turn it off.** Claude Code does all three. Programs that wait for the person to
+  attach a selection need none. Cursor's users ask for the switch it lacks.
+- **No shared term** for the whole of what is on screen was found. "Selection" and "open file"
+  name its parts.
+- rietx does as Claude Code does (WP-2401).
+- Not checked: ChimeraX, ParaView, GSAS-II, and Jupyter past its third-party extensions.
 
 ### Approving an agent's changes, or letting them through
 

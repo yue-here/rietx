@@ -107,6 +107,32 @@ def test_a_page_s_connections_wait_for_a_busy_server():
     assert len(waiting) == 30
 
 
+def test_a_free_port_is_one_a_browser_opens(monkeypatch):
+    """Chrome refuses a page on 2049 or 6566, and Windows gave both (WP-2385)."""
+    class Refuses(list):
+        def __contains__(self, port):  # the first two the system gives
+            return len(self) < 2 and self.append(port) is None
+
+    given = Refuses()
+    monkeypatch.setattr(_http, "BROWSER_REFUSES", given)
+    server = _http.LocalServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler)
+    port = server.server_port
+    server.server_close()
+    assert len({port, *given}) == 3, (port, given)
+    # one the caller names is the caller's
+    monkeypatch.setattr(_http, "BROWSER_REFUSES", {port})
+    server = _http.LocalServer(("127.0.0.1", port), http.server.BaseHTTPRequestHandler)
+    server.server_close()
+    assert server.server_port == port
+
+
+def test_every_browser_test_is_served_by_the_local_server():
+    """Its free port is one chromium opens; the stdlib's may not be."""
+    own = [p.name for p in sorted(Path(__file__).parent.glob("*_browser.py"))
+           if re.search(r"\bHTTPServer\(|ThreadingHTTPServer\(", p.read_text(encoding="utf-8"))]
+    assert own == []
+
+
 def test_every_server_in_the_package_is_the_local_one():
     made = {}
     for path in sorted(Path(rietx.__file__).parent.rglob("*.py")):

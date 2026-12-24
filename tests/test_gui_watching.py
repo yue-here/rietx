@@ -279,13 +279,16 @@ def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
               "/api/preview": {"values": {"phases.0.cell.a": 4.16}},
               "/api/params/formula": {"path": "phases.0.atoms.0.biso",
                                       "formula": "= phases.0.atoms.1.biso"},
-              "/api/structure/symmetry/preview": {"space_group": "P m m m"}}
+              "/api/structure/symmetry/preview": {"space_group": "P m m m"},
+              "/api/agent/view": {"project": str(root), "view": None}}
     answered = set()
     try:
         for method, path in sorted([*ROUTES, *UPLOAD_ROUTES]):
             status, payload = client.request(
                 method, path + asked.get(path, ""),
-                body=None if method == "GET" else bodies.get(path, {}))
+                body=None if method == "GET" else bodies.get(path, {}),
+                # as a page asks
+                headers={"Origin": f"http://127.0.0.1:{client.port}"})
             refused = status == 403 and payload["error"]["code"] == "WATCHING"
             assert refused == refuses(method, path), (method, path, status, payload)
             assert status != 500, (method, path, payload)
