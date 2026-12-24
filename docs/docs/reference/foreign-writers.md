@@ -258,7 +258,13 @@ A `.pcr` is positional, so every line the reader expects has to exist even where
 A manual background's points are written.
 In place of any other kind the file holds two points at height 10, each with codeword 0, so FullProf keeps the background flat at 10 and does not refine it.
 [`EXPORT_FIELD_NOT_WRITTEN`](diagnostics-projects.md#export_field_not_written) says so whenever an `instrument=` is given, at either `strict`.
-Before you refine in FullProf, replace the two points with your own, or free their heights.
+FullProf also has polynomial and Chebyshev backgrounds, and the writer does not translate a fitted background into them.
+Before you refine in FullProf, set a background there: your own points, or one of its polynomials.
+`Nba` in the file is the number of points, so change it with them, or set it to the polynomial's code.
+
+A phase fitted without a structure (Pawley, Le Bail or extracted intensities) is written with the atoms the model holds, which may be only a placeholder.
+`EXPORT_FIELD_NOT_WRITTEN` names such a phase, with or without an `instrument=`, when it is marked in `Phase.intensities` or holds only the placeholder atom.
+A phase with atoms of its own that you fitted with `mode="pawley"` or `mode="lebail"` is not named, because the structure does not record the mode.
 
 FullProf's `Occ` is a site's occupancy times its multiplicity over the general position's (FullProf manual, p. 102).
 rietx's reader takes `Occ` as the fully occupied value, so by default a partly occupied site is refused.
@@ -307,8 +313,10 @@ A blank phase name, a line break in a name, a comment marker (`!`, `#` or `<--`)
 
 `write_gsas_exp(structure, path, title=)` writes a `.EXP` with no histograms, which is what a GSAS experiment file looks like before any data is loaded.
 The instrument, the wavelengths, the profile and background coefficients, the excluded regions and the phase scale are not written.
-Neither are a phase's sample broadening, preferred orientation, texture and extinction, which GSAS keeps with a histogram.
-[`EXPORT_FIELD_NOT_WRITTEN`](diagnostics-projects.md#export_field_not_written) names each of those four that the structure carries.
+Neither are a phase's sample broadening, preferred orientation and extinction, which GSAS keeps with a histogram.
+GSAS keeps a texture with the phase, and this writer does not write those records.
+[`EXPORT_FIELD_NOT_WRITTEN`](diagnostics-projects.md#export_field_not_written) names each of those four that the structure carries, with its value where it is one number.
+It also names a phase fitted without a structure, as the FullProf writer does.
 
 A `.EXP` is read by column rather than by token.
 A value whose shortest exact decimal fits its ten columns crosses untouched.
@@ -380,8 +388,8 @@ A whole input, with the data beside it from the first to the last fitted point.
 ### An export to FullProf
 
 - Exact: the phases, cells, sites, B and refine flags as codewords; two emission lines and their ratio; the zero shift; the widths as TCH pseudo-Voigt (`Npr = 7`); on Bragg-Brentano, the displacement and the transparency as `SyCos` and `SySin` (FullProf manual, equations 3.37 and 3.38); the polarisation as `Rpolarz` (equation 3.26); a March-Dollase preferred orientation; rietx's anomalous dispersion; a bound on a free lattice parameter or B as a hard limit.
-- Approximate: axial divergence, as `S_L` and `D_L`, which FullProf computes its own way; an exact Voigt, as TCH pseudo-Voigt; an anisotropic site, as its isotropic B; more than two emission lines, as the first two; an ion rietx's table lacks, as the neutral atom rietx computes; a rhombohedral cell, on hexagonal axes with every value held.
-- Left out: the fitted 2θ range and the excluded regions; the background, which the file holds as a flat two-point placeholder; a harmonic; a displacement or transparency away from Bragg-Brentano; a capillary offset; absorption; surface roughness; an extra component; a monochromator box; a peak tail; a Stephens strain block; extinction; a texture; a bound on a held parameter (manual p. 126).
+- Approximate: axial divergence, as `S_L` and `D_L`, which FullProf computes its own way; an exact Voigt, as TCH pseudo-Voigt; an anisotropic site, as its isotropic B; more than two emission lines, as the first two; an ion rietx's table lacks, as the neutral atom rietx computes; a rhombohedral cell, on hexagonal axes with every value held; the peak intensities of a phase fitted without a structure, which FullProf computes from its atoms.
+- Left out: the fitted 2θ range and the excluded regions; any background but a manual one, in whose place the file holds two points at height 10; a harmonic; a displacement or transparency away from Bragg-Brentano; a capillary offset; absorption; surface roughness; an extra component; a monochromator box; a peak tail; a Stephens strain block; extinction; a texture; a bound on a held parameter (manual p. 126).
 
 A partly occupied site is written as `Occ` = occupancy × m/M (manual p. 102), and dispersion turned off as f′ = f″ = 0.
 FullProf computes both as rietx does, so the window does not list them.
@@ -400,5 +408,5 @@ A phase CIF and an `.instprm` beside it.
 A `.EXP` with no histogram and a `.prm` beside it.
 
 - Exact: the phases, cells and sites, with `Uiso` from B to about seven significant figures; the cell and coordinate refine flags; two emission lines and their ratio; the polarisation; the widths as `PRCF` type 3; S/L and H/L.
-- Approximate: the zero shift, as `ICONS` `ZERO` in centidegrees, the unit GSAS-II reads (`GSASIIfiles.py`, 5.8.4), which GSAS itself has not confirmed; a cell or coordinate group whose flags disagree, freed whole; an exact Voigt, whose widths are written and whose shape is not; more than two emission lines, as the first two; an ion rietx's table lacks, as the neutral atom rietx computes.
-- Left out: the fitted 2θ range and the excluded regions; the phase scale, the sample broadening, a preferred orientation, a texture and extinction, which GSAS keeps per histogram; the background; the displacement, the transparency and absorption; a monochromator box, a peak tail and an extra component; the instrument's refine flags.
+- Approximate: the zero shift, as `ICONS` `ZERO` in centidegrees, the unit GSAS-II reads (`GSASIIfiles.py`, 5.8.4), which GSAS itself has not confirmed; a cell or coordinate group whose flags disagree, freed whole; an exact Voigt, whose widths are written and whose shape is not; more than two emission lines, as the first two; an ion rietx's table lacks, as the neutral atom rietx computes; the peak intensities of a phase fitted without a structure, which GSAS computes from its atoms.
+- Left out: the fitted 2θ range and the excluded regions; the phase scale, the sample broadening, a preferred orientation and extinction, which GSAS keeps per histogram; a texture, which GSAS keeps with the phase; the background; the displacement, the transparency and absorption; a monochromator box, a peak tail and an extra component; the instrument's refine flags.

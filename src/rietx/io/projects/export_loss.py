@@ -21,10 +21,11 @@ around one write, so a Python caller's diagnostics are unchanged.  The words
 sit beside the message they shorten, at the site, rather than in a table read
 back from the message.
 
-A field the format never holds for this kind of write is a third case
-(WP-1911, #2582): a ``.pcr`` with no manual background, a ``.EXP`` with no
-histogram.  Refusing it would refuse nearly every export, so
-:func:`not_written` names it at either ``strict``.
+What a writer never writes is a third case (WP-1911, #2582): a fitted
+background in a ``.pcr``, which this package does not translate into
+FullProf's points, polynomials or Chebyshev series, or a sample width in a
+``.EXP`` written with no histogram.  Refusing it would refuse nearly every
+export, so :func:`not_written` names it at either ``strict``.
 """
 
 from __future__ import annotations
@@ -140,7 +141,7 @@ def not_written(diagnostics: list | None, *, where, file: str, what: str,
     """Name what ``file`` leaves out, whatever ``strict`` is (#2582).
 
     ``what`` completes "The {file} does not state …".  ``instead`` is a
-    sentence or two: what stands in its place, and whether it is held.
+    few sentences: what stands in its place, and whether it is held.
     ``suggestion`` is what to do in the other program.  With no list to
     append to it says nothing, as every other writer note does.  The site
     calls :func:`record` for the export dialog itself, one line per setting.
@@ -150,6 +151,44 @@ def not_written(diagnostics: list | None, *, where, file: str, what: str,
             level="warning", code="EXPORT_FIELD_NOT_WRITTEN",
             message=f"The {file} does not state {what}. {instead}",
             suggestion=suggestion, where=list(where)))
+
+
+def and_list(words: list[str]) -> str:
+    """``a``, ``a and b`` or ``a, b and c``, for a message."""
+    return " and ".join(filter(None, [", ".join(words[:-1]), words[-1]]))
+
+
+def intensities_not_written(diagnostics: list | None, structure, *, file: str,
+                            program: str) -> None:
+    """Name each phase whose peak intensities rietx fits without a structure.
+
+    Such a phase is marked ``"pawley"`` or ``"extracted"``
+    (``Phase.intensities``), or holds only
+    :func:`~rietx.schemas.structure.lebail_scaffold`'s placeholder atom.  The
+    file states atoms for every phase, so the other program computes these
+    intensities from atoms the fit did not use.  A phase with atoms of its own
+    that ``fit(mode="pawley")`` or ``"lebail"`` treated as structure-free is
+    not named, because nothing in the ``Structure`` records that.
+    """
+    from ...schemas.structure import is_scaffold_phase
+
+    phases = [(i, ph) for i, ph in enumerate(structure.phases)
+              if ph.intensities != "structure" or is_scaffold_phase(ph)]
+    if not phases:
+        return
+    where = [f"phases.{i}.intensities" for i, _ in phases]
+    record(where, "Peak intensities", "computed from the atoms")
+    bare = [repr(ph.name) for _, ph in phases if is_scaffold_phase(ph)]
+    placeholder = (f" The atom written for {and_list(bare)} is a placeholder."
+                   if bare else "")
+    not_written(
+        diagnostics, where=where, file=file,
+        what=(f"the peak intensities of {and_list([repr(ph.name) for _, ph in phases])}, "
+              f"which rietx fits without a structure"),
+        instead=(f"{program} computes them from the atoms in the file "
+                 f"instead.{placeholder}"),
+        suggestion=(f"Before you refine in {program}, put the phase's real atoms "
+                    f"in the file, or fit the phase without a structure there too."))
 
 
 # The TOPAS and GSAS writers reach their refusals through several helper

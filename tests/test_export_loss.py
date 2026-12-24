@@ -397,7 +397,8 @@ def _backgrounds():
 @pytest.mark.parametrize("kind", ["chebyshev", "pspline", "fixed"])
 def test_fullprof_names_the_background_it_replaces(kind, strict):
     """The file holds two points at height 10 with codeword 0, so FullProf
-    neither has the background nor refines one. The bytes are what they were."""
+    neither has the background nor refines one. The bytes are what they were.
+    Freeing the two heights would give one straight line, so it is not offered."""
     inst = _xray(1.54)
     inst.background = _backgrounds()[kind]
     d = []
@@ -406,8 +407,9 @@ def test_fullprof_names_the_background_it_replaces(kind, strict):
     assert note.level == "warning"
     assert note.where == ["instrument.background"]
     assert "does not state the background" in note.message
-    assert "flat background of height 10" in note.message
-    assert "held" in note.message and "FullProf" in note.suggestion
+    assert "two points at height 10" in note.message
+    assert "held" in note.message
+    assert "polynomials" in note.suggestion and "free" not in note.suggestion
     assert "5.0 10.0 0.0\n155.0 10.0 0.0\n" in text
     if strict:  # strict=False requires the list
         assert text == from_structure(_cubic("Mn"), instrument=inst)
@@ -433,28 +435,37 @@ def _stephens(**values):
 
 
 @pytest.mark.parametrize("fields, words, where, dialog", [
-    ({"lor_size": 0.1}, "sample broadening", ["lor_size"], "Sample broadening"),
-    ({"lor_strain": 0.1}, "sample broadening", ["lor_strain"], "Sample broadening"),
-    ({"gauss_size": 0.01}, "sample broadening", ["gauss_size"], "Sample broadening"),
-    ({"gauss_strain": 0.01}, "sample broadening", ["gauss_strain"],
+    ({"lor_size": 0.1}, "sample broadening (Lorentzian size 0.1 deg 2θ)", ["lor_size"],
      "Sample broadening"),
+    ({"lor_size": 1e-9, "lor_strain": 0.3},
+     "sample broadening (Lorentzian size 1e-09, strain 0.3 deg 2θ)",
+     ["lor_size", "lor_strain"], "Sample broadening"),
+    ({"lor_strain": 0.1}, "sample broadening (Lorentzian strain 0.1 deg 2θ)",
+     ["lor_strain"], "Sample broadening"),
+    ({"lor_size": 0.1, "gauss_size": 0.01},
+     "sample broadening (Lorentzian size 0.1 deg 2θ; "
+     "Gaussian size 0.01 deg² 2θ)",
+     ["lor_size", "gauss_size"], "Sample broadening"),
+    ({"gauss_strain": 0.01}, "sample broadening (Gaussian strain 0.01 deg² 2θ)",
+     ["gauss_strain"], "Sample broadening"),
     # the block replaces lor_strain, whose stored value rietx ignores
     ({"microstrain": _stephens(s400=1.0, s040=1.0, s004=1.0), "lor_strain": 0.1},
-     "sample broadening",
+     "sample broadening (anisotropic strain)",
      ["microstrain.s400", "microstrain.s040", "microstrain.s004"],
      "Sample broadening"),
     ({"preferred_orientation": rx.PreferredOrientation(
         axis=(0, 0, 1), r=rx.Parameter(value=0.8))},
-     "preferred orientation", ["preferred_orientation.r"], "Preferred orientation"),
+     "preferred orientation (r = 0.8)", ["preferred_orientation.r"],
+     "Preferred orientation"),
     ({"texture": rx.SphericalHarmonicTexture(order=4, coefficients={
         "c4_1": rx.Parameter(value=0.3)})},
      "texture", ["texture.c4_1"], "Spherical-harmonics texture"),
-    ({"extinction": 0.5}, "extinction", ["extinction"], "Extinction"),
+    ({"extinction": 0.5}, "extinction (0.5 µm²)", ["extinction"], "Extinction"),
 ])
-def test_gsas_names_each_histogram_term_it_drops(tmp_path, fields, words, where,
-                                                 dialog):
-    """GSAS keeps these with a histogram and the file has none, so nothing
-    stands in their place. The file is the one a phase without them writes."""
+def test_gsas_names_each_term_it_drops(tmp_path, fields, words, where, dialog):
+    """The file is the one a phase without the term writes. GSAS keeps a
+    texture on the phase (EXPGUI's readexp.tcl: ``CRSp  OD`` records) and the
+    others with a histogram, so the reason differs."""
     fields = {k: rx.Parameter(value=v) if isinstance(v, float) else v
               for k, v in fields.items()}
     d = []
@@ -464,7 +475,9 @@ def test_gsas_names_each_histogram_term_it_drops(tmp_path, fields, words, where,
     assert note.level == "warning"
     assert sorted(note.where) == sorted(f"phases.0.{w}" for w in where)
     assert note.message.startswith(f"The .EXP does not state the {words} of 'syn'. ")
-    assert "nothing stands in" in note.message and "GSAS" in note.suggestion
+    assert ("with a histogram" in note.message) == (words != "texture")
+    assert ("texture records" in note.message) == (words == "texture")
+    assert "GSAS" in note.suggestion
     assert dialog in [loss.setting for loss in losses]
     rx.write_gsas_exp(_cubic("Mn"), tmp_path / "b.EXP")
     assert (tmp_path / "a.EXP").read_bytes() == (tmp_path / "b.EXP").read_bytes()
@@ -475,14 +488,18 @@ def test_gsas_names_every_term_of_every_phase_in_one_note(tmp_path):
     first.phases[0].lor_size.value = 0.1
     second.phases[0].name = "other"
     second.phases[0].gauss_size.value = 0.01
+    second.phases[0].texture = rx.SphericalHarmonicTexture(
+        order=4, coefficients={"c4_1": rx.Parameter(value=0.3)})
     d = []
     rx.write_gsas_exp(rx.Structure(phases=first.phases + second.phases),
                       tmp_path / "a.EXP", diagnostics=d)
     (note,) = _not_written(d)
     assert note.where == ["phases.0.lor_size", "phases.0.extinction",
-                          "phases.1.gauss_size"]
-    assert ("the sample broadening and extinction of 'syn'; the sample broadening "
-            "of 'other'" in note.message)
+                          "phases.1.gauss_size", "phases.1.texture.c4_1"]
+    assert ("the sample broadening (Lorentzian size 0.1 deg 2θ) and extinction "
+            "(0.5 µm²) of 'syn'; the sample broadening (Gaussian size 0.01 deg² 2θ) "
+            "and texture of 'other'. GSAS keeps the sample broadening and "
+            "extinction with a histogram" in note.message)
 
 
 @pytest.mark.parametrize("phase", [
@@ -509,3 +526,231 @@ def test_the_gsas2_instrument_file_stays_silent_on_the_background(tmp_path):
     rx.write_gsas2_instprm(_xray(1.54), tmp_path / "a.instprm", diagnostics=d)
     assert _not_written(d) == []
     assert not any("background" in n.message for n in d)
+
+
+# --- a phase fitted without a structure (WP-1911) -----------------------------
+
+def _written(program, structure, diagnostics=None, strict=False):
+    """The file ``program``'s writer makes of ``structure``."""
+    from rietx.io.projects import gsas
+
+    diagnostics = [] if diagnostics is None else diagnostics
+    if program == "fullprof":
+        return from_structure(structure, instrument=_xray(1.54),
+                              diagnostics=diagnostics, strict=strict)
+    return gsas.from_structure(structure, diagnostics=diagnostics)
+
+
+def _free_notes(diagnostics):
+    return [n for n in _not_written(diagnostics) if n.where[0].endswith(".intensities")]
+
+
+def _extracted():
+    from rietx.schemas.structure import ExtractedIntensities
+    return ExtractedIntensities(hkl=[(1, 0, 0)], f_squared=[1.0])
+
+
+@pytest.mark.parametrize("program, name", [("fullprof", "FullProf"), ("gsas", "GSAS")])
+def test_a_phase_fitted_without_a_structure_is_named(program, name):
+    """Its atoms go out as if the fit had used them, a placeholder included,
+    and the other program computes the peak intensities from them."""
+    from rietx.schemas.structure import lebail_scaffold
+
+    scaffold = lebail_scaffold("P m -3 m", [4.0, 4.0, 4.0, 90.0, 90.0, 90.0],
+                               name="bare").phases[0]
+    marked = _cubic("Mn", intensities="pawley").phases[0]
+    table = _cubic("Mn", intensities="extracted",
+                   extracted_intensities=_extracted()).phases[0]
+    table.name = "table"
+    fitted = _cubic("Mn").phases[0]
+    fitted.name = "fitted"
+    d = []
+    with collecting() as losses:
+        _written(program, rx.Structure(phases=[fitted, scaffold, marked, table]), d)
+    (note,) = _free_notes(d)
+    assert note.where == [f"phases.{i}.intensities" for i in (1, 2, 3)]
+    assert "'bare', 'syn' and 'table', which rietx fits without a structure" in note.message
+    assert f"{name} computes them from the atoms in the file" in note.message
+    assert note.message.endswith("The atom written for 'bare' is a placeholder.")
+    assert name in note.suggestion
+    assert ("Peak intensities", "computed from the atoms") in [
+        (loss.setting, loss.instead) for loss in losses]
+
+
+@pytest.mark.parametrize("program", ["fullprof", "gsas"])
+def test_a_phase_with_a_structure_of_its_own_is_not_named(program):
+    """One carbon at the origin under its own label is a structure."""
+    d = []
+    _written(program, _cubic("C"), d)
+    assert _free_notes(d) == []
+
+
+# --- every field of a phase, by what each writer does with it (WP-1911) -------
+
+def _p(value, **kw):
+    return rx.Parameter(value=value, **kw)
+
+
+def _stub(**fields):
+    """A record the writers refuse by its presence, before reading further."""
+    from types import SimpleNamespace
+    return SimpleNamespace(**fields)
+
+
+def _magnetic():
+    from tests.test_magnetic import _mnf2
+    return _mnf2()
+
+
+def _peak_equation():
+    from rietx.schemas.peak_equation import PeakEquation
+    return PeakEquation(target="lor_fwhm", expression="y*wavelength/cos(theta)",
+                        coefficients={"y": _p(0.05)})
+
+
+def _table():
+    from rietx.schemas.peak_equation import Table1D
+    return Table1D(nodes=[0.0, 1.0], values=[0.0, 1.0])
+
+
+#: One edit per field of ``Phase``, away from its default, on ``_cubic("Mn")``.
+_EDITS = {
+    "name": lambda ph: {"name": "other"},
+    "space_group": lambda ph: {"space_group": "P 4 3 2"},
+    "symmetry_operations": lambda ph: {
+        "space_group": "P m 1 1 [unnamed in 2a,b,c]",
+        "symmetry_operations": ["x,y,z", "-x+1/4,y,z"]},
+    "cell": lambda ph: {"cell": rx.Cell.cubic(4.1)},
+    "atoms": lambda ph: {"atoms": _cubic("Mn", "O").phases[0].atoms},
+    "scale": lambda ph: {"scale": _p(3.7)},
+    "intensities": lambda ph: {"intensities": "pawley"},
+    "extracted_intensities": lambda ph: {
+        "intensities": "extracted", "extracted_intensities": _extracted()},
+    "extinction": lambda ph: {"extinction": _p(0.5)},
+    "preferred_orientation": lambda ph: {
+        "preferred_orientation": rx.PreferredOrientation(axis=(0, 0, 1), r=_p(0.8))},
+    "texture": lambda ph: {"texture": rx.SphericalHarmonicTexture(
+        order=4, coefficients={"c4_1": _p(0.3)})},
+    "lor_size": lambda ph: {"lor_size": _p(0.1)},
+    "lor_strain": lambda ph: {"lor_strain": _p(0.1)},
+    "gauss_size": lambda ph: {"gauss_size": _p(0.01)},
+    "gauss_strain": lambda ph: {"gauss_strain": _p(0.01)},
+    "magnetic_lor_size": lambda ph: {
+        **dict(_magnetic()), "magnetic_lor_size": _p(0.1)},
+    "magnetic_lor_strain": lambda ph: {
+        **dict(_magnetic()), "magnetic_lor_strain": _p(0.1)},
+    "microstrain": lambda ph: {
+        "microstrain": _stephens(s400=1.0, s040=1.0, s004=1.0)},
+    "particle_radius_um": lambda ph: {"particle_radius_um": 2.0},
+    "formula_units": lambda ph: {"formula_units": 2},
+    "propagation_vector": lambda ph: {"propagation_vector": ("0", "0", "1/2")},
+    "magnetic_symmetry": lambda ph: dict(_magnetic()),
+    "restraints": lambda ph: {"restraints": [rx.BondRestraint(
+        atom_i=0, atom_j=0, target=4.0, sigma=0.01)]},
+    "rigid_bodies": None,  # built below: a body places its own atoms
+    "floating_origin": lambda ph: {"floating_origin": "hold"},
+    "distortion_modes": lambda ph: {"distortion_modes": _stub(modes=[])},
+    "peak_equations": lambda ph: {"peak_equations": [_peak_equation()]},
+    "tables": lambda ph: {"tables": {"G": _table()}},
+    "parent_cell": lambda ph: {"parent_cell": _stub(
+        space_group="P m -3 m", transform="a,b,c", strain=[])},
+}
+
+_NOT_BUILT = "recorded in WP-1911 as dropped without a word, and not built"
+_NOT_THE_PATTERN = "QPA reads it from the caller; it is no part of the pattern"
+
+#: What a writer does with each field: "written", "named" (a diagnostic under
+#: the field's path), "refused", or a sentence saying why it is silent.
+_FATES = {
+    "fullprof": {
+        **dict.fromkeys(("name", "space_group", "cell", "atoms", "scale",
+                         "preferred_orientation", "lor_size", "lor_strain",
+                         "gauss_size", "gauss_strain"), "written"),
+        **dict.fromkeys(("intensities", "extracted_intensities", "extinction",
+                         "texture", "microstrain"), "named"),
+    },
+    "gsas": {
+        **dict.fromkeys(("name", "space_group", "cell", "atoms"), "written"),
+        **dict.fromkeys(("intensities", "extracted_intensities", "extinction",
+                         "texture", "microstrain", "preferred_orientation",
+                         "lor_size", "lor_strain", "gauss_size", "gauss_strain"),
+                        "named"),
+        "scale": "no .EXP written here holds one, for any model",
+    },
+}
+for _fates in _FATES.values():
+    _fates.update({
+        **dict.fromkeys(("symmetry_operations", "magnetic_lor_size",
+                         "magnetic_lor_strain", "magnetic_symmetry",
+                         "propagation_vector", "distortion_modes", "parent_cell"),
+                        "refused"),
+        **dict.fromkeys(("particle_radius_um", "formula_units"), _NOT_THE_PATTERN),
+        "floating_origin": "it fixes the origin of rietx's own fit, and the "
+                           "coordinates written are the same",
+        "rigid_bodies": "the atoms are written where the body puts them; the "
+                        "constraint is " + _NOT_BUILT,
+        **dict.fromkeys(("restraints", "peak_equations", "tables"), _NOT_BUILT),
+    })
+
+
+def _edited(field):
+    """``(before, after)``: the same structure with ``field`` changed."""
+    if field == "rigid_bodies":
+        from tests.test_rigid_body import Q_TRUE, body_structure
+        after = body_structure(Q_TRUE)
+        before = rx.Structure(phases=[
+            after.phases[0].model_copy(update={"rigid_bodies": []})])
+        return before, after
+    before = _cubic("Mn")
+    phase = before.phases[0]
+    after = before.model_copy(update={
+        "phases": [phase.model_copy(update=_EDITS[field](phase))]})
+    return before, after
+
+
+def test_every_field_of_a_phase_is_sorted_for_each_writer():
+    """A new field of ``Phase`` fails here until somebody decides what each
+    writer does with it."""
+    fields = set(rx.Phase.model_fields)
+    assert set(_EDITS) == fields
+    for program, fates in _FATES.items():
+        assert set(fates) == fields, program
+
+
+@pytest.mark.parametrize("program", sorted(_FATES))
+@pytest.mark.parametrize("field", sorted(_EDITS))
+def test_a_writer_does_with_each_phase_field_what_the_table_says(program, field):
+    """Measured on the file and the diagnostics, so no row can go stale."""
+    before, after = _edited(field)
+    fate = _FATES[program][field]
+    d0, d1 = [], []
+    base = _written(program, before, d0)
+    if fate == "refused":
+        with pytest.raises(ValueError, match="cannot be written"):
+            _written(program, after, d1)
+        return
+    text = _written(program, after, d1)
+    old = [(n.code, n.message) for n in d0]
+    new = [n for n in d1 if (n.code, n.message) not in old]
+    named = any(path.startswith("phases.0.") and n.level == "warning"
+                for n in new for path in n.where)
+    measured = "named" if named else "written" if text != base else "silent"
+    if fate in ("written", "named"):
+        assert measured == fate, [n.message for n in new]
+    else:
+        assert measured == "silent" and len(fate) > 20, new
+
+
+@pytest.mark.parametrize("program, path", [
+    ("fullprof", "lor_size"), ("gsas", "lor_size"), ("gsas", "scale")])
+def test_a_refine_flag_a_writer_drops_is_silent_on_purpose(program, path):
+    """Below the field level: a freed width is written held or not at all, and
+    neither writer says so (recorded in WP-1911, not built)."""
+    def phase(vary):
+        st = _cubic("Mn")
+        getattr(st.phases[0], path).vary = vary
+        return st
+
+    held, freed = [], []
+    assert _written(program, phase(False), held) == _written(program, phase(True), freed)
+    assert [n.message for n in held] == [n.message for n in freed]
