@@ -365,11 +365,11 @@ def test_the_specimen_and_the_fit_are_told_once():
 
 
 def test_the_low_angle_region_is_judged_per_histogram_by_the_single_fits_rule():
-    """``LOW_ANGLE_UNMODELLED`` needs each tick's support, which only the
+    """The low-angle residual needs each tick's support, which only the
     single fit's tick builder had; both now read one rule
     (``refine._reflection_tick_support``), so the two paths quote the same
-    boundary.  An impurity-like bump below corundum's first X-ray line fires
-    on the X-ray pattern alone."""
+    boundary.  An impurity-like bump below corundum's first X-ray line reads
+    high on the X-ray pattern alone."""
     structure = rx.Structure(phases=[corundum()])
     structure.phases[0].scale.value = 1e-4
     rng = np.random.default_rng(1)
@@ -385,14 +385,17 @@ def test_the_low_angle_region_is_judged_per_histogram_by_the_single_fits_rule():
     plan = RefinementPlan(stages=[Stage(
         "scale", ["phases.*.scale", "instrument.background.*"], max_iter=20)])
     joint = rx.refine_joint([xd, nd], structure, [_xray(), _neutron()], plan=plan)
-    fired = [[d for d in h.diagnostics if d.code == "LOW_ANGLE_UNMODELLED"]
-             for h in joint.patterns]
-    assert [len(f) for f in fired] == [1, 0]
+    xray, neutron = (h.low_angle_residual for h in joint.patterns)
+    assert xray.chi2_ratio > 3.0 > neutron.chi2_ratio
+    assert joint.low_angle_residual is None
+    assert joint.for_pattern(0).low_angle_residual == xray
 
     alone = rx.Refinement(structure.model_copy(deep=True), _xray(),
                           history=False).fit(xd, plan=plan)
-    single = [d for d in alone.diagnostics if d.code == "LOW_ANGLE_UNMODELLED"]
-    assert [d.message for d in fired[0]] == [d.message for d in single]
+    single = alone.low_angle_residual
+    assert (xray.first_reflection, xray.below, xray.n_channels) == (
+        single.first_reflection, single.below, single.n_channels)
+    assert xray.chi2_ratio == pytest.approx(single.chi2_ratio, rel=1e-3)
 
 
 def test_a_resolution_guard_is_the_instruments():

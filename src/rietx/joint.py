@@ -164,7 +164,7 @@ from .refine import (
     _lift_user_holds,
     _linear_stale_diagnostics,
     _lineless_phases,
-    _low_angle_diagnostics,
+    _low_angle_residual,
     _max_iter_diagnostics,
     _merge_unresolved,
     _multiplicity_kept_diagnostics,
@@ -372,8 +372,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_far_from_data_diagnostics": (
         (PATTERN,), "Rwp against one pattern; a pooled Rwp can hide one "
                       "pattern the model does not describe"),
-    "_low_angle_diagnostics": (
-        (PATTERN,), "the region below one pattern's first reflection"),
     "_reader_diagnostics": (
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
     "_background_point_diagnostics": (
@@ -4010,11 +4008,6 @@ class JointRefinement:
             # the measurement's half only: support=None withholds the ratio,
             # which has no joint definition (DIAGNOSTIC_SCOPES says why)
             diags.extend(_data_support_diagnostics(None, model))
-            if not _is_tof(model):
-                # reads the Caglioti profile a bank does not carry (the single
-                # fit's abstention, ``refine._build_result``)
-                diags.extend(_low_angle_diagnostics(model, values, y_calc, stats,
-                                                    ticks, tick_support))
             # this pattern's copy of the structure against every restraint
             # (WP-1995): one it holds of its own at its values, a shared one
             # at pattern 0's, where the solve held it (``_held_restraint_values``)
@@ -4042,6 +4035,8 @@ class JointRefinement:
                 qpa=qpa, absorption=absorption,
                 air_scatter_chi2_share=_air_scatter_chi2_share(
                     model, values, y_calc, stats),
+                low_angle_residual=_low_angle_residual(
+                    model, values, y_calc, stats, ticks, tick_support),
                 # per pattern, like the QPA and the absorption record above:
                 # the partition is of *this* pattern's counts, so a joint fit
                 # has one structure R per pattern, not a pooled one

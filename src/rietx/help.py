@@ -4220,17 +4220,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "line lacks on another."
         ),
     ),
-    "LOW_ANGLE_UNMODELLED": HelpEntry(
-        title="Unexplained signal below the first reflection",
-        description=(
-            "The region below the first reflection has a larger residual than the rest "
-            "of the pattern. No reflection can explain it, so either the background is "
-            "wrong there or the data are not usable there. Raise the lower limit of the "
-            "pattern to where the residual settles, or add the air-scatter term to the "
-            "background. The two remedies answer different causes, so the package does "
-            "not choose between them."
-        ),
-    ),
     "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": HelpEntry(
         title="Magnetic form factor on its computed tail",
         description=(
@@ -6149,10 +6138,6 @@ DIAGNOSTIC_VIEWS: dict[str, str] = {
         "the top panel of rietx.viz.plot_for_vlm, observed and calculated "
         "intensity over the whole pattern"
     ),
-    "plot_for_vlm.residual": (
-        "the Δ/σ panel of rietx.viz.plot_for_vlm, the misfit in noise units "
-        "against a ±3σ band"
-    ),
 }
 
 #: The view that shows a code's finding, read by ``Diagnostic.view``.  It is
@@ -6164,7 +6149,6 @@ DIAGNOSTIC_VIEWS: dict[str, str] = {
 #: finding known to have no view is a background level: a uniform factor of
 #: two leaves a smooth decay with no visual signature (WP-1130).
 DIAGNOSTIC_VIEW_OF: dict[str, str] = {
-    "LOW_ANGLE_UNMODELLED": "plot_for_vlm.residual",
     "MODEL_FAR_FROM_DATA": "plot_for_vlm.overview",
 }
 
@@ -7145,6 +7129,23 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`None` for any other background, one with no smoothing penalty, one that "
             "already declares the term, and a time-of-flight bank. A joint fit has one per pattern, on "
             "`patterns[h].air_scatter_chi2_share`."
+        ),
+    ),
+    "RefinementResult.low_angle_residual": HelpEntry(
+        title="Residual below the first reflection",
+        description=(
+            "How large the misfit is below the first reflection, where no phase, "
+            "emission line or declared peak puts intensity. `first_reflection` is the "
+            "2θ of the lowest reflection the data can see, and the `n_channels` fitted "
+            "channels below `below` (two of its FWHM lower) are read. `chi2_ratio` is "
+            "their mean squared weighted residual over the whole pattern's reduced χ², "
+            "so 1 means the misfit there is like the rest of the pattern's. A high ratio "
+            "has several causes: air scatter, a beam-stop tail, or a real diffuse "
+            "component. The ratio does not say which, and a mean over a few channels is "
+            "noisy. `fit_range` says what a 2θ limit or an excluded region left out. "
+            "`None` when no channel lies below, when no reflection carries intensity, "
+            "and on a time-of-flight bank. A joint fit has one per pattern, on "
+            "`patterns[h].low_angle_residual`."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(

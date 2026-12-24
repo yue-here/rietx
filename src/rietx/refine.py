@@ -223,6 +223,7 @@ from .schemas.results import (
     GeometryRequest,
     GeometryTable,
     Identifiability,
+    LowAngleResidual,
     MagneticWidthRungs,
     PhaseAgreement,
     PhaseTexture,
@@ -13264,7 +13265,7 @@ def _tick_rows(model: CompiledModel, structure: Structure,
     # window norm in σ (`CompiledModel.reflection_support`, WP-1523) over every
     # emission-line image of that hkl, so a Kα2 or λ/2 image is judged with the
     # reflection it is an image of, as its index already says.  It is not a
-    # result field; `_low_angle_diagnostics` is its one reader.
+    # result field; `_low_angle_residual` is its one reader.
     #
     # A bank has one "line" and it is not an emission line: every reflection
     # arrives at the same angle and is separated by flight time, so the
@@ -13286,7 +13287,7 @@ def _tick_rows(model: CompiledModel, structure: Structure,
         # (H, m), not H: a satellite is labelled by its order (WP-1326)
         pos, hkl = model.reflection_positions(ip, values)
         if tof:
-            # one row, and no support: `_low_angle_diagnostics`, the one
+            # one row, and no support: `_low_angle_residual`, the one
             # reader of the support, does not run on a bank
             n_lines = 1
             sup = np.full(len(pos), np.nan)
@@ -13748,18 +13749,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     support = data_support(model, values, table)
     diagnostics = diagnostics + _data_support_diagnostics(support, model)
 
-    # The region below the first reflection (Q3): read off the fit's own
-    # residual, never the background-envelope proxy above — same ``ticks``
-    # this function already built, so the two cannot disagree about where
-    # the first reflection sits.  Constant wavelength only: it reads the
-    # Caglioti U/V/W + Lorentzian X/Y instrument profile, which a TOF bank does
-    # not carry in this form (``instrument.source.profile_tof`` is a different
-    # law entirely) — so it abstains there rather than raise, the same
-    # convention every other axis-aware diagnostic here follows.
-    if not _is_tof(model):
-        diagnostics = diagnostics + _low_angle_diagnostics(
-            model, values, y_calc, stats, ticks, tick_support)
-
     # A manual background's held heights: what the absorption screen left out,
     # and each held point read against the data (WP-2382).
     diagnostics = diagnostics + _background_point_diagnostics(model, table, y_calc)
@@ -13827,6 +13816,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         texture=_phase_texture(model, values, structure),
         data_support=support,
         air_scatter_chi2_share=_air_scatter_chi2_share(model, values, y_calc, stats),
+        low_angle_residual=_low_angle_residual(model, values, y_calc, stats, ticks,
+                                               tick_support),
         absorption=absorption, identifiability=identifiability,
         instrument_at_defaults=_instrument_at_defaults(model, table),
         # Declared, not measured, so it is written here rather than behind the
@@ -15041,7 +15032,7 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
     # (WP-1029) — and under that fallback the test cannot separate a dead cell
     # from a channel that honestly counted zero.  CW-only: the run and window
     # lengths are degrees of 2θ, which a TOF bank's µs grid is not — abstain
-    # there rather than raise, the convention of ``_low_angle_diagnostics``.
+    # there rather than raise, the convention of ``_low_angle_residual``.
     if not _is_tof(model) and model.sigma_measured:
         for run in dead_channels(model.tt, model.y_obs, model.sigma):
             lo, hi = _dead_interval(run)
@@ -15060,34 +15051,6 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
             ))
     return out
 
-
-#: mean weighted-squared-residual ratio (the region below the first
-#: reflection, over the whole-pattern reduced χ², ``Statistics.chi2``) above
-#: which that region is unmodelled rather than merely quiet.  A Layer-0
-#: constant beside ``STEPS_PER_FWHM_MIN``/``OBS_PER_PARAMETER_MIN`` above —
-#: not part of ``report.schemas.THRESHOLDS_VERSION``, which is the FitReport
-#: Layer-2 gates/vocabulary contract and has never moved for a raw
-#: ``Diagnostic`` (``PATTERN_UNDERSAMPLED`` did not bump it either).
-#:
-#: Measured on Ba₂FeSbSe₅ 1.5 K (Maier, Gaultois et al. 2021, PRB 103,
-#: 054115; G4.1, λ = 2.426 Å, 0.1° steps): with the first reflection pinned
-#: at its cited position (9.4°, magnetic). A compiled model cannot place a
-#: magnetic phase yet — that lands with WP-1327
-#: (docs/wp/1327-magnetic-structure.md), still unscheduled — so today the
-#: compiled model's own first tick is always its first *nuclear* one, and
-#: this constant is exercised through that path instead: a 4° start's
-#: beam/air-scatter tail reads at ≈2.5-3× (χ²/pt ≈30 against a
-#: whole-pattern χ²_red ≈12, both cited); a 6° start, which excludes the
-#: tail, is silent.  3.0 sits just above the 4° reading with headroom below
-#: the 6° one.
-LOW_ANGLE_UNMODELLED_RATIO = 3.0
-
-#: fewest channels the region below the first reflection must hold before
-#: the ratio above is trusted.  Below it there is nothing to measure a level
-#: from — a handful of noisy points can cross any ratio by chance, and a
-#: pattern whose first reflection sits at or near the low edge should read
-#: as "no region" rather than as a level computed on three points.
-LOW_ANGLE_MIN_CHANNELS = 10
 
 def _first_reflection_fwhm(model: CompiledModel, values: dict[str, float],
                            ticks: dict[str, list[float]],
@@ -15112,15 +15075,14 @@ def _first_reflection_fwhm(model: CompiledModel, values: dict[str, float],
     reflections does (issue #436's large-cell dummy, measured under the
     pre-WP-1523 strongest-point test: 1.23σ summed, no reflection above
     0.62σ).  A tick with nothing behind it reaches nothing; before this rule
-    one below the data moved the boundary there and silenced the diagnostic.
+    one below the data moved the boundary there and emptied the region.
 
     **Per reflection, not per image**: the unit is the hkl, as ``tick_hkl``
     has it, so a Kα2 or λ/2 image of a reflection the data sees keeps its
     place however weak the image is on its own.  Judged image by image under
     the strongest-point test, the λ/2 (111) of the published BT-1 Cu(311)
     Nd₂Ru₂O₇ fit (0.095σ, beside its primary's 2.86σ) was dropped, the region
-    grew from 36 to 185 channels, and a warning firing at 5.92× fell to
-    2.66×.
+    grew from 36 to 185 channels, and its χ² ratio fell from 5.92 to 2.66.
 
     ``support=None`` makes no claim and counts every tick by position alone.
 
@@ -15153,99 +15115,54 @@ def _first_reflection_fwhm(model: CompiledModel, values: dict[str, float],
     return first_tick, fwhm
 
 
-def _low_angle_diagnostics(model: CompiledModel, values: dict[str, float],
-                           y_calc, stats, ticks: dict[str, list[float]],
-                           support: dict[str, list[float]] | None = None
-                           ) -> list[Diagnostic]:
-    """``LOW_ANGLE_UNMODELLED``: the channels below the first reflection carry
-    more residual than the fit's own whole-pattern χ²_red would predict.
+def _low_angle_residual(model: CompiledModel, values: dict[str, float],
+                        y_calc, stats, ticks: dict[str, list[float]],
+                        support: dict[str, list[float]] | None = None
+                        ) -> LowAngleResidual | None:
+    """The fit's residual over the channels below its first reflection.
 
-    Nothing else in the package tests this specifically. The nearest
-    relative, ``PatternDiagnostics.air_scatter_gain``
-    (``background/diagnostics.py``), is a nested cubic-vs-cubic+1/x test on
-    the background *envelope* over the **whole** fitted range — so a tail a
-    few tens of channels wide out of several hundred barely moves it (measured
-    on Ba₂FeSbSe₅ 1.5 K: 0.019, against the ``AIR_SCATTER_TRIGGER`` of 0.3;
-    19 tail channels out of 779 carry 0.3 % of the whole-range RSS the nested
-    fit compares). This diagnostic instead reads the fit's own residual, and
-    only over the region no reflection — of any phase, any emission line,
-    any declared peak — can reach: ``[two_theta_min, first_tick − 2·FWHM)``,
-    so a peak's own low-angle flank is never counted as unmodelled.
-    ``first_tick`` is the lowest tick carrying calculated intensity the data
-    can see (``support``; :func:`_first_reflection_fwhm` states the rule), so
-    an empty tick below the first real line does not move the boundary.
+    Written as :attr:`RefinementResult.low_angle_residual`, and per pattern of
+    a joint fit as :attr:`PatternResult.low_angle_residual`.
+    ``LOW_ANGLE_UNMODELLED`` compared this ratio with 3 until WP-2005 removed
+    that code; a withheld verdict leaves its statistic (DESIGN-RULES Rule 1).
+    Nothing here compares it with a bar.
 
-    Silent (``[]``) rather than firing, under either of two conditions:
+    ``PatternDiagnostics.air_scatter_gain`` (``background/diagnostics.py``) is
+    a nested cubic-vs-cubic+1/x test on the background *envelope* over the
+    **whole** fitted range, so a tail a few tens of channels wide out of
+    several hundred barely moves it (measured on Ba₂FeSbSe₅ 1.5 K: 0.019; 19
+    tail channels out of 779 carry 0.3 % of the whole-range RSS the nested fit
+    compares).  This reads the fit's own residual, and only over the channels
+    no reflection — of any phase, any emission line, any declared peak — can
+    reach: below ``first_tick − 2·FWHM``, so a peak's own low-angle flank is
+    never counted.  ``first_tick`` is the lowest tick carrying calculated
+    intensity the data can see (``support``; :func:`_first_reflection_fwhm`
+    states the rule).
 
-    * fewer than :data:`LOW_ANGLE_MIN_CHANNELS` channels in the region — no
-      reflections in the model at all, or the first one sits at or near the
-      low edge, so there is nothing to measure a level from;
-    * the region's mean weighted-squared residual is not more than
-      :data:`LOW_ANGLE_UNMODELLED_RATIO` times the whole-pattern reduced χ².
+    The region's own mean is not d.o.f.-corrected — it has no free parameters
+    of its own to subtract — while ``stats.chi2`` is divided by ``n − n_free``
+    over the whole pattern, so the ratio reads slightly low.
 
-    The region's own mean is not d.o.f.-corrected — it has no free
-    parameters of its own to subtract — while ``stats.chi2`` is divided by
-    ``n − n_free`` over the whole pattern. The comparison is deliberately
-    against that d.o.f.-corrected whole-pattern figure rather than a
-    like-for-like plain mean, which makes the ratio slightly conservative:
-    ``n_free`` only enlarges the denominator, so the region has to clear a
-    slightly higher bar than a straight ratio of means would set, and the
-    diagnostic fires marginally less often as a result.
-
-    The message reports the ratio and **does not choose** between its two
-    remedies — raising the pattern's lower limit, or adding the background's
-    air-scatter term — because they answer different causes (the region is
-    genuinely outside the beam, versus the background model is locally
-    wrong) and only whoever is looking at the pattern can tell which.
+    ``None`` where the question has no answer: no channel lies below, no
+    reflection carries intensity, a time-of-flight bank (the boundary is read
+    off the Caglioti profile, which a bank does not carry), or a fit with no
+    residual.
     """
+    if _is_tof(model):
+        return None
     first = _first_reflection_fwhm(model, values, ticks, support)
     if first is None:
-        return []
+        return None
     first_tick, fwhm = first
-    boundary = first_tick - 2.0 * fwhm
-
-    mask = model.tt < boundary
+    below = first_tick - 2.0 * fwhm
+    mask = model.tt < below
     n = int(mask.sum())
-    if n < LOW_ANGLE_MIN_CHANNELS:
-        return []
-
-    diff = model.y_obs[mask] - np.asarray(y_calc)[mask]
-    sigma = model.sigma[mask]
-    weighted = diff / sigma
-    local_stat = float(np.mean(weighted ** 2))
-    chi2_red = stats.chi2
-    if not chi2_red > 0.0:
-        return []
-    ratio = local_stat / chi2_red
-    if ratio <= LOW_ANGLE_UNMODELLED_RATIO:
-        return []
-
-    # Where raising the lower limit would stop: the channel just past the
-    # highest-angle point still ≥ 2σ, scanning from the low edge up — the
-    # region above it is the part already reading as agreement.  If no
-    # channel reaches 2σ (the mean is high without any single outlier), the
-    # boundary itself is reported, since no sharper angle is evidenced.
-    tt_region = model.tt[mask]
-    bad = np.flatnonzero(np.abs(weighted) >= 2.0)
-    if len(bad):
-        past = int(bad[-1]) + 1
-        suggested = float(tt_region[past]) if past < len(tt_region) else boundary
-    else:
-        suggested = boundary
-
-    return [Diagnostic(
-        level="warning", code="LOW_ANGLE_UNMODELLED",
-        message=(
-            f"{n} channels below the first reflection ({first_tick:.2f}° "
-            f"− 2×FWHM = {boundary:.2f}°) carry a mean "
-            f"weighted-squared residual {local_stat:.2f}, {ratio:.2f}× "
-            f"the whole-pattern reduced χ² ({chi2_red:.2f})."),
-        suggestion=(
-            f"Raise the pattern's lower limit to {suggested:.2f}° "
-            "(the channel where the residual falls under 2σ), or add "
-            "the background's air-scatter term."),
-        value=ratio,
-    )]
+    if n == 0 or not stats.chi2 > 0.0:
+        return None
+    weighted = (model.y_obs[mask] - np.asarray(y_calc)[mask]) / model.sigma[mask]
+    return LowAngleResidual(
+        first_reflection=first_tick, below=below, n_channels=n,
+        chi2_ratio=float(np.mean(weighted ** 2)) / float(stats.chi2))
 
 
 def _air_scatter_chi2_share(model: CompiledModel, values: dict[str, float],
@@ -15266,7 +15183,7 @@ def _air_scatter_chi2_share(model: CompiledModel, values: dict[str, float],
     the term is for: on a peak-dense synchrotron capillary scan its 3°
     windows miss a rise confined to the first few degrees and read far above
     the true background where the lines crowd (#636's synthetic pattern:
-    0.0035 with the rise, 0.047 without it).  ``LOW_ANGLE_UNMODELLED`` reads
+    0.0035 with the rise, 0.047 without it).  :func:`_low_angle_residual` reads
     the fit's residual instead, but only below the first reflection.
 
     This reads the fit's whole residual, as a one-column score test.  With r
