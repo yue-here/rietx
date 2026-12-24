@@ -5698,11 +5698,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="An ion was scattered as a neutral atom",
         description=(
             "The ion named for a site has no entry in the form-factor table. The model "
-            "scattered it as the neutral atom. Its electron count differs. Every "
-            "reflection that site contributes to is off by that fraction. Occupancies, "
-            "displacement parameters and phase fractions are biased together, with "
-            "little change in Rwp. Accept the neutral atom as the model, or substitute a "
-            "tabulated ion of the same element with a nearby charge."
+            "scattered it as the neutral atom. Its electron count differs, by the "
+            "fraction the message gives at zero angle. The two form factors draw "
+            "together as the angle rises, so the first reflections are the ones most "
+            "off. The scale, occupancies and displacement parameters absorb the "
+            "difference, with little change in Rwp. The suggestion names a tabulated "
+            "ion that comes closer, where there is one. Where there is none, the "
+            "neutral atom is the closest the table holds."
         ),
     ),
     "SPECIMEN_ABSORPTION_TOF": HelpEntry(

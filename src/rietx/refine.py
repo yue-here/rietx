@@ -14502,10 +14502,14 @@ def _species_fallback_diagnostics(structure: Structure,
             message=(f"{fb.species!r} is absent from the Waasmaier-Kirfel "
                      f"table and was scattered as neutral {fb.element}, with "
                      f"{fb.returned_electrons:.4g} electrons against the "
-                     f"ion's {fb.true_electrons:.0f} ({frac_text})."),
-            suggestion=(f"Accept neutral {fb.element} as the model, or "
-                        "substitute a tabulated ion of the same element with "
-                        "a nearby charge as a deliberate approximation."),
+                     f"ion's {fb.true_electrons:.0f} ({frac_text}). The two "
+                     "differ most at low angle."),
+            suggestion=(
+                f"The table has no ion of {fb.element} between the neutral "
+                "atom and this one, so the neutral atom is the closest it "
+                "holds." if (nearer := fb.nearer_ion) is None else
+                f"Write {nearer} for this species to come closer: it is the "
+                "table's nearest ion between the neutral atom and this one."),
         ))
     return out
 
