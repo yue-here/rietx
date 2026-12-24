@@ -506,7 +506,25 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ### Inherited
 
-None open. The three entries were folded on 2026-12-21: see that day's handover entry.
+- **2026-12-24, from the issue triage (#2574, a bug, and its other half in #2585): a function that
+  rebuilds a phase does not carry the refine setting over.** Two failures, one mechanism. Checked at `0b6208092` (Windows, `[dev]`),
+  each function given a phase with every setting `None`, `False` or `True`:
+
+  | function | cell and coordinates | Biso, occupancy |
+  |---|---|---|
+  | `change_basis`, `standard_setting` (`crystallography/setting.py`, `_held`) | always `False` | kept |
+  | `restate_phase_in_p1` (`crystallography/magnetic/p1.py`, `_held`) | always `False` | always `False` |
+  | `magnetic_supercell` (`crystallography/carrier.py`, `_restated`) | always `None` | always `None` |
+
+  *Seen:* on synthetic Si + CeO₂ started 200 ppm high, silicon passed through `change_basis` with the
+  identity keeps its 200 ppm error, and `HOLD_BLOCKED_PLAN` reports a hold the caller never made. The
+  other direction frees what the caller fixed, against Yue's ruling of 2026-12-05 (`docs/rulings.md`
+  § Defaults and bounds). `representation/distortion.py` (two sites) and `crystallography/symmetry.py`
+  (`held`, the rhombohedral restatement) write `vary=False` the same way and were read, not run.
+  *Direction:* the rule for a mixed cell exists. A derived row is fixed when any source is fixed,
+  refined when any is set to refine and none is fixed, and left to the plan otherwise
+  (§ Rows that have no `Parameter`; `schemas.common.combined_setting`). Part B's kind of work, as one
+  change over every site. The magnetic child's half is Mike's and is filed on WP-1418.
 
 ## Rulings
 
