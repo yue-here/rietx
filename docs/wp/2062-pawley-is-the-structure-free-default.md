@@ -963,12 +963,13 @@ Three more cover the start hold: a present phase off its cell and an absent one,
 rule itself. On `ba821f1aa` the present cases and the rule's test fail. `/code-review high` found one fault, fixed: a failed
 eigensolve in the projection would have lost a finished fit.
 
-*Gates* (worktree `.venv`, `[dev,jax]`, win32/x86-64, 6 workers, `not slow`). The 17 files that touch the
-changed functions, the documents and the names: 808 passed, 1 failed, 1 skipped. The one failure was the new
-eigensolve test's own patch target; corrected, its file passes, 26. Ruff, Vale (0 errors) and
-`tests.reader_output` (no change) are clean. The added tests take 6 s, none in the slow tail. The round-robin's Pawley
-and PONKCS rows, slow ones included, and the backend matrix: 368 passed, 168 skipped (no torch). No fast or
-full suite: CI runs the first. *Generality*: `_audit.py` is untouched and no heuristic is added.
+*Gates* (worktree `.venv`, `[dev,jax]`, win32/x86-64, 6 workers, `not slow`, main merged at `c8badf043`). The 17
+files that touch the changed functions, the documents and the names: 816 passed, 1 skipped. The round-robin's
+Pawley row (slow): 1 passed. The hash comparison above was repeated on this tree, equal again. The backend matrix ran before
+the review's changes: 367 passed, 168 skipped (118 for want of torch, 50 by design). Ruff, Vale (0 errors) and
+`tests.reader_output` (no change) are clean. The added tests take 12 s in that run, none in the slow tail. No fast or
+full suite here: CI runs the fast one. *Generality*: `_audit.py` is untouched. The start hold's rule changed for these
+fits and the judge was not dispatched, since a runner starts no subagent.
 
 *Next*: the 15th session's list.
 
