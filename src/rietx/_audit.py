@@ -675,7 +675,6 @@ ROWS: tuple[Row, ...] = (
                   "ruled by Yue 2026-12-02, rename at read settled by Claude the same "
                   "day under that ruling; the allow-list and its rename at read ruled "
                   "by Yue 2026-12-11)")),
-    Row("BACKGROUND_ABSORPTION", "code"),
     Row("BACKGROUND_ORDER_AT_CAP", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing: the chosen order is the scan's cap, not a Durbin-Watson stop",
@@ -3649,7 +3648,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: a free rigid-body rotation or shift whose Jacobian column is "
                   "zero has no information in the data; fires exactly then (refine.py "
                   "_rigid_body_unsupported)")),
-    Row("ROUGHNESS_ABSORPTION", "code"),
     Row("ROUGHNESS_OUTSIDE_REGIME", "code", tier=2, ambiguity=1,
         evidence=("Pitschke, Hermann & Mattern (1993) Eq 18: the derivation holds for sin(theta) >= "
                   "tau; fires where tau exceeds sin(theta) of the lowest reflection, where the "
@@ -11312,7 +11310,6 @@ ROWS: tuple[Row, ...] = (
                  "with the pick; kept at its value, which no family measured (B12, ruled "
                  "2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD", "constant", value=0.25),
     Row("rietx.strategy.staged.BOUND_HIT_COS_MIN", "constant", tier=3, value=0.0001,
         evidence=("WP-1434: |cos| 1.5e-2 to 2.1e-1 over the 32 binding cases against 5.0e-10 at a "
                   "free optimum, 1e-4 sits 145x and 2e5x inside; FAP, Si SRM 640c, make_lab6; "
@@ -11350,7 +11347,6 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-12"),
     Row("rietx.strategy.staged.RESOLUTION_CONE_TOL", "constant", tier=1, value=1e-09,
         evidence="numerical floor: same association-order argument as STEPHENS_CONE_TOL"),
-    Row("rietx.strategy.staged.ROUGHNESS_ABSORPTION_GUARD", "constant", value=0.9),
     Row("rietx.strategy.staged.ROUGHNESS_SEED", "constant", tier=3, value=0.3,
         evidence=("_ROUGHNESS_STAGE's seed, recorded per model on StageResult.seeded. Suortti's "
                   "b: start-invariant from 0.3 and 0 on five lab patterns from three families "
@@ -12680,9 +12676,8 @@ ROWS: tuple[Row, ...] = (
     Row("ATOM_LABELS_RENAMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the new labels the message lists, or the file edit "
                   "that makes the rename unneeded; picks nothing")),
-    Row("BACKGROUND_ABSORPTION.suggestion", "suggestion", value=1),
     Row("BACKGROUND_ORDER_AT_CAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: points at the finding that measures a too-flexible background "
+        evidence=("arithmetic: points at the number that measures a too-flexible background "
                   "and at the other kind; picks neither")),
     Row("BACKGROUND_POINT_ABOVE_DATA.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names two ways back, refine the named heights or move the "
@@ -13420,7 +13415,6 @@ ROWS: tuple[Row, ...] = (
     Row("RIGID_BODY_UNSUPPORTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: a zero column carries no information, so holding it loses "
                   "none")),
-    Row("ROUGHNESS_ABSORPTION.suggestion", "suggestion", value=1),
     Row("ROUGHNESS_OUTSIDE_REGIME.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names the angle at which sin(theta) = tau and the other roughness "
                   "model, which has no such limit; picks neither")),
@@ -13635,8 +13629,6 @@ ROWS: tuple[Row, ...] = (
 #: The names allowed at ``unaudited``, sorted.  Written once at the open
 #: (2026-10-19); it shrinks as rows are audited.
 UNAUDITED_BASELINE: tuple[str, ...] = (
-    "BACKGROUND_ABSORPTION",
-    "BACKGROUND_ABSORPTION.suggestion",
     "EXTINCTION_FORBIDDEN_INTENSITY",
     "EXTINCTION_SYMBOL_AMBIGUOUS",
     "FROZEN_COMPILE_STALE",
@@ -13672,8 +13664,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_CAPPED",
     "PEAK_WIDTH_LAW_MISMATCH",
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
-    "ROUGHNESS_ABSORPTION",
-    "ROUGHNESS_ABSORPTION.suggestion",
     "SPACE_GROUP_SETTING_ASSUMED",
     "SPECIES_FALLBACK_NEUTRAL",
     "SPECIES_FALLBACK_NEUTRAL.suggestion",
@@ -13830,9 +13820,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.PEAK_WINDOW_FWHM_MULT",
     "rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD",
     "rietx.strategy.magnetic.SOLVE_D_MIN",
-    "rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD",
     "rietx.strategy.staged.HUMP_MIN_WIDTH_MULT",
-    "rietx.strategy.staged.ROUGHNESS_ABSORPTION_GUARD",
 )
 
 #: The code rows still without a response, sorted.  Written once when the
@@ -13842,7 +13830,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "ABSORPTION_ESTIMATE_UNAVAILABLE",
     "ABSORPTION_MU_R_OUT_OF_RANGE",
     "ADP_NOT_POSITIVE_DEFINITE",
-    "BACKGROUND_ABSORPTION",
     "BISO_NEGATIVE",
     "BOUND_HIT",
     "BRINDLEY_OUTSIDE_REGIME",
@@ -13958,7 +13945,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "RECIPE_SCHEMA_UNTESTED",
     "RESOLUTION_NOT_POSITIVE",
     "RIGID_BODY_UNSUPPORTED",
-    "ROUGHNESS_ABSORPTION",
     "ROUGHNESS_OUTSIDE_REGIME",
     "ROUGHNESS_UNCONSTRAINED",
     "SCALE_B_INSEPARABLE",

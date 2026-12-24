@@ -193,8 +193,9 @@ def select_chebyshev_order(data: PatternData, *, max_order: int = CHEBYSHEV_MAX_
                      f"terms with BIC still falling. Durbin-Watson d on the {m} "
                      f"masked channels was {d_last:.3f} at the last order, short "
                      f"of the {dw_stop:g} stop."),
-            suggestion=("Read the fit's BACKGROUND_ABSORPTION, or use the "
-                        "penalised P-spline (kind='pspline')."),
+            suggestion=("Read the fit's "
+                        "result.identifiability.background_absorption, or use "
+                        "the penalised P-spline (kind='pspline')."),
             value=d_last))
     return BackgroundSelection(method="chebyshev_order", selected=best.complexity,
                                n_masked_channels=m, scores=scores,

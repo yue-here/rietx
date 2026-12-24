@@ -11160,30 +11160,6 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                         "the unmatched-peak report in the FitReport's Layer 0. "
                         "Do not report these peak parameters as measured."),
         ))
-    for finding in guard.background_correlations:
-        msg = str(finding)
-        out.append(Diagnostic(
-            level="warning", code="BACKGROUND_ABSORPTION",
-            where=list(finding.paths), value=finding.value,
-            message=f"The background can reproduce most of {msg}.",
-            suggestion="Stiffen the background (fewer Chebyshev terms, a "
-                       "larger P-spline lambda_smooth, coarser knots), or hold "
-                       "a measured blank additively.",
-        ))
-    for finding in guard.roughness_correlations:
-        msg = str(finding)
-        rough = any("surface_roughness" in p for p in finding.paths)
-        out.append(Diagnostic(
-            level="warning", code="ROUGHNESS_ABSORPTION",
-            where=list(finding.paths), value=finding.value,
-            message=(f"The displacement, scale and background block "
-                     f"reproduces most of the roughness column {msg}."
-                     if rough else
-                     f"The surface-roughness block reproduces most of {msg}."),
-            suggestion="Extend the fit to lower 2θ, where roughness has "
-                       "leverage the displacement parameters lack, or hold "
-                       "roughness at an independently measured value.",
-        ))
     return out
 
 
@@ -13775,12 +13751,14 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     identifiability = None
     if guard is not None and (guard.measured_background_absorption
                               or guard.measured_extra_peak_absorption
+                              or guard.measured_roughness_absorption
                               or guard.measured_top_correlations
                               or guard.measured_soft_modes
                               or guard.measured_exchangeability):
         identifiability = Identifiability(
             background_absorption=dict(guard.measured_background_absorption),
             extra_peak_absorption=dict(guard.measured_extra_peak_absorption),
+            roughness_absorption=dict(guard.measured_roughness_absorption),
             top_correlations=list(guard.measured_top_correlations),
             soft_modes=list(guard.measured_soft_modes),
             exchangeability=list(guard.measured_exchangeability))

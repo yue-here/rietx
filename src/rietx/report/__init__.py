@@ -31,7 +31,6 @@ from .layer0 import (
     build_layer0,
     lebail_gap,
     residual_peak_indices,
-    too_flexible,
     too_stiff,
 )
 from .layer1 import (
@@ -41,7 +40,6 @@ from .layer1 import (
 )
 from .layer2 import (
     apply_strategy_veto,
-    background_actions,
     cap_texture_crosstalk,
     compare_freed,
     compare_rivals,
@@ -161,7 +159,6 @@ __all__ = [
     "assess_background",
     "assess_identifiability",
     "attribute_regions",
-    "background_actions",
     "background_bulge",
     "background_clause",
     "block_collinearity",
@@ -192,7 +189,6 @@ __all__ = [
     "structured_residual",
     "suggest_actions",
     "texture_actions",
-    "too_flexible",
     "too_stiff",
     "weighted_residual",
 ]
@@ -593,10 +589,6 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         actions = layer0_actions(report.unmatched, attributions, ticks=ticks,
                                  geometry=model.geometry_kind)
         actions += texture_actions(report.texture, harmonic_phases=harmonic)
-        # the background hypothesis stands here for the same reason texture
-        # does: its evidence never linearised anything, and an over-flexible
-        # background is a *cause* of an immature fit
-        actions += background_actions(report.background)
         actions = cap_texture_crosstalk(actions, report.texture,
                                         report.unmatched)
         if plan is not None or free_paths is not None:
@@ -630,7 +622,6 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # is per-reflection or whole-pattern, not the gated region attribution the
     # estimate covers
     actions += texture_actions(report.texture, harmonic_phases=harmonic)
-    actions += background_actions(report.background)
     actions = cap_texture_crosstalk(actions, report.texture, report.unmatched)
     if plan is not None or free_paths is not None:
         actions = apply_strategy_veto(actions, plan, free_paths=free_paths,

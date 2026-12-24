@@ -1212,16 +1212,12 @@ def test_a_banks_report_does_not_call_a_lines_flanks_background(
     them.  The summary called that misfit "between the peak regions" that "no
     region entry covers", which sends a reader to the background.  It names
     both readings now, and the evidence keeps its numbers."""
-    from rietx.report.layer0 import background_clause
-
     ref, _result, _t, _w = bank_missing_a_phase
     report = ref.report()
     assert report.background.off_region_chi2_reduced > 1.5
     assert "Between the peak regions" not in report.summary
     assert "Outside the regions the residual is systematic" in report.summary
     assert "the flanks of wider lines, a misfit background, or both" in report.summary
-    # a scan has no such sentence (WP-2004): the numbers are fields
-    assert "systematic" not in (background_clause(report.background) or "")
     # positive arm: the misfit is there, and named by the regions
     assert report.tof_regions[0].chi2_share > 0.1
 

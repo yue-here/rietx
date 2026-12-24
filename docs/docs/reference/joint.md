@@ -467,10 +467,6 @@ A scale held in one pattern is named here and nowhere else while another pattern
 A pattern that sees no phase also holds its own zero shift and profile widths, which reach it only through phase peaks, and one more `PHASE_HELD_IN_PATTERNS` finding names those rows and patterns.
 `PHASE_UNCONSTRAINED` names a phase that no pattern sees, and `PHASE_HELD_IN_PATTERNS` is not raised for a phase held in every pattern.
 
-`BACKGROUND_ABSORPTION` is the one finding on both lists.
-It is raised on its pattern's list and repeated once on `RefinementResult.diagnostics`, where it keeps its `pattern.<h>.` path.
-Each copy is the same finding about one pattern, so count it once.
-
 The rule is written as data.
 `rietx.joint.DIAGNOSTIC_SCOPES` places the output of each function that writes diagnostics, and `rietx.joint.GUARD_SCOPES` each field of a `GuardReport`, each row with its reason.
 Rows marked absent are diagnostics a joint fit does not compute, each with its reason.
@@ -540,6 +536,7 @@ report = joint.report(1, plan="mccusker_default")
 Each report reads that pattern's curves and statistics through `RefinementResult.for_pattern`, and that pattern's compiled model for Layers 1 and 2.
 The background section reads that pattern's own absorption screen, which the joint result keeps in `Identifiability.background_absorption` under `pattern.<h>.` keys.
 A declared peak is one instrument's, so its screen runs on that pattern's rows too, and `Identifiability.extra_peak_absorption` keeps it under the same keys.
+A roughness correction is one instrument's too, and `Identifiability.roughness_absorption` is keyed the same way.
 The worst correlations (`Identifiability.top_correlations`) and the softest modes (`Identifiability.soft_modes`) are measured once, on the joint matrix that was solved, and named by the joint paths.
 A soft mode can then join a shared parameter to each pattern's own: on the two-wavelength LaB6 pair in `tests/test_joint_report.py` the softest mode joins the shared cell with both patterns' zero shifts.
 A pattern's view keeps each pair and mode that touches one of its own rows or a shared one, whole, with its own rows bare (no `pattern.<h>.` prefix), as in its `parameters`, and another pattern's rows still scoped. A pair or mode made only of other patterns' own rows is left out, so pattern 1's report does not quote a trade-off in pattern 0's instrument.

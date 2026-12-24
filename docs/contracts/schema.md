@@ -1382,3 +1382,10 @@ Also in 0.64 (WP-2005): ``RefinementResult.roughness_depression`` and
 declares no roughness.  ``SeriesEntry`` gains ``restraints``, ``absorption``,
 ``microstructure``, ``air_scatter_chi2_share``, ``roughness_depression`` and
 ``low_angle_residual``, each a copy of the pattern's own result field and empty where that is.
+
+Also in 0.64 (WP-2005): ``Identifiability.roughness_absorption`` is new, R² of
+each free roughness parameter on the displacement block and of each
+displacement parameter on the roughness block, ``pattern.<h>.``-scoped on a
+joint fit.  Additive and defaulted to empty, which reads "no roughness free" or
+"stored before the field".  An older build refuses a result carrying the key.
+``ActionKind`` loses ``decrease_background_flexibility``.

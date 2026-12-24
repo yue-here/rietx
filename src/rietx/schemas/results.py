@@ -510,12 +510,8 @@ class Identifiability(Base):
     ``background_absorption`` maps each screened structural path to the block
     projection R² of its Jacobian column onto the background column span
     (:func:`~rietx.optimize.statistics.background_absorption`).  **Every**
-    screened pair is here, not only those over
-    ``BACKGROUND_ABSORPTION_GUARD``: a fired/not-fired bit is a verdict, while
-    0.46-against-0.08 is evidence, and the guard's diagnostic already carries
-    the verdict.  The numbers are the *same measurement* the guard decided on,
-    not a second one — so the report's background section and the
-    ``BACKGROUND_ABSORPTION`` diagnostic can never quote different numbers.
+    screened pair is here and no threshold reads one (WP-2005); the report's
+    background section quotes these numbers.
 
     ``top_correlations``, ``soft_modes`` and ``exchangeability`` (WP-1056) are
     the parameter-space evidence measured at the same point, by
@@ -539,8 +535,9 @@ class Identifiability(Base):
     history node (evaluate-only, no solve).  Read ``None`` as "not measured
     here", never as "no degeneracy".
 
-    A joint fit (WP-1341) screens each pattern's own rows,
-    so its ``background_absorption`` and ``extra_peak_absorption`` keys are
+    A joint fit (WP-1341) screens each pattern's own rows, so its
+    ``background_absorption``, ``extra_peak_absorption`` and
+    ``roughness_absorption`` keys are
     ``pattern.<h>.``-scoped, shared paths included, and
     :meth:`RefinementResult.for_pattern` hands one pattern's view its own
     rows, unscoped: a declared peak is one instrument's (WP-2028).
@@ -555,10 +552,8 @@ class Identifiability(Base):
     background_absorption: dict[str, float] = Field(default_factory=dict)
     #: The same statistic asked of the component seam's *other* member
     #: (WP-1103): R² of each screened structural column on the span of the
-    #: **declared sharp peaks**.  Evidence only — no threshold fires on it,
-    #: because the 0.25 above was measured for background blocks and nothing
-    #: has measured what separates a healthy declared peak from a parasitic
-    #: one.  ``EXTRA_PEAK_ON_REFLECTION`` carries the verdict this number is
+    #: **declared sharp peaks**.  Evidence only: no threshold fires on it.
+    #: ``EXTRA_PEAK_ON_REFLECTION`` carries the verdict this number is
     #: evidence beside, and it is a *positional* test rather than a
     #: correlational one.
     #:
@@ -566,6 +561,14 @@ class Identifiability(Base):
     #: one block or the other, never both, by its declared aggregate.  Empty
     #: when no peak component is declared or freed.
     extra_peak_absorption: dict[str, float] = Field(default_factory=dict)
+    #: R² between surface roughness and the displacement parameters
+    #: (:func:`~rietx.optimize.statistics.roughness_absorption`, WP-2005),
+    #: once the scale and the background have taken what they can: each
+    #: roughness parameter on the displacement block's span, and each
+    #: displacement parameter on the roughness block's.  Evidence only, with
+    #: no threshold; the esd of either already carries the overlap.  Empty
+    #: when no roughness parameter, or no displacement parameter, is free.
+    roughness_absorption: dict[str, float] = Field(default_factory=dict)
     top_correlations: list[CorrelationPair] = Field(default_factory=list)
     soft_modes: list[SoftMode] = Field(default_factory=list)
     exchangeability: list[ExchangeRow] = Field(default_factory=list)
@@ -3629,8 +3632,8 @@ class RefinementResult(Base):
                 return any(path.startswith(prefix) or not path.startswith("pattern.")
                            for path in paths)
 
-            # this pattern's background and declared-peak screens, as a
-            # single fit spells them (WP-1341, WP-2028): the joint result
+            # this pattern's background, declared-peak and roughness screens,
+            # as a single fit spells them (WP-1341, WP-2028): the joint result
             # scopes every row pattern.<h>..  The joint matrix's tables are
             # the fit's, one measurement of what was solved, so a view keeps
             # each entry that touches its own rows or a shared one, whole, its
@@ -3641,6 +3644,7 @@ class RefinementResult(Base):
             view.identifiability = ident.model_copy(update={
                 "background_absorption": mine(ident.background_absorption),
                 "extra_peak_absorption": mine(ident.extra_peak_absorption),
+                "roughness_absorption": mine(ident.roughness_absorption),
                 "top_correlations": [
                     c.model_copy(update={"path_a": spelt(c.path_a),
                                          "path_b": spelt(c.path_b)})

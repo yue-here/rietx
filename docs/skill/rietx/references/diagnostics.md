@@ -28,13 +28,11 @@ a separate vocabulary with no rows here, so a code met outside
 | `HIGH_CORRELATION_OMITTED` | (info) Nothing was dropped from the fit, only from this message. `result.diagnostics` carries every row; only the printed list is capped |
 | `BOUND_HIT` | Quote a parameter whose bound **carried load** as a measurement. `Diagnostic.value` is a signed cosine of the push, so a value near a limit with **no** row here is one the limit is not holding, and widening it buys nothing. `RefinedParameter.at_bound` is the same finding on the row, three-valued: test `is True`, since `None` means untested (a tied row the step did not hold, or `replay`). A tied value the `lm` step held on its own limit is a finding too, its message saying "a tied value"; the remedy is its tie or equation, not its sources' bounds. **Check the ties before you widen a bound**: a tie hands its dependent's limits back to its source, so a `BOUND_HIT` on a parameter whose own `min`/`max` are nowhere near the value is a dependent's ceiling arriving through the tie, and the parameter to widen is that dependent (§ 8.22). A floor of 0 is §`FLOOR_HIT` |
 | `FLOOR_HIT` | Report the parameter as absent, or as exactly zero. Its value and esd stay. Quote an upper limit: `ref.profile_interval(data, path).upper`. Held at 0 and refitted, the others' esds become conditional on it, smaller by √(1−ρ²) each. (Measured: BT-1 `profile.x` 0.0098 marginal, 0.0032 held, WP-1929) |
-| `BACKGROUND_ABSORPTION` | Quote ADPs, scales or QPA fractions from this fit. Read the number, not the bit: `report.background.absorption` is the same measurement for **every** screened parameter, fired or not, and `result.identifiability.background_absorption` carries it on the result. **The R² names the victim, not the cause**: a phase broadened past the instrument stops being a set of peaks and becomes a second background, so read `result.microstructure` on every phase before concluding the background function is the thing to change (measured on a four-phase in-situ scan, WP-1130 § Finding 2). Le Bail and Pawley screen nothing, so there `report.background.worst_absorption` is `None`: not measured, never clean (WP-1465) |
 | `BACKGROUND_POINT_ABOVE_DATA` | (warning) Quote Biso or scales: a held point of a manual background sits above the data (`value` ≤ −15), so the curve takes peak tails. `unhold` the `where` heights, or lower them |
-| `BACKGROUND_POINTS_HELD` | (info) Read §`BACKGROUND_ABSORPTION` as covering these heights: held, they have no column to screen |
+| `BACKGROUND_POINTS_HELD` | (info) Read `report.background.absorption` as covering these heights: held, they have no column to screen |
 | `HUMP_TOO_NARROW` | Quote **anything** from this fit: the peak parameters, the displacement parameters the hump was meant to protect, or the Rwp. `value` is the fitted width as a multiple of the instrumental FWHM at its own position (the case it was built for is ~20×). For a real unindexed line, use a second phase or Layer 0's unmatched-peak report, never a hump |
 | `EXTRA_PEAK_ON_REFLECTION` | Quote the intensity split between the phase and the declared peak as measured: it is the §3 degeneracy. Not wrong by itself, since a holder line over a sample peak is what the member is *for*. Before declaring a component to remove one misfitting reflection, check the phase's scale, profile and preferred orientation. If the overlap is real, quote the phase quantities and say they overlap |
 | `EXTRA_PEAK_NO_INTENSITY` | Quote the declared peak's **centre**, or its esd. The centre is a walk, the zero-scale phase's flat direction one rank down (§`PHASE_UNCONSTRAINED`), and the area's esd comes back absent rather than small |
-| `ROUGHNESS_ABSORPTION` | Quote roughness and the displacement parameters as two separate results |
 | `RESOLUTION_UNCONSTRAINED` | Quote the profile widths, or anything read off them: the crystallite size, the microstrain, `result.microstructure`. McCusker § Synchrotron's named failure, with its remedy: **measure the instrument instead of refining it here.** `lab_calibrate` on a standard with its certified cell held fixed, `save_instrument_profile`, then `load_instrument_profile` before this fit, which holds all five profile terms. There is no threshold on how wide the widths are, because U, V and W are "easily determined" on constant-wavelength neutron data and one threshold would be wrong for one technique. `value` is the Gaussian's share of the width at the median fitted point |
 | `INSTRUMENT_WIDTH_HELD` | Quote the specimen widths in `where` (size, strain, `result.microstructure`) as measured. The plan freed them beside the instrument width with the same angular shape, so the last stage held the instrument half at the value the named stage left, and the specimen half is what the plan's order left over. Their esds are conditional on that hold. The remedy is §`RESOLUTION_UNCONSTRAINED`'s: calibrate the instrument on a standard, then refine the sample with `lab_sample_refine` (Measured: WP-2225, two Biso starts put cpd-1a fluorite's `lor_strain` 5.1 reported esds apart; fires on 4 of the 8 `rietx compare` standards) |
 | `ROUGHNESS_UNCONSTRAINED` / `ROUGHNESS_OUTSIDE_REGIME` / `ROUGHNESS_PAST_TURNOVER` | Interpret the roughness parameters physically |
@@ -117,17 +115,10 @@ or a FullProf `.pcr` is. Load that one if a PowderLine recipe handed you a
 diagnostic.
 
 ```python
-codes = {d.code for d in result.diagnostics}
-if "BACKGROUND_ABSORPTION" in codes:
-    # stiffen the background BEFORE reporting anything intensity-derived
-    ...
-
-# the same measurement as evidence rather than as a bit
 bg = report.background                      # None only if no background curve
 bg.worst_absorption, bg.worst_absorption_path    # 0.46, "…atoms.0.biso"; None = not measured
 bg.absorption                                    # every screened path → R²
 bg.off_region_chi2_reduced, bg.off_region_durbin_watson   # 12.6, 0.19
-report.action("decrease_background_flexibility")  # fewer terms, larger λ; raises KeyError if not suggested
 ```
 
 No action reads the off-region pair: an amorphous hump, an unmodelled broad
