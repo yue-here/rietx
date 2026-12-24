@@ -342,6 +342,21 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-24 (second) — what the report's screens cost (ghostshift runner, first commit of `wp2004-report-rows-rest`)
+
+The strain and texture screens take about a third of the time they did. A plain fit never paid it.
+`Refinement.report()` does, and so do `fit(stage_reports=True)` and the GUI's Report tab. Run in turn on one PC, both screens
+together fell from 0.21 to 0.10 s on fluorite and from 3.50 to 1.33 s on fluorapatite (development data; Windows). The aim of
+5 % of the shortest fit is **not reached**: on fluorite, whose fit takes 1.4 s, the screens take 9 % of it. `r2` moved by at
+most 0.0053 over 28 patterns, and no verdict moved.
+
+*Merged in the c4aacd stack:* the solve that survives a peak whose columns underflow, from the entry below, now
+works on a copy of the matrix, because the width fits and the texture screen share it. A test holds that. The width
+esds of the entry below are read off that shared matrix too. The row of
+`_GAIN_SHARE` is the one `generality-review` asked for, tier 3.
+
+**Not in it.** The branch's other commits remove the impurity suggestion and the limits of the strain verdict. They wait for Yue.
+
 ### 2026-12-24 — the report's screens: a verdict that no longer follows its solver (ghostshift runner, branch `wp2004-screen-defects`)
 
 Base: stack 7 (`3d8978820`). All standards below are development data; Windows, `[dev]`, loaded PC.

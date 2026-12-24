@@ -312,6 +312,7 @@ def _standard(key: str):
 
 def _tighter(monkeypatch, model, values):
     monkeypatch.setattr(strain_mod, "_GAIN_TOL", 1e-3)
+    monkeypatch.setattr(strain_mod, "_GAIN_SHARE", 0.0)
     return strain_mod.analyse_strain(model, values)[0]
 
 
@@ -538,22 +539,24 @@ class _TwoPeaks:
 
     def __init__(self, faint: float):
         self.columns = np.diag([1.0, faint, 1.0, faint])
-        self.width = np.zeros(2)
 
-    def planes(self, width):
-        self.width = width
-        return np.zeros((2, 4)), np.zeros((2, 4))
+    def omega(self, width):
+        return width            # all that :meth:`residual` reads of it
+
+    def slope(self, width, omega):
+        return np.zeros((2, 4))
 
     def residual(self, omega, amp):
-        return self.target - self.columns @ np.concatenate([amp, self.width])
+        return self.target - self.columns @ np.concatenate([amp, omega])
 
     def normal(self, planes, amp, jac, resid):
         return self.columns.T @ self.columns, self.columns.T @ resid
 
 
-def _solve_two_peaks(faint: float):
+def _solve_two_peaks(faint: float, at=None):
     return strain_mod._solve(
-        _TwoPeaks(faint), np.zeros(2), np.ones(2), np.zeros(2), lambda p: p, lambda p: None)
+        _TwoPeaks(faint), np.zeros(2), np.ones(2), np.zeros(2), lambda p: p, lambda p: None,
+        at=at)
 
 
 @pytest.mark.parametrize("faint", [1e-20, 1e-100, 1e-155, 1e-160, 0.0])
@@ -565,6 +568,17 @@ def test_a_peak_whose_column_underflows_does_not_stop_the_solve(faint):
     assert got.settled
     assert got.amp[0] == pytest.approx(1.0, abs=0.01)     # the first damped step
     assert np.isfinite(got.amp).all() and np.isfinite(got.par).all()
+
+
+def test_the_solve_leaves_the_matrix_it_starts_from_as_it_was():
+    """The three width fits and the texture arm start from one drawing, so a
+    column the solve zeroes for itself stays in the matrix they share."""
+    at = strain_mod._Trial(_TwoPeaks(1e-155), np.ones(2), np.zeros(2))
+    before = [part.copy() for part in at.normal]
+    assert 0.0 < before[0][1, 1] < 1e-290
+    _solve_two_peaks(1e-155, at)
+    for was, now in zip(before, at.normal, strict=True):
+        np.testing.assert_array_equal(now, was)
 
 
 def test_a_step_that_is_not_a_number_ends_the_solve_unsettled(monkeypatch):

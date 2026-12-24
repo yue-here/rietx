@@ -104,7 +104,7 @@ from .schemas import (
     UnmatchedPeak,
     VerificationOutcome,
 )
-from .strain import analyse_strain
+from .strain import analyse_strain, drawn_phases
 from .texture import analyse_texture
 
 __all__ = [
@@ -540,14 +540,16 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # the maturity gate: an uncorrected intensity or width *direction* is a
     # common *cause* of an immature fit, so these must still speak when the rest
     # of Layer 1 abstains.
-    report.texture = analyse_texture(shapes, values)
+    drawn = drawn_phases(shapes, values)
+    report.texture = analyse_texture(shapes, values, drawn=drawn)
     # phases carrying the spherical-harmonics texture (WP-1960), whose
     # remedy for a leftover single-axis signature is the order, never a
     # March-Dollase block the schema would refuse beside it
     harmonic = frozenset(ip for ip, cp in enumerate(model.phases)
                          if cp.tex_basis is not None)
     report.strain = analyse_strain(model, values,
-                                   instrument_y_refined=instrument_y_refined)
+                                   instrument_y_refined=instrument_y_refined,
+                                   drawn=drawn if shapes is model else None)
     # The satellite arm (WP-1326) is computed here, on the same terms and for
     # the same reason as texture and strain: intensity the model puts nowhere
     # is a *cause* of an immature fit, so the arm must still speak when the
