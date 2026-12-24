@@ -132,7 +132,7 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   drops the setting when the child is built. *Yue's ruling of 2026-12-05 settles the direction*: a
   parameter a person fixed is never freed by the package. So the trials and the nuclear reference hold
   it, or the solve refuses. Which one, and what a child atom with several parent settings takes, is
-  Mike's. PR #2327 (open) ties and holds children the parent's group cannot state, whatever the caller
+  Mike's. PR #2327 ties and holds children the parent's group cannot state, whatever the caller
   set, so it does not close this. WP-2341 § Inherited has the same defect in the other rebuilding
   functions, and the combining rule.
 

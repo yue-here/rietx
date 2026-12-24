@@ -290,7 +290,9 @@ open under the same track; neither tiers a gate.
       error"), in the three `summary()` methods and in `usable_under`'s docstring. A test
       covers an `allow` on `MODEL_FAR_FROM_DATA`. The low-count case that makes this matter
       (Rwp > 0.8 on a well-fitted pattern averaging under about 1.6 counts a channel,
-      inferred) is that code's threshold, which WP-2005 owns.
+      inferred) is that code's threshold, which WP-2005 owns. *(Dated 2026-12-24: the low-count case is
+      gone. PR #1577 replaced the 0.8 bar, and no correct Rietveld fit at 0.05 to 1 counts a channel is flagged. What
+      can still be flagged is a correct but weak phase in Pawley or Le Bail.)*
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
 - [x] `layer2.py`'s impurity-cap action (~713) and `reindex_or_recheck_cell` (~1022) name
       `refine_sample_displacement` among their alternatives on every geometry, a parameter

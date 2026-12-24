@@ -889,6 +889,18 @@ No row this WP lists still names the second pass as owed.
 
 ## Handover log
 
+### 2026-12-24 — PR #1577 goes into main with the c4aacd stack (ghostshift runner)
+
+A fit that explains none of the peaks is now found by comparing it with the background alone, and no longer by Rwp above 0.8.
+PR #1577, by Michael Gaultois, brings that test and most of the second pass. It merged into the stack with no
+conflict. No threshold, tier or approval date changed in the merge.
+
+- *Old bar, corrected where a text spoke of today:* the notes in WP-2004 and WP-2005 that named Rwp above 0.8. The audit rows,
+  the help entry, the docstrings and the manual were already right. Older log entries keep their words.
+- *One row met another branch.* `PHASE_SUPPORT_SIGMA` carries group G's evidence and also names its second reader, the strain
+  width of WP-2004.
+- *Next:* the maintainer's answer on the effective count, from the entry below.
+
 ### 2026-12-23 (2nd session) — the far-from-data test reviewed a second time
 
 A second reviewer, who had not seen the first round, tried to break the far-from-data test. One more fault that this PR brought in is fixed, and one weakness of the test as ruled is measured and goes to the maintainer: it lets a wrong phase through. No threshold or tier changed.
