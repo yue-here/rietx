@@ -1164,6 +1164,9 @@ npm --prefix gui test && npm --prefix gui run check
   in `PLAN_INFO`, so `capabilities()` and its meta-tests do not move. It sits in Python
   rather than TypeScript because the applicability tests read the model and the package's
   anode table, and one table then carries both facts.
+  *Amended 2026-12-24.* The order within a group was by internal name, so WP-2358's rename of
+  `lab_calibrate` moved the calibration above `lab_bragg_brentano`. `PLAN_GROUPS` now lists the
+  presets in the menu's order, and the menu is back as it was.
 
   *What decides each preset.*
 
