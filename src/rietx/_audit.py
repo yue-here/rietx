@@ -4697,21 +4697,24 @@ ROWS: tuple[Row, ...] = (
                   "refinement: the named coefficients were held; free them and refit first")),
     Row("TOPAS_VALUE_UNSETTLED", "code", tier=1, ambiguity=1, response="warning",
         evidence=('read the one site, topas.read_topas_inp, and the three causes it reports, '
-                  'each a sentence quoting the statement and the number used: a `: 0` after an '
-                  'equation the reader cannot evaluate (_read_tail, _settled), an existing_prm '
+                  'each a sentence quoting the statement and the number used: an existing_prm '
                   'it does not apply (_unapplied_edits, and one whose equation does not '
-                  'evaluate) and a parameter with several values (_declarations). Said only '
+                  'evaluate), a parameter with several values (_declarations), and a '
+                  'weight_percent, which no conversion builds from, read as absent behind a '
+                  'bare `: 0` (_rests_on_request). Said only '
                   'where a slot rests on one (_Symbols.said). Every other equation is '
                   'evaluated and every other edit applied, checked against the reference\'s own '
                   'worked examples (tests/test_projects_topas.py, the section on what a number '
-                  'after `;:` means)'),
+                  'after `;:` means). In a slot the model uses, an equation it cannot evaluate '
+                  'behind a bare `: 0` is refused and never reported here (Yue, 2026-12-24)'),
         responds=("quote no cell, scale, occupancy, coordinate or Biso the `where` paths name, "
                   "or a fit started from one, before the value is settled from a TOPAS run"),
-        grounds=('TOPAS Technical Reference version 9: a `: 0` asks for the value after the run '
-                 '(2.9), an existing_prm is evaluated in file order (2.11), a local belongs to '
-                 'its dataset or phase (2.7). In each cause the number read may differ from the '
-                 "one TOPAS uses, because this reader has no evaluator for the equation, no "
-                 "loop to run the edit in, or one table where TOPAS keeps a scope per phase.")),
+        grounds=('TOPAS Technical Reference version 9: an existing_prm is evaluated in file '
+                 'order (2.11), a local belongs to its dataset or phase (2.7), a `: 0` is replaced '
+                 "by the value at the next run (2.9). In each cause the value read may differ "
+                 "from the one TOPAS uses, because this reader has no loop to run the edit in, "
+                 "no evaluator for the equation, or one table where TOPAS keeps a scope per "
+                 "phase.")),
     Row("VARIABLE_NOT_FREED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no value the named variable sets, nor the variable itself: it "
@@ -15409,7 +15412,8 @@ ROWS: tuple[Row, ...] = (
                   "otherwise; ranks nothing")),
     Row("TOPAS_VALUE_UNSETTLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('names two ways to settle it: a TOPAS run, which writes the value after the '
-                  'equation, and the value as a number, with what that costs (the tie); ranks '
+                  'equation of each value `where` names, and the value as a number in place of '
+                  'its equation or name, with what that costs (the tie); ranks '
                   'nothing and proposes no value')),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=("arithmetic: names the stage turn_on that frees the variable, the only "
