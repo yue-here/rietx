@@ -1774,8 +1774,11 @@ class BackgroundPSpline(Base):
     @classmethod
     def for_range(cls, lo: float, hi: float, *, knot_step_deg: float = 5.0,
                   lambda_smooth: float = PSPLINE_LAMBDA_SMOOTH,
-                  vary: bool | None = None) -> "BackgroundPSpline":
+                  vary: bool | None = None,
+                  wavelength: float | None = None) -> "BackgroundPSpline":
         """Uniform knots covering [lo, hi] at ~``knot_step_deg`` spacing."""
+        from .. import _qtrial
+        knot_step_deg = knot_step_deg * _qtrial.factor("b5", wavelength)
         n = max(int(round((hi - lo) / knot_step_deg)) + 1, 2)
         breaks = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
         return cls(

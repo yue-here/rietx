@@ -32,6 +32,7 @@ from pydantic import Field, model_validator
 from scipy.ndimage import median_filter
 from scipy.signal import find_peaks, peak_prominences, peak_widths
 
+from .. import _qtrial
 from ..optimize import lapack
 from ..schemas.common import Base
 from ..schemas.pattern import POISSON_FLOOR_COUNTS, PatternData, require_two_theta
@@ -835,7 +836,8 @@ def _median_steps_per_fwhm(net: np.ndarray, sigma: np.ndarray
 
 
 def sampling_steps_per_fwhm(two_theta: np.ndarray, y: np.ndarray,
-                            sigma: np.ndarray | None = None
+                            sigma: np.ndarray | None = None,
+                            wavelength: float | None = None
                             ) -> tuple[float | None, int]:
     """``(steps per FWHM, peaks measured)`` for a pattern — the one authority.
 
@@ -858,7 +860,9 @@ def sampling_steps_per_fwhm(two_theta: np.ndarray, y: np.ndarray,
         return None, 0
     sig = (np.sqrt(np.maximum(counts, POISSON_FLOOR_COUNTS)) if sigma is None
            else np.asarray(sigma, dtype=np.float64))
-    return _median_steps_per_fwhm(counts - background_envelope(tt, counts), sig)
+    return _median_steps_per_fwhm(counts - background_envelope(
+        tt, counts, window_deg=ENVELOPE_WINDOW_DEG
+        * _qtrial.factor("c", wavelength)), sig)
 
 
 def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
@@ -1257,9 +1261,14 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
 
     # only where σ was *measured*: without the file's own σ this one cannot separate a dead cell from a channel that counted
     # zero at all, so it answers empty rather than guessing
-    dead = dead_channels(tt, y, sigma if data.sigma is not None else None)
+    lam = wavelength
+    if lam is None and source is not None:
+        lam = float(source.lines[0].wavelength.value)
+    dead = dead_channels(tt, y, sigma if data.sigma is not None else None,
+                         window_deg=DEAD_LEVEL_WINDOW_DEG * _qtrial.factor("cd", lam))
 
-    env = background_envelope(tt, y)
+    env = background_envelope(tt, y, window_deg=ENVELOPE_WINDOW_DEG
+                              * _qtrial.factor("c", lam))
     net = y - env
     med_env = float(np.median(env))
 
@@ -1341,6 +1350,7 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
         flags, searches = _contamination_flags(tt, net, sigma, ghost_idx, wavelength,
                                                source=source)
 
+    wave_trial = lam
     lam = (select_arpls_lambda(data).selected if baseline_lambda is None
            else baseline_lambda)
 
@@ -1353,7 +1363,8 @@ def diagnose(data: PatternData, *, wavelength: float | None = None,
     # ``sig()`` itself takes.  Passing ``sigma`` unconditionally would hand the
     # Poisson fallback to a measure that reads it as a flat answer.
     coverage, plateau = counting_coverage(
-        tt, y, sigma if data.sigma is not None else None)
+        tt, y, sigma if data.sigma is not None else None,
+        smooth_deg=COVERAGE_SMOOTH_DEG * _qtrial.factor("e", wave_trial))
 
     return PatternDiagnostics(
         n_points=len(tt),

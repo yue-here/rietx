@@ -15839,6 +15839,7 @@ def _extra_peak_diagnostics(model: CompiledModel, values: dict,
     Rwp comparison — which the package forbids as a correction's evidence for
     the reason ``docs/milestones/v0.5.md`` records.
     """
+    from . import _qtrial
     from .report.layer0 import LAYER0_MATCH_TOL_DEG
 
     out: list[Diagnostic] = []
@@ -15887,7 +15888,8 @@ def _extra_peak_diagnostics(model: CompiledModel, values: dict,
 
         if len(predicted_arr):
             gap = float(np.min(np.abs(predicted_arr - centre)))
-            if gap <= LAYER0_MATCH_TOL_DEG:
+            if gap <= LAYER0_MATCH_TOL_DEG * _qtrial.factor(
+                    "d", model.wavelength):
                 out.append(Diagnostic(
                     level="info", code="EXTRA_PEAK_ON_REFLECTION",
                     message=(
@@ -16044,8 +16046,11 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
                 level="info", code="DATA_SUPPORT_BELOW_PREFERRED",
                 message=message))
 
+    from . import _qtrial
+
     steps, n_measured = sampling_steps_per_fwhm(
-        model.grid, model.y_obs, model.sigma)
+        model.grid, model.y_obs, model.sigma,
+        wavelength=None if _is_tof(model) else model.wavelength)
     if steps is not None and steps < STEPS_PER_FWHM_MIN:
         out.append(Diagnostic(
             level="warning", code="PATTERN_UNDERSAMPLED",
@@ -16066,7 +16071,11 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
     # lengths are degrees of 2θ, which a TOF bank's µs grid is not — abstain
     # there rather than raise, the convention of ``_low_angle_residual``.
     if not _is_tof(model) and model.sigma_measured:
-        for run in dead_channels(model.tt, model.y_obs, model.sigma):
+        from .background.diagnostics import DEAD_LEVEL_WINDOW_DEG
+
+        for run in dead_channels(model.tt, model.y_obs, model.sigma,
+                                 window_deg=DEAD_LEVEL_WINDOW_DEG
+                                 * _qtrial.factor("cd", model.wavelength)):
             lo, hi = _dead_interval(run)
             out.append(Diagnostic(
                 level="warning", code="PATTERN_DEAD_CHANNELS",
@@ -18629,7 +18638,8 @@ def _fit_range(data: PatternData, two_theta_limits: tuple[float, float] | None,
         fit_range = describe_outside(
             fit_range, data, two_theta_limits, result.y_background,
             model_reflections(model, values, [p.name for p in structure.phases]),
-            model.generation_window(values))
+            model.generation_window(values),
+            wavelength=model.wavelength)
     return fit_range
 
 

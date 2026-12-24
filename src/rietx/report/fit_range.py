@@ -208,7 +208,8 @@ def describe_outside(record: FitRange, data: PatternData,
                      two_theta_limits: tuple[float, float] | None,
                      y_background: list[float],
                      reflections: list[_Reflection] | None,
-                     searched: tuple[float, float] | None) -> FitRange:
+                     searched: tuple[float, float] | None,
+                     wavelength: float | None = None) -> FitRange:
     """``record`` with every :class:`OutsideSpan` given its facts (WP-2075's
     chunk 2): levels and slopes against the fitted channels' median, the
     largest excess over the background envelope, and the reflections the
@@ -221,7 +222,8 @@ def describe_outside(record: FitRange, data: PatternData,
     Every fact is arithmetic on the data and the answer: none has a null or a
     threshold, and nothing reads one to decide anything.
     """
-    from ..background.diagnostics import background_envelope
+    from .. import _qtrial
+    from ..background.diagnostics import ENVELOPE_WINDOW_DEG, background_envelope
     from ..project import fitted_mask
 
     if not record.outside:
@@ -234,7 +236,8 @@ def describe_outside(record: FitRange, data: PatternData,
     bkg = np.full(tt.size, np.nan)
     if len(y_background) == fit_idx.size:
         bkg[fit_idx] = np.asarray(y_background, dtype=np.float64)
-    z = (y - background_envelope(tt, y)) / sig
+    z = (y - background_envelope(tt, y, window_deg=ENVELOPE_WINDOW_DEG
+                                 * _qtrial.factor("c", wavelength))) / sig
     w = CUT_WINDOW_DEG
 
     spans = []

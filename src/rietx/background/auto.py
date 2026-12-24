@@ -14,6 +14,7 @@ from __future__ import annotations
 import warnings
 from typing import Literal, get_args
 
+from .. import _qtrial
 from .._nearmiss import check_choice
 from ..schemas.common import Base, Parameter
 from ..schemas.instrument import (
@@ -168,6 +169,12 @@ def auto_background(data: PatternData, *, kind: str = "pspline",
 
     step = (_KNOT_STEP_HUMPY_DEG if diag.amorphous_hump_score > HUMP_TRIGGER
             else _KNOT_STEP_SMOOTH_DEG)
+    lam = wavelength
+    if lam is None and source is not None:
+        lam = float(source.lines[0].wavelength.value)
+    if _qtrial.on("b") or _qtrial.on("bq"):
+        step = _KNOT_STEP_HUMPY_DEG * _qtrial.factor("b", lam)
+    step *= _qtrial.factor("b2", lam)
     k_lo, k_hi = diag.two_theta_min, diag.two_theta_max
     if two_theta_limits is not None:
         k_lo, k_hi = max(k_lo, lo), min(k_hi, hi)
@@ -178,9 +185,16 @@ def auto_background(data: PatternData, *, kind: str = "pspline",
                 f"two_theta_limits ({lo}, {hi})")
     bkg = BackgroundPSpline.for_range(k_lo, k_hi, knot_step_deg=step,
                                       lambda_smooth=PSPLINE_LAMBDA_SMOOTH)
+    if _qtrial.on("bq") and lam:
+        breaks = _qtrial.q_uniform_breaks(k_lo, k_hi, lam, _KNOT_STEP_HUMPY_DEG)
+        bkg = BackgroundPSpline(
+            breakpoints=breaks, lambda_smooth=PSPLINE_LAMBDA_SMOOTH,
+            coefficients=[Parameter(value=0.0) for _ in range(len(breaks) + 2)])
     # Declined means absent, never a zero one: a plan's ``instrument.background.*``
     # frees whatever path exists (WP-1454).
     air = bool(diag.air_scatter_gain > AIR_SCATTER_TRIGGER)
+    if _qtrial.on("b") or _qtrial.on("bq"):
+        air = False
     if air:
         bkg.air_scatter = Parameter(value=1e-3, min=0.0)
     level = None

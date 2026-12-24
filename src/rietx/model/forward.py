@@ -47,6 +47,7 @@ import numpy as np
 import scipy.linalg as sla
 import scipy.sparse as sp
 
+from .. import _qtrial
 from ..backend import get_backend
 from ..background.models import (
     bspline_design_matrix,
@@ -1864,6 +1865,8 @@ class CompiledModel:
     # rule.  A phase carrying ``window_slack_shape`` is sized by that instead
     # (WP-2317 R7), and this is then its ceiling.
     window_slack_deg: float = WINDOW_MIN_DEG
+    # TRIAL: the (low, high) reflection margin this compile used, in deg
+    refl_margin: tuple[float, float] | None = None
     # WP-2107.  The instrument's ``shift`` equation, which moves every phase's
     # peaks and reads only the angle, so it sits in ``_position_shift_deg``
     # beside the zero and the geometry's shifts.  ``None`` is exactly off.
@@ -2139,7 +2142,7 @@ class CompiledModel:
             self.line_lambdas(values),
             lambda theta, tt_bragg: self._position_shift_deg(theta, tt_bragg,
                                                              values),
-            tail)
+            tail, self.refl_margin)
 
     def apparent_two_theta(self, tt_bragg: np.ndarray,
                            values: dict[str, float], *, phase: int | None = None,
@@ -6569,7 +6572,7 @@ SCALE_PATH = "instrument.background.scale"
 
 
 def generation_window(tt_min: float, tt_max: float, zero: float, lambdas,
-                      shift, tail=None) -> tuple[float, float]:
+                      shift, tail=None, margin=None) -> tuple[float, float]:
     """The Bragg 2θ window to enumerate reflections over, at ``min(lambdas)``.
 
     Returns ``(two_theta_min, two_theta_max)`` for a generator called at the
@@ -6618,8 +6621,9 @@ def generation_window(tt_min: float, tt_max: float, zero: float, lambdas,
         if m.size:
             widen_lo += max(float(m.max()), 0.0)
             widen_hi += max(-float(m.min()), 0.0)
-    lo_eff = max(tt_min - zero - REFLECTION_MARGIN_DEG - widen_lo, 0.1)
-    hi_eff = min(tt_max - zero + REFLECTION_MARGIN_DEG + widen_hi, 180.0)
+    m_lo, m_hi = margin or (REFLECTION_MARGIN_DEG, REFLECTION_MARGIN_DEG)
+    lo_eff = max(tt_min - zero - m_lo - widen_lo, 0.1)
+    hi_eff = min(tt_max - zero + m_hi + widen_hi, 180.0)
     sin_lo = np.sin(np.radians(lo_eff / 2.0)) * min(lambdas) / max(lambdas)
     gen_min = max(2.0 * np.degrees(np.arcsin(min(sin_lo, 1.0))), 0.05)
     return gen_min, hi_eff
@@ -7023,9 +7027,10 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     # a reflection is kept if *any* line draws it in range, over the window
     # the satellite report arm shares (``generation_window``, WP-2034), here at
     # the geometry's shift at the values the stage compiles from (WP-1908)
+    refl_margin = _qtrial.margins(structure, instrument, tt_min, tt_max)
     gen_min, hi_eff = generation_window(
         tt_min, tt_max, zero, lams, _shift_est,
-        None if inst_tail is None else _tail_est)
+        None if inst_tail is None else _tail_est, refl_margin)
 
     # Anomalous scattering: f′ + i·f″ per species, frozen for the stage.  The
     # source owns it (it is a property of the wavelength, not the structure),
@@ -7542,6 +7547,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                                else window_slack_deg),
         inst_shift=inst_shift,
         inst_tail=inst_tail,
+        refl_margin=refl_margin,
     )
 
 
