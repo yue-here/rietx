@@ -155,7 +155,15 @@ def test_a_shift_equation_draws_each_row_at_its_own_position():
 
 
 def test_a_range_with_no_reflection_is_empty():
-    assert _ref().reflection_table(two_theta_limits=(5.0, 20.0)) == []
+    with pytest.warns(UserWarning, match=r"\(5, 20\).*degrees 2θ.*4\.4\d* to 17\.6\d* Å"):
+        assert _ref().reflection_table(two_theta_limits=(5.0, 20.0)) == []
+
+
+def test_d_spacings_passed_as_limits_are_warned_about():
+    with pytest.warns(UserWarning, match="degrees 2θ") as caught:
+        assert _ref().reflection_table(two_theta_limits=(0.8, 5.0)) == []
+    (mine,) = [w for w in caught if w.category is UserWarning]
+    assert mine.filename == __file__
 
 
 def test_a_phase_of_zero_intensity_has_no_relative_intensity():
@@ -240,7 +248,8 @@ def test_a_cell_only_phase_has_no_range_since_its_atom_is_a_placeholder(mark):
 def test_a_cell_only_phases_pattern_rows_keep_positions_but_no_relative():
     data = _pattern(20.0, 80.0, _ref().predict(_pattern(20.0, 80.0)) + 10.0)
     rows = _ref(_scaffold()).reflection_table(data)
-    assert rows and all(r.relative_intensity is None for r in rows)
+    assert rows and all(r.f_squared is r.intensity is r.relative_intensity is None
+                        for r in rows)
     # intensities partitioned from the pattern are the sample's
     rows = _ref(_scaffold()).reflection_table(data, mode="lebail")
     assert max(r.relative_intensity for r in rows) == 100.0

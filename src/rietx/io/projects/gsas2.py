@@ -2069,7 +2069,9 @@ def from_structure(structure, *,
     )
     from ..cif.blocks import block_name, cell_pairs, site_rows, write_sites
     from ..cif.numbers import text
+    from .export_loss import refuse_without_atoms
 
+    refuse_without_atoms(structure, "write_gsas2_phase_cif()")
     doc = gemmi.cif.Document()
     rhombohedral: list[str] = []
     ambiguous: list[str] = []

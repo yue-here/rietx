@@ -241,8 +241,14 @@ from .schemas.results import (
     _stage_lines,
 )
 from .schemas.sequential import _rejected
-from .schemas.structure import Phase, Structure, is_scaffold_phase
-from .strategy.calibration import check_calibrant, settle_stage, settle_wavelength
+from .schemas.structure import (
+    Phase,
+    Structure,
+    fitted_without_atoms,
+    is_scaffold_phase,
+    needs_atoms,
+)
+from .strategy.calibration import settle_stage, settle_wavelength
 from .strategy.refit import RETIRED_FIT_KEYWORDS, _all_at_once, _collapse, check_staged
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -3402,6 +3408,31 @@ def _refuse_without_phases(structure: Structure, verb: str) -> None:
         "as it stands without refining, call ref.background(pattern).")
 
 
+def _refuse_without_atoms(structure: Structure, mode: Mode, verb: str, *,
+                          beside: bool = True) -> None:
+    """Refuse ``verb`` where it would calculate a phase that states no atoms.
+
+    A phase built from a cell alone holds one placeholder atom
+    (:func:`~rietx.schemas.structure.lebail_scaffold`).  A Rietveld fit of it
+    converged on that carbon's intensities, at Rwp 0.93 on halite, and reported
+    a weight fraction and a bond table for it.  ``beside`` says the caller can
+    fit one phase by Pawley beside Rietveld ones, which a joint fit cannot.
+    """
+    bare = fitted_without_atoms(structure, mode)
+    if not bare:
+        return
+    one = len(bare) == 1
+    names = ", ".join(map(repr, bare))
+    beside = beside and len(bare) < len(structure.phases)
+    raise ValueError(
+        f"{verb}: phase{'' if one else 's'} {names} state{'s' if one else ''} a "
+        "cell and no atoms, so Rietveld mode has no intensities to calculate. "
+        "Give it its atoms (rietx.Structure.from_cif), or "
+        + ("set its intensities='pawley' to refine them beside the other phases"
+           if beside else
+           "pass mode='pawley', which refines the intensities"))
+
+
 def _snapshot_sinks(*candidates) -> list:
     """The objects a completed stage hands its picture to.
 
@@ -6249,6 +6280,7 @@ class Refinement:
         """
         if mode is not None:
             check_mode(mode)
+        _refuse_without_atoms(self.structure, mode or self._mode, "suggest()")
         require_matched_axis(data, "Refinement.suggest()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.suggest()")
@@ -7952,9 +7984,13 @@ class Refinement:
         # ion is picked for it, so the fit waits until one is stated
         self.structure._refuse_unstated_moment_ions()
         check_mode(mode)
+        # evaluate() asks for itself; the rows of reflection_table(data) are
+        # positions a cell gives
+        if not self._evaluating:
+            _refuse_without_atoms(self.structure, mode, "fit()")
+        self._retry_specimen_absorption()
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
-        check_calibrant(plan, self.structure, mode)
         plan, self._wavelength_note, self._tube_wavelength = settle_wavelength(
             plan, self._working_table(), self.instrument)
         check_staged(staged, plan)
@@ -9148,6 +9184,13 @@ class Refinement:
                               covariance=covariance)
         return report.for_stage(name)
 
+    def _retry_specimen_absorption(self) -> None:
+        """Estimate µR or µt again where construction could not: an edit may
+        have given a cell-only phase its atoms since."""
+        if self._mu_r_skipped is not None:
+            self._mu_r_source, self._mu_r_skipped = _resolve_specimen_absorption(
+                self.structure, self.instrument)
+
     @_one_call
     def run_stage(self, data: PatternData, stage: Stage, *,
                   mode: Mode | None = None,
@@ -9213,6 +9256,8 @@ class Refinement:
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
+        _refuse_without_atoms(self.structure, mode or self._mode, "run_stage()")
+        self._retry_specimen_absorption()
         phase_support_sigma = check_phase_support_sigma(phase_support_sigma)
         shift_over_esd_tol = check_shift_over_esd_tol(shift_over_esd_tol)
         # a stage's own ftol replaces the test, and trf has no test to run
@@ -9564,6 +9609,9 @@ class Refinement:
         what a statistic in those modes is measured against.  Under Pawley the
         intensity block is therefore free and ``n_free_parameters`` counts it.
 
+        In Rietveld mode a phase that states a cell and no atoms is refused, as
+        a fit refuses it; :meth:`reflection_table` lists its positions.
+
         :meth:`predict` is the cheaper call when only the curve is wanted: one
         compile, no statistics, and no extraction.
 
@@ -9576,6 +9624,7 @@ class Refinement:
             check_mode(mode)
         require_two_theta(data, "Refinement.evaluate()", instrument=self.instrument)
         _refuse_without_phases(self.structure, "evaluate")
+        _refuse_without_atoms(self.structure, mode or self._mode, "evaluate()")
         return self._evaluated(data, mode, two_theta_limits).result_
 
     def _evaluated(self, data: PatternData, mode: Mode | None,
@@ -9630,7 +9679,8 @@ class Refinement:
         Le Bail and Pawley are the exception that proves it, and they say so:
         their per-hkl intensities live outside θ and are produced by a fit, so
         a fresh grid carries them over from the fitted model by hkl and there
-        is nothing to carry before one exists.
+        is nothing to carry before one exists.  A phase that states a cell and
+        no atoms has none in Rietveld mode either, and is refused, naming it.
 
         **After a fit, both forms draw the fit's own curve.**  ``predict()``
         evaluates the model the result was measured on, a compile at the
@@ -9717,6 +9767,7 @@ class Refinement:
             grid, "Refinement.predict() on a bare flight-time array with no "
                   "fitted pattern to take a basis from")
         mode = self._mode
+        _refuse_without_atoms(self.structure, mode, "predict()")
         structure_free = _frees_intensities(phase_modes(self.structure, mode))
         if structure_free and self._model is None:
             raise RuntimeError(
@@ -9845,8 +9896,8 @@ class Refinement:
             if free - set(unmeasured):
                 raise ValueError(
                     "qpa() has no fraction to form: every phase with a "
-                    "reflection in the data's range takes its intensities from "
-                    "a fit (Pawley or extracted), not from a scale, so none has "
+                    "reflection in the data's range states no atoms or takes its "
+                    "intensities from a fit (Pawley or extracted), so none has "
                     "a Z·M·V: "
                     + ", ".join(f"phase {ip} ({self.structure.phases[ip].name})"
                                 for ip in sorted(free - set(unmeasured)))
@@ -10450,7 +10501,7 @@ class Refinement:
                 f"two_theta_limits must satisfy 0 < low < high < 180 degrees, "
                 f"not ({lo:g}, {hi:g}).")
         for phase in self.structure.phases:
-            if phase.intensities != "extracted" and is_scaffold_phase(phase):
+            if needs_atoms(phase):
                 raise ValueError(
                     f"phase {phase.name!r} is a cell with a placeholder atom "
                     f"(lebail_scaffold), so a range has no intensities to "
@@ -10478,8 +10529,17 @@ class Refinement:
         model = _compile_for(trial.structure, trial.instrument, grid, mode=mode,
                              moving_paths=set())
         rows = reflection_table(model, table.decode(table.x0()), trial.structure)
-        return _with_relative_intensity(
-            [r for r in rows if lo <= r.two_theta <= hi], trial.structure)
+        rows = [r for r in rows if lo <= r.two_theta <= hi]
+        if not rows:
+            lam = self.instrument.source.primary_wavelength
+            far, near = (0.5 * lam / math.sin(math.radians(0.5 * x))
+                         for x in (lo, hi))
+            warnings.warn(
+                f"reflection_table(): no reflection lies in two_theta_limits="
+                f"({lo:g}, {hi:g}). The limits are degrees 2θ, and these ask for "
+                f"d-spacings from {near:.4g} to {far:.4g} Å.",
+                UserWarning, stacklevel=3)
+        return _with_relative_intensity(rows)
 
     def write_reflection_table(self, path: str | Path, **kw) -> None:
         """Write the reflection table to the file ``path``, CSV or TSV by its
@@ -13216,7 +13276,8 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
     rows = []
     for ip, (i_obs, i_calc) in enumerate(
             model.structure_intensity_partition(values)):
-        if model.phases[ip].mode != "rietveld":
+        if (model.phases[ip].mode != "rietveld"
+                or needs_atoms(structure.phases[ip])):
             continue          # a Pawley phase has no structure (WP-2321)
         r_b, r_f, n = structure_r_factors(
             i_obs, i_calc, model.phases[ip].reflections.multiplicity)
@@ -14310,10 +14371,10 @@ def _symmetry_silence_diagnostics(structure: Structure,
         split_group_label,
     )
 
-    structural = mode == "rietveld"
     out: list[Diagnostic] = []
     for i, phase in enumerate(structure.phases):
         sg = resolve_group(phase.space_group, phase.symmetry_operations)
+        structural = mode == "rietveld" and not is_scaffold_phase(phase)
         if structural:
             out.extend(snap_diagnostics(
                 sg,
@@ -15656,13 +15717,15 @@ def _background_point_diagnostics(model, table, y_calc) -> list[Diagnostic]:
 
 def _pawley_phase_indices(model, structure=None) -> set[int]:
     """The phases with no Z·M·V (WP-2321): fitted by Pawley beside Rietveld
-    ones, or holding extracted intensities with no calibrated cell mass."""
+    ones, holding extracted intensities with no calibrated cell mass, or
+    stating a cell and no atoms."""
     out = {ip for ip, cp in enumerate(model.phases)
            if getattr(cp, "mode", "rietveld") == "pawley"}
     if structure is not None:
         out |= {ip for ip, ph in enumerate(structure.phases)
                 if ph.extracted_intensities is not None
                 and ph.extracted_intensities.cell_mass is None}
+        out |= {ip for ip, ph in enumerate(structure.phases) if needs_atoms(ph)}
     return out
 
 

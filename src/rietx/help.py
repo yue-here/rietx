@@ -7184,6 +7184,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "A phase fitted by Pawley inside a Rietveld fit has no structure to give "
             "its Z·M·V. Its fraction is `None`, `structure_free_phases` lists it, and "
             "the other fractions sum to one among the phases fitted from a structure. "
+            "The same goes for a phase that states a cell and no atoms. "
             "A phase holding extracted intensities is treated the same way until its "
             "cell mass is calibrated on a weighed mixture (PONKCS; Scarlett and "
             "Madsen, 2006). A calibrated phase's row names the calibration in "

@@ -607,6 +607,10 @@ class PhaseQuantity(Base):
     model's composition, never a declared or nominal one.  ``None`` on a row
     no QPA pass wrote (an older document).
 
+    A phase that states a cell and no atoms has no composition: it has no
+    fraction, and ``cell_mass``, ``zmv``, ``z``, ``z_source``, ``molar_mass``
+    and ``element_counts`` are ``None``.
+
     **Mole fractions** (WP-1340), on two bases that each say which in their
     name.  ``mole_fraction`` is per **unit cell**, from S·V renormalised over
     the measured phases, so it needs no formula unit and is reported wherever
@@ -664,9 +668,9 @@ class PhaseQuantity(Base):
     z: int | None = None                            # formula units per cell (display)
     z_source: Literal["composition", "declared", "unresolved"] | None = None
     molar_mass: float | None = None                 # M, g/mol per formula unit
-    cell_mass: float                                # Z·M, g/mol per unit cell
+    cell_mass: float | None                         # Z·M, g/mol per unit cell; None: no atoms
     cell_volume: float                              # V, Å³
-    zmv: float                                       # cell_mass · V
+    zmv: float | None                                # cell_mass · V
     #: atoms per unit cell by element symbol at the refined occupancies;
     #: written by ``optimize.qpa.compute_qpa`` from the Z·M·V pass, None on a
     #: row it did not write

@@ -226,6 +226,7 @@ from .refine import (
     _extract_reflections,
     _judge_magnetic_groups,
     _refined_state,
+    _refuse_without_atoms,
     _refuse_without_phases,
     _utcnow,
 )
@@ -257,7 +258,7 @@ from .schemas.structure import (
     Structure,
     repeated_labels,
 )
-from .strategy.calibration import check_calibrant, settle_wavelength
+from .strategy.calibration import settle_wavelength
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import (
     RETIRED_FIT_KEYWORDS,
@@ -1891,6 +1892,10 @@ class SequentialRefinement:
                                    f"{len(patterns)}", instrument=self.instrument)
         check_mode(mode)
         self.structure._refuse_unstated_moment_ions()
+        if prepare is None and constrain is None and declare is None:
+            # a hook may supply the atoms and a declaration fix the scale, and
+            # then each pattern's fit asks
+            _refuse_without_atoms(self.structure, mode, "refine_sequential()")
         check_staged(staged)
         check_choice("direction", direction, DIRECTIONS)
         check_choice("on_error", on_error, ON_ERROR_POLICIES)
@@ -1918,7 +1923,6 @@ class SequentialRefinement:
             base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
             # asked once, of the models every pattern starts from, so the series
             # says it once and every pattern runs one plan
-            check_calibrant(base_plan, self.structure, mode)
             # (a tube's fixed line stays in the plan, and each pattern's own fit
             # settles what it says of it)
             base_plan, self._wavelength_note, _ = settle_wavelength(
