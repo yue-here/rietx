@@ -507,6 +507,27 @@ suggested from the same trend at the same confidence, its ``alternatives`` and
 rationale without the action left out.  The trend and its coefficients are
 unchanged, and no threshold moved.
 
+1.34 → 1.35 (WP-2004): ``StrainAnalysis.separable`` and
+``STRAIN_MAX_GRAM_CONDITION`` (1000) are removed; ``gram_condition`` is the
+number it judged.  A stored report opens without the field.  No other
+threshold moved.
+
+1.35 → 1.36 (WP-2004, both ruled by the maintainer on 2026-12-24):
+``add_impurity_phase`` is no longer suggested, and leaves ``ActionKind`` with
+``reindex_or_recheck_cell``, which only it named; ``How`` loses ``"index"``.
+On patterns with no impurity and a wrong zero or cell it fired on 49 of 60
+fits.  ``IMPURITY_SIGMA``, ``IMPURITY_SHIFT_CAP``, ``SHIFT_PAIR_WINDOW_DEG`` and
+``SHIFT_TICK_PROXIMITY_FWHM`` go with it, and so do
+``FitReport.unidentified_phase`` (``UnidentifiedPhase``), which counted by them,
+and ``TextureAnalysis.caveat``.  A texture suggestion is no longer capped
+beside unmatched peaks.  A stored report that names a removed kind opens
+without it.  On a scan a residual peak must also stand ``LAYER0_PEAK_SIGMA``
+(5) above the residual on both its sides, where height above zero was enough,
+so ``FitReport.unmatched`` lists fewer ``unmatched_obs`` rows.  The regions are
+cut around every residual maximum over 5, as before.  The 5 did not move.  A bank's
+list, the satellite search, ``match_tol_deg`` and the indexing validation's
+count (``build_layer0(stands_clear=False)``) are unchanged.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory
