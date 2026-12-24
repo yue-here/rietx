@@ -1876,7 +1876,7 @@ def _instprm_reports(items: dict[str, str], read: list[str],
 #: A ``Type`` line stating a time-of-flight histogram — the whole of
 #: :func:`read_gsas2_instprm`'s dispatch.  ``Type`` is the file's own
 #: statement of which quantity it holds, so it is read rather than inferred.
-_TOF_TYPE_LINE = re.compile(r"^\s*Type\s*:\s*PNT", re.M)
+_TOF_TYPE_LINE = re.compile(r"^[^\S\n]*Type\s*:\s*PNT", re.M)
 
 
 def read_gsas2_instprm(path: str | Path, *, bank: int | None = None,
