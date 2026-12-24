@@ -426,6 +426,14 @@ FEATURES: dict[str, Feature] = {
             "peak-positions § Satellites of a propagation vector",
         ),
     ),
+    "propagation_vector_search": Feature(
+        "Propagation vectors ranked against satellite positions (search_kvector)",
+        theory=(
+            "propagation-vector-search § The chance of a match",
+            "propagation-vector-search § The chance level over a grid",
+            "propagation-vector-search § Peaks that crowd the nuclear lines",
+        ),
+    ),
     "background_curve": Feature(
         "Chebyshev / P-spline background and air scatter",
         parameters=(

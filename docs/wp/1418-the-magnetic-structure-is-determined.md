@@ -1272,6 +1272,53 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-24 (2nd session) — the k-search states its chance level in the manual, and its records say what was measured (PR #2605)
+
+A reader can now see how the search for a propagation vector turns a match into a chance level,
+with the equations and their sources. Two records were wrong or silent. One said that a default
+search is never cut short, and in some unusual space-group settings it is. The other did not say
+that no smaller match radius had been tried. No ranking and no default changed. These are the
+follow-ups the entry below lists (a ghostshift runner).
+
+- *Done.* The Theory page `propagation-vector-search.md` holds the score, Boole's bound, the
+  adjusted p and the one-sided Kolmogorov-Smirnov crowding test. It covers K1a's score as well,
+  as round 1 of the review asked. `kgrid_bound` and `ksearch.py` cite Boole (1854).
+- *Done, in the records.* The `K_SEARCH_BUDGET_K` comment and row, and the `budget` default's row,
+  name the settings a default search cuts and `budget="full"` as the way out. The radius row says
+  that no factor below 0.25 was measured, and that the P2₁/c cell decides the choice. Two
+  docstrings named one measured cell where three were measured.
+- *Done, in the validation record.* The search is now a feature of its own in `rietx.features`,
+  `propagation_vector_search`, since the new page's headings need an owner. Four of its unit
+  tests verify it. Its state is *not yet validated*: every measured cell is synthetic.
+- *Done, in the refusals.* `kgrid_bound` refuses a `weighting` through `check_choice`, as round 1
+  asked of `search_kvector`. `search_kvector` names `exclude` when its shape is wrong. It raised
+  numpy's reshape error.
+- *Measured* (Windows 11, Python 3.12, `[dev]`): the 1/64 grid holds 262 147 k in `C -1` and in
+  `I -1`, 266 305 in `F 1 2/m 1` and 524 291 in `F -1`, as the review counted. A default search
+  of four made-up peaks in `C -1` was cut at 139 271 k, said so, and took 363 s beside two test
+  runs. The gates are the WP-1993 entry's of the same day. The audit, help, skill, manual,
+  silence and API-choice files gave 777 passed, 1 skipped and 2 failed. The 2 are the manual tests below, and the manual
+  and audit files then gave 107 passed.
+- *Not done.* Round 4 suggested that the help texts of `K_SEARCH_UNCONFIRMED` and
+  `K_SEARCH_AT_CHANCE` name the three synthetic cells. Design rule 2 keeps a validation verdict
+  out of help entries (ruled 2026-10-27), so they stay as they are.
+- *Reviewed.* `/code-review high` found two failing manual tests, both fixed. The citation check
+  refused any year before 1900. The References page went 237 characters over its 50 000 cap with
+  four new entries, so the 1933 and 1948 papers stay in the `ksearch.py` docstring alone. That
+  page has little room for the next citation and will need a split.
+- *Generality* (the judge, on the three changed rows). `K_SEARCH_BUDGET_K` **holds**: the counts
+  are right and a default search there is cut; it asked that the row not lose the caveat that no
+  search was run in such a setting, and one has now been run. `K_SEARCH_RADIUS_FWHM` **holds**:
+  the sentence claims less than before; "decides the choice" is the review's reading and not
+  Mike's, so the row now says the cell carries most of the evidence. `search_kvector:budget` was
+  **weak** on one clause: the four settings read as the whole list, and `C 1` and `F 1` are as
+  large (counted here). The rows now give them as examples. Mike's dated approvals stand, since
+  no tier or value moved.
+- *Mike's, still open.* Whether the default grid holds the thirds, and whether the nuclear windows
+  get a width constant of their own.
+- *Next.* K2, which passes the search the residue of a fit, then K3. M-8 stays unticked until both
+  are in.
+
 ### 2026-12-24 — a search ranks propagation vectors against the peaks a nuclear model leaves (K1b, PR #1912)
 
 Someone with a neutron pattern whose nuclear model leaves peaks unexplained can now ask which

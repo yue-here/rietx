@@ -1059,15 +1059,31 @@ def test_a_component_that_is_no_number_is_refused_by_name(value):
         as_propagation_vector((value, 0, 0))
 
 
-@pytest.mark.parametrize("call", [
-    lambda k: satellite_reflections("P m m m", _K_CELL, 1.54, 60.0, k),
-    lambda k: satellite_d_spacings("P m m m", _K_CELL, 1.54, 60.0, [k]),
+def _score_one(k):
+    from rietx.indexing.kvector import KParent, score_kvector
+
+    parent = KParent("P m m m", _K_CELL, 1.54, 5.0, 60.0)
+    return score_kvector([20.0, 33.0], parent, k, radius=0.1, band_deg=5.0)
+
+
+@pytest.mark.parametrize("name, call", [
+    ("satellite_reflections",
+     lambda k: satellite_reflections("P m m m", _K_CELL, 1.54, 60.0, k)),
+    ("satellite_d_spacings",
+     lambda k: satellite_d_spacings("P m m m", _K_CELL, 1.54, 60.0, [k])),
+    ("score_kvector", _score_one),
 ])
-def test_a_ratio_too_long_to_code_is_refused_by_name(call):
+def test_a_ratio_too_long_to_code_is_refused_by_name(name, call):
     """``Fraction(0.3354)`` is exact and has denominator 2**54, which reached
-    the int64 orbit codes as a raw ``OverflowError``."""
-    with pytest.raises(ValueError, match=r"\(0\.3354, 0, 0\).*too large to code"):
+    the int64 orbit codes as a raw ``OverflowError``.  The refusal names the
+    call made and its argument ``k``.  It spoke of ``q`` and told the caller to
+    declare a float λ, which none of these calls takes, and ``score_kvector``'s
+    named ``satellite_d_spacings``.  Its own advice, a shorter ratio, succeeds."""
+    with pytest.raises(ValueError, match=(
+            rf"^{name}: k = \(0\.3354, 0, 0\) has .*too large to code")) as info:
         call((Fraction(0.3354), 0, 0))
+    assert "Declare a float" not in str(info.value)
+    call((Fraction(3354, 10000), 0, 0))
 
 
 # ================================================================== the report arm
