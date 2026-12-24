@@ -56,7 +56,7 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 
 ## Handover log
 
-### 2026-12-24 (2nd session) — ghostshift runner, PR #PRNUM.
+### 2026-12-24 (2nd session) — ghostshift runner, PR #2637.
 
 A site that moves onto a mirror has fewer ways to move, so its coordinates are numbered afresh. The
 fit kept the old numbers. If y and x had been freed by name and z held, the next stage, a refit or
