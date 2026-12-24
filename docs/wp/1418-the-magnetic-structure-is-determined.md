@@ -1304,6 +1304,15 @@ merged on 2026-12-24 through #2598. Entry from that merge round, docs only (PR #
   K3, real k, which Mike proposed on 2026-12-17 (#795) to split into its machinery and its ranking.
   M-8 stays unticked until both are in.
 
+### 2026-12-23 — round 7 on #1725: an untested position is not called unmagnetised, and the position interval's refit moves (PR #1725)
+
+`solve_magnetic` no longer says a result looks like an unmagnetised pattern when a mixed position
+was not tested. Merging main brought in #2511's Jacobian column for a moment variable set by a
+formula. The position interval is refitted through such formulas, so until then its refits barely
+moved. On the on-axis Fe/Cr test fixture the interval's upper end goes from 1.005 to 1.012 μ_B, and
+its "fit is at its minimum" flag now reads false: the profile finds χ² 0.29 below the fit, on
+Linux. No support verdict moved, because the zero-moment refit uses plain ties.
+
 ### 2026-12-23 — a plan that frees a moment's variable is not told its moment is held, and a decimal k has one reading (PR #2543, issues #2510 and #1851)
 
 A user who ties a moment to a named variable and refines the variable is no longer warned that
@@ -1334,6 +1343,17 @@ wording on the magnetic path.
 *Checks:* in 1343's entry of the same date.
 
 *Next:* unchanged from 2026-12-20.
+
+### 2026-12-22 — #1725's position verdict is a zero-moment refit, not `moment_supported` (PR #1725)
+
+The entry of 2026-11-20 below says a co-sited position "is tested by the unchanged
+`moment_supported` with no new constant". The refit replaced that, and no later entry said so.
+A position's verdict is now `report.magnetic.position_supported`: whether the data χ² rises by more
+than `COSITED_SUPPORT_DELTA_CHI2` (9, `MOMENT_SUPPORT_SIGMA` squared, in units of χ²_red·f²) when
+the position's |Σ occ·m| is held at zero and everything else is refitted. The constant has its own
+audit row, and Mike ruled the cut on #1725 on 2026-12-10. `moment_supported` and the esd ratio still
+judge a single site. The rest of the 2026-11-20 entry stands: the position's |Σ occ·m| and its esd
+from the covariance, the row notes, and the skipped quadrature fold. Found in Yue's round 6 of #1725.
 
 ### 2026-12-20 — a Farkas dual ascent that overflows no longer stops `analyse` (PR #2259, issue #2256)
 
@@ -1429,6 +1449,59 @@ by a ghostshift runner in the close-only PR #2061.
 
 *Next.* K1b, the ranking that reads the bound, is open as Michael's PR #1912. It edits the
 same test file, so it may need a textual rebase over this merge.
+
+### 2026-11-20 — #1692's moment per position (PR #1725)
+
+Mike's ruling on #1692 (`### Inherited`, 2026-11-19) is implemented as written. Where magnetic
+atoms share one position, the support test now judges the moment per position, |Σ occ·m| (f at
+Q → 0). Its esd comes from the answer's covariance over every modulus, angle and occupancy at
+the position, and it is tested by the unchanged `moment_supported` with no new constant. A
+co-sited row's `supported` is the position's verdict, so `MagneticTrial.supported`, the series
+hold and the trajectories read it unchanged. Each atom's modulus stays in its row, with a note
+naming the atom it shares the position with. The quadrature fold skips co-sited rows.
+
+*Done.* `MagneticSites.cosited` (`cosited_groups`, at compile: coordinates mod 1 to `SITE_TOL`,
+with ops, axial matrices and frames checked equal). `report.magnetic.cosited_moments` and
+`_fold_cosited`. `MomentEvidence.cosited_*` and `MomentRow.cosited_*`. `covariance=` on
+`analyse_moments`/`build_report`. `MOMENT_UNSUPPORTED`'s position sentence. Also the
+`MOMENT_UNSUPPORTED` audit row's evidence, the manual's reference rows, the skill row and the
+release fragments. New `tests/test_magnetic_cosited_support.py` (20 tests): restoring the
+per-site test turns 3 of them red, and a quadrature sum turns 9 red.
+
+*Measured.* The issue's harness (simulate at the published moments, blind nuclear fit,
+`solve_magnetic` at the published k) ran on main `20255ddfa` and on this branch:
+
+- Published class ineligible on main, eligible here, and now the winner: 0.206, 0.679, 0.882,
+  0.885. Positions 2.95 ± 0.08, 0.79 ± 0.17, 2.32 ± 0.08 and 1.88 ± 0.32 / 2.36 ± 0.12 μ_B.
+- 0.272: eligible, and an abstention between 14.75 and 14.79 (ΔBIC 117.2 against 113.4, tie
+  width 6.0), where main declared 14.79 solved.
+- 0.673: still ineligible as run. Its Mn2/Fe2 site is (x, 0, ¼), and the nuclear fit refines each
+  species' x separately, 0.014 apart at the solve, so it is not one position. With the two
+  coordinates tied, it is eligible and the winner, with the position at 1.324 ± 0.032 μ_B
+  (published 1.4).
+- 0.500 and 0.84 (correlated, not co-sited): unchanged.
+
+Synthetic: at zero moment with equal form factors, main passed each modulus (0.59 ± 0.13 and
+0.41 ± 0.13) and read the quadrature sum as 0.72 ± 0.03. The position here reads 0.09 ± 0.13,
+unsupported. Full suite on `d1b81cfd7`: in the PR.
+
+*Next.* 0.673's residual is open on #1692: whether `solve_magnetic` should tie, or warn about, a
+mixed site whose species' coordinates are refined apart. Neither a symmetry-equivalent
+representative nor a position that is also pair-correlated is combined.
+`MOMENT_ANGLE_STATIONARY` still reads per site.
+
+### 2026-11-25 — #1725's collinear negative arm (PR #1725)
+
+The co-sited fit test in `test_moment_pair_degenerate.py` has orthogonal moments, so its valley is
+a circle and the quadrature fold is right from any start: it could not fail on the fold. New
+`test_a_collinear_cosited_pair_from_equal_starts_is_never_quadrature_paired` puts both Mn³⁺
+moments along x (truth 2.5 and 1.0 μ_B) and fits from `SOLVE_SEED_MU_B` on both and from 2.6/1.0.
+On main `68dae52c2` the equal start pairs the two at 2.479 ± 0.006, which is (m₁ + m₂)/√2, and the
+test fails there. Here both starts give |Σ occ·m| = 3.505 ± 0.009 and no pair. Fast, 0.3 s a fit.
+`_estimable_pair_esd` and `statistics.estimable` now say the estimable test is first-order at the
+answer, a linearisation (Prince 2004, p. 120); that it is also exact for a function of the determined
+combinations is our own extension. After this PR no fit test reaches `_estimable_pair_esd`, since its
+one fit test is co-sited: a follow-up for WP-2230 (#1736).
 
 ### 2026-12-02 — the solve records every distinct minimum, counted by moduli (PR #1726)
 
