@@ -49,7 +49,10 @@ def no_row(path: str, result: RefinementResult) -> str:
     table = f"{ref}.parameters() lists every parameter with its value and why it is fixed."
     if (why := _recorded(path, result)) is not None:
         return f"{path!r} has no row in this result: {why} {table}"
-    if (wrong := _no_such_name(path, result, rows)) is not None:
+    known = [*rows, *(p for sr in result.stages
+                      for p in (*sr.held, *sr.fixed, *sr.blocked_by_hold))]
+    # `cell_volumes` has one entry per phase of the model, in every mode
+    if (wrong := no_such_name(path, known, len(result.cell_volumes or ()))) is not None:
         return f"{wrong} {table}"
     # a variable's name is the caller's own, so only there can a known family
     # hide a typo; a nearest row says nothing about a fixed schema name
@@ -129,22 +132,22 @@ def _quote(held: str, result: RefinementResult) -> str:
     return ""
 
 
-def _no_such_name(path: str, result: RefinementResult, rows: list[str]) -> str | None:
-    """The refusal of a path that can be no parameter of this model, or ``None``."""
+def no_such_name(path: str, known: list[str], n_phases: int) -> str | None:
+    """The refusal of a path that can be no parameter of this model, or ``None``.
+
+    ``known`` is what the near match is drawn from, and ``n_phases`` is the
+    model's phase count, 0 where the record does not carry it."""
     from .help import help_key_for
     from .params.vector import retired_spelling
 
     bare = _bare(path)
     phase = _PHASE.match(bare)
-    n = len(result.cell_volumes or ())   # one per phase of the model, every mode
-    if phase is not None and n and int(phase.group(1)) >= n:
-        return (f"{path!r} names no parameter: the model has {n} "
-                f"phase{'' if n == 1 else 's'}, counted from phases.0.")
+    if phase is not None and n_phases and int(phase.group(1)) >= n_phases:
+        return (f"{path!r} names no parameter: the model has {n_phases} "
+                f"phase{'' if n_phases == 1 else 's'}, counted from phases.0.")
     if (current := retired_spelling(path)) is not None:
         return f"{path!r} is a retired name, now spelled {current!r}."
     if help_key_for(bare) is not None:
         return None
-    recorded = [p for sr in result.stages
-                for p in (*sr.held, *sr.fixed, *sr.blocked_by_hold)]
-    hint = did_you_mean(path, [*rows, *recorded], n=1)
+    hint = did_you_mean(path, known, n=1)
     return f"{path!r} names no parameter{'; ' + hint if hint else '.'}"

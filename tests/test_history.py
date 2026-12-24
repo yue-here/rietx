@@ -647,6 +647,8 @@ def test_tree_queries(fitted):
     assert tree["start"].id == tree.root.id
     with pytest.raises(KeyError):
         tree["nope"]
+    with pytest.raises(KeyError, match="did you mean 'start'"):
+        tree["strat"]
 
 
 def test_tag_cannot_shadow_head(fitted):

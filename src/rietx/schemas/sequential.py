@@ -29,7 +29,7 @@ from typing import ClassVar, Literal
 from pydantic import Field, model_validator
 
 from .._nearmiss import check_choice, did_you_mean
-from .._norow import HOLD_CODES
+from .._norow import HOLD_CODES, no_such_name
 from ..report.schemas import MomentEvidence
 from .common import Base, Diagnostic, Mode, Provenance
 from .results import (
@@ -1284,14 +1284,24 @@ class SeriesResult(Base):
         gap in a trajectory is a real thing (a phase that was not in the model
         yet, a stage that did not run) and inventing a value for it would be
         exactly the confident-wrong-singleton failure the FitReport gates
-        against.  A path no pattern has a row for gives an empty
-        trajectory and a ``UserWarning`` saying why, since a mistyped path
-        looks the same (WP-2422).
+        against.  A parameter no pattern has a row for gives an empty
+        trajectory and a ``UserWarning`` saying why.  A path that names no
+        parameter raises ``KeyError`` with the nearest one (WP-2422).
         """
+        return self._lookup(path)
+
+    def _lookup(self, path: str) -> Trajectory:
+        """:meth:`trajectory`'s body, called by both public verbs so the
+        warning points at the line that called either."""
         traj = self._points(path)
-        if self.entries and not traj.positions:
-            warnings.warn(f"SeriesResult.trajectory(): {_unservable(self, path)}",
-                          UserWarning, stacklevel=2)
+        if traj.positions or not self.entries:
+            return traj
+        if self.is_derived_path(path):
+            raise KeyError(f"{path!r} names a derived curve, which "
+                           "SeriesResult.resolve_trajectory() reads.")
+        if wrong := no_such_name(path, self.paths(), len(self.phase_names or ())):
+            raise KeyError(wrong)
+        warnings.warn(_unservable(self, path), UserWarning, stacklevel=3)
         return traj
 
     def _points(self, path: str) -> Trajectory:
@@ -1529,7 +1539,7 @@ class SeriesResult(Base):
                     return self.magnetic_trajectory(name or None)
                 return self.agreement_trajectory(name,
                                                  metric=prefix.rstrip("."))
-        return self.trajectory(path)
+        return self._lookup(path)
 
     def is_derived_path(self, path: str) -> bool:
         """Whether the dot-path ``path`` names a *derived* curve rather than a refined

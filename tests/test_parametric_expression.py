@@ -848,8 +848,12 @@ def test_a_temperature_calibration_feeding_the_cell_recovers_its_coefficients():
         row = rows[f"pattern.{h}.phases.0.cell.a"]
         assert v.value == pytest.approx(row.value, rel=1e-13)
         assert v.esd == pytest.approx(row.stderr, rel=1e-6), h
+        # the verb finds the intermediate itself, and refused one before WP-2422
+        assert result.parametric_value("a", {"T": temp}).value == v.value
     with pytest.raises(ValueError, match="T_true"):
         by_name["a"].evaluate(mine, coordinates={"T": temps[0]})
+    with pytest.raises(KeyError, match="did you mean 'T_true'"):
+        result.parametric_value("T_tru", {"T": 300.0})
 
 
 # -- a preview without a fit (task 8) ----------------------------------------

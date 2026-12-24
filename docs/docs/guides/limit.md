@@ -1,11 +1,12 @@
 (guide-limit)=
 # How to set limits on a parameter
 
-Set `Parameter.min` and `Parameter.max` on the parameter before the fit, as in `structure.phases[0].cell.a.max = 4.1580`, and no fit takes the value outside them.
+Set `Parameter.min` and `Parameter.max` on the parameter before the fit, as in `structure.phases[0].cell.a.max = 4.1580`, and the fit keeps the value between them.
 
-Use a limit for a fact the pattern does not hold, such as a lattice parameter that a dopant can only shrink.
+Use a limit for a fact the pattern does not hold, such as a lattice parameter that a substitution can only shrink.
 Every parameter of a structure or an instrument takes one, in the parameter's own unit.
 A limit does nothing until the fit reaches it.
+The results call a limit a bound, as in `at_bound`.
 To fix a value, see [How to keep a parameter fixed whatever the plan frees](hold.md).
 To pull a value towards a target, see [How to restrain a bond length or an angle](restrain.md).
 

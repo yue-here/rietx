@@ -101,8 +101,16 @@ def test_a_held_phase_leaves_no_trajectory_point():
     # the warning gives the cause, or the name that was meant (WP-2422)
     with pytest.warns(UserWarning, match="PHASE_UNCONSTRAINED names it in 2 of 2 patterns"):
         series.trajectory("phases.1.cell.a")
-    with pytest.warns(UserWarning, match="did you mean 'phases.0.cell.a'"):
-        series.trajectory("phases.0.cel.a")
+    # and points at the caller's line, through either verb
+    with pytest.warns(UserWarning) as caught:
+        series.resolve_trajectory("phases.1.cell.a")
+    assert caught[0].filename == __file__
+    # a name that is no parameter is refused, as any literal is
+    for path, said in (("phases.0.cel.a", "did you mean 'phases.0.cell.a'"),
+                       ("phases.7.cell.a", "the model has 2 phases"),
+                       ("qpa.LaB6", "resolve_trajectory")):
+        with pytest.raises(KeyError, match=said):
+            series.trajectory(path)
     with warnings.catch_warnings():
         warnings.simplefilter("error")      # the refusal alone, not both
         with pytest.raises(ValueError, match="PHASE_UNCONSTRAINED names it in 2 of 2"):
