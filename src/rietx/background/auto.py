@@ -175,6 +175,8 @@ def auto_background(data: PatternData, *, kind: str = "pspline",
     if _qtrial.on("b") or _qtrial.on("bq"):
         step = _KNOT_STEP_HUMPY_DEG * _qtrial.factor("b", lam)
     step *= _qtrial.factor("b2", lam)
+    if _qtrial.on("b3") or _qtrial.on("bm"):
+        step = _KNOT_STEP_HUMPY_DEG * min(1.0, _qtrial.factor("bm", lam))
     k_lo, k_hi = diag.two_theta_min, diag.two_theta_max
     if two_theta_limits is not None:
         k_lo, k_hi = max(k_lo, lo), min(k_hi, hi)
@@ -193,7 +195,7 @@ def auto_background(data: PatternData, *, kind: str = "pspline",
     # Declined means absent, never a zero one: a plan's ``instrument.background.*``
     # frees whatever path exists (WP-1454).
     air = bool(diag.air_scatter_gain > AIR_SCATTER_TRIGGER)
-    if _qtrial.on("b") or _qtrial.on("bq"):
+    if _qtrial.on("b") or _qtrial.on("bq") or _qtrial.on("na"):
         air = False
     if air:
         bkg.air_scatter = Parameter(value=1e-3, min=0.0)

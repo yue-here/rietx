@@ -7027,7 +7027,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     # a reflection is kept if *any* line draws it in range, over the window
     # the satellite report arm shares (``generation_window``, WP-2034), here at
     # the geometry's shift at the values the stage compiles from (WP-1908)
-    refl_margin = _qtrial.margins(structure, instrument, tt_min, tt_max)
+    refl_margin = _qtrial.margins(structure, instrument, tt_min, tt_max, mode)
     gen_min, hi_eff = generation_window(
         tt_min, tt_max, zero, lams, _shift_est,
         None if inst_tail is None else _tail_est, refl_margin)
