@@ -434,7 +434,15 @@ on the question, but double check your reasoning first". So this part is **settl
 no stage counts, the row says the dips were counted and not tested on a planted fault, and an empty list no longer says "clear" on a bank. `LAYER0_MATCH_TOL_DEG` stays
 unaudited. Its two readers left are Mike's indexing count and the `EXTRA_PEAK_ON_REFLECTION` note, so its value is owed by whoever audits those.
 
-@@GATES@@
+**Gates of part two** (Windows, `[dev]`, two workers), on the tree with the region fix of `wp2004-peak-list-ruled` (`f1b4fe6a0`) merged in. The touched and tree-wide
+fast files: 3 624 passed, 10 skipped, 2 xfailed and 1 failed, the tutorial of a sequential fit, whose kernel died. It passes alone. The slow rows: 55 passed and 1 failed,
+`test_n1_window_ties_and_no_reachable_state_is_quiet` again. Vitest, before the merge: 1 312 passed. The regions and the off-region numbers equal `main`'s on the eight
+standards and on brucite as the GUI fits it. `tests.reader_output` changes one line: the SRM 660c printout reads 34 residual peaks, where the branch before it read 6 with no reflection and `main` 12.
+
+Three rows of the Report tab's browser files failed and 66 passed, on a scratch build of the page. `test_every_row_of_the_section_is_reached[fresh]` ran into a timeout and passes alone.
+`test_no_control_on_the_rebuilt_page_moves_the_layout` tried to press the strain line's help terms inside the closed Advanced section, at both widths. The sweep counted a
+control in a closed section as shown. It now asks the browser whether the control is visible; the rerun is not in yet. The committed build of the page is not rebuilt here, and the
+full suite did not run.
 
 **Open: misfit below the curve gets no region of its own.** The regions are cut around the ticks and the residual maxima over 5σ, as on `main`.
 The shift lead left it so on 2026-12-24, and Layer 1 has to be measured before it is weighed again. The numbers so far, on saved fits
