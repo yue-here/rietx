@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.33"
+THRESHOLDS_VERSION = "1.34"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -292,7 +292,7 @@ class UnmatchedPeak(Base):
     two_theta: float
     height_over_sigma: float
     # "unmatched_obs" (no calc tick within LAYER0_MATCH_TOL_DEG) |
-    # "unmatched_calc"
+    # "unmatched_calc" (the observed curve below the calculated one at a tick)
     kind: str
     flank: FlankEvidence | None = None
 
@@ -740,9 +740,12 @@ class GateFailure(Base):
 class RegionAttribution(Base):
     """What a locally linear model says is wrong in one region.
 
-    ``gates_passed`` is the *only* field a consumer should branch on: when it
-    is False the coefficients are reported for transparency but must not be
-    read as causes.  ``gate_failures`` names which gate(s) refused.
+    Read ``FitReport.abstained_reason`` first.  Where it is set the whole layer
+    is refused, and a region can still have ``gates_passed`` True with a wrong
+    reading: with the zero one FWHM off, such regions gave 0.38 of the shift
+    (WP-2004).  Where Layer 1 speaks, ``gates_passed`` is the field to branch
+    on: when it is False the coefficients are reported for transparency but
+    must not be read as causes.  ``gate_failures`` names which gate(s) refused.
     """
 
     two_theta_lo: float
@@ -1658,7 +1661,7 @@ class StageReport(Base):
     #: running already covers
     n_actions_vetoed: int = 0
     #: Layer-0 peak accounting: observed peaks no tick explains (the impurity
-    #: signature) and predicted ticks with no intensity under them.  Counts,
+    #: signature) and lines the observed curve falls below.  Counts,
     #: not positions — ``actions[].two_theta_range`` carries the where
     n_unmatched_obs: int = 0
     n_unmatched_calc: int = 0

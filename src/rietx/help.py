@@ -2000,6 +2000,16 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         ),
         anchor=_CONFIDENCE_GATE,
     ),
+    "position_precision_low": HelpEntry(
+        title="Line positions too coarse",
+        label="line positions too coarse",
+        description=(
+            "The fitted line positions are too imprecise to tell close cells apart. The "
+            "run's PEAK_POSITION_PRECISION message gives the number. It caps the grade, "
+            "since coarse lines are not evidence against a cell."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
     "not_validated": HelpEntry(
         title="Not checked by a whole-pattern fit",
         label="not checked by a whole-pattern fit",
@@ -2084,7 +2094,7 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         description=(
             "The cell volume is below 15 Å³, the floor every search keeps unless the "
             "caller lowers it. Check the wavelength, which scales every volume by its "
-            "cube, then the `min_volume` you declared. It caps the grade at medium."
+            "cube. A lower `min_volume` does not remove it. It caps the grade at medium."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -2418,7 +2428,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "stage and held while the stage solved again, so the value is not a "
             "measurement. When this happens in the final stage, that cell and the "
             "parameters tied to it carry no esd. Fix one phase's cell, hold the other "
-            "phase, or free the cell in a stage of its own."
+            "phase, or free the cell in a stage of its own. For a phase the data cannot "
+            "see, PHASE_UNCONSTRAINED reports this instead."
         ),
     ),
     "CHILD_GROUP_UNNAMED": HelpEntry(
@@ -2739,7 +2750,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the positive Gaussian instrument width, and the bounds of a tied parameter or "
             "of a parametric equation's target. The optimum therefore sits on "
             "or near the edge of the allowed region. The values are admissible but not "
-            "measured: the constraint set them. A tied parameter held on its own limit "
+            "measured: the constraint set them. When the final values sit on the "
+            "constraint, the message names the parameters it holds there, and the "
+            "result marks them as on a bound. A tied parameter held on its own limit "
             "also gets a BOUND_HIT or FLOOR_HIT warning that names it."
         ),
     ),
@@ -3029,7 +3042,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "because the data push it lower than it can go. The value is a floor and not "
             "a measurement of zero. The other esds are marginal over it. Quote an upper "
             "limit for the parameter. If it belongs to a phase or term the data do not "
-            "support, remove it."
+            "support, remove it. For a phase the data cannot see, PHASE_UNCONSTRAINED "
+            "reports this instead."
         ),
     ),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": HelpEntry(
@@ -3866,11 +3880,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_DATA_INSUFFICIENT": HelpEntry(
         title="Data cannot support an indexing search",
         description=(
-            "The peak list cannot constrain a lattice. It has fewer than two usable "
-            "lines, too few lines for the free cell parameters of any crystal system, or "
-            "line positions too imprecise to tell cells apart. A search would return a "
-            "ranking with nothing behind it. Extend the 2θ range or count for "
-            "longer."
+            "The peak list has fewer than four usable lines, too few to test even a "
+            "cubic cell, so no search ran. Extend the 2θ range or count for longer."
         ),
     ),
     "INDEX_DOMINANT_ZONE": HelpEntry(
@@ -3937,8 +3948,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The peak list has fewer usable lines than the classical figures of merit "
             "are defined on, so some are left out of the ranking. The message names the "
             "crystal systems with enough lines to determine a cell. A search narrows the "
-            "requested systems to those, unless that would leave none. Every candidate is "
-            "ranked "
+            "requested systems to those. If that would leave none, it searches the "
+            "request as given, except on four lines, which are searched in cubic only. "
+            "Every candidate is ranked "
             "on the same remaining figures, so the order stays meaningful. Confidence is "
             "capped, and a longer peak list restores the full panel."
         ),
@@ -4097,12 +4109,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The cell is under 15 Å³",
         description=(
             "The cell volume is below 15 Å³, so the grade is capped at medium. The "
-            "search keeps that floor unless the caller lowers `min_volume`. A wrong "
-            "wavelength scales every volume by its cube, so check it first. The cell "
-            "may be a fraction of the true one, which a larger candidate indexing the "
-            "same lines, or `formula_units` under a declared formula, shows. A real "
-            "cell can be this small too: the primitive cell of copper or iron holds "
-            "one atom in about 11.8 Å³, and a high-pressure phase can be this small."
+            "search keeps that floor unless you lower `min_volume`, and lowering it does "
+            "not remove this caveat. A wrong "
+            "wavelength scales every volume by its cube, so check it first. Then compare "
+            "the cell with each larger candidate that indexes the same lines, or read "
+            "`formula_units` under a declared formula. A few real cells are this small: "
+            "the primitive cell of copper or iron holds one atom in about 11.8 Å³, and "
+            "some high-pressure phases are as small."
         ),
     ),
     "INDEX_WEAK_LINE_RETRY": HelpEntry(
@@ -5193,12 +5206,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "PEAK_POSITION_PRECISION": HelpEntry(
-        title="Every position's σ was assumed",
+        title="Line positions too coarse",
         description=(
-            "The list came as positions without a pattern, so σ(2θ) is the assumed one "
-            "and every esd the search reports rests on it. Pick the peaks from the "
-            "pattern to measure σ. A cell search matches within a systematic allowance "
-            "wider than this σ, so nothing is refused for it."
+            "The fitted positions are too coarse to tell close cells apart, and the "
+            "message gives the median σ(Q)/Q. The search runs and every candidate is "
+            "capped at medium. A coarse position comes from a wide or weak peak, or from "
+            "an instrument left undeclared at the pick."
         ),
         anchor="reference/peaks.html#enough-lines-and-precise-enough",
     ),
@@ -5213,9 +5226,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PEAK_SIGMA_ASSUMED": HelpEntry(
         title="Position uncertainties were assumed",
         description=(
-            "Some or all lines carry an assumed σ(2θ) rather than a fitted one, which is "
-            "what a list of bare positions produces. Downstream gates treat the "
-            "precision as unmeasured."
+            "The list came as positions without a pattern, so rietx did not measure "
+            "σ(2θ). The message gives the σ the list carries, which is 0.02° unless you passed your "
+            "own. The esds of every cell the search reports rest on it and on the shift "
+            "allowance added to it. Pick the peaks from the pattern to measure it."
         ),
     ),
     "PEAK_UNRESOLVED_SHOULDER": HelpEntry(
@@ -5325,7 +5339,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "zero shift, the specimen displacement and the profile widths. With no line "
             "of any phase in range they are held whatever d reads. The message names "
             "every one. A low d says the residual has structure, so they stay free: "
-            "either the model missed the peaks or the background cannot follow the data."
+            "either the model missed the peaks or the background cannot follow the data. "
+            "A scale on its floor or a cell that ran away on the same phase is the same "
+            "cause, so this warning says so itself."
         ),
     ),
     "PLAN_FREES_NO_MOMENT": HelpEntry(
@@ -7220,7 +7236,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "One record per stage the fit ran, in order, ending with the closing stage "
             "where the plan has one. Each says what the stage freed, what it held and "
-            "why, and what it cost."
+            "why, and what it cost. `None` after you return to a step in the History, "
+            "which keeps no record of its stage."
         ),
         anchor="theory/estimation.html#staged-strategy-and-series",
     ),
@@ -8562,11 +8579,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "UnmatchedPeak.kind": HelpEntry(
-        title="Which side is missing",
+        title="Above or below the calculated curve",
         description=(
             "`unmatched_obs`: an observed peak with no calculated tick within 0.08°. "
-            "`unmatched_calc`: a calculated line with too little observed intensity "
-            "under it."
+            "`unmatched_calc`: a place at a calculated line where the observed curve "
+            "falls below the calculated one. A line drawn at a wrong position or "
+            "width leaves one with its whole intensity there, so it is no sign by "
+            "itself that the line is weak or absent."
         ),
         anchor="reference/report.html#unmatched-peaks",
     ),

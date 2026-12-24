@@ -23,7 +23,10 @@ profile the two-sided interval is then the fitted value ± √c esd.
   one end on each side.
 - **Row on its bound**: one-sided.  The bound is one end.  The other is where
   Δχ² reaches c = χ²₁ quantile at 2·``level`` − 1 (2.71 at 95 %), because
-  under Self & Liang's mixture P(T > c) = ½·P(χ²₁ > c).
+  under Self & Liang's mixture P(T > c) = ½·P(χ²₁ > c).  A row that reads
+  ``at_bound`` because an inequality row holds a combination of it and other
+  columns (``CONSTRAINT_ACTIVE``, WP-2018 Q4) sits on no limit of its own,
+  and is profiled two-sided like an interior row (:func:`_bounded_end`).
 
 **The ends are found by bracketing and Brent's method on the profile itself**
 (Brent, 1973, *Algorithms for Minimization without Derivatives*, ch. 4;
@@ -225,7 +228,7 @@ def _refined_row(refinement, result, path: str):
                      "minimum along it to profile from; free it and fit again")
 
 
-def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float]:
+def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float] | None:
     """The side a flagged row's bound is on (−1 lower, +1 upper), and its end.
 
     Read off the finding that flagged the row, because the limit the stage
@@ -235,22 +238,43 @@ def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float]:
     ``BOUND_HIT``'s value is the residual cosine, positive where the solver
     still pushes the row down.  The end is the declared limit where the row
     sits on it, and the row's own value where the limit was the stage's.
+
+    With no signed finding, the declared limit the row sits on is its side
+    (a scale on its floor whose ``FLOOR_HIT`` ``PHASE_UNCONSTRAINED`` took in,
+    WP-2018 Q3), and an unsigned ``BOUND_HIT`` takes the nearer limit.
+    ``None`` is a row flagged by an inequality row alone (``CONSTRAINT_ACTIVE``,
+    WP-2018 Q4): the row holds a combination of columns, none on a limit of
+    its own, and the result records no side for it.  Pinning a width the
+    Γ_G² row holds and refitting the others moves either way (C14's
+    touching-truth LaB₆: one esd below U's value, Δχ² 0.95 against a cut of
+    5.7; W's 0.29), so neither end is the value, and the nearer declared
+    limit (±32400 for U) says nothing about which side the row is on.
     """
     side = None
+    named = False
     for d in result.diagnostics:
         if row.path not in (d.where or ()):
             continue
         if d.code == "FLOOR_HIT":
             side = -1
-        elif d.code == "BOUND_HIT" and d.value:
-            side = -1 if d.value > 0.0 else 1
+        elif d.code == "BOUND_HIT":
+            named = True
+            if d.value:
+                side = -1 if d.value > 0.0 else 1
         if side is not None:
             break
-    if side is None:                    # an unsigned finding: the nearer limit
+    tol = BOUND_HIT_ESD_FRAC * row.stderr if row.stderr is not None else 0.0
+    on = [s for s, limit in ((-1, lo), (1, hi))
+          if math.isfinite(limit) and abs(row.value - limit) <= tol]
+    if side is None and on:
+        side = on[0]
+    elif side is None and named:        # an unsigned finding: the nearer limit
         side = 1 if hi - row.value < row.value - lo else -1
+    elif side is None:
+        return None
     declared = lo if side < 0 else hi
     on_it = (math.isfinite(declared)
-             and abs(row.value - declared) <= BOUND_HIT_ESD_FRAC * row.stderr)
+             and abs(row.value - declared) <= tol)
     return side, (declared if on_it else row.value)
 
 
@@ -511,7 +535,10 @@ def profile_interval(refinement, data, path: str, *,
         else:
             hi = min(hi, 0.0)
 
-    one_sided = row.at_bound is True or on_floor
+    # a row an inequality row alone holds has no end of its own: two-sided
+    bounded = (_bounded_end(result, row, lo, hi) if row.at_bound is True
+               else None)
+    one_sided = bounded is not None or on_floor
     quantile = interval_quantile(level, one_sided)
     stats = result.statistics
     inflation = stats.esd_inflation if stats.esd_inflation is not None else 1.0
@@ -522,8 +549,8 @@ def profile_interval(refinement, data, path: str, *,
     ends: dict[int, tuple[float | None, IntervalStop]] = {}
     if on_floor:
         ends[-1] = (0.0, "bound")
-    elif one_sided:
-        side, end = _bounded_end(result, row, lo, hi)
+    elif bounded is not None:
+        side, end = bounded
         ends[side] = (end, "bound")
     # what the fit's answer stage held, kept held by every refit
     frozen = tuple(p for p in (result.stages[-1].held if result.stages else ())

@@ -273,8 +273,8 @@ open under the same track; neither tiers a gate.
       clears the 5σ peak floor in 146 places, and `add_impurity_phase` reads 0.90 on a specimen with no
       impurity (`test_stiff_background_reports_the_misfit_between_the_peaks`). Fix the peak floor's
       baseline.
-- [ ] The clash table: gates that read the same misfit, the background screen against the
-      Layer-0 peak-cluster regions (WP-1055), abstention against maturity.
+- [x] The clash table: gates that read the same misfit, the background screen against the
+      Layer-0 peak-cluster regions (WP-1055), abstention against maturity (entry of 2026-12-24, third).
 - [ ] The batch to the maintainer, each brief opening with its stakes line (the record
       § The rule, 2026-10-20); rulings dated into the table.
 - [ ] Approved demotions; the `THRESHOLDS_VERSION` bump once, with 2003's rulings folded
@@ -343,6 +343,61 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-24 (third) — the clash table: which statements of a report read one misfit (ghostshift runner, branch `wp2004-clash-table`)
+
+One known fault at a time was planted in the eight `rietx compare` standards, in the measured pattern and in a noise-only
+simulation of it, and refitted twice without the cure: **760 reports**, 33 pairs of statements counted (`2004-batch/`,
+`clash_plant.py` and `clash_table.py`; Windows, `[dev]`, development data). The sizes were 0.05, 0.2 and 1 FWHM for a wrong
+zero or cell, and two for most others. Biso was not planted on brucite, where it passes the bound. A wrong scale was not planted,
+since every refit frees it.
+
+| Pair | Reports | Outcome |
+|---|---|---|
+| `unmatched_calc` "too little intensity" / the position or width trend | 62 % of 42 288 rows sit on a line with ≥ 90 % of its intensity, 11 % on one with < 50 % | **Clash, fixed**: the text says the observed curve falls below the calculated one |
+| a region's `gates_passed` / Layer 1 abstains | 176 | **Clash, fixed**: the text called `gates_passed` the only field to branch on. With the zero 1 FWHM off, 14 of 14 passing regions' readings were near 0.38 of the shift |
+| a sample width suggested for lines drawn too broad / that width at 0 | 39 | **Clash, fixed**: not suggested; 0 on the changed tree |
+| impurity suggested / none planted | 232 of 696 (54 of 64 with one planted) | Clash. `wp2004-report-rows-rest` removes the suggestion |
+| strong peaks left out as a shift / no position suggestion | 97 of 113 | Clash, same branch |
+| texture detected / impurity suggested | 16 | Already hedged by `caveat`, which that branch removes with the suggestion |
+| `unmatched_obs` "no reflection" / the satellite arm "on a reflection" | 1 858 of 18 780 rows | Clash: 0.08° against 0.4 FWHM. `wp2004-match-window` changes the 0.08°; the satellite radius is Mike's |
+| strain detected / none planted, simulated | 10, all brucite | Two strong lines carry that pattern. The same report names the zero or width. Recorded for the strain verdict's brief |
+| background off the peaks (χ² ≥ 3, d < 1) / Layer 0's peaks | 191 | No clash. Peak tails give the same numbers as a stiff background, and both are printed without a verdict |
+| background off the peaks / background absorbing ≥ 0.3 | 3 | No clash: the stiff and the free failure speak apart |
+| immature by Rwp / ≥ 40 % of the misfit readable | 53 | The maturity limits stay (2026-12-23); the text fix covers it |
+| abstained / texture, strain or gap ≥ 1.5 speaks | 68 | By design: a direction is a cause of immaturity |
+| gap ≥ 1.5 / a position or width suggestion above 0.25 | 3 | No clash |
+| gap ≤ 1.1 / an intensity suggestion above 0.25 | 4 | No clash. 38 at any confidence |
+| two position suggestions / called separable | 23 of 106 | Four of 21 short refits named the wrong one of zero and cell at ≥ 0.5. The separability limit stays (2026-12-23) |
+| size or strain / the instrument's widths | 161 | One trend, repeated by design and named as alternatives |
+| asymmetry suggested / none planted, simulated | 13 | A fixed 0.5 for a displaced line's shape. Recorded, not changed |
+| `PEAK_WIDTH_LAW_MISMATCH` / widths right, simulated | 30 | Outside `report/`: on brucite the census measured 0.046° for lines drawn 0.223° wide. WP-2005's |
+| texture / Biso or scale; Biso / scale; GoF² / χ²; trend / microstructure separable; `expected_delta_chi2`; `MODEL_FAR_FROM_DATA` / immature | 0 each | No clash |
+
+The other pairs are in `clash_counts.json`. The report was silent in 74 reports with Layer 1 on and a GoF of 1.3 or more, mostly
+under a stiff background, a wrong occupancy or a wrong Biso. Its numbers move there and nothing more is printed (ruled 2026-11-21).
+
+**What moved.** On the re-run, 41 active suggestions in 39 reports are gone, and every other suggestion and confidence is
+identical. `THRESHOLDS_VERSION` 1.34. No row changed in the audit table, and no threshold moved.
+
+**Settled by Claude, checked blind 2026-12-24** (reader text and reader output, delegated 2026-11-22):
+- The `unmatched_calc` text says what the code measures. The alternative was a new observed-over-calculated field, which no case asks for.
+- `abstained_reason` is read before `gates_passed`. The alternative was a gate code that fails every region, which reports a failure nobody measured.
+- The width suggestion is not emitted. Claude's first pick kept it, marked inactive. The checker preferred the asymmetry
+  suggestion's rule in the same function (a parameter at 0 asked for less), and that stands.
+- The peaks left out as a shift are recorded and not rebuilt. **If Yue refuses `wp2004-report-rows-rest`**, `UnidentifiedPhase`
+  owes the left-out count, and `_impurity_evidence`'s docstring a true reason.
+- Strain's false detections on brucite are a count for that same brief. If `detected` stays, "measures the specimen, not the
+  residual" is false under a wrong zero or width, and is owed a correction.
+
+**Where it meets the waiting branches.** `wp2004-match-window` gains conflicts in `report.md`, `help.py`, `layer0.py` and
+`schemas.py`: keep this text and that branch's radius. `wp2004-peak-floor` gains one in `concepts/report.md`.
+`wp2004-report-rows-rest` gains none: every file it conflicts in conflicted with stack 9 already.
+
+**Gates** (Windows, `[dev]`): fast tests of every file naming the report, the docs or the GUI, 19 160 passed, 545 skipped,
+43 xfailed and 2 failed. Both failures are `test_gui_dist.py`, since the GUI's build is left to main (`GUI_DIST_PUBLISH`); with a local build that file passes, 17. Slow report
+rows 4 passed, SRM 660c 6 passed, alarms 9 passed and 1 xfailed, GUI vitest 1 312 passed. The LaB₆ printout loses one line, a
+suggestion at confidence 0.10 to free a strain that is already 0.
 
 ### 2026-12-24 (second) — what the report's screens cost (ghostshift runner, first commit of `wp2004-report-rows-rest`)
 

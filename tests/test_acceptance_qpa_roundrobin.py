@@ -455,11 +455,12 @@ def test_sample2_brucite_march_dollase():
 
     # each fitted step's covariance computed again at its stored values gives
     # this fit's derived esds back (WP-1990): four correlated scales
-    from tests.test_step_covariance import _derived, _same
+    from tests.test_step_covariance import _derived, _same, _same_screens
 
     ref.checkout(ref._head_id)
     ref._recompute_answer(rx.read_pattern(DATA / "cpd-2.prn"))
     _same(_derived(ref.result_), _derived(result))
+    _same_screens(ref.result_, result)
 
 
 @pytest.mark.slow
