@@ -608,6 +608,8 @@ def test_a_no_k_le_bail_node_gains_exactly_one_null():
     assert dumped.pop("satellite_order") is None
     # WP-2315's Pawley merge record: a Le Bail node examined none, so None
     assert dumped.pop("merged_groups") is None
+    # WP-2228's record of peaks centred past the end of the data: None here
+    assert dumped.pop("off_data_positions") is None
     assert list(dumped) == ["phase_index", "hkl", "intensity", "kind",
                             "stderr", "varied"]
 

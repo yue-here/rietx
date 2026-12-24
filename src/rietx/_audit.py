@@ -3054,7 +3054,9 @@ ROWS: tuple[Row, ...] = (
                   "six times larger, +56(238) ppm where a following position reads +16(41).  "
                   "Ends below 37 deg, where a phase has three lines or fewer on the data: 17 "
                   "better and 68 worse of 180, and main itself within 1000 ppm on 19; no "
-                  "design is safe there.  37 to 45 deg: 3 better, 4 worse of 132.  "
+                  "design is safe there.  Of 140 further ends at 33-37 deg, 35 fits end above "
+                  "30 % Rwp against main's 22 (19 only here, 6 only on main), the tail having "
+                  "held the cell.  Freezing the drawn angle alone fails on 44.  37 to 45 deg: 3 better, 4 worse of 132.  "
                   "Data status: development data"),
         grounds=("The maintainer, 2026-12-23: your call, but 'we shouldn't be using these kind "
                  "of tails to determine cells', and 'the real judgment should be whether to "
