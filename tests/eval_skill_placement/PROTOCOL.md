@@ -251,3 +251,9 @@ pair, and `HIGH_CORRELATION` also on each cell axis against either of the two. N
 item here or in `tests/eval_skill/`'s `fap-judge` case concerns the axial pair. A re-run of round 1.1 still builds from
 `db4a8582`, and a later round, or a `fap-judge` round staged through `build_episode`, builds
 this episode and pools with no round built before it.
+
+## Amendment, 2026-12-24, made after round 1.1 and before any later round
+
+A build from the tree at or after WP-2005 fires four of the six codes. `BACKGROUND_ABSORPTION`
+is gone, and its R² is `result.identifiability.background_absorption`. Round 1.1's scoring list
+is unchanged, and a re-run of it still builds from `db4a8582`, where the code fires.

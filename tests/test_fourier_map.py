@@ -27,6 +27,7 @@ from rietx.crystallography.lattice import d_spacings, direct_metric_tensor
 from rietx.crystallography.structure_factor import structure_factors_ab
 from rietx.crystallography.symmetry import expand_positions, get_spacegroup
 from rietx.model.forward import compile_model
+from rietx.model.forward_tof import compile_tof_model
 from rietx.params.vector import ParameterTable
 from rietx.schemas.instrument import Dispersion
 from rietx.solve.fourier import (
@@ -149,6 +150,22 @@ def test_the_atom_a_model_lacks_is_the_top_difference_peak(nac_noiseless):
     assert top.nearest_distance > 1.5
 
 
+def _own_pattern(structure, instrument=None, tt=None):
+    """``structure`` compiled on ``instrument`` against its own noiseless pattern."""
+    if instrument is None:
+        instrument = rx.Instrument.debye_scherrer(wavelength=WAVELENGTH)
+        instrument.source.dispersion = None
+    tt = np.linspace(2.0, 24.0, 6000) if tt is None else tt
+    table = ParameterTable(structure, instrument)
+    values = table.decode(table.x0())
+
+    def _compile(y):
+        return compile_model(structure, instrument, PatternData(
+            two_theta=tt.tolist(), intensity=np.asarray(y).tolist()), mode="rietveld")
+
+    return _compile(_compile(np.zeros(len(tt))).evaluate(values)), values
+
+
 def _self_partition(cif, **kw):
     """A structure's maps from its own noiseless pattern."""
     structure = rx.Structure.from_cif(str(DATA / cif))
@@ -170,6 +187,52 @@ def test_a_peak_split_by_a_mirror_between_two_grid_points_is_kept():
     la = [p for p in maps.observed.peaks if p.nearest_atom == "La1"]
     assert la and la[0].nearest_distance < 0.10
     assert maps.observed.peaks[0] is la[0]
+
+
+@pytest.mark.parametrize("cif", ["gsas2_bt1_lamno3.cif", "cod_1567181.cif"])
+def test_peaks_and_holes_are_listed_in_order_of_their_height(cif):
+    """``height`` is the value fitted between grid points, so the lists are
+    ordered by it and not by the grid values the search started from (on
+    ``cod_1567181`` 61 of 148 observed peaks were followed by a higher one)."""
+    structure, model, values = _self_partition(cif)
+    maps = fourier_maps_from_model(model, values, structure)
+    for m in (maps.observed, maps.difference):
+        heights = [p.height for p in m.peaks]
+        depths = [p.height for p in m.holes]
+        assert heights == sorted(heights, reverse=True)
+        assert depths == sorted(depths)
+
+
+def test_the_copy_of_a_peak_that_is_listed_is_the_one_that_fits_highest():
+    """Two inversion images of one peak that fall differently on the grid: the
+    one lower at its grid point fits higher between points, and that is the
+    height listed and ranked by."""
+    grid = np.zeros((16, 16, 16))
+    grid[3, 4, 5] = 10.0                       # fits 10.0
+    grid[13, 12, 11], grid[14, 12, 11] = 9.9, 8.0  # fits about 10.6
+    peaks, n_merged = _extrema(grid, 1.0, get_spacegroup("P -1"),
+                               direct_metric_tensor(8.0, 8.0, 8.0, 90.0, 90.0, 90.0),
+                               [], 8.0 / 16, sign=1.0)
+    assert len(peaks) == 1 and n_merged == 1
+    assert peaks[0].height > 10.5
+
+
+def test_printing_the_maps_shows_a_few_peaks_and_not_the_lists():
+    """``print(maps)`` is the first thing done with the answer, and the field
+    dump ran to tens of thousands of characters (WP-1544's rule for a result a
+    reader prints)."""
+    structure, model, values = _self_partition("cod_1567181.cif")
+    maps = fourier_maps_from_model(model, values, structure)
+    assert len(maps.observed.peaks) > 100  # the lists a print must not dump
+    text = str(maps)
+    assert len(text) < 3_000
+    assert len(repr(maps)) < 3_000 and len(repr(maps.observed)) < 1_000
+    assert f"d_min = {maps.d_min:.3f} Å" in text
+    assert maps.observed.peaks[0].nearest_atom in text
+    assert maps.difference.holes[0].nearest_atom in text
+    assert maps.caveats[1] in text and maps.caveats[0] not in text
+    # a coordinate just under 1 is the cell's origin, and prints as it
+    assert "1.000 " not in text.split("x y z", 1)[1]
 
 
 def test_a_dispersive_source_states_its_phase_convention():
@@ -224,9 +287,191 @@ def test_an_unfitted_refinement_is_refused():
         fourier_maps(ref)
 
 
+def test_the_result_of_a_fit_in_place_of_its_refinement_is_refused_by_name():
+    """``ref.fit()`` returns a result, the object at hand when a map is wanted.
+    Told to "call fit() first", a caller who has would fit again for nothing."""
+    result = rx.RefinementResult.model_construct()
+    with pytest.raises(TypeError, match="got RefinementResult: pass the Refinement"):
+        fourier_maps(result)
+
+
+def test_the_entry_point_is_exported_from_rietx():
+    """The public route is ``rx.fourier_maps``, declared provisional."""
+    from rietx.solve import fourier
+
+    assert rx.fourier_maps is fourier.fourier_maps
+    assert (rx.FourierMaps, rx.FourierMap, rx.MapPeak) == (
+        fourier.FourierMaps, fourier.FourierMap, fourier.MapPeak)
+
+
+@pytest.mark.xdist_group("nac-noiseless")
+def test_a_fit_with_several_phases_and_none_named_is_refused(nac_noiseless):
+    """The likeliest misuse (DESIGN-RULES.md, Rule 4): a two-phase fit, as
+    NAC with its CaF₂ impurity is, mapped with no ``phase``.  Mapping phase 0
+    would answer a question nobody asked, so it raises naming both; naming
+    one maps it, and a phase that is not an index raises by name."""
+    nac = _nac_structure()
+    second = _nac_structure()  # told apart by its cell and by lacking Na1
+    second.phases[0].name = "NAC copy"
+    for edge in ("a", "b", "c"):
+        getattr(second.phases[0].cell, edge).value *= 1.01
+    second.phases[0].atoms = [a for a in second.phases[0].atoms if a.label != "Na1"]
+    structure = rx.Structure(phases=[*nac.phases, *second.phases])
+    model, values = _nac_model(structure, nac_noiseless)
+    with pytest.raises(ValueError, match=r"2 phases.*phase=<index>.*NAC copy"):
+        fourier_maps_from_model(model, values, structure)
+    with pytest.raises(TypeError, match="phase index"):
+        fourier_maps_from_model(model, values, structure, phase="NAC copy")
+    with pytest.raises(IndexError, match="out of range"):
+        fourier_maps_from_model(model, values, structure, phase=2)
+    first = fourier_maps_from_model(model, values, structure, phase=0)
+    maps = fourier_maps_from_model(model, values, structure, phase=1)
+    assert maps.phase == "NAC copy"
+    assert maps.cell[0] == pytest.approx(1.01 * first.cell[0], rel=1e-12)
+    assert "Na1" in {p.nearest_atom for p in first.observed.peaks[:6]}
+    assert "Na1" not in {p.nearest_atom for p in maps.observed.peaks}
+
+
+@pytest.mark.xdist_group("nac-noiseless")
+def test_a_phase_not_fitted_from_its_structure_is_refused(nac_noiseless):
+    """Beside a Rietveld phase, a Pawley phase and one holding extracted
+    intensities (WP-2321) have no structure behind their |F|², so no phases.
+    The extracted one was mapped on its placeholder atoms' phases, and its top
+    peak was the placeholder; the Pawley one was refused for having no
+    observed share."""
+    from rietx.schemas.structure import ExtractedIntensities
+
+    def _two_phases(**update):
+        second = _nac_structure().phases[0].model_copy(
+            update={"name": "unsolved", **update})
+        return rx.Structure(phases=[*_nac_structure().phases, second])
+
+    refl = _nac_model(_nac_structure(), nac_noiseless)[0].phases[0].reflections
+    table = ExtractedIntensities(hkl=[tuple(int(i) for i in h) for h in refl.hkl],
+                                 f_squared=[1.0] * len(refl.hkl))
+    for update, how in (({"intensities": "pawley"}, "Pawley"),
+                        ({"intensities": "extracted", "extracted_intensities": table},
+                         "extracted intensities")):
+        structure = _two_phases(**update)
+        model, values = _nac_model(structure, nac_noiseless)
+        with pytest.raises(ValueError, match=rf"'unsolved'\) .*{how}"):
+            fourier_maps_from_model(model, values, structure, phase=1)
+        assert fourier_maps_from_model(model, values, structure, phase=0).phase != "unsolved"
+
+
+def test_a_reflection_centred_off_the_data_stays_out_of_the_maps():
+    """Only the tail of a reflection centred past the last channel is on the
+    data, and its observed share is that tail's counts over the tail's
+    calculated ones: noise over almost nothing, up to 5 times |F_calc|² here.
+    Eight to ten such reflections outweighed the other 110 in the difference
+    map of a *right* model, raising its σ about 25-fold.
+
+    NAC's own pattern to 23.7° with counting noise on a flat background, read
+    by the model that made it, nothing refitted."""
+    structure = _nac_structure()
+    tt = np.linspace(2.0, 23.7, 6000)
+
+    def _model(intensity):
+        return _nac_model(structure, PatternData(two_theta=tt.tolist(),
+                                                 intensity=intensity.tolist()))
+
+    model, values = _model(np.zeros(len(tt)))
+    y = np.asarray(model.evaluate(values))
+    structure.phases[0].scale.value *= 1e4 / y.max()
+    counts = np.random.default_rng(0).poisson(1e4 / y.max() * y + 50.0) - 50.0
+    model, values = _model(counts.astype(np.float64))
+    maps = fourier_maps_from_model(model, values, structure)
+
+    d = np.asarray(d_spacings(model.phases[0].reflections.hkl, *maps.cell))
+    centre = 2.0 * np.degrees(np.arcsin(WAVELENGTH / (2.0 * d)))
+    on_data = centre <= tt[-1]
+    assert (~on_data).sum() > 4  # the positive arm: the compile holds such rows
+    assert maps.n_reflections == on_data.sum()
+    assert (maps.n_off_data, maps.n_unobserved) == ((~on_data).sum(), 0)
+    assert maps.d_min == d[on_data].min()
+    assert maps.difference.sigma < 0.02 * maps.observed.sigma  # 0.22 with them in
+
+
+@pytest.mark.parametrize("wavelength, tt", [
+    (WAVELENGTH, np.linspace(2.0, 24.0, 6000)),
+    # the primary itself reaches no d below λ/2, so it draws nothing there and
+    # the harmonic is all of what is drawn
+    (1.54, np.linspace(5.0, 155.0, 7500))])
+def test_a_weak_harmonic_does_not_measure_a_reflection_for_the_maps(wavelength, tt):
+    """λ/2 at 1 % puts reflections to half the primary's d_min on the data, each
+    as counts under a line of 1 % of its intensity.  On the public BT-1 Cu(311)
+    pattern of ``test_harmonics.py``, fitted with its harmonic, that gave 499
+    reflections for the primary's 79; without O2 the top difference peak lay
+    3.0 Å from it, and lies on it with them left out."""
+    structure = _nac_structure()
+    instrument = rx.Instrument.debye_scherrer(wavelength=wavelength)
+    instrument.source.dispersion = None
+    single = fourier_maps_from_model(*_own_pattern(structure, instrument, tt), structure)
+    instrument.source.lines.append(instrument.source.lines[0].model_copy(deep=True))
+    instrument.source.lines[1].wavelength.value = wavelength / 2.0
+    instrument.source.lines[1].weight.value = 0.01
+    both = fourier_maps_from_model(*_own_pattern(structure, instrument, tt), structure)
+    assert both.n_off_data > 3 * single.n_reflections  # they are compiled
+    assert (both.n_reflections, both.d_min) == (single.n_reflections, single.d_min)
+
+
+def test_a_flat_topped_line_is_measured_by_its_box_and_not_its_width():
+    """A monochromator box 0.4° wide on a line of 0.05° FWHM spans four 0.1°
+    channels wherever its centre falls; read by the FWHM alone, three in four
+    of the reflections inside the data looked unmeasured."""
+    from rietx.schemas.common import Parameter
+
+    structure = _nac_structure()
+    instrument = rx.Instrument.debye_scherrer(wavelength=1.5406)
+    instrument.source.dispersion = None
+    instrument.profile.w.value, instrument.profile.x.value = 0.05 ** 2, 0.0
+    instrument.profile.box_a = Parameter(value=0.4)
+    model, values = _own_pattern(structure, instrument, np.arange(10.0, 100.0, 0.1))
+    maps = fourier_maps_from_model(model, values, structure)
+    centre = np.asarray(model.phase_peaks(0, values)[0][0])
+    inside = (centre > 10.3) & (centre < 99.6)
+    assert inside.sum() > 100
+    assert maps.n_reflections >= inside.sum()
+
+
+def test_merged_scans_keep_every_reflection_inside_them():
+    """Two scans at one step merged 0.002° apart leave steps of 0.002° and
+    0.018° in turn; a rule that reads channel widths can lose half of each peak
+    there."""
+    structure = _nac_structure()
+    one = np.arange(2.0, 24.0, 0.02)
+    even = fourier_maps_from_model(*_own_pattern(structure, tt=one), structure)
+    merged = fourier_maps_from_model(
+        *_own_pattern(structure, tt=np.sort(np.r_[one, one + 0.002])), structure)
+    assert (merged.n_reflections, merged.d_min) == (even.n_reflections, even.d_min)
+
+
+def test_a_range_that_holds_no_peak_says_so():
+    """Tails reach the range, so the partition gives shares and "no reflection
+    has an observed share" was not the reason."""
+    structure = _nac_structure()
+    full, values = _nac_model(structure)
+    centre = np.sort(np.asarray(full.phase_peaks(0, values)[0][0]))
+    k = int(np.argmax(np.diff(centre)))
+    between = np.linspace(centre[k] + 0.2, centre[k + 1] - 0.2, 200)
+    with pytest.raises(ValueError, match="only their tails"):
+        fourier_maps_from_model(*_own_pattern(structure, tt=between), structure)
+
+
+def test_a_time_of_flight_bank_is_refused():
+    """The observed intensities are not partitioned on a TOF bank yet; the
+    refusal names the map and not the method that is missing."""
+    from tests.test_forward_tof import bank, blank_pattern, silicon, values_of
+
+    structure, instrument = silicon(), bank()
+    model = compile_tof_model(structure, instrument, blank_pattern())
+    with pytest.raises(NotImplementedError, match="time-of-flight bank"):
+        fourier_maps_from_model(model, values_of(structure, instrument), structure)
+
+
 # ---------------------------------------------------------------- real data
 # The distance a difference peak may sit from the atom the model lacks, as a
-# fraction of d_min.  Measured on NAC's three removals (0.008-0.122), not tuned
+# fraction of d_min.  Measured on NAC's three removals (0.010-0.153), not tuned
 # to pass; on the noiseless pattern minus F3 the partial model's phases alone
 # leave 0.125 Å, a floor of the map and not of the refit.  Tier 3.
 D_MIN_FRACTION = 0.25
@@ -285,8 +530,8 @@ def test_nac_minus_one_atom_shows_it_as_the_top_difference_peak(nac_fits, remove
     complete model's map holds.  Measured distances to the site are in
     WP-1901's handover.  The distance bar is a fraction of ``d_min``, the
     resolution of a map: ``D_MIN_FRACTION`` (a quarter, tier 3: ours, read off
-    three removals on one dataset, the measured fractions are 0.008, 0.122
-    and 0.113 at d_min 0.976 Å).  A fixed 0.10 Å held for Al1 alone.
+    three removals on one dataset, the measured fractions are 0.010, 0.153
+    and 0.117 at d_min 0.996 Å).  A fixed 0.10 Å held for Al1 alone.
     """
     structure, maps = nac_fits
     m = maps[removed]

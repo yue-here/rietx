@@ -56,6 +56,11 @@ def arpls(y: np.ndarray, lam: float = 1e7, *, max_iter: int = 50,
 
     ``lam`` controls stiffness; larger = smoother.  For powder patterns with
     ~10⁴ points, λ of 1e6–1e9 is typical (choose with :func:`auto_lambda`).
+
+    ``max_iter`` = 50 and ``tol`` = 1e-3 stay caller keywords at pybaselines'
+    defaults (recalled, not checked).  The stop is not tight: under
+    (500, 1e-6) the baseline moved by 4.6σ (WP-2017, Yue's 2026-11-17 note),
+    so tightening it moves every baseline the selector scores.
     """
     y = np.asarray(y, dtype=np.float64)
     n = len(y)
@@ -92,8 +97,8 @@ def snip(y: np.ndarray, max_half_window: int, *, decreasing: bool = True) -> np.
     comes out high: on a synthetic LaB₆ with a known background, La Biso is
     8.8 esd high at a half-window of 3 FWHM and still 6.0 esd high at 6 FWHM,
     and every Biso rises on SRM 1976a and FAP (#1569).
-    ``BACKGROUND_ABSORPTION`` cannot see a held curve, so nothing in the
-    report flags it.  Co-refine the background instead.  The estimator is kept
+    ``result.identifiability.background_absorption`` cannot see a held curve,
+    so nothing in the report shows it.  Co-refine the background instead.  The estimator is kept
     for a quick look at a pattern or a comparison while debugging.
     """
     y = np.asarray(y, dtype=np.float64)
@@ -118,9 +123,7 @@ def auto_lambda(y: np.ndarray, *, candidates: tuple[float, ...] = tuple(10.0 ** 
     Deliberately a heuristic and still one: a synthetic-peak criterion (inject
     a known peak, pick the λ that recovers its area) would be better-founded but
     has never been the limiting factor, because the *order-selection* path
-    (`background.select`, BIC + Durbin-Watson) and the
-    ``BACKGROUND_ABSORPTION`` guard both sit downstream of it and catch an
-    over-flexible baseline on their own terms.
+    (`background.select`, BIC + Durbin-Watson) sits downstream of it.
     """
     y = np.asarray(y, dtype=np.float64)
     noise = np.median(np.abs(np.diff(y))) / 0.7979 + 1e-12  # E|N(0,σ)| = σ·0.798

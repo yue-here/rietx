@@ -522,6 +522,15 @@ class LMOutcome:
     #: this set.  scipy's TRF reports the same field within ``xtol`` of a
     #: bound whatever the gradient, its iterates being strictly feasible.
     active_mask: np.ndarray | None = None
+    #: the inequality rows that hold the returned point, as :attr:`active_mask`
+    #: holds a box (WP-2018 Q4): per :attr:`LinearInequality.label`, the
+    #: columns those rows reach, a boolean mask over ``x``.  A row holds when
+    #: it sits on its face and its multiplier is positive, read off the same
+    #: gradient (:func:`_active_rows`).  A block none of whose rows hold is
+    #: absent, so ``{}`` is the answer for an interior point, and ``None``
+    #: says the multipliers were not measured (``nnls`` ran out of
+    #: iterations).  Exact on the same terms as :attr:`active_mask`.
+    active_rows: dict[str, np.ndarray] | None = None
 
 
 def _clip_to_bounds(x: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
@@ -896,13 +905,63 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     active = np.zeros(len(x), dtype=np.int8)
     active[(x == lo) & (half_grad > 0.0)] = -1
     active[(x == hi) & (half_grad < 0.0)] = 1
+    rows_holding = _active_rows(ineqs, x, half_grad, active)
     return LMOutcome(x=x, fun=r, jac=J, cost=0.5 * s, nfev=n_fev, njev=n_jev,
                      n_outer=n_outer, status=status, lambda_final=lam,
                      n_bound_hits=n_bound_hits, n_truncated=n_truncated,
                      truncated_by=truncated_by,
                      n_stalled=n_stalled, termination=termination,
                      active_mask=active, gauss_newton_shift=gauss_newton_shift,
-                     gauss_newton_step=gauss_newton_step)
+                     gauss_newton_step=gauss_newton_step,
+                     active_rows=rows_holding)
+
+
+def _active_rows(ineqs: list[LinearInequality], x: np.ndarray,
+                 half_grad: np.ndarray, box: np.ndarray
+                 ) -> dict[str, np.ndarray] | None:
+    """:attr:`LMOutcome.active_rows`: the rows the returned point sits on
+    whose multipliers are positive, as the columns they reach, by label.
+
+    The box's test (:attr:`LMOutcome.active_mask`) generalised to a row: a
+    lower bound is the row ``e_k·θ − lo ≥ 0``, held when ½∇S points into it
+    (``half_grad[k] > 0``), its multiplier.  With several rows on their faces
+    the multipliers are one problem, ½∇S = Σ μ_i T_i with μ ≥ 0 over the
+    columns no box holds, solved by non-negative least squares
+    (``scipy.optimize.nnls``); a row holds where μ_i > 0.  The multiplier,
+    never the proximity, is what makes a limit active
+    (``staged.bound_findings`` gives the source).  "On its face" is
+    :meth:`LinearInequality.violated`'s reading turned both ways: within
+    :data:`_ON_FACE` of the block's largest |slack| or of 1.
+
+    ``None`` where ``nnls`` reaches its iteration cap: the solve has already
+    converged, so a missing multiplier is recorded and never raised.
+    """
+    from scipy.optimize import nnls
+
+    labels: list[str] = []
+    rows: list[np.ndarray] = []
+    for iq in ineqs:
+        slack = iq.slack(x)
+        scale = max(float(np.max(np.abs(slack), initial=0.0)), 1.0)
+        for k in np.flatnonzero(np.abs(slack) <= _ON_FACE * scale):
+            labels.append(iq.label)
+            rows.append(np.asarray(iq.T[k], dtype=np.float64))
+    if not rows:
+        return {}
+    free = box == 0
+    G = np.vstack(rows)
+    if not np.any(G[:, free] != 0.0):
+        return {}
+    try:
+        mu, _ = nnls(G[:, free].T, np.asarray(half_grad, dtype=np.float64)[free])
+    except RuntimeError:                    # the iteration cap
+        return None
+    out: dict[str, np.ndarray] = {}
+    for label, row, m in zip(labels, G, mu, strict=True):
+        if m > 0.0:
+            mask = out.setdefault(label, np.zeros(len(x), dtype=bool))
+            mask |= row != 0.0
+    return out
 
 
 def _trial_step(A, b: np.ndarray, lam: float, x: np.ndarray, lo: np.ndarray,

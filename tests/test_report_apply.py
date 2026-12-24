@@ -1,7 +1,7 @@
 """WP-1012 — from a typed suggestion to the verbs that carry it out.
 
 Two halves, and the split is the point.  The **mapping** is pure: which of the
-eighteen ``ActionKind`` members is a button, what stage a button runs, and why a
+sixteen ``ActionKind`` members is a button, what stage a button runs, and why a
 non-button is not one — all answerable without a fit, so they are asserted
 against hand-built :class:`SuggestedAction` objects rather than waiting for a
 state that emits each kind (since WP-1106 every member has a demonstrated
@@ -97,8 +97,7 @@ def test_every_action_kind_is_classified_and_the_split_is_declared():
     assert len(how["stage"]) == 13
     assert how["index"] == ["reindex_or_recheck_cell"]
     assert sorted(how["advice"]) == [
-        "add_impurity_phase", "collect_better_data",
-        "decrease_background_flexibility", "increase_background_flexibility"]
+        "add_impurity_phase", "increase_background_flexibility"]
 
     # a note is the substitute for a button, so it exists exactly where there is
     # no button — and a `stage` kind's explanation is the suggestion's own
@@ -138,7 +137,7 @@ def test_an_applicable_action_is_one_stage_named_after_its_kind():
                               shift_over_esd_tol=0.1).api_call()
 
     with pytest.raises(ValueError, match="not carried out by a stage"):
-        stage_for(_action("collect_better_data"))
+        stage_for(_action("add_impurity_phase"))
 
 
 def test_the_echoed_line_carries_the_plan_settings_the_stage_will_run_at():
@@ -169,24 +168,66 @@ def test_the_echoed_line_carries_the_plan_settings_the_stage_will_run_at():
 def test_advice_kinds_refuse_in_their_own_words_rather_than_silently():
     """"Unapplicable" is a statement with content, not an absent button."""
     free = {"phases.0.scale": "", "instrument.background.0": ""}
-    for kind in ("add_impurity_phase", "collect_better_data",
-                 "increase_background_flexibility",
-                 "decrease_background_flexibility"):
+    for kind in ("add_impurity_phase",
+                 "increase_background_flexibility"):
         why = refusal(_action(kind, ["phases.*.scale"]), held=free)
         assert why.startswith("not a one-click action")
         assert RECIPES[kind].note in why
 
-    # Both background kinds stay advice for a structural reason, not for want
+    # The background kind stays advice for a structural reason, not for want
     # of evidence: a Chebyshev term is a property of the model, not a member of
-    # turn_on, so no stage can carry it.  Since WP-1055 the measurement they
-    # name *is* in the report, and both notes point at it — the note that used
-    # to say "which is not in this report" would now be a lie.
-    for kind in ("increase_background_flexibility",
-                 "decrease_background_flexibility"):
-        assert "report.background.worst_absorption" in RECIPES[kind].note
-        assert "not in this report" not in RECIPES[kind].note
-    assert "biasing ADPs" in RECIPES["increase_background_flexibility"].note
-    assert "BACKGROUND_ABSORPTION" in RECIPES["increase_background_flexibility"].note
+    # turn_on, so no stage can carry it.  Its note names the measurement.
+    note = RECIPES["increase_background_flexibility"].note
+    assert "report.background.worst_absorption" in note
+    assert "biasing ADPs" in note
+
+
+@pytest.mark.parametrize("kind", ["collect_better_data",
+                                  "decrease_background_flexibility"])
+def test_a_stored_report_naming_a_removed_kind_opens_without_it(kind):
+    """WP-2004 and WP-2005 took a kind each out of ``ActionKind``.  A report
+    stored with one still opens, and keeps its other suggestions.  A kind that
+    never existed is still refused."""
+    from rietx.report.schemas import FitReport, StageReport
+
+    keep = _action("refine_cell", ["phases.*.cell.*"]).model_dump(mode="json")
+    gone = {**keep, "kind": kind}
+    report = FitReport(rwp=0.1, gof=1.0, summary="s").model_dump(mode="json")
+    opened = FitReport.model_validate({**report, "suggested_actions": [gone, keep]})
+    assert [a.kind for a in opened.suggested_actions] == ["refine_cell"]
+    rung = opened.for_stage("s").model_dump(mode="json")
+    assert [a.kind for a in StageReport.model_validate(
+        {**rung, "actions": [gone, keep]}).actions] == ["refine_cell"]
+    with pytest.raises(ValueError, match="kind"):
+        FitReport.model_validate({**report, "suggested_actions": [
+            {**keep, "kind": "refine_everything"}]})
+
+
+def test_a_stored_report_with_a_removed_verdict_opens():
+    """WP-2004 took ``ExchangeFinding.exchangeable`` and the abstention kind
+    ``resolution_limited`` away; the numbers beside them stay."""
+    from rietx.report.schemas import ExchangeFinding, FitReport, StageReport
+
+    row = ExchangeFinding(held="instrument.zero_shift", r2=0.99).model_dump(mode="json")
+    assert ExchangeFinding.model_validate({**row, "exchangeable": True}).r2 == 0.99
+    report = FitReport(rwp=0.1, gof=1.0, summary="s")
+    rung = report.for_stage("s").model_dump(mode="json")
+    for cls, doc in ((FitReport, report.model_dump(mode="json")), (StageReport, rung)):
+        opened = cls.model_validate({**doc, "abstained_kind": "resolution_limited"})
+        assert opened.abstained_kind == "unreadable"
+
+
+def test_a_stored_report_naming_a_second_texture_axis_opens():
+    """``TextureAnalysis.candidates`` replaced ``runner_up_axis`` and
+    ``runner_up_r2`` (WP-2004).  A stored report holds them on every phase."""
+    from rietx.report.schemas import FitReport
+
+    row = {"phase_index": 0, "best_axis": [0, 0, 1], "march_coefficient": 0.7,
+           "r2": 0.8, "n_reflections_used": 12, "detected": True, "caveat": None,
+           "runner_up_axis": [1, 0, 0], "runner_up_r2": 0.6}
+    report = FitReport(rwp=0.1, gof=1.0, summary="s").model_dump(mode="json")
+    opened = FitReport.model_validate({**report, "texture": [row]}).texture[0]
+    assert opened.best_axis == (0, 0, 1) and opened.candidates == []
 
 
 def test_indexing_is_applicable_now_that_the_engine_exists():

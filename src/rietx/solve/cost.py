@@ -679,15 +679,13 @@ class SolveCost:
         converge, and one the package calls unusable
         (:attr:`~rietx.schemas.results.RefinementResult.usable`, WP-1902): an
         error-level diagnostic, which today is only ``MODEL_FAR_FROM_DATA``
-        at Rwp above :data:`rietx.refine.MODEL_FAR_FROM_DATA_RWP` (0.8).  An
-        error-level code added later refuses here with no edit.  That bar is
-        the package's measured
-        line between a bad fit and no fit of this model (WP-1028 §(c): Rwp = 1
-        is y_calc ≡ 0, the zero-scale attractor converges at 0.99999, and the
-        failures above it exceed it by orders of magnitude; a Le Bail fit of
-        NAC with its cell 3 % off converges at Rwp ≈ 29).  It refuses a
-        non-extraction; it is not a quality bar, and a tighter one needs a
-        measurement on public data.
+        when the fit is no better than a background-only fit (Hamilton's R-factor
+        ratio test at :data:`rietx.refine.MODEL_FAR_FROM_DATA_ALPHA`, which
+        replaced the bar Rwp > 0.8, WP-2017 group K).  An
+        error-level code added later refuses here with no edit.  It refuses a
+        non-extraction, such as WP-1028 §(c)'s Le Bail fit of NAC with its cell
+        3 % off, which converges at Rwp ≈ 29.  It is not a quality bar: an
+        extraction that caught only part of the pattern can pass it.
         """
         from ..model.forward import WINDOW_AREA_TOL, compile_model
         from ..params.vector import ParameterTable

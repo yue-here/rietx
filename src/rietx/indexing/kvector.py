@@ -67,11 +67,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, get_args
 
 import gemmi
 import numpy as np
 
+from .._nearmiss import check_choice
 from ..crystallography.lattice import direct_metric_tensor
 from ..crystallography.representation.irreps import (
     K_MAX_DENOMINATOR,
@@ -83,6 +84,8 @@ from ..crystallography.representation.irreps import (
     star,
 )
 from ..crystallography.satellites import (
+    _ORDERS,
+    _check_code_width,
     format_kvector,
     lattice_two_theta,
     reciprocal_lattice_mask,
@@ -761,7 +764,7 @@ def score_kvector(peaks, parent: KParent, k, *, radius: float, band_deg: float,
     N_poss up to Q_N).  The local band, the covered measure in place of a line
     count and the Poisson-binomial tail are ours (issue #795).  The band
     half-width has no default: 5° is the value measured on synthetic CW-neutron
-    patterns (Pnma, λ 2.41 Å), untested beyond them.
+    patterns of three cells (Pnma, R-3c and P2₁/c, λ 2.41 Å), untested beyond them.
 
     ``harmonics`` names the satellite orders the hypothesis includes; ``(1,)``
     is the definition of a first-order hypothesis.  ``(2,)`` or ``(3,)``
@@ -803,6 +806,11 @@ def score_kvector(peaks, parent: KParent, k, *, radius: float, band_deg: float,
         raise ValueError(f"k = {format_kvector(kk)} is a reciprocal-lattice vector "
                          "(k = 0): its satellites are the nuclear lines")
     lo, hi = parent_.two_theta_min, parent_.two_theta_max
+    lat = _lattice(parent_.space_group)
+    for m in orders:                       # the check satellite_d_spacings makes, by this name
+        _check_code_width(sg, parent_.cell, parent_.wavelength, hi,
+                          _reduced(lat, tuple(m * c for c in kk)),  # type: ignore[arg-type]
+                          _ORDERS, caller="score_kvector", names="k")
     pairs, allowed = _scoring_exclusions(exclude, tt, lo, hi)
     pos = _positions(parent_, [kk], orders)[0]
     matched, p, n, big_p, score = _score_rows(_windows([pos], r, lo, hi), tt, lo, hi, band,
@@ -1349,8 +1357,9 @@ def kgrid_bound(scores: KGridScores, *, alpha: float, weighting: Weighting) -> K
     **The guarantee.**  Every row's P is a valid p-value under the local null
     :func:`score_kvector` writes out (peaks independent, each uniform on the
     allowed part of its band), so P(P_k ≤ t) ≤ t for each k scored.  Boole's
-    inequality, P(A₁ ∪ … ∪ A_N) ≤ Σ P(Aⱼ) for any events (the Bonferroni
-    correction), bounds the chance that *any* k reaches its stratum's
+    inequality, P(A₁ ∪ … ∪ A_N) ≤ Σ P(Aⱼ) for any events (Boole, G. (1854),
+    *An Investigation of the Laws of Thought* (London: Walton and Maberly); in
+    multiple testing, the Bonferroni correction), bounds the chance that *any* k reaches its stratum's
     threshold: with n_s k scored in stratum s and thresholds
     log₁₀(n_s / (wₛ·α)),
 
@@ -1392,9 +1401,7 @@ def kgrid_bound(scores: KGridScores, *, alpha: float, weighting: Weighting) -> K
     a = float(alpha)
     if not 0.0 < a < 1.0:
         raise ValueError(f"alpha must lie in (0, 1), got {alpha!r}")
-    if weighting not in ("flat", "stratum"):
-        raise ValueError(f"weighting must be 'flat' (wₛ = n_s/N) or 'stratum' (wₛ = 1/S), "
-                         f"got {weighting!r}")
+    check_choice("weighting", weighting, get_args(Weighting))
     counts: dict[str, int] = {}
     for row in scores.rows:
         counts[row.stratum] = counts.get(row.stratum, 0) + 1

@@ -130,7 +130,7 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 `nonpositive_sigma`
 : What a point whose esd in the file is zero or negative becomes. `"exclude"`, the default, leaves the point out of the fit and reports it with [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive). `"poisson"` weights it by σ = √max(y, 1), one count at a zero count, for a file that wrote σ = √0 for a channel that counted nothing. The value is stored as `PatternData.nonpositive_sigma`, and the file's numbers stay in `PatternData.sigma` either way. Taken by the formats whose σ is a column of the file.
 
-An option no format takes is a typo and raises.
+An option no format takes is a typo and raises, naming the option it is close to.
 An option this file's format does not take is dropped, and reported as [`READER_OPTION_IGNORED`](diagnostics-files.md#reader_option_ignored).
 `None` means not given.
 

@@ -6,6 +6,7 @@ This page gives the fields of `PatternData`, which holds a measured pattern, of 
 The [parameter map](parameters.md) gives the name a plan uses for each refinable number, with its unit and typical range.
 
 Every object on this page refuses a field it does not know, so a misspelled keyword raises when the object is built.
+The message names the field the keyword is close to, and a stored document read back is answered the same way.
 Bounds are checked when the object is built, too, and not when the fit starts.
 
 ## Parameter
@@ -131,7 +132,7 @@ Hold the curve with `BackgroundFixedPlusChebyshev`, or refine it under the smoot
 
 `PatternData.plot` draws the pattern as read, before any model exists.
 It forwards to `rietx.viz.plots.plot_pattern`, the data panel of `RefinementResult.plot` with nothing modelled in it.
-It takes the same `two_theta_limits=`, `x_axis=`, `wavelength=`, `y_scale=`, `style=`, `figsize=`, `font_size=`, `dpi=` and `title=` keywords, so a peak reaches the same height in both figures.
+It takes the same `two_theta_limits=`, `x_axis=`, `wavelength=`, `y_scale=`, `style=`, `figsize=`, `font_size=`, `dpi=`, `title=` and `annotate=` keywords, so a peak reaches the same height in both figures.
 `path=` writes the figure to a file.
 An excluded region is shaded over channels that are still drawn.
 σ is not drawn, even when the file carried it.

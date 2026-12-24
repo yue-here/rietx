@@ -9,6 +9,8 @@ wall-clock behaviour of a binding ceiling stays where WP-1037 put it, in
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from rietx.indexing import engines as engines_mod
@@ -100,6 +102,52 @@ def test_a_mid_system_stop_reads_truncated_not_complete(cubic_peaks,
     assert res.search_complete == {"cubic": True, "tetragonal": False}
     # a user cancellation is never a budget statement (WP-1037's rule holds)
     assert "INDEX_BUDGET_EXHAUSTED" not in {d.code for d in res.diagnostics}
+
+
+def test_each_cell_names_the_engines_that_never_finished_its_system(
+        cubic_peaks, monkeypatch):
+    """Mike's answer 5 on #1059 (K6): ranking stays as it is, and each cell
+    records the engines whose silence about it is no evidence: ``e1``
+    that stopped inside cubic, and ``e3`` that a stop never let start."""
+    from rietx.indexing.dichotomy import search_dichotomy
+
+    peaks, _cell = cubic_peaks
+    log: list = []
+    token = CancelToken()
+    found = search_dichotomy(peaks, spec=SearchSpec(
+        systems=("cubic",), max_d_axis=12.0, max_volume=1500.0,
+        shift_allowance_deg=1e-9))
+    assert found.candidates and found.search_complete == {"cubic": True}
+
+    def finder(name, complete, stop=False):
+        def run(peaks, *, spec, quality=None, cancel=None, progress=None):
+            log.append((name, spec.systems[0]))
+            result = EngineResult(engine=name,
+                                  candidates=[replace(c, found_by=[name])
+                                              for c in found.candidates])
+            result.systems_searched = tuple(spec.systems)
+            result.search_complete[spec.systems[0]] = complete
+            if stop:
+                token.cancel()
+            return result
+        return run
+
+    def unfinished(stubs, cancel=None):
+        _patch_registry(monkeypatch, stubs)
+        res = index_pattern(peaks, spec=SearchSpec(systems=("cubic",)),
+                            cancel=cancel)
+        assert res.candidates
+        return {tuple(c.engines_unfinished) for c in res.candidates}, res
+
+    whole, all_done = unfinished({"e1": finder("e1", True), "e2": finder("e2", True)})
+    assert whole == {()}
+    cut, one_cut = unfinished({"e1": finder("e1", False), "e2": finder("e2", True)})
+    assert cut == {("e1",)}
+    # the record orders nothing
+    assert [c.cell for c in one_cut.candidates] == [c.cell for c in all_done.candidates]
+    never, _ = unfinished({"e1": finder("e1", True), "e2": finder("e2", True, stop=True),
+                           "e3": finder("e3", True)}, cancel=token)
+    assert never == {("e3",)}
 
 
 def test_an_expired_ceiling_names_every_engine_and_system(cubic_peaks,

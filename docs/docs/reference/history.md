@@ -207,6 +207,8 @@ A checkout starts without it, and the next stage decides again.
 
 A checkout restores every field in the table.
 It also drops the last fit's result (`Refinement.result_`), moves this refinement's position to the node and moves the tree's `head` ref there.
+At a node a fit ended on, `Refinement.report`, `Refinement.summary`, `Refinement.geometry`, `Refinement.write_cif` and the other writers compute the result again on the last fit's pattern, with no fit, and `result_` holds it from then on.
+They raise `RuntimeError` where the pattern's excluded regions have changed since the node's fit, because its Rwp counts other points.
 The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ against stay the ones the `Refinement` was built with.
 
 ### Extracted intensities
@@ -266,7 +268,7 @@ A large difference means the stage moved far enough for its fixed reflection lis
 The `RefinementResult` a fit returns is measured the second way, by one more compile at the values it returns.
 So a result reproduces from its own parameters.
 The node it produced keeps the as-optimised figure.
-When the two χ² differ by more than 1 %, the result carries [`FROZEN_COMPILE_STALE`](diagnostics-refinement.md#frozen_compile_stale).
+`StageResult.rwp` of the last stage is that figure too, so a result shows both without its history.
 
 A node that ran no fit has empty metrics: `root`, `set_vary`, `set_value`, `set_tie`, `set_variable`, an old `set_hold`, `edit_model` and `merge`.
 A stage whose globs matched nothing is not one of them.

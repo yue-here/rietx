@@ -106,8 +106,8 @@ Hill's Simpson's-rule participants were); joint λ_N 1.91252(5) Å in the band
 1.91083–1.91290 Å.  Each fit is ``usable`` with no error-level code; the
 codes, verbatim, and what was done about each:
 
-* ``BACKGROUND_ABSORPTION`` (warning), every fit: six Chebyshev terms can
-  mimic part of the scale (R² 0.29, neutron) and of Pb's B (0.27 neutron,
+* ``identifiability.background_absorption`` (a number, and a warning until
+  WP-2005), every fit: six Chebyshev terms can mimic part of the scale (R² 0.29, neutron) and of Pb's B (0.27 neutron,
   0.54 X-ray).  Accepted: it is the trade Hill's 3–6-term finding describes,
   and the B values it touches stay inside the participants' range, which is
   all that is claimed of them.

@@ -32,6 +32,7 @@ this module made either.
 from __future__ import annotations
 
 import math
+from collections.abc import Collection
 from typing import NamedTuple, get_args
 
 import numpy as np
@@ -42,13 +43,12 @@ from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coeffi
 from ..schemas.common import Diagnostic
 from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult
-from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 from .schemas import (
-    COLLECT_DATA_CONFIDENCE,
     IMPURITY_SHIFT_CAP,
     MIN_COEF_SIGNIFICANCE,
     SHIFT_PAIR_WINDOW_DEG,
     SHIFT_TICK_PROXIMITY_FWHM,
+    TEXTURE_DELTA_BIC,
     ActionKind,
     ExchangeFinding,
     FreedComparison,
@@ -308,11 +308,18 @@ def compare_freed(restricted, full) -> FreedComparison:
     channel counts, intensities or modes, a path ``restricted`` frees or held
     that ``full`` neither frees nor held, nothing added, or a free count that
     moved by other than the free paths (a Pawley intensity block whose
-    reflection list changed).
+    reflection list changed).  Raises :class:`RuntimeError` for a refinement
+    with no fit on hand, a step drawn from its history included (WP-1990).
     """
     for name, ref in (("restricted", restricted), ("full", full)):
         if ref.result_ is None:
             raise RuntimeError(f"run a fit on the {name} refinement before comparing")
+        if ref.result_.stages is None:
+            # the charge and the order of the costs are read off the last stage
+            raise RuntimeError(
+                f"the {name} refinement is at a step of its history, which does "
+                "not record what its stage held or its cost. Refine from it "
+                "before comparing")
     held = {row.path: row.value for row in restricted.parameters()}
     return _freed_comparison(restricted.result_, held, full)
 
@@ -836,13 +843,6 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
         two_theta_range=(worst.two_theta, worst.two_theta))]
 
 
-#: a runner-up axis explaining at least this fraction of the best axis's R²
-#: means the axis is not cleanly resolved — the action is still worth taking
-#: (the *presence* of texture is established) but its confidence is capped and
-#: both axes are named, per the never-a-confident-wrong-singleton rule
-TEXTURE_AXIS_AMBIGUITY = 0.8
-
-
 def texture_actions(texture, *, harmonic_phases=frozenset()
                     ) -> list[SuggestedAction]:
     """Actions from the March-Dollase texture diagnostic (the WP-0307 orphan,
@@ -862,24 +862,35 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
     ``expected_delta_chi2``: the estimate comes from the gated region
     attribution, and this analysis is per-reflection, not per-region.
     """
+    from .texture import _R_GRID
+
     out: list[SuggestedAction] = []
     for t in texture or []:
-        if not t.detected or t.best_axis is None:
+        if not t.detected:
             continue
-        axis = tuple(int(v) for v in t.best_axis)
-        ambiguous = (t.runner_up_axis is not None
-                     and t.runner_up_r2 >= TEXTURE_AXIS_AMBIGUITY * t.r2)
         confidence = min(0.85, float(t.r2))
-        rationale = (f"per-reflection intensity corrections of phase "
-                     f"{t.phase_index} follow a March-Dollase model along "
-                     f"{axis} (r={t.march_coefficient:.3f}, R²={t.r2:.2f}, "
-                     f"{t.n_reflections_used} reflections)")
-        if ambiguous:
+        rationale = (f"peak heights of phase {t.phase_index} are wrong the way "
+                     "a March-Dollase texture makes them")
+        if t.best_axis is not None:
+            axis = "with this axis"
+            rationale += (f", along {tuple(t.best_axis)} "
+                          f"(r={t.march_coefficient:.3f}, R²={t.r2:.2f}, "
+                          f"{t.n_reflections_used} reflections)")
+        else:
+            axis = "on each of these axes in turn"
             confidence = min(confidence, 0.4)
-            runner = tuple(int(v) for v in t.runner_up_axis)
-            rationale += (f"; the axis is not cleanly resolved — {runner} "
-                          f"fits R²={t.runner_up_r2:.2f}, so refine r but do "
-                          "not report the axis as measured")
+            alike = [c for c in t.candidates if c.delta_bic < TEXTURE_DELTA_BIC]
+            shown = ", ".join(
+                f"{tuple(c.axis)} " + (
+                    f"no r inside {_R_GRID[0]:g}-{_R_GRID[-1]:g}" if c.march_coefficient is None
+                    else f"r={c.march_coefficient:.3f}") + f" R²={c.r2:.2f}"
+                for c in alike[:3])
+            rationale += (f" ({t.n_reflections_used} reflections), but the pattern does "
+                          f"not say along which axis: {shown}")
+            if len(alike) > 3:
+                rationale += f" and {len(alike) - 3} more fit about as well"
+            rationale += ("; the crystals' habit or cleavage can choose between "
+                          "them, so do not report an axis as measured")
             if t.phase_index not in harmonic_phases:
                 # the opt-in that needs no single axis, named where the
                 # evidence says one axis does not fit (WP-1944 ruling 2)
@@ -892,7 +903,7 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
                           "raise its order rather than adding one")
         else:
             rationale += ("; if the phase declares no preferred_orientation "
-                          "block, add one with this axis before freeing r")
+                          f"block, add one {axis} before freeing r")
         out.append(SuggestedAction(
             kind="refine_preferred_orientation",
             confidence=round(confidence, 3), rationale=rationale,
@@ -900,115 +911,16 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
     return out
 
 
-def background_actions(background) -> list[SuggestedAction]:
-    """The over-flexible background, from its absorption screen (WP-1055).
-
-    Emitted from :attr:`FitReport.background`, on both sides of the maturity
-    gate: the evidence is a fit-time projection, and a background failure is a
-    common *cause* of an immature fit, the same reasoning that puts texture
-    and strain before the gate.
-
-    The other direction has no action (ruled by the maintainer 2026-12-23,
-    WP-2004).  Misfit between the peaks is given by line tails as much as by a
-    stiff background, so ``increase_background_flexibility`` led the list on
-    fits whose background was right.  Its four numbers are the
-    ``off_region_*`` fields of the same section, and the kind stays an
-    alternative of ``refine_biso``.
-
-    It stays ``how="advice"``: changing what a background can absorb is not
-    a stage over parameters.  ``parameter_paths`` is therefore **empty**
-    rather than ``instrument.background.*``: that glob would read as "free the
-    background" (which every plan already does, so the strategy veto would
-    grey out the suggestion for the wrong reason) when the edit being proposed
-    is to the background's *shape*, not to its free set.
-
-    Confidence has no χ²-share importance term **by construction** — the whole
-    signature of an over-flexible background is that it does not show up in
-    χ² — so the projection R² carries both roles: how much of the parameter
-    the background can reproduce *is* how much of it is at risk.
-    """
-    if background is None:
-        return []
-    from .layer0 import too_flexible
-
-    out: list[SuggestedAction] = []
-    if too_flexible(background):
-        over = sum(1 for r2 in (background.absorption or {}).values()
-                   if r2 >= BACKGROUND_ABSORPTION_GUARD)
-        out.append(SuggestedAction(
-            kind="decrease_background_flexibility",
-            confidence=round(min(0.85, float(background.worst_absorption)), 3),
-            rationale=(
-                f"the background column span reproduces "
-                f"{background.worst_absorption:.0%} of "
-                f"{background.worst_absorption_path} "
-                f"({over} of {len(background.absorption or {})} screened "
-                f"structural parameters over "
-                f"{BACKGROUND_ABSORPTION_GUARD:.0%}), so that parameter is "
-                f"substitutable with the background rather than measured "
-                f"against it.  This is the failure mode that improves every "
-                f"statistic while it biases: ADPs up, scales and hence QPA "
-                f"fractions down, Rwp down.  Expect Rwp to get *worse* when "
-                f"you stiffen it — that is the cost, and an unbiased ADP is "
-                f"what it buys"),
-            alternatives=[]))
-    return out
-
-
-def resolution_limited_action(abstained_kind: str | None
-                              ) -> list[SuggestedAction]:
-    """``collect_better_data``: the one state whose remedy is not a parameter.
-
-    Emitted exactly when the abstention classifier read the fit as
-    **resolution-limited** (WP-1106): Gram-dominated gate failures at high
-    local R², the state where alternative models are indistinguishable *in
-    this pattern* — so the data, not the model, is what the report ran out
-    of.  The evidence tally is already composed in ``abstained_reason``
-    (one authority); the rationale carries the fork that evidence cannot
-    resolve: instrumental breadth means better data exists, specimen breadth
-    (nanocrystalline broadening) means no re-measurement sharpens it and the
-    remedy is fewer free parameters and restraints.  Separating the two
-    takes a standard's instrument profile, which this report does not have —
-    hence :data:`~rietx.report.schemas.COLLECT_DATA_CONFIDENCE` rather than
-    a number pretending to know which side the specimen is on.
-
-    ``PATTERN_UNDERSAMPLED`` was measured for this role and **rejected**:
-    every bundled synthetic fixture trips it beside converged GoF ≈ 1.01
-    fits (2026-08-19, both the report-loop truth and the round-trip
-    fixture), so conditioning on it would stamp this action onto reports
-    whose data supported the whole refinement — and the diagnostic already
-    carries the re-collect advice with the step-size number.  The E2 loop
-    test's ``suggested_actions == []`` on a converged undersampled fixture
-    is the standing pin.
-    """
-    if abstained_kind != "resolution_limited":
-        return []
-    return [SuggestedAction(
-        kind="collect_better_data", confidence=COLLECT_DATA_CONFIDENCE,
-        rationale=(
-            "the report abstained because the data's resolution, not the "
-            "model, is the limit: the gate failures are collinearity on "
-            "merged peaks, with the shape basis explaining the misfit it can "
-            "reach (abstained_reason has the tally). One fork this pattern "
-            "cannot resolve: if the breadth is instrumental, better data "
-            "exists — a narrower receiving slit, finer optics, longer "
-            "counting; if it is the specimen's (nanocrystalline size "
-            "broadening), no re-measurement sharpens it, and the remedy is "
-            "fewer free parameters and restraints. A standard's instrument "
-            "profile (instrument_calibrate) is what separates the two"),
-        parameter_paths=[])]
-
-
 def cap_texture_crosstalk(actions: list[SuggestedAction],
                           texture, unmatched: list[UnmatchedPeak]
                           ) -> list[SuggestedAction]:
     """Impurity ↔ texture cross-talk (WP-1054, third sighting).
 
-    The per-reflection extraction behind :func:`.texture.analyse_texture`
-    partitions ``y_obs − background`` by *calculated* share, so a peak the
-    model does not predict is partitioned onto its calculated neighbours — a
-    pure impurity injection measurably manufactured a (1,0,1) detection at
-    R²=0.66 that outranked the impurity call at 0.40.  When strong unmatched
+    The arm behind :func:`.texture.analyse_texture` fits a height to every
+    calculated peak, so a peak the model does not predict raises the heights of
+    those it overlaps.  A pure impurity injection measurably manufactured a
+    (1,0,1) detection at R²=0.66 that outranked the impurity call at 0.40
+    (WP-1054, with the arm as it was before WP-2004).  When strong unmatched
     observed peaks coexist with a texture detection, the detection therefore
     cannot outrank the impurity action that likely feeds it: its confidence is
     capped at the impurity call's, and the tie keeps the emission order, which
@@ -1026,8 +938,8 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
     worst = max(strong, key=lambda u: u.height_over_sigma)
     note = (f"{len(strong)} unmatched observed peak(s) (strongest "
             f"{worst.height_over_sigma:.0f}σ at {worst.two_theta:.3f}°) are "
-            f"un-modelled intensity, and the per-reflection extraction "
-            f"partitions a foreign peak onto its calculated neighbours — an "
+            f"un-modelled intensity, and a foreign peak raises the fitted "
+            f"heights of the calculated peaks it overlaps — an "
             f"impurity can manufacture exactly this texture signature")
     for t in detected:
         t.caveat = note
@@ -1042,8 +954,17 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
     return actions
 
 
+def _floored_width_kinds(trend: TrendAnalysis,
+                         at_floor: Collection[str]) -> list[ActionKind]:
+    """The sample-width kinds that a narrowing trend names and cannot be taken."""
+    negative = {t.name for t in trend.templates if t.coefficient < 0.0}
+    return [kind for name, (kind, path) in _WIDTH_ACTIONS.items()
+            if name in negative and path.rsplit(".", 1)[-1] in at_floor]
+
+
 def _instrument_width_action(trend: TrendAnalysis,
-                             peers: list[SuggestedAction]
+                             peers: list[SuggestedAction],
+                             floored: Collection[ActionKind] = ()
                              ) -> list[SuggestedAction]:
     """``refine_profile_widths``: the instrument-side reading of a width trend.
 
@@ -1061,10 +982,26 @@ def _instrument_width_action(trend: TrendAnalysis,
     widths belong to a calibration standard (``instrument_calibrate``), so on an
     unknown the sample terms are the first reading, and this is the one to
     reach for when they leave the trend standing.
+
+    ``floored`` names the peers :func:`suggest_actions` leaves out because
+    their widths are at their lower bound already.  They still set the
+    confidence, and with none of the rest left the text does not send the
+    reader to them.
     """
     if not peers:
         return []
     top = max(peers, key=lambda a: a.confidence)
+    rest = [a for a in peers if a.kind not in floored]
+    if rest:
+        advice = ("Instrument widths belong to a "
+                  "calibration standard, so try the sample terms first — and free "
+                  "these when they leave the trend standing: a Lorentzian sample "
+                  "FWHM cannot reproduce a Gaussian variance deficit")
+    else:
+        advice = ("The trend asks for narrower lines, and the sample widths that "
+                  "follow it are at their lower bound in every phase already. "
+                  "Instrument widths belong to a calibration standard, so check "
+                  "the loaded profile against one")
     for peer in peers:
         peer.alternatives = list(peer.alternatives) + ["refine_profile_widths"]
     return [SuggestedAction(
@@ -1075,12 +1012,9 @@ def _instrument_width_action(trend: TrendAnalysis,
             f"({trend.misfit_share:.0%} of χ²): the Gaussian polynomial "
             "U·tan²θ + V·tanθ + W spans the sample templates' shapes over "
             "this range, so a width trend alone cannot separate instrument "
-            "from sample broadening. Instrument widths belong to a "
-            "calibration standard, so try the sample terms first — and free "
-            "these when they leave the trend standing: a Lorentzian sample "
-            "FWHM cannot reproduce a Gaussian variance deficit"),
+            "from sample broadening. " + advice),
         parameter_paths=list(_INSTRUMENT_WIDTH_PATHS),
-        alternatives=[a.kind for a in peers])]
+        alternatives=[a.kind for a in rest])]
 
 
 def suggest_actions(attributions: list[RegionAttribution],
@@ -1091,7 +1025,8 @@ def suggest_actions(attributions: list[RegionAttribution],
                     geometry: str | None = None,
                     wavelength: float | None = None,
                     axial_off: bool = False,
-                    capillary_offsets_held: bool = False
+                    capillary_offsets_held: bool = False,
+                    widths_at_floor: Collection[str] = ()
                     ) -> list[SuggestedAction]:
     """Build the typed action list from Layers 0-1.
 
@@ -1118,6 +1053,13 @@ def suggest_actions(attributions: list[RegionAttribution],
     so its two offsets are locked.  The offset is still a possible cause and
     one stated number opens it, so the action stands and its rationale names
     the field (WP-2004).
+
+    ``widths_at_floor`` names the sample widths (``"lor_size"``,
+    ``"lor_strain"``) at their lower bound in every phase.  A negative width
+    coefficient asks for narrower lines, which such a width cannot give, so its
+    action is not emitted: ``axial_off``'s rule for a parameter at its zero.
+    The coefficient stays on the trend, and ``refine_profile_widths`` still
+    reads it from the instrument's side (WP-2004).
     """
     actions: list[SuggestedAction] = []
     by_obs = {t.observable: t for t in trends}
@@ -1136,8 +1078,13 @@ def suggest_actions(attributions: list[RegionAttribution],
     if "width" in by_obs:
         width_actions = _trend_actions(by_obs["width"], _WIDTH_ACTIONS, "deg",
                                        wavelength=wavelength)
-        actions += width_actions
-        actions += _instrument_width_action(by_obs["width"], width_actions)
+        floored = _floored_width_kinds(by_obs["width"], widths_at_floor)
+        width_actions += _instrument_width_action(by_obs["width"],
+                                                  width_actions, floored)
+        for action in width_actions:
+            action.alternatives = [k for k in action.alternatives
+                                   if k not in floored]
+        actions += [a for a in width_actions if a.kind not in floored]
 
     # intensity trend vs sin²θ/λ² is the ADP signature; its constant term is
     # a scale error
@@ -1404,9 +1351,9 @@ def _rival_pair(finding) -> tuple[str, str]:
 
 def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]",
                    ) -> RivalComparison:
-    """Fit each member of an exchangeable pair alone, the other at its null.
+    """Fit each member of an exchange pair alone, the other at its null.
 
-    This is the experiment the exchange clause names, run on demand — the
+    This is the experiment that settles an exchange, run on demand — the
     on-branch, solve-bearing peer of :func:`predict_then_verify`, and like it
     a *pull*: nothing in :func:`~rietx.report.build_report` calls it, so
     building a report still performs no fits.

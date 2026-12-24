@@ -206,11 +206,8 @@ different bounds out of it, and no calibrated constant enters.
 ```{warning}
 This bounds the numerics and not the strain. It sits two orders of magnitude
 above anything a specimen produces (≈ 83 deg on a 10–80° scan), so it makes no
-judgement about whether a width is believable. That judgement is the
-`STRAIN_UNUSUALLY_LARGE` diagnostic, which fires above
-{{ STRAIN_FLAG_WIDTH }} deg, the top of a corpus of 606 solved refinements, and
-bounds nothing. Nanocrystalline and heavily defective specimens refine into that
-tail legitimately. Treat a flag there as a number to check.
+judgement about whether a width is believable. That judgement is yours.
+`RefinementResult.microstructure` gives the Δd/d each strain term implies.
 ```
 
 The bound is applied at the optimiser interface for one stage, and never on the
@@ -289,10 +286,9 @@ beside this bound until 1.10. It was removed because a small crystallite is
 still a physical quantity, and a limit on one is yours to state with a finite
 `Parameter.max`. Below about 2 nm a crystallite is a few unit cells, and
 broadened Bragg peaks may not describe its pattern. The Debye scattering
-equation does. The `SIZE_UNUSUALLY_SMALL` diagnostic fires below
-{{ SIZE_FLAG_SIZE_NM }} nm, says so, and bounds nothing. TOPAS's `CS_L` macro
-limits size to 0.3-10 000 nm, and GSAS-II clamps it to 0.001-10 µm after each
-refinement. FullProf sets no limit.
+equation does. `RefinementResult.microstructure` gives the size each width
+implies. TOPAS's `CS_L` macro limits size to 0.3-10 000 nm, and GSAS-II clamps
+it to 0.001-10 µm after each refinement. FullProf sets no limit.
 ```
 
 The bound behaves as the {ref}`strain cap <sec-strain-cap>` does. It is armed only on a term that

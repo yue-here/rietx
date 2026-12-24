@@ -940,9 +940,9 @@ def serve(directory: str | Path | None = None, *, port: int = 8899,
 
 
 def main(argv: list[str] | None = None) -> None:
-    import argparse
+    from ..cli import CommandParser
 
-    parser = argparse.ArgumentParser(
+    parser = CommandParser(
         prog="rietx watch",
         description="list and watch the refinement runs under a directory")
     parser.add_argument("directory", nargs="?", default=None,

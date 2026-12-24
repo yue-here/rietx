@@ -867,7 +867,7 @@ def test_a_light_structure_at_short_wavelength_reports_its_small_change():
     ins.source.dispersion = None
     (diag,) = _dispersion_diagnostics(structure, ins)
     assert 0.0 < diag.value < 0.02
-    assert "Restore it with Dispersion()" in diag.suggestion
+    assert "To restore it, set Dispersion()" in diag.suggestion
 
 
 def test_a_wavelength_off_the_table_is_said_and_never_blocks():
@@ -882,4 +882,4 @@ def test_a_wavelength_off_the_table_is_said_and_never_blocks():
     assert "For Zn, O the table has no value" in diag.message
     assert diag.value is None
     assert "overrides" in diag.suggestion
-    assert "Restore it with" not in diag.suggestion
+    assert "set Dispersion()" not in diag.suggestion

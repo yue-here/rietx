@@ -30,6 +30,7 @@ from rietx.crystallography.magnetic.p1 import (
 )
 from rietx.crystallography.magnetic.supercell import magnetic_supercell
 from rietx.crystallography.symmetry import resolve_group, site_orbit
+from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter as P
 from rietx.schemas.structure import (
     AnisoU,
@@ -177,6 +178,27 @@ def test_the_restatement_is_p1_group_1_1_and_everything_is_held():
                    for n in ("a", "b", "c", "alpha", "beta", "gamma"))
     # the source is not touched
     assert mnf2().atoms[0].moment.vary
+
+
+@pytest.mark.parametrize("setting", [None, False, True])
+def test_no_plan_frees_a_copy_whatever_the_original_was_set_to(setting):
+    """#2574: a P 1 copy has none of the ties that made the copies one parameter,
+    so every one is fixed.  The tensors and the moments came back undecided, and
+    a plan refined them even where the caller had fixed the original."""
+    aniso = AnisoU.from_values((0.012, 0.012, 0.020, 0.004, 0.0, 0.0), vary=setting)
+    original = mnf2(aniso=aniso)
+    for atom in original.atoms:
+        for name in ("occ", "biso"):
+            getattr(atom, name).vary = setting
+    for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
+        getattr(original.atoms[0].moment, name).vary = setting
+    for name in ("a", "b", "c", "alpha", "beta", "gamma"):
+        getattr(original.cell, name).vary = setting
+    original.atoms[1].x.vary = original.atoms[1].y.vary = setting
+    p1 = restate_phase_in_p1(original)
+    table = ParameterTable(rx.Structure(phases=[p1]),
+                           rx.Instrument.constant_wavelength_neutron(LAMBDA))
+    assert table.would_free(["phases.0.cell.*", "phases.0.atoms.*"]) == []
 
 
 def test_a_nuclear_phase_restates_without_a_magnetic_block():
