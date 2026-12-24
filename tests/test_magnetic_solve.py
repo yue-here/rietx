@@ -2359,6 +2359,16 @@ def test_nothing_to_solve_is_said_only_of_moments_that_were_tested():
     assert "1 of the 2 moments had no esd" in reason, reason
     assert "unmagnetised" not in reason, reason
 
+    # a lone modulus that failed beside a mixed position with no verdict: the
+    # position may carry 3 μ_B, so the pattern is not said to look unmagnetised
+    mixed = MomentRow(label="Fe1", ion="Fe3+", magnitude=3.0, esd=None,
+                      crystalaxis=(3.0, 0.0, 0.0), supported=None,
+                      cosited_with=("Cr1",), cosited_magnitude=3.0)
+    verdict, reason = rank_of(failed, mixed)
+    assert verdict == "nothing to solve"
+    assert "position of Fe1 was not tested" in reason, reason
+    assert "unmagnetised" not in reason, reason
+
     # each modulus of a pair has an esd, the sum the powder measures has none
     pair = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
                          pair_m=2.83, pair_esd=None).moments

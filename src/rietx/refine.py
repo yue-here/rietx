@@ -172,10 +172,12 @@ from .params.vector import (
 from .report.distortion import distortion_totals as _distortion_totals
 from .report.magnetic import (
     _magnetic_fraction,
+    cosited_moments,
     low_angle_asymmetry_findings,
     magnetic_width_findings,
     moment_angle_stationary_diagnostics,
     moment_unsupported_diagnostics,
+    stationary_angle_paths,
 )
 from .report.schemas import (
     THRESHOLDS_VERSION,
@@ -3730,6 +3732,19 @@ class Refinement:
         #: the rows a package trial holds fixed, each on its own (WP-2341,
         #: A9; :meth:`_pin`).  Empty on every tree a caller holds.
         self._pins: tuple[str, ...] = ()
+        #: whether ``fit`` and ``run_stage`` refit each mixed-occupancy
+        #: position with its moment held at zero, the statistic its support
+        #: verdict is read on (issue #1692, the #1725 build;
+        #: ``strategy.cosited_support.attach_position_support``).  Two refits a
+        #: position, so unlike ``_auto_intervals`` it stays on in the solve's
+        #: and a series' own fits, whose eligibility reads that verdict;
+        #: :meth:`_trial` turns it off, which also keeps the refits from
+        #: starting refits of their own.
+        self._auto_support = True
+        #: ``(result, {group dof0 paths: PositionNull})``: those refits, keyed
+        #: to the result they were measured against.  Never serialized, and
+        #: dropped with ``result_``.
+        self._position_nulls: tuple | None = None
         #: whether ``run_stage`` stops after the statistics and returns a
         #: :class:`_ProfileRefit` in place of a result (WP-2354, C1a).  Only a
         #: trial whose caller reads nothing else sets it, through
@@ -3978,6 +3993,7 @@ class Refinement:
         self.result_ = None
         self._answer_covariance = None
         self._answer = None
+        self._position_nulls = None
         self.stage_reports_ = []
 
     def _freeze_answer(self) -> dict:
@@ -4346,6 +4362,7 @@ class Refinement:
                                  history=False)
             self._carry_into(ref)
         ref._auto_intervals = False
+        ref._auto_support = False
         ref._statistics_only = statistics_only
         ref._fit_holds_only = fit_holds_only
         return ref
@@ -8790,6 +8807,12 @@ class Refinement:
                                        outcome.discarded_subspace)
             self._answer = self._freeze_answer()
             self._stamp(self.result_, tree)
+            if self._auto_support:
+                # #1692 (the #1725 build): each co-sited position's support is
+                # read on a refit with its moment held at zero, on copies
+                from .strategy.cosited_support import attach_position_support
+
+                attach_position_support(self, data, cancel=cancel)
             if self._auto_intervals:
                 # WP-2002, B2: an angle the answer stage left out of its
                 # covariance carries its profile interval in place of an esd.
@@ -9599,6 +9622,11 @@ class Refinement:
                                        outcome.discarded_subspace)
             self._answer = self._freeze_answer()
             self._stamp(self.result_, tree)
+            if self._auto_support:
+                # ``fit``'s rule (#1692), on this stage's own record
+                from .strategy.cosited_support import attach_position_support
+
+                attach_position_support(self, data, cancel=cancel)
             if self._auto_intervals:
                 # ``fit``'s rule (WP-2002, B2), on this stage's own record
                 from .strategy.parameter_interval import (
@@ -10062,6 +10090,9 @@ class Refinement:
         live = self._answer_covariance
         kw.setdefault("covariance", live if live is not None
                       and live[0] is self.result_ else None)
+        nulls = self._position_nulls
+        kw.setdefault("position_nulls", nulls[1] if nulls is not None
+                      and nulls[0] is self.result_ else None)
         return build_report(self.result_, model=self._model,
                             values=answer["values"], plan=plan,
                             structure=answer["structure"],
@@ -13814,8 +13845,16 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         diagnostics = diagnostics + moment_angle_stationary_diagnostics(
             stage_results[-1], params, structure=structure)
     # WP-2060: a modulus the data do not support, the FitReport's verdict on
-    # the result, where its esd would otherwise read as an interval
-    diagnostics = diagnostics + moment_unsupported_diagnostics(params)
+    # the result, where its esd would otherwise read as an interval.  On a
+    # mixed-occupancy position the verdict is the position's moment, its esd
+    # through this answer's own covariance (issue #1692)
+    diagnostics = diagnostics + moment_unsupported_diagnostics(
+        params, cosited_moments(
+            model, values, stderr_phys,
+            None if stderr_internal is None else
+            (None, table, theta, stderr_internal, correlation, discarded),
+            stationary=(stationary_angle_paths(stage_results[-1])
+                        if stage_results else ())))
     # a form-factor row evaluated past its fitted range, read off the
     # model's own compile-time check, once per result
     diagnostics = diagnostics + _form_factor_range_diagnostics(model)
