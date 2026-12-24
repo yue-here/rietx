@@ -6,11 +6,15 @@
    *
    * The band is the server's (`GET /api/background`, `gui/background.py`): the
    * curve's esd at each channel through the whole covariance, so this graph
-   * computes no statistic. It draws the band at `BAND_LEVEL` esd times the
-   * multiplier chosen on the title line ("Band ± 3 15 60 esd": the ± once,
-   * so the choices read as half-widths without the sign on each, Yue,
-   * 2026-12-18: "Either use it once or not at all"), and says both apart in
-   * that control's tooltip.
+   * computes no statistic. On a Pawley fit it is the finished fit's own esd,
+   * from the data alone (WP-2368), so it is gone until the next Refine once
+   * that fit no longer describes the curve, a pending hold included. The
+   * control's tooltip then says why, and the title line says "No band yet"
+   * where the next Refine brings one (`noBandYet`). It draws the band at
+   * `BAND_LEVEL` esd times the multiplier chosen on the title line
+   * ("Band ± 3 15 60 esd": the ± once, so the choices read as half-widths
+   * without the sign on each, Yue, 2026-12-18: "Either use it once or not at
+   * all"), and says both apart in that control's tooltip.
    *
    * The prototype's screen, restated in WP-2218 § Context: the title line
    * holds Type and "Band", and no title, since the tab names the graph (Yue,
@@ -65,6 +69,7 @@
   import {
     BAND_LEVEL,
     BAND_MULTIPLIERS,
+    bandRuns,
     bandTitle,
     coefficientTerms,
     columnExtremes,
@@ -73,6 +78,7 @@
     holdable,
     holdsApply,
     niceTicks,
+    noBandYet,
     termIndex,
     withLambda,
     type BackgroundHeader,
@@ -531,16 +537,22 @@
   /** A watching window holds nothing: its chips say which terms are held. */
   const holdsLabel = $derived(watching ? "Held terms" : "Hold at last fit");
 
+  /** The words "No band yet" stand where a refusal or a wait would, and give
+   *  way to either (Yue, 2026-12-24, WP-2368). */
+  const bandOwed = $derived(!!header && !loadError && !error && !busy
+    && noBandYet(header, esd, watching));
+
   /** The title line carries no title: the tab names the graph (Yue,
    *  2026-12-18: "drop the title completely, since it's aleady in the tab").
-   *  What is left is the state, a preview, a refusal or a wait, and its
-   *  tooltip says it whole. */
+   *  What is left is the state, a preview, a refusal, a wait or a missing
+   *  band, and its tooltip says it whole. */
   const titleTip = $derived([
     step ? `Background at step ${step}` : "",
     previewing ? `Preview: the band once ${drawnHolds.length} pending hold`
       + `${drawnHolds.length === 1 ? "" : "s"} apply` : "",
     error ? `Edit refused: ${error}` : "",
     loadError ? `Band refused: ${loadError}` : "",
+    header && bandOwed ? bandTitle(header, esd) : "",
   ].filter(Boolean).join(". ") || null);
 
   let canvas = $state<HTMLCanvasElement | null>(null);
@@ -620,13 +632,12 @@
       ctx.fillStyle = ink.bkg;
       ctx.globalAlpha = 0.3;
       ctx.beginPath();
-      for (let i = 0; i < tt.length; i++) {
-        const x = px(tt[i]), y = py(bg[i] + half[i]);
-        if (i) ctx.lineTo(x, y);
-        else ctx.moveTo(x, y);
+      for (const [first, last] of bandRuns(half)) {
+        ctx.moveTo(px(tt[first]), py(bg[first] + half[first]));
+        for (let i = first + 1; i <= last; i++) ctx.lineTo(px(tt[i]), py(bg[i] + half[i]));
+        for (let i = last; i >= first; i--) ctx.lineTo(px(tt[i]), py(bg[i] - half[i]));
+        ctx.closePath();
       }
-      for (let i = tt.length - 1; i >= 0; i--) ctx.lineTo(px(tt[i]), py(bg[i] - half[i]));
-      ctx.closePath();
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -697,7 +708,8 @@
       {#if previewing}<b class="pv">Preview</b>{/if}
       {#if loadError}<span class="bad">Band refused</span>
       {:else if error}<span class="bad">Edit refused</span>
-      {:else if busy && !watching}<span>waiting for the run</span>{/if}
+      {:else if busy && !watching}<span>waiting for the run</span>
+      {:else if bandOwed}<span>No band yet</span>{/if}
     </div>
     <div class="gctl">
       {#if kind === "chebyshev" || kind === "pspline" || kind === "manual"}
@@ -719,7 +731,7 @@
            total reads ± 3 ESD, but band drawn is indicated at X1. What does
            that mean?"), the ± written once before them (Yue, 2026-12-18:
            "Either use it once or not at all") -->
-      <span class="vg" title={header ? bandTitle(header, esd) : null}>Band ±
+      <span class="vg" title={header ? bandTitle(header, esd, watching) : null}>Band ±
         <span class="segmented" role="group" aria-label="Band">
           {#each BAND_MULTIPLIERS as m (m)}
             <button class:on={multiplier === m} aria-pressed={multiplier === m} disabled={!esd}
