@@ -324,6 +324,9 @@ TOPAS_FEATURES_NOT_IMPORTED | refined.inp: this import is partial. The file stat
 
 A construct the reader cannot carry without misrepresenting the file is refused by name.
 A rigid body, `occ_merge`, a stacking-fault phase and a time-of-flight dataset are refused, because the numbers read back fine and the model would be wrong.
+An equation the reader cannot evaluate, such as one with an `If`, needs its value in the file.
+Run the file in TOPAS with `: 0` after the equation and read the output file, or write the value in place of the equation.
+A file that still holds the bare `: 0` is refused, naming the line and the equation ([Equations and `existing_prm`](../reference/foreign-files.md#equations-and-existing_prm)).
 [Names in other programs](../reference/foreign-names.md) maps each rietx parameter to its TOPAS name and gives the unit conversions.
 
 ### Porting an input that does not read
