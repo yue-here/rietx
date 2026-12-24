@@ -2861,7 +2861,7 @@ def _provenance_line(provenance: Provenance) -> str:
 def _background_alone(stats: Statistics) -> str:
     """``rwp_without_phases`` as the words that follow a printed Rwp, empty
     where it was not computed.  It prints beside every Rwp a result prints by
-    default (ruled 2026-12-24, WP-2005): two equal numbers on one line are how a
+    default (WP-2005): two equal numbers on one line are how a
     reader learns that the phases explain nothing."""
     alone = stats.rwp_without_phases
     return "" if alone is None else f" (background alone {alone:.4f})"

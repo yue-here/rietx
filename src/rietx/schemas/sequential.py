@@ -122,7 +122,7 @@ def _passed_over(fit) -> bool:
         return fit.carried is False
     from ..report.layer2 import _beats_background
 
-    return not _beats_background(fit, effective=True)
+    return not _beats_background(fit)
 
 
 class SeriesEntry(Base):

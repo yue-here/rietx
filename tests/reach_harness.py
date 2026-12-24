@@ -241,7 +241,7 @@ def background_test(result) -> dict:
 
     layer2.hamilton_justified = hamilton
     try:
-        beats = layer2._beats_background(result, effective=True)
+        beats = layer2._beats_background(result)
     finally:
         layer2.hamilton_justified = inner
     ((chi2_r, chi2_f, n, n_r, n_added), kw), = calls

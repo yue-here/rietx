@@ -240,7 +240,7 @@ def _hamilton_f(chi2_restricted: float, chi2_full: float, n_points: int,
 _BACKGROUND_TEST_ALPHA = 0.05
 
 
-def _beats_background(fit, *, effective: bool) -> bool:
+def _beats_background(fit) -> bool:
     """Whether ``fit``'s phases explain any of its pattern (WP-2005).
 
     ``fit`` is a :class:`~rietx.schemas.results.RefinementResult`.  Hamilton's
@@ -250,20 +250,15 @@ def _beats_background(fit, *, effective: bool) -> bool:
     one σ, so the squared ratio of the two is the χ² ratio.  The added
     parameters are the free ones that are not background coefficients.
 
-    Two acts of the package's own rest on it, and no finding.  They count the
-    observations differently, because their mistakes cost differently.
-
-    - A series' retry and what it carries on (``schemas.sequential.
-      _passed_over``) count N/f², ``effective=True``
-      (:func:`~rietx.optimize.statistics.effective_sample_size`), as the esds
-      do.  A misfit is serially correlated, and at N a few chance overlaps of a
-      wrong phase read as significant: of 30 wrong single-phase fits to
-      laboratory patterns 10 passed at N and none at N/f².  The price is a right
-      phase over a background held 5 % off, where f is 27 and the fit does not
-      pass; a series then spends the retries and starts the next frame from an
-      earlier one.
-    - The extraction a structure solve accepts (``SolveCost.from_pawley``)
-      counts N, since a wrong refusal there stops the caller.
+    A series' retry and what it carries on rest on it
+    (``schemas.sequential._passed_over``), and no finding.  It counts N/f²
+    observations (:func:`~rietx.optimize.statistics.effective_sample_size`),
+    as the esds do.  A misfit is serially correlated, and at N a few chance
+    overlaps of a wrong phase read as significant: of 30 wrong single-phase
+    fits to laboratory patterns 10 passed at N and none at N/f².  The price is
+    a right phase over a background held 5 % off, where f is 27 and the fit
+    does not pass; a series then spends the retries and starts the next frame
+    from an earlier one.
 
     An exception to DESIGN Rule 4 ("an Rwp comparison is never its evidence"),
     ruled by the maintainer 2026-11-17: a significance test against a nested
@@ -283,8 +278,7 @@ def _beats_background(fit, *, effective: bool) -> bool:
                        if p.vary and p.path.startswith("instrument.background."))
     n_added = max(stats.n_free_parameters - n_background, 1)
     counted = (alone ** 2, stats.rwp ** 2, stats.n_points, n_background, n_added)
-    n = (effective_sample_size(stats.n_points, stats.esd_inflation) if effective
-         else float(stats.n_points))
+    n = effective_sample_size(stats.n_points, stats.esd_inflation)
     if _hamilton_f(*counted, n_effective=n) is None:
         n = float(stats.n_points)
         if _hamilton_f(*counted, n_effective=n) is None:

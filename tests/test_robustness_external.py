@@ -613,9 +613,9 @@ def _nacl_pattern(tmp_path, *, cell_error=0.0):
     return start, ins, pattern
 
 
-def _beats(result, *, effective=False) -> bool:
+def _beats(result) -> bool:
     from rietx.report.layer2 import _beats_background
-    return _beats_background(result, effective=effective)
+    return _beats_background(result)
 
 
 # max_iter = 1 is what truncates a one-parameter stage now that the budget is
@@ -676,8 +676,8 @@ def test_the_background_test_counts_effective_observations():
     # the same small gain, significant over 10 000 independent channels and not
     # over the 10 000/3² the residual's correlation leaves
     gain = dict(rwp=0.8595, alone=0.8600, n=10_000)
-    assert _beats(_tested(**gain, esd_inflation=3.0))
-    assert not _beats(_tested(**gain, esd_inflation=3.0), effective=True)
+    assert _beats(_tested(**gain))
+    assert not _beats(_tested(**gain, esd_inflation=3.0))
 
 
 def test_a_fit_with_no_degrees_of_freedom_left_compares_the_two_rwp():
@@ -686,7 +686,7 @@ def test_a_fit_with_no_degrees_of_freedom_left_compares_the_two_rwp():
     assert not _beats(_tested(0.5, 0.5, n=10, n_free=10))
     # and where only N/f² is spent, at N: a collapse lower by rounding is one
     rounded = _tested(0.5 * (1 - 1e-9), 0.5, n=1000, n_free=60, esd_inflation=20.0)
-    assert not _beats(rounded, effective=True)
+    assert not _beats(rounded)
 
 
 @pytest.mark.parametrize("n_terms", [1, 4])
@@ -710,10 +710,10 @@ def test_a_correct_phase_over_a_held_background_is_not_a_collapse(tmp_path, n_te
     result = Refinement(start, ins).run_stage(data, scale)
     row = result.parameter("phases.0.scale")
     assert abs(row.value - 20.0 * 3e-5) < 3.0 * row.stderr
-    assert _beats(result)
+    assert result.statistics.rwp < 0.85 * result.statistics.rwp_without_phases
     # the known price of counting N/f²: the background misfit correlates every
     # channel, so a series retries this frame and starts nothing from it
-    assert not _beats(result, effective=True)
+    assert not _beats(result)
 
     # the same held background under a cell 3 % off: the scale collapses, and says so
     off, ins_off, _ = _nacl_pattern(tmp_path, cell_error=0.03)
@@ -764,7 +764,7 @@ def test_a_correct_phase_over_a_bounded_background_is_not_a_collapse(tmp_path, k
     assert "BOUND_HIT" in codes                     # the limit is what the fit met
     row = result.parameter("phases.0.scale")
     assert abs(row.value - 20.0 * 3e-5) < 3.0 * row.stderr
-    assert _beats(result)
+    assert result.statistics.rwp < 0.85 * result.statistics.rwp_without_phases
 
     # a bounded background still leaves a collapse visible (cell 3 % off, scale to zero)
     off, ins_off, _ = _nacl_pattern(tmp_path, cell_error=0.03)
@@ -818,7 +818,7 @@ def test_a_fit_with_no_phase_in_it_is_its_own_background_only_fit(tmp_path, kind
     assert ("BOUND_HIT" in {d.code for d in result.diagnostics}) == (kind == "bounded")
     stats = result.statistics
     assert stats.rwp_without_phases == pytest.approx(stats.rwp, rel=1e-6)
-    assert not _beats(result) and not _beats(result, effective=True)
+    assert not _beats(result)
 
 
 def test_a_declared_sharp_peak_does_not_hide_a_collapse(tmp_path):

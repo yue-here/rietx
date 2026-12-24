@@ -292,8 +292,8 @@ def test_a_joint_fit_names_the_width_on_the_histogram_it_belongs_to(broad):
 
 
 def test_every_rwp_a_result_prints_stands_beside_the_background_alone(broad):
-    """The number is the whole message, so it must be hard to miss (ruled
-    2026-12-24, WP-2005): on one line with Rwp, wherever one prints."""
+    """The number is the whole message, so it must be hard to miss (WP-2005):
+    on one line with Rwp, wherever one prints."""
     ref = Refinement(*_lab6(), history=False)
     result = ref.fit(broad, plan=PLAN_NO_WIDTHS, telemetry=False)
     s = result.statistics
@@ -334,4 +334,4 @@ def test_a_result_saved_with_the_old_error_still_opens_and_reads_as_it_did(broad
     assert "MODEL_FAR_FROM_DATA" in {d.code for d in old.diagnostics}
     assert old.status == "converged" and not old.usable
     assert "error[MODEL_FAR_FROM_DATA]" in old.summary()
-    assert _beats_background(old, effective=True)       # never tested, never refused
+    assert _beats_background(old)       # never tested

@@ -245,48 +245,43 @@ its tier.
 
 - **2026-12-24** — `MODEL_FAR_FROM_DATA` removed and its number put on the result, on branch
   `wp2005-no-far-from-data-error` from `main` (ghostshift runner, unattended).
-  *Ruling:* Yue, 2026-12-24, on the brief: "K. Go. I think "is this our call to make?" Is a good question to
-  ask". It supersedes his rulings of 2026-11-17 (the error) and 2026-11-22 (its tier) for the error. The
-  Hamilton test and its 0.05 stay, for two acts of the package's own. The lead's statement of the ruling, which this
-  build followed: "A series still retries such a frame from a fresh start, on the same test, keeps the best attempt,
-  seeds no successor from it when nothing beat the background, and records what it did. It does not call the frame
-  failed or unrecovered."
+  *Ruling:* Yue, 2026-12-24, on whether the lost fits need words as well as the number: "Number is enough if I'm
+  right in thinking this level of mistake is hard to miss by callers". The error therefore goes, which supersedes the
+  rulings of 2026-11-17 (the error) and 2026-11-22 (its tier). He ruled nothing else here but the name
+  `rwp_without_phases`: "Go with your leans on the two we discussed", this name being one of the two.
+  *Settled by Claude, waiting for Yue:* a series steps over a frame no better than its background alone; the test counts
+  N/f² observations; and the field that records it is named `carried`. The name sits near two unrelated ones, the
+  series' `carry=` argument and `on_error="carry"`. The two audit rows, `SeriesEntry.carried` and
+  `report.layer2._BACKGROUND_TEST_ALPHA`, carry no `approved` date, so
+  `test_audit_table.py::test_an_audited_row_carries_its_evidence` fails until he rules. The table has no state for a
+  new tier-3 row that waits: `unaudited` is refused for a new name by `tests/audit_delta.py`.
   *Done:* `Statistics.rwp_without_phases`, the Rwp of the background refitted with no phase, for a single fit
-  and per pattern of a joint one. `usable` no longer reads `False` on a fit at that Rwp. A refinement now
+  and per pattern of a joint one. It prints beside Rwp, on the same line, wherever a result prints its Rwp: `summary()`,
+  `print(result)`, a series' pattern rows and the last fit of `print(refinement)`. This departs from the ruling of
+  2026-11-21, that a removed verdict leaves its number in a field and prints nowhere new, on his condition that the
+  mistake is hard to miss. `usable` no longer reads `False` on a fit at that Rwp. A refinement now
   raises no `error` diagnostic, so `usable` equals `status == "converged"`, and its docstring, the manual and
   the skill say so. A series retries a frame no better than its background, carries nothing on from it and
-  records `SeriesEntry.carried`; it no longer calls the frame unrecovered. The re-fit's fallback and the GUI's
-  series seed use the same test. `SolveCost.from_pawley` refuses on it at the channel count.
-  *Names:* `rwp_without_phases` is ruled by Yue, 2026-12-24: "Go with your leans on the two we discussed", this name
-  being one of the two. `carried` waits for him. It sits near two unrelated names, the series' `carry=` argument and
-  `on_error="carry"`.
+  records it; it no longer calls the frame unrecovered. The re-fit's fallback and the GUI's series seed use the
+  same test.
+  *The structure solver's refusal is dropped*, settled by Claude on the ruling above and Rule 1. The cost reads an
+  extraction's cell, profile and background and solves its own intensities. On a synthetic phase of 36σ, two draws of
+  two, the Le Bail partition ends above the background alone with the cell right to 0.1 %, and the cost still ranks the
+  true structure above all 200 shuffles of its |F|². `main` refused both. `SolveCost.records["extraction"]` holds the
+  two Rwp. A wrong cell is no longer refused either: NAC 3 % off reads 29 beside 0.88, and at 11σ to 18σ the Le Bail
+  cell had walked 0.9 to 7 % off in all six draws.
   *Measured at `108e78b5a`, development data throughout.* The error fired on 219 of 348 lost fits. Of the
-  others, 12 converged with no sign that the phase was absent. They get the number and no words. The lead settled
-  that after a blind check, and Yue confirmed it the same day: "Number is enough if I'm right in thinking this level of
-  mistake is hard to miss by callers". So the number prints beside Rwp, on the same line, wherever a result prints its
-  Rwp: `summary()`, `print(result)`, a series' pattern rows and the last fit of `print(refinement)`. That is the
-  exception to the ruling of 2026-11-21 that a removed verdict leaves its number in a field and prints nowhere new. At the effective count N/f² the test fails 30 of 30 wrong single phases on six
-  laboratory patterns, against 18 to 20 at N, and none of 179 right or recovered fits. Eleven series at five
+  others, 12 converged with no sign that the phase was absent. At N/f² the test fails 30 of 30 wrong single phases on
+  six laboratory patterns, against 18 to 20 at N, and none of 179 right or recovered fits. Eleven series at five
   noise draws hold 260 frames with a phase: 236 end right, 224 with no retry, and 229 to 233 where an empty
   frame may seed the next one. Either count gives the same 236; N/f² also passes over two half-captured frames.
-  *Settled by Claude under Rule 1 and those measurements:* the effective count for the series, because a retry
-  costs seconds; N for the solver, because a refusal there stops the caller; no p-value field; `carried` as the
-  chain's record. `Diagnostic.view` keeps its mechanism with no code using it.
-  *Known mistakes.* A right phase over a background held 5 % off has f = 27, so a series retries that frame and
+  *Also settled by Claude:* no p-value field, since the two Rwp are the statistic. `Diagnostic.view` stays, which Yue
+  approved on 2026-11-18 (WP-1133); no code uses it now.
+  *Known mistake.* A right phase over a background held 5 % off has f = 27, so a series retries that frame and
   seeds nothing from it. It takes a phase faint beside the misfit: three LaB₆ ramps over a background held 5 % low (40
-  counts, 2000 counts, and 2000 counts with the phase 20 times weaker) carried all seven frames at either count. `from_pawley` refuses a weak Le Bail phase of 36σ whose cell is right to 0.1 %, on two
-  draws of two, as it did before this change. Its Pawley extraction is accepted, and the message says to refit in
-  that mode. At 11σ to 18σ the Le Bail cell had walked 0.9 to 7 % off in all six draws, so a refusal there is
-  right; one of the six is accepted. A test of the cost's own free-intensity solve would accept the 36σ case, and
-  it also accepts the walked cells. It is not built.
-  *Gates* (Windows 11, Python 3.12, `[dev]`): the fast suite once with `main` at
-  `18f6499fa` merged in, 23664 passed, 634 skipped, 7 failed. Five failures were this change's and are fixed; their
-  files then passed. The other two are `test_gui_dist.py`'s, because `gui/src` changed and `main` builds the dist.
-  Slow rows of the twelve files that touch this, 21 passed. Vitest 1311 passed. Ruff clean, Vale 0 errors.
-  `tests.reader_output` within its budget. The tutorials' text outputs gained the printed pair alone; notebook 05 was
-  rebuilt from its failed-pattern cells on. There, on Windows, the pattern after the 2 % jump ends at Rwp 0.91 on
-  `main` and here alike, where the committed output recovers it at 0.04. That output is kept.
-  *Left:* nothing of the ruling. The scripts in `docs/wp/2017-batch/` import a spy this change removed, and run
+  counts, 2000 counts, and 2000 counts with the phase 20 times weaker) carried all seven frames at either count.
+  GATES_HERE
+  *Left:* Yue's answers above. The scripts in `docs/wp/2017-batch/` import a spy this change removed, and run
   at the commits they name.
 
 - **2026-12-24** — `roughness_depression` renamed to `roughness_intensity_decrease`, on branch

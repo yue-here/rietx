@@ -158,8 +158,7 @@ class ExtractionRefused(ValueError):
     it is not a free-intensity extraction of the pattern.  ``"unconverged"``:
     the solver did not report ``converged``, so the frozen profile is not the
     extraction's.  ``"poor"``: the fit is not a fit of this pattern, by the
-    package's own reading (``RefinementResult.usable``), or fits no better
-    than the background alone.  ``"magnetic"``: the
+    package's own reading (``RefinementResult.usable``).  ``"magnetic"``: the
     compile draws a magnetic term for some phase; that term is a second function
     of the atoms (its own form factor, and under WP-1343 its own frozen
     windows) that one |F|² per reflection and the dummy-atom compile cannot
@@ -674,20 +673,20 @@ class SolveCost:
         refinement that holds no fit or a Rietveld fit, one whose solver did not
         converge, one the package calls unusable
         (:attr:`~rietx.schemas.results.RefinementResult.usable`, WP-1902), so
-        an error-level code added later refuses here with no edit, and one that
-        fits no better than the background alone
-        (``report.layer2._beats_background``, WP-2005).  The last
-        explains nothing of the pattern.  It refuses a
-        non-extraction, such as WP-1028 §(c)'s Le Bail fit of NAC with its cell
-        3 % off, which converges at Rwp ≈ 29.  It is not a quality bar: an
-        extraction that caught only part of the pattern can pass it.  Nor is
-        it free of mistakes: a weak Le Bail phase can end above the background
-        alone with its cell right to 0.1 %, and is refused (synthetic, 36σ of
-        matched-filter strength), where its Pawley extraction is taken.
+        an error-level code added later refuses here with no edit.
+
+        An extraction no better than the background alone is **not** refused
+        (WP-2005).  The cost reads the extraction's cell, profile and
+        background and solves its own intensities, so the extraction's Rwp
+        does not say whether the cost is good: a weak phase's Le Bail
+        partition can end above the background with its cell right to 0.1 %,
+        and that cost ranks the true structure first.  A wrong cell reads the
+        same way.  ``records["extraction"]`` holds both numbers for the caller
+        to compare: ``rwp``, the extraction's, and ``rwp_without_phases``, the
+        background's alone (``None`` where the fit did not record it).
         """
         from ..model.forward import WINDOW_AREA_TOL, compile_model
         from ..params.vector import ParameterTable
-        from ..report.layer2 import _beats_background
 
         instrument = refinement.fitted_instrument
         # the dummy-atom compile drops every moment, so ask the fitted one
@@ -717,15 +716,6 @@ class SolveCost:
                 "poor", f"the extraction carries {errors} at Rwp {rwp:.3g}, so "
                 "the package calls it unusable (RefinementResult.usable): it is "
                 "not a fit of this pattern")
-        if not _beats_background(result, effective=False):
-            alone = float(result.statistics.rwp_without_phases)
-            raise ExtractionRefused(
-                "poor", f"the extraction reaches Rwp {rwp:.3g} and the background "
-                f"alone reaches {alone:.3g}, so its phases explain nothing of the "
-                "pattern; check the cell, the wavelength, the zero shift and the 2θ "
-                "range, then refit"
-                + (" in Pawley mode, since a Le Bail partition of a weak phase "
-                   "can end above the background" if result.mode == "lebail" else ""))
         structure = blind_structure(refinement.fitted_structure, phase, nuisance)
         # at the declared stages' windows, never a closing stage's (WP-2002):
         # those keep M0 banded, and at 1e-3 NAC's grew a third denser, so the
@@ -745,7 +735,9 @@ class SolveCost:
                               group=resolve_group(solved.space_group,
                                                   solved.symmetry_operations))
         cost.records["extraction"] = {"mode": result.mode, "status": result.status,
-                                      "rwp": rwp}
+                                      "rwp": rwp,
+                                      "rwp_without_phases":
+                                          result.statistics.rwp_without_phases}
         # the extraction's own shells, read and never recomputed: the cost's
         # compile carries dummy-atom intensities, and the fraction is a
         # comparison of intensities (WP-2344)
