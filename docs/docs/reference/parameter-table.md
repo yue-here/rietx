@@ -290,9 +290,9 @@ Restraints are declared on `Phase.restraints`, or `Structure.restraints` for a s
 | a multiplier on the row | `BondRestraint.weight`, 1 by default | `AngleRestraint.weight`, 1 by default | `ValueRestraint.weight`, 1 by default |
 | the symmetry image | `BondRestraint.op_index`, `BondRestraint.translation` | `AngleRestraint.op_index_i`, `AngleRestraint.translation_i`, `AngleRestraint.op_index_k`, `AngleRestraint.translation_k` | none |
 
-An atom field is a position in `Phase.atoms`, counted from 0, as in the names.
+An atom field is a position in `Phase.atoms`, counted from 0.
 Each restraint adds one row, √weight·(computed − target)/σ, after the data rows {eq}`par-restraint`.
-`sigma` sets how hard the restraint pulls, and `weight` multiplies the row on top of it.
+`sigma` sets how hard the restraint pulls, and `weight` multiplies the row.
 `Stage.restraint_weight_scale` multiplies every row for one stage {eq}`par-restraint-weight`.
 
 The rows enter the covariance, so they tighten the esds of the parameters they touch.

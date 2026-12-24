@@ -1,8 +1,7 @@
 # WP-1995 — Soft restraints in a joint fit
 
-Milestone: parametric · Status: 🔄 2026-12-20 — restraints reach a joint fit, PR #1492 merged 2026-12-13 (`d5b132919`); its review follow-ups merged as PRs #2236 and #2234 (2026-12-20); the expression penalty task remains
+Milestone: parametric · Status: ✅ 2026-12-24 — a joint fit takes a structure's soft restraints, and a restraint can be a formula, in a single fit and a joint one (PRs #1492, #2234, #2236 and #2610)
 Depends on: 1964 (the grammar, for the penalty task alone)
-Priority: P2 2026-11-04 — was P3: the parametric milestone takes it, since an expert's restraints stop at the joint fit, and a penalty is how a bound on a nonlinear target can hold
 
 ## Goal
 
@@ -97,11 +96,6 @@ one per pattern.
   task 1, with one origin row block per shared structure or a fallback to
   `"hold"`, reusing this WP's placement once it lands.
 
-### Inherited
-
-- **2026-12-09, from [2029](2029-whether-the-centroid-fixes-a-polar-origin-by-default.md): the centroid's joint-fit refusal is lifted, and its placement is a precedent.** `joint._refuse_centroid_origin` is gone. `model/origin.compile_joint_origin` builds one origin row block per shared structure. The rows ride in the first sliding pattern's own row block, scaled by 1/√w_h so the stacked row is unweighted, and the other patterns carry none. Sharing is read off the coordinate DOFs, since a tied x/y/z row keeps its bare joint name. A soft restraint over a shared structure could take the same placement rather than a new block below every pattern's rows.
-- **2026-12-08, from [2332](2332-rigid-bodies-in-a-joint-fit.md): `JointRefinement.check_rigid_bodies` waits on this WP.** The single fit's check refits each body against a released arm that bond and angle restraints hold near its template (`report/body_misfit.py`). A joint fit refuses soft restraints, so 2332 defined the verb on the joint class to raise `NotImplementedError` naming the single-pattern route. Once restraints run in a joint fit, the verb can be built, and the refusal, its test (`test_the_body_verbs_a_joint_fit_lacks_are_refused_by_name`) and the manual's `reference/joint.md` § Rigid bodies change with it.
-
 ## Tasks
 
 - [x] `_multi_closures`: read each model's below-data blocks from
@@ -120,7 +114,7 @@ one per pattern.
       blocked layouts agree.
 - [x] Remove the refusal line from 1325's, 1962's and 1963's seams (forward
       references).
-- [ ] A penalty written in 1964's grammar, as a row block in the same seam, with an
+- [x] A penalty written in 1964's grammar, as a row block in the same seam, with an
       exact derivative from the grammar's rules (§ Context, a penalty written as an
       expression). Tests: a
       hinge on a target holds it near its bound on a synthetic ramp, and the block joins
@@ -143,6 +137,78 @@ one per pattern.
   WP-1912 (the centroid refusal).
 
 ## Handover log
+
+### 2026-12-24 — a restraint can be a formula, and the WP closes
+
+A restraint can now be a formula of any parameters, in a single fit and in a joint
+one. A person can say "this cell edge should not pass 9.40 Å" about an edge that an
+equation of temperature sets, which no bound could say, and every pattern of the
+ramp then stays near that limit. Other programs call this a penalty. The answer was
+checked where it is known by hand, and a fit that declares none is unchanged. Three
+things wait for Yue's yes before the merge: the class name, how a formula names a
+parameter, and the stored form.
+
+- *Done.* Task 6. `ExpressionRestraint(expression, paths, target, sigma, weight, label)`
+  is a second kind on `Structure.restraints`, beside `LinearRestraint`. A name of the
+  formula is a key of `paths`, or else the variable `vars.<name>`. It compiles to one
+  row in the soft-restraint block (`model.restraints._Formula`), so its placement in a
+  joint fit is `_joint_restraint_shared`'s unchanged: once when every path is shared,
+  otherwise per pattern with `√w_h`, scaled by c_w. The value is `Expression.evaluate`
+  on every backend, and the numpy column is `Expression.gradient`.
+  `RestraintRow.kind` gains `"expression"`.
+- *Also changed, found on the way.*
+  - `refine._refuse_unreadable_rows` asks the three kinds that name entries, before a
+    stage runs, whether the fit has them. A `ValueRestraint` with a mistyped path had
+    raised a bare `KeyError` from inside the first stage.
+  - `JointRefinement(variables=)` accepts a variable that only a restraint reads. It had
+    been refused as "a column with no gradient". So `a - mu`, with `mu` refined, holds
+    each pattern's edge softly to one refined mean.
+  - A joint fit's report reads each restraint at the values the solve held it at,
+    chosen per restraint (`summarise_restraints(held_once=)`, which replaces
+    `_held_restraint_values`). This closes the 2026-12-20 gotcha: a row held once and a
+    row each pattern holds can now read the same size coefficient.
+- *What verifies it* (`tests/test_expression_restraint.py`). p·q = 6 and p − q = 1 land
+  on (3, 2). Two rows on one variable give their weighted mean. A row on a³ moves a
+  cell edge to the root of the data's quadratic plus the row's. A formula that is a
+  sum equals `LinearRestraint`. A shared row pulls the ramp's slope 2.0 of its esds,
+  where counting it in each of the four patterns would give 3.2. The hinge holds the
+  one pattern over the limit within 2 × 10⁻⁵ Å of it. `test_cross_backend.py` gains the
+  `toy_formula` state and a joint case.
+- *Settled by Claude, with a blind check of seven calls* (`docs/rulings.md` step 3).
+  - The row is squared, with a σ and a target of 0, as every sibling and GSAS-II have
+    it. TOPAS adds its `penalty` unsquared, and the manual's TOPAS page says how to
+    convert one.
+  - A row that reads only values the model fixes warns and stays, for all three kinds.
+    The checker picked silence, as the siblings had. The author's first pick was a
+    refusal, and the checker's case against it holds: one script may carry a row
+    through a cubic parent and its lower-symmetry child. A warning keeps that case
+    and still tells the person who mistyped, as `RESTRAINT_ON_FIXED_BODY_GEOMETRY` does.
+  - The formula reads no pattern coordinate, since no case needs one. The refusal says so.
+- *For Yue, at the merge.* The checker picked the same answer on each and sent all
+  three to Yue.
+  1. The name `ExpressionRestraint`, and `paths` for its map. "Restraint" is the
+     literature's term. The qualifier has no standard.
+  2. The map itself. The 2026-11-07 ruling on `tie(expression=)` (WP-2118) lets a
+     formula read variables only, and leaves a map for later if a case needs one. This
+     is the case: an equation's target cannot be tied to a variable. Without the map the
+     person repeats the equation in one restraint per pattern, its temperature typed in.
+  3. The stored form, additive under schema 0.64, which no release has written.
+- *Review.* `/code-review high --fix` found one thing, fixed: a joint fit refused a
+  variable that only a `ValueRestraint` reads (`_restrained_variables`).
+- *Generality.* No `_audit.py` change: no code, threshold, default or automatic action
+  was added. The judge was not dispatched.
+- *Skill.* One line in `surprises.md` 8.19: the class, and that its row is squared.
+- *Measured* (Windows 11, Python 3.12, `[dev]`, neither jax nor torch,
+  main `e4e580e5f` merged). The restraint, expression, joint-solver and cross-backend
+  files, slow rows included: 628 passed, 298 skipped, 2 xfailed. The jax and torch rows
+  are among the skips. `tests.reader_output` exits 0. The fast
+  suite on the final tree is still to run.
+- *Moved.* [1816](1816-a-body-keeps-its-declared-bonds.md) § Inherited takes the two
+  leftovers: `JointRefinement.check_rigid_bodies`, which waited on this WP, and the
+  per-pattern search for new contacts of the 2026-11-24 entry. WP-2029's note on where
+  the origin rows sit asked for nothing: the soft rows took their own stripe.
+- *Next.* Nothing here. WP-1816 owns what is left, and WPs 1962 and 1963 can reuse the
+  row block.
 
 ### 2026-12-20 (2nd session) — #1492's round-1 follow-ups merged as PR #2234
 
