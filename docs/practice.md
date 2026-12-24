@@ -512,9 +512,17 @@ Surveyed 2026-11-01 for WP-1977, on when Layer 0 should call a residual peak uni
   reader to read the difference curve by eye. A derivative-shaped residual at a line is a
   position, width or asymmetry misfit, and a peak where no line is calculated is a foreign
   phase. Neither gives a numeric rule.
+- Search-match programs, surveyed 2026-12-24 for WP-2004. Match! adjusts its 2θ window from the
+  average FWHM of the experimental peaks (checked (manual),
+  <https://www.crystalimpact.com/match/help/idh_options_searchmatch.htm>). QualX's automatic Δ2θ
+  takes the FWHM into account (search excerpts only). Neither publishes its factor. EVA's was not found.
+- Resolution, from optics. Two equal Gaussian lines show a dip only beyond 2σ = 0.849 FWHM, and two
+  Lorentzian ones beyond 0.577 (Sparrow 1916, *Astrophys. J.* 44, 76). rietx matches a scan's residual peak
+  within 0.85 of the drawn FWHM (`layer0.LAYER0_MATCH_FWHM`). A time-of-flight bank and the
+  satellite search match within 0.4.
 
 So the programs match an *observed* peak list to calculated lines, inside indexing, with a
-fixed angular or sin²θ window. None scales the window with the peak width, and none flags a
+fixed angular or sin²θ window. Only the search-match programs scale it with the peak width. None flags a
 difference-curve peak after a Rietveld fit. rietx's `unmatched_obs` has no direct precedent.
 The programs leave the difference curve to the person reading it. So rietx lists every
 residual peak and records what that reader looks at: whether a valley separates the peak

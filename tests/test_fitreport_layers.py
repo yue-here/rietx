@@ -919,9 +919,10 @@ def test_abstained_branch_actions_carry_execution_too(truth):
 
 def test_broad_peak_lobes_cap_impurity():
     """The broad-peak variant: residual lobes of 0.66°-wide peaks under a
-    0.05° zero error read as unmatched (the 0.08° matching tolerance is tiny
-    against the peak), and pre-WP-1054 they bought ``add_impurity_phase`` at
-    0.7.
+    0.05° zero error stand within 0.85 FWHM of their lines, and since WP-2004
+    the report matches them.  A fixed 0.08° is tiny against the peak and lists
+    them all, and pre-WP-1054 they bought ``add_impurity_phase`` at 0.7.  The
+    rest is read in that window.
 
     Since WP-1977 each row says it sits unresolved on the flank of a drawn
     peak (``UnmatchedPeak.flank``), and Layer 2 suggests no impurity phase
@@ -939,6 +940,9 @@ def test_broad_peak_lobes_cap_impurity():
     perturbed.zero_shift.value = 0.05
 
     report = _report_for(structure, perturbed, data)
+    assert not [u for u in report.unmatched
+                if u.kind == "unmatched_obs" and u.height_over_sigma > 8.0]
+    report = _report_for(structure, perturbed, data, match_tol_deg=0.08)
     assert report.abstained_reason, "the lobes must abstain the report"
     strong = [u for u in report.unmatched
               if u.kind == "unmatched_obs" and u.height_over_sigma > 8.0]

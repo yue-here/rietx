@@ -27,10 +27,9 @@ of the Brillouin zone drops in here without touching the arm.
 **Three places a residual peak can be, and the arm sorts them before it
 ranks anything.**  It does the split itself, from the positive residual peaks
 and the tick list, so that *one* radius — the validity radius — decides both
-halves.  Reusing Layer 0's ``unmatched_obs`` list instead would apply its
-tighter ``match_tol_deg`` to the tick test and the wider validity radius to the
-satellite test, and a peak 0.10° from a nuclear line would be called
-unexplained and then "indexed" by a candidate whose satellite sits 0.14° away.
+halves.  Layer 0's ``unmatched_obs`` list is matched within the wider
+``LAYER0_MATCH_FWHM``, so reusing it would test the ticks at one radius and
+the satellites at another.
 
 1. **On a calculated line.**  A nuclear misfit, or a k = 0 magnetic structure
    whose intensity coincides with the nuclear lines: a Le Bail extraction

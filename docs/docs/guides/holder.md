@@ -135,7 +135,7 @@ declared  unmatched peaks between 44.3 and 45.1°: []
 ```
 
 With the line ignored, the report finds its Kα2 image at 44.78°.
-The report matches an observed peak to a tick within the same {{ LAYER0_MATCH_TOL_DEG }}°, so the Kα1 image, beside the Kα2 tick of (400), is not listed.
+The report matches an observed peak to a tick within {{ LAYER0_MATCH_FWHM }} of a peak width, so the Kα1 image, beside the Kα2 tick of (400), is not listed.
 
 ## Check a peak the data may not have
 

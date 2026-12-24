@@ -9810,6 +9810,26 @@ ROWS: tuple[Row, ...] = (
                  "row stays on the record; the level is one Hamilton tabulates, the use ours. "
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
+    Row("rietx.report.layer0.LAYER0_MATCH_FWHM", "constant", tier=3, value=0.85,
+        evidence=("ours, set at Sparrow's limit (1916, Astrophys. J. 44, 76): two equal Gaussians "
+                  "closer than 2 sigma = 0.849 FWHM show no dip between them; a Lorentzian pair's "
+                  "limit is 0.577. Match! and QualX scale their windows with the FWHM and publish "
+                  "no factor (docs/practice.md). Measured on eight standards of three laboratories "
+                  "or beamlines, development data (Windows, 2026-12-24, WP-2004). Chance matches: "
+                  "of 300 lines planted at random places in each, 30 sigma high, the window hides "
+                  "5, 29, 12, 8, 20 and 43 % on SRM 660c, corundum, zincite, fluorite, brucite and "
+                  "fluorapatite, and 1 and 3 % on 11-BM NAC and the LaB6 capillary. That follows "
+                  "1 - exp(-1.7 n), n the lines per FWHM (0.031, 0.211, 0.076, 0.042, 0.173, 0.373, "
+                  "0.016, 0.022). 0.08 deg hid 40 and 26 % on the last two, 40 % on fluorapatite "
+                  "and 4 to 14 % on the rest. Fails: with the zero 0.1 to 0.7 FWHM off in seven of the standards and "
+                  "nothing foreign planted, 28 fits, the report counted 102 foreign peaks, against "
+                  "41 at 0.08 deg, 204 at 0.4 FWHM and 76 at 1; on the LaB6 capillary with the zero "
+                  "0.1 FWHM off, add_impurity_phase rises from 0.5 to 0.9. "
+                  "tests/test_match_window.py"),
+        grounds=("It decides which rows FitReport.unmatched lists, and so which can suggest an "
+                 "impurity phase (UnidentifiedPhase.present); no warning reads it. Each row "
+                 "carries its window and its flank. A dissenter would take 0.4, as the "
+                 "time-of-flight bank does, and list every misplaced line's lobes, or 1")),
     Row("rietx.report.layer0.LAYER0_MATCH_TOL_DEG", "constant", value=0.08),
     Row("rietx.report.layer0.TOF_REGION_GAP_CHANNELS", "constant", tier=3, value=20.0,
         evidence=("ours, inherited and untested on a bank: lines and residual peaks at most "

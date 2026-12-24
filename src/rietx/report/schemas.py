@@ -171,8 +171,8 @@ REINDEX_MIN_FAR_REGIONS = 3
 SHIFT_PAIR_WINDOW_DEG = 1.0
 #: An unmatched observed peak within this many (pattern-median) FWHM of a
 #: calculated position is shape/position misfit of that reflection, not a new
-#: line — the broad-peak regime, where the fixed 0.08° matching tolerance is
-#: far smaller than the peak itself.  Measured: residual lobes at 0.1–0.5 FWHM
+#: line: Layer 0 matches within 0.85 of the local FWHM, and a misfit's lobe can
+#: stand further out than that.  Measured: residual lobes at 0.1–0.5 FWHM
 #: from their tick on broad data; a genuine impurity at 12–14 FWHM.
 SHIFT_TICK_PROXIMITY_FWHM = 1.0
 #: ``add_impurity_phase`` confidence when *every* strong unmatched peak matches
@@ -374,8 +374,8 @@ class FlankEvidence(Base):
     an ``on_flank`` row on the same side, this one included.  A shape misfit
     leaves a lobe on every line strong enough to show it, so 6 of 6 reads
     differently from 1 of 20.  Both counts are ``None`` where ``on_flank`` is
-    False.  A lobe within ``LAYER0_MATCH_TOL_DEG`` of a tick is no row, so it
-    is not counted.  "Same side" is the whole test of similarity: each row's
+    False.  A lobe matched to a tick (:attr:`UnmatchedPeak.match_tol_deg`) is
+    no row, so it is not counted.  "Same side" is the whole test of similarity: each row's
     ``offset_fwhm`` is there to compare.
     """
 
@@ -402,15 +402,18 @@ class UnmatchedPeak(Base):
 
     ``flank`` is ``None`` where it was not measured: every ``unmatched_calc``
     row, and a row built outside :func:`.layer0.build_layer0`.  Its absence
-    never means "not on a flank".
+    never means "not on a flank".  ``match_tol_deg`` is the window the row was
+    judged by: ``layer0.LAYER0_MATCH_FWHM`` times the FWHM the fit drew at the
+    line nearest in widths, and never under half a channel.  It is ``None``
+    where the model has no line at all.
     """
 
     two_theta: float
     height_over_sigma: float
-    # "unmatched_obs" (no calc tick within LAYER0_MATCH_TOL_DEG) |
-    # "unmatched_calc"
+    # "unmatched_obs" (no calc tick within match_tol_deg) | "unmatched_calc"
     kind: str
     flank: FlankEvidence | None = None
+    match_tol_deg: float | None = None
 
 
 class UnidentifiedPhase(Base):

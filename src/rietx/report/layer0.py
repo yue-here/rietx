@@ -88,11 +88,11 @@ def residual_peak_indices(resid_norm: np.ndarray, *,
     """Indices of the positive residual peaks — one definition, two readers.
 
     :func:`build_layer0` keeps the ones with no calculated tick within
-    ``match_tol_deg`` as ``unmatched_obs`` and drops the rest; the satellite
+    its radius as ``unmatched_obs`` and drops the rest; the satellite
     arm (:mod:`rietx.report.satellites`) needs the **whole** list, because a
     residual peak sitting on a nuclear line, or on a reciprocal-lattice point
     the nuclear structure factor forbids, is the k = 0 evidence — and it sorts
-    them by its own radius rather than by ``match_tol_deg`` (that module's
+    them by the nearest line's radius and not the best one's (that module's
     docstring says why).  Factored out rather than repeated so the two cannot
     disagree about what a peak is.
     """
@@ -368,14 +368,20 @@ def background_clause(bg: BackgroundEvidence, *,
     return "\n".join(parts) if parts else None
 
 
-#: How near a predicted position an observed peak must be to count as
-#: *explained*, in deg 2theta.  One authority since WP-1103, because a second
-#: consumer arrived: ``EXTRA_PEAK_ON_REFLECTION`` asks "is this declared
-#: component sitting on a line the model already predicts", which is the same
-#: question this answers and must not be answered with a different number — a
-#: component inside Layer 0's tolerance is one Layer 0 would have matched.
-#: WP-1977's flank test (:func:`on_drawn_flank`) moves neither consumer's
-#: window: it measures a row this window has already listed.
+#: How near a line a residual peak must be to count as *explained* by it, in
+#: units of the FWHM the fit drew there: Sparrow's limit for two equal
+#: Gaussians, 2σ = 0.849 FWHM (Sparrow 1916, Astrophys. J. 44, 76).  Two lines
+#: closer than that show no dip between them.  A Lorentzian pair's limit is
+#: shorter, 0.577.  The residual of a Gaussian line drawn slightly out of place
+#: has its lobes at ±σ = 0.42 FWHM (a Lorentzian's at 0.29), so the 0.4
+#: (:data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM`) the time-of-flight bank
+#: and the satellite arm match within would list both lobes of every such line.
+LAYER0_MATCH_FWHM = 0.85
+#: The same question where the report has no model to read a width from, in
+#: degrees 2theta.  It was the window everywhere until WP-2004, and on an 11-BM
+#: pattern, whose lines are 0.006° wide, it hid 40 % of the foreign lines
+#: planted at random.  ``EXTRA_PEAK_ON_REFLECTION`` still asks it of a declared
+#: peak: moving a warning's threshold is the maintainer's call.
 LAYER0_MATCH_TOL_DEG = 0.08
 
 
@@ -447,7 +453,7 @@ def _census_summary(n_total: int, kept: list, rest: list, obs: list, *,
 
 
 def build_layer0(result: RefinementResult, *, top_n: int = 15,
-                 match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
+                 match_tol_deg: float | None = None,
                  min_peak_sigma: float = 5.0, model=None,
                  values: dict[str, float] | None = None) -> FitReport:
     """Layer 0 only.  :func:`rietx.build_report` adds Layers 1-2 on top.
@@ -455,10 +461,12 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     On a time-of-flight bank the regions and the census run in µs into
     ``tof_regions`` and ``tof_unmatched`` when ``model`` (the compiled bank
     model) and ``values`` are given, and abstain without them; see
-    :data:`TOF_LAYER0_ABSTENTION`.  A scan ignores both.
+    :data:`TOF_LAYER0_ABSTENTION`.  A scan reads the widths of its lines from
+    them, and matches within :data:`LAYER0_MATCH_TOL_DEG` without them.
+    ``match_tol_deg`` is a fixed window in degrees, in place of either.
     """
     if result.axis == "tof":
-        if match_tol_deg != LAYER0_MATCH_TOL_DEG:
+        if match_tol_deg is not None:
             raise ValueError(
                 f"match_tol_deg={match_tol_deg!r} is in degrees 2θ, and this "
                 "result is a time-of-flight bank's: its unmatched peaks are "
@@ -516,21 +524,38 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     # sits against the peaks the model draws (WP-1977): a measurement, never
     # a filter
     unmatched: list[UnmatchedPeak] = []
-    rows = [int(i) for i in peaks_obs
-            if not len(ticks) or np.min(np.abs(ticks - tt[i])) > match_tol_deg]
+    if match_tol_deg is None and model is not None and values is not None:
+        lines, widths = scan_lines(model, values)
+    else:
+        window = LAYER0_MATCH_TOL_DEG if match_tol_deg is None else match_tol_deg
+        lines, widths = ticks, None
+
+    def matched(at):
+        if widths is not None:
+            dist, radius = _match_radius(tt, at, lines, widths,
+                                         reach=LAYER0_MATCH_FWHM)
+        else:
+            dist = np.array([np.min(np.abs(lines - tt[i])) if len(lines) else np.inf
+                             for i in at])
+            radius = np.full(len(at), window if len(lines) else np.nan)
+        return dist <= radius, [None if np.isnan(r) else float(r) for r in radius]
+
+    near, tol = matched(peaks_obs)
+    radius_at = {int(i): r for i, r in zip(peaks_obs, tol, strict=True)}
+    rows = [int(i) for i in peaks_obs[~near]]
     flank = _flank_evidence(rows, tt, y_obs, y_calc, sigma,
                             min_sigma=min_peak_sigma)
     for i in rows:
         unmatched.append(UnmatchedPeak(
             two_theta=float(tt[i]), height_over_sigma=float(resid_norm[i]),
-            kind="unmatched_obs", flank=flank[i]))
+            kind="unmatched_obs", flank=flank[i], match_tol_deg=radius_at[i]))
     # calc reflections with no observed intensity: strong negative residual peak
     peaks_neg, _ = find_peaks(-resid_norm, height=min_peak_sigma, distance=5)
-    for i in peaks_neg:
-        if len(ticks) and np.min(np.abs(ticks - tt[i])) <= match_tol_deg:
-            unmatched.append(UnmatchedPeak(
-                two_theta=float(tt[i]), height_over_sigma=float(-resid_norm[i]),
-                kind="unmatched_calc"))
+    near, tol = matched(peaks_neg)
+    for i, r in zip(peaks_neg[near], np.array(tol, dtype=object)[near], strict=True):
+        unmatched.append(UnmatchedPeak(
+            two_theta=float(tt[i]), height_over_sigma=float(-resid_norm[i]),
+            kind="unmatched_calc", match_tol_deg=r))
 
     stats = result.statistics
     n_total = len(regions)
@@ -597,13 +622,32 @@ def _drawn_lines(model, values: dict[str, float]
     return np.concatenate(apex), np.concatenate(fwhm)
 
 
+def scan_lines(model, values: dict[str, float]) -> tuple[np.ndarray, np.ndarray]:
+    """(position, FWHM) of every line a scan's fit draws, in degrees 2θ: each
+    phase's reflections on every emission line, and each declared extra peak."""
+    from .satellites import _peak_widths
+
+    pos, fwhm = _peak_widths(model, values)
+    declared = model.peak_components
+    if declared:
+        # an image on another emission line is as wide as the peak declared
+        images = np.asarray(model.extra_peak_tick_positions(values))
+        centre = np.array([values[c.paths["center"]] for c in declared])
+        width = np.array([values[c.paths["fwhm"]] for c in declared])
+        pos = np.append(pos, images)
+        fwhm = np.append(fwhm, width[np.argmin(
+            np.abs(images[:, None] - centre[None, :]), axis=1)])
+    return pos, fwhm
+
+
 def _match_radius(x: np.ndarray, rows: np.ndarray, apex: np.ndarray,
-                  fwhm: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+                  fwhm: np.ndarray, *, reach: float = VALIDITY_RADIUS_FWHM
+                  ) -> tuple[np.ndarray, np.ndarray]:
     """Distance from each channel of ``rows`` to the drawn line that explains
     it best, and the radius it is judged by.
 
-    A line's radius is :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` × its
-    own FWHM, the satellite arm's ``_radius`` read on a bank, and never under
+    A line's radius is ``reach`` × its own FWHM, by default the satellite
+    arm's ``_radius`` read on a bank, and never under
     half a channel: a residual peak is placed to the channel, so a line
     inside its channel is at it.  The line kept is the one the peak lies the
     fewest radii from, not the fewest µs: beside a broad line of one phase, a
@@ -617,7 +661,7 @@ def _match_radius(x: np.ndarray, rows: np.ndarray, apex: np.ndarray,
                              np.append(step[0], step))[rows]
             if len(step) else np.zeros(len(at)))
     dist = np.abs(at[:, None] - apex[None, :])
-    radius = np.maximum(VALIDITY_RADIUS_FWHM * fwhm[None, :], half[:, None])
+    radius = np.maximum(reach * fwhm[None, :], half[:, None])
     row = np.arange(len(at))
     best = np.argmin(dist / np.maximum(radius, 1e-300), axis=1)
     return dist[row, best], radius[row, best]

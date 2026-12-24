@@ -28,7 +28,6 @@ from .identifiability import (
     is_exchangeable,
 )
 from .layer0 import (
-    LAYER0_MATCH_TOL_DEG,
     background_clause,
     build_layer0,
     lebail_gap,
@@ -373,7 +372,7 @@ def _twin(model, structure, instrument, window_area_tol):
 def build_report(result: RefinementResult, *, model=None, values=None,
                  plan=None, free_paths: list[str] | None = None,
                  structure=None, instrument=None, held: list[str] | None = None,
-                 top_n: int = 15, match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
+                 top_n: int = 15, match_tol_deg: float | None = None,
                  min_peak_sigma: float = 5.0,
                  covariance: tuple | None = None,
                  instrument_y_refined: bool | None = None) -> FitReport:
@@ -408,6 +407,11 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         The last stage's hold list (``StageResult.held``), so the moment arm's
         "unmeasured" directions are the refinement's answer rather than a
         second opinion about it.
+    match_tol_deg:
+        A fixed window, in degrees 2θ, for matching a residual peak to a
+        reflection.  ``None`` matches within
+        :data:`~rietx.report.layer0.LAYER0_MATCH_FWHM` of the width the fit
+        drew there, or 0.08° without ``model``.
     covariance:
         The live covariance of the fit that produced ``result``, which
         ``Refinement.report()`` passes and nothing serializes.  With it, a
@@ -442,8 +446,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
 
         plan = resolve_plan(plan, result.mode,
                             model.geometry_kind if model is not None else None)
-    # a bank's census reads its matching radius off the model's drawn widths
-    # (#1978), so the model goes in; a scan's Layer 0 does not read it
+    # the census reads its matching radius off the model's drawn widths
+    # (#1978, WP-2004), so the model goes in
     report = build_layer0(result, top_n=top_n, match_tol_deg=match_tol_deg,
                           min_peak_sigma=min_peak_sigma, model=model,
                           values=values)

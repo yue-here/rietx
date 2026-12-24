@@ -1,7 +1,7 @@
 """WP-1977: a residual peak on the flank of a drawn peak carries that evidence.
 
 Layer 0 lists a positive residual peak as ``unmatched_obs`` when no tick lies
-within ``LAYER0_MATCH_TOL_DEG``, as before.  Since WP-1977 each such row also
+within its match window (0.85 FWHM since WP-2004).  Since WP-1977 each such row also
 says whether the observed curve rises from it into a peak the model draws with
 no resolved valley (:func:`rietx.report.layer0.on_drawn_flank`), and against
 which peak (``UnmatchedPeak.flank``).  The data do not decide such a shoulder:
@@ -94,7 +94,7 @@ def test_the_pattern_edge_is_no_apex():
 
 
 def _window_only(result):
-    """The residual peaks the 0.08° window lists, as ``(2θ, height in σ)``."""
+    """The residual peaks a 0.08° window lists, as ``(2θ, height in σ)``."""
     tt = np.asarray(result.two_theta)
     resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
     ticks = np.concatenate([np.asarray(v) for v in result.ticks.values()])
@@ -131,10 +131,11 @@ def _active(report, kind):
 def test_asymmetry_lobes_with_the_apertures_at_zero_carry_their_peak():
     """#1106's signature: the data carry axial divergence (S/L = H/L = 0.03),
     the model declares none.  The lines leave lobes on their flanks outside
-    the 0.08° window (here at 116-121°, up to 11.5σ).  Before WP-1977 each
-    read as an unindexed line and bought ``add_impurity_phase``.  Now each is
-    still listed, names the drawn peak it sits unresolved on, and buys no
-    impurity call.  The real-data case, SRM 660c fitted with the apertures at
+    a 0.08° window (here at 116-121°, up to 11.5σ).  Before WP-1977 each
+    read as an unindexed line and bought ``add_impurity_phase``.  In that
+    window each names the drawn peak it sits unresolved on and buys no
+    impurity call.  The report's own window is in line widths (WP-2004), and
+    a lobe inside it is the line's.  The real-data case, SRM 660c fitted with the apertures at
     0, is measured in WP-1977's handover; WP-2054 owns its test."""
     from rietx.model.forward import compile_model
     from rietx.params.vector import ParameterTable
@@ -158,6 +159,11 @@ def test_asymmetry_lobes_with_the_apertures_at_zero_carry_their_peak():
     lobes = [t for t, s in _window_only(result) if s > IMPURITY_SIGMA]
     assert lobes, _window_only(result)
     report = _report_for(structure, flat, data)
+    assert not {round(t, 4) for t in lobes} <= {
+        round(u.two_theta, 4) for u in _obs(report)}
+    assert _active(report, "add_impurity_phase") == []
+    report = _report_for(structure, flat, data,
+                         match_tol_deg=LAYER0_MATCH_TOL_DEG)
     _every_row_measured(report)
     rows = {round(u.two_theta, 4): u for u in _obs(report)}
     for t in lobes:
@@ -284,8 +290,13 @@ def test_a_lower_symmetry_split_names_the_cell():
     assert any(u.flank.on_flank for u in rows), rows
     assert any(not u.flank.on_flank and u.height_over_sigma > IMPURITY_SIGMA
                for u in rows), rows
-    # the longer c puts every split component below its cubic line
-    assert all(u.flank.offset_fwhm < 0 for u in rows if u.flank.on_flank), rows
+    # the longer c puts every split component below its cubic line; the Kα2
+    # line's component near 67.6° stands on the Kα1 line below it
+    ticks = np.asarray(_result_for(structure, ins, split)[0].ticks["LaB6"])
+    for u in rows:
+        if u.flank.on_flank and u.flank.offset_fwhm > 0:
+            assert np.any((ticks > u.two_theta) & (ticks < u.two_theta + 0.2)), u
+    assert any(u.flank.on_flank and u.flank.offset_fwhm < 0 for u in rows), rows
     impurity = _active(report, "add_impurity_phase")
     assert impurity and impurity[0].alternatives[0] == "reindex_or_recheck_cell"
     _plot_state(structure, ins, split, "wp1977_tetragonal_split")
