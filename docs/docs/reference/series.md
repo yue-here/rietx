@@ -56,7 +56,7 @@ The runner keeps more after a fit:
 | `SequentialRefinement.forward_` | under `direction="both"`, the forward chain's `SeriesResult`, set before the backward chain starts; `None` on a one-direction run |
 | `SequentialRefinement.backward_` | the backward chain's `SeriesResult`, when one ran |
 | `SequentialRefinement.failures_` | the patterns on which every attempt raised, as `SeriesFailure` rows |
-| `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | each entry's refined models, a dict keyed by `SeriesEntry.index`, not a list: entry `e`'s is `fitted_structures[e.index]`, and a failed pattern has no key |
+| `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | each entry's refined models, a dict keyed by `SeriesEntry.index`: entry `e`'s is `fitted_structures[e.index]`, and a failed pattern has no key |
 | `SequentialRefinement.backward_fitted_structures`, `SequentialRefinement.backward_fitted_instruments` | the same for the backward chain under `direction="both"`, else `None` |
 | `SequentialRefinement.structure`, `SequentialRefinement.instrument` | deep copies of the models you passed, so a fit leaves your originals as they were |
 
@@ -479,7 +479,7 @@ On a synthetic ramp starved to `max_iter=1`, the moment above the transition cam
 
 ## Rigid bodies along a series
 
-A rigid body's turn refines as an increment that every commit folds into its orientation, so its `rotation` rows read 0 on every pattern, with an esd, as a torsion's `twist` row does.
+A rigid body's turn refines as an increment that every commit folds into its orientation, so its `rotation` rows, like a torsion's `twist`, read 0 on every pattern, with an esd.
 Read the orientation from `SeriesEntry.bodies`.
 `SeriesEntry.body` fetches one body by its dot-path or name, refusing a name two phases' bodies share, and with no argument takes the only body.
 
@@ -493,8 +493,8 @@ Read the orientation from `SeriesEntry.bodies`.
 | `BodyOrientation.torsions` | one `TorsionAngle` per declared torsion: `TorsionAngle.name`, `TorsionAngle.angle` in degrees, kept continuous across ±180°, and its esd `TorsionAngle.stderr` |
 | `BodyOrientation.path`, `BodyOrientation.name` | which body |
 
-Compare orientations through `BodyOrientation.turn` or the dot product of two `quaternion` records, never component by component: q and −q are one orientation.
-`SeriesResult.body_trajectory` is the turn against the axis with its esds, and its path is one `plot_trajectory` takes; `SeriesResult.body_names` lists the bodies' paths.
+Compare orientations by `BodyOrientation.turn` or the dot product of two `quaternion` records, never by component: q and −q are one orientation.
+`SeriesResult.body_trajectory` is the turn against the axis with its esds, and `plot_trajectory` takes its path; `SeriesResult.body_names` lists the bodies' paths.
 
 ## Series diagnostics
 
@@ -598,7 +598,7 @@ A rigid body gets one row per pattern, its path the body's followed by `.orienta
 Its `DirectionGap.gap` is the smallest angle in degrees between the two chains' orientations over the body's proper point group, and `DirectionGap.element` is the element that gave it, as a body-frame quaternion, `(1, 0, 0, 0)` for the identity.
 Its `DirectionGap.forward` and `DirectionGap.backward` are each chain's `BodyOrientation.turn` from its own reference, so their difference is not the gap.
 Where the element relabels atoms, their rows are compared under the same relabelling, and `DirectionGap.backward_path` names the backward chain's atom.
-Atoms with different occupancies or displacements are never swapped, and two equal arrangements can still read a turn apart ([limits](../theory/esds.md#a-rigid-bodys-turn-along-a-series)).
+Atoms with different occupancies or displacements are never swapped, and equal arrangements can still read a turn apart ([limits](../theory/esds.md#a-rigid-bodys-turn-along-a-series)).
 Each torsion gets a row, the body's path followed by `.torsions.t.angle`, compared modulo 360°.
 
 `SequentialRefinement.backward_` is the same object as `SeriesResult.backward`.
