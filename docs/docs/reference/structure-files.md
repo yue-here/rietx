@@ -96,6 +96,8 @@ It raises too on a number no cell can have: a length of 0 Å or below, an angle 
 
 A list of symmetry operators that leaves some out, repeats one or has a blank row is completed where those it holds generate the group of one of the file's symbols, and reported as [`CIF_OPERATORS_COMPLETED`](diagnostics-structures.md#cif_operators_completed).
 A file under `P n m a` that lists the operators of `P b n m` without `x,y,z` is read in `P b n m`.
+Such a list is not used where the cell fits the symbol's own setting better, as a β of 100° fits `P 1 21/c 1` and not `P 1 1 21/b`.
+A repeated or blank row beside every operator is reported only where the symbol names another setting.
 
 A cell angle that differs from its space group's fixed value by a small amount is set to that value, and reported as [`CIF_CELL_ANGLE_CORRECTED`](diagnostics-structures.md#cif_cell_angle_corrected).
 A β of 90.002(3) under `P m m m` is an experimenter quoting a refined number.
