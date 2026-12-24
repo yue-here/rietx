@@ -233,6 +233,7 @@ def _standard(key: str):
 
 def _tighter(monkeypatch, model, values):
     monkeypatch.setattr(strain_mod, "_GAIN_TOL", 1e-3)
+    monkeypatch.setattr(strain_mod, "_GAIN_SHARE", 0.0)
     return strain_mod.analyse_strain(model, values)[0]
 
 

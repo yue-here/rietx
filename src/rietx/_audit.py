@@ -8048,6 +8048,11 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.forward._MEMO_DEPTH", "constant", tier="invariant", value=2,
         evidence=("answer-invariant: a hit needs bit-equal inputs; tests/test_scalar_memo.py::test_"
                   "a_whole_fit_is_bit_identical_with_the_memo_denied")),
+    Row("rietx.model.forward._PARTITION_BLOCK", "constant", tier="invariant", value=512,
+        evidence=("grid points summed at a time into the Hessian of a Le Bail partition; it "
+                  "regroups one sum, so it moves memory and time and no answer beyond rounding. "
+                  "tests/test_lebail_cycles.py::"
+                  "test_the_partitions_hessian_is_the_same_in_blocks (WP-2004)")),
     Row("rietx.model.forward_tof.TAIL_EFOLDS", "constant", tier=3, value=9.210340371976182,
         evidence=("derived: -ln(TOF_WINDOW_AREA_TOL), the e-folding count that leaves "
                   "exp(-k) = tol of an exponential wing outside, with no free factor "
@@ -10287,6 +10292,13 @@ ROWS: tuple[Row, ...] = (
                  "Dissent: a refiner who wants the widths themselves settled refines a Stephens "
                  "block, whose stop this is not."),
         approved="2026-12-24", approved_by="checked"),
+    Row("rietx.report.strain._GAIN_SHARE", "constant", tier=1, value=0.005,
+        evidence=("arithmetic: r2 is read to two decimals, and an error of this share in its "
+                  "divisor moves it by at most 0.005 of itself. It stops the one fit whose fall in "
+                  "chi2 is only that divisor. On the 28 patterns of _GAIN_TOL's row r2 moved by at "
+                  "most 0.0053 (zincite, 0.966 to 0.971) and no `detected` changed (development data, Windows, 2026-12-24, "
+                  "WP-2004). tests/test_strain_arm_planted.py::"
+                  "test_the_verdict_does_not_depend_on_the_stop")),
     Row("rietx.report.strain._MAX_STEPS", "constant", tier=3, value=100,
         evidence=("ours, a runaway guard: the most steps a width fit took was 18 over the 28 "
                   "patterns _GAIN_TOL's row names (development data, 2026-12-24, WP-2004). A fit that reaches it leaves "
