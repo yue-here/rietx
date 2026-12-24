@@ -120,8 +120,6 @@ from rietx.refine import (
     BACKGROUND_POINT_WINDOW,
     BACKGROUND_POINT_Z,
     SCALE_B_SEPARATION_FLOOR,
-    SIZE_FLAG_SIZE_A,
-    STRAIN_FLAG_WIDTH,
 )
 from rietx.report.layer0 import (
     LAYER0_MATCH_TOL_DEG,
@@ -143,11 +141,19 @@ from rietx.report.schemas import (
     VALIDITY_RADIUS_FWHM,
 )
 from rietx.schemas.fraction import FRACTION_PROFILE_DCHI2
-from rietx.schemas.indexing import MAX_RELATIVE_SIGMA_Q, MIN_LINES_PER_DOF
+from rietx.schemas.indexing import (
+    MAX_RELATIVE_SIGMA_Q,
+    MIN_LINES_CUBIC,
+    MIN_LINES_PER_DOF,
+)
 from rietx.schemas.interval import PARAMETER_INTERVAL_MAX_REFITS
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import RIGID_BODY_OVERLAP_FACTOR
 from rietx.schemas.suggest import SUGGEST_MIN_GAIN
+from rietx.solve.fourier import (
+    GRID_SAMPLES_PER_D_MIN,
+    MERGE_GRID_SPACINGS,
+)
 from rietx.strategy.staged import HUMP_MIN_WIDTH_MULT
 
 #: The repository root, which is what a blob URL's path is relative to.
@@ -306,10 +312,15 @@ MYST_SUBSTITUTIONS = {
     "DEFAULT_SEARCH_LINES": DEFAULT_SEARCH_LINES,
     "SEARCH_POOL_MULTIPLE": SEARCH_POOL_MULTIPLE,
     "IMPURITY_SIGMA": IMPURITY_SIGMA,
+    # a Fourier map's default grid, d_min over this many samples, and the radius
+    # in grid spacings within which a weaker extremum is a symmetry copy (WP-1901)
+    "FOURIER_GRID_SAMPLES": GRID_SAMPLES_PER_D_MIN,
+    "FOURIER_MERGE_SPACINGS": f"{MERGE_GRID_SPACINGS:g}",
     "ANGLE_STEP_DEG": ANGLE_STEP_DEG,
     "AXIS_STEP": AXIS_STEP,
     "MAX_AMBIGUITY_INDEX": MAX_AMBIGUITY_INDEX,
     "MAX_RELATIVE_SIGMA_Q": MAX_RELATIVE_SIGMA_Q,
+    "MIN_LINES_CUBIC": MIN_LINES_CUBIC,
     "MIN_LINES_PER_DOF": MIN_LINES_PER_DOF,
     # the formula-volume window (WP-1510, a ceiling only since WP-2030): the
     # scatter of one crystal, and Hofmann's band, whose upper edge is the ceiling
@@ -392,9 +403,7 @@ MYST_SUBSTITUTIONS = {
     "LEBAIL_NEWTON_DECREMENT": f"{LEBAIL_NEWTON_DECREMENT:g}",
     "SKIP_EXTENT_FWHM_RATIO": SKIP_EXTENT_FWHM_RATIO,
     "STRAIN_CAP_RANGE_FRACTION": STRAIN_CAP_RANGE_FRACTION,
-    "STRAIN_FLAG_WIDTH": STRAIN_FLAG_WIDTH,
     "SIZE_CAP_RANGE_FRACTION": SIZE_CAP_RANGE_FRACTION,
-    "SIZE_FLAG_SIZE_NM": SIZE_FLAG_SIZE_A / 10.0,
     "SUGGEST_MIN_GAIN": SUGGEST_MIN_GAIN,
     "SUPERCELL_CHANCE_ALPHA": SUPERCELL_CHANCE_ALPHA,
     "SYMMETRY_ANGLE_TOL_DEG": SYMMETRY_ANGLE_TOL_DEG,

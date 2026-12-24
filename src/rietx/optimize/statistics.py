@@ -24,6 +24,7 @@ correlated with its predecessor, S'' ≥ S, and multiplies every esd by √(S''/
 from __future__ import annotations
 
 import fnmatch
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -56,6 +57,13 @@ STRUCTURAL_PARAMETER_GLOB = "phases.*.atoms.*"
 #: phase's scale and displacement pair falls under this cut (WP-1534), so the
 #: hold fires exactly where the esd would otherwise be a confident zero.
 PINV_RCOND = 1e-15
+
+#: Under this share of its own length a column cannot be told from the
+#: column, or from the span, it is read against: 2·√:data:`PINV_RCOND` ≈
+#: 6.3e-8, where the cut above drops the pair (derived at
+#: :func:`marginal_rows`).  One number with two readers, that function and
+#: ``refine.SCALE_B_SEPARATION_FLOOR``.
+COLUMN_SEPARATION_FLOOR = 2.0 * math.sqrt(PINV_RCOND)
 
 #: A Jacobian column whose largest entry has a binary exponent beyond ±this is
 #: rescaled by :func:`column_rescale` before anything squares it.  Inside the
@@ -1002,6 +1010,62 @@ def _off_span(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     return v - q @ (q.T @ v)
 
 
+def marginal_rows(jac: np.ndarray, resid: np.ndarray | None, n_kept: int,
+                  ) -> tuple[np.ndarray, np.ndarray | None]:
+    """The first ``n_kept`` columns of ``jac``, and ``resid``, with the span of
+    the columns after them projected out.
+
+    By the Frisch-Waugh-Lovell theorem (Frisch & Waugh, 1933, *Econometrica*
+    1, 387; Lovell, 1963, *J. Am. Statist. Assoc.* 58, 993), a least-squares
+    step and a covariance built on the answer are the ones the full matrix
+    gives its first ``n_kept`` columns.  ``refine._answer_significance`` reads
+    a phase marginal over a Pawley block's intensities this way (WP-2062).
+
+    **A column the block absorbs whole comes back exactly zero**, so every
+    consumer reads it as it reads a column with no gradient, which is what is
+    left of it.  **The cut**, :data:`COLUMN_SEPARATION_FLOOR`, **is derived
+    and not chosen**.  A unit column at angle φ to the
+    block's span and its unit projection there give the equilibrated pair
+    ``[[1, c], [c, 1]]``, c = cos φ, whose smaller eigenvalue is
+    1 − c ≈ r²/2 for r = sin φ, the share of its length the column keeps.  The
+    pseudo-inverse discards it when r²/2 < 2·:data:`PINV_RCOND`, that is
+    when r < 2·√PINV_RCOND ≈ 6.3e-8.  That is the covariance's own cut for a
+    pair exactly.  In a matrix of P columns λmax can reach P rather than 2, so
+    the covariance's cut can be √(P/2) higher, 27 times at 1500 intensities.
+    Discarded in the full matrix, the direction
+    returns a small esd rather than none (:func:`discarded_directions`): of two
+    phases on one cell, the hidden one's scale read hundreds of σ.  Where the
+    block's lines are distinct or coincide, rounding leaves 1e-16 of a column
+    in the span, far under the cut.  Where two of them lie 2e-7 to 1e-5 of a
+    width apart it leaves 1e-4 to 1e-3, which the cut does not take.
+
+    The projector is built from the block's normal matrix through the guarded
+    inverse rather than by :func:`_span_basis`' QR, which took 1.0 s on 206
+    intensities over 48 006 points against 0.36 s for this.  Forming that matrix
+    squares the condition number, so the projection is applied twice: the
+    second pass removes what rounding left of the first.  The block's columns
+    are scaled inside the product rather than in a copy, which on 1500
+    intensities over 48 000 points was 576 MB.
+    """
+    jac = np.asarray(jac, dtype=np.float64)
+    kept, block = jac[:, :n_kept], jac[:, n_kept:]
+    e, inv_d, s, _ = _equilibrated_normal(block)
+    k = _psd_pinv(e, PINV_RCOND)
+    if s is not None:
+        block = block * s  # far columns only: their products would underflow
+    k *= np.outer(inv_d, inv_d)
+
+    def off(v: np.ndarray) -> np.ndarray:
+        v = v - block @ (k @ (block.T @ v))
+        return v - block @ (k @ (block.T @ v))
+
+    out = off(kept)
+    # norms rather than squares: a column of 1e-170 squares to zero (WP-1463)
+    absorbed = column_norms(out) <= COLUMN_SEPARATION_FLOOR * column_norms(kept)
+    out[:, absorbed] = 0.0
+    return out, None if resid is None else off(np.asarray(resid, dtype=np.float64))
+
+
 def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
                           peak_prefixes: frozenset[str]) -> dict[str, float]:
     """How much of each structural parameter a declared sharp peak could imitate.
@@ -1012,14 +1076,8 @@ def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
     intensity, which is the shortcut a caller reaches for when they mean
     "ignore this bit" and declare a component instead of excluding a region.
 
-    Reported and **not thresholded**.  The 0.25 that fires
-    ``BACKGROUND_ABSORPTION`` was measured for background blocks — 0.01-0.03 for
-    a stiff background against 0.46 for a flexible one — and nothing has
-    measured what separates a healthy declared peak from a parasitic one.  A
-    threshold copied across would be a number wearing evidence it does not have,
-    so this ships as a number a reader judges, and the WP records the separation
-    it measured either way (root CLAUDE.md: a new correction ships with a record
-    field, never an Rwp comparison).
+    Reported and **not thresholded**: a number a reader judges, as the
+    background's is.
 
     ``peak_prefixes`` is the same set :func:`background_absorption` excludes, so
     the two statistics partition the declared components between them rather
@@ -1261,8 +1319,8 @@ def _roughness_nuisance(path: str, peak_prefixes: frozenset[str]) -> bool:
     :func:`background_absorption` excludes and :func:`extra_peak_absorption`
     takes, so all three read one partition of the declared components: a
     declared sharp peak is not background flexibility, and projecting its
-    columns out here would quietly shrink the very partial R² this guard is
-    read from.  Required rather than defaulted, for the reason stated one
+    columns out here would quietly shrink the very partial R² this screen
+    reports.  Required rather than defaulted, for the reason stated one
     function up.
     """
     return (path.endswith(".scale")
@@ -1284,17 +1342,20 @@ def roughness_absorption(jac: np.ndarray, free_paths: list[str],
 
     The phase scale and the background are treated as **nuisance** directions
     and projected out of everything first (see :func:`_roughness_nuisance`);
-    without that step every number here saturates near 0.96 and the guard is
-    blind.  Both remaining directions are reported, because they answer
-    different questions:
+    without that step every number here saturates near 0.96 and says nothing.
+    Both remaining directions are reported, because they answer different
+    questions:
 
     * ``instrument.geometry.surface_roughness.*`` keys — how much of the
-      roughness column the displacement block can still reproduce.  High ⇒
-      *roughness is not identifiable from this data* and whatever it refined to
-      is arbitrary.
+      roughness column the displacement block can still reproduce.
     * ``…biso`` / ``…adp.k`` keys — how much of that parameter the roughness
-      block can reproduce.  High ⇒ *the displacement parameter is hiding in
-      roughness*, so its esd understates its true uncertainty.
+      block can reproduce.
+
+    Reported and **not thresholded** (WP-2005).  With roughness planted on the
+    patterns of three laboratories, a line at 0.9 fired on 7 of 9 fits that
+    recovered it within 1.5 esd and on 6 of 9 cut to start at 40°, where b's
+    esd was five to ten times larger.  So the esd separates the two and this
+    number does not.
 
     Measured on a synthetic large-cell lab pattern with scale, background, both
     Biso and both Suortti parameters free, varying only the low-angle cutoff:
@@ -1305,9 +1366,8 @@ def roughness_absorption(jac: np.ndarray, free_paths: list[str],
     R²(roughness b)         0.06   0.62   0.91   0.93   0.95
     ======================  =====  =====  =====  =====  =====
 
-    i.e. the statistic tracks the thing that actually determines
-    identifiability — how many *reflections* fall in the range where the
-    depression has a lever arm — rather than the nominal 2θ limit.
+    i.e. the statistic tracks how many *reflections* fall in the range where
+    the depression has a lever arm, rather than the nominal 2θ limit.
 
     As for :func:`background_absorption`, pairwise ρ is the wrong statistic (a
     block of many coefficients absorbs collectively while every individual |ρ|

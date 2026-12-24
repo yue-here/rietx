@@ -55,6 +55,7 @@ machinery.
 | [2153](../wp/2153-a-peak-equations-width-held-inside-the-step.md) | a peak equation's width term held inside the LM step |
 | [2108](../wp/2108-a-pawley-phase-beside-a-rietveld-phase.md) | a structure-free phase beside a structural one |
 | [2154](../wp/2154-a-holder-offset-shared-across-a-joint-fit.md) | the holder's offset shared across a joint fit |
+| [2156](../wp/2156-an-expression-targets-bound-held-in-the-step.md) | a bound on an expression's target, held inside the step or not (an open question, filed 2026-12-24) |
 | [2106](../wp/2106-an-equation-fitted-to-a-series-trajectory.md) | GSAS-II's practice: an equation fitted to a sequential trajectory |
 | [1965](../wp/1965-a-parametric-equation-declared-by-condition-and-glob.md) | a subset by condition and a target by glob, cut on 2026-11-04 from a formula as well |
 | [1325](../wp/1325-parametric-series.md) | what remains of it: bounds held inside the step, and starting structures that agree |

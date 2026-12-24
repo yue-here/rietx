@@ -1234,7 +1234,9 @@ def dead_channels(
     D1B (`300q-300K.dat`, the issue's own fixture) carries a two-channel dead
     pair at *each* end (0.79-0.89°, y≈4-7, σ≈1; and 128.59-128.69°, y=3-5,
     σ=1.0-1.414 — the latter is the file's literal last two channels, nothing
-    recorded beyond them).  Both read a weight ratio against their single
+    recorded beyond them).  On the whole file only the high pair is reported:
+    the low one sits in the beam-stop shadow, 2 000 counts under a 3° median
+    of 40 000, so shadow and pair read as one low stretch and are declined.  Both read a weight ratio against their single
     live neighbour of **1520 and 2286** — the same signature
     :data:`DEAD_WEIGHT_RATIO_MIN` already gates on in the interior, 15-23×
     over it.  The private Mythen set is the negative control: its edges are

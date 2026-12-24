@@ -91,6 +91,8 @@ def analyse_moments(model, values, structure=None, *,
     powder-degenerate pair (S2(a,b)-shaped: ``isotropy.determinable_amplitudes``
     would have called this the same rank deficiency, pre-fit, on the
     candidate's own amplitude Jacobian) — see :func:`_pair_degenerate_moments`.
+    Two rows listed there that both lack an esd pair at any ρ, when
+    ``covariance`` determines their quadrature sum.
     ``None`` (the default) leaves every row exactly as before Q5: a fit whose
     top-|ρ| list was not passed in, or that never measured one, reports each
     modulus on its own, which is the honest state when nothing said otherwise
@@ -568,6 +570,20 @@ def _estimable_pair_esd(covariance, path_a: str, path_b: str,
     return math.sqrt(max(float(g[0] @ cov @ g[0]), 0.0))
 
 
+def _if_equal(m: float, esd_m: float) -> str:
+    """What a pair's quadrature sum gives each site *if* the two are equal.
+
+    √2 below the sum, with its esd: the per-site number of a refinement that
+    ties the two moduli equal, as Maier et al. (2021), Phys. Rev. B 103, 054115,
+    do for the two Fe orbits of Ba2FeSbSe5.  Stated as a condition, because a bare per-site
+    figure reads as each site's moment, which the data do not determine.
+    """
+    return (f"If the two were equal each would be {m / math.sqrt(2.0):.3f} "
+            f"+/- {esd_m / math.sqrt(2.0):.3f}, the number to compare with a "
+            f"refinement that ties them; the data do not say that they are "
+            f"equal.")
+
+
 def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                              signed: dict[str, float], *,
                              skip: set[str] = frozenset(),
@@ -609,16 +625,32 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
 
     A row with no esd (its modulus on a discarded direction, WP-2219) folds
     only through ``covariance`` (:func:`_estimable_pair_esd`), and only when
-    the sum is estimable; the two rows keep their absent esds.
+    the sum is estimable; the two rows keep their absent esds.  Two such rows
+    are a pair on that test alone, whatever their ρ.  The solve has already
+    found that neither modulus is measured on its own, and what is left to
+    ask is whether their sum is, which ``estimable`` answers.  A |ρ| bar adds
+    nothing there and misses the case it is for.  On a site with a 3-dim
+    moment the discarded direction runs through both moduli *and* their
+    angles, so the two modulus columns of the pseudo-inverse correlate far
+    from ±1.  Measured on a synthetic trirutile P-1 truth (two Cr
+    sublattices along generic directions, k = (0, 1/2, 1/2)): ρ = −0.153,
+    with the quadrature sum determined to 0.005 μ_B.  Under the bar the true
+    class had no supported moment and a nested class solved.
     """
     by_path = {r.path: i for i, r in enumerate(rows)
                if r.path and r.path not in skip}
+
+    def _no_esd(path: str) -> bool:
+        return rows[by_path[path]].magnitude_esd is None
+
     claimed: set[str] = set()
     updated = list(rows)
     ranked = sorted(
         (c for c in correlations
-         if abs(getattr(c, "rho", 0.0)) >= MOMENT_PAIR_RHO_MIN
-         and c.path_a in by_path and c.path_b in by_path),
+         if c.path_a in by_path and c.path_b in by_path
+         and (abs(getattr(c, "rho", 0.0)) >= MOMENT_PAIR_RHO_MIN
+              or (covariance is not None
+                  and _no_esd(c.path_a) and _no_esd(c.path_b)))),
         key=lambda c: -abs(c.rho))
     for c in ranked:
         if c.path_a in claimed or c.path_b in claimed:
@@ -642,16 +674,17 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                      + g_b ** 2 * b.magnitude_esd ** 2
                      + 2.0 * g_a * g_b * cov_ab)
             esd_m = math.sqrt(max(var_m, 0.0))
+        why = (f"are correlated at rho={c.rho:.3f}"
+               if abs(c.rho) >= MOMENT_PAIR_RHO_MIN else
+               "have no esd of their own (a direction the solve discarded "
+               "runs through both)")
+        tail = (f"the powder measures their quadrature sum, sqrt(m_a^2 + "
+                f"m_b^2) = {m:.3f} +/- {esd_m:.3f}, and not each on its own "
+                f"(MOMENT_PAIR_DEGENERATE). {_if_equal(m, esd_m)}")
         note = (f"not separately determined: this modulus and {b.atom}'s "
-                f"({b.path}) are correlated at rho={c.rho:.3f} — the powder "
-                f"measures their quadrature sum, sqrt(m_a^2 + m_b^2) = "
-                f"{m:.3f} +/- {esd_m:.3f}, and not each on its own "
-                f"(MOMENT_PAIR_DEGENERATE)")
+                f"({b.path}) {why} — {tail}")
         note_b = (f"not separately determined: this modulus and {a.atom}'s "
-                  f"({a.path}) are correlated at rho={c.rho:.3f} — the powder "
-                  f"measures their quadrature sum, sqrt(m_a^2 + m_b^2) = "
-                  f"{m:.3f} +/- {esd_m:.3f}, and not each on its own "
-                  f"(MOMENT_PAIR_DEGENERATE)")
+                  f"({a.path}) {why} — {tail}")
         updated[ia] = a.model_copy(update={
             "paired_with": [b.path], "paired_magnitude": m,
             "paired_magnitude_esd": esd_m, "note": note})
@@ -681,7 +714,8 @@ def moment_pair_diagnostics(rows: list[MomentEvidence]) -> list[Diagnostic]:
             message=(f"{r.path} and {other} are a powder-degenerate moment "
                      f"pair. Only their quadrature sum is determined: "
                      f"sqrt(m_a^2 + m_b^2) = {r.paired_magnitude:.3f} +/- "
-                     f"{r.paired_magnitude_esd:.3f}."),
+                     f"{r.paired_magnitude_esd:.3f}. "
+                     f"{_if_equal(r.paired_magnitude, r.paired_magnitude_esd)}"),
             where=[r.path, other], value=r.paired_magnitude))
     return out
 
@@ -952,6 +986,21 @@ def _fired_paths(passed, fired) -> list[str]:
             if p in movers or p.rsplit(".moment.", 1)[0] in sites]
 
 
+def conditional_angles(passed) -> list[str]:
+    """The passing round's angles that carry an interval unasked: the ones on
+    a site whose flat rotation the caller left free.
+
+    Empty on a round with no such site, whose angles are the caller's to ask
+    for (WP-2354, ruled by Mike on #1075, 2026-12-10).  His ruling on #1576
+    (2026-11-18) keeps the interval where :class:`FlatRotationCheck` fired,
+    called conditional: the angle is at no direction the pattern is even
+    about, and quoting it by its interval is one of the two readings
+    ``MOMENT_ANGLE_FLAT_ROTATION`` offers.
+    """
+    fired = [c for c in (passed.flat_rotation or []) if c.fired]
+    return (_fired_paths(passed, fired) or list(passed.paths)) if fired else []
+
+
 def _flat_rotation_head(stage, passed, fired, structure=None) -> str:
     """``MOMENT_ANGLE_FLAT_ROTATION``'s opening (#1576 Q6, ruled by Mike
     2026-11-18): the passing round's angles on the firing sites did not
@@ -1030,9 +1079,12 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     ``parameters`` is the result's rows.  Each left-out angle is quoted with
     its distance from the direction, the fitted value against the round's
     ``stationary_at``, and with its profile interval where its row carries one
-    (``RefinedParameter.interval``, WP-2002): the ends, and whether they
-    include the direction.  An angle with no interval on its row says so,
-    since a joint fit, an internal trial and a cancelled run compute none.
+    (``RefinedParameter.interval``): the ends, and whether they include the
+    direction.  A fit profiles no angle unasked but :func:`conditional_angles`,
+    so an angle with no interval on its row says so and names
+    :meth:`~rietx.refine.Refinement.profile_interval`, the call that computes
+    one (WP-2354).  A joint fit, an internal trial and a cancelled run compute
+    none at all.
 
     **Each of these sites' moduli is quoted by its interval** (WP-2060, ruled
     by Mike on #1075).  Its esd assumes the angles sit on the direction, and
@@ -1187,19 +1239,20 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     return [Diagnostic(
         level="info", code="MOMENT_ANGLE_STATIONARY", where=list(passed.paths),
         value=passed.statistic, message=message,
-        suggestion=("Quote each of these angles by its profile interval "
-                    "(RefinedParameter.interval), not by an esd. Where the "
+        suggestion=("Quote each of these sites' moduli by its profile interval "
+                    "(RefinedParameter.interval), not by its esd. Where the "
+                    "message withholds a modulus's interval, refit from the "
+                    "value it gives before quoting the modulus. To quote one of "
+                    "these angles, give its profile interval, which the fit does "
+                    "not compute because each costs tens of refits. On a single "
+                    "fit, Refinement.profile_interval(data, path) computes it. "
+                    "Where the "
                     "interval includes that direction, the data cannot "
                     "tell the moment from one along it. One angle tested alone "
                     "nearly always lands here, because it passed the test below "
                     "the interval's cut. Where an interval excludes the "
                     "direction, the data measure that tilt, so quote the angle "
-                    "with its interval. Quote each of these sites' moduli by "
-                    "its interval too, not by its esd. Where the message "
-                    "withholds a modulus's interval, refit from the value it "
-                    "gives before quoting the modulus. A modulus with no "
-                    "interval on a single fit gets one from "
-                    "Refinement.profile_interval(data, path)."))]
+                    "with its interval."))]
 
 
 def moment_supported(modulus: float, sigma: float | None) -> bool | None:
