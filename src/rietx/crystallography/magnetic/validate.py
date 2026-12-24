@@ -24,7 +24,10 @@ et al., 2016), each run on a structure rietx has already accepted:
     The comparison above was not run, because an atom's element has no
     tabulated neutron scattering length (Sears 1992) and the forward model
     cannot be built; the overlap test below still runs.  The phase is not
-    thereby wrong, and the read, the write and the fit go on.
+    thereby wrong, and the read, the write and the fit go on.  At a read it
+    also says that neither test was run, where the forward model refuses the
+    phase for another reason, which the message carries
+    (:func:`validate_as_read`).
 
 ``MAGNETIC_SITES_OVERLAP`` (warning)
     Atoms of the P 1 list within :data:`OVERLAP_DISTANCE` of one another
@@ -37,7 +40,9 @@ et al., 2016), each run on a structure rietx has already accepted:
     the reader could not tell a copy from a second species, and on a phase
     built any other way it is the only check of the kind.
 
-**Rounding is not a mismatch.**  A coordinate printed a few 1e-5 off its
+**Rounding is not a mismatch.**  A cell stored a rounding step off its group's
+ties or fixed angles is read as the group's own on both sides
+(:func:`_on_its_groups_cell`).  A coordinate printed a few 1e-5 off its
 special position is a special position to the orbit code (``SITE_TOL``), and
 the symmetric and P 1 statements of it then differ by up to a few 1e-4 of the
 strongest line, which is not what this check is for.  Both sides are
@@ -151,8 +156,9 @@ def validate_magnetic_phase(phase, *, prefix: str = "phases.0",
     The structure is read and nothing about it is changed.  A phase the forward
     model itself refuses (a group that leaves an image without a moment, a
     moment outside its subspace) raises here with the forward model's message,
-    since there is no model to check.  The readers call this on every magCIF
-    they read into a ``diagnostics=`` list, and the magCIF and TOPAS writers
+    since there is no model to check.  The readers call this, through
+    :func:`validate_as_read`, on every magCIF they read into a ``diagnostics=``
+    list, and the magCIF and TOPAS writers
     refuse a phase it finds in error (``verify=False`` on either skips it).
 
     The likely misuse is calling it on a phase with no moment and reading the
@@ -166,10 +172,7 @@ def validate_magnetic_phase(phase, *, prefix: str = "phases.0",
     from .p1 import restate_phase_in_p1
 
     snapped = _comparable(phase)
-    # P 1 constrains no cell, so its list carries the cell's six numbers and not
-    # the record that derives them for the child's own group: that record's
-    # strains are counted for the group, and P 1 allows more of them
-    p1 = restate_phase_in_p1(snapped).model_copy(update={"parent_cell": None})
+    p1 = restate_phase_in_p1(snapped)
     out: list[Diagnostic] = []
     dmin = P1_CHECK_DMIN if dmin is None else float(dmin)
     if not (np.isfinite(dmin) and dmin > 0.0):
@@ -188,6 +191,26 @@ def validate_magnetic_phase(phase, *, prefix: str = "phases.0",
     if overlap is not None:
         out.append(overlap)
     return out
+
+
+def validate_as_read(phase) -> list[Diagnostic]:
+    """:func:`validate_magnetic_phase` for a reader: a phase the forward model
+    refuses is reported as not checked, since asking for diagnostics must not
+    decide whether a file reads.  A fit refuses such a phase for its own reason."""
+    try:
+        return validate_magnetic_phase(phase)
+    except ValueError as exc:
+        return [Diagnostic(
+            level="info", code="MAGNETIC_P1_CHECK_SKIPPED",
+            message=(
+                f"phase {phase.name!r}: the comparison with its P 1 restatement and "
+                f"the overlap test were not run, since the forward model refuses the "
+                f"phase as read: {exc}"),
+            where=["phases.0"],
+            suggestion=(
+                "Correct what the message names before a fit, which refuses the phase "
+                "for the same reason, then run validate_magnetic_phase on it."),
+            value=None)]
 
 
 def refuse_if_invalid(phase, what: str, opt_out: str = "", *,
@@ -258,11 +281,46 @@ def _comparable(phase):
         atoms.append(atom.model_copy(update={
             axis: getattr(atom, axis).model_copy(update={"value": float(v)})
             for axis, v in zip(("x", "y", "z"), position, strict=True)}))
-    return _all_held(phase.model_copy(update={
+    return _on_its_groups_cell(_all_held(phase.model_copy(update={
         "atoms": atoms, "restraints": [], "microstrain": None, "texture": None,
         "distortion_modes": None, "rigid_bodies": [],
         "propagation_vector": None, "intensities": "structure",
-        "extracted_intensities": None}))
+        "extracted_intensities": None})), sg)
+
+
+def _on_its_groups_cell(phase, group):
+    """``phase`` with a cell exactly its group's, and no record that derives one.
+
+    The parameter table builds a tied length from its source and accepts a
+    stored one up to 1e-5 off it, and a symmetry-fixed angle up to 1e-3° off.
+    P 1 ties nothing, so its list would split every line such a rounding
+    separates, and the two statements would differ by whole lines.  The cell is
+    therefore read as :func:`~rietx.crystallography.metric.read_stated_cell`
+    reads one stated for a group, and past the table's bands it raises, as at a
+    fit.  A cell derived through ``parent_cell`` has no band of its own (the
+    parent's is checked), so it is projected on the group's metric.
+    """
+    from ..metric import (
+        _cell_of,
+        metric_from_cell,
+        read_stated_cell,
+        reynolds_average,
+        rotations_of,
+    )
+    from ..symmetry import CELL_NAMES
+
+    stated = phase.cell.lengths_angles()
+    if phase.parent_cell is None:
+        _metric, reading = read_stated_cell(group, stated, where="cell")
+        if not reading.moved:
+            return phase
+        read = reading.read
+    else:
+        read = _cell_of(reynolds_average(metric_from_cell(stated), rotations_of(group)))
+    cell = phase.cell.model_copy(update={
+        n: getattr(phase.cell, n).model_copy(update={"value": float(v)})
+        for n, v in zip(CELL_NAMES, read, strict=True)})
+    return phase.model_copy(update={"cell": cell, "parent_cell": None})
 
 
 def _all_held(node):

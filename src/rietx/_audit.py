@@ -2474,8 +2474,10 @@ ROWS: tuple[Row, ...] = (
                   "::test_the_default_cap_is_half_an_angstrom)")),
     Row("MAGNETIC_P1_CHECK_SKIPPED", "code", tier=1, ambiguity=1,
         response="info",
-        responds=("none needed: nothing was found wrong; run the comparison on a copy of "
-                  "the phase with a tabulated element on that site to have it"),
+        responds=("none needed for an untabulated element: nothing was found wrong; run the "
+                  "comparison on a copy of the phase with a tabulated element on that site to "
+                  "have it. At a read whose phase the forward model refuses: correct what the "
+                  "message names, which a fit refuses too"),
         evidence=("arithmetic: fires exactly when an atom's element has no tabulated neutron "
                   "scattering length (neutron.b_coh raises KeyError; Sears 1992 records it "
                   "as '---' or lacks the row), so the forward model the MAGNETIC_P1_MISMATCH "
@@ -12801,7 +12803,8 @@ ROWS: tuple[Row, ...] = (
                   "(refine._judge_magnetic_reach)")),
     Row("MAGNETIC_P1_CHECK_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: says nothing was found wrong and names a way to have the "
-                  "comparison without changing the phase; picks nothing (validate.py _skipped)")),
+                  "comparison without changing the phase (validate.py _skipped), or points at "
+                  "the forward model's own refusal (validate_as_read); picks nothing")),
     Row("MAGNETIC_SITES_OVERLAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names both readings, a listed copy or a shared position, and "
                   "ranks neither (validate.py _overlap)")),

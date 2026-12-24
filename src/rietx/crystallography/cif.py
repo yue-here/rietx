@@ -2120,9 +2120,9 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     check_group_is_structure_symmetry(phase)
     if diagnostics is not None and magnetic_symmetry is not None:
         # the phase as read, against its own P 1 list (#758, WP-1918 V-a)
-        from .magnetic.validate import validate_magnetic_phase
+        from .magnetic.validate import validate_as_read
 
-        diagnostics.extend(validate_magnetic_phase(phase))
+        diagnostics.extend(validate_as_read(phase))
     structure = Structure(phases=[phase])
     return structure
 

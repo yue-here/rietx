@@ -1228,3 +1228,60 @@ def test_a_phase_with_no_moment_has_nothing_to_check():
     assert validate_magnetic_phase(bare) == []
     assert validate_magnetic_phase(
         bare.model_copy(update={"magnetic_symmetry": None})) == []
+
+
+@pytest.mark.parametrize("update", [
+    {"b": float(np.float32(4.8734))}, {"b": 4.8734 * (1 + 9e-6)},
+    {"gamma": 90.0005}, {"alpha": 90.0005, "beta": 89.9995}])
+def test_a_cell_a_rounding_step_off_its_group_is_no_mismatch(tmp_path, update):
+    """The parameter table takes a tied length 1e-5 off and a fixed angle 1e-3°
+    off, and fits the group's cell; P 1 ties nothing, so a list on the stored
+    numbers splits every such line and read as an error of 50 %, which
+    ``Refinement`` refuses with no opt-out.  A binary float32 length is enough."""
+    phase = _mnf2(tmp_path)
+    cell = phase.cell.model_copy(update={
+        k: Parameter(value=v) for k, v in update.items()})
+    phase = phase.model_copy(update={"cell": cell})
+    assert validate_magnetic_phase(phase) == []
+    rx.Refinement(rx.Structure(phases=[phase]),
+                  rx.Instrument.constant_wavelength_neutron(1.5))
+    assert phase.cell.lengths_angles() == cell.lengths_angles()
+
+
+def test_a_rounded_cell_does_not_hide_a_fault(tmp_path, m1_planted):
+    """The positive arm of the case above: the planted fault still fires."""
+    phase = primitive_in_body_centred()
+    cell = phase.cell.model_copy(update={"b": Parameter(value=3.0 * (1 + 5e-6))})
+    assert _codes(validate_magnetic_phase(phase.model_copy(update={"cell": cell}))
+                  ) == ["MAGNETIC_P1_MISMATCH"]
+
+
+ANISO = """loop_
+_atom_site_aniso_label
+_atom_site_aniso_U_11
+_atom_site_aniso_U_22
+_atom_site_aniso_U_33
+_atom_site_aniso_U_12
+_atom_site_aniso_U_13
+_atom_site_aniso_U_23
+F1 0.010 0.014 0.012 0.002 0 0
+"""
+
+
+@pytest.mark.parametrize(("text", "says"), [
+    (MNF2.replace("_length_b 4.8734", "_length_b 4.8736"), "ties cell.b to a"),
+    (MNF2 + ANISO, "anisotropic tensor of 'F1'"),
+    (MNF2.replace("F1 F 0.305", "F1 Vac 0.305"), "species from 'Vac'")])
+def test_a_phase_the_model_refuses_still_reads_into_a_list(tmp_path, text, says):
+    """Asking for diagnostics must not decide whether a file reads (review of
+    #2103, item 4), whatever the forward model's reason to refuse the phase;
+    the list carries that reason, and the phase is the one read without it."""
+    path = tmp_path / "s.mcif"
+    path.write_text(text, encoding="utf-8")
+    kw = {"moment_ions": {"Mn1": "Mn2+"}, "aniso": True}
+    found: list = []
+    assert (rx.Structure.from_cif(path, diagnostics=found, **kw)
+            == rx.Structure.from_cif(path, **kw))
+    (d,) = [d for d in found if d.code.startswith("MAGNETIC_")]
+    assert d.code == "MAGNETIC_P1_CHECK_SKIPPED" and d.level == "info"
+    assert says in d.message and "were not run" in d.message
