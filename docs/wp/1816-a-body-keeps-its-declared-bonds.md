@@ -209,8 +209,10 @@ Tier: 1 and 3 add no number. 2 compares with half of
       images (#2602, folded 2026-12-24). Test: the table's DOFs span the rigid
       motions that keep the site, derived from the images alone, on 15 site
       symmetries and eight shapes.
-- [ ] `add_body(centre=True)` puts the template's centroid on the origin, on a
-      special position as on a general one (#2603, folded 2026-12-24).
+- [x] `add_body(centre=True)` puts the template's centroid on the origin, on a
+      special position as on a general one (#2603, folded 2026-12-24). A template
+      already centred to its typed rounding keeps that rounding, so the bound
+      `RIGID_BODY_INVARIANCE_TOL` gives a three-decimal template still holds.
 - [ ] A position that is not finite is refused at the call (#2603, folded
       2026-12-24), in `site_orbit` and by name in the body builders.
 

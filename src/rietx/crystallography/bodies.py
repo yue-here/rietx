@@ -106,6 +106,7 @@ def body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
         a = by_label[origin]
         centre = np.array([a.x.value, a.y.value, a.z.value], dtype=np.float64)
     else:
+        _refuse_not_finite(f"body_from_atoms {name!r}", "origin", origin)
         centre = np.asarray(origin, dtype=np.float64).reshape(3)
     template = (frac - centre) @ m.T
     return RigidBody(
@@ -271,20 +272,22 @@ def add_body(phase: Phase, name: str, labels: Sequence[str],
     """A copy of ``phase`` with a body's atoms appended and the body declared.
 
     ``template`` is (n, 3) Cartesian Å, or a ``fragments.Fragment`` (its
-    ``xyz``); with ``centre`` it is shifted to its centroid first, so ``origin``
-    (fractional) is where the body's centroid goes.
+    ``xyz``); with ``centre`` its centroid is moved to its zero first, so
+    ``origin`` (fractional) is where the body's centroid goes, on a special
+    position as on a general one.  There the centroid is that of the whole
+    template, images included, and a template already centred to the rounding
+    of its typed coordinates keeps that rounding (:func:`_centring_shift`).
 
     **With ``zmatrix``** (WP-1814; ``template=None``) the template is the
     Z-matrix's, Z(ζ) − c₀, and its internals refine: each line's ``atom`` is
     the label in ``labels`` (``None`` for a dummy).  c₀
-    (``RigidBody.zmatrix_origin``) is frozen here: the Z-frame centroid of the
-    atoms with ``centre``, the Z-matrix's own origin (line 0) without.  On a special position the
-    centroid is first projected onto the site's fixed space, so the shift
-    commutes with the site operations and a template typed to three decimals
-    keeps the miss ``RIGID_BODY_INVARIANCE_TOL`` bounds.  ``orientation`` is a unit
-    quaternion (w, x, y, z), stored canonical.  ``torsions`` (WP-1808) are
+    (``RigidBody.zmatrix_origin``) is frozen here: the shift above with
+    ``centre``, the Z-matrix's own origin (line 0) without.  ``orientation`` is a
+    quaternion (w, x, y, z), normalised here and stored canonical.
+    ``torsions`` (WP-1808) are
     declared on the body and applied before the pose.  The new atoms take
     ``biso`` and ``occ`` and are written at the positions the body gives them.
+    A number that is not finite is refused, naming its argument.
 
     **With ``origin`` on a special position** (WP-1807) the whole template must
     map onto itself under the origin's site symmetry G_o: each point's image
@@ -297,6 +300,13 @@ def add_body(phase: Phase, name: str, labels: Sequence[str],
     that would part it from the image is refused at stage start
     (:func:`zmatrix_image_standins`).
     """
+    who = f"add_body {name!r}"
+    for arg, value in (("origin", origin), ("orientation", orientation),
+                       ("biso", biso), ("occ", occ)):
+        _refuse_not_finite(who, arg, value)
+    if not np.any(np.asarray(orientation, dtype=np.float64)):
+        raise ValueError(f"{who}: orientation {orientation} has no length; the "
+                         "identity is (1, 0, 0, 0)")
     c0 = np.zeros(3)
     if zmatrix is not None:
         if template is not None:
@@ -310,11 +320,12 @@ def add_body(phase: Phase, name: str, labels: Sequence[str],
         raise ValueError(
             f"add_body {name!r}: {len(labels)} labels, {len(species)} species "
             f"and a template of shape {pts.shape} do not agree")
-    if centre:
-        c0 = _site_fixed_part(phase, origin, pts.mean(axis=0))
-        pts = pts - c0
+    _refuse_not_finite(who, "template" if zmatrix is None else "zmatrix", pts)
     q = rotation.canonical_quaternion(np.asarray(orientation, dtype=np.float64)
                                       / np.linalg.norm(orientation))
+    if centre:
+        c0 = _centring_shift(phase, origin, pts.mean(axis=0), q)
+        pts = pts - c0
     body = RigidBody(
         name=name, atoms=list(labels),
         template=[tuple(float(v) for v in t) for t in pts],
@@ -368,24 +379,40 @@ def add_body(phase: Phase, name: str, labels: Sequence[str],
         "rigid_bodies": [*phase.model_dump()["rigid_bodies"], body.model_dump()]})
 
 
-def _site_fixed_part(phase: Phase, origin, v: np.ndarray) -> np.ndarray:
-    """``v`` (Cartesian Å) projected onto the fixed space of the origin's site group.
+def _refuse_not_finite(who: str, arg: str, value) -> None:
+    rows = np.atleast_2d(np.asarray(value, dtype=np.float64))
+    bad = ~np.isfinite(rows).all(axis=1)
+    if bad.any():
+        named = ", ".join(f"{v:g}" for v in rows[int(bad.argmax())])
+        raise ValueError(f"{who}: {arg} ({named}) is not finite")
 
-    The mean of the site's Cartesian W_g, so ``v`` itself at a general origin.
-    Centring a typed template on its plain centroid moves every point by the
-    centroid's rounding error ε̄, which a site operation does not fix and which
-    adds (I − W)·ε̄ to each miss; the fixed part of the centroid is W-invariant
-    and adds nothing (WP-1807, #1005 round 3).
+
+def _centring_shift(phase: Phase, origin, c: np.ndarray, q) -> np.ndarray:
+    """What :func:`add_body` takes off a template of centroid ``c`` to centre it (Å).
+
+    ``c`` itself, but for a template on a special position that is already
+    centred as typed.  Its centroid is then the mean ε̄ of its points' rounding
+    errors, and taking ε̄ off adds (I − W)·ε̄ to each point's miss under a site
+    operation W, which can pass the bound ``RIGID_BODY_INVARIANCE_TOL`` puts on
+    typed coordinates (WP-1807, #1005 round 3).  Only the part of ε̄ the site
+    fixes comes off there, which adds nothing.  The test is that bound's own
+    arithmetic: a typed point is off by at most half of it, and so is a mean of
+    typed points.  The site's operations act on the crystal's axes and ``c`` is
+    in the template's, so they are carried back through the orientation ``q``.
     """
+    from ..schemas.structure import RIGID_BODY_INVARIANCE_TOL
     from .symmetry import resolve_group, site_orbit
 
     sg = resolve_group(phase.space_group, phase.symmetry_operations)
     orbit = site_orbit(sg, np.asarray(origin, dtype=np.float64))
     if len(orbit.stabilizer_ops) == 1:
-        return v
+        return c
     m, minv = _frames(phase.cell.lengths_angles())
-    proj = sum(m @ r.astype(np.float64) @ minv for r in orbit.stabilizer)
-    return (proj / len(orbit.stabilizer)) @ v
+    r0 = np.asarray(rotation.matrix_from_quaternion(q), dtype=np.float64)
+    mean = sum(m @ r.astype(np.float64) @ minv for r in orbit.stabilizer)
+    fixed = r0.T @ (mean / len(orbit.stabilizer)) @ r0 @ c
+    typed = np.linalg.norm(c - fixed) <= RIGID_BODY_INVARIANCE_TOL / 2.0
+    return fixed if typed else c
 
 
 def _site_representatives(phase: Phase, name: str, labels, species, body,

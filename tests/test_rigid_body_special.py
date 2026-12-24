@@ -52,6 +52,7 @@ from rietx.schemas.structure import (
     Cell,
     Phase,
     Structure,
+    ZLine,
 )
 from rietx.strategy.staged import RefinementPlan, Stage
 
@@ -1394,3 +1395,87 @@ def test_a_sulfate_on_a_four_bar_site_builds_and_turns_about_its_axis():
     assert _dofs(table) == (0, 1)
     assert np.allclose(table._bodies[0][2].axes[:, 0], (0.0, 0.0, 1.0))
     assert _counts(phase)["O"] == 4.0
+
+
+# --------------------- #2603: centre=True puts the centroid on the origin given
+def _whole_centroid(phase: Phase, origin) -> np.ndarray:
+    """The placed body's centroid less ``origin`` (Å): the appended atoms and
+    their images under the operations fixing ``origin``, each point once."""
+    _, whole = _rigid_motions(phase, origin)
+    return np.unique(np.round(whole, 6), axis=0).mean(axis=0)
+
+
+@pytest.mark.parametrize("site", _SITES_BY_SYMMETRY, ids=[s[0] for s in _SITES_BY_SYMMETRY])
+def test_centring_puts_the_whole_bodys_centroid_on_any_site(site):
+    """#2603: a body symmetric under the site, its template written in a frame
+    turned at random and measured from a point 3 Å or so away, is placed with
+    its centroid on the origin and one atom kept per image.  Exact templates
+    and templates typed to three decimals, whose centroid is off by their
+    rounding alone."""
+    symmetry, sg, cell, origin, _ = site
+    phase = _site_phase(sg, cell)
+    m = np.asarray(cartesian_frame(cell), dtype=np.float64)
+    group = resolve_group(sg, None)
+    ops = [m @ r.astype(np.float64) @ np.linalg.inv(m)
+           for r in site_orbit(group, np.array(origin)).stabilizer]
+    rng = np.random.default_rng(11)
+    pair = np.array([(0.9, 2.3, 3.9), (3.1, -0.8, 1.7)])
+    exact = np.array([w @ p for p in pair for w in ops])
+    exact -= exact.mean(axis=0)            # a polar site leaves it along the axis
+    for typed in (False, True):
+        for _ in range(4):
+            q = _quat(float(rng.uniform(20, 170)), rng.normal(size=3))
+            r0 = np.asarray(rotation.matrix_from_quaternion(q))
+            template = exact @ r0 + rng.uniform(-3.0, 3.0, 3)   # R₀ᵀ·p, moved
+            template = np.round(template, 3) if typed else template
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                out = add_body(phase, "B", [f"A{k}" for k in range(len(template))],
+                               ["C"] * len(template), template, origin, orientation=q)
+            assert len(out.rigid_bodies[0].atoms) == 2, symmetry
+            off = float(np.linalg.norm(_whole_centroid(out, origin)))
+            assert off < (RIGID_BODY_INVARIANCE_TOL if typed else 1e-5), (symmetry, off)
+
+
+def test_a_benzene_ring_written_from_its_first_atom_is_centred_on_its_site():
+    """#2603's two rows and the Z-matrix form.  On -1 the ring keeps three
+    atoms, where the call refused it.  On a 2-fold along b, turned so that its
+    2 Å offset lies along b, it sits on the origin, where it sat 2 Å off.  A
+    Z-matrix always starts at its first atom, so its ring was refused too."""
+    ring = np.array([(1.39 * math.cos(t), 1.39 * math.sin(t), 0.0)
+                     for t in np.radians(range(0, 360, 60))])
+    labels = [f"C{i}" for i in range(6)]
+    P = Parameter
+    zmatrix = [ZLine(atom="C0"), ZLine(atom="C1", b=0, r=P(value=1.39)),
+               ZLine(atom="C2", b=1, c=0, r=P(value=1.39), angle=P(value=120.0)),
+               *(ZLine(atom=f"C{k}", b=k - 1, c=k - 2, d=k - 3, r=P(value=1.39),
+                       angle=P(value=120.0), dihedral=P(value=0.0)) for k in (3, 4, 5))]
+    turn = _quat(90.0, (0, 0, 1))
+    for sg, template, kw in (("P -1", ring - ring[0], {}),
+                             ("P 1 2 1", ring + (2.0, 0.0, 0.0), {"orientation": turn}),
+                             ("P -1", None, {"zmatrix": zmatrix})):
+        with pytest.warns(UserWarning, match="as images of the atoms kept"):
+            out = add_body(_site_phase(sg, ORTHO), "bz", labels, ["C"] * 6, template,
+                           (0.0, 0.0, 0.0), **kw)
+        assert np.linalg.norm(_whole_centroid(out, np.zeros(3))) < 1e-6, (sg, kw)
+        if sg == "P -1":
+            assert out.rigid_bodies[0].atoms == ["C0", "C1", "C2"]
+            assert _dofs(ParameterTable(Structure(phases=[out]), LAB)) == (0, 3)
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf])
+def test_a_body_builder_refuses_a_number_that_is_not_finite_by_name(bad):
+    """#2603: a NaN origin on any site never returned."""
+    phase = _site_phase("P -1", ORTHO)
+    ends = [(0.0, 0.0, 0.7), (0.0, 0.0, -0.7)]
+    good = {"template": ends, "origin": (0.1, 0.2, 0.3), "orientation": (1.0, 0.0, 0.0, 0.0),
+            "biso": 1.0, "occ": 1.0}
+    for arg, value in (("origin", (bad, 0.0, 0.0)), ("orientation", (bad, 0.0, 0.0, 1.0)),
+                       ("template", [(0.0, 0.0, bad), ends[1]]), ("biso", bad), ("occ", bad)):
+        with pytest.raises(ValueError, match=f"add_body 'B': {arg} .* is not finite"):
+            add_body(phase, "B", ["N1", "N2"], ["N", "N"], **{**good, arg: value})
+    with pytest.raises(ValueError, match="orientation .* has no length"):
+        add_body(phase, "B", ["N1", "N2"], ["N", "N"], **{**good, "orientation": (0.0,) * 4})
+    placed = add_body(phase, "B", ["N1", "N2"], ["N", "N"], **good)
+    with pytest.raises(ValueError, match="body_from_atoms 'B': origin .* is not finite"):
+        body_from_atoms(placed, ["N1", "N2"], "B", origin=(0.0, bad, 0.0))
