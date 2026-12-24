@@ -194,7 +194,7 @@ than a restraint in most cases, and the guide now says which to reach for first.
   suite: 22690 passed, 642 skipped, 45 xfailed, 2 failed. Both failures were the feature registry
   missing the new theory heading. It is added, and the registry, docs and manual tests pass. The whole suite was not run
   again. After #2606 the restraint, joint, Pawley-beside-Rietveld, audit and registry files gave
-  1763 passed, 1 sk. CI runs the rest.
+  1763 passed, 1 skipped. CI runs the rest.
   `tests.reader_output` exits 0.
 - *Beside it.* WP-2156 (whether a formula target's bound is held) and WP-2422 (a guide on
   limiting a parameter) take the rest of the trial. The new guide section covers part of 2422's
