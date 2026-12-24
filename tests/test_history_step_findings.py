@@ -36,6 +36,8 @@ RUNS_ONLY = {
     "_charge_not_stated_diagnostics": "fit alone states it; whether one stage and "
                                       "a step do is the magnetic path's (#1075)",
     "_hold_diagnostics": "which globs of the plan a fix blocked",
+    "_wavelength_not_freed_diagnostics": "a wavelength the plan asked for and the "
+                                         "fence declined",
     "_held_moment_diagnostics": "what the plan never frees",
     "_variable_not_freed_diagnostics": "what the plan never frees",
     "_unknown_path_diagnostics": "a path the plan misspelled",
