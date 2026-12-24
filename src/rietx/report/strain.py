@@ -442,7 +442,7 @@ def _directional(drawn: _Drawn, templates: np.ndarray, start: _Widths) -> _Width
     np.add.at(pooled, drawn.group, at_1 * weight[:, None])
     pooled /= total[:, None]
     at_1 = pooled[drawn.group]
-    unit = np.linalg.lstsq(at_1, np.ones(len(at_1)), rcond=None)[0]
+    unit = lapack.lstsq(at_1, np.ones(len(at_1)), rcond=None)[0]
     lam0 = float(start.par[0]) or _C * STRAIN_SEED_PPM
 
     def width(p):
