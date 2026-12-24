@@ -111,14 +111,11 @@ MIN_COEF_SIGNIFICANCE = 3.0
 #: data.
 SEPARABILITY_MIN_SS_RATIO = 2.0
 
-#: March-Dollase texture diagnostic (:mod:`.texture`).  ``TEXTURE_MIN_R2`` is the
-#: fraction of the misfit in the peak heights a single-axis March model must
-#: explain before texture is *detected*; ``TEXTURE_MIN_STRENGTH`` the departure of
-#: the fitted r from 1 (r ≈ 1 is no texture however good the "fit").
-#: ``TEXTURE_MIN_REFLECTIONS`` is arithmetic: a trial fits a scale, a temperature
-#: factor and r, so three heights are met exactly on any axis and the fourth is
-#: the first that can disagree.
-TEXTURE_MIN_R2 = 0.5
+#: March-Dollase texture diagnostic (:mod:`.texture`).  ``TEXTURE_MIN_STRENGTH``
+#: is the departure of the fitted r from 1 (r ≈ 1 is no texture however good
+#: the "fit").  ``TEXTURE_MIN_REFLECTIONS`` is arithmetic: a trial fits a scale,
+#: a temperature factor and r, so three heights leave no degree of freedom to
+#: test a texture and the fourth is the first that can disagree.
 TEXTURE_MIN_STRENGTH = 0.03
 TEXTURE_MIN_REFLECTIONS = 4
 
@@ -957,7 +954,7 @@ class TextureAnalysis(Base):
     ``n_reflections_used`` counts reflections at one position once.
     ``caveat``, when set, names evidence elsewhere in the report that can
     manufacture this signature (currently: strong unmatched observed peaks —
-    un-modelled intensity leaks into the per-reflection extraction, so an
+    un-modelled intensity raises the fitted heights it overlaps, so an
     impurity can read as texture); a detection carrying a caveat is still a
     measurement of the residual, but not of the specimen.
     """

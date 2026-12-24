@@ -10204,34 +10204,25 @@ ROWS: tuple[Row, ...] = (
                   "development data (Windows, 2026-12-24, WP-2004): detected on 49, an axis named on "
                   "27 and right on all 27, the planted axis in the list on the other 22. The arm it "
                   "replaces detected 51 and gave a wrong axis on 10. With the plain count of heights "
-                  "the bar named 42 and one was wrong. "
+                  "the bar named 42 and one was wrong. Kish's count in a BIC is rietx's own. Fails: "
+                  "CPD brucite, platy along (0 0 1) (March r 0.656(9), GoF 7.2 to 2.8), is not "
+                  "detected and lists 17 axes. "
                   "tests/test_texture_arm_planted.py")),
-    Row("rietx.report.schemas.TEXTURE_MIN_R2", "constant", tier=3, value=0.5,
-        evidence=("asks that texture explain at least half of what the peak heights get wrong. "
-                  "It binds after TEXTURE_DELTA_BIC, where many heights make a small share "
-                  "significant: on 75 March textures planted in five measured patterns (corundum, SRM 660c, "
-                  "fluorite, zincite, NAC; three axes each, r 0.5 to 1.6) and refitted without one, "
-                  "development data (Windows, 2026-12-24, WP-2004) "
-                  "it changes no verdict the evidence bar leaves. The nine phases of rietx compare "
-                  "scored by it with no texture planted read 0.00 to 0.54"),
-        grounds=("Reports only; r2 and the ranking are on the record whatever the verdict, and a "
-                 "suggestion to refine r would not mend a fit whose larger misfit is something "
-                 "else"),
-        approved_by="checked", approved="2026-12-24"),
     Row("rietx.report.schemas.TEXTURE_MIN_REFLECTIONS", "constant", tier=1, value=4,
         evidence=("arithmetic: a trial fits a scale, a temperature factor and r, so three peak "
-                  "heights are met exactly on any axis and the fourth is the first that can "
-                  "disagree. Reflections at one position are one height. "
+                  "heights leave no degree of freedom to test a texture and the fourth is the "
+                  "first that can disagree. Reflections at one position are one height. "
                   "tests/test_texture_arm_planted.py::"
-                  "test_three_heights_are_met_by_any_axis_so_four_are_asked_for cuts corundum to "
+                  "test_three_heights_cannot_test_a_texture_so_four_are_asked_for cuts corundum to "
                   "its first three lines")),
     Row("rietx.report.schemas.TEXTURE_MIN_STRENGTH", "constant", tier=3, value=0.03,
-        evidence=("below it an uncorrected texture moves no result a user quotes. Planted at r "
+        evidence=("below it an uncorrected texture hardly moves the phase scale. Planted at r "
                   "0.97 to 0.995 on corundum, SRM 660c, fluorite and zincite with counting noise "
                   "alone, two axes each, and refitted without texture, the phase scale moves by at "
                   "most 0.4 %, and refits of patterns with none planted scatter as widely. "
-                  "On zincite r 0.99 scores r2 0.91, so the score alone would "
-                  "call it. Development data (Windows, 2026-12-24, WP-2004). "
+                  "On zincite r 0.99 clears the evidence bar over no texture, so without this "
+                  "limit it would be called. Development data (Windows, 2026-12-24, WP-2004). The four differ in material and come from two "
+                  "laboratories. Biso and r above 1 were not measured. "
                   "tests/test_texture_arm_planted.py::"
                   "test_a_texture_too_weak_to_move_a_result_is_not_called"),
         grounds=("Reports only; the leader's r is on the record beside the verdict, and the user "
@@ -10268,8 +10259,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
         evidence=("arithmetic: (180/pi)*1e-6, the unit factor of "
                   "crystallography.stephens.strain_width_deg (radians to degrees 2theta, "
-                  "and the 1e-6 of the Stephens (1999) width), which analyse_strain "
-                  "divides back out to recover sigma^2(M); a different value would "
+                  "and the 1e-6 of the Stephens (1999) width), from which analyse_strain "
+                  "builds each trial width; a different value would "
                   "disagree with the width the forward model drew (WP-2004)")),
     Row("rietx.report.strain._BLOCK_POINTS", "constant", tier=1, value=2048,
         evidence=("numerical setting: the grid points summed at a time into the normal matrix of "
@@ -10287,7 +10278,8 @@ ROWS: tuple[Row, ...] = (
                   "most 0.002 and no `detected` changes on the 27 where both stops settle. The "
                   "28th, fluorapatite, runs out of steps at the tighter one. A ratio moves by at "
                   "most 1 %, and by 6 % and 7 % on two: brucite with a wide direction added, and "
-                  "corundum as fitted, whose r2 is 0.01. All are development data (Windows, "
+                  "corundum as fitted, whose r2 is 0.01. The gain is predicted at the step's own "
+                  "damping, so a solve whose steps are all refused also reads settled. All are development data (Windows, "
                   "2026-12-24, WP-2004). "
                   "tests/test_strain_arm_planted.py::test_the_verdict_does_not_depend_on_the_stop"),
         grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the share is held as accurately as "
@@ -10298,9 +10290,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.strain._MAX_STEPS", "constant", tier=3, value=100,
         evidence=("ours, a runaway guard: the most steps a width fit took was 18 over the 28 "
                   "patterns _GAIN_TOL's row names (development data, 2026-12-24, WP-2004). A fit that reaches it leaves "
-                  "StrainAnalysis.settled False and the row's detected False"),
+                  "StrainAnalysis.settled False and the row's detected False "
+                  "(tests/test_strain_arm_planted.py::test_a_fit_cut_short_has_no_verdict, cap 3)"),
         grounds=("A fit cut short reports that it was and gives no verdict, so the cap bounds the "
-                 "wait and decides no finding."),
+                 "wait and decides no finding. Dissenter: none found."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
     Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,

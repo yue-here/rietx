@@ -68,7 +68,6 @@ from ..optimize import lapack
 from ..schemas.pattern import is_tof_model
 from .schemas import (
     TEXTURE_DELTA_BIC,
-    TEXTURE_MIN_R2,
     TEXTURE_MIN_REFLECTIONS,
     TEXTURE_MIN_STRENGTH,
     TextureAnalysis,
@@ -241,7 +240,7 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
 
     Every distinct axis up to ``max_index`` is scored at its best-fit r
     (module docstring).  ``detected`` says there is texture: it requires the
-    best score, its lead over no texture, the departure of its r from 1, and the
+    best axis's lead over no texture, the departure of its r from 1, and the
     reflection count all to clear the pinned thresholds.  ``best_axis`` says along which axis, and is
     ``None`` where several fit alike.  Rietveld mode only (Le Bail / Pawley
     intensities are empirical, so there is no calculated pattern to compare
@@ -323,8 +322,7 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
                      if none > left else -np.inf)
         results.append(TextureAnalysis(
             phase_index=ip,
-            detected=bool(best.r2 >= TEXTURE_MIN_R2
-                          and over_none >= TEXTURE_DELTA_BIC
+            detected=bool(over_none >= TEXTURE_DELTA_BIC
                           and strength >= TEXTURE_MIN_STRENGTH),
             best_axis=best.axis if leads else None,
             march_coefficient=best.march_coefficient if leads else None,

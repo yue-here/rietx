@@ -415,9 +415,10 @@ phases stay False.  The texture arm ranks its axes on the pattern's χ².
 ``march_coefficient`` are ``None`` unless the next axis trails by
 ``TEXTURE_DELTA_BIC``, where 0.4 filled them always.  ``detected`` also asks
 that lead over no texture, and ``n_reflections_used`` counts coincident
-reflections once.  ``TEXTURE_AXIS_AMBIGUITY`` is removed; ``TEXTURE_MIN_*``
-did not move.  On the same eight standards ``detected`` goes from True to
-False on brucite and nowhere else.
+reflections once.  ``TEXTURE_AXIS_AMBIGUITY`` is removed, and so is
+``TEXTURE_MIN_R2`` (0.5), which decided nothing once the evidence was asked
+for; the other ``TEXTURE_MIN_*`` did not move.  On the same eight standards
+``detected`` goes from True to False on brucite and nowhere else.
 
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a

@@ -130,23 +130,24 @@ def test_a_standard_with_no_planted_texture_is_silent(key):
 
 
 @pytest.mark.xdist_group("texture_arm")
-def test_a_texture_too_weak_to_move_a_result_is_not_called():
+def test_a_texture_too_weak_to_move_a_result_is_not_called(monkeypatch):
     """``TEXTURE_MIN_STRENGTH``.  On zincite with its counting noise alone, a
-    planted r of 0.99 explains nine tenths of what the heights get wrong, so
-    the score alone would call it.  Left out of the model it moves the phase
+    planted r of 0.99 explains nine tenths of what the heights get wrong, and
+    the evidence over no texture alone would call it.  Left out of the model it moves the phase
     scale by 0.2 %, far inside what a phase fraction is known to."""
     weak = _Planted("zincite", (0, 0, 1), 0.99, clean=True)
     assert weak.row.r2 > 0.8 and not weak.row.detected, weak.row
     strong = _Planted("zincite", (0, 0, 1), 0.95, clean=True)
     assert strong.row.detected, strong.row
+    monkeypatch.setattr(texture_mod, "TEXTURE_MIN_STRENGTH", 0.0)
+    assert _Planted("zincite", (0, 0, 1), 0.99, clean=True).row.detected
 
 
 @pytest.mark.xdist_group("texture_arm")
-def test_three_heights_are_met_by_any_axis_so_four_are_asked_for():
+def test_three_heights_cannot_test_a_texture_so_four_are_asked_for():
     """``TEXTURE_MIN_REFLECTIONS``.  A trial fits a scale, a temperature factor
-    and r.  On corundum cut to its first three lines an untextured pattern is
-    explained perfectly by a texture, so the arm says nothing; the fourth line
-    is the first that can disagree."""
+    and r, so three heights leave no degree of freedom to test a texture.
+    On corundum cut to its first three lines the arm says nothing."""
     three = _Planted("corundum", (0, 0, 1), 0.5, limits=(24.0, 39.5))
     assert three.row.n_reflections_used == TEXTURE_MIN_REFLECTIONS - 1, three.row
     assert not three.row.detected and not three.row.candidates

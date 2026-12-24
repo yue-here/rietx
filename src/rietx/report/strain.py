@@ -94,8 +94,8 @@ from .schemas import (
     StrainAnalysis,
 )
 
-#: (180/π)·10⁻⁶ — the constant of ``stephens.strain_width_deg``, needed here to
-#: undo it and get back to σ²(M)
+#: (180/π)·10⁻⁶ — the constant of ``stephens.strain_width_deg``, from which
+#: each trial width is built
 _C = np.degrees(1.0) * 1e-6
 
 #: leverage share below which a reflection informs the fit but is not allowed

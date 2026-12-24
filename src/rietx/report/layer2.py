@@ -856,6 +856,8 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
     ``expected_delta_chi2``: the estimate comes from the gated region
     attribution, and this analysis is per-reflection, not per-region.
     """
+    from .texture import _R_GRID
+
     out: list[SuggestedAction] = []
     for t in texture or []:
         if not t.detected:
@@ -874,7 +876,7 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
             alike = [c for c in t.candidates if c.delta_bic < TEXTURE_DELTA_BIC]
             shown = ", ".join(
                 f"{tuple(c.axis)} " + (
-                    "no r inside 0.25-4" if c.march_coefficient is None
+                    f"no r inside {_R_GRID[0]:g}-{_R_GRID[-1]:g}" if c.march_coefficient is None
                     else f"r={c.march_coefficient:.3f}") + f" R²={c.r2:.2f}"
                 for c in alike[:3])
             rationale += (f" ({t.n_reflections_used} reflections), but the pattern does "
@@ -1007,11 +1009,11 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
                           ) -> list[SuggestedAction]:
     """Impurity ↔ texture cross-talk (WP-1054, third sighting).
 
-    The per-reflection extraction behind :func:`.texture.analyse_texture`
-    partitions ``y_obs − background`` by *calculated* share, so a peak the
-    model does not predict is partitioned onto its calculated neighbours — a
-    pure impurity injection measurably manufactured a (1,0,1) detection at
-    R²=0.66 that outranked the impurity call at 0.40.  When strong unmatched
+    The arm behind :func:`.texture.analyse_texture` fits a height to every
+    calculated peak, so a peak the model does not predict raises the heights of
+    those it overlaps.  A pure impurity injection measurably manufactured a
+    (1,0,1) detection at R²=0.66 that outranked the impurity call at 0.40
+    (WP-1054, with the arm as it was before WP-2004).  When strong unmatched
     observed peaks coexist with a texture detection, the detection therefore
     cannot outrank the impurity action that likely feeds it: its confidence is
     capped at the impurity call's, and the tie keeps the emission order, which
@@ -1029,8 +1031,8 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
     worst = max(strong, key=lambda u: u.height_over_sigma)
     note = (f"{len(strong)} unmatched observed peak(s) (strongest "
             f"{worst.height_over_sigma:.0f}σ at {worst.two_theta:.3f}°) are "
-            f"un-modelled intensity, and the per-reflection extraction "
-            f"partitions a foreign peak onto its calculated neighbours — an "
+            f"un-modelled intensity, and a foreign peak raises the fitted "
+            f"heights of the calculated peaks it overlaps — an "
             f"impurity can manufacture exactly this texture signature")
     for t in detected:
         t.caveat = note

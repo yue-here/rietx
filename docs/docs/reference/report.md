@@ -326,20 +326,24 @@ On the NAC Rietveld fit, over 2° to 24° on a capillary, the position trend is 
 
 `FitReport.texture` holds one `TextureAnalysis` per phase.
 It asks two questions: do the peak heights go wrong the way a texture makes them, and along which axis.
-Every low-index direction up to index 2 is tried at its own best March-Dollase r {cite}`dollase1986`, with the phase scale and one temperature factor free beside it, and is scored by the pattern's χ².
+Every low-index direction up to index 2 is tried at its own best March-Dollase r {cite}`dollase1986`, with the phase scale and one displacement parameter free beside it, and is scored by the pattern's χ².
 Platy crystals along one axis often look like needles along another, so the axes are ranked, and one is named only where the evidence for it over the next is very strong.
 It runs in Rietveld mode with the compiled model, before the global gate, because uncorrected texture is a common cause of an immature fit.
 
 | Field | Is | Reads as |
 |---|---|---|
 | `TextureAnalysis.phase_index` | which phase | its position in `Structure.phases` |
-| `TextureAnalysis.detected` | true when `r2`, the evidence over no texture, the departure of r from 1 and the reflection count all clear the thresholds in `rietx.report.schemas` | the field to branch on; it says there is texture, not along which axis |
+| `TextureAnalysis.detected` | true when the evidence over no texture, the departure of r from 1 and the reflection count all clear the thresholds in `rietx.report.schemas` | the field to branch on; it says there is texture, not along which axis |
 | `TextureAnalysis.best_axis` | the direction the pattern singles out, integer hkl | `None` where another axis fits about as well: read `candidates` |
 | `TextureAnalysis.march_coefficient` | the fitted March-Dollase r on that axis | below or above 1 for platy or needle habit, the sense depending on the geometry; `None` with no axis named |
-| `TextureAnalysis.candidates` | the axes ranked, best first, each with its r, its `r2` and how far it trails in `delta_bic` | the crystals' habit or cleavage can choose between axes that trail by less than 10; the list ends at the first that trails by more |
+| `TextureAnalysis.candidates` | the axes ranked, best first, one `TextureCandidate` each with its r, its `r2` and how far it trails in `delta_bic` | the crystals' habit or cleavage can choose between axes that trail by less than 10; the list ends at the first that trails by more |
+| `TextureCandidate.axis` | one ranked direction, integer hkl | of a symmetry-equivalent set, one member |
+| `TextureCandidate.march_coefficient` | the March-Dollase r that fits best along it | `None` where the fit still improves at an end of the range tried, 0.25 to 4 |
+| `TextureCandidate.r2` | the share of what the peak heights get wrong that this axis explains | compare it down the list |
+| `TextureCandidate.delta_bic` | how far it trails the leader in the Bayesian information criterion | 0 for the leader; above 10 is very strong evidence against it |
 | `TextureAnalysis.r2` | the share of what the peak heights get wrong that the leading axis explains | 1 is all of it |
 | `TextureAnalysis.n_reflections_used` | peak heights the pattern holds, reflections at one position counting once | a phase with a handful of lines cannot support a texture reading |
-| `TextureAnalysis.caveat` | set on a detection when strong unmatched observed peaks and an impurity suggestion are present | un-modelled intensity leaks into the per-reflection extraction, so an impurity can read as texture; a detection with a caveat measures the residual and not the specimen |
+| `TextureAnalysis.caveat` | set on a detection when strong unmatched observed peaks and an impurity suggestion are present | un-modelled intensity raises the fitted heights it overlaps, so an impurity can read as texture; a detection with a caveat measures the residual and not the specimen |
 
 On the NAC Rietveld fit both phases report `detected=False` and name no axis.
 The major phase's leading axis, (2 1 0), scores r² 0.35, and seven axes trail it by less than 10.
