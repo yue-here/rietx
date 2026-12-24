@@ -5733,7 +5733,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A stage ran out of iterations before it converged. The result reports the "
             "status of the last stage only, so it can read as converged while an earlier "
-            "stage did not. Fit again from the answer, or raise max_iter on that stage. "
+            "stage did not. Fit again from the answer, or raise `max_iter` on that stage. "
             "If it stops there again, free fewer parameters at once."
         ),
     ),
@@ -8419,15 +8419,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StrainAnalysis.n_reflections_used": HelpEntry(
         title="Reflections used",
         description=(
-            "Reflections with leverage on the widths. Under six, or under one more than "
-            "`n_patterns`, nothing is read."
+            "Reflections the model draws with some intensity. Under six, or under one more "
+            "than `n_patterns`, nothing is read."
         ),
     ),
     "StrainAnalysis.r2": HelpEntry(
         title="Directional share",
         description=(
             "The share of the width variation the Stephens patterns explain beyond an "
-            "isotropic strain. A specimen broadened equally in every direction scores near "
+            "isotropic strain: the fall in χ² they buy, over the fall a width of its own for "
+            "every reflection buys. A specimen broadened equally in every direction scores near "
             "zero. `None` where too few reflections had leverage to read."
         ),
     ),
@@ -8481,7 +8482,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Widths are directional",
         description=(
             "Whether `r2`, `anisotropy` and the reflection count all clear their "
-            "thresholds. It describes the specimen, so refining a Stephens block does not "
+            "thresholds, on fits that settled. It describes the specimen, so refining a Stephens block does not "
             "turn it False."
         ),
         anchor="reference/report.html#directional-strain",
@@ -8506,6 +8507,15 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "instrument width alone, so a ratio read with it is a lower bound on the "
             "specimen's. A Y an earlier refinement of the same specimen left also reads "
             "False, and holds strain. `None`: the report was built without the record."
+        ),
+        anchor="reference/report.html#directional-strain",
+    ),
+    "StrainAnalysis.settled": HelpEntry(
+        title="Width fits settled",
+        description=(
+            "Whether the width fits behind the row reached their minima. False: one ran out "
+            "of steps, so the numbers are where it stopped and `detected` is False whatever "
+            "they say. `None` where too few reflections had intensity to read."
         ),
         anchor="reference/report.html#directional-strain",
     ),

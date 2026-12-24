@@ -217,6 +217,19 @@ def test_a_stored_report_with_a_removed_verdict_opens():
         assert opened.abstained_kind == "unreadable"
 
 
+def test_a_stored_report_naming_a_second_texture_axis_opens():
+    """``TextureAnalysis.candidates`` replaced ``runner_up_axis`` and
+    ``runner_up_r2`` (WP-2004).  A stored report holds them on every phase."""
+    from rietx.report.schemas import FitReport
+
+    row = {"phase_index": 0, "best_axis": [0, 0, 1], "march_coefficient": 0.7,
+           "r2": 0.8, "n_reflections_used": 12, "detected": True, "caveat": None,
+           "runner_up_axis": [1, 0, 0], "runner_up_r2": 0.6}
+    report = FitReport(rwp=0.1, gof=1.0, summary="s").model_dump(mode="json")
+    opened = FitReport.model_validate({**report, "texture": [row]}).texture[0]
+    assert opened.best_axis == (0, 0, 1) and opened.candidates == []
+
+
 def test_indexing_is_applicable_now_that_the_engine_exists():
     """The refusal a client could watch expire — expired (WP-1024, via WP-1037).
 

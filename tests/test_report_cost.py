@@ -17,16 +17,10 @@ from rietx.crystallography import satellites as crystal_satellites
 from rietx.crystallography import stephens
 from rietx.crystallography.symmetry import (
     get_spacegroup,
-    reflection_orbits,
     rotation_matrices,
 )
 from rietx.history.aggregate import _summarize_run
 from rietx.model.forward import compile_model
-from rietx.model.preferred_orientation import (
-    cos2_alpha,
-    march_term,
-    orbit_layout,
-)
 from rietx.optimize import identifiability, lapack
 from rietx.params.vector import ParameterTable
 from rietx.report import strain as strain_mod
@@ -71,91 +65,78 @@ def _counting_lstsq(monkeypatch) -> list[tuple[int, int]]:
     return shapes
 
 
-def _live_count(model, values, weight) -> int:
-    """``analyse_strain``'s own count, for the unguarded oracle."""
-    _d, _g, _l, tan_theta, _c = strain_mod._components(model, values, 0)
-    live = (np.sqrt(weight) > 1e-6 * max(float(np.sqrt(weight.max(initial=0.0))),
-                                         1e-300)) \
-        & np.isfinite(tan_theta[0]) & (tan_theta[0] > 0.0)
-    return int(live.sum())
+def _counting_solves(monkeypatch) -> list[int]:
+    """The number of unknowns of each width fit the strain arm runs."""
+    sizes: list[int] = []
+    real = strain_mod._solve
+
+    def counted(drawn, amp, par, *rest, **cone):
+        sizes.append(len(amp) + len(par))
+        return real(drawn, amp, par, *rest, **cone)
+
+    monkeypatch.setattr(strain_mod, "_solve", counted)
+    return sizes
 
 
 def test_a_phase_below_the_reflection_floor_costs_no_solve(monkeypatch):
     model, values = _brucite_model(15.0, 36.0)
-    old_weight = strain_mod._strain_errors(model, values, 0)[1]
-    shapes = _counting_lstsq(monkeypatch)
+    sizes = _counting_solves(monkeypatch)
     (row,) = strain_mod.analyse_strain(model, values)
-    assert shapes == []
-    assert row.r2 is None              # nothing was read (WP-2348)
+    assert sizes == []
+    assert row.r2 is None and row.settled is None     # nothing was read (WP-2348)
     assert not row.detected
-    # the count it records is the one the four-step path recorded
-    assert row.n_reflections_used == _live_count(model, values, old_weight) < 6
+    assert 0 < row.n_reflections_used < 6
 
 
-def test_a_phase_above_the_floor_still_takes_every_gauss_newton_step(monkeypatch):
+def test_the_strain_arm_fits_three_width_models(monkeypatch):
+    """One Λ, the Laue-allowed patterns, a Λ per group: three fits a phase,
+    whatever the reflection count (WP-2004)."""
     model, values = _brucite_model(15.0, 120.0)
-    shapes = _counting_lstsq(monkeypatch)
-    strain_mod.analyse_strain(model, values)
-    solves = [s for s in shapes if s[0] == len(model.tt)]
-    # the shared steps solve two columns, one amplitude and one Λ for the
-    # phase, before the per-reflection steps (WP-2348)
-    shared = [s for s in solves if s[1] == 2]
-    assert 1 <= len(shared) <= strain_mod._GAUSS_NEWTON_ITERATIONS
-    assert solves[:len(shared)] == shared
-    assert len(solves) - len(shared) == strain_mod._GAUSS_NEWTON_ITERATIONS
+    sizes = _counting_solves(monkeypatch)
+    # the synthesis stands on a background of 40
+    values["instrument.background.c0"] = 40.0
+    (row,) = strain_mod.analyse_strain(model, values)
+    ng = strain_mod._Drawn(model, values, 0).n_group
+    assert row.instrument_y_included is False         # else the first two run twice
+    assert sizes == [ng + 1, ng + row.n_patterns, 2 * ng]
 
 
-def test_the_guard_changes_no_answer_above_the_floor():
+def test_the_width_fits_normal_matrix_is_the_same_in_blocks(monkeypatch):
+    """Summing the grid in blocks regroups one sum, against the dense product
+    of every column over the whole grid."""
     model, values = _brucite_model(15.0, 120.0)
-    plain = strain_mod._strain_errors(model, values, 0)
-    guarded = strain_mod._strain_errors(model, values, 0, min_reflections=6)
-    assert all(np.array_equal(a, b) for a, b in zip(plain, guarded, strict=True))
+    drawn = strain_mod._Drawn(model, values, 0)
+    amp = np.linspace(0.8, 1.2, drawn.n_group)
+    planes = drawn.planes(drawn.current + 0.05)
+    resid = drawn.residual(planes[0], amp)
+    jac = np.random.default_rng(1).random((len(drawn.group), 3))
+    for j in (None, jac):
+        got = drawn.normal(planes, amp, j, resid)
+        monkeypatch.setattr(strain_mod, "_BLOCK_POINTS", len(model.tt))
+        whole = drawn.normal(planes, amp, j, resid)
+        monkeypatch.undo()
+        for x, y in zip(got, whole, strict=True):
+            np.testing.assert_allclose(x, y, rtol=1e-12,
+                                       atol=1e-12 * np.abs(y).max())
 
 
-def _score_axis_loop(f, w, cos2, seg, counts):
-    """The one-r-at-a-time loop ``_score_axis`` replaced: the oracle."""
-    W = float(w.sum())
-    if W <= 0.0:
-        return 1.0, 0.0
-    fbar = float((w * f).sum() / W)
-    base_ss = float((w * (f - fbar) ** 2).sum())
-    if base_ss <= 0.0:
-        return 1.0, 0.0
-    best_r, best_ss = 1.0, base_ss
-    for r in texture_mod._R_GRID:
-        term = march_term(cos2, r)
-        p = np.bincount(seg, weights=term, minlength=len(counts)) / counts
-        denom = float((w * p * p).sum())
-        if denom <= 0.0:
-            continue
-        s = float((w * f * p).sum() / denom)
-        if s <= 0.0:
-            continue
-        ss = float((w * (f - s * p) ** 2).sum())
-        if ss < best_ss:
-            best_ss, best_r = ss, float(r)
-    return best_r, 1.0 - best_ss / base_ss
+@pytest.mark.parametrize("rows", [1, 50])
+def test_the_blocked_texture_grid_reads_the_same(rows, monkeypatch):
+    """Blocks of one r, and of 50 with a short last block of 21."""
+    members = 4000
 
+    class Heights:
+        def gain(self, p):
+            return (p * np.arange(1, len(p) + 1)[:, None]).sum(0)
 
-@pytest.mark.parametrize("symbol", ["P -3 m 1", "I 21 3", "P 1 21/c 1"])
-@pytest.mark.parametrize("rows", [None, 1, 50])
-def test_the_blocked_texture_grid_scores_bit_identically(symbol, rows, monkeypatch):
-    rng = np.random.default_rng(11)
-    hkl = rng.integers(-5, 6, size=(60, 3))
-    hkl = hkl[np.any(hkl != 0, axis=1)]
-    members, seg, counts = orbit_layout(reflection_orbits(get_spacegroup(symbol), hkl))
-    if rows is not None:
-        # blocks of one r, and of 50 r values with a short last block of 21,
-        # so a block's rows and the seams between blocks are both tested
-        monkeypatch.setattr(texture_mod, "_BLOCK_ELEMENTS", rows * len(members))
-    n = len(counts)
-    f = 1.0 + 0.3 * rng.standard_normal(n)
-    w = rng.random(n)
-    gstar = np.diag([0.1, 0.1, 0.05])
-    for axis in [(0, 0, 1), (1, 1, 0), (1, 2, 1)]:
-        cos2 = cos2_alpha(members, np.array(axis), gstar)
-        assert (texture_mod._score_axis(f, w, cos2, seg, counts)
-                == _score_axis_loop(f, w, cos2, seg, counts))
+    def factor(rs):
+        x = np.log(np.asarray(rs))
+        return np.stack([1.0 - (x - 0.3) ** 2, 2.0 - np.abs(x - 0.3)])
+
+    whole = texture_mod._best_r(Heights(), factor, members)
+    monkeypatch.setattr(texture_mod, "_BLOCK_ELEMENTS", rows * members)
+    assert texture_mod._best_r(Heights(), factor, members) == whole
+    assert whole[0] == pytest.approx(np.exp(0.3), rel=1e-3)
 
 
 def test_the_strain_basis_is_computed_once_and_handed_out_as_a_copy():

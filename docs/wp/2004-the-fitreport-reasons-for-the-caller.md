@@ -291,9 +291,15 @@ open under the same track; neither tiers a gate.
 - [x] The report's Le Bail gap is measured on a settled partition, and `LEBAIL_GAP_CYCLES` is
       removed (2026-12-23, from the inventory's route: a stated-bar test on a heavily
       overlapped pattern, which the five cycles failed).
-- [ ] The four items under "Defects found, not fixed" in the 2026-12-23 (latest) entry: the strain
-      screen's unconverged solve, the texture axis at the grid's end, the impurity match window in
-      line widths, and the planted-texture measurement. The 15 constants they hold follow them.
+- [x] Three of the four items under "Defects found, not fixed" in the 2026-12-23 (latest) entry: the
+      strain screen's unconverged solve, the texture axis at the grid's end, and the planted-texture
+      measurement (2026-12-24).
+- [ ] The fourth: the impurity match window in line widths. Measured and built on branch
+      `wp2004-match-window`. It waits for Yue, since it changes what every report lists (the
+      2026-12-24 entry).
+- [ ] The constants those four held: the strain rows (`STRAIN_*`), and the impurity rows
+      (`IMPURITY_*`, `SHIFT_*`), measured again in the new match window. Start from the tails of
+      strong 11-BM lines, which read as foreign (the 2026-12-24 entry).
 - [ ] `EXCHANGE_MIN_LOADING` and `SOFT_MODE_MIN_LOADING`: decide the partner and the pattern view
       off every loading, so each floor only lists.
 - [ ] Skill: none here. List each `references/judging.md` (5 546 words) and
@@ -320,6 +326,125 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-24 — the report's screens: a verdict that no longer follows its solver (ghostshift runner, branch `wp2004-screen-defects`)
+
+Base: stack 7 (`3d8978820`). All standards below are development data; Windows, `[dev]`, loaded PC.
+
+**The strain screen.** *Reproduced* on CPD brucite as `rietx compare` fits it. The old arm's r² read 0.81, 0.54,
+0.33, 0.28 and 0.22 at 4, 8, 16, 32 and 128 steps, and `detected` was True up to 8. *Cause*: it
+extracted a width per reflection first. Two peaks at one position do not determine a width each, so those
+widths never settled, and four steps with a clip on each acted as the regulariser. *Fix*: the pattern itself is
+fitted three ways, each to its minimum: one Λ, the Laue-allowed Stephens patterns with σ²(M) ≥ 0 held, and
+a Λ per d-spacing. r² is the second's gain over the third's. A χ² at its minimum is well determined
+where the widths are not. A stop 100 times tighter moves r² by at most 0.002 over 28 patterns.
+
+| pattern as fitted | r² old → new | ratio old → new | detected |
+|---|---|---|---|
+| SRM 660c | 0.06 → 0.11 | 1.1 | no |
+| corundum | 0.17 → 0.01 | none → 1.73 | no |
+| zincite | 0.42 → 0.15 | 1.60 → 1.42 | no |
+| fluorite | 0.46 → 0.43 | 1.27 | no |
+| brucite | 0.81 → 0.47 | 3.20 → 1.87 | yes → no |
+| NAC, CaF₂ in it | 0.00, 0.40 → 0.01, 0.42 | 1.07, 2.89 | no |
+| LaB₆ capillary | 0.02 → 0.15 | 1.47 | no |
+| fluorapatite | 0.02 | 1.08 | no |
+
+*Planted*: a directional strain drawn into four measured patterns, their own misfit and noise kept, widest
+over narrowest 1.4 to 3.5, twenty cases. Detected 18 (old 12), ratio within 36 % of the planted one
+(old: off by up to 79 %). The two missed are cubic, planted at 1.39 and 1.41. The four isotropic controls
+stay silent. On brucite the isotropic control is detected. Its own strain is directional (WP-0601),
+so it is no control.
+
+*Met on the way*: (1 0 1) and (1 0 -1) coincide in a trigonal class, and left apart the block gave one all the
+width and the other none. They now share one width, the intensity-weighted mean of their variances.
+
+**The texture axis, and the three `TEXTURE_MIN_*` rows.** *Reproduced* with 75 planted textures: five standards,
+three axes each, r 0.5, 0.7, 0.85, 1.2 and 1.6, each refitted with the standard's own plan and no texture.
+
+| standard | detected, old → new | wrong axis given, old → new | right axis named, new | planted axis listed, new |
+|---|---|---|---|---|
+| corundum | 13 → 13 | 3 → 0 | 8 | 5 |
+| SRM 660c | 10 → 8 | 0 → 0 | 6 | 2 |
+| fluorite | 8 → 5 | 2 → 0 | 2 | 3 |
+| zincite | 14 → 13 | 4 → 0 | 6 | 7 |
+| NAC | 6 → 10 | 1 → 0 | 5 | 5 |
+| all | 51 → 49 | 10 → 0 | 27 | 22 |
+
+*Cause*: platy along one axis resembles needles along another, and the arm always gave its best scorer. The score was
+read off intensities partitioned under overlap, weighted by area and not by σ, on a grid of r. *Fix*: every
+trial is an exact solve on the pattern's χ², r is solved for, and the ranking is kept. An axis is named where the
+next trails by 10 in ΔBIC (Schwarz 1978; Kass & Raftery 1995). The count is Kish's effective number of peak
+heights. With the plain count, zincite planted on (1 0 1) at r 0.7 was named (1 0 2).
+*Detection* asks that lead over no texture too. Without it the pore fixture of WP-1057, whose misfit is
+missing contents, read as texture at r² 0.53.
+
+*Real texture*: CPD brucite is platy along (0 0 1). There a March r on (0 0 1) refines to 0.656(9) and
+GoF falls from 7.2 to 2.8. The old arm called texture and named (2 0 -1). The new one calls none: about
+two strong lines carry that pattern. It lists (0 0 1) among 17 axes. **This is a loss**: a true detection with a wrong axis
+became silence with a ranking. Zincite as measured shows the same limit from the other side. r on (1 0 0) refines to 0.956(5)
+and on (0 0 1) to 1.023(3), and each lowers GoF from 1.55 to 1.50.
+
+*The limits*: `TEXTURE_MIN_REFLECTIONS` is arithmetic and now counts heights, coincident lines once.
+`TEXTURE_MIN_STRENGTH` was planted at r 0.97 to 0.995 with counting noise alone: the phase scale moves by at most
+0.4 %. `TEXTURE_MIN_R2` is **removed**: it changed no verdict on the 75, nor on 30 states
+with one atom's occupancy cut. The effective count is at most 26 on those (more was not measured), where the evidence bar already asks an r² of
+0.4 or more. A range end also decides now: an axis whose r still improves at 0.25 or 4 is listed and never named. Cost per
+phase 0.07 to 0.65 s, against 0.06 to 1.03 s.
+
+**The match window: built, not merged, a question for Yue.** The code is on branch `wp2004-match-window`. *Reproduced* with lines planted at 300 random places in each pattern, 30σ high and as wide
+as the line nearest. The share each window hides:
+
+| standard | lines per FWHM | 0.08° | 0.4 FWHM | 0.85 | 1 |
+|---|---|---|---|---|---|
+| SRM 660c | 0.031 | 0.07 | 0.02 | 0.05 | 0.08 |
+| corundum | 0.211 | 0.14 | 0.14 | 0.29 | 0.32 |
+| zincite | 0.076 | 0.08 | 0.04 | 0.12 | 0.14 |
+| fluorite | 0.042 | 0.04 | 0.05 | 0.08 | 0.08 |
+| brucite | 0.173 | 0.08 | 0.13 | 0.20 | 0.22 |
+| fluorapatite | 0.373 | 0.40 | 0.19 | 0.43 | 0.48 |
+| NAC, 11-BM | 0.016 | 0.40 | 0.00 | 0.01 | 0.01 |
+| LaB₆ capillary, 11-BM | 0.022 | 0.26 | 0.01 | 0.03 | 0.03 |
+
+The rate follows 1 − exp(−2wn), w the window in FWHM and n the lines per FWHM. *Cause*: an angle cannot follow the
+peak width. *Proposed*: 0.85 of the FWHM the fit drew at the line, which is Sparrow's (1916) limit for two equal
+Gaussians. `UnmatchedPeak.match_tol_deg` records it.
+
+*Why not the 0.4 of the time-of-flight bank and the satellite arm.* A misplaced line leaves its lobes at 0.42 FWHM, so
+0.4 lists them all. With the zero 0.1 to 0.7 FWHM off in seven of these standards and nothing foreign planted, 28
+fits, the report counted 204 foreign peaks at 0.4, 102 at 0.85, 76 at 1 and 41 at 0.08°. At 0.4 the wrong-cell
+test (`test_wrong_cell_alternatives_belong_to_the_geometry`) also lost the zero and offset alternatives.
+
+*Why it waits.* CONTRIBUTING.md § A heuristic needs its tier sends two things to him: a value that alters what a
+default does for every user, and the threshold of a warning. The first is this window. The second is
+`EXTRA_PEAK_ON_REFLECTION`, which reads the same 0.08° and keeps it on the branch too. At 0.4 FWHM the holder guide's peak, 0.041° from a line, would lose the warning; at
+0.85 it keeps it.
+
+*As fitted*, `unmatched_obs` / `unmatched_calc`, 0.08° → 0.85 FWHM: 660c 12/17 → 13/16, corundum 12/8 → 12/12,
+zincite 8/2 → 8/5, fluorite 5/1 → 5/3, brucite 87/5 → 18/9, fluorapatite 6/9 → 7/11, NAC 50/84 → 109/35, LaB₆
+capillary 7/56 → 37/25. That is `rietx compare`'s NAC plan. The manual and the release note quote
+`examples/nac_11bm.py`, 53/85 → 115/34. The rows added on NAC all sit on a drawn flank. The impurity suggestion goes on brucite (0.3)
+and stands on NAC (0.4) and the capillary (0.5).
+
+**What it would cost** (task added). On the 11-BM LaB₆ pattern with the zero 0.1 FWHM (0.0014°) off, the
+impurity suggestion rises from 0.5 to 0.9. The rows behind it stand 1 to 2.6 FWHM off strong lines, in tails the old
+window hid. Layer 2 reads a position error only in the 15 regions Layer 1 attributes, and most of these rows lie in others.
+
+**Other windows that are not in line widths, left as they are**:
+- `SHIFT_PAIR_WINDOW_DEG` (1.0°) pairs a displaced line with its partner. A cell error moves a line by an angle
+  that has nothing to do with its width, so a width is no better unit. It is still 180 FWHM on 11-BM.
+- `SHIFT_TICK_PROXIMITY_FWHM` reads the pattern's median width and not the local one.
+- The region padding in `layer2._impurity_evidence` has a 0.05° floor, 9 FWHM on 11-BM.
+- The region gap, max(20 steps, 0.15°), sets how regions are cut and matches nothing.
+- `build_layer0(result)` without a model keeps 0.08°. `viz.plots.plot_for_vlm` and the indexing validation
+  (`indexing/workflow.py`, Mike's area) call it so.
+- The time-of-flight bank and the satellite arm keep 0.4 FWHM (Mike's area). The lobe argument applies to a bank too.
+
+**Checked.** The `decision-check` agent agreed on all six calls (strain method, texture naming, texture detection, match
+window, the new field, the GUI's text). It was only partly blind: its searches met four of the picks. The
+`generality-review` agent refused two rows. The match window is tier 3 and needs Yue's date. `TEXTURE_MIN_R2` had no case of its own, so it went. It also asked for the
+edits now in seven other rows. It noted that `min_weight_frac` changed meaning in both arms: a share of the largest
+height over its esd in the texture arm, and of the largest intensity in the strain arm.
 
 ### 2026-12-23 (part B) — twelve limits become numbers, `HIGH_CORRELATION` becomes `info` (ghostshift runner, branch `wp2004-limits-to-numbers`)
 

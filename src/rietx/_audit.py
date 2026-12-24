@@ -507,6 +507,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.StrainAnalysis.phase_index",
     "rietx.report.schemas.StrainAnalysis.r2",
     "rietx.report.schemas.StrainAnalysis.separable",
+    "rietx.report.schemas.StrainAnalysis.settled",
     "rietx.schemas.indexing.IndexingResult.candidates",
     "rietx.schemas.indexing.IndexingResult.diagnostics",
     "rietx.schemas.indexing.IndexingResult.engine_stats",
@@ -10127,7 +10128,6 @@ ROWS: tuple[Row, ...] = (
                   "(1e-9 relative, below that noise) and was chosen over GSAS-II 5.8.4's 1e-3 "
                   "relative stop (about 6 cost units there, already 'strong'); ruled by the "
                   "maintainer 2026-11-20 (WP-2220)")),
-    Row("rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY", "constant", value=0.8),
     Row("rietx.report.localisation.SPLIT_TOLERANCE_DEG", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: two child ticks computed from one cell closer than "
                   "1e-6 deg 2theta are one position (333 and 511 of a cubic parent), so "
@@ -10459,9 +10459,40 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.STRAIN_MIN_ANISOTROPY", "constant", value=1.3),
     Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", value=0.5),
     Row("rietx.report.schemas.STRAIN_MIN_REFLECTIONS", "constant", value=6),
-    Row("rietx.report.schemas.TEXTURE_MIN_R2", "constant", value=0.5),
-    Row("rietx.report.schemas.TEXTURE_MIN_REFLECTIONS", "constant", value=4),
-    Row("rietx.report.schemas.TEXTURE_MIN_STRENGTH", "constant", value=0.03),
+    Row("rietx.report.schemas.TEXTURE_DELTA_BIC", "constant", tier=2, value=10.0,
+        evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: a difference above 10 is "
+                  "'very strong' evidence, the band extinction.DECISIVE_DELTA_BIC cites. Asked "
+                  "of the best axis over no texture before texture is detected, and over the next "
+                  "axis before one is named. The count it charges is Kish's effective one over the "
+                  "peak heights. On 75 March textures planted in five measured patterns (corundum, SRM 660c, "
+                  "fluorite, zincite, NAC; three axes each, r 0.5 to 1.6) and refitted without one, "
+                  "development data (Windows, 2026-12-24, WP-2004): detected on 49, an axis named on "
+                  "27 and right on all 27, the planted axis in the list on the other 22. The arm it "
+                  "replaces detected 51 and gave a wrong axis on 10. With the plain count of heights "
+                  "the bar named 42 and one was wrong. Kish's count in a BIC is rietx's own. Fails: "
+                  "CPD brucite, platy along (0 0 1) (March r 0.656(9), GoF 7.2 to 2.8), is not "
+                  "detected and lists 17 axes. "
+                  "tests/test_texture_arm_planted.py")),
+    Row("rietx.report.schemas.TEXTURE_MIN_REFLECTIONS", "constant", tier=1, value=4,
+        evidence=("arithmetic: a trial fits a scale, a temperature factor and r, so three peak "
+                  "heights leave no degree of freedom to test a texture and the fourth is the "
+                  "first that can disagree. Reflections at one position are one height. "
+                  "tests/test_texture_arm_planted.py::"
+                  "test_three_heights_cannot_test_a_texture_so_four_are_asked_for cuts corundum to "
+                  "its first three lines")),
+    Row("rietx.report.schemas.TEXTURE_MIN_STRENGTH", "constant", tier=3, value=0.03,
+        evidence=("below it an uncorrected texture hardly moves the phase scale. Planted at r "
+                  "0.97 to 0.995 on corundum, SRM 660c, fluorite and zincite with counting noise "
+                  "alone, two axes each, and refitted without texture, the phase scale moves by at "
+                  "most 0.4 %, and refits of patterns with none planted scatter as widely. "
+                  "On zincite r 0.99 clears the evidence bar over no texture, so without this "
+                  "limit it would be called. Development data (Windows, 2026-12-24, WP-2004). The four differ in material and come from two "
+                  "laboratories. Biso and r above 1 were not measured. "
+                  "tests/test_texture_arm_planted.py::"
+                  "test_a_texture_too_weak_to_move_a_result_is_not_called"),
+        grounds=("Reports only; the leader's r is on the record beside the verdict, and the user "
+                 "acts on a phase fraction, which 0.4 % of a scale does not move"),
+        approved_by="checked", approved="2026-12-24"),
     Row("rietx.report.schemas.TRAJECTORY_MAX_ACTIONS", "constant", tier=1, value=5,
         evidence=("cap on what a report lists (generality.md § The rule, tier 1): a "
                   "trajectory rung keeps the first five active suggestions in the "
@@ -10493,10 +10524,42 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
         evidence=("arithmetic: (180/pi)*1e-6, the unit factor of "
                   "crystallography.stephens.strain_width_deg (radians to degrees 2theta, "
-                  "and the 1e-6 of the Stephens (1999) width), which analyse_strain "
-                  "divides back out to recover sigma^2(M); a different value would "
+                  "and the 1e-6 of the Stephens (1999) width), from which analyse_strain "
+                  "builds each trial width; a different value would "
                   "disagree with the width the forward model drew (WP-2004)")),
-    Row("rietx.report.strain._GAUSS_NEWTON_ITERATIONS", "constant", value=4),
+    Row("rietx.report.strain._BLOCK_POINTS", "constant", tier=1, value=2048,
+        evidence=("numerical setting: the grid points summed at a time into the normal matrix of "
+                  "a width fit. It regroups one sum, so it moves memory and time and no answer "
+                  "beyond rounding; tests/test_report_cost.py::"
+                  "test_the_width_fits_normal_matrix_is_the_same_in_blocks holds two block "
+                  "sizes to 1e-12 (WP-2004)")),
+    Row("rietx.report.strain._GAIN_TOL", "constant", tier=3, value=0.1,
+        evidence=("a numerical setting: the fall in chi2, in units of the reduced chi2, a width "
+                  "fit may predict it has still to come when it stops. Its use sets it: r2 is one "
+                  "fall in chi2 over another, noise alone makes the divisor about one unit per "
+                  "reflection, and r2 is read to two decimals against STRAIN_MIN_R2. Against a "
+                  "stop 100 times tighter, on 28 patterns (the 8 standards of rietx compare as "
+                  "fitted, and 20 with one Stephens coefficient raised 12 times), r2 moves by at "
+                  "most 0.002 and no `detected` changes on the 27 where both stops settle. The "
+                  "28th, fluorapatite, runs out of steps at the tighter one. A ratio moves by at "
+                  "most 1 %, and by 6 % and 7 % on two: brucite with a wide direction added, and "
+                  "corundum as fitted, whose r2 is 0.01. The gain is predicted at the step's own "
+                  "damping, so a solve whose steps are all refused also reads settled. All are development data (Windows, "
+                  "2026-12-24, WP-2004). "
+                  "tests/test_strain_arm_planted.py::test_the_verdict_does_not_depend_on_the_stop"),
+        grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the share is held as accurately as "
+                 "it is read, and the report spends no wait past that. It moves no fitted value. "
+                 "Dissent: a refiner who wants the widths themselves settled refines a Stephens "
+                 "block, whose stop this is not."),
+        approved="2026-12-24", approved_by="checked"),
+    Row("rietx.report.strain._MAX_STEPS", "constant", tier=3, value=100,
+        evidence=("ours, a runaway guard: the most steps a width fit took was 18 over the 28 "
+                  "patterns _GAIN_TOL's row names (development data, 2026-12-24, WP-2004). A fit that reaches it leaves "
+                  "StrainAnalysis.settled False and the row's detected False "
+                  "(tests/test_strain_arm_planted.py::test_a_fit_cut_short_has_no_verdict, cap 3)"),
+        grounds=("A fit cut short reports that it was and gives no verdict, so the cap bounds the "
+                 "wait and decides no finding. Dissenter: none found."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
     Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,
         evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
@@ -10593,19 +10656,25 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.texture._BLOCK_ELEMENTS", "constant", tier="invariant",
         evidence="Answer-invariant by construction: a memory bound that only partitions "
                  "the r grid (WP-1335); "
-                 "tests/test_report_cost.py::test_the_blocked_texture_grid_scores_bit_identically "
-                 "holds blocks of one r and of 50 to the one-r-at-a-time loop's scores, to the bit.",
+                 "tests/test_report_cost.py::test_the_blocked_texture_grid_reads_the_same "
+                 "holds blocks of one r and of 50 to the whole grid's answer.",
         value=2097152),
     Row("rietx.report.texture._EQUIV_REF_R", "constant", tier=1, value=0.5,
         evidence=("numerical setting (generality.md § The rule, tier 1): the r at which two March "
-                  "axes' orbit-averaged patterns are compared for identity, to name the runner-up "
-                  "axis; tests/test_texture.py::test_the_equivalence_reference_r_decides_no_verdict "
+                  "axes' orbit-averaged patterns are compared for identity, to rank one axis of "
+                  "each equivalent set; tests/test_texture.py::test_the_equivalence_reference_r_decides_no_verdict "
                   "finds the same merged pairs at every r tried from 0.2 to 3 (0.95 and 1.05 the "
                   "nearest to 1, where every pattern is flat) over the 11 Laue classes and a "
                   "rhombohedral cell: merged pairs agree to rounding (4e-12), every other pair "
                   "differs by more than 1e-4. On a full scan the merged pairs are the ones the "
                   "class's rotations relate. A scan of a few reflections can merge up to 9 of 1176 "
                   "more (-3 and 6/m), at every r alike, and then the tied axis is not named (WP-2004)")),
+    Row("rietx.report.texture._FREE_RIDGE", "constant", tier=1, value=1e-10,
+        evidence=("numerical floor: the ridge that keeps the free heights' normal matrix solvable "
+                  "where two peaks coincide. The gain is read at the undamped matrix, so its cost "
+                  "is second order: r2 is the same to 1e-5 and the next axis's lag to 1e-3 at 1e-7, "
+                  "1e-8, 1e-10 and 1e-12 on the nine phases of the eight standards of rietx compare "
+                  "(Windows, 2026-12-24, WP-2004)")),
     Row("rietx.report.texture._ORDER_RANK_TOL", "constant", tier=1, value=1e-08,
         evidence=("numerical floor: the rank cut of the order screen's weighted solve "
                   "(WP-1974), on columns scaled to their unpartitioned norm, so for a column "
@@ -13837,7 +13906,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
     "rietx.report.layer2.IMPURITY_SIGMA",
-    "rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY",
     "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
     "rietx.report.satellites._FWHM_FALLBACK_DEG",
     "rietx.report.schemas.IMPURITY_SHIFT_CAP",
@@ -13855,10 +13923,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
     "rietx.report.schemas.STRAIN_MIN_R2",
     "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
-    "rietx.report.schemas.TEXTURE_MIN_R2",
-    "rietx.report.schemas.TEXTURE_MIN_REFLECTIONS",
-    "rietx.report.schemas.TEXTURE_MIN_STRENGTH",
-    "rietx.report.strain._GAUSS_NEWTON_ITERATIONS",
     "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
     "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",

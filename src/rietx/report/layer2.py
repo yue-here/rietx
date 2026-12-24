@@ -47,6 +47,7 @@ from .schemas import (
     MIN_COEF_SIGNIFICANCE,
     SHIFT_PAIR_WINDOW_DEG,
     SHIFT_TICK_PROXIMITY_FWHM,
+    TEXTURE_DELTA_BIC,
     ActionKind,
     ExchangeFinding,
     FreedComparison,
@@ -834,13 +835,6 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
         two_theta_range=(worst.two_theta, worst.two_theta))]
 
 
-#: a runner-up axis explaining at least this fraction of the best axis's R²
-#: means the axis is not cleanly resolved — the action is still worth taking
-#: (the *presence* of texture is established) but its confidence is capped and
-#: both axes are named, per the never-a-confident-wrong-singleton rule
-TEXTURE_AXIS_AMBIGUITY = 0.8
-
-
 def texture_actions(texture, *, harmonic_phases=frozenset()
                     ) -> list[SuggestedAction]:
     """Actions from the March-Dollase texture diagnostic (the WP-0307 orphan,
@@ -860,24 +854,35 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
     ``expected_delta_chi2``: the estimate comes from the gated region
     attribution, and this analysis is per-reflection, not per-region.
     """
+    from .texture import _R_GRID
+
     out: list[SuggestedAction] = []
     for t in texture or []:
-        if not t.detected or t.best_axis is None:
+        if not t.detected:
             continue
-        axis = tuple(int(v) for v in t.best_axis)
-        ambiguous = (t.runner_up_axis is not None
-                     and t.runner_up_r2 >= TEXTURE_AXIS_AMBIGUITY * t.r2)
         confidence = min(0.85, float(t.r2))
-        rationale = (f"per-reflection intensity corrections of phase "
-                     f"{t.phase_index} follow a March-Dollase model along "
-                     f"{axis} (r={t.march_coefficient:.3f}, R²={t.r2:.2f}, "
-                     f"{t.n_reflections_used} reflections)")
-        if ambiguous:
+        rationale = (f"peak heights of phase {t.phase_index} are wrong the way "
+                     "a March-Dollase texture makes them")
+        if t.best_axis is not None:
+            axis = "with this axis"
+            rationale += (f", along {tuple(t.best_axis)} "
+                          f"(r={t.march_coefficient:.3f}, R²={t.r2:.2f}, "
+                          f"{t.n_reflections_used} reflections)")
+        else:
+            axis = "on each of these axes in turn"
             confidence = min(confidence, 0.4)
-            runner = tuple(int(v) for v in t.runner_up_axis)
-            rationale += (f"; the axis is not cleanly resolved — {runner} "
-                          f"fits R²={t.runner_up_r2:.2f}, so refine r but do "
-                          "not report the axis as measured")
+            alike = [c for c in t.candidates if c.delta_bic < TEXTURE_DELTA_BIC]
+            shown = ", ".join(
+                f"{tuple(c.axis)} " + (
+                    f"no r inside {_R_GRID[0]:g}-{_R_GRID[-1]:g}" if c.march_coefficient is None
+                    else f"r={c.march_coefficient:.3f}") + f" R²={c.r2:.2f}"
+                for c in alike[:3])
+            rationale += (f" ({t.n_reflections_used} reflections), but the pattern does "
+                          f"not say along which axis: {shown}")
+            if len(alike) > 3:
+                rationale += f" and {len(alike) - 3} more fit about as well"
+            rationale += ("; the crystals' habit or cleavage can choose between "
+                          "them, so do not report an axis as measured")
             if t.phase_index not in harmonic_phases:
                 # the opt-in that needs no single axis, named where the
                 # evidence says one axis does not fit (WP-1944 ruling 2)
@@ -890,7 +895,7 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
                           "raise its order rather than adding one")
         else:
             rationale += ("; if the phase declares no preferred_orientation "
-                          "block, add one with this axis before freeing r")
+                          f"block, add one {axis} before freeing r")
         out.append(SuggestedAction(
             kind="refine_preferred_orientation",
             confidence=round(confidence, 3), rationale=rationale,
@@ -903,11 +908,11 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
                           ) -> list[SuggestedAction]:
     """Impurity ↔ texture cross-talk (WP-1054, third sighting).
 
-    The per-reflection extraction behind :func:`.texture.analyse_texture`
-    partitions ``y_obs − background`` by *calculated* share, so a peak the
-    model does not predict is partitioned onto its calculated neighbours — a
-    pure impurity injection measurably manufactured a (1,0,1) detection at
-    R²=0.66 that outranked the impurity call at 0.40.  When strong unmatched
+    The arm behind :func:`.texture.analyse_texture` fits a height to every
+    calculated peak, so a peak the model does not predict raises the heights of
+    those it overlaps.  A pure impurity injection measurably manufactured a
+    (1,0,1) detection at R²=0.66 that outranked the impurity call at 0.40
+    (WP-1054, with the arm as it was before WP-2004).  When strong unmatched
     observed peaks coexist with a texture detection, the detection therefore
     cannot outrank the impurity action that likely feeds it: its confidence is
     capped at the impurity call's, and the tie keeps the emission order, which
@@ -925,8 +930,8 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
     worst = max(strong, key=lambda u: u.height_over_sigma)
     note = (f"{len(strong)} unmatched observed peak(s) (strongest "
             f"{worst.height_over_sigma:.0f}σ at {worst.two_theta:.3f}°) are "
-            f"un-modelled intensity, and the per-reflection extraction "
-            f"partitions a foreign peak onto its calculated neighbours — an "
+            f"un-modelled intensity, and a foreign peak raises the fitted "
+            f"heights of the calculated peaks it overlaps — an "
             f"impurity can manufacture exactly this texture signature")
     for t in detected:
         t.caveat = note

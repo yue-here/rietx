@@ -327,41 +327,47 @@ On the NAC Rietveld fit, over 2° to 24° on a capillary, the position trend is 
 ### Texture
 
 `FitReport.texture` holds one `TextureAnalysis` per phase.
-It extracts a correction factor for each reflection's intensity from the residual.
-It then asks which single March-Dollase axis, of the low-index directions up to index 2, and which r reproduce those factors best {cite}`dollase1986`.
+It asks two questions: do the peak heights go wrong the way a texture makes them, and along which axis.
+Every low-index direction up to index 2 is tried at its own best March-Dollase r {cite}`dollase1986`, with the phase scale and one displacement parameter free beside it, and is scored by the pattern's χ².
+Platy crystals along one axis often look like needles along another, so the axes are ranked, and one is named only where the evidence for it over the next is very strong.
 It runs in Rietveld mode with the compiled model, before the global gate, because uncorrected texture is a common cause of an immature fit.
 
 | Field | Is | Reads as |
 |---|---|---|
 | `TextureAnalysis.phase_index` | which phase | its position in `Structure.phases` |
-| `TextureAnalysis.detected` | true when `r2`, the departure of r from 1 and the reflection count all clear the thresholds in `rietx.report.schemas` | the field to branch on |
-| `TextureAnalysis.best_axis` | the best-scoring direction, integer hkl | filled whenever enough reflections informed the fit, so a score below the threshold still names its axis; `None` with too few |
-| `TextureAnalysis.march_coefficient` | the fitted March-Dollase r on that axis | below or above 1 for platy or needle habit, the sense depending on the geometry |
-| `TextureAnalysis.r2` | the share of the intensity misfit the model on that axis explains | |
-| `TextureAnalysis.n_reflections_used` | reflections carrying enough calculated intensity to inform the fit | a phase with a handful of lines cannot support a texture reading |
-| `TextureAnalysis.runner_up_axis`, `TextureAnalysis.runner_up_r2` | the best non-equivalent alternative and its score | close to `r2` means the axis is not resolved |
-| `TextureAnalysis.caveat` | set on a detection when strong unmatched observed peaks and an impurity suggestion are present | un-modelled intensity leaks into the per-reflection extraction, so an impurity can read as texture; a detection with a caveat measures the residual and not the specimen |
+| `TextureAnalysis.detected` | true when the evidence over no texture, the departure of r from 1 and the reflection count all clear the thresholds in `rietx.report.schemas` | the field to branch on; it says there is texture, not along which axis |
+| `TextureAnalysis.best_axis` | the direction the pattern singles out, integer hkl | `None` where another axis fits about as well: read `candidates` |
+| `TextureAnalysis.march_coefficient` | the fitted March-Dollase r on that axis | below or above 1 for platy or needle habit, the sense depending on the geometry; `None` with no axis named |
+| `TextureAnalysis.candidates` | the axes ranked, best first, one `TextureCandidate` each with its r, its `r2` and how far it trails in `delta_bic` | the crystals' habit or cleavage can choose between axes that trail by less than 10; the list ends at the first that trails by more |
+| `TextureCandidate.axis` | one ranked direction, integer hkl | of a symmetry-equivalent set, one member |
+| `TextureCandidate.march_coefficient` | the March-Dollase r that fits best along it | `None` where the fit still improves at an end of the range tried, 0.25 to 4 |
+| `TextureCandidate.r2` | the share of what the peak heights get wrong that this axis explains | compare it down the list |
+| `TextureCandidate.delta_bic` | how far it trails the leader in the Bayesian information criterion | 0 for the leader; above 10 is very strong evidence against it |
+| `TextureAnalysis.r2` | the share of what the peak heights get wrong that the leading axis explains | 1 is all of it |
+| `TextureAnalysis.n_reflections_used` | peak heights the pattern holds, reflections at one position counting once | a phase with a handful of lines cannot support a texture reading |
+| `TextureAnalysis.caveat` | set on a detection when strong unmatched observed peaks and an impurity suggestion are present | un-modelled intensity raises the fitted heights it overlaps, so an impurity can read as texture; a detection with a caveat measures the residual and not the specimen |
 
-On the NAC Rietveld fit both phases report `detected=False` with a best axis of (2 1 0).
-The major phase scores r² 0.12, the impurity 0.35, and their runners-up 0.11 and 0.34.
-Neither axis is distinguishable from its alternative, which is the state the field exists to report.
+On the NAC Rietveld fit both phases report `detected=False` and name no axis.
+The major phase's leading axis, (2 1 0), scores r² 0.35, and seven axes trail it by less than 10.
 
 ### Directional strain
 
 `FitReport.strain` holds one `StrainAnalysis` per phase, on the same terms as texture.
 It asks whether the peak widths depend on hkl rather than only on 2θ, which a Stephens block {cite}`stephens1999` models.
 It runs whether or not the phase declares a `Phase.microstrain` block.
+It fits three descriptions of the phase's strain width to the pattern, each with the peak heights free: one width for every direction, the Stephens block, and a width of its own for every reflection.
 
 | Field | Is | Reads as |
 |---|---|---|
 | `StrainAnalysis.phase_index` | which phase | |
-| `StrainAnalysis.detected` | true when `r2`, `anisotropy` and the reflection count all clear the thresholds in `rietx.report.schemas` | the widths are directional, and a Stephens block is the model for them |
+| `StrainAnalysis.detected` | true when the fits settled and `r2`, `anisotropy` and the reflection count all clear the thresholds in `rietx.report.schemas` | the widths are directional, and a Stephens block is the model for them |
 | `StrainAnalysis.anisotropy` | the fitted ratio of the broadest to the narrowest strain width | reads as "widths along (0 0 l) are 3.4 times those along (h k 0)"; `None` when no two reflections contrast, or when a width reached zero along a quotable direction, where a ratio has no value |
 | `StrainAnalysis.broadest_hkl`, `StrainAnalysis.narrowest_hkl` | the two directions | `None` wherever `anisotropy` is; a satellite informs the fit and is never named |
 | `StrainAnalysis.instrument_y_included` | whether the widths read include `instrument.profile.y` | true when the phase's own widths reached zero along a quotable direction and Y is positive, so the phase alone gave no ratio. `instrument_y_refined` says what the ratio then means. `None` when fewer than two quotable directions were read |
 | `StrainAnalysis.instrument_y_refined` | whether a stage of this refinement refined that Y | true: Y holds the specimen's strain, as when a plan frees Y and not `lor_strain`, together with any instrumental tan θ width. False: Y is the value the fit was given; one held from a standard is instrument width alone, so a ratio read with it is a lower bound on the specimen's. `None` when the report was built without the fit's record |
-| `StrainAnalysis.r2` | the share of the width variation the block explains, against an isotropic-strain baseline | answers "how much of the width variation is directional", not "how much of it is strain"; a specimen uniformly too broad scores near zero, and belongs to `instrument.profile.y` and the phase's `lor_strain` |
-| `StrainAnalysis.n_reflections_used` | reflections with leverage on the widths | under the floor (six, or one more than `n_patterns`) nothing is read, and `r2` and `gram_condition` are `None` |
+| `StrainAnalysis.r2` | the share of the width variation the block explains, against an isotropic-strain baseline: the fall in χ² it buys, over the fall a width of its own for every reflection buys | answers "how much of the width variation is directional", not "how much of it is strain"; a specimen uniformly too broad scores near zero, and belongs to `instrument.profile.y` and the phase's `lor_strain` |
+| `StrainAnalysis.settled` | whether the three width fits reached their minima | false: the numbers are where a fit ran out of steps, and `detected` is false whatever they say; `None` where nothing was read |
+| `StrainAnalysis.n_reflections_used` | reflections the model draws with some intensity | under the floor (six, or one more than `n_patterns`) nothing is read, and `r2` and `gram_condition` are `None` |
 | `StrainAnalysis.n_patterns` | the number of independent Stephens coefficients in the phase's Laue class | what a declared block would refine |
 | `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | |
 | `StrainAnalysis.separable` | whether the patterns are individually resolved | false leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
