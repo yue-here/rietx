@@ -254,10 +254,12 @@ open under the same track; neither tiers a gate.
       numbers, and `HIGH_CORRELATION` becomes `info` (its brief's option (a), `2005-batch/rulings.md`).
 - [x] The suggestions `reindex_or_recheck_cell` and `increase_background_flexibility` are gone
       ("Drop both", 2026-12-23), and the nine Layer-1 limits are dated ("Stay silent").
-- [ ] An impurity suggested on noise: a hump under a stiff background raises the residual, noise on it
+- [x] An impurity suggested on noise: a hump under a stiff background raises the residual, noise on it
       clears the 5σ peak floor in 146 places, and `add_impurity_phase` reads 0.90 on a specimen with no
-      impurity (`test_stiff_background_reports_the_misfit_between_the_peaks`). Fix the peak floor's
-      baseline.
+      impurity (`test_stiff_background_reports_the_misfit_between_the_peaks`). The suggestion is gone
+      (2026-12-24).
+- [ ] The 146 rows themselves: the peak floor's baseline. Built on branch `wp2004-peak-floor`. It waits
+      for Yue, since it changes what every report lists (the second 2026-12-24 entry).
 - [ ] The clash table: gates that read the same misfit, the background screen against the
       Layer-0 peak-cluster regions (WP-1055), abstention against maturity.
 - [ ] The batch to the maintainer, each brief opening with its stakes line (the record
@@ -297,11 +299,11 @@ open under the same track; neither tiers a gate.
 - [ ] The fourth: the impurity match window in line widths. Measured and built on branch
       `wp2004-match-window`. It waits for Yue, since it changes what every report lists (the
       2026-12-24 entry).
-- [ ] The constants those four held: the strain rows (`STRAIN_*`), and the impurity rows
-      (`IMPURITY_*`, `SHIFT_*`), measured again in the new match window. Start from the tails of
-      strong 11-BM lines, which read as foreign (the 2026-12-24 entry).
-- [ ] `EXCHANGE_MIN_LOADING` and `SOFT_MODE_MIN_LOADING`: decide the partner and the pattern view
-      off every loading, so each floor only lists.
+- [x] The constants those four held: the strain rows (`STRAIN_*`), and the impurity rows
+      (`IMPURITY_*`, `SHIFT_*`), which went with their suggestion (the second 2026-12-24 entry).
+- [x] `EXCHANGE_MIN_LOADING` and `SOFT_MODE_MIN_LOADING`: decide the partner and the pattern view
+      off every loading, so each floor only lists. Tried for the first and wrong: it names partners that
+      supply nothing. Both keep their floor at tier 3, and the rows say what each decides.
 - [ ] Skill: none here. List each `references/judging.md` (5 546 words) and
       `diagnostics-reading.md` row that names a demoted gate, for 2008 (DESIGN.md § Rules,
       3; the record § Decisions, the skill's role).
@@ -326,6 +328,88 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-24 (second) — what the report costs, and the limits it no longer has (ghostshift runner, branch `wp2004-report-rows-rest`)
+
+Base: `wp2004-screen-defects` (7182fbe8f). All data below are development data; Windows, `[dev]`, loaded PC.
+
+**What it costs, and whom.** A plain fit pays nothing. `Refinement.report()` pays, so does each rung under
+`fit(stage_reports=True)`, and a joint fit's report. The GUI pays while the Report tab is open, once per change of the history
+head. A series builds no per-pattern report. Seconds, as `rietx compare` fits each standard, before → after:
+
+| standard | fit | report | arms | arms / fit |
+|---|---|---|---|---|
+| SRM 660c | 1.6 | 0.54 → 0.26 | 0.39 → 0.14 | 18 → 9 % |
+| corundum | 2.3 | 1.30 → 0.96 | 0.79 → 0.66 | 30 → 29 % |
+| zincite | 1.5 | 1.16 → 0.49 | 0.98 → 0.34 | 60 → 23 % |
+| fluorite | 1.4 | 0.42 → 0.22 | 0.28 → 0.12 | 19 → 9 % |
+| brucite | 3.0 | 3.34 → 0.61 | 2.55 → 0.34 | 48 → 11 % |
+| NAC | 1.7 | 1.91 → 0.64 | 1.03 → 0.32 | 31 → 19 % |
+| fluorapatite | 4.4 | 9.2 → 3.1 | 5.5 → 1.8 | 75 → 41 % |
+| LaB₆ capillary | 6.3 | 2.6 → 1.8 | 1.2 → 0.73 | 14 → 12 % |
+
+"Arms" is the strain and texture screens together. The aim, 5 % of the shortest fit that pays, is **not reached**: on
+fluorite, the shortest, the screens take 0.12 s, 9 %, of the fit. What is left is the pattern itself: each solve
+draws every peak once per trial. The before and after columns were timed hours apart under a different load. Run in turn, both
+arms together fell from 0.21 to 0.10 s on fluorite and from 3.50 to 1.33 s on fluorapatite. r² moved by at most 0.0053 over 28
+patterns, and no verdict moved.
+
+*A busy PC pays more.* On fluorapatite the strain screen took 12.5 s with OpenBLAS's own 24 threads while other suites held the
+CPU, and 1.2 s with 4 threads or one (before this branch: 27 s). `_Drawn.normal` makes many small matrix
+products, and each waits for every thread. On an idle machine it took 1.8 s. rietx sets no BLAS thread count anywhere. Not fixed.
+
+**The impurity suggestion is gone.** Faults were planted in six standards, on calculated patterns with counting noise and on
+the measured ones.
+
+| planted | fits | suggested | named a planted line |
+|---|---|---|---|
+| foreign lines, 10σ or more | 102 | 96 | 95 |
+| foreign lines, 6σ | 34 | 15 | 6 |
+| zero 0.2 to 2 FWHM or cell 0.1 to 0.4 % off, no foreign line | 60 | 49 | none there |
+| width, occupancy or background wrong | 60 | 16 | none there |
+| as fitted | 12 | 3 | |
+
+So it finds a real line, and says the same of a wrong cell. The two are what a reader must tell apart, and the
+pattern alone does not. With it went `reindex_or_recheck_cell` (named only among its alternatives), its four limits,
+`FitReport.unidentified_phase`, `TextureAnalysis.caveat` and the texture cap. A foreign line manufactured a texture on 0 of 144
+fits. `FitReport.unmatched` holds every peak. `unidentified_phase` landed the day before for #349 and has no
+reader; a note to Mike is drafted, not posted.
+
+**Noise listed as peaks: built, not merged, a question for Yue.** On branch `wp2004-peak-floor` a residual peak must also stand
+5σ above the residual on both its sides. The stiff-background LaB₆ pattern goes from 146 rows to 3, the six standards from 176 to
+27, and of 416 planted lines found, one is lost. It changes what every report lists, the ground on which the match
+window waits. `build_layer0` also feeds the indexing validation's count, which is Mike's.
+
+**The strain verdict** reads ΔBIC ≥ 10 and Hamilton's test in place of r² 0.5, a ratio of 1.3 and six reflections. Strain of
+a known ratio planted in five standards, detected old → new:
+
+| ratio | calculated patterns | measured patterns |
+|---|---|---|
+| 1.0 | 0 → 0 of 15 | 1 → 0 of 5 |
+| 1.1 | 0 → 17 of 24 | 1 → 0 of 8 |
+| 1.2 | 0 → 20 of 24 | 2 → 2 of 8 |
+| 1.4 | 19 → 24 of 24 | 5 → 5 of 8 |
+| 2 | 18 → 18 of 18 | 6 → 5 of 6 |
+| 4 | 18 → 18 of 18 | 6 → 5 of 6 |
+
+The one lost at 2 and 4 is brucite, whose own misfit reads a ratio near 4 whatever is planted. A cell 0.4 % or a zero 0.2 FWHM off reads as
+direction on 6 of 60. As fitted, the 11-BM LaB₆ capillary goes to True, at ΔBIC 10.1 and ratio 1.47. `separable` went; `gram_condition` stays.
+An r² bar of 0.5 beside the evidence was tried and dropped: it is ours, and it removed one or two of those six.
+
+**The two loading floors stay, at tier 3.** The task asked to pick the exchange partner off every loading. Tried: on five of eight
+standards the zero or the displacement became the partner of U, X or Y, at loadings of 0.006 and under. On
+fluorapatite two such rows then read `exchangeable`. So `EXCHANGE_MIN_LOADING` does decide who is named, and rightly: named partners load
+0.34 or more, and 0.015 to 0.15 name the same ones. `SOFT_MODE_MIN_LOADING` also decides which modes a joint fit's view keeps.
+
+**Checked blind.** `decision-check` on eight calls, given 7182fbe8f and no picks. It agreed on five. It changed two: the summary
+names no strongest peak (a removed verdict "prints nowhere new", 2026-11-21), and the r² bar went. It sent the peak floor to Yue.
+`generality-review` held `STRAIN_DELTA_BIC`, `_QUOTABLE_WEIGHT_FRAC` and `_MAX_STEPS`, and asked for the edits now in the other four
+rows; `_GAIN_SHARE` is tier 3. It would send the dropped suggestion to Yue. The 2026-11-16 ruling settles it ("Expect a
+field, and the caller decides").
+
+**Left.** `TOP_CORRELATIONS_K`, `MAGNETIC_*` and `MOMENT_*`, satellites and time of flight (Mike's), `CUTOFF_MIN_DEG` (WP-2005), the match window
+(Yue). `wp2004-limits-to-numbers` touches lines beside these: expect conflicts in `_audit.py`, `layer2.py`, `schemas.py` and
+`test_fitreport_layers.py`. After it, no abstained report carries `collect_better_data`. `docs/skill` lost rows and gained none.
 
 ### 2026-12-24 — the report's screens: a verdict that no longer follows its solver (ghostshift runner, branch `wp2004-screen-defects`)
 

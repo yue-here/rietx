@@ -478,8 +478,8 @@ class ExchangeRow(Base):
     is the report's, from the fitted partners' values and esds.
 
     ``partners`` are the scale-free loadings of the held column's
-    least-squares reconstruction in the free span (signed; |loading| ≥ 0.05
-    kept, and an aberration correction whatever its loading): the paths whose fitted values absorb the held parameter's
+    least-squares reconstruction in the free span (|loading| ≥ 0.05 kept,
+    signed): the paths whose fitted values absorb the held parameter's
     signature, magnitudes read as the share of the held column's norm each
     partner supplies.
     """

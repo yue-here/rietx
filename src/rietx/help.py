@@ -8493,9 +8493,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Widths are directional",
         description=(
             "Whether the evidence for directional widths is very strong: `delta_bic` at 10 "
-            "or more, Hamilton's test agreeing and `r2` at a half or more, on fits that settled. How large the "
-            "effect is, `anisotropy` says. It describes the specimen, so refining a Stephens "
-            "block does not turn it False."
+            "or more, with Hamilton's test agreeing, on fits that settled. How large the "
+            "effect is, `anisotropy` says. A wrong cell or zero can read as direction, so "
+            "settle the peak positions first. It describes the specimen, so refining a "
+            "Stephens block does not turn it False."
         ),
         anchor="reference/report.html#directional-strain",
     ),

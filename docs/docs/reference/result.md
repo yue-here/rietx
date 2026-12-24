@@ -248,7 +248,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 | `SoftMode.loadings` | dot-path → component of the unit eigenvector, kept above 0.1 and signed so the largest is positive |
 | `ExchangeRow.held` | the held parameter's dot-path |
 | `ExchangeRow.r2` | the block projection R² of its column onto the span of the free ones, evaluated at the converged values with the candidate freed on a copy of the vary set and never refined |
-| `ExchangeRow.partners` | dot-path → signed loading of the reconstruction, kept above 0.05, and for an aberration correction whatever its size: which fitted values absorb the held parameter's signature |
+| `ExchangeRow.partners` | dot-path → signed loading of the reconstruction, kept above 0.05: which fitted values absorb the held parameter's signature |
 
 The two absorption tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.

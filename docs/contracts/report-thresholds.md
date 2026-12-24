@@ -427,14 +427,11 @@ On patterns with no impurity and a wrong zero or cell it fired on 49 of 60
 fits.  ``IMPURITY_SIGMA``, ``IMPURITY_SHIFT_CAP``, ``SHIFT_PAIR_WINDOW_DEG`` and
 ``SHIFT_TICK_PROXIMITY_FWHM`` go with it, and so do
 ``FitReport.unidentified_phase`` (``UnidentifiedPhase``), which counted by them,
-and ``TextureAnalysis.caveat``.  ``FitReport.unmatched`` keeps every peak, and
-the summary names the strongest one off a drawn flank.  A scan's residual peak must also stand
-``min_peak_sigma`` above the residual on both its sides, so noise on a broad
-misfit is no longer listed: ``n_unmatched_obs`` falls, and regions split where
-such a row joined them.  ``StrainAnalysis.detected`` asks
-``STRAIN_DELTA_BIC`` (10) and Hamilton's test beside ``STRAIN_MIN_R2``, in place
-of ``STRAIN_MIN_ANISOTROPY`` (1.3) and ``STRAIN_MIN_REFLECTIONS`` (6), so a ratio
-under 1.3 can be detected.  ``StrainAnalysis.delta_bic`` is new.
+and ``TextureAnalysis.caveat``.  ``FitReport.unmatched`` keeps every peak.
+``StrainAnalysis.detected`` asks ``STRAIN_DELTA_BIC`` (10) and Hamilton's test,
+in place of ``STRAIN_MIN_R2`` (0.5), ``STRAIN_MIN_ANISOTROPY`` (1.3) and
+``STRAIN_MIN_REFLECTIONS`` (6), so a ratio under 1.3 can be detected.
+``StrainAnalysis.delta_bic`` is new.
 ``StrainAnalysis.separable`` and ``STRAIN_MAX_GRAM_CONDITION`` are removed;
 ``gram_condition`` is the number it judged.
 

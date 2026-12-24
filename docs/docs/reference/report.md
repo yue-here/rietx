@@ -356,7 +356,7 @@ It fits three descriptions of the phase's strain width to the pattern, each with
 | Field | Is | Reads as |
 |---|---|---|
 | `StrainAnalysis.phase_index` | which phase | |
-| `StrainAnalysis.detected` | true when the fits settled, `delta_bic` is {{ STRAIN_DELTA_BIC }} or more, Hamilton's test {cite}`hamilton1965` agrees, and `r2` is {{ STRAIN_MIN_R2 }} or more | the evidence that the widths are directional is very strong, and a Stephens block is the model for them; `anisotropy` says how large the effect is |
+| `StrainAnalysis.detected` | true when the fits settled, `delta_bic` is {{ STRAIN_DELTA_BIC }} or more, and Hamilton's test {cite}`hamilton1965` agrees | the evidence for directional widths is very strong, so a Stephens block is worth trying; `anisotropy` says how large the effect is. A wrong cell or zero can read as direction, so settle the peak positions first |
 | `StrainAnalysis.delta_bic` | the evidence for the Stephens block over one isotropic width, each d-spacing's width one observation | above 10 is very strong on Kass and Raftery's (1995) scale; `None` where the Laue class has one pattern, or nothing was read |
 | `StrainAnalysis.anisotropy` | the fitted ratio of the broadest to the narrowest strain width | reads as "widths along (0 0 l) are 3.4 times those along (h k 0)"; `None` when no two reflections contrast, or when a width reached zero along a quotable direction, where a ratio has no value |
 | `StrainAnalysis.broadest_hkl`, `StrainAnalysis.narrowest_hkl` | the two directions | `None` wherever `anisotropy` is; a satellite informs the fit and is never named |
@@ -371,7 +371,7 @@ It fits three descriptions of the phase's strain width to the pattern, each with
 `StrainAnalysis.detected` measures the specimen, not the residual.
 Refining a `Phase.microstrain` block does not turn it false.
 The block makes the model and the analysis agree, because the anisotropy is still there and is now modelled.
-Suppressing the matching suggestion once the parameters are free is the job of Layer 2's veto.
+No suggestion follows from it.
 
 `StrainAnalysis.instrument_y_refined` follows every stage, so it stays true when a later stage fixes Y or holds it beside a free `lor_strain`.
 It turns false when `set_values` writes another Y.
@@ -435,7 +435,7 @@ When Layer 1 abstains, the suggestions that rest on no linearisation still stand
 
 No suggestion rests on an unmatched peak.
 A foreign phase leaves peaks with no reflection, and so does a wrong cell, zero or displacement, and the pattern alone does not say which.
-The summary names the strongest of those off a calculated peak's flank, and [`FitReport.unmatched`](#unmatched-peaks) lists each with its height.
+The summary counts them, and [`FitReport.unmatched`](#unmatched-peaks) lists each with its height.
 
 ## Reports at every stage
 

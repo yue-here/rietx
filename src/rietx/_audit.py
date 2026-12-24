@@ -8665,12 +8665,17 @@ ROWS: tuple[Row, ...] = (
                  "option 2 (ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.optimize.identifiability.EXCHANGE_MIN_LOADING", "constant", tier=3, value=0.05,
-        evidence=("ours, a listing floor: a fitted path supplying under 5 % of the held column's "
-                  "norm is left out of ExchangeRow.partners. It decides nothing, since a path with a "
-                  "null is listed whatever its loading and the report names its partner among those "
-                  "(WP-2004). "
-                  "tests/test_fitreport_layers.py::test_the_exchange_floor_only_lists"),
-        grounds=("A listing choice. Dissent: a refiner who wants every loading; r2 beside the "
+        evidence=("ours: a fitted path supplying under 5 % of the held column's norm is left out of "
+                  "ExchangeRow.partners. It decides two things more: which path the report may name as the "
+                  "partner, and which rows Refinement.summary's cell deliverable prints. With no "
+                  "floor (tried, WP-2004) the zero or the displacement was named as the partner of U, X and Y on "
+                  "five of the eight standards of rietx compare, at loadings of 0.006 and under. "
+                  "The partners it does name there load 0.34 or more, so 0.015 and 0.15 name the "
+                  "same ones. Development data (Windows, 2026-12-24, WP-2004). "
+                  "tests/test_fitreport_layers.py::"
+                  "test_the_exchange_floor_names_no_partner_that_supplies_nothing"),
+        grounds=("Reports only, and no refiner would call a column that supplies nothing a partner. "
+                 "Dissent: a refiner who wants every loading; r2 beside the "
                  "list says how much of the column the whole span supplies."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.optimize.identifiability.SOFT_MODES_K", "constant", tier=1, value=3,
@@ -8688,12 +8693,13 @@ ROWS: tuple[Row, ...] = (
                   "1 % of the mode, and 1 - sum of squares says how much was left out in all. "
                   "RefinementResult.for_pattern drops a mode whose listed paths are all another "
                   "pattern's own, so a joint fit's view can lose a mode in which its own paths each hold "
-                  "under 1 %; the whole fit's list keeps it. At 0.03 and 0.3 on the two-pattern fit of "
+                  "under 1 %. A mode with every component under the floor, which takes over 100 free "
+                  "parameters, lists none and leaves every view. At 0.03 and 0.3 on the two-pattern fit of "
                   "tests/test_joint_report.py each view keeps the modes it keeps at 0.1 (1 and 3 of "
                   "3; synthetic, 2026-12-24, WP-2004)"),
         grounds=("A listing choice, bounded by the arithmetic above. Dissent: a refiner of many "
-                 "patterns whose shared column enters a mode weakly; the joint result lists the mode "
-                 "whole."),
+                 "patterns whose shared column enters a mode weakly. The joint result keeps the mode "
+                 "and leaves that column off it, where 1 - sum of squares shows the gap."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.optimize.identifiability.TOP_CORRELATIONS_K", "constant", value=5),
     Row("rietx.optimize.least_squares._CHAIN_RANK_RTOL", "constant", tier="invariant",
@@ -10157,8 +10163,7 @@ ROWS: tuple[Row, ...] = (
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It sets "
                  "BasisCoefficient.significant, and so which intensity readings the wrong-contents "
-                 "sentence counts, which regions make an asymmetry suggestion, and which unmatched "
-                 "peaks a shift explains, which leave the impurity count. It also picks the trend "
+                 "sentence counts and which regions make an asymmetry suggestion. It also picks the trend "
                  "templates that become a suggestion and scales their confidence. A dissenter "
                  "exists: a statistician would report every estimate with its uncertainty, and the "
                  "coefficients and their esds are fields either way. The magnetic path's use of the "
@@ -10217,30 +10222,20 @@ ROWS: tuple[Row, ...] = (
                   "observation, with Hamilton's F test (Acta Cryst. 1965, 18, 502; level 0.05, "
                   "hamilton_justified's default) beside it: at the least number of lines, one more "
                   "than the patterns, chance alone reaches 10 in 1 phase of 10 (two patterns) to 1 of 2 "
-                  "(nine), and the F test holds that to 1 in 20. Together with STRAIN_MIN_R2, on "
-                  "strain of a known ratio planted in five measured patterns (corundum, SRM 660c, "
-                  "fluorite, zincite, CPD brucite) and refitted with one isotropic strain: on model "
-                  "patterns with counting noise, none of 15 isotropic ones detected, and 14, 20, 24, 18 "
-                  "and 18 of 24, 24, 24, 18 and 18 at ratios 1.1, 1.2, 1.4, 2 and 4; with the "
-                  "pattern's own misfit kept, none of 5, and 0, 1, 4, 5 and 5 of 8, 8, 8, 6 and 6. "
-                  "The limits it replaces (a ratio of 1.3 over six reflections, beside r2 0.5) found none "
+                  "(nine), and the F test holds that to 1 in 20. Strain of a known ratio was planted in "
+                  "five measured patterns (corundum, SRM 660c, fluorite, zincite, CPD brucite) and "
+                  "refitted with one isotropic strain. On model patterns with counting noise it detects none of "
+                  "15 isotropic ones, and 17, 20, 24, 18 and 18 of 24, 24, 24, 18 and 18 at ratios 1.1, 1.2, "
+                  "1.4, 2 and 4; with the pattern's own misfit kept, none of 5, and 0, 2, 5, 5 and 5 of 8, 8, 8, "
+                  "6 and 6. The limits it replaces (r2 0.5, a ratio of 1.3, six reflections) found none "
                   "under 1.3 on model patterns and called one of the 5 isotropic ones, brucite. Kish's "
                   "effective count, the texture arm's, found 3 of 6 at ratio 2 and none on brucite, so "
-                  "the plain count is charged. Fails: a zero or cell error is read as direction on 5 of 60 "
-                  "planted, all in fluorite, brucite and corundum. Development data (Windows, 2026-12-24, "
+                  "the plain count is charged: rietx's own choice, made on the data above. "
+                  "Triclinic, 15 patterns, is not measured. Fails: a zero or cell error is read as direction on 6 of 60 "
+                  "planted; and a small share of the misfit can pass on many sharp lines, as on the "
+                  "11-BM LaB6 capillary standard (delta-BIC 10.1, ratio 1.47, r2 under a half, on "
+                  "the record beside the verdict). Development data (Windows, 2026-12-24, "
                   "WP-2004). tests/test_strain_arm_planted.py")),
-    Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", tier=3, value=0.5,
-        evidence=("ours, by the word it licenses: widths are called directional where direction "
-                  "explains at least half of what a width per d-spacing gains over one isotropic strain. "
-                  "Needed beside the evidence bar on a phase with many lines: the 11-BM LaB6 capillary "
-                  "standard as fitted reaches a delta-BIC of 10.1 with r2 under a half, at a ratio of 1.47. "
-                  "At 0.4 and 0.6 the counts of STRAIN_DELTA_BIC's row move by at most 2 of 24 on model "
-                  "patterns and 2 of 8 on measured ones, all at ratios of 1.4 and under. Development "
-                  "data (Windows, 2026-12-24, WP-2004). tests/test_strain_arm_planted.py::"
-                  "test_a_small_directional_share_is_not_called"),
-        grounds=("Reports only, and r2 and delta_bic are on the record beside the verdict. Dissent: a "
-                 "refiner after a slight anisotropy, who reads those two."),
-        approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.schemas.TEXTURE_DELTA_BIC", "constant", tier=2, value=10.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: a difference above 10 is "
                   "'very strong' evidence, the band extinction.DECISIVE_DELTA_BIC cites. Asked "
@@ -10299,8 +10294,7 @@ ROWS: tuple[Row, ...] = (
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
                  "record, since the withheld reading stays on FitReport.attribution. The failure "
-                 "prints the shift and the radius. It also feeds abstained_kind and the pairing that "
-                 "caps an impurity suggestion. The magnetic path, the satellite match and a time-of- "
+                 "prints the shift and the radius. It also feeds abstained_kind. The magnetic path, the satellite match and a time-of- "
                  "flight bank's match read the same number, and are not ruled on here."),
         approved="2026-12-23"),
     Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
@@ -10322,7 +10316,9 @@ ROWS: tuple[Row, ...] = (
                   "reflection, and r2 is read to two decimals. Against a "
                   "stop 100 times tighter, on 28 patterns (the 8 standards of rietx compare as "
                   "fitted, and 20 with one Stephens coefficient raised 12 times), r2 moves by at "
-                  "most 0.002 and no `detected` changes on the 27 where both stops settle. The "
+                  "most 0.002 and no `detected` changes on the 27 where both stops settle, under the "
+                  "verdict of STRAIN_DELTA_BIC's row too: a delta-BIC under 40 moves by at most 0.1, and "
+                  "the one at the bar, the LaB6 capillary, reads 10.09 at both. The "
                   "28th, fluorapatite, runs out of steps at the tighter one. A ratio moves by at "
                   "most 1 %, and by 6 % and 7 % on two: brucite with a wide direction added, and "
                   "corundum as fitted, whose r2 is 0.01. The gain is predicted at the step's own "
@@ -10334,13 +10330,16 @@ ROWS: tuple[Row, ...] = (
                  "Dissent: a refiner who wants the widths themselves settled refines a Stephens "
                  "block, whose stop this is not."),
         approved="2026-12-24", approved_by="checked"),
-    Row("rietx.report.strain._GAIN_SHARE", "constant", tier=1, value=0.005,
-        evidence=("arithmetic: r2 is read to two decimals, and an error of this share in its "
+    Row("rietx.report.strain._GAIN_SHARE", "constant", tier=3, value=0.005,
+        evidence=("ours, a numerical setting: r2 is read to two decimals, and an error of this share in its "
                   "divisor moves it by at most 0.005 of itself. It stops the one fit whose fall in "
                   "chi2 is only that divisor. On the 28 patterns of _GAIN_TOL's row r2 moved by at "
-                  "most 0.0053 (zincite, 0.966 to 0.971) and no `detected` changed (development data, Windows, 2026-12-24, "
+                  "most 0.0053 (zincite, 0.966 to 0.971, with the stop of _GAIN_TOL in it) and no `detected` changed (development data, Windows, 2026-12-24, "
                   "WP-2004). tests/test_strain_arm_planted.py::"
-                  "test_the_verdict_does_not_depend_on_the_stop")),
+                  "test_the_verdict_does_not_depend_on_the_stop"),
+        grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5), as for _GAIN_TOL. It moves no fitted "
+                 "value. Dissenter: none found."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.strain._MAX_STEPS", "constant", tier=3, value=100,
         evidence=("ours, a runaway guard: the most steps a width fit took was 18 over the 28 "
                   "patterns _GAIN_TOL's row names (development data, 2026-12-24, WP-2004). A fit that reaches it leaves "
@@ -10352,15 +10351,17 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", tier=3, value=0.01,
         evidence=("ours: a reflection holding its width under 1 % as hard as the best-held one "
                   "informs the fit and is not named as the broadest or narrowest direction. It "
-                  "decides which two directions anisotropy quotes. Taken at 0.003 and 0.03 on SRM 660c, "
-                  "corundum, zincite, fluorite and brucite as fitted and with each Stephens "
-                  "coefficient raised 12 times (18 patterns), `detected` changes on none. On the first four "
+                  "decides which two directions anisotropy quotes. It has a part in whether the "
+                  "instrument's Y is counted in, since the arm does that where a nameable direction, or the "
+                  "isotropic strain, reads zero width; that moves r2 and so can move `detected`. Taken at 0.003 and 0.03 on "
+                  "SRM 660c, corundum, zincite, fluorite and brucite as fitted and with each Stephens "
+                  "coefficient raised 12 times (20 patterns), `detected` changes on none. On the first four "
                   "the ratio moves by at most 6 % and stays as near the planted one at the pair it names; "
                   "on brucite, whose intensities are wrong by large factors, two rows go from no "
-                  "ratio to one. At 0.1 brucite loses one detection. Development data (Windows, 2026-12-24, "
-                  "WP-2004)"),
-        grounds=("Reports only: it picks what is named, and the directions are on the record with "
-                 "their ratio. Dissent: a refiner who wants the extremes over every allowed "
+                  "ratio to one. Development data (Windows, 2026-12-24, WP-2004). "
+                  "tests/test_strain_arm_planted.py::test_the_naming_floor_moves_no_verdict"),
+        grounds=("Reports only: it picks what is named, and the directions, the ratio and "
+                 "instrument_y_included are on the record. Dissent: a refiner who wants the extremes over every allowed "
                  "direction refines the block and draws its strain surface."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,

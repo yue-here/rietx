@@ -62,9 +62,7 @@ SOFT_MODES_K = 3
 #: or drops a mode by its listed loadings, so there the floor decides
 SOFT_MODE_MIN_LOADING = 0.10
 
-#: partner loadings below this magnitude are omitted from an exchange row, a
-#: listing floor.  A path with a null (:data:`NULL_IDENTITY`) is listed whatever
-#: its loading, since the report names its partner among those
+#: partner loadings below this magnitude are omitted from an exchange row
 EXCHANGE_MIN_LOADING = 0.05
 
 #: The held-parameter families the scan projects — the aberration and scale
@@ -340,8 +338,7 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
                 loading = betas[:, col] * f_norms / c_norm
                 partners = {free_before[k]: float(loading[k])
                             for k in range(len(free_before))
-                            if abs(loading[k]) >= EXCHANGE_MIN_LOADING
-                            or free_before[k] in NULL_IDENTITY}
+                            if abs(loading[k]) >= EXCHANGE_MIN_LOADING}
             rows.append(ExchangeRow(held=c, r2=r2[c], partners=partners))
         return rows
     finally:

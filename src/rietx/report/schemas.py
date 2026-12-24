@@ -129,9 +129,6 @@ TEXTURE_DELTA_BIC = 10.0
 #: Stephens widths over one isotropic strain, before a phase's widths are called
 #: directional.
 STRAIN_DELTA_BIC = 10.0
-#: The share of the width variation direction must explain before the same word
-#: is used: half, so that direction explains more of it than everything else.
-STRAIN_MIN_R2 = 0.5
 
 #: Abstained-branch honesty (WP-1054) — all four measured on the LaB₆ misfit-
 #: injection fixtures (tests/test_fitreport_layers.py), 2026-08-12.
@@ -920,10 +917,11 @@ class StrainAnalysis(Base):
     ``detected`` says the evidence that the phase's widths depend on hkl, and
     not only on 2θ as the size/strain trend templates have it, is very strong:
     ``delta_bic``, the Laue-allowed Stephens widths over one isotropic strain,
-    is at least :data:`STRAIN_DELTA_BIC`, Hamilton's test agrees where the
-    phase has few lines, and direction explains at least half of the width
-    variation (``r2``).  It says nothing of how large the effect is.
-    ``anisotropy`` does, and a ratio of 1.1 can be detected on a good pattern.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
+    is at least :data:`STRAIN_DELTA_BIC`, and Hamilton's test agrees where the
+    phase has few lines.  It says nothing of how large the effect is, nor of
+    what share of the width variation it explains (``r2``): a ratio of 1.1 can
+    be detected on a good pattern.  ``anisotropy`` is the fitted
+    broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
     reads as "widths along (00l) are 3.4× those along (hk0)".  The ratio
     and the hkl fields are ``None`` when no two reflections carry enough
@@ -954,9 +952,8 @@ class StrainAnalysis(Base):
 
     The measurement is of the **specimen**, not of the residual: refining a
     ``microstrain`` block does not make ``detected`` go False, it makes the two
-    agree (the anisotropy is still there — it is now modelled).  Suppressing a
-    suggestion once the parameters are free is the Layer-2 strategy veto's job,
-    not this field's.
+    agree (the anisotropy is still there — it is now modelled).  No suggestion
+    rests on this field.
 
     ``r2`` is measured against an **isotropic-strain** baseline, so it answers
     "how much of the width variation is directional", not "how much of it is

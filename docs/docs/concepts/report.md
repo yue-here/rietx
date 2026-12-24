@@ -27,7 +27,7 @@ Layer 0 makes no assumption about the model being right.
 It gives the agreement indices and the cumulative χ² along the pattern, whose steep stretches show where the misfit lies (David 2004).
 It cuts the pattern into regions around peak clusters and ranks them by their share of χ².
 It lists observed peaks no calculated reflection accounts for, and calculated reflections with no observed peak.
-An observed peak must stand {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve, and as far above the residual on both its sides, to be listed.
+An observed peak must stand {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve to be listed.
 Each listed observed peak also says whether it sits on the flank of a calculated peak, with no valley as deep as {{ LAYER0_PEAK_SIGMA }} esds between them.
 The data do not resolve such a shoulder from its peak, and five causes leave one: a misfit of the peak's shape, an unmodelled Kα2 line, a symmetry lower than the model's, a class of lines drawn narrower than it is, and a foreign line.
 A class drawn too narrow leaves a lobe on both sides of each line of that class and on no other line.

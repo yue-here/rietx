@@ -61,9 +61,9 @@ one observation: n·ln[(χ²_iso − χ²_free)/(χ²_Stephens − χ²_free)] �
 for n d-spacings and p patterns.  ``detected`` asks
 :data:`~.schemas.STRAIN_DELTA_BIC` of it, Hamilton's test
 (:func:`.layer2.hamilton_justified`) beside it, since on five or six lines
-chance reaches the ΔBIC too, and an r² of one half.  Until WP-2004 it asked a
-ratio of 1.3 over six reflections in place of the first two.  A row whose solves did not
-reach their minima (``settled`` False) gives its numbers and no verdict.
+chance reaches the ΔBIC too.  Until WP-2004 it asked an r² of one half, a ratio
+of 1.3 and six reflections instead.  A row whose solves did not reach their
+minima (``settled`` False) gives its numbers and no verdict.
 
 ``gram_condition`` is the scale-normalised condition of T over the *sampled*
 reflections.  Where it is large the individual S_HKL are not resolved, and
@@ -73,7 +73,7 @@ robust even when "which patterns" is not.
 Like :mod:`.texture`, this runs independently of the maturity gate: strong
 uncorrected anisotropic broadening is a common *cause* of an immature fit, so
 the diagnostic must still speak when Layer 1 otherwise abstains.  It reports;
-acting on it (declaring a ``microstrain`` block) is the strategy engine's call.
+acting on it (declaring a ``microstrain`` block) is the caller's.
 
 Reference: Stephens (1999) J. Appl. Cryst. 32, 281.
 """
@@ -96,7 +96,7 @@ from ..optimize import lapack, lm
 from ..schemas.pattern import is_tof_model
 from ..strategy.staged import STRAIN_SEED_PPM
 from .layer2 import delta_bic, hamilton_justified
-from .schemas import STRAIN_DELTA_BIC, STRAIN_MIN_R2, StrainAnalysis
+from .schemas import STRAIN_DELTA_BIC, StrainAnalysis
 
 #: (180/π)·10⁻⁶ — the constant of ``stephens.strain_width_deg``, from which
 #: each trial width is built
@@ -529,9 +529,7 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
     free structural parameter, a scale-only impurity or a phase whose widths
     are held from an instrument profile (WP-1335, #250).  The question is
     about the specimen's widths, and a held width model is where a
-    directional misfit has nowhere else to show.  Whether the strategy
-    should act on the finding is the Layer-2 veto's call, as for a refined
-    block.  Rietveld mode only — Le Bail and
+    directional misfit has nowhere else to show.  Rietveld mode only — Le Bail and
     Pawley widths are shared with empirical intensities, so a width error there
     is not separable from an intensity one.
 
@@ -630,8 +628,13 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         left = (most, max(most * (1.0 - r2), 1e-12 * most))
         added = len(basis) - 1
         bic = delta_bic(*left, n_width, added) if added and most > 0.0 else None
-        common |= dict(r2=r2, delta_bic=bic,
-                       settled=iso.settled and fitted.settled and free.settled)
+        settled = iso.settled and fitted.settled and free.settled
+        # A solve that did not reach its minimum has no verdict to give.  The
+        # F test beside the ΔBIC is for a phase with few lines, where chance
+        # alone reaches the ΔBIC.
+        common |= dict(r2=r2, delta_bic=bic, settled=settled, detected=bool(
+            settled and bic is not None and bic >= STRAIN_DELTA_BIC
+            and hamilton_justified(*left, n_width, 1, added)))
         if len(idx) < 2:
             # one quotable direction is no contrast at all: a pattern whose
             # leverage sits on a single peak cannot say anything about
@@ -656,18 +659,9 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
             continue
         anisotropy = hi / lo
         hkl = cp.reflections.hkl
-        # A solve that did not reach its minimum has no verdict to give.  The
-        # F test beside the ΔBIC is for a phase with few lines, where chance
-        # alone reaches the ΔBIC; the share is for one with many, where a small
-        # misfit that happens to lean on direction does.
-        detected = bool(
-            common["settled"] and bic is not None and bic >= STRAIN_DELTA_BIC
-            and r2 >= STRAIN_MIN_R2
-            and hamilton_justified(*left, n_width, 1, added))
         out.append(StrainAnalysis(
             **common, anisotropy=anisotropy,
             broadest_hkl=tuple(int(v) for v in hkl[hi_i]),
             narrowest_hkl=tuple(int(v) for v in hkl[lo_i]),
-            detected=detected,
         ))
     return out

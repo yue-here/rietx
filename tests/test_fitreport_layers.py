@@ -397,7 +397,7 @@ def test_injected_scale_error_is_recovered(truth):
     assert "refine_scale" in _kinds(report, active_only=False)
 
 
-def test_an_injected_impurity_peak_is_listed_and_named_in_the_summary(truth):
+def test_an_injected_impurity_peak_is_listed_and_counted_in_the_summary(truth):
     """The report says where the line is and names no cause for it: a wrong
     cell or zero leaves such lines too, and ``add_impurity_phase`` was suggested
     on 49 of 60 fits with one and no impurity (WP-2004)."""
@@ -411,10 +411,8 @@ def test_an_injected_impurity_peak_is_listed_and_named_in_the_summary(truth):
     report = _report_for(structure, ins, doped)
     assert any(u.kind == "unmatched_obs" and abs(u.two_theta - 29.35) < 0.15
                for u in report.unmatched)
-    top = max((u for u in report.unmatched if u.kind == "unmatched_obs"),
-              key=lambda u: u.height_over_sigma)
-    assert abs(top.two_theta - 29.35) < 0.15
-    assert f"The strongest off a drawn flank is at {top.two_theta:.3f}°" in report.summary
+    assert report.suggested_actions == []
+    assert "observed peak(s) match no reflection" in report.summary
 
 
 # ----------------------------------------------------------------------
@@ -1511,25 +1509,26 @@ def test_final_jacobian_is_undamped(truth):
         np.max(np.abs(outcome.jac - fresh)))
 
 
-def test_the_exchange_floor_only_lists(truth, monkeypatch):
-    """``EXCHANGE_MIN_LOADING`` leaves small loadings off a row.  A path with a
-    null is listed whatever its loading, so the partner the report names, the
-    most loaded of those, is the same with no floor and with one that would
-    hide everything (WP-2004)."""
+def test_the_exchange_floor_names_no_partner_that_supplies_nothing(truth, monkeypatch):
+    """``EXCHANGE_MIN_LOADING`` decides who may be named a partner.  With no
+    floor a zero shift is the partner of a Biso it supplies next to nothing
+    of (WP-2004).  A floor three times lower or higher names the same ones."""
     from rietx.optimize import identifiability
 
     structure, ins, data = truth
     start = ins.model_copy(deep=True)
     start.geometry.sample_displacement.value = -0.02
-    named = []
-    for floor in (0.0, 0.05, 1e9):
+    named = {}
+    for floor in (0.0, 0.015, 0.05, 0.15):
         monkeypatch.setattr(identifiability, "EXCHANGE_MIN_LOADING", floor)
         ref = rx.Refinement(structure, start, history=False)
         ref.fit(data, plan="mccusker_default")
         evidence = ref.report().identifiability
-        named.append([(r.held, r.partner) for r in evidence.exchanges])
-    assert any(partner for _held, partner in named[0])
-    assert named[0] == named[1] == named[2]
+        named[floor] = {r.held: r.partner for r in evidence.exchanges if r.partner}
+    assert named[0.05] and named[0.015] == named[0.05] == named[0.15]
+    spurious = set(named[0.0]) - set(named[0.05])
+    assert spurious and not any("geometry" in held or "zero" in held
+                                for held in spurious), spurious
 
 
 def test_e2_converged_report_names_the_exchange(truth):

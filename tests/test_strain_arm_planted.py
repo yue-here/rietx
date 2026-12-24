@@ -176,7 +176,8 @@ def test_a_zero_width_has_no_ratio():
     (row,) = strain_mod.analyse_strain(model, values | level)
     assert row.anisotropy is None, row
     assert row.broadest_hkl is None and row.narrowest_hkl is None
-    assert not row.detected and row.instrument_y_included is False
+    # the widths are directional all the same, and the verdict says so
+    assert row.detected and row.instrument_y_included is False
 
     model, values = _compiled(*_strained_brucite(along_c=4000.0, y_inst=0.02))
     (row,) = strain_mod.analyse_strain(model, values | level)
@@ -310,7 +311,6 @@ def test_a_fit_cut_short_has_no_verdict(monkeypatch):
     (row,) = strain_mod.analyse_strain(model, values)
     assert row.settled is False and not row.detected
     # the numbers it stopped at would have passed
-    assert row.r2 >= strain_mod.STRAIN_MIN_R2
     assert row.delta_bic >= strain_mod.STRAIN_DELTA_BIC
 
 
@@ -337,13 +337,16 @@ def test_a_ratio_under_the_old_limit_is_read_from_the_evidence(ratio):
         assert row.anisotropy < 1.3
 
 
-def test_a_small_directional_share_is_not_called():
-    """The 11-BM LaB₆ capillary standard, as fitted: many sharp lines, so a
-    share of the width misfit under a half passes ΔBIC 10."""
-    model, values = _compiled(*_standard("lab6_capillary"))
+@pytest.mark.parametrize("floor", [0.003, 0.03])
+def test_the_naming_floor_moves_no_verdict(monkeypatch, floor):
+    """``_QUOTABLE_WEIGHT_FRAC`` picks which directions are named.  Three times
+    either way leaves the verdict and the ratio of a planted strain."""
+    model, values, _truth = _with_strain("zincite", (12.0, 1.0, 1.0))
+    (at_default,) = strain_mod.analyse_strain(model, values)
+    monkeypatch.setattr(strain_mod, "_QUOTABLE_WEIGHT_FRAC", floor)
     (row,) = strain_mod.analyse_strain(model, values)
-    assert row.settled and row.delta_bic >= strain_mod.STRAIN_DELTA_BIC, row
-    assert row.r2 < strain_mod.STRAIN_MIN_R2 and not row.detected, row
+    assert at_default.detected and row.detected
+    assert row.anisotropy == pytest.approx(at_default.anisotropy, rel=0.1)
 
 
 def test_few_lines_need_more_than_the_evidence():

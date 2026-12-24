@@ -1727,11 +1727,8 @@ def test_stiff_background_reports_the_misfit_between_the_peaks():
     # the maintainer dropped it (WP-2004, 2026-12-23)
     assert "increase_background_flexibility" not in [
         a.kind for a in report.suggested_actions]
-    # noise on a residual this high clears 5σ and stands under 5σ above its
-    # neighbours, so it is no peak: the census listed 146 here, and an impurity
-    # was suggested on a specimen that has none (WP-2004)
-    obs = [u for u in report.unmatched if u.kind == "unmatched_obs"]
-    assert 0 < len(obs) <= 5, len(obs)
+    # noise on a residual this high clears the 5σ peak floor and is listed as
+    # unmatched peaks, but no impurity is suggested for it (WP-2004)
     assert report.suggested_actions == []
 
     _plot(result, "wp1055_too_stiff")
