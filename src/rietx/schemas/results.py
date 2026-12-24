@@ -713,6 +713,8 @@ class PhaseQuantity(Base):
     #: its own histogram's reading, the scale that row's fraction is formed
     #: from; the joint ``PHASE_UNCONSTRAINED`` decides on the largest of them
     #: over the histograms, so one row may read low while no finding fires.
+    #: A history step drawn again gives the threshold itself for a phase its fit
+    #: held as unseen on a reading no node keeps, since it was under that.
     #: ``None`` where no fit measured it (``Refinement.qpa``).
     support_sigma: float | None = None
     #: The phase's paths its fraction is conditional on at the answer: held at a

@@ -17496,6 +17496,11 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         *record.held, *record.cell_reset]
 
 
+#: A path no hold but the unseen phase's takes, given the phase's index: the
+#: scale–B hold takes displacements, the twin hold widths, the third moments.
+_SUPPORT_HELD_ALONE = re.compile(r"phases\.(\d+)\.(?:cell|atoms\.\d+\.dof)\.")
+
+
 def _step_record(node: HistoryNode, model: CompiledModel, table: ParameterTable, *,
                  covariance: bool) -> tuple[StageResult, np.ndarray | None,
                                             StepCovariance | None]:
@@ -17603,6 +17608,15 @@ def _step_record(node: HistoryNode, model: CompiledModel, table: ParameterTable,
             table.set_vary([*by_phase, *other, *cell_reset], False)
         else:
             table.set_vary(trial, True)
+        # the support hold is the only one that takes a cell or a coordinate, so
+        # a phase whose own was held read under the threshold.  The fit quotes
+        # that reading, and at these values the phase can read over it (a second
+        # solve moved the rest).  What the step knows of it is the bound.
+        for p in fixed:
+            for q in (p, *reach.get(p, ())):
+                if named := _SUPPORT_HELD_ALONE.match(q):
+                    ip = int(named[1])
+                    support[ip] = min(support[ip], np.nextafter(report_sigma, 0.0))
     held = [*by_phase, *other, *fixed]
     record = StageResult(
         name=action.name, status=m.status or "converged",

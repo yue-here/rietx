@@ -195,6 +195,10 @@ disagree.
     counted before this. *Settled by Claude* under Rule 4 (unmeasured is `None`). The alternative, a row's distance
     from its face at the step's values, needs a tolerance, because the step's compile moves the reflections.
     Storing the solver's facts (the question for Yue) would give the answer back.
+  - **Met #2606 in stack 10, 2026-12-24.** A phase hidden under Pawley lines can be held on the first solve's
+    reading (0.3σ) and read 7σ at the values the second solve leaves. The fit quotes the first. The step had only
+    the second, so `PHASE_UNCONSTRAINED` was lost there. A held cell or coordinate that only the unseen phase's
+    hold takes now caps the step's reading at the threshold.
   - **Next:** the fit report's export after a move is refused because a step does not say which points its Rwp
     counted. The R_exp check now answers that, so the refusal could be lifted.
 
