@@ -437,6 +437,39 @@ MAGNETIC_WIDTH_STAGE_PATHS: tuple[tuple[str, ...], ...] = (
 )
 
 
+#: The :class:`Stage` fields a refit takes from the stage the fit it follows
+#: ended on (:func:`refit_stage`): what decides the channels, the weights and
+#: the partition a χ² is measured with, and where the solve stops.
+REFIT_CARRIES = ("ftol", "lebail_cycles", "lebail_tol", "restraint_weight_scale",
+                 "window_slack_deg", "lorentz_window_tol")
+
+
+def refit_stage(ran: Stage | None, name: str, turn_on: Iterable[str] = (), *,
+                to_minimum: bool = False, **own) -> Stage:
+    """The one stage of a refit the package runs after a fit and reads against it.
+
+    ``ran`` is the stage that fit ended on (``Refinement._answer_stage``, or
+    the last of :meth:`RefinementPlan.run_stages`), ``None`` for the default
+    stage.  The refit takes its :data:`REFIT_CARRIES`, so its χ² is measured
+    on the same windows and under the same objective as the fit's.  On the
+    default slack a refit of a fit at ``window_slack_deg=0.1`` differed from
+    it by 224 in χ² with nothing changed, and that difference was read as the
+    parameter's (#2607).
+
+    Every other field is the refit's own, given in ``own`` or left at its
+    default.  A refit starts at an answer, so it seeds nothing; it frees what
+    it names; and it has the default iteration cap, a runaway guard that a fit
+    stopped on purpose by a small one does not pass on.
+
+    ``to_minimum`` drops the fit's ``ftol`` for the solver's 1e-9, for a
+    profile that reads χ² finer than the fit's own stop.
+    """
+    carried = {} if ran is None else {f: getattr(ran, f) for f in REFIT_CARRIES}
+    if to_minimum:
+        carried["ftol"] = None
+    return Stage(name, list(turn_on), **{**carried, **own})
+
+
 def fixed_at_end(stages: Iterable[Stage],
                  paths: Iterable[str | tuple[str, ...]]) -> list[str]:
     """The paths a run of ``stages`` leaves fixed by a ``turn_off``, in ``paths`` order.
