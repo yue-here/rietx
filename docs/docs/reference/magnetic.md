@@ -460,7 +460,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MagneticTrial.start` | which start won | `"flat"` or `"<site> only, then released"` |
 | `MagneticTrial.from_leader` | a `RivalDifference`: how far this class's calculated pattern is from the leading class's, in the channels left out and in the fitted ones | `None` on the leading class and a refused one, and on every class when no channel was left out, no class is eligible, or the comparison failed (a caveat says why) |
 | `RivalDifference.leader` | the `class_index` compared with | the eligible class with the highest ΔBIC, also on a tie |
-| `RivalDifference.left_out`, `RivalDifference.fitted` | Σ((y<sub>rival</sub> − y<sub>leader</sub>)/σ)² over the channels left out and over the fitted ones, phases only | read one against the other; neither is a χ² or a ΔBIC, and a small `left_out` does not show that the cut was harmless |
+| `RivalDifference.left_out`, `RivalDifference.fitted` | Σ((y<sub>rival</sub> − y<sub>leader</sub>)/σ)² over the channels left out and over the fitted ones, phases only | read one against the other; neither is a χ² or a ΔBIC |
 | `RivalDifference.n_left_out`, `RivalDifference.n_fitted` | the channels in each sum | |
 | `RivalDifference.reflections` | one `ReflectionDifference` per line with a part of `left_out`, largest first | the parts add up to `left_out`; reflections of one d-spacing are one line, whatever hkl each class lists them under |
 | `ReflectionDifference.hkl`, `ReflectionDifference.line`, `ReflectionDifference.two_theta` | the leading class's strongest reflection of that line, the emission line (0 the primary) and where it is drawn, ° 2θ | |
