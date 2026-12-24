@@ -1312,6 +1312,9 @@ def test_fractions_at_given_values_through_the_empty_stage_route():
     q, q_fit = r.qpa.phases[1], fitted.qpa.phases[1]
     assert q.weight_fraction == q_fit.weight_fraction
     assert q.weight_fraction_stderr is None
+    # no scale was refined, and each row says so of its own
+    assert [x.conditional_on for x in r.qpa.phases] == [["phases.0.scale"],
+                                                        ["phases.1.scale"]]
     assert s.phases[1].scale.value == seed
     assert ref.structure.phases[1].scale.value == values["phases.1.scale"]
 
@@ -1457,8 +1460,9 @@ def test_the_range_suggestion_names_the_unmodelled_background_first_when_the_fit
 
 def test_phase_conditions_reads_the_answer_stage_the_bound_test_and_the_histogram():
     """The one writer of ``conditional_on``: the last stage's holds (through
-    ``held_reach``), the bound paths, never a phase's own scale, a scoped path
-    for its histogram only, a bare one for every histogram."""
+    ``held_reach``), the bound paths, a scoped path for its histogram only, a
+    bare one for every histogram, and a phase's own scale only where its
+    fraction is formed from it (``composed``) and no column moved it."""
     from rietx.refine import _phase_conditions
     from rietx.schemas.results import StageResult
 
@@ -1476,6 +1480,137 @@ def test_phase_conditions_reads_the_answer_stage_the_bound_test_and_the_histogra
     h1 = _phase_conditions([last], [], 2, hist=1, where_of=lambda p: f"H.{p}")
     assert "H.phases.0.lor_size" in h1[0] and "phases.0.lor_size" not in h0[0]
     assert _phase_conditions(None, [], 2) == [[], []]
+    # a scale: unmoved and forming a fraction, or on a bound, never a held one
+    # whose phase has no fraction
+    scales = [f"phases.{ip}.scale" for ip in range(3)]
+    assert _phase_conditions([last], [], 3, composed={0, 2}, moving={scales[0]}) == [
+        ["vars.A"], ["phases.1.lor_strain"], [scales[2]]]
+    assert _phase_conditions(None, [scales[0], scales[1]], 3, composed={0, 2},
+                             moving=set(scales)) == [[scales[0]], [], []]
+
+
+def _scale_fixed(how):
+    """The real weak case with CaF2's scale fixed one of the three ways a caller
+    has, at half the value the data give it."""
+    data, s, ins = _i1213_case("real weak")
+    s.phases[1].scale.value *= 0.5
+    if how == "vary=False":
+        s.phases[1].scale.vary = False
+    ref = Refinement(s, ins)
+    plan = _i1213_plan()
+    if how == "hold":
+        ref.hold("phases.1.scale")
+    elif how == "plan":
+        for stage in plan.stages:
+            stage.turn_on = [g.replace("phases.*.scale", "phases.0.scale")
+                             for g in stage.turn_on]
+    return data, ref, ref.fit(data, plan=plan, telemetry=False)
+
+
+@pytest.mark.parametrize("how", ["hold", "vary=False", "plan"])
+def test_a_scale_the_fit_did_not_refine_is_on_its_phases_row(how):
+    """The fraction is formed from the caller's number, whichever way the caller
+    fixed it.  The support reading is high, since it reads the scale the data
+    would give, so the row's list is the one place that says so."""
+    from rietx.io.exporters import qpa_table_csv
+
+    data, ref, result = _scale_fixed(how)
+    lab6, caf2 = result.qpa.phases
+    assert "phases.1.scale" not in {p.path for p in result.parameters}
+    assert caf2.support_sigma > 3 and not _on_minor(result, "PHASE_UNCONSTRAINED")
+    assert caf2.conditional_on == ["phases.1.scale"]
+    assert lab6.conditional_on == []                     # refined, so measured
+    (line,) = [ln for ln in qpa_table_csv(result.qpa).splitlines()
+               if ln.startswith("# Fractions conditional on")]
+    assert f"CaF2 (phases.1.scale; support_sigma={caf2.support_sigma:.2g})" in line
+    assert "enters every phase's fraction" in line
+    # the step the fit left says the same when it is drawn again
+    ref.checkout(ref.history.head)
+    ref._recompute_answer(data, covariance=False)
+    assert [q.conditional_on for q in ref.result_.qpa.phases] == [[], ["phases.1.scale"]]
+
+
+@pytest.mark.parametrize("driver", ["phases.0.scale", "vars.S"])
+def test_a_scale_that_follows_another_is_measured_where_that_one_is(driver):
+    """``moving_paths`` answers it, never the row's own flag: a scale tied to a
+    refined one, directly or through a variable, is not listed, and the same tie
+    with its source held is."""
+    listed = []
+    for held in (False, True):
+        data, s, ins = _i1213_case("real weak")
+        ratio = s.phases[1].scale.value / s.phases[0].scale.value
+        ref = Refinement(s, ins)
+        plan = _i1213_plan()
+        if driver == "vars.S":
+            ref.add_variable("S", s.phases[0].scale.value, min=0.0)
+            plan.stages[0].turn_on.append("vars.S")
+            ref.tie("phases.0.scale", "vars.S")
+        ref.tie("phases.1.scale", driver, scale=ratio)
+        if held:
+            ref.hold(driver)
+        result = ref.fit(data, plan=plan, telemetry=False)
+        listed.append([q.conditional_on for q in result.qpa.phases])
+    assert listed == [[[], []], [["phases.0.scale"], ["phases.1.scale"]]]
+
+
+def test_a_scale_on_its_bound_is_listed_and_a_lone_phases_scale_is_not():
+    """A bound is a condition on the scale as on any path.  A lone phase is 100 %
+    whatever its scale, so a held one conditions nothing."""
+    data, s, ins = _i1213_case("real weak")
+    s.phases[1].scale.value *= 0.4
+    s.phases[1].scale.max = 1.2 * s.phases[1].scale.value
+    capped = Refinement(s, ins).fit(data, plan=_i1213_plan(), telemetry=False)
+    assert "phases.1.scale" in {p for d in _on_minor(capped, "BOUND_HIT") for p in d.where}
+    assert capped.qpa.phases[1].conditional_on == ["phases.1.scale"]
+
+    data, s, ins = _i1213_case("real weak")
+    s.phases[1:] = []
+    lone = Refinement(s, ins)
+    lone.hold("phases.0.scale")
+    (row,) = lone.fit(data, plan=_i1213_plan(), telemetry=False).qpa.phases
+    assert row.weight_fraction == 1.0 and row.conditional_on == []
+
+
+def test_the_table_calls_no_absent_fraction_conditional():
+    """A phase with no line in range has no fraction, and its own line says why;
+    the paths the stage held of it stay on the row."""
+    from rietx.io.exporters import qpa_table_csv
+
+    data, s, ins = _i1213_case("real weak")
+    # LaB6's (100) at 21.4° is in this range and no line of CaF2 is
+    result = Refinement(s, ins).fit(data, plan=_i1213_plan(), telemetry=False,
+                                    two_theta_limits=(20.2, 27.0))
+    row = result.qpa.phases[1]
+    assert row.weight_fraction is None and row.conditional_on
+    assert "phases.1.scale" not in row.conditional_on
+    text = qpa_table_csv(result.qpa)
+    assert "CaF2 not measured" in text and "Fractions conditional on" not in text
+
+
+def test_a_joint_row_lists_a_scale_its_own_pattern_did_not_refine():
+    """Held in one pattern, on that pattern's row alone."""
+    from rietx import JointRefinement
+
+    data, s, ins = _i1213_case("real weak")
+    ref = JointRefinement(s, [ins, ins.model_copy(deep=True)])
+    ref.hold("pattern.1.phases.1.scale")
+    result = ref.fit([data, data.model_copy(deep=True)], plan=_i1213_plan())
+    assert [[q.conditional_on for q in result.for_pattern(h).qpa.phases]
+            for h in range(2)] == [[[], []], [[], ["pattern.1.phases.1.scale"]]]
+
+
+def test_a_series_point_names_a_scale_its_pattern_did_not_refine():
+    """No finding fires on it, so ``unconstrained`` is ``False`` and
+    ``conditional_on`` is what tells the curve's reader."""
+    from rietx.sequential import SequentialRefinement
+
+    data, s, ins = _i1213_case("real weak")
+    s.phases[1].scale.vary = False
+    series = SequentialRefinement(s, ins).fit([data], plan=_i1213_plan())
+    traj = series.qpa_trajectory("CaF2")
+    assert traj.conditional_on == [["phases.1.scale"]]
+    assert traj.unconstrained == [False]
+    assert series.qpa_trajectory("LaB6").conditional_on == [[]]
 
 
 def _two_phase_qpa_case():
