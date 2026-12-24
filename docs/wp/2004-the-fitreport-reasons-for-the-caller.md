@@ -394,7 +394,13 @@ leaves its number in a field.
 
 `generality-review` read the rows: tier 3 for `LAYER0_PEAK_SIGMA`, with edits to its text, all made. The four removed limits survive nowhere.
 
-@@GATES@@
+**Gates** (Windows, `[dev]`, three workers): the fast tests of the 222 files that name the report, the audit table, the docs or the
+schemas, 10 880 passed, 219 skipped, 37 xfailed and 9 failed. Seven were stale calls and one malformed tag, fixed, and their files pass
+again (2 041 passed with the indexing, skill and docs files). The other two are `test_gui_dist.py`, since the GUI's build is left to main.
+Slow rows: the report loop, the stiff background and SRM 660c 17 passed, the eight weighed mixtures 8 passed, the agent-eval landing states
+8 passed and 1 failed. That one (`test_n1_window_ties_and_no_reachable_state_is_quiet`) fails the same way on `7d15549ef`. Examples 39
+passed. GUI vitest 1 311 passed. The manual builds with `-W`, and Vale has no error. The SRM 660c printout reads 6 unmatched peaks for
+12, and its top 15 regions 33 % of χ² for 37 %. The rows of the slow indexing suite other than the three named were not run.
 
 ### 2026-12-24 (third) — the clash table: which statements of a report read one misfit (ghostshift runner, branch `wp2004-clash-table`)
 
