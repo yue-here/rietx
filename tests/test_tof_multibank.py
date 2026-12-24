@@ -950,11 +950,13 @@ def test_leave_one_out_frees_the_answers_free_set_whatever_is_set_to_refine(
     refuses; the trial runs, and the caller's settings stay as they were."""
     ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
-    ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False)
+    plan = _position_plan([])
+    ref.fit(offset_patterns, plan=plan, telemetry=False)
     ref.mtable.write_settings(["phases.0.atoms.0.occ"], True)
     before = [t.paths_with_setting(True) for t in ref.mtable.tables]
     assert any(before)
-    rows = ref._leave_one_out(offset_patterns, [None, None], [1.0, 1.0], None, None)
+    rows = ref._leave_one_out(offset_patterns, [None, None], [1.0, 1.0], None, None,
+                              plan)
     assert len(rows) == 2 and not [d.message for d in rows if "did not run" in d.message]
     assert [t.paths_with_setting(True) for t in ref.mtable.tables] == before
 

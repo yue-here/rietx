@@ -280,7 +280,7 @@ Its `stabiliser` gives the operations that leave given amplitudes unchanged, the
 
 A restraint adds a row to the residual and leaves the table as it is.
 It is an observation with an uncertainty, a distance, an angle or a value known from chemistry, and the parameters it touches stay free.
-Restraints are declared on `Phase.restraints`, and [How to restrain a bond length or an angle](../guides/restrain.md) gives the procedure.
+They go on `Phase.restraints`, or on `Structure.restraints` for a sum or a formula ([How to restrain](../guides/restrain.md)).
 
 | Field | `BondRestraint` | `AngleRestraint` | `ValueRestraint` |
 |---|---|---|---|
@@ -290,9 +290,9 @@ Restraints are declared on `Phase.restraints`, and [How to restrain a bond lengt
 | a multiplier on the row | `BondRestraint.weight`, 1 by default | `AngleRestraint.weight`, 1 by default | `ValueRestraint.weight`, 1 by default |
 | the symmetry image | `BondRestraint.op_index`, `BondRestraint.translation` | `AngleRestraint.op_index_i`, `AngleRestraint.translation_i`, `AngleRestraint.op_index_k`, `AngleRestraint.translation_k` | none |
 
-An atom field is a position in `Phase.atoms`, counted from 0, as in the names.
+An atom field is a position in `Phase.atoms`, counted from 0.
 Each restraint adds one row, √weight·(computed − target)/σ, after the data rows {eq}`par-restraint`.
-`sigma` sets how hard the restraint pulls, and `weight` multiplies the row on top of it.
+`sigma` sets how hard the restraint pulls, and `weight` multiplies the row.
 `Stage.restraint_weight_scale` multiplies every row for one stage {eq}`par-restraint-weight`.
 
 The rows enter the covariance, so they tighten the esds of the parameters they touch.
