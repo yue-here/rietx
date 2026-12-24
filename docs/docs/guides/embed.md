@@ -65,15 +65,16 @@ The compiled kernels split their work across `min(8, cpu_count)` threads.
 An application that runs several fits at once gives each its own process and leaves this setting alone.
 Four different fits side by side on a 24-thread Windows desktop took 14 to 15 s with the default and 22 to 30 s with one kernel thread each.
 Fits that share one process queue for Python's interpreter lock, so they gain little from running together.
-Set numpy's own threads to one per process instead, through `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and `OMP_NUM_THREADS`.
 `RIETX_COMPILED_THREADS` changes the kernel count where a host must cap it.
-Set all of these before the first fit, because the kernel pool is built once per process.
+Set it before the first fit, because the pool is built once per process.
 
 numpy and scipy have threads of their own for linear algebra.
 With OpenBLAS, which their Windows and Linux wheels carry, that is one per logical core.
 On a processor with many logical cores this can slow a large Pawley fit, because the threads wait on one another.
 A fit of 886 intensities took 43 s on a 24-thread processor, and 10 s with one BLAS thread.
-Set `OPENBLAS_NUM_THREADS=1` in the environment before Python starts to avoid it.
+Set numpy's threads to one per process to avoid it, for one large fit and for several fits at once.
+`OPENBLAS_NUM_THREADS=1` does that, and `MKL_NUM_THREADS=1` for a numpy built on MKL.
+Set it in the environment before Python starts.
 rietx does not change the setting itself, since it holds for the whole process, your own code included.
 
 ## See also
