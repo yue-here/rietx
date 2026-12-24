@@ -203,6 +203,20 @@ def test_a_stored_report_naming_a_removed_kind_opens_without_it(kind):
             {**keep, "kind": "refine_everything"}]})
 
 
+def test_a_stored_report_with_a_removed_verdict_opens():
+    """WP-2004 took ``ExchangeFinding.exchangeable`` and the abstention kind
+    ``resolution_limited`` away; the numbers beside them stay."""
+    from rietx.report.schemas import ExchangeFinding, FitReport, StageReport
+
+    row = ExchangeFinding(held="instrument.zero_shift", r2=0.99).model_dump(mode="json")
+    assert ExchangeFinding.model_validate({**row, "exchangeable": True}).r2 == 0.99
+    report = FitReport(rwp=0.1, gof=1.0, summary="s")
+    rung = report.for_stage("s").model_dump(mode="json")
+    for cls, doc in ((FitReport, report.model_dump(mode="json")), (StageReport, rung)):
+        opened = cls.model_validate({**doc, "abstained_kind": "resolution_limited"})
+        assert opened.abstained_kind == "unreadable"
+
+
 def test_indexing_is_applicable_now_that_the_engine_exists():
     """The refusal a client could watch expire — expired (WP-1024, via WP-1037).
 

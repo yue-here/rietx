@@ -584,6 +584,16 @@ class ExchangeFinding(Base):
     partner_esd: float | None = None
     partner_significance: float | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_exchangeable(cls, value: Any) -> Any:
+        """Open a report stored while the verdict had a field here (before
+        WP-2004).  ``r2`` and ``partner_significance``, the two numbers it
+        read, stay."""
+        if isinstance(value, dict) and "exchangeable" in value:
+            value = {k: v for k, v in value.items() if k != "exchangeable"}
+        return value
+
 
 class IdentifiabilityEvidence(Base):
     """Parameter-space evidence beside the esd-qualifying statistics (WP-1056).
@@ -917,7 +927,13 @@ _REMOVED_KINDS = frozenset({"collect_better_data",
 
 
 def _drop_removed_kinds(value: Any, field: str) -> Any:
-    """``value`` with the suggestions of a removed kind left out of ``field``."""
+    """``value`` with the suggestions of a removed kind left out of ``field``.
+
+    An ``abstained_kind`` of ``resolution_limited`` reads ``unreadable``, the
+    kind such a layer has had since WP-2004; ``regions`` says which check failed.
+    """
+    if isinstance(value, dict) and value.get("abstained_kind") == "resolution_limited":
+        value = {**value, "abstained_kind": "unreadable"}
     rows = value.get(field) if isinstance(value, dict) else None
     if not isinstance(rows, list):
         return value
