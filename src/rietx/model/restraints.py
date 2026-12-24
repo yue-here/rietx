@@ -41,11 +41,13 @@ from ..backend import get_backend
 from ..crystallography.lattice import direct_metric_tensor
 from ..optimize import lapack
 from ..params.derived import cartesian_frame
+from ..params.expression import Expression
 from ..schemas.common import Diagnostic
 from ..schemas.structure import (
     AngleRestraint,
     AntiBumpRestraint,
     BondRestraint,
+    ExpressionRestraint,
     PlanarityRestraint,
     TetherRestraint,
     TorsionRestraint,
@@ -148,14 +150,51 @@ class _Linear:
         return f"restraints.{self.index}"
 
 
+@dataclass
+class _Formula:
+    """A structure-level row on a formula over entry paths (WP-1995).
+
+    ``expression`` is the parsed :class:`~rietx.params.expression.Expression`,
+    ``names`` its names and ``paths`` the entry each one reads, in one order.
+    The value is ``Expression.evaluate`` on any backend and the partials are
+    ``Expression.gradient``, exact, one rule per operator.  Two names may read
+    one entry; their partials then add.
+    """
+
+    index: int
+    expression: Expression
+    names: tuple
+    paths: tuple
+    target: float
+    sigma: float
+    weight: float
+    phase: int | None = None
+
+    @property
+    def key(self) -> str:
+        return f"restraints.{self.index}"
+
+    def bindings(self, values: dict) -> dict:
+        """Each name of the expression bound to its entry's value."""
+        return {n: values[p] for n, p in zip(self.names, self.paths, strict=True)}
+
+
 def resolve_structure_restraints(structure) -> list:
     """The compiled rows of ``structure.restraints``, in list order (WP-1942).
 
-    Nothing is frozen but the coefficients, which a ``LinearRestraint``
-    already holds frozen: the row is linear, so no image, no orbit and no
-    geometry is resolved here, and an empty list compiles to nothing.
+    Nothing is frozen but what the row declares, a ``LinearRestraint``'s
+    coefficients or an ``ExpressionRestraint``'s parsed text (WP-1995): no
+    image, no orbit and no geometry is resolved here, and an empty list
+    compiles to nothing.
     """
-    return [_Linear(k, tuple(p for p, _ in r.terms),
+    def formula(k, r):
+        named = r._name_paths()
+        return _Formula(k, Expression(r.expression), tuple(named),
+                        tuple(named.values()), float(r.target), float(r.sigma),
+                        float(r.weight))
+
+    return [formula(k, r) if isinstance(r, ExpressionRestraint) else
+            _Linear(k, tuple(p for p, _ in r.terms),
                     tuple(float(c) for _, c in r.terms),
                     float(r.target), float(r.sigma), float(r.weight))
             for k, r in enumerate(getattr(structure, "restraints", ()))]
@@ -231,15 +270,15 @@ def _item_rows(it) -> int:
 def _item_paths(it) -> tuple[str, ...]:
     """The entry dot-paths an item's rows read: what its value is a function of.
 
-    A value restraint reads its path, a structure-level linear row (WP-1942)
-    the paths it sums over; every geometric kind reads its phase's
+    A value restraint reads its path, a structure-level row the paths it sums
+    over (WP-1942) or its formula names (WP-1995); every geometric kind reads its phase's
     six cell parameters and the fractional coordinates of its atoms, which is
     the set :func:`restraint_partials` writes partials against.
     """
     if isinstance(it, _Value):
         return (it.path,)
-    if isinstance(it, _Linear):
-        return tuple(it.paths)    # constant coefficients: its own paths, no cell
+    if isinstance(it, (_Linear, _Formula)):
+        return tuple(it.paths)    # its own paths, no cell
     atoms = (it.i, it.j) if isinstance(it, _Bond) else (
         (it.i, it.j, it.k) if isinstance(it, _Angle) else tuple(it.atoms))
     ip = it.phase
@@ -616,6 +655,8 @@ def restraint_residual(compiled: CompiledRestraints, values: dict):
             computed, target = _angle_deg(it, values), it.target_deg
         elif isinstance(it, _Linear):
             computed, target = _linear_value(it, values), it.target
+        elif isinstance(it, _Formula):
+            computed, target = it.expression.evaluate(it.bindings(values), xp), it.target
         else:  # _Value
             computed, target = values[it.path], it.target
         dev = computed - target
@@ -818,6 +859,10 @@ def restraint_partials(compiled: CompiledRestraints, values: dict, table,
         elif isinstance(it, _Linear):  # ∂row/∂pₖ = cₖ·√w/σ, constant
             for path, c in zip(it.paths, it.coefficients, strict=True):
                 r_phys[row, idx[_linear_path(it, path, idx)]] += c * pref
+        elif isinstance(it, _Formula):  # ∂row/∂pₖ = √w/σ · ∂f/∂pₖ, exact
+            _, grad = it.expression.gradient(it.bindings(values), it.names)
+            for path, g in zip(it.paths, grad, strict=True):
+                r_phys[row, idx[path]] += float(g) * pref
         else:  # _Value: ∂row/∂path = √w/σ
             r_phys[row, idx[it.path]] += pref
         if gross is not None:
@@ -1124,6 +1169,9 @@ def summarise_restraints(compiled: CompiledRestraints | None, values: dict,
         elif isinstance(it, _Linear):
             computed, target = float(_linear_value(it, values)), it.target
             kind, atoms, path, ph = "linear", None, it.key, None
+        elif isinstance(it, _Formula):
+            computed, target = float(it.expression.evaluate(it.bindings(values))), it.target
+            kind, atoms, path, ph = "expression", None, it.key, None
         else:  # _Value
             computed, target = float(values[it.path]), it.target
             kind, atoms, path, ph = "value", None, it.path, it.phase

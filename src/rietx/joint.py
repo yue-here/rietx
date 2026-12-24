@@ -175,6 +175,7 @@ from .refine import (
     _max_iter_diagnostics,
     _merge_unresolved,
     _multiplicity_kept_diagnostics,
+    _names_entries,
     _non_finite_diagnostic,
     _occupancy_flag_diagnostics,
     _onto_flat_meridian,
@@ -196,6 +197,7 @@ from .refine import (
     _refined_y,
     _refuse_flags,
     _refuse_part_of_a_rotation,
+    _refuse_unreadable_rows,
     _refuse_without_phases,
     _released_stays_fixed,
     _reported_support_sigma,
@@ -2731,6 +2733,13 @@ class JointRefinement:
         for stage in plan.stages:
             refuse_retired_scope([*stage.turn_on, *stage.turn_off],
                                  f"JointRefinement.fit(), stage {stage.name!r}")
+        # a restraint this fit cannot evaluate, as ``Refinement.fit`` asks it,
+        # of every pattern's table (WP-1995)
+        if mode == "rietveld":
+            for h, (s, t) in enumerate(zip(self.mtable.structures,
+                                           self.mtable.tables, strict=True)):
+                if _names_entries(s):
+                    _refuse_unreadable_rows(s, t, phase_modes(s, mode), h)
         # an "auto" closing window is settled from the joint table's rows, as
         # ``Refinement.fit`` settles it from its table (#1854)
         plan = plan._settled_for(self.mtable.would_free(plan._stage_globs()))
