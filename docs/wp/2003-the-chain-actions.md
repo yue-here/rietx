@@ -483,6 +483,10 @@ So tutorial 05's committed outputs still print the old step sizes. Rebuild it on
 **Settled by Claude, checked blind.** The combined reported esd, with no size where one is missing (Rule 5, *Convention*: `gap_esd`). Neighbours count as independent, said in one place, the
 `_series_steps` docstring, with the family it was measured on. The checker agreed on both. `verify_steps=k` reads the same list, so it can refit different pairs.
 
+**Found on stack 14.** The 248-pattern planted series had pinned the old order, and no gate of this branch ran its slow row. Three of its largest steps moved. `instrument.zero_shift` now steps most at
+(185, 186), where the cubic to tetragonal transition was planted, and was at (73, 74), where nothing was. `profile.w` now steps most at (123, 124), where the second phase begins, and was at (52, 53). In the
+null series `cell.a` moved from (51, 52) to (209, 210). `signals.json` and `null_signals.json` hold the new pairs.
+
 *Next*: rebuild tutorial 05, and decide whether the ladder should climb on `max_iter` where the attempt barely beats the background (the 800 K pattern above). C2 question 3 left `max_iter` out for a
 fit stopped at a good answer, which this is not.
 

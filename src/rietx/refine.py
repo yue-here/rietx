@@ -9765,7 +9765,7 @@ class Refinement:
         A staged plan exists to let an early stage absorb an error a later one
         corrects, so a parameter pressed onto its limit in stage 1 and back in
         the interior at convergence is the plan working.  Emitting that stage's
-        finding on the final result says "``<path>`` refined to its bound" of a
+        finding on the final result says "``<path>`` stopped on a limit" of a
         fit five orders of magnitude from it — measured on the repo's own
         ``make_lab6`` with a ±0.02° zero shift absorbing a 500 ppm cell error:
         ``zero_shift`` ends at 5.5e-07 with the cell recovered to 4.1565999

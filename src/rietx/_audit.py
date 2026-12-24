@@ -10452,8 +10452,13 @@ ROWS: tuple[Row, ...] = (
                   " orders; the value of strategy.staged.STEPHENS_CONE_TOL (docstring); it also "
                   "decides a row: at a slack of 1e-8 a stage's start keeps or drops the "
                   "(333)/(511) Ka2 row of the SRM 660c Gamma_G^2 cone, and the two answers "
-                  "differ by 0.60 plain esd on u (WP-2084, 2026-12-05); evidence only, any "
-                  "retier is WP-2017's")),
+                  "differ by 0.60 plain esd on u (WP-2084, 2026-12-05); second use (#2507, "
+                  "2026-12-24): in lm._limits_holding, where the active normals are dependent, the "
+                  "zero test on a limit's smallest and largest multiplier, as a fraction of the "
+                  "largest in the nnls split, so it decides at_bound True, False or None; there, "
+                  "on 2987 random corners (2088 with an undetermined limit), no flag moves from "
+                  "1e-12 to 1e-7, one moves at 1e-6 and 50 at 1e-4 (2026-12-24, stack 14); "
+                  "evidence only, any retier is WP-2017's")),
     Row("rietx.optimize.lm._POLISH_FEASIBLE", "constant", tier=3, value=1e-10,
         evidence=("WP-1938 D8: 1000 random synthetic problems, the polish passed on all 898 that "
                   "crossed a row, worst row -7e-13; synthetic only. Second use (WP-2315): "
@@ -14501,8 +14506,9 @@ ROWS: tuple[Row, ...] = (
                   "and says how to quote a site that is genuinely mobile; picks none, like "
                   "BISO_NEGATIVE's")),
     Row("BOUND_HIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: says what keeping the limit means and what widening it "
-                  "means, and names removing a declared peak; picks none")),
+        evidence=("arithmetic: says when to keep the limit (the caller knows it holds) and "
+                  "when to widen it (a guess or a default); for a declared peak or hump alone, "
+                  "names removing it if the data show nothing there; picks none")),
     Row("BRINDLEY_OUTSIDE_REGIME.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names grinding, a shorter wavelength, or quoting the "
                   "uncorrected fractions; picks none")),
@@ -15180,8 +15186,9 @@ ROWS: tuple[Row, ...] = (
     Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: three cases, each read off the record (no line in range, scale held, "
                   "phase unseen), each naming dropping the phase or the one change that lets its "
-                  "scale refine; the unseen case first names the check that tells a start off the "
-                  "peaks from an absent phase; picks none")),
+                  "scale refine; the unseen case first asks the caller to compare the calculated "
+                  "lines with the peaks, since a start off the peaks reads the same as an absent "
+                  "phase, and says what can show a phase hidden under Pawley lines; picks none")),
     Row("PLAN_FREES_NO_MOMENT.suggestion", "suggestion", value=1, tier=1, ambiguity=1,
         evidence=("arithmetic: a parameter no stage frees cannot be refined, so the remedy "
                   "names the glob that frees the moment DOFs and the preset that names it "

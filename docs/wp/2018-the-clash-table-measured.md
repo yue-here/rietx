@@ -80,6 +80,9 @@ measuring, and drop a pair one of these changes dissolved, saying why.
   acridine test. *On finished results* (128, from the five files that hold 14 of the 15), no row's `at_bound`
   changed, because `CONSTRAINT_ACTIVE` names those widths. Eleven `FLOOR_HIT` warnings that repeated
   it are gone.
+  *Judged on stack 14* (`generality-review`): `BOUND_HIT_COS_MIN` and `BOUND_HIT_ESD_FRAC` hold. `lm._ON_FACE` has a
+  second use here, the zero test on a multiplier, which its audit row did not say and nobody had measured. On 2987
+  random corners no flag moves between 1e-12 and 1e-7, one moves at 1e-6 and 50 at 1e-4. The row says so now.
   *Not fixed:* `profile_interval` finds no far end for a species in such a three-way tie. A probe
   starts with the other two where the fit left them, so the tied one starts below its floor, and the
   refit refuses it (`upper_stop="error"`).

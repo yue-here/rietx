@@ -92,6 +92,10 @@ its tier.
     range, which ruled this case out, and it is corrected. No threshold was added. *The
     alternative:* say it in the help entry, the manual and the skill alone. A blind check picked the
     clause and its place as a clear call.
+  - *Judged on stack 14, 2026-12-24* (`generality-review`): both suggestions' audit rows were weak in their
+    words and are rewritten. *Open:* the judge reads the printed "If they agree, take the phase out" as
+    ambiguous. It does not say whose lines are compared, and an absent phase has no peaks at its own
+    lines, so a reader who compares that phase alone sees them disagree.
 
   PR #2268 rewrites `PHASE_UNCONSTRAINED`'s message and leaves both suggestions as they are.
 
