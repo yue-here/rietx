@@ -91,7 +91,7 @@ class Shot:
     `selector` is the element photographed: a region rather than the whole
     window wherever the region is the subject.  `tab` is the tab *label* to
     open first, in the region's own strip (`gui/src/next/tabs.ts`), and
-    `view` a label pressed after it (History's Graph or Table).
+    `view` a label pressed after it (History's Timeline, Graph or Table).
     """
 
     name: str
@@ -221,21 +221,20 @@ SHOTS: tuple[Shot, ...] = (
         when="refitted",
     ),
     Shot(
-        "history-graph",
-        "The History tab's Graph view after a second strategy was tried from "
-        "an earlier node: two lanes, one row a node.",
-        selector=BOTTOM,
+        "history-timeline",
+        "The History tab's Timeline view of the same tree: one row a run.",
+        selector=MODEL,
         tab="History",
-        view="Graph",
+        view="Timeline",
         when="forked",
     ),
     Shot(
-        "history-table",
-        "The History tab's Table view of the same tree: one row a node, with "
-        "its Rwp and the change from the row before.",
-        selector=BOTTOM,
+        "history-graph",
+        "The History tab's Graph view after a second strategy was tried from "
+        "an earlier node: the refit that was left is a branch.",
+        selector=MODEL,
         tab="History",
-        view="Table",
+        view="Graph",
         when="forked",
     ),
 )
@@ -337,8 +336,8 @@ def _refine(page, url: str) -> None:
 
 
 #: How tall the bottom panel is drawn for its shots.  It opens at 200 px, a
-#: console's height, which shows three rows of History and the Report's
-#: first lines only; a person reading either drags it up, as here.
+#: console's height, which shows the Report's first lines only; a person
+#: reading it drags it up, as here.
 BOTTOM_HEIGHT = 520
 
 
@@ -387,7 +386,7 @@ def _region_tab(page, shot: Shot) -> None:
         page.click(f'{region} .tabs .tab:text-is("{shot.tab}")')
         page.wait_for_timeout(1_200)
     if shot.view:
-        page.click(f'{BOTTOM} .hview button:text-is("{shot.view}")')
+        page.click(f'{region} .hview button:text-is("{shot.view}")')
         page.wait_for_timeout(900)
     if shot.tab == "Report":
         # the report is fetched when its tab first shows

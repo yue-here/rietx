@@ -383,6 +383,15 @@ input[type="checkbox"]:disabled {
   padding: 0 8px;
 }
 
+/* the words closed up, in a panel near its least width */
+.tabs.tight {
+  gap: 0;
+}
+
+.tabs.tight .tab {
+  padding: 0 7px;
+}
+
 /* one pixel up at Compact, onto the middle of the words' capitals: chromium
    puts an icon on a whole pixel, so half a one does nothing */
 :root[data-density="compact"] .tabs.iconed .icon {
@@ -402,22 +411,6 @@ input[type="checkbox"]:disabled {
 
 .tabs .tab:disabled {
   cursor: default;
-}
-
-/* In a window too narrow for the History tab's strip, the bottom panel's
-   words close up, so its maximise button stays inside the window (WP-2387). */
-@media (max-width: 480px) {
-  .bottom > .tabs {
-    gap: 0;
-  }
-
-  .bottom > .tabs > .tab {
-    padding: 0 4px;
-  }
-
-  .bottom > .tabs .segmented > button {
-    padding: 0 4px;
-  }
 }
 
 /* A workflow's step strip, across the model panel (the prototype's, round 4

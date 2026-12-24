@@ -19,12 +19,12 @@ playwright = pytest.importorskip("playwright")
 
 from tests.test_gui_inventory_browser import (  # noqa: E402
     CHANGED_PIXELS,
-    _bottom,
     _btn,
     _changed,
     _edit_a_value,
     _frames,
     _item,
+    _model,
     _open,
     _over,
     _picture,
@@ -232,12 +232,13 @@ def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
     page = _open(browser, url)
 
     def make_current(node: str) -> None:
-        page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
+        page.locator(f'section.model [data-node="{node}"]').first.click(button="right")
         _item(page, "Make current").click()
         _wait_head(client, node)
 
     try:
-        _bottom(page, "History")
+        _model(page, "History")
+        page.get_by_role("group", name="History view").get_by_role("button", name="Table").click()
         make_current(fit)
         fitted = _curve_is(page, client, fit, "Last fit")
         make_current(edit)

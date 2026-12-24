@@ -3580,6 +3580,32 @@ recall, and none was run. Cursor's pages had moved to Grok Build's site that wee
 - **An agent that is refused is told why.**
 - They differ on how long a choice lasts and on what a first session starts in.
 
+## Showing a history with many branches
+
+Surveyed 2026-12-23 for WP-2417. How a program shows work that went back and tried again.
+
+| Program | The views | What it folds or hides | What stays |
+|---|---|---|---|
+| CryoSPARC, the jobs of one project ([job views](https://guide.cryosparc.com/application-guide/job-views-cards-tree-and-table), checked (manual)) | Cards (the default), Tree and Table | a job group folds several jobs into one card | |
+| VisTrails, a history tree for exploratory science ([version tree](https://www.vistrails.org/usersguide/html/version_tree.html), checked (manual)) | a tree | a run of versions between two shown ones, behind a small + on the line | branch points, ends, tagged versions and the current one |
+| Onshape, CAD ([versions and history](https://cad.onshape.com/help/Content/Document/versions_and_history.htm), checked (manual)) | a graph with a colour for each branch | automatic versions and merge lines, by choice; every branch but the current one, by a filter, with or without its parents | |
+| Tableau, a research version (Heer, Mackinlay, Stolte & Agrawala 2008, IEEE TVCG 14(6), 1189-1196, checked (manual)) | one sequence, with the branches listed inline, since tree diagrams took too much screen | similar actions grouped and undone ones dropped, which would remove an estimated 61.7 % of 17 401 recorded states | |
+| Fusion 360, CAD (search result only) | a timeline of features | features, in groups the person makes | |
+| Figma (search result only) | a list of versions | autosaves, under the version a person named | the named versions |
+
+### Practice adds up to
+
+- **Several views of one record, with a plain one first.** CryoSPARC opens on cards and keeps the
+  tree and the table a click away.
+- **A tree is made readable by folding what lies between the points a person cares about.** Those
+  are the branch points, the ends, the current state and what a person named.
+- **Most undone work is never looked at again.** In Heer's logs undo was about 12.5 times as common
+  as redo. So a branch a person left can start folded.
+- They differ on whether hidden work is folded or dropped. rietx folds it and says how much
+  (WP-2417), since a refinement's record keeps every step.
+- Not checked for this survey: TOPAS, GSAS-II and FullProf. They keep numbered backups or earlier
+  files, and draw no history (recall).
+
 ## A second writer
 
 Read 2026-12-20 for WP-2397 by one agent, through a page fetcher, so no wording is quoted. How a

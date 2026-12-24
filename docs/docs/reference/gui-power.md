@@ -165,7 +165,7 @@ Mac:
 | `⌘.` | stop the run |
 | `⌘Z` / `⇧⌘Z` | undo / redo (`Ctrl+Y` too, off a Mac) the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
 | `⌃1` to `⌃9` | the tab at that place, the graphs' tabs first and then the model's; `Alt+1` to `Alt+9` off a Mac |
-| `⌃⇧1` to `⌃⇧3` | Console, History and Report, and again to close the panel; `Alt+Shift+1` to `Alt+Shift+3` off a Mac |
+| `⌃⇧1`, `⌃⇧2` | Console and Report, and again to close the panel; `Alt+Shift+1` and `Alt+Shift+2` off a Mac |
 | `←` `→` `Home` `End` | the next, previous, first or last tab, on a focused tab; `↑` and `↓` where the tabs are a column |
 | `⌘B` | hide or show the graphs |
 | `⌥⌘B` | hide or show the model |
@@ -179,7 +179,7 @@ Mac:
 | `↑` / `↓` | the previous or next pattern, in the Series workflow |
 | `Esc` | back out of the menu, dialog or gesture in progress |
 
-`⌃1` to `⌃9` work from a text field too. The tabs' numbers are their places, as
+These keys work from a text field too. The tabs' numbers are their places, as
 in VS Code, so in the Series workflow `⌃2` is Trends. `⌘1` to `⌘9` stay the
 browser's.
 
@@ -423,7 +423,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
 | `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, and its difference from the data in esd, for Compare |
 | `POST /api/history/propose` | add the steps made in a copy of the project as a branch; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `current` where the window made it so, or `waiting`, with the reason in `waiting_because`; waits up to a minute for a run in flight |
-| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
+| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows History draws |
 | `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline` or `go_back` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
 | `POST /api/agent/note` · `POST /api/agent/stop` | the person's note, with the `two_theta` range they look at; stop the fit `run` in the agent's copy; a page's to call too |
 | `POST /api/agent/view` | what the page shows, as `project`, `page` (which browser tab says it) and `view`: the first five fields of `live.view`, or null as that tab closes. `withhold` keeps what that view has chosen from the agent. The answer is what an agent would read; a page's to call too |

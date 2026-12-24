@@ -72,7 +72,8 @@ PROPOSED_FROM_NOTE = "proposed_from"
 #: The words of its row in the window (WP-2398), on the step offered; the
 #: settings offered with it, as JSON, ``name -> [theirs, yours]``; and what
 #: became of it, absent while it waits (WP-2392).  ``accepted``: it was made current, by Accept, by auto or by a move
-#: to its step.  ``declined``: by Decline or Go back.
+#: to its step, whether or not they stand there now.  ``declined``: by Decline.
+#: Accepting a declined one overwrites it.  Until WP-2417 Go back wrote ``declined`` too.
 PROPOSED_SETTINGS_NOTE = "proposed_settings"
 PROPOSAL_ANSWER_NOTE = "proposal_answer"
 PROPOSED_TITLE_NOTE = "proposed_title"
@@ -85,6 +86,10 @@ PROPOSAL_REASON_NOTE = "proposal_reason"
 #: A proposal's steps are marked as its own, and any other step says nothing.
 MADE_BY_NOTE = "made_by"
 PERSON = "person"
+#: Who wrote a step's label (WP-2417): :data:`PERSON` where it is a note written
+#: in the window, since an edit's label is the window's own words for it.  The
+#: History tab's graph keeps a branch in sight that has one.
+NOTED_BY_NOTE = "noted_by"
 
 #: A title is one row of a narrow panel.
 TITLE_MAX = 60
@@ -386,7 +391,8 @@ class Reply:
     """
 
     #: ``"note"``: they wrote one.  ``"accepted"``, ``"declined"``: their answer
-    #: to a proposal.  ``"went_back"``: they left one that was current.
+    #: to a proposal, and the last one stands: an accept can follow a decline or
+    #: a return.  ``"went_back"``: they left one that was current.
     #: ``"stopped"``: they stopped a fit in your copy.
     kind: Literal["note", "accepted", "declined", "went_back", "stopped"]
     #: The note, or the reason they gave; empty when they gave none.
