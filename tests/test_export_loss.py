@@ -957,6 +957,89 @@ def test_fullprof_names_the_flags_it_holds():
     assert text != bare and none == []
 
 
+def test_fullprof_names_a_geometry_flag_beside_a_lost_absorption():
+    """The absorption's note sits at ``instrument.geometry`` and says nothing
+    of the other terms there, whose flags are held all the same."""
+    inst = _xray(1.54)
+    inst.geometry.thickness_mm = 0.5
+    inst.geometry.sample_displacement.value = 0.05
+    inst.geometry.sample_displacement.vary = True
+    d = []
+    from_structure(_cubic("Mn"), instrument=inst, diagnostics=d, strict=False)
+    assert ["instrument.geometry"] in [n.where for n in _changed(d)]
+    (note,) = [n for n in _not_written(d) if "refine flag" in n.message]
+    assert note.where == ["instrument.geometry.sample_displacement"]
+
+
+def test_fullprof_names_an_occupancy_flag_on_a_restated_phase():
+    """The restatement's note covers the cell and the coordinates. A free
+    occupancy is held there as on any phase, and a free Biso has a codeword."""
+    atom = rx.Atom(label="Al", species="Al", x=_p(0.352), y=_p(0.352),
+                   z=_p(0.352), occ=_p(1.0), biso=_p(0.3))
+    st = rx.Structure(phases=[rx.Phase(
+        name="r", space_group="R -3 c:R", atoms=[atom],
+        cell=rx.Cell(a=_p(5.13), b=_p(5.13), c=_p(5.13),
+                     alpha=_p(55.3), beta=_p(55.3), gamma=_p(55.3)))])
+    phase = st.phases[0]
+    for p in (phase.cell.a, *(getattr(phase.atoms[0], n)
+                              for n in ("x", "occ", "biso"))):
+        p.vary = True
+    d = []
+    from_structure(st, instrument=_xray(1.54), diagnostics=d)
+    assert "FULLPROF_RHOMBOHEDRAL_RESTATED" in [n.code for n in d]
+    (note,) = [n for n in _not_written(d) if "refine flag" in n.message]
+    assert note.where == ["phases.0.atoms.0.occ"]
+
+
+def _flag_note(diagnostics):
+    return [n.where for n in diagnostics if "refine flag" in n.message]
+
+
+def test_fullprof_says_an_anisotropic_sites_b_is_held():
+    """The file holds B and no tensor, so the tensor's flags have no value
+    there to be held at; the site's own note says B is held."""
+    st = _cubic("Mn")
+    st.phases[0].atoms[0].aniso = rx.AnisoU(**{
+        k: rx.Parameter(value=v, vary=True) for k, v in dict(
+            u11=0.01, u22=0.01, u33=0.01, u12=0.0, u13=0.0, u23=0.0).items()})
+    d = []
+    from_structure(st, instrument=_xray(1.54), diagnostics=d, strict=False)
+    assert _flag_note(d) == []
+    (note,) = _changed(d)
+    assert "FullProf holds it" in note.message
+
+
+def test_fullprof_names_an_emission_lines_flag_only_where_line_8_has_it():
+    harmonic = _harmonic()
+    harmonic.source.harmonics[0].weight.vary = True
+    d = []
+    from_structure(_cubic("Mn"), instrument=harmonic, diagnostics=d, strict=False)
+    assert _flag_note(d) == []
+    three = _xray(1.54)
+    line = three.source.lines[0]
+    three.source.lines = [line] + [line.model_copy(deep=True, update={
+        "weight": rx.Parameter(value=0.5, vary=True)}) for _ in range(2)]
+    d = []
+    from_structure(_cubic("Mn"), instrument=three, diagnostics=d, strict=False)
+    assert ["instrument.source.lines"] in [n.where for n in _changed(d)]
+    assert _flag_note(d) == [["instrument.source.lines.1.weight"]]
+
+
+def test_topas_names_a_term_tied_to_a_flag_it_cannot_write(tmp_path):
+    """Both phases' March r refine as one in rietx, and TOPAS holds both."""
+    po = rx.PreferredOrientation(axis=(0, 0, 1))
+    st = _cubic("Mn", preferred_orientation=po)
+    st.phases.append(st.phases[0].model_copy(deep=True, update={"name": "two"}))
+    ref = rx.Refinement(st, _xray(1.54))
+    ref.set_vary("phases.*.preferred_orientation.r", True)
+    ref.tie_equal("phases.*.preferred_orientation.r")
+    d = []
+    write_topas_inp(ref.structure, tmp_path / "a.inp", free=ref,
+                    instrument=ref.instrument, pattern=_pattern(), diagnostics=d)
+    assert _flag_note(d) == [["phases.0.preferred_orientation.r",
+                              "phases.1.preferred_orientation.r"]]
+
+
 def _free_everything(st, inst):
     phase = st.phases[0]
     for p in (phase.cell.a, phase.scale, phase.lor_size, phase.atoms[0].biso,

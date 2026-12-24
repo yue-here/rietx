@@ -5483,11 +5483,25 @@ def _held_flags(structure: Structure, instrument: Instrument | None,
             return f"{index}:phases.0.{rest}"
         return f"background:{path.rsplit('.', 1)[-1]}"
 
-    on_new_axes = tuple(f"{base}.{part}." for base in restated
-                        for part in ("cell", "atoms"))
+    def on_new_axes(path: str) -> bool:
+        # the cell and the coordinates alone: an occupancy is held there too,
+        # and the restatement's note does not say so
+        return any(re.match(rf"{re.escape(base)}\.(cell\.|atoms\.\d+\.(x$|y$|z$|dof\.))",
+                            path) for base in restated)
+
+    # LINE 8 holds one neutron wavelength (a further line is a harmonic) or
+    # the first two X-ray lines
+    lines = 1 if instrument is not None and instrument.source.kind == "neutron_cw" else 2
+
+    def not_in_file(path: str) -> bool:
+        # an anisotropic site is written as its B, and an emission line past
+        # LINE 8's is left out; each has its own note
+        m = re.match(r"instrument\.source\.lines\.(\d+)\.", path)
+        return ".adp." in path or (m is not None and int(m[1]) >= lines)
+
     return [r.path for r in stored_rows(structure, instrument)
             if r.vary and key(r.path) not in numbers
-            and not r.path.startswith(on_new_axes)]
+            and not on_new_axes(r.path) and not not_in_file(r.path)]
 
 
 def _limit_not_written(param: Parameter, number: int | None, entry: tuple,
@@ -5876,6 +5890,10 @@ def from_structure(structure: Structure, *,
                         f"the line there — the same reason the phase name is "
                         f"refused this marker above")
             if atom.aniso is not None:
+                # B takes the codeword of the site's own biso flag
+                held = (not atom.biso.vary and any(
+                    getattr(atom.aniso, u).vary
+                    for u in ("u11", "u22", "u33", "u12", "u13", "u23")))
                 setting_changed(strict, diagnostics, (
                     f"phase {phase.name!r}: atom {atom.label!r} carries an "
                     f"anisotropic displacement tensor. FullProf's beta_ij "
@@ -5888,7 +5906,9 @@ def from_structure(structure: Structure, *,
                     where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.aniso",
                     message=f"Anisotropic displacement of {atom.label} in "
                             f"{phase.name}. The file states its isotropic "
-                            f"equivalent, B = 8π²·U_eq.",
+                            f"equivalent, B = 8π²·U_eq."
+                            + (" FullProf holds it until you free it there."
+                               if held else ""),
                     setting="Anisotropic displacement", instead="as isotropic B")
             if any(ch.isspace() for ch in atom.label) or any(
                     ch.isspace() for ch in atom.species):
@@ -6228,10 +6248,13 @@ def from_structure(structure: Structure, *,
             diagnostics, structure,
             _held_flags(structure, instrument, numbers, rhombohedral),
             # axial divergence is named for how FullProf computes it, with its
-            # values written, so its flags still need naming
+            # values written, so its flags still need naming; the absorption
+            # correction and the extra emission lines are named at a whole
+            # block, whose other terms' flags they say nothing about
             {w for d in diagnostics[start:]
              if d.code in (CODE, CODE_NOT_WRITTEN) for w in d.where
-             if w != "instrument.geometry.axial_sl"},
+             if w not in ("instrument.geometry", "instrument.geometry.axial_sl",
+                          "instrument.source.lines")},
             code=CODE_NOT_WRITTEN, file=".pcr", program="FullProf")
     lines.extend(point_lines)
     # LINE 12 (Nsc > 0), NAM DFP DFPP ITY. Neutron: an isotope's b as a user

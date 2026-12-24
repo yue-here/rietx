@@ -305,8 +305,9 @@ class RefinedSet:
     def unwritten(self) -> list[str]:
         """The free paths the rendered file does not refine.
 
-        A free named variable is none of the model's own terms, so what it
-        drives is listed in its place.
+        A term tied to one of them is held with it, so it is listed too. A
+        free named variable is none of the model's own terms, so only what it
+        drives is listed.
         """
         written = {path for path, _, _ in self.carriers.values()} | self.unnamed
         if self.rows is None:
@@ -317,10 +318,9 @@ class RefinedSet:
                 continue
             if path.startswith(("phases.", "instrument.")):
                 out.append(path)
-            else:
-                out += [p for p, r in self.rows.items() if r.tie is not None
-                        and any(src == path for src, _ in r.tie[0])]
-        return out
+            out += [p for p, r in self.rows.items() if r.tie is not None
+                    and any(src == path for src, _ in r.tie[0])]
+        return list(dict.fromkeys(out))
 
     def source_value(self, path: str) -> float:
         if path in self._seen:
