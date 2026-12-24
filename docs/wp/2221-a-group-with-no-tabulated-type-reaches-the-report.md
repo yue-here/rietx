@@ -1,9 +1,9 @@
 # WP-2221 — A phase whose group has no tabulated type still gets its report and its CIF
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — (a) and (b) are on `main` (PR #2404, merged through #2598), and two questions on their printed texts are with Mike on #1688; (c)'s server half landed, and where the new page shows an unnamed group's facts waits on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-24 — (a) and (b) are on `main` (PR #2404, merged through #2598), (c) is settled without the line (PR #@@PR@@), and what remains is Mike's answer to two wording questions on #1688
 Track: What fires, and what stays silent
 Depends on: — (1918 soft: its I-d reads phases of this kind)
-Priority: P3 2026-12-23 — Mike's two rulings are built (PR #2404); what remains is where the new GUI page shows an unnamed group's facts, a visual call on a path few fits run
+Priority: P3 2026-12-24 — Mike's two rulings are built (PR #2404) and (c) is settled; what remains is two wording questions with Mike on #1688, which change text only
 
 ## Goal
 
@@ -152,7 +152,7 @@ follow-up"). The ruling's measurements are on the issue.
 
 **Ruled by the maintainer, 2026-11-21** (a GUI panel question, which #1075 leaves with the maintainer).
 
-- [ ] (c) The Model panel's symmetry line for an unnamed group is a short line of facts the
+- [x] (c) The Model panel's symmetry line for an unnamed group is a short line of facts the
       operators give. Today `gui/symmetry.phase_facts` returns an `error` row for these
       phases, and the panel prints its whole text, about 450 characters with the start of the
       operation list, in the one-line slot under the space-group field. Return the facts that
@@ -183,6 +183,20 @@ follow-up"). The ruling's measurements are on the issue.
       at). Whether the new page shows the ruled line anywhere, and how its full reason is
       reached, is a visual call on a surface the ruling was not given for: it waits on the
       maintainer. `symmetryLine` and its vitest now have no caller.
+      *Settled, 2026-12-24: the line is left out.* Settled by Claude under Yue's delegation
+      of 2026-12-24 ("Your call on the magnetic"). Grounds, checked in a browser on the NiO
+      child: the phase header carries "trigonal"; the Text tab's phase line holds "24
+      operations, trigonal, no tabulated setting"; few fits have such a phase. The Text tab
+      cuts that line at the pane's edge, after "trigona" at 1440 and at 1920 px, so
+      "no tabulated setting" is read by scrolling sideways. That is how the tab treats every
+      long line. Alternatives: the line on hover, or under the header. `symmetryLine`, its
+      type `PhaseSymmetry` and their vitest are deleted.
+      *The same look found the label garbled, and it is fixed here.* The header drew
+      `R-3m [unnamed in 2a,a+b,a+c]` as one italic run, "R-3m[unnamedin2a,a+b,a+c]".
+      `lib/spacegroup.ts:typesetSpaceGroup` now typesets the part before the bracket, with
+      its overbar, and prints the bracket upright with its spaces. Settled by Claude (the
+      shift lead) on 2026-12-24, and the picture goes to Yue before the merge. Alternatives:
+      leave it, or fix it in a WP of its own.
 
 ## Acceptance
 
@@ -199,6 +213,54 @@ present.
 - Issue #1688; related #614, #612 (both closed), #757.
 
 ## Handover log
+
+- **2026-12-24 (second entry)** — A phase whose magnetic group has no standard name now has a
+  readable label in the GUI. The header used to run its words together, as
+  "R-3m[unnamedin2a,a+b,a+c]". It now shows the symbol typeset, with the bar over the 3, and then
+  "[unnamed in 2a,a+b,a+c]" in upright type. The extra line of facts the old page had is not
+  brought back, because the header already gives the crystal system. By a ghostshift runner
+  (PR #@@PR@@), a draft until Yue has seen the picture.
+
+  *Done.* Task (c), both decisions recorded there. `typesetSpaceGroup` reads three label forms no
+  table spells. (1) A bracketed label: `split_group_label`'s form, which `magnetic_supercell`, the
+  magCIF reader and the change of setting all write, with its symbol spaced or not, and with none
+  (`[unnamed in …]`). (2) A symbol without spaces inside such a label. `spaced` puts the spaces
+  back, and a table of 14 digit runs covers what a left-to-right reading gets wrong (`432` is
+  4 3 2, never 4_3 2). (3) A group stored as its number, which `Phase` accepts: `62` was drawn as
+  the screw axis 6_2, and is now upright digits. The Inherited note in WP-2378 is consumed and
+  removed.
+
+  *Siblings checked.* The component's callers are the Parameters header, the space-group dialog's
+  list, the start screen, the New project dialog and the Judge step. All draw through the one
+  function, and the start screen was looked at too. A satellite or k-vector phase carries its
+  parent's plain symbol. A named magnetic child carries gemmi's spaced symbol. `Phase` has no
+  superspace label, and nothing under `src/rietx/gui` or `gui/src` serves one.
+
+  *Left.* A plain symbol stored without spaces (`Fm-3m`, from a Python call) is still one
+  italic run with a hyphen. Reading it as the spaced form is one line, but it changes 407 of the
+  531 unspaced spellings in the corpus, and this change was to move no tabulated symbol.
+  `lib/symmetry.ts:wyckoffLabel` also has no caller but its vitest, from the same swap.
+
+  *What still reads `_unnamed_facts`.* `crystal_system` (the header and the text line),
+  `n_operations` and `setting_error` (the text line), `centring`, `xhm` and `number` (the
+  space-group preview's notes), `ties` and `fixed_angles`, both empty (the header's fold line).
+  Nothing in the package reads `centrosymmetric` for these phases now; the route still serves it.
+
+  *Measured.* Windows 11, Python 3.12, this worktree's `[dev]` venv with playwright added. Over
+  the committed corpus, 1135 spellings of tabulated symbols and 272 extinction symbols, the
+  tokens before and after are the same for every one. Written without spaces inside a bracket, 597
+  of the 604 spaced symbols read as their spaced form. The other seven are gemmi's shifted-origin
+  names such as `C 2 2 2a`, named in the vitest. In the browser at 1440 and 1920 px "trigonal" and
+  the right-hand controls are whole, with 144 px free between them at 1440. At
+  1000 px and below "trigonal" is cut first, which is the header's rule.
+  @@GATES@@
+
+  *Review (step 6).* @@REVIEW@@
+
+  *Generality.* Not dispatched. No `_audit` row changed, and the added table shapes text only.
+
+  *Next:* Yue looks at the header's picture, then the PR merges. Then Mike's two answers on #1688,
+  which change text only, and the file closes.
 
 - **2026-12-24** — A magnetic phase stated through its parent now has its moment directions named
   in the parent's axes on `main`. PR #2404 merged on 2026-12-24 through #2598. Entry from that
