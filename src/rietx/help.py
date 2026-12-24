@@ -8650,13 +8650,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "TOFResidualPeak.phase": HelpEntry(
         title="Nearest reflection's phase",
         description=(
-            "As `ResidualPeak.phase`."
+            "As `ResidualPeak.phase`: the phase whose reflection is drawn nearest the peak."
         ),
     ),
     "TOFResidualPeak.hkl": HelpEntry(
         title="Nearest reflection",
         description=(
-            "As `ResidualPeak.hkl`."
+            "As `ResidualPeak.hkl`: the Miller indices of the nearest reflection."
         ),
     ),
     "TOFResidualPeak.reflection_tof": HelpEntry(
@@ -8666,7 +8666,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     ),
     "TOFResidualPeak.reflection_offset_fwhm": HelpEntry(
         title="Distance to the nearest reflection",
-        description="As `ResidualPeak.reflection_offset_fwhm`, counted from `reflection_tof`.",
+        description=(
+            "The peak's position minus `reflection_tof`, divided by that reflection's "
+            "drawn width, as `ResidualPeak.reflection_offset_fwhm`."
+        ),
         anchor="reference/report.html#on-a-time-of-flight-bank",
     ),
     "TOFResidualPeak.flank": HelpEntry(
