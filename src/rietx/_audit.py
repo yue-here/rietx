@@ -11630,22 +11630,31 @@ ROWS: tuple[Row, ...] = (
                   "fitted, and 20 with one Stephens coefficient raised 12 times), r2 moves by at "
                   "most 0.002 and no `detected` changes on the 27 where both stops settle. The "
                   "28th, fluorapatite, runs out of steps at the tighter one. A ratio moves by at "
-                  "most 1 %, and by 6 % and 7 % on two: brucite with a wide direction added, and "
-                  "corundum as fitted, whose r2 is 0.01. The gain is predicted at the step's own "
+                  "most 1 %, and by 6 % on one, brucite with a wide direction added. Fails: under "
+                  "about ten reflections the second decimal is not held, since the divisor is then "
+                  "a few units. On simulated acridine, r2 moves by up to 0.013, and most solves run "
+                  "out of steps at the tighter stop. The gain is predicted at the step's own "
                   "damping, so a solve whose steps are all refused also reads settled. All are development data (Windows, "
-                  "2026-12-24, WP-2004). "
+                  "2026-12-24, WP-2004). The test holds both stops on CPD brucite: "
                   "tests/test_strain_arm_planted.py::test_the_verdict_does_not_depend_on_the_stop"),
         grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the share is held as accurately as "
                  "it is read, and the report spends no wait past that. It moves no fitted value. "
                  "Dissent: a refiner who wants the widths themselves settled refines a Stephens "
                  "block, whose stop this is not."),
         approved="2026-12-24", approved_by="checked"),
-    Row("rietx.report.strain._GAIN_SHARE", "constant", tier=3, value=0.005,
-        evidence=("ours, a numerical setting: r2 is read to two decimals, and an error of this share in its "
-                  "divisor moves it by at most 0.005 of itself. It stops the one fit whose fall in "
-                  "chi2 is only that divisor. On the 28 patterns of _GAIN_TOL's row r2 moved by at "
-                  "most 0.0053 (zincite, 0.966 to 0.971, with the stop of _GAIN_TOL in it) and no `detected` changed (development data, Windows, 2026-12-24, "
-                  "WP-2004). tests/test_strain_arm_planted.py::"
+    Row("rietx.report.strain._GAIN_SHARE", "constant", tier=3, value=0.0005,
+        evidence=("ours, a numerical setting: r2 is read to two decimals, and half of the second "
+                  "is 0.005. The stop reads what one more step is predicted to gain, so it aims at "
+                  "that error and does not bound it, and the value is ten times smaller. "
+                  "Against no such stop, on 114 fits (the 8 standards of rietx compare, 24 patterns "
+                  "made from four of them, and 82 simulated ones of LaMnO3, fluorapatite and "
+                  "acridine), r2 is at most 0.02 high, over 0.01 on 3, and no "
+                  "`detected` changes. At 0.005 it was up to 0.055 high and over 0.01 on 11. "
+                  "It costs a quarter more trial patterns than 0.005, and no stop costs 60 % more. "
+                  "Fails: a solve that gains slowly stops early and r2 reads high, so a phase "
+                  "within 0.02 of STRAIN_MIN_R2 can change its verdict. Development data (Windows, "
+                  "2026-12-24, WP-2004). The test holds both stops on CPD brucite: "
+                  "tests/test_strain_arm_planted.py::"
                   "test_the_verdict_does_not_depend_on_the_stop"),
         grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5), as for _GAIN_TOL. It moves no fitted "
                  "value. Dissenter: none found."),

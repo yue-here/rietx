@@ -348,6 +348,25 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-24 (fifth, while batching, ghostshift runner) — the strain screen's second stop was too loose
+
+`r2` is the share of a pattern's width misfit that one anisotropic strain explains. The screen stops the fit
+under its divisor once one more step is predicted to gain little (`_GAIN_SHARE`). The row said that held r2
+to 0.005 of itself. It does not, because the last step's gain is not all that is left.
+`generality-review` pointed at the acridine pattern below that went from 0.578 to 0.589.
+
+| `_GAIN_SHARE` | r2 too high by at most | fits over 0.01 | `detected` changed | trial patterns drawn |
+|---|---|---|---|---|
+| 0.005, as merged in PR #2612 | 0.055 | 11 | 0 | 1 581 |
+| 0.002 | 0.039 | 8 | 0 | 1 780 |
+| **0.0005** | 0.020 | 3 | 0 | 1 990 |
+| 0, no such stop | the reference | the reference | the reference | 2 565 |
+
+114 fits: the eight standards, 24 patterns made from four of them, 82 simulated of LaMnO₃, fluorapatite and
+acridine. Development data, Windows. **Settled by Claude under *Arithmetic accuracy*:** 0.0005. The alternative
+was to keep 0.005 and correct the row, since no verdict moved. The row of `_GAIN_TOL` now names its own limit too:
+under about ten reflections, and on acridine, the second decimal is not held.
+
 ### 2026-12-24 (fourth) — the last rows that are neither Mike's nor waiting (ghostshift runner, branch `wp2004-last-rows`)
 
 Seven of the 179 unaudited rows were left to settle, and not about 30. Four are settled here, so the baseline is 175. The
