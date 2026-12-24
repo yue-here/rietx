@@ -2188,7 +2188,10 @@ ROWS: tuple[Row, ...] = (
                   "ruling of 2026-12-06), which is the caller asking by name; the package's own "
                   "trials pin rows on a copy of the models (Refinement._pin, WP-2341 A9), "
                   "so a pin reaches only the trial's result; reports which turn_on glob "
-                  "met the caller's fix and moves no value")),
+                  "met the caller's fix and moves no value. Quiet on a tube's tabulated "
+                  "wavelength under instrument_calibrate, where every laboratory calibration "
+                  "would carry it (ruled 2026-10-23, docs/rulings.md; WP-2358); "
+                  "StageResult.blocked_by_hold keeps the fact")),
     Row("HUMP_TOO_NARROW", "code"),
     Row("INDEX_ABSTAINED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when the list of candidates is "
@@ -3905,6 +3908,16 @@ ROWS: tuple[Row, ...] = (
                   "unconfirmed: refit from starting values nearer the data rather than "
                   "polishing, and compare Rwp and the axial terms"),
         scope=("all",)),
+    Row("STANDARD_WIDTH_HELD", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("nothing: the width is the certificate's; set lor_size's vary to None or "
+                  "build with own_width=False where the plan should measure it"),
+        evidence=("a statement about the model: fires exactly when a phase Structure.from_standard "
+                  "built still carries the size its certificate states, fixed, and stops once "
+                  "the caller sets or frees it (crystallography/standards.py "
+                  "OwnWidth.stands_on, tests/test_standards.py). The ruling behind the "
+                  "width asks that the result record it (WP-2358 § Rulings, R4, 2026-12-23). "
+                  "No threshold; gates nothing")),
     Row("STEPHENS_ESD_FACE_DEPENDENT", "code", tier=1, ambiguity=3,
         response="info",
         responds=("the ratio in value says how much of the named S esd the floor sets; the "
@@ -4151,6 +4164,28 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: fires exactly when a wavelength was free, and states its "
                   "shift from the declared value in ppm with no test on its size; gates "
                   "nothing")),
+    Row("WAVELENGTH_HELD", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("fix the standard's cell at its certified value and fit again; for a "
+                  "mixture, calibrate on the standard alone; in a joint fit, calibrate each "
+                  "pattern on its own; or fix a wavelength already known"),
+        evidence=("physics for one phase: Bragg's law gives the wavelength over the cell and "
+                  "neither alone, so the wavelength is measurable only against a cell "
+                  "somebody states, and only a cell the caller fixed states one (ruled "
+                  "2026-12-23, WP-2358 § Rulings, R3 and the entry after it). "
+                  "Mixture: one fixed phase does measure it, which a refiner who mixes a "
+                  "standard into a sample would use; the preset never frees a cell, so the "
+                  "sample's open one sits at its typed value and would pull the "
+                  "wavelength. Holding is the interim until WP-2148 builds that case, and the "
+                  "message says which cell is open, never that nothing measures it. "
+                  "Joint fit: the package's choice, not Bragg's law. The parameter table "
+                  "refuses to free every pattern's wavelength at once, and nothing says "
+                  "which one the caller knows. Fires exactly when "
+                  "instrument_calibrate left an undecided wavelength out, read off the "
+                  "caller's own refine settings with no threshold, and not for a tube's "
+                  "tabulated lines (strategy/calibration.py, tests/test_instrument_calibrate.py). "
+                  "Says so because no residual does: held at the header value on 11-BM Si 640c, "
+                  "30 ppm from the preset's own answer, Rwp moved by 0.0007")),
     Row("INSTRUMENT_WIDTH_HELD", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no specimen size or strain width named in where as a measurement "
@@ -8153,6 +8188,16 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.profiles.caglioti.GAUSSIAN_VARIANCE_TO_FWHM_SQUARED", "constant", tier=1, value=5.545177444479562,
         evidence=("arithmetic: FWHM = 2 sqrt(2 ln2) sigma; pinned against GSAS-II's drawn LaB6 "
                   "peaks, tests/test_gsas2_instprm.py")),
+    Row("rietx.crystallography.standards.NIST_SIZE_K", "constant", tier=2, value=1.0,
+        evidence=("the source's own convention, both programs NIST used: TOPAS's Lorentzian size "
+                  "term is FWHM = lambda/(L cos(theta)) (docs/practice.md, the CS_L row), and NIST's "
+                  "Python code convolves a Lorentzian of half-width lambda/(2 L cos(theta)) "
+                  "radians, noting TOPAS's scale (M. Mendenhall, FP_profile.conv_emission, read "
+                  "2026-12-23 in GSAS-II's NIST_profile/profile_functions_class.py). So a size the "
+                  "newer certificates call volume-weighted is an FWHM's length, and the 2/pi of an "
+                  "integral breadth does not apply. SRM 640c prints both 0.0065(5) deg and 1.4 um, "
+                  "which give 1.03(8) (tests/test_standards.py). It reaches 640d, 640e, 640f, "
+                  "660a and 660c; no fitted width of those was compared")),
     Row("rietx.model.profiles.caglioti.SCHERRER_K", "constant", tier=2, value=0.9,
         evidence=("Scherrer (1918); Langford & Wilson (1978) J. Appl. Cryst. 11, 102 (0.89 sphere "
                   "FWHM; docstring; not checked)")),
@@ -10945,7 +10990,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical floor: absorbs last-bit disagreement between the solver's and the "
                   "guard's association orders; ~6 decades above fp64 noise")),
     Row("rietx.strategy.staged.STRAIN_SEED_PPM", "constant", tier=3, value=1000.0,
-        evidence=("lab_sample_refine's strain_seed, 1000 ppm on the isotropic ray: GSAS-II "
+        evidence=("sample_refine's strain_seed, 1000 ppm on the isotropic ray: GSAS-II "
                   "5.8.4's isotropic microstrain default, its generalised start 0.01 each "
                   "(GSASIIddataGUI.py:180-190, :1432; checked); WP-1467, one pattern: chi2 1.160 "
                   "from 1000 ppm against 1.482 from the previous stage's strain. Second family, "
@@ -11260,7 +11305,7 @@ ROWS: tuple[Row, ...] = (
         grounds=("Rule 5 Arithmetic accuracy: the accuracy other programs' users publish, read in "
                  "each quantity's esd; R6 ruled 2026-11-27 ('Start with your recommendation. "
                  "Consider best practice.'), the level re-settled by Claude the same day under "
-                 "R0 clarified; None in WP-2222's three compounding places (lab_calibrate, a "
+                 "R0 clarified; None in WP-2222's three compounding places (instrument_calibrate, a "
                  "carried Pawley series, the guides that publish numbers).  An ordinary "
                  "warm-started series keeps 0.1, settled by Claude 2026-11-28 under Rule 5: "
                  "its departure does not grow along the chain, so it is not a compounding "
@@ -12633,7 +12678,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("an instrument's asymmetry taken from a standard's calibration (same "
                   "container and fill, since S/L carries the specimen's axial length) is the "
                   "instrument-parameter workflow GSAS-II (.instprm) and FullProf (the "
-                  "resolution file) run, and rietx's own lab_calibrate -> "
+                  "resolution file) run, and rietx's own instrument_calibrate -> "
                   "load_instrument_profile. The check every branch names, one tied S/L = "
                   "H/L judged on the lowest line's FWHM, eta and position with no "
                   "tolerance, is the one measured on the two samples of issue #1090: "
@@ -13123,12 +13168,18 @@ ROWS: tuple[Row, ...] = (
                   "intent")),
     Row("WAVELENGTH_CALIBRATION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: points at the instrument's own record; picks no verdict"),
+    Row("WAVELENGTH_HELD.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
+        evidence=("arithmetic: names what lets the wavelength refine in each case: the "
+                  "standard's own cell fixed, the standard fitted alone where other phases are "
+                  "present (never every phase's cell, which would fix the sample's at a guess), "
+                  "each pattern on its own in a joint fit; and the call that fixes a wavelength "
+                  "already known")),
     Row("INSTRUMENT_WIDTH_HELD.suggestion", "suggestion", tier=2, ambiguity=1, value=1,
         evidence=("practice: every program that separates instrument from specimen "
                   "broadening fixes the instrument from a standard (FullProf's resolution "
                   "file, BGMN's ray tracing, RIETAN-FP's advised protocol, GSAS-II's "
                   "defaults; docs/practice.md § Instrument and specimen widths refined "
-                  "together); names rietx's route for it, lab_calibrate, "
+                  "together); names rietx's route for it, instrument_calibrate, "
                   "load_instrument_profile and a sample-only plan")),
     Row("rietx.crystallography.scattering.written_neutral_diagnostics.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the one step in the target program that refines the ion, '

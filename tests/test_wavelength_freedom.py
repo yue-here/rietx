@@ -693,3 +693,43 @@ def test_the_glob_skip_does_not_depend_on_how_the_caller_batched_it():
     # and the held-cell case still works, or the skip never stops skipping
     alone = ParameterTable(_held_cell(), ins)
     assert WL in alone.set_vary([WL], True)
+
+
+# ----------------------------------------------------------------------
+# an anode's name fixes λ (WP-2358 R3)
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("build", [Instrument.bragg_brentano,
+                                   Instrument.flat_plate_transmission,
+                                   Instrument.debye_scherrer])
+@pytest.mark.parametrize("radiation", ["CuKa", "MoKa1"])
+def test_an_anodes_name_fixes_every_wavelength(build, radiation):
+    lines = build(radiation=radiation).source.lines
+    assert len(lines) == (1 if radiation.endswith("1") else 2)
+    assert [line.wavelength.vary for line in lines] == [False] * len(lines)
+    # the weights are the tube's optics, not the element's, and stay undecided
+    assert all(line.weight.vary is None for line in lines)
+
+
+def test_a_typed_wavelength_stays_undecided_even_at_a_tubes_line():
+    line = Instrument.debye_scherrer(wavelength=1.5405929).source.lines[0]
+    assert line.wavelength.vary is None
+
+
+def test_a_capillary_on_a_tube_is_unpolarised_unless_told():
+    tube = Instrument.debye_scherrer(radiation="CuKa1")
+    assert tube.source.polarization.value == 0.5
+    assert tube.geometry.kind == "debye_scherrer"
+    assert Instrument.debye_scherrer(
+        radiation="CuKa1", polarization=0.6).source.polarization.value == 0.6
+    assert Instrument.debye_scherrer(0.4124).source.polarization.value == 0.99
+
+
+@pytest.mark.parametrize("args, kwargs, says", [
+    (("CuKa1",), {}, r"radiation='CuKa1'"),
+    ((), {}, "got neither"),
+    ((1.54,), {"radiation": "CuKa1"}, "got both"),
+    ((), {"radiation": "CuK"}, "available"),
+])
+def test_debye_scherrer_refuses_an_unstated_or_doubled_beam(args, kwargs, says):
+    with pytest.raises(ValueError, match=says):
+        Instrument.debye_scherrer(*args, **kwargs)
