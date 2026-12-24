@@ -440,6 +440,14 @@ Satellites of a propagation vector (Phase.propagation_vector).
 
 **State:** not yet validated.
 
+### `propagation_vector_search`
+
+Propagation vectors ranked against satellite positions (search_kvector).
+
+**Verified by:** unit tests `tests/test_indexing_kvector.py::test_the_poisson_binomial_tail_is_exact`, `tests/test_indexing_kvector.py::test_the_bound_is_booles_arithmetic_over_the_k_scored`, `tests/test_indexing_kvector.py::test_a_planted_line_k_scores_above_its_null`, `tests/test_indexing_ksearch.py::test_the_crowding_p_is_the_exact_form_of_the_sampled_one`
+
+**State:** not yet validated.
+
 ### `background_curve`
 
 Chebyshev / P-spline background and air scatter.

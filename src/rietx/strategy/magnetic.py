@@ -72,7 +72,13 @@ its ΔBIC.  When no trial has a supported moment the verdict is that there is
 nothing to solve, or an abstention when no moment has an esd to test.  A powder-degenerate pair (``MOMENT_PAIR_DEGENERATE``) is tested as the pair: each
 modulus alone rides a flat direction and fails the ratio however large it is,
 so the gate reads the quadrature sum the powder does measure
-(:attr:`MomentRow.pair_supported`).
+(:attr:`MomentRow.pair_supported`).  Magnetic atoms sharing one position (a
+mixed-occupancy site) are tested by the moment per position, |Σ occ·m|, against
+the same floor and by how far χ² rises when it is held at zero and the rest
+refitted, never by its esd (a co-sited :attr:`MomentRow.supported`,
+:func:`~rietx.report.magnetic.position_supported`; ruled by
+Mike on issue #1692): only that linear sum scatters from one position, and each
+atom's own modulus is reported as not separately determined.
 
 **What it refuses.**  A ``plan`` that leaves no moment free at its end in some
 class, before any fit.  An X-ray pattern, by name: the *position* of a magnetic
@@ -356,6 +362,9 @@ class MomentRow:
     magnitude: float
     esd: float | None
     crystalaxis: tuple[float, float, float]
+    #: WP-1327's null test; ``None`` where nothing was tested (no esd, or on a
+    #: co-sited row no zero-moment refit, or one withheld because the fit
+    #: stopped above its minimum: ``MomentEvidence.supported``)
     supported: bool | None
     unmeasured_directions: tuple[str, ...] = ()
     #: dot-path(s) of the other site(s) this modulus is powder-degenerate
@@ -366,6 +375,23 @@ class MomentRow:
     #: covariance, when :attr:`paired_with` is non-empty; ``None`` otherwise.
     paired_magnitude: float | None = None
     paired_magnitude_esd: float | None = None
+    #: dot-path(s) of the other site(s) sharing this atom's position, a
+    #: mixed-occupancy site (``MomentEvidence.cosited_with``, issue #1692) —
+    #: empty for an atom alone on its position.  Such a row's own modulus is
+    #: not separately determined, and its :attr:`supported` is the position's
+    #: verdict, read on :attr:`cosited_delta_chi2_zero`.
+    cosited_with: tuple[str, ...] = ()
+    #: the moment per position |Σ occ·m| and its esd from the fit's own
+    #: covariance, when :attr:`cosited_with` is non-empty; ``None`` otherwise
+    cosited_magnitude: float | None = None
+    cosited_magnitude_esd: float | None = None
+    #: the moment angles that esd leaves out at their fitted values
+    #: (``MomentEvidence.cosited_esd_excludes``); empty where none was
+    cosited_esd_excludes: tuple[str, ...] = ()
+    #: the rise of χ² when the position's moment is held at zero, in units of
+    #: χ²_red·f², which a co-sited :attr:`supported` is read on
+    #: (``MomentEvidence.cosited_delta_chi2_zero``)
+    cosited_delta_chi2_zero: float | None = None
 
     @property
     def sigma(self) -> float | None:
@@ -546,8 +572,13 @@ class MagneticTrial:
     @property
     def supported(self) -> bool:
         """Whether any site's moment — or any degenerate pair's quadrature sum
-        (:attr:`MomentRow.pair_supported`) — survived WP-1327's null test."""
-        return any(m.supported or m.pair_supported for m in self.moments)
+        (:attr:`MomentRow.pair_supported`) — survived WP-1327's null test.  On
+        a mixed-occupancy position a row's :attr:`MomentRow.supported` is
+        already the position's verdict (issue #1692), never its own
+        modulus's.  A row not tested (``None``) supports nothing here: a trial
+        whose only position was withheld is not eligible, and :func:`_rank`
+        says it was not tested rather than unsupported."""
+        return any(m.supported is True or m.pair_supported for m in self.moments)
 
     @property
     def label(self) -> str:
@@ -633,7 +664,8 @@ class MagneticSolution:
     ``"abstained"``
         the top classes are inside the tie width, or the k step could not
         choose, or a fit that would have mattered stopped on its budget, or
-        no moment came back with an esd, so nothing was tested;
+        no moment came back with an esd, so nothing was tested, or the only
+        moments were mixed-occupancy positions and none was tested;
         ``tied`` names the classes and ``reason`` says which it is, with each
         tied class's R_mag.  A ΔBIC tie lists the fewest moment parameters
         first, the highest-symmetry convention's order.
@@ -2271,6 +2303,7 @@ def _moment_rows(ref, result, structure
     """The report's moment arm as rows, how many moment DOFs stayed free, and
     any ``MOMENT_PAIR_DEGENERATE`` diagnostic the pairing found."""
     from ..report.magnetic import analyse_moments, moment_pair_diagnostics
+    from .cosited_support import live_position_nulls
 
     n_moment = sum(1 for p in result.parameters
                    if _MOMENT_GLOB in p.path and p.vary)
@@ -2279,6 +2312,7 @@ def _moment_rows(ref, result, structure
     # than the fit that produced it.  WP-1327's own writer either way — the
     # ``supported`` ratio, the held directions and the degenerate pairing are not
     # recomputed here.
+
     evidence = analyse_moments(
         ref._model, _values_of(ref), structure,
         held=list(result.stages[-1].held) if result.stages else [],
@@ -2286,7 +2320,8 @@ def _moment_rows(ref, result, structure
         esd={p.path: p.stderr for p in result.parameters
              if p.stderr is not None},
         correlations=_moment_correlations(ref, result),
-        covariance=_live_covariance(ref, result))
+        covariance=_live_covariance(ref, result),
+        nulls=live_position_nulls(ref, result))
     rows = [
         MomentRow(label=e.atom, ion=e.ion, magnitude=float(e.magnitude),
                   esd=None if e.magnitude_esd is None
@@ -2296,7 +2331,12 @@ def _moment_rows(ref, result, structure
                   unmeasured_directions=tuple(e.unmeasured_directions),
                   paired_with=tuple(e.paired_with),
                   paired_magnitude=e.paired_magnitude,
-                  paired_magnitude_esd=e.paired_magnitude_esd)
+                  paired_magnitude_esd=e.paired_magnitude_esd,
+                  cosited_with=tuple(e.cosited_with),
+                  cosited_magnitude=e.cosited_magnitude,
+                  cosited_magnitude_esd=e.cosited_magnitude_esd,
+                  cosited_esd_excludes=tuple(e.cosited_esd_excludes),
+                  cosited_delta_chi2_zero=e.cosited_delta_chi2_zero)
         for e in evidence]
     return tuple(rows), n_moment, tuple(moment_pair_diagnostics(evidence))
 
@@ -2712,36 +2752,69 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
                    f"solver stopped: "
                    + ", ".join(f"class {t.class_index}" for t in short) + ")")
         if refined and not any(t.supported for t in refined):
-            # each moment by the number the gate reads: a degenerate pair's
-            # quadrature sum, otherwise the modulus.  One with no esd was
-            # never put to the test, so the sentence claims nothing about it
-            # (DESIGN-RULES Rule 4)
-            verdicts = [m.pair_supported if m.paired_with else m.supported
-                        for t in refined for m in t.moments]
-            untested = verdicts.count(None)
-            if untested and untested == len(verdicts):
+            from ..report.schemas import COSITED_SUPPORT_DELTA_CHI2
+            from ..schemas.structure import MOMENT_FLOOR_MU_B
+
+            # each moment by the number the gate reads: a position's zero-moment
+            # refit (a co-sited row), a degenerate pair's quadrature sum, else
+            # the modulus.  A row with no verdict was never put to the test, so
+            # the sentence claims nothing about it (DESIGN-RULES Rule 4)
+            def _verdict(m):
+                return m.pair_supported if m.paired_with else m.supported
+
+            rows = [m for t in refined for m in t.moments]
+            failed = any(m.cosited_with and m.supported is False for m in rows)
+            by_esd = not rows or any(
+                not m.cosited_with and _verdict(m) is False for m in rows)
+            tests = []
+            if by_esd:
+                tests.append(
+                    "every modulus "
+                    + ("that is alone on its position " if failed else "")
+                    + "(and every degenerate pair's quadrature sum) is at its "
+                    "floor or below MOMENT_SUPPORT_SIGMA of its own esd")
+            if failed:
+                tests.append(
+                    "every tested mixed-occupancy position's moment is at its "
+                    "floor or raises chi2 by no more than "
+                    f"{COSITED_SUPPORT_DELTA_CHI2:g} × chi2_red × f^2 when it "
+                    "is held at zero")
+            # a position above the floor with no verdict was never tested (the
+            # ruling on #1692), which is not the same as failing the test
+            untested = sorted({
+                m.label for m in rows
+                if m.cosited_with and m.supported is None
+                and (m.cosited_magnitude or 0.0) > MOMENT_FLOOR_MU_B})
+            # a modulus (or pair) with no esd was never tested either; with
+            # one, or such a position, "an unmagnetised pattern" claims more
+            # than was measured
+            n_noesd = sum(1 for m in rows
+                          if not m.cosited_with and _verdict(m) is None)
+            why = ("" if not tests else
+                   f" — {', and '.join(tests)}"
+                   + ("" if n_noesd or untested else
+                      ", which is what an unmagnetised pattern looks like "
+                      "under a magnetic model"))
+            said = ("" if not untested else
+                    f" (the mixed-occupancy position of {', '.join(untested)} "
+                    f"was not tested: no zero-moment refit measured it, or the "
+                    f"one that did found the fit stopped above its minimum, "
+                    f"which the row's note points to; that is not the same as "
+                    f"failing the test)")
+            if n_noesd:
+                said += (f" ({n_noesd} of the {len(rows)} moments had no esd "
+                         f"(on the quadrature sum, for a degenerate pair) and "
+                         f"{'was' if n_noesd == 1 else 'were'} not tested)")
+            if (untested or n_noesd) and not tests:
+                # nothing was put to the test, which is no result about the
+                # specimen: an abstention (ruled by Mike, 2026-12-22, #2487)
                 return (tuple(ordered), (), "abstained",
                         f"{len(refined)} candidate(s) refined and none was put "
-                        f"to the support test, because the number it judges "
-                        f"(the modulus, or a degenerate pair's quadrature "
-                        f"sum) has no esd in any of them. This is not a "
-                        f"result about the specimen{stopped}")
-            if untested:
-                return (tuple(ordered), (), "nothing to solve",
-                        f"{len(refined)} candidate(s) refined and not one came "
-                        f"back with a supported moment, but {untested} of the "
-                        f"{len(verdicts)} moments had no esd (on the "
-                        f"quadrature sum, for a degenerate pair) and "
-                        f"{'was' if untested == 1 else 'were'} not tested. "
-                        f"Every other one is at its floor or below "
-                        f"MOMENT_SUPPORT_SIGMA of its own esd{stopped}")
+                        f"to the support test{said}. This is not a result about "
+                        f"the specimen{stopped}")
             return (tuple(ordered), (), "nothing to solve",
                     f"{len(refined)} candidate(s) refined and not one came "
-                    f"back with a supported moment — every modulus (and "
-                    f"every degenerate pair's quadrature sum) is at its "
-                    f"floor or below MOMENT_SUPPORT_SIGMA of its own esd, "
-                    f"which is what an unmagnetised pattern looks like under a "
-                    f"magnetic model{stopped}")
+                    f"back with a supported moment{why}{said}{stopped}")
         n_supported = sum(1 for t in refined if t.supported)
         return (tuple(ordered), (), "nothing to solve",
                 f"{n_supported} of {len(refined)} refined candidate(s) came back "
