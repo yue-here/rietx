@@ -412,6 +412,47 @@ Each comes with its measurement, at the task that needs it.
 
 ## Handover log
 
+### 2026-12-24 (2nd session) — the Band buttons and "No band yet" are whole in a narrow window
+
+In a window 1280 px wide or narrower, the controls above the Background graph were cut off, and at 1024 px
+the three buttons that choose the band's width could not be pressed. A control with no room now takes a second
+row. "No band yet" stays whole too. The Structure, Peaks and series Map graphs were cut the same way, and
+the same change fixes them. PR #2634.
+
+*Done.*
+- `gui/src/next/next.css`: a graph's title line (`.ghead`) wraps once its title is at its narrowest. This is
+  the action bar's way, and what `gui/STYLE.md` already implied. The guide now says it, marked inferred.
+- `Background.svelte`: the line keeps 5.6em for a state at all times, so no click that brings or removes the
+  words moves a control. Under `27.8em + 175px` of room, Type takes the first row and the state stands beside
+  Band on the second.
+
+*Measured* (chromium, the simulated crowded project, default density; light and dark agree):
+
+| Window | Graph | Rows | Cut before |
+|---|---|---|---|
+| 1440 px | 655 px | 1 | nothing |
+| 1366 px | 581 px | 2 | "No band yet" |
+| 1280 px | 495 px | 2 | "esd"; the words were gone |
+| 1024 px | 382 px | 2 | all three Band buttons; the words were gone |
+| 760 px, stacked | 716 px | 1 | nothing |
+
+- The second row is 24 px taller. A sweep one pixel at a time found nothing cut on this line from 1440 to 380 px,
+  at the three densities.
+- Siblings, before: Structure lost its View button at 1280 px and Balls and Ellipsoids at 1024. Peaks
+  lost "Peak shape alone" at 1024. The Map lost Show all at 1280 px and Cuts at 1024.
+
+*Checked.* Windows 11, `[dev]`, Python 3.12. vitest 1317 passed, `svelte-check` 0 errors, ruff clean. Every
+`tests/test_gui*.py` and `test_docs_consistency.py`, without `slow`, on a local build: 1094 passed, 11 skipped, 3
+failed. Two are the known pair in `test_gui_agent_browser.py`, which wait for the page to lose focus. The third,
+`test_gui_in_use_browser.py::test_go_to_that_window`, passes when its file runs alone. The three new cases and the
+Map's added check fail without the fix. `/code-review high --fix` found nothing. `tests.reader_output` is
+unchanged. No heuristic was added. The full fast selection and the slow suite did not run.
+
+*Left.* A long title on Structure still ends in an ellipsis, as the guide rules.
+
+*Next.* The remedy, the first open task of Part B (2026-12-20, **Next**). For the maintainer, not blocking: from
+1366 px down the words now cost the graph a second row, where before they gave way.
+
 ### 2026-12-24 — the three looks ruled: "No band yet" above a Pawley curve without its band
 
 A Pawley background with no uncertainty band now says so. The words "No band yet" stand above the
