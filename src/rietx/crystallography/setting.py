@@ -347,6 +347,42 @@ def _carried_settings(owner, old_groups: dict, new_groups: dict, moves: set, tie
     return out
 
 
+def _cell_ties(sg) -> tuple[dict, dict]:
+    """The setting's symmetry-fixed cell angles and its ties (follower → source).
+
+    Both are empty for an operation list in axes no table has, whose constraints
+    cannot be read; ``ParameterTable`` refuses that phase.
+    """
+    try:
+        constraints = cell_constraints(sg)
+    except ValueError:
+        return {}, {}
+    return constraints.fixed_angles, constraints.ties
+
+
+def _shared_by_ties(settings: dict, bounds: dict, ties: dict) -> None:
+    """Give the parameters the new setting ties one refine setting and one box, in place.
+
+    A fit reads the source's alone, so a fix or a bound that arrived on a
+    follower would be lost.  The setting is the ``combined_setting`` of the set.
+    The box is the intersection, over the members that have one: they are one
+    length (or angle), so a box on one is a box on all, also where the source is
+    itself a mix of old axes.  Every box holds its member's value, so two are
+    disjoint only by the values' rounding, or where the old cell broke its own
+    symmetry.  The gap between them is then the box.
+    """
+    from ..schemas.common import combined_setting
+
+    for source in set(ties.values()):
+        members = [source, *(n for n, s in ties.items() if s == source)]
+        setting = combined_setting(settings[n] for n in members)
+        boxes = [bounds[n] for n in members if n in bounds]
+        settings.update(dict.fromkeys(members, setting))
+        if boxes:
+            lo, hi = max(b[0] for b in boxes), min(b[1] for b in boxes)
+            bounds.update(dict.fromkeys(members, (min(lo, hi), max(lo, hi))))
+
+
 def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
     """The same crystal described in new axes and origin: x = P·x′ + p.
 
@@ -382,7 +418,8 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
     Every transformed number loses its esd and expression: a coordinate or cell
     edge that was one parameter may now be a combination of several.  A bound on
     a cell parameter goes with it where P only relabels or multiplies its axes,
-    and is dropped where P mixes them.  A bound on a coordinate or a U^ij, which
+    and is dropped where P mixes them.  Edges or angles the new setting ties share
+    one refine setting and the intersection of their bounds.  A bound on a coordinate or a U^ij, which
     no fit reads, is dropped.
     Its refine setting (``vary``) is carried.  Where P only relabels the axes
     each number keeps its own.  Where P mixes axes, the numbers it mixes share
@@ -465,14 +502,12 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
     sg = resolve_group(phase.space_group, phase.symmetry_operations)
     old_blocks, new_blocks = _axis_blocks(P)
     names = ("a", "b", "c", "alpha", "beta", "gamma")
-    try:
-        constraints = cell_constraints(sg)
-        fixed, ties = constraints.fixed_angles, constraints.ties
-    except ValueError:  # an operation list in axes no table has; ParameterTable refuses it too
-        fixed, ties = {}, {}
+    fixed, ties = _cell_ties(sg)
     settings = _carried_settings(cell, _cell_groups(old_blocks), _cell_groups(new_blocks),
                                  {n for n in names if n not in fixed}, ties)
     bounds = _cell_bounds(cell, P, ties)
+    # A 90° angle fixed in a list no table has is still read above, so it can fix a and b too.
+    _shared_by_ties(settings, bounds, _cell_ties(resolve_group(label, xyz))[1])
     new_cell = cell.model_copy(update={
         n: _moved(getattr(cell, n), v, settings[n], bounds.get(n, (-math.inf, math.inf)))
         for n, v in zip(names, (*lengths, *angles), strict=True)})

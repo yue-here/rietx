@@ -1104,6 +1104,12 @@ nobody had fixed. Each number now keeps its setting: undecided, fixed or refine.
 - **Bounds.** A box on a cell parameter now goes with its axis where the axes are only relabelled or
   multiplied. It used to be dropped always, which did no harm while the parameter came back fixed.
   Where axes mix it is still dropped, and the docstring says so.
+- **Tied edges.** Edges or angles the new setting ties share one setting and the intersection of
+  their boxes (`setting._shared_by_ties`), after an independent review of the PR. A fix or a box could
+  land on the edge that follows, which a fit never reads. Two cases did: P 4/m m m given as
+  operations with the four-fold axis along a and only `c` fixed, and a hexagonal cell restated on
+  a + b, −a. Left as it is: a 90° angle fixed in such an operation list of a primitive C cell can
+  still fix a and b too.
 - **Settled by Claude under the module's own contract:** `restate_phase_in_p1` still fixes the cell
   and every atom, whatever the original's settings. The issue names it among the functions to
   change. Its docstring rules that "freeing a copy would refine a different model", since the ties
@@ -1114,7 +1120,7 @@ nobody had fixed. Each number now keeps its setting: undecided, fixed or refine.
   plan refined them even where the caller had fixed the original. They are now fixed.
 - **Checked.** 19 of the 23 new cases, in `test_crystallography_setting.py` and `test_magnetic_p1.py`,
   fail on main's source. The other four start from everything fixed, which main returned anyway.
-  With the change both files pass (110). One test moves every parameter the
+  With the change both files pass (110, and five more for the tied edges, three failing without that step). One test moves every parameter the
   new phase leaves free, at random, over four space groups and seven changes of basis, and finds
   that nothing the caller fixed moves. Reader output is unchanged.
 - **Not done:** the three places under § Inherited. Issue #2574 stays open for them.

@@ -325,6 +325,52 @@ def test_a_bound_on_the_cell_goes_with_its_axis():
     assert (turned.cell.a.min, turned.cell.a.max) == (3.9, 4.1)
 
 
+A_UNIQUE = ((0, 1, 0), (0, 0, 1), (1, 0, 0))        # tetragonal, four-fold axis along a: no table has it
+
+
+@pytest.mark.parametrize("edge, held", [("a", {"c"}), ("b", {"a"}), ("c", {"a"})])
+def test_a_fix_or_bound_on_either_tied_edge_reaches_the_one_the_fit_reads(edge, held):
+    """P 4/m m m with b = c, given as operations: c alone fixed came back as b fixed, which
+    ParameterTable never reads, since b follows a.  So a was free (review of #2597)."""
+    old = S.change_basis(_phase("P 4/m m m", (4.0, 4.0, 6.0, 90, 90, 90), [("Fe", (0.2, 0.2, 0.3))]),
+                         A_UNIQUE)
+    with pytest.raises(ValueError):
+        _table(old)
+    value = getattr(old.cell, edge).value
+    setattr(old.cell, edge, Parameter(value=value, vary=False, min=value - 0.1, max=value + 0.1))
+    new = S.standard_setting(old).phase
+    assert new.space_group == "P 4/m m m"
+    assert {n for n in "ac" if _settings(new)[f"phases.0.cell.{n}"] is False} == held
+    assert {n for n in "ac" if np.isfinite(getattr(new.cell, n).max)} == held
+
+
+def test_a_bound_reaches_a_tied_edge_that_mixes_the_old_ones():
+    """a′ = a + b, b′ = −a of a hexagonal cell: a′ is as long as a, and it is the edge the fit
+    reads, so the box on a is its box.  It landed on b′ alone (review of #2597)."""
+    old = _phase("P 63/m m c", (3.2, 3.2, 5.2, 90, 90, 120), [("Mg", (1 / 3, 2 / 3, 0.25))])
+    old.cell.a = Parameter(value=3.2, min=3.2, max=3.3)                 # on its bound
+    new = S.change_basis(old, ((1, -1, 0), (1, 0, 0), (0, 0, 1)))
+    Phase.model_validate_json(new.model_dump_json())                    # value inside its box
+    assert (new.cell.a.min, new.cell.a.max) == (new.cell.b.min, new.cell.b.max) == (3.2, 3.3)
+    assert not np.isfinite(new.cell.c.max)
+    # a true mix, no edge of the new cell along an old one, still drops the box
+    mixed = _phase("C 4 2 2", (5.0, 5.0, 7.0, 90, 90, 90), [("Fe", (0.1, 0.2, 0.3))])
+    mixed.cell.a = Parameter(value=5.0, min=4.9, max=5.1)
+    assert not np.isfinite(S.standard_setting(mixed).phase.cell.a.max)
+
+
+def test_the_boxes_of_a_tied_set_intersect():
+    """Two boxes on one length: the tighter of each side, and never an inverted box."""
+    def shared(**boxes):
+        settings = dict.fromkeys(CELL)
+        S._shared_by_ties(settings, boxes, {"b": "a", "c": "a"})
+        return boxes
+    assert shared(b=(3.9, 4.2), c=(3.8, 4.1)) == dict.fromkeys("abc", (3.9, 4.1))
+    assert shared() == {}
+    up = np.nextafter(4.0, 5.0)                 # equal values, one rounding apart, each on its bound
+    assert shared(a=(up, 4.1), b=(3.9, 4.0))["a"] == (4.0, up)
+
+
 def test_a_flag_on_what_symmetry_fixes_is_not_read():
     """A tied edge and a fixed angle or coordinate never move, so their flags fix nothing else:
     ParameterTable reads a on a tetragonal cell and ignores b (WP-2341)."""
