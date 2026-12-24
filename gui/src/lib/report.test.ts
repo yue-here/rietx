@@ -123,7 +123,7 @@ describe("the headline", () => {
       { two_theta: 14.0, height_over_sigma: 22, kind: "unmatched_calc" },
     ] });
     expect(head.unindexed).toBe(1);
-    expect(head.unobserved).toBe(2);
+    expect(head.belowCalc).toBe(2);
   });
 
   it("keeps an abstention as an abstention", () => {
