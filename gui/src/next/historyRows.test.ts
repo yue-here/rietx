@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { ParamRow } from "../lib/table";
 import {
-  DETAILS_W, DIFF_W, diffMetrics, edgePath, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount,
+  answerText, DIFF_W, diffMetrics, edgePath, freeText, gofText, lanes, NARROW_W, nodeFacts, noteText, paneSpot, restoreCount,
   restorePlan, roundedPolyline, rwpText, stepName, utcText, whenText, type HistoryNode,
 } from "./history";
 import { layout } from "../lib/history";
@@ -153,15 +153,52 @@ describe("the pane's words (rows 155 and 158)", () => {
   });
 });
 
-describe("the pane beside the list", () => {
-  it("never takes the width the list's rows need", () => {
-    // the list's floor plus the pane's width is the line; at it, both fit
-    expect(paneSpot(600 + DETAILS_W, 600, false)).toBe("beside");
-    expect(paneSpot(600 + DETAILS_W - 1, 600, false)).toBe("folded");
-    expect(paneSpot(600 + DIFF_W, 600, true)).toBe("beside");
-    // the diff was asked for, so it takes the list's place rather than folding
-    expect(paneSpot(600 + DIFF_W - 1, 600, true)).toBe("over");
+describe("the diff beside the list", () => {
+  it("takes the list's place where the two do not fit", () => {
+    expect(paneSpot(NARROW_W + DIFF_W)).toBe("beside");
+    expect(paneSpot(NARROW_W + DIFF_W - 1)).toBe("over");
     // a tab not yet measured is wide, so nothing folds before the first layout
-    expect(paneSpot(0, 600, true)).toBe("beside");
+    expect(paneSpot(0)).toBe("beside");
+  });
+});
+
+describe("rows as tall as their words", () => {
+  const nodes = [node("n0", []), node("n1", ["n0"]), node("n2", ["n1"]), node("n3", ["n1"])];
+
+  it("draws each dot and turn at its row's measured middle", () => {
+    const at = [15, 45, 130, 160];
+    const drawn = lanes(nodes, at);
+    expect(nodes.map((n) => drawn.dots.get(n.id)!.y)).toEqual(at);
+    expect(drawn.height).toBe(175);
+    // the fork leaves n1 sideways at 45 and comes down to n3 at 160
+    expect(drawn.paths.find((p) => p.key === "n1-n3")!.d).toMatch(/^M7 45 .* L21 160$/);
+  });
+
+  it("falls back to even rows while a measurement is of another list", () => {
+    expect(lanes(nodes, [15, 45])).toEqual(lanes(nodes));
+  });
+});
+
+describe("what became of an agent's offer", () => {
+  const nodes = [node("n0", []), node("n1", ["n0"]), node("n2", ["n1"]), node("n3", ["n1"])];
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const said = (answer: string | null, head: string) => {
+    const n = { ...byId.get("n2")!, notes: answer ? { proposal_answer: answer } : {} } as HistoryNode;
+    return answerText(n, new Map(byId).set("n2", n), head);
+  };
+
+  it("never calls one that was accepted declined", () => {
+    expect(said("accepted", "n1")).toBe("you left it");
+    expect(said("accepted", "n3")).toBe("you left it");
+    expect(said("accepted", "n2")).toBe("");
+    expect(said("declined", "n1")).toBe("declined");
+    expect(said(null, "n1")).toBe("");
+  });
+
+  it("puts the agent's title under the row, and the person's own note over it", () => {
+    const offered = { ...nodes[2], label: "why", notes: { proposed: "why", proposed_title: "A zero shift" } } as HistoryNode;
+    expect(noteText(offered)).toBe("A zero shift");
+    expect(noteText({ ...offered, label: "keep this one" })).toBe("keep this one");
+    expect(noteText(nodes[1])).toBe("");
   });
 });

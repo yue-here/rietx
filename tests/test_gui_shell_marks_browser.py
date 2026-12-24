@@ -167,7 +167,6 @@ def test_the_plan_menu_parts_its_groups_by_a_rule(page):
 
 
 def test_the_history_node_stands_clear_of_the_picked_rows_bar(page):
-    page.locator(".statusbar button").first.click()
     page.get_by_role("tab", name="History").first.click()
     row = page.locator(".graph .grow").last
     row.wait_for()

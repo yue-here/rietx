@@ -472,7 +472,7 @@ def test_no_click_moves_the_head_between_a_run_and_its_answer(page, served):
     start = _head(client)
     nodes = client.get("/api/history")[1]["nodes"]
     before = next(n for n in nodes if n["id"] == start)["parents"][0]
-    _bottom(page, "History")
+    _model(page, "History")
     _btn(page.get_by_role("group", name="History view"), "Table").click()
     row = page.locator(f'table.hist tbody tr[data-node="{before}"]')
     row.scroll_into_view_if_needed()

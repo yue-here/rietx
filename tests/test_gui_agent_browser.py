@@ -146,7 +146,9 @@ def test_a_proposal_is_said_compared_accepted_and_taken_back(window):
     expect(page.locator(".agent .row.here")).to_contain_text("A zero shift")
     _button(page, "A zero shift", "Go back…").click()
     _say_why(page, "Go back", "the strong lines moved off")
-    expect(_row(page, "A zero shift")).to_contain_text("declined")
+    # they accepted it and left it, which is no decline (WP-2417)
+    expect(_row(page, "A zero shift")).to_contain_text("you left it")
+    expect(_button(page, "A zero shift", "Accept")).to_be_visible()
     assert session.project.refinement._head_id == mine
     assert [(r.kind, r.text) for r in live.wait_for_reply(0)] == [
         ("accepted", ""), ("went_back", "the strong lines moved off")]
@@ -164,7 +166,7 @@ def test_decline_tells_the_agent_why_and_an_empty_reason_is_allowed(window):
         _button(page, f"Try {n}", "Decline…").click()
         _say_why(page, "Decline", reason)
         expect(_row(page, f"Try {n}")).to_contain_text("declined")
-        expect(_button(page, f"Try {n}", "Accept")).to_have_count(0)
+        expect(_button(page, f"Try {n}", "Accept")).to_be_visible()
     assert session.project.refinement._head_id == mine
     assert [r.text for r in live.wait_for_reply(0)] == ["", "the cell should not move"]
     page.locator(".agent .pick", has_text="Try 1").click()

@@ -224,7 +224,7 @@ SHOTS: tuple[Shot, ...] = (
         "history-graph",
         "The History tab's Graph view after a second strategy was tried from "
         "an earlier node: two lanes, one row a node.",
-        selector=BOTTOM,
+        selector=MODEL,
         tab="History",
         view="Graph",
         when="forked",
@@ -233,7 +233,7 @@ SHOTS: tuple[Shot, ...] = (
         "history-table",
         "The History tab's Table view of the same tree: one row a node, with "
         "its Rwp and the change from the row before.",
-        selector=BOTTOM,
+        selector=MODEL,
         tab="History",
         view="Table",
         when="forked",
@@ -337,8 +337,8 @@ def _refine(page, url: str) -> None:
 
 
 #: How tall the bottom panel is drawn for its shots.  It opens at 200 px, a
-#: console's height, which shows three rows of History and the Report's
-#: first lines only; a person reading either drags it up, as here.
+#: console's height, which shows the Report's first lines only; a person
+#: reading it drags it up, as here.
 BOTTOM_HEIGHT = 520
 
 
@@ -387,7 +387,7 @@ def _region_tab(page, shot: Shot) -> None:
         page.click(f'{region} .tabs .tab:text-is("{shot.tab}")')
         page.wait_for_timeout(1_200)
     if shot.view:
-        page.click(f'{BOTTOM} .hview button:text-is("{shot.view}")')
+        page.click(f'{region} .hview button:text-is("{shot.view}")')
         page.wait_for_timeout(900)
     if shot.tab == "Report":
         # the report is fetched when its tab first shows

@@ -39,14 +39,19 @@ export const tabStop = (picked: string | null, id: string, first: string): 0 | -
 
 /** Give a strip its icons while they fit beside the words, so a person learns
  *  them before a narrow window shows nothing else. The strip is measured with
- *  them on, so the answer does not depend on what it shows now. */
+ *  them on, so the answer does not depend on what it shows now. A strip too
+ *  narrow for its words alone closes them up (`tight`, WP-2417). */
 export function iconsWhereTheyFit(strip: HTMLElement) {
   if (typeof ResizeObserver === "undefined") return;
   const read = () => {
+    strip.classList.remove("tight");
     strip.classList.add("iconed");
     const right = strip.getBoundingClientRect().right - parseFloat(getComputedStyle(strip).paddingRight || "0");
     const last = strip.lastElementChild?.getBoundingClientRect().right ?? 0;
-    strip.classList.toggle("iconed", last <= right + 0.5);
+    const fits = last <= right + 0.5;
+    strip.classList.toggle("iconed", fits);
+    strip.classList.toggle("tight",
+      !fits && (strip.lastElementChild?.getBoundingClientRect().right ?? 0) > right + 0.5);
   };
   // the tabs too: a density's words and the Agent tab's count change widths
   const sizes = new ResizeObserver(read);

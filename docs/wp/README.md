@@ -91,6 +91,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-22 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 2026-12-23 | P3 | [Unscheduled](#unscheduled-one-file-many-patterns) |
 | [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-22 | P2 | [Unscheduled](#unscheduled) |
+| [2417](2417-history-in-the-right-panel-and-an-offer-accepted-after-all.md) | History in the right-hand panel, and an offer accepted after all | 2026-12-23 | — | [agent-access](#agent-access) |
 
 ## Next, by priority
 
@@ -612,6 +613,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2408](2408-what-a-first-trial-of-the-agent-tab-found.md) | What a first trial of the agent tab and the live viewer found | ✅ 2026-12-20 | — | — |
 | [2409](2409-room-for-the-agent-list-and-the-series-graphs.md) | Room for the agent list and the series graphs, and an agent that has gone | ✅ 2026-12-21 | — | — ([2408](2408-what-a-first-trial-of-the-agent-tab-found.md) soft) |
 | [2410](2410-icons-and-one-tooltip-for-the-window.md) | Icons where they buy room, and one tooltip for every control | ✅ 2026-12-21 | — | — ([2409](2409-room-for-the-agent-list-and-the-series-graphs.md) soft) |
+| [2417](2417-history-in-the-right-panel-and-an-offer-accepted-after-all.md) | History in the right-hand panel, and an offer accepted after all | 🔄 2026-12-23 | — | [2401](2401-an-attached-agent-reads-what-the-person-is-looking-at.md) |
 
 ## <a id="unscheduled"></a>Unscheduled
 

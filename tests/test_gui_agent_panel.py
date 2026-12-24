@@ -703,8 +703,10 @@ def test_answers_reach_the_agent_with_their_reason(window):  # noqa: F811
     assert [(r.kind, r.node, r.text) for r in said] == [
         ("declined", first, "too bold"), ("accepted", second, ""), ("went_back", second, "")]
     assert "too bold" in str(said[0]) and "no reason" in str(said[2])
+    # the second goes on from the first, so taking it took both, and the reason
+    # they gave for declining the first is not what they think of it now
     turn = next(t for t in _turns(session) if t["tip"] == first)
-    assert (turn["answer"], turn["reason"]) == ("declined", "too bold")
+    assert (turn["answer"], turn["reason"]) == ("accepted", "")
 
 
 def test_an_older_waiting_proposal_can_be_answered(window):  # noqa: F811

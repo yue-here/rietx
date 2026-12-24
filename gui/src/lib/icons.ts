@@ -18,6 +18,8 @@ export const ICONS = {
   plan: "M6.5 3.5h8M6.5 8h8M6.5 12.5h8M1.5 3.5l1.2 1.2 2-2.4M1.5 8l1.2 1.2 2-2.4M1.5 12.5l1.2 1.2 2-2.4",
   text: "M5 4 1.5 8 5 12M11 4l3.5 4-3.5 4M9.3 2.8 6.7 13.2",
   agent: "M2 2.8h12v8.4H7.8L4.8 13.8v-2.6H2z",
+  // a clock: the past, as VS Code's Timeline and git panels draw it
+  history: "M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8M8 4.4V8l2.6 1.8",
   // the status bar
   console: "M2.5 3.5l4 4-4 4M8.5 12h5",
   error: "M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4",

@@ -13,8 +13,8 @@
    */
   import { onDestroy, tick, untrack } from "svelte";
   import { api } from "../api";
-  import { AGED, MODES, HELD_WORDS, WHO, changeText, changes, doingText, feed, liveText, outOfView, rangeText,
-           rowsText, turnTitle, type Agent, type AgentMode, type Doing, type Live, type Turn } from "./agent";
+  import { AGED, MODES, HELD_WORDS, WHO, changeText, changes, doingText, feed, isLeft, liveText, movedOnText, outOfView,
+           rangeText, rowsText, stateText, turnTitle, type Agent, type AgentMode, type Doing, type Live, type Turn } from "./agent";
   import Ask from "./Ask.svelte";
   import type { LineKind } from "./console";
   import { nodeName, overlay, rwpText, type HistoryPayload, type Overlay } from "./history";
@@ -346,12 +346,6 @@
     void choose(id);
   }
 
-  function stateOf(t: Turn): string {
-    if (t.tip === head) return "current";
-    if (waiting.has(t.tip)) return "waiting";
-    if (t.answer) return t.answer;
-    return t.kind === "proposal" && !t.current ? "continued below" : "";
-  }
 </script>
 
 <div class="agent">
@@ -368,7 +362,9 @@
       {#if "turn" in item}
         {@const t = item.turn}
         {@const open = opened.has(t.id)}
-        {@const state = stateOf(t)}
+        {@const state = stateText(t, head, waiting.has(t.tip))}
+        {@const answers = waiting.has(t.tip) || isLeft(t)}
+        {@const moved = answers ? movedOnText(t, head, nodes) : ""}
         {@const lines = t.kind === "proposal" ? changes(t) : []}
         <div class="row" class:here={t.id === here} class:off={!t.current && !waiting.has(t.tip)} data-turn={t.id}>
           <span class="who">{WHO[t.who ?? ""] ?? ""}</span>
@@ -382,7 +378,7 @@
             {/if}
             {#if open}
               {#if t.why && t.why !== t.title}<p class="why">{t.why}</p>{/if}
-              {#if t.reason}<p class="why">You said: {t.reason}</p>{/if}
+              {#if t.reason && t.answer}<p class="why">You said: {t.reason}</p>{/if}
               {#if t.freed || t.held}<span class="line">{[t.freed ? `${t.freed} freed` : "", t.held ? `${t.held} fixed` : ""]
                 .filter(Boolean).join(", ")}</span>{/if}
               <ul class="made">
@@ -392,14 +388,18 @@
                 {/each}
               </ul>
             {/if}
-            {#if waiting.has(t.tip)}
-              <span class="acts" data-answers={t.tip}>
+            {#if moved}<span class="line">{moved}</span>{/if}
+            {#if answers}
+              <!-- the status bar brings a waiting one's buttons into view -->
+              <span class="acts" data-answers={waiting.has(t.tip) ? t.tip : undefined}>
                 <button class="ghost" aria-pressed={compared === t.tip} disabled={busy && compared !== t.tip}
                   title="Overlay the proposed fit on the pattern" onclick={() => compare(t)}>Compare</button>
                 <button class="ghost" disabled={busy || applying || acting} onclick={() => answer(t, "accept")}
                   title={`Make it the current step\nref.checkout("${t.tip}")`}>Accept</button>
+                {#if waiting.has(t.tip)}
                 <button class="ghost" disabled={acting} onclick={(e) => askWhy(e, t, "decline")}
-                  title="Keep your own fit, and say why if you like. The proposal stays in History">Decline…</button>
+                  title="Keep your own fit, and say why if you like. You can still accept it later">Decline…</button>
+                {/if}
               </span>
             {:else if t.tip === agent?.taken?.node}
               <span class="acts">

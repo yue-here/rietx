@@ -18,6 +18,10 @@
       "label": "Text"
     },
     {
+      "id": "history",
+      "label": "History"
+    },
+    {
       "id": "agent",
       "label": "Agent"
     }
@@ -52,10 +56,6 @@
     {
       "id": "console",
       "label": "Console"
-    },
-    {
-      "id": "history",
-      "label": "History"
     },
     {
       "id": "report",

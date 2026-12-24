@@ -259,9 +259,10 @@ def test_an_edited_model_is_not_called_the_last_fit(opened, agent, tmp_path, pat
     expect(key).not_to_contain_text("Last fit")
 
 
-def test_a_maximised_panel_gives_way_to_the_step_asked_for(
+def test_a_maximised_panel_stays_while_steps_land(
         opened, agent, tmp_path, pattern_file):
-    """The panel maximised follows on, keeps its modes and hides no answer."""
+    """The panel maximised follows on and keeps its modes. The step asked for in
+    History, a tab of the model's panel, shows in the graphs beside it."""
     root = tmp_path / "sample.rex"
     _project(root, pattern_file)
     agent.do(f"p = rx.Project.open({str(root)!r}); p.fit(plan=p.doc.plan or 'mccusker_default')")
@@ -269,16 +270,16 @@ def test_a_maximised_panel_gives_way_to_the_step_asked_for(
     title = page.locator(".graphs .gtitle")
     expect(title).to_contain_text("Rwp", timeout=WAIT)
     page.get_by_role("button", name="Show the console").click()
-    _tab(page, "History").click()
     page.get_by_role("button", name="Maximise the panel").click()
     expect(title).to_be_hidden()
     expect(page.locator(".topbar .mode")).to_be_visible()
     expect(page.get_by_role("button", name=re.compile("^(Refine|Run plan)"))).to_have_count(0)
     rows = page.locator(".history [data-node]")
-    n = rows.count()
     agent.do("p.refinement.set_vary(['instrument.zero_shift'], False)")
-    expect(rows).to_have_count(n + 1, timeout=WAIT)
+    expect(page.locator(".bottom")).to_contain_text("set_vary", timeout=WAIT)
     expect(title).to_be_hidden()  # a step that lands takes no room back
+    page.get_by_role("button", name="Restore the panel").click()
+    _tab(page, "History").click()
     rows.nth(2).get_by_role("button", name="Show", exact=True).click()
     expect(title).to_be_visible(timeout=WAIT)
     expect(page.locator(".topbar .what")).to_contain_text("Showing n0002")

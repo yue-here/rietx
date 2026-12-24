@@ -13,6 +13,7 @@ describe("a shortcut is written once", () => {
     expect(keyText("model", "Win32")).toBe("Ctrl+Alt+B");
     expect([tabKeyText(1, false, "MacIntel"), tabKeyText(2, true, "MacIntel")]).toEqual(["⌃1", "⌃⇧2"]);
     expect([tabKeyText(1, false, "Win32"), tabKeyText(2, true, "Win32")]).toEqual(["Alt+1", "Alt+Shift+2"]);
+    expect(tabKeyText(10, false, "MacIntel")).toBe("⌃0");
   });
 
   it("and every one is read back as a shortcut on either platform", () => {

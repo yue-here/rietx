@@ -102,13 +102,13 @@ The model has five tabs:
 | `Interactive` | sliders that move a value and show the pattern before you apply it |
 | `Plan` | the stages a fit runs, and what each one frees |
 | `Text` | the whole project as one editable text document |
+| `History` | every state the refinement has passed through, to compare or return to |
 | `Agent` | your coding agent's work on this project, and your notes to it |
 
 Under the model is the action bar, with `Run plan` and `Refine ticked`. Under everything is the
 status bar. The button at its left end, `>_`, opens the bottom panel.
-That panel has three tabs: `Console`, the log of what ran; `History`, every
-state the refinement has passed through; and `Report`, what the package says
-about the last fit.
+That panel has two tabs: `Console`, the log of what ran, and `Report`, what the
+package says about the last fit.
 
 Each tab strip ends in a `?`. It opens a short note on the tab that is up, with
 a link to the section of this manual about it. Rest the pointer on any button,

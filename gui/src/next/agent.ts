@@ -1,7 +1,7 @@
 /** The words and the order of the agent panel's one list (WP-2392, WP-2398). */
 
 import { METHOD_WORDS, type PhaseMethod } from "../lib/method";
-import { rwpText, stepName, type HistoryNode } from "./history";
+import { isBehind, LEFT, rwpText, stepName, type HistoryNode } from "./history";
 
 export type AgentMode = "approval" | "auto";
 
@@ -150,6 +150,25 @@ export const HELD_WORDS: Record<string, string> = {
   declined: "It builds on one you left.",
   unread: "It had not read what you sent.",
 };
+
+/** What a row's end says of it. `head` is the step the person stands at. */
+export function stateText(t: Turn, head: string | null, waiting: boolean): string {
+  if (t.tip === head) return "current";
+  if (waiting) return "waiting";
+  if (t.answer) return t.answer === "accepted" && !t.current ? LEFT : t.answer;
+  return t.kind === "proposal" && !t.current ? "continued below" : "";
+}
+
+/** A proposal the person declined or left. Accept still takes it: a mind can
+ *  change (Yue, 2026-12-23, WP-2417). */
+export const isLeft = (t: Turn): boolean => t.kind === "proposal" && !!t.answer && !t.current;
+
+/** What accepting costs a person who has gone on since the agent took its copy,
+ *  or "" where the proposal goes on from the step they stand at. */
+export function movedOnText(t: Turn, head: string | null, nodes: ReadonlyMap<string, HistoryNode>): string {
+  return head && !isBehind(head, t.tip, nodes)
+    ? "Accepting goes to this proposal's own fit. Your later steps stay in History." : "";
+}
 
 /** The status bar's line, for a person whose Agent tab is not on screen. */
 export function noticeText(n: Notice): string {

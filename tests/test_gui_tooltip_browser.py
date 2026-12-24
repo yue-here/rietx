@@ -139,7 +139,7 @@ def test_the_rail_names_every_tab_beside_it(browser, gui):
     rail = page.locator("nav.rail")
     names = [t.get_attribute("aria-label") for t in rail.get_by_role("tab").all()]
     assert names == ["Pattern", "Peaks", "Background", "Structure",
-                     "Parameters", "Interactive", "Plan", "Text", "Agent"]
+                     "Parameters", "Interactive", "Plan", "Text", "History", "Agent"]
     for name in names:
         tab = rail.get_by_role("tab", name=name)
         tab.hover()
@@ -159,7 +159,7 @@ def test_a_wide_strip_has_the_rails_icons_while_they_fit(browser, gui):
     """The words keep their floor, so the icons are what gives way."""
     page = _open(browser, gui, 1440)
     drawn = "[role=tablist][aria-label='{}'] .icon"
-    for strip, n in (("Graphs", 4), ("Model", 5)):
+    for strip, n in (("Graphs", 4), ("Model", 6)):
         icons = page.locator(drawn.format(strip))
         assert [i.is_visible() for i in icons.all()] == [True] * n, strip
     wide = {t.inner_text(): t.locator("path").get_attribute("d")
@@ -212,7 +212,7 @@ def test_the_keys_reach_every_tab(browser, gui, width):
     for n, name in enumerate(("Pattern", "Peaks", "Background", "Structure"), 1):
         page.keyboard.press(f"{tab}+{n}")
         assert _picked(page, "Graphs") == name
-    for n, name in enumerate(("Interactive", "Plan", "Text", "Agent", "Parameters")):
+    for n, name in enumerate(("Interactive", "Plan", "Text", "History", "Parameters")):
         page.keyboard.press(f"{tab}+{6 + n if n < 4 else 5}")
         assert _picked(page, "Model") == name
     # from inside a field, whose typing the chord is not
@@ -227,9 +227,12 @@ def test_the_keys_reach_every_tab(browser, gui, width):
     assert _picked(page, "Model") == "Text"
     page.keyboard.press("Home")
     assert _picked(page, "Model") == "Parameters"
-    for n, name in ((3, "Report"), (2, "History"), (1, "Console")):
+    # the tenth tab is the digit after 9
+    page.keyboard.press(f"{tab}+Digit0")
+    assert _picked(page, "Model") == "Agent"
+    for n, name in ((2, "Report"), (1, "Console")):
         page.keyboard.press(f"{tab}+Shift+Digit{n}")
-        assert _picked(page, "Console, history and report").startswith(name)
+        assert _picked(page, "Console and report").startswith(name)
     page.keyboard.press(f"{tab}+Shift+Digit1")
     expect(page.locator("section.bottom")).to_have_count(0)
     assert not page.errors

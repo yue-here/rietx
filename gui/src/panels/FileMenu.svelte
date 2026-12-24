@@ -617,8 +617,11 @@
   }
 
   /* a full Open recent scrolls in a window too short for it (WP-2386) */
+  /* a recent project's name is any length: it is cut, and the menu stays in
+     the window (its tooltip holds the whole path) */
   .fm-sub {
     box-sizing: border-box;
+    max-width: min(420px, 100vw - 16px);
     overflow-y: auto;
   }
 
@@ -644,6 +647,9 @@
 
   .label {
     flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .key {
