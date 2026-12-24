@@ -1236,15 +1236,15 @@ _DDLM_NAMES: dict[str, tuple[str, ...]] = {
     **{f"_cell.{n}": (f"_cell_{n}",) for n in (
         "length_a", "length_b", "length_c",
         "angle_alpha", "angle_beta", "angle_gamma")},
+    "_space_group.name_Hall": ("_space_group_name_Hall",
+                               "_symmetry_space_group_name_Hall"),
+    "_space_group.IT_number": ("_space_group_IT_number",
+                               "_symmetry_Int_Tables_number"),
     # before the symbols: two that contradict may mend the list (_mend_operators)
     "_space_group_symop.operation_xyz": ("_space_group_symop_operation_xyz",
                                          "_symmetry_equiv_pos_as_xyz"),
     "_space_group.name_H-M_alt": ("_space_group_name_H-M_alt",),
     "_space_group.name_H-M_full": ("_symmetry_space_group_name_H-M",),
-    "_space_group.name_Hall": ("_space_group_name_Hall",
-                               "_symmetry_space_group_name_Hall"),
-    "_space_group.IT_number": ("_space_group_IT_number",
-                               "_symmetry_Int_Tables_number"),
     **{f"_atom_site.{n}": (f"_atom_site_{n}",) for n in (
         "label", "type_symbol", "fract_x", "fract_y", "fract_z", "occupancy",
         "U_iso_or_equiv", "B_iso_or_equiv", "Wyckoff_symbol",
@@ -1467,22 +1467,28 @@ def _mend_operators(block, first: str, second: str) -> str:
     """
     ddlm = "_space_group_symop.operation_xyz"
     tags = (ddlm, *_DDLM_NAMES[ddlm])
-    columns = [column for tag in tags
-               if not all(map(_states_nothing, column := list(block.find_values(tag))))]
-    if not columns:
-        return ""
-    why, ops = "", {}
-    for token in columns[0]:
-        if _states_nothing(token):
-            continue
+
+    def blank(token):                  # quoted twice too, as _unusable_statements
+        return _states_nothing(token) or _states_nothing(token.strip("'\" "))
+
+    def operator(token):
+        """``x,x,z``, ``h,k,l`` and ``a,b,c`` parse, and are none."""
         try:
             op = gemmi.Op(gemmi.cif.as_string(token)).wrap()
         except (RuntimeError, ValueError):
-            op = None
-        if op is None or abs(op.det_rot()) != gemmi.Op.DEN ** 3:
-            why = f"{token} is not a symmetry operator"
-            break                      # ``x,x,z`` parses, and is none
-        ops[op.triplet()] = op
+            return None
+        real = "x" in op.triplet() and abs(op.det_rot()) == gemmi.Op.DEN ** 3
+        return op if real else None
+
+    columns = [column for tag in tags
+               if not all(map(blank, column := list(block.find_values(tag))))]
+    if not columns:
+        return ""
+    lists = [{token if (op := operator(token)) is None else op.triplet(): op
+              for token in column if not blank(token)} for column in columns]
+    ops = lists[0]
+    why = next((f"{token} is not a symmetry operator"
+                for token, op in ops.items() if op is None), "")
     closed = {} if why else _closure(ops)
     group = gemmi.find_spacegroup_by_ops(gemmi.GroupOps(list(closed.values())))
     if group is not None and len(columns[0]) == len(ops) == len(closed):
@@ -1491,7 +1497,7 @@ def _mend_operators(block, first: str, second: str) -> str:
         for tag in tags:
             block.find_values(tag).erase()
         return ""
-    if any(column != columns[0] for column in columns):
+    if any(other.keys() != ops.keys() for other in lists):
         return "the file holds another list, which differs"
     if why or group is None:
         return why or "they generate no tabulated setting"
@@ -1606,8 +1612,9 @@ def _compare_symbols(block, path: str, spelled: dict[str, str]) -> None:
     if read is None:
         tags = [spelled.get(tag.lower(), tag) for tag in _HM_TAGS]
         unusable = _unusable_statements(block, spelled)
-        if why:
-            unusable[0] += f" ({why})"
+        if why:                        # of the first list; a second may be whole
+            unusable = [f"{unusable[0]} ({why})", *(
+                said for said in unusable[1:] if not said.startswith("lists"))]
         raise ValueError(
             f"{path}: {tags[0]} {alt} and {tags[1]} {full} name different space "
             f"groups or settings, and " + (

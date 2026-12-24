@@ -442,12 +442,41 @@ def test_a_faulty_operator_list_is_ignored_where_no_symbol_contradicts(
 
 
 def test_a_faulty_list_beside_another_list_settles_nothing(tmp_path):
-    """The whole list under the older tag says ``P n m a``."""
-    with pytest.raises(ValueError, match="the file holds another list, which differs"):
+    """The whole list under the older tag says ``P n m a``, and is not called unusable."""
+    with pytest.raises(ValueError, match="the file holds another list, which differs") as refusal:
         _read(tmp_path, _two_symbols(
             (_ALT1, _OLD), ("P n m a", "P b n m"),
             _loop(_LOOP_TAGS[0], _operators("P n m a"))
             + _loop(_LOOP_TAGS[1], _operators("P b n m")[1:])))
+    assert str(refusal.value).count("cannot use") == 1
+    assert _LOOP_TAGS[0] not in str(refusal.value)
+
+
+def test_one_faulty_list_typed_two_ways_is_one_list(tmp_path):
+    ops = _operators("P b n m")[1:]
+    structure, _ = _read(tmp_path, _two_symbols(
+        (_ALT1, _OLD), ("P n m a", "P b n m"), _loop(_LOOP_TAGS[0], ops)
+        + _loop(_LOOP_TAGS[1], [op.upper().replace(",", ", ") for op in ops[::-1]])))
+    assert _group(structure) == "P b n m"
+
+
+@pytest.mark.parametrize("null", ["'?'", "'.'"])
+def test_an_operator_placeholder_quoted_twice_states_nothing(tmp_path, null):
+    text = _two_symbols((_ALT1, _OLD), ("P n m a", "P b n m"), _loop(_LOOP_TAGS[0], [null]))
+    with pytest.raises(ValueError, match="nothing in the file settles which is right"):
+        _read(tmp_path, text)
+    structure, _ = _read(tmp_path, text.replace(f"{_OLD} 'P b n m'\n", ""))
+    assert _group(structure) == "P n m a"
+
+
+def test_two_hall_symbols_are_refused_before_two_operator_lists(tmp_path):
+    """Both pairs differ, and the refusal names the symbols."""
+    text = _two_symbols((_ALT1,), ("P n m a",), "".join(
+        f"{tag} '{gemmi.SpaceGroup(symbol).hall}'\n" for tag, symbol in (
+            ("_space_group.name_Hall", "P n m a"), ("_space_group_name_Hall", "P b n m")))
+        + _loop(_LOOP_TAGS[2], _operators("P n m a")) + _loop(_LOOP_TAGS[0], _operators("P b n m")))
+    with pytest.raises(ValueError, match=r"_space_group\.name_Hall and _space_group_name_Hall"):
+        _read(tmp_path, text)
 
 
 def _lost_centring(symbol: str) -> list[str]:
@@ -517,6 +546,10 @@ def test_a_faulty_list_the_cell_contradicts_settles_nothing(tmp_path, cell, own,
     (("P n m a", "P b n m"), ["x,y,z", "x,x,z"], "'x,x,z' is not a symmetry operator"),
     (("P n m a", "P b n m"), ["x,y,z", "x+y,y,z"], "they generate no tabulated setting"),
     (("P n m a", "P b n m"), ["x,y,z", "nonsense"], "'nonsense' is not a symmetry operator"),
+    # gemmi reads these as operators on indices or axes, and combines no two kinds
+    (("P n m a", "P b n m"), ["x,y,z", "-h,-k,l"], "'-h,-k,l' is not a symmetry operator"),
+    (("P n m a", "P b n m"), ["h,k,l", "-h,-k,l"], "'h,k,l' is not a symmetry operator"),
+    (("P n m a", "P b n m"), ["a,b,c", "-a,-b,c"], "'a,b,c' is not a symmetry operator"),
 ])
 @pytest.mark.parametrize("tags", [(_ALT1, _OLD), (_ALT, _FULL)])
 def test_an_operator_list_that_leaves_the_group_open_is_refused_for_that(

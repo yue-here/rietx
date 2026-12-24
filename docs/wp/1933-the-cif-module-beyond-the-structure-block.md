@@ -376,6 +376,10 @@ symbol, or with two that agree, reads exactly as before.
   first. Neither compares the two, so they can read one such file in two different groups.
 - *Reviews.* Two independent reviews read the wider version. Their cases were run again on this one.
   `/code-review` was not run on it.
+  A third independent review read this version. It found two files that raised gemmi's or Python's own error, where
+  every refusal is a `ValueError` that names the file: an operator written in `h,k,l`, and a `?` quoted twice as the only
+  operator. Both files are now refused that way. One faulty list typed two ways
+  counts as one list, and a second list that is whole is no longer called unusable.
 - *Verification* (Windows, Python 3.12, `[dev]`, `main` `6499e8f8a` merged in). The CIF, magCIF, symmetry, GSAS-II, GUI-read, help
   and silence test files, slow rows included, gave 2299 passed, 2 skipped and 1 xfailed. The documentation, skill,
   audit-table, help, API-manual and portability files gave 444 passed and 1 skipped. The manual's files passed one code
