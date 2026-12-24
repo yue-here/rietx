@@ -312,6 +312,7 @@ If the phase appears while a stage is still solving, that stage lifts the hold a
 A pattern where the path is absent has no point.
 The gap is a real thing, such as a phase not yet in the model or a stage that did not run.
 `len(trajectory)` is therefore the number of points with a value, and not the number of patterns.
+Where no pattern has the path, `SeriesResult.trajectory` returns an empty one with a `UserWarning` that says why.
 
 `SeriesResult.qpa_trajectory` gives a phase's weight fraction as a percentage, as a `QPATrajectory`.
 Its `QPATrajectory.path`, `QPATrajectory.x`, `QPATrajectory.x_label`, `QPATrajectory.value`, `QPATrajectory.stderr`, `QPATrajectory.labels` and `QPATrajectory.positions` read as a `Trajectory`'s.

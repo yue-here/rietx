@@ -396,6 +396,7 @@ Each pattern whose target sits on its bound also gets a `FLOOR_HIT` or `BOUND_HI
 TRF takes no such constraint, and neither does an `"expression"` equation, which is not linear in its variables.
 There a target can leave its range.
 The fit then finishes and carries `PARAMETRIC_OUT_OF_RANGE`, below.
+[Limit a parameter that an equation sets](../guides/limit.md#guide-limit-equation) shows a formula whose own variable is the limited value.
 
 ## Fitting a declaration
 

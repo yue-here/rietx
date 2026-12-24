@@ -437,6 +437,7 @@ That is a parameter that varied, or one tied to a parameter that varied.
 A fixed parameter is absent rather than present with `vary=False`.
 So is a parameter tied only to fixed ones: a cubic `b` leaves with a fixed `a`, and a coordinate leaves while no stage frees its site's DOFs.
 `RefinementResult.parameter` returns the row for one path.
+For a path with no row it raises `KeyError`, and the message says whether a stage held the parameter, something fixed it, or no parameter has that name.
 
 | Field | Holds |
 |---|---|
