@@ -68,6 +68,8 @@ That structure is a beamstop halo and air scatter rather than the specimen.
 Fitting a background through it describes non-specimen structure at several times the interior's fractional error.
 `signal_cutoffs` reports a boundary at each end.
 The leading one is within half a degree of the window the data owner's own TOPAS refinements of that file declare, and the trailing one a little further out.
+The settings were chosen on three scans from private neutron detectors and checked on 24 scans from ILL's D1B.
+They are untested on any other detector.
 
 :::{warning}
 `diagnose` trims nothing and re-measures nothing.
@@ -152,7 +154,7 @@ An end region can be a detector bank's coverage running out in steps, or a synch
 An interior one can be a dead or excluded detector, two scans stitched together, a variable counting-time or slit schedule, or threshold-crossing chatter a channel or two wide.
 :::
 
-Three bundled patterns with a measured σ fire, and none of them is the plain detector falloff of the BT-1 patterns:
+Three of the lab and synchrotron patterns in the repository's test data show other causes:
 
 | Pattern | Fires | Reading |
 |---|---|---|
@@ -160,7 +162,7 @@ Three bundled patterns with a measured σ fire, and none of them is the plain de
 | `11BM_LaB6_660a.fxye` | high 53.0-67.0°, 2.82× | the same taper |
 | `nist_srm660c_100a.cif` | low 20.3-62.5°, 5.50×; interior 66.7-75.0°, 2.74×; interior 140.5-147.5°, 1.58× | a ladder that is not monotonic in either direction, which reads as a variable counting-time or slit schedule rather than a detector count; the two interior regions are threshold-crossing chatter |
 
-It is silent on the one other bundled pattern with σ (`panalytical_attenuator.xrdml`), and returns `None` on the two with no σ column.
+It is silent on `panalytical_attenuator.xrdml`, whose σ follows its counts, and returns `None` on a pattern with no σ column.
 The σ column is structured on all three that fire, so `edge` locates the structure and this table names its cause.
 
 The test does settle one thing: a σ column that shows this structure was measured.
@@ -292,15 +294,8 @@ Only someone looking at the pattern can tell whether the region is outside the b
 `auto_background` declares the P-spline's 1/(2θ) term only when `air_scatter_gain` crosses 0.3, and a declined term is absent, so no plan can free it.
 On a line-dense synchrotron capillary pattern with a broad hump, that envelope test is blind.
 Its 3° windows miss a rise confined to the first few degrees, and they sit far above the true background where the lines crowd.
-On the synthetic NAC pattern of `tests/test_air_scatter_undeclared.py` (λ = 0.4133 Å, 0.5-50°, 0.005° steps) it reads 0.0042 with a strong rise and 0.044 without one.
-
-[`AIR_SCATTER_UNDECLARED`](diagnostics-corrections.md#air_scatter_undeclared) asks the fit instead.
-It fires on a P-spline with no air term when refitting the background with a 1/(2θ) column, the Bragg model held, would remove at least 0.5 % of χ² and at least 25 times the reduced χ².
-`Diagnostic.value` is the fraction.
-It is the one-column score test on the fit's own residual, so it needs no refit.
-It is one-sided, because the term is bounded at zero and cannot follow a residual leaning the other way.
-
-On that pattern it reads 0.13 with the rise, where declaring the term cuts χ² by 24 %, and it is silent on the control, where declaring the term cuts nothing.
-A weaker rise that `LOW_ANGLE_UNMODELLED` misses, because the rise runs on under the first lines, still reads 0.012.
-Where the spline can draw 1/(2θ) on its own, the projected column is small and the code is silent.
-The suggestion gives the remedy: declare the term and refit.
+No code now tests the residual for an undeclared air-scatter term in particular; `LOW_ANGLE_UNMODELLED` above reads the low-angle residual.
+`RefinementResult.air_scatter_chi2_share` is the fraction of χ² a 1/(2θ) column would remove in one step on the final residual, with the Bragg model held; it is `0.0` where that step removes nothing or the bounded term could only take a negative coefficient and `None` for any other background, and nothing compares it with a bar.
+If the rise is air scatter, declare the term and refit; the refined term and the residual at low angle are what to compare.
+A rise that is not air scatter, such as a beam-stop tail, is a reason to raise the lower limit instead, and a background too stiff at the low edge leaves the same residual.
+On the synthetic capillary pattern above with no rise in it, a spline too stiff for the broad hump reads a share of 0.029, and declaring the term does remove that much; with a rise it reads 0.17.

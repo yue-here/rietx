@@ -82,7 +82,7 @@ export interface RunState {
   project: string | null;
   /** What an agent's proposals do here, and a count that rises when the page
    *  has something new to ask `GET /api/agent` (WP-2392). */
-  agent?: { mode: "approval" | "auto"; n: number };
+  agent?: { mode: "approval" | "auto"; n: number; attached?: boolean };
   head: string | null;
   /** Set while the window watches another process's project (`next/watch.ts`),
    *  where `head` is the node on screen. */

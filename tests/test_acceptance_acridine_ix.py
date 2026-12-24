@@ -25,11 +25,12 @@ published esds:
   the perturbed start and returns the deposited coordinates within
   ``KNOWN_ANSWER_BOUND`` of rietx's esds; a regular-hexagon template refitted
   the same way does not;
-* **the misfit check's verdict** (WP-1989 part 2, #1008) — the body with
-  C2–C3 stretched 0.3 Å, refined under the same plan, fires
-  ``RIGID_BODY_MISFIT`` and names C2–C3 first, while the same fits with
-  every member freed, the arm 1.11.0 fitted, fall short of its ΔBIC
-  threshold; the deposited body does not fire;
+* **the misfit check's numbers** (WP-1989 part 2, #1008) — the body with
+  C2–C3 stretched 0.3 Å, refined under the same plan, is rejected by both
+  Hamilton's test and ΔBIC and ranks C2–C3 first, while the same fits with
+  every member freed, the arm 1.11.0 fitted, fall short of the ΔBIC bar;
+  the deposited body is not rejected.  The bars are the test's own
+  (``tests/test_body_misfit.py``), since the check returns no verdict;
 * **a refined bond length** (WP-1814) — the body as a Z-matrix over a bond
   tree, with the one length C2–C3 free, lands where the free-atom control
   puts that bond, within ``CONTROL_BOUND`` esds of the difference, and
@@ -76,7 +77,6 @@ from rietx.model.forward import compile_model
 from rietx.optimize.statistics import _chi2_absolute
 from rietx.params.derived import cartesian_frame
 from rietx.params.vector import ParameterTable
-from rietx.report.body_misfit import MISFIT_ALPHA, MISFIT_BIC
 from rietx.report.layer2 import delta_bic
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import BackgroundChebyshev, Dispersion, HumpComponent
@@ -90,7 +90,7 @@ from rietx.schemas.structure import (
     zmatrix_template,
 )
 from rietx.strategy.staged import CLOSING_WINDOW_TOL, INTERMEDIATE_FTOL
-from tests.test_body_misfit import _by_hand, _stretch_c2c3
+from tests.test_body_misfit import BIC_BAR, P_BAR, _by_hand, _stretch_c2c3, rejected
 from tests.test_rigid_body_special import DATA, OUT, _draw
 
 FIXTURE = DATA / "cod_2242872.cif"
@@ -703,39 +703,38 @@ def test_a_regular_hexagon_template_fails_the_known_answer_bound(hexagon_arm):
 
 @pytest.mark.slow
 @pytest.mark.xdist_group("acridine-ix")
-def test_issue_1008s_stretched_body_fires_on_the_deposited_pattern(pattern, real_stretched):
-    """#1008's case, which 1.11.0 left silent: with each H riding, the check
-    fires on both tests and names the stretched bond first.  The control is
-    the same fits with every member freed (63 parameters), whose ΔBIC falls
-    short of the threshold, so the verdict is the riding arm's."""
+def test_issue_1008s_stretched_body_is_rejected_on_the_deposited_pattern(pattern, real_stretched):
+    """#1008's case, which 1.11.0 left silent: with each H riding, both tests
+    reject the body and the stretched bond ranks first.  The control is the
+    same fits with every member freed (63 parameters), whose ΔBIC falls short
+    of the bar, so the rejection is the riding arm's."""
     ref, out = real_stretched
     (row,) = out.rows
     assert row.n_added == 3 * len(HEAVY) - 6 == 36
-    assert row.fires
-    assert row.p_value < MISFIT_ALPHA and row.delta_bic > MISFIT_BIC
+    assert rejected(row) and out.diagnostics == []
     label, template, _, _ = row.deviations[0]
     assert label == "C2–C3" and template == pytest.approx(1.7045, abs=1e-4)
     arm = ref.released_arm("acridine", freed=HEAVY + HYDROGENS)
     _, res = _by_hand(ref, pattern, arm, "acridine_ix_real_stretched_all_freed", globs=_BKG)
-    # a stalled control would pass the threshold below for the wrong reason
+    # a stalled control would pass the bar below for the wrong reason
     assert res.status == "converged"
     assert _chi2_absolute(res.statistics) < row.chi2_body
     added = res.statistics.n_free_parameters - row.n_free_body
     assert added == 3 * len(HEAVY + HYDROGENS) - 6 == 63
     assert delta_bic(row.chi2_body, _chi2_absolute(res.statistics), row.n_points, added,
-                     n_effective=row.n_effective) < MISFIT_BIC
+                     n_effective=row.n_effective) < BIC_BAR
 
 
 @pytest.mark.slow
 @pytest.mark.xdist_group("acridine-ix")
-def test_the_deposited_body_does_not_fire_on_the_deposited_pattern(pattern, real_deposited):
+def test_the_deposited_body_is_not_rejected_on_the_deposited_pattern(pattern, real_deposited):
     """The negative arm on the same data and plan."""
     ref, _ = real_deposited
     out = ref.check_rigid_bodies(pattern, free=tuple(_BKG))
     (row,) = out.rows
     assert row.n_added == 36
-    assert not row.fires and out.diagnostics == []
-    assert row.p_value > MISFIT_ALPHA
+    assert not rejected(row) and out.diagnostics == []
+    assert row.p_value > P_BAR and row.delta_bic < 0.0
 
 
 # --------------------------------------------- a refined bond length (WP-1814)

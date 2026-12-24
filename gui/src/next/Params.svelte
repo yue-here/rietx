@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Picked } from "./agent";
   import { untrack } from "svelte";
 
   /**
@@ -1076,6 +1077,23 @@
     if ((event.target as HTMLElement).closest("button, input, label")) return;
     selectedAtom = path;
     (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+  }
+
+  /** What is selected here, for the agent (WP-2401): the values ⌘ and Shift
+   *  added, or the atom row. An undo or a checkout can take a selected row
+   *  away, and a path the model no longer has is not said. */
+  export function selectedItems(): Picked[] {
+    const at = selectedAtom && byPath.has(`${selectedAtom}.x`) ? /^phases\.(\d+)\.atoms\.(\d+)$/.exec(selectedAtom) : null;
+    return [...(at ? [{ path: at[0], words: `atom ${names.labels[Number(at[1])]?.[Number(at[2])] ?? at[0]}` }] : []),
+            ...[...picked].filter((path) => byPath.has(path)).map((path) => ({ path, words: describe(path) }))];
+  }
+
+  /** Going to another window is no click elsewhere: the page's focus stays on
+   *  the row, and so does its selection, or it would be gone by the time the
+   *  person asks their agent about it (WP-2401). */
+  function atomLeft(event: FocusEvent, path: string) {
+    if (document.activeElement === event.currentTarget) return;
+    if (selectedAtom === path) selectedAtom = null;
   }
 
   /** Delete (Backspace on a Mac keyboard) deletes the selected atom at once,
@@ -2435,7 +2453,7 @@
             aria-selected={selectedAtom === atom.path}
             onclick={(e) => selectAtom(e, atom.path)}
             onkeydown={(e) => atomKey(e, item.phase, atom.index, atom.label)}
-            onfocusout={() => { if (selectedAtom === atom.path) selectedAtom = null; }}
+            onfocusout={(e) => atomLeft(e, atom.path)}
             oncontextmenu={(e) => atomMenu(e, item.phase, atom.index)}>
             <!-- the row's menu, as a Start row's and a phase band's ⋯: shown
                  on hover, on selection and while open, in the gutter where a

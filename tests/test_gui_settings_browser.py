@@ -79,6 +79,7 @@ def _open(browser, url: str):
     page.goto(url)
     page.wait_for_selector("section.graphs .tabs button")
     page.evaluate("document.fonts.ready")
+    page.wait_for_selector("[data-path]")  # the Parameters rows come with their answer
     page.wait_for_timeout(300)
     return page
 
