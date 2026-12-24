@@ -157,7 +157,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
   only one. The manual has a guide to scanning one parameter of a joint fit: it shows how χ²
   rises on each side of the answer, and so whether the quoted esd can be trusted. The old
   recipe told the reader to stop at a rise of the wrong size. PR #2578, by a ghostshift
-  runner.
+  runner. It merged on 2026-12-24 through #2598.
   - *Done.* `refine_joint` passes `staged=` to `fit` (issue #2562). Two tests failed on the
     parent for the reason the issue gives: `test_staged_reaches_the_fit_through_every_one_call_form`
     and `test_every_public_argument_is_read`. A value `staged` cannot take is now refused by
