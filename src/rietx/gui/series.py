@@ -642,7 +642,7 @@ def trajectories(series: SeriesResult,
         # one while an agreement index has none at all, so a gap would be a
         # different question wearing the same answer's shape.
         if backward is not None and not series.is_derived_path(path):
-            other = backward.trajectory(path)
+            other = backward._points(path)
             # the drawn curve needs the two walks point for point; the gap
             # does not, the record having paired them by label
             if len(other) == len(traj):
