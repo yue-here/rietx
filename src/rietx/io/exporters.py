@@ -1061,9 +1061,14 @@ def _moment_esds(result: RefinementResult, ip: int,
 def refinement_cif_doc(result: RefinementResult, structure: Structure,
                        instrument: Instrument, *,
                        pattern: PatternData | None = None,
-                       reflections: list[ReflectionRow] | None = None
+                       reflections: list[ReflectionRow] | None = None,
+                       phase_index: int | None = None
                        ) -> gemmi.cif.Document:
-    """Build the refinement CIF as a gemmi document (see :func:`write_refinement_cif`)."""
+    """Build the refinement CIF as a gemmi document (see :func:`write_refinement_cif`).
+
+    ``phase_index`` writes that phase's block alone, the fit and the pattern
+    on it; ``None`` writes every phase's.
+    """
     if pattern is not None:
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()
@@ -1075,6 +1080,8 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
     # refined value whose su is unknown, never a fixed one (WP-2219)
     no_su = [p.path for p in result.parameters if p.stderr is None]
     for ip, phase in enumerate(structure.phases):
+        if phase_index not in (None, ip):
+            continue
         block = doc.add_new_block(block_name(phase.name, ip, taken))
         # the structure block, its operation loop included: the geometry
         # loops' symmetry codes below index it
@@ -1106,7 +1113,7 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         # _atom_site labels, and a code is resolved against that block's symop
         # loop.  Nothing is written when the fit produced no table.
         _write_geometry_loops(block, result, ip)
-        if ip == 0:
+        if len(doc) == 1:
             # refinement scalars + the pattern loop live on the first block, so
             # a single-phase export is one self-contained block that both
             # read_pdcif (pattern) and structure_from_cif (structure) re-read

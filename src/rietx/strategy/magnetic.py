@@ -834,9 +834,13 @@ class MagneticSolution:
         the moments with the modulus's esd in ``_atom_site_moment.magnitude_su``
         and the R-factors of the trial that produced it.  One file per **class**
         — the members a powder cannot separate share a structure factor, so
-        writing one file each would be N copies of one model.
+        writing one file each would be N copies of one model.  A file holds the
+        magnetic phase alone, so ``Structure.from_cif`` reads it back; the
+        R-factors and the pattern in it are the whole fit's, every other phase
+        included.
         """
-        from ..io.exporters import write_refinement_cif
+        from ..io.cif.blocks import write_document
+        from ..io.exporters import refinement_cif_doc
 
         out: list[str] = []
         base = Path(directory)
@@ -847,8 +851,9 @@ class MagneticSolution:
             name = (f"class{trial.class_index}_"
                     f"{trial.bns_number.replace('.', '_')}.mcif")
             path = base / name
-            write_refinement_cif(trial._result, trial._structure,
-                                 self._instrument, path)
+            write_document(refinement_cif_doc(
+                trial._result, trial._structure, self._instrument,
+                phase_index=trial._phase_index), path)
             out.append(str(path))
         return out
 
@@ -1381,7 +1386,8 @@ def _maximal_subgroups(winner_candidate: MagneticCandidate, classes):
 
 def _descend(parent, winner_trial: "MagneticTrial",
             winner_candidate: MagneticCandidate, classes, magnetic, g_map,
-            plan, instrument, data, limits, tie_width: float, zero: bool
+            plan, instrument, data, limits, tie_width: float, zero: bool,
+            carried: _Carried
             ) -> tuple[tuple["SubgroupAudit", ...], str, tuple[Diagnostic, ...]]:
     """Issue #390's descent audit: one step down the winner's own group-subgroup
     lattice, refit from its solution, reported against it by ΔBIC.
@@ -1428,7 +1434,7 @@ def _descend(parent, winner_trial: "MagneticTrial",
             child_structure = _with_phase(winner_structure, ip, child)
             (_start, ref, result), _n_starts, _minima = _best_start(
                 _starts(child_structure, instrument, data, plan, True,
-                       owners, limits, ip=ip), ip)
+                       owners, limits, ip=ip, carried=carried), ip)
         except Exception as exc:      # noqa: BLE001 - reported, never swallowed
             audits.append(SubgroupAudit(
                 bns_number=candidate.bns_number, label=candidate.label,
@@ -1564,7 +1570,44 @@ def _supercell(parent, candidate, *, species, ions, magnitude, nuclear_group,
         magnitude=magnitude, nuclear_group="magnetic"), "magnetic")
 
 
-def _trial_refinement(structure, instrument, ties=None, hold=()):
+@dataclass(frozen=True)
+class _Carried:
+    """The nuclear fit's own ties and named variables that every fit here keeps.
+
+    Those that name no path of the magnetic phase: a trial leaves the
+    instrument's paths and the other phases' as they were, and renumbers the
+    magnetic phase's atoms.  ``dropped`` names the rest.
+    """
+
+    ties: dict = field(default_factory=dict)
+    variables: dict = field(default_factory=dict)
+    dropped: tuple[str, ...] = ()
+
+
+def _carried_constraints(refinement, ip: int) -> _Carried:
+    """Sort ``refinement``'s ties by whether they touch phase ``ip`` (#2485).
+
+    A variable is kept when a kept tie reads it.
+    """
+    from ..params.expression import Expression
+    from ..params.vector import VAR_PREFIX
+
+    own = f"phases.{ip}."
+    ties, read, dropped = {}, set(), []
+    for target, spec in refinement._ties.items():
+        sources = ([f"{VAR_PREFIX}{n}" for n in Expression(spec.expression).names]
+                   if spec.expression is not None else [p for p, _c in spec.terms])
+        if any(p.startswith(own) for p in (target, *sources)):
+            dropped.append(target)
+            continue
+        ties[target] = spec
+        read.update(sources)
+    return _Carried(ties, {n: v for n, v in refinement._variables.items()
+                           if f"{VAR_PREFIX}{n}" in read}, tuple(dropped))
+
+
+def _trial_refinement(structure, instrument, ties=None, hold=(),
+                      carried: _Carried = _Carried()):
     """The refinement one trial fit runs: ``structure`` with its holds and ties."""
     from ..refine import Refinement
 
@@ -1573,6 +1616,9 @@ def _trial_refinement(structure, instrument, ties=None, hold=()):
     # cannot tell the winner's fit from the rest, and each interval costs
     # 20-32 refits an angle left out of the covariance
     ref._auto_intervals = False
+    ref._variables = {n: v.model_copy(deep=True)
+                      for n, v in carried.variables.items()}
+    ref._ties = {p: t.model_copy(deep=True) for p, t in carried.ties.items()}
     if hold:
         ref._pin([e.path for e in ref._working_table().entries
                   if any(fnmatch.fnmatchcase(e.path, g) for g in hold)])
@@ -1611,7 +1657,8 @@ def _class_ties(structure, zero: bool, extra_ties=(), ip: int = 0):
 
 
 def _plan_fits_a_moment(structure, instrument, plan, zero: bool,
-                        extra_ties=(), ip: int = 0) -> bool:
+                        extra_ties=(), ip: int = 0,
+                        carried: _Carried = _Carried()) -> bool:
     """Whether ``plan`` leaves any moment row of one class free at its end.
 
     Asked of the parameter table the trial would run on, ties and holds
@@ -1621,7 +1668,7 @@ def _plan_fits_a_moment(structure, instrument, plan, zero: bool,
     """
     ref = _trial_refinement(structure, instrument,
                             _class_ties(structure, zero, extra_ties, ip),
-                            _cell_hold(ip) if extra_ties else ())
+                            _cell_hold(ip) if extra_ties else (), carried)
     table = ref._table_for(structure)
     table.set_vary(["*"], False)
     table.set_vary(sorted(ref._plan_frees(plan)), True)
@@ -1656,7 +1703,8 @@ def _refuse_untestable_plan(fits: dict[tuple, bool],
         f"later one, frees the moments of every class.")
 
 
-def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=()):
+def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=(),
+         carried: _Carried = _Carried()):
     """One trial fit, with the anti-centring ties applied before anything moves.
 
     ``limits`` is the incoming nuclear fit's own 2θ range, and passing it is a
@@ -1672,7 +1720,7 @@ def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=()):
     spelling of one cannot free it, the continuation fits included, and the
     trial's models carry no setting the caller did not write (WP-2341, A9).
     """
-    ref = _trial_refinement(structure, instrument, ties, hold)
+    ref = _trial_refinement(structure, instrument, ties, hold, carried)
     # ``telemetry=False`` on every fit here: a fit whose result the package
     # discards (the reference, the losing starts, each continuation, every
     # audit refit) is a trial, not a run, and ``_fit`` cannot tell the
@@ -1866,7 +1914,8 @@ def _cell_hold(ip: int) -> tuple[str, ...]:
 
 
 def _starts(child_structure, instrument, data, plan, zero: bool,
-            owners: Sequence[str], limits=None, extra_ties=(), ip: int = 0):
+            owners: Sequence[str], limits=None, extra_ties=(), ip: int = 0,
+            carried: _Carried = _Carried()):
     """Every start for one candidate, converged; the flat one plus one per site.
 
     **Why a sweep at all.**  A moment stage with several magnetic sites is not
@@ -1890,16 +1939,18 @@ def _starts(child_structure, instrument, data, plan, zero: bool,
     ties = _class_ties(child_structure, zero, extra_ties, ip)
     hold = _cell_hold(ip) if extra_ties else ()
     out = [("flat", *_fit(child_structure, instrument, data, plan, ties,
-                          limits, hold))]
+                          limits, hold, carried))]
     if len(owners) < 2:
         return out
     for keep in owners:
         reduced = _keep_only(child_structure, owners, keep, ip)
         cut_ties = _class_ties(reduced, zero, extra_ties, ip)
-        leg, _first = _fit(reduced, instrument, data, plan, cut_ties, limits, hold)
+        leg, _first = _fit(reduced, instrument, data, plan, cut_ties, limits,
+                           hold, carried)
         released = _release(leg.fitted_structure, child_structure, ip)
         out.append((f"{keep} only, then released",
-                    *_fit(released, instrument, data, plan, ties, limits, hold)))
+                    *_fit(released, instrument, data, plan, ties, limits, hold,
+                          carried)))
     return out
 
 
@@ -2563,7 +2614,9 @@ def _refuse_uncarried_phases(refinement, structure, phase: int) -> None:
 
     The trials are Rietveld fits.  A Le Bail or Pawley fit gave every phase
     free reflection intensities and read none of its atoms, so a second phase
-    fitted that way states no intensities for a trial to compute.
+    fitted that way states no intensities for a trial to compute.  A phase
+    that declares its own ``intensities`` (``"pawley"``, ``"extracted"``)
+    inside a Rietveld fit is carried: a trial reads the declaration too.
     """
     others = [p.name for i, p in enumerate(structure.phases) if i != phase]
     if others and refinement._mode != "rietveld":
@@ -2571,9 +2624,10 @@ def _refuse_uncarried_phases(refinement, structure, phase: int) -> None:
         raise ValueError(
             f"solve_magnetic(): the nuclear fit ran in {refinement._mode!r} "
             f"mode, which gave phase(s) {names} free reflection intensities. "
-            f"Each trial is a Rietveld fit of every phase of the nuclear "
-            f"model, so it would compute theirs from their atoms instead. Fit "
-            f"the nuclear model in 'rietveld' mode, then solve.")
+            f"Each trial is a Rietveld fit, so it would compute theirs from "
+            f"their atoms instead. Fit the nuclear model in 'rietveld' mode, "
+            f"then solve. A phase whose atoms are not known keeps free "
+            f"intensities there with Phase.intensities = 'pawley'.")
 
 
 # ---------------------------------------------------------------------------
@@ -2609,9 +2663,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     nuclear fit (a sample can, an impurity) stays, at its own index, in every
     trial and in the nuclear reference, and refines there as the plan says,
     alike in all of them (#2485).  A trial is a Rietveld fit, so a nuclear fit
-    of several phases in Le Bail or Pawley mode is refused, naming them.  A
-    ``Refinement`` tie or named variable is not carried, and is named in the
-    caveats.
+    of several phases in Le Bail or Pawley mode is refused, naming them; one
+    that declares ``intensities="pawley"`` or ``"extracted"`` in a Rietveld fit
+    stays as it is.  A ``Refinement`` tie and the variables it reads are kept
+    unless the tie names a path of the magnetic phase, whose atoms each trial
+    numbers anew: those are dropped and named in the caveats.
 
     ``sites`` (labels) or ``species`` name the sites that carry a moment; with
     neither, every site whose species is a magnetic form-factor key is taken.
@@ -2698,8 +2754,14 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             "unexplained intensity")
     structure = refinement.fitted_structure
     instrument = refinement.fitted_instrument
+    names = [p.name for p in structure.phases]
+    if not -len(names) <= phase < len(names):
+        raise ValueError(
+            f"solve_magnetic(): phase={phase} is not an index of the nuclear "
+            f"fit's {len(names)} phase(s): "
+            f"{', '.join(f'{i} is {n!r}' for i, n in enumerate(names))}")
     # counted from the front, as a trial's parameter paths count it
-    phase = range(len(structure.phases))[phase]
+    phase = range(len(names))[phase]
     parent = structure.phases[phase]
     _refuse_non_neutron(instrument, parent.name)
     # every trial and every reference is fitted over exactly these channels —
@@ -2725,6 +2787,12 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     # k != 0 supercell statement below, instead of refusing before either is
     # tried.
     parent_group = resolve_group(parent.space_group, parent.symmetry_operations)
+    if parent.intensities != "structure":
+        raise ValueError(
+            f"solve_magnetic(): phase {parent.name!r} declares intensities="
+            f"{parent.intensities!r}, so its peaks are not computed from its "
+            f"atoms and no moment on them can be fitted. Set it to "
+            f"'structure', refit the nuclear model, then solve.")
     if parent.magnetic_symmetry is not None:
         raise ValueError(
             f"solve_magnetic(): phase {parent.name!r} already declares a "
@@ -2769,14 +2837,15 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             f"is measured against it, so a nuclear model still moving makes the "
             f"whole ranking provisional: converge it first")
 
-    declared = [*refinement._ties, *(f"vars.{n}" for n in refinement._variables)]
-    if declared:
+    carried = _carried_constraints(refinement, phase)
+    if carried.dropped:
         caveats.append(
-            f"the nuclear refinement declares {len(declared)} tie(s) and named "
-            f"variable(s) ({', '.join(declared)}) that no trial and no nuclear "
-            f"reference carries: a magnetic group numbers its atoms anew, so "
-            f"each path refines on its own here. Fix a value that has to hold "
-            f"with set_vary(path, False)")
+            f"the nuclear refinement ties {', '.join(carried.dropped)} to or "
+            f"from phase {parent.name!r}, whose atoms each trial numbers anew. "
+            f"No trial and no nuclear reference keeps those ties, so each of "
+            f"these paths refines on its own here. To hold one at its fitted "
+            f"value instead, untie(path), then set_vary(path, False), and fit "
+            f"again before the solve")
 
     # --- the magnetic-only region, defined on the nuclear fit ---------------
     table = ParameterTable(structure, instrument)
@@ -2967,7 +3036,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                            _without_cell(ref_plan, others) if extra_ties
                            else ref_plan,
                            list(extra_ties) or None, limits=limits,
-                           hold=_cell_hold(phase) if extra_ties else ())
+                           hold=_cell_hold(phase) if extra_ties else (),
+                           carried=carried)
             if res.status != "converged":
                 caveats.append(
                     f"the nuclear reference of a {len(child.atoms)}-atom "
@@ -3065,7 +3135,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 fits = _plan_fits_a_moment(
                     child_structure, instrument,
                     _without_cell(plan, others) if extra else plan, zero,
-                    extra, phase)
+                    extra, phase, carried)
             except Exception:     # noqa: BLE001 - its trial meets it again
                 continue
             fits_moment[(kk, index)] = fits
@@ -3091,7 +3161,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                                  for a in child_structure.phases[phase].atoms)]
                 (start, ref, result), n_starts, minima = _best_start(
                     _starts(child_structure, instrument, data, trial_plan, zero,
-                            owners, limits, extra, phase), phase)
+                            owners, limits, extra, phase, carried), phase)
                 moments, n_moment_free, pair_diag = _moment_rows(
                     ref, result, ref.fitted_structure, phase)
                 count = _free_row_rank(child_structure, instrument, data,
@@ -3302,7 +3372,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             subgroup_audit, subgroup_note, descent_diagnostics = _descend(
                 parent, winner_trial, winner_candidate, winner_classes,
                 magnetic, g_map, plan, instrument, data, limits, tie_width,
-                zero)
+                zero, carried)
     if package_plan and verdict == "solved" and ordered:
         try:
             closed = _close(ordered[0], data, limits, mask)

@@ -78,7 +78,8 @@ def test_a_small_moment_beside_an_impurity_solves(with_impurity):
     row = solution.best.moments[0]
     assert abs(row.magnitude - SMALL) < 3 * row.esd
     # the reference is the nuclear fit's own model: one phase short, it read
-    # 10.49 against the fit's 3.00
+    # 10.49 against the fit's 3.00.  Over 240 synthetic two-phase patterns the
+    # two differ by 0.16 % at most: the solve's plan frees more rows
     assert solution.nuclear_gof == pytest.approx(ref.result_.statistics.gof, rel=0.01)
     for trial in solution.trials:
         assert [p.name for p in trial._structure.phases] == ["perovskite", "Al"]
@@ -108,8 +109,9 @@ def test_the_magnetic_phase_may_be_listed_second(index):
     assert [p.name for p in trial._structure.phases] == ["Al", "perovskite"]
     assert trial._structure.phases[0].magnetic_symmetry is None
     assert trial.n_moment_parameters == 1
-    # the winner's closing stage and its subgroup audit ran on that index too
-    assert solution.subgroup_note
+    # the subgroup audit restated a class on that index and refitted it
+    assert [a.status for a in solution.subgroup_audit] == ["refined"] * len(
+        solution.subgroup_audit) and solution.subgroup_audit
 
 
 @pytest.fixture(scope="module")
@@ -190,16 +192,133 @@ def test_a_profile_fit_of_two_phases_is_refused_by_name(mode):
         rx.solve_magnetic(ref, data, **KW)
 
 
-@pytest.mark.xdist_group("solve-keeps-phases")
-def test_a_tie_the_trials_do_not_carry_is_named(with_impurity):
-    _ref, data = with_impurity
+@pytest.mark.parametrize("intensities", ["pawley", "extracted"])
+def test_a_phase_with_its_own_intensities_is_carried(intensities):
+    """A phase fitted by Pawley inside a Rietveld fit has free intensities in
+    the reference and in every trial."""
+    data = pattern([magnetic_perovskite(3.0), aluminium(1.0)])
+    free = aluminium(1.0).model_copy(update={"intensities": "pawley"})
+    ref = fitted([S.perovskite(), free], data)
+    if intensities == "extracted":
+        held = ref.extracted_phase(1)
+        ref = fitted([S.perovskite(), held], data)
+    solution = rx.solve_magnetic(ref, data, **KW)
+    assert solution.best.bns_number == S.A_TYPE_BNS
+    assert solution.nuclear_gof == pytest.approx(ref.result_.statistics.gof, rel=0.01)
+    for trial in solution.trials:
+        assert trial._structure.phases[1].intensities == intensities
+
+
+def test_a_magnetic_phase_without_structure_intensities_is_refused():
+    data = pattern([magnetic_perovskite(3.0)])
+    ref = fitted([S.perovskite().model_copy(update={"intensities": "pawley"})], data)
+    with pytest.raises(ValueError, match="'perovskite' declares intensities='pawley'"):
+        rx.solve_magnetic(ref, data, **KW)
+
+
+def _tied(data, tie) -> rx.Refinement:
     ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), aluminium(1.0)]),
                         S.neutron())
-    ref.tie("phases.1.atoms.0.biso", "phases.0.atoms.0.biso")
+    tie(ref)
     ref.fit(data, plan=S.NUCLEAR_PLAN)
+    return ref
+
+
+B_PEROVSKITE, B_AL = "phases.0.atoms.0.biso", "phases.1.atoms.0.biso"
+
+
+@pytest.mark.xdist_group("solve-keeps-phases")
+@pytest.mark.parametrize("formula", [False, True])
+def test_a_tie_outside_the_magnetic_phase_is_kept(with_impurity, formula):
+    _ref, data = with_impurity
+
+    def tie(ref):
+        ref.tie("instrument.profile.x", "instrument.profile.u", scale=2.0)
+        ref.add_variable("b", 0.4)
+        if formula:
+            ref.tie(B_AL, expression="2 * b")
+        else:
+            ref.tie(B_AL, "vars.b", scale=2.0)
+
+    solution = rx.solve_magnetic(_tied(data, tie), data, **KW)
+    assert solution.verdict == "solved", solution.reason
+    assert not [c for c in solution.caveats if "ties" in c]
+    for trial in solution.trials:
+        # the solve's plan frees no variable, so what one drives stays put
+        assert trial._structure.phases[1].atoms[0].biso.value == pytest.approx(0.8)
+        rows = {p.path: p.value for p in trial._result.parameters}
+        assert rows["instrument.profile.x"] == pytest.approx(
+            2.0 * rows["instrument.profile.u"])
+
+
+@pytest.mark.xdist_group("solve-keeps-phases")
+@pytest.mark.parametrize("target, source", [(B_AL, B_PEROVSKITE), (B_PEROVSKITE, B_AL)])
+def test_a_tie_to_the_magnetic_phase_is_named_and_can_be_held(
+        with_impurity, target, source):
+    _ref, data = with_impurity
+    ref = _tied(data, lambda r: r.tie(target, source))
     solution = rx.solve_magnetic(ref, data, **KW)
-    said = [c for c in solution.caveats if "phases.1.atoms.0.biso" in c]
-    assert len(said) == 1 and "no trial" in said[0]
+    said = [c for c in solution.caveats if target in c]
+    assert len(said) == 1 and "untie(path), then set_vary(path, False)" in said[0]
+
+    # the caveat's own remedy, as written
+    ref.untie(target)
+    ref.set_vary(target, False)
+    ref.fit(data, plan=S.NUCLEAR_PLAN)
+    held = ref.fitted_structure.phases[int(target[7])].atoms[0].biso.value
+    solution = rx.solve_magnetic(ref, data, **KW)
+    assert not [c for c in solution.caveats if target in c]
+    for trial in solution.trials:
+        assert trial._structure.phases[int(target[7])].atoms[0].biso.value == held
+
+
+@pytest.mark.xdist_group("solve-keeps-phases")
+def test_a_carried_row_set_to_refine_needs_a_plan_that_frees_it(with_impurity):
+    """The rule every fit has: a ``True`` row no stage frees is refused by name."""
+    _ref, data = with_impurity
+    al = aluminium(1.0)
+    al.lor_strain.vary = True
+    ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), al]), S.neutron())
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        *S.NUCLEAR_PLAN.stages, rx.Stage("strain", ["phases.1.lor_strain"])]))
+    solution = rx.solve_magnetic(ref, data, **KW)
+    assert solution.verdict == "abstained"
+    assert "phases.1.lor_strain" in solution.reason
+    assert "set_vary" in solution.trials[0].refusal
+    ref.set_vary("phases.1.lor_strain", None)
+    assert rx.solve_magnetic(ref, data, **KW).verdict == "solved"
+
+
+@pytest.mark.parametrize("phase", [2, -3])
+@pytest.mark.xdist_group("solve-keeps-phases")
+def test_a_phase_index_the_fit_does_not_have_is_named(with_impurity, phase):
+    ref, data = with_impurity
+    with pytest.raises(ValueError, match=rf"phase={phase} .*0 is 'perovskite', 1 is 'Al'"):
+        rx.solve_magnetic(ref, data, phase=phase, **KW)
+
+
+@pytest.mark.parametrize("order", ["first", "second"])
+def test_a_classs_magcif_holds_the_magnetic_phase_alone(tmp_path, order):
+    """``Structure.from_cif`` reads the file back, whichever phase came first."""
+    def both(phase):
+        return [phase, aluminium(1.0)][::1 if order == "first" else -1]
+
+    data = pattern(both(magnetic_perovskite(3.0)))
+    ref = fitted(both(S.perovskite()), data)
+    solution = rx.solve_magnetic(ref, data, phase=0 if order == "first" else 1,
+                                 cif_dir=tmp_path, **KW)
+    best = solution.best
+    path = next(tmp_path.glob(f"class{best.class_index}_*.mcif"))
+    text = path.read_text()
+    assert [w for w in text.split() if w.startswith("data_")] == ["data_perovskite"]
+    # the fit's own numbers and pattern are on that block
+    assert "_pd_proc_ls_prof_wR_factor" in text and "_pd_calc_intensity" in text
+    assert "_atom_site_moment.magnitude_su" in text
+    (phase,) = rx.Structure.from_cif(path).phases
+    moment = next(a.moment for a in phase.atoms if a.moment is not None)
+    assert phase.magnetic_symmetry is not None
+    assert max(map(abs, moment.values())) == pytest.approx(
+        best.moments[0].magnitude, abs=1e-3)
 
 
 # ---------------------------------------------------------------------------
@@ -224,7 +343,7 @@ def no_class_is_built(monkeypatch):
     def enumerated(*_a, **_k):
         raise AssertionError("a candidate was enumerated before the refusal")
 
-    monkeypatch.setattr(S._magnetic_module, "candidates", enumerated)
+    monkeypatch.setattr(S._magnetic_module._isotropy, "candidates", enumerated)
     monkeypatch.setattr(S._magnetic_module, "_fit", enumerated)
 
 
