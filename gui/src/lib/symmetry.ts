@@ -15,28 +15,6 @@
  * DOM, which is the same reason `table.ts` and `fnmatch.ts` do.
  */
 
-/** One phase's arm of `GET /api/structure`'s `symmetry`. */
-export interface PhaseSymmetry {
-  phase: number;
-  space_group: string;
-  /** absent when the symbol does not resolve — `error` is present instead */
-  xhm?: string;
-  number?: number;
-  crystal_system?: string;
-  laue_class?: string;
-  point_group?: string;
-  centring?: string;
-  ext?: string;
-  unique_axis?: string;
-  centrosymmetric?: boolean;
-  reference_setting?: boolean;
-  setting?: string;
-  ties?: Record<string, string>;
-  fixed_angles?: Record<string, number>;
-  constraints?: string;
-  error?: string;
-}
-
 /** One row of `GET /api/structure/symmetry`'s `letters`. */
 export interface SiteLetter {
   path: string;
@@ -49,27 +27,6 @@ export interface SiteLetter {
 }
 
 export type Tone = "bad" | "warn" | "info";
-
-/**
- * The line under the space-group field: what the symbol *is*.
- *
- * The **setting** is named wherever it is not the reference one — a `:H`/`:R`
- * extension or a monoclinic unique axis decides which cell edges are tied, and a
- * summary showing "trigonal" alone does not determine what the reader is looking
- * at (WP-1036).  Everything here is a served field; the order is chosen so the
- * first two items fit a 340 px column.
- */
-export function symmetryLine(facts: PhaseSymmetry | null | undefined): string {
-  if (!facts) return "";
-  if (facts.error) return facts.error;
-  const parts = [`No. ${facts.number}`, facts.crystal_system ?? ""];
-  if (facts.unique_axis) parts.push(`unique axis ${facts.unique_axis}`);
-  if (facts.ext) parts.push(facts.ext === "R" ? "rhombohedral axes" : "hexagonal axes");
-  parts.push(`Laue ${facts.laue_class}`);
-  if (facts.centring) parts.push(`${facts.centring} lattice`);
-  parts.push(facts.centrosymmetric ? "centrosymmetric" : "non-centrosymmetric");
-  return parts.filter(Boolean).join(", ");
-}
 
 /** How loudly a preview note reads.  The kinds are the server's vocabulary. */
 export function noteTone(kind: string): Tone {

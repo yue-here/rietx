@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
-import { spaceGroupText, typesetSpaceGroup, type SgToken } from "./spacegroup";
+import { spaceGroupText, spaced, typesetSpaceGroup, type SgToken } from "./spacegroup";
 
 describe("space-group typesetting (WP-2126)", () => {
   it("joins the words with no space and no comma", () => {
@@ -32,6 +32,26 @@ describe("space-group typesetting (WP-2126)", () => {
     expect(typesetSpaceGroup("R -3 c:H").at(-1)).toEqual({ kind: "ext", text: ":H" });
     expect(typesetSpaceGroup("R -3 c: H").at(-1)).toEqual({ kind: "ext", text: ":H" });
     expect(typesetSpaceGroup("P 1:").at(-1)).toEqual({ kind: "digit", text: "1" });
+  });
+
+  it("typesets what stands before a bracket and prints the bracket upright, spaces kept (WP-2221)", () => {
+    // the two spellings `unnamed_label` writes, and a label with no symbol to give
+    expect(typesetSpaceGroup("R-3m [unnamed in 2a,a+b,a+c]")).toEqual([
+      { kind: "italic", text: "R" }, { kind: "bar", text: "3" }, { kind: "italic", text: "m" },
+      { kind: "text", text: " [unnamed in 2a,a+b,a+c]" }]);
+    expect(typesetSpaceGroup("P -1 [unnamed in this cell]")).toEqual([
+      { kind: "italic", text: "P" }, { kind: "bar", text: "1" },
+      { kind: "text", text: " [unnamed in this cell]" }]);
+    expect(typesetSpaceGroup("R -3 m:R [unnamed in 2a,b,c]").slice(-2)).toEqual([
+      { kind: "ext", text: ":R" }, { kind: "text", text: " [unnamed in 2a,b,c]" }]);
+    expect(typesetSpaceGroup("[unnamed in 2a,b,c]")).toEqual([
+      { kind: "text", text: "[unnamed in 2a,b,c]" }]);
+  });
+
+  it("prints a group given as its number upright, never as a screw axis (WP-2221)", () => {
+    for (const number of ["2", "62", "225"]) {
+      expect(typesetSpaceGroup(number)).toEqual([{ kind: "text", text: number }]);
+    }
   });
 
   it("returns nothing for an empty or missing symbol", () => {
@@ -73,6 +93,20 @@ describe("the typesetter over every symbol the package spells (WP-2250)", () => 
       return typesetSpaceGroup(s).map(source).join("") !== want;
     });
     expect(differ).toEqual([]);
+  });
+
+  it("reads a bracketed label's symbol the same written without its spaces (WP-2221)", () => {
+    const symbols = CORPUS.space_groups.filter((s) => /\s/.test(s));
+    expect(symbols.length).toBeGreaterThan(500);
+    const differ = symbols.filter((s) => {
+      const compact = typesetSpaceGroup(`${s.replace(/\s/g, "")} [x]`).slice(0, -1);
+      return JSON.stringify(compact) !== JSON.stringify(typesetSpaceGroup(s));
+    });
+    // gemmi's names for seven shifted-origin settings, whose suffix it writes
+    // onto the last axis; no bracketed label is built from one
+    expect(differ).toEqual(["P 21212(a)", "C 2 2 21a)", "C 2 2 2a", "F 2 2 2a", "I 2 2 2a",
+      "P 42 21 2a", "I 2 3a"]);
+    expect(symbols.filter((s) => spaced(s) !== s)).toEqual([]);
   });
 
   it("never leaves two italic runs side by side", () => {
