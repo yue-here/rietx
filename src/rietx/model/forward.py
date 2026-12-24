@@ -574,6 +574,40 @@ def axial_lift_start(path: str, partner_value: float) -> float:
                   else (AXIAL_HL_START, AXIAL_SL_START))
     return other if partner_value == own else own
 
+
+def axial_tie_fits(table, *, carried_hl: float | None = None) -> bool:
+    """May a stage tie H/L to S/L on ``table``, one ``ParameterTable`` (WP-2012)?
+
+    ``Stage.tie_axial_ratios="auto"``'s whole question, asked once the stage's frees
+    and fixes are on the table, for one pattern.  Yes where S/L refines and no
+    slit height is declared: H/L stands at 0, since a receiving slit of no
+    height passes no signal, so 0 is only ever the default (the maintainer's
+    ruling of 2026-11-30).  The caller's own word on either ratio outranks the
+    plan's.  A fixed, held or tied S/L does not refine.  An H/L the caller
+    fixed, held, tied, set to refine or tied something else to is theirs, and
+    so is one bounded more tightly than S/L, which says the two differ and
+    which the tied value could leave.
+
+    ``carried_hl`` is an H/L a warm start brought from a fit whose plan tied
+    the pair (``sequential``).  It equals that fit's S/L and declares no slit,
+    so it reads as 0 does.
+    """
+    rows = {e.path: e for e in table.entries}
+    sl, hl = (rows.get(p) for p in AXIAL_PATHS)
+    if sl is None or hl is None or sl.tie is not None:
+        return False
+    if not sl.vary and table.setting(sl.path) is not True:
+        return False
+    if hl.locked or hl.held or hl.tie is not None or table.setting(hl.path) is True:
+        return False
+    if hl.value != 0.0 and hl.value != carried_hl:
+        return False
+    if any(src == hl.path for e in table.entries if e.tie is not None
+           for src, _ in e.tie.terms):
+        return False
+    return hl.lo <= sl.lo and sl.hi <= hl.hi
+
+
 #: How far outside the fitted range, in °2θ, a reflection is still generated
 #: (``compile_model``, and the satellite report arm, through
 #: :func:`generation_window`).  A peak centred just outside the range still puts its
@@ -1724,7 +1758,7 @@ class CompiledModel:
     # primary would be indistinguishable.  Empty on every source that declares
     # none, which is every source built before harmonics existed — nothing in
     # the forward model reads it (a harmonic *is* an emission line and needs no
-    # special case), so it exists only for the post-fit HARMONIC_FRACTION
+    # special case), so it exists only for the post-fit HARMONIC_HELD
     # diagnostic, which has to name the order it is reporting.
     harmonic_orders: dict[int, int]
     #: ``Source.kind`` of the pattern this model was compiled for.  Nothing

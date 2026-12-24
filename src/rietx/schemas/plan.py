@@ -351,6 +351,27 @@ def check_closing_window_tol(value: Any) -> float | None:
 INTERMEDIATE_LORENTZ_WINDOW_TOL = 1e-2
 
 
+#: What :attr:`StageSpec.tie_axial_ratios` takes: ``False`` or ``"auto"``.
+TieAxialRatios = Literal[False, "auto"]
+
+
+def check_tie_axial_ratios(value: Any) -> TieAxialRatios:
+    """``value`` as a stage's ``tie_axial_ratios``, or ``ValueError`` (WP-2012).
+
+    ``strategy.staged.Stage`` is a dataclass, which validates nothing, so it
+    asks here at construction.  ``True`` is refused: it would have to mean a
+    tie over a declared slit height, which no stage makes.
+    """
+    if value is False or (isinstance(value, str) and value == "auto"):
+        return value
+    raise ValueError(
+        f"tie_axial_ratios is False (leave the two axial ratios as they are) or 'auto' "
+        f"(refine them as one number where no slit height is declared, H/L at "
+        f"0); got {value!r}. To tie them whatever H/L is, call "
+        f"ref.tie_equal(['instrument.geometry.axial_sl', "
+        f"'instrument.geometry.axial_hl'])")
+
+
 class StageSpec(Base):
     """One stage of a staged plan as data that round-trips through JSON, mirroring ``Stage``."""
 
@@ -413,6 +434,16 @@ class StageSpec(Base):
         "last, TOF_WINDOW_AREA_TOL = 1e-4 for the last declared stage and for "
         "the closing stage when the plan has one).  Ignored on a "
         "constant-wavelength pattern and on a Gaussian-branch bank"))
+    tie_axial_ratios: TieAxialRatios = Field(False, description=(
+        "refine the two axial-divergence ratios as one number, H/L following "
+        "S/L, from this stage on.  \"auto\" = where no slit height is "
+        "declared (H/L at 0), never over a ratio the caller fixed, set to "
+        "refine (H/L), held or tied; false = leave the pair as it is"))
+
+    @field_validator("tie_axial_ratios", mode="before")
+    @classmethod
+    def _tie_axial_ratios_is_false_or_auto(cls, value: Any) -> Any:
+        return check_tie_axial_ratios(value)
 
     @model_validator(mode="before")
     @classmethod
@@ -431,7 +462,8 @@ class StageSpec(Base):
                    seed=stage.seed, strain_seed=stage.strain_seed,
                    restraint_weight_scale=stage.restraint_weight_scale,
                    window_slack_deg=stage.window_slack_deg,
-                   lorentz_window_tol=stage.lorentz_window_tol)
+                   lorentz_window_tol=stage.lorentz_window_tol,
+                   tie_axial_ratios=stage.tie_axial_ratios)
 
     def to_stage(self) -> Any:
         from ..strategy.staged import Stage
@@ -443,7 +475,8 @@ class StageSpec(Base):
                      seed=self.seed, strain_seed=self.strain_seed,
                      restraint_weight_scale=self.restraint_weight_scale,
                      window_slack_deg=self.window_slack_deg,
-                     lorentz_window_tol=self.lorentz_window_tol)
+                     lorentz_window_tol=self.lorentz_window_tol,
+                     tie_axial_ratios=self.tie_axial_ratios)
 
 
 class PlanSpec(Base):

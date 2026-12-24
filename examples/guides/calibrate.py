@@ -127,7 +127,8 @@ for inst, (sl, hl) in zip(pair, [(AXIAL_SL, AXIAL_HL), (AXIAL_HL, AXIAL_SL)]):
 first_standard = standard("first")
 patterns = [rx.Refinement(lab6(), inst).predict(first_standard.two_theta) for inst in pair]
 assert (patterns[0] == patterns[1]).all()
-# instrument_calibrate frees S/L alone (WP-2012); this plan frees H/L beside it.
+# instrument_calibrate refines S/L alone where H/L is declared (WP-2012); this
+# plan frees H/L beside it.
 both_plan = rx.RefinementPlan.instrument_calibrate()
 axial = next(i for i, s in enumerate(both_plan.stages) if s.name == "lines_axial")
 both_plan.stages[axial] = rx.Stage(
@@ -141,6 +142,16 @@ ratios = [both_result.parameter(f"instrument.geometry.axial_{n}") for n in ("sl"
 assert [rx.format_su(p.value, p.stderr) for p in ratios] == ["0.01542(87)", "0.02476(78)"]
 pairs = [d for d in both_result.diagnostics if d.code == "HIGH_CORRELATION"]
 assert len(pairs) == 1 and "axial" not in str(pairs[0].where)
+# The page: with no slit height set, the plan ties the pair (WP-2012).
+undeclared = rx.Instrument.bragg_brentano(radiation="CuKa")
+undeclared.background = rx.BackgroundChebyshev.with_terms(4)
+one = rx.Refinement(lab6(), undeclared)
+one.hold("phases.0.cell.*")
+one_result = one.fit(first_standard, plan="instrument_calibrate")
+tied = [one_result.parameter(f"instrument.geometry.axial_{n}") for n in ("sl", "hl")]
+assert [s.name for s in one_result.stages if s.tied] == ["lines_axial"]
+assert [rx.format_su(p.value, p.stderr) for p in tied] == ["0.020223(99)"] * 2
+assert abs(tied[0].value - (AXIAL_SL + AXIAL_HL) / 2) < 3 * tied[0].stderr
 widths = [calibrated.parameter(f"instrument.profile.{n}") for n in "uvwxy"]
 assert [rx.format_su(p.value, p.stderr) for p in widths] == [
     "0.00399(17)", "-0.00293(25)", "0.002957(83)", "0.01483(37)", "0.02018(88)"]
@@ -182,11 +193,11 @@ gauss = reading(first_on_wide, "phases.0.gauss_size")
 assert rx.format_su(gauss.value, gauss.esd) == "1440(200)"
 assert reading(first_on_wide, "phases.0.gauss_strain").value > 0
 assert first_on_wide.diagnostics == []
-# The page: both wavelengths move the same way by about 19 ppm, a dozen esd.
+# The page: both wavelengths move the same way by about 31 ppm, some 25 esd.
 for fit in (at_beamline, by_pawley):
     [said] = [d for d in fit.diagnostics if d.code == "WAVELENGTH_CALIBRATION"]
-    assert 18 < said.value < 21
-    assert 1.2 < 1e6 * fit.parameter(LAM).stderr / DECLARED < 1.8
+    assert 29 < said.value < 33
+    assert 1.0 < 1e6 * fit.parameter(LAM).stderr / DECLARED < 1.5
 
 import shutil  # noqa: E402
 

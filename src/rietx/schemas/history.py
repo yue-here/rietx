@@ -44,6 +44,7 @@ from .instrument import Instrument
 from .params import TieSpec
 from .plan import CORRELATION_GUARD, PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL, PlanSpec
 from .plan import StageSpec as _StageSpec
+from .plan import TieAxialRatios as _TieAxialRatios
 from .results import Statistics
 from .structure import Structure
 
@@ -117,6 +118,10 @@ class NodeAction(Base):
     ``forward_tof.TOF_WINDOW_AREA_TOL``, and what every node off a bank and
     every node written before the field carries.
 
+    ``tie_axial_ratios`` (WP-2012) is the ``Stage`` field, so a cherry-pick of a lab
+    preset's axial stage ties the pair where that stage would.  Additive, with
+    ``False`` the behaviour of every stage written before it.
+
     ``ties``/``untied`` (WP-1070) are the ``"set_tie"`` action's own arguments,
     additive under the same rule.  They record what the action *did*, not the
     state it left: the whole tie register lives on
@@ -173,6 +178,8 @@ class NodeAction(Base):
     #: *input* that ran (``None`` = the answer tolerance), so a cherry-pick of
     #: a coarse stage compiles the windows it compiled.  ``None`` off a bank.
     lorentz_window_tol: float | None = None
+    #: the stage's ``tie_axial_ratios`` option, as declared
+    tie_axial_ratios: _TieAxialRatios = False
     ties: dict[str, TieSpec] = Field(default_factory=dict)
     untied: list[str] = Field(default_factory=list)
     #: ``"set_variable"``'s own arguments (WP-1119), by the same rule as
@@ -217,6 +224,7 @@ class NodeAction(Base):
                  ("lebail_tol", self.lebail_tol,
                   _StageSpec.model_fields["lebail_tol"].default),
                  ("lorentz_window_tol", self.lorentz_window_tol, None),
+                 ("tie_axial_ratios", self.tie_axial_ratios, False),
                  # the stage's fixes (WP-2208), a stage's own as of that WP
                  ("turn_off", list(self.turn_off), []))
                 if v != off)

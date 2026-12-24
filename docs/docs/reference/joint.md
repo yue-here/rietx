@@ -396,6 +396,8 @@ An empty list means an ordinary single-pattern fit.
 | `PatternResult.tick_hkl` | which reflection each of those is, paired by index |
 | `PatternResult.radiation` | its source kind and line wavelengths, which its figure names |
 | `PatternResult.qpa` | its phase quantities |
+| `PatternResult.absorption` | its own absorption record, `None` where the pattern declares no correction or is a time-of-flight bank |
+| `PatternResult.air_scatter_chi2_share` | its own χ² share of an undeclared air-scatter term ([Undeclared air-scatter term](pattern-diagnostics.md#undeclared-air-scatter-term)) |
 | `PatternResult.restraints` | its copy of the structure against every soft restraint ([Soft restraints](#soft-restraints)) |
 | `PatternResult.phase_agreement` | its R<sub>Bragg</sub> and R<sub>F</sub>, per phase |
 | `PatternResult.diagnostics` | what that pattern reported |
@@ -411,7 +413,7 @@ The pooled figure describes neither.
 `RefinementResult.geometry` is `None` for a joint fit, which builds no bonding table ([Rigid bodies](#rigid-bodies)).
 
 `RefinementResult.for_pattern` returns a single-pattern view of one pattern.
-Its curves, statistics, ticks, radiation, phase quantities and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
+Its curves, statistics, ticks, radiation, phase quantities, absorption record, air-scatter share and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
 The view's `parameters` keep the shared rows and that pattern's own rows.
 Its own rows lose their `pattern.<h>.` prefix, so they are spelled as a single fit spells them.
 Every other pattern's rows are dropped.
@@ -441,8 +443,7 @@ A `ValueRestraint` path with a `pattern.<h>.` prefix is refused, because a restr
 A restraint the pattern holds of its own is read at that pattern's values, and a shared one at pattern 0's, the row the fit held.
 The two readings differ for a shared size coefficient, which each pattern carries at its own wavelength ([Size in a joint fit](derived.md#size-in-a-joint-fit)), so the shared row's deviation is the one measured in pattern 0's units, where its target is.
 Each pattern's report lists the shared restraints too, so its `RestraintReport.restraint_chi2` counts them, and a sum over patterns counts a shared restraint once per pattern.
-`RESTRAINT_TENSION` follows the placement rule below.
-A restraint on the shared structure raises it once at the top level, and a per-pattern one on its pattern's list.
+No diagnostic restates a row's deviation: read `rows[i].deviation_over_sigma` on the pattern's report.
 `RESTRAINT_ON_FIXED_BODY_GEOMETRY` is about the declared restraints, which every pattern compiles alike, so it is raised once at the top level.
 
 ### Diagnostic placement
