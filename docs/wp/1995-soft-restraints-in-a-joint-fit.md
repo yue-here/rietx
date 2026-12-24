@@ -160,7 +160,15 @@ guide of its own, and the restraint guide sends the reader there.
     linear equation carries `PARAMETRIC_OUT_OF_RANGE` only if it also ends outside.
   - The release fragment's example is the volume.
 - *Measured* (Windows 11, Python 3.12, `[dev]`, neither jax nor torch).
-@@GATES@@
+  - Restraint, expression, joint, parametric and cross-backend files, slow rows included: 1342
+    passed, 492 skipped, 2 xfailed. The jax and torch rows are among the skips.
+  - Guide, manual, API-surface, skill, help, audit, schema, migration and validation-matrix files,
+    slow rows included: 3261 passed, 1 skipped.
+  - The fast suite: 23738 passed, 642 skipped, 44 xfailed, 0 failed.
+  - CI's lint steps pass with Vale 3.32.0 (CI pins 3.24.0). `tests.reader_output` exits 0.
+  - Main then moved to `0368d95d2` (#2546, #2577, #2622). The branch merges with it cleanly, and on
+    a trial merge the restraint, manual, skill, audit and schema files gave 2597 passed, 24 skipped
+    without the slow rows. The branch does not carry that merge.
 - *Not built.* The printed result still names no restraint, so a loose hinge is silent there. A
   line for a restraint that does not hold is a separate change.
 - *Next.* Nothing here. Merge #2610 once CI is green.
