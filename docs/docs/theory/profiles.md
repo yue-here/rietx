@@ -289,10 +289,9 @@ beside this bound until 1.10. It was removed because a small crystallite is
 still a physical quantity, and a limit on one is yours to state with a finite
 `Parameter.max`. Below about 2 nm a crystallite is a few unit cells, and
 broadened Bragg peaks may not describe its pattern. The Debye scattering
-equation does. The `SIZE_UNUSUALLY_SMALL` diagnostic fires below
-{{ SIZE_FLAG_SIZE_NM }} nm, says so, and bounds nothing. TOPAS's `CS_L` macro
-limits size to 0.3-10 000 nm, and GSAS-II clamps it to 0.001-10 µm after each
-refinement. FullProf sets no limit.
+equation does. `RefinementResult.microstructure` gives the size each width
+implies. TOPAS's `CS_L` macro limits size to 0.3-10 000 nm, and GSAS-II clamps
+it to 0.001-10 µm after each refinement. FullProf sets no limit.
 ```
 
 The bound behaves as the {ref}`strain cap <sec-strain-cap>` does. It is armed only on a term that

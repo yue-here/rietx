@@ -206,7 +206,6 @@ from .refine import (
     _significance_columns,
     _site,
     _site_glob_diagnostics,
-    _size_flag_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
     _stages_freed,
@@ -361,9 +360,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_strain_flag_diagnostics": (
         (PATTERN,), "read off each pattern's own copy (λ-free, repeated "
                       "so a pattern's list is complete on its own)"),
-    "_size_flag_diagnostics": (
-        (PATTERN,), "read against each pattern's own λ; a disagreement "
-                      "between rows would mean the WP-1131 scaling came undone"),
     "_width_census_diagnostics": (
         (PATTERN,), "the census is one pattern's channels against one "
                       "instrument's fitted widths (WP-1336); a joint fit that "
@@ -3992,20 +3988,8 @@ class JointRefinement:
             diags.extend(_wavelength_calibration_diagnostics(
                 self._declared_wavelengths[h], table, values, esd_h,
                 pinned_by=_WAVELENGTH_PINNED_BY_HELD_PATTERN, h=h))
-            # The two tier-2 flags, per pattern — without which a joint fit
-            # gets the tier-1 bound (``_freeze_strain_cap_multi`` /
-            # ``_freeze_size_cap_multi``) and none of the interpretation the
-            # two-tier split exists for.  Per pattern rather than once,
-            # because each reads this pattern's own copy against this
-            # pattern's own λ.  Since WP-1131 that is a *check* rather than a
-            # discrepancy: the shared column is normalised by λ, so the size
-            # flag reads the same crystallite in every pattern and a
-            # disagreement between two patterns' rows would mean the
-            # normalisation had come undone.  Before it, one shared ``lor_size``
-            # was a different apparent size in each pattern and a single reading
-            # would have quoted one pattern's λ about all of them.
-            # The strain flag is λ-free and repeats per pattern for the same
-            # reason the absorption and wavelength rows above do — a caller
+            # The strain flag, per pattern: λ-free, and repeated for the same
+            # reason the absorption and wavelength rows above are — a caller
             # reads one pattern's diagnostics and must not have to know that
             # this one row lives somewhere else.
             moving_h = set(table.moving_paths)
@@ -4027,8 +4011,6 @@ class JointRefinement:
 
             diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h,
                                                   still=still_h))
-            diags.extend(_size_flag_diagnostics(model, values, struct, moving_h,
-                                                still=still_h))
             # The data-side width check (WP-1336), per pattern for the same
             # reason: its comparator is this instrument's fitted widths on this
             # pattern's channels, the one place a too-narrow declared profile

@@ -309,7 +309,6 @@
   "diagnostics:SITE_TWINS_KEPT",
   "diagnostics:SITE_TWINS_MERGED",
   "diagnostics:SIZE_NORMALISED_ACROSS_WAVELENGTHS",
-  "diagnostics:SIZE_UNUSUALLY_SMALL",
   "diagnostics:SOLVE_B_TIED_PER_PARENT_SITE",
   "diagnostics:SPACE_GROUP_SETTING_ASSUMED",
   "diagnostics:SPECIES_FALLBACK_NEUTRAL",

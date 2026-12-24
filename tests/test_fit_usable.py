@@ -102,8 +102,7 @@ def test_a_narrow_declared_instrument_on_broad_data_names_the_width(broad):
     assert row.where[0] == "phases.0"
     # the only width channels that existed before stay silent here, which is
     # what made the case invisible: no size or strain term was refined
-    assert not {"SIZE_UNUSUALLY_SMALL", "STRAIN_UNUSUALLY_LARGE"} & {
-        d.code for d in result.diagnostics}
+    assert "STRAIN_UNUSUALLY_LARGE" not in {d.code for d in result.diagnostics}
 
 
 def test_freeing_the_size_term_on_the_same_data_silences_it(broad):

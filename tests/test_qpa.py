@@ -1285,35 +1285,20 @@ def test_a_strain_the_answer_held_is_reported_held_at_not_refined_to():
     assert flag.value == 10.0
 
 
-@pytest.mark.xdist_group("qpa-issue-1213")
-def test_a_size_the_answer_refined_is_still_reported_refined_to():
-    """The positive arm: a real 3 nm phase whose size the answer moved keeps
-    the refined wording and its BOUND_HIT advice."""
-    _, _, result = _i1213_fit("real nano")
-    assert "phases.1.lor_size" not in result.stages[-1].held
-    (flag,) = _on_minor(result, "SIZE_UNUSUALLY_SMALL")
-    assert flag.where == ["phases.1.lor_size"]
-    assert "refined lor_size to" in flag.message
-    assert "held" not in flag.message
-    assert flag.suggestion.startswith("Check whether BOUND_HIT fired")
-
-
 def test_the_flags_wording_follows_the_moving_set_and_none_claims_nothing():
-    """Both flags, direct: a path outside ``moving`` is held, inside it is
+    """The flag, direct: a path outside ``moving`` is held, inside it is
     refined, and ``None`` (no table) keeps the refined wording."""
-    from rietx.refine import _size_flag_diagnostics, _strain_flag_diagnostics
+    from rietx.refine import _strain_flag_diagnostics
 
     lab6 = _i1213_lab6(1)
     lab6.lor_strain.value = 3.0
-    lab6.lor_size.value = 2.0
     s, ins = Structure(phases=[lab6]), _i1213_instrument(1, 3)
     model = compile_model(s, ins, PatternData(two_theta=_I1213_TT.tolist(),
                                               intensity=[1.0] * len(_I1213_TT)),
                           mode="rietveld")
     t = ParameterTable(s, ins)
     values = t.decode(t.x0())
-    for fn, path in ((_strain_flag_diagnostics, "phases.0.lor_strain"),
-                     (_size_flag_diagnostics, "phases.0.lor_size")):
+    for fn, path in ((_strain_flag_diagnostics, "phases.0.lor_strain"),):
         term = path.rsplit(".", 1)[1]
         (bare,) = [d for d in fn(model, values, s) if d.where == [path]]
         (moved,) = [d for d in fn(model, values, s, {path}) if d.where == [path]]
@@ -1350,18 +1335,16 @@ def test_still_case_names_the_hold_off_the_records():
 
 
 def test_the_flags_suggestion_names_the_case_still_gives():
-    """Both flags, direct: a held path's suggestion is the one for the case
+    """The flag, direct: a held path's suggestion is the one for the case
     ``still`` names, and no ``still`` (or a case it cannot settle) keeps the
     text naming all three."""
     from rietx.refine import (
         _HELD_FLAG_SUGGESTIONS,
-        _size_flag_diagnostics,
         _strain_flag_diagnostics,
     )
 
     lab6 = _i1213_lab6(1)
     lab6.lor_strain.value = 3.0
-    lab6.lor_size.value = 2.0
     s, ins = Structure(phases=[lab6]), _i1213_instrument(1, 3)
     model = compile_model(s, ins, PatternData(two_theta=_I1213_TT.tolist(),
                                               intensity=[1.0] * len(_I1213_TT)),
@@ -1370,8 +1353,7 @@ def test_the_flags_suggestion_names_the_case_still_gives():
     values = t.decode(t.x0())
     texts = set(_HELD_FLAG_SUGGESTIONS.values())
     assert len(texts) == 5
-    for fn, path in ((_strain_flag_diagnostics, "phases.0.lor_strain"),
-                     (_size_flag_diagnostics, "phases.0.lor_size")):
+    for fn, path in ((_strain_flag_diagnostics, "phases.0.lor_strain"),):
         for case in ("stage", "caller", "plan", "earlier", None):
             (d,) = [d for d in fn(model, values, s, set(), still=lambda p, c=case: c)
                     if d.where == [path]]

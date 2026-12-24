@@ -1069,9 +1069,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "the fitted 2θ range, since a line cannot be wider than the interval it was "
             "measured over. No default bound limits the crystallite size itself. "
             "`BOUND_HIT` reports the range bound if reached. Setting max to any finite "
-            "value is your own claim and switches that default off. A refined size "
-            "below 5 nm raises `SIZE_UNUSUALLY_SMALL`. That flag marks the value and "
-            "does not bound it. On a time-of-flight bank the same parameter holds K/L "
+            "value is your own claim and switches that default off. The size the width "
+            "implies is in `RefinementResult.microstructure`, in Å. On a time-of-flight bank the same parameter holds K/L "
             "in Å⁻¹, because a white beam has no single wavelength to turn a size into "
             "an angle, and a bank fit stores that unit, `1/A`, on the parameter. A "
             "non-zero size stored in `deg` is refused on a bank, and one stored in "
@@ -5695,22 +5694,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "first pattern's wavelength, or K/L in inverse angstroms when a "
             "time-of-flight bank is listed. Nothing is wrong. Read the crystallite size, "
             "which is one number for the specimen, instead of the raw coefficient."
-        ),
-    ),
-    "SIZE_UNUSUALLY_SMALL": HelpEntry(
-        title="Crystallite size is unusually small",
-        description=(
-            "A phase's size broadening implies a crystallite size below the "
-            "range seen in solved refinements. Nanocrystalline material can be this "
-            "small, so the fit may be right. A small size also broadens every line and "
-            "competes with the background. Check that the broad lines are size "
-            "broadening and not an unmodelled peak shape, strain, an amorphous component "
-            "or a second phase. If the size is on its limit, the bound set the width and "
-            "nothing was measured. If the answer stage held the size rather than "
-            "refining it (a phase the data cannot see, your own hold, or a plan that "
-            "never freed it or fixed it again), the message says held at and the "
-            "suggestion names which: the number is the value that stage started "
-            "from, not a measurement."
         ),
     ),
     "SOLVE_B_TIED_PER_PARENT_SITE": HelpEntry(

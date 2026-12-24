@@ -1098,8 +1098,8 @@ def size_cap(tt_min: float, tt_max: float) -> float:
     still a physical quantity, and a chosen limit on one is the caller's to
     state with a finite ``max``.  Below about 2 nm a crystallite is a few unit
     cells, and broadened Bragg peaks may not describe its pattern; the Debye
-    scattering equation does.  ``SIZE_UNUSUALLY_SMALL`` says so below
-    :data:`~rietx.refine.SIZE_FLAG_SIZE_A`, and it bounds nothing.
+    scattering equation does (Debye, 1915, *Ann. Phys.* **351**, 809).  The
+    size is on ``RefinementResult.microstructure``.
 
     **Practice.**  Two of the three codes floor size and one does not.  TOPAS's
     ``CS_L`` macro limits the size to 0.3-10 000 nm (Technical Reference
