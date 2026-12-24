@@ -708,6 +708,15 @@ def _unservable(series: "SeriesResult", path: str) -> str:
                 f"site {site!r} has a moment row here"
                 + (f" (available: {', '.join(sites)})" if sites else
                    " — no pattern of this series carries a moment row at all"))
+    elif _BODY_TURN_PATH.match(path):
+        bodies = series.body_names()
+        if path.removesuffix(".turn") in bodies:
+            return (f"no pattern in this series carries {path!r}: no fit measured "
+                    "that body's orientation. Its rotation was never refined "
+                    "(Pawley and Le Bail refine no atoms), or its phase was absent "
+                    "from every pattern")
+        return (f"no pattern in this series carries {path!r}: no such rigid body"
+                + (f" (available: {', '.join(bodies)})" if bodies else ""))
     elif series.is_derived_path(path):
         known = series.agreement_phases()
         what = "carries an agreement index"

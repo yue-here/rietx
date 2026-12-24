@@ -481,21 +481,21 @@ On a synthetic ramp starved to `max_iter=1`, the moment above the transition cam
 
 A commit folds a rigid body's turn into its orientation, so its `rotation` rows, like a torsion's `twist`, read 0 on every pattern, with an esd.
 Read the orientation from `SeriesEntry.bodies`.
-`SeriesEntry.body` takes a body's dot-path or name, refusing a name two bodies share, or no argument for the only body.
+`SeriesEntry.body` takes a dot-path, a name no other body has, or nothing if there is one body.
 
 | Member | Holds |
 |---|---|
 | `BodyOrientation.quaternion` | the orientation (w, x, y, z), its sign kept continuous with the previous accepted pattern's |
 | `BodyOrientation.reference` | the index of the first accepted pattern to measure the orientation, where the turn is 0 |
-| `BodyOrientation.turn` | the smallest angle from the reference's orientation, in degrees and unsigned; between the lines of a linear body; `None` where the fit measured no orientation (phase absent, rotation never refined) |
-| `BodyOrientation.turn_esd` | its esd, from both patterns' covariances; `None` on the reference |
-| `BodyOrientation.covariance` | the 3 × 3 covariance (rad²) of a turn applied on the left, from the last stage |
+| `BodyOrientation.turn` | the smallest angle from the reference's orientation, in degrees and unsigned; between the lines of a linear body; `None` where the fit measured no orientation (phase absent, rotation never refined, as in Pawley) |
+| `BodyOrientation.turn_esd` | its esd, from both patterns' covariances; `None` on the reference, or if the last stage held the rotation |
+| `BodyOrientation.covariance` | the 3 × 3 covariance (rad²) of a left-applied turn, last stage only |
 | `BodyOrientation.torsions` | one `TorsionAngle` per declared torsion: `TorsionAngle.name`, `TorsionAngle.angle` in degrees, kept continuous across ±180°, and its esd `TorsionAngle.stderr` |
 | `BodyOrientation.path`, `BodyOrientation.name` | which body |
 
 Compare orientations by `turn` or the dot product of two `quaternion` records, never by component: q and −q are one.
-A sudden turn of 180°, 120° or 90° in a symmetric body may be the same body relabelled.
-`SeriesResult.body_trajectory` is the turn against the axis, and `plot_trajectory` takes its path; `SeriesResult.body_names` lists the bodies.
+A jump of 180°, 120°, 90° or 60° in a symmetric body may be the same body relabelled.
+`SeriesResult.body_trajectory` is the turn against `x`, and `plot_trajectory` takes its path; `SeriesResult.body_names` lists the bodies.
 
 ## Series diagnostics
 
@@ -595,12 +595,12 @@ It is the only check that separates a measured trajectory from an ordering artef
 On the round-robin series the nine paths past 3 esds were all peak-shape terms, such as `lor_size`, `gauss_strain` and `instrument.profile.x`, and none was a cell parameter or a scale.
 A parameter near zero with an esd near zero can show thousands of esds with no physical size, so read the two values.
 
-A rigid body gets a row per pattern where both chains measured its orientation, its path ending `.orientation`.
+A rigid body gets a row where both chains measured its orientation, its path ending `.orientation`.
 Its `gap` is the smallest angle in degrees between the two orientations over the body's proper point group, and `DirectionGap.element` is the element that gave it, a body-frame quaternion, `(1, 0, 0, 0)` for the identity.
 Its `forward` and `backward` are each chain's `turn` from its own reference, so their difference is not the gap.
 Where the element relabels atoms, their rows are compared relabelled, and `DirectionGap.backward_path` names the backward chain's atom.
 Atoms with different occupancies or displacements are never swapped, and equal arrangements can still read a turn apart ([limits](../theory/esds.md#a-rigid-bodys-turn-along-a-series)).
-Each torsion gets a row, its path ending `.torsions.t.angle`, compared modulo 360°.
+A torsion's row ends `.torsions.t.angle`, compared modulo 360°.
 
 `SequentialRefinement.backward_` is the same object as `SeriesResult.backward`.
 Its `backward`, `direction_gaps` and `provenance` are `None`, its `steps` are never re-measured cold, and its `diagnostics` hold only the moment diagnostics.

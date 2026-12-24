@@ -226,15 +226,22 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
     `direction_gaps` has no orientation row for it.
   - *The atoms an element swaps* are compared on the values each chain's fitted
     model holds. With an occupancy of 0.3 set by a `prepare` hook, a backward chain
-    half a turn away at 7 times the Rwp read 4.2° apart on the declared values.
+    half a turn away at 7 times the Rwp read 4.2° apart on the declared values. A
+    body whose atoms, species or template a hook changed is compared by the
+    identity alone.
   - *Known limit.* An occupancy or Biso refined in an earlier stage and then held
     agrees between the chains only to the convergence (5.5e-8 and 2.0e-6 on
     acceptance (b)'s ramp), so the element is refused and a true agreement reads
     180°. Freed in the last stage too, the same ramp reads at most 0.004°. The esds page
     says so. A tolerance there would be a new number, so none was added.
+  - *Known limit.* A stage that frees the rotation with the phase's scale fixed fits
+    an absent phase's body to noise. With the rotation then held, that pattern still
+    has a turn, without an esd, and can be the reference. The esds page says so.
   - *Left.* The turn takes no element of the point group, so a chain that jumps to
     an equivalent orientation part-way reads 180° for a small turn. The series page
     says how to read one.
+  - Next: the maintainer rules the three calls of the 2026-12-22 entry, and whether a
+    turn nothing measured is `None`, at the review of PR #2486; then close.
 
 - **2026-12-22** — A series with a rigid body now says where the body points on
   every pattern, how far it has turned since the first pattern and how sure that
@@ -246,7 +253,7 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   its values: it is keyed by pattern index.
   - *Done.* `SeriesEntry.bodies` (`BodyOrientation`: the quaternion, sign
     continuous against the previous accepted pattern in series order; the
-    reference, the chain's first accepted pattern that measured the orientation; the turn |Log(R·R_refᵀ)| in
+    reference, the chain's first accepted pattern; the turn |Log(R·R_refᵀ)| in
     degrees, the angle between the lines for a linear body; its esd
     √(uᵀΣu + uᵀΣ_ref u); the 3 × 3 rotation covariance, E·Σ_k·Eᵀ of the last
     stage's re-charted block; `TorsionAngle` rows, continuous across ±180°).

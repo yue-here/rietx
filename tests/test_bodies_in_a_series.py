@@ -44,9 +44,10 @@ from rietx.schemas.structure import AnisoU, Atom, BodyTorsion, Cell, Phase, ZLin
 from rietx.sequential import (
     SequentialRefinement,
     _body_elements,
+    _built,
+    _increment_refined,
     _orient_along,
     _orientation_gaps,
-    _rotation_refined,
     _turn_between,
 )
 from rietx.strategy.staged import RefinementPlan, Stage
@@ -314,7 +315,7 @@ def _elements():
                    [(g, p, tuple(rotation.canonical_quaternion(
                        rotation.quaternion_from_matrix(g)))) for g, p in body_rotations(ph, body)],
                    [f"phases.0.atoms.{j}" for j in range(7)],
-                   [{}] * 7)}
+                   [{}] * 7, _built(body, ph.atoms))}
 
 
 @pytest.mark.parametrize("relabel", [False, True])
@@ -368,6 +369,22 @@ def test_a_torsion_row_is_compared_modulo_a_turn():
     (tor,) = [g for g in rows if g.path == f"{BODY}.torsions.0.angle"]
     assert tor.gap == pytest.approx(-2.0)
     assert tor.gap_esd == pytest.approx(-2.0 / math.hypot(0.5, 0.5))
+
+
+def test_a_torsion_refined_early_and_held_last_keeps_its_row():
+    """Neither chain has an esd on the angle nor a measured orientation, and
+    their fits did refine the twist: the 175° between them is reported.  With
+    no stage that refined it, both hold the declared angle and there is no
+    row."""
+    fwd, bwd = (SeriesResult(entries=[_entry(0, Q_TRUE, cov=None, torsions=[("t", a)])])
+                for a in (30.0, -145.0))
+    for chain in (fwd, bwd):
+        chain.entries[0].bodies[0].torsions[0].stderr = None
+    twist = {0: {("phases.0", "c6br", "t")}}
+    rows, _ = _orientation_gaps(fwd, bwd, _elements(), None, (twist, twist))
+    assert [(g.path, g.gap, g.gap_esd) for g in rows] == [
+        (f"{BODY}.torsions.0.angle", pytest.approx(175.0), None)]
+    assert _orientation_gaps(fwd, bwd, _elements(), None, (twist, {}))[0] == []
 
 
 def test_the_record_round_trips_through_json():
@@ -629,6 +646,9 @@ def test_a_rotation_no_stage_refined_has_no_turn(fit):
             assert _angle_deg(row.quaternion, _turned(Q_TRUE, 2.0, (1, 0, 0))) < 1e-9
             assert (row.reference, row.turn, row.turn_esd) == (None, None, None)
         assert chain.body_trajectory().value == []
+        # the table's refusal says why, not that a phase is missing
+        with pytest.raises(ValueError, match="rotation was never refined"):
+            chain.to_table(paths=[f"{BODY}.turn"])
     assert not [g for g in result.direction_gaps if g.path.startswith(BODY)]
 
 
@@ -667,17 +687,27 @@ def test_a_rotation_tied_to_another_bodys_is_refined_with_it():
             terms=[(f"{base.format(b - 1)}.rotation.0", 1.0)]) for b in (1, 2)})
     for freed, want in ((f"{base.format(0)}.rotation.0", True), ("phases.0.scale", False)):
         result = SimpleNamespace(stages=[SimpleNamespace(freed=[freed])])
-        assert [_rotation_refined(ref, result, base.format(b)) for b in (0, 1, 2)] == [want] * 3
+        assert [_increment_refined(ref, result, f"{base.format(b)}.rotation.")
+                for b in (0, 1, 2)] == [want] * 3
 
 
-def test_an_occupancy_a_hook_sets_is_the_one_an_element_compares():
+@pytest.mark.parametrize("change", ["occ", "species", "order"])
+def test_an_element_compares_the_atoms_a_hook_leaves(change):
     """The declared ring is all carbon at occupancy 1; ``prepare`` sets one
-    ring atom to 0.3, which no fit refines.  The hook also starts the backward
-    chain half a turn about the C–Br line away, in the false minimum with the
-    0.3 on the wrong side.  Read off the declared values the half turn swapped
+    ring atom to 0.3, which no fit refines, or makes it a chlorine, or lists
+    the body's atoms in another order beside the 0.3.  The hook also starts the backward
+    chain half a turn about the C–Br line away, in the false minimum with that
+    atom on the wrong side.  Read off the declared values the half turn swapped
     the two atoms and the chains agreed; they are half a turn apart."""
     def emptied(s):
+        if change == "species":
+            s.phases[0].atoms[1].species = "Cl"
+            return s
         s.phases[0].atoms[1].occ.value = 0.3
+        if change == "order":
+            body = s.phases[0].rigid_bodies[0]
+            for listed in (body.atoms, body.template):
+                listed[0], listed[1] = listed[1], listed[0]
         return s
     r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
     walked: list[int] = []

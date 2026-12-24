@@ -235,11 +235,14 @@ with $\hat{\mathbf u}$ the turn's axis, $\Sigma$ each fit's covariance of a left
 turn, and $G^{+}$ the body's proper point group, $g\,\mathbf T_i = \mathbf T_{\pi(i)}$. The axis is
 fixed by both Jacobians of Exp at the turn, so the variance is first order and
 the same in any chart, and two patterns' fits are independent. $\theta_k$ is
-unsigned; for a linear body it is the angle between the two lines.
+unsigned; for a linear body it is the angle between the two lines. A rotation
+refined in an earlier stage and held in the last has a turn without an esd. If
+that stage held the phase's scale, a pattern without the phase fits the turn to
+noise and still reports it, so free the scale first, or the rotation last too.
 
 An element of $G^{+}$ that swaps two atoms is used only where their occupancies
 and displacements agree to rounding in the two chains' fitted models, or where
-both chains refined them in the last stage and the atom rows compare them. One
+both chains refined them in the last stage and the atom rows compare them. A value
 refined in an earlier stage and then held agrees only to the fit's convergence,
 so the element is refused; free it in the last stage too. A body with an anisotropic or a magnetic atom is compared by the
 identity alone. $G^{+}$ is found from the listed atoms and about the body's own
