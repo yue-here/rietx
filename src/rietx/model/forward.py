@@ -119,6 +119,7 @@ from ..schemas.common import Mode, phase_modes
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
     HUMP_FIELDS,
+    NEUTRON_SOURCE_KINDS,
     PEAK_FIELDS,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
@@ -277,7 +278,10 @@ WINDOW_MIN_DEG = 0.3
 #: The bound on a stage's movement is not this number but the re-solve the
 #: staged runner makes, once, when a stage ends past its window tolerance
 #: (``StageResult.window_refit_loss``): the allowance only sets how often that
-#: re-solve is paid.  It sizes only a stage that a later stage refits, since
+#: re-solve is paid.  Where a Rietveld walk that outgrew it fits no better,
+#: the re-solve starts over on :data:`WINDOW_MIN_DEG`: from a cell about 2 % off,
+#: peaks must widen until they overlap the real ones, past any modest
+#: allowance.  It sizes only a stage that a later stage refits, since
 #: the answer stage's tail room is in the esds a result reports.  3 covers the movements measured on the four acceptance
 #: protocols with room: 1.17 FWHM at most from their own starts and 2.43 from a
 #: zero 0.1° off (cpd-1a, the ``zero_disp`` stage).  A cell 0.3 % off moves
@@ -561,6 +565,40 @@ def axial_lift_start(path: str, partner_value: float) -> float:
     own, other = ((AXIAL_SL_START, AXIAL_HL_START) if path.endswith("axial_sl")
                   else (AXIAL_HL_START, AXIAL_SL_START))
     return other if partner_value == own else own
+
+
+def axial_tie_fits(table, *, carried_hl: float | None = None) -> bool:
+    """May a stage tie H/L to S/L on ``table``, one ``ParameterTable`` (WP-2012)?
+
+    ``Stage.tie_axial_ratios="auto"``'s whole question, asked once the stage's frees
+    and fixes are on the table, for one pattern.  Yes where S/L refines and no
+    slit height is declared: H/L stands at 0, since a receiving slit of no
+    height passes no signal, so 0 is only ever the default (the maintainer's
+    ruling of 2026-11-30).  The caller's own word on either ratio outranks the
+    plan's.  A fixed, held or tied S/L does not refine.  An H/L the caller
+    fixed, held, tied, set to refine or tied something else to is theirs, and
+    so is one bounded more tightly than S/L, which says the two differ and
+    which the tied value could leave.
+
+    ``carried_hl`` is an H/L a warm start brought from a fit whose plan tied
+    the pair (``sequential``).  It equals that fit's S/L and declares no slit,
+    so it reads as 0 does.
+    """
+    rows = {e.path: e for e in table.entries}
+    sl, hl = (rows.get(p) for p in AXIAL_PATHS)
+    if sl is None or hl is None or sl.tie is not None:
+        return False
+    if not sl.vary and table.setting(sl.path) is not True:
+        return False
+    if hl.locked or hl.held or hl.tie is not None or table.setting(hl.path) is True:
+        return False
+    if hl.value != 0.0 and hl.value != carried_hl:
+        return False
+    if any(src == hl.path for e in table.entries if e.tie is not None
+           for src, _ in e.tie.terms):
+        return False
+    return hl.lo <= sl.lo and sl.hi <= hl.hi
+
 
 #: How far outside the fitted range, in °2θ, a reflection is still generated
 #: (``compile_model``, and the satellite report arm, through
@@ -1049,6 +1087,14 @@ LEBAIL_NEWTON_START_SHARE = 1e-3
 #: *(Chosen: WP-2316, 2026-11-29 — the probe's value; bar 1 against a solve
 #: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns.)*
 LEBAIL_NEWTON_DECREMENT = 2e-9
+#: how many Newton iterations running must predict that the misfit is within
+#: ``misfit_tol`` of its settled value before a partition stops there.  One is
+#: not enough: while reflections are still leaving the floor the prediction can
+#: fall to nothing for an iteration and rise again.  *(Chosen: WP-2004, 2026-12-23 — a dip of one
+#: iteration came twice in 504 traced partitions, and none was longer.  At a
+#: ``misfit_tol`` of 0.1 % stopping on one iteration ended up to 1.7 % short, on
+#: two 0.47 % and on three 0.44 %.)*
+LEBAIL_MISFIT_STREAK = 3
 
 
 def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
@@ -1072,11 +1118,17 @@ def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
     return a
 
 
+#: Grid points per dense block of :func:`_newton_partition`'s Hessian.
+_PARTITION_BLOCK = 512
+
+
 def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
                       a: sp.csr_matrix, net: np.ndarray, groups: list[list[int]],
                       check: Callable[[], None] | None,
-                      variance: float = 1.0) -> tuple[np.ndarray, int, bool]:
+                      variance: float = 1.0,
+                      near: Callable[[np.ndarray, float], bool] | None = None
+                      ) -> tuple[np.ndarray, int, bool]:
     """Solve a Le Bail partition's fixed point, in at most ``cap`` cycles.
 
     With the profiles frozen, the cycle ``cycle`` repeats is the Richardson-Lucy
@@ -1116,7 +1168,9 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     in their esds, and 2e-9 is 4.5e-5 esd.  Data scaled by c from counts scale
     the decrement by c, so ``variance`` is the data's variance per unit of
     intensity, Σσ²/Σy: 1 on counts, c on counts scaled by c.  A cycle
-    of the plain start that meets ``tol`` stops it as well.  ``check`` runs
+    of the plain start that meets ``tol`` stops it as well.  ``near``, given the
+    curve and the decrement in counts, stops it once true for
+    :data:`LEBAIL_MISFIT_STREAK` iterations running.  ``check`` runs
     before every cycle and every Newton iteration, and each counts once
     against ``cap``.  Returns the intensities, the cycles run and whether the
     stop was met.
@@ -1142,7 +1196,16 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     ratio = sp.csr_matrix((x / s[col], (np.arange(n), col)), shape=(n, firsts.size))
     b = (a @ ratio).tocsr()
     bt = b.T.tocsr()
-    columns = b.tocsc()
+    # b a block of points at a time, over the columns whose windows reach it:
+    # a Lorentzian's window covers much of a pattern, where a dense product
+    # costs a tenth of a sparse one (WP-2004)
+    blocks = []
+    for lo in range(0, b.shape[0], _PARTITION_BLOCK):
+        rows = b[lo:lo + _PARTITION_BLOCK]
+        reach = np.unique(rows.indices)
+        if reach.size:
+            blocks.append((slice(lo, lo + rows.shape[0]), reach,
+                           rows[:, reach].toarray()))
     squares = b.multiply(b).T.tocsr()
     area_b = ratio.T @ area
     dead = area_b <= 0.0
@@ -1158,6 +1221,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         return np.maximum(np.divide(v * (bt @ r), area_b, out=v.copy(), where=~dead), floor)
 
     fs = objective(s)
+    streak = 0
     while run < cap:
         if check is not None:
             check()
@@ -1176,8 +1240,13 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         step = -grad / safe
         step[dead] = 0.0
         # the Hessian's free block alone: a held column needs only its diagonal
-        part = columns[:, free]
-        reduced = (part.T @ sp.diags(weight) @ part).toarray()
+        slot = np.cumsum(free) - 1
+        reduced = np.zeros((int(free.sum()),) * 2)
+        for points, reach, dense in blocks:
+            in_play = free[reach]
+            part = dense if in_play.all() else dense[:, in_play]
+            at = slot[reach[in_play]]
+            reduced[np.ix_(at, at)] += (part.T * weight[points]) @ part
         # a ridge for rounding in EM's own metric, A_k/I_k, which is at least
         # the diagonal and leaves equal columns at the ratio they arrived with;
         # and a column the data never reach
@@ -1193,9 +1262,14 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         # with the move a held reflection above the floor has still to make
         out = held & ~dead
         moved = np.maximum(s[out] + step[out], floor) - s[out]
-        if (-float(grad[free] @ step[free]) - float(grad[out] @ moved)
-                <= max(LEBAIL_NEWTON_DECREMENT * variance, 64 * np.finfo(float).eps * abs(fs))):
+        decrement = -float(grad[free] @ step[free]) - float(grad[out] @ moved)
+        if decrement <= max(LEBAIL_NEWTON_DECREMENT * variance,
+                            64 * np.finfo(float).eps * abs(fs)):
             break
+        if near is not None:
+            streak = streak + 1 if near(y, decrement / variance) else 0
+            if streak == LEBAIL_MISFIT_STREAK:
+                break
         alpha, accepted = 1.0, False
         for _ in range(40):
             trial = np.maximum(s + alpha * step, floor)
@@ -1605,6 +1679,10 @@ class CompiledPhase:
     # is the uniform ``CompiledModel.window_slack_deg``: a caller's declared
     # slack, a compile making no claim, or a phase a shift equation moves.
     window_slack_shape: np.ndarray | None = None  # (n_lines, N)
+    # whether that slack came out under the uniform one at any reflection.
+    # False where every window sits at the cap (peaks 0.1 deg wide, a free
+    # zero), so a compile on the uniform slack draws the same windows
+    slack_below_uniform: bool = False
     # WP-2380.  The phase's row block: every reflection row labelled by its
     # harmonic, one contribution per scattering kind, and the width family
     # each contribution draws on (:class:`RowBlock`).  ``compile_model``
@@ -1644,7 +1722,7 @@ class CompiledModel:
     # primary would be indistinguishable.  Empty on every source that declares
     # none, which is every source built before harmonics existed — nothing in
     # the forward model reads it (a harmonic *is* an emission line and needs no
-    # special case), so it exists only for the post-fit HARMONIC_FRACTION
+    # special case), so it exists only for the post-fit HARMONIC_HELD
     # diagnostic, which has to name the order it is reporting.
     harmonic_orders: dict[int, int]
     #: ``Source.kind`` of the pattern this model was compiled for.  Nothing
@@ -3813,7 +3891,8 @@ class CompiledModel:
                      w1: np.ndarray, w2: np.ndarray, finite: np.ndarray,
                      sl: float, hl: float, spell: int,
                      box: np.ndarray | None = None,
-                     tail: np.ndarray | None = None) -> np.ndarray:
+                     tail: np.ndarray | None = None,
+                     nodes: dict | None = None) -> np.ndarray:
         """(R, w_max) Ω planes for one phase's frozen rows — the batched twin
         of :meth:`_reflection_profile`, with the profile spelling left to the
         caller.
@@ -3839,7 +3918,8 @@ class CompiledModel:
         ``box`` is the rows' monochromator box widths (``lay.gather`` of
         :meth:`box_widths`), required while that term is live (WP-2324), and
         ``tail`` the rows' tail extents (:meth:`_gather_tail`), likewise
-        (WP-2351).
+        (WP-2351).  ``nodes`` holds each FCJ bucket's (offsets, weights) for a
+        caller that redraws the same rows at other widths.
         """
         self._need_box(box, "_omega_batch")
         self._need_tail(tail, "_omega_batch")
@@ -3867,7 +3947,8 @@ class CompiledModel:
         for n, rows_b in lay.buckets.items():
             if n == 0:
                 continue
-            phi_all, om_all = fcj_offsets_weights_batch(pos[rows_b], sl, hl, n)
+            phi_all, om_all = (fcj_offsets_weights_batch(pos[rows_b], sl, hl, n)
+                               if nodes is None else nodes[n])
             if fast and compiled.omega_fcj(omega, lay.x, rows_b, w1, w2,
                                            lay.width, phi_all, om_all, spell):
                 continue
@@ -4058,9 +4139,8 @@ class CompiledModel:
 
         Measured on the **modelled contribution** rather than on ``scale``,
         because scale is degenerate with |F|², the profile widths and the line
-        weights.  Against σ rather than a fraction of the pattern, for the
-        reason ``refine.ROUGHNESS_MIN_DEPRESSION`` is: the competitor is
-        counting statistics.
+        weights.  Against σ rather than a fraction of the pattern:
+        what it competes with is counting statistics.
         """
         sigma = np.asarray(self.sigma, dtype=np.float64)
         out = np.zeros(len(self.phases), dtype=np.float64)
@@ -5023,7 +5103,7 @@ class CompiledModel:
 
     # ------------------------------------------------------------------
     def lebail_update(self, values: dict[str, float], n_cycles: int = 1,
-                      *, tol: float = 0.0,
+                      *, tol: float = 0.0, misfit_tol: float = 0.0,
                       check: Callable[[], None] | None = None
                       ) -> tuple[int, bool | None]:
         """Refresh per-hkl intensities by observed-intensity partitioning.
@@ -5070,6 +5150,14 @@ class CompiledModel:
         for bit.  A partition with a stop has no such loop to match, so it
         takes ``reduceat``.
 
+        ``misfit_tol`` above zero stops a partition with a ``tol`` earlier, for a
+        caller that reads its Rwp and not its intensities (the report's Le Bail
+        gap, WP-2004).  In counts the Newton decrement predicts the fall in χ²
+        still to come, so half of it over χ² is the relative fall in Rwp.  The
+        partition stops once that is no larger than ``misfit_tol`` for
+        :data:`LEBAIL_MISFIT_STREAK` iterations running.  It is a prediction and
+        not a bound: at 1e-3 the Rwp ended up to 4.4e-3 from its settled value.
+
         ``check`` runs before every cycle and every Newton iteration, because
         a partition can outlast a whole solve and a cancel must not wait for it.  What it raises leaves
         the at-rest buffers as they were.
@@ -5078,7 +5166,7 @@ class CompiledModel:
         buffers — but it threads the intensity vectors functionally through its
         own cycles and writes each phase's buffer exactly once at the end.
 
-        Returns the cycles it ran, and whether a cycle met ``tol``: ``None`` at
+        Returns the cycles it ran, and whether a stop was met: ``None`` at
         ``tol=0``, or where nothing ran, since nothing was asked.
         """
         # the structure-free phases partition; a phase fitted from its
@@ -5158,10 +5246,16 @@ class CompiledModel:
             weighted = np.isfinite(sigma) & (sigma > 0.0)
             total = float(np.abs(np.asarray(self.y_obs)[weighted]).sum())
             variance = float((sigma[weighted] ** 2).sum()) / total if total > 0.0 else 1.0
+            aim = np.asarray(rest, dtype=np.float64)[weighted]
+
+            def near(y: np.ndarray, fall: float) -> bool:
+                misfit = (aim - y[weighted]) / sigma[weighted]
+                return fall <= 2.0 * misfit_tol * float(misfit @ misfit)
+
             x, run, settled = _newton_partition(
                 cycle, x, n_cycles, tol, area,
                 _partition_matrix(terms, [vec.size for vec in intens], self.tt.size),
-                net, groups, check, variance)
+                net, groups, check, variance, near if misfit_tol > 0.0 else None)
         else:
             run, settled = n_cycles, None
             for _ in range(n_cycles):
@@ -7010,7 +7104,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # The source decides the radiation, exactly as it decides f_anom: a
         # neutron source resolves bound coherent scattering lengths instead of
         # X-ray form factors, and the two are mutually exclusive.
-        neutron = instrument.source.kind == "neutron_cw"
+        neutron = instrument.source.kind in NEUTRON_SOURCE_KINDS
         # Le Bail and Pawley intensities and an hkl phase's table (PONKCS) are
         # one number per hkl, not computed from the atoms, so no f′ enters and
         # an edge the table cannot cross refuses nothing there (WP-2416)
@@ -7091,6 +7185,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                                           ip, geom.kind))
         slack_shape = (None if move_families is None
                        else np.zeros((n_lines, n), dtype=np.float64))
+        below_uniform = np.zeros(n_lines, dtype=bool)
 
         def _size_family(win, fcj_n, extra_size: float, extra_strain: float,
                          *, primary: bool):
@@ -7185,6 +7280,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                         np.isfinite(pos) & (pos >= tt_min) & (pos <= tt_max))
                     slack_shape[il] = shape
                     slack = movement_slack_deg(shape, gamma_est, grid_half_step(tt, pos))
+                    below_uniform[il] |= bool(
+                        (slack[np.isfinite(pos)] < WINDOW_MIN_DEG).any())
                 half = window_fwhm_mult(eta_est, window_area_tol) * gamma_est + slack
                 if box_on:
                     # the box's half-width, at the values the stage starts
@@ -7246,7 +7343,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                            satellites=satellites,
                            win_mag=win_mag, fcj_n_mag=fcj_n_mag,
                            peq=None if frame is None else PhasePeakEquations(eqs, frame),
-                           window_slack_shape=slack_shape)
+                           window_slack_shape=slack_shape,
+                           slack_below_uniform=bool(below_uniform.any()))
         # WP-2380: the row block, and ``nuclear_mask`` as its nuclear
         # support (the same array) for the readers outside this module
         support = None

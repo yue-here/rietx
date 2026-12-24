@@ -969,13 +969,11 @@ def strain_cap(tt_min: float, tt_max: float) -> float:
     already use: a bound the measurement itself states.
 
     It is also *generous by construction*.  On a 10–80° scan it is ≈ 83.4 deg:
-    278× the TOPAS protocol's 0.3, 56× the ``STRAIN_UNUSUALLY_LARGE`` flag
-    below, and still 1300× under the runaway above.  That separation is the
-    design and not slack — this fence is not the judgement about whether a
-    strain is *believable*, which is a question about the sample that only a
-    reader can settle.  That judgement is
-    :data:`~rietx.refine.STRAIN_FLAG_WIDTH`, set from the corpus of solved
-    refinements, which changes no number and only speaks.
+    278× the TOPAS protocol's 0.3 and still 1300× under the runaway above.
+    That separation is the design and not slack — this fence is not the
+    judgement about whether a strain is *believable*, which is a question about
+    the sample that only a reader can settle, off
+    ``RefinementResult.microstructure``.
 
     **Enforced at stage granularity**, exactly like :func:`cell_window`, and
     with the same consequence: a single stage that starts below the cap is
@@ -1098,8 +1096,8 @@ def size_cap(tt_min: float, tt_max: float) -> float:
     still a physical quantity, and a chosen limit on one is the caller's to
     state with a finite ``max``.  Below about 2 nm a crystallite is a few unit
     cells, and broadened Bragg peaks may not describe its pattern; the Debye
-    scattering equation does.  ``SIZE_UNUSUALLY_SMALL`` says so below
-    :data:`~rietx.refine.SIZE_FLAG_SIZE_A`, and it bounds nothing.
+    scattering equation does (Debye, 1915, *Ann. Phys.* **351**, 809).  The
+    size is on ``RefinementResult.microstructure``.
 
     **Practice.**  Two of the three codes floor size and one does not.  TOPAS's
     ``CS_L`` macro limits the size to 0.3-10 000 nm (Technical Reference
@@ -1319,6 +1317,13 @@ def _magnetic_component_drawn(phase, instrument) -> bool:
         return False
 
 
+#: :data:`FLOOR_SEEDS`' size for a width in deg 2θ, and through its square for
+#: a Gaussian variance in deg².
+FLOOR_SEED_DEG = 1e-3
+
+#: :data:`FLOOR_SEEDS`' size for an extinction coefficient in µm².
+FLOOR_SEED_UM2 = 1e-3
+
 #: A typical size for a width-like row, keyed by the unit its
 #: :class:`Parameter` declares.  One reader: the forward-difference step of a
 #: row bounded below at 0 is sized by it (``optimize.least_squares._fd_typicals``,
@@ -1336,7 +1341,12 @@ def _magnetic_component_drawn(phase, instrument) -> bool:
 #: below its neighbours.  WP-1938 refines every row in its own units, so the
 #: column at a floor is the physical one and that seed is gone; the sizes
 #: stayed, being the step's.  A new width unit belongs here.
-FLOOR_SEEDS: dict[str, float] = {"deg": 1e-3, "deg^2": 1e-3 ** 2, "um^2": 1e-3}
+#:
+#: The two sizes are the named numbers above, so the audit walk sees them (it
+#: cannot see into a dict); the deg² entry is the deg one squared by
+#: construction (WP-2017 Q22b).
+FLOOR_SEEDS: dict[str, float] = {"deg": FLOOR_SEED_DEG, "deg^2": FLOOR_SEED_DEG ** 2,
+                                 "um^2": FLOOR_SEED_UM2}
 
 
 @dataclass(frozen=True)
@@ -3854,6 +3864,23 @@ class ParameterTable:
             p[outs] = block.evaluate(x)
         return sparse.csr_matrix(jac)
 
+    def finite_slopes(self, theta: np.ndarray) -> sparse.csr_matrix:
+        """:meth:`local_jacobian`, for a reader that factorises it at one θ.
+
+        A formula can have no finite slope where a stage starts: ``sqrt(a)`` at
+        a = 0, whose row is then inf in its own column and nan in the others.
+        The row moves all the same, so it is read as its declared reach
+        (:meth:`reach_block`), 1.0 in every column that moves it.  C itself on
+        a table without a block.
+        """
+        if not self.derived:
+            return self._C
+        with np.errstate(invalid="ignore"):
+            jac = self.local_jacobian(theta).toarray()
+        bad = np.flatnonzero(~np.isfinite(jac).all(axis=1))
+        jac[bad] = self._reach[bad].toarray()
+        return sparse.csr_matrix(jac)
+
     def reach_block(self) -> sparse.csr_matrix:
         """C's sparsity with each derived row's **declared** reach (WP-1804).
 
@@ -5128,9 +5155,9 @@ class ParameterTable:
         """Clear the hold on each held entry at ``paths``, returning them.
 
         For a measurement that frees a held row and fixes it again before it
-        returns, the support test's alone (WP-2320); :meth:`_restore_holds`
-        puts each hold back.  Nothing is rebuilt, since only ``set_vary``
-        reads the flag.
+        returns: the support test's (WP-2320) and the exchange scan's;
+        :meth:`_restore_holds` puts each hold back.  Nothing is rebuilt, since
+        only ``set_vary`` reads the flag.
         """
         lifted = [e for e in self.entries if e.path in paths and e.held]
         for e in lifted:
@@ -5658,6 +5685,16 @@ class ParameterTable:
             lo.append(e_lo)
             hi.append(e_hi)
         return np.asarray(lo), np.asarray(hi)
+
+    def free_bounds(self) -> dict[str, tuple[float, float]]:
+        """:meth:`bounds` by path and in physical units, whatever
+        :meth:`apply_value_scale` did to the free columns."""
+        lo, hi = self.bounds()
+        out = {}
+        for path, a, b in zip(self.free_paths, lo, hi, strict=True):
+            s = self._value_scale.get(path, 1.0)
+            out[path] = (float(a * s), float(b * s))
+        return out
 
     def decode(self, theta: np.ndarray) -> dict[str, float]:
         """Free vector → full physical value dict, via C·θ + d."""
@@ -6253,6 +6290,30 @@ class ParameterTable:
         if done:
             self._refresh_derived()
         return done
+
+    def body_anchors(self) -> list[tuple]:
+        """Every body's rotation and torsion anchors, for :meth:`seat_body_anchors`.
+
+        An anchor is rebound at a commit, never written in place, so holding
+        the arrays is enough (:meth:`_commit_state`).
+        """
+        return [(b.q0, b.r0, b.axes, b.phi0) for _, _, b in self._bodies]
+
+    def seat_body_anchors(self, anchors: Iterable[tuple]) -> None:
+        """Put every body back on ``anchors``, however many commits ago.
+
+        :meth:`restore_body_anchors` steps back one commit, and a stage that
+        re-solved after a hold or a release has made two.  So a caller going
+        back to the stage's start keeps :meth:`body_anchors` from there, seats
+        them here, and then restores the values.  The one-commit record is
+        dropped, or that restore would step off the anchors seated here.
+        """
+        for (_, _, block), (q0, r0, axes, phi0) in zip(self._bodies, anchors,
+                                                       strict=True):
+            block.restore_anchor(q0, r0, axes)
+            block.restore_torsions(phi0)
+        self._precommit_anchor = {}
+        self._precommit_torsions = {}
 
     def stderr_physical(self, theta: np.ndarray, stderr_internal: np.ndarray,
                         correlation: np.ndarray | None = None, *,

@@ -21,20 +21,27 @@ from __future__ import annotations
 
 import math
 import re
+import warnings
+from collections import Counter
 from pathlib import Path
 from typing import ClassVar, Literal
 
 from pydantic import Field, model_validator
 
-from .._nearmiss import check_choice
+from .._nearmiss import check_choice, did_you_mean
+from .._norow import HOLD_CODES, no_such_name
 from ..report.schemas import MomentEvidence
 from .common import Base, Diagnostic, Mode, Provenance
 from .results import (
     DELIVERABLES,
+    AbsorptionCorrection,
+    LowAngleResidual,
     PhaseAgreement,
+    PhaseMicrostructure,
     QuantitativePhaseAnalysis,
     RefinedParameter,
     RefinementResult,
+    RestraintReport,
     Statistics,
     _diagnostic_lines,
     _parametric_lines,
@@ -169,6 +176,19 @@ class SeriesEntry(Base):
     #: pattern carries no magnetic term at all — and never "no moment was
     #: found".
     magnetic: list[MomentEvidence] = Field(default_factory=list)
+    #: Six records copied from this pattern's own
+    #: :class:`~rietx.schemas.results.RefinementResult` by
+    #: :func:`rietx.sequential._entry_from_result` (WP-2005).  Each holds the
+    #: number a removed warning used to restate, so without them
+    #: :func:`~rietx.refine_sequential` returned a series that could not say a
+    #: restraint was strained (``restraints.rows[*].deviation_over_sigma``).
+    #: Empty for the reasons the result's own field is.
+    restraints: RestraintReport | None = None
+    absorption: AbsorptionCorrection | None = None
+    microstructure: list[PhaseMicrostructure] = Field(default_factory=list)
+    air_scatter_chi2_share: float | None = None
+    roughness_intensity_decrease: float | None = None
+    low_angle_residual: LowAngleResidual | None = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
 
     #: Total residual evaluations over **every attempt** on this pattern,
@@ -509,6 +529,29 @@ class QPATrajectory(Trajectory):
 _NAMED_PATH = re.compile(r"^phases\.(\d+)(?:\.atoms\.(\d+))?(?=\.|$)")
 
 
+def _own_path(entry: SeriesEntry, path: str) -> str | None:
+    """The series path ``path`` as ``entry``'s own diagnostics spell it.
+
+    A diagnostic's ``where`` keeps the pattern's numbering, and
+    :attr:`SeriesEntry.pattern_paths` records it only for paths with a row, so
+    a path with none is read through a row of the same atom or phase.  ``None``
+    where another phase or atom has the number in that pattern.
+    """
+    moved = entry.pattern_paths or {}
+    m = _NAMED_PATH.match(path)
+    if m is None:
+        return path
+    # the atom's own prefix first, then its phase's
+    for depth in (4, 2) if m.group(2) is not None else (2,):
+        head, tail = path.split(".")[:depth], path.split(".")[depth:]
+        for series_path, own in moved.items():
+            if series_path.split(".")[:depth] == head:
+                return ".".join([*own.split(".")[:depth], *tail])
+        if any(own.split(".")[:depth] == head for own in moved.values()):
+            return None
+    return path
+
+
 def _unservable(series: "SeriesResult", path: str) -> str:
     """Why ``path`` reaches no pattern, and what the caller could have meant.
 
@@ -518,6 +561,9 @@ def _unservable(series: "SeriesResult", path: str) -> str:
     QPA phases (a phase can have an agreement index and no weight fraction —
     QPA needs Z and a molar mass and a structure R does not).
     """
+    from ..help import help_key_for
+    from ..params.vector import is_literal_path
+
     if path.startswith("qpa."):
         known = sorted({r.name for e in series.entries
                         if e.qpa is not None for r in e.qpa.phases})
@@ -533,9 +579,23 @@ def _unservable(series: "SeriesResult", path: str) -> str:
         known = series.agreement_phases()
         what = "carries an agreement index"
     else:
+        known = series.paths()
+        held = Counter(d.code for e in series.entries for d in e.diagnostics
+                       if d.code in (*HOLD_CODES, "HOLD_BLOCKED_PLAN")
+                       and _own_path(e, path) in d.where)
+        # a real name's nearest row is another parameter, often another phase's,
+        # so only a name that can be wrong is offered one
+        real = (is_literal_path(path) and help_key_for(path) not in (None, "vars.*")
+                and no_such_name(path, known, len(series.phase_names or ())) is None)
+        hint = "" if held or real else did_you_mean(path, known, n=1)
         return (f"no pattern in this series carries {path!r}: it is not a "
                 f"refined parameter of any entry (available: "
-                f"{', '.join(series.paths()[:6])}…)")
+                f"{', '.join(known[:6])}…)"
+                + "".join(f"; {code} names it in {n} of {len(series.entries)} patterns"
+                          for code, n in held.items())
+                + ("; each fit kept it, or what it is tied to, fixed, or the model "
+                   "has no such parameter" if real and not held else "")
+                + (f"; {hint}" if hint else ""))
     prefix, _, phase = path.partition(".")
     return (f"no pattern in this series carries {path!r}: no phase named "
             f"{phase!r} {what} here"
@@ -707,7 +767,8 @@ class SeriesCodeCount(Base):
     code: str
     #: one ``where`` path of it, read into the series numbering
     #: (:attr:`SeriesResult.phase_names`); ``None`` where the code named no
-    #: path, so a row about the whole fit is never keyed on an empty string
+    #: path, so a row about the whole fit is never keyed on an empty string,
+    #: and where it named a position in its own pattern (a 2θ span, a file line)
     path: str | None = None
     #: the patterns it fired on at this path, each pattern counted once
     count: int
@@ -1256,8 +1317,29 @@ class SeriesResult(Base):
         gap in a trajectory is a real thing (a phase that was not in the model
         yet, a stage that did not run) and inventing a value for it would be
         exactly the confident-wrong-singleton failure the FitReport gates
-        against.
+        against.  A parameter no pattern has a row for gives an empty
+        trajectory and a ``UserWarning`` saying why.  A path that names no
+        parameter raises ``KeyError`` with the nearest one (WP-2422).
         """
+        return self._lookup(path)
+
+    def _lookup(self, path: str) -> Trajectory:
+        """:meth:`trajectory`'s body, called by both public verbs so the
+        warning points at the line that called either."""
+        traj = self._points(path)
+        if traj.positions or not self.entries:
+            return traj
+        if self.is_derived_path(path):
+            raise KeyError(f"{path!r} names a derived curve, which "
+                           "SeriesResult.resolve_trajectory() reads.")
+        if wrong := no_such_name(path, self.paths(), len(self.phase_names or ())):
+            raise KeyError(wrong)
+        warnings.warn(_unservable(self, path), UserWarning, stacklevel=3)
+        return traj
+
+    def _points(self, path: str) -> Trajectory:
+        """:meth:`trajectory` without its warning, for a caller that judges an
+        empty one itself."""
         traj = Trajectory(path=path, x_label=self.x_label)
         traj.phase, traj.atom = self._names_of(path)
         for i, (e, xv) in enumerate(zip(self.entries, self.x, strict=True)):
@@ -1490,7 +1572,7 @@ class SeriesResult(Base):
                     return self.magnetic_trajectory(name or None)
                 return self.agreement_trajectory(name,
                                                  metric=prefix.rstrip("."))
-        return self.trajectory(path)
+        return self._lookup(path)
 
     def is_derived_path(self, path: str) -> bool:
         """Whether the dot-path ``path`` names a *derived* curve rather than a refined
@@ -1648,7 +1730,8 @@ class SeriesResult(Base):
         resolved: dict[str, dict[int, tuple[float, float | None]]] = {}
         with_esd: list[bool] = []
         for p in paths:
-            traj = self.resolve_trajectory(p)
+            traj = (self.resolve_trajectory(p) if self.is_derived_path(p)
+                    else self._points(p))
             if not traj.positions and self.entries:
                 raise ValueError(_unservable(self, p))
             resolved[p] = {pos: (v, s) for pos, v, s
@@ -1940,17 +2023,38 @@ class SeriesResult(Base):
                              f"independent cold pair reproduces "
                              f"{s.cold_ratio:.2f}× of it")
 
-        held = sorted({p for e in self.entries for d in e.diagnostics
-                       if d.code == "PHASE_UNCONSTRAINED" for p in d.where})
-        n_held = sum(any(d.code == "PHASE_UNCONSTRAINED" for d in e.diagnostics)
-                     for e in self.entries)
+        # PHASE_UNCONSTRAINED's ``where`` names the paths it held and the
+        # paths of the findings it absorbed, a scale on its floor among them.
+        # A floored value is a limit the fit reached, not one handed in, so
+        # it is told apart by its row's ``at_bound``, the bound findings'
+        # projection, rather than listed as held
+        held_by: dict[str, set[int]] = {}
+        bound_by: dict[str, set[int]] = {}
+        for i, e in enumerate(self.entries):
+            on_bound = {r.path for r in e.parameters if r.at_bound}
+            for d in e.diagnostics:
+                if d.code != "PHASE_UNCONSTRAINED":
+                    continue
+                for p in d.where:
+                    (bound_by if p in on_bound else held_by).setdefault(
+                        p, set()).add(i)
+        held = sorted(held_by)
+        bound = sorted(bound_by)
+        n_held = len(set().union(*held_by.values()))
+        n_bound = len(set().union(*bound_by.values()))
         if held:
             lines.append(f"    phase support: held in {n_held} of "
                          f"{len(self.entries)} patterns ({', '.join(held[:4])}"
                          f"{' …' if len(held) > 4 else ''}) — a held value is "
                          f"the one you handed in, not a measurement, so it is "
                          f"not a point on a trajectory either")
-        else:
+        if bound:
+            lines.append(f"    phase support: on a bound in {n_bound} of "
+                         f"{len(self.entries)} patterns ({', '.join(bound[:4])}"
+                         f"{' …' if len(bound) > 4 else ''}) — of a phase the "
+                         f"data cannot see, so the value is the limit, not a "
+                         f"measurement")
+        if not (held or bound):
             lines.append("    phase support: every phase carried the data in "
                          "every pattern (no PHASE_UNCONSTRAINED)")
 

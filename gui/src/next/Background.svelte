@@ -59,6 +59,7 @@
    * points are edited the y frame stays where it was, so the axes do not move
    * under the pointer between one click and the next.
    */
+  import type { Picked } from "./agent";
   import { instrumentScript, type Say } from "./console";
   import { fontLoads } from "./fonts";
   import { ApiError, api, type InstrumentEdit } from "../api";
@@ -498,6 +499,11 @@
              top: below ? s.y + 10 : s.y - 10, below };
   });
   const barPoint = $derived(selected !== null ? points[selected] ?? null : null);
+
+  /** The selected point, for the agent (WP-2401). */
+  export function selectedItems(): Picked[] {
+    return barPoint ? [{ path: barPoint.path, words: `point at ${barPoint.two_theta.toFixed(2)}°` }] : [];
+  }
   const barTerm = $derived(barPoint ? terms.find((t) => t.path === barPoint.path)
     ?? header?.terms.find((t) => t.path === barPoint.path) ?? null : null);
 

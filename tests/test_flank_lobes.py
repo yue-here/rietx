@@ -245,15 +245,14 @@ def test_an_unmodelled_phase_still_reads_as_unmatched():
     _plot_state(structure, ins, doped, "wp1977_unmodelled_si")
 
 
-def test_a_lower_symmetry_split_keeps_the_reindex_pointer():
+def test_a_lower_symmetry_split_names_the_cell():
     """The case WP-1977's generality review named: a tetragonal specimen
     (c/a = 1.004) modelled cubic.  Each line with an l component splits.  At
     low angle the data do not resolve the split, and the row says so; higher
-    up they do.  Before WP-1977 this fit got ``reindex_or_recheck_cell`` at
-    0.4 and a capped ``add_impurity_phase`` with re-indexing first among its
-    alternatives, from the resolved components.  It still gets both: the
-    unresolved rows are left out of the impurity count, the resolved ones are
-    not."""
+    up they do.  This fit gets a capped ``add_impurity_phase`` with
+    re-indexing first among its alternatives, from the resolved components:
+    the unresolved rows are left out of the impurity count, the resolved ones
+    are not."""
     from rietx.model.forward import compile_model
     from rietx.params.vector import ParameterTable
 
@@ -287,7 +286,6 @@ def test_a_lower_symmetry_split_keeps_the_reindex_pointer():
                for u in rows), rows
     # the longer c puts every split component below its cubic line
     assert all(u.flank.offset_fwhm < 0 for u in rows if u.flank.on_flank), rows
-    assert _active(report, "reindex_or_recheck_cell")
     impurity = _active(report, "add_impurity_phase")
     assert impurity and impurity[0].alternatives[0] == "reindex_or_recheck_cell"
     _plot_state(structure, ins, split, "wp1977_tetragonal_split")

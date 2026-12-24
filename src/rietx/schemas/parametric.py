@@ -689,11 +689,17 @@ class RefinedParametricEquation(Base):
             raise ValueError(f"equation {equation.name!r} takes {len(self.covariance)} "
                              f"variables' rows, in result.parametric's order; got "
                              f"{len(coefficients)}")
-        defs: dict[str, Expression] = {}
-        for d in definitions:
-            if d.equation.basis == "expression":
-                defs[d.equation.name] = Expression(d.equation.expression).inline(defs)
-        tree = Expression(equation.expression).inline(defs)
+        defs = {d.equation.name: Expression(d.equation.expression)
+                for d in definitions if d.equation.basis == "expression"}
+        tree = Expression(equation.expression)
+        # one level a pass, so the order of ``definitions`` does not matter: a
+        # result lists its intermediates first, and one may name an equation
+        # with a target.  A chain is at most ``len(defs)`` deep, and a cycle
+        # is left as a name with no value
+        for _ in defs:
+            if defs.keys().isdisjoint(tree.names):
+                break
+            tree = tree.inline(defs)
         for c, v in coordinates.items():
             _finite(v, f"coordinate {c!r}")
         bindings = {c.term: c.value for c in coefficients}

@@ -588,6 +588,7 @@ def test_the_emission_line_columns_match_fd_under_an_intensity_model(mode):
     2026-10-20: 5e-10 and 3e-7 relative here, in all three modes)."""
     s, _ = _overlapped_lab6(w=8e-3)
     ins = Instrument.bragg_brentano(radiation="CuKa")
+    ins.source.lines[0].wavelength.vary = None     # the anode's name fixed it
     ins.profile.w.value = 8e-3
     ins.background = BackgroundChebyshev(
         coefficients=[Parameter(value=v) for v in (30.0, -4.0, 1.0)])

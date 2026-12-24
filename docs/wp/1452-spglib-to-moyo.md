@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: The repo's own process
 Depends on: 1327, 1418, 1419 (the v1.6 magnetic PRs carry most of the call sites)
-Priority: P3 2026-12-19 — P2's row since #2316 and #2322 (the setting a bare label names, a decision with a named user that PRs #2315 and #2323 and difference 1 wait on), down a rung: nothing here starts until the maintainer answers it. Yue set the direction (moyopy for everything, at some point) with no date
+Priority: P3 2026-12-19 — P2's row since #2316 and #2322 (the setting a bare label names, a decision with a named user that difference 1 waits on; PRs #2315 and #2323 have merged), down a rung: nothing here starts until the maintainer answers it. Yue set the direction (moyopy for everything, at some point) with no date
 
 ## Goal
 
@@ -97,12 +97,22 @@ spglib convention, as PRs against the migration branch once it exists.
 
 ### Inherited
 
+- **2026-12-23, from the merge round: PR #2315 merged (mustachefeeling), so a magnetic group typed
+  as a number no longer claims a setting.** For the 218 groups whose operators sit in the other
+  origin choice, `MagneticSymmetry.setting` is `None` where it said "identity". The nine numbers
+  that name two axis settings are refused, in and out of TOPAS. No setting changed. *Still open
+  here:* which setting a bare number should give (Mike's), and item (3) of the 2026-12-19 entry
+  below. The TOPAS writer still writes `mag_space_group 227.131` for operators in origin choice 1,
+  and TOPAS builds origin choice 2 from that number. The review put that first, since the file then
+  states another structure and nothing says so. *Two sentences it left:* `coverage.py`'s
+  `mag_space_group` row says a number is the group, with no word on the nine. `structure-files.md`
+  says a number resolves to its standard setting, which is untrue for the 218.
 - **2026-12-23, from the merge round: PR #2323 merged as `f77e46d80`.** A CIF with a bare
   two-origin symbol and no operators now reads in origin choice 1 and warns, as Yue ruled on
   2026-12-20. Item (4) of the 2026-12-19 entry below is done, and so is that entry's "PR #2323
   (open)". *Owed by whichever change follows it:* the warning's suggestion says CIF's newer DDLm
   tag names are not read. PR #2474 (Mike's draft) reads them, so when it lands it drops that
-  wording and its two test cases.
+  wording and its two test cases. *Done 2026-12-24*, in PR #2615.
 
 - **2026-12-19, from the issue triage (#2316 and #2322, a question of rule with
   measurements): which setting a bare group label names, on every route.** This WP's
@@ -117,7 +127,7 @@ spglib convention, as PRs against the migration branch once it exists.
     (Pc′c2′) primes `x,-y,z+1/2`, a glide normal to **b**, where Table S3 primes the glide
     normal to **a**; `magnetic_group("227.131")` returns origin-choice-1 operators
     (`-x+1/4,-z+1/4,-y+1/4,-1`). The reporter's evidence for the nine (11 MAGNDATA files in
-    four groups, each equal to the published generators) was not re-run. PR #2315 (open)
+    four groups, each equal to the published generators) was not re-run. PR #2315 (merged 2026-12-23)
     stores no identity transform for the 227 and refuses a bare number for the nine, in and
     out of TOPAS; it changes no setting.
   - **#2322.** A bare two-origin label means different things by route at `dce392764`:
@@ -314,6 +324,13 @@ spglib convention, as PRs against the migration branch once it exists.
 - Issue #426 and the maintainer's reply of 2026-09-23.
 
 ## Handover log
+
+- **2026-12-23** — Both pull requests that waited on this WP's setting question have merged, and
+  neither changes which library rietx calls. A CIF with a bare two-origin symbol now reads in origin
+  choice 1 and warns (PR #2323). A magnetic group typed as a number no longer claims a setting
+  (PR #2315). Both are recorded under `### Inherited`, with what each left. Docs only (PR #2567). *Next:* the
+  TOPAS file that states the wrong origin for 218 magnetic groups, which is Mike's. Then the setting a
+  bare magnetic number gives, also Mike's.
 
 - **2026-12-20** — Yue ruled the origin a CIF route takes (given in a ghostshift close-out
   session; pointer in [rulings.md](../rulings.md) § Promoted, beside Rule 1). The question: a

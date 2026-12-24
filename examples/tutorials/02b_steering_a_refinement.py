@@ -101,7 +101,7 @@ both = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=(15, 130))
 ]
 
 # %% [markdown]
-# The first [`HIGH_CORRELATION`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#high-correlation) warning says the zero shift and the displacement move together completely.
+# The first [`HIGH_CORRELATION`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#high-correlation) finding says the zero shift and the displacement move together completely.
 # The fit could trade one against the other without changing the pattern, so neither value is a measurement.
 # The cell's a and c are correlated with the zero shift too.
 # [About correlations and esds](https://rietx.org/docs/stable/concepts/correlations.html#what-to-do-about-a-correlation) lists the ways out.
@@ -185,8 +185,7 @@ print(ref.summary(deliverable="structure"))
 #
 # - `report` reads the difference curve region by region. It counts the misfit regions and the observed peaks with no reflection under them, and lists the regions carrying most of χ². Find those peaks before quoting a structure, because a weak second phase would explain them.
 # - When too little of the misfit sits in regions it can explain, Layer 1 abstains from naming a cause. An abstention is an answer: no single correction is indicated.
-# - `fixed parameters to consider` counts the fixed parameters that rietx predicts would each improve the fit by more than an extra parameter costs. The count is arithmetic. Whether a parameter means anything for this specimen is for you to judge.
 # - [`exchangeability`](https://rietx.org/docs/stable/reference/report-evidence.html#exchanges) lists held parameters whose effect a free one could imitate. Fitting each rival alone, with the other held, settles which one the data choose.
 # - `protocol` is what you report alongside the numbers: the plan, what was held, and the observation count.
 #
-# [About the report](https://rietx.org/docs/stable/concepts/report.html) explains each layer, and [How to choose the next parameter to free](https://rietx.org/docs/stable/guides/next.html) ranks them.
+# [About the report](https://rietx.org/docs/stable/concepts/report.html) explains each layer. The summary does not say whether to free another parameter, because a better fit is not evidence of a better value. [How to choose the next parameter to free](https://rietx.org/docs/stable/guides/next.html) tests one you have a physical reason for.

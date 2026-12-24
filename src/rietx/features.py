@@ -390,6 +390,7 @@ FEATURES: dict[str, Feature] = {
             "microstructure § Stephens anisotropic strain",
             "microstructure § Symmetry and the allowed coefficients",
             "microstructure § The positivity cone, the seed and the guard",
+            "microstructure § The strain surface",
         ),
     ),
     "magnetic_structure": Feature(
@@ -404,6 +405,7 @@ FEATURES: dict[str, Feature] = {
             "intensities § The magnetic structure factor",
             "intensities § The magnetic component's own width",
             "intensities § The dipole approximation",
+            "intensities § When the data support a moment",
             "parameterisation § Magnetic moment constraints",
             "parameterisation § Moment degrees of freedom",
             "esds § A moment angle at a direction the symmetry fixes",
@@ -423,6 +425,14 @@ FEATURES: dict[str, Feature] = {
         "Satellites of a propagation vector (Phase.propagation_vector)",
         theory=(
             "peak-positions § Satellites of a propagation vector",
+        ),
+    ),
+    "propagation_vector_search": Feature(
+        "Propagation vectors ranked against satellite positions (search_kvector)",
+        theory=(
+            "propagation-vector-search § The chance of a match",
+            "propagation-vector-search § The chance level over a grid",
+            "propagation-vector-search § Peaks that crowd the nuclear lines",
         ),
     ),
     "background_curve": Feature(
@@ -592,6 +602,16 @@ FEATURES: dict[str, Feature] = {
             "subgroups § What the generator is checked against",
             "subgroups § Wyckoff positions from the operations",
             "subgroups § Splitting a Wyckoff position",
+        ),
+    ),
+    "fourier_maps": Feature(
+        "Observed and difference Fourier maps of a Rietveld fit (fourier_maps)",
+        theory=(
+            "fourier § The coefficients",
+            "fourier § The synthesis",
+            "fourier § The phase when f″ is declared",
+            "fourier § Peaks and their significance",
+            "fourier § Model bias",
         ),
     ),
 }

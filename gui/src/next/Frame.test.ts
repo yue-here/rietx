@@ -27,6 +27,7 @@ const applyAction = vi.fn(async (kind: string, _paths?: string[]) => ({
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; },
   api: {
+    agentView: () => {},
     settings: async () => ({ ui: settingsUi }),
     patchSettings: (ui: any) => patchSettings(ui),
     patchProject: (patch: any) => patchProject(patch),
@@ -618,20 +619,20 @@ describe("the File menu's exports", () => {
   });
 
   it("says a fit is needed at a step no fit gave (WP-2406)", async () => {
-    fit = { statistics: { rwp: 0.1 }, fitted: false };
+    fit = { statistics: { rwp: 0.1 }, fitted: false, unwritable: { cif: "Step n0002 was never fitted" } };
     const cif = await exportItem("Refined structure (CIF)…");
     expect(cif.title).toBe("Run a fit first");
   });
 
-  it("says a fit is needed where the fit was drawn again from its node (WP-2406)", async () => {
-    fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true };
+  it("gives the server's reason where a step cannot vouch for the file (WP-1990)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, unwritable: { cif: "Step n0005 was fitted over other points" } };
     const cif = await exportItem("Refined structure (CIF)…");
-    expect(cif.title).toMatch(/^The history keeps no covariance/);
+    expect(cif.title).toBe("Step n0005 was fitted over other points");
   });
 
-  it("keeps the reflections open where the fit was drawn again (WP-2406)", async () => {
-    fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true };
-    expect((await exportItem("Reflections (CSV)…")).disabled).toBe(false);
+  it("offers the HTML report of a fit drawn again from its step (WP-1990)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, unwritable: {} };
+    expect((await exportItem("Fit report (HTML)…")).disabled).toBe(false);
   });
 
   it("says a fit is needed when there is none", async () => {

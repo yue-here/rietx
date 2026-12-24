@@ -132,6 +132,14 @@ intensity, 1 on counts. Where $y \approx n$, $H$ is the Poisson information of t
 intensities in counts, so the decrement is the squared distance left in their esds. At $\mathrm{tol} = 0$ the cycles are plain
 {eq}`fm-lebail` and their number is fixed.
 
+The fit report's Le Bail gap reads the partition's $R_{wp}$ and no intensity, so its
+partition can stop earlier. In counts the decrement is the fall in $\chi^2$ still
+to come, and half of it over $\chi^2$ is the relative fall in $R_{wp}$. The gap stops
+once that prediction is under {{ LEBAIL_GAP_TOL }} for {{ LEBAIL_MISFIT_STREAK }}
+Newton iterations running. The prediction can read low while reflections are
+still leaving the floor. On 504 partitions of up to 4 003
+reflections the ratio stopped at most 0.44 % from its settled value.
+
 Two reflections the data barely separate are two variables, and the solve takes
 their split to the maximum of the likelihood. That split is the data's, and its
 esd is large. On fluorapatite one such pair lies $10^{-4}$ Å apart. Plain cycles

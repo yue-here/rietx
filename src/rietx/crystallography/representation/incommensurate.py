@@ -51,8 +51,8 @@ from .irreps import (
     LittleGroup,
     SmallIrrep,
     _is_reciprocal_lattice_vector,
+    _little_group_on_line,
     extended_little_group_on_line,
-    little_group_on_line,
     small_irreps_of,
 )
 from .order_parameter import ORDER_PARAMETER_KINDS
@@ -503,7 +503,7 @@ def fixed_dimension(lop: LineOrderParameter, stabiliser) -> int:
 def line_irreps(space_group, q, lambdas) -> tuple[SmallIrrep, ...]:
     """The small irreps of G_k on a line, convenience for
     :func:`line_order_parameter`."""
-    return small_irreps_of(little_group_on_line(space_group, q, lambdas))
+    return small_irreps_of(_little_group_on_line(space_group, q, lambdas, "line_irreps"))
 
 
 __all__ = [

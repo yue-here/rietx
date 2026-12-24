@@ -97,13 +97,15 @@ got.torsions[0].angle, got.torsions[0].stderr
 
 The answer has esds while the last fit's covariance is still live, which is from the end of `Refinement.fit` or `Refinement.run_stage` to the next edit.
 The esds come from the covariance the fit's parameter esds were read off, with the Bérar-Lelann factor already in it, so a row the table lists carries the same numbers in both.
-With no live fit, before one, after an edit or a checkout, the values are the current model's and every esd is `None`.
+After a checkout to a fitted node, the covariance is computed again at the node's values.
+With no live fit, before one or after an edit, the values are the current model's and every esd is `None`.
 The verb returns `None` in Le Bail and Pawley mode, as the result does.
 
 A distance prints on one line, such as `Ca1–O5  2.3898(50) Å  5_565` from the fluorapatite tutorial fit.
 
 Geometry is computed for a Rietveld fit only.
 In Le Bail and Pawley mode `RefinementResult.geometry` is `None`, because the dummy atom those modes require is not a structure to measure.
+For the same reason a phase that states a cell and no atoms has no rows beside Rietveld phases, and a note names it.
 The table is computed when the fit closes.
 The covariance it needs comes from the final Jacobian, and the Jacobian is not stored.
 

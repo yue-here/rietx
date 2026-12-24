@@ -827,3 +827,99 @@ def test_the_held_flag_counts_the_files_refined_names_not_the_coefficients(
     assert "refines 2 names" in d.message
     assert "2 free parameters fewer" in d.message
     assert "larger space" not in d.suggestion
+    # round 4 item 3: both arguments feed σ and γ alike, so each is named
+    # once and the coefficients are listed bare
+    assert d.message.count("TOF_PV's FWHM") == 1
+    assert d.message.count("TOF_PV's Lorentzian fraction") == 1
+    assert "(sig1, gam1)" in d.message
+
+    # names feeding different coefficients: grouped, each name still once
+    (tmp_path / "mixed").mkdir()
+    model, bank = _bank(tmp_path / "mixed", phase=_PHASE + _SHAPE.replace(
+        "TOF_PV(@, 50, @, 0.3", "TOF_PV(@fw, 50, !lor, 0.3").replace(
+        "!a0, 20", "@a0, 20"))
+    diagnostics = []
+    TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0,
+                         diagnostics=diagnostics)
+    (d,) = [d for d in diagnostics if d.code == "TOPAS_TOF_FLAG_HELD"]
+    assert "sig1, gam1 from fw; alpha0, alpha1, beta0, beta1 from a0" in d.message
+    assert d.message.count(" fw") == 1 and d.message.count(" a0") == 1
+
+
+# ------------------------------- the number after `;:`, and `existing_prm`
+
+_LAW_SHAPE = ('    peak_type pv pv_lor 0 pv_fwhm = {width};\n'
+              '    TOF_Exponential(!a0, 20, !a1, 4, 1, t1, -)\n'
+              '    TOF_Exponential(!b0, 2, !b1, 0.5, 4, t1, +)\n')
+
+
+@pytest.mark.parametrize("head, width", [
+    ("", "3 D_spacing"),
+    ("local w = 3 D_spacing;: 0\n", "w"),
+    ("prm k 3\nlocal w = k D_spacing;: 0.00000\n", "w"),
+    ("prm !k 1.5\nexisting_prm k *= 2;\n", "k D_spacing"),
+    ("prm w = 1.5 D_spacing;\nexisting_prm w *= 2;\n", "w"),
+    ("local w = 1.5 D_spacing;: 0.00000\nlocal u = 2 w;\n", "u"),
+    ("local w = 1.5 D_spacing;\nlocal u = 2 w;: 0\n", "u"),
+])
+def test_a_law_reads_its_equation_and_its_edits(tmp_path, head, width):
+    """A `: 0` after an equation asks TOPAS for its value (Technical Reference
+    version 9, § 2.9), and `existing_prm` edits a parameter (§ 2.11). The law is
+    then read whole, so nothing is said of it."""
+    diags: list = []
+    read_topas_inp(_inp(tmp_path, head + _HEAD + _PHASE + _LAW_SHAPE.format(width=width)),
+                   diagnostics=diags)
+    assert "TOPAS_VALUE_UNSETTLED" not in [d.code for d in diags]
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="3 D_spacing"))
+    _, bank = _bank(tmp_path, head=head + _HEAD,
+                    phase=_PHASE + _LAW_SHAPE.format(width=width))
+    assert {k: v.value for k, v in bank.profile.items()} == pytest.approx(
+        {k: v.value for k, v in plain.profile.items()}, rel=1e-12)
+    assert plain.profile["sig1"].value > 0 and bank.refused == plain.refused
+
+
+@pytest.mark.parametrize("prm, shape", [
+    ("prm !k 3\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _LAW_SHAPE.format(width="k D_spacing")),
+    ("prm !k 20\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _SHAPE.replace("!a0, 20", "!a0, = k;")),
+    # a macro argument that names the parameter, with no equation to read
+    ("prm !k 10000\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _SHAPE.replace("1, t1, -", "1, k, -")),
+    ("prm !k 1\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _SHAPE.replace("1, t1, -", "k, t1, -")),
+    ("prm !k 5000\nif Prm_There(k) { existing_prm k = 4; }\n",
+     "    start_X = k;\n" + _SHAPE),
+])
+def test_a_law_over_an_edit_not_applied_says_so(tmp_path, prm, shape):
+    diags: list = []
+    read_topas_inp(_inp(tmp_path, prm + _HEAD + _PHASE + shape), diagnostics=diags)
+    (one,) = [d for d in diags if d.code == "TOPAS_VALUE_UNSETTLED"]
+    assert "existing_prm k = 4;" in one.message and "was read as" in one.message
+
+
+def _two_banks(tmp_path, head, first, second):
+    """``alpha0`` of two datasets whose leading exponential takes ``= q;``, and
+    what the reader could not settle."""
+    shape = _LAW_SHAPE.format(width="3 D_spacing").replace("!a0, 20", "!a0, = q;")
+    diags: list = []
+    model = read_topas_inp(_inp(tmp_path, head + "".join(
+        _HEAD + f"\n{prms}\n" + _PHASE + shape for prms in (first, second))),
+        diagnostics=diags)
+    return ([bank.profile["alpha0"].value for bank in model.tof_banks.values()],
+            [d for d in diags if d.code == "TOPAS_VALUE_UNSETTLED"])
+
+
+@pytest.mark.parametrize("head, first, second, values", [
+    # each dataset's own `local`, over a parameter of the file
+    ("prm !k 2\n", "local !q = 10 k;: 0", "local !q = 5 k;: 0", (20, 10)),
+    ("prm !k 2\n", "local !q = 10 k;", "local !q = 5 k;\nexisting_prm q += k;", (20, 12)),
+    # one parameter of the file, edited in the dataset after its own
+    ("", "prm !q 20", "existing_prm q = 10;", (10, 10)),
+])
+def test_a_dataset_reads_the_files_parameters_and_edits(
+        tmp_path, head, first, second, values):
+    got, said = _two_banks(tmp_path, head, first, second)
+    want, _ = _two_banks(tmp_path, "", *(f"local !q {v}" for v in values))
+    assert got == pytest.approx(want, rel=1e-12) and want[0] > 0
+    assert said == []

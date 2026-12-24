@@ -131,9 +131,8 @@ class _Linear:
     Linear in the physical values, so its partials are the constant
     coefficients: the shape ``origin.origin_partials`` chains through C,
     inside the soft-restraint block.  ``index`` is its place in
-    ``Structure.restraints``, the stable key its report row and every
-    ``RESTRAINT_TENSION`` finding carry (``restraints.<index>``), so a series
-    counts one row as one row however many paths it reads.
+    ``Structure.restraints``, the stable key its report row carries
+    (``restraints.<index>``), one row however many paths it reads.
     """
 
     index: int
@@ -1074,37 +1073,25 @@ def _torsion_row_partials(r_phys, row, it, values, idx, pref, *,
 # reporting
 # ----------------------------------------------------------------------
 def summarise_restraints(compiled: CompiledRestraints | None, values: dict,
-                         weight_scale: float = 1.0, *,
-                         keep: list[bool] | None = None):
+                         weight_scale: float = 1.0):
     """A :class:`RestraintReport` of computed-vs-target deviations, or None.
 
     Deviations in units of σ are the headline — an over-tight restraint
-    fighting the data shows up as a large ``deviation_over_sigma`` here and,
-    past a threshold, a ``RESTRAINT_TENSION`` diagnostic (never hide a bad
-    sub-fit).  ``restraint_chi2`` = Σ weight·(dev/σ)² is S_G at unit c_w.
+    fighting the data shows up as a large ``deviation_over_sigma`` here
+    (never hide a bad sub-fit).  ``restraint_chi2`` = Σ weight·(dev/σ)² is S_G at unit c_w.
 
     ``weight_scale`` is the stage's c_w (McCusker eq 7), recorded rather than
     applied: it is what turns the reported S_G into the penalty the fit
     actually minimised, and without it a reader of a result — which carries no
     plan — cannot tell a satisfied restraint from a barely-weighted one.
-
-    ``keep``, one flag per compiled item, reports only the items flagged, with
-    ``restraint_chi2`` over their rows: a joint fit's cut into the restraints
-    it holds once and those each pattern holds (``joint._restraint_rows_held``),
-    so the cut is this report and never a second sum beside it.
     """
     if compiled is None:
         return None
     from ..schemas.results import RestraintReport, RestraintRow
 
-    if keep is not None and len(keep) != len(compiled.items):
-        raise ValueError(f"keep has {len(keep)} flags for {len(compiled.items)} "
-                         "compiled restraints; give one per item")
     rows = []
     chi2 = 0.0
-    for n, it in enumerate(compiled.items):
-        if keep is not None and not keep[n]:
-            continue
+    for it in compiled.items:
         if isinstance(it, _Plane):
             dist, _ = _plane_geometry_np(it, values)
             for k, dk in enumerate(dist):

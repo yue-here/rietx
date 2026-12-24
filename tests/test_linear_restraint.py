@@ -11,7 +11,7 @@ the pattern fixes the total and leaves the partition flat (an unrestrained
 fit's weight fraction carries an esd near 1), and only the declared ratio
 decides it.  The same pair on their own cells (3.615 and 3.524 Å): the lines
 separate at high angle, the data measure the partition themselves, and a
-declared ratio the data contradict is reported as `RESTRAINT_TENSION`.
+declared ratio the data contradict shows in the row's `deviation_over_sigma`.
 """
 
 from __future__ import annotations
@@ -300,7 +300,7 @@ def test_the_declared_ratio_decides_a_flat_partition(flat_pattern):
     q = res.qpa.phases[0]
     assert abs(q.weight_fraction - w_true) < q.weight_fraction_stderr
     assert q.weight_fraction_stderr < 0.01
-    assert not [d for d in res.diagnostics if d.code == "RESTRAINT_TENSION"]
+    assert abs(res.restraints.rows[0].deviation_over_sigma) < 0.1
     _save(res, "linear_restraint_flat.png")
 
 
@@ -310,26 +310,26 @@ def test_a_ratio_the_data_cannot_see_is_never_in_tension(flat_pattern):
     data measure the partition themselves (the next test)."""
     _, ratio = _truth(FLAT)
     res = _fit(FLAT, flat_pattern, [_ratio_row(FLAT, ratio + 0.1, 0.02)])
-    assert not [d for d in res.diagnostics if d.code == "RESTRAINT_TENSION"]
     assert abs(res.restraints.rows[0].deviation_over_sigma) < 0.1
 
 
 def test_a_ratio_wrong_by_five_sigma_is_reported_under_one_key(separate_pattern):
     """Where the data measure the partition (W_Cu ± 0.002 unrestrained), a
-    ratio declared 5σ off fires ``RESTRAINT_TENSION`` (−3.6σ measured), once,
-    keyed on the row and not its paths; the true ratio does not.
+    ratio declared 5σ off ends −3.6σ from its target on one report row, keyed
+    on the restraint and not its paths; the true ratio ends within 1σ.  No code
+    says so (WP-2005 removed ``RESTRAINT_TENSION``): the row is the report.
 
-    The margin over the 3σ threshold (0.62σ) is the fixed noise draw's
-    (seed 3), not the solver's: refitting from a start scale moved by
-    (1 + k·1e-14), k = ±1, ±3, ±7, 20, moved −3.616085σ by under 1e-12σ
-    (darwin arm64, 2026-11-25)."""
+    The value is the fixed noise draw's (seed 3), not the solver's: refitting
+    from a start scale moved by (1 + k·1e-14), k = ±1, ±3, ±7, 20, moved
+    −3.616085σ by under 1e-12σ (darwin arm64, 2026-11-25)."""
     _, ratio = _truth(SEPARATE)
     good = _fit(SEPARATE, separate_pattern, [_ratio_row(SEPARATE, ratio, 0.02)])
-    assert not [d for d in good.diagnostics if d.code == "RESTRAINT_TENSION"]
+    assert abs(good.restraints.rows[0].deviation_over_sigma) < 1.0
     bad = _fit(SEPARATE, separate_pattern, [_ratio_row(SEPARATE, ratio + 0.1, 0.02)])
-    found = [d for d in bad.diagnostics if d.code == "RESTRAINT_TENSION"]
-    assert len(found) == 1 and found[0].where == ["restraints.0"]
-    assert "linear restraint restraints.0 (Cu/(Ni) = " in found[0].message
+    (row,) = bad.restraints.rows
+    assert (row.kind, row.path) == ("linear", "restraints.0")
+    assert row.deviation_over_sigma == pytest.approx(-3.6, abs=0.1)
+    assert "RESTRAINT_TENSION" not in {d.code for d in bad.diagnostics}
     _save(bad, "linear_restraint_tension.png")
 
 
@@ -360,8 +360,8 @@ def test_an_occupancy_an_earlier_stage_moved_is_still_reported(separate_pattern)
 def test_a_series_where_the_ratio_decides_each_partition():
     """Three flat patterns of one conserved ratio and a moving partition's
     noise: every pattern's W_Cu lands within two esds of the truth, and a
-    second chain declared 5σ wrong on the separated pair counts its tension
-    as one row of the series, keyed ``restraints.0``."""
+    second chain declared 5σ wrong on the separated pair keeps each pattern's
+    deviation on that pattern's own result, keyed ``restraints.0``."""
     w_true, ratio = _truth(FLAT)
     plan = rx.RefinementPlan(stages=[Stage("scales", STAGE)])
     patterns = [_pattern(FLAT, seed) for seed in (11, 12, 13)]
@@ -374,19 +374,16 @@ def test_a_series_where_the_ratio_decides_each_partition():
 
     _, ratio = _truth(SEPARATE)
     patterns = [_pattern(SEPARATE, seed) for seed in (21, 22, 23)]
-    series = rx.refine_sequential(
-        patterns, _pair(SEPARATE, (8e-4, 8e-4),
-                        [_ratio_row(SEPARATE, ratio + 0.1, 0.02)]),
-        _instrument(), plan=plan)
-    rows = [c for c in series.code_counts or [] if c.code == "RESTRAINT_TENSION"]
-    # one row of the series, never one per path the row reads; the noise puts
-    # a 5σ error at about 4σ, so it fires on most patterns: 2 of 3 measured
-    # (seeds 21 and 23 at -3.4σ and -4.1σ, seed 22 under 3σ; darwin arm64,
-    # 2026-11-25), so ``>= 2`` holds while the draws do; the nearest firing
-    # sits 0.4σ over the threshold, against under 1e-12σ that a perturbed
-    # start moved the single fit's deviation (the test above)
-    assert [(c.path, c.n_patterns) for c in rows] == [("restraints.0", 3)]
-    assert rows[0].count >= 2
+    chain = rx.SequentialRefinement(
+        _pair(SEPARATE, (8e-4, 8e-4), [_ratio_row(SEPARATE, ratio + 0.1, 0.02)]),
+        _instrument())
+    chain.fit(patterns, plan=plan)
+    rows = [row for result in chain.results_ for row in result.restraints.rows]
+    # one row a pattern, never one per path the row reads; the noise draws put
+    # a 5σ error between 2σ and 5σ (-3.4σ and -4.1σ on seeds 21 and 23, darwin
+    # arm64, 2026-11-25)
+    assert [r.path for r in rows] == ["restraints.0"] * 3
+    assert all(-5.0 < r.deviation_over_sigma < -2.0 for r in rows)
 
 
 def _save(result, name: str) -> None:
@@ -402,9 +399,9 @@ def test_the_issue_probe_needs_no_variable_and_no_plan_edit():
     rock salt and Si, Cu Kα1, 20-110°, true scale ratio 1/0.6.  Spelled as a
     variable, a multi-source tie and a ``ValueRestraint``, the unchanged
     ``mccusker_default`` plan never freed ``vars.*``, phase 1's scale went to
-    its floor and ``MODEL_FAR_FROM_DATA`` and ``RESTRAINT_TENSION`` fired.
+    its floor, the row ended in tension and ``MODEL_FAR_FROM_DATA`` fired.
     As one row on the two scales the default plan carries it: the ratio comes
-    back, and neither finding fires."""
+    back, the row is met and the finding stays silent."""
     def phase(name, group, a, atoms, scale):
         return Phase(name=name, space_group=group, cell=Cell.cubic(a),
                      atoms=[Atom(label=lab, species=sp, x=P(value=x), y=P(value=x),
@@ -435,8 +432,8 @@ def test_the_issue_probe_needs_no_variable_and_no_plan_edit():
         pattern, plan="mccusker_default")
     s0, s1 = (res.parameter(f"phases.{i}.scale").value for i in (0, 1))
     assert s0 / s1 == pytest.approx(1 / 0.6, rel=0.01)
-    codes = {d.code for d in res.diagnostics}
-    assert not codes & {"MODEL_FAR_FROM_DATA", "RESTRAINT_TENSION"}
+    assert "MODEL_FAR_FROM_DATA" not in {d.code for d in res.diagnostics}
+    assert abs(res.restraints.rows[0].deviation_over_sigma) < 3.0
 
 
 def _stale(result) -> list:

@@ -154,9 +154,9 @@ export interface Headline {
   refusedBy: string[];
   /** observed peaks with no calculated tick — an impurity, or a wrong cell */
   unindexed: number;
-  /** calculated peaks with no observed intensity — the opposite diagnosis, and
-   *  the one a mispositioned model produces at *every* peak */
-  unobserved: number;
+  /** places where the observed curve falls below a calculated peak, which a
+   *  mispositioned model produces at *every* peak */
+  belowCalc: number;
   /** null when Layer 1 spoke; the reason when it abstained */
   abstained: string | null;
   /** the *report-level* predicted Δχ², or null — see `predictionNote` */
@@ -175,7 +175,7 @@ export interface Headline {
  * this one was found by looking at a real report rather than a fixture: a single
  * "15 unindexed" badge sat beside a summary reading "0 unmatched observed peak(s)"
  * on a fit whose cell was 0.0005 Å off.  All fifteen were `unmatched_calc` —
- * calculated peaks with no observed intensity, which is what a *mispositioned*
+ * the observed curve below a calculated peak, which is what a *mispositioned*
  * model produces at every peak — and calling them unindexed would point a user at
  * an impurity that is not there.
  */
@@ -199,7 +199,7 @@ export function headline(report: any): Headline {
       .sort((a, b) => b[1] - a[1])
       .map(([name, n]) => `${name} ×${n}`),
     unindexed: unmatched.filter((u) => u.kind === "unmatched_obs").length,
-    unobserved: unmatched.filter((u) => u.kind === "unmatched_calc").length,
+    belowCalc: unmatched.filter((u) => u.kind === "unmatched_calc").length,
     abstained: report?.abstained_reason ?? null,
     predicted: predicted === undefined ? null : num(predicted),
   };
@@ -268,9 +268,10 @@ export function orderDiagnostics(list: readonly FitDiagnostic[] | null | undefin
 
 /**
  * What reading the project repaired or assumed, error first (WP-1522): the
- * pattern reader's list, then the history reader's, both off the project
- * document (`data_diagnostics`, `history_diagnostics`).  `Project` holds them
- * in memory only, so the document is their one carrier, and a repair such as
+ * pattern reader's list, the CIF's and the instrument file's, then the history
+ * reader's, all off the project document (`data_diagnostics`,
+ * `file_diagnostics`, `history_diagnostics`).  The first and last `Project`
+ * holds in memory only, so the document is their one carrier, and a repair such as
  * a declared range restored to an old log changes how the next fit moves.
  * The server stamps each with `full` and `warning_under` from the filter the
  * result's rows go through, so a panel folds them as it folds a fit's.
@@ -285,6 +286,7 @@ export function readDiagnostics(project: any,
                                 ): FitDiagnostic[] {
   const said = new Set((fit ?? []).map(noteKey));
   return orderDiagnostics([...(project?.data_diagnostics ?? []),
+                           ...(project?.file_diagnostics ?? []),
                            ...(project?.history_diagnostics ?? [])]
     .filter((d: FitDiagnostic) => !said.has(noteKey(d))));
 }

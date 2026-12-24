@@ -25,11 +25,10 @@ evidence, `parameter_paths` what it frees, and `execution` how it is carried out
   `refine_cell`, `refine_scale`, `refine_biso`, `refine_profile_widths`,
   `refine_sample_size_broadening`, `refine_sample_strain_broadening`,
   `refine_axial_asymmetry`, `refine_preferred_orientation`.
-- **index**, a search over cells, not a stage over its `parameter_paths`:
-  `reindex_or_recheck_cell`.
 - **advice**, an edit that is yours, with `parameter_paths` empty by design:
-  `add_impurity_phase`, `increase_background_flexibility`,
-  `decrease_background_flexibility`, `collect_better_data`.
+  `add_impurity_phase`.
+- only ever in another action's `alternatives`: `reindex_or_recheck_cell` (a search
+  over cells, §7d) and `increase_background_flexibility` (an edit).
 
 `refine_preferred_orientation` names its path even when the phase declares no such
 block: first declare the block on the

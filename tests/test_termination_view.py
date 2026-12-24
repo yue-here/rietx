@@ -35,7 +35,7 @@ def _fit(plan=None) -> tuple[rx.Refinement, rx.RefinementResult]:
 
 def _clean_fit() -> tuple[rx.Refinement, rx.RefinementResult]:
     """A protocol tuned to raise no diagnostic at all (WP-1302's acceptance:
-    the three stop-condition lines survive an empty diagnostics list)."""
+    the stop-condition lines survive an empty diagnostics list)."""
     structure = make_lab6()
     structure.phases[0].cell.a.value = 4.1566
     structure.phases[0].cell.b.value = 4.1566
@@ -116,43 +116,20 @@ def test_str_result_is_a_pointer_not_an_alias_still_holds():
 
 
 # ------------------------------------------------------- Refinement.summary
-def _next_line(text: str) -> str:
-    return next(ln for ln in text.splitlines() if ln.startswith("  fixed parameters to consider:"))
-
-
-def test_summary_default_prints_the_three_stop_conditions_only():
+def test_summary_default_prints_the_diagnostics_and_the_misfit_only():
     ref, _result = _fit()
     text = ref.summary()
     assert "diagnostics:" in text
     assert "  report:" in text
-    assert _next_line(text)
     assert "deliverable:" not in text
 
 
-def test_summary_the_three_stop_condition_lines_survive_zero_diagnostics():
+def test_summary_stop_condition_lines_survive_zero_diagnostics():
     ref, result = _clean_fit()
     assert not result.diagnostics
     text = ref.summary()
     assert "diagnostics: none" in text
     assert "  report:" in text
-    assert _next_line(text)
-
-
-def test_summary_counts_the_fixed_parameters_and_names_none():
-    """WP-2350 (ruled 2026-12-09): the third stop condition is a count from
-    the suggest probe, on the channels the fit ran on, and never a parameter
-    to free, since the probe cannot judge what one means for the specimen."""
-    ref, _result = _fit()
-    text = ref.summary()
-    line = _next_line(text)
-    s = ref.suggest(synthesize(), top_n=10**6)   # the same pattern and channels
-    listed = [pc for g in s.groups for pc in g.members]
-    n = sum(pc.delta_bic > 0 for pc in listed)
-    assert f": {n or 'none'} of {s.n_evaluated} " in line
-    after = text.splitlines()[text.splitlines().index(line) + 1]
-    assert ("means something physically" in after) == (n > 0)
-    assert ("missing from the model" in after) == (n == 0)
-    assert not any(pc.path in line + after for pc in listed + s.non_separable)
 
 
 def _probe(gain_over_lnn: float):
@@ -196,17 +173,27 @@ def test_summary_unknown_deliverable_raises():
         ref.summary(deliverable="not_a_real_one")
 
 
-@pytest.mark.parametrize("mode", ["lebail", "pawley"])
-def test_the_fixed_parameter_count_survives_the_extraction_modes(mode):
-    """The count's probe compiles in the fit's own mode and carries its
-    extracted intensities, so Le Bail and Pawley reach `suggest` by a different
-    path from Rietveld — and a termination view that raised there would raise
-    only after the fit had been paid for."""
+@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
+def test_summary_says_nothing_about_freeing_a_fixed_parameter(mode, monkeypatch):
+    """Ruled 2026-12-22 (WP-2350): a predicted better fit is no evidence of a
+    better value, so the summary neither counts nor names a fixed parameter
+    that would lower χ², and does not pay for the ``suggest`` probe."""
     ref = rx.Refinement(make_lab6(), _instrument(), history=False)
     ref.fit(synthesize(), mode=mode, plan=rx.RefinementPlan(stages=[
-        rx.Stage("scale_bkg", ["instrument.background.*"]),
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
         rx.Stage("cell", ["phases.*.cell.*"])]))
-    assert _next_line(ref.summary())
+    # the case has something the old line would have counted
+    s = ref.suggest(synthesize(), mode=mode, top_n=10**6)
+    assert any(pc.delta_bic > 0 for g in s.groups for pc in g.members), s.summary
+
+    calls = []
+    real = ref.suggest
+    monkeypatch.setattr(ref, "suggest", lambda *a, **kw: calls.append(a) or real(*a, **kw))
+    for deliverable in (None, "structure" if mode == "rietveld" else "cell"):
+        text = ref.summary(deliverable=deliverable)
+        assert "fixed parameters to consider" not in text
+        assert "ΔBIC" not in text and "suggest(" not in text
+    assert calls == []
 
 
 def test_summary_plot_writes_the_file_and_names_it(tmp_path):
@@ -262,11 +249,9 @@ def test_summary_refuses_a_plan_beside_a_report():
 def test_summary_leaves_the_result_as_it_found_it(tmp_path):
     """The evidence behind the ``Refinement.summary`` seat's answer-invariant
     rows in ``rietx._audit``: every option of the view reads a finished fit
-    and moves nothing in it.  The one field it writes is the report's
-    declared cross-document write, ``Statistics.identifiability_clause``
-    (WP-1108), a sentence and no fitted number."""
+    and moves nothing in it."""
     def answer(res):
-        return res.model_dump(mode="json", exclude={"statistics": {"identifiability_clause"}})
+        return res.model_dump(mode="json")
 
     ref, result = _fit()
     before = answer(result)
@@ -385,6 +370,34 @@ def test_series_deliverable_prints_every_deciding_row():
                 "phase support:", "2θ-scale anchor:", "precision vs accuracy:",
                 "good enough:"):
         assert row in text, row
+
+
+def test_series_deliverable_tells_a_floored_scale_from_a_held_path():
+    """``PHASE_UNCONSTRAINED`` names the scale on its floor it absorbed beside
+    the paths it held.  The row reads ``at_bound`` True, so the summary lists
+    it as on a bound: a floored value is a limit the fit reached, not the
+    value handed in."""
+    from rietx.schemas.common import Diagnostic
+    from rietx.schemas.results import RefinedParameter
+    from rietx.schemas.sequential import SeriesEntry
+
+    def entry(k, where):
+        told = Diagnostic(level="warning", code="PHASE_UNCONSTRAINED",
+                          message="m", where=where)
+        return SeriesEntry(index=k, label=f"p{k}", x=float(k), parameters=[
+            RefinedParameter(path="phases.0.cell.a", value=4.15, stderr=1e-5,
+                             at_bound=False),
+            RefinedParameter(path="phases.1.scale", value=0.0, stderr=1e-3,
+                             at_bound=True)], diagnostics=[told])
+
+    text = _series_result(entries=[
+        entry(0, ["phases.1.cell.a", "phases.1.scale"]),
+        entry(1, ["phases.1.scale"]),
+        SeriesEntry(index=2, label="p2", x=2.0)]).summary(deliverable="series")
+    (held,) = [ln for ln in text.splitlines() if "phase support: held" in ln]
+    assert "held in 1 of 3 patterns (phases.1.cell.a)" in held
+    (bound,) = [ln for ln in text.splitlines() if "phase support: on a bound" in ln]
+    assert "on a bound in 2 of 3 patterns (phases.1.scale)" in bound
 
 
 def test_series_deliverable_says_a_one_way_chain_did_not_measure_ordering():
