@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #@@PR@@ (17th session); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606 (17th session); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -817,7 +817,7 @@ ruling.
       PR #2503.)*
 - [x] A Rietveld phase wholly under a Pawley phase's lines read as present, whether or not it was
       there (probe of #2503). *(2026-12-24, 17th session: the reading is marginal over the Pawley
-      intensities; PR #@@PR@@.)*
+      intensities; PR #2606.)*
 - [x] The two missing overlap-group tests of WP-2374 (`PawleyBlock.overlap_groups`, the two
       suggestion texts). *(2026-12-22, 15th session: four assertions and one hand-built
       block; each planted error now fails two tests.)*
@@ -928,7 +928,8 @@ eigensolve in the projection would have lost a finished fit.
 *Gates* (worktree `.venv`, `[dev,jax]`, win32/x86-64, 6 workers, `not slow`). The 17 files that touch the
 changed functions, the documents and the names: 808 passed, 1 failed, 1 skipped. The one failure was the new
 eigensolve test's own patch target; corrected, its file passes, 26. Ruff, Vale (0 errors) and
-`tests.reader_output` (no change) are clean. The added tests take 6 s, none in the slow tail. No fast or
+`tests.reader_output` (no change) are clean. The added tests take 6 s, none in the slow tail. The round-robin's Pawley
+and PONKCS rows, slow ones included, and the backend matrix: 368 passed, 168 skipped (no torch). No fast or
 full suite: CI runs the first. *Generality*: `_audit.py` is untouched and no heuristic is added.
 
 *Next*: a blind check of the pick, then the 15th session's list.
