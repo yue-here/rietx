@@ -462,6 +462,8 @@ def _other_channels(*excluded: tuple) -> list:
     ref = rx.Refinement(*perturbed_models())
     data = synthesize()
     fit = ref.fit(data, plan=rx.RefinementPlan([rx.Stage("scale", ["phases.*.scale"])]))
+    # a step made before steps recorded their regions
+    ref.history[fit.node_id].state.excluded_regions = None
     now = data.model_copy(update={"excluded_regions": list(*excluded)})
     return rx.replay(ref.history, fit.node_id, now).diagnostics
 

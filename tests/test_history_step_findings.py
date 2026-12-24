@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import inspect
 import textwrap
+from contextlib import contextmanager
 
 import numpy as np
 import pytest
@@ -110,19 +111,35 @@ def test_what_the_step_answers_and_what_it_does_not(absent):
     assert rx.RefinementResult.model_validate_json(again.model_dump_json()).stages is None
 
 
+@contextmanager
+def _older(ref):
+    """The head as a release before steps recorded their regions wrote it."""
+    state = ref.history[ref._head_id].state
+    was, state.excluded_regions = state.excluded_regions, None
+    yield
+    state.excluded_regions = was
+
+
 def test_the_fitted_range_is_absent_once_the_channels_changed(absent):
     ref, data, fit = absent
     x = data.x()
     cut = data.model_copy(update={"excluded_regions": [(float(x[40]), float(x[60]))]})
-    assert _redrawn(ref, cut, ref._head_id).fit_range is None
+    # the step's own regions are drawn, whatever the pattern excludes now
+    assert _redrawn(ref, cut, ref._head_id).fit_range == fit.fit_range
+    with _older(ref):
+        assert _redrawn(ref, cut, ref._head_id).fit_range is None
 
 
 def test_replay_says_when_the_channels_changed(absent):
     ref, data, fit = absent
     x = data.x()
     cut = data.model_copy(update={"excluded_regions": [(float(x[40]), float(x[60]))]})
-    then, now = (replay(ref.history, ref._head_id, d) for d in (data, cut))
     codes = "HISTORY_OTHER_CHANNELS"
+    own = replay(ref.history, ref._head_id, cut)
+    assert codes not in {d.code for d in own.diagnostics}
+    with _older(ref):
+        then, now = (replay(ref.history, ref._head_id, d) for d in (data, cut))
+    assert own.y_calc == then.y_calc and own.statistics == then.statistics
     assert codes not in {d.code for d in then.diagnostics}
     (said,) = [d for d in now.diagnostics if d.code == codes]
     assert said.value == ref.history[ref._head_id].metrics.statistics.rwp
