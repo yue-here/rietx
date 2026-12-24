@@ -587,18 +587,18 @@ def test_the_width_guard_abstains_where_the_resolution_is_not_evaluable():
 
 def test_findings_are_in_the_diagnostic_emission_order():
     """``findings()`` promises 'the order the diagnostics are emitted in'
-    (``refine._guard_diagnostics``): a narrow-peak finding is emitted *before*
-    the roughness-absorption findings, so it must sort there."""
+    (``refine._guard_diagnostics``): a large-B finding is emitted *before*
+    the narrow-peak findings, so it must sort there."""
     from rietx.strategy.staged import GuardFinding, GuardReport
 
     r = GuardReport()
     narrow = GuardFinding.narrow_hump(
         "instrument.extra_components.0.fwhm", 0.2, 0.1, 30.0)
-    rough = GuardFinding.roughness_absorption("phases.0.atoms.0.biso", 0.95)
+    large = GuardFinding.large_biso("phases.0.atoms.0.biso", 40.0, 20.0)
     r.narrow_humps = [narrow]
-    r.roughness_correlations = [rough]
+    r.large_biso = [large]
     flat = r.findings()
-    assert flat.index(narrow) < flat.index(rough)
+    assert flat.index(large) < flat.index(narrow)
 
 
 def test_the_width_bound_is_measured_against_the_instrument_alone():

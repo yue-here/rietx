@@ -5450,17 +5450,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "atoms are not measurements. Hold what the suggestion names and refit."
         ),
     ),
-    "ROUGHNESS_ABSORPTION": HelpEntry(
-        title="Roughness and displacement parameters are entangled",
-        description=(
-            "Surface roughness cannot be separated from the displacement parameters, the "
-            "scale and the background over this range. The others reproduce most of its "
-            "effect, or it reproduces theirs. Refining both reports two numbers where "
-            "the data support one, and the esds understate that. Uncorrected roughness "
-            "drives displacement parameters negative. Extend the fit to lower angle, "
-            "where roughness has leverage, or hold roughness at a measured value."
-        ),
-    ),
     "ROUGHNESS_OUTSIDE_REGIME": HelpEntry(
         title="Roughness model used outside its valid range",
         description=(
@@ -7323,7 +7312,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "What the final Jacobian says about parameters the data cannot separate: "
             "how much of each structural column the background or an extra peak could "
-            "imitate, the strongest correlations, the soft modes and the held "
+            "imitate, how far surface roughness and the displacement parameters could "
+            "imitate each other, the strongest correlations, the soft modes and the held "
             "parameters the free ones could absorb. A soft mode is a combination of parameters. Near an eigenvalue of 0 "
             "its parameters trade freely, and their separate esds are not independent. "
             "A stored result keeps what the fit measured and cannot recompute "

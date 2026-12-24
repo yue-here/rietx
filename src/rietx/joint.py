@@ -267,7 +267,6 @@ from .sequential import _SeriesStream
 from .strategy.refit import _all_at_once, check_staged
 from .strategy.staged import (
     PLAN_PRESETS,
-    ROUGHNESS_ABSORPTION_GUARD,
     STRAIN_SEED_PPM,
     GuardFinding,
     GuardReport,
@@ -602,9 +601,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
 #: never filled on this path (strain cone, resolution sign and support, Biso
 #: plausibility, flat directions), and a sixth (roughness absorption) neither.
 GUARD_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
-    "roughness_correlations": (
-        (PATTERN,), "a roughness model is one instrument's, screened on "
-                      "that pattern's Jacobian rows as the background is"),
     "narrow_humps": (
         (PATTERN,), "a declared hump is one instrument's background"),
     "nonpositive_resolution": (
@@ -3834,6 +3830,7 @@ class JointRefinement:
         per_pattern: list[PatternResult] = []
         absorption_table: dict[str, float] = {}
         peak_table: dict[str, float] = {}
+        rough_table: dict[str, float] = {}
         joint_unmeasured = _joint_unmeasured_phases(models, mt, stage_results)
         # which restraints the joint residual held once (WP-1995)
         shared = _joint_restraint_shared(models, mt)
@@ -3914,19 +3911,11 @@ class JointRefinement:
                     {f"pattern.{h}.{p}": r2 for p, r2 in extra_peak_absorption(
                         jh, table.free_paths,
                         model.peak_component_prefixes()).items()})
-                # the roughness twin, per pattern only (GUARD_SCOPES).
-                # ``pattern.h.<path>`` is this surface's own addressing, the
-                # prefix ``RefinedParameter.path`` uses for a per-pattern
-                # parameter, so the finding's paths resolve on the result
-                rough = [GuardFinding.roughness_absorption(f"pattern.{h}.{path}", r2)
-                         for path, r2 in sorted(roughness_absorption(
-                             jh, table.free_paths,
-                             model.peak_component_prefixes()).items(),
-                                                key=lambda kv: -kv[1])
-                         if r2 > ROUGHNESS_ABSORPTION_GUARD]
-                if rough:
-                    diags.extend(_guard_diagnostics(
-                        GuardReport(roughness_correlations=rough)))
+                # and roughness, which is one instrument's too (WP-2005)
+                rough_table.update(
+                    {f"pattern.{h}.{p}": r2 for p, r2 in roughness_absorption(
+                        jh, table.free_paths,
+                        model.peak_component_prefixes()).items()})
             diags.extend(qpa_diags)
             if model.mode == "pawley":
                 # this pattern's intensity block, its overlap groups and its
@@ -4296,7 +4285,8 @@ class JointRefinement:
             # ``for_pattern`` hands a report its own (WP-1341); ``None``
             # where nothing was screened, the single fit's empty state
             identifiability=_joint_identifiability(
-                outcome, mt.free_paths, absorption_table, peak_table),
+                outcome, mt.free_paths, absorption_table, peak_table,
+                rough_table),
             # every pattern's held package defaults, keyed as the rows
             # above: ``pattern.<h>.`` for a pattern's own (WP-2369)
             instrument_at_defaults=_joint_instrument_at_defaults(models, mt),
@@ -4843,11 +4833,13 @@ def _seed_joint_pawley(models, previous) -> None:
 
 def _joint_identifiability(outcome, free: list[str],
                            background: dict[str, float],
-                           peaks: dict[str, float]) -> Identifiability | None:
+                           peaks: dict[str, float],
+                           roughness: dict[str, float],
+                           ) -> Identifiability | None:
     """The joint result's identifiability carrier (WP-1341, WP-2028).
 
-    The two screens each pattern runs on its own rows, ``background`` and
-    ``peaks``, keyed ``pattern.<h>.``, beside the parameter-space tables
+    The three screens each pattern runs on its own rows, ``background``,
+    ``peaks`` and ``roughness``, keyed ``pattern.<h>.``, beside the parameter-space tables
     ``check_guards`` measures after its loop, asked here of the **joint**
     matrix, since that is what was solved (#1205's ruling): the worst |ρ|
     pairs of the joint correlation, which ``HIGH_CORRELATION`` thresholds,
@@ -4872,10 +4864,11 @@ def _joint_identifiability(outcome, free: list[str],
             # said so (COVARIANCE_UNAVAILABLE); anywhere it formed, stay loud
             if getattr(outcome, "covariance_error", None) is None:
                 raise
-    if not (background or peaks or top or modes):
+    if not (background or peaks or roughness or top or modes):
         return None
     return Identifiability(background_absorption=background,
                            extra_peak_absorption=peaks,
+                           roughness_absorption=roughness,
                            top_correlations=top, soft_modes=modes)
 
 
