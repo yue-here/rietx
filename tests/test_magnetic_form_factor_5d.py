@@ -223,12 +223,20 @@ def test_an_explicit_multi_configuration_label_names_its_configuration_and_the_g
     gaps = [float(g) for text in said for g in re.findall(r"up to ([\d.]+)", text)]
     shares = [int(g) for text in said for g in re.findall(r"(\d+) % of the served", text)]
     assert (min(gaps), max(gaps), min(shares), max(shares), len(gaps)) == (0.021, 0.071, 5, 14, 12)
-    # past the s of the largest difference the relative one still grows: 10-39 % at s = 0.3
-    s2 = 0.3 ** 2
+    # from there the relative difference grows to 10-39 % at s = 0.3, and ⟨j₀⟩ crosses zero at 0.33-0.38
+    s = np.arange(51) * 0.01
+
     def curve(c):
-        return sum(c[2 * i] * np.exp(-c[2 * i + 1] * s2) for i in range(4)) + c[8]
-    at = [100 * abs(curve(c) / curve(ff._J0_KOBAYASHI[k]) - 1)
-          for k, others in ff._KOBAYASHI_OTHER.items() for _, _, c in others]
+        return sum(c[2 * i] * np.exp(-c[2 * i + 1] * s * s) for i in range(4)) + c[8]
+
+    at = []
+    for k, others in ff._KOBAYASHI_OTHER.items():
+        served = curve(ff._J0_KOBAYASHI[k])
+        assert 33 <= int(np.argmax(served < 0)) - 1 <= 38, k
+        for _, _, c in others:
+            rel = 100 * np.abs(curve(c) / served - 1)
+            assert np.all(np.diff(rel[int(np.argmax(np.abs(curve(c) - served))):31]) > 0), k
+            at.append(rel[30])
     assert (round(min(at)), round(max(at))) == (10, 39)
     for label in ("Ir", "Ir4+", "W2+", "Au1+", "Fe2+"):
         assert ff.configuration_assumed(label) is None, label

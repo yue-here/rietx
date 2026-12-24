@@ -4429,8 +4429,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "its chemistry, and no other can be chosen. Check that the label is the "
             "oxidation state meant. If it is, a moment goes as 1/⟨j0⟩, so the "
             "percentage is the size of the systematic to quote with it where the "
-            "magnetic reflections lie near that s. The percentage grows past it, to "
-            "10 to 39 % at s = 0.3 Å⁻¹."
+            "magnetic reflections lie near that s. The percentage grows to 10 to "
+            "39 % at s = 0.3 Å⁻¹. Past that ⟨j0⟩ nears zero (it crosses it at 0.33 to "
+            "0.38) and the percentage sizes nothing."
         ),
     ),
     "MAGNETIC_SITE_CHARGE_NOT_STATED": HelpEntry(

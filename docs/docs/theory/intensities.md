@@ -659,7 +659,7 @@ free atom's or ion's ground configuration (Cowan's Table 4-3; for Ir$^+$, the
 NIST Atomic Spectra Database {cite}`kramida2024`). A fit using one carries the warning
 [`MAGNETIC_CONFIGURATION_ASSUMED`](../reference/diagnostics-refinement.md#magnetic_configuration_assumed),
 which gives the largest $\langle j_0\rangle$ difference from each other
-configuration (0.02-0.07, or 5-14 % of the served value there and 10-39 % at $s = 0.3$ Å$^{-1}$). Au$^+$ is printed only in the excited 5d$^9$6s, as
+configuration (0.02-0.07, or 5-14 % of the served value there and 10-39 % at $s = 0.3$ Å$^{-1}$, past which $\langle j_0\rangle$ crosses zero). Au$^+$ is printed only in the excited 5d$^9$6s, as
 for Pd. No 5d ion is given a free-ion $g$, since spin-orbit coupling in a
 crystal field makes it wrong (Ir$^{4+}$ is $J_\text{eff} = 1/2$): $g$ is 2
 unless stated.

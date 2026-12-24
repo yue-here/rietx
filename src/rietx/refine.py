@@ -14748,8 +14748,9 @@ def _configuration_assumed_diagnostics(structure: Structure,
                             "systematic, since no other configuration can be "
                             "chosen: a moment goes as 1/⟨j0⟩, so the largest "
                             "percentage above is its size if the magnetic "
-                            "reflections lie near that s. It is larger past "
-                            "it, 10 to 39 % by s = 0.3 Å⁻¹.")))
+                            "reflections lie near that s. It grows to 10 to "
+                            "39 % at s = 0.3 Å⁻¹; past that ⟨j0⟩ nears zero "
+                            "and the percentage sizes nothing.")))
     return out
 
 
