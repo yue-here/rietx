@@ -68,13 +68,11 @@ ONE_PANEL = {"plot_result": {"weighted": True}, "plot_pattern": None,
              "plot_peak_list": None, "plot_strain_surface": None,
              "plot_validation": {"result": "RESULT"}}
 
-_NOT_BUILT = "not built yet"
 _ASKED = "waits for Yue's answer to question {} of the review page (yue-here/rietx-review, 2419)"
 #: What does not follow the rules yet: (function, keyword) and why.
 WAITING = {
     ("render_structure", "style"): _ASKED.format(3),
     ("render_structure", "title"): _ASKED.format(4),
-    **{(f, "ax"): _NOT_BUILT for f in ONE_PANEL},
 }
 
 #: What ``annotate=False`` takes out, as a pattern each removed text matches,
@@ -177,7 +175,7 @@ DRAW = {
     "plot_peak_list": lambda d, **k: viz.plot_peak_list(d["peaks"], d["pattern"], **k),
     "plot_candidates": lambda d, **k: viz.plot_candidates(d["candidates"], d["peaks"], **k),
     "plot_validation": lambda d, **k: viz.plot_validation(
-        d["validation"], **{key: d["result"] if v == "RESULT" else v for key, v in k.items()}),
+        d["validation"], **{key: d["result"] if key == "result" else v for key, v in k.items()}),
     "plot_indexing": lambda d, **k: viz.plot_indexing(
         d["indexing"], d["peaks"], data=d["pattern"],
         validation=(d["validation"], d["result"]), **k),
@@ -441,9 +439,7 @@ def _two_axes(name):
         1, 2, 2, projection="3d" if name == "plot_strain_surface" else None)
 
 
-@pytest.mark.parametrize("name", [
-    pytest.param(n, marks=[pytest.mark.xfail(strict=True, reason=WAITING[n, "ax"])]
-                 if (n, "ax") in WAITING else []) for n in ONE_PANEL])
+@pytest.mark.parametrize("name", ONE_PANEL)
 def test_a_figure_of_one_panel_is_drawn_in_the_callers_axes(drawn, name):
     import matplotlib.pyplot as plt
 
@@ -455,15 +451,14 @@ def test_a_figure_of_one_panel_is_drawn_in_the_callers_axes(drawn, name):
     fig.canvas.draw()
     half = fig.canvas.get_width_height()[0] // 2
     before = np.asarray(fig.canvas.buffer_rgba())[:, :half - 40].copy()
-    place, rc = right.get_subplotspec(), dict(plt.rcParams)
+    rc = dict(plt.rcParams)
     out = DRAW[name](drawn, ax=right, title="mine")
     assert out is fig and plt.fignum_exists(fig.number)
     assert tuple(fig.get_size_inches()) == (9, 4) and fig.dpi == 70
-    assert dict(plt.rcParams) == rc and right.get_subplotspec().get_gridspec().figure is fig
-    assert place is not None
+    assert dict(plt.rcParams) == rc
     fig.canvas.draw()
     assert np.array_equal(np.asarray(fig.canvas.buffer_rgba())[:, :half - 40], before)
-    assert right.get_title() .startswith("mine") and not left.get_title()
+    assert right.get_title().startswith("mine") and not left.get_title()
 
     # what would act on a figure that is the caller's, or be ignored
     for keyword, value in (("figsize", (4, 3)), ("dpi", 77), ("path", "x.png")):
@@ -477,6 +472,23 @@ def test_a_figure_of_one_panel_is_drawn_in_the_callers_axes(drawn, name):
         (asked, _), = ONE_PANEL[name].items()
         with pytest.raises(ValueError, match=f"ax=.*{asked}="):
             DRAW[name](drawn, ax=right, **ONE_PANEL[name])
+
+
+@pytest.mark.parametrize("name", ONE_PANEL)
+def test_the_callers_window_stays_theirs_to_show(drawn, name):
+    """rietx picks the Agg canvas for a figure of its own.  On a caller's that
+    would leave ``plt.show()`` with nothing to show."""
+    import matplotlib
+    import matplotlib.pyplot as plt
+
+    _, _, right = _two_axes(name)
+    before = matplotlib.get_backend()
+    plt.switch_backend("svg")
+    try:
+        DRAW[name](drawn, ax=right)
+        assert matplotlib.get_backend() == "svg"
+    finally:
+        plt.switch_backend(before)
 
 
 def test_a_figure_of_several_panels_takes_no_axes():

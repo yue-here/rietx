@@ -363,7 +363,7 @@ def _check_panel_args(style: str, x_axis: str, y_scale: str,
                          "wavelength; pass wavelength=")
 
 
-def _pyplot():
+def _pyplot(ax=None):
     """``matplotlib.pyplot``, or an error naming what to install.
 
     Matplotlib is a dependency since WP-1545; an install made with
@@ -374,11 +374,12 @@ def _pyplot():
     backend is left alone (WP-1544). Forcing Agg there made every rietx
     figure display as ``<Figure size …>`` text, and the next ``plt.show()``
     in the session warned that Agg "cannot be shown", whichever was imported
-    first.
+    first.  With a caller's ``ax`` the backend is left alone too, since the
+    window it is drawn in is theirs to show.
     """
     try:
         import matplotlib
-        if not _in_kernel():
+        if ax is None and not _in_kernel():
             matplotlib.use("Agg", force=False)
         import matplotlib.pyplot as plt
     except ImportError as exc:  # pragma: no cover
@@ -623,14 +624,63 @@ def _in_kernel() -> bool:
     return "ipykernel" in sys.modules
 
 
-def _style_context(plt, style: str, font_size: float):
+#: What each keyword that ``ax=`` cannot honour does, and where to do it.
+_OWN_FIGURE = {"figsize": ("sets the page", "size the figure where you make it"),
+               "dpi": ("sets the page's resolution", "set it where you make the figure"),
+               "path": ("writes the whole page", "save it with ax.figure.savefig()")}
+
+
+def _check_ax(ax, draws, projection: str = "rectilinear", **given) -> None:
+    """Refuse axes ``draws`` cannot draw in, and each keyword of ``given`` that
+    acts on a page rietx would have made.  ``None`` is a page of its own."""
+    from matplotlib.axes import Axes
+
+    if ax is None:
+        return
+    if not isinstance(ax, Axes):
+        raise ValueError(f"ax= takes one matplotlib Axes, not {type(ax).__name__}")
+    if ax.name != projection:
+        raise ValueError(f"ax= is a {ax.name!r} Axes, and {draws.__name__} draws in one made "
+                         f"with projection={projection!r}")
+    for name, value in given.items():
+        default = draws.__kwdefaults__[name]
+        if value is not default and (default is None or value != default):
+            does, instead = _OWN_FIGURE[name]
+            raise ValueError(f"{name}= {does}, and with ax= the page is yours: {instead}")
+
+
+def _axes_context(plt, style: str, sizes: dict):
+    """The style context for a caller's axes: the type's size, and on dark the
+    colour of the words.  The typeface and the ground are the caller's."""
+    ink = {} if style == "light" else {"text.color": PALETTES[style]["fg"]}
+    return plt.style.context({**sizes, **ink})
+
+
+def _dress(ax, size: float) -> None:
+    """Give a caller's axes the figure's type size, which their labels and
+    tick numbers took from the caller's settings when they were made."""
+    ax.tick_params(labelsize=size)
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.label.set_size(size)
+        axis.get_offset_text().set_size(size)
+
+
+def _height_in(ax) -> float:
+    """The height of ``ax`` in inches, on a page of ours or the caller's."""
+    return ax.get_window_extent().height / ax.figure.dpi
+
+
+def _style_context(plt, style: str, font_size: float, ax=None):
     """The panel's style context: the house rc, and on dark the page's ground."""
+    if ax is not None:
+        return _axes_context(plt, style, {k: v for k, v in _rc(font_size).items()
+                                          if k.endswith("size")})
     hue = PALETTES[style]
     return plt.style.context([_rc(font_size)] if style == "light"
                              else ["dark_background", _rc(font_size), _ground_rc(hue)])
 
 
-def _ground_context(plt, style: str, font_size: float):
+def _ground_context(plt, style: str, font_size: float, ax=None):
     """The trajectory's, the montage's and the indexing figures' style context:
     the page's ground on dark, and the type in force scaled by ``font_size``.
 
@@ -644,6 +694,8 @@ def _ground_context(plt, style: str, font_size: float):
     sizes = {key: rcParams[key] * font_size / BASE
              for key in ("font.size", "axes.labelsize", "xtick.labelsize", "ytick.labelsize")
              if isinstance(rcParams[key], int | float)}
+    if ax is not None:
+        return _axes_context(plt, style, sizes)
     ground = [] if style == "light" else ["dark_background", _ground_rc(PALETTES[style])]
     return plt.style.context([*ground, sizes])
 
@@ -856,7 +908,8 @@ def plot_result(result: RefinementResult, *,
                 label_align: str = "bottom",
                 path: str | Path | None = None, style: str = "light",
                 title: str | None = None, figsize: tuple[float, float] | None = None,
-                font_size: float = BASE, dpi: int = 300, annotate: bool = True):
+                font_size: float = BASE, dpi: int = 300, annotate: bool = True,
+                ax=None):
     """Standard Rietveld panel: observed, calculated, difference, tick rows.
 
     The difference is the classic ``obs − calc`` on the intensity axis, at the
@@ -925,8 +978,20 @@ def plot_result(result: RefinementResult, *,
     corner annotation either way.  ``annotate=False`` leaves those statistics
     out, for a figure whose caption gives them.  The room above the tallest
     peak stays, so the two figures line up.
+
+    ``ax`` draws into your own matplotlib axes and returns their figure.  The
+    page is then yours, so ``figsize``, ``dpi`` and ``path`` are refused beside
+    it.  The names in the right-hand margin sit outside the axes, and a figure
+    made with ``layout="constrained"`` leaves room for them.  The rows of ticks
+    are spaced for the axes' height at the call.  ``weighted=True`` and a nonlinear ``y_scale`` draw a second
+    panel, so they take no ``ax``.
     """
     _check_annotate(annotate)
+    _check_ax(ax, plot_result, figsize=figsize, dpi=dpi, path=path)
+    if ax is not None and (weighted or y_scale != "linear"):
+        asked = "weighted=True" if weighted else f"y_scale={y_scale!r}"
+        raise ValueError(f"ax= is one panel, and {asked} draws the residual in a second one: "
+                         "leave ax= out for a figure with both")
     if x_axis is None:
         # a result with no curve has no abscissa to follow, and keeps the
         # scan's default
@@ -957,7 +1022,7 @@ def plot_result(result: RefinementResult, *,
         raise ValueError(
             "x_axis='tof': this result's abscissa is 2θ in degrees, not a "
             "flight time. Use 'two_theta', 'q' or 'd'.")
-    plt = _pyplot()
+    plt = _pyplot(ax)
     from matplotlib.ticker import MaxNLocator
 
     tt = result.x()
@@ -1006,13 +1071,18 @@ def plot_result(result: RefinementResult, *,
     # a raw difference is negative by construction, so it can share the
     # intensity axis only while that axis is linear
     inline = not weighted and y_scale == "linear"
+    own_figure = ax is None
 
-    with _style_context(plt, style, font_size):
+    with _style_context(plt, style, font_size, ax):
         line_in = 1.35 * font_size / 72.0
         if figsize is None:
             figsize = (7.6, 4.4) if inline else (7.6, 5.6)
         left, right, top_m, bottom_m = 0.13, 0.805, 0.965, 0.125
-        if inline:
+        if not own_figure:
+            fig, axd = ax.figure, None
+            _dress(ax, font_size)
+            ax.spines[["top", "right"]].set_visible(False)
+        elif inline:
             fig, ax = plt.subplots(figsize=figsize, dpi=dpi, FigureClass=_figure_class())
             axd = None
             hspace = 0.0
@@ -1032,8 +1102,9 @@ def plot_result(result: RefinementResult, *,
         # explicit margins rather than tight_layout: the gutter on the right is
         # reserved for the labels, and the row spacing below needs to know the
         # axes height in inches *before* anything is drawn
-        fig.subplots_adjust(left=left, right=right, top=top_m, bottom=bottom_m,
-                            hspace=hspace)
+        if own_figure:
+            fig.subplots_adjust(left=left, right=right, top=top_m, bottom=bottom_m,
+                                hspace=hspace)
 
         # observed data is markers, never a line — it is discrete counts
         ax.plot(x, y_obs, marker="x", ms=0.24 * font_size, mew=0.6,
@@ -1066,9 +1137,8 @@ def plot_result(result: RefinementResult, *,
         # one on a log axis, which cannot reach zero at all
         base = floor if y_scale == "log" else min(floor, 0.0)
 
-        fig_h = fig.get_size_inches()[1]
         row_axes = ax if inline else axd
-        row_h_in = row_axes.get_position().height * fig_h
+        row_h_in = _height_in(row_axes)
         # a row carries a gutter label, so the gap between rows must clear a
         # line of type.  The axes range is itself linear in the gap, so solve
         # for it rather than guessing a fraction of the data that stops working
@@ -1140,7 +1210,7 @@ def plot_result(result: RefinementResult, *,
                 (float(y_calc[tail].mean()), "calculated", hue["calc"])]
         if has_bkg:
             ends.append((float(y_bkg[tail].mean()), "background", hue["bkg"]))
-        ax_h_in = ax.get_position().height * fig_h
+        ax_h_in = _height_in(ax)
         min_gap = 1.15 * font_size * (u_head - u_bottom) / (ax_h_in * 72.0)
         if label_align == "bottom":
             # one block, bottom-aligned with the data it names.  Its lowest
@@ -1203,7 +1273,7 @@ def plot_result(result: RefinementResult, *,
 
         if path is not None:
             fig.savefig(path)
-    return _handed_back(fig, style)
+    return _handed_back(fig, style) if own_figure else fig
 
 
 def _starting_model(ref, data):
@@ -1293,7 +1363,8 @@ def plot_pattern(data, *, model=None,
                  y_scale: str = "linear",
                  path: str | Path | None = None, style: str = "light",
                  title: str | None = None, figsize: tuple[float, float] | None = None,
-                 font_size: float = BASE, dpi: int = 300, annotate: bool = True):
+                 font_size: float = BASE, dpi: int = 300, annotate: bool = True,
+                 ax=None):
     """A measured pattern on its own, before any model exists.
 
     The data panel of :func:`plot_result` with nothing modelled in it: the same
@@ -1315,7 +1386,8 @@ def plot_pattern(data, *, model=None,
     ``figsize``/``font_size``/``dpi`` and ``title`` mean exactly what they
     mean on :func:`plot_result`; the default size is the result panel's own,
     so a before-and-after pair lines up.  ``annotate`` changes nothing here,
-    since a pattern carries no text about a result.
+    since a pattern carries no text about a result.  ``ax`` draws into your own
+    axes as it does there, on every ``y_scale``.
 
     A notebook output has no caption, so the 2θ label names the radiation
     whenever something states it (WP-2039): ``2θ (degrees), Cu Kα, λ =
@@ -1350,11 +1422,12 @@ def plot_pattern(data, *, model=None,
 
     require_two_theta(data, "plot_pattern()")
     _check_annotate(annotate)
+    _check_ax(ax, plot_pattern, figsize=figsize, dpi=dpi, path=path)
     _check_panel_args(style, x_axis, y_scale, wavelength)
     if model is not None and y_scale != "linear":
         raise ValueError("model= draws its tick rows below the data floor, "
                          "which only a linear intensity axis has room for")
-    plt = _pyplot()
+    plt = _pyplot(ax)
     from matplotlib.ticker import MaxNLocator
 
     tt = np.asarray(data.two_theta, dtype=float)
@@ -1381,12 +1454,17 @@ def plot_pattern(data, *, model=None,
     bkg_tt, y_bkg = bkg_tt[inside], y_bkg[inside]
     # zero everywhere is the default instrument's background: nothing to check
     has_bkg = bool(y_bkg.size and np.any(y_bkg))
+    own_figure = ax is None
 
-    with _style_context(plt, style, font_size):
-        if figsize is None:
-            figsize = (7.6, 4.4)
-        fig, ax = plt.subplots(figsize=figsize, dpi=dpi, FigureClass=_figure_class())
-        fig.subplots_adjust(left=0.13, right=0.805, top=0.965, bottom=0.125)
+    with _style_context(plt, style, font_size, ax):
+        if own_figure:
+            fig, ax = plt.subplots(figsize=figsize or (7.6, 4.4), dpi=dpi,
+                                   FigureClass=_figure_class())
+            fig.subplots_adjust(left=0.13, right=0.805, top=0.965, bottom=0.125)
+        else:
+            fig = ax.figure
+            _dress(ax, font_size)
+            ax.spines[["top", "right"]].set_visible(False)
 
         x0, x1 = float(x.min()), float(x.max())
         t0, t1 = float(tt.min()), float(tt.max())
@@ -1445,8 +1523,7 @@ def plot_pattern(data, *, model=None,
             # the data: the first row sits a small gap under the floor
             head = float(inverse(u_head))
             span = top - floor or 1.0
-            line_frac = (1.35 * font_size / 72.0) / (ax.get_position().height
-                                                     * fig.get_size_inches()[1])
+            line_frac = (1.35 * font_size / 72.0) / _height_in(ax)
             denom = 1.0 - line_frac * (n_rows + 0.6)
             rows_top = floor - 0.03 * span
             row_gap = (line_frac * (head - rows_top) / denom if denom > 0.35
@@ -1470,8 +1547,7 @@ def plot_pattern(data, *, model=None,
 
         # the gutter convention: the curve names as one block at the foot of
         # the data, as the result panel's default block, background lowest
-        fig_h = fig.get_size_inches()[1]
-        ax_h_in = ax.get_position().height * fig_h
+        ax_h_in = _height_in(ax)
         min_gap = 1.15 * font_size * (u_head - u_bottom) / (ax_h_in * 72.0)
         anchor = max(u_bottom, float(forward(floor))) + 0.55 * min_gap
         names = [("observed", hue["obs"])]
@@ -1488,7 +1564,7 @@ def plot_pattern(data, *, model=None,
 
         if path is not None:
             fig.savefig(path)
-    return _handed_back(fig, style)
+    return _handed_back(fig, style) if own_figure else fig
 
 
 #: The two inks of :func:`plot_for_vlm` that are no role of :data:`PALETTES`:

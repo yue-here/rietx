@@ -41,6 +41,25 @@ The others draw 7 to 10 pt type when you set nothing, and `font_size=` moves it 
 On a page you set, a long line wraps to stay on it, and the rows of `plot_candidates` make room for theirs.
 The names in the margin of `plot_result` and `plot_pattern` can still run past the page, and the file is then wider than `figsize` says.
 
+A figure of one panel also takes `ax=`, your own matplotlib axes to draw in:
+
+<!-- api-doc: no-exec — needs a finished fit and its peak list -->
+```python
+import matplotlib.pyplot as plt
+from rietx.viz import plot_peak_list
+
+fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.5), layout="constrained")
+result.plot(ax=left)
+plot_peak_list(peaks, ax=right)
+fig.savefig("both.png")
+```
+
+`plot_result`, `plot_pattern`, `plot_peak_list`, `plot_validation` and `plot_strain_surface` take it, the last on axes made with `projection="3d"`.
+The page is then yours: `figsize=`, `dpi=` and `path=` raise beside `ax=`, and so does an argument that asks for a second panel, such as `weighted=True` or the `result` of `plot_validation`.
+`layout="constrained"` leaves room for the names in the right-hand margin of `plot_result` and `plot_pattern`.
+`style="dark"` picks the colours of what is drawn and leaves the ground to you.
+A notebook shows your figure as it is, without the dark copy rietx adds to its own.
+
 `render_structure` returns an image, so `size=` in pixels is its page, and `background=` its ground.
 It takes `path`, `dpi` and `annotate` of the keywords above, and its `dpi=`, unset by default, only records a printed size in the file.
 

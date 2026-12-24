@@ -39,6 +39,8 @@ from .plots import (
     BASE,
     PALETTES,
     _check_annotate,
+    _check_ax,
+    _dress,
     _fit_to_page,
     _headed,
     _palette,
@@ -60,16 +62,25 @@ from .plots import (
 CANDIDATE_COLORS = tuple(PALETTES["light"]["candidate"])
 
 
-def _context(plt, style: str, font_size: float):
+def _context(plt, style: str, font_size: float, ax=None):
     """:func:`rietx.viz.plots._ground_context`: the ground and the type."""
     from .plots import _ground_context
-    return _ground_context(plt, style, font_size)
+    return _ground_context(plt, style, font_size, ax)
 
 
-def _pyplot():
+def _in_the_callers(ax, head) -> None:
+    """Finish a panel drawn in the caller's axes: the type's size, and the
+    line above it wrapped to their width, since a neighbour may stand beside."""
+    from matplotlib import rcParams
+
+    _dress(ax, rcParams["font.size"])
+    head.set_text(_wrapped(ax.figure, head.get_text(), head.get_fontsize(), ax.bbox.width))
+
+
+def _pyplot(ax=None):
     """:func:`rietx.viz.plots._pyplot`: one rule for when Agg is forced."""
     from .plots import _pyplot as pyplot
-    return pyplot()
+    return pyplot(ax)
 
 
 #: Set while :func:`plot_indexing` composes its figures.  It returns a dict,
@@ -106,7 +117,8 @@ def _two_theta_of_q(q: np.ndarray, wavelength: float) -> np.ndarray:
 def plot_peak_list(peaks, data=None, *, path: str | Path | None = None,
                    style: str = "light", title: str | None = None,
                    figsize: tuple[float, float] | None = None,
-                   font_size: float = BASE, dpi: int = 150, annotate: bool = True):
+                   font_size: float = BASE, dpi: int = 150, annotate: bool = True,
+                   ax=None):
     """The picked lines over the pattern they came from — the search's real input.
 
     ``data`` is optional: with a
@@ -128,6 +140,10 @@ def plot_peak_list(peaks, data=None, *, path: str | Path | None = None,
     :func:`~rietx.viz.plots.plot_result`'s does.  ``figsize`` is the page in
     inches, 11 by 4.5 when not given.  ``font_size`` moves all the type in
     proportion.  At its default this figure draws 8 to 10 pt.
+
+    ``ax`` draws into your own matplotlib axes and returns their figure.  The
+    page is then yours, so ``figsize``, ``dpi`` and ``path`` are refused beside
+    it.
     """
     from ..schemas.pattern import require_two_theta
 
@@ -135,7 +151,8 @@ def plot_peak_list(peaks, data=None, *, path: str | Path | None = None,
         require_two_theta(data, "plot_peak_list()")
     hue = _palette(style)
     _check_annotate(annotate)
-    plt = _pyplot()
+    _check_ax(ax, plot_peak_list, figsize=figsize, dpi=dpi, path=path)
+    plt = _pyplot(ax)
     usable = peaks.usable()
     tt = np.array([p.two_theta for p in usable], dtype=np.float64)
     esd = np.array([p.two_theta_esd for p in usable], dtype=np.float64)
@@ -149,9 +166,11 @@ def plot_peak_list(peaks, data=None, *, path: str | Path | None = None,
     # legend promises but the eye cannot find is worse than a number
     median_sigma = float(np.median(esd)) if len(esd) else float("nan")
     scale = font_size / BASE
-    with _context(plt, style, font_size):
-        fig, ax = plt.subplots(figsize=figsize or (11, 4.5), dpi=dpi,
-                               FigureClass=_figure_class())
+    own_figure = ax is None
+    with _context(plt, style, font_size, ax):
+        if own_figure:
+            fig, ax = plt.subplots(figsize=figsize or (11, 4.5), dpi=dpi,
+                                   FigureClass=_figure_class())
         if data is not None:
             x = np.asarray(data.two_theta, dtype=np.float64)
             y = np.asarray(data.intensity, dtype=np.float64)
@@ -181,6 +200,9 @@ def plot_peak_list(peaks, data=None, *, path: str | Path | None = None,
             rf"median $\sigma$(2$\theta$)={median_sigma:.4f}°"
             + (" (assumed, not measured)" if assumed else ""))), fontsize=10 * scale)
         ax.legend(loc="upper right", fontsize=8 * scale, frameon=False)
+        if not own_figure:
+            _in_the_callers(ax, head)
+            return ax.figure
         if figsize is None and font_size == BASE:
             fig.tight_layout()
         else:
@@ -421,7 +443,8 @@ def plot_candidates(candidates: Sequence, peaks, *, n: int = 5, q_match=None,
 def plot_validation(validation, result=None, *, path: str | Path | None = None,
                     style: str = "light", title: str | None = None,
                     figsize: tuple[float, float] | None = None,
-                    font_size: float = BASE, dpi: int = 150, annotate: bool = True):
+                    font_size: float = BASE, dpi: int = 150, annotate: bool = True,
+                    ax=None):
     """The Pawley validation fit, with both detector lists marked.
 
     ``result`` is the :class:`~rietx.schemas.results.RefinementResult` from
@@ -441,10 +464,19 @@ def plot_validation(validation, result=None, *, path: str | Path | None = None,
     inches, 11 by 6.4 when not given, or 11 by 3.2 without a ``result``.
     ``font_size`` moves all the type in proportion.  At its default this figure
     draws 8 to 10 pt.
+
+    ``ax`` draws the detector positions into your own matplotlib axes and
+    returns their figure.  The page is then yours, so ``figsize``, ``dpi`` and
+    ``path`` are refused beside it, and so is ``result``, which draws a second
+    panel.
     """
     hue = _palette(style)
     _check_annotate(annotate)
-    plt = _pyplot()
+    _check_ax(ax, plot_validation, figsize=figsize, dpi=dpi, path=path)
+    if ax is not None and result is not None:
+        raise ValueError("ax= is one panel, and result= draws the fit with its residual in "
+                         "a second one: leave ax= out for a figure with both")
+    plt = _pyplot(ax)
     # a check that did not run carries None, drawn as no marks and counted as
     # "not checked" rather than as 0 (WP-2329)
     absent = np.asarray(validation.predicted_but_absent_two_theta or [],
@@ -455,9 +487,11 @@ def plot_validation(validation, result=None, *, path: str | Path | None = None,
     scale = font_size / BASE
     own_page = figsize is None and font_size == BASE
     if result is None:
-        with _context(plt, style, font_size):
-            fig, ax = plt.subplots(figsize=figsize or (11, 3.2), dpi=dpi,
-                                   FigureClass=_figure_class())
+        own_figure = ax is None
+        with _context(plt, style, font_size, ax):
+            if own_figure:
+                fig, ax = plt.subplots(figsize=figsize or (11, 3.2), dpi=dpi,
+                                       FigureClass=_figure_class())
             ax.vlines(absent, 0.0, 1.0, lw=1.0, color=hue["absent"],
                       label=("predicted but absent ("
                              + ("not screened" if _screen_declined(validation)
@@ -474,6 +508,9 @@ def plot_validation(validation, result=None, *, path: str | Path | None = None,
             ax.legend(loc="upper right", fontsize=8 * scale, frameon=False)
             head = ax.set_title(_headed(title, annotate and _validation_title(validation)),
                                 fontsize=10 * scale)
+            if not own_figure:
+                _in_the_callers(ax, head)
+                return ax.figure
             if own_page:
                 fig.tight_layout()
             else:

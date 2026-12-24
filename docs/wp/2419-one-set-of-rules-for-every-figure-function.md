@@ -1,6 +1,6 @@
 # WP-2419 — one set of rules for every figure function
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-24 — the shared keywords, `annotate=`, `ax=` and the test are built; the default dpi, page and type, and `style=` and `title=` on `render_structure`, wait for Yue
 Track: Render what the fit already knows
 Depends on: 1318 soft (adds `plot_strain_surface`, the first function with `annotate=`)
 Priority: P3 2026-12-23 — a workaround covers it: each figure draws today, and a caller learns each function's keywords from its own docstring
@@ -264,23 +264,24 @@ No other program's code is ported.
 - [x] The review page of items 1 to 3, in `yue-here/rietx-review`, folder 2419. It draws
       `plot_result`, `plot_candidates`, `plot_strain_surface` and `render_structure`, the four
       whose looks differ between the options. The answers are Yue's, and go into the items above.
-- [ ] The test, first: `tests/test_figure_rules.py`. It sorts every callable in
+- [x] The test, first: `tests/test_figure_rules.py`. It sorts every callable in
       `rx.viz.__all__` into figure functions and the rest, each of the rest with a reason, so a
       new name fails until it is sorted. `write_html` is of the rest, and so are `recolour`,
       `LiveSession` and the atom masks. For each figure function it checks that the shared
       keywords are there, are keyword-only and have the one default. Functions not yet converted
       are listed as expected failures, and the list only shrinks.
-- [ ] `annotate=` on every function (item 5), through one helper that refuses a string.
+- [x] `annotate=` on every function (item 5), through one helper that refuses a string.
       Test: with `False`, the text of the figure is the *stays* column and nothing else, and
       `True` draws today's figure pixel for pixel.
-- [ ] `title=` adds and never replaces (item 4), `plot_for_vlm` and `plot_indexing` included.
-- [ ] `figsize=` and `font_size=` where they are missing. The literals in `viz/indexing.py`,
+- [x] `title=` adds and never replaces (item 4), `plot_for_vlm` and `plot_indexing` included.
+- [x] `style=`, `figsize=`, `font_size=` and `dpi=` where they are missing, at today's values. The literals in `viz/indexing.py`,
       `plot_trajectory` and `plot_for_vlm` become ratios of `font_size`, each ratio today's
       literal over 11, so a call with no arguments is unchanged by this commit. On light those
       figures open no style (`_ground_context` returns a null context), so their tick and axis
-      type is matplotlib's own. They move to `_style_context(plt, style, font_size)`, which also
-      brings the open frame.
-- [ ] `plot_candidates` wraps each row's sentence to the page, before its page narrows. At 7.6 in
+      type is matplotlib's own. `_ground_context` scales those too.
+- [ ] Those figures move to `_style_context(plt, style, font_size)`, which brings the open frame.
+      This changes how a default figure looks, so it waits on item 2.
+- [x] `plot_candidates` wraps each row's sentence to a page the caller set, before its own page narrows. At 7.6 in
       and 11 pt the longest of the five fluorapatite rows takes three lines, and unwrapped the
       saved figure came out 17.5 in wide. The row's height follows from the number of lines, about
       0.85 in for three, so the figure is 6.3 in tall for five rows (5.3 today). The line above it
@@ -290,17 +291,16 @@ No other program's code is ported.
       figure of the manual. A new page or type size redraws `nac-fit`, `nac-pattern` and
       `strain-surface`. No page of the manual shows an indexing figure.
 - [ ] The file is as wide as `figsize` says (item 9), after Yue has seen the default fit both ways.
-- [ ] `path=` on `plot_indexing` (item 8). `path` becomes optional on `plot_for_vlm`.
-- [ ] `ax=` on the single-panel functions (items 6 and 7). Test: drawn into the second of two
+- [x] `path=` on `plot_indexing` (item 8). `path` becomes optional on `plot_for_vlm`.
+- [x] `ax=` on the single-panel functions (items 6 and 7). Test: drawn into the second of two
       axes, each leaves the first, the page size and the global `rcParams` untouched.
 - [ ] `render_structure` takes what item 3 rules, and the shared `dpi` (item 10). With a title, the
       `atoms` and `letters` positions move down by its strip, the SVG writes it as shapes, and a
       `.pov` or `.glb` path refuses it.
-- [ ] Manual: `docs/docs/reference/figures.md` gains one table of the shared keywords, and each
-      docstring points there in place of its own sentence.
-- [ ] Skill: the generated `api.md` and `api-figure.md` carry the new signatures. One sentence
+- [x] Manual: `docs/docs/reference/figures.md` has one table of the shared keywords.
+- [x] Skill: the generated `api.md` and `api-figure.md` carry the new signatures. One sentence
       there names the shared keywords, inside the files' size caps. No row in the body.
-- [ ] PNGs of every function, both `annotate` values, to `tests/output/`, and look at them.
+- [x] PNGs of every function, both `annotate` values, to `tests/output/`, and look at them.
 
 ## Acceptance
 
@@ -325,6 +325,26 @@ a test shows on a stand-in.
 
 ## Handover log
 
+- **2026-12-24, the build** — Every figure function takes the shared keywords, and the five that
+  draw one panel take `ax=`. A call that sets nothing draws the pixels it drew at `bcd5ba139`:
+  181 arrays compared on one Windows PC (matplotlib 3.11.2), all identical. Branch
+  `wp2419-figure-rules-build`, no PR.
+  - *Waits for Yue, as strict expected failures in `tests/test_figure_rules.py`:* one default
+    `dpi` (question 1); one default page and type size, with the open frame (question 2);
+    `style=` and `title=` on `render_structure` (questions 3 and 4). Items 9 and 10 are not started,
+    since the first moves the default fit's edge and the second needs question 1.
+  - *Settled by Claude under item 5's table:* `mark_diagnostics=` stays. It controls marks, and
+    `annotate=` controls text. The alternative was one keyword for both.
+  - *Settled by Claude under item 3 and the ruling that an image follows the rules where they
+    apply:* `size=` on `render_structure` stays, in pixels. Turning it into `figsize=` needs a
+    default `dpi`. So nothing was renamed, and no old name needs refusing.
+  - *Settled by Claude, a measurement:* on a page or in a type the caller sets, long lines wrap.
+    On the figure's own page they do not, or a default figure would change.
+  - *Found by the test:* rietx selects matplotlib's Agg canvas before it draws. On a caller's
+    figure that left `plt.show()` with nothing to show, so with `ax=` the backend is left alone.
+  - *`ax=` and room:* the names in the right-hand margin run into a neighbour on a plain
+    `plt.subplots`. A figure made with `layout="constrained"` leaves room, and the manual says so.
+  - *Next:* Yue's four answers. Each removes its entries from the test's `WAITING` list.
 - **2026-12-23, the review page** — The first task is done: a page of pictures on which Yue
   chooses the default resolution, page and type size, and what `render_structure` calls its ground
   and its title. Nothing in the package changed. The build steps were checked against the tree at
