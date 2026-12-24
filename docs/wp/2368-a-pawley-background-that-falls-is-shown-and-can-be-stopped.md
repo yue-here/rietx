@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) ruled (a) and built 2026-12-23 (PR #2577), three looks wait on Yue; the remedy next
+Milestone: unscheduled · Status: 🔄 2026-12-23 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) ruled (a) and built 2026-12-23, its three looks ruled 2026-12-24 (PR #2577); the remedy next
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -332,8 +332,9 @@ Each comes with its measurement, at the task that needs it.
    background the data cannot fix, or for one that is wrong. The handover entry of 2026-12-11
    carries the brief.
 6. **The Pawley band where there is none to draw** (asked 2026-12-23, the brief in the third entry
-   of that date): a word on the title line, a pending hold, and a stretch the data do not fix.
-   Each is built in its plainest form, so nothing waits on the answer.
+   of that date; ruled by Yue 2026-12-24, all three as recommended: "Go with your lean"). (1) The
+   title line says "No band yet" where the next Refine brings a band. (2) A pending hold shows no
+   band, as built. (3) A stretch the data do not fix is a gap, as built.
 
 ## Non-goals
 
@@ -410,6 +411,53 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-24 — the three looks ruled: "No band yet" above a Pawley curve without its band
+
+A Pawley background with no uncertainty band now says so. The words "No band yet" stand above the
+graph, at the left, until the next Refine measures the band. Before this a reopened project showed a sunken
+curve that looked sure. Decision 3 is finished, and PR #2577 is ready.
+
+**Ruled by Yue, 2026-12-24** ("Go with your lean"), on
+[the review page](https://github.com/yue-here/rietx-review/blob/de21d519afed1479f3bddd3f45a7e415e0f38b84/2368/absent/README.md):
+1. *No band yet.* Add the words. Built here.
+2. *A term held but not yet applied.* No band, as built.
+3. *A stretch the data do not fix.* A gap, as built.
+
+**When the words show** (`lib/background.ts:noBandYet`): the model has refined Pawley intensities, a
+background term is free, and no finished fit describes the curve. That is a reopened project, a step
+reopened from History, or a changed value, an applied hold, a new fit range or a cancelled fit.
+**When they do not:**
+- The band is drawn, gaps included, or the fit is not a Pawley fit.
+- The next Refine would bring no band: no background term is free, or the last fit could not measure it.
+- A hold is pending. The line keeps "Preview" alone, as look 2 was drawn. The page did not draw a
+  reopened project with a pending hold, and it follows the same rule.
+- The window only watches. It never gets a band, so "yet" would be false. The page did not draw this one.
+- A refusal or "waiting for the run" takes the place.
+
+The line's tooltip gives the reason, in the words of the one on `Band`.
+
+**On a narrow graph the words give way.** They need 77 px. On the crowded project, whose atom table opens the
+model panel wide, the title line has 137 px in a 1440 px window. It has 63 px at 1366, so the words end
+in an ellipsis. At 1280 and below it has none, and the words are not seen. The `Band` control is itself cut there, before and
+after this change. A stacked window (760 px) has 198 px. This follows `gui/STYLE.md` (Yue, 2026-11-09): the
+title gives way before the controls do. "Preview" and the two refusals share the limit. The greyed
+buttons and the tooltip on `Band` remain. `/code-review high --fix` raised it as its one finding, and changed nothing.
+
+**Checked.** Windows 11, `[dev]`, Python 3.12, `origin/main` at `18f6499fa` merged in.
+- `npm --prefix gui test`: 1317 passed, 3 of them new. `svelte-check`: 0 errors. ruff clean. Vale: 0 errors.
+- Every `tests/test_gui*.py`, `test_docs_consistency.py` and the two manual files, on a local build, without
+  `slow`: 1173 passed, 11 skipped, 4 failed, all four in browser files this change does not touch. Rerun alone, two
+  of them pass. The other two fail again, both in `test_gui_agent_browser.py`, where each waits for the page to lose focus
+  (`!document.hasFocus()`), which never happens in this machine's headless
+  chromium. Another branch met the same two here, and they came with PR #2537.
+- `test_gui_background_browser.py`: 2 passed, one new. It opens a reopened project with real clicks, measures the
+  words' ink against their room at 1440 px, and sees them go once the fit is there.
+- By eye, light and dark, at 1440, 1024 and 760 px, with and without the band on the simulated crowded pattern.
+- `tests.reader_output` is unchanged. No heuristic was added. The full fast selection and the slow suite did not run.
+
+*Next.* The remedy, the first open task of Part B (2026-12-20, **Next**). For the maintainer, not blocking:
+whether the state words should keep their width on a graph too narrow for the title line's controls.
 
 ### 2026-12-23 (3rd session) — decision 3 built: the band shows what the data alone fix
 
