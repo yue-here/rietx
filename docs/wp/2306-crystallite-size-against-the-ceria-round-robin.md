@@ -307,7 +307,7 @@ does not.
   maintainer's data call, then the paper read.
 
 - **2026-12-24** — the comparison ran, and rietx agrees with the round robin: all six sizes lie in
-  its 226 ± 9 Å (§ Results). Draft PR: PR_NUMBER.
+  its 226 ± 9 Å (§ Results). Draft PR: #2633.
   *Done.* The paper read from the author's reprint on the data page (text layer, no second
   reader). The quantity, the protocol and the bar were declared and committed before the first
   fit (1e2629a9b, 37c997320). `tests/test_acceptance_ceria_round_robin.py` holds three rows over
@@ -315,7 +315,8 @@ does not.
   in `tests/local_data.py`, and a matrix `Dataset` can now be local-only. The size wording is
   corrected.
   *Measured.* § Results; win32 x86-64, `[dev]`, Python 3.12. Other sessions shared the machine.
-  GATES
+  Gates: the 25 touched, tree-wide and docs test files, `-m "not slow"`, 2519 passed and
+  2 skipped; ruff, Vale (no errors) and CI's delta checks clean.
   *Settled by Claude,* the first two after a blind check. The tier is `characterisation`, under Rule 2 and
   Yue's 2026-12-07 ruling on PbSO₄; the alternative was `spread`, which would have marked the
   size validated. The size wording is corrected in this PR, under reader-output changes being
@@ -325,6 +326,10 @@ does not.
   the page's author for terms comes first either way. (2) Whether rietx should print one combined
   size, and its name. `size_agreement` would then need a better name too. (3) Armstrong et al.
   (2004), the electron-microscopy sizes of this specimen, for a row that validates.
+  *Review.* `/code-review high --fix` found one defect, fixed here: the skill's recipe for
+  combining two size terms read them as degrees, which is wrong on a time-of-flight bank and
+  ambiguous on a Kα doublet. It combines the printed readings now.
+  *Not run.* The full suite and a branch nightly, since `src/` changed in docstrings alone.
   *Gotchas.* A joint result lists its five worst correlations only, so the Birmingham esd is read
   off the solve's own correlation matrix. The ISIS time-of-flight pair is not fitted, since that
   area is Mike's.

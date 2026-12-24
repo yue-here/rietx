@@ -215,10 +215,9 @@ which was held.
 
 **Two non-zero size terms are one size, smaller than both readings.** Each
 reading takes its own term as the whole width, and the two convolve.
-`size_agreement` is their ratio and checks neither. Combine the FWHMs
-(Olivero & Longbothum 1977): Γ = 0.535Γ_L + √(0.217Γ_L² + Γ_G²) with
-Γ_L = `lor_size`, Γ_G = √`gauss_size`, then K·λ/Γ in radians. A strain
-combines the same way.
+`size_agreement` is their ratio and checks neither. Combine the readings
+(Olivero & Longbothum 1977): 1/L = 0.535/L_L + √(0.217/L_L² + 1/L_G²), and
+for a strain e = 0.535e_L + √(0.217e_L² + e_G²).
 
 **In a joint fit, read the size and never the degrees.** The Lorentzian size coefficient is
 proportional to λ and the Gaussian one to λ² (`SIZE_LAMBDA_POWER`), so `JointRefinement` normalises the shared column
