@@ -315,6 +315,13 @@ after that and **has not been tested on a Claude since**. @@GATES@@
 `proposed` note, except where the person has put a note of their own on that step. Their note then
 stays. The alternative was to write over it.
 
+*Found, not built.* WP-2401 tells the person `Agent sees: …` in the status bar, with the range and rows
+they have on screen. `app_look` does not read `attach().view`, so Claude in Claude Desktop does not
+get it. Until it does, that line says too much to the add-on's user.
+
+*Copy 3.* Its own files were driven in a browser: Run plan, an offer, Accept, Go back, a changed
+computer name, the same offer waiting again in all three views, Accept.
+
 *Generality:* no heuristic was added.
 
 Next: he tries the third copy. The lost uncertainty of a weight fraction after Accept is still his
