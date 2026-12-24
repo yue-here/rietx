@@ -318,3 +318,208 @@ def test_a_refit_builds_its_statistics_alone_and_the_profile_is_unchanged(
     assert whole_builds == lean["n_refits"] > 0
     assert lean == whole
     assert lean_nodes == whole_nodes
+
+
+# -- the search's settings bounded (WP-2017 group O) ---------------------------
+#
+# The domain claimed for ``PARAMETER_INTERVAL_XTOL``, ``_BRACKET_GROWTH``,
+# ``_CHI2_TOL`` and ``_MAX_REFITS``: a profile that rises away from the fit on
+# each side, whatever its shape and scale, whose refits each close at least a
+# fifth of what is left to fall.  The bar is 0.1 of the step (the row's esd), or
+# of the end's distance where that is smaller, ``tests/test_window_domain.py``'s.
+# The walk runs on closed-form profiles, so each end has an exact answer, then on
+# this module's fit, where a refit is a refit.
+
+BAR = 0.1
+CUT = 3.84
+
+#: Δχ² / cut against the distance in esds, zero at the fit
+SHAPES = {
+    "quadratic": lambda t: t * t / CUT,
+    "a dead column's quartic": lambda t: t ** 4 / CUT,
+    "stiffening": lambda t: (t * t + 0.1 * t ** 4) / CUT,
+    "a counting likelihood": lambda t: 2.0 * (t - np.log1p(t)) / CUT,
+    "a kink": lambda t: t / CUT,
+}
+
+
+class _ClosedForm:
+    """The part of ``Refinement`` the walk calls, over a closed-form profile.
+
+    ``left`` is what one refit leaves of the excess it started with, the shape
+    a refit on last stage's peak windows has: a probe starts ``excess`` cuts
+    above its settled χ²."""
+
+    _plan_settings: dict = {}
+
+    def __init__(self, profile, *, left=0.0, excess=0.0):
+        self.profile, self.left, self.excess = profile, left, excess
+        self.value, self.above = 0.0, 0.0
+
+    def _trial(self, **_):
+        return _ClosedForm(self.profile, left=self.left, excess=self.excess)
+
+    def _pin(self, paths):
+        pass
+
+    def set_values(self, values):
+        [self.value] = values.values()
+        self.above = self.excess * CUT
+
+    def run_stage(self, data, stage, **_):
+        from types import SimpleNamespace
+
+        self.above *= self.left
+        delta = CUT * self.profile(abs(self.value)) + self.above
+        return SimpleNamespace(
+            statistics=SimpleNamespace(chi2=1000.0 + delta, n_points=2,
+                                       n_free_parameters=1),
+            stages=[], status="converged", node_id=None)
+
+
+def _closed_form_end(shape, scale, sign, *, left=0.0, excess=0.0, budget=None,
+                     chi2_fit=1000.0):
+    from rietx.schemas.interval import PARAMETER_INTERVAL_MAX_REFITS
+    from rietx.strategy.parameter_interval import _walk
+
+    fake = _ClosedForm(lambda d: SHAPES[shape](d / scale), left=left, excess=excess)
+    points = []
+    end, stop = _walk(fake, None, "x", 0.0, sign, sign * np.inf, 1.0, CUT, chi2_fit,
+                      PARAMETER_INTERVAL_MAX_REFITS if budget is None else budget,
+                      points)
+    return end, stop, sum(p.runs for p in points)
+
+
+def _exact_end(shape, scale):
+    from scipy.optimize import brentq
+
+    return scale * brentq(lambda t: SHAPES[shape](t) - 1.0, 1e-9, 1e3, xtol=1e-14)
+
+
+#: the scale of the profile in the walk's own step: an esd that is right, one a
+#: thousand times too large (a dead column's) and one a hundred times too small
+SCALES = (1e-3, 0.3, 1.0, 7.0, 100.0)
+
+
+@pytest.mark.parametrize("growth", [1.5, 2.0, 3.0])
+@pytest.mark.parametrize("shape", SHAPES)
+def test_an_end_is_the_root_whatever_the_growth(shape, growth, monkeypatch):
+    """The end solves to a thousandth of the step, and the factor the bracket
+    grows by sets the cost alone."""
+    from rietx.schemas.interval import PARAMETER_INTERVAL_XTOL
+    from rietx.strategy import parameter_interval as pi
+
+    monkeypatch.setattr(pi, "PARAMETER_INTERVAL_BRACKET_GROWTH", growth)
+    for scale in SCALES:
+        exact = _exact_end(shape, scale)
+        for sign in (-1, 1):
+            end, stop, refits = _closed_form_end(shape, scale, sign)
+            assert stop == "threshold", (scale, refits)
+            assert abs(end - sign * exact) <= (
+                2 * PARAMETER_INTERVAL_XTOL * min(1.0, exact)
+                if exact < 1.0 else 2 * PARAMETER_INTERVAL_XTOL), (scale, sign)
+
+
+@pytest.mark.parametrize("left", [0.0, 0.5, 0.8])
+@pytest.mark.parametrize("shape", SHAPES)
+def test_a_probe_called_settled_puts_the_end_inside_the_bar(shape, left):
+    """What a refit still has to fall when it is called settled moves the end by
+    under the bar, down to a refit that closes a fifth of what is left."""
+    for scale in SCALES:
+        exact = _exact_end(shape, scale)
+        end, stop, _ = _closed_form_end(shape, scale, 1, left=left, excess=1.0,
+                                        budget=10_000)
+        assert stop == "threshold"
+        assert abs(end - exact) <= BAR * max(min(1.0, exact), exact / 1.96), scale
+
+
+def test_a_fit_called_its_own_minimum_moves_an_end_inside_the_bar():
+    """``fit_is_minimum`` allows a minimum ``CHI2_TOL`` of the cut lower, which
+    is where the ends' own error from it is bounded."""
+    drop = PARAMETER_INTERVAL_CHI2_TOL * CUT
+    for shape in SHAPES:
+        end, _, _ = _closed_form_end(shape, 1.0, 1)
+        low, _, _ = _closed_form_end(shape, 1.0, 1, chi2_fit=1000.0 + drop)
+        assert 0.0 < low - end <= BAR
+
+
+@pytest.mark.parametrize("left, excess", [(0.0, 0.0), (0.8, 1.0)])
+def test_the_refit_budget_gives_the_same_end_or_none(left, excess):
+    """Every budget from one refit up: the end a larger one finds, to the bit,
+    or no end and ``"refits"``.  A budget that ran out while a probe was still
+    settling once left that probe's χ² to be read as the profile's."""
+    for shape in SHAPES:
+        end, stop, needed = _closed_form_end(shape, 1.0, 1, left=left,
+                                             excess=excess, budget=10_000)
+        assert stop == "threshold"
+        for budget in range(1, needed + 3):
+            got = _closed_form_end(shape, 1.0, 1, left=left, excess=excess,
+                                   budget=budget)
+            assert got[:2] == ((end, stop) if budget >= needed else (None, "refits"))
+            assert got[2] <= budget
+
+
+def test_a_flat_side_stops_on_the_budget():
+    """A side the data never turn up on has no end, and the walk says so."""
+    from rietx.schemas.interval import PARAMETER_INTERVAL_MAX_REFITS
+
+    SHAPES["flat"] = lambda t: 0.5 * t / (1.0 + t)
+    try:
+        end, stop, refits = _closed_form_end("flat", 1.0, 1)
+    finally:
+        del SHAPES["flat"]
+    assert (end, stop, refits) == (None, "refits", PARAMETER_INTERVAL_MAX_REFITS)
+
+
+@pytest.mark.parametrize("name, value", [
+    ("XTOL", 1e-2), ("XTOL", 1e-5), ("BRACKET_GROWTH", 1.5), ("BRACKET_GROWTH", 3.0),
+    ("CHI2_TOL", 0.003), ("CHI2_TOL", 0.03)])
+def test_no_setting_moves_an_end_of_a_real_profile(fitted, intervals, monkeypatch,
+                                                   name, value):
+    """Each setting to either side on this module's fit, both rows, both ends."""
+    from rietx.strategy import parameter_interval as pi
+
+    ref, _, data = fitted
+    monkeypatch.setattr(pi, f"PARAMETER_INTERVAL_{name}", value)
+    for shipped in intervals[:2]:
+        got = pi.profile_interval(ref, data, shipped.path, record=False)
+        for end in ("lower", "upper"):
+            assert abs(getattr(got, end) - getattr(shipped, end)) <= (
+                BAR * shipped.stderr), (shipped.path, end)
+
+
+@pytest.mark.slow          # 27 s: one magnetic fit and four sides of refits
+def test_the_profile_does_not_depend_on_its_far_probe(monkeypatch):
+    """A bracket three times wider gives the same ends (WP-2017 group O).
+
+    On the two-site Pnma fixture at seed 0 both atoms' tilts are left out of the
+    covariance.  Refits started from the last probe read the upper ends 0.52
+    and 0.53 half-widths short once that probe stood three half-widths out:
+    every value nearer in stayed in the basin the far probe had found.  Each
+    refit inside the bracket starts from the fit, so the factor moves nothing."""
+    from rietx.schemas.structure import Moment
+    from rietx.strategy import parameter_interval as pi
+    from tests import test_stationary_moment_angle as S
+
+    T = S._solve()
+    mag = S._magnetic()
+    instrument = T.neutron()
+
+    def site(a, b, vary):
+        return T.two_site(m1=Moment.from_values(a, "Mn3+", vary=vary),
+                          m2=Moment.from_values(b, "Mn3+", vary=vary), magnetic=mag)
+
+    data = T.simulate(site(S._vec(3.5, 0.0), (0.7, 0.0, 0.0), False), instrument, seed=0)
+    ref = rx.Refinement(rx.Structure(phases=[
+        site(S._vec(3.3, 0.04, 0.03), S._vec(0.75, 0.03, 0.03), True)]), instrument)
+    ref._auto_intervals = False
+    result = ref.fit(data, plan=S._plan(), telemetry=False)
+    path = "phases.0.atoms.0.moment.dof1"
+    unit = pi._stationary_half_width(result, path)
+    ends = {}
+    for growth in (2.0, 3.0):
+        monkeypatch.setattr(pi, "PARAMETER_INTERVAL_BRACKET_GROWTH", growth)
+        got = pi.profile_interval(ref, data, path, record=False)
+        assert (got.lower_stop, got.upper_stop) == ("threshold", "threshold")
+        ends[growth] = np.array([got.lower, got.upper])
+    assert np.all(np.abs(ends[3.0] - ends[2.0]) <= BAR * unit)

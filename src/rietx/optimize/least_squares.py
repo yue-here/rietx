@@ -163,28 +163,22 @@ _INST_PEQ_PATH = re.compile(r"^instrument\.peak_equations\.\d+\.\w+$")
 #: converging fit measured stays an order of magnitude inside it.
 NFEV_PER_ITERATION = 4
 
-#: Convergence tolerances handed to TRF alongside ``ftol``.  Four orders below
-#: scipy's own 1e-8 default, and **deliberately not loosened** — named here so
-#: the number has one home and the measurement that keeps it has somewhere to
-#: live (WP-1109 tried 1e-8 and put it back).
+#: The step tolerance handed to TRF alongside ``ftol``: a solve whose step falls
+#: under this fraction of θ has stopped.  Four orders below scipy's own 1e-8
+#: default (WP-1109 tried 1e-8 and put it back: 1.22-1.27x faster on the IUCr
+#: cpd-1a protocol, 1.04x slower on the cpd-2 one, and corundum's strain
+#: anisotropy 3.64 against ``test_acceptance_stephens``'s < 2.0).
 #:
-#: It is not the free hygiene it looks like.  It is not even a speed win: 1e-8
-#: measured 1.22-1.27x faster on the IUCr cpd-1a protocol but 1.04x *slower* on
-#: the QPA-acceptance cpd-2 one, because an earlier stage stops sooner at a
-#: worse point and a later stage then takes more iterations to recover. And it
-#: is not answer-preserving: it takes ``test_acceptance_stephens``'s isotropic
-#: control past a shipped bar — corundum's reported strain anisotropy 3.64
-#: against a < 2.0 assertion, on a specimen whose whole role is to come back
-#: isotropic so the brucite result beside it means something. The strain still
-#: reads undetected with r2 = 0.41, so the conclusion survives; the quotable
-#: ratio does not, which is the distinction that matters for a number a
-#: reader would cite.
+#: ``ftol`` ends almost every solve.  This ends the one that starts at its
+#: minimum, where no step lowers the cost enough for ``ftol`` to be asked: three
+#: evaluations, and 240-264 without it, on the same answer
+#: (``tests/test_solver_seam.py``, WP-2017 group E).
 #:
-#: Read that as a statement about how well determined a nearly-isotropic
-#: strain tensor is, not about TRF. Loosening these is a real change to the
-#: answer on the ill-conditioned directions, so it needs its own evidence,
-#: not a tidy-up.
-XTOL = GTOL = 1e-12
+#: TRF's third test, ``gtol``, is switched off.  It compares the gradient's
+#: largest element with an absolute number, so it moves with the intensity's
+#: units, and at the 1e-12 it had here it ended only a linear stage, one
+#: evaluation before this test ends it at the same answer.
+XTOL = 1e-12
 
 #: Paths whose whole effect on the pattern is a peak's **integrated
 #: intensity**: the peak keeps the position, width and mixing it had, so
@@ -236,8 +230,9 @@ def _intensity_only(path: str, bkg_cols: dict[str, int]) -> bool:
 
 #: scipy ``least_squares`` termination codes as tokens (its docs, `status`):
 #: which tolerance fired, for :attr:`LSQOutcome.termination`.
-_TRF_TERMINATION = {-1: "invalid_input", 0: "max_nfev", 1: "gtol", 2: "ftol",
-                    3: "xtol", 4: "ftol+xtol"}
+#: Its status 1 is the gradient test, which is off (:data:`XTOL`).
+_TRF_TERMINATION = {-1: "invalid_input", 0: "max_nfev", 2: "ftol", 3: "xtol",
+                    4: "ftol+xtol"}
 
 
 @dataclass
@@ -275,10 +270,10 @@ class LSQOutcome:
     max_shift_over_esd: float | None = None
     #: *which* criterion ended the solve (WP-1113) — the ``status`` string
     #: above says only whether it converged, and the evaluation-count work
-    #: needs the difference between "the cost stopped moving" (ftol), "the
-    #: step stopped moving" (xtol) and "the gradient vanished" (gtol): a
-    #: linear-rate tail rides exactly one of them.  TRF: scipy's status code
-    #: as a token (``ftol``/``xtol``/``gtol``/``ftol+xtol``/``max_nfev``).
+    #: needs the difference between "the cost stopped moving" (ftol) and "the
+    #: step stopped moving" (xtol): a linear-rate tail rides exactly one of
+    #: them.  TRF: scipy's status code as a token
+    #: (``ftol``/``xtol``/``ftol+xtol``/``max_nfev``).
     #: LM: :attr:`~.lm.LMOutcome.termination`.  ``""`` only on the
     #: zero-parameter early return, where no criterion was ever consulted.
     termination: str = ""
@@ -5073,7 +5068,7 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
     else:
         with lapack.scipy_trf():
             res = least_squares(residual, x0, jac=jacobian, bounds=(lo, hi), method="trf",
-                                ftol=ftol, xtol=XTOL, gtol=GTOL, max_nfev=max_nfev)
+                                ftol=ftol, xtol=XTOL, gtol=None, max_nfev=max_nfev)
     return res
 
 
@@ -5847,7 +5842,7 @@ def run_multi_least_squares(models: list[CompiledModel],
         else:
             with lapack.scipy_trf():
                 res = least_squares(residual, x0, jac=jacobian, bounds=(lo, hi),
-                                    method="trf", ftol=ftol, xtol=XTOL, gtol=GTOL,
+                                    method="trf", ftol=ftol, xtol=XTOL, gtol=None,
                                     max_nfev=max_nfev)
     except _NonFiniteJacobian as stop:
         return stopped("jacobian", stop.columns)

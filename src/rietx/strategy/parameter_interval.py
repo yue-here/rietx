@@ -34,8 +34,9 @@ profile the two-sided interval is then the fitted value ± √c esd.
 iteration on the augmented system, which needs second derivatives of the
 whole model.  Each side steps outward from the fitted value by 1, 2, 4, …
 esd until Δχ² passes the threshold or the step reaches the parameter's own
-limit, which is reported as that side's end.  Each refit starts where the
-previous one on its side finished.  ``max_refits`` caps each side, and a side
+limit, which is reported as that side's end.  A refit on the way out starts
+where the previous one finished, and a refit inside the bracket starts from
+the fit.  ``max_refits`` caps each side, and a side
 that runs out, or whose refit raises, has no end and says why.  A first probe
 already past the threshold steps back in instead (:func:`_walk`, WP-2060),
 and every refit keeps the fit's own free set: what the fit held stays held,
@@ -53,7 +54,8 @@ frozen-per-stage discreteness).  Pin BT-1's Lorentzian ``x`` one esd below
 the fit and ``y`` leaves its floor of 0 inside the refit, on windows sized for
 ``y`` = 0: Δχ² 28.3 after one refit, 16.9 after a second at the same value,
 against a threshold of 30.3 (WP-1929, macOS arm64).  So a probe refits again
-while χ² falls, and keeps the lowest it reached.  The windows also make the
+while χ² falls by more than :data:`PARAMETER_INTERVAL_CHI2_TOL` of the
+threshold, and keeps the lowest it reached.  The windows also make the
 profile a function with steps in it: on that fit some pinned values
 alternate between two compiles 0.2-3 χ² apart, about a tenth of the
 threshold, and that sets how precise an end is there whatever ``xtol`` says.
@@ -83,7 +85,6 @@ from ..schemas.interval import (
     PARAMETER_INTERVAL_CHI2_TOL,
     PARAMETER_INTERVAL_LEVEL,
     PARAMETER_INTERVAL_MAX_REFITS,
-    PARAMETER_INTERVAL_SETTLE_RUNS,
     PARAMETER_INTERVAL_XTOL,
     IntervalStop,
     ParameterInterval,
@@ -367,8 +368,14 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             raise _SideStopped("error") from exc
         best, last, runs, error = None, None, 0, None
         # refit until χ² stops falling: a refit ends on the peak windows its
-        # start compiled (PARAMETER_INTERVAL_SETTLE_RUNS has the measurement)
-        while runs < PARAMETER_INTERVAL_SETTLE_RUNS and spent < budget:
+        # start compiled (the module docstring has the measurement).  Each
+        # repeat lowers χ² by more than ``settled`` or is the last, so the
+        # loop ends of itself, and ``budget`` caps what it costs.
+        unsettled = False
+        while True:
+            if spent >= budget:
+                unsettled = True
+                break
             spent += 1
             runs += 1
             try:
@@ -405,6 +412,10 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             error=error, node_id=r.node_id))
         if error is not None:
             raise _SideStopped("error")
+        if unsettled:
+            # χ² was still falling, so this is no measurement of the profile,
+            # and an end read off it would depend on the budget
+            raise _SideStopped("refits")
         measured[v] = chi2 - chi2_fit
         return measured[v]
 
@@ -457,7 +468,12 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             delta(root)
             return root, "threshold"
         a, b = sorted((inner, v))
-        root = float(brentq(lambda x: delta(x) - cut, a, b,
+        # every refit inside the bracket starts from the fit, as the step back
+        # in does.  Started from the last probe, it starts past the threshold,
+        # and from three half-widths out on the two-site Pnma fixture every
+        # refit nearer in then stayed in a basin 0.5 half-widths short
+        # (WP-2017 group O).
+        root = float(brentq(lambda x: delta(x, restart=True) - cut, a, b,
                             xtol=PARAMETER_INTERVAL_XTOL * step))
         # brentq returns a point it evaluated, so this is a lookup: the end is
         # always one of ``points``, and its Δχ² can be read there

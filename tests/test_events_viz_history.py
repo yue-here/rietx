@@ -85,7 +85,7 @@ def test_eval_events_carry_the_trajectory_fields(synthetic_pattern):
     terminations = [e["data"]["termination"] for e in seen
                     if e["kind"] == "stage_end"]
     assert terminations and all(
-        t in {"ftol", "xtol", "gtol", "ftol+xtol", "max_nfev"}
+        t in {"ftol", "xtol", "ftol+xtol", "max_nfev"}
         for t in terminations), terminations
 
     for stage, stage_evals in evals.items():

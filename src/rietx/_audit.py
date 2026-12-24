@@ -9877,25 +9877,6 @@ ROWS: tuple[Row, ...] = (
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19) until it is ruled on."),
         approved="2026-10-19"),
-    Row("rietx.optimize.least_squares.GTOL", "constant", tier=3, value=1e-12,
-        evidence=("a tolerance defaulted inside opt-in solver='trf' (default 'lm', "
-                  "DEFAULT_SOLVER), four orders under SciPy's own 1e-8; WP-1109 tried 1e-8: "
-                  "1.22-1.27x faster on cpd-1a, 1.04x slower on cpd-2, and corundum's strain "
-                  "anisotropy past test_acceptance_stephens's bar (3.64 against < 2.0); "
-                  "domain test owed (B10); "
-                  "WP-2017 group E (2026-11-16), solver='trf' through the closing stage on cpd-1a (QPA "
-                  "protocol), qarr corundum with the Stephens block and 11-BM Si SRM 640c (XND "
-                  "protocol), two families since cpd-1a and corundum share a laboratory, instrument and"
-                  " phase, all development data: GTOL 1e-8 is bit-identical on all three and no solve "
-                  "stopped on gtol at 1e-12, so the arm measured nothing (one corundum solve stopped on"
-                  " gtol at 1e-8, at the same answer); WP-1109's 1.22-1.27x speed-up and its corundum "
-                  "anisotropy shift did not recur; a synthetic case that reaches it is owed (the "
-                  "2026-11-05 ruling) "
-                  "(docs/wp/2017-batch/group_e_summary.md)"),
-        grounds=("A number the package chooses once the caller switches TRF on, so not caller "
-                 "under the caller-tier ruling (2026-10-21); a numerical setting whose domain "
-                 "test is owed, tier 3 under B10 option 2 (ruled 2026-10-19)."),
-        approved="2026-10-22"),
     Row("rietx.optimize.least_squares.NFEV_PER_ITERATION", "constant", tier="invariant", value=4,
         evidence=("answer-invariant: the stage budget is max_iter x 4 evaluations; on nine "
                   "configurations from four laboratories under the shipped schedule the worst "
@@ -10061,7 +10042,13 @@ ROWS: tuple[Row, ...] = (
                   "DEFAULT_SOLVER), four orders under SciPy's own 1e-8; WP-1109 tried 1e-8: "
                   "1.22-1.27x faster on cpd-1a, 1.04x slower on cpd-2, and corundum's strain "
                   "anisotropy past test_acceptance_stephens's bar (3.64 against < 2.0); "
-                  "domain test owed (B10); "
+                  "the synthetic case that reaches it (2026-12-24, tests/test_solver_seam.py "
+                  "test_a_trf_stage_at_its_minimum_stops_on_the_step): a stage that starts at its "
+                  "minimum stops on it after 3 evaluations, where TRF without it shrinks its region "
+                  "for 240-400 more; 1e-10 and 1e-14 give the same answer inside 1e-6 esd, and 1e-8 "
+                  "moved a cell held at a ceiling by 4.6e-5 esd. TRF's third test, gtol, compares a "
+                  "gradient with an absolute number in the intensity's own units, so it is switched "
+                  "off: every answer stayed put and no plan had stopped on it. "
                   "WP-2017 group E (2026-11-16), the same fits: reached on Si SRM 640c only, where XTOL"
                   " 1e-8 moves the zero shift 0.00032 plain esd at 0.94x the evaluations (re-run "
                   "2026-12-23), one more solve stopping on xtol; cpd-1a and corundum unreached "
@@ -10070,8 +10057,8 @@ ROWS: tuple[Row, ...] = (
                   "reached, development data "
                   "(docs/wp/2017-batch/group_e_summary.md, remeasured_20261223.md)"),
         grounds=("A number the package chooses once the caller switches TRF on, so not caller "
-                 "under the caller-tier ruling (2026-10-21); a numerical setting whose domain "
-                 "test is owed, tier 3 under B10 option 2 (ruled 2026-10-19)."),
+                 "under the caller-tier ruling (2026-10-21); a numerical setting no "
+                 "domain test bounds where a trust region has collapsed at a limit, tier 3 under B10 option 2 (ruled 2026-10-19)."),
         approved="2026-10-22"),
     Row("rietx.optimize.lm.BVLS_MAX_COLUMNS", "constant", tier=3, value=128,
         evidence=("WP-1937, WP-1953: BVLS costs 2-34 ms at 128 columns and 10-177 s at 2000; FAP "
@@ -12182,71 +12169,42 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.instrument._ZERO_BOUND", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: 1e-12 is the value under which a stored min meant no bound "
                   "before schema 0.46 (docstring)")),
-    Row("rietx.schemas.interval.PARAMETER_INTERVAL_BRACKET_GROWTH", "constant", tier=3,
+    Row("rietx.schemas.interval.PARAMETER_INTERVAL_BRACKET_GROWTH", "constant", tier=1,
         value=2.0,
-        evidence=("no stated source; doubling from one esd; where window recompiles give a "
-                  "profile several crossings the growth can choose which one the bracket holds "
-                  "(the generality judge, 2026-10-23); fit and run_stage call profile_interval "
-                  "for the free modulus of each site with a moment angle the stationary test leaves "
-                  "out (WP-2060), and since WP-2354 for an angle on a free flat rotation alone; inline "
-                  "in _walk until the B14 lift"
-                  "; WP-2017 group O (2026-11-16, Linux x86_64): 14 rows on five fits, each with a "
-                  "noise twin (the two-site Pnma set at seeds 0, 1 and 14, Mn2's modulus and every "
-                  "angle the fit left out; FAP atoms.0.biso; cpd-1a zincite's scale and its lor_strain "
-                  "on 0), all inside the stated domain (one crossing a side, two reference runs "
-                  "agreeing to 3.2e-8 of the row's plain esd or half-width), the shipped ends within "
-                  "4.6e-4 of a reference at XTOL 1e-5, SETTLE_RUNS 8 and MAX_REFITS 200, which keeps this constant shipped; 1.5 moved no "
-                  "end more than 4.8e-4; 3 cut both angles' upper ends on Pnma seed 0 by 0.52 and 0.54 "
-                  "half-widths on both twins: its far probe at 3 half-widths (152-158 over the cut) left "
-                  "every refit nearer in above the cut from 1.001 half-widths on, where the shipped "
-                  "walk read 3.9 under it at 1.22, so the profile a walk measures depends on its far "
-                  "probe; 5.0e-4 at most elsewhere"),
-        grounds=("A numerical setting of the profile walk, on the default path since B2 "
-                 "option 2; tier 3 with a test bounding its error over the claimed domain "
-                 "owed (WP-2017), tier 1 once it passes (B10 option 2, ruled 2026-10-19)."),
-        approved="2026-10-19"),
-    Row("rietx.schemas.interval.PARAMETER_INTERVAL_CHI2_TOL", "constant", tier=3, value=0.01,
-        evidence=("fit and run_stage call profile_interval for the free modulus of each site with a "
-                  "moment angle the stationary test leaves out (WP-2060), 22-36 refits each on the "
-                  "two-site Pnma fixtures, and since WP-2354 for an angle on a free flat rotation alone"
-                  "; WP-2017 group O (2026-11-16, Linux x86_64): 14 rows on five fits, each with a "
-                  "noise twin (the two-site Pnma set at seeds 0, 1 and 14, Mn2's modulus and every "
-                  "angle the fit left out; FAP atoms.0.biso; cpd-1a zincite's scale and its lor_strain "
-                  "on 0), all inside the stated domain (one crossing a side, two reference runs "
-                  "agreeing to 3.2e-8 of the row's plain esd or half-width), the shipped ends within "
-                  "4.6e-4 of a reference at XTOL 1e-5, SETTLE_RUNS 8 and MAX_REFITS 200, which keeps this constant shipped; 0.003 and 0.03"
-                  " moved no end more than 1.4e-4 (reached on four and six of ten fits); at shipped, "
-                  "Pnma seeds 1 and 14 read fit_is_minimum False, a probe 1.4-1.5 and 0.14-0.28 under "
-                  "the fit's chi2 against a cut of 5.0"),
-        grounds=("A numerical setting of the profile walk, on the default path since B2 "
-                 "option 2; tier 3 with a test bounding its error over the claimed domain "
-                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
-                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Rulings received, third round (2026-10-19), "
-                 "§ Rulings received, fourth round (2026-10-20)."),
-        approved="2026-10-19"),
+        evidence=("numerical setting with a domain test (tests/test_parameter_interval.py, its last "
+                  "section): on closed-form profiles of five shapes (quadratic, a dead column's quartic, "
+                  "stiffening, a counting likelihood, a kink) at five scales from 1e-3 to 100 of the "
+                  "walk's step, each end lands within 2e-3 of the step of the exact root at growth "
+                  "1.5, 2 and 3; both rows of the LaB6 fixture hold inside 0.1 esd at 1.5 and 3. "
+                  "WP-2017 group O (2026-11-16) had found 3 cutting two moment angles' upper ends by "
+                  "0.52 and 0.54 half-widths on the two-site Pnma set at seed 0, because each refit "
+                  "inside the bracket started from the far probe's basin. Since 2026-12-24 those "
+                  "refits start from the fit: 1.5, 2 and 3 agree within 3e-4 on 14 rows of five "
+                  "fits (Pnma seeds 0, 1 and 14, FAP, cpd-1a), and "
+                  "test_the_profile_does_not_depend_on_its_far_probe holds the failing case. "
+                  "Domain: a profile that crosses the cut once a side; with several crossings the "
+                  "growth can choose which one the bracket holds")),
+    Row("rietx.schemas.interval.PARAMETER_INTERVAL_CHI2_TOL", "constant", tier=1, value=0.01,
+        evidence=("numerical setting with a domain test (tests/test_parameter_interval.py, its last "
+                  "section): on closed-form profiles of five shapes (quadratic, a dead column's quartic, "
+                  "stiffening, a counting likelihood, a kink) at five scales from 1e-3 to 100 of the "
+                  "walk's step, a refit called settled at 1 % of the cut leaves each end inside 0.1 "
+                  "of the step, down to refits that each close a fifth of what is left to fall; a "
+                  "minimum 1 % of the cut under the fit's chi2 moves an end by at most half a percent "
+                  "of its distance on a quadratic, and inside the bar on all five; 0.003 and 0.03 hold "
+                  "both rows of the LaB6 fixture. WP-2017 group O (2026-11-16): 0.003 and 0.03 moved no "
+                  "end more than 1.4e-4 plain esd on 14 rows of five fits")),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_LEVEL", "constant", tier=2, value=0.95,
         evidence=("Venzon & Moolgavkar (1988) Appl. Statist. 37, 87 for the interval; 95 % is the "
                   "conventional level and the caller's argument (docstring)")),
-    Row("rietx.schemas.interval.PARAMETER_INTERVAL_MAX_REFITS", "constant", tier=3, value=60,
-        evidence=("fit and run_stage call profile_interval for the free modulus of each site with a "
-                  "moment angle the stationary test leaves out (WP-2060), 22-36 refits each on the "
-                  "two-site Pnma fixtures, and since WP-2354 for an angle on a free flat rotation alone"
-                  "; WP-2017 group O (2026-11-16, Linux x86_64): 14 rows on five fits, each with a "
-                  "noise twin (the two-site Pnma set at seeds 0, 1 and 14, Mn2's modulus and every "
-                  "angle the fit left out; FAP atoms.0.biso; cpd-1a zincite's scale and its lor_strain "
-                  "on 0), all inside the stated domain (one crossing a side, two reference runs "
-                  "agreeing to 3.2e-8 of the row's plain esd or half-width), the shipped ends within "
-                  "4.6e-4 of a reference at XTOL 1e-5, SETTLE_RUNS 8 and MAX_REFITS 200; 30 and 120 "
-                  "bit-identical on all ten fits: no side spent more than 25 refits under any arm, so "
-                  "30 was not reached either"),
-        grounds=("A numerical setting of the profile walk, on the default path since B2 "
-                 "option 2; tier 3 with a test bounding its error over the claimed domain "
-                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
-                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Rulings received, third round (2026-10-19), "
-                 "§ Rulings received, fourth round (2026-10-20)."),
-        approved="2026-10-19"),
+    Row("rietx.schemas.interval.PARAMETER_INTERVAL_MAX_REFITS", "constant", tier=1, value=60,
+        evidence=("it bounds the cost and moves no end: every budget from one refit up gives the end "
+                  "a larger one finds, to the bit, or no end and the word refits "
+                  "(tests/test_parameter_interval.py, "
+                  "test_the_refit_budget_gives_the_same_end_or_none). Until 2026-12-24 a budget that "
+                  "ran out while a probe was still settling left that probe's chi2 to be read as the "
+                  "profile's. The size: no side of WP-2017 group O's 14 rows spent more than 25 "
+                  "refits, and the caller can pass another")),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS", "constant", tier=3, value=4,
         evidence=("fit and run_stage call profile_interval for the free modulus of each site with a "
                   "moment angle the stationary test leaves out (WP-2060), 22-36 refits each on the "
@@ -12259,34 +12217,24 @@ ROWS: tuple[Row, ...] = (
                   "4.6e-4 of a reference at XTOL 1e-5, SETTLE_RUNS 8 and MAX_REFITS 200; a probe used "
                   "all four runs on two rows (Pnma seed 14's two dof1 angles, both twins) and "
                   "settled there, so 8 is bit-identical on all ten fits;"
-                  " 2 spent 736 refits against 786 and moved no end more than 1.2e-6"),
-        grounds=("A numerical setting of the profile walk, on the default path since B2 "
-                 "option 2; tier 3 with a test bounding its error over the claimed domain "
+                  " 2 spent 736 refits against 786 and moved no end more than 1.2e-6. Since 2026-12-24 "
+                  "the profile interval has no cap of its own (it refits until chi2 stops falling, "
+                  "inside max_refits), so this is read by strategy.cosited_support alone"),
+        grounds=("A numerical setting, on the default path since B2 option 2 and since "
+                 "2026-12-24 of the co-sited moment test alone; tier 3 with a test bounding its error over the claimed domain "
                  "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received, third round (2026-10-19), "
                  "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
-    Row("rietx.schemas.interval.PARAMETER_INTERVAL_XTOL", "constant", tier=3, value=0.001,
-        evidence=("fit and run_stage call profile_interval for the free modulus of each site with a "
-                  "moment angle the stationary test leaves out (WP-2060), 22-36 refits each on the "
-                  "two-site Pnma fixtures, and since WP-2354 for an angle on a free flat rotation alone"
-                  "; WP-2017 group O (2026-11-16, Linux x86_64): 14 rows on five fits, each with a "
-                  "noise twin (the two-site Pnma set at seeds 0, 1 and 14, Mn2's modulus and every "
-                  "angle the fit left out; FAP atoms.0.biso; cpd-1a zincite's scale and its lor_strain "
-                  "on 0), all inside the stated domain (one crossing a side, two reference runs "
-                  "agreeing to 3.2e-8 of the row's plain esd or half-width), the shipped ends within "
-                  "4.6e-4 of a reference at XTOL 1e-5, SETTLE_RUNS 8 and MAX_REFITS 200; 1e-2 moved no "
-                  "end more than 0.0052 plain esd (cpd-1a zincite's scale, re-run 2026-12-23, "
-                  "docs/wp/2017-batch/remeasured_20261223.md) at 714 refits against 786, "
-                  "1e-4 no more than 4.6e-4 at 838"),
-        grounds=("A numerical setting of the profile walk, on the default path since B2 "
-                 "option 2; tier 3 with a test bounding its error over the claimed domain "
-                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
-                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Rulings received, third round (2026-10-19), "
-                 "§ Rulings received, fourth round (2026-10-20)."),
-        approved="2026-10-19"),
+    Row("rietx.schemas.interval.PARAMETER_INTERVAL_XTOL", "constant", tier=1, value=0.001,
+        evidence=("numerical setting with a domain test (tests/test_parameter_interval.py, its last "
+                  "section): on closed-form profiles of five shapes (quadratic, a dead column's quartic, "
+                  "stiffening, a counting likelihood, a kink) at five scales from 1e-3 to 100 of the "
+                  "walk's step, each end lands within 2e-3 of the step of the exact root; 1e-2 and "
+                  "1e-5 hold both rows of the LaB6 fixture inside 0.1 esd. WP-2017 group O: 1e-2 moved "
+                  "no end of 14 rows on five fits more than 0.0052 plain esd (cpd-1a zincite's scale, "
+                  "docs/wp/2017-batch/remeasured_20261223.md)")),
     Row("rietx.schemas.pattern.POISSON_FLOOR_COUNTS", "constant", tier=2, value=1.0,
         evidence=("TOPAS weights a file without esds by 1/Max(Yobs, 1) (Technical Reference "
                   "section 6.2, docs/wp/2002-batch/rulings.md B5); GSAS-II 5.8.4's xye reader "

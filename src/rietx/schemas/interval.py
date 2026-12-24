@@ -30,24 +30,15 @@ PARAMETER_INTERVAL_LEVEL = 0.95
 #: so.  Measured, a side costs 6-10 refits on the synthetic fixture
 #: (``tests/test_parameter_interval.py``) and 14-30 on the BT-1 neutron fit,
 #: two refits a probe at least, since the second is what says the first had
-#: settled (:data:`PARAMETER_INTERVAL_SETTLE_RUNS`).  The default is twice the
-#: most a side has measured.
+#: settled.  The default is twice the most a side has measured.  It moves no
+#: end: a side that runs out has none and reads ``"refits"``, a probe cut off
+#: while its χ² was still falling included.
 PARAMETER_INTERVAL_MAX_REFITS = 60
 
-#: The most refits one pinned value may take to settle.  A stage freezes its
-#: peak windows at compile (root CLAUDE.md, frozen-per-stage discreteness), so
-#: a refit in which a width moves far ends on windows sized for where it
-#: started, and a second refit at the same pinned value recompiles them.
-#: Measured on BT-1 with ``profile.x`` pinned one esd below the fit: Δχ² 28.3
-#: after one refit and 16.9 after two, against a threshold of 30.3.  A probe
-#: refits again while χ² falls by more than
-#: :data:`PARAMETER_INTERVAL_CHI2_TOL` of the threshold, and keeps the lowest
-#: χ² it reached.  Four, because a scan of 22 pinned values on BT-1 stopped
-#: falling within three refits at every one, and the two intervals there used
-#: the fourth only on a probe a whole esd from where its refit started.  At
-#: some values the windows alternate between two compiles 0.2-3 χ² apart
-#: however many refits run, which is where an end's own precision on that fit
-#: stops.
+#: The most refits one pinned value may take to settle beside a moment that
+#: shares its position (``strategy/cosited_support.py``).  A profile interval
+#: (:mod:`rietx.strategy.parameter_interval`) has no such cap: it refits until
+#: χ² stops falling, inside ``max_refits``.
 PARAMETER_INTERVAL_SETTLE_RUNS = 4
 
 #: The tolerance an interval's end is solved to, in units of the fit's esd for
@@ -61,15 +52,16 @@ PARAMETER_INTERVAL_XTOL = 1e-3
 #: The factor each probe's distance from the fit grows by while one side looks
 #: for a value past the Δχ² threshold, starting one esd out.  Doubling brackets
 #: an end within log₂ of its distance in esds, then the end is solved inside
-#: the bracket.  Where window recompiles give the profile several crossings,
-#: the growth can decide which one the bracket holds.  No stated source.
+#: the bracket, so on a side with one crossing the factor sets the cost and
+#: moves no end.  Where window recompiles give the profile several crossings,
+#: the growth can decide which one the bracket holds.
 PARAMETER_INTERVAL_BRACKET_GROWTH = 2.0
 
 #: A χ² difference the interval treats as nothing, as a fraction of the Δχ²
-#: threshold.  It decides two things: whether a probe has settled
-#: (:data:`PARAMETER_INTERVAL_SETTLE_RUNS`), and whether a probe that landed
+#: threshold.  It decides two things: whether a probe has settled, its last
+#: refit having lowered χ² by no more than this, and whether a probe that landed
 #: below the fit's χ² says the fit was not at its minimum along the path.
-#: **Chosen, not measured**: a minimum lower by δ moves each end by about
+#: A minimum lower by δ moves each end by about
 #: δ/(2·threshold) of its distance from the fit, so 1 % of the threshold is
 #: half a percent of the interval.  A refit converging to its own ftol lands a
 #: few parts in 10⁹ of χ² from the fit, far inside it.
@@ -97,7 +89,7 @@ class ParameterIntervalPoint(Base):
     ``delta_chi2`` is measured from :attr:`ParameterInterval.chi2_fit`, so it
     is negative where a probe found a lower χ² than the fit.  ``runs`` is how
     many refits the value took to settle
-    (:data:`PARAMETER_INTERVAL_SETTLE_RUNS`), and ``status`` and ``node_id``
+    (its χ² stopped falling), and ``status`` and ``node_id``
     belong to the one that reached ``chi2``; ``node_id`` is ``None`` where the
     refits recorded no node: the caller disabled history, or the interval is
     one a fit computed unasked (``RefinedParameter.interval``, WP-2002).  A
