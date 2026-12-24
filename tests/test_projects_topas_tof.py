@@ -878,6 +878,26 @@ def test_a_law_reads_its_equation_and_its_edits(tmp_path, head, width):
     assert plain.profile["sig1"].value > 0 and bank.refused == plain.refused
 
 
+def test_a_name_in_a_law_is_never_a_keyword(tmp_path):
+    """A parameter may be spelled like any keyword the bank's reader looks for,
+    those it refuses included."""
+    from rietx.io.projects import topas_tof
+
+    def read(name):
+        return _bank(tmp_path, head=f"prm {name} 1.5\n" + _HEAD, phase=_PHASE
+                     + _LAW_SHAPE.format(width=f"2 {name} 1 D_spacing"))[1]
+
+    plain = read("k")
+    assert plain.profile["sig1"].value > 0
+    for name in (*topas_tof._UNCARRIED_SHAPE, *topas_tof._UNCARRIED_MODEL, "start_X",
+                 "finish_X", "extra_X_left", "extra_X_right", "pv_fwhm", "pv_lor",
+                 "bkg", "la", "lo", "lh", "lg", "stack"):
+        bank = read(name)
+        assert bank.refused == plain.refused, name
+        assert ({k: v.value for k, v in bank.profile.items()}
+                == {k: v.value for k, v in plain.profile.items()}), name
+
+
 @pytest.mark.parametrize("prm, shape", [
     ("prm !k 3\nif Prm_There(k) { existing_prm k = 4; }\n",
      _LAW_SHAPE.format(width="k D_spacing")),

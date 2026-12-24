@@ -1363,7 +1363,7 @@ def refuse_moved_attachment(active: str, path) -> None:
     """
     for m in _FOR_LOOP.finditer(active):
         body = _brace_body(active, m.end() - 1)
-        if found := _PHASE_CONTENT.search(body):
+        if found := _PHASE_CONTENT.search(_masked(body)):
             raise TopasInpError(
                 f"{path}: `{' '.join(m.group().split())}` is a pre-processor loop — the "
                 f"reference expands its body \"once for every existing instance "
@@ -1465,8 +1465,9 @@ def _bears_on_the_model(body: str) -> bool:
     th2_offset = … }``) changes nothing the built model carries, so it is left
     as written — and is not refused for a target TOPAS would not have found.
     """
-    return bool(_PHASE_CONTENT.search(body) or _TOF_CONSTRUCT.search(body)
-                or _COVERED.search(_masked(body)))
+    masked = _masked(body)
+    return bool(_PHASE_CONTENT.search(masked) or _TOF_CONSTRUCT.search(body)
+                or _COVERED.search(masked))
 
 
 def expand_for_loops(active: str, path) -> str:
@@ -2116,8 +2117,14 @@ def _read_adps_slots(inner: str, symbols: dict[str, float]) -> list[_Read] | Non
 
 
 def _read(name: str, text: str, symbols: dict[str, float] | None = None,
-          getters: dict[str, float] | None = None) -> _Read | None:
+          getters: dict[str, float] | None = None, *,
+          mask: str | None = None) -> _Read | None:
     """What ``text`` states for the keyword ``name``, value and flag together.
+
+    The keyword is looked for in ``mask``, :func:`_masked` of ``text`` (made
+    here where the caller holds none), and its value is read off ``text`` at the
+    same offset. A name inside an equation is therefore never the keyword it is
+    spelled like: ``x = y -0.05;`` states no ``y``.
 
     Two keywords are not simply "name then value" and both are handled here
     rather than by a second grammar:
@@ -2137,31 +2144,35 @@ def _read(name: str, text: str, symbols: dict[str, float] | None = None,
     name, passed straight through to :func:`_read_tail`.
     """
     symbols = symbols or {}
+    mask = _masked(text) if mask is None else mask
     if (macro := _AXIS_MACROS.get(name)) and (m := macro.search(text)):
         return _Read(float(m["value"]),
                      _flag(m["pre"], m["tick"], named=m["name"]), m["name"],
                      text[m.end():])
-    for m in re.finditer(rf"\b{re.escape(name)}\b", text):
-        tail = text[m.end():]
-        if name == "occ":
-            if not (species := re.match(r"\s*\S+", tail)):
-                continue
-            tail = re.split(_SITE_KEYWORDS, tail[species.end():], maxsplit=1)[0]
-        if (read := _read_tail(tail, symbols, getters)) is not None:
+    if name == "occ":
+        return next((read for _, read, _ in _site_occupancies(text, symbols, mask)
+                     if read is not None), None)
+    for m in re.finditer(rf"\b{re.escape(name)}\b", mask):
+        if (read := _read_tail(text[m.end():], symbols, getters)) is not None:
             return read
     return None
 
 
-#: An occupancy value is bounded by the **next ``occ``** as well as by the site
-#: keywords, so each ``occ`` token on a mixed site reads its own value and no
-#: other's — ``occ Al+3 0.9 occ Cr+3 0.1`` is two pairs, not one value read off
-#: whichever match a separate walk reached first.
-_OCC_TERMINATOR = re.compile(r"\bocc\b|" + _SITE_KEYWORDS)
+#: What ends an occupancy that states no value: the **next ``occ``**, a site
+#: keyword, or a line opening with a keyword of the phase. ``occ Al+3 0.9 occ
+#: Cr+3 0.1`` is two pairs, and ``occ Ni`` above a line ``scale 0.02`` is a full
+#: occupancy and a scale.
+_OCC_TERMINATOR = re.compile(
+    r"\bocc\b|" + _SITE_KEYWORDS + r"|(?m:^)[ \t]*(?:"
+    + "|".join(sorted(map(re.escape, _coverage.PHASE_SCOPE), key=len, reverse=True))
+    + r")\b")
 
 
-def _site_occupancies(text: str, symbols: dict[str, float]) -> list[tuple[str, "_Read | None"]]:
-    """Every ``(species, value-read)`` the ``occ`` tokens of a site segment state,
-    in file order (WP-1118, findings 2 and 3).
+def _site_occupancies(text: str, symbols: dict[str, float],
+                      mask: str | None = None
+                      ) -> list[tuple[str, "_Read | None", str]]:
+    """Every ``(species, value-read, stated)`` the ``occ`` tokens of a site
+    segment state, in file order (WP-1118, findings 2 and 3).
 
     A mixed site is written either as two ``site`` lines sharing a label or as
     **one** line carrying several ``occ`` tokens — ``occ Al+3 0.9 occ Cr+3 0.1``.
@@ -2172,33 +2183,31 @@ def _site_occupancies(text: str, symbols: dict[str, float]) -> list[tuple[str, "
     match one, value from match two). Here each ``occ`` token is read **once**:
     its species is the token immediately after it, and its value travels with
     that same species, bounded by the next ``occ`` or site keyword so one pair's
-    value can never be read off the next.
+    value can never be read off the next. The bound is looked for in ``mask``,
+    so a parameter called ``q`` or ``s`` in an equation does not end it. A flag
+    is followed by a value and never by a keyword, so ``occ Ni @ q 0.5`` is read
+    whole.
 
-    The second element is ``None`` where the token states no value at all
-    (``occ Al+3`` with nothing after) — the format's own 1.0 default, established
-    in round two. A :class:`_Read` whose ``value`` is ``None`` is a *stated*
-    value that could not be resolved (``occ Na+1 =mystery;``), which the site
-    loop refuses rather than defaulting (finding 4).
+    ``stated`` is what stands there: ``""`` where the token states no value at
+    all (``occ Al+3`` with nothing after) — the format's own 1.0 default,
+    established in round two; ``"="`` an equation; ``"?"`` anything else. An
+    equation with no value here (``occ Na+1 =mystery;``) is one the site loop
+    refuses rather than defaulting (finding 4), and a ``"?"`` with no read
+    (``occ Na+1 Half(1)``) takes the default and is said.
     """
-    out: list[tuple[str, "_Read | None"]] = []
-    for m in re.finditer(r"\bocc\b", text):
-        tail = text[m.end():]
-        if not (species := re.match(r"\s*(\S+)", tail)):
+    mask = _masked(text) if mask is None else mask
+    out: list[tuple[str, "_Read | None", str]] = []
+    for m in re.finditer(r"\bocc\b", mask):
+        if not (species := re.match(r"\s*(\S+)", text[m.end():])):
             continue
-        rest = _OCC_TERMINATOR.split(tail[species.end():], maxsplit=1)[0]
-        out.append((species.group(1), _read_tail(rest, symbols)))
+        start = m.end() + species.end()
+        end = (None if re.match(r"\s*[@!]", text[start:])
+               else _OCC_TERMINATOR.search(mask, start))
+        rest = text[start:end.start() if end else len(text)]
+        out.append((species.group(1), _read_tail(rest, symbols),
+                    "=" if _OPENS_EQUATION.match(rest)
+                    else "?" if rest.split("\n")[0].strip() else ""))
     return out
-
-
-def _field(name: str, line: str, symbols: dict[str, float] | None = None) -> float | None:
-    """One field's value, or None where the line does not state one (rule 3).
-
-    The value half of :func:`_read`, kept as a name because most callers want
-    only the number — the flag half is :func:`refined`, and both come off the
-    same match rather than from two regexes over the same line.
-    """
-    read = _read(name, line, symbols)
-    return read.value if read else None
 
 
 def refined(name: str, text: str) -> bool | None:
@@ -2314,8 +2323,10 @@ def _edits(text: str) -> list[tuple[str, str, str | None, str, bool]]:
     several times or not at all."""
     out = []
     depth = reached = 0
-    for m in _EDIT.finditer(text):
-        depth += text.count("{", reached, m.start()) - text.count("}", reached, m.start())
+    located = _outside_equations(text)
+    for m in _EDIT.finditer(located):
+        depth += (located.count("{", reached, m.start())
+                  - located.count("}", reached, m.start()))
         reached = m.start()
         body = _EDIT_BODY.match(text, m.end())
         end = body.end() if body else (text.find("\n", m.end()) + 1 or len(text))
@@ -2426,7 +2437,9 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
     #: parameter with several values from one stated several times
     spelled: dict[str, set] = {}
     foreign: set[str] = set()       # named by a keyword that is not prm/local
-    for m in _DECLARATION.finditer(text):
+    # Located outside every equation and string, and read off the text itself.
+    located = _outside_equations(text)
+    for m in _DECLARATION.finditer(located):
         tail = text[m.end():]
         if m["kw"] == "occ":
             # `occ La 1.` puts the *species* where the name slot is, so the old
@@ -2456,11 +2469,10 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
         if name not in declared or (declared[name].read.expr is not None
                                     and one.read.expr is None):
             declared[name] = one
-    for m in _DECLARED_ARG.finditer(text):
+    for m in _DECLARED_ARG.finditer(located):
         # A macro's named argument states a value and may carry a flag with it,
         # which `_DECLARED_ARG` captures as part of the same match rather than
-        # by a second look at the text. It binds only a name nothing declares:
-        # `Min(k, 2)` in an equation has the same shape and declares nothing.
+        # by a second look at the text. It binds only a name nothing declares.
         if m["name"] not in declared:
             foreign.add(m["name"])
             declared[m["name"]] = _Declared(_Read(
@@ -3244,7 +3256,8 @@ def _enclosing_phase(active: str, openers: list, offset: int) -> str:
         return ""
     end = next((o.start() for o in openers if o.start() > block.start()),
                len(active))
-    name = re.search(r'phase_name\s+"?([^"\n]+)', active[block.end():end])
+    body = active[block.end():end]
+    name = _stated_text("phase_name", r'"?([^"\n]+)', body, _masked(body))
     return name.group(1).strip() if name else f"<unnamed {block['kw']}>"
 
 
@@ -3334,8 +3347,8 @@ def _tchz_calls(unquoted: str, active: str, symbols: dict[str, float],
     return calls
 
 
-def _secondary_radii(unquoted: str, symbols: dict[str, float], openers: list
-                     ) -> tuple[list[float], list[tuple], list]:
+def _secondary_radii(unquoted: str, masked: str, symbols: dict[str, float],
+                     openers: list) -> tuple[list[float], list[tuple], list]:
     """The secondary radii the file states (``TopasModel.secondary_radii``),
     the ``Radius`` calls and ``Rs`` statements not read as one radius
     (``radius_unread``), and the
@@ -3351,7 +3364,7 @@ def _secondary_radii(unquoted: str, symbols: dict[str, float], openers: list
     radii: list[float] = []
     unread: list[tuple] = []
     datasets: list = []
-    for m in re.finditer(r"\bRs\b(?=\s)", unquoted):
+    for m in re.finditer(r"\bRs\b(?=\s)", masked):
         before = unquoted[:m.start()].rstrip()
         if before and before[-1] in "+-*/^=(,<>&|":
             continue
@@ -3386,15 +3399,38 @@ def _line_at(text: str, offset: int) -> str:
                 end if end >= 0 else len(text)].strip()
 
 
-def _line_stating(text: str, keyword: str, read: _Read) -> str:
-    """The line of ``text`` that states ``keyword`` as ``read``, to quote."""
-    lines = (_line_at(text, m.start())
-             for m in re.finditer(rf"\b{keyword}\b", text))
-    return next((ln for ln in lines if (read.expr or "") in ln), read.statement)
+def _stated_text(keyword: str, value: str, text: str, mask: str):
+    """The match of ``value`` after the first ``keyword`` of ``mask`` that has
+    one, off ``text``, or None."""
+    return next((m for k in re.finditer(rf"\b{keyword}\b", mask)
+                 if (m := re.compile(rf"\s+{value}").match(text, k.end()))), None)
+
+
+def _states_equation(text: str, mask: str, keyword: str) -> bool:
+    """Whether a ``keyword`` of ``text`` is followed by an equation, read or not
+    (one with no ``;`` does not). The keyword is looked for in ``mask``."""
+    return any(_OPENS_EQUATION.match(text, m.end())
+               for m in re.finditer(rf"\b{keyword}\b", mask))
+
+
+def _no_value(keyword: str, line: str, read_as: str) -> str:
+    """What ``TOPAS_VALUE_UNSETTLED`` says of a ``keyword`` that states no number
+    and no equation."""
+    return (f"`{line}` states {keyword} and no number this reader can find, such "
+            f"as a macro it does not expand or a name with no value, so "
+            f"{keyword} was read as {read_as}")
+
+
+def _line_stating(text: str, mask: str, keyword: str, read: _Read | None) -> str:
+    """The line of ``text`` that states ``keyword`` as ``read``, to quote, the
+    keyword looked for in ``mask``."""
+    lines = [_line_at(text, m.start())
+             for m in re.finditer(rf"\b{keyword}\b", mask)]
+    return next((ln for ln in lines if read and (read.expr or "") in ln), lines[0])
 
 
 def _emission_lines(active: str, masked: str,
-                    symbols: dict[str, float], refuse_request) -> list:
+                    symbols: dict[str, float], refuse, say) -> list:
     """Every ``la … lo …`` line of the emission profile, in file order.
 
     Located on THE masked text — so an ``la`` inside a quoted path or a macro's
@@ -3409,21 +3445,29 @@ def _emission_lines(active: str, masked: str,
     archive files** state an emission profile and came back with no wavelength
     at all.
 
-    ``refuse_request(keyword, read, line)`` is :func:`read_topas_inp`'s refusal
-    of an equation with no value and a ``: 0`` after it, or after that of a
-    parameter it names.
+    An ``la`` or ``lo`` that is an equation with no value here refuses, through
+    ``refuse(keyword, read, line)``: read as absent, an ``la`` made the other
+    line of a doublet the reference and moved every d-spacing (WP-1455). One that
+    states neither a number nor an equation is absent and said, through ``say``.
     """
     starts = [m.start() for m in re.finditer(r"\bla\b", masked)]
     lines = []
     for i, start in enumerate(starts):
         end = starts[i + 1] if i + 1 < len(starts) else len(active)
         segment, mseg = active[start:end], masked[start:end]
-        area = _read_tail(segment[len("la"):], symbols)
-        refuse_request("la", area, _line_at(active, start))
-        wavelength = None
-        if lo := re.search(r"\blo\b", mseg):
-            wavelength = _read_tail(segment[lo.end():], symbols)
-            refuse_request("lo", wavelength, _line_at(active, start + lo.start()))
+        lo = re.search(r"\blo\b", mseg)
+        first = lo.start() if lo else len(segment)
+        area = _read_tail(segment[len("la"):first], symbols)
+        wavelength = _read_tail(segment[lo.end():], symbols) if lo else None
+        for keyword, read, at, stop in (
+                ("la", area, len("la"), first),
+                *([("lo", wavelength, lo.end(), len(segment))] if lo else [])):
+            if read is not None and read.value is not None:
+                continue
+            line = _line_at(active, start + at)
+            if read is not None or _OPENS_EQUATION.match(segment, at, stop):
+                refuse(keyword, read, line)
+            say(_no_value(keyword, line, "absent"))
         lines.append(TopasEmissionLine(
             area=area.value if area else None,
             wavelength=wavelength.value if wavelength else None,
@@ -3562,65 +3606,140 @@ def _excise_macro_defs(text: str) -> str:
 _CELL_LINE_START = re.compile(r"(?m)^[ \t]*(?:al|be|ga|a|b|c)\b")
 
 
-def _masked(text: str, *, keep_get: bool = False) -> str:
+#: What a scan for equations meets: a comparison, which is no ``=``, and what
+#: ends or outlives an equation.
+_EQUATION_TOKEN = re.compile(r"[<>=!]=|[=;(){}]")
+
+
+def _equation_spans(text: str) -> list[tuple[int, int]]:
+    """Where each equation's text stands in ``text``, between its ``=`` and its
+    ``;``. ``text`` has its strings blanked. An ``=`` that no ``;`` answers
+    before a brace, the parenthesis around it or the next ``=`` opens none, so
+    one missing ``;`` does not swallow the cards after it."""
+    spans: list[tuple[int, int]] = []
+    start, depth = None, 0
+    for m in _EQUATION_TOKEN.finditer(text):
+        token = m.group()
+        if token == "=" or (token == "!=" and start is None):   # `beq != 0.5;`
+            start, depth = m.end(), 0
+        elif start is None:
+            continue
+        elif token in "{}":
+            start = None
+        elif token == "(":
+            depth += 1
+        elif token == ")":
+            depth -= 1
+            if depth < 0:
+                start = None
+        elif token == ";":
+            spans.append((start, m.start()))
+            start = None
+    return spans
+
+
+def _one_line_equations(text: str) -> str:
+    """``text`` with every equation on one line, offset-for-offset. TOPAS takes
+    a line break inside an equation as a space, and :data:`_TAIL_EQUATION` and
+    the cell scan stop at one."""
+    out, at = [], 0
+    for start, end in _equation_spans(_unquoted(text)):
+        out += [text[at:start], text[start:end].replace("\n", " ")]
+        at = end
+    return "".join([*out, text[at:]])
+
+
+def _outside_equations(text: str) -> str:
+    """``text`` with its strings, its ``space_group`` and ``phase_name`` values
+    and the text of its equations blanked, offset-for-offset: where a keyword is
+    a keyword. A name in an equation is a parameter's, whatever it is spelled
+    like, so no scan for a keyword reads one (WP-1455)."""
+    masked = _unquoted(text)
+    out, at = [], 0
+    for start, end in _equation_spans(masked):
+        out += [masked[at:start], _blank(masked[start:end])]
+        at = end
+    masked = "".join([*out, masked[at:]])
+    # The value is blanked over the span the reader's own regex takes, which is
+    # the string where it is quoted and the rest of the line where it is not.
+    for m in re.finditer(r'\b(?:space_group|phase_name)[ \t]+("[^"\n]*"|[^"\n]+)', text):
+        if masked[m.start()] == text[m.start()]:            # not in an equation
+            masked = masked[:m.start(1)] + _blank(m[1]) + masked[m.end():]
+    return masked
+
+
+#: The start of a value that is an equation.
+_OPENS_EQUATION = re.compile(rf"\s*{_FLAG}?(?:{_NAME}\s*)?{_FLAG}?=")
+
+#: One attribute of the value before it, with the write-back tick and ``_esd``
+#: that may stand between. ``min`` and ``max`` are the two read.
+_ATTRIBUTE = re.compile(
+    rf"`?(?:_[^\s;{{}}]*)?\s*\b(?P<kw>min|max|del|update|stop_when|val_on_continue)\b"
+    rf"(?P<value>\s*(?:=[^;]*;|{_NUM}`?))")
+
+#: The keywords that take one value, bar ``occ``, whose next word is a species.
+_VALUE_KEYWORDS = (*(k for k in _DECLARING_KEYWORDS if k not in ("prm", "local", "occ")),
+                   *_ADP_KEYS, *_MOMENT_KEYS, "la", "lo", "lh", "lg")
+
+#: A ``prm`` or ``local`` with the name it declares and its value, in a text
+#: whose equations are blank. One of neither form runs to the end of its line.
+_PRM_STATEMENT = re.compile(
+    rf"\b(?:prm|local)\b(?:\s*{_FLAG}?(?:{_NAME}\s*)?{_FLAG}?"
+    rf"(?:=[^;\n]*;(?:\s*:\s*{_NUM}`?)?|{_NUM}`?)|[^\n]*)"
+    r"|\bexisting_prm\b[^;\n]*;?")
+
+#: The words that are names by their place and may be spelled like a keyword: a
+#: site's label, an ``occ``'s species, and the parameter's name between a
+#: keyword and its value (``x y 0.3``). Matched left to right, so a name used up
+#: here is not read as the keyword opening the next match.
+_NAMED_SLOT = re.compile(
+    rf"\b(?:site|occ)\s+(\S+)"
+    rf"|\b(?:{'|'.join(_VALUE_KEYWORDS)})\b"
+    rf"\s*{_FLAG}?({_NAME})(?=\s+{_FLAG}?{_NUM}|\s*{_FLAG}?=)")
+
+
+def _masked(text: str) -> str:
     """**The** masked text every token scan reads (WP-1118).
 
     The scan is token-oriented — a key wherever it sits, because TOPAS is
     whitespace-insensitive and ``a 5.4 b 6.1 c 7.2`` is a whole cell on one
     line. With the line anchor gone, the *only* safety is that every span a key
     (or a ``site`` token) must not be read from is blanked first, once, into a
-    text every scan shares — the cell-key scan, the site split, and the
-    file-level site count — so a span nobody blanked cannot be read by one scan
-    while another is safe. The unmasked text stays for the messages, which quote
-    the original line. Blanked here, offset-for-offset (:func:`_blank`):
+    text every scan shares — the cell-key scan, the site split, the fields of a
+    site, and the file-level site count — so a span nobody blanked cannot be
+    read by one scan while another is safe. The unmasked text stays for the
+    values, each read at the offset its keyword was found at, and for the
+    messages, which quote the original line. Blanked here, offset-for-offset
+    (:func:`_blank`):
 
     * a ``"…"`` string, so the ``a`` in ``space_group "P21/a"``, or the word in
       ``xdd "C:\\data\\site\\run1.xy"``, or a phase name, is not a token;
-    * a macro's parenthesised arguments, so a named ``a`` in ``Cubic_(a, …)`` is
-      the macro's argument and ``site`` in ``Out_X_Ycalc("site.xy")`` is not a
-      site (the reason the cell scan's line anchor once existed);
-    * a ``prm``/``local`` declaration to end of line, so ``prm a 0.9`` declares a
-      symbol and is not an ``a`` line, and an ``existing_prm`` edit to its ``;``,
-      so ``existing_prm a += 1;`` is not one either;
     * the ``space_group`` and ``phase_name`` **values**, over the same span the
       reader's own value-regexes consume, so an unquoted Hermann-Mauguin symbol
       ``P 1 21/c 1`` does not read ``/c 1`` as ``c = 1.0`` — legal, and the
-      reader's own regex accepts it, so the mask has to know the spelling too.
+      reader's own regex accepts it, so the mask has to know the spelling too;
+    * an equation's text (:func:`_outside_equations`), so ``occ Ni = q;`` holds
+      no ``q``, and ``b = Get(a);`` states ``b`` and no ``a``;
+    * a macro's parenthesised arguments, so a named ``a`` in ``Cubic_(a, …)`` is
+      the macro's argument and ``site`` in ``Out_X_Ycalc("site.xy")`` is not a
+      site (the reason the cell scan's line anchor once existed);
+    * a ``prm``/``local`` declaration, so ``prm a 0.9`` declares a symbol and is
+      not an ``a`` line, and an ``existing_prm`` edit to its ``;``, so
+      ``existing_prm a += 1;`` is not one either;
+    * a word that is a name by its place (:data:`_NAMED_SLOT`), so ``x y 0.3``
+      states no ``y``.
 
     A ``site`` **segment** is not blanked here — the site split and the count
     need the ``site`` tokens to survive. :func:`_blank_sites` blanks the segments
     on top of this, for the cell scan alone.
-
-    ``keep_get`` yields the **second** view, and the cell scan is the only caller
-    that wants it: an equation survives the argument blanking whole, and so does
-    a lone name inside a ``Get(...)``. With ``Sqrt(2)`` blanked out of it,
-    ``a = Sqrt(2) ap;`` still reads, as ``ap``. The two views answer two different questions about the same line,
-    which is why one text could not serve both. ``b = Get(a);`` *states* ``b``
-    and merely *references* ``a``, so locating a key must not see the ``a``
-    (or `ga = Get(al);` would report a phase as stating an ``al`` it never wrote)
-    while resolving ``b``'s value must. Both are :func:`_blank`-built and so stay
-    offset-for-offset with each other and with the text they came from.
     """
-    masked = re.sub(r'"[^"\n]*"', lambda m: _blank(m.group()), text)
-    # `\b` anchors the name's start so a kept `Get(a)` cannot be re-entered one
-    # character in and blanked as `et(a)`. An equation is met whole at its `=`,
-    # unless a macro's parenthesis opened first and holds it.
-    equation = r"=[^;\n]*;|" if keep_get else ""
-    masked = re.sub(rf"{equation}\b\w+\([^)]*\)",
-                    lambda m: (m.group() if m.group()[0] == "="
-                               or keep_get and _GET.fullmatch(m.group())
-                               else _blank(m.group())), masked)
-    masked = re.sub(r"\b(?:prm|local)\b[^\n]*|\bexisting_prm\b[^;\n]*;?",
-                    lambda m: _blank(m.group()), masked)
-    # `[ \t]+`, not `\s+`: the reader's own value-regex (`\s+`) never crosses a
-    # newline on the original text, because a quote or the symbol's first letter
-    # follows the space — but here the value has already been quote-blanked to
-    # spaces, so `\s+` would run through the newline and blank the next line's
-    # `a 5.0`. Confined to one line, this blanks exactly the span the reader reads.
-    for kw in ("space_group", "phase_name"):
-        masked = re.sub(rf'(\b{kw}[ \t]+"?)([^"\n]+)',
-                        lambda m: m.group(1) + _blank(m.group(2)), masked)
-    return masked
+    # The names first: a macro's blanked arguments would leave a keyword whose
+    # value they are next to the keyword after them.
+    masked = _NAMED_SLOT.sub(
+        lambda m: m.group()[:-len(m[1] or m[2])] + _blank(m[1] or m[2]),
+        _outside_equations(text))
+    masked = re.sub(r"\b\w+\([^)]*\)", lambda m: _blank(m.group()), masked)
+    return _PRM_STATEMENT.sub(lambda m: _blank(m.group()), masked)
 
 
 def _blank_sites(masked: str) -> str:
@@ -3650,15 +3769,11 @@ def _blank_sites(masked: str) -> str:
     return "".join(chars)
 
 
-def _cell_search_text(chunk: str, *, keep_get: bool = False) -> str:
+def _cell_search_text(chunk: str) -> str:
     """The cell-scan view of a chunk: :func:`_masked` with the ``site`` segments
     blanked on top (:func:`_blank_sites`). Kept as a named successor so a test
-    can pin what survives a chunk without a whole file per hole.
-
-    ``keep_get`` selects :func:`_masked`'s second view — the one that keeps an
-    equation and a ``Get(name)`` whole — which the cell loop reads *values* from after locating
-    the key on the view that does not."""
-    return _blank_sites(_masked(chunk, keep_get=keep_get))
+    can pin what survives a chunk without a whole file per hole."""
+    return _blank_sites(_masked(chunk))
 
 
 _CELL_KEYS = ("a", "b", "c", "al", "be", "ga")
@@ -3717,23 +3832,27 @@ def _symmetry_reproduces(space_group: str, target: str, source: str) -> bool:
     return lo_t in fixed and lo_s in fixed and fixed[lo_t] == fixed[lo_s]
 
 
-def _cell_reads(cell_scan: str, symbols: dict[str, float]
+def _cell_reads(chunk: str, mask: str, symbols: dict[str, float]
                 ) -> dict[str, float | None]:
-    """Best-effort ``{key: value}`` for the cell keys an *already cell-masked*
-    text states, raising nothing — for recording what a :class:`SkippedBlock`
-    carried."""
+    """``{key: value}`` for the cell keys ``chunk`` states, raising nothing, for
+    recording what a :class:`SkippedBlock` carried. ``mask`` is the chunk's cell
+    mask. A key stated with no value this reader can give is kept as None: a
+    block that states a cell is one :func:`to_structure` refuses to drop, and
+    that does not turn on whether the cell read."""
     out: dict[str, float | None] = {}
     for key in _CELL_KEYS:
-        for line in cell_scan.split("\n"):
-            if re.search(rf"\b{key}\b", line):
-                read = _read(key, line, symbols)
-                # An edge whose equation, or a parameter's behind it, has only a
-                # `: 0` is stated and has no value: it is kept as None, since a
-                # block that states a cell is one `to_structure` refuses to drop.
-                if read is not None and (read.value is not None
-                                         or _rests_on_request(read, symbols)):
-                    out[key] = read.value
-                    break
+        if re.search(rf"\b{key}\b", mask):
+            read = _read(key, chunk, symbols, out, mask=mask)
+            out[key] = read.value if read else None
+    if "a" not in out:
+        if macro := _cell_macro(chunk, symbols):
+            out.update(macro[0])
+        elif stated := next((n for n in (*_CELL_MACROS, *_UNDEFINED_CELL_MACROS)
+                             if re.search(rf"\b{n}_?\(", _outside_equations(chunk))),
+                            None):
+            keys = (_CELL_MACROS[stated].slots if stated in _CELL_MACROS
+                    else (_CELL_KEYS,))
+            out.update({k: None for slot in keys for k in slot if k not in out})
     return out
 
 
@@ -3820,8 +3939,8 @@ def read_topas_inp(path: str | Path, *,
     stripped = strip_comments(raw)
     refuse_unevaluable_directives(_excise_macro_defs(stripped), path)
     conditionals = _resolve_conditionals(stripped, path)
-    active = expand_str_macros(_excise_macro_defs(conditionals.text),
-                               conditionals.text, path)
+    active = _one_line_equations(expand_str_macros(
+        _excise_macro_defs(conditionals.text), conditionals.text, path))
     # Where a card attaches is decided before any card is read: the block split
     # below *is* the assumption that a card belongs to the block it sits in.
     unplaced = _unplaced_edits(active, stripped)
@@ -3832,10 +3951,6 @@ def read_topas_inp(path: str | Path, *,
     # offset with `active`, so a slice of one indexes the other. The mask is the
     # invariant that keeps a token-oriented scan honest; see `_masked`.
     masked = _masked(active)
-    # The cell scan's second view of the same offsets, keeping `Get(name)`
-    # whole so a coupled edge's value can be resolved after the key has been
-    # located on the mask that hides it (see `_masked`).
-    gmasked = _masked(active, keep_get=True)
     model = TopasModel(path=str(path))
     # The declarations, whole: the values every resolver takes, and the refine
     # flag a value resolved *through* one of them has to inherit (`_symbol_reads`).
@@ -3846,18 +3961,15 @@ def read_topas_inp(path: str | Path, *,
         """What a refusal adds about an equation that did not resolve."""
         return _why_unresolved(read, symbols, getters)
 
-    def refuse_request(keyword: str, read: _Read | None, line: str) -> None:
-        """Refuse an equation this reader cannot evaluate behind a bare ``: 0``,
-        its own or that of a parameter it names, for a keyword that reads as
-        absent where nothing is written after it."""
-        if _rests_on_request(read, symbols):
-            raise TopasInpError(
-                f"{path}: cannot read {keyword} from line: {line!r} — the file "
-                f"states {keyword} and this reader could not resolve its "
-                f"value.{why(read)}")
+    def refuse_line(keyword: str, read: _Read | None, line: str) -> None:
+        """Refuse an emission line stated with no value."""
+        raise TopasInpError(
+            f"{path}: cannot read {keyword} from line: {line!r} — the file "
+            f"states {keyword} and this reader could not resolve its "
+            f"value.{why(read)}")
 
     _unq = _unquoted(active)
-    model.neutron = re.search(r"\bneutron_data\b", _unq) is not None
+    model.neutron = re.search(r"\bneutron_data\b", masked) is not None
     if lp := re.search(r"\bLP_Factor\(\s*(" + _NUM + r")\s*\)", _unq):
         model.lp_factor = float(lp.group(1))
 
@@ -3883,7 +3995,7 @@ def read_topas_inp(path: str | Path, *,
     for key, scalar, every in (("r_wp", "r_wp", "r_wp_all"),
                                ("gof", "gof", "gof_all")):
         found = [(m.start(), float(m.group(1)))
-                 for m in re.finditer(rf"\b{key}\s+({_NUM})", active)]
+                 for m in re.finditer(rf"\b{key}\s+({_NUM})", masked)]
         setattr(model, every, [value for _, value in found])
         at_top = [value for start, value in found if start < top]
         if len(at_top) == 1:
@@ -3893,15 +4005,19 @@ def read_topas_inp(path: str | Path, *,
     if m := re.search(rf"\b({_EMISSION_MACRO.pattern})\s*\(", active):
         model.emission_macro = m.group(1)
         model.anode = re.sub(r"\d$", "", m.group(1))
-    model.emission_lines = _emission_lines(active, masked, symbols,
-                                           refuse_request)
+    #: ``sentence -> the values it bears on``, for each value stated and read as
+    #: absent because it is neither a number nor an equation.
+    unvalued: dict[str, list[str]] = {}
+    model.emission_lines = _emission_lines(
+        active, masked, symbols, refuse_line,
+        lambda sentence: unvalued.setdefault(sentence, []))
     model.wavelength = _reference_wavelength(model.emission_lines)
     # The secondary radius is the one a displacement divides by (WP-1455), and
     # a file may state it as `Rs`, through `Radius(…)`, or both: one value
     # however often stated is the radius, two are withheld for `to_instrument`
     # to refuse rather than pick.
     (model.secondary_radii, model.radius_unread,
-     model.secondary_radius_datasets) = _secondary_radii(_unq, symbols, openers)
+     model.secondary_radius_datasets) = _secondary_radii(_unq, masked, symbols, openers)
     if (len(set(model.secondary_radii)) == 1 and not model.radius_unread
             and 0.0 < model.secondary_radii[0] < math.inf):
         model.goniometer_radius_mm = model.secondary_radii[0]
@@ -3918,7 +4034,7 @@ def read_topas_inp(path: str | Path, *,
     if model.time_of_flight and set(model.time_of_flight) >= (
             set(range(model.n_datasets)) or {None}):
         model.geometry = None
-    if m := re.search(rf"bkg((?:{_BKG_SLOT})+)", active):
+    if m := re.search(rf"bkg((?:{_BKG_SLOT})+)", masked):
         refined, flags = False, []
         for slot in re.finditer(_BKG_SLOT, m.group(1)):
             refined = (slot["flag"] == "@") if slot["flag"] else refined
@@ -3969,9 +4085,9 @@ def read_topas_inp(path: str | Path, *,
                else len(active))
         chunk = active[opener.end():end]
         mchunk = masked[opener.end():end]      # the same span of THE masked text
-        gchunk = gmasked[opener.end():end]     # and of its `keep_get` view
-        name = re.search(r'phase_name\s+"?([^"\n]+)', chunk)
-        sg = re.search(r'\bspace_group\s+"?([^"\n]+)', chunk)
+        cmask = _blank_sites(mchunk)           # and of the cell scan's
+        name = _stated_text("phase_name", r'"?([^"\n]+)', chunk, mchunk)
+        sg = _stated_text("space_group", r'"?([^"\n]+)', chunk, mchunk)
         # A *magnetic* space group used to raise here, because rietx had no
         # magnetic model at all and a nuclear-only import would have looked
         # complete. WP-1327 gave it one, so the construct is now **read** and
@@ -3989,7 +4105,8 @@ def read_topas_inp(path: str | Path, *,
         # A quoted value is the symbol inside the quotes; an unquoted one is one
         # token (`mag_space_group 62.448`), so a keyword later on the same line
         # is not read into it — the BNS number is matched on this value.
-        if mag := re.search(r'\bmag_space_group\s+(?:"([^"\n]*)"|(\S+))', chunk):
+        if mag := _stated_text("mag_space_group", r'(?:"([^"\n]*)"|(\S+))',
+                               chunk, mchunk):
             mag_space_group = (mag.group(1) if mag.group(1) is not None
                                else mag.group(2)).strip()
         else:
@@ -4015,12 +4132,13 @@ def read_topas_inp(path: str | Path, *,
                                 (("phase_name", name),
                                  ("space_group", sg or mag_space_group))
                                 if not got)
-            scale_read = _read("scale", chunk, symbols)
+            scale_read = _read("scale", chunk, symbols, mask=mchunk)
+            wp_read = _read("weight_percent", chunk, symbols, mask=mchunk)
             model.skipped_blocks.append(SkippedBlock(
                 lacked=lacks, n_sites=n_sites,
-                cell=_cell_reads(_blank_sites(gchunk), symbols),
+                cell=_cell_reads(chunk, cmask, symbols),
                 scale=scale_read.value if scale_read else None,
-                weight_percent=_field("weight_percent", chunk, symbols)))
+                weight_percent=wp_read.value if wp_read else None))
             continue
         raw_sg = sg.group(1).strip() if sg else ""
         norm_sg = normalize_space_group(sg.group(1)) if sg else ""
@@ -4046,15 +4164,17 @@ def read_topas_inp(path: str | Path, *,
         # shared masked span with the `site` segments blanked on top, so the key
         # is read wherever it sits in what is left and no `beq b`/`space_group`
         # letter is read as a cell edge.
-        # A key is *located* on the mask and its value *read* off the
-        # `keep_get` view of the same span — two questions, two texts, one set
-        # of offsets. `b = Get(a);` states `b` and only references `a`, so the
+        # A key is *located* on the mask and its value *read* off the line
+        # itself. `b = Get(a);` states `b` and only references `a`, so the
         # locator must not see that `a` (else the phase is reported as stating
         # an edge it never wrote, and `ga = Get(al);` refuses on a missing `al`)
         # while the value read must.
-        masked_lines = list(zip(chunk.split("\n"),
-                                _blank_sites(mchunk).split("\n"),
-                                _blank_sites(gchunk).split("\n")))
+        masked_lines = []               # (offset in the chunk, line, mask)
+        at = 0
+        for line, mask in zip(chunk.split("\n"), cmask.split("\n")):
+            masked_lines.append((at, line, mask))
+            at += len(line) + 1
+        cell_stated: dict[str, _Read] = {}
         #: ``declared parameter -> the first cell key that resolved through it``,
         #: for this phase. A second key reaching the same parameter is the
         #: format's other coupled-edge idiom, and the pair is what gets reported
@@ -4062,18 +4182,18 @@ def read_topas_inp(path: str | Path, *,
         #: to live, which is exactly why the coupling used to vanish.
         from_symbol: dict[str, str] = {}
         for key in _CELL_KEYS:
-            stated = [(orig, gmask) for orig, mask, gmask in masked_lines
-                      if re.search(rf"\b{key}\b", mask)]
+            stated = [ln for ln in masked_lines
+                      if re.search(rf"\b{key}\b", ln[2])]
             read = unread = None
-            for _orig, gmask in stated:
+            for at, orig, mask in stated:
                 # `phase.cell` is this key's *local* scope: the keys already
                 # read for this phase, which is what a `Get(a)` on a coupled
                 # edge names. `_CELL_KEYS` is in a/b/c/al/be/ga order, so the
                 # edge a coupling refers back to has been read by the time the
                 # coupled one is; a forward reference resolves to nothing and
                 # refuses, which is the honest answer to `b = Get(c);` above `c`.
-                if (read := _read(key, gmask, symbols,
-                                  getters=phase.cell)) is not None \
+                if (read := _read(key, orig, symbols, getters=phase.cell,
+                                  mask=mask)) is not None \
                         and read.value is not None:
                     break
                 unread = read if read is not None else unread
@@ -4090,7 +4210,7 @@ def read_topas_inp(path: str | Path, *,
                 if stated:
                     raise TopasInpError(
                         f"{path}: {phase.name}: cannot read {key} from cell "
-                        f"line: {stated[0][0].strip()!r} — the phase states {key} "
+                        f"line: {stated[0][1].strip()!r} — the phase states {key} "
                         f"and this reader could not resolve its value, so "
                         f"building it would substitute "
                         f"{'90 deg' if key in ('al', 'be', 'ga') else 'a'} for "
@@ -4099,6 +4219,9 @@ def read_topas_inp(path: str | Path, *,
                         f"default.{why(unread, phase.cell)}")
                 continue
             phase.cell[key] = read.value
+            # A `Get` names a keyword and no parameter: the coupling below has it.
+            if not _GET.search(read.expr or ""):
+                cell_stated[key] = read
             if read.vary is not None:
                 phase.vary[key] = read.vary
             elif any(symbol_reads[r].vary for r in _reach(read, symbol_reads)):
@@ -4137,11 +4260,27 @@ def read_topas_inp(path: str | Path, *,
             # TOPAS bounds a cell explicitly (`min 3.61 max 3.66;`). Those
             # are part of the author's model: without them a phase the data
             # cannot see is a flat direction and its cell runs away.
-            lo = re.search(rf"\bmin\s*=?\s*({_NUM})", read.rest)
-            hi = re.search(rf"\bmax\s*=?\s*({_NUM})", read.rest)
-            if lo or hi:
-                phase.cell_limits[key] = (float(lo.group(1)) if lo else None,
-                                          float(hi.group(1)) if hi else None)
+            # They are read off the attributes that follow this value, so the
+            # next key's on the same line are not this one's.
+            limits: dict[str, float | None] = {}
+            at += len(orig) - len(read.rest)
+            while m := _ATTRIBUTE.match(cmask, at):
+                at = m.end()
+                if m["kw"] not in ("min", "max") or m["kw"] in limits:
+                    continue
+                stated_limit = chunk[slice(*m.span("value"))]
+                limit = _read_tail(stated_limit, symbols)
+                if limit and limit.value is not None:
+                    limits[m["kw"]] = limit.value
+                elif not re.search(r"\bVal\b", stated_limit):
+                    # `Val` is the value of the moment (Technical Reference,
+                    # Table 2-1), so a limit over it bounds a step and no cell.
+                    unvalued.setdefault(
+                        f"`{orig.strip()}` states a {m['kw']} for {key} this "
+                        f"reader cannot evaluate, so it was read as no limit",
+                        []).append(f"phases.{phase.name}.cell.{key}")
+            if limits:
+                phase.cell_limits[key] = (limits.get("min"), limits.get("max"))
         if "a" not in phase.cell:
             if macro := _cell_macro(chunk, symbols, symbol_reads):
                 phase.cell.update(macro[0])
@@ -4184,37 +4323,42 @@ def read_topas_inp(path: str | Path, *,
                     f"key, and reporting the phase as stating no cell at all is "
                     f"a different fact about the file. Write the a/b/c/al/be/ga "
                     f"lines out instead.{why(stopped)}")
-        read = _read("scale", chunk, symbols)
-        if read is not None and read.value is None:
+        read = _read("scale", chunk, symbols, mask=mchunk)
+        if (read is None or read.value is None) and _states_equation(
+                chunk, mchunk, "scale"):
             # A stated scale that does not resolve refuses, as a stated `beq`
             # or `a` does: arriving None, it was seeded 1e-4 at build, and a
             # phase's scale is its weight fraction's numerator.
             raise TopasInpError(
                 f"{path}: {phase.name}: cannot read scale from line: "
-                f"{_line_stating(chunk, 'scale', read)!r} — the phase states scale "
+                f"{_line_stating(chunk, mchunk, 'scale', read)!r} — the phase states scale "
                 f"and this reader could not resolve its value, so building it would seed 1e-4 for a number the file "
                 f"states. A phase that states no scale at all is a different "
                 f"fact and keeps that seed.{why(read)}")
+        if read is None and re.search(r"\bscale\b", mchunk):
+            unvalued[_no_value("scale", _line_stating(chunk, mchunk, "scale", None),
+                               "absent")] = [f"phases.{phase.name}.scale"]
         phase.scale = read.value if read else None
         if read is not None and read.vary is not None:
             phase.vary["scale"] = read.vary
         if read is not None:
             phase.stated["scale"] = read
-        for key in ("a", "b", "c", "al", "be", "ga"):
-            cread = _read(key, _cell_search_text(chunk, keep_get=True), symbols)
-            # A `Get` names a keyword and no parameter: the coupling above has it.
-            if cread is not None and not _GET.search(cread.expr or ""):
-                phase.stated[key] = cread
-        if read := _read("weight_percent", chunk, symbols):
-            if _rests_on_request(read, symbols):
-                # TOPAS's own answer, which nothing here builds from: absent and
-                # said, where a slot the model uses refuses.
-                read = replace(read, doubt=(
-                    f"`{_line_stating(chunk, 'weight_percent', read)}` states a "
-                    f"weight_percent that was read as no value, because this "
-                    f"reader cannot evaluate the equation and the 0 after it asks "
-                    f"TOPAS to write the value there",))
-                symbols.said.update(dict.fromkeys(read.doubt))
+        phase.stated.update(cell_stated)
+        read = _read("weight_percent", chunk, symbols, mask=mchunk)
+        if (re.search(r"\bweight_percent\b", mchunk)
+                and (read is None or read.value is None)):
+            # TOPAS's own answer, which nothing here builds from: absent and
+            # said, where a slot the model uses refuses.
+            read = replace(read or _Read(None, None), doubt=(
+                f"`{_line_stating(chunk, mchunk, 'weight_percent', read)}` states "
+                f"a weight_percent that was read as no value, because this reader "
+                f"cannot evaluate "
+                + ("the equation" if read or _states_equation(
+                    chunk, mchunk, "weight_percent") else "what stands there")
+                + (" and the 0 after it asks TOPAS to write the value there"
+                   if _rests_on_request(read, symbols) else ""),))
+            symbols.said.update(dict.fromkeys(read.doubt))
+        if read:
             phase.stated["weight_percent"] = read
             phase.weight_percent = read.value
 
@@ -4229,11 +4373,12 @@ def read_topas_inp(path: str | Path, *,
         # macro — which the mask blanks — is still there to read.
         site_pos = [m.start() for m in re.finditer(r"\bsite\b", mchunk)]
         bounds = site_pos + [len(chunk)]
-        site_texts = [chunk[site_pos[i]:bounds[i + 1]]
+        site_spans = [slice(site_pos[i], bounds[i + 1])
                       for i in range(len(site_pos))]
-        for text in site_texts:
+        for span in site_spans:
+            text, mask = chunk[span], mchunk[span]
             label = re.match(r"\s*site\s+(\S+)", text)
-            occs = _site_occupancies(text, symbols)
+            occs = _site_occupancies(text, symbols, mask)
             if not (label and occs):
                 raise TopasInpError(
                     f"{path}: {phase.name}: no label/occ in site: {text.strip()!r}")
@@ -4241,7 +4386,7 @@ def read_topas_inp(path: str | Path, *,
             reads: dict[str, _Read] = {}
             stated: dict[str, _Read] = {}
             for axis in "xyz":
-                read = _read(axis, text, symbols)
+                read = _read(axis, text, symbols, mask=mask)
                 if read is None or read.value is None:
                     raise TopasInpError(
                         f"{path}: {phase.name}: cannot read {axis} from "
@@ -4254,8 +4399,8 @@ def read_topas_inp(path: str | Path, *,
             # states no `beq` at all is a different fact: it keeps the None that
             # becomes the 0.5 seed at build time, so `model.phases` stays "what
             # the file states" and a caller can tell a seed from a stated value.
-            beq_read = _read("beq", text, symbols)
-            if re.search(r"\bbeq\b", text) and (beq_read is None
+            beq_read = _read("beq", text, symbols, mask=mask)
+            if re.search(r"\bbeq\b", mask) and (beq_read is None
                                                 or beq_read.value is None):
                 raise TopasInpError(
                     f"{path}: {phase.name}: cannot read beq from site line: "
@@ -4275,11 +4420,9 @@ def read_topas_inp(path: str | Path, *,
             # it would put 0 in for a stated U^ij. `to_structure` builds it
             # behind `aniso=True` and refuses to seed 0.5 over it otherwise.
             adps: dict | None = None
-            brace = _ADPS_BRACE.search(text)
-            named_scan = (text if brace is None
-                          else text[:brace.start()] + text[brace.end():])
+            brace = _ADPS_BRACE.search(mask)
             if brace is not None:
-                slots = _read_adps_slots(brace.group(1), symbols)
+                slots = _read_adps_slots(text[slice(*brace.span(1))], symbols)
                 if slots is None or any(r.value is None for r in slots):
                     raise TopasInpError(
                         f"{path}: {phase.name}: cannot read the ADPs block on "
@@ -4294,12 +4437,12 @@ def read_topas_inp(path: str | Path, *,
                     stated[u] = r
                     if r.vary is not None:
                         reads[u] = r
-            elif _ADP_TOKEN.search(named_scan):
+            elif _ADP_TOKEN.search(mask):
                 adps = {}
                 for u in _ADP_KEYS:
-                    if not re.search(rf"\b{u}\b", named_scan):
+                    if not re.search(rf"\b{u}\b", mask):
                         continue                 # off-diagonal absent -> 0 later
-                    uread = _read(u, named_scan, symbols)
+                    uread = _read(u, text, symbols, mask=mask)
                     if uread is None or uread.value is None:
                         raise TopasInpError(
                             f"{path}: {phase.name}: cannot read {u} from site "
@@ -4311,7 +4454,7 @@ def read_topas_inp(path: str | Path, *,
                     stated[u] = uread
                     if uread.vary is not None:
                         reads[u] = uread
-            elif _ADPS_KW.search(text):
+            elif _ADPS_KW.search(mask):
                 # `ADPs` with no brace and no named component: TOPAS generates
                 # the tensor at run time, so the file says "anisotropic" and
                 # states no numbers this reader could carry.
@@ -4328,9 +4471,9 @@ def read_topas_inp(path: str | Path, *,
             # not announce itself as an obviously broken pattern.
             moment: dict | None = None
             for key in _MOMENT_KEYS:
-                if not re.search(rf"\b{key}\b", text):
+                if not re.search(rf"\b{key}\b", mask):
                     continue
-                mread = _read(key, text, symbols)
+                mread = _read(key, text, symbols, mask=mask)
                 if mread is None or mread.value is None:
                     raise TopasInpError(
                         f"{path}: {phase.name}: cannot read {key} from site "
@@ -4351,11 +4494,11 @@ def read_topas_inp(path: str | Path, *,
             # the value that is Cr's (finding 3); a species stating no value at
             # all keeps the format's own 1.0.
             base_vary = {f: r.vary for f, r in reads.items() if r.vary is not None}
-            for species, occ_read in occs:
+            for species, occ_read, occ_stated in occs:
                 # A stated occupancy the reader cannot resolve refuses too — the
                 # 1.0 default is for an occupancy the file *omits*, not for one it
                 # states and this reader could not read (finding 4).
-                if occ_read is not None and occ_read.value is None:
+                if occ_stated == "=" and (occ_read is None or occ_read.value is None):
                     raise TopasInpError(
                         f"{path}: {phase.name}: cannot read occ for species "
                         f"{species!r} from site line: {text.strip()!r} — the "
@@ -4365,6 +4508,11 @@ def read_topas_inp(path: str | Path, *,
                         f"occupancy the file omits is a different fact and keeps "
                         f"1.0.{why(occ_read)}")
                 occupancy = occ_read.value if occ_read is not None else None
+                if occ_stated and occ_read is None:
+                    unvalued.setdefault(
+                        _no_value(f"an occupancy of {species}",
+                                  text.strip().split("\n")[0], "1.0"), []).append(
+                        f"phases.{phase.name}.sites.{len(phase.sites)}.occ")
                 vary = dict(base_vary)
                 if occ_read is not None and occ_read.vary is not None:
                     vary["occ"] = occ_read.vary
@@ -4383,13 +4531,13 @@ def read_topas_inp(path: str | Path, *,
                     beq=beq, adps=dict(adps) if adps is not None else None,
                     moment=dict(moment) if moment is not None else None,
                     vary=vary,
-                    mag_only=re.search(r"\bmag_only\b", text) is not None,
+                    mag_only=re.search(r"\bmag_only\b", mask) is not None,
                     stated=site_stated,
                     **{axis: reads[axis].value for axis in "xyz"}))
         # A site token that read no atom is a silently wrong structure factor, so
         # every segment produced at least one atom above or raised; the count of
         # site *tokens* landed in phases is what the file-level guard balances.
-        parsed_site_tokens += len(site_texts)
+        parsed_site_tokens += len(site_spans)
         model.phases.append(phase)
 
     # The macro arm (#649): a library macro states a construct the way a
@@ -4399,7 +4547,7 @@ def read_topas_inp(path: str | Path, *,
     # a reason to expand the loop (`_bears_on_the_model`): left where it is
     # written it is still met here, unattributed, and reported rather than
     # refused for a target TOPAS would not have found.
-    for m in _MACRO_CALL.finditer(_unquoted(active)):
+    for m in _MACRO_CALL.finditer(_outside_equations(active)):
         owner = next((name for start, end, name in phase_spans
                       if start <= m.start() < end), "")
         covered.setdefault(m.group(1), set()).add(owner)
@@ -4463,7 +4611,8 @@ def read_topas_inp(path: str | Path, *,
         # The values this reader could not settle: each cause once, with every
         # phase and site value resting on it. A cause met only outside the
         # phases (a peak profile, a wavelength) has no path to give.
-        for sentence, where in _unsettled(symbols.said, model.phases).items():
+        for sentence, where in {**_unsettled(symbols.said, model.phases),
+                                **unvalued}.items():
             diagnostics.append(Diagnostic(
                 level="warning", code="TOPAS_VALUE_UNSETTLED",
                 message=f"{path}: {sentence}.",

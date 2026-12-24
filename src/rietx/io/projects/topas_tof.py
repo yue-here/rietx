@@ -444,7 +444,7 @@ def _refined_in(expr: str | None, reads: dict) -> list[str]:
 
 def _keyword_flagged(text: str, keyword: str) -> bool:
     """Whether ``keyword`` carries the refine flag itself (``pv_fwhm @ 0.1``)."""
-    return re.search(rf"\b{keyword}\s*@", text) is not None
+    return re.search(rf"\b{keyword}\s*@", _topas._masked(text)) is not None
 
 
 #: Convolutions rietx's TOF peak has no counterpart for: the reference's
@@ -482,6 +482,7 @@ def _read_stack(bank, text) -> None:
     the same two exponentials in series; with ``scale_top_peak 3`` on a member
     it is a weighted pair, which rietx's peak is not.
     """
+    text = _topas._outside_equations(text)
     if not re.search(r"\b(?:" + "|".join(_STACK_WORDS) + r")\b", text):
         return
     for kw in ("scale_top_peak", "set_top_peak_area"):
@@ -516,7 +517,7 @@ def _macro_calls(text: str, name: str) -> list[list[str]]:
     """The argument lists of every ``name(...)`` call in ``text``, split at
     top-level commas."""
     out = []
-    for m in re.finditer(rf"\b{name}\s*\(", text):
+    for m in re.finditer(rf"\b{name}\s*\(", _topas._outside_equations(text)):
         depth, i, args, cur = 1, m.end(), [], []
         while i < len(text) and depth:
             ch = text[i]
@@ -566,9 +567,9 @@ def _param(read, unit: str | None = None) -> Parameter:
 
 def _keyword_values(text: str, keyword: str) -> list[str]:
     """Every value ``keyword`` states in ``text``: an equation's text, or the
-    value token(s) after it."""
+    value token(s) after it. One named in an equation is not a statement."""
     out = []
-    for m in re.finditer(rf"\b{keyword}\b", text):
+    for m in re.finditer(rf"\b{keyword}\b", _topas._masked(text)):
         tail = text[m.end():]
         if (eq := re.match(r"\s*(?:[@!]\s*)?(?:[A-Za-z_]\w*\s*)?=([^;]*);", tail)):
             out.append(eq.group(1))
@@ -597,9 +598,7 @@ def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
         return at
 
     out = []
-    for m in re.finditer(rf"\b{keyword}\b", text):
-        if re.search(r"\bGet\s*\(\s*$", text[:m.start()]):
-            continue                                    # read there, not stated
+    for m in re.finditer(rf"\b{keyword}\b", _topas._masked(text)):
         stated = re.match(
             r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X|extra_X)[A-Za-z_]\w*\s*)?"
             r"(?:=(?P<eq>[^;]*);"
@@ -866,8 +865,9 @@ def _read_bank(k, constructs, span, bodies, in_file,
                          whole):
         if names.get(m[1]) is None:
             names[m[1]] = m[2]
+    masked = _topas._masked(whole)
     for kw in _UNCARRIED_SHAPE + _UNCARRIED_MODEL:
-        if re.search(rf"\b{kw}\b", whole):
+        if re.search(rf"\b{kw}\b", masked):
             bank.refuse(kw, "rietx's time-of-flight bank has no counterpart")
     for mac in _UNCARRIED_MACROS:
         if re.search(rf"\b{mac}\s*\(", whole):
@@ -879,7 +879,7 @@ def _read_bank(k, constructs, span, bodies, in_file,
         if m[1] != "pv":
             bank.refuse(f"peak_type {m[1]}", "the pseudo-Voigt is the only "
                         "shape rietx's time-of-flight peak blends")
-    if re.search(r"\b(?:la|lo|lh|lg)\s+[-+\d.@!]", whole):
+    if re.search(r"\b(?:la|lo|lh|lg)\s+[-+\d.@!]", masked):
         bank.refuse("lam", "an emission profile on a time-of-flight bank "
                     "offsets every peak by its `lo` (measured)")
 
