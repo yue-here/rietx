@@ -426,12 +426,12 @@ def test_a_reopened_history_keeps_the_solved_list(tmp_path):
     assert off(result, again.predict(data)) == 0.0
 
     old = tmp_path / "old.jsonl"
-    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     states = [r["node"]["state"] for r in rows if r.get("node")]
     assert [1, 0, 0] in states[-1].pop("solved_lines")["hkl"][0]
     for state in states[:-1]:
         assert state.pop("solved_lines") is None    # before any fit
-    old.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    old.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     tree = rx.RefinementTree.load(old)
     assert tree[tree.head].state.solved_lines is None
     assert off(result, rx.replay(tree, tree.head, data).y_calc) > 5.0
@@ -553,6 +553,28 @@ def test_a_joint_restart_on_wider_peaks_lets_a_line_join(saved):
     ref.set_values({"vars.w": 1.5})
     ref.refit([data, data], **({"result": first} if saved else {}))
     assert [(1, 0, 0) in listed(m) for m in ref._models] == [True, False]
+
+
+def test_a_formula_past_a_cell_limit_still_ends_a_joint_bank_fit():
+    """A formula takes b and c past the limit that holds the stored a, and a
+    table refuses such a cell: what lists the lines is read without one."""
+    truth, scale = cropped_truth(EDGE)
+    structure = cubic(1.03 * scale, A0 * 0.9995)
+    structure.phases[0].cell.a.max = A0 * 0.9998
+    ref = rx.JointRefinement(
+        structure, [bank(WIDE), bank(WIDE)],
+        coordinates=rx.CoordinateTable(columns={"T": [300.0, 400.0]}, units={"T": "K"}),
+        variables={"a_0": P(value=A0 * 0.9995, vary=True, unit="Å")},
+        declare=rx.Declaration(parametric=[rx.ParametricEquation(
+            name="a", target="phases.0.cell.a", basis="expression",
+            expression="a_0 + 0*T")]))
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("all", [*JOINT.stages[0].turn_on[:4], "vars.a_0"])])
+    first = ref.fit([truth, truth], plan=plan)
+    edge = first.parameter("pattern.0.phases.0.cell.a").value
+    assert edge == pytest.approx(A0, rel=1e-5)
+    assert ref.refit([truth, truth]).parameter(
+        "pattern.0.phases.0.cell.a").value == pytest.approx(edge, rel=1e-7)
 
 
 def test_a_far_tail_does_not_free_a_scale_and_a_b_one_line_cannot_separate():

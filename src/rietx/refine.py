@@ -172,6 +172,7 @@ from .params.vector import (
     is_literal_path,
     is_variable_path,
     retired_spelling,
+    tof_source_parameters,
 )
 from .report.distortion import distortion_totals as _distortion_totals
 from .report.magnetic import (
@@ -3696,12 +3697,21 @@ def _lists_lines(path: str) -> bool:
 
 def _list_values(structure: Structure, instrument: Instrument) -> dict[str, object]:
     """What a bank's far lines are listed from: the source's calibration and
-    pulse, and each phase's cell, sample widths and space group."""
+    pulse, and each phase's cell, sample widths and space group.
+
+    Read off the models as they stand, not through a ``ParameterTable``, which
+    refuses a cell whose tied lengths differ: a formula in a joint fit can take
+    ``b`` past the limit that holds the stored ``a``.  Empty for an angle scan,
+    whose list no width decides."""
+    if instrument.source.kind != "neutron_tof":
+        return {}
     out: dict[str, object] = {
-        e.path: e.value for e in ParameterTable(structure, instrument).entries
-        if _lists_lines(e.path)}
-    out.update({f"phases.{ip}.space_group": (p.space_group, tuple(p.symmetry_operations or ()))
-                for ip, p in enumerate(structure.phases)})
+        name: p.value for name, p in tof_source_parameters(instrument.source)}
+    for ip, phase in enumerate(structure.phases):
+        out[f"phases.{ip}"] = (
+            phase.cell.lengths_angles(),
+            tuple(getattr(phase, name[1:]).value for name in _SAMPLE_WIDTHS),
+            phase.space_group, tuple(phase.symmetry_operations or ()))
     return out
 
 
