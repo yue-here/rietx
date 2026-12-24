@@ -75,7 +75,7 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ### Inherited
 
-- **2026-12-24 (PR @@PR@@), from [2062](2062-pawley-is-the-structure-free-default.md) (PR #2606): a
+- **2026-12-24 (PR #2638), from [2062](2062-pawley-is-the-structure-free-default.md) (PR #2606): a
   fraction whose scale the user held says nothing of it, and an absent phase can keep one with no
   warning of its own.** Reproduced on `main` at `ed1a60830` (win32, `[dev]`); nothing is built. It joins
   the entry below, whose parts (i) and (ii) it does not repeat.
@@ -265,7 +265,7 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
 ## Handover log
 
 - **2026-12-24** — a fraction can rest on a scale the user held, and its row does not say so. Docs
-  only, by a ghostshift runner (PR @@PR@@). It came from an absent LaB6 that kept 20 wt% on real NAC
+  only, by a ghostshift runner (PR #2638). It came from an absent LaB6 that kept 20 wt% on real NAC
   data after PR #2606. The numbers, the cause and three options are the first `### Inherited` entry.
   *Next:* choose among the options. The runner would take the first, beginning with `conditional_on`.
 - **2026-12-23** — the tests WP-2374 found missing for the QPA rows are written, by a ghostshift

@@ -159,7 +159,7 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
-- **2026-12-24 (PR @@PR@@): the absent LaB6 that kept 20 wt% on NAC (18th session, *The harm the judge
+- **2026-12-24 (PR #2638): the absent LaB6 that kept 20 wt% on NAC (18th session, *The harm the judge
   asked about*) is filed in [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md).** Reproduced
   on `main` after PR #2606's merge, with its cause and options. Nothing is owed here, and the hold's rule
   stays as Yue ruled it.

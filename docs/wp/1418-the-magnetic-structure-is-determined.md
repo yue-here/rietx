@@ -125,7 +125,7 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
-- **2026-12-24, from PR @@PR@@'s tests: on a joint fit, a mixed position's stationary-angle finding
+- **2026-12-24, from PR #2638's tests: on a joint fit, a mixed position's stationary-angle finding
   contradicts its own report row. For Mike.** `MOMENT_ANGLE_STATIONARY` can say "The data do not
   support the moment of phases.0.atoms.0.moment.dof0 (MOMENT_UNSUPPORTED), so its angles give no
   direction" where no `MOMENT_UNSUPPORTED` fired and the row says the position's support was not
@@ -1285,7 +1285,7 @@ no magnetic model declared.
 
 ## Handover log
 
-### 2026-12-24 (3rd session) — a mixed position's direction lines are tested, and the Status names #1692 again (PR @@PR@@)
+### 2026-12-24 (3rd session) — a mixed position's direction lines are tested, and the Status names #1692 again (PR #2638)
 
 Two small things left by PR #1725's merge (a ghostshift runner). Where two magnetic atoms share a
 position, a test now checks that the report names the direction of the atom it tested. Nothing was
