@@ -140,6 +140,17 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-24, from WP-2354: three open points on a moment angle's profile interval, all Mike's.**
+  WP-2354 made the interval of an angle at an even direction opt-in and left these as they were.
+  (1) An angle under `MOMENT_ANGLE_FLAT_ROTATION` still gets its interval unasked, by his ruling on
+  #1576 (2026-11-18). His split on #1075 (2026-12-10) was asked about a direction the symmetry
+  fixes, so whether it covers this case too is unsaid. If it does, `report.magnetic.conditional_angles`
+  goes, with its call in `attach_stationary_intervals`.
+  (2) Where the round's only angle column is a named variable (`vars.phi`), `flagged_moduli` builds
+  `vars.phi.dof0`, which is no row. The modulus then gets no interval, and the finding does not say
+  its esd assumes the direction. Read from the code, not run. Older than WP-2354.
+  (3) The finding points at `Refinement.profile_interval` for an angle with no half-width, which the
+  call refuses, since it has no scale to step in. No fit is known to reach it. Older too.
 - **2026-12-19, from the issue triage (#2340, a proposal on a stored format): the
   reflection table's `f_squared` on a magnetic phase, and a column for the magnetic term.**
   A follow-up to #613, which #633 closed by documenting that a `"total"` row's `f_squared`
