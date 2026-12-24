@@ -264,15 +264,6 @@ the cheaper of the two at the time; the skill row is required either way.
   parent's symmetry where the phase carries its parent and k; put a read child's coordinates back on
   the copies its parent requires, and say so; or state the limit in the message. A higher floor is
   not a fix: by the issue's figures the weakest real row is only 7 times the strongest rounded one.
-- **2026-12-24, from the issue triage in PR #2595 (#2589, a test defect, one line): a formula test edits the cached table, so six
-  later cases of `tests/test_cross_backend.py` fail in the same process.** From PR #2543.
-  `test_a_formula_with_no_finite_slope_takes_the_forward_difference` changes the table `_state(config)`
-  shares between tests. Checked at `0b6208092` (Windows, `[dev]`): 6 failed, 95 passed over the three tests
-  named in the issue. With `table = copy.deepcopy(table)` after the `_state` call, none failed (101
-  passed). No other test in the file that takes `_state(config)` changes its table. The nightly's
-  `torch agreement matrix` runs the file in one process with `continue-on-error`, so it fails there
-  without turning the run red. In the fast suite it depends on which tests share a worker.
-
 - **2026-12-01, from the issue triage (#1850, a bug; in PR #1854): a plan that frees a
   magnetic width runs no closing stage.** *Done 2026-12-23, PR #1854 merged and #1850 closed:*
   `closing_window_tol` defaults to `"auto"`, which keeps the closing stage where the fit's own
@@ -542,6 +533,28 @@ the cheaper of the two at the time; the skill row is required either way.
   observed-width measurement this WP deliberately does not wait on.
 
 ## Handover log
+
+- **2026-12-24** (ghostshift runner) — PR #NNNN closes issue #2589, a defect in the tests alone. No output of the package
+  changes. `test_a_formula_with_no_finite_slope_takes_the_forward_difference`, from PR #2543,
+  edited the table that `test_cross_backend.py::_state` builds once and shares, so six later cases
+  failed when they shared its process. It now edits a copy.
+
+  *Checked.* The whole file in one process, Windows, `[dev]`, no jax or torch: 6 failed and 239
+  passed on main, 246 passed with the copy. The count rises by seven: the six, and one that
+  skipped on the edited table.
+
+  *Siblings.* Every test file was scanned for a value from a module- or session-scoped fixture, or
+  from a cache, that a test changes in place. Two more did, and neither had failed yet:
+  1. `test_structure3d.py::test_a_split_partner_makes_no_cation` added an oxygen to the module's
+     fluorapatite, so `test_every_drawn_polyhedron_is_one[fap]` drew the altered cell. It copies.
+  2. `test_gui_server.py::test_the_result_says_when_a_fit_is_past_the_point_of_being_a_fit` left an
+     Rwp of 0.963 on the module's fit. It now puts the value back.
+
+  *Left alone:* tests that drive a shared refinement on purpose (`test_shift_stop.py`,
+  `test_closing_stage.py`), tests that restore what they set, and
+  `test_tof_multibank.py`'s mixed-pair test, whose table no other test reads. The scan does not
+  follow a value passed into a helper function. The nightly's `torch agreement matrix` job was not
+  run here.
 
 - **2026-12-23** — PR #2543 (issues #2511, #2512 and #1831; #2510 and #1851 are in
   [1418](1418-the-magnetic-structure-is-determined.md)'s entry). A magnetic moment set by a
