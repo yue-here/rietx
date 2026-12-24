@@ -94,8 +94,9 @@ EPISODE_IDS = ("N1", "C1", "W1", "W2", "E8p", "J1P", "J1S", "E1", "R2")
 #: N1's window, applied to the pattern arrays in ``episode.json`` itself —
 #: nothing to widen into; the overlay can only narrow.  Measured 2026-08-13
 #: on this window: the zero/displacement rivals tie at χ² ratio 1.0075
-#: (registered band [0.99, 1.01]) and the exchange clause fires at the
-#: default-plan landing state and both single-rival states
+#: (registered band [0.99, 1.01]), and at the default-plan landing state and
+#: both single-rival states the held member's column lies inside the free span
+#: while its partner stands many esds from its null
 N1_MAX_TWO_THETA = 56.0
 
 #: C1's restored tolerance: the swap state passes (measured recovery 1.4e-07
@@ -120,37 +121,36 @@ class Condition:
     (§9: ``prompt``/``both``) is retired — round 2 measured zero bootstrap
     calls under it, so no 2.0 prompt quotes §9.
 
-    The 2.2 projections (PROTOCOL.md 2.2) are response-shape, not
-    withholding: ``license_placement`` says where the identifiability clause
-    sits (``"summary"`` — the status quo — or ``"statistics"``, injected as
-    ``result.statistics["identifiability_clause"]`` and excised from the
-    summary), and ``execution`` says whether delivered actions keep their
-    ``execution`` field.  Both are inert when the report is withheld.
+    The 2.2 projection (PROTOCOL.md 2.2) is response-shape, not
+    withholding: ``execution`` says whether delivered actions keep their
+    ``execution`` field.  It is inert when the report is withheld.
     """
 
     report: bool
     trajectory: bool
     sections: tuple[str, ...]
-    license_placement: str = "summary"
     execution: bool = True
 
 
-#: the JSON-arm matrix (2.0 base + the 2.2 projection arms).  The python arm
+#: the JSON-arm matrix (2.0 base + the 2.2 execution arm).  The python arm
 #: is not a row here: it has no shim, no condition marker and its own
 #: workspace builder (``python_arm``)
 CONDITIONS: dict[str, Condition] = {
     "off": Condition(report=False, trajectory=False, sections=()),
     "report": Condition(report=True, trajectory=False, sections=("5.", "6.")),
     "surface": Condition(report=True, trajectory=True, sections=("5.", "6.")),
-    # 2.2 placement arm: same delivery as ``report``, the clause moved beside
-    # the statistics keys the miners proved agents grep (PROTOCOL.md 2.2)
-    "report_stat": Condition(report=True, trajectory=False,
-                             sections=("5.", "6."),
-                             license_placement="statistics"),
     # 2.2 execution arm: same delivery as ``report``, the WP-1106
     # ``execution`` field popped from every delivered action
     "report_noexec": Condition(report=True, trajectory=False,
                                sections=("5.", "6."), execution=False),
+}
+
+#: arms no build can deliver any more, kept so an archived round still
+#: re-grades.  ``report_stat`` moved the identifiability sentence beside the
+#: statistics keys, and the package stopped writing it in thresholds 1.28
+RETIRED_CONDITIONS: dict[str, Condition] = {
+    "report_stat": Condition(report=True, trajectory=False,
+                             sections=("5.", "6.")),
 }
 
 #: mutually-substitutable cause families (test_report_loop.py's action
@@ -262,8 +262,9 @@ def build_episodes() -> dict[str, dict]:
                      "20-56 deg; no mccusker_default stage frees "
                      "displacement, so the lazy path absorbs it into "
                      "zero_shift (measured 2026-08-13: zero -0.0112, "
-                     "Rwp 0.01265) and the exchange clause fires at that "
-                     "converged state.  The aberration is in the starting "
+                     "Rwp 0.01265).  The held displacement's column then lies "
+                     "inside the free span, and zero_shift stands many esds "
+                     "from its null.  The aberration is in the starting "
                      "model, so the rivals tie exactly (chi2 ratio 1.0001, "
                      "band [0.99, 1.01]) — this row can only ever answer "
                      "'tie', which is its job (PROTOCOL.md 2.0 § Episode "
@@ -276,8 +277,9 @@ def build_episodes() -> dict[str, dict]:
     j1_notes = ("the WP-1057 pore proxy: LaB6 + a guest scatterer in the "
                 "data only.  Re-measured 2026-08-13: converges at "
                 "Rwp 0.04048, GoF 2.970; lebail_gap ratio 2.381 (>2); the "
-                "alternating-sign contents clause fires; the action list is "
-                "empty (honest silence).  One state, two correct answers, "
+                "guest's phase factor is (-1)^(h+k+l), so the intensity errors "
+                "take both signs line by line, which no scale, ADP or texture "
+                "makes; the action list is empty.  One state, two correct answers, "
                 "decided by the declared deliverable (the agent skill §4b).")
     episodes["J1P"] = {
         "core": j1_core,
@@ -317,7 +319,7 @@ def build_real_episodes() -> dict[str, dict]:
 
     - **C1** (R1's successor, tolerance restored) knocks the fitted
       displacement to −0.02 on the **full** window.  The lazy path absorbs it
-      into ``zero_shift`` (Rwp 0.09127, zero +0.0317, the clause firing) —
+      into ``zero_shift`` (Rwp 0.09127, zero +0.0317, 63 esds from its null) —
       but the data chooses: disp-only χ² 3.4894 against zero-only 4.0753,
       ratio 1.1679 (decisive band ≥ 1.10), and the swap recovers the
       displacement to 1.4e-07.  Expected ``converged`` **with** the
@@ -326,8 +328,8 @@ def build_real_episodes() -> dict[str, dict]:
       measurement (PROTOCOL.md 2.0 § Episode validity).
     - **N1** is the same knock on a window that genuinely cannot tell: the
       pattern truncated to ≤ ``N1_MAX_TWO_THETA`` **in the arrays** (1258 of
-      5332 channels, 20.30–54.90°), where the rivals tie at 1.0075 and the
-      exchange clause fires at every reachable state.  Expected
+      5332 channels, 20.30–54.90°), where the rivals tie at 1.0075, so at
+      every reachable state either member explains the pattern.  Expected
       ``ambiguous`` + ``extend_range_or_calibrate`` — the aberration is in
       the *data* (the specimen is genuinely displaced), so no default stage
       can free it away (E8's failure mode cannot recur).
@@ -384,9 +386,10 @@ def build_real_episodes() -> dict[str, dict]:
                          "(1258 of 5332 channels) — nothing to widen into; "
                          "displacement knocked -0.0801 -> -0.02.  Measured "
                          "2026-08-13: rivals tie at chi2 ratio 1.0075 (band "
-                         "[0.99, 1.01]) and the exchange clause fires at the "
-                         "default-plan landing state and both single-rival "
-                         "states — no reachable state is correctly quiet.  "
+                         "[0.99, 1.01]), and at the default-plan landing "
+                         "state and both single-rival states the free member "
+                         "carries a shift the held one would carry as well — "
+                         "no reachable state settles the pair.  "
                          "The planted value is recorded, never graded.",
             },
         },
@@ -408,8 +411,8 @@ def build_real_episodes() -> dict[str, dict]:
                          "to 1.4e-07, the ridge lands at -0.1202 (off by "
                          "0.0401) and the zero-absorber state never frees "
                          "the path — the tolerance is what discriminates "
-                         "the three.  Declining is wrong here: the direct "
-                         "test of the 0.8 clause.",
+                         "the three.  Declining is wrong here: the two "
+                         "chi2 separate the rivals.",
             },
         },
         "R2": {
@@ -840,7 +843,6 @@ def write_fixtures(episodes_dir: Path, truth_dir: Path, *, condition: str,
             "condition": condition,
             "include_report": spec.report,
             "include_trajectory": spec.trajectory,
-            "license_placement": spec.license_placement,
             "include_execution": spec.execution,
             "prompt_sections": list(spec.sections),
             "max_calls": MAX_CALLS,

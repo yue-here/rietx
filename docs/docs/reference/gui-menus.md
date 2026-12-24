@@ -235,17 +235,46 @@ node keeps its values and no curve, so the curve is computed again. That took ab
 0.1 s on the shipped examples.
 
 At a node that ran a fit you see its fit, titled `Last fit`, with the Rwp and the
-esds it recorded. A node that only edited a value was never fitted. Its curve is
+esds it recorded. A node keeps no covariance. A file or a report that states the esd
+of a weight fraction, a cell volume, a distance or an angle therefore computes it
+again at the node's values, and no fit runs. Each parameter's esd must come back
+within 1 % of the one the fit recorded. Where one does not, whatever depends on it
+has no esd.
+
+The report's evidence on correlated parameters is computed with them: the strongest
+correlations, the softest combinations, and the share of each scale and displacement
+parameter that the background could take. Where an esd did not come back, the
+correlations and the combinations are left out, and so is each share that rests on
+that parameter.
+
+The warnings come back as well: a phase the data cannot see, Pawley intensities the
+restraint set and not the data, a specimen width that rests on a held instrument
+width. A parameter the fit held is not listed as refined. Some facts were the
+solver's alone, and no node keeps them: how each stage ended, how often a constraint
+held a step, and what the plan could not free. The result then has no stage records
+(`stages` is `None`), and a width that a constraint can hold together with others,
+as Γ<sub>G</sub>² ≥ 0 holds U, V and W, has no answer for `at_bound`.
+
+Every file in `Export` is written as it was after the fit. Its Rwp is that of the
+curve in it, which can differ in the last digits from the one History lists. Where an
+esd did not come back, the refined CIF and the phase fractions say that it is not
+known, and in the result it is `null`.
+
+The refined CIF, the phase fractions, the result and the HTML report are refused where
+the excluded regions have changed since the node's fit, because its Rwp counts other
+points. The entry gives that reason. Put the regions back, or refine from the node.
+
+A node that only edited a value was never fitted. Its curve is
 calculated at the node's values, and the graph calls it `Current values`. Its Rwp
 says how far those values are from the data. Once you apply another edit there, the
 curve on screen is one node behind, and the title gives the number of the node it
 was drawn for.
 
-Some exports wait at either kind of node until you refine from it: the refined
-structure, the phase fractions, the fit report and the result. A node keeps no
-covariance, so the esds of volumes, distances and weight fractions cannot be
-written. It also does not keep which points its Rwp counted. Refining adds a node,
-and values may move slightly.
+At a node that ran a fit every export is ready except the fit report. A node does not
+keep which points its Rwp counted, and the report prints that Rwp. Where some esds
+did not come back, the refined structure, the phase fractions and the result wait
+too. At a node that only edited a value, all four wait. To write a file that waits,
+refine from the node. Refining adds a node, and values may move slightly.
 
 The reflections, the instrument profile and the files for other programs stay open.
 The profile and the GSAS-II file then hold their values without esds.

@@ -85,7 +85,7 @@ from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
-from ..schemas.structure import Structure, label_segment_fault
+from ..schemas.structure import Structure, is_scaffold_phase, label_segment_fault
 from ..strategy.refit import WARM_REFIT_STAGE, _all_at_once, _collapse, check_staged
 from ..strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -256,13 +256,18 @@ _EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"}) | _EXPORT_FOREI
 #: Exports that hold nothing but what the model at a step gives, so a curve
 #: calculated there is enough (WP-2406): the reflection table has no esd, no Rwp
 #: and no status, and is the same file at a fit and at that fit drawn again from
-#: the history.  Every other export of a fit needs the fit itself.
+#: the history.  Every other export of a fit asks ``Refinement._cannot_write``.
 _EXPORT_AT_A_STEP = frozenset({"reflections"})
 
 #: Exports of the last **series** answer rather than of a fit (WP-2243 task 12).
 #: A series runs beside the project's own fit, so its gate is a completed
 #: series.  The project's result plays no part in it.
 _EXPORT_SERIES = frozenset({"series_table"})
+
+#: Every other kind states a fit's numbers, and one gate serves them all
+#: (:meth:`GuiSession._unwritable`).
+_EXPORT_OF_A_FIT = (frozenset(EXPORT_DEFAULTS) - _EXPORT_MODEL_ONLY
+                    - _EXPORT_AT_A_STEP - _EXPORT_SERIES)
 
 #: The series coordinates a file's header can supply: each
 #: ``PatternData.metadata`` key a reader records
@@ -317,6 +322,7 @@ class GuiSession:
                  solver: str = DEFAULT_SOLVER, state_dir: str | Path | None = None) -> None:
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
+        self._finding_esds = threading.Lock()
         self.project = project
         self.backend = backend
         self.solver = solver
@@ -981,6 +987,10 @@ class GuiSession:
         p.doc.two_theta_limits = draft.two_theta_limits
         if "excluded_regions" in body:
             p.set_excluded_regions(list(draft.excluded_regions))
+            answer = p.refinement._answer or {}
+            if answer.get("from_node") and answer["fitted"] and not answer["fits_step"]:
+                # drawn on other channels than the step's: these may be its own
+                self._draw_head()
         p.doc.ui = draft.ui
         p.save()
         return self.project_doc()
@@ -2416,6 +2426,11 @@ class GuiSession:
                            where=["phase"]) from None
         except ValueError as exc:
             raise GuiError(str(exc), where=["probability"]) from None
+        if is_scaffold_phase(structure.phases[int(phase)]):
+            # said here: the drawing's module imports no schema (WP-1505)
+            built["note"] = ". ".join(x for x in (
+                "This phase states a cell and no atoms; the atom drawn is a "
+                "placeholder", built["note"]) if x)
         # the planar rings ride with the drawing they were found on, for the
         # drawer's "fill planar rings" (WP-1548); a ring is the server's to find
         # as a polyhedron is, and the walk is bounded (rings.MAX_RING_DEGREE)
@@ -5058,9 +5073,12 @@ class GuiSession:
 
         ``fitted`` is false where these numbers are no fit's: the window moved
         to a step whose values were edited, and its curve was calculated at
-        them (WP-2406).  ``redrawn`` is true where the result was computed
-        again from a node, a fit's own included, so no file that states its
-        esds or Rwp is written (:meth:`_need_own_fit`).
+        them (WP-2406).  ``unwritable`` gives, by export kind, why a file
+        of this result is refused (:meth:`_unwritable`), so the File menu
+        states the server's reason and keeps no rule of its own.  ``esds_due``
+        is true while its esds of several parameters are not computed: the
+        first export, report or :meth:`result_whole` that states them does it
+        (:meth:`_find_esds`).
         """
         from ..report.schemas import MATURITY_MAX_RWP
 
@@ -5074,7 +5092,11 @@ class GuiSession:
         how = self._how
         payload["how"] = how[1] if how is not None and how[0] is res else None
         payload["fitted"] = self._is_fit(res)
-        payload["redrawn"] = self._redrawn(res)
+        why = self._unwritable(res)
+        payload["unwritable"] = ({} if why is None else
+                                 dict.fromkeys(sorted(_EXPORT_OF_A_FIT), why))
+        payload["esds_due"] = bool(
+            (self._need_project().refinement._answer or {}).get("esds_due"))
         # read through x(): a result with no curve, or a bank's, holds None
         # here, and len(None) raised (#1548 review, item 13); the range is a
         # 2θ range, so a bank's flight times are never quoted under it
@@ -5103,10 +5125,14 @@ class GuiSession:
         tree = self._need_project().history
         return res.node_id is None or tree._fit_behind(res.node_id) is not None
 
-    def _redrawn(self, res) -> bool:
-        """Whether ``res`` was computed again from its node, by no fit here."""
-        live = self._need_project().refinement._answer_covariance
-        return live is None or live[0] is not res
+    def _unwritable(self, res) -> str | None:
+        """Why no file may state ``res`` as a fit's, or ``None``: the package's
+        own gate (``Refinement._cannot_write``)."""
+        ref = self._need_project().refinement
+        if ref.result_ is not res:
+            return "the step on screen has changed. Try again"
+        why = ref._cannot_write()
+        return None if why is None else why[0].upper() + why[1:]
 
     def result_whole(self, query: dict) -> dict:
         """The last result as ``RefinementResult`` dumps it, curves included.
@@ -5117,7 +5143,9 @@ class GuiSession:
         gave, whose recomputed result would read ``converged`` (WP-2406).
         """
         self.agents_project(query.get("project", [None])[0])
-        return self.agents_fit().model_dump(mode="json")
+        self._find_esds()
+        self.agents_fit()
+        return self._need_project().refinement._file_result().model_dump(mode="json")
 
     def result_curves(self) -> Packed:
         """Every channel of the pattern, and the last fit's curves on the ones it kept.
@@ -5232,6 +5260,7 @@ class GuiSession:
         self._require_idle(writes=False)
         p = self._need_project()
         self._need_result()
+        self._find_esds()
         try:
             return p.refinement.report(plan=plan or self._effective_plan())
         except RuntimeError as exc:
@@ -5429,9 +5458,34 @@ class GuiSession:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 try:
-                    p.refinement._recompute_answer(p.data)
+                    p.refinement._recompute_answer(p.data, covariance=False)
                 except (ValueError, RuntimeError):
                     pass
+
+    def _find_esds(self) -> None:
+        """Compute the drawn step's covariance, once, when something states an
+        esd of several parameters (WP-1990).
+
+        Off the redraw, since on a mixture of four phases it added about half
+        of what the curve costs and no panel shows one.  The lock is not held while it runs, so a
+        step taken meanwhile does not wait, and drops this answer.
+        """
+        ref = self._need_project().refinement
+        with self._finding_esds:
+            if not (ref._answer or {}).get("esds_due"):
+                return
+            res = ref.result_
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    # the channels the curve was drawn on, whatever has been
+                    # excluded since
+                    drawn = ref._drawn_answer(ref._answer["drawn_on"])
+                except (ValueError, RuntimeError):
+                    return
+            with self._cond:
+                if self._state == "idle" and ref.result_ is res:
+                    ref._take_answer(drawn)
 
     def history_propose(self, body: dict) -> dict:
         """Add steps made in a copy of this project as a branch, head unmoved.
@@ -6163,8 +6217,8 @@ class GuiSession:
         Idle-only, and not because it writes: ``write_cif`` and the reflection
         table read the *compiled model*, which a running stage owns.
 
-        Four gates.  A kind no set names describes a fit and needs one that ran
-        in this window (:meth:`_need_own_fit`).  ``_EXPORT_AT_A_STEP`` names the
+        Four gates.  A kind no set names describes a fit and needs one, or a
+        fitted step that can vouch for it (:meth:`_need_own_fit`).  ``_EXPORT_AT_A_STEP`` names the
         kinds that need only a calculated curve.  ``_EXPORT_MODEL_ONLY`` names the kinds that describe the model instead
         and are answered from the project alone.  ``_EXPORT_SERIES`` names the
         kinds that describe the last series answer and need one (WP-2243 task
@@ -6185,9 +6239,12 @@ class GuiSession:
                            f"available: {sorted(EXPORT_DEFAULTS)}",
                            code="NOT_FOUND", status=404)
         series = self._need_series_answer() if kind in _EXPORT_SERIES else None
-        res = (None if kind in _EXPORT_MODEL_ONLY or kind in _EXPORT_SERIES
-               else self._need_result() if kind in _EXPORT_AT_A_STEP
-               else self._need_own_fit(kind))
+        if kind not in _EXPORT_MODEL_ONLY and kind not in _EXPORT_SERIES:
+            self._find_esds()
+        if kind in _EXPORT_AT_A_STEP:
+            self._need_result()
+        elif kind in _EXPORT_OF_A_FIT:
+            self._need_own_fit()
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
@@ -6196,7 +6253,7 @@ class GuiSession:
             # them; a Pawley phase that keeps its own is written from those
             # (WP-2393).  Le Bail's phases carry no scale to state
             bare = [ph.name for ph in p.refinement.structure.phases
-                    if method_mod.needs_atoms(ph)]
+                    if is_scaffold_phase(ph)]
             if bare or p.doc.mode == "lebail":
                 what = (f"phase {', '.join(map(repr, bare))} has" if bare
                         else "a Le Bail project has")
@@ -6246,9 +6303,9 @@ class GuiSession:
             elif kind == "html":
                 from ..viz.html import write_html
 
-                write_html(res, str(target))  # type: ignore[arg-type]
+                write_html(ref._file_result(), str(target))
             else:
-                target.write_text(res.model_dump_json(indent=2),  # type: ignore[union-attr]
+                target.write_text(ref._file_result().model_dump_json(indent=2),
                                   encoding="utf-8")
         except RuntimeError as exc:
             # "no QPA on this result (Rietveld fits only)" is the interesting
@@ -6445,24 +6502,13 @@ class GuiSession:
                            code="NO_RESULT", status=409)
         return result
 
-    def _need_own_fit(self, kind: str):
-        """:meth:`_need_fit`, refused where the fit was drawn again from its node.
-
-        A node keeps each parameter's own esd and no covariance.  Its CIF had no
-        su on the cell, volume and distances and said that nothing refined them,
-        and the fractions' table and the result left theirs out.  A node also
-        does not say which channels its Rwp counted, which the HTML report would
-        print over today's (WP-2406).
-        """
+    def _need_own_fit(self):
+        """:meth:`_need_fit`, refused where the step cannot vouch for the file
+        (:meth:`_unwritable`)."""
         result = self._need_fit()
-        if self._redrawn(result):
-            lacks = ("does not keep which points its Rwp counted" if kind == "html" else
-                     "keeps no covariance, so the esds of volumes, distances and "
-                     "weight fractions cannot be written")
-            raise GuiError(f"step {result.node_id} is drawn from the history, which "
-                           f"{lacks}. Refine from it to write this file. That adds a "
-                           "step, and values may move slightly",
-                           code="NO_RESULT", status=409)
+        why = self._unwritable(result)
+        if why is not None:
+            raise GuiError(why, code="NO_RESULT", status=409)
         return result
 
     def _require_idle(self, *, writes: bool = True) -> None:

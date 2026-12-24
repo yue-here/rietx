@@ -1,0 +1,5 @@
+- **Three diagnostic codes are split in two, and one keeps only its exact case** (WP-2005). Code that looks for the old name finds the half named first below. No fitted number moved.
+  - `DATA_SUPPORT_LOW` is the warning, under three effective observations per structural parameter. Between three and five the code is `DATA_SUPPORT_BELOW_PREFERRED`, `info`, with no suggestion.
+  - `NEUTRON_RESONANT_ABSORBER` is always `info`: the element's scattering length varies near its resonance. Cd, Eu, Sm and Gd also raise the warning `NEUTRON_STRONG_ABSORBER`: declare the specimen's µR or µt.
+  - `ROUGHNESS_OUTSIDE_REGIME` is the warning, τ above sin θ of the lowest reflection. Between half of sin θ and all of it the code is `ROUGHNESS_PAST_TURNOVER`, `info`.
+  - `ROUGHNESS_UNCONSTRAINED` fires only where a Suortti correction ended exactly off. `rietx.refine.ROUGHNESS_MIN_DEPRESSION` is gone, and `RefinementResult.roughness_intensity_decrease` gives the largest fraction of intensity the correction removes at a reflection.
