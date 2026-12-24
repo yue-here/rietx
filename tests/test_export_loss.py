@@ -6,6 +6,7 @@ saying which. ``strict=True`` stays the default for a Python caller.
 """
 
 import math
+from functools import partial
 
 import numpy as np
 import pytest
@@ -1038,6 +1039,25 @@ def test_topas_names_a_term_tied_to_a_flag_it_cannot_write(tmp_path):
                     instrument=ref.instrument, pattern=_pattern(), diagnostics=d)
     assert _flag_note(d) == [["phases.0.preferred_orientation.r",
                               "phases.1.preferred_orientation.r"]]
+
+
+def test_topas_names_the_held_background_terms_it_refines(tmp_path):
+    """TOPAS's ``bkg`` takes one flag, so one free coefficient frees them all."""
+    inst = _xray(1.54)
+    terms = inst.background.coefficients
+    terms[0].vary = True
+    held = [f"instrument.background.c{k}" for k in range(1, len(terms))]
+    write = partial(write_topas_inp, _cubic("Mn"), tmp_path / "a.inp",
+                    instrument=inst, pattern=_pattern())
+    d = []
+    write(diagnostics=d)
+    assert "bkg @" in (tmp_path / "a.inp").read_text(encoding="utf-8")
+    assert _flag_note(d) == [held]
+    for c in terms:
+        c.vary = True
+    d = []
+    write(diagnostics=d)
+    assert _flag_note(d) == []
 
 
 def _free_everything(st, inst):

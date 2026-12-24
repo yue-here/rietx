@@ -4570,12 +4570,14 @@ ROWS: tuple[Row, ...] = (
                   'switch, with the ratio of the factor over the fitted range; '
                   'export_loss.intensities_not_written, for a phase marked pawley or extracted; and '
                   'export_loss.constraints_left_out and flags_left_out, for declared restraints '
-                  'and rigid bodies and for a free parameter the file does not refine. Each '
+                  'and rigid bodies and for a free parameter the file does not refine; and '
+                  'export_loss.background_freed, for a held Chebyshev coefficient that '
+                  "TOPAS's one bkg flag refines with a free one. Each "
                   'follows from comparing the model with the file, with no threshold; '
                   'tests/test_export_loss.py holds each with its silent case (WP-1911)'),
-        grounds=('The file states none of them, so the omission is listed. The first four change '
-                 'the pattern TOPAS computes. The last leaves the pattern alone and changes '
-                 'what TOPAS refines.')),
+        grounds=('The file states none of them, so the omission is listed. The notes on '
+                 'constraints, flags and background coefficients leave the pattern alone and '
+                 'change what TOPAS refines. The others change the pattern TOPAS computes.')),
     Row("TOPAS_FIRST_RUN_READ", "code", tier=1, ambiguity=1,
         evidence=('read the site at topas.py:3693: fires when a #if or #elseif tests Run_Number '
                   'and the file states num_runs other than 1 (or one the reader cannot '
@@ -15468,9 +15470,12 @@ ROWS: tuple[Row, ...] = (
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
     Row("rietx.io.projects.export_loss._left_out.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("passes on its caller's words under the writer's own code; the three callers, "
-                  "intensities_not_written, constraints_left_out and flags_left_out, have "
-                  "their own rows")),
+        evidence=("passes on its caller's words under the writer's own code; the four callers, "
+                  "intensities_not_written, constraints_left_out, flags_left_out and "
+                  "background_freed, have their own rows")),
+    Row("rietx.io.projects.export_loss.background_freed.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("free or hold every background coefficient in rietx, so the two programs "
+                  "refine the same set; names both ways and ranks neither")),
     Row("rietx.io.projects.export_loss.constraints_left_out.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("set the named restraints or rigid bodies in the other program before "
                   "refining there; whether to restrain there at all is the caller's, and it "

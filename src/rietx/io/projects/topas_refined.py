@@ -294,6 +294,8 @@ class RefinedSet:
         #: free sources the file refines under no name of their own (a
         #: Chebyshev background's one ``@``)
         self.unnamed: set[str] = set()
+        #: held terms the file refines, since a free one shares their flag
+        self.freed: list[str] = []
 
     # ------------------------------------------------------------- the table
     def is_free(self, path: str) -> bool:

@@ -313,12 +313,13 @@ def constraints_left_out(diagnostics: list | None, structure, *, code: str,
                     f"{and_list(bodies)}")
     atoms = (" It holds a rigid body's atoms one by one, where the body puts them."
              if bodies else "")
+    them = "it" if not counts and len(bodies) == 1 else "them"
     _left_out(
         diagnostics, code, where=where,
         message=(f"The {file} does not state {and_list(what)}.{atoms} The "
-                 f"calculated pattern does not depend on them, and {program} "
-                 f"refines without them."),
-        suggestion=f"Set them in {program} before you refine there.")
+                 f"calculated pattern does not depend on {them}, and {program} "
+                 f"refines without {them}."),
+        suggestion=f"Set {them} in {program} before you refine there.")
 
 
 def flags_left_out(diagnostics: list | None, structure, paths, named, *,
@@ -353,6 +354,23 @@ def flags_left_out(diagnostics: list | None, structure, paths, named, *,
                  f"in the file."),
         suggestion=(f"Free {'it' if one else 'them'} in {program} if you want "
                     f"{'it' if one else 'them'} refined there."))
+
+
+def background_freed(diagnostics: list, paths: list[str]) -> None:
+    """Name the held background coefficients a TOPAS file refines all the same."""
+    if not paths:
+        return
+    from ...help import _setting_words
+
+    words = _setting_words(paths, start=False)
+    record(paths, f"Held {words}", "as refined")
+    _left_out(
+        diagnostics, "TOPAS_FIELD_NOT_WRITTEN", where=paths,
+        message=(f"The .inp does not state that rietx holds {words}. TOPAS's "
+                 f"bkg takes one refine flag for every coefficient, so TOPAS "
+                 f"refines them all."),
+        suggestion="Free or hold every coefficient in rietx before you compare "
+                   "refinements.")
 
 
 def intensities_not_written(diagnostics: list | None, structure, *, file: str,

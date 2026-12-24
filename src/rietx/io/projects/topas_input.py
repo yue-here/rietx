@@ -627,6 +627,7 @@ def background_items(instrument, tt, mask, sigma, refined: RefinedSet,
         if free and not all(refined.is_free(p) for p in paths):
             notes.append("background: TOPAS's bkg takes one flag for every "
                          "coefficient, and some were held; all are written free")
+            refined.freed += [p for p in paths if not refined.is_free(p)]
         refined.unnamed.update(p for p in paths if refined.is_free(p))
         return [f"  bkg {'@ ' if free else '! '}"
                 + " ".join(number(c.value) for c in bkg.coefficients) + "\n"]
@@ -1119,7 +1120,7 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
     """The new path of :func:`~rietx.io.projects.topas.from_structure`."""
     check_p1_expand(p1_expand)
     from ..._about import DIST_NAME
-    from .export_loss import flags_left_out
+    from .export_loss import background_freed, flags_left_out
     from .topas import (
         _GroupIdentityRefusal,
         _magnetic_group_line,
@@ -1220,4 +1221,5 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
                        [p for p in refined.unwritten() if p.startswith(parts)],
                        named, code="TOPAS_FIELD_NOT_WRITTEN", file=".inp",
                        program="TOPAS")
+        background_freed(diagnostics, refined.freed)
     return text, columns

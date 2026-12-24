@@ -255,6 +255,7 @@ Pass `pattern=` to write the ones TOPAS has a statement for.
 The refine flags are the stored `Parameter.vary` ones, or the fit's own under `free=`, and those of the instrument's parameters are written too.
 `TOPAS_FIELD_NOT_WRITTEN` names a flag that the file cannot state, such as a wavelength's or a March-Dollase r's.
 TOPAS holds that parameter at its value.
+TOPAS's `bkg` takes one flag for every Chebyshev coefficient, so a held coefficient beside a free one is refined there, and the same code names it.
 
 The writer also refuses what the `.inp` grammar cannot carry: a phase name with a double quote or a line break, a site label or species with whitespace or a single quote (which opens a TOPAS comment), and a non-finite value.
 
