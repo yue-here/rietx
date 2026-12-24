@@ -208,8 +208,10 @@ class _NotAffine(ValueError):
 
 def affine_of(expr: str) -> tuple[dict[str, float], float]:
     """``(terms, const)`` for an equation affine in names, or :class:`_NotAffine`."""
+    from .topas_tof import explicit_products
+
     try:
-        tree = ast.parse(expr.strip().rstrip(";"), mode="eval").body
+        tree = ast.parse(explicit_products(expr.strip().rstrip(";")), mode="eval").body
     except SyntaxError as exc:
         raise _NotAffine(expr) from exc
 

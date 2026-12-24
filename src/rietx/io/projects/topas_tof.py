@@ -233,6 +233,23 @@ class _Eq:
         raise _Unreadable(f"`{self.text}` ends early")
 
 
+def explicit_products(expr: str) -> str:
+    """``expr`` with every juxtaposed product written out (``2 a1`` as
+    ``2*a1``), and otherwise as it was: what a reader that is not
+    :class:`_Eq` needs before it parses a TOPAS equation."""
+    out, end, added, before, called = [], 0, False, False, False
+    for m in iter(_Eq._TOKEN.scanner(expr).match, None):
+        # `Sin(x)` is a call, so its parenthesis opens no product.
+        if before and m["op"] in (None, "(") and not (m["op"] and called):
+            out.append("*")
+            added = True
+        out.append(m.group())
+        end = m.end()
+        before = m["op"] in (None, ")")
+        called = m["name"] == "Get" or m["name"] in _Eq._FUNCS
+    return "".join(out) + expr[end:] if added else expr
+
+
 def _reads_d(toks, names: dict, seen: frozenset = frozenset()) -> bool:
     """Whether ``toks`` reach ``D_spacing``, themselves or through a name."""
     return any(kind == "name" and (val == "D_spacing" or (
@@ -277,13 +294,24 @@ class _Unreadable(ValueError):
 
 
 def _law(text: str, names: dict):
-    """``text`` as a function of d, or ``None`` with the reason."""
+    """``text`` as a function of d, or ``None`` with the reason.
+
+    A parameter the law names whose value the reader could not settle is said
+    on ``names``, where that is the reader's own table."""
     try:
         f = _Eq(text, names)
         f(1.0)
-        return f, None
     except (_Unreadable, ZeroDivisionError, OverflowError, ValueError) as exc:
         return None, str(exc)
+    if doubts := getattr(names, "doubts", None):
+        seen, stack = set(), [text]
+        while stack:
+            for name in _topas._named(stack.pop()) - seen:
+                seen.add(name)
+                names.said.update(dict.fromkeys(doubts.get(name, ())))
+                if isinstance(names.get(name), str):
+                    stack.append(names[name])
+    return f, None
 
 
 def _sampled(law) -> np.ndarray:
@@ -683,8 +711,12 @@ def _departs(stated, built, reached) -> str | None:
     return None
 
 
-def read_tof_banks(stripped: str, active: str, time_of_flight: dict) -> dict:
-    """One :class:`TopasTOFBank` per time-of-flight dataset of ``active``."""
+def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
+                   unplaced: dict | None = None, said: dict | None = None) -> dict:
+    """One :class:`TopasTOFBank` per time-of-flight dataset of ``active``.
+
+    ``unplaced`` is the reader's ``existing_prm`` edits it cannot place, and
+    ``said`` its list of the values it could not settle, added to here."""
     quoted = re.sub(r'"[^"\n]*"', lambda m: _topas._blank(m.group()), active)
     bodies = {}
     # macros whose body may not be the one the file runs: defined twice, or
@@ -699,7 +731,7 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict) -> dict:
                                bool(head[2] and head[2].strip("() \t")))
     loops = "\n".join(_topas._brace_body(quoted, m.end() - 1) for m in
                       re.finditer(r"\bfor\s+xdds\b[^{}]*\{", quoted))
-    file_reads = _topas._symbol_reads(active)
+    in_file = _topas._declarations(active, unplaced)
     starts = [o.start() for o in _topas._BLOCK.finditer(active)
               if o["kw"] in _topas._DATASET_OPENERS]
     banks = {}
@@ -712,7 +744,7 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict) -> dict:
             continue
         end = starts[k + 1] if k + 1 < len(starts) else len(active)
         banks[k] = _read_bank(k, constructs, quoted[starts[k]:end],
-                              bodies, file_reads, unsettled, loops)
+                              bodies, in_file, unsettled, loops, unplaced, said)
     return banks
 
 
@@ -736,8 +768,9 @@ def _with_macros(bank, text, bodies) -> str:
     return out
 
 
-def _read_bank(k, constructs, span, bodies, file_reads,
-               unsettled=frozenset(), loops="") -> TopasTOFBank:
+def _read_bank(k, constructs, span, bodies, in_file,
+               unsettled=frozenset(), loops="", unplaced=None,
+               said=None) -> TopasTOFBank:
     """One dataset, read **phase by phase**: a dataset-level card reaches every
     phase and a phase-level one only its own, so each phase is read as the
     dataset's head plus its own block, and the bank is what they agree on —
@@ -751,9 +784,24 @@ def _read_bank(k, constructs, span, bodies, file_reads,
                              else len(span))]
               for i, o in enumerate(blocks) if o["kw"] == "str"] or [""]
     whole = _with_macros(bank, span, bodies)
-    span_reads = _topas._symbol_reads(whole)
+    file_reads, _, file_symbols = in_file
+    span_reads, _, span_symbols = _topas._declarations(whole, unplaced)
     reads = {**file_reads, **span_reads}
-    names = {n: (r.value if r.value is not None else r.expr) for n, r in reads.items()}
+
+    def table():
+        """Every parameter this dataset sees, its own declaration first."""
+        both = [span_symbols, file_symbols]
+        out = _topas._Symbols(reads, *(
+            getattr(both[0], what) | (getattr(both[1], what) - span_reads.keys())
+            for what in ("several", "edited")))
+        out.said = said if said is not None else out.said
+        return out
+
+    names, symbols = table(), table()
+    # The number written after an equation in `D_spacing` is no reflection's
+    # value, so such a name keeps its equation here.
+    names.update({n: r.expr for n, r in reads.items()
+                  if r.written and "D_spacing" in r.expr})
     # A declaration whose equation reaches `D_spacing` has no value until a
     # reflection gives it one, so the reader's symbol table leaves it out; the
     # equation itself is what a law here evaluates.
@@ -761,8 +809,6 @@ def _read_bank(k, constructs, span, bodies, file_reads,
                          whole):
         if names.get(m[1]) is None:
             names[m[1]] = m[2]
-    symbols = {n: r.value for n, r in reads.items() if r.value is not None}
-
     for kw in _UNCARRIED_SHAPE + _UNCARRIED_MODEL:
         if re.search(rf"\b{kw}\b", whole):
             bank.refuse(kw, "rietx's time-of-flight bank has no counterpart")
