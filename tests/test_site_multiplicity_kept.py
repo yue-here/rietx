@@ -287,22 +287,35 @@ def test_what_reads_the_fitted_model_reads_its_count(truth, collapsed):
 
 
 @pytest.mark.parametrize("path", ["phases.0.atoms.2.biso",
-                                  "phases.0.atoms.2.dof.1"])
+                                  "phases.0.atoms.2.dof.0"])
 def test_an_interval_after_a_collapse_has_two_ends(truth, path):
     """The reviewer's case (WP-2354): no refit came back to the fit's χ², so
-    both sides stopped on ``"error"``.  The second path is the coordinate off
-    the mirror itself, which each refit pins at another value."""
+    both sides stopped on ``"error"``.  The second path is a coordinate, which
+    each probe moves, and the count holds there too.  The coordinate off the
+    mirror is not asked: the data are flat in it (an esd of ten cell edges).
+
+    The reference is the same site written as one atom on the mirror, whose
+    esd has no flat split direction in it.  The refits stay on the mirror, so
+    on the low side of B, where splitting would take up some of the misfit,
+    the end is that atom's too (-1.41 of the pair's esd; a refit started off
+    the mirror puts it near -1.7).
+    """
     y = np.asarray(truth.intensity)
     noisy = rx.PatternData(
         two_theta=GRID.tolist(),
         intensity=np.random.default_rng(3).poisson(y).astype(float).tolist())
     ref, res = _split_pair_fit(noisy, [ALL])
     assert _fitted_oxygen(ref) == pytest.approx(12.0)
-    if path not in {p.path for p in res.parameters if p.stderr}:
-        pytest.skip(f"{path} has no esd in this fit")
+    one = rx.Refinement(rx.Structure(phases=[_toy(0.25)]), _instrument(),
+                        history=False)
+    esd = one.fit(noisy, plan=rx.RefinementPlan(
+        stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL),
+        telemetry=False).parameter(path).stderr
+    row = res.parameter(path)
     iv = ref.profile_interval(noisy, path)
     assert (iv.lower_stop, iv.upper_stop) == ("threshold", "threshold")
-    assert iv.lower < iv.value < iv.upper
+    assert (iv.lower - row.value) / esd == pytest.approx(-1.96, rel=0.04)
+    assert (iv.upper - row.value) / esd == pytest.approx(1.96, rel=0.04)
 
 
 def test_the_callers_statement_of_a_site_is_read_afresh(truth, collapsed):

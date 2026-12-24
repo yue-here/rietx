@@ -282,8 +282,8 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
           step: float, cut: float, chi2_fit: float, budget: int,
           points: list[ParameterIntervalPoint], *, record: bool = True,
           cancel=None, limit_stop: IntervalStop = "bound",
-          frozen: tuple[str, ...] = (), split_turn: str | None = None
-          ) -> tuple[float | None, IntervalStop]:
+          frozen: tuple[str, ...] = (), split_turn: str | None = None,
+          displacement: bool = False) -> tuple[float | None, IntervalStop]:
     """One side: bracket the root by doubling steps, then solve it with Brent.
 
     ``record`` is :meth:`~rietx.refine.Refinement._trial`'s: ``False`` refits
@@ -296,6 +296,11 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
     what the fit's answer stage held, kept fixed in every refit.
     ``split_turn`` is :func:`_pinned_turn`'s line, recorded in place of the
     stage's refusal when a refit is refused for the turn the pin splits.
+    ``displacement`` says that ``path`` is a step from the stored coordinate
+    (a site DOF or a rigid-body increment), which every table build rederives
+    to zero.  A probe then writes the difference from where the trial stands:
+    writing the value itself adds the fit's own step, and each earlier
+    probe's, to the coordinate again (WP-2418).
 
     **A first probe already past the threshold steps back in** (WP-2060).
     The step is the esd, and an esd measures the curvature at the fit, which
@@ -340,12 +345,13 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
         return t
 
     trial = fresh()
+    at = start                          # where the trial's own value stands
     measured = {start: 0.0}             # the fit itself, by definition
     settled = PARAMETER_INTERVAL_CHI2_TOL * cut
     spent = 0
 
     def delta(v: float, restart: bool = False) -> float:
-        nonlocal spent, trial
+        nonlocal spent, trial, at
         if v in measured:
             return measured[v]
         if spent >= budget:
@@ -357,9 +363,10 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             # fitted rows: a coordinate DOF is a displacement rederived to
             # zero on every build, so writing its fitted value back would
             # leave the atom where the last probe moved it.
-            trial = fresh()
+            trial, at = fresh(), start
         try:
-            trial.set_values({path: v})
+            trial.set_values({path: v - at if displacement else v})
+            at = v
         except ProjectInUseError:
             raise                     # says nothing about this value
         except Exception as exc:  # a value the model refuses ends the side too
@@ -561,7 +568,10 @@ def profile_interval(refinement, data, path: str, *,
                                step, cut, chi2_fit, max_refits, points,
                                record=record, cancel=cancel,
                                limit_stop="period" if sign in half_turn else "bound",
-                               frozen=frozen, split_turn=split_turn)
+                               frozen=frozen, split_turn=split_turn,
+                               displacement=(path in table.anchored_dof_paths
+                                             or table._body_increment_kind(path)
+                                             is not None))
 
     lowest = min([chi2_fit, *(p.chi2 for p in points if p.chi2 is not None)])
     (lower, lower_stop), (upper, upper_stop) = ends[-1], ends[1]

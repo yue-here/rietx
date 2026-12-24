@@ -230,6 +230,27 @@ def test_an_interval_agrees_with_the_covariance_and_with_a_scan_of_chi2(
             iv.delta_chi2_cut, rel=0.05)
 
 
+def test_a_coordinate_has_the_interval_its_covariance_gives(data):
+    """A site DOF is a step from the stored coordinate, rederived to zero at
+    every table build.  Written as an absolute value, each probe added the
+    fit's own step and the last probe's to the coordinate again: both sides
+    stopped on ``"error"``, or ended where χ² had risen for that reason.
+    """
+    structure, instrument = _models()
+    structure.phases[0].atoms[1].x.value = 0.1985         # the truth is 0.1993
+    ref = rx.Refinement(structure, instrument, history=False)
+    path = "phases.0.atoms.1.dof.0"
+    ref.fit(data, telemetry=False, plan=RefinementPlan(
+        stages=[Stage("all", [*FREE, path])], shift_over_esd_tol=None,
+        closing_window_tol=1e-3))
+    row = ref.result_.parameter(path)
+    assert abs(row.value) > row.stderr            # so the fit's step is not 0
+    iv = ref.profile_interval(data, path)
+    assert iv.lower_stop == iv.upper_stop == "threshold"
+    assert (iv.lower - row.value) / row.stderr == pytest.approx(-1.96, rel=0.04)
+    assert (iv.upper - row.value) / row.stderr == pytest.approx(1.96, rel=0.04)
+
+
 def test_a_true_zero_shift_is_not_accepted_on_a_narrow_slack(data):
     """The issue's row: accepted at ΔBIC +224 before."""
     ref, data = _fitted(data, "slack")

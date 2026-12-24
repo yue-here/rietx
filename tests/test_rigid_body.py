@@ -1339,6 +1339,26 @@ def test_a_fit_refuses_a_shared_turn_before_writing_anything():
         assert ref.fit(pattern, plan=plan).status == "converged", remedy
 
 
+def test_a_body_s_origin_has_the_interval_its_covariance_gives():
+    """An origin increment restarts at zero at every table build, so a probe
+    writes the step from where the refit stands (WP-2418).  Written as an
+    absolute value, the ends read -0.95 and +2.00 esd."""
+    pattern = synthesize(body_structure(Q_TRUE))
+    counts = np.random.default_rng(3).poisson(
+        np.maximum(np.asarray(pattern.intensity), 0.0))
+    noisy = PatternData(two_theta=pattern.two_theta,
+                        intensity=counts.astype(float).tolist())
+    ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
+    path = "phases.0.rigid_bodies.0.origin.dof.0"
+    row = ref.fit(noisy, plan=RefinementPlan(
+        stages=[Stage("body", BODY_GLOBS)])).parameter(path)
+    assert abs(row.value) > row.stderr
+    interval = ref.profile_interval(noisy, path)
+    assert interval.lower_stop == interval.upper_stop == "threshold"
+    assert (interval.lower - row.value) / row.stderr == pytest.approx(-1.96, rel=0.03)
+    assert (interval.upper - row.value) / row.stderr == pytest.approx(1.96, rel=0.03)
+
+
 def test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends():
     """``profile_interval`` pins one DOF and refits the rest as stages, so on a
     three-direction body's rotation every refit is the refused shape.  Each
