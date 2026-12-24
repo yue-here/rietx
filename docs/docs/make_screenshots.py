@@ -237,15 +237,6 @@ SHOTS: tuple[Shot, ...] = (
         view="Graph",
         when="forked",
     ),
-    Shot(
-        "history-table",
-        "The History tab's Table view of the same tree: one row a node, with "
-        "its numbers.",
-        selector=MODEL,
-        tab="History",
-        view="Table",
-        when="forked",
-    ),
 )
 
 

@@ -213,5 +213,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         session, _ = window(fit_example(root / "fitted"), root)
-        CORPUS.write_text(text(session), encoding="utf-8")
+        CORPUS.write_text(text(session), encoding="utf-8", newline="\n")
         session.close()

@@ -763,26 +763,22 @@ the page loaded.
 (gui-history)=
 ## History
 
-Every state the refinement has passed through, newest at the bottom. The line at the top
-counts the steps. A project's history only grows, so nothing you try here can lose a fit.
-
-Three buttons at the top choose how the tab shows it, and your choice is kept for all your
-projects.
+Every state the refinement has passed through, newest at the bottom. Three buttons at the
+top choose how the tab shows it. Your choice is kept, and an open row stays open.
 
 | View | A row is | Use it to |
 |---|---|---|
-| `Timeline` | a run, an edit, an offer or a note, in the order they happened | read what was done, and why |
-| `Graph` | the same, with lines that show what came from what | see where you went back, and what you tried |
+| `Timeline` | a run, an edit, an offer or a note, in time order | read what was done, and why |
+| `Graph` | the same, with lines for what came from what | see where you went back |
 | `Table` | one step | sort every step, by Rwp for example |
-
-An open row stays open, and in sight, when you change the view.
 
 ### Timeline
 
-A run is one row, however many stages it had. The row says what was done, who did it (`You`
-or `Agent`) and the Rwp before and after. Click it to see its steps, and click a step to open
-its details. Several edits in a row are one row too. A row that starts from an older step
-names it, as in `from n0012`. The row you stand at is tinted and marked `current`.
+A run is one row, however many stages it had, and so are several edits in a row. Each says
+what was done, who did it (`You` or `Agent`) and the Rwp before and after. Click it to see
+its steps, and a step to open its details. A row that starts from an older step names it, as
+in `from n0012`. The row you stand at is tinted and marked `current`. Your agent's offers and
+your notes to it are rows of the same list ([](gui-agent.md)).
 
 ```{image} ../screenshots/history-timeline-light.webp
 :class: only-light
@@ -794,18 +790,13 @@ names it, as in `from n0012`. The row you stand at is tinted and marked `current
 :alt: The History tab's Timeline view, with one row for each run
 ```
 
-Your coding agent's offers and your notes to it stand in the same list
-([](gui-agent.md)).
-
 ### Graph
 
 Each row has a dot, and a line joins it to the row it came from. The way to the current fit
 is drawn whole. The tries you left are folded into one row under the step they began at, as in
-`3 other tries from here, 10 steps, lowest Rwp 8.71 %`. Click that row to open it, and again to
-fold it. `Unfold all` opens every one.
-
-A branch with an offer that waits for you, or with a note you wrote on one of its steps, stays
-in sight until you fold it.
+`3 other tries from here, 10 steps, lowest Rwp 8.71 %`. Click that row to open or fold it.
+`Unfold all` opens every one. A branch with an offer that waits for you, or with a note you
+wrote on one of its steps, is drawn whole.
 
 ```{image} ../screenshots/history-graph-light.webp
 :class: only-light
@@ -817,51 +808,34 @@ in sight until you fold it.
 :alt: The History tab's Graph view, with a refit that was left as a branch
 ```
 
-In the pictures the plan was run and refitted, then run again from an earlier step. One try was
-left, so it is drawn as a branch and there is nothing to fold.
+Here the plan was run and refitted, then run again from an earlier step. A lone try is
+drawn as itself.
 
 ### Table
 
 `Table` lists every step with its numbers: `Node`, `Step`, `Rwp`, `GoF`, `Free` and `When`.
-Click a heading to sort by it, and again to turn the order round. A narrow panel leaves out the
-last three columns, which the step's details also give.
+Click a heading to sort by it, and again to reverse. A narrow panel leaves out the last three.
 
-A step reads `Start` for the root, the stage's name for a fit, or what an edit
-did, such as `free 3 paths` or `set 2 values`. A node's name follows it, and its
-note runs underneath.
-
-```{image} ../screenshots/history-table-light.webp
-:class: only-light
-:alt: The History tab's Table view of the same history
-```
-
-```{image} ../screenshots/history-table-dark.webp
-:class: only-dark
-:alt: The History tab's Table view of the same history
-```
+A step reads `Start`, a stage's name, or what an edit did, such as `free 3 paths`. A
+node's name follows it, and its note runs underneath.
 
 ### Compare, Restore and the details
 
-Two buttons stand at the right of every row but the first. On a row that holds several steps
-they act on its last.
+Two buttons stand at the right of every row but the first. They act on its last step.
 
-- `Compare` overlays that step's fit on the Pattern graph, recomputed at its
-  own values, with its own legend entry. Press it again to take it off.
+- `Compare` overlays that step's fit on the Pattern graph. Press it again to take it off.
 - `Restore` loads that step's values as pending edits. Nothing changes until
   `Apply`, and `Revert` drops them as it drops any edit. Where the step's model
-  differs from the working one (an atom added, a phase removed), Restore cannot
-  express the difference as values, says so, and offers `Make current`.
+  has other atoms or phases, Restore says so and offers `Make current`.
 
-A step's details give its whole note, its status, iterations, free count, Rwp and GoF, when it
-was made, the call that made it and its diagnostics.
-`Make current` and `Compare values…` are there too. After a
-Le Bail run that alternated, the details say which pass of the alternation the node
+A step's details give its whole note, status, iterations, free count, Rwp and GoF, when it
+was made, the call that made it and its diagnostics, with `Make current` and
+`Compare values…`. After a Le Bail run that alternated, they say which pass the node
 belongs to and whether the fit kept it.
 
 ### A node's menu
 
-Right-click a row for the rest. Each item's tooltip says what the click does,
-with the Python call on its second line, and the Console echoes the call.
+Right-click a row for the rest. The Console echoes each item's call.
 
 | Item | Does | Python |
 |---|---|---|
@@ -871,38 +845,27 @@ with the Python call on its second line, and the Console echoes the call.
 | `Name…` | names the node | `history.tag(…)` |
 | `Note…` | attaches a note | `history.annotate(…)` |
 
-`Compare values…` opens the comparison beside the list. It reads the Rwp and
-the free count of both nodes, then one row per differing parameter: `Parameter`,
-the two values, `Δ` and `Δ %`. Each side is printed at its own family's number
-of decimal places, and the percentage is taken against the first value. A
-filter box narrows the rows, a menu at the top chooses the node compared
-against, and `×` goes back to the list. Only Rwp is coloured for direction:
-a parameter difference has no good direction, and colouring one would be a
-claim. In a narrow window the comparison takes the list's place.
+`Compare values…` gives the Rwp and the free count of both nodes, then one row per
+differing parameter, with `Δ` and `Δ %` (of the first value). A filter box narrows the
+rows, a menu chooses the node compared against, and `×` goes back to the list.
 
-`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). The
-history is append-only, so exploring it cannot lose anything: making an old node
-current deletes nothing, and the newer nodes stay in the tree.
+`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). It deletes
+nothing, and the newer nodes stay in the tree.
 
 ### When to branch
 
-A Rietveld refinement is a sequence of decisions that are hard to unmake. Free
-the wrong thing early and the fit slides into a minimum that looks fine and is
-wrong, and by the time the difference curve says so you have made ten more
-decisions on top of it.
+Free the wrong thing early and the fit slides into a minimum that looks fine and is
+wrong. By the time the difference curve says so, ten more decisions stand on it. A
+branch lets you try both ways:
 
-Branching turns that into an experiment you can run twice:
-
-- Before a decision you are not sure of, branch, try it, and compare against the
-  state you left. Freeing anisotropic displacement parameters, adopting a
-  candidate cell and turning on preferred orientation are all that kind of
-  decision. A correction that improves Rwp while moving a cell by 1000 ppm has
-  told you something you can only see beside the other answer.
-- When the report could not separate two explanations, run a branch each and
-  see whether they disagree about anything you care about.
-- Before anything irreversible in the model, such as a space-group change or a
-  replaced structure, because `Make current` restores the parameter count and
-  not only the values.
+- Before a decision you are not sure of, such as anisotropic displacement
+  parameters, a candidate cell or preferred orientation, branch, try it, and compare
+  against the state you left. A correction that improves Rwp while moving a cell by
+  1000 ppm tells you something only beside the other answer.
+- When the report could not separate two explanations, run a branch for each and
+  compare what you care about.
+- Before a space-group change or a replaced structure. `Make current` restores the
+  parameter count with the values.
 
 ## Report
 

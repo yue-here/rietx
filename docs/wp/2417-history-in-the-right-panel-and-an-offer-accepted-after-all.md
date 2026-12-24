@@ -133,7 +133,8 @@ return to an earlier one, and a second run.
 ## For the maintainer
 
 **The names Timeline, Graph and Table.** History is his own word, and the three views' names are
-not. Pictures of each view are in `yue-here/rietx-review`, folder `2417`.
+not. Pictures of each view are on
+[the review page](https://github.com/yue-here/rietx-review/blob/ae5401c9a007b03dd879b4396a75cc6f21ea26b4/2417/README.md).
 
 ## Settled by Claude
 
@@ -176,6 +177,27 @@ npm --prefix gui test && npm --prefix gui run check
 ```
 
 ## Handover log
+
+- **2026-12-23 (one tab)** — History is one tab with three views, on the maintainer's answer. The work
+  is in draft PR #PRNUM, which replaces #2575, holds its commits and sits on #2537.
+
+  *Done.* The tab, the three views, the folding, the heavy history, the manual with its pictures
+  retaken, the practice survey, and the pictures on [the review page](https://github.com/yue-here/rietx-review/blob/ae5401c9a007b03dd879b4396a75cc6f21ea26b4/2417/README.md).
+
+  *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12, on the tree with main at
+  `3567b5ee9` and #2537 at `2ae7eeb8e`): vitest 1316 passed; `svelte-check` 0 errors; the manual built
+  with warnings as errors; CI's ruff, Vale, skill, table and rulebook steps clean. The fast
+  suite, browser files included, ran on `2daa363c5`: 22 460 passed, 590 skipped, 36 expected failures
+  and 6 failures. Four were this branch's and are fixed: the guide's page was over its length cap,
+  which counts twice, a script wrote text without `newline=`, and a server test did not know `noted_by`.
+  Two were cases that time the page. Both passed alone, at a load average of 25. The four files
+  concerned were run again after the fixes, and no full suite has run.
+
+  *Gotchas.* A person's view of History is kept in the settings, so a browser test that presses each
+  control on a fresh page has to clear `history_view` between pages. The step-level lane layout in
+  `gui/src/lib/history.ts` had no reader left and is removed. `next/historyGraph.ts` draws the lines.
+
+  *Next.* The maintainer's word on the three names.
 
 - **2026-12-23 (handover)** — A person can read, compare and return to a step from the panel beside
   the fit, and an offer they turned down is one press from being theirs. The work is in draft PR #2575,
