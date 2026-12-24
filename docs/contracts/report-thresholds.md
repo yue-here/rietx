@@ -499,6 +499,14 @@ their quadrature sum, whatever their correlation.  They were one only at
 two were equal.  The bump also carries WP-2230's fold of a pair without esds
 above that bar, which no version recorded.  No threshold moved.
 
+1.33 → 1.34 (WP-2004): ``refine_sample_size_broadening`` and
+``refine_sample_strain_broadening`` are not suggested where the width
+coefficient is negative and that width is at its lower bound in every phase,
+since freeing it cannot narrow a line.  ``refine_profile_widths`` is still
+suggested from the same trend at the same confidence, its ``alternatives`` and
+rationale without the action left out.  The trend and its coefficients are
+unchanged, and no threshold moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

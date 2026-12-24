@@ -370,6 +370,7 @@
   "indexing_caveats:indexed_fraction_low",
   "indexing_caveats:indexed_lines_low",
   "indexing_caveats:not_validated",
+  "indexing_caveats:position_precision_low",
   "indexing_caveats:predicted_but_absent",
   "indexing_caveats:search_incomplete",
   "indexing_caveats:shift_allowance_assumed",

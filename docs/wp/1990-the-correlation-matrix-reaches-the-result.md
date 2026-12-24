@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — a history step's covariance is computed again (PR #2590); PR #1475 builds the other tasks
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), screens and findings are computed again and its files equal its fit's; PR #1475 builds the other tasks
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-10-16 — a view over what the fit already computes; the one defect in it is a suggestion naming a field that does not exist, which misleads but changes no number
@@ -115,6 +115,208 @@ disagree.
 - Issue #992.
 
 ## Handover log
+
+- **2026-12-24, a history step's files** — on branch `history-step-export`, from `history-step-codes`
+  (ghostshift runner, unattended; no PR, it joins a later batch). It takes the entry below's **Next**.
+  - **The claim held, and the class was wider.** After a move in the history (`Make current`, `⌘Z`, Accept, a
+    checkout), before this branch:
+
+    | File or call | At a fitted step moved to | Why it was so |
+    |---|---|---|
+    | HTML report | refused | WP-2406 (`f856ca628`): a node does not say which channels its Rwp counted |
+    | refined CIF, result JSON | refused after most Le Bail steps | an esd off by over 1 % withheld the covariance |
+    | the same, and the fractions | written with the recorded Rwp beside a curve that gave a slightly different one | the gate asked about esds alone |
+    | instrument profile, GSAS-II CIF | written without their esds, silently | the esds went on the frozen models only |
+    | CIF of a project opened again | written without the unfitted points | the pattern was known only to a fit |
+    | Python: `report`, `summary`, `write_cif`, `write_qpa_table`, `reflection_table`, `extracted_phase`, `calibrate_cell_mass`, `fourier_maps`, `predict` with no grid | `call fit() first` | `result_` is empty after a checkout |
+    | Python: `geometry` | every esd `None`, silently | the same |
+
+  - **Done.** One gate, `Refinement._cannot_write`, serves Python's writers and the window. `/api/result` gives its
+    reason as `unwritable`, and the File menu prints that, so the page keeps no rule of its own. A Python verb
+    computes the step's answer when it needs one (`_have_answer`), so a checkout costs what it did.
+  - **The solve's own model** (`_solved_model`). A stage freezes its windows at the values it starts from, which its
+    parent step holds. Compiled there, the model gives the fit's esds and a Pawley fit's own curve to the bit. A
+    Le Bail stage also divides its intensities once before it solves, and that is repeated. The step's recorded
+    Rwp and R_exp confirm it, and where they do not the answer's own compile stands in. This also gives a measured
+    background's σ, which is widened at the scale the stage starts from.
+  - **What stays refused.** A step no fit gave, as before. And a step whose excluded regions have changed
+    since: its Rwp counts other points. The entry says to put the regions back or refine, and putting them back is
+    enough, since the curve is then drawn again.
+  - **What a file says it does not know.** `stages` is `null` in the result JSON, and `summary()` says neither the
+    stages nor the plan is recorded at a step. Where an esd does not come back within 1 %, the CIF and the
+    fractions say it is not known.
+  - **Measured.** The reference value is the fit's own file, so these verify.
+
+    | | steps | curve and Rwp as the fit's | files as the fit's |
+    |---|---|---|---|
+    | seven real patterns, three fitted steps each: Rietveld | 20 | 20, to the bit | CIF, fractions, reflections and HTML equal |
+    | the same, Le Bail (six patterns) | 18 | 18, to the bit | the same |
+    | the same, Pawley (six patterns) | 18 | 15 to the bit, 3 within 0.28σ | equal, bar the curve's own lines at those 3 |
+    | the suite's fast selection, last step of each fit (40 files) | 265 | 265, to rounding | every esd back at the 257 that freed anything |
+
+    The patterns are PbSO₄ by neutrons and by X-rays, fluorapatite, NAC, SRM 660c, a round-robin mixture, and
+    fluorapatite with a made measured background; all are development data. The three are fits that solved their last stage
+    twice, the second time from values between two steps. The file's Rwp is its own curve's there. Through the
+    window on fluorapatite (Rietveld with a tied and a fixed parameter, with a region excluded after the fit and put
+    back, Le Bail, and each project opened again) the CIF, the fractions and the HTML report are the fit's byte for
+    byte. The result JSON differs in `stages`, the order of its findings, last digits and its date.
+  - **Settled by Claude, each checked by a fresh subagent** (four picks agreed), under the reader-output delegation.
+    It was not told the picks. It read the branch's code while checking a premise, so the check was not fully blind.
+    - A file states the Rwp of the curve in it, as the fit's own file does. The screen and History keep the one the
+      stage recorded. On an early stage the two can differ (4.84 and 4.49 % at worst). The alternative states an Rwp
+      its own curve does not give.
+    - **The checker's pick, adopted:** a step whose esds did not all come back is written, and says which are not
+      known. The runner had refused it. The checker found the fact that decides it: the package's CIF already
+      writes an su it does not know (WP-2219).
+    - Python's verbs compute the answer on demand. The alternative, in `checkout`, charges every checkout for it.
+    - One common factor is read off a Le Bail step's esds, since the division after its last solve changes χ² and no
+      correlation. Each esd still meets 1 %. The alternative left most Le Bail CIFs with no esd of a volume.
+    - Changed regions stay refused. The alternatives state an Rwp the step never had, or pair one with another curve.
+  - **For Yue, not built:** whether a node also stores its excluded regions, a stored-format change. It would let such
+    a step be drawn on its own channels, and nothing would be refused at a fitted step. It joins the question
+    below, whether a node stores how its stage ended.
+  - **Cost.** The curve is drawn as fast as before. The esds' part of a move, or of a Python verb after a checkout, takes
+    7 to 14 % longer (Windows, median of nine): 225 ms on a synthetic two-phase pattern, 414 ms on fluorapatite,
+    1.2 s on NAC (59 498 points). Nothing is stored, and a node's bytes are the same.
+  - **Gates**, Windows 11, Python 3.12, `[dev]` and playwright, `-n 2`. The 40 surveyed files, fast selection, with
+    the survey running inside: 2283 passed, 8 skipped, 25 xfailed, 3 failed. The three read the renamed private flag
+    or compared the models' esds; their tests are changed and pass. The step, schema, server, manual, report, CIF,
+    export, series and tree-wide files: 4414 passed, 9 skipped. The fluorapatite, NAC, SRM 660c, round-robin and
+    history files, slow rows included: 101 passed, 1 xfailed. Five browser files: 54 passed, 2 failed. Both, in
+    `test_gui_agent_browser.py`, wait for the page to lose focus, and fail the same way on the base. Vitest: all
+    98 files, 1311 passed; svelte-check clean. Ruff clean, Vale 0 errors, the printout within its
+    budget. Not run: the whole suite. The committed GUI page is not rebuilt: the bot does that after a merge, so
+    the File menu's change shows only then.
+
+- **2026-12-24, what a history step states of its answer** — on branch `history-step-codes`, from
+  `history-step-identifiability` (ghostshift runner, unattended; no PR, it joins a later batch). It takes
+  the class the entry below left open.
+  - **Done.** A drawn step and a fit now pass one place: `_model_diagnostics` and `_answer_diagnostics`, called
+    by `fit`, `run_stage` and `_replay_parts`. `_step_record` reads a partial stage record off the node, and
+    recomputes the holds the state gives. A finding is recomputed only for a code the node does not carry.
+    The stored format and `rx.replay` are unchanged.
+
+    | Fact | Computed by the fit in | From the node | Without it a reader |
+    |---|---|---|---|
+    | findings on the model (dispersion, assumed setting, resonant absorber, species) | `_fit_pass` | recomputed | misses a neglected correction |
+    | `PHASE_UNCONSTRAINED`, the phase's held cell | the stage's hold | recomputed | saw the held cell listed as refined |
+    | `PAWLEY_OFF_DATA_RIDGED` | after the last node | recomputed | takes the restraint's intensities for data |
+    | flat moment azimuth, width and scale–B holds | the stage's hold | recomputed | takes a held value for a measurement |
+    | `at_bound` | the guard | its `BOUND_HIT`, `FLOOR_HIT` rows | cannot tell |
+    | `conditional_on` | holds and bounds | both of the above | takes a fraction as free of a held cell |
+    | `instrument_y_refined` | the free set | the tree's free sets | cannot weigh a strain |
+    | `fit_range` | the pattern | given where the step's R_exp fits the present channels, else `None` | cannot see a cut |
+    | `stages`, `CONSTRAINT_ACTIVE`, `STAGE_SLOW_DESCENT`, the Le Bail cap | the solver | nothing: `stages` is `None` | misses how the stage ended |
+    | `HOLD_BLOCKED_PLAN`, `PLAN_FREES_NO_MOMENT`, unmatched globs | the plan | nothing | misses a plan's fault |
+
+  - **Measured on** 265 fits of the suite's fast selection (40 files, development data), each fit's result
+    against its last step drawn again:
+
+    | | before | after |
+    |---|---|---|
+    | codes lost (18 kinds before, 4 after) | 75 | 11 |
+    | codes the fit did not state | 12 | 0 |
+    | `at_bound` as the fit's | 8 | 265 |
+    | `fit_range` as the fit's | 2 | 265 |
+    | `conditional_on` as the fit's | 41 | 255, and `None` on 10 |
+    | results with a held row listed as refined | 14 | 0 |
+
+    The 11 are `STAGE_SLOW_DESCENT` and `HOLD_BLOCKED_PLAN` (4 each), `CONSTRAINT_ACTIVE` (2) and
+    `PLAN_FREES_NO_MOMENT` (1). `MAGNETIC_SITE_CHARGE_NOT_STATED` was in that run and was taken out after it,
+    so one more is lost.
+  - **In the built page**, NAC with an absent LaB₆ phase added, a Rietveld and then a Pawley fit, `Make current`
+    away and back: the diagnostics, rows, bounds and conditions are the fit's. Before, the three edges of the absent
+    phase came back as refined and `DISPERSION_NEGLECTED` was lost.
+  - **Cost**, Windows, median of nine, two runs each, with other suites running. The machine moved the numbers
+    more than the change did. By profile the new readings are under 10 ms on the two-phase pattern.
+
+    | Redraw with esds, ms | before | after |
+    |---|---|---|
+    | synthetic two-phase, 4200 points | 230–282 | 203–246 |
+    | fluorapatite, 5750 points | 438–441 | 397–460 |
+    | NAC, 59 498 points | 1120–1239 | 964–1446 |
+    | NAC with an absent phase | 1252–1495 | 1189–1726 |
+
+    Nothing is stored, so a node's bytes are the same (10.9 to 17.2 kB on these four).
+  - **Settled by Claude, each checked blind** (all five picks agreed), under the reader-output delegation:
+    - `run_stage` states the model findings `fit` states. The findings are the model's, so the verb cannot matter.
+      The alternative, silence, would make a step warn after a move and not before it.
+    - A finding true of an intermediate step is stated there, though the fit's final result was silent. The result
+      on hand is that step's. The alternative hides a true caveat. In the 265 fits this change adds one such row,
+      a `MOMENT_ANGLE_FLAT_ROTATION` at a moment stage.
+    - A step whose value was edited by hand states what `evaluate()` states of a model.
+    - `stages` is `None`, by Rule 4. An empty list says no stage ran, and a partial record carries false zeros.
+    - `fit_range` rests on R_exp = √((N−P)/Σwy²), equal to 1e-9. It cannot see a swap of as many channels that
+      counted zero.
+  - **For Mike (#1075), not built:** whether `run_stage`, and so a step, states
+    `MAGNETIC_SITE_CHARGE_NOT_STATED`. `fit` alone does.
+  - **For Yue, not built:** whether a node also stores how its stage ended. That changes the stored format. It is
+    about 120 bytes for the three solver facts, or 0.9 kB (median) for the whole record.
+  - **PR #1475** (head `8afe66e8`), trial merge: five files conflict, the same five as from this branch's base. The one
+    in `refine.py` is a single block.
+  - **Gates**, Windows 11, Python 3.12, `[dev]` and playwright, `-n 2`. Fast selection: the 40 surveyed files and
+    the new one, 2295 passed, 8 skipped, 25 xfailed. The schema, server, manual, report, series and tree-wide
+    files, 3577 passed, 9 skipped, 4 failed. Two were this branch's and are fixed, their files run again. The other
+    two say the committed GUI page is older than its sources, which this branch does not touch. The fluorapatite,
+    NAC, LaB₆, Stephens, magnetic and round-robin files, slow rows included, 116 passed, 1 xfailed. Two browser files,
+    19 passed. Ruff clean, Vale 0 errors, the printout within its budget. Not run: the whole suite.
+  - **Met #2268 in stack 10, 2026-12-24.** Since #2268 a fit reads `at_bound` True on the columns an inequality
+    row holds (U, V and W under Γ_G² ≥ 0), from the solver's own multipliers, and no node keeps those. A drawn step
+    therefore read False there, a wrong answer. It now reads `None` on every free column such a row reaches, held or
+    not. That gives up the correct False on the other fits' free widths, so the 265 of the table above were
+    counted before this. *Settled by Claude* under Rule 4 (unmeasured is `None`). The alternative, a row's distance
+    from its face at the step's values, needs a tolerance, because the step's compile moves the reflections.
+    Storing the solver's facts (the question for Yue) would give the answer back.
+  - **Met #2606 in stack 10, 2026-12-24.** A phase hidden under Pawley lines can be held on the first solve's
+    reading (0.3σ) and read 7σ at the values the second solve leaves. The fit quotes the first. The step had only
+    the second, so `PHASE_UNCONSTRAINED` was lost there. A held cell or coordinate that only the unseen phase's
+    hold takes now caps the step's reading at the threshold. The files of three such fits, and of one whose
+    U, V and W a constraint held, equal the fit's bar the bound the reading is under. `compare_freed` refuses
+    a refinement at a step, since it charges the columns a stage held off the stage's record.
+  - **Next:** the fit report's export after a move is refused because a step does not say which points its Rwp
+    counted. The R_exp check now answers that, so the refusal could be lifted.
+
+- **2026-12-24, a history step's screens** — on branch `history-step-identifiability`, from the ninth
+  stack (ghostshift runner, unattended; no PR, it joins the next stack). WP-2005 removed
+  `BACKGROUND_ABSORPTION` and `ROUGHNESS_ABSORPTION`, whose rows a step kept, and left their numbers on
+  `Identifiability`, which no step stores. So after a move the report gave no share at all.
+  - **Done.** A move's result has `identifiability` again: `measure_screens`, split out of
+    `check_guards`, reads the Jacobian `covariance_at` already takes. The stored format is unchanged.
+  - **Settled by Claude: recompute, never store.** The grounds are the 2026-12-23 entry's: a node keeps
+    state. The alternative adds about 2 kB (median; 8.5 kB at most) to a node of about 10 kB, changes the format,
+    and leaves every older file without the number. An old file gives it now.
+  - **Where an esd is not confirmed** (`RECORD_AGREEMENT`), an R² of that column, or on a block that holds
+    it, is left out. The worst pairs, the soft modes and the exchange scan are then all empty, since each
+    ranks or spans every column. None of them is ever a default.
+  - **Measured on** 424 fitted steps of the suite's own fits, each against what its own stage had
+    screened (development data). Of the 372 whose fit
+    had shares, 361 have every one back, each within 0.0072 of the fit's R². The other 11 have none: an
+    intermediate stage of a round-robin mixture or of brucite, a background coefficient of it unconfirmed. No
+    last step lost its shares. ρ came back within 0.006, an exchange R² within 0.0012.
+  - **Cost**, Windows, other suites running, median of nine: 31 ms on a synthetic two-phase pattern, 66 ms on
+    fluorapatite and 366 ms on NAC (59 498 points), where the redraw takes 172, 448 and 1157 ms. The
+    exchange scan's own Jacobian is most of it. Paid once per move, by the first report, file or script that states an esd.
+  - **What the window shows.** The Report tab prints no number of `identifiability`, at the fit or after a
+    move, so it reads the same as before, checked in the built page. The number is in what
+    `/api/report` and `live.result()` return. Showing it in the tab would be a visual question.
+  - **What a move still loses**, compared field by field on a Rietveld, a Pawley and a Le Bail fit. A joint
+    fit keeps no history and has no move.
+    - `stages`: they describe a run.
+    - `fit_range`: a step does not record the excluded regions.
+    - `at_bound`: `None`. The step's `BOUND_HIT` and `FLOOR_HIT` rows name the same parameters.
+    - `qpa.phases[].conditional_on`: `None`. The step does not record every hold of the stage.
+    - `StrainAnalysis.instrument_y_refined`: `None`.
+    - The rows a fit adds after its last step is written, in the surveyed fits `PAWLEY_OFF_DATA_RIDGED`,
+      `DISPERSION_NEGLECTED`, `PHASE_UNCONSTRAINED`, `CONSTRAINT_ACTIVE`, `STAGE_MAX_ITER`,
+      `SPACE_GROUP_SETTING_ASSUMED` and `SITE_SNAPPED_TO_SPECIAL_POSITION`. The Pawley one matters most: it
+      names the intensities the restraint set, and after a move nothing does. The model could give it again.
+      The class wants one answer, so none was patched alone.
+  - **Gates**, Windows 11, Python 3.12, `[dev]`, `-n 2`, fast selection: the guard, covariance, history and
+    project files 961 passed, 2 skipped; the server, manual, skill and tree-wide files 1155 passed, 1 skipped.
+    The round-robin, NAC, LaB₆, Stephens, fluorapatite and magnetic acceptance files, slow rows included, 56
+    passed, 1 xfailed, before the pairs were emptied beside an unconfirmed esd; the brucite row again after it. Ruff clean, Vale 0
+    errors. Not run: the whole suite and the browser files.
+  - **Next:** that class, as a task of its own.
 
 - **2026-12-23, a history step's covariance (PR #2590)** — the second task only. PR #1475 holds the
   others and says it leaves this one. After Accept, `Make current`, Go back or `⌘Z` the refined

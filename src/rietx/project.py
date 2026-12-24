@@ -396,6 +396,9 @@ class Project:
         if read_only:
             tree.path = None  # in memory from here: nothing is appended
         ref = Refinement.from_node(tree, "head", backend=backend, solver=solver)
+        # so the report and the files of a step fitted in another session can
+        # be computed again, as after a move (``Refinement._have_answer``)
+        ref._fit_pattern = data
         project = cls(root, doc, data, ref, notes, history_notes)
         project.read_only = read_only
         ref._read_only = root.name if read_only else None
