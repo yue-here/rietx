@@ -3771,6 +3771,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "such a cell, so the stored value could not otherwise be refined."
         ),
     ),
+    "HISTORY_OTHER_CHANNELS": HelpEntry(
+        title="A history step drawn on other points than its fit used",
+        description=(
+            "`replay` draws a step's model on the points the pattern keeps now. "
+            "This step's fit counted other points, most often because an excluded "
+            "region was added or removed since. A step made before rietx recorded "
+            "its excluded regions cannot say which. The step's Rwp and the drawn curve's are then taken "
+            "over two sets of points, so the difference between them says nothing "
+            "about the model. The refined values are the fit's. To see the curve "
+            "the step had, exclude the regions its fit excluded and replay again."
+        ),
+    ),
     "HISTORY_CLASHING_STEP_SKIPPED": HelpEntry(
         title="Step in a history file left out for another of the same number",
         description=(

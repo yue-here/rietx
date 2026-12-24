@@ -117,6 +117,19 @@ def test_the_fitted_range_is_absent_once_the_channels_changed(absent):
     assert _redrawn(ref, cut, ref._head_id).fit_range is None
 
 
+def test_replay_says_when_the_channels_changed(absent):
+    ref, data, fit = absent
+    x = data.x()
+    cut = data.model_copy(update={"excluded_regions": [(float(x[40]), float(x[60]))]})
+    then, now = (replay(ref.history, ref._head_id, d) for d in (data, cut))
+    codes = "HISTORY_OTHER_CHANNELS"
+    assert codes not in {d.code for d in then.diagnostics}
+    (said,) = [d for d in now.diagnostics if d.code == codes]
+    assert said.value == ref.history[ref._head_id].metrics.statistics.rwp
+    assert f"over {len(then.y_obs)} points" in said.message
+    assert f"over {len(now.y_obs)}." in said.message
+
+
 def test_replay_answers_as_before(absent):
     ref, data, fit = absent
     result = replay(ref.history, ref._head_id, data)

@@ -3940,7 +3940,11 @@ class Refinement:
         #: ``HOLD_BLOCKED_PLAN`` leaves to ``StageResult.blocked_by_hold``
         self._tube_wavelength: frozenset[str] = frozenset()
         self._sigma_from_file: bool | None = None
-        self._excluded_regions: list[tuple[float, float]] = []
+        #: ``None`` before any fit, and at a step that does not record them
+        self._excluded_regions: list[tuple[float, float]] | None = None
+        #: the project whose settings a move puts back and an edit's step
+        #: records (WP-1990); ``None`` outside one, and on a trial
+        self._project = None
         #: the pattern the last fit or stage was given, every measured point
         #: included, for :meth:`write_cif`'s pattern block (WP-1933)
         self._fit_pattern: PatternData | None = None
@@ -3977,7 +3981,7 @@ class Refinement:
                 data, path=path, plan=plan, package_version=_VERSION)
         if len(self.history) == 0:
             root = self.history.add(
-                parents=[], action=NodeAction(kind="root"), state=self.snapshot())
+                parents=[], action=NodeAction(kind="root"), state=self._edit_state())
             self._head_id = root.id
         return self.history
 
@@ -4006,10 +4010,9 @@ class Refinement:
     def _project_hint(self) -> Path | None:
         """``<project>.rex/live`` when this refinement was built from a project.
 
-        A ``Refinement`` holds no back-reference to a ``Project``, and giving it
-        one so that telemetry could find a directory would be a coupling bought
-        for a default. This derives the answer instead: a history tree whose
-        file sits beside a ``project.json`` is a project's tree.
+        ``_project`` is for the settings a history step puts back, and a tree a
+        person loads and refines on has none. This derives the answer instead: a
+        history tree whose file sits beside a ``project.json`` is a project's tree.
 
         **Both attributes are optional**, so this is two ``is not None`` tests
         before one ``exists()`` a run, and it answers ``None`` rather than
@@ -4146,6 +4149,8 @@ class Refinement:
         # this refinement's own head: a branch shares the tree and not the head
         node = tree[self._head_id or "head"]
         fit = tree._fit_behind(node.id)
+        if fit is not None:
+            data = _on_step_regions(fit, data)
         result, model, table, measured, held, merged = _replay_parts(
             tree, node.id if fit is None else fit.id, data,
             esds=None if fit is None else "all" if covariance else "recorded")
@@ -4262,7 +4267,8 @@ class Refinement:
         if not answer["fits_step"]:
             return (f"{step} was fitted over other points than this project fits "
                     "now, so its Rwp is not this curve's. The excluded regions "
-                    "have probably changed since: put them back, or refine from "
+                    "have probably changed since, and a step this old does not "
+                    "record its own: put them back, or refine from "
                     "it. That adds a step, and values may move slightly")
         if answer["merged"]:
             atoms = " and ".join(
@@ -4305,11 +4311,27 @@ class Refinement:
             mode=self._mode,
             free_paths=list(self._free_paths),
             two_theta_limits=self._two_theta_limits,
+            excluded_regions=(None if self._excluded_regions is None
+                              else list(self._excluded_regions)),
             reflections=_extract_reflections(model or self._model),
             ties={p: s.model_copy(deep=True) for p, s in self._ties.items()},
             variables={n: v.model_copy(deep=True)
                        for n, v in self._variables.items()},
         )
+
+    def _edit_state(self) -> RefinementState:
+        """:meth:`snapshot` for a step that ran no fit.
+
+        In a project it takes the range and the excluded regions in force, so
+        going back to it brings those (WP-1990); the last fit's can be older.
+        The mode stays the last fit's, since it says how the stored
+        intensities are read.
+        """
+        state = self.snapshot()
+        if self._project is not None:
+            regions, limits, _ = self._project._settings_in_force()
+            state.excluded_regions, state.two_theta_limits = list(regions), limits
+        return state
 
     def _record(self, tree: RefinementTree, action: NodeAction, model: CompiledModel,
                 table: ParameterTable, outcome, diagnostics,
@@ -4353,7 +4375,24 @@ class Refinement:
         itself is untouched.  A project's log records the move, so it raises
         ``ProjectInUseError`` while another program writes the project.  To read
         a step without moving to it, take ``history[node_id].state``.
+
+        On a project's refinement it also puts back the project's settings the
+        step was made under: its excluded regions, its 2θ range and its mode
+        (WP-1990).  The next ``Project.fit`` or ``Project.run_stage`` uses them.
+        One ``UserWarning`` says what changed, and none is raised where nothing
+        did.  A step from before regions were recorded leaves the project's, and
+        the warning says so.  The project's plan stays.  ``Project.save`` keeps
+        the settings, as after any change to them.
         """
+        self._move_to(node_id)
+        if self._project is not None:
+            said = self._project._put_back(self._require_history()[self._head_id])
+            if said:
+                warnings.warn(said, UserWarning, stacklevel=2)
+        return self
+
+    def _move_to(self, node_id: str) -> None:
+        """:meth:`checkout` with the project's settings left as they are."""
         tree = self._require_history()
         node = tree[node_id]
         if node.id != tree.head:    # moving the head is a write; opening is not
@@ -4363,7 +4402,6 @@ class Refinement:
         self._refit_key = _node_refit_key(tree, node.id)
         self._refit_frees = _node_refit_frees(tree, node.id)
         tree.set_head(node.id)
-        return self
 
     def _merge_twins(self) -> None:
         """Put every twin site of the working structure on its special position.
@@ -4495,6 +4533,8 @@ class Refinement:
         self.instrument = state.instrument.model_copy(deep=True)
         self._mode = state.mode
         self._two_theta_limits = state.two_theta_limits
+        self._excluded_regions = (None if state.excluded_regions is None
+                                  else list(state.excluded_regions))
         self._free_paths = list(state.free_paths)
         # the node's free set is the declared one (``_record_free_paths``), so
         # a checkout starts with no hold and the next stage takes its own
@@ -4509,7 +4549,12 @@ class Refinement:
         self._invalidate_fit()
 
     def branch(self, node_id: str | None = None) -> "Refinement":
-        """A second working tree over the same history, for a rival strategy."""
+        """A second working tree over the same history, for a rival strategy.
+
+        ``node_id`` moves the new tree there, as :meth:`checkout` does, and the
+        history's head with it.  So in a project it puts back the settings that
+        step was made under, and ``fit(project.data)`` fits the step's channels.
+        """
         tree = self._require_history()
         with _refined_state():
             ref = Refinement(self.structure, self.instrument,
@@ -4517,8 +4562,13 @@ class Refinement:
                              history=tree)
         self._carry_into(ref)
         ref._head_id = self._head_id
+        ref._project = self._project
         if node_id is not None:
-            ref.checkout(node_id)
+            ref._move_to(node_id)
+            if ref._project is not None:
+                said = ref._project._put_back(tree[ref._head_id])
+                if said:
+                    warnings.warn(said, UserWarning, stacklevel=2)
         return ref
 
     def _trial(self, *, record: bool = True,
@@ -4551,6 +4601,7 @@ class Refinement:
                                  backend=self._backend, solver=self._solver,
                                  history=False)
             self._carry_into(ref)
+        ref._project = None         # the package's own fit, never the project's
         ref._auto_intervals = False
         ref._auto_support = False
         ref._statistics_only = statistics_only
@@ -4601,6 +4652,8 @@ class Refinement:
         """Copy this working tree's declarations onto a fresh ``ref``."""
         ref._mode = self._mode
         ref._two_theta_limits = self._two_theta_limits
+        ref._excluded_regions = (None if self._excluded_regions is None
+                                 else list(self._excluded_regions))
         ref._free_paths = list(self._free_paths)
         ref._fitted_y = self._fitted_y
         ref._ties = {p: s.model_copy(deep=True) for p, s in self._ties.items()}
@@ -4822,7 +4875,7 @@ class Refinement:
         node = self.history.add(
             parents=[self._head_id] if self._head_id else [],
             action=NodeAction(kind="edit_model", name=label or "model edited"),
-            state=self.snapshot(), label=label)
+            state=self._edit_state(), label=label)
         self._head_id = node.id
         return node.id
 
@@ -5236,7 +5289,7 @@ class Refinement:
                                   turn_on=hits if vary is True else [],
                                   turn_off=hits if vary is False else [],
                                   unset=hits if vary is None else []),
-                state=self.snapshot())
+                state=self._edit_state())
             self._head_id = node.id
         return hits, findings
 
@@ -5306,7 +5359,7 @@ class Refinement:
             node = self.history.add(
                 parents=[self._head_id] if self._head_id else [],
                 action=NodeAction(kind="set_vary", turn_on=hits),
-                state=self.snapshot())
+                state=self._edit_state())
             self._head_id = node.id
         return hits
 
@@ -5401,7 +5454,7 @@ class Refinement:
         node = self.history.add(
             parents=[self._head_id] if self._head_id else [],
             action=NodeAction(kind="set_value", values=dict(values)),
-            state=self.snapshot())
+            state=self._edit_state())
         self._head_id = node.id
 
     def _refuse_value_edits(self, table: ParameterTable,
@@ -5774,7 +5827,7 @@ class Refinement:
                               variables={n: v.model_copy(deep=True)
                                          for n, v in declared.items()},
                               removed_variables=list(removed)),
-            state=self.snapshot())
+            state=self._edit_state())
         self._head_id = node.id
 
     def tie(self, path: str,
@@ -6417,7 +6470,7 @@ class Refinement:
         node = self.history.add(
             parents=[self._head_id] if self._head_id else [],
             action=NodeAction(kind="set_tie", ties=ties, untied=list(untied)),
-            state=self.snapshot())
+            state=self._edit_state())
         self._head_id = node.id
 
     def distortion_block_tests(self, data: PatternData, *, hold=None,
@@ -6947,7 +7000,7 @@ class Refinement:
 
         # composition from the preferred side
         if prefer == "theirs":
-            self.checkout(theirs_id)
+            self._move_to(theirs_id)
         merged = dict(values_ours if prefer == "ours" else values_theirs)
         for path in set(values_base) & set(values_ours) & set(values_theirs):
             b, o, t = values_base[path], values_ours[path], values_theirs[path]
@@ -6969,7 +7022,7 @@ class Refinement:
             parents=[ours_id, theirs_id],
             action=NodeAction(kind="merge",
                               name=label or f"merge {theirs_id} (prefer {prefer})"),
-            state=self.snapshot(), label=label)
+            state=self._edit_state(), label=label)
         self._head_id = node.id
         return node.id
 
@@ -9588,6 +9641,7 @@ class Refinement:
         self._before_write()
         self._mode = mode
         self._two_theta_limits = ttl
+        self._excluded_regions = list(data.excluded_regions)
         # the trajectory belongs to the last *fit*: one stage on top of it
         # leaves rungs that describe states this one no longer stands on
         self.stage_reports_ = []
@@ -17479,8 +17533,49 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     Strictly evaluate-only: it never calls ``lebail_update``, which mutates
     the extracted intensities in place — inspecting a checkpoint must not
     change it.
+
+    The curve is on the channels the node's fit counted, whatever ``data``
+    excludes: a node records its range and its excluded regions.  One from
+    before the regions were recorded is drawn on the channels ``data`` keeps.
+    Where those are not the ones its fit counted, the result says so
+    (``HISTORY_OTHER_CHANNELS``).
     """
-    return _replay_parts(tree, node_id, data)[0]
+    node = tree[node_id]
+    result, model, *_ = _replay_parts(tree, node_id, _on_step_regions(node, data))
+    result.diagnostics += _other_channels_diagnostics(node, model, result)
+    return result
+
+
+def _on_step_regions(node: HistoryNode, data: PatternData) -> PatternData:
+    """``data`` with the regions ``node`` records left out in place of its own;
+    ``data`` itself where the node records none."""
+    regions = node.state.excluded_regions
+    return data if regions is None else data.model_copy(
+        update={"excluded_regions": list(regions)})
+
+
+def _other_channels_diagnostics(node: HistoryNode, model: CompiledModel,
+                                result: RefinementResult) -> list[Diagnostic]:
+    """``HISTORY_OTHER_CHANNELS``: a step's curve on channels its fit did not count.
+
+    The step's Rwp and this curve's are then two numbers over two sets of
+    points, and neither says anything of the other.  The window prints the same
+    words beside the step's Rwp (WP-1990).
+    """
+    then = node.metrics.statistics
+    if then is None or _fits_the_step(node, model):
+        return []
+    return [Diagnostic(
+        level="warning", code="HISTORY_OTHER_CHANNELS",
+        message=(f"Step {node.id} was fitted over other channels than this curve "
+                 f"is drawn on: it recorded Rwp {100 * then.rwp:.4g} % over "
+                 f"{then.n_points} points, and this curve has "
+                 f"{100 * result.statistics.rwp:.4g} % over {model.n_points}. The "
+                 "excluded regions have probably changed since, and a step this "
+                 "old does not record its own."),
+        value=then.rwp,
+        suggestion=("Do not compare the two. To see the step's own curve, exclude "
+                    "the regions its fit excluded and replay it again."))]
 
 
 def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
@@ -17596,8 +17691,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     # the model the step's solve ran on, where it can be compiled again: what
     # its esds and σ were read off, and a Pawley result's own curve
     solved = model
-    if esds and (esds == "all" or model.pawley is not None
-                 or getattr(instrument.background, "fixed_sigma", None) is not None):
+    if (esds == "all" or model.pawley is not None
+            or getattr(instrument.background, "fixed_sigma", None) is not None):
         solved = _solved_model(tree, node, data, table,
                                orbit_split=sites.split) or model
         if model.pawley is not None:
@@ -18086,8 +18181,8 @@ def _bounds_from_step(result: RefinementResult, model: CompiledModel,
 def _fits_the_step(node: HistoryNode, model: CompiledModel) -> bool:
     """Whether ``model`` was compiled on the channels the step's fit counted.
 
-    A node records no excluded region, and the project's may have changed since.
-    R_exp is √((N − P)/Σwy²), so the step's own gives Σwy² over the channels it
+    A node from before WP-1990 records no excluded region, and the project's
+    may have changed since.  R_exp is √((N − P)/Σwy²), so the step's own gives Σwy² over the channels it
     fitted, and another set of channels gives another sum.  Compared to rounding.
     A swap of as many channels that counted zero is the one change it cannot see.
     """
