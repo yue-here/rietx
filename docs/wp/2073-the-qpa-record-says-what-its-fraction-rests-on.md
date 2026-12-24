@@ -1,6 +1,6 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — every task done and the acceptance tested (#1477, 2026-12-14; #2263, 2026-12-23), and an unrefined scale is named on its row (#2640); the `### Inherited` entries remain: the reading of a scale its phase's width reproduces (2026-12-24; the row's half is built), two writers without the molar and calibration columns, three missing tests, and #1600's five pieces
+Milestone: unscheduled · Status: 🔄 2026-12-24 — the acceptance is tested and two tasks are open (#1477, 2026-12-14; #2263, 2026-12-23), and an unrefined scale is named on its row (#2640); the `### Inherited` entries remain: the reading of a scale its phase's width reproduces (2026-12-24; the row's half is built), two writers without the molar and calibration columns, three missing tests, and #1600's five pieces
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
 Priority: P2 2026-12-24 — was P3: an absent phase over nearly the cell of a real one, with its scale held, takes 26 to 29 wt% with no finding (`### Inherited`, 2026-12-24); the row and the table's caveat now name the held scale
