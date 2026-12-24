@@ -144,7 +144,8 @@ rule above applies to the form factors.
   WP-2354 made the interval of an angle at an even direction opt-in and left these as they were.
   (1) An angle under `MOMENT_ANGLE_FLAT_ROTATION` still gets its interval unasked, by his ruling on
   #1576 (2026-11-18). His split on #1075 (2026-12-10) was asked about a direction the symmetry
-  fixes, so whether it covers this case too is unsaid. If it does, `report.magnetic.conditional_angles`
+  fixes, so whether it covers this case too is unsaid. He was asked on PR #2604
+  (2026-12-24). If it does, `report.magnetic.conditional_angles`
   goes, with its call in `attach_stationary_intervals`.
   (2) Where the round's only angle column is a named variable (`vars.phi`), `flagged_moduli` builds
   `vars.phi.dof0`, which is no row. The modulus then gets no interval, and the finding does not say

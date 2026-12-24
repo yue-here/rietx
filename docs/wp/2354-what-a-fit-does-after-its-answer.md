@@ -281,7 +281,8 @@ would change" lines unedited, its tables left out for length).
 - `StageResult.moment_angle_tests`: **holds**. "Mike, shown that bargain, saying the angle should
   keep some default uncertainty. The recorded half-width printed in the message would be the free
   option." The bargain is the 2026-10-19 ruling, which gave the angle an interval in place of its
-  esd. *Author:* put to Mike in the pull request.
+  esd. *Author:* Mike's ruling of 2026-12-10 covers it: a row with no interval "shows a blank, not
+  a wrong number".
 - `STATIONARY_ANGLE_LEVEL`: **holds**. "a change to the interval's default level without this one."
 - The five `PARAMETER_INTERVAL_*` constants: **holds**. "the domain test failing on a modulus
   profile." *Author:* WP-2017's note on that test named the wrong parameter, and is corrected.
@@ -305,13 +306,23 @@ the finding is in that WP's `### Inherited`.
 (`bf5741774`): 22406 passed, 633 skipped, 36 xfailed in 48:41 with five workers. No test was added.
 One was renamed and now asks for the interval, 27.8 s in that run, so both counts should match main's.
 Main's own count was not measured. The magnetic, moment and interval tests with their slow rows ran on
-the second commit: 1870 passed, 1 skipped, 6 xfailed in 51:52. Three of those files ran again on
-the merged tree: 40 passed. The audit, help, manual, API and skill tests: 893 passed, 1 skipped,
-and two failures from edits made during the run, which pass on the committed tree. The lint steps
-pass, Vale gives no error, and `tests.reader_output` exits 0. The shift lead starts the branch's slow
-suite after the last sync.
+the second commit: 1870 passed, 1 skipped, 6 xfailed in 51:52.
 
-*Next:* nothing here. Mike's answer on the flat-rotation angle is WP-1327's.
+Main `7f019b824` was then merged in, with #1725 (magnetic atoms that share a position). On that tree
+the magnetic, moment, interval and shared-position tests with their slow rows were still running at
+this commit, and the pull request gives their count. The
+audit, help, manual, API, skill, docs-consistency, validation-matrix and examples tests, not slow,
+give 2071 passed, 1 skipped. The lint steps pass and `tests.reader_output` exits 0. Vale gave no
+error before this merge. The fast suite did not run again here. CI runs it. The shift lead starts the
+branch's slow suite after the last sync.
+
+*The merge with #1725.* Both changed `attach_stationary_intervals`. It now profiles the free
+flat-rotation angles, then each flagged site's modulus except one on a shared position, whose row
+already carries the position's interval. An angle on a shared position follows the same rule as any
+other, so #1725's docstring sentence that its angles are still profiled is gone.
+
+*Next:* nothing here. The flat-rotation angle was put to Mike on the pull
+request (2026-12-24), and his answer is WP-1327's.
 
 ### 2026-12-23 — `rietx watch`'s pointer line has a test (PR #2557)
 
