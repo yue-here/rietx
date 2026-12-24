@@ -182,7 +182,12 @@ disagree.
     about 120 bytes for the three solver facts, or 0.9 kB (median) for the whole record.
   - **PR #1475** (head `8afe66e8`), trial merge: five files conflict, the same five as from this branch's base. The one
     in `refine.py` is a single block.
-  - **Gates** GATES
+  - **Gates**, Windows 11, Python 3.12, `[dev]` and playwright, `-n 2`. Fast selection: the 40 surveyed files and
+    the new one, 2295 passed, 8 skipped, 25 xfailed. The schema, server, manual, report, series and tree-wide
+    files, 3577 passed, 9 skipped, 4 failed. Two were this branch's and are fixed, their files run again. The other
+    two say the committed GUI page is older than its sources, which this branch does not touch. The fluorapatite,
+    NAC, LaB₆, Stephens, magnetic and round-robin files, slow rows included, 116 passed, 1 xfailed. Two browser files,
+    19 passed. Ruff clean, Vale 0 errors, the printout within its budget. Not run: the whole suite.
   - **Next:** the fit report's export after a move is refused because a step does not say which points its Rwp
     counted. The R_exp check now answers that, so the refusal could be lifted.
 
