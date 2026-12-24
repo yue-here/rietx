@@ -4065,8 +4065,9 @@ class Refinement:
         else:
             # no fit stands behind these values, and the model is stated as
             # ``evaluate`` states it
-            result.diagnostics = _model_diagnostics(
-                self.structure, self.instrument, self._mode) + result.diagnostics
+            result.diagnostics = (
+                _model_diagnostics(self.structure, self.instrument, self._mode)
+                + result.diagnostics + standard_width_diagnostics(self.structure))
         return result, model, table, measured, held, fit is not None and not covariance
 
     def _take_answer(self, drawn: tuple) -> None:
@@ -8679,6 +8680,8 @@ class Refinement:
             diagnostics: list[Diagnostic] = (
                 self._drain_twin_findings()
                 + _model_diagnostics(self.structure, self.instrument, mode)
+                + _charge_not_stated_diagnostics(self.structure,
+                                                 self.instrument)
                 # WP-1418: a moment no stage frees is decided by the plan
                 # before any stage, and nothing after the answer can say it
                 + _held_moment_diagnostics(plan, table, self.structure, mode)
@@ -10160,7 +10163,7 @@ class Refinement:
             report = self.report(plan=plan)
 
         lines = [f"Refinement.summary: {result.status} ({result.mode})"]
-        lines += _stage_lines(result.stages or [], result.statistics.max_shift_over_esd)
+        lines += _stage_lines(result.stages, result.statistics.max_shift_over_esd)
         lines += _diagnostic_lines(result.diagnostics, deliverable, levels=levels)
         lines += self._report_stop_condition_lines(report)
         if deliverable is not None:
@@ -13980,8 +13983,7 @@ def _model_diagnostics(structure: Structure, instrument: Instrument,
     return (_symmetry_silence_diagnostics(structure, mode)
             + _dispersion_diagnostics(structure, instrument)
             + _resonant_absorber_diagnostics(structure, instrument)
-            + _species_fallback_diagnostics(structure, instrument)
-            + _charge_not_stated_diagnostics(structure, instrument))
+            + _species_fallback_diagnostics(structure, instrument))
 
 
 def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
@@ -17482,6 +17484,7 @@ def _step_fit_range(node: HistoryNode, data: PatternData, model: CompiledModel,
     A node records no excluded region, and the project's may have changed since.
     R_exp is √((N − P)/Σwy²), so the step's own gives Σwy² over the channels it
     fitted, and another set of channels gives another sum.  Compared to rounding.
+    A swap of as many channels that counted zero is the one change it cannot see.
     """
     then = node.metrics.statistics
     if then is None or then.n_points != model.n_points:

@@ -32,6 +32,8 @@ RUNS_ONLY = {
     "_guard_diagnostics": "on the node: the stage's guard",
     "_cell_runaway_diagnostic": "on the node: the values the solve left",
     "_non_finite_diagnostic": "on the node: why the solve stopped",
+    "_charge_not_stated_diagnostics": "fit alone states it; whether one stage and "
+                                      "a step do is the magnetic path's (#1075)",
     "_hold_diagnostics": "which globs of the plan a fix blocked",
     "_held_moment_diagnostics": "what the plan never frees",
     "_variable_not_freed_diagnostics": "what the plan never frees",
@@ -96,6 +98,8 @@ def test_what_the_step_answers_and_what_it_does_not(absent):
     assert again.fit_range == fit.fit_range is not None
     # a node keeps no stage record, and [] would say no stage ran
     assert again.stages is None
+    for text in (str(again), again.summary(), again._repr_html_(), ref.summary()):
+        assert "not recorded" in text
     assert rx.RefinementResult.model_validate_json(again.model_dump_json()).stages is None
 
 

@@ -7166,7 +7166,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "One record per stage the fit ran, in order, ending with the closing stage "
             "where the plan has one. Each says what the stage freed, what it held and "
-            "why, and what it cost."
+            "why, and what it cost. `None` after you return to a step in the History, "
+            "which keeps no record of its stage."
         ),
         anchor="theory/estimation.html#staged-strategy-and-series",
     ),

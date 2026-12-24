@@ -2284,13 +2284,15 @@ class PatternResult(Base):
 # result already carries, and adds the rows that need the compiled model
 # (Layer 1, suggest, a deliverable) around them.
 # ----------------------------------------------------------------------
-def _stage_lines(stages: list[StageResult], max_shift_over_esd: float | None) -> list[str]:
+def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | None) -> list[str]:
     """Section 1: per-stage status, and the last stage's convergence number.
 
     ``max_shift_over_esd`` (McCusker et al. 1999 §7) is the answer-producing
     solve's own number, not one per stage — ``Statistics`` carries it exactly
     once, on the fit as a whole.
     """
+    if stages is None:
+        return ["  stages: not recorded at a step of the history"]
     lines = []
     for i, s in enumerate(stages):
         ftol = f"{s.ftol:.0e}" if s.ftol is not None else "solver default"
