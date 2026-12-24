@@ -2665,14 +2665,18 @@ ROWS: tuple[Row, ...] = (
                   "on moments truly along it and 0.47 on a weak one truly tilted 0.08 rad, "
                   "where the profile covered 0.975 (N = 40-200)"),
         grounds=("The column leaves the covariance by the package's own act, so the finding "
-                 "says so, with each angle's distance from the direction and its profile "
-                 "interval (B2 option 2, ruled 2026-10-19), and quotes each site's modulus "
+                 "says so, with each angle's distance from the direction, and quotes each "
+                 "site's modulus "
                  "by its profile interval, withheld with a pointer to refit where the "
                  "profile dropped a full cut below the fit (WP-2060, ruled by Mike on "
-                 "#1075, 2026-11-04 and 2026-11-05). Rare feature: the modulus coverage and "
+                 "#1075, 2026-11-04 and 2026-11-05). An angle's interval is the caller's to "
+                 "ask for, by the Refinement.profile_interval call the finding names: the row "
+                 "reads None for it, a blank and not a wrong number (WP-2354, ruled by Mike "
+                 "on #1075, 2026-12-10, over B2 option 2 of 2026-10-19). Rare feature: the "
+                 "modulus coverage and "
                  "the withhold rule rest on one family, the simulated two-site Pnma set, "
                  "and are untested beyond it."),
-        approved="2026-11-05"),
+        approved="2026-12-10"),
     Row("MOMENT_PAIR_DEGENERATE", "code"),
     Row("MOMENT_UNSUPPORTED", "code", tier=3, ambiguity=2, response="warning",
         responds=("quote no value ± esd for the named moduli; read each moment as "
@@ -4728,8 +4732,10 @@ ROWS: tuple[Row, ...] = (
                   "90 with a 3.5 deg linear esd, Delta chi2 0.56 against 3.84, whose esd the "
                   "test removed; neither GSAS-II nor TOPAS has such a test"),
         grounds=("B2 option 2: the test keeps the moment sizes' esds free of the stopping-point "
-                 "artefact, and the angle it leaves out reports its likelihood interval "
-                 "(RefinedParameter.interval) in place of an esd (ruled 2026-10-19)."),
+                 "artefact, and the angle it leaves out reports no esd (ruled 2026-10-19, with "
+                 "its likelihood interval computed in place of the esd). Since WP-2354 that "
+                 "interval is the caller's to ask for (Refinement.profile_interval; ruled by "
+                 "Mike on #1075, 2026-12-10)."),
         approved="2026-10-19"),
     Row("rietx.schemas.results.StageResult.n_constraint_truncations", "action", tier=1, ambiguity=1,
         evidence=("physics: a strain variance and a pole density are non-negative (Stephens 1999; "
@@ -9131,8 +9137,9 @@ ROWS: tuple[Row, ...] = (
                   "test; at one angle its chi-bar-squared cut is the one-sided interval's 2.706 "
                   "(test_the_cut_is_the_chi_bar_squared_point); WP-1929 measured 3 false keeps "
                   "in 48 at 95 %"),
-        grounds=("B2 option 2: the test's level, cut as the profile interval cuts, so the angle "
-                 "it leaves out reports that interval in place of an esd (ruled 2026-10-19)."),
+        grounds=("B2 option 2: the test's level, cut as the profile interval cuts, so the test "
+                 "and the interval of the angle it leaves out, computed on request since "
+                 "WP-2354, are drawn at one level (ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.optimize.least_squares.STATIONARY_ANGLE_MAX_ITER", "constant", tier=3, value=8,
         evidence=("two-site Pnma set (WP-1929, macOS arm64): the step reaches the floor in two "
@@ -11077,16 +11084,17 @@ ROWS: tuple[Row, ...] = (
         evidence=("no stated source; doubling from one esd; where window recompiles give a "
                   "profile several crossings the growth can choose which one the bracket holds "
                   "(the generality judge, 2026-10-23); fit and run_stage call profile_interval "
-                  "for every moment angle the stationary test leaves out (B2 option 2); inline "
+                  "for the free modulus of each site with a moment angle the stationary test leaves "
+                  "out (WP-2060), and since WP-2354 for an angle on a free flat rotation alone; inline "
                   "in _walk until the B14 lift"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 "
                  "option 2; tier 3 with a test bounding its error over the claimed domain "
                  "owed (WP-2017), tier 1 once it passes (B10 option 2, ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_CHI2_TOL", "constant", tier=3, value=0.01,
-        evidence=("fit and run_stage call profile_interval for every moment angle the "
-                  "stationary test leaves out (B2 option 2, 2026-10-19), 20-32 refits an angle on the "
-                  "two-site Pnma fixtures"),
+        evidence=("fit and run_stage call profile_interval for the free modulus of each site with a "
+                  "moment angle the stationary test leaves out (WP-2060), 22-36 refits each on the "
+                  "two-site Pnma fixtures, and since WP-2354 for an angle on a free flat rotation alone"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 "
                  "option 2; tier 3 with a test bounding its error over the claimed domain "
                  "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
@@ -11098,9 +11106,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("Venzon & Moolgavkar (1988) Appl. Statist. 37, 87 for the interval; 95 % is the "
                   "conventional level and the caller's argument (docstring)")),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_MAX_REFITS", "constant", tier=3, value=60,
-        evidence=("fit and run_stage call profile_interval for every moment angle the "
-                  "stationary test leaves out (B2 option 2, 2026-10-19), 20-32 refits an angle on the "
-                  "two-site Pnma fixtures"),
+        evidence=("fit and run_stage call profile_interval for the free modulus of each site with a "
+                  "moment angle the stationary test leaves out (WP-2060), 22-36 refits each on the "
+                  "two-site Pnma fixtures, and since WP-2354 for an angle on a free flat rotation alone"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 "
                  "option 2; tier 3 with a test bounding its error over the claimed domain "
                  "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
@@ -11109,9 +11117,9 @@ ROWS: tuple[Row, ...] = (
                  "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS", "constant", tier=3, value=4,
-        evidence=("fit and run_stage call profile_interval for every moment angle the "
-                  "stationary test leaves out (B2 option 2, 2026-10-19), 20-32 refits an angle on the "
-                  "two-site Pnma fixtures"),
+        evidence=("fit and run_stage call profile_interval for the free modulus of each site with a "
+                  "moment angle the stationary test leaves out (WP-2060), 22-36 refits each on the "
+                  "two-site Pnma fixtures, and since WP-2354 for an angle on a free flat rotation alone"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 "
                  "option 2; tier 3 with a test bounding its error over the claimed domain "
                  "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
@@ -11120,9 +11128,9 @@ ROWS: tuple[Row, ...] = (
                  "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_XTOL", "constant", tier=3, value=0.001,
-        evidence=("fit and run_stage call profile_interval for every moment angle the "
-                  "stationary test leaves out (B2 option 2, 2026-10-19), 20-32 refits an angle on the "
-                  "two-site Pnma fixtures"),
+        evidence=("fit and run_stage call profile_interval for the free modulus of each site with a "
+                  "moment angle the stationary test leaves out (WP-2060), 22-36 refits each on the "
+                  "two-site Pnma fixtures, and since WP-2354 for an angle on a free flat rotation alone"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 "
                  "option 2; tier 3 with a test bounding its error over the claimed domain "
                  "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
@@ -13510,7 +13518,8 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-15"),
     Row("MOMENT_ANGLE_STATIONARY.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence=("LaMnO3 BT-1 (WP-1929): an angle 5.2 deg off 90 whose interval includes the "
-                  "direction, Delta chi2 0.56 against the interval's 3.84; #1075 (two-site "
+                  "direction, Delta chi2 0.56 against the interval's 3.84; 20-32 refits an angle "
+                  "on the two-site Pnma fixtures; #1075 (two-site "
                   "Pnma, N = 400): a weak modulus's esd covered 0.82, its profile 0.93-0.98, "
                   "and a withheld profile's esd 3 of 20"),
         grounds=("Says what the interval means: one that includes the direction cannot tell "
@@ -13518,8 +13527,10 @@ ROWS: tuple[Row, ...] = (
                  "(B2 option 2, ruled 2026-10-19). No longer says to quote the moment along "
                  "the direction: the modulus is the length at the kept tilt, so it is "
                  "quoted by its own interval, and a withheld one after a refit (WP-2060, "
-                 "ruled by Mike on #1075, 2026-11-04 condition 3). Rare feature: one "
-                 "family, the simulated two-site Pnma set, untested beyond it."),
+                 "ruled by Mike on #1075, 2026-11-04 condition 3). Names "
+                 "Refinement.profile_interval as the call for an angle's interval, which no "
+                 "fit computes unasked (WP-2354, ruled by Mike on #1075, 2026-12-10). Rare "
+                 "feature: one family, the simulated two-site Pnma set, untested beyond it."),
         approved="2026-11-05"),
     Row("MOMENT_UNSUPPORTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("physics: an esd is no interval where the column vanishes; the profile "

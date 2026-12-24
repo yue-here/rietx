@@ -59,11 +59,13 @@ threshold, and that sets how precise an end is there whatever ``xtol`` says.
 a branch (or on a copy of the models where the caller disabled history), with
 ``telemetry=False``, and the history's HEAD is put back.
 
-**A moment angle the stationary-angle test left out gets its interval
-unasked** (WP-2002, B2).  Such an angle has no esd, and the interval is the
-number it carries instead (:func:`attach_stationary_intervals`).  That run is
-the package's, never the caller's, so its refits go on a copy of the models
-and leave the caller's history exactly as a plain fit leaves it.
+**The modulus beside a moment angle the stationary-angle test left out gets
+its interval unasked** (WP-2060; :func:`attach_stationary_intervals`).  That
+run is the package's, never the caller's, so its refits go on a copy of the
+models and leave the caller's history exactly as a plain fit leaves it.  The
+angle itself has no esd, and no interval until the caller asks for one with
+:meth:`~rietx.refine.Refinement.profile_interval` (WP-2354), unless a flat
+rotation the caller left free put it there.
 """
 
 from __future__ import annotations
@@ -550,22 +552,16 @@ def profile_interval(refinement, data, path: str, *,
 
 
 def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
-    """Each moment angle the answer stage left out, and its site's modulus,
-    their intervals onto their rows.
+    """The modulus of each site with an angle the answer stage left out, its
+    interval onto its row.
 
     The stationary-angle test (WP-1929) leaves an angle at a direction the
-    symmetry fixes out of the answer stage's covariance, so the angle has no
-    esd.  Under WP-2002's B2 ruling (2026-10-19) it carries its profile
-    interval instead.  :func:`profile_interval` runs for each angle of the
-    passing round that has a half-width to step from, at the default level,
-    and the answer lands on ``RefinedParameter.interval``.
-
-    **The modulus of each such site gets its interval too** (WP-2060, ruled
-    by Mike on #1075, 2026-11-04 and 2026-11-05).  Its esd is read with the
-    angle columns out, so it holds only if the angles sit on the direction: a
-    weak modulus beside them covered 0.82 at a nominal 0.95, and its profile
-    0.93-0.98.  The row keeps that esd (``stderr``), and the interval rides
-    beside it.  A site whose modulus is unsupported (``MOMENT_UNSUPPORTED``)
+    symmetry fixes out of the answer stage's covariance.  The modulus's esd is
+    then read with the angle columns out, so it holds only if the angles sit
+    on the direction (WP-2060, ruled by Mike on #1075, 2026-11-04 and
+    2026-11-05): a weak modulus beside them covered 0.82 at a nominal 0.95,
+    and its profile 0.93-0.98.  The row keeps that esd (``stderr``), and the
+    interval rides beside it.  A site whose modulus is unsupported (``MOMENT_UNSUPPORTED``)
     is one of these sites, and its profile keeps m ≥ 0 where the sign is
     unseen.  **A profile that found the data χ² a full cut or more below the
     fit is withheld** (:func:`~rietx.report.magnetic.modulus_profile_withheld`):
@@ -575,12 +571,20 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     quoted, with the drop named.  These guards are the magnetic path's and
     never :func:`profile_interval`'s, which every fit shares.
 
+    **An angle at such a direction is not profiled here** (WP-2354, ruled by
+    Mike on #1075, 2026-12-10).  Its row reads no esd and no interval, a blank
+    and not a wrong number, and the finding names :func:`profile_interval` as
+    the call that computes one.  An angle that stopped on a flat rotation the
+    caller left free is at no such direction, and keeps its automatic interval
+    under his ruling on #1576
+    (:func:`~rietx.report.magnetic.conditional_angles`), from its half-width.
+
     **A modulus on a mixed-occupancy position gets no profile of its own**
     (issue #1692, the #1725 build, card 2): it is not separately determined,
     so the position's profile interval on |Σ occ·m| goes on its row instead
     (:func:`~rietx.strategy.cosited_support.attach_position_intervals`, run
     first, on every position D2 flags, a stationary angle or an unsupported
-    position).  Its angles are still profiled here.
+    position).  An angle of such a position follows the rule above.
 
     The ``MOMENT_ANGLE_STATIONARY`` finding is then rebuilt from the rows in
     place, so it quotes the intervals.
@@ -588,13 +592,13 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     The refits are the package's own, so they run on a copy of the models
     (``record=False``): the caller's history gains no node and its HEAD does
     not move.  Only a fit whose test passed pays.  Measured on the two-site
-    Pnma fixtures (``tests/test_stationary_moment_angle.py``, macOS arm64),
-    two to four angles cost 2.6-16.7 s on fits of 0.2-1.2 s, 20-32 refits an
-    angle, and a modulus 2.5-11.8 s more (#1075, after WP-2068).  ``cancel``
-    is the fit's token: a stop ends the run between refits, and a row it had
+    Pnma fixtures (``tests/test_stationary_moment_angle.py``, macOS arm64), a
+    modulus costs 2.5-11.8 s on fits of 0.2-1.2 s (#1075, after WP-2068).
+    ``cancel`` is the fit's token: a stop ends the run between refits, and a row it had
     not finished keeps ``None``.
     """
     from ..report.magnetic import (
+        conditional_angles,
         flagged_moduli,
         modulus_profile_withheld,
         moment_angle_stationary_diagnostics,
@@ -609,13 +613,14 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     if passed is None:
         return
     rows = {r.path: r for r in result.parameters}
-    # the angles with a half-width to step from (none means no curvature
-    # either, ``_half_widths``, and so no scale to step the profile in), then
-    # each flagged site's modulus, which steps from its esd
+    # each flagged site's modulus, which steps from its esd, after the angles
+    # a free flat rotation stopped, where one has a half-width to step from
+    # (none means no curvature either, ``_half_widths``).  A co-sited modulus
+    # already carries its position's interval
     cosited = {p for c in positions.values() for p in c.paths}
     moduli = [m for m in flagged_moduli(passed.paths)
               if m in rows and rows[m].vary and m not in cosited]
-    paths = [p for p in passed.paths if p in passed.half_widths] + moduli
+    paths = [p for p in conditional_angles(passed) if p in passed.half_widths] + moduli
     withheld = {}
     for path in paths:
         row = rows.get(path)
