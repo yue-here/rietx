@@ -171,7 +171,8 @@ branch merges clean.
     passed, 633 skipped, 36 xfailed and 2 failed. Both failures were in
     `tests/test_validation_matrix.py`: no feature claimed the new manual page's headings. With
     the feature registered that file gives 1432 passed. The fast suite was not run again after
-    that fix and the merge of `main` that followed it.
+    that fix and the merge of `main` that followed it. On the merged tree 15 files (satellite,
+    k-search, manual, audit, help, skill, API-choice and matrix) gave 2416 passed and 1 skipped.
   - *Next.* Nothing to build here. Issue #2304 waits for the first code that reads a parent index
     for a structure factor. Closing this WP and issue #678's N-W3 part is the maintainer's.
 
