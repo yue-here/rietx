@@ -4062,6 +4062,11 @@ class Refinement:
         result.node_id = node.id
         if fit is not None:
             result.statistics = fit.metrics.statistics.model_copy()
+        else:
+            # no fit stands behind these values, and the model is stated as
+            # ``evaluate`` states it
+            result.diagnostics = _model_diagnostics(
+                self.structure, self.instrument, self._mode) + result.diagnostics
         return result, model, table, measured, held, fit is not None and not covariance
 
     def _take_answer(self, drawn: tuple) -> None:
@@ -8738,13 +8743,8 @@ class Refinement:
                 stage_results, [e.path for e in table.entries], self.instrument,
                 fixes=_fix_only_globs(plan.stages)))
             diagnostics.extend(_answer_diagnostics(
-                model, table, self.structure, stage_results, origins=origins))
-            if mode == "rietveld":
-                # after the write-back: the search reads the answer's coordinates
-                diagnostics.extend(_restraint_pairs_stale_diagnostics(
-                    self.structure, stale_since))
-                diagnostics.extend(_body_contacts_unchecked_diagnostics(
-                    self.structure, stale_since))
+                model, table, self.structure, stage_results, origins=origins,
+                since=stale_since))
 
             self.result_ = _build_result(
                 model, table, outcome.theta, mode=mode, status=outcome.status,
@@ -9444,11 +9444,6 @@ class Refinement:
             self._model = model
             self._write_back(table)
             self._record_free_paths(table)
-            if mode == "rietveld":
-                diagnostics.extend(_restraint_pairs_stale_diagnostics(
-                    self.structure, stale_since))
-                diagnostics.extend(_body_contacts_unchecked_diagnostics(
-                    self.structure, stale_since))
 
             stage_result = StageResult(
                 name=stage.name, status=outcome.status, n_iterations=outcome.n_iterations,
@@ -9495,7 +9490,8 @@ class Refinement:
                 fixes=_fix_only_globs([stage])))
             diagnostics.extend(_answer_diagnostics(
                 model, table, self.structure, [stage_result],
-                origins=[(stage.name, o) for o in hold.origins]))
+                origins=[(stage.name, o) for o in hold.origins],
+                since=stale_since))
 
             # before the node is recorded, which is where `_run_plan` writes it
             # too; the two call sites must not disagree about when a stage's
@@ -13990,7 +13986,7 @@ def _model_diagnostics(structure: Structure, instrument: Instrument,
 
 def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
                         structure: Structure, stages: list[StageResult], *,
-                        origins) -> list[Diagnostic]:
+                        origins, since) -> list[Diagnostic]:
     """What a result says of its answer before :func:`_build_result` adds the
     rest: a finding here is read off the compiled model, the table and the
     stage records, never off the solve.
@@ -13999,7 +13995,10 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     history step drawn again the one :func:`_step_record` reads off its node
     (WP-1990).  So a finding added here is stated after a move in the history
     too.  One that needs the solve itself (``CONSTRAINT_ACTIVE``) or the plan
-    (``STAGE_PATH_UNKNOWN``) belongs to the two runners.
+    (``STAGE_PATH_UNKNOWN``) belongs to the two runners, and
+    ``tests/test_history_step_findings.py`` lists each with its reason.
+    ``structure`` holds the answer's coordinates, and ``since`` is
+    :func:`_anti_bump_start_phases` before any stage moved them.
     """
     out: list[Diagnostic] = []
     if model.pawley is not None:
@@ -14010,6 +14009,9 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     out += _instrument_width_held_diagnostics(stages)
     out += _origin_diagnostics(table, stages, origins=origins)
     out += _window_loss_diagnostics(stages)
+    if model.mode == "rietveld":
+        out += _restraint_pairs_stale_diagnostics(structure, since)
+        out += _body_contacts_unchecked_diagnostics(structure, since)
     return out
 
 
@@ -17205,24 +17207,32 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         _restore_lebail(state.reflections, model)
 
     measured = record = significance = None
-    earlier: list[StageResult] = []
     if esds:
         record, significance, measured = _step_record(
             node, model, table, covariance=esds == "all")
-        earlier = _earlier_records(tree, node)
+        earlier, began = _earlier_records(tree, node)
     if esds and model.pawley is not None:
         # each intensity's esd is on the step already
         model.pawley.stderr = _recorded_pawley_stderr(state.reflections, model)
     theta = table.x0() if measured is None else measured.theta
     again: list[Diagnostic] = []
+    absorption: dict = {}
     if record is not None:
         # what the runners add beside a stage's own findings.  A code the node
         # carries is the fit's reading, taken on the model it solved
         said = {d.code for d in node.diagnostics}
+        # an absorption no table could estimate, which the runner was told of
+        # when the refinement was built (``_resolve_specimen_absorption``)
+        source, skipped = _resolve_specimen_absorption(
+            structure, instrument.model_copy(deep=True))
+        if skipped is not None:
+            absorption = {"mu_r_source": source, "mu_r_skipped": skipped}
         again = [d for d in (
             _model_diagnostics(structure, instrument, state.mode)
             + _answer_diagnostics(model, table, structure, [*earlier, record],
-                                  origins=[(record.name, model.origin)]))
+                                  origins=[(record.name, model.origin)],
+                                  since=_anti_bump_start_phases(
+                                      began.state.structure, state.mode)))
                  if d.code not in said]
     result = _build_result(
         model, table, theta, mode=state.mode,
@@ -17233,7 +17243,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         status=node.metrics.status or "converged",
         stage_results=[] if record is None else [record],
         diagnostics=twins + list(node.diagnostics) + again, structure=structure,
-        significance=significance,
+        significance=significance, **absorption,
         declared_wavelengths=_step_declared_wavelengths(tree, node) if esds else None,
         # ``PHASE_UNCONSTRAINED`` read against the threshold the stage ran
         # at, or the default where the node is not a stage (WP-2002, B1)
@@ -17300,8 +17310,11 @@ def _step_record(node: HistoryNode, model: CompiledModel, table: ParameterTable,
     rietveld = model.mode == "rietveld"
     missing = [p for p in table.free_paths if p not in m.stderr] if m.stderr else []
     reach = _reach_beyond_self(table, missing)
+    moving = set(table.moving_paths)
+    unscaled = rietveld and any(f"phases.{ip}.scale" not in moving
+                                for ip in range(len(model.phases)))
     support = (np.array(model.phase_support(table.decode(table.x0())), dtype=np.float64)
-               if rietveld else None)
+               if rietveld and (missing or unscaled) else None)
 
     def of_unseen(z: np.ndarray) -> list[str]:
         # the support hold's own question, asked with every candidate free
@@ -17313,6 +17326,7 @@ def _step_record(node: HistoryNode, model: CompiledModel, table: ParameterTable,
     by_phase: list[str] = []
     ridge: dict[int, float] = {}
     twins: dict[str, list[str]] = {}
+    axes: dict[str, list[float]] = {}
     other: list[str] = []
     cell_reset = [p for d in node.diagnostics if d.code == "CELL_RUNAWAY"
                   for p in d.where if p in left]
@@ -17338,7 +17352,11 @@ def _step_record(node: HistoryNode, model: CompiledModel, table: ParameterTable,
         angles = [p for p in left if any(
             _MOMENT_DOF.match(q) for q in (p, *reach.get(p, ())))]
         if angles:
-            other += _flat_moment_scan(model, table, angles)[0]
+            flat, found = _flat_moment_scan(model, table, angles)
+            other += flat
+            frames = table.moment_frames()
+            axes = {_site(b): _axis_in_crystal_axes(a, frames[_site(b)])
+                    for b, a in found.items() if _azimuth_column(table, b) in flat}
         left.difference_update(other)
         table.set_vary(missing, True)
     table.set_vary([*by_phase, *other, *cell_reset], False)
@@ -17346,8 +17364,8 @@ def _step_record(node: HistoryNode, model: CompiledModel, table: ParameterTable,
                 if covariance else None)
     left.intersection_update(table.free_paths)
     fixed = [p for p in missing if p not in {*by_phase, *other, *cell_reset, *left}]
-    asked = support is not None and (covariance or bool(left) or any(
-        z < report_sigma and f"phases.{ip}.scale" not in table.moving_paths
+    asked = rietveld and (covariance or bool(left) or unscaled and any(
+        z < report_sigma and f"phases.{ip}.scale" not in moving
         for ip, z in enumerate(support)))
     if asked:
         # the reading a hold is decided on: the held columns freed, marginal
@@ -17377,17 +17395,19 @@ def _step_record(node: HistoryNode, model: CompiledModel, table: ParameterTable,
         freed=list(table.free_paths), held=held,
         held_reach={p: reach[p] for p in held if p in reach},
         cell_reset=cell_reset, scale_b_held=ridge, width_twins_held=twins,
-        window_loss=m.window_loss,
+        moment_flat_axes=axes, window_loss=m.window_loss,
         blocked_by_hold=[p for p in table.origin_holds if any(
             fnmatch.fnmatchcase(p, g) for g in action.turn_on)],
         moment_angle_tests=None if measured is None else measured.moment_angle_tests)
     return record, support if asked else None, measured
 
 
-def _earlier_records(tree: RefinementTree, node: HistoryNode) -> list[StageResult]:
+def _earlier_records(tree: RefinementTree, node: HistoryNode
+                     ) -> tuple[list[StageResult], HistoryNode]:
     """The stages behind a step, for a finding that names where a value came
     from: each one's name and the parameters it measured, oldest first, back to
-    the last step that wrote a value or replaced the model."""
+    the last step that wrote a value or replaced the model, which is returned
+    too."""
     out: list[StageResult] = []
     while node.parent is not None and node.action.kind not in (
             "root", "set_value", "edit_model", "merge"):
@@ -17397,7 +17417,7 @@ def _earlier_records(tree: RefinementTree, node: HistoryNode) -> list[StageResul
                 name=node.action.name, status=node.metrics.status or "converged",
                 n_iterations=node.metrics.n_iterations, cost_initial=0.0,
                 cost_final=0.0, freed=list(node.metrics.stderr)))
-    return out[::-1]
+    return out[::-1], node
 
 
 def _step_declared_wavelengths(tree: RefinementTree, node: HistoryNode) -> list[float] | None:

@@ -1407,3 +1407,8 @@ Also in 0.64 (the review of #2350): ``PhaseQuantity.cell_mass`` and
 ``PhaseQuantity.zmv`` are ``None``, with ``z``, ``molar_mass`` and
 ``element_counts``, for a phase that states a cell and no atoms.  They were
 the placeholder carbon's.  An older build refuses a row holding the ``None``.
+
+Also in 0.64 (WP-1990): ``RefinementResult.stages`` is ``None`` on a history step
+the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the list
+as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
+result holding the ``None``.

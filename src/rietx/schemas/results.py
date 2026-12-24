@@ -139,7 +139,8 @@ class RefinedParameter(Base):
     (WP-1076).  ``True``/``False`` are answers about a *measured* row;
     ``None`` says the question was not asked of this row, which happens two
     ways: the result was assembled without a guard report (``refine.replay``,
-    which is evaluate-only, and any hand-built result), and a **tied** row,
+    which is evaluate-only, and any hand-built result; a history step the GUI
+    draws again reads its own recorded findings, WP-1990), and a **tied** row,
     which is not in the free vector and so is never tested — its value
     follows its sources, and it can sit on its own declared bound while every
     source is interior.  A free scale or width on its floor of 0 is tested
