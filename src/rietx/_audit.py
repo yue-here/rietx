@@ -2674,9 +2674,13 @@ ROWS: tuple[Row, ...] = (
                  "and are untested beyond it."),
         approved="2026-11-05"),
     Row("MOMENT_PAIR_DEGENERATE", "code"),
-    Row("MOMENT_UNSUPPORTED", "code", tier=1, ambiguity=1, response="warning",
+    Row("MOMENT_UNSUPPORTED", "code", tier=3, ambiguity=2, response="warning",
         responds=("quote no value ± esd for the named moduli; read each moment as "
-                  "unsupported, and quote Refinement.profile_interval's upper end as a limit"),
+                  "unsupported. As a limit, quote Refinement.profile_interval's upper end "
+                  "for a lone modulus, and for a shared position the upper end of the "
+                  "interval on |sum occ*m| that each of its moduli's rows carries where "
+                  "one was computed (RefinedParameter.interval), never a profile of "
+                  "one modulus"),
         evidence=("physics: the magnetic intensity goes as m^2, so the modulus column vanishes "
                   "at m = 0 and the esd's linearisation fails near it (Hamilton 1965); #1075 "
                   "measured value +- 1.96 esd covering a zero moment 0.745 at nominal 0.95, "
@@ -2684,7 +2688,32 @@ ROWS: tuple[Row, ...] = (
                   "nothing in result.diagnostics (WP-2060). Projects the FitReport's own "
                   "MomentEvidence.supported verdict through report.magnetic.moment_supported, "
                   "so its cut is MOMENT_SUPPORT_SIGMA's and MOMENT_FLOOR_MU_B's rows, not "
-                  "its own")),
+                  "its own. On a mixed-occupancy position the verdict is the moment per "
+                  "position |sum occ*m|, never each modulus (physics: only that linear sum "
+                  "scatters from one position, the module's F_m split by position; ruled by "
+                  "Mike on #1692, 2026-11-18), read through report.magnetic."
+                  "position_supported: the rise of chi2 when that moment is held at zero, "
+                  "past COSITED_SUPPORT_DELTA_CHI2 (its own row; the cut was measured on "
+                  "synthetic Fe3+/Cr3+ pairs on a P 1 cell and four MAGNDATA k = 0 "
+                  "entries read by rietx, and misses a real 0.5 mu_B moment in 15 of 100 "
+                  "synthetic fits of one family over 8-130 deg and in all 171 with only "
+                  "the satellites below 35 deg, see that row). That reading is kind 2, "
+                  "not 1: the usual per-parameter Student t test on value/esd would keep the "
+                  "esd ratio (Hamilton 1965, sec. 4, which prefers the refit where R is "
+                  "non-quadratic, Ex. 3); a refit test reads the rise of chi2 with the moment "
+                  "held at zero against a chi-squared quantile (ITC C 8.4, sec. 8.4.2, p. 703, "
+                  "nested models), whose null law at a bound is a chi-squared mixture (Self & "
+                  "Liang 1987, sec. 3, pp. 607-608). Hamilton supports the statistic, not the "
+                  "action"),
+        grounds=("Ours: the action, withholding value +- esd for a position's moduli and "
+                 "quoting the profile interval's upper end as a limit, is not tested by the "
+                 "sources above, which bear on the statistic. Dissent named: the per-parameter "
+                 "esd ratio (Hamilton 1965, sec. 4). Rare feature: the co-sited verdict and its "
+                 "withhold rule were measured on development data only (a synthetic two-atom "
+                 "P 1 position, four MAGNDATA k = 0 entries read by rietx, and the simulated "
+                 "two-site Pnma set of #1075 for the modulus coverage) and are untested beyond "
+                 "them. Ruled by Mike on PR #1725."),
+        approved="2026-12-15"),
     Row("NEUTRON_RESONANT_ABSORBER", "code"),
     Row("OCCUPANCY_ABOVE_ONE", "code", tier=1, ambiguity=3,
         evidence=("physics: a full site is occupancy 1 by definition; reports the refined "
@@ -10366,6 +10395,30 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.satellites._FWHM_FALLBACK_DEG", "constant", value=0.2),
     Row("rietx.report.schemas.COLLECT_DATA_CONFIDENCE", "constant", value=0.5),
     Row("rietx.report.schemas.CONTENTS_MAX_TEMPLATE_R2", "constant", value=0.3),
+    Row("rietx.report.schemas.COSITED_SUPPORT_DELTA_CHI2", "constant", tier=3, value=9.0,
+        evidence=("source: MOMENT_SUPPORT_SIGMA squared, the likelihood-ratio statistic at "
+                  "the 3 sigma the esd ratio stands for (Hamilton 1965, Acta Cryst. 18, 502). "
+                  "Not an exact 3 sigma point: on |M| = 0 the null is a chi-bar-squared "
+                  "mixture (Self & Liang 1987, J. Am. Statist. Assoc. 82, 605, Cases 4-5). "
+                  "Domain: synthetic development data only, two co-sited atoms on one position "
+                  "(Fe3+/Cr3+ on P 1, and four MAGNDATA k = 0 entries read by rietx, 0.508, "
+                  "0.884, 0.293, 0.272); truth 0 above 9 on 0 of 1585 and 1 of 600 fits "
+                  "(2026-12-09, a synthetic study outside rietx); beside held non-collinear "
+                  "moments 3 of 400. Every one of those figures is for a true moment of zero. "
+                  "A real moment missed: on one family only, a synthetic Fe3+/Ru5+ pair at "
+                  "k = (0 0 1/2) with a true 0.5 mu_B, 85 of 100 fits were supported over "
+                  "8-130 deg 2theta (15 of 100 missed), and 0 of 171 when only the satellites "
+                  "below 35 deg were in range, the zero-sum null being met by large opposed "
+                  "moduli; not measured on any other pair, cell or wavelength. Not applied to a single site, where the esd ratio read "
+                  "truth 0 as supported on 21 of 2000 fits (2026-12-10): a follow-up"),
+        grounds=("Ours: the cut issue #1692's co-sited support verdict is read at "
+                 "(report.magnetic.position_supported). Dissent named: Self & Liang's "
+                 "section 4 reads a mixed null by its largest component, chi-squared with "
+                 "the position's DOFs. Ruled by Mike on PR #1725, 2026-12-10 (card 3 of "
+                 "the review), on the zero-moment measurements above; the figures for a real "
+                 "moment were added in round 6 of #1725 (2026-12-22) and are not part of "
+                 "that ruling."),
+        approved="2026-12-10", approved_by="maintainer"),
     Row("rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE", "constant", value=0.5),
     Row("rietx.report.schemas.CONTENTS_MIN_REGIONS", "constant", value=4),
     Row("rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY", "constant", value=0.25),
