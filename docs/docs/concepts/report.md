@@ -62,8 +62,11 @@ It also abstains when the misfitting regions carry more than {{ MATURITY_MIN_MIS
 `FitReport.abstained_kind` says which case applies:
 
 - `immature`, an Rwp above the limit;
-- `unreadable`, most failing regions too far off for a first-order description;
-- `resolution_limited`, most failing regions with shapes the data cannot tell apart, which is not evidence that the model is wrong.
+- `unreadable`, too little of the misfit in regions that pass the checks.
+
+`RegionAttribution.gate_failures` says which check each region failed.
+Shifts too large for a first-order description go with a wrong cell or a large zero error.
+On broad overlapped peaks the data cannot tell the shapes apart, and that is not evidence that the model is wrong.
 
 ### Trends across the pattern
 
@@ -80,7 +83,7 @@ Layer 2 turns the readings into `SuggestedAction` objects.
 Each has a kind, a confidence between 0 and 1, the reasoning, and the parameters it would free.
 When the evidence fits more than one kind, the action lists the alternatives.
 Most kinds free parameters in a new stage.
-The rest are advice: add an impurity phase, make the background less flexible, or collect better data.
+The rest are advice: add an impurity phase, or make the background less flexible.
 Two kinds are only ever alternatives, re-indexing the cell and making the background more flexible.
 
 A suggestion changes nothing by itself.

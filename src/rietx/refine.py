@@ -10997,11 +10997,9 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
     out: list[Diagnostic] = []
     for finding in guard.high_correlations:
         out.append(Diagnostic(
-            level="warning", code="HIGH_CORRELATION",
+            level="info", code="HIGH_CORRELATION",
             message=f"Correlated pair: {finding}.",
             where=list(finding.paths), value=finding.value,
-            suggestion="Fix one of the two at a known value, or free them in "
-                       "separate stages.",
         ))
     for finding in guard.at_bounds:
         path = str(finding)
@@ -15789,8 +15787,7 @@ def _slow_descent_diagnostics(stage_results: list[StageResult]) -> list[Diagnost
         where=[],
         suggestion="Quote the stage's answer as converged. A high correlation "
                    "or a bound hit reported for the same parameters names a "
-                   "shallow direction the descent may have crawled along, "
-                   "and its own suggestion names the remedies.",
+                   "shallow direction the descent may have crawled along.",
     )]
 
 

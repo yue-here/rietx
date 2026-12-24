@@ -101,7 +101,9 @@ maintainer, who answered "All as recommended". **Ruled by Yue 2026-11-22:** defe
 demotion waits for one agent run on `tests/eval_report_agent` after WP-2008 rewrites skill
 rule 7, so one spend measures this demotion and WP-2003's contested one together. The pick
 flips if the warning is found causing harm in fits today. The brief below is as written on
-2026-11-21.
+2026-11-21. **Ruled by Yue 2026-12-23:** the agent run is waived ("skip it", WP-2004 brief 3), so
+option (a) landed on WP-2004's branch: `info`, with no suggestion, and skill rule 6 says what the
+code means.
 
 **The decision.** Should `HIGH_CORRELATION` stop being a warning? It goes to you because two
 written instructions conflict. Body rule 7 of the agent skill tells an agent to act at the

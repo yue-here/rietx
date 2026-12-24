@@ -21,7 +21,7 @@ a separate vocabulary with no rows here, so a code met outside
 
 | Code | What it means you must not do |
 |---|---|
-| `HIGH_CORRELATION` | Quote both members of the pair as independently measured. Deduplicated across a plan's stages (worst \|ρ\| kept) and capped at 10 per fit, worst first; a `HIGH_CORRELATION_OMITTED` row past the cap gives the omitted count |
+| `HIGH_CORRELATION` | (info) Quote both members of the pair as independently measured. Deduplicated across a plan's stages (worst \|ρ\| kept) and capped at 10 per fit, worst first; a `HIGH_CORRELATION_OMITTED` row past the cap gives the omitted count |
 | `FLAT_DIRECTION` | Quote **either** member as measured, and do not read the esds. It fires when \|ρ\| prints as 1.000, a statement about the **rank** of the data. It rides *beside* the pair's §`HIGH_CORRELATION` row. Tighter convergence does not help: say which member you held |
 | `FLAT_DIRECTION_OMITTED` | (info) Read it as "only these pairs are degenerate". Capped at the same ten as §`HIGH_CORRELATION_OMITTED`, on its own budget. `result.diagnostics` keeps every row |
 | `COVARIANCE_DIRECTION_DISCARDED` | Every path in `where` has no esd (`None`; `?` in the CIF). A tie, bond, cell volume or moment-pair sum built on them keeps its esd only where the data determine that combination (a zero shift tied to their sum does), and otherwise has none. Hold the ones known independently (a calibrated instrument width, a known zero) and refit. A set inside a reported §`FLAT_DIRECTION` pair adds no row here. |

@@ -3697,17 +3697,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Two refined parameters are strongly correlated, so the data constrain their "
             "combination better than either one alone. Each esd is larger than it would "
-            "be if the other were known. You cannot quote the two as independent "
-            "measurements. Fixing one at a known value, or freeing them in separate "
-            "stages, shows how much each is determined by the data."
+            "be if the other were known, and already includes that. The two are not "
+            "independent measurements. The finding asks for nothing."
         ),
     ),
     "HIGH_CORRELATION_OMITTED": HelpEntry(
         title="Further correlated pairs not listed",
         description=(
-            "Some pairs of parameters are correlated so strongly that their separate "
-            "values are less reliable. The list shows only the strongest pairs, to stay "
-            "readable. This entry counts the weaker pairs left out. The fit used all of "
+            "More pairs of parameters are strongly correlated than the list shows. "
+            "The list keeps the strongest pairs, to stay readable. This entry counts "
+            "the weaker pairs left out. The fit used all of "
             "them, and result.diagnostics holds every row."
         ),
     ),
@@ -7324,8 +7323,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "What the final Jacobian says about parameters the data cannot separate: "
             "how much of each structural column the background or an extra peak could "
-            "imitate, the strongest correlations, the soft modes and the exchangeable "
-            "pairs. A soft mode is a combination of parameters. Near an eigenvalue of 0 "
+            "imitate, the strongest correlations, the soft modes and the held "
+            "parameters the free ones could absorb. A soft mode is a combination of parameters. Near an eigenvalue of 0 "
             "its parameters trade freely, and their separate esds are not independent. "
             "A stored result keeps what the fit measured and cannot recompute "
             "it. `None` when the result did not come from a fit that ran the guards."

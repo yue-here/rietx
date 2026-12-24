@@ -97,7 +97,7 @@ def test_every_action_kind_is_classified_and_the_split_is_declared():
     assert len(how["stage"]) == 13
     assert how["index"] == ["reindex_or_recheck_cell"]
     assert sorted(how["advice"]) == [
-        "add_impurity_phase", "collect_better_data",
+        "add_impurity_phase",
         "decrease_background_flexibility", "increase_background_flexibility"]
 
     # a note is the substitute for a button, so it exists exactly where there is
@@ -138,7 +138,7 @@ def test_an_applicable_action_is_one_stage_named_after_its_kind():
                               shift_over_esd_tol=0.1).api_call()
 
     with pytest.raises(ValueError, match="not carried out by a stage"):
-        stage_for(_action("collect_better_data"))
+        stage_for(_action("add_impurity_phase"))
 
 
 def test_the_echoed_line_carries_the_plan_settings_the_stage_will_run_at():
@@ -169,7 +169,7 @@ def test_the_echoed_line_carries_the_plan_settings_the_stage_will_run_at():
 def test_advice_kinds_refuse_in_their_own_words_rather_than_silently():
     """"Unapplicable" is a statement with content, not an absent button."""
     free = {"phases.0.scale": "", "instrument.background.0": ""}
-    for kind in ("add_impurity_phase", "collect_better_data",
+    for kind in ("add_impurity_phase",
                  "increase_background_flexibility",
                  "decrease_background_flexibility"):
         why = refusal(_action(kind, ["phases.*.scale"]), held=free)
