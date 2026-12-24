@@ -270,7 +270,9 @@ disagree.
   - **Met #2606 in stack 10, 2026-12-24.** A phase hidden under Pawley lines can be held on the first solve's
     reading (0.3σ) and read 7σ at the values the second solve leaves. The fit quotes the first. The step had only
     the second, so `PHASE_UNCONSTRAINED` was lost there. A held cell or coordinate that only the unseen phase's
-    hold takes now caps the step's reading at the threshold.
+    hold takes now caps the step's reading at the threshold. The files of three such fits, and of one whose
+    U, V and W a constraint held, equal the fit's bar the bound the reading is under. `compare_freed` refuses
+    a refinement at a step, since it charges the columns a stage held off the stage's record.
   - **Next:** the fit report's export after a move is refused because a step does not say which points its Rwp
     counted. The R_exp check now answers that, so the refusal could be lifted.
 
