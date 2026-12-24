@@ -272,6 +272,46 @@ The phase scale and the broadening, extinction and preferred-orientation fields 
 `to_cif` does not write them, and `from_cif` returns them at their defaults.
 `from_cif` reads an anisotropic displacement loop only when called with `aniso=True`, so reading a file never changes what a plan frees.
 
+(certified-standards)=
+### Certified standards
+
+`Structure.from_standard` returns a NIST standard as one phase, with every lattice parameter fixed at the certificate's value.
+
+```python
+import rietx as rx
+
+silicon = rx.Structure.from_standard("SRM 640c")
+assert silicon.phases[0].cell.a.value == 5.4311946
+assert silicon.phases[0].cell.a.vary is False
+```
+
+| Name | Powder | NIST's stated use |
+|---|---|---|
+| `SRM 640c`, `640d`, `640e`, `640f`, `640g` | silicon | line position and line shape |
+| `SRM 660a`, `660c` | LaB₆ | line position and line shape |
+| `SRM 674b ZnO`, `674b TiO2`, `674b Cr2O3`, `674b CeO2` | four oxides, one phase each | quantitative analysis |
+| `SRM 676a` | corundum | quantitative analysis |
+
+Write the name in full, as `"SRM 640f"`.
+`Capabilities.standards` gives each certified cell, its uncertainty, the certificate's address and the source of the atomic coordinates.
+The cell is certified at 22.5 °C, and nothing corrects it for the temperature of your scan.
+
+A standard also brings its own peak width, so that a calibration does not give that width to the instrument.
+`from_standard` fixes `lor_strain` at the strain the certificate states.
+`lor_size` needs a wavelength, so it is fixed once the structure meets an instrument.
+Every fit names both in the finding `STANDARD_WIDTH_HELD`.
+`own_width=False` leaves them to the plan.
+
+A copy written to JSON before the structure meets an instrument loses the size, and the call warns.
+A new wavelength, as from `Refinement.edit`, writes the size again unless you have set or freed it.
+`JointRefinement.set_values` does not, so after a new wavelength build the `JointRefinement` again.
+A project reopened from disk keeps the size as written and no longer names it.
+
+SRM 640g and 676a state neither size nor strain.
+SRM 674b states crystallite sizes that its own list of intensities contradicts, so rietx does not apply them.
+
+For a standard of your own, build a `Structure` and fix its cell with `vary=False`.
+
 ## Phase
 
 `Phase` is one crystalline phase.
@@ -320,7 +360,7 @@ The four broadening terms are the specimen's half of the peak width.
 Gaussian variances add under convolution, and Lorentzian widths add, so the Gaussian pair is in deg² and the Lorentzian pair in deg.
 Each term has the same angular shape as an instrument term, so one pattern cannot separate the two halves, and no built-in [plan](../concepts/plans.md) frees both.
 `mccusker_default` frees the instrument widths and none of these four.
-`lab_sample_refine` frees these four and none of the instrument's.
+`sample_refine` frees these four and none of the instrument's.
 [How to calibrate an instrument on a standard and reuse it](../guides/calibrate.md) gives the procedure.
 
 `magnetic_lor_size` and `magnetic_lor_strain` broaden the magnetic component on top of the nuclear widths.

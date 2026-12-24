@@ -369,7 +369,7 @@ def _reading_undecided(ip, phase, values, paths, reading) -> Diagnostic:
 def block_comparison(chi2_restricted: float, chi2_full: float, n_points: int, m: int, *,
                      esd_inflation_restricted: float | None,
                      esd_inflation_full: float | None,
-                     chi2_red_full: float) -> tuple[float, float, float]:
+                     chi2_red_full: float) -> tuple[float | None, float, float]:
     """(ΔBIC, Λ, Λ's p) for m parameters held at 0, from the two fits' numbers.
 
     ΔBIC is :func:`~rietx.report.delta_bic` at N_eff = N/f², f the
@@ -378,7 +378,8 @@ def block_comparison(chi2_restricted: float, chi2_full: float, n_points: int, m:
     *J. Am. Stat. Assoc.* **90**, 773).  Λ = (χ²_r − χ²_f)/(χ²_red·f²) with
     χ²_red and f both of the **full** fit: Hamilton's (1965, *Acta Cryst.*
     **18**, 502) F form, the χ² difference on rietx's esd scale, read against
-    χ²_m for its upper-tail p.  Both χ² are the unreduced Σw·Δ².
+    χ²_m for its upper-tail p.  Both χ² are the unreduced Σw·Δ².  ΔBIC is
+    ``None`` where either is not positive.
     """
     from scipy.stats import chi2 as chi2_dist
 
@@ -790,10 +791,12 @@ def _retest_plan(rows, candidates, order) -> list[tuple[int, BlockKey, list[Bloc
     single = {(r.phase, tuple(r.held[0])): r for r in rows if len(r.held) == 1}
     out = []
     for (phase, block), row in single.items():
-        if not (row.delta_bic <= 0.0 and row.lambda_p >= DISTORTION_REDUCED_RETEST_P):
+        if row.delta_bic is None or not (
+                row.delta_bic <= 0.0 and row.lambda_p >= DISTORTION_REDUCED_RETEST_P):
             continue
         keep = {k for (p, k), r in single.items()
-                if p == phase and r.delta_bic > SOLVE_TIE_DELTA_BIC}
+                if p == phase and r.delta_bic is not None
+                and r.delta_bic > SOLVE_TIE_DELTA_BIC}
         keep |= {k for k in candidates[phase] if (phase, k) not in single}
         keep.add(block)
         members = [k for k in order[phase] if k in keep]

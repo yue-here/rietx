@@ -138,3 +138,26 @@ def test_the_issue_s_four_verdicts_flip_at_n_over_f_squared():
         eff = delta_bic(chi2_r, chi2_f, n, 1,
                         n_effective=effective_sample_size(n, f))
         assert eff == pytest.approx(expected, abs=0.05)
+
+
+@pytest.mark.parametrize("chi2_r, chi2_f", [(0.0, 10.0), (10.0, 0.0), (10.0, -1e-9)])
+def test_no_ratio_is_none_and_never_no_preference(chi2_r, chi2_f):
+    assert delta_bic(chi2_r, chi2_f, N, 1) is None
+    assert delta_bic(chi2_r, chi2_f, N, 1, n_effective=100.0) is None
+
+
+def test_a_group_predicted_to_fit_exactly_is_named_by_no_one():
+    """Its ΔBIC is ``None``, so ``best_or_none`` abstains and the summary says
+    the number is undefined instead of printing a zero."""
+    from rietx.schemas.suggest import CandidateGroup, ParameterCandidate, SuggestionResult
+    from rietx.strategy.suggest import _predicted_delta_bic, _summary
+
+    assert _predicted_delta_bic(50.0, 1, 50.0, N) is None
+    group = CandidateGroup(members=[ParameterCandidate(path="phases.0.scale", gain=50.0,
+                                                       gradient=1.0)],
+                           gain=50.0, resolved=True, delta_bic=None)
+    text = _summary([group], 9.0, 1, 0, 0, N)
+    assert text.startswith("phases.0.scale leads") and "ΔBIC undefined" in text
+    assert "refuses" not in text
+    assert SuggestionResult(groups=[group], chi2_red=1.0, noise_floor=9.0,
+                            summary=text).best_or_none() is None

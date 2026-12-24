@@ -1139,7 +1139,7 @@ def test_a_warm_refit_lifts_no_carried_floor_value():
     plan = rx.RefinementPlan.mccusker_structural()
     assert max(s.seed for s in plan.stages) > 0.0     # the plan does seed
     assert _collapse(plan).stages[0].seed == 0.0
-    stephens = rx.RefinementPlan.lab_sample_refine()
+    stephens = rx.RefinementPlan.sample_refine()
     assert max(s.strain_seed for s in stephens.stages) > 0.0
     assert _collapse(stephens).stages[0].strain_seed == max(
         s.strain_seed for s in stephens.stages)

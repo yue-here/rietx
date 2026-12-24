@@ -213,6 +213,21 @@ a `tests/data/README.md` row.
 
 ### Inherited
 
+- **2026-12-24, from the issue triage in PR #2595 (#2582): `write_fullprof_pcr` writes a fitted background as a
+  flat line at height 10, and a Python caller is not told.** Checked at `0b6208092` (Windows, `[dev]`): a Chebyshev
+  fit at about 240 counts writes `5.0 10.0 0.0` and `155.0 10.0 0.0`, with `diagnostics` empty. The
+  docstring says a background other than a manual one does not travel, and the GUI's export dialog
+  lists it (WP-2378).
+  *Settled by Claude* under the 2026-11-22 delegation on diagnostic text, not checked blind: add a
+  diagnostic that names the background and what the file holds, at every `strict`, and refuse
+  nothing. Nearly every fit has a Chebyshev background, so a refusal would stop the default export,
+  and the other program refines its own background. The alternative, a refusal under `strict=True`, is
+  the rule for a setting that changes the model.
+  *Siblings, the same silence:* `write_gsas2_instprm` drops the background and no diagnostic names it
+  (run). `write_gsas_exp` drops the phase scale, sample broadening, preferred orientation,
+  texture and extinction (read in `io/projects/gsas.py`, not run). Each calls `export_loss.record`, which
+  only the dialog hears. One change covers every `record` site that has no diagnostic beside it.
+
 - **2026-12-22, from the issue triage (#2458, a message defect): the reader's refusal of a
   non-zero `ZERO` names no way through, and one of its reasons is false.** `read_gsas_prm` refuses
   a non-zero `ICONS` `ZERO` and stops there. *Checked against the tree at cd0d18090*:

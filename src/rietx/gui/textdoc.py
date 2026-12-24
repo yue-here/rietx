@@ -94,7 +94,7 @@ from ..schemas.plan import (
     check_shift_over_esd_tol,
 )
 from ..schemas.project import ProjectDoc, check_interval
-from ..strategy.staged import PLAN_PRESETS, resolve_plan
+from ..strategy.staged import PLAN_PRESETS, STORED_PRESET_NAMES, resolve_plan
 from . import method as method_mod
 
 #: The ``<magic> N`` header, where the magic is :data:`.._about.TEXTDOC_MAGIC`
@@ -140,6 +140,9 @@ STAGE_KEYS = tuple(k for k in StageSpec.model_fields
 STAGE_FIX_WORD = "fix"
 #: The subset that must come back as ``int``.
 STAGE_INT_KEYS = ("max_iter", "lebail_cycles")
+#: The keys that take a word rather than a number, and the words (WP-2012).
+#: Rendered only away from the default, so ``False`` needs no spelling.
+STAGE_WORD_KEYS = {"tie_axial_ratios": ("auto",)}
 
 #: Blocks whose *name* is reserved so a later WP can fill them in without a
 #: format bump.  Recognised by the parser and refused with the owner, which is
@@ -984,6 +987,15 @@ def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
                 fail(n, f"stage {name!r}: 'fix' takes '<glob>[, <glob>…]'", raw, name)
                 return None
             continue
+        if key in STAGE_WORD_KEYS:
+            words = STAGE_WORD_KEYS[key]
+            if not tail or tail[0] not in words:
+                fail(n, f"stage {name!r}: {key!r} takes "
+                        f"{' or '.join(map(repr, words))}"
+                        + (f" but found {tail[0]!r}" if tail else ""), raw, name)
+                return None
+            fields[key] = tail.pop(0)
+            continue
         if key not in keys or not tail or _number(tail[0]) is None:
             fail(n, f"stage {name!r}: expected '<{'|'.join(keys)}> <number>' "
                     f"but found {key!r}", raw, name)
@@ -1107,7 +1119,8 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     """
     current = _plan_of(doc, geometry, mode)
     current_name = current.preset_name(mode, geometry)
-    named = parsed.plan_name
+    # a document from before a preset's rename still opens
+    named = STORED_PRESET_NAMES.get(parsed.plan_name, parsed.plan_name)
     name_changed = named is not None and named not in (
         current_name, "custom")
     if named and named not in PLAN_PRESETS and named != "custom":
