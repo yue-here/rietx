@@ -1,6 +1,6 @@
 # WP-2306 — Crystallite size, validated against the IUCr ceria size-strain round robin
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266)
 Priority: P3 2026-11-23 — a validation row over published data; changes no number a user gets, but gives the size side of microstructure its first independent referent
@@ -76,6 +76,28 @@ needs one derived number from both columns, with its esd through the covariance
 paper's definition of each published number matched to that quantity first: column length
 against sphere diameter, integral breadth against FWHM, and which K.
 
+**Premises checked against the tree and the paper (2026-12-24, main at c6972defa).**
+
+- PR #1266 has landed and WP-2072 is closed. A spread row takes the `spread` tier
+  (`### Inherited`), so no `reference_kind` is written.
+- The paper is the author's own reprint, offered on the data page (`SSRR.pdf`). It was read
+  through its PDF text layer. The library does not hold it, so no second reader checked the
+  numbers.
+- The 226(9) Å of the paper's eq. 20 is **not** a Rietveld average, as Context says above. It
+  averages the round robin's results of every method, less those that reported significant
+  strain (p. 923). The authors' own three-way average is 231(5) Å, and the paper prints both
+  equations as (20).
+- `read_pattern` reads every constant-wavelength file. `hewsh`/`hewbr` hold the same counts as
+  `.xy` and `.gs`, with no esd in either. `tobysh`/`tobybr` carry an esd column.
+  `langfbr3.xy` holds a second copy of its two header lines at line 716, between two
+  consecutive points. The reader skips them and says so (`PATTERN_ROWS_DROPPED`).
+- Neutron TOF is no longer wholly fenced: one bank refines since #1548. The ISIS pair stays out
+  of this WP, since time-of-flight calls are Mike's. It is a follow-up.
+- `lab_calibrate` is `instrument_calibrate` now, and it holds the standard's cell. S2 has no
+  certified cell, so the calibration here is a plan of its own with the cell free.
+- The three Birmingham ranges were counted for different times, so each needs its own scale.
+  They are one joint fit.
+
 **The tier of what this adds.** No new heuristic in the package. The bar is a published
 spread, quoted from the paper and never tuned (Rule 2's referent). A test-side helper that
 combines the two size readings is not a package surface; if it becomes one, it needs its
@@ -91,6 +113,65 @@ combines the two size readings is not a package surface; if it becomes one, it n
   Choose the tier by the reference: a round-robin spread is the `spread` tier, which
   validates too (`VALIDATING_TIERS`). Keep `prediction` only for a number written down
   before the first fit.
+
+## Declared before the first fit (2026-12-24)
+
+Written after the raw patterns were plotted and before any fit ran.
+
+**The quantity.** D_V, the volume-weighted thickness of the crystallites along the
+diffraction vector. The paper defines it by the integral breadth β_S of the size profile,
+β_S = λ/(D_V cos θ) (eq. 9), with no shape constant: K = 1 on the integral breadth. β_S is the
+breadth of the Voigt whose Gaussian and Lorentzian parts come from the two size terms
+(eqs 16 and 18, after Langford 1978):
+
+- β_L = (π/2)·Γ_L and β_G = ½·√(π/ln 2)·Γ_G, from the two FWHMs;
+- β = β_G·exp(−k²)/(1 − erf k), with k = β_L/(√π·β_G).
+
+rietx's Γ_L is `lor_size` and its Γ_G is √`gauss_size`, both in degrees at θ = 0, so
+D_V = (180/π)·λ/β with λ the Kα₁ line. The esd is J·Cov·Jᵀ over the two columns.
+
+**What rietx prints is another quantity.** `RefinementResult.microstructure` reads each term
+alone, as 0.9·λ/Γ. For a purely Lorentzian size profile D_V is 0.637·λ/Γ, so the printed
+number is 1.41 times D_V by definition. For a purely Gaussian one the factor is 0.96. The
+printed readings are reported beside D_V and compared with nothing.
+
+**The instrument.** S2 fits the instrument profile, which is then saved, loaded and held for S1.
+The paper's protocol is mirrored where it states one (§ 3.3):
+
+| | S2 (sharp) | S1 (broadened) |
+|---|---|---|
+| every instrument | scale, background, zero, cell, U V W X Y, Biso of Ce and O | scale, background, zero, cell, Biso, the sample's width terms |
+| flat plate (Le Mans, Birmingham, NSLS) | + displacement, transparency, Suortti roughness; S/L held at 0 on the two laboratory sets | + displacement, transparency, roughness |
+| NSLS, ESRF, ILL, NIST | + the axial ratio S/L, with H/L tied to it | held |
+
+Wavelengths, the Kα₂ ratio (0.48 Le Mans, 0.016 Birmingham) and the polarisation are the
+page's, held. The page's 1 + P·cos²2θ is K = 1/(1 + P) in rietx. Backgrounds have the paper's
+term counts, 5 for ESRF and 3 elsewhere, in Chebyshev polynomials and not GSAS's cosine series.
+Dispersion is on for the X-ray sets. Every channel is fitted, with two exceptions read off the
+raw patterns: NSLS S1 starts at 8°, and NIST runs from 20° to 160°. Outside those limits the
+direct beam or air scatter rises steeply and no reflection lies. Not mirrored: GSAS's refined
+capillary absorption at ESRF. In rietx it is an exact mixture of scale and Biso, so it cannot
+move a width.
+
+**Three arms on S1.** (B) both size terms, strain at 0: the primary arm. (A) both size and both
+strain terms. (C) the negative control: `lor_size` and both strain terms, with `gauss_size` at 0.
+
+**What counts as agreement.** Arm B's D_V inside the paper's 226 ± 9 Å, which is its spread over
+participants for the results without significant strain. The width is the paper's, and rietx's
+esd is quoted beside it and widens nothing. This bar is strict: the authors' own strain-free
+Rietveld value for NIST, 216(4) Å, falls outside it. The second comparison is with GSAS under
+the same protocol, instrument by instrument (Table 4): arm A against D_R, arm B against
+D_R at e = 0. It verifies and does not validate, and its measure is Table 4's own scatter
+between instruments (221 to 236 Å, and 216 to 227 Å), since the paper calls that scatter
+significantly larger than the esds. Arm C has one prediction: its D_V exceeds arm A's on every
+instrument.
+
+**One sensitivity run,** reported and never used to choose: three more background terms on both
+patterns.
+
+**Data status.** The patterns are unused until the first fit. That fit runs on an unmodified
+package, so its result is blind. Afterwards the developers have seen the results, and the
+patterns are development data (Rule 2).
 
 ## Non-goals
 
