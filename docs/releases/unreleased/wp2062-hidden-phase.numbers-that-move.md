@@ -7,5 +7,6 @@
   `PHASE_UNCONSTRAINED` says the data cannot show whether it is there. 1.14.0 read such an absent phase at
   up to 320σ with its scale refined. Two limits remain, both where you hold the scale of a phase that is not
   there. If it draws 93 % or more of what the Pawley phase draws, about half of whole-plan fits still call it
-  present (1.14.0: all of them). A fit of such a phase also solves up to
-  twice in each stage, and in the worst case measured, on real data, it took 54 s against 4 s. Fits with no Pawley phase, and fits wholly by Pawley, are unchanged.
+  present (1.14.0: all of them). A fit of such a phase also solves up to twice in each stage. In the worst
+  case measured, on real data, it took 54 s against 4 s. Fits with no Pawley phase, and fits wholly by Pawley,
+  are unchanged.

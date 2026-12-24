@@ -939,7 +939,9 @@ Read only; nothing run. Counts are the author's (WP-2062, 17th session). The fou
 
 **Before the merge:** no code behaviour must change; on the author's counts it beats main except 6 against 4 present phases held. Required: (i) update the `StageResult.held` row as above; (ii) get Yue's dated approval of the widened hold and start rule, as one question. Should go in the same commit: the named cut with its row, and the 93 % cost in `_start_support`'s docstring and the release note. The item 3 measurements can follow if the row says "one simulated family, untested beyond it".
 
-*Gates*: @@GATES@@
+*Gates* (worktree `.venv`, `[dev,jax]`, win32/x86-64, 6 workers, `not slow`, main merged at `e4e580e5f`). The 14 files
+that touch the changed functions, the table, the documents and the names: 717 passed, 1 skipped. The round-robin's Pawley row (slow): 1
+passed. Ruff and `tests.reader_output` (no change) are clean. No fast or full suite here: CI runs the fast one.
 
 *Next*: the 15th session's list.
 
