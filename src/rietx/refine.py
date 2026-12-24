@@ -591,10 +591,12 @@ def _refuse_unreadable_rows(structure: Structure, table: ParameterTable,
     entries by path: a phase's ``ValueRestraint`` rows and the structure's
     ``LinearRestraint`` and ``ExpressionRestraint`` rows.  A name the table
     does not hold raises here, where it raised inside the first stage.  A
-    formula raises too where every value it reads is fixed by the model, so
-    that its row is a constant no fit can change, and where its value or a
-    slope is not finite at the start, naming what it read.  ``pattern`` is
-    the pattern of a joint fit the ``table`` belongs to.
+    formula raises too where its value or a slope is not finite at the start,
+    naming what it read.  A row of any of the three that reads only values the
+    model fixes is a constant no fit can change: it warns and is kept, as a
+    restraint inside a rigid body's fixed geometry is, since one script may
+    carry it through a cubic parent and its lower-symmetry child.  ``pattern``
+    is the pattern of a joint fit the ``table`` belongs to.
     """
     of = "" if pattern is None else f" in pattern {pattern}"
     known = table._paths
@@ -609,7 +611,10 @@ def _refuse_unreadable_rows(structure: Structure, table: ParameterTable,
                 f"{what} reads {name!r}, which is no declared variable{of} and "
                 f"no key of its paths; declare the variable {name!r}, or give the "
                 f"parameter it stands for, paths={{{name!r}: 'phases.0.cell.a'}} "
-                "for example" + (f"; {hint}" if hint else ""))
+                "for example"
+                + ("" if pattern is None else
+                   "; a restraint reads no pattern coordinate")
+                + (f"; {hint}" if hint else ""))
         hint = did_you_mean(path, known)
         scoped = (" A joint fit restrains each pattern's own copy of an "
                   "unscoped path, and a restraint on one pattern alone (a "
@@ -620,34 +625,40 @@ def _refuse_unreadable_rows(structure: Structure, table: ParameterTable,
             f"hold{of}; name an entry path (Refinement.parameters() lists them)"
             + (f"; {hint}" if hint else "") + scoped)
 
+    rows: list[tuple[str, list[str]]] = []
+    formulas = []
     for phase, pm in zip(structure.phases, pmodes, strict=True):
         for k, r in enumerate(phase.restraints if pm == "rietveld" else ()):
             if isinstance(r, ValueRestraint):
-                refuse_unknown(f"value restraint {k} of phase {phase.name!r}", r.path)
-    formulas = []
+                what = f"value restraint {k} of phase {phase.name!r}"
+                refuse_unknown(what, r.path)
+                rows.append((what, [r.path]))
     for k, r in enumerate(structure.restraints):
         what = f"{r._kind} restraint {k}"
         if isinstance(r, ExpressionRestraint):
+            what += f", {r.expression!r},"
             for name, path in r._name_paths().items():
                 refuse_unknown(what, path, name)
             formulas.append((what, r))
         else:
             for path in r._pulled_paths():
                 refuse_unknown(what, path)
-    if not formulas:
-        return
+        rows.append((what, r._pulled_paths()))
     reach = table.entry_reach()
     movable = {p for e in table.entries if not e.locked and e.tie is None
                for p in (e.path, *reach.get(e.path, ()))}
+    for what, paths in rows:
+        if movable.isdisjoint(paths):
+            warnings.warn(
+                f"{what} reads only values the model fixes{of} ("
+                + ", ".join(dict.fromkeys(paths))
+                + "), so no fit can change it; it is kept and reported, and "
+                "pulls nothing", UserWarning, stacklevel=3)
+    if not formulas:
+        return
     values = table.decode(table.x0())
     for what, r in formulas:
         named = r._name_paths()
-        if movable.isdisjoint(named.values()):
-            raise ValueError(
-                f"{what}, {r.expression!r}, reads only values the model fixes{of} ("
-                + ", ".join(dict.fromkeys(named.values()))
-                + "), so no fit can change it; remove it, or name a parameter "
-                "that can refine")
         at = {n: float(values[p]) for n, p in named.items()}
         f, slopes = Expression(r.expression).gradient(at, tuple(at))
         steep = [n for n, g in zip(at, slopes, strict=True) if not np.isfinite(g)]
@@ -655,7 +666,7 @@ def _refuse_unreadable_rows(structure: Structure, table: ParameterTable,
             continue
         where = ", ".join(f"{n} = {v:g}" for n, v in at.items())
         raise ValueError(
-            f"{what}, {r.expression!r}, has "
+            f"{what} has "
             + (f"the value {float(f):g}" if not np.isfinite(f) else
                f"no finite slope in {', '.join(steep)}")
             + f" where the fit starts{of} ({where}); start from values where it "

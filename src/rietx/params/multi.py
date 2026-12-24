@@ -1127,7 +1127,7 @@ class MultiParameterTable:
             linear_names=[e.name for e in linear])
         if linear:
             self._install_linear(linear, coordinates)
-        if expressions:
+        if expressions or variables:
             self._install_expressions(expressions, variables)
         resolved = {r.name: r.equation
                     for r in (*self.parametric, *self.expressions, *self.intermediates)}
@@ -1311,14 +1311,21 @@ class MultiParameterTable:
                 f"parametric equation {idle[0]!r} has no target and no later "
                 "expression equation names it, so it would drive nothing; name it "
                 "in a later equation's expression, give it a target, or leave it out")
+        # a soft restraint gives a variable it reads a gradient too (WP-1995)
+        used.update(p[len("vars."):] for p in self._restrained_variables())
         unused = [v for v in variables if v not in used]
         if unused:
             raise ValueError(
                 f"variable {unused[0]!r} is declared but no expression equation names "
                 "it: an unused variable would be a column with no gradient. Use it in "
-                "an equation, or leave it out of variables=")
+                "an equation or a restraint, or leave it out of variables=")
         self.intermediates = intermediates
         return resolved
+
+    def _restrained_variables(self) -> list[str]:
+        """The variables the structure's own soft restraints read (WP-1995)."""
+        return [p for s in self.structures for row in s.restraints
+                for p in row._pulled_paths() if is_variable_path(p)]
 
     def _install_expressions(self, resolved: list[ResolvedExpression],
                              variables: dict[str, Parameter]) -> None:
@@ -1331,8 +1338,8 @@ class MultiParameterTable:
         map makes per-pattern (``Declaration.per_pattern`` naming
         ``vars.{name}``, an ordinary glob) is a column per pattern, Stinton &
         Evans's (2007) ΔT, and is added only to the tables of the patterns
-        whose expressions read it: anywhere else it would be a column no
-        residual moves.  Each starts at the ``Parameter``'s value.  What follows each
+        whose expressions read it, or to every one where a restraint does:
+        anywhere else it would be a column no residual moves.  Each starts at the ``Parameter``'s value.  What follows each
         target becomes per-pattern with it, as on the linear path, and the
         target in each subset pattern becomes the expression's derived row
         at that pattern's coordinates (``ParameterTable.add_expression``).
@@ -1341,6 +1348,8 @@ class MultiParameterTable:
         for r in resolved:
             for path in r.paths:
                 readers.setdefault(path, set()).update(r.patterns)
+        for path in self._restrained_variables():      # every pattern compiles the row
+            readers[path] = set(range(self.n_patterns))
         for name, param in variables.items():
             path = f"vars.{name}"
             where = (range(self.n_patterns) if self.sharing.is_shared(path)
