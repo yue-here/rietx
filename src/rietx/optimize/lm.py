@@ -527,9 +527,10 @@ class LMOutcome:
     #: columns those rows reach, a boolean mask over ``x``.  A row holds when
     #: it sits on its face and its multiplier is positive, read off the same
     #: gradient (:func:`_active_rows`).  A block none of whose rows hold is
-    #: absent, so ``{}`` is the answer for an interior point.  Exact on the
-    #: same terms as :attr:`active_mask`.
-    active_rows: dict[str, np.ndarray] = field(default_factory=dict)
+    #: absent, so ``{}`` is the answer for an interior point, and ``None``
+    #: says the multipliers were not measured (``nnls`` ran out of
+    #: iterations).  Exact on the same terms as :attr:`active_mask`.
+    active_rows: dict[str, np.ndarray] | None = None
 
 
 def _clip_to_bounds(x: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
@@ -917,7 +918,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
 
 def _active_rows(ineqs: list[LinearInequality], x: np.ndarray,
                  half_grad: np.ndarray, box: np.ndarray
-                 ) -> dict[str, np.ndarray]:
+                 ) -> dict[str, np.ndarray] | None:
     """:attr:`LMOutcome.active_rows`: the rows the returned point sits on
     whose multipliers are positive, as the columns they reach, by label.
 
@@ -931,6 +932,9 @@ def _active_rows(ineqs: list[LinearInequality], x: np.ndarray,
     (``staged.bound_findings`` gives the source).  "On its face" is
     :meth:`LinearInequality.violated`'s reading turned both ways: within
     :data:`_ON_FACE` of the block's largest |slack| or of 1.
+
+    ``None`` where ``nnls`` reaches its iteration cap: the solve has already
+    converged, so a missing multiplier is recorded and never raised.
     """
     from scipy.optimize import nnls
 
@@ -948,7 +952,10 @@ def _active_rows(ineqs: list[LinearInequality], x: np.ndarray,
     G = np.vstack(rows)
     if not np.any(G[:, free] != 0.0):
         return {}
-    mu, _ = nnls(G[:, free].T, np.asarray(half_grad, dtype=np.float64)[free])
+    try:
+        mu, _ = nnls(G[:, free].T, np.asarray(half_grad, dtype=np.float64)[free])
+    except RuntimeError:                    # the iteration cap
+        return None
     out: dict[str, np.ndarray] = {}
     for label, row, m in zip(labels, G, mu, strict=True):
         if m > 0.0:

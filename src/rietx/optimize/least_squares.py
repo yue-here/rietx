@@ -456,8 +456,9 @@ class LSQOutcome:
     #: the inequality rows that hold the answer (WP-2018 Q4), by block label:
     #: a boolean mask over the **table columns** (indexes like :attr:`theta`)
     #: of the columns those rows reach, :attr:`.lm.LMOutcome.active_rows`
-    #: cut to the table.  ``{}`` where no row holds it; ``None`` under TRF,
-    #: which has no rows.  ``staged.row_findings`` reads it.
+    #: cut to the table.  ``{}`` where no row holds it; ``None`` where that
+    #: was not measured: under TRF, which has no rows, and where the
+    #: multiplier solve did not finish.  ``staged.row_findings`` reads it.
     active_rows: dict[str, np.ndarray] | None = None
 
 
@@ -5917,11 +5918,11 @@ def run_multi_least_squares(models: list[CompiledModel],
 def _table_rows(res, solver: str, n_table: int) -> dict[str, np.ndarray] | None:
     """:attr:`LSQOutcome.active_rows` off the driver's result: the LM masks
     cut to the table columns, a block whose holding rows reach only the
-    Pawley block dropped; ``None`` under TRF."""
-    if solver != "lm":
+    Pawley block dropped; ``None`` under TRF, or where the driver's own is."""
+    if solver != "lm" or res.active_rows is None:
         return None
     out = {}
-    for label, mask in (getattr(res, "active_rows", None) or {}).items():
+    for label, mask in res.active_rows.items():
         cut = np.asarray(mask[:n_table], dtype=bool)
         if cut.any():
             out[label] = cut

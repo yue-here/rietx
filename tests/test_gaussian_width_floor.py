@@ -468,6 +468,26 @@ def test_lm_names_the_rows_that_hold_its_answer():
     assert solve([1.0, 0.5]).active_rows == {}
 
 
+def test_a_multiplier_solve_that_does_not_finish_is_not_measured(monkeypatch):
+    """``nnls`` raises at its iteration cap.  The fit has converged by then,
+    so the record says ``None``, and neither ``{}`` nor an exception."""
+    import scipy.optimize
+
+    from rietx.optimize import lm
+
+    def capped(*args, **kwargs):
+        raise RuntimeError("Maximum number of iterations reached.")
+
+    row = lm.LinearInequality(T=np.array([[1.0, 1.0]]), c=np.array([0.0]),
+                              label="sum")
+    on_face = ([row], np.array([-0.25, 0.25]), np.array([0.75, 0.75]),
+               np.zeros(2, dtype=np.int8))
+    assert list(lm._active_rows(*on_face)) == ["sum"]
+    monkeypatch.setattr(scipy.optimize, "nnls", capped)
+    assert lm._active_rows(*on_face) is None
+    assert ls._table_rows(SimpleNamespace(active_rows=None), "lm", 2) is None
+
+
 #: a truth whose Γ_G² = 9e-4·(tanθ − 0.1)² touches 0 at 2θ ≈ 11.4° with W
 #: interior: WP-2018 C14's positive arm, where a fit wants Γ_G² ≤ ε at a
 #: reflection and reaches no box side
@@ -534,9 +554,9 @@ def test_a_width_a_gaussian_row_holds_is_profiled_on_both_sides(touching_fit):
     The result records no side for such a row, so ``profile_interval``
     walks both sides at the two-sided quantile.  Before, the nearer-limit
     fallback for an unsigned finding pinned U's upper end and V's and W's
-    lower ends at the value, U's on the open side of the row, since no
-    finding on the result names the row's paths and the declared box is
-    ±32400 either way.
+    lower ends at the value, U's on the open side of the row, since
+    ``CONSTRAINT_ACTIVE`` names the row's paths and no side, and the declared
+    box is ±32400 either way.
     """
     ref, data, result = touching_fit
     for k in "uvw":
