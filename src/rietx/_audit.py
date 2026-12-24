@@ -4330,7 +4330,22 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("write the setting your coordinates use into the symbol before quoting a "
                   "weight fraction or a density")),
-    Row("SPECIES_FALLBACK_NEUTRAL", "code"),
+    Row("SPECIES_FALLBACK_NEUTRAL", "code", tier=2, ambiguity=1,
+        evidence=("warning at its one site (refine.py _species_fallback_diagnostics): an ion the "
+                  "X-ray table does not hold is scattered as the neutral atom, and the message gives "
+                  "both electron counts. GSAS-II takes the neutral atom and prints a line, and MAUD "
+                  "takes it silently; FullProf, CrysFML and cctbx stop, and TOPAS by one user's report "
+                  "(docs/practice.md § An ion missing from the X-ray table). Neutral for ion on "
+                  "tabulated ions, development data: a Biso moves by at most 1.1 esd, a scale by 3.6 %, "
+                  "a CPD-1h fraction by 0.7 wt%. S6+ and C4+ could not be measured. A full warning "
+                  "under summary('qpa')"),
+        grounds=("Established practice of two programs, against four that stop. Approved by Yue "
+                 "2026-12-24: 'Ions: I think 1. Presumably careful qpa work will check the ions "
+                 "used', option 1 being to keep the neutral atom and warn (WP-2005)."),
+        approved="2026-12-24",
+        response="warning",
+        responds=("check the ion against the specimen before quoting a weight fraction, an "
+                  "occupancy or a Biso; write the neutral atom, or an ion the table holds")),
     Row("SPECIMEN_ABSORPTION_TOF", "code", tier=1, ambiguity=1,
         evidence=("a record of a correction the caller switched on: fires exactly when a "
                   "bank's model computed a muR range, i.e. a capillary radius was declared "
@@ -6029,9 +6044,34 @@ ROWS: tuple[Row, ...] = (
                  "channel count. No dissenter found: nothing is trimmed, and a refiner who "
                  "wants another boundary passes the keyword to background.signal_cutoffs."),
         approved="2026-12-23", approved_by="checked"),
-    Row("rietx.background.diagnostics.DEAD_LEVEL_FRACTION", "constant", value=0.1),
-    Row("rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG", "constant", value=3.0),
-    Row("rietx.background.diagnostics.DEAD_WEIGHT_RATIO_MIN", "constant", value=100.0),
+    Row("rietx.background.diagnostics.DEAD_LEVEL_FRACTION", "constant", tier=3, value=0.1,
+        evidence=("the first of dead_channels' two tests. From 0.02 to 0.30 the planted run of "
+                  "issue #274's shape is found alike, and no bundled pattern is reported at any of "
+                  "them; alone it selects 248 runs that are only quiet, and "
+                  "DEAD_WEIGHT_RATIO_MIN rejects them all"),
+        grounds=("A decade below the local background. Reported, never acted on: the channels stay "
+                 "in the fit until the caller excludes them. Approved by Yue 2026-12-24, 'Approve "
+                 "dead channels' (docs/wp/2005-batch/rulings.md)."),
+        approved="2026-12-24"),
+    Row("rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG", "constant", tier=3, value=3.0,
+        evidence=("the answer is the same from 1.5 to 5 degrees on 27 ILL D1B patterns (24 "
+                  "measured, 3 with a planted pair) and about 30 others with a sigma column, none of "
+                  "which gives a false report. At 0.5 the dead pair is missed on 22 of the 24. "
+                  "Planted runs of 0.5 to 0.9 degree are found in 0 of 12 at 1 degree and in 12 of 12 "
+                  "from 1.5 (2026-12-24, WP-2004)"),
+        grounds=("Three times the longest run the test looks for, inside that plateau. Approved by "
+                 "Yue 2026-12-24, 'Approve dead channels' (docs/wp/2005-batch/rulings.md)."),
+        approved="2026-12-24"),
+    Row("rietx.background.diagnostics.DEAD_WEIGHT_RATIO_MIN", "constant", tier=3, value=100.0,
+        evidence=("the 248 runs that are only low read 0.94 to 3.00 in weight over their "
+                  "neighbours, and a synthetic carrying issue #274's own pair reads 2243; the answer "
+                  "is the same from 3 to 1000. 27 of 58 files with a measured sigma are reported, all "
+                  "ILL D1B and all truly dead, with no false hit in 1260 planted trials on seven "
+                  "patterns. Silent below about 100 counts of background"),
+        grounds=("A channel that counted nothing cannot outvote its neighbours unless its sigma "
+                 "collapsed with it. Approved by Yue 2026-12-24, 'Approve dead channels' "
+                 "(docs/wp/2005-batch/rulings.md)."),
+        approved="2026-12-24"),
     Row("rietx.background.diagnostics.ENVELOPE_QUANTILE", "constant", tier=3, value=10.0,
         evidence=("v0.2: low enough to land under the peaks; the 1.28 sigma downward bias at "
                   "10 % (norm.ppf(0.10) = -1.2816, checked) is removed by "
@@ -15528,11 +15568,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_CAPPED",
     "PEAK_WIDTH_LAW_MISMATCH",
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
-    "SPECIES_FALLBACK_NEUTRAL",
     "rietx.background.diagnostics.CUTOFF_MIN_DEG",
-    "rietx.background.diagnostics.DEAD_LEVEL_FRACTION",
-    "rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG",
-    "rietx.background.diagnostics.DEAD_WEIGHT_RATIO_MIN",
     "rietx.crystallography.magcif.MOMENT_FORM_AGREEMENT_MU_B",
     "rietx.crystallography.magnetic.isotropy.CROSS_IRREP_DRAWS",
     "rietx.crystallography.magnetic.isotropy.DEFAULT_CELL_SCALE",
@@ -15781,7 +15817,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "ROUGHNESS_UNCONSTRAINED",
     "SCALE_B_INSEPARABLE",
     "SOLVE_B_TIED_PER_PARENT_SITE",
-    "SPECIES_FALLBACK_NEUTRAL",
     "STAGE_MAX_ITER",
     "STAGE_PATH_UNKNOWN",
     "STEPHENS_STRAIN_NOT_POSITIVE",

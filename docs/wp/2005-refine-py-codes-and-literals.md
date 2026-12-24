@@ -317,7 +317,9 @@ its tier.
   `SPECIES_FALLBACK_NEUTRAL` is tier 1. It names a tabulated ion only where one lies between the neutral
   atom and the ion asked for, and gives the neutral spelling that ends the warning. The help text said
   every reflection is off by the electron-count fraction, which holds at zero angle alone.
-  *For the maintainer:* the code itself, still unaudited. The fallback it reports is the package's own act.
+  *For the maintainer, answered 2026-12-24:* "Ions: I think 1. Presumably careful qpa work will check the ions used".
+  Option 1 keeps the neutral atom and the warning; the row is tier 2 with that date, and `summary("qpa")` shows it as a
+  warning. What was asked: the fallback the code reports is the package's own act.
   FullProf, TOPAS, CrysFML and cctbx refuse the ion; GSAS-II and MAUD take the neutral atom. Both checks
   said the call is his (CONTRIBUTING.md § A heuristic needs its tier) and that keeping it with the warning is
   probably right. Recommended: keep, tier 2, dated.
@@ -362,7 +364,8 @@ its tier.
   real hump of 30 to 150 widths, right within 1 %, 0 of 24; real feature of 5 or 8, 0 of 12; of 3, fitted
   2.9 to 3.0, 6 of 6; an unmodelled line on three lab patterns, 1.0 to 2.0, 24 of 24; the same on a
   synchrotron pattern, 18, 0 of 8, since a hump's width floor is 0.1°.
-  *Left, 14 names:* for the maintainer `PATTERN_DEAD_CHANNELS`, its suggestion and three constants,
+  *Left, 14 names:* for the maintainer `PATTERN_DEAD_CHANNELS`, its suggestion and three constants (the constants
+  *approved 2026-12-24, "Approve dead channels"*),
   `PAWLEY_OVERLAP_UNRESOLVED`, its suggestion and `PAWLEY_UNRESOLVED_REL`, `HUMP_TOO_NARROW`, its suggestion
   and `HUMP_MIN_WIDTH_MULT` (its time-of-flight half is Mike's); for Mike `MAGNETIC_TICK_PURITY`; and
   `SPECIES_FALLBACK_NEUTRAL` with its suggestion, which need a survey of what GSAS-II, RIETAN-FP, BGMN, MAUD
