@@ -696,7 +696,9 @@ class PhaseQuantity(Base):
     #: How many esds from zero the phase's scale is, the one number the support
     #: hold and ``PHASE_UNCONSTRAINED`` decide on (the scale over its esd
     #: against counting noise, or the screen ``‖y_p/σ‖₂`` where that is already
-    #: lower: at most that many σ either way).  Written for every phase of a
+    #: lower: at most that many σ either way).  Beside a phase fitted by Pawley
+    #: the esd lets the Pawley intensities move too, so a phase wholly under
+    #: their lines reads low, in the specimen or not.  Written for every phase of a
     #: Rietveld fit, whether or not the finding fired, so a reader of
     #: ``result.qpa`` alone sees it.  A projection of that test, never a second
     #: one, pinned equal to it as ``RefinedParameter.at_bound`` is pinned to
