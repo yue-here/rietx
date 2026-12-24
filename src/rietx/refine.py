@@ -17912,8 +17912,9 @@ def _bounds_from_step(result: RefinementResult, model: CompiledModel,
     (``_refined_rows``), so a free row none of them names was tested and clear.
     A column an inequality row reaches (U, V and W under Γ_G² ≥ 0) is held where
     the step's ``CONSTRAINT_ACTIVE`` names it and clear where that names others.
-    Where none is named it is ``None``: a step an older release wrote may have
-    been held and not say so.
+    Where none is named it is ``None``, since silence does not say the row was
+    tested: the fit may not have measured what held it, and an older release
+    recorded no such finding.
     A free column with no esd that no hold explains was held, or measured
     nothing: a fraction of its phase then names no conditions, since the list
     could miss it.

@@ -249,11 +249,12 @@ that parameter.
 
 The warnings come back as well: a phase the data cannot see, Pawley intensities the
 restraint set and not the data, a specimen width that rests on a held instrument
-width. A parameter the fit held is not listed as refined. Some facts were the
-solver's alone, and no node keeps them: how each stage ended, how often a constraint
-held a step, and what the plan could not free. The result then has no stage records
-(`stages` is `None`), and a width that a constraint can hold together with others,
-as Γ<sub>G</sub>² ≥ 0 holds U, V and W, has no answer for `at_bound`.
+width. A parameter the fit held is not listed as refined. What the fit reported about
+its own run is on its last step: a stage that ran out of iterations or crept towards its
+answer, a limit that held the answer, and a parameter the plan named and could not
+free. A step made by an older rietx does not have these. The full stage records are not
+kept, so `stages` is `None`. Γ<sub>G</sub>² ≥ 0 holds the widths U, V and W together,
+and where the step does not say that it held them, `at_bound` has no answer for them.
 
 Every file in `Export` is written as it was after the fit. Its Rwp is that of the
 curve in it, which can differ in the last digits from the one History lists. Where an

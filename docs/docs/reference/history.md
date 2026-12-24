@@ -48,7 +48,7 @@ A `RefinementTree` passed to the constructor takes new nodes on top of its head,
 | `HistoryNode.action` | `NodeAction` | the operation that produced it |
 | `HistoryNode.state` | `RefinementState` | everything needed to restore the refinement |
 | `HistoryNode.metrics` | `NodeMetrics` | the agreement the solver reached, empty where no fit ran |
-| `HistoryNode.diagnostics` | `list[Diagnostic]` | what the stage reported |
+| `HistoryNode.diagnostics` | `list[Diagnostic]` | what the stage reported; on a fit's last step, also what the whole fit reported about its run, such as a stage that reached its iteration limit |
 | `HistoryNode.label` | `str` | a short name from `Refinement.edit`, `Refinement.merge` or `RefinementTree.annotate` |
 | `HistoryNode.created_utc` | `str` | when it was committed, as `2026-10-19T23:58:38Z` |
 | `HistoryNode.scores` | `dict[str, float]` | numbers attached to the node afterwards |

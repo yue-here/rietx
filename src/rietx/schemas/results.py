@@ -140,8 +140,8 @@ class RefinedParameter(Base):
     ``None`` says the question was not asked of this row, which happens three
     ways: the result was assembled without a guard report (``refine.replay``,
     which is evaluate-only, and any hand-built result); a history step the GUI
-    draws again, which reads its own recorded findings, cannot say whether an
-    inequality held a width (as Γ_G² ≥ 0 holds U, V and W; WP-1990); and a **tied** row,
+    draws again reads its own recorded findings, and where none names a width an
+    inequality held (as Γ_G² ≥ 0 holds U, V and W; WP-1990), it does not know; and a **tied** row,
     which is not in the free vector and so is never tested — its value
     follows its sources, and it can sit on its own declared bound while every
     source is interior.  A free scale or width on its floor of 0 is tested
