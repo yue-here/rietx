@@ -370,7 +370,11 @@ Reflection profiles drawn per report:
 | Cr2WO6, magnetic | 1 271 | 1 209 | 93 |
 | SRM 660c, Pawley | 60 | 60 | 60 |
 
-A rung cost what a full report cost before. **Left, and each would change a number or needs a call:**
+Processor time, the least of seven alternating runs on a busy PC: a full report is 2 to 30 % cheaper, and a rung costs 54 to 93 % less than
+it did. The full report went from 0.27 to 0.19 s on SRM 660c, 0.50 to 0.44 on NAC, 6.56 to 6.41 on the first cpd-1a stage and 3.52 to
+2.92 on fluorapatite. **A full report is still dear**: 6 to 20 % of the fit on the first two, and more than the fit on one short LaMnO3 fit.
+
+**Left, and each would change a number or needs a call:**
 
 - The strain arm is about three quarters of what remains on the slow fits. Half of its drawing is the forward difference for the
   width slope. An analytic slope would save up to that half, and would move the fitted widths in their last digits.
