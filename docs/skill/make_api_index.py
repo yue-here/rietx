@@ -100,6 +100,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "the readers and writers are in `api-io.md`.",
         ("rx.read_pattern", "rx.read_pdcif",
          "rx.Structure.from_cif",
+         "rx.Structure.from_standard",
          "rx.Instrument.bragg_brentano", "rx.Instrument.debye_scherrer",
          "rx.estimate_mu_r", "rx.auto_background", "rx.diagnose",
          "rx.load_instrument_profile", "rx.save_instrument_profile",
@@ -281,7 +282,7 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
         "The figure index",
         "Load it when you want a picture of a structure: a refined model to "
         "look at, a figure for a report, or a view down a zone axis; or a "
-        "pattern drawn before any model exists.",
+        "pattern drawn before any model exists, or a fit drawn while it runs.",
         (
             (
                 "Drawing a structure",
@@ -421,6 +422,20 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "figure and its numbers. `title=` names either figure; the "
                 "default draws none.",
                 ("rx.viz.plot_pattern",),
+            ),
+            (
+                "Drawing a fit while it runs",
+                "To draw a fit live, ask the stream for a preview. "
+                "`EventStream(callback=cb, preview=True)`, passed as `events=`, "
+                "hands `cb` each accepted `eval` with a `preview` key beside "
+                "`data`: `two_theta` (`tof` on a bank), `y_calc` and `values` "
+                "(each moving path's value). Magnetic moment components are not "
+                "in `values` (#1626). A joint fit raises; in Le Bail mode the "
+                "curve steps at a stage's end. (Measured: WP-1949, it costs "
+                "0.02 ms an accepted `eval`; `predict()` on a fresh grid took "
+                "548 ms. The last preview lies within 4.4e-6 of `predict()` in "
+                "Rietveld mode, 5e-20 in Pawley, 2.6e-4 in Le Bail.)",
+                ("rietx.history.EventStream",),
             ),
         ),
     ),

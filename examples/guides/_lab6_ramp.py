@@ -75,11 +75,13 @@ def standard():
 
 def starting_model():
     """What you would have before the first fit: the cell 0.1 % off, no zero
-    shift, and W 50 % too large, so the peaks are about 20 % too wide."""
+    shift, and W 50 % too large, so the peaks are about 20 % too wide.  The
+    wavelength is fixed, because the patterns are made at exactly this one."""
     structure = lab6()
     for edge in "abc":
         getattr(structure.phases[0].cell, edge).value = A0 * 1.001
     instrument = rx.Instrument.debye_scherrer(wavelength=0.4139)
+    instrument.source.lines[0].wavelength.vary = False
     instrument.profile.w.value = 2.5e-4 * 1.5
     instrument.background = rx.BackgroundChebyshev.with_terms(3)
     return structure, instrument

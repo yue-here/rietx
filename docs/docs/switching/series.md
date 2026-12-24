@@ -9,7 +9,7 @@ The typical temperature series runs on an unchanged instrument.
 Each of the three programs runs it the same way: calibrate the instrument, fix its parameters, and refine the specimen on each pattern in turn.
 rietx runs it in three steps:
 
-1. Calibrate the instrument on a standard with `plan="lab_calibrate"`, its certified cell held, or on patterns of the series you choose.
+1. Calibrate the instrument on a standard with `plan="instrument_calibrate"`, its certified cell held, or on patterns of the series you choose.
 2. Pass the calibrated instrument to `rx.refine_sequential` with `plan="series_sample_refine"`.
    The plan refines each pattern's scale, background, lattice parameters and specimen broadening, and on a flat plate the specimen displacement.
    It refines no other instrument parameter, so the zero shift and the profile terms keep the calibrated values on every pattern.
