@@ -1317,6 +1317,13 @@ def _magnetic_component_drawn(phase, instrument) -> bool:
         return False
 
 
+#: :data:`FLOOR_SEEDS`' size for a width in deg 2θ, and through its square for
+#: a Gaussian variance in deg².
+FLOOR_SEED_DEG = 1e-3
+
+#: :data:`FLOOR_SEEDS`' size for an extinction coefficient in µm².
+FLOOR_SEED_UM2 = 1e-3
+
 #: A typical size for a width-like row, keyed by the unit its
 #: :class:`Parameter` declares.  One reader: the forward-difference step of a
 #: row bounded below at 0 is sized by it (``optimize.least_squares._fd_typicals``,
@@ -1334,7 +1341,12 @@ def _magnetic_component_drawn(phase, instrument) -> bool:
 #: below its neighbours.  WP-1938 refines every row in its own units, so the
 #: column at a floor is the physical one and that seed is gone; the sizes
 #: stayed, being the step's.  A new width unit belongs here.
-FLOOR_SEEDS: dict[str, float] = {"deg": 1e-3, "deg^2": 1e-3 ** 2, "um^2": 1e-3}
+#:
+#: The two sizes are the named numbers above, so the audit walk sees them (it
+#: cannot see into a dict); the deg² entry is the deg one squared by
+#: construction (WP-2017 Q22b).
+FLOOR_SEEDS: dict[str, float] = {"deg": FLOOR_SEED_DEG, "deg^2": FLOOR_SEED_DEG ** 2,
+                                 "um^2": FLOOR_SEED_UM2}
 
 
 @dataclass(frozen=True)
@@ -5143,9 +5155,9 @@ class ParameterTable:
         """Clear the hold on each held entry at ``paths``, returning them.
 
         For a measurement that frees a held row and fixes it again before it
-        returns, the support test's alone (WP-2320); :meth:`_restore_holds`
-        puts each hold back.  Nothing is rebuilt, since only ``set_vary``
-        reads the flag.
+        returns: the support test's (WP-2320) and the exchange scan's;
+        :meth:`_restore_holds` puts each hold back.  Nothing is rebuilt, since
+        only ``set_vary`` reads the flag.
         """
         lifted = [e for e in self.entries if e.path in paths and e.held]
         for e in lifted:
@@ -5673,6 +5685,16 @@ class ParameterTable:
             lo.append(e_lo)
             hi.append(e_hi)
         return np.asarray(lo), np.asarray(hi)
+
+    def free_bounds(self) -> dict[str, tuple[float, float]]:
+        """:meth:`bounds` by path and in physical units, whatever
+        :meth:`apply_value_scale` did to the free columns."""
+        lo, hi = self.bounds()
+        out = {}
+        for path, a, b in zip(self.free_paths, lo, hi, strict=True):
+            s = self._value_scale.get(path, 1.0)
+            out[path] = (float(a * s), float(b * s))
+        return out
 
     def decode(self, theta: np.ndarray) -> dict[str, float]:
         """Free vector → full physical value dict, via C·θ + d."""

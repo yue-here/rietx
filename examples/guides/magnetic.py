@@ -51,11 +51,11 @@ print(f"{row.atom} ({row.ion}): |m| = {row.magnitude:.2f} ± {row.magnitude_esd:
       "supported" if row.supported else "not supported")
 
 print([d.code for d in result.diagnostics if d.code.startswith("MOMENT")])
-size = next(p for p in result.parameters if p.path == moment[0])
+size = result.parameter(moment[0])
 print(f"modulus: 95 % interval {size.interval.lower:.2f} to {size.interval.upper:.2f} μB")
 
 # the angle's interval is computed only when asked for
-polar = next(p for p in result.parameters if p.path == moment[1])
+polar = result.parameter(moment[1])
 angle = ref.profile_interval(data, moment[1])
 inside = angle.lower <= math.pi / 2 <= angle.upper
 print(f"polar angle: esd {polar.stderr}, 95 % interval includes 90°: {inside}")

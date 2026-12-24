@@ -1520,7 +1520,7 @@ def _entry_from_result(index: int, label: str, x: float | None,
         absorption=copied(result.absorption),
         microstructure=[m.model_copy(deep=True) for m in result.microstructure],
         air_scatter_chi2_share=result.air_scatter_chi2_share,
-        roughness_depression=result.roughness_depression,
+        roughness_intensity_decrease=result.roughness_intensity_decrease,
         low_angle_residual=copied(result.low_angle_residual),
         diagnostics=list(result.diagnostics),
         n_iterations=sum(s.n_iterations for s in result.stages),
@@ -4235,7 +4235,7 @@ def _direction_gaps(forward: SeriesResult,
     for path in forward.paths(varied_only=False):
         if path in relative:
             continue
-        f, b = forward.trajectory(path), backward.trajectory(path)
+        f, b = forward._points(path), backward._points(path)
         first_in_b: dict[str, int] = {}
         for j, label in enumerate(b.labels):
             first_in_b.setdefault(label, j)

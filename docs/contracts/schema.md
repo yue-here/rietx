@@ -1412,10 +1412,10 @@ Also in 0.64 (WP-2018): ``CandidateGroup.delta_bic`` may be ``None``, where the
 predicted χ² is not positive, and was 0 there.  ``ParameterCandidate.delta_bic``
 and ``CandidateGroup.delta_bic_raw_n``, already optional, are ``None`` there too.
 
-Also in 0.64 (WP-2005): ``RefinementResult.roughness_depression`` and
-``PatternResult.roughness_depression`` are new, ``None`` where the geometry
+Also in 0.64 (WP-2005): ``RefinementResult.roughness_intensity_decrease`` and
+``PatternResult.roughness_intensity_decrease`` are new, ``None`` where the geometry
 declares no roughness.  ``SeriesEntry`` gains ``restraints``, ``absorption``,
-``microstructure``, ``air_scatter_chi2_share``, ``roughness_depression`` and
+``microstructure``, ``air_scatter_chi2_share``, ``roughness_intensity_decrease`` and
 ``low_angle_residual``, each a copy of the pattern's own result field and empty where that is.
 
 Also in 0.64 (WP-2005): ``Identifiability.roughness_absorption`` is new, R² of
@@ -1429,3 +1429,14 @@ Also in 0.64 (the review of #2350): ``PhaseQuantity.cell_mass`` and
 ``PhaseQuantity.zmv`` are ``None``, with ``z``, ``molar_mass`` and
 ``element_counts``, for a phase that states a cell and no atoms.  They were
 the placeholder carbon's.  An older build refuses a row holding the ``None``.
+
+Also in 0.64 (#1059): ``IndexCaveat`` gains ``position_precision_low``.  An
+older build refuses an ``IndexingResult`` carrying it.
+``CellCandidate.engines_unfinished`` is new, a list of the engines that never
+finished searching the cell's crystal system, defaulted to ``None`` ("not
+recorded").
+
+Also in 0.64 (WP-1990): ``RefinementResult.stages`` is ``None`` on a history step
+the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the list
+as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
+result holding the ``None``.

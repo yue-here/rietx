@@ -104,7 +104,7 @@ from .schemas import (
     UnmatchedPeak,
     VerificationOutcome,
 )
-from .strain import analyse_strain
+from .strain import analyse_strain, drawn_phases
 from .texture import analyse_texture
 
 __all__ = [
@@ -332,6 +332,25 @@ def _nominal_axial(shapes, structure, instrument, values):
     return twin.derivative_bases(at)
 
 
+def _widths_at_floor(structure, values) -> frozenset[str]:
+    """The sample widths no phase can make any smaller.
+
+    A phase with a Stephens block is left out for ``lor_strain``: the block
+    replaces that width, so the stored value draws nothing.  With no phase left
+    to ask, nothing is claimed.
+    """
+    if structure is None:
+        return frozenset()
+    out = set()
+    for name in ("lor_size", "lor_strain"):
+        room = [values[f"phases.{i}.{name}"] > getattr(phase, name).min
+                for i, phase in enumerate(structure.phases)
+                if not (name == "lor_strain" and phase.microstrain is not None)]
+        if room and not any(room):
+            out.add(name)
+    return frozenset(out)
+
+
 def _twin(model, structure, instrument, window_area_tol):
     """``model`` compiled again at ``window_area_tol`` on its own grid: the
     same channels, σ, moment frames and orbit split (WP-2052), and its Le Bail
@@ -553,14 +572,16 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # the maturity gate: an uncorrected intensity or width *direction* is a
     # common *cause* of an immature fit, so these must still speak when the rest
     # of Layer 1 abstains.
-    report.texture = analyse_texture(shapes, values)
+    drawn = drawn_phases(shapes, values)
+    report.texture = analyse_texture(shapes, values, drawn=drawn)
     # phases carrying the spherical-harmonics texture (WP-1960), whose
     # remedy for a leftover single-axis signature is the order, never a
     # March-Dollase block the schema would refuse beside it
     harmonic = frozenset(ip for ip, cp in enumerate(model.phases)
                          if cp.tex_basis is not None)
     report.strain = analyse_strain(model, values,
-                                   instrument_y_refined=instrument_y_refined)
+                                   instrument_y_refined=instrument_y_refined,
+                                   drawn=drawn if shapes is model else None)
     # The satellite arm (WP-1326) is computed here, on the same terms and for
     # the same reason as texture and strain: intensity the model puts nowhere
     # is a *cause* of an immature fit, so the arm must still speak when the
@@ -627,7 +648,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                               axial_off=nominal_axial is not None,
                               capillary_offsets_held=(
                                   model.geometry_kind == "debye_scherrer"
-                                  and not model.radius_mm))
+                                  and not model.radius_mm),
+                              widths_at_floor=_widths_at_floor(structure, values))
     predicted = estimate_delta_chi2(result, attributions)
     for action in actions:
         action.expected_delta_chi2 = predicted

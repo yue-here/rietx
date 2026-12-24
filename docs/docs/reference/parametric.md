@@ -46,7 +46,7 @@ Pin the variable at values either side, refit everything else, and read where χ
 decl = rx.Declaration(parametric=equations)
 best = refine_joint(patterns, structure, instruments, plan="mccusker_default",
                     coordinates=coords, variables=variables, declare=decl)
-row = next(p for p in best.parameters if p.path == "vars.Tc")
+row = best.parameter("vars.Tc")
 st = best.statistics
 cut = 4.0 * st.chi2 / (st.n_points - st.n_free_parameters) * st.esd_inflation ** 2
 profile = {}
@@ -396,8 +396,10 @@ An equation that starts outside a limit runs without it.
 A target the answer leaves on a bound is named in the `CONSTRAINT_ACTIVE` finding, as `parametric equation '<name>' (<target> bounds)`.
 Each pattern whose target sits on its bound also gets a `FLOOR_HIT` or `BOUND_HIT` warning, with `where` naming that pattern's `pattern.<h>.` path, as a free parameter on its bound does.
 TRF takes no such constraint, and neither does an `"expression"` equation, which is not linear in its variables.
-There a target can leave its range.
+LM also drops it for a pattern whose target starts out of bounds.
+Then a target can leave its range.
 The fit then finishes and carries `PARAMETRIC_OUT_OF_RANGE`, below.
+[The guide on limits](../guides/limit.md#guide-limit-equation) shows a formula that holds.
 
 ## Fitting a declaration
 

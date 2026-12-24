@@ -824,7 +824,7 @@ def test_the_bibliography_label_is_hidden_and_the_rule_reaches_all_of_them(built
 #: generated bibliography.  Derived rather than listed, so a chapter added to
 #: Theory inherits the guards below.
 def _part_two() -> list[Path]:
-    pages = [p for p in DOCS_PAGES if p.parent == THEORY_DIR and p.name != "references.md"]
+    pages = [p for p in DOCS_PAGES if p.parent == THEORY_DIR and not p.name.startswith("references")]
     assert len(pages) > 5, "Part 2 chapters not found — has the tree moved?"
     return pages
 

@@ -391,7 +391,11 @@ def test_an_absent_phase_under_pawley_lines_is_held_and_named(stored, refined):
     _save(result, f"pawley_over_absent_{stored:g}{'_refined' * refined}.png")
     assert result.stages[-1].held == ["phases.1.cell.a"]
     (found,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
-    assert found.where == ["phases.1.cell.a"]
+    # a refined scale that ended on its floor is named here too (WP-2018 Q3)
+    floored = [p.path for p in result.parameters
+               if p.path == "phases.1.scale" and p.at_bound]
+    assert found.where == ["phases.1.cell.a", *floored]
+    assert "FLOOR_HIT" not in {d.code for d in result.diagnostics}
     assert "(Si)" in found.message
     assert ("the data cannot show whether the phase is present" in found.message)
     assert "no Pawley line covers" in found.suggestion

@@ -138,7 +138,8 @@ FEATURES: tuple[Feature, ...] = (
        "the anisotropic displacement tensor (to_structure(aniso=True))",
        "adps", "u11", "u22", "u33", "u12", "u13", "u23"),
     _f("parameter declarations", Stance.READ,
-       "a named parameter an equation may reference", "prm", "local"),
+       "a named parameter an equation may reference, with its edits in file "
+       "order", "prm", "local", "existing_prm"),
     _f("magnetic moments", Stance.READ,
        "the site magnetic moments and the Landé g "
        "(to_structure(magnetic_symmetry=...))",
@@ -337,10 +338,6 @@ FEATURES: tuple[Feature, ...] = (
            "phase's `weight_percent`",
        # §22.1.6 in version 9 (WP-1530).
        macros=("MVW",)),
-    _f("parameter attribute edits", Stance.REPORTED,
-       "an edit to a parameter declared elsewhere", "existing_prm",
-       why="it changes a parameter after its declaration, so a value read at "
-           "the declaration is not necessarily the one the refinement used"),
 
     # --------------------------------------------------------------- ignored
     _f("structure output", Stance.IGNORED,

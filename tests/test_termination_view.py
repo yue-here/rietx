@@ -372,6 +372,34 @@ def test_series_deliverable_prints_every_deciding_row():
         assert row in text, row
 
 
+def test_series_deliverable_tells_a_floored_scale_from_a_held_path():
+    """``PHASE_UNCONSTRAINED`` names the scale on its floor it absorbed beside
+    the paths it held.  The row reads ``at_bound`` True, so the summary lists
+    it as on a bound: a floored value is a limit the fit reached, not the
+    value handed in."""
+    from rietx.schemas.common import Diagnostic
+    from rietx.schemas.results import RefinedParameter
+    from rietx.schemas.sequential import SeriesEntry
+
+    def entry(k, where):
+        told = Diagnostic(level="warning", code="PHASE_UNCONSTRAINED",
+                          message="m", where=where)
+        return SeriesEntry(index=k, label=f"p{k}", x=float(k), parameters=[
+            RefinedParameter(path="phases.0.cell.a", value=4.15, stderr=1e-5,
+                             at_bound=False),
+            RefinedParameter(path="phases.1.scale", value=0.0, stderr=1e-3,
+                             at_bound=True)], diagnostics=[told])
+
+    text = _series_result(entries=[
+        entry(0, ["phases.1.cell.a", "phases.1.scale"]),
+        entry(1, ["phases.1.scale"]),
+        SeriesEntry(index=2, label="p2", x=2.0)]).summary(deliverable="series")
+    (held,) = [ln for ln in text.splitlines() if "phase support: held" in ln]
+    assert "held in 1 of 3 patterns (phases.1.cell.a)" in held
+    (bound,) = [ln for ln in text.splitlines() if "phase support: on a bound" in ln]
+    assert "on a bound in 2 of 3 patterns (phases.1.scale)" in bound
+
+
 def test_series_deliverable_says_a_one_way_chain_did_not_measure_ordering():
     """An empty ``direction_gaps`` is not evidence.  A forward-only chain
     never ran the comparison that fills it."""

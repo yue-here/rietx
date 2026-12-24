@@ -152,8 +152,8 @@ that term quotes each fraction as if the phase were known, which an agent did on
 16 of 48 patterns of a real series. The fractions themselves are the fit's.
 Remove the phase and refit for esds, or run `ref.profile_fraction(data, phase)`
 for a range. A scale that refined to 0.0 keeps its esd, reads `at_bound=True`
-and fires `FLOOR_HIT`, even when `PHASE_UNCONSTRAINED` is silent because the
-scale is the phase's only free parameter. It usually means the phase is absent.
+and fires `FLOOR_HIT`, or `PHASE_UNCONSTRAINED` says so where it fires. It
+usually means the phase is absent.
 
 `profile_fraction` pins each of the phase's free width terms at 12 widths (`axes=`
 names one), refits the rest, and reads the fraction and χ² at each:
@@ -180,7 +180,7 @@ scale, ADPs and texture cannot produce, and the Le Bail gap ratio is 2.9. Phase 
 **done**. A structure determination is **not**: its next move is chemistry, since
 finer profile corrections cannot help.
 
-Disordered guests or solvent in pores (McCusker et al. 1999 §6): take the scale from the high-angle data and `ref.hold` it, find the missing density in a difference Fourier map, add an atom there with free `occ` and a large `biso`, and `ref.unhold` the scale once every guest site is in; `BISO_UNUSUALLY_LARGE` on it is expected. Its electron count depends on that `biso`, a model error no esd carries: check it against an independent loading (TGA, an isotherm).
+Disordered guests or solvent in pores (McCusker et al. 1999 §6): take the scale from the high-angle data and `ref.hold` it, find the missing density with `rx.fourier_maps`, add an atom there with free `occ` and a large `biso`, and `ref.unhold` the scale once every guest site is in; `BISO_UNUSUALLY_LARGE` on it is expected. Its electron count depends on that `biso`, a model error no esd carries: check it against an independent loading (TGA, an isotherm).
 
 ## Microstructure: what a domain size is, and what it is not
 

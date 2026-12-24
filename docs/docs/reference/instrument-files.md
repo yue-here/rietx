@@ -41,6 +41,8 @@ bragg_brentano False
 
 `instrument_profile` is the format tag, and a file without it is refused.
 `schema_version` is the package schema the file was written under.
+A misspelled field raises a `ValueError` that names the file and the field it is close to.
+Any other key at the top level, such as a note you add, is left alone.
 
 The file leaves out what belongs to one specimen rather than to the diffractometer:
 

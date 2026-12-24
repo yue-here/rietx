@@ -459,7 +459,8 @@ def test_run_multi_least_squares_guards_both_closures_and_reports_the_count(
         return SimpleNamespace(x=np.asarray(x0), cost=0.5 * float(r @ r),
                                nfev=3, status=1, jac=J, fun=r,
                                termination="ftol", n_truncated=0, truncated_by={},
-                               active_mask=np.zeros(len(x0), dtype=int))
+                               active_mask=np.zeros(len(x0), dtype=int),
+                               active_rows=None)
 
     if solver == "trf":
         monkeypatch.setattr(lsq, "least_squares", driver)
