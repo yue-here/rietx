@@ -31,6 +31,7 @@ from rietx.indexing.engines import (
     CENTRINGS,
     SHIFT_TEMPLATES,
     SYSTEM_ORDER,
+    SearchSpec,
     engine_names,
 )
 from rietx.io import instrument_profile
@@ -414,8 +415,8 @@ def test_the_skill_command_names_the_section_and_the_harness(tmp_path, capsys):
 # ----------------------------------------------------------------------
 # a search, a reader option, a recipe
 # ----------------------------------------------------------------------
-@pytest.mark.parametrize("cls", [SearchSpecSpec])
-def test_a_stored_search_refuses_a_word_no_search_knows(cls):
+@pytest.mark.parametrize("cls", [SearchSpec, SearchSpecSpec])
+def test_a_search_and_its_stored_form_refuse_the_same_words(cls):
     for right, wrong in cases(SYSTEM_ORDER):
         for bad in ({"systems": (wrong,)}, {"centrings": {wrong: ("P",)}}):
             with pytest.raises(ValueError, match=f"did you mean {right!r}"):
@@ -428,6 +429,11 @@ def test_a_stored_search_refuses_a_word_no_search_knows(cls):
     good = cls(systems=SYSTEM_ORDER, centrings=CENTRINGS)
     assert tuple(good.systems) == tuple(SYSTEM_ORDER)
     assert all(cls(shift_template=t).shift_template == t for t in SHIFT_TEMPLATES)
+
+
+def test_a_search_refuses_one_system_typed_as_a_bare_string():
+    with pytest.raises(ValueError, match=re.escape("systems=['cubic']")):
+        SearchSpec(systems="cubic")
 
 
 def test_an_unknown_reader_option_names_the_option(pattern_file):

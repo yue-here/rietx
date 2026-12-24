@@ -61,16 +61,15 @@ or not it listed them all. *Named* means it did.
 | `rietx index --preset` | a traceback, named | named |
 | `rietx skill --print`, `--agent` | refused | named |
 | `rietx gui --backend`, `--solver` with no project | accepted, then every project refused | named |
-| `SearchSpec`: `systems` | **silent** | as before, a question to Mike |
-| `SearchSpec`: a `centrings` key | **silent** | as before, a question to Mike |
-| `SearchSpec`: `shift_template` | a bare `KeyError`, in mid-search | as before, a question to Mike |
+| `SearchSpec`: `systems` | **silent** | named |
+| `SearchSpec`: a `centrings` key | **silent** | named |
+| `SearchSpec`: `shift_template` | a bare `KeyError`, in mid-search | named |
 | `SearchSpecSpec`, `IndexingControls` | refused | named |
 | `read_pattern`: an option's name | refused | named |
 | `read_pattern`: the word given to `axis=` | refused | refused, listing both |
 | recipe: a field the reader looks for | **silent** | reported, named |
 
-39 rows: 7 silent, 31 refused and 1 named before; 2 silent, 4 refused and 33 named after. Mike's
-answer decides the 3 `SearchSpec` rows.
+39 rows: 7 silent, 31 refused and 1 named before; 0 silent, 3 refused and 36 named after.
 
 **Not changed.**
 - `Stage(turnon=)` is a dataclass, and python's `TypeError` names the wrong keyword only.
@@ -91,8 +90,7 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
 
 - [x] `schemas.common.Base`: constructor, stored document and assignment name the likely field or word
 - [x] The project, history, saved-plan and instrument-profile readers name the file and the word in one line
-- [ ] `SearchSpec` refuses the words `SearchSpecSpec` refuses, through one checker
-  (branch `wp2421-searchspec-words`, Mike's to answer)
+- [x] `SearchSpec` refuses the words `SearchSpecSpec` refuses, through one checker
 - [x] The `.rxt` parser: stage words, left-over words, and a near miss on each refusal
 - [x] The command line: commands, options and `rietx index`'s three word lists
 - [x] Reader options and recipe fields
@@ -115,6 +113,11 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
 
 ## Handover log
 
+- **2026-12-24 (second)** — `SearchSpec` refuses an unknown word on this branch, and the pull request
+  asks Mike whether it should. Measured since the entry below: a monoclinic search in the I or A
+  setting runs today and ranks the right cell first, on simulated lines of a 9.0, 5.7, 10.4 Å,
+  β = 95° cell. This branch refuses it, because `CENTRINGS` lists P and C for monoclinic. GSAS-II
+  offers I2/m and A2/m (`bravaisSymb`, `GSASIIpwdGUI.py`). So the list may have to grow first.
 - **2026-12-24** — created and built. A person who misspells a name in a project file, the GUI's
   Text tab, a shell command or a recipe is now told which name was probably meant. Eight
   misspellings used to pass without a word, and the survey above lists them. No open WP owned the

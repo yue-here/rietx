@@ -83,8 +83,8 @@ def check_search_words(*, systems: Iterable[str] | None = None,
     """Refuse a word of a search that names nothing, before any search (WP-2421).
 
     A misspelt system matched no system, so the search looked in none of them
-    and reported that it found no cell.  The stored search, ``SearchSpecSpec``,
-    asks here.
+    and reported that it found no cell.  :class:`SearchSpec` and its stored
+    mirror ``SearchSpecSpec`` both ask here.
     """
     if isinstance(systems, str):
         # a bare name would be read letter by letter
@@ -465,6 +465,8 @@ class SearchSpec:
             raise ValueError(f"n_unindexed={n!r}: an int, {INLIERS!r} or None")
         if isinstance(n, int) and not isinstance(n, bool) and n < 0:
             raise ValueError(f"n_unindexed={n} is negative")
+        check_search_words(systems=self.systems, centrings=self.centrings,
+                           shift_template=self.shift_template)
 
     @classmethod
     def from_formula(cls, formula: str, *,
