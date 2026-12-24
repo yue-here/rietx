@@ -579,8 +579,10 @@ def test_an_export_asks_the_phases_for_atoms(opened, built, tmp_path):
     refusal = _refused(lambda: session.export("gsas2", {"preview": True}),
                        code="EXPORT_UNAVAILABLE", status=409)
     assert "'indexed'" in refusal.message
-    # the drawing keeps the cell, and says what its atom is
-    assert "placeholder" in session.structure3d(0)["note"]
+    # the drawing keeps the cell, and leaves the placeholder out
+    drawn = session.structure3d(0)
+    assert drawn["atoms"] == [] and drawn["edges"]
+    assert drawn["note"] == "This phase states a cell and no atoms"
     # extracted intensities are the phase's own, and its atom still is not
     phases = session.project.refinement.structure.phases
     phases[-1] = phases[-1].model_copy(update={"intensities": "extracted"})

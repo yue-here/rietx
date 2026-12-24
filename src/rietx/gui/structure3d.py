@@ -50,6 +50,7 @@ import numpy as np
 
 from ..crystallography.adp import cartesian_basis, reciprocal_axis_lengths, ustar_from_ucif
 from ..crystallography.symmetry import expand_orbit, resolve_group
+from ..schemas.structure import is_scaffold_phase
 
 #: Semi-axes are drawn at ``k(p)·√λ``.  ``k`` is the radius of the sphere of
 #: probability ``p`` for a trivariate normal, i.e. ``√χ²₃(p)`` — the ORTEP
@@ -723,6 +724,11 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
     ``polyhedra_dropped`` lists.  ``note`` says the same in words.
     ``rietx.viz.render_structure`` never draws a trimmed cell from a
     structure: it raises past its own ``max_atoms``, as the block does.
+
+    A phase that states a cell and no atoms is drawn as its bare cell: the one
+    atom it holds is :func:`~rietx.schemas.structure.lebail_scaffold`'s
+    placeholder, so ``sites`` and ``atoms`` are empty and ``note`` says why
+    (WP-2004).
     """
     box = _extent(extent)
     if box != DEFAULT_EXTENT:
@@ -746,6 +752,10 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
     if not 0 <= phase < len(phases):
         raise IndexError(f"no phase {phase} (this structure has {len(phases)})")
     ph = phases[phase]
+    bare = is_scaffold_phase(ph)
+    if bare:
+        # a copy, so the placeholder leaves the drawing and not the model
+        ph = ph.model_copy(update={"atoms": []})
     cell = ph.cell.lengths_angles()
     basis = cartesian_basis(*cell)            # lattice vectors as columns, Å
     astar = reciprocal_axis_lengths(*cell)
@@ -760,6 +770,8 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
     minor = minor_sites(ph)
     left_out = minor if disorder == "major" else set()
     sites, atoms, notes, every = _expand(ph, phase, sg, basis, astar, max_atoms, left_out)
+    if bare:
+        notes.append("This phase states a cell and no atoms")
     n_cell = len(atoms)
     # what the caps leave out, as numbers beside the words in ``note``: the
     # figure's report reads these and never parses ``note`` (#665)

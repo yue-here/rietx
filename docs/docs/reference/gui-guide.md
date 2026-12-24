@@ -319,6 +319,9 @@ switch per polyhedron formula. Clearing `Atoms` hides every atom and keeps the
 bonds and polyhedra. The view menu, `⋯`, holds `Reset view`, `Drawing…`,
 `Save image…` and `Copy image`.
 
+A phase with a cell and no atoms is drawn as its bare cell, and the title line
+says so.
+
 The projection is parallel and there is no axis box, so the cell's own a, b, c
 edges are the frame of reference. Drag to rotate (a free trackball),
 `Shift`-drag or right-drag to pan, and scroll to zoom. Double-click resets the

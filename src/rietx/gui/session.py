@@ -2426,11 +2426,6 @@ class GuiSession:
                            where=["phase"]) from None
         except ValueError as exc:
             raise GuiError(str(exc), where=["probability"]) from None
-        if is_scaffold_phase(structure.phases[int(phase)]):
-            # said here: the drawing's module imports no schema (WP-1505)
-            built["note"] = ". ".join(x for x in (
-                "This phase states a cell and no atoms; the atom drawn is a "
-                "placeholder", built["note"]) if x)
         # the planar rings ride with the drawing they were found on, for the
         # drawer's "fill planar rings" (WP-1548); a ring is the server's to find
         # as a polyhedron is, and the walk is bounded (rings.MAX_RING_DEGREE)
