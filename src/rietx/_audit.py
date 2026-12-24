@@ -2411,6 +2411,94 @@ ROWS: tuple[Row, ...] = (
                   "5 % of the strongest, and check those set-aside lines against the leading "
                   "candidate's predicted positions"),
         scope=("all",)),
+    Row("JANA_CONSTRAINTS_NOT_CARRIED", "code", tier=1, ambiguity=1,
+        evidence=("warning; a record of what a read did not carry: the .m50's REFINE "
+                  "section states equation/restric/fixed/keep commands (Jana98 manual "
+                  "p. 224), which the reader keeps on JanaModel.constraints and applies "
+                  "to nothing; a command is found whole or extended anywhere on its line; an "
+                  "abbreviation is recognised from three letters, or from two where a line "
+                  "starts, since an argument may be an element; a shorter one is not "
+                  "reported; a line that is no constraint can be listed; fires when one is "
+                  "found and diagnostics= is passed; acts on nothing "
+                  "(test_a_constraint_is_reported_wherever_and_however_it_is_written, "
+                  "test_an_element_named_on_a_refine_line_is_no_constraint)"),
+        response="warning",
+        responds=("tie or hold the coordinates, occupancies or ADPs the listed "
+                  "commands name before comparing them with the Jana run's"),
+        scope=("all",)),
+    Row("JANA_COORDINATES_SYMMETRY_FIXED", "code", tier=1, ambiguity=1,
+        evidence=("info; fires when a site's coordinate keys are only on components its "
+                  "symmetry fixes (no row of coordinate_basis moves a keyed component), "
+                  "so those keys name no free coordinate: every key of a fully fixed position, "
+                  "the same reading as GSAS_EXP_COORDINATES_SYMMETRY_FIXED "
+                  "(test_the_structure_carries_occupancy_and_symmetry, Pbam 2a), "
+                  "and a key on z alone at (x, y, 0) "
+                  "(test_keys_only_on_a_symmetry_fixed_component_are_said, Pbam 4g)"),
+        grounds='Site symmetry fixes it.',
+        response='info',
+        responds='nothing, a key on a fixed coordinate cannot refine anything'),
+    Row("JANA_KEYS_MAY_BE_IGNORED", "code", tier=1, ambiguity=1,
+        evidence=("warning; a reading rule from the format's documentation: the "
+                  "Jana98 manual states that REFINE in automatic mode ignores the .m40 "
+                  "keys of all but scales, occupancies and twin volumes (p. 225, Table "
+                  "13) and gives autkeys 1 as the default (p. 236), a default that rests on "
+                  "the Jana98 manual alone (no later document states it); fires "
+                  "exactly when the .m50's REFINE section does not state autkeys 0; "
+                  "acts on nothing"),
+        response="warning",
+        responds=("confirm which coordinates, occupancies and ADPs the Jana run "
+                  "refined before the keys on the model are taken as its protocol"),
+        scope=("all",)),
+    Row("JANA_NOT_CARRIED", "code", tier=1, ambiguity=1,
+        evidence=("info; a record of three things a build did not carry and that differ "
+                  "from file to file: a phase the .m41 gives no cell (the .m50 cell "
+                  "taken), a stated fneutron or formtab (rietx computes its "
+                  "own scattering factors), and .m40 "
+                  "lines after the declared atoms "
+                  "(test_rows_after_the_declared_atoms_are_counted_and_named); "
+                  "fires only when one of them is present and diagnostics= is passed "
+                  "(test_clauses_that_read_the_same_on_every_file_are_cut, "
+                  "test_a_stated_form_factor_table_is_reported_not_carried); the no-.m41-cell "
+                  "clause takes the .m50 cell, and the record acts on nothing"),
+        grounds=("A capability limit of the reader, named item by item; the clauses "
+                 "that read the same on every file were cut (PR #1627 review), except the "
+                 "count of trailing .m40 lines, which any s.u. block triggers."),
+        response="info",
+        responds=("note which parts of the Jana set the structure does not hold; where the "
+                  ".m50 cell was taken, check that it is the cell the run refined"),
+        scope=("all",)),
+    Row("JANA_PRINTED_DIGIT_REPAIRED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic on the file's own digits, read off each token as "
+                  "cif._printed_half does (no print width assumed): an ai whose "
+                  "occupancy (ai x the site's symmetry order) lies within half a unit "
+                  "of its last digit times that order of a full site is read as full (never a "
+                  "printed zero, which is an absent atom: "
+                  "test_an_ai_printed_zero_is_an_absent_atom), "
+                  "and a U^ij with an allowed tensor within half a unit of each component's "
+                  "own last digit (a printed zero held exact) is moved onto it (cif._project_printed_adps' rule, CIF_ADP_SYMMETRY_PROJECTED); "
+                  "an ai more than the box above full is refused, one further below full is read "
+                  "as a partial site, and a tensor past the box is refused by the table; "
+                  "tests: test_ai_is_read_to_its_own_last_printed_digit, "
+                  "test_a_uij_is_moved_within_its_own_last_printed_digit, "
+                  "test_a_tied_tensor_rounded_in_its_last_digit_is_read_on_the_site, "
+                  "test_a_build_says_each_kind_under_its_own_code (Fm-3m 4a, ai "
+                  "0.020833 x 48 = 0.999984)"),
+        grounds=("Arithmetic: the move is no larger than the file's own rounding, so the "
+                 "value stored is one the file's print admits; past it a tensor or an occupancy "
+                 "above full is refused, naming the site, and one below full is read as "
+                 "the partial site it states."),
+        response="info",
+        responds=("note which sites' ai or U^ij were read within their last printed digit; "
+                  "where ai is printed to few digits, check that the site is meant to be "
+                  "full")),
+    Row("JANA_SCALE_NOT_COMPARABLE", "code", tier=1, ambiguity=1,
+        evidence=("info; the phase scale is seeded at 1e-3, as the .EXP and .gpx "
+                  "conversions seed theirs (GSAS_EXP_SCALE_NOT_COMPARABLE), since Jana's "
+                  "scale is not a rietx scale; fires on every build with diagnostics= "
+                  "and names the .m40's scale line"),
+        grounds="Arithmetic: two programs' scales differ by their normalisations.",
+        response="info",
+        responds="refine the scale before reading any scale-derived number"),
     Row("K_SEARCH_AT_CHANCE", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when no row of search_kvector clears Boole's bound "
                   "(indexing.kvector.kgrid_bound over the k scored, flat weighting) at alpha, "
@@ -13565,6 +13653,10 @@ ROWS: tuple[Row, ...] = (
                   "predicts them, lists the three readings of a line it does not predict "
                   "(second phase, picker artefact, a supercell's ordering line) without "
                   "ranking them, and names the argument that forbids the retry")),
+    Row("JANA_KEYS_MAY_BE_IGNORED.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1, evidence="arithmetic: names the record the reader cannot see"),
+    Row("JANA_SCALE_NOT_COMPARABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence="arithmetic: names the parameter the reader seeded"),
     Row("K_SEARCH_AT_CHANCE.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: no row clears Boole's bound at alpha, so the suggestion names "
                   "what would move it (more peaks, a paired pattern, a temperature series, k "

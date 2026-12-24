@@ -23,11 +23,10 @@ is raised. The two writers take the same list (`write_topas_inp(...,
 diagnostics=[])`) for the one `_SPECIES_WRITTEN_NEUTRAL` row each emits.
 So the question a project reader answers is not "is my fit wrong"
 but **"is the model I just imported the model that file describes"**, asked
-before a fit exists; the recipe reader answers a related but distinct question
+before a fit; the recipe reader answers a related but distinct question
 of its own, below. GSAS and GSAS-II have a file of their own, §7h,
 [`references/diagnostics-gsas.md`](diagnostics-gsas.md), holding four file
-kinds between them and the writers that put three of them back, under the same
-criterion.
+kinds and three writers; Jana's, §7k, [`references/diagnostics-jana.md`](diagnostics-jana.md).
 
 The TOPAS `.inp` reader's magnetic rows (`TOPAS_MAGNETIC_GROUP_READ`,
 `TOPAS_MOMENT_CONVENTION`) and the FullProf `.pcr` reader's
