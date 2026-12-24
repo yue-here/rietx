@@ -44,8 +44,8 @@ cannot depend on a tolerance.  Only the d-spacings are floating point.
 pluggable generator** (issue #257 A1).  :func:`zone_boundary_candidates` is
 the default WP-1326 fixes — the points where k ≡ −k on the phase's own
 lattice ({0, ½}³ minus the origin on a P lattice, the classes of L*/2L* on a
-centred one), plus the two third-order points on a hexagonal or trigonal
-lattice — reduced to one representative per **star**, since every arm of a star generates the identical
+centred one), plus the two third-order points on a hexagonal P lattice
+— reduced to one representative per **star**, since every arm of a star generates the identical
 satellite list.  A successor that scans the special points and lines of the
 Brillouin zone (Wills, A. S. (2009). *Z. Kristallogr. Suppl.* **30**, 39;
 Hinuma, Y., Pizzi, G., Kumagai, Y., Oba, F. & Tanaka, I. (2017). *Comput.
@@ -75,24 +75,26 @@ superspace group allows at each, are :func:`satellite_rows` (N-W3b).
 from __future__ import annotations
 
 import math
-import numbers
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Literal
 
 import gemmi
 import numpy as np
 
 from .lattice import d_spacings
 from .representation.irreps import (
-    K_MAX_DENOMINATOR,
     KVector,
+    _declared_items,
+    _declared_lambdas,
     as_kvector,
     equivalent_kvectors,
     star,
 )
 from .symmetry import (
     D_RANGE_SLACK,
+    HKL_GRID_FIX,
     MAX_HKL_GRID_POINTS,
     OperatorGroup,
     ReflectionSet,
@@ -149,10 +151,13 @@ def as_propagation_vector(k) -> KVector:
 
     Thin wrapper over
     :func:`~rietx.crystallography.representation.irreps.as_kvector`, kept as its own
-    name because *this* is the door a phase's declared vector comes through
-    and the refusal it raises is the WP's non-goal: a component that is not a
-    rational of denominator ≤ ``K_MAX_DENOMINATOR`` is an incommensurate k,
-    which is a superspace problem this rung fences rather than approximates.
+    name because *this* is the door a phase's declared vector comes through.
+    A ratio, ``Fraction(p, q)`` or ``"p/q"``, is exact at any denominator.  A
+    decimal, a float or a string, is read as the rational of denominator ≤
+    ``K_MAX_DENOMINATOR`` it equals, and refused where it equals none, with the
+    ratio to write in the message (#1851, ruled by Mike 2026-12-15).  An
+    incommensurate k has no ratio and is the WP's non-goal: a superspace
+    problem this rung refuses rather than approximates.
     """
     return as_kvector(k)
 
@@ -312,7 +317,7 @@ def lattice_two_theta(space_group,
             f"refusing to enumerate the reciprocal lattice for cell "
             f"a={cell[0]:g}, b={cell[1]:g}, c={cell[2]:g} Å at "
             f"d_min={d_min:.4g} Å: {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}).")
+            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
     grids = np.meshgrid(*[np.arange(-b, b + 1) for b in bounds], indexing="ij")
     hkl = np.column_stack([g.ravel() for g in grids]).astype(np.int64)
     hkl = hkl[~np.all(hkl == 0, axis=1)]
@@ -361,7 +366,7 @@ def _parent_grid(sg, cell, wavelength: float, two_theta_max: float, *,
             f"c={c:g} Å at d_min={d_min:.4g} Å (λ={wavelength:g} Å, "
             f"2θ_max={two_theta_max:g}°): index ranges ±{hmax}, ±{kmax}, "
             f"±{lmax} span {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}).")
+            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
 
     rng = [np.arange(-n, n + 1) for n in (hmax, kmax, lmax)]
     H, K, L = np.meshgrid(*rng, indexing="ij")
@@ -493,6 +498,8 @@ def satellite_reflections(sg_symbol,
     """
     sg = _resolve(sg_symbol)
     kk = check_propagation_vector(sg, k)
+    _check_code_width(sg, cell, wavelength, two_theta_max, kk, _ORDERS,
+                      caller="satellite_reflections", names="k")
     parents = _parent_grid(sg, cell, wavelength, two_theta_max,
                            apply_structure_absences=apply_structure_absences)
     orbits = _satellite_orbits(sg, cell, parents, kk, wavelength,
@@ -544,10 +551,14 @@ def satellite_d_spacings(space_group,
     which ``tests/test_satellites.py`` asserts.
     """
     sg = _resolve(space_group)
+    images = _laue_images(sg)
+    checked = [check_propagation_vector(sg, k) for k in ks]
+    for kk in checked:
+        _check_code_width(sg, cell, wavelength, two_theta_max, kk, _ORDERS,
+                          images=images, caller="satellite_d_spacings", names="k")
     parents = _parent_grid(sg, cell, wavelength, two_theta_max)
     out: list[np.ndarray] = []
-    for k in ks:
-        kk = check_propagation_vector(sg, k)
+    for kk in checked:
         orbits = _satellite_orbits(sg, cell, parents, kk, wavelength,
                                    two_theta_max, two_theta_min)
         if orbits is None:
@@ -562,8 +573,9 @@ def satellite_d_spacings(space_group,
 # positions at a real modulation vector (WP-1993, N-W3a)
 # --------------------------------------------------------------------------
 
-def _declared_line(q):
-    """``q`` as a :class:`~rietx.crystallography.superspace.ModulationVector`.
+def _declared_line(q, where: str):
+    """``q`` as a :class:`~rietx.crystallography.superspace.ModulationVector`;
+    ``where`` is the call its refusals name, as for every reader below.
 
     Its text (``"(1/2,1/2,γ)"``) is read as
     :func:`~rietx.crystallography.representation.irreps.little_group_on_line`
@@ -579,12 +591,12 @@ def _declared_line(q):
             return ModulationVector.parse(q)
         except ValueError as exc:
             raise ValueError(
-                f"satellite_positions: q={q!r} is not a modulation vector with a "
+                f"{where}: q={q!r} is not a modulation vector with a "
                 f"free direction ({exc}). Spell the line with a parameter letter, "
                 "for example '(1/2,1/2,γ)', and pass its value in lambdas; a "
                 "commensurate k goes to satellite_reflections") from exc
     raise TypeError(
-        f"satellite_positions: q must be a superspace ModulationVector (or its "
+        f"{where}: q must be a superspace ModulationVector (or its "
         f"text, such as '(1/2,1/2,γ)'), not {type(q).__name__} {q!r}. A vector of "
         "numbers does not say which components are exact and which are free: "
         "declare the line with ModulationVector.parse('(1/2,1/2,γ)') and pass the "
@@ -592,68 +604,59 @@ def _declared_line(q):
         "value. A commensurate k on its own goes to satellite_reflections")
 
 
-def _declared_values(q, lambdas) -> tuple:
+def _declared_values(q, lambdas, where: str) -> tuple:
     """One value per free direction: ``Fraction`` (or int) exact, float real."""
     n = q.dimension
     if lambdas is None:
         raise ValueError(
-            f"satellite_positions: q={q.label()} has {n} free parameter(s) and "
+            f"{where}: q={q.label()} has {n} free parameter(s) and "
             "lambdas=None. The line is declared and its values are not inferred: "
             f"pass lambdas with {n} value(s), a Fraction for a commensurate value "
             "or a float for an incommensurate one")
-    vals = tuple(lambdas) if np.ndim(lambdas) else (lambdas,)
-    if len(vals) != n:
-        raise ValueError(
-            f"satellite_positions: q={q.label()} has {n} free parameter(s), and "
-            f"lambdas gives {len(vals)} value(s) {vals!r}; pass one per free "
-            "direction, in the order of q.free")
     out = []
-    for v in vals:
-        if isinstance(v, bool) or not isinstance(v, numbers.Real):
-            raise TypeError(
-                f"satellite_positions: lambdas value {v!r} is not a real number; "
-                "pass a Fraction for a commensurate value or a float")
+    for v in _declared_lambdas(q, lambdas, where):
         if isinstance(v, (Fraction, int, np.integer)):
             out.append(Fraction(v) if isinstance(v, Fraction) else Fraction(int(v)))
             continue
         x = float(v)
         if not math.isfinite(x):
             raise ValueError(
-                f"satellite_positions: lambdas value {v!r} is not finite")
+                f"{where}: lambdas value {v!r} is not finite")
         out.append(x)
     return tuple(out)
 
 
-def _declared_orders(harmonics) -> tuple[int, ...]:
+def _declared_orders(harmonics, where: str) -> tuple[int, ...]:
     """The orders m = +h, −h for each declared |m| = h, ascending in h."""
-    hs = tuple(harmonics) if np.ndim(harmonics) else (harmonics,)
+    hs = _declared_items(harmonics)
     bad = [h for h in hs if isinstance(h, bool)
            or not isinstance(h, (int, np.integer)) or int(h) < 1]
     if not hs or bad:
         raise ValueError(
-            f"satellite_positions: harmonics={harmonics!r} must be a non-empty "
+            f"{where}: harmonics={harmonics!r} must be a non-empty "
             "set of positive integers |m|, such as (1,) or (1, 2); both signs "
             "of each are taken, so (1,) is the orders m = +1 and m = -1")
     return tuple(o for h in sorted({int(h) for h in hs}) for o in (h, -h))
 
 
-def _two_theta_window(two_theta_range) -> tuple[float, float]:
+def _two_theta_window(two_theta_range, where: str) -> tuple[float, float]:
     try:
         lo, hi = (float(x) for x in two_theta_range)
     except (TypeError, ValueError):
         raise ValueError(
-            f"satellite_positions: two_theta_range={two_theta_range!r} must be "
+            f"{where}: two_theta_range={two_theta_range!r} must be "
             "two angles (min, max) in degrees") from None
     if not (math.isfinite(lo) and math.isfinite(hi) and 0.0 <= lo < hi <= 180.0):
         raise ValueError(
-            f"satellite_positions: two_theta_range={two_theta_range!r} must "
+            f"{where}: two_theta_range={two_theta_range!r} must "
             "satisfy 0 <= min < max <= 180 degrees")
     return lo, hi
 
 
 def _row_orbits(images_op: np.ndarray, cell, parents: np.ndarray, rational,
                 free, lambdas, orders: tuple[int, ...], wavelength: float,
-                two_theta_max: float, two_theta_min: float, keep=None):
+                two_theta_max: float, two_theta_min: float, keep=None, *,
+                caller: str):
     """The orbits of the rows Q = H + m·q in range, merged exactly.
 
     q = q_r + Σ_j λ_j f_j with ``rational`` the exact q_r, ``free`` the
@@ -722,9 +725,9 @@ def _row_orbits(images_op: np.ndarray, cell, parents: np.ndarray, rational,
         imgs = np.einsum("oij,fj->ofi", ops, fdir).reshape(len(ops), -1)
         top = int(np.abs(imgs).max()) * max(abs(o) for o in orders) + 1
         radix_f = 2 * top + 1
-        if radix_f ** imgs.shape[1] >= 2 ** 62:  # pragma: no cover - |f| ~ 1
+        if radix_f ** imgs.shape[1] >= 2 ** 62:
             raise ValueError(
-                f"satellite_positions: the free directions {fdir.tolist()} are "
+                f"{caller}: the free directions {fdir.tolist()} are "
                 "too long to code exactly; give them as the shortest integer "
                 "vectors along each line")
         place = np.array([radix_f ** i for i in range(imgs.shape[1])], dtype=np.int64)
@@ -770,7 +773,8 @@ def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
     The d column of :func:`_row_orbits` under the Laue group of ``sg``.
     """
     found = _row_orbits(_laue_images(sg), cell, parents, rational, free, lambdas,
-                        orders, wavelength, two_theta_max, two_theta_min)
+                        orders, wavelength, two_theta_max, two_theta_min,
+                        caller="satellite_positions")
     if found is None:
         return np.zeros(0, dtype=np.float64)
     d_reps = found[2][found[3]]
@@ -778,9 +782,13 @@ def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
 
 
 def _check_code_width(sg, cell, wavelength: float, two_theta_max: float,
-                      rational, orders: tuple[int, ...], *, images=None,
-                      caller: str = "satellite_positions") -> None:
+                      rational, orders: tuple[int, ...], *, caller: str,
+                      images=None, names: Literal["q", "k"] = "q") -> None:
     """Refuse a q whose exact part cannot be coded in int64, before any work.
+
+    ``caller`` is the call the refusal names, and ``names`` the argument that
+    call takes: a line ``q`` with its λ, or a commensurate ``k`` with none, so
+    the refusal never advises a λ to a call that has no such argument.
 
     A row is den·(H + m·q_r) and is coded with ``radix`` digits per component
     (:func:`_position_orbits`), so den·(reach of H and m·q_r) must keep
@@ -797,8 +805,17 @@ def _check_code_width(sg, cell, wavelength: float, two_theta_max: float,
     ops_max = int(np.abs(images).sum(axis=2).max())
     radix = 2 * (ops_max * rows_max + 1) + 1
     if radix ** 3 >= 2 ** 62:
+        shown = ", ".join(f"{float(c):g}" for c in rational)
+        if names == "k":
+            raise ValueError(
+                f"{caller}: k = ({shown}) has denominator {den}, too large to code "
+                "its orbits exactly (they are int64 integers). Pass a shorter "
+                "rational (a Fraction built from a float, such as Fraction(0.691), "
+                "has denominator 2**53; Fraction(691, 1000) has 1000). "
+                "satellite_positions lists the positions of an incommensurate "
+                "vector, a line q with a float λ")
         raise ValueError(
-            f"{caller}: the exact part of q has denominator {den}, "
+            f"{caller}: the exact part of q, ({shown}), has denominator {den}, "
             "too large to code its orbits exactly (they are int64 integers). "
             "Declare a float λ for an incommensurate value, or a shorter "
             "rational (a Fraction built from a float, such as "
@@ -825,8 +842,9 @@ def satellite_positions(space_group,
       (or its text, ``"(1/2,1/2,γ)"``): the exact rational part q_r and the
       free directions f_j of q = q_r + Σ λ_j f_j.  A vector of numbers is
       refused, so a float never decides which part of q is exact.
-    * ``lambdas`` gives one value per free direction, declared, never
-      inferred (``None`` is refused).  **A rational q is a λ fixed at a
+    * ``lambdas`` gives one value per free direction, in the order of
+      ``q.free``, declared, never inferred (``None`` is refused; a set of
+      several, one per free direction, is refused, since it has no order).  **A rational q is a λ fixed at a
       rational value on its line**: when every λ is a ``Fraction`` (or an
       int), q is exact and the call takes the exact path, so at
       ``harmonics=(1,)`` the result is :func:`satellite_d_spacings`'s for
@@ -834,8 +852,8 @@ def satellite_positions(space_group,
       generic: positions that coincide only at that value (at λ = 0.5, H + q
       and H′ − q for q = (0, 0, λ)) are kept apart, so declare a commensurate
       value as a ``Fraction``.
-    * ``harmonics`` is the declared set of |m| (magCIF ``q_coeff``), both
-      signs taken: ``(1,)`` is the orders m = ±1 that
+    * ``harmonics`` is the declared set of |m| (magCIF ``q_coeff``; a
+      tuple, a set or one int), both signs taken: ``(1,)`` is the orders m = ±1 that
       :func:`satellite_reflections` enumerates; ``(1, 2)`` adds m = ±2.
       Satellite intensity falls fast with |m|, so the set is declared rather
       than open-ended, and with |m| bounded the positions in a 2θ range are
@@ -860,13 +878,14 @@ def satellite_positions(space_group,
     :func:`satellite_rows`.
     """
     sg = _resolve(space_group)
-    line = _declared_line(q)
-    values = _declared_values(line, lambdas)
-    orders = _declared_orders(harmonics)
-    two_theta_min, two_theta_max = _two_theta_window(two_theta_range)
+    name = "satellite_positions"
+    line = _declared_line(q, name)
+    values = _declared_values(line, lambdas, name)
+    orders = _declared_orders(harmonics, name)
+    two_theta_min, two_theta_max = _two_theta_window(two_theta_range, name)
     if all(isinstance(v, Fraction) for v in values):
         kk = check_propagation_vector(sg, line.value(*values))
-        _check_code_width(sg, cell, wavelength, two_theta_max, kk, orders)
+        _check_code_width(sg, cell, wavelength, two_theta_max, kk, orders, caller=name)
         if orders == _ORDERS:
             # today's exact path, untouched: the positions the report arm
             # and the k-grid already read
@@ -892,7 +911,8 @@ def satellite_positions(space_group,
         exact = line.value(*(Fraction(v) for v in values))
         if all(Fraction(c).denominator == 1 for c in exact):
             check_propagation_vector(sg, exact)
-        _check_code_width(sg, cell, wavelength, two_theta_max, rational, orders)
+        _check_code_width(sg, cell, wavelength, two_theta_max, rational, orders,
+                          caller=name)
         shift = np.asarray(lams, dtype=np.float64) @ np.asarray(free, dtype=np.float64)
         reach = [abs(float(c) + s) for c, s in zip(rational, shift)]
     # H = Q − m·q, so each index range reaches ⌈max|m·q_i|⌉ past the sphere,
@@ -1083,17 +1103,6 @@ def superspace_allowed(group, hklm) -> tuple[np.ndarray, np.ndarray, np.ndarray]
     return nuclear, out[0], out[1]
 
 
-def _as_named(caller: str, reader, *args):
-    """``reader(*args)``, its refusal naming ``caller`` as the function called."""
-    try:
-        return reader(*args)
-    except (TypeError, ValueError) as exc:
-        text = str(exc)
-        if "satellite_positions:" not in text:
-            raise
-        raise type(exc)(text.replace("satellite_positions:", f"{caller}:")) from exc.__cause__
-
-
 def satellite_rows(space_group,
                    cell: tuple[float, float, float, float, float, float],
                    wavelength: float,
@@ -1156,7 +1165,7 @@ def satellite_rows(space_group,
     ssg = space_group if isinstance(space_group, SuperspaceGroup) else None
     if ssg is not None:
         line = ssg.q
-        if q is not None and _as_named(name, _declared_line, q) != line:
+        if q is not None and _declared_line(q, name) != line:
             raise ValueError(
                 f"{name}: q={q!r} is not the modulation vector {line.label()} of "
                 f"the superspace group {ssg.label()}. A superspace group carries "
@@ -1174,11 +1183,11 @@ def satellite_rows(space_group,
                 "and its values in lambdas; or pass a SuperspaceGroup, which "
                 "carries its own q")
         sg = _resolve(space_group)
-        line = _as_named(name, _declared_line, q)
+        line = _declared_line(q, name)
         images = _laue_images(sg)
-    values = _as_named(name, _declared_values, line, lambdas)
-    orders = _as_named(name, _declared_orders, harmonics)
-    two_theta_min, two_theta_max = _as_named(name, _two_theta_window, two_theta_range)
+    values = _declared_values(line, lambdas, name)
+    orders = _declared_orders(harmonics, name)
+    two_theta_min, two_theta_max = _two_theta_window(two_theta_range, name)
 
     # a Fraction λ is exact: fold it into the rational part and leave only
     # the float directions free (q_r += λ_j·f_j)
@@ -1259,7 +1268,8 @@ def _engine_rows(images, cell, parents, rational, free, lams, orders, wavelength
     Q that is a main reflection (an exact q only) gains the member (H, 0).
     """
     found = _row_orbits(images, cell, parents, rational, free, lams, orders,
-                        wavelength, two_theta_max, two_theta_min, keep)
+                        wavelength, two_theta_max, two_theta_min, keep,
+                        caller="satellite_rows")
     if found is None:
         return (np.zeros((0, 4), dtype=np.int64), np.zeros(0, dtype=np.int64),
                 np.zeros(0, dtype=np.float64), [])
@@ -1381,8 +1391,11 @@ class KCandidate:
 #: drops into the report arm without touching it.
 CandidateGenerator = Callable[[object], Sequence[KCandidate]]
 
-#: The third-order points WP-1326 adds on a hexagonal or trigonal lattice, in
-#: conventional reciprocal coordinates.  Two literals rather than a rule, and
+#: The third-order points WP-1326 adds on a hexagonal P lattice, in
+#: conventional reciprocal coordinates: K and H, which are points of symmetry
+#: of that lattice alone (Bradley & Cracknell 1972, Table 3.6; Hinuma et al.
+#: 2017, Tables 84-86).  On an R lattice they are not, in either setting
+#: (ruled by Mike on #1688, WP-2221).  Two literals rather than a rule, and
 #: that is the WP's choice: this rung enumerates, it does not search.
 _TRIGONAL_POINTS = ((Fraction(1, 3), Fraction(1, 3), Fraction(0)),
                     (Fraction(1, 3), Fraction(1, 3), Fraction(1, 2)))
@@ -1472,12 +1485,27 @@ def _order_two_kvectors(space_group) -> tuple[KVector, ...]:
     return tuple(sorted(classes))
 
 
-def zone_boundary_candidates(space_group) -> tuple[KCandidate, ...]:
+def zone_boundary_candidates(space_group, *,
+                             parent: tuple[str, str] | None = None,
+                             ) -> tuple[KCandidate, ...]:
     """The enumerated candidate set WP-1326 fixes — the default generator.
 
     The points where k ≡ −k on the phase's **own** lattice
     (:func:`_order_two_kvectors`), plus (⅓, ⅓, 0) and (⅓, ⅓, ½) on a hexagonal
-    or trigonal lattice, reduced to **one representative per star**.  The star
+    P lattice, reduced to **one representative per star**.  Those two are the
+    K and H points, points of symmetry of the hexagonal P lattice only
+    (Bradley, C. J. & Cracknell, A. P. (1972). *The Mathematical Theory of
+    Symmetry in Solids*, Table 3.6; Hinuma et al. 2017, Tables 84-86).  An R
+    group gets neither, in either setting, so ``:H``, ``:R`` and a child of
+    either list the same stars, T, L and F (ruled by Mike on #1688).  The
+    lattice is read from the tabulated setting, never from the crystal system,
+    which takes in the R lattice too.
+
+    ``parent`` is a child's ``(Phase.parent_cell.space_group,
+    Phase.parent_cell.transform)``.  Given, the lattice is the **parent's**,
+    and its K and H are carried into the child's axes through (P, p): a
+    reciprocal vector transforms as k′ = k·P.  An operation list in axes no
+    tabulated setting has, given no parent, gets neither point.  The star
     reduction is not a convenience: every arm of a star generates the
     identical satellite list (the enumeration merges over the whole Laue
     group), so keeping all of them would put exact ties in a ranking that is
@@ -1501,10 +1529,11 @@ def zone_boundary_candidates(space_group) -> tuple[KCandidate, ...]:
     (WP-1335).  The tuple and its candidates are immutable.
     """
     sg = _resolve(space_group)
-    key = (("hall", sg.hall) if isinstance(sg, gemmi.SpaceGroup) else ("ops", sg))
+    key = (("hall", sg.hall) if isinstance(sg, gemmi.SpaceGroup) else ("ops", sg),
+           parent)
     held = _ZONE_BOUNDARY_CACHE.get(key)
     if held is None:
-        held = _ZONE_BOUNDARY_CACHE[key] = _zone_boundary_candidates(sg)
+        held = _ZONE_BOUNDARY_CACHE[key] = _zone_boundary_candidates(sg, parent)
     return held
 
 
@@ -1513,7 +1542,36 @@ def zone_boundary_candidates(space_group) -> tuple[KCandidate, ...]:
 _ZONE_BOUNDARY_CACHE: dict[tuple, tuple[KCandidate, ...]] = {}
 
 
-def _zone_boundary_candidates(sg) -> tuple[KCandidate, ...]:
+def _hexagonal_p_points(sg, parent) -> list[KVector]:
+    """K and H in ``sg``'s axes where the lattice is hexagonal P, else none.
+
+    The lattice letter is the tabulated setting's (``hm``'s first letter): an
+    R group reads ``R`` in both settings, where gemmi's centring type reads
+    ``P`` on rhombohedral axes.  With ``parent`` the setting is the parent's
+    and the points are mapped by its (P, p).
+    """
+    if parent is not None:
+        from .magnetic.operators import parse_transform
+
+        setting = gemmi.SpaceGroup(parent[0])
+        p_matrix, _ = parse_transform(parent[1])
+    else:
+        try:
+            setting = sg.closest_type if isinstance(sg, OperatorGroup) else sg
+        except ValueError:
+            return []
+        p_matrix = None
+    if setting is None or setting.hm[0] != "P" or \
+            setting.crystal_system_str() not in ("hexagonal", "trigonal"):
+        return []
+    if p_matrix is None:
+        return list(_TRIGONAL_POINTS)
+    return [tuple(sum((k[j] * p_matrix[j][i] for j in range(3)), Fraction(0))
+                  for i in range(3))
+            for k in _TRIGONAL_POINTS]
+
+
+def _zone_boundary_candidates(sg, parent=None) -> tuple[KCandidate, ...]:
     stars: dict[frozenset[KVector], KVector] = {}
     for kk in _order_two_kvectors(sg):
         arms = frozenset(star(sg, kk))
@@ -1521,15 +1579,12 @@ def _zone_boundary_candidates(sg) -> tuple[KCandidate, ...]:
         if held is None or _shortest_spelling_key(kk) < _shortest_spelling_key(held):
             stars[arms] = kk
     raw: list[KVector] = sorted(stars.values())
-    # (⅓, ⅓, ·) is K/H only on a tabulated setting's axes.  An operation list's
-    # own crystal system is basis-free (issue #1688), so read the setting: an
-    # unnamed child's axes are no tabulated setting's, and there it is no point.
-    try:
-        setting = sg.closest_type if isinstance(sg, OperatorGroup) else sg
-    except ValueError:
-        setting = None
-    if setting is not None and setting.crystal_system_str() in ("hexagonal", "trigonal"):
-        raw.extend(_TRIGONAL_POINTS)
+    # (⅓, ⅓, ·) is K/H only on a hexagonal P lattice (ruled by Mike on #1688).
+    # A parent's K or H carried into a child that lost the parent's
+    # translations (a √3 × √3 cell) can land on the child's reciprocal
+    # lattice, k ≡ 0, where every satellite sits on a nuclear line.
+    raw.extend(kk for kk in _hexagonal_p_points(sg, parent)
+               if not equivalent_kvectors(sg, kk, (0, 0, 0)))
     out: list[KCandidate] = []
     seen: set[frozenset[KVector]] = set()
     for kk in raw:
@@ -1547,17 +1602,16 @@ def check_candidate_denominators(candidates: Sequence[KCandidate]) -> None:
     """Raise if a generator returned a k this package cannot serve.
 
     A generator is a caller's function (issue #257 A1), so the arm validates
-    what it gets rather than trusting it: every component must be a rational
-    of denominator at most ``K_MAX_DENOMINATOR``, which is the commensurate
-    fence, and no candidate may be k = 0.
+    what it gets rather than trusting it: no component may be a decimal that
+    is no small rational, and no candidate may be k = 0.  A ratio is exact at
+    any denominator (:func:`as_propagation_vector`, #1851); one too long to
+    code is refused where the positions are built.
     """
     for cand in candidates:
-        for comp in cand.k:
-            if comp.denominator > K_MAX_DENOMINATOR:
-                raise ValueError(
-                    f"candidate {cand.name} = {cand.vector} has a component "
-                    f"with denominator {comp.denominator} > "
-                    f"{K_MAX_DENOMINATOR}: this rung is commensurate only")
+        try:
+            as_propagation_vector(cand.k)
+        except ValueError as exc:
+            raise ValueError(f"candidate {cand.name} = {cand.vector}: {exc}") from exc
         if all(c == 0 for c in cand.k):
             raise ValueError(
                 f"candidate {cand.name} is k = 0, which puts every satellite "

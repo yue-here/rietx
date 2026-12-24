@@ -61,15 +61,6 @@ from .gsas import RECORD_BYTES
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Diagnostic, Structure
 
-#: How much of a ``.inp`` a sniff may read.  Bounded for ``head()``'s reason (an
-#: O(N) decode per dispatch) but larger than the pattern readers' ``HEAD_BYTES``,
-#: because the evidence differs in *kind*: a pattern format and a ``.pcr`` are
-#: recognised by a first line, while a ``.inp`` has no required opening at all
-#: and its first block opener sits behind whatever macro-and-comment preamble
-#: the author wrote.  Every format that can be claimed on a first line uses
-#: ``HEAD_BYTES``; this budget is asked for by name, once, and the reason is the
-#: format's grammar rather than a value that looked safe.
-INP_SNIFF_BYTES = 65_536
 
 
 @dataclass(frozen=True)
@@ -294,7 +285,9 @@ def _matches_gsas_exp(path: Path) -> bool:
     if b"\n" in raw or b"\r" in raw:
         lines = [ln for ln in raw.splitlines() if ln.strip()]
         # the last line of a bounded head read is usually truncated
-        lines = lines[:-1] or lines
+        # and the first 50 cards decide: a hand-edited card further down is the
+        # reader's to read or refuse, never a reason to call this no .EXP
+        lines = (lines[:-1] or lines)[:50]
         if not lines or any(len(ln) != RECORD_BYTES for ln in lines):
             return False
     else:
@@ -327,7 +320,7 @@ def _matches_topas_inp(path: Path) -> bool:
     be a second grammar to keep in step.
     """
     return bool(_TOPAS_LINE.search(
-        topas.strip_comments(head(path, INP_SNIFF_BYTES).text)))
+        topas.strip_comments(head(path).text)))
 
 
 #: The registry, **ordered**, and the order is behaviour: the first format whose
@@ -372,6 +365,8 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
                      "instrument resolution function", "a neutron file's "
                      "LINE-12 user scattering lengths, read as isotopes",
                      "the run's own chi2 and per-phase R_Bragg",
+                     "a constant-wavelength multi-pattern (NPATT) file's "
+                     "patterns, each built alone with dataset=N",
                      "the data file it points at"),
             reports_at="build",
             matches=_matches_fullprof_pcr,

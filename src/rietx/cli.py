@@ -5,15 +5,16 @@ things that are genuinely terminal-shaped — watching a running refinement,
 summarising an event log or a batch's runs after the fact, rendering a result file, launching the settings-comparison UI, and asking "what
 is the cell of this pattern I just collected?".
 
-``rietx index`` prints the **candidate list**, never one cell, and carries the
-verdict in its exit status (0 when a cell reached the confidence gate, 1 when the
-result abstains).  The API has no ``.cell`` and the CLI must not invent one — an
-exit code is the one channel a shell pipeline can branch on without parsing.
+``rietx index`` prints the **candidate list**, never one cell.  Its exit status
+is 0 when the search listed any candidate and 1 when it listed none.
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
+
+from ._nearmiss import check_choice, did_you_mean
 
 
 def _utf8_output() -> None:
@@ -46,6 +47,23 @@ def _utf8_output() -> None:
             pass
 
 
+class CommandParser(argparse.ArgumentParser):
+    """``argparse``'s parser, naming the option a misspelt one is close to.
+
+    Every ``rietx`` command parses with it (``tests/test_stored_words.py``).
+    """
+
+    def parse_args(self, args=None, namespace=None):
+        known, extra = self.parse_known_args(args, namespace)
+        if extra:
+            options = [o for action in self._actions for o in action.option_strings]
+            hints = [did_you_mean(word.partition("=")[0], options, n=1)
+                     for word in extra if word.startswith("-")]
+            self.error("; ".join([f"unrecognized arguments: {' '.join(extra)}",
+                                  *filter(None, hints)]))
+        return known
+
+
 def main(argv: list[str] | None = None) -> int:
     _utf8_output()
     argv = sys.argv[1:] if argv is None else argv
@@ -75,42 +93,45 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     command, rest = argv[0], argv[1:]
-    if command == "index":
-        return _index(rest)
-    if command == "skill":
-        return _skill(rest)
-    if command == "gui":
-        from .gui.server import main as gui_main
+    if command not in COMMANDS:
+        hint = did_you_mean(command, COMMANDS, n=1)
+        print(f"rietx: unknown command {command!r}{'; ' if hint else ''}{hint} "
+              "(try --help)", file=sys.stderr)
+        return 2
+    return COMMANDS[command](rest)
 
-        return gui_main(rest)
-    if command == "watch":
-        from .watch import main as watch_main
 
-        watch_main(rest)
-        return 0
-    if command == "compare":
-        from .compare_app import main as compare_main
+def _gui(argv: list[str]) -> int:
+    from .gui.server import main as gui_main
 
-        return compare_main(rest)
-    if command == "events":
-        return _events(rest)
-    if command == "runs":
-        return _runs(rest)
-    if command == "html":
-        if len(rest) != 2:
-            print("usage: rietx html <result.json> <out.html>", file=sys.stderr)
-            return 2
-        from .schemas.results import RefinementResult
-        from .viz.html import write_html
+    return gui_main(argv)
 
-        with open(rest[0], encoding="utf-8") as fh:
-            result = RefinementResult.model_validate_json(fh.read())
-        write_html(result, rest[1])
-        print(f"wrote {rest[1]}")
-        return 0
 
-    print(f"rietx: unknown command {command!r} (try --help)", file=sys.stderr)
-    return 2
+def _watch(argv: list[str]) -> int:
+    from .watch import main as watch_main
+
+    watch_main(argv)
+    return 0
+
+
+def _compare(argv: list[str]) -> int:
+    from .compare_app import main as compare_main
+
+    return compare_main(argv)
+
+
+def _html(argv: list[str]) -> int:
+    if len(argv) != 2:
+        print("usage: rietx html <result.json> <out.html>", file=sys.stderr)
+        return 2
+    from .schemas.results import RefinementResult
+    from .viz.html import write_html
+
+    with open(argv[0], encoding="utf-8") as fh:
+        result = RefinementResult.model_validate_json(fh.read())
+    write_html(result, argv[1])
+    print(f"wrote {argv[1]}")
+    return 0
 
 
 def _events(argv: list[str]) -> int:
@@ -121,9 +142,7 @@ def _events(argv: list[str]) -> int:
     :func:`rietx.history.aggregate.summarize_events`, so a CI job can call
     either; ``--json`` is that function's answer, serialised.
     """
-    import argparse
-
-    p = argparse.ArgumentParser(
+    p = CommandParser(
         prog="rietx events",
         description="Summarise an events.jsonl run by run: fits and stages "
                     "counted, wall clock per stage, the termination "
@@ -155,9 +174,7 @@ def _runs(argv: list[str]) -> int:
     :func:`rietx.runs.job_summary`; ``--json`` is that function's answer,
     serialised, as ``events --json`` is.
     """
-    import argparse
-
-    p = argparse.ArgumentParser(
+    p = CommandParser(
         prog="rietx runs",
         description="Summarise the recorded runs under a directory, one block "
                     "per label: runs counted by state, the wall clock from "
@@ -202,11 +219,9 @@ def _skill(argv: list[str]) -> int:
     ``--install`` prints the `AGENTS.md` / `CLAUDE.md` snippet and never writes
     it: see :mod:`rietx.skill` on why those files stay their owner's.
     """
-    import argparse
-
     from . import skill as skill_module
 
-    p = argparse.ArgumentParser(
+    p = CommandParser(
         prog="rietx skill",
         description="The rietx agent skill (agentskills.io format): print its "
                     "path, print its text, or install it into a repository.")
@@ -280,18 +295,17 @@ def _index(argv: list[str]) -> int:
     question you ask about a file you just collected.
 
     It prints the **candidate list**, never one cell: the API has no ``.cell`` and
-    the CLI must not invent one.  The exit code carries the verdict so a shell
-    pipeline can branch on it — 0 when ``best_or_none()`` returns a cell, 1 when
-    the result abstains — which is the same statement as the diagnostics, in the
-    one channel a script can read without parsing.
+    the CLI must not invent one.  The exit code says whether the search listed
+    anything: 0 with at least one candidate, 1 with none.  Which candidate to
+    trust is the reader's call, on the grades and reasons printed (Yue,
+    2026-12-22, WP-2007).
     """
-    import argparse
-
-    p = argparse.ArgumentParser(
+    p = CommandParser(
         prog="rietx index",
         description="Determine the unit cell of an unknown phase from a powder "
                     "pattern. Prints every candidate with its confidence and the "
-                    "reasons it is not higher; exits 1 if no cell reached the gate.")
+                    "reasons it is not higher; exits 0 if it lists any candidate "
+                    "and 1 if it lists none.")
     # from the registry, because this string was already stale once: it named
     # five extensions and no pdCIF suffix while three readers were registered
     from .io.readers import PATTERN_FORMATS
@@ -359,13 +373,28 @@ def _index(argv: list[str]) -> int:
     p.add_argument("--temperature", type=float, default=None,
                    help="the pattern's temperature in K, for --formula's "
                         "volumes (default 298); needs --formula")
+    p.add_argument("--no-flag-contamination", action="store_true",
+                   help="keep lines at the Kβ and tungsten Lα positions of the "
+                        "strongest reflections in the search. By default they "
+                        "are left out when at least five of the eight strongest "
+                        "carry one at a common intensity ratio, and "
+                        "PEAK_CONTAMINATION_LINE lists them. Pass it for a "
+                        "synchrotron or monochromated beam, or when a listed "
+                        "line is real")
     p.add_argument("--no-validate", action="store_true",
                    help="skip the Pawley validation fit (caps every "
                         "candidate at medium)")
     p.add_argument("--json", metavar="FILE", default=None,
                    help="write the full IndexingResult as JSON")
     args = p.parse_args(argv)
-    # a bad formula or temperature is a usage error, refused before the
+
+    def words(typed: str | None) -> tuple[str, ...] | None:
+        return tuple(w.strip() for w in typed.split(",")) if typed else None
+
+    from .indexing.engines import SEARCH_PRESETS, check_search_words, engine_names
+
+    systems, engines = words(args.systems), words(args.engines)
+    # a word no search knows, or a bad formula or temperature, is a usage error, refused before the
     # pattern is read, never a traceback from deep in the run; and a flag that
     # would change nothing is refused rather than ignored.  The words are
     # check_formula_input's, which a project file's IndexingControls refuses
@@ -373,6 +402,11 @@ def _index(argv: list[str]) -> int:
     from .crystallography.atomic_volume import TABLE_TEMPERATURE, check_formula_input
 
     try:
+        check_search_words(systems=systems)
+        for name in engines or ():
+            check_choice("engines", name, engine_names())
+        if args.preset is not None:
+            check_choice("preset", args.preset, SEARCH_PRESETS)
         check_formula_input(args.formula, args.temperature)
     except ValueError as exc:
         p.error(str(exc))
@@ -405,8 +439,8 @@ def _index(argv: list[str]) -> int:
         instrument = instrument.model_copy(update={"geometry": Geometry(
             kind=args.geometry, goniometer_radius_mm=args.radius)})
     spec_kw: dict = {}
-    if args.systems:
-        spec_kw["systems"] = tuple(s.strip() for s in args.systems.split(","))
+    if systems:
+        spec_kw["systems"] = systems
     for name, value in (("min_d_axis", args.min_d), ("max_d_axis", args.max_d),
                         ("budget_seconds", args.budget),
                         ("total_budget_seconds", args.total_budget),
@@ -414,16 +448,15 @@ def _index(argv: list[str]) -> int:
         if value is not None:
             spec_kw[name] = value
     spec = SearchSpec(**spec_kw)
-    engine_names = (tuple(e.strip() for e in args.engines.split(","))
-                    if args.engines else None)
 
     if args.ceiling:
-        _print_ceiling(spec, engine_names, validate=not args.no_validate)
+        _print_ceiling(spec, engines, validate=not args.no_validate)
         return 0
 
     result = index_pattern(data=data, instrument=instrument,
-                           spec=spec, preset=args.preset, engines=engine_names,
+                           spec=spec, preset=args.preset, engines=engines,
                            validate=not args.no_validate,
+                           flag_contamination=not args.no_flag_contamination,
                            formula=args.formula, temperature=temperature)
     print(result)
     if args.json:
@@ -432,7 +465,7 @@ def _index(argv: list[str]) -> int:
         Path(args.json).write_text(result.model_dump_json(indent=2),
                                    encoding="utf-8")
         print(f"\nwrote {args.json}")
-    return 0 if result.best_or_none() is not None else 1
+    return 0 if result.candidates else 1
 
 
 def _print_ceiling(spec, engine_names, *, validate: bool) -> None:
@@ -457,6 +490,12 @@ def _print_ceiling(spec, engine_names, *, validate: bool) -> None:
     if est.unmodelled:
         print(f"NOT modelled: engine(s) {', '.join(est.unmodelled)} — "
               "the worst case above omits their cost")
+
+
+#: The commands by name: what :func:`main` runs, and what it offers for a
+#: misspelt one.
+COMMANDS = {"gui": _gui, "watch": _watch, "events": _events, "runs": _runs,
+            "html": _html, "index": _index, "compare": _compare, "skill": _skill}
 
 
 if __name__ == "__main__":

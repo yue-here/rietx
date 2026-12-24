@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-12-20 — every non-magnetic ruling built; X14 measured and `is_shared` tiered (PR #2395); whether a joint fit shares preferred orientation waits on Yue; the Inherited items, goldens and tests tasks open
+Milestone: generality · Status: 🔄 2026-12-23 — a code that names a place in its own pattern is counted once over the series (PR #2558); every non-magnetic ruling built; the other Inherited items, goldens and tests tasks open
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
@@ -199,6 +199,18 @@ which Yue decided on 2026-11-29.
 
 ### Inherited
 
+- **2026-12-24, from a trial with fresh agents: a bound hit in one pattern is cut from the series
+  printout.** On `main` at `652a88196`, a four-pattern copper series with `cell.a.max = 3.6215` hits
+  the limit in the last pattern, and Rwp goes from 0.130 to 0.418 there. The printout says
+  `diagnostics: none`, then `converged` for that pattern. The tally line shows three codes and an
+  ellipsis: `CAPILLARY_OFFSET_UNAVAILABLE` and `DISPERSION_NEGLECTED`, both `info`, and
+  `PATTERN_UNDERSAMPLED`, each 4 of 4. `BOUND_HIT`, a warning in 1 of 4, is behind the ellipsis.
+  `sequential._code_counts` sorts by count and then by name, and `SeriesResult` prints the first
+  three. Sorting by level first would show it, and `SeriesCodeCount.level` holds what that needs.
+  The ruling of 2026-10-23 (`docs/rulings.md`) says the default view prints by level. The second
+  half is the words: `diagnostics: none` counts the series' own findings, and reads as none in any
+  pattern. Both change what a reader receives, so they take a `tests.reader_output` diff.
+
 - **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
   from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
   reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the
@@ -386,6 +398,9 @@ which Yue decided on 2026-11-29.
       certified value or a second engine's answer, that reference is measured too and
       the handover says which each number was held to.
 - [x] Width-growth rulings handed to 2004 as an `### Inherited` entry there (2026-10-26).
+- [x] Preferred orientation is per phase and per pattern in a joint fit unless the caller
+      shares it (Yue, 2026-12-22; the handover log's first entry). `SharingMap.is_shared`,
+      its audit row, help entry and docstring, and any joint golden it moves.
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
 - [x] Skill: none here. List each `references/series.md` row (5 308 words) that names a
       demoted verdict, for 2008 (DESIGN.md § Rules, 3; the record § Decisions, the
@@ -415,6 +430,123 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-23 — a code placed in its own pattern is one row of the series tally (PR #2558, ghostshift runner)
+
+The series tally says how many patterns carry each warning. Six reader codes name a 2θ span or a
+file line, which usually differs between files, so one property of every file read as several rows
+of "1 of N". They are now one row.
+
+- *Built.* `sequential.PLACED_IN_ITS_PATTERN` lists the codes, and `_code_counts` keys them on no
+  path. They are `GSAS_BANK_COMMENTED`, `PATTERN_DEAD_CHANNELS`, `PATTERN_INTENSITY_NOT_COUNTS`,
+  `PATTERN_ROWS_DROPPED`, `PATTERN_SIGMA_NONPOSITIVE` and `PATTERN_X_AXIS_IMPLAUSIBLE`. The rule is
+  the code's meaning: its `where` is a position and names no parameter. A test scans every
+  `Diagnostic` constructor and holds the list equal to it.
+- *Measured.* Four background-subtracted patterns, Le Bail with an explicit plan: 14 rows before
+  and 5 after. `PATTERN_INTENSITY_NOT_COUNTS` went from "2 of 4" and "1 of 4" rows to 4 of 4, and
+  takes the third place in the printed summary.
+- *Settled by Claude under WP-2373's blind check*, and checked blind again here (a clear call).
+  Alternatives: every `PATTERN_*` code, which discards which column a code names; parse `where` as
+  a parameter path, which would drop `sigma` and reflection labels; leave it.
+- *Generality.* `NAMED_RUNS` **holds**. `SeriesResult.code_counts` was judged **weak** on two points,
+  both adopted. A dead detector module sits at one 2θ in every pattern, so the row and the comment
+  now say "usually differs" and send the reader to the entries. `PATTERN_SIGMA_NONPOSITIVE` on
+  `sigma`, a column with no usable σ, keeps its own row. The judge also reads the row as the
+  maintainer's, since he ruled its shape in C6. The change keeps that ruling's count and threshold-free
+  form, and the `decision-check` found no trigger.
+
+*Next*: the remaining Inherited items.
+
+### 2026-12-22 (2nd session, a runner) — preferred orientation is per pattern in a joint fit
+
+A joint fit now gives each pattern its own preferred orientation, as Yue ruled the same day.
+A plate and a capillary of one powder each come back at their own value, and the scales stop
+carrying the difference. A minor phase or a very short pattern measures its orientation
+poorly, and the fit says so through the esd and little else. Splitting did not make those
+cases fail where pooling worked.
+
+*Done.* `SharingMap.is_shared` makes `phases.N.preferred_orientation.*` and
+`phases.N.texture.*` per pattern (`params.multi._ORIENTATION`). The harmonic block is
+included because the ruling's reason covers it, and because the multiplier is computed at
+each geometry's own ψ. `Declaration(shared=[...])` pools either. One consumer assumed sharing:
+`TEXTURE_NOT_POSITIVE` was named once, bare, from the first bad pattern. It now goes through
+`_specimen_once` and names each pattern. The audit evidence in `2003-batch/rows.json`, the
+two help entries, `docs/practice.md`, the joint guide and reference, and a release note
+follow. No skill file stated the old default. The GUI has no joint view, and no writer reads
+a joint result directly.
+
+*Measured* (`2003-batch/measure-2026-12-22/`, synthetic calcite, true r 0.80 on a plate and
+1.05 in a capillary, four seeds, Windows, `[dev]` venv). Ranges are over the seeds:
+
+| Case | r, plate | its esd | r, capillary | its esd |
+|---|---|---|---|---|
+| 100 wt% | 0.79-0.80 | 0.006 | 1.04-1.07 | 0.015 |
+| 5 wt% | 0.76-0.80 | 0.035-0.047 | 1.01-1.20 | 0.15-0.16 |
+| 3 wt% | 0.75-0.83 | 0.05-0.09 | 0.82-1.23 | 0.08-0.23 |
+| 1 wt% | 0.75-1.76 | 0.13-0.62 | 0.67-1.19 | 0.11-0.56 |
+| 100 wt%, plate cut to 25-40° | 0.79-0.81 | 0.009 | 1.04-1.07 | 0.016 |
+| 100 wt%, plate cut to 27.5-31.5° (two lines) | 1.03-1.05, or held | 0.10-0.11 | 1.03-1.05 | 0.015 |
+
+Every fit converged. On two seeds, r was started at 0.6, 1.0 and 1.5. At 3 wt% the three answers
+agreed within 0.3 esd. At 1 wt% the start chose the answer (0.83 or 1.76 on one seed), and pooling at 1 wt% scattered too
+(0.74-0.92). On the two-line plate the scale is 15 to 16 % high with an esd near 1 % from a start
+of 1.0, pooled or not, because the (104) intensity is stationary in r near 1. A start of 0.6
+found 0.81(7) on one seed and raised `HIGH_CORRELATION`. With both patterns cut short, a start of 1.5 on the plate stopped at a second
+minimum, r = 1.51-1.55. At 1 wt% on the 25-40° plate the plate's r was held in three seeds of
+four, and pooled r ran from 0.68 to 1.95.
+
+*What the fit says.* For a minor phase over the full range, the esd and nothing else. At
+1 wt% on the 25-40° plate, `PHASE_HELD_IN_PATTERNS` where r was held. On the two-line
+plate one seed in four was held and named by `PHASE_HELD_IN_PATTERNS`. Its text says the
+pattern "cannot see" the phase, although the phase is all of that pattern: with r free the
+scale's own esd is so large that it reads under 3σ. The single fit of that pattern does the
+same (`PHASE_UNCONSTRAINED`), so it is not this change's. No warning was added, as asked.
+
+*Review.* `/code-review medium`, one finding, taken: `JointRefinement.tie_equal` read a bare
+glob off pattern 0 alone, so rows only another pattern has stayed untied in silence. It now
+raises and names the scoped spelling (Rule 4, *A new API*). The alternative was one group per
+pattern from each pattern's own matches.
+
+*Settled by Claude* under DESIGN-RULES Rule 5, *Convention* (the split's own rule: a field
+that shapes a per-pattern parameter may differ): starting structures may now differ in the orientation axis, or in
+whether the correction is declared, with no declaration. The alternative was to go on
+refusing a block one pattern leaves out. `RefinementResult.texture` stays empty for a joint
+fit, and its documentation now says it is not computed. The alternative was a field on
+`PatternResult`, which the ruling did not ask for.
+
+*Next.* The 2026-12-20 (eighth session) entry's list from item 2.
+
+### 2026-12-22 — Yue ruled preferred orientation per pattern in a joint fit; not built
+
+The question is in the 2026-12-20 (eighth session) entry. **Ruled by Yue 2026-12-22:**
+option (b). "I still agree with b, as different sample holder can cause different
+orientation." He gave the reason as a standing one: "thinking about the experimental reality
+is a heuristic you should continue to use for decisions like this". He asked that it join
+the decision funnel, as a general idea and not a list of places to look: "the agent should use
+its judgement, including reading/searching when needed, to resolve questions like this". It is
+in `docs/rulings.md` § Process and first in the `decision-check` agent's question sequence.
+
+He also answered the brief's crux, whether joint fits are more often two mounts: "joint fits
+are commonly between neutron and xray", which always use different mounts. The joint guide is
+titled "How to fit an X-ray and a neutron pattern together", and the brief had not cited it.
+
+*Measured*, on a source snapshot of `ad06b85a2` (Windows, `[dev]` venv): calcite, March axis
+(104), a Cu flat plate and a 0.8 Å capillary, Poisson noise, three seeds, `refine_joint`.
+Means, with r and scale error given plate / capillary:
+
+| True r | Default | Refined r | Scale error, % |
+|---|---|---|---|
+| 0.80 / 1.05 | shared | 0.873 | +2.6 / -1.7 |
+| 0.80 / 1.05 | per pattern | 0.798 / 1.047 | -0.01 / +0.05 |
+| 0.60 / 1.15 | shared | 0.722 | +11.5 / -11.3 |
+| 0.60 / 1.15 | per pattern | 0.600 / 1.138 | -0.15 / +0.11 |
+
+The scales take the error. Biso moved by 0.06 Å² at most, so the brief's claim that the ADPs
+absorb it did not hold here. With two plates at r = 0.80, splitting raised r's esd from 0.0029
+to 0.0038 and left Biso's esd unchanged. Not tested: a weak phase or a short pattern, and the
+spherical-harmonics form.
+
+*Next.* The new task, then the 2026-12-20 (eighth session) entry's list from item 2.
 
 ### 2026-12-20 (later) — PR #2223 merged as `8146f527b`
 

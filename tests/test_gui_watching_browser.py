@@ -73,7 +73,7 @@ def opened(tmp_path, browser):
         page.on("response", lambda r: refused.append((r.status, r.request.method, r.url))
                 if r.status == 403 or r.status >= 500 else None)
         page.on("pageerror", lambda e: refused.append(("script", str(e))))
-        page.goto(f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page.goto(httpd.link)
         closing.append((page, session, httpd))
         return page
 
@@ -114,16 +114,18 @@ def test_the_window_follows_a_fit_from_before_it_exists(opened, agent, tmp_path,
     agent.do("p.refinement.set_vary(['instrument.zero_shift'], False)")
     expect(rows).to_have_count(2, timeout=WAIT)
 
-    # the fit is held while a stage runs, so the window is seen mid-fit
-    agent.start("p.fit(events=slow)")
+    # the fit stands at its second stage, so the window is seen mid-fit
+    agent.start("p.fit(plan=p.doc.plan or 'mccusker_default', events=held('stage_start'))")
+    steps = agent.steps()
+    next(steps), next(steps)
     stop = page.get_by_role("button", name="Stop", exact=True)
     expect(stop).to_be_visible(timeout=WAIT)
     expect(page.locator(".graphs .gtitle")).to_contain_text("Rwp", timeout=WAIT)
-    during = rows.count()
-    assert agent.answer() == "ok"
+    expect(rows).to_have_count(3, timeout=WAIT)  # the start, the edit and one stage
+    assert agent.let_go() == "ok"
     expect(_status(page)).to_have_text(
         re.compile(r"^Last fit finished: Rwp \d+\.\d\d %, [\d.]+ s$"), timeout=WAIT)
-    assert rows.count() > during > 1
+    expect(rows.nth(3)).to_be_attached(timeout=WAIT)  # the steps can land after the words
     expect(stop).to_be_hidden()
 
     # the Console has the edit's call and the fit's stages
@@ -146,11 +148,11 @@ def test_no_control_changes_the_model(opened, agent, tmp_path, pattern_file):
     """Each tab as drawn: what edits is absent or off, and presses do nothing."""
     root = tmp_path / "sample.rex"
     _project(root, pattern_file)
-    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit(plan=p.doc.plan or 'mccusker_default')")
     page = opened(root)
     expect(page.locator(".graphs .gtitle")).to_contain_text("Rwp", timeout=WAIT)
     before = _bytes(root)
-    for name in ("Refine", "Apply", "Revert"):
+    for name in ("Refine ticked", "Apply", "Revert"):
         expect(page.get_by_role("button", name=name, exact=True)).to_have_count(0)
     expect(_tab(page, "Interactive")).to_have_count(0)
     expect(page.get_by_role("button", name="Refinement")).to_have_count(0)
@@ -192,7 +194,7 @@ def test_an_older_step_stays_on_screen_until_back_to_live(
         opened, agent, tmp_path, pattern_file):
     root = tmp_path / "sample.rex"
     _project(root, pattern_file)
-    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit(plan=p.doc.plan or 'mccusker_default')")
     page = opened(root)
     title = page.locator(".graphs .gtitle")
     expect(title).to_contain_text("Rwp", timeout=WAIT)
@@ -247,7 +249,7 @@ def test_an_older_step_stays_on_screen_until_back_to_live(
 def test_an_edited_model_is_not_called_the_last_fit(opened, agent, tmp_path, pattern_file):
     root = tmp_path / "sample.rex"
     _project(root, pattern_file)
-    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit(plan=p.doc.plan or 'mccusker_default')")
     page = opened(root)
     title, key = page.locator(".graphs .gtitle"), page.locator(".graphs .legend")
     expect(title).to_contain_text("Last fit", timeout=WAIT)
@@ -262,7 +264,7 @@ def test_a_maximised_panel_gives_way_to_the_step_asked_for(
     """The panel maximised follows on, keeps its modes and hides no answer."""
     root = tmp_path / "sample.rex"
     _project(root, pattern_file)
-    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit(plan=p.doc.plan or 'mccusker_default')")
     page = opened(root)
     title = page.locator(".graphs .gtitle")
     expect(title).to_contain_text("Rwp", timeout=WAIT)
@@ -271,7 +273,7 @@ def test_a_maximised_panel_gives_way_to_the_step_asked_for(
     page.get_by_role("button", name="Maximise the panel").click()
     expect(title).to_be_hidden()
     expect(page.locator(".topbar .mode")).to_be_visible()
-    expect(page.get_by_role("button", name=re.compile("^(Refine|Together|Staged)"))).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile("^(Refine|Run plan)"))).to_have_count(0)
     rows = page.locator(".history [data-node]")
     n = rows.count()
     agent.do("p.refinement.set_vary(['instrument.zero_shift'], False)")
@@ -286,7 +288,7 @@ def test_new_settings_reach_the_panels_without_a_new_step(
         opened, agent, tmp_path, pattern_file):
     root = tmp_path / "sample.rex"
     _project(root, pattern_file)
-    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit(plan=p.doc.plan or 'mccusker_default')")
     page = opened(root)
     _tab(page, "Plan").click()
     plan = page.locator("section.model")
@@ -300,12 +302,14 @@ def test_stop_asks_before_it_ends_the_other_fit(opened, agent, tmp_path, pattern
     _project(root, pattern_file)
     agent.do(f"p = rx.Project.open({str(root)!r})")
     page = opened(root)
-    agent.start("p.fit(events=lambda e: time.sleep(0.1))")
+    agent.start("p.fit(plan=p.doc.plan or 'mccusker_default', events=held('stage_start'))")
+    assert agent.answer() == "held stage_start"
     stop = page.get_by_role("button", name="Stop", exact=True)
     expect(stop).to_be_visible(timeout=WAIT)
     stop.click()
-    page.get_by_role("menuitem", name="Stop the other process's fit").click()
-    assert agent.answer() == "RefinementCancelled"
+    with page.expect_response("**/api/cancel"):
+        page.get_by_role("menuitem", name="Stop the other process's fit").click()
+    assert agent.let_go() == "RefinementCancelled"
     expect(_status(page)).to_have_text("Last fit stopped", timeout=WAIT)
 
 
@@ -314,7 +318,7 @@ def test_a_dead_process_is_said(opened, agent, tmp_path, pattern_file):
     _project(root, pattern_file)
     agent.do(f"p = rx.Project.open({str(root)!r})")
     page = opened(root)
-    agent.start("p.fit(events=lambda e: e['kind'] == 'stage_end' and os._exit(1))")
+    agent.start("p.fit(plan=p.doc.plan or 'mccusker_default', events=lambda e: e['kind'] == 'stage_end' and os._exit(1))")
     agent.proc.wait()
     expect(_status(page)).to_have_text("Last fit ended without finishing", timeout=WAIT)
 
@@ -323,7 +327,7 @@ def test_the_top_bar_holds_its_words_in_a_narrow_window(opened, agent, tmp_path,
     """Ink against room, at the narrowest window the frame keeps side by side."""
     root = tmp_path / "a-project-with-a-rather-long-name-of-its-own.rex"
     _project(root, pattern_file)
-    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit(plan=p.doc.plan or 'mccusker_default')")
     page = opened(root, width=720)
     expect(page.locator(".topbar .what")).to_be_visible(timeout=WAIT)
     out = page.evaluate("""() => {
@@ -343,7 +347,7 @@ def test_both_bars_keep_one_baseline(opened, agent, tmp_path, pattern_file, dens
     fit runs, when the status bar has Stop."""
     root = tmp_path / "sample.rex"
     _project(root, pattern_file)
-    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit()")
+    agent.do(f"p = rx.Project.open({str(root)!r}); p.fit(plan=p.doc.plan or 'mccusker_default')")
     page = opened(root, scale=2, density=density)
     expect(_status(page)).to_contain_text("Last fit finished", timeout=WAIT)
     for bar in ("header.topbar", "footer.statusbar"):
@@ -354,7 +358,8 @@ def test_both_bars_keep_one_baseline(opened, agent, tmp_path, pattern_file, dens
     expect(page.get_by_role("button", name="Back to live")).to_be_visible(timeout=WAIT)
     assert len(_lined_up(page, "header.topbar", "an older step")) >= 4
     # the stage is held as it starts, so the words stand still to be measured
-    agent.start("p.fit(events=lambda e: e['kind'] == 'stage_start' and time.sleep(4))")
+    agent.start("p.fit(plan=p.doc.plan or 'mccusker_default', events=held('stage_start'))")
+    assert agent.answer() == "held stage_start"
     expect(page.get_by_role("button", name="Stop", exact=True)).to_be_enabled(timeout=WAIT)
     page.wait_for_timeout(500)
     _lined_up(page, "footer.statusbar", "running")
@@ -368,8 +373,9 @@ def test_both_bars_keep_one_baseline(opened, agent, tmp_path, pattern_file, dens
       return [w.left - r.left, r.right - w.right];
     }""")
     assert inset[0] <= 10.5 and inset[1] >= inset[0] - 0.5, inset
-    ask.click()
-    assert agent.answer() == "RefinementCancelled"
+    with page.expect_response("**/api/cancel"):
+        ask.click()
+    assert agent.let_go() == "RefinementCancelled"
 
 
 def test_a_series_is_watched_on_the_series_graphs(opened, agent, tmp_path, pattern_file):
@@ -382,9 +388,11 @@ def test_a_series_is_watched_on_the_series_graphs(opened, agent, tmp_path, patte
     page = opened(where)
     expect(page.locator(".waiting")).to_contain_text("Waiting for a run in")
     agent.start("s = rx.refine_sequential([data] * 8, p.refinement.structure,"
-                " p.refinement.instrument, x=range(300, 380, 10), x_label='T (K)',"
+                " p.refinement.instrument, plan='mccusker_default', x=range(300, 380, 10), x_label='T (K)',"
                 f" label='heating ramp', telemetry={str(where)!r},"
-                " events=lambda e: e['kind'] == 'stage_end' and time.sleep(1.5))")
+                " events=held('fit_start'))")
+    steps = agent.steps()
+    next(steps), next(steps), next(steps)  # two patterns have landed
     rows = page.locator(".steppane table.places tbody tr")
     expect(rows).to_have_count(8, timeout=WAIT)
     expect(page.locator(".topbar .name")).to_have_text("heating ramp")
@@ -404,11 +412,12 @@ def test_a_series_is_watched_on_the_series_graphs(opened, agent, tmp_path, patte
         expect(page.get_by_role("button", name=name)).to_have_count(0)
     # Stop asks first, and what landed stays
     page.locator(".stopslot button").click()
-    page.get_by_role("menuitem", name="Stop the other process").click()
-    assert agent.answer() == "ok"  # a stopped series returns what it has
+    with page.expect_response("**/api/cancel"):
+        page.get_by_role("menuitem", name="Stop the other process").click()
+    assert agent.let_go() == "ok"  # a stopped series returns what it has
     expect(_status(page)).to_contain_text("Last series stopped", timeout=WAIT)
     page.locator(".steps .step", has_text=re.compile("Run")).click()
-    expect(page.locator(".steppane .status")).to_contain_text(re.compile(r"Stopped after \d of 8 fits"))
+    expect(page.locator(".steppane .status")).to_contain_text("Stopped after 2 of 8 fits")
     _tab(page, "Trends").click()
     expect(page.locator(".graphs .stack")).to_be_visible()
 
@@ -422,7 +431,7 @@ def test_a_fit_with_no_project_shows_its_name_its_state_and_its_last_curve(
              f" data = rx.read_pattern({str(pattern_file)!r})")
     page = opened(where)
     agent.do("r = rx.Refinement(p.refinement.structure, p.refinement.instrument)"
-             f".fit(data, label='candidate 3', telemetry={str(where)!r})")
+             f".fit(data, plan='mccusker_default', label='candidate 3', telemetry={str(where)!r})")
     expect(page.locator(".topbar .name")).to_have_text("candidate 3", timeout=WAIT)
     expect(page.locator(".gtitle")).to_contain_text("Rwp", timeout=WAIT)
     expect(_status(page)).to_contain_text("Last fit finished")
@@ -439,7 +448,8 @@ def test_a_series_whose_process_died_shows_how_far_it_came(opened, agent, tmp_pa
              f" data = rx.read_pattern({str(pattern_file)!r})")
     page = opened(where)
     agent.start("rx.refine_sequential([data] * 4, p.refinement.structure, p.refinement.instrument,"
-                f" telemetry={str(where)!r}, events=lambda e: e['kind'] == 'fit_start'"
+                f" plan='mccusker_default', telemetry={str(where)!r},"
+                " events=lambda e: e['kind'] == 'fit_start'"
                 " and e['data'].get('series_index') == 2 and os._exit(1))")
     agent.proc.wait()
     expect(page.locator(".steppane .status")).to_have_text(

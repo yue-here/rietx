@@ -95,21 +95,22 @@ The neutron pattern adds the oxygen, and the aluminium stays the X-ray pattern's
 
 ## Choose which parameters are shared
 
-By default a parameter is per-pattern if its name starts with `instrument.` or ends with `.scale`, and shared otherwise.
-The structure is shared, and each pattern keeps its own scale, background, zero shift, peak widths and wavelength.
+By default a parameter is per-pattern if its name starts with `instrument.`, ends with `.scale` or describes preferred orientation, and shared otherwise.
+The structure is shared, and each pattern keeps its own scale, preferred orientation, background, zero shift, peak widths and wavelength.
+Preferred orientation is per-pattern because the same powder sits differently in each holder, and an X-ray and a neutron pattern always come from two mounts.
 `rx.Declaration` overrides the rule with lists of globs, `per_pattern` for a value each pattern refines on its own and `shared` for one value for every pattern:
 
 ```python
 import rietx as rx
 
-per_mount = rx.Declaration(per_pattern=["phases.*.preferred_orientation.*"])
-assert per_mount.per_pattern == ["phases.*.preferred_orientation.*"]
-assert per_mount.shared == [] and per_mount.held == []
+one_mount = rx.Declaration(shared=["phases.*.preferred_orientation.*", "phases.*.texture.*"])
+assert one_mount.shared == ["phases.*.preferred_orientation.*", "phases.*.texture.*"]
+assert one_mount.per_pattern == [] and one_mount.held == []
 ```
 
-Pass it as `JointRefinement(structure, instruments, declare=per_mount)`.
+Pass it as `JointRefinement(structure, instruments, declare=one_mount)`.
+It gives every pattern one preferred orientation, which suits patterns taken from one specimen left in its holder.
 `held` keeps a parameter at the value the models carry on every pattern.
-Give each pattern its own preferred orientation when the two specimens were mounted differently.
 Keep the cell shared whenever a wavelength is free, because a cell of one pattern alone and a free wavelength cannot be told apart.
 
 A joint fit runs in Rietveld mode only.

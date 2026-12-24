@@ -17,6 +17,7 @@ import time
 import pytest
 
 from rietx.gui import AttachError, GuiError, attach
+from rietx.gui.agent import CHOSEN
 from rietx.gui.attached import (
     MADE_BY_NOTE,
     PERSON,
@@ -24,6 +25,7 @@ from rietx.gui.attached import (
     TITLE_MAX,
     WAIT_MAX,
     WAITING,
+    View,
     check_title,
 )
 from rietx.gui.server import PERSON_ROUTES, ROUTES
@@ -32,6 +34,7 @@ from rietx.project import Project
 from rietx.strategy.staged import Stage
 from tests.test_gui_agent_modes import _edit, _head, fitted, window  # noqa: F401
 from tests.test_gui_peaks import _answer, _candidate
+from tests.test_gui_server import Client
 
 pytestmark = pytest.mark.xdist_group("gui-agent")
 
@@ -43,6 +46,227 @@ def _wait_idle(session):
 
 def _turns(session):
     return session.history()["turns"]
+
+
+# ----------------------------------------------------------------------
+# what the person has on screen (WP-2401)
+# ----------------------------------------------------------------------
+WHOLE = {"graph": "pattern", "two_theta": None, "selected": [],
+         "selected_peak": None, "pattern_label": None}
+
+
+def _shows(session, **view):
+    return session.agent_view({"project": str(session.project.path),
+                               "view": {**WHOLE, **view}})
+
+
+def test_an_agent_reads_what_the_person_has_on_screen(window):  # noqa: F811
+    session, state, server = window
+    # no page has said: absent, and never "the whole pattern"
+    live = attach(state_dir=state)
+    assert live.view is None and "person's screen:" not in str(live)
+    log = session.project.history.path.read_bytes()
+    told = session.agent()
+    assert "view" not in told  # it would be read with no agent said to be attached
+    client = Client(server.server_address[1], server.key.value)
+    status, _ = client.post(
+        "/api/agent/view", {"project": str(session.project.path), "view": {
+            **WHOLE, "two_theta": [31.200000000000003, 32.9],
+            "selected": ["phases.0.atoms.4"]}},
+        headers={"Origin": f"http://127.0.0.1:{client.port}"})
+    assert status == 200
+    assert live.view is None  # read once, as every field is
+    live = attach(state_dir=state)
+    assert live.view == View(graph="pattern", two_theta=(31.2, 32.9),
+                             selected=["phases.0.atoms.4"], selected_peak=None,
+                             pattern_label=None)
+    assert ("on the person's screen: the pattern graph at 31.20 to 32.90 degrees 2theta; "
+            "selected phases.0.atoms.4\n") in str(live)
+    # nothing was written, and no page is told to ask again
+    assert session.project.history.path.read_bytes() == log
+    assert session.agent() == {**told, "attached": True}
+
+
+def test_a_view_says_when_the_curve_is_not_the_projects():
+    said = str(View(graph="pattern", two_theta=None, selected=[],
+                    selected_peak=None, pattern_label="T300"))
+    assert said == ("the pattern graph, drawing T300 of a series, which result() does "
+                    "not read")
+    said = str(View(graph=None, two_theta=None, selected=[],
+                    selected_peak=31.774, pattern_label=None))
+    assert said == "selected the peak at 31.774"
+    assert str(View(None, None, [], None, None)) == "no graph"
+
+
+def test_a_view_is_of_the_project_it_names_and_goes_with_it(window):  # noqa: F811
+    session, state, _ = window
+    _shows(session, two_theta=[30, 31])
+    # a page still saying what it showed before another project was opened
+    with pytest.raises(GuiError) as err:
+        session.agent_view({"project": "/elsewhere/other.rex", "view": WHOLE})
+    assert err.value.code == "OTHER_PROJECT"
+    assert attach(state_dir=state).view.two_theta == (30, 31)
+    session.project_open({"path": str(session.project.path)})
+    assert attach(state_dir=state).view is None
+    _shows(session)
+    assert attach(state_dir=state).view.two_theta is None
+    # the page closed
+    session.agent_view({"project": str(session.project.path), "view": None})
+    assert attach(state_dir=state).view is None
+
+
+def test_a_tab_that_closes_withdraws_its_own_view_alone(window):  # noqa: F811
+    session, state, _ = window
+
+    def says(page, view):
+        session.agent_view({"project": str(session.project.path), "page": page, "view": view})
+
+    says("a", WHOLE)
+    says("b", {**WHOLE, "graph": "structure"})
+    says("a", None)
+    assert attach(state_dir=state).view.graph == "structure"
+    says("b", None)
+    assert attach(state_dir=state).view is None
+
+
+@pytest.mark.parametrize("wrong", [
+    {"two_theta": [1]}, {"two_theta": [1, "x"]}, {"two_theta": [1, float("nan")]},
+    {"selected": "phases.0"}, {"selected": [4]}, {"selected_peak": True}, {"graph": 3},
+    {"pattern_label": 3}, {"hovered": 31.2}], ids=str)
+def test_a_view_of_another_shape_is_refused(window, wrong):  # noqa: F811
+    session, state, _ = window
+    with pytest.raises(GuiError):
+        _shows(session, **wrong)
+    with pytest.raises(GuiError):
+        session.agent_view({"project": str(session.project.path)})
+    assert attach(state_dir=state).view is None
+
+
+def _read(state) -> View:
+    return attach(state_dir=state).view
+
+
+def test_what_the_person_withholds_comes_back_when_they_choose_something_else(window):  # noqa: F811
+    session, state, _ = window
+    path = str(session.project.path)
+    atom, other = "phases.0.atoms.4", "phases.0.atoms.1"
+    seen = {**WHOLE, "two_theta": [31.2, 32.9], "selected": [atom]}
+
+    def says(view, **more):
+        return session.agent_view({"project": path, "view": view, **more})["view"]
+
+    says(seen)
+    # the page is told what an agent reads, and draws its line from that
+    assert says(seen, withhold=True) == {
+        **seen, "two_theta": None, "selected": None,
+        "withheld": ["two_theta", "selected"], "turned_off": False}
+    view = _read(state)
+    # never as an empty selection, or as the whole pattern
+    assert view.selected is None and view.withheld == ["two_theta", "selected"]
+    assert "the person withheld two_theta, selected\n" in str(attach(state_dir=state))
+    # said again, as a click or a repaint does, and after a visit to another tab
+    says(seen)
+    says({**WHOLE, "graph": "structure"})
+    assert _read(state) == View("structure", None, [], None, None)
+    says(seen)
+    assert _read(state) == view
+
+    # a zoom is one field, and does not tell of the atom
+    says({**seen, "two_theta": [40, 41]})
+    assert _read(state) == View("pattern", (40, 41), None, None, None, ["selected"])
+    # a second value beside the withheld one tells of the second alone
+    says({**seen, "selected": [atom, other]})
+    assert _read(state) == View("pattern", (31.2, 32.9), [other], None, None, ["selected"])
+    says({**seen, "selected": [other]})
+    says({**seen, "selected": [atom]})
+    assert _read(state) == View("pattern", (31.2, 32.9), [atom], None, None)
+
+
+def _off(session, on=False):
+    return session.settings_patch({"ui": {"agent_view": on}})
+
+
+def test_turned_off_the_view_says_so_and_never_reads_as_empty(window):  # noqa: F811
+    session, state, _ = window
+    seen = {"two_theta": [31.2, 32.9], "selected": ["phases.0.atoms.4"]}
+    _shows(session, **seen)
+    _off(session)
+    for _ in range(2):  # before the page says anything more, and after
+        view = _read(state)
+        assert view.turned_off and view.selected is None
+        assert set(view.withheld) == {"graph", *CHOSEN}
+        assert ("on the person's screen: not told: the person turned this off in the "
+                "window's Settings") in str(attach(state_dir=state))
+        assert _shows(session, **seen)["view"]["turned_off"]
+    _off(session, True)
+    # on again, an agent reads what the page says next and nothing from before
+    assert _read(state) is None
+    _shows(session, **seen)
+    assert _read(state).two_theta == (31.2, 32.9)
+
+
+@pytest.mark.parametrize("stored", ["no", 0, "false"], ids=repr)
+def test_a_setting_that_is_not_yes_keeps_the_view_back(window, stored):  # noqa: F811
+    session, state, _ = window
+    _shows(session)
+    _off(session, stored)
+    assert _read(state).turned_off
+
+
+def test_the_choice_holds_where_it_cannot_be_written(window, monkeypatch):  # noqa: F811
+    session, state, _ = window
+    _shows(session)
+
+    def full(*args, **kwargs):
+        raise OSError("no space")
+
+    monkeypatch.setattr("rietx._writer._once_closed", full)
+    _off(session)
+    assert session.settings()["ui"]["agent_view"] is False
+    assert _read(state).turned_off
+
+
+@pytest.mark.parametrize("how", ["the x", "the setting"])
+def test_no_route_an_agent_can_call_tells_what_is_withheld(window, how):  # noqa: F811
+    """Every `GET`, and the routes a script would try, with a range no fit or
+    file of this project holds."""
+    session, state, server = window
+    client = Client(server.server_address[1], server.key.value)
+    page = {"Origin": f"http://127.0.0.1:{client.port}"}
+    seen = {**WHOLE, "two_theta": [31.217, 32.943], "selected_peak": 32.071}
+    body = {"project": str(session.project.path), "view": seen}
+    assert client.post("/api/agent/view", body, headers=page)[0] == 200
+    look = "/api/agent/wait_for_reply?look=1"
+    assert client.get(look)[1]["view"]["two_theta"] == [31.217, 32.943]
+    if how == "the x":
+        client.post("/api/agent/view", {**body, "withhold": True}, headers=page)
+    else:
+        client.post("/api/settings", {"ui": {"agent_view": False}}, headers=page)
+        # a script turns nothing back on, and says nothing of the screen itself
+        for ui in ({"agent_view": True}, {"agent_view": None}):
+            status, said = client.post("/api/settings", {"ui": ui})
+            assert (status, said["error"]["code"]) == (403, "PERSON_ONLY")
+        assert client.post("/api/settings", {"ui": {"density": "compact"}})[0] == 200
+    assert client.post("/api/agent/view", body)[0] == 403
+    # a note carries the range in view, so not this one
+    client.post("/api/agent/note", {"text": "look here", "two_theta": seen["two_theta"]},
+                headers=page)
+
+    answers = {path: client.get(path) for method, path in ROUTES if method == "GET"}
+    answers |= {path: client.get(path) for path in (
+        look, "/api/agent/wait_for_reply?seconds=0", "/api/events?poll=1&since=0")}
+    answers |= {path: client.post(path, sent) for path, sent in {
+        "/api/agent/working": {"title": "Looking"}, "/api/agent/copies": {},
+        "/api/agent/finish_without_proposal": {"title": "Looked"}}.items()}
+    assert answers[look][1]["view"]["withheld"]
+    assert [i["text"] for i in answers["/api/agent/wait_for_reply?seconds=0"][1]["items"]] or \
+        answers["/api/agent"][1]["notes"]
+    for path, (_, said) in answers.items():
+        for number in ("31.217", "32.943", "32.071"):
+            assert number not in repr(said), path
+    for file in session.project.path.rglob("*"):
+        if file.is_file() and file.suffix in {".json", ".jsonl"}:
+            assert "31.217" not in file.read_text(encoding="utf-8"), file
 
 
 # ----------------------------------------------------------------------
@@ -75,7 +299,8 @@ COMMITS = {
 }
 
 COMMITS_NONE = {
-    "agent": ["answer", "copies", "finish_without_proposal", "mode", "note", "stop", "working"],
+    "agent": ["answer", "copies", "finish_without_proposal", "mode", "note", "stop", "view",
+              "working"],
     "examples": ["open", "reset"],
     "history": ["annotate", "branch", "checkout", "tag"],
     "index": ["", "extinction"],
@@ -147,7 +372,7 @@ def test_one_press_of_refine_is_one_turn_and_a_proposal_another(window):  # noqa
     _wait_idle(session)
     live = attach(state_dir=state)
     copy = live.copy_project()
-    path = next(r.path for r in copy.refinement.parameters() if r.refinable and not r.vary)
+    path = next(r.path for r in copy.refinement.parameters() if r.refinable and not r.free)
     copy.refinement.set_vary(path, True)
     copy.refinement.hold(path)
     out = live.propose(copy, "it is loose", title="Free and hold one")
@@ -214,7 +439,7 @@ def test_accepting_applies_the_settings_and_going_back_returns_them(window):  # 
     live = attach(state_dir=state)
     copy = live.copy_project()
     copy.set_excluded_regions([(0.0, 20.0)])
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "the beam stop", title="Leave out below 20 degrees",
                        project_settings=["excluded_regions"])
     row = _turns(session)[-1]
@@ -244,7 +469,7 @@ def test_a_setting_the_person_changed_since_stays_theirs(window):  # noqa: F811
     live = attach(state_dir=state)
     copy = live.copy_project()
     copy.set_excluded_regions([(0.0, 20.0)])
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
     start = _head(session)
     session.agent_answer({"node_id": out.node, "answer": "accept"})
@@ -259,7 +484,7 @@ def test_going_back_returns_what_they_had_as_they_took_it(window):  # noqa: F811
     live = attach(state_dir=state)
     copy = live.copy_project()
     copy.set_excluded_regions([(0.0, 20.0)])
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "w", title="t", project_settings=["excluded_regions"])
     session.project_patch({"excluded_regions": [[120.0, 130.0]]})
     start = _head(session)
@@ -308,7 +533,7 @@ def test_an_offered_mode_sets_the_switch_and_going_back_sets_it_again(window):  
     phase = session.project.refinement.structure.phases[0].name
     plan, start = session.project.doc.plan, _head(session)
     copy = live.copy_project()
-    copy.fit(mode="pawley")
+    copy.fit(plan=copy.doc.plan or "mccusker_default", mode="pawley")
     out = live.propose(copy, "w", title="Pawley", project_settings=["mode"])
     row = _turns(session)[-1]
     assert (row["methods"], row["n_phases"]) == ({phase: "pawley"}, 1)
@@ -327,7 +552,7 @@ def test_undo_after_the_switch_comes_back_through_the_proposal(window):  # noqa:
     live = attach(state_dir=state)
     start = _head(session)
     copy = live.copy_project()
-    copy.fit(mode="pawley")
+    copy.fit(plan=copy.doc.plan or "mccusker_default", mode="pawley")
     out = live.propose(copy, "w", title="Pawley", project_settings=["mode"])
     session.agent_answer({"node_id": out.node, "answer": "accept"})
     _switch(session, "rietveld")
@@ -364,7 +589,7 @@ def test_two_spellings_of_one_method_are_no_change(window):  # noqa: F811
     live = attach(state_dir=state)
     for given in ((), ["mode"]):
         copy = live.copy_project()
-        copy.fit(mode="pawley")
+        copy.fit(plan=copy.doc.plan or "mccusker_default", mode="pawley")
         out = live.propose(copy, "w", title="Again", project_settings=given)
         assert (out.project_settings, _turns(session)[-1]["methods"]) == ({}, {})
     session.agent_answer({"node_id": out.node, "answer": "accept"})
@@ -435,11 +660,12 @@ def test_a_note_reaches_a_waiting_agent_once(window):  # noqa: F811
 
 
 def test_a_note_is_not_lost_to_a_wait_whose_caller_was_killed(window):  # noqa: F811
-    session, state, port = window
+    session, state, server = window
     live = attach(state_dir=state)
-    with socket.create_connection(("127.0.0.1", port)) as caller:
+    with socket.create_connection(server.server_address) as caller:
         caller.sendall(b"GET /api/agent/wait_for_reply?seconds=60 HTTP/1.1\r\n"
-                       b"Host: 127.0.0.1\r\n\r\n")
+                       b"Host: 127.0.0.1\r\nAuthorization: Bearer "
+                       + server.key.value.encode() + b"\r\n\r\n")
         while session.agent()["agent"]["state"] != "waiting":
             time.sleep(0.02)
     for _ in range(100):  # the window notices within a second or so
@@ -546,15 +772,36 @@ def test_a_note_sorts_by_the_steps_there_were_when_it_was_written(window):  # no
 # ----------------------------------------------------------------------
 # the agent's fit, as it goes
 # ----------------------------------------------------------------------
-def _live_until(session, done, seconds=60.0):
-    end = time.monotonic() + seconds
-    since = ""
-    while time.monotonic() < end:
-        run = session.agent_live({"since": [since]})["run"]
-        if done(run):
-            return run
-        time.sleep(0.01)
-    raise AssertionError("the fit in the copy was not seen")
+def _fit_standing_at(stage, copy, **how):
+    """The copy's fit on a thread, standing at the start of ``stage``.
+
+    Returns what lets it run to its end and gives the exceptions it raised.  The
+    window is asked while the fit stands, however slow the machine.
+    """
+    at, go, raised = threading.Event(), threading.Event(), []
+
+    def hold(event):
+        if event["kind"] == "stage_start" and event["data"]["index"] == stage:
+            at.set()
+            go.wait(60)
+
+    def work():
+        try:
+            copy.fit(events=hold, **how)
+        except Exception as exc:  # noqa: BLE001 - handed to the test
+            raised.append(exc)
+
+    fit = threading.Thread(target=work, daemon=True)
+    fit.start()
+    assert at.wait(60), raised
+
+    def let_go():
+        go.set()
+        fit.join(60)
+        assert not fit.is_alive()
+        return raised
+
+    return let_go
 
 
 def test_a_fit_in_the_copy_is_drawn_as_it_goes_and_leaves_a_row(window, monkeypatch):  # noqa: F811
@@ -563,15 +810,15 @@ def test_a_fit_in_the_copy_is_drawn_as_it_goes_and_leaves_a_row(window, monkeypa
     live = attach(state_dir=state)
     copy = live.copy_project()
     assert session.agent_live({})["run"] is None
-    fit = threading.Thread(target=lambda: copy.fit(two_theta_limits=(25.0, 60.0)))
-    fit.start()
-    run = _live_until(session, lambda r: r is not None and r["written"] is not None)
+    let_go = _fit_standing_at(2, copy, plan="mccusker_default", two_theta_limits=(25.0, 60.0))
+    run = session.agent_live({})["run"]
+    assert run["index"] == 2 and run["written"] is not None
     assert len(run["curve"]["two_theta"]) == len(run["curve"]["y_calc"])
     assert run["range"][0] >= 25.0 and run["range"][1] <= 60.0  # part of the pattern
     again = session.agent_live({"since": [str(run["written"])]})["run"]
-    assert again is None or again["written"] != run["written"] or "curve" not in again
-    fit.join(60)
-    _live_until(session, lambda r: r is None)
+    assert again["written"] == run["written"] and "curve" not in again
+    assert let_go() == []
+    assert session.agent_live({})["run"] is None
     rows = session.agent()["rows"]
     assert [(r["kind"], r["stopped"]) for r in rows] == [("fit", False)]
     assert rows[0]["rwp"] > 0
@@ -642,7 +889,7 @@ def test_a_window_that_lost_the_project_takes_no_proposal(window):  # noqa: F811
     session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.fit()      # beside an open window, which holds only its own folder
+    copy.fit(plan=copy.doc.plan or "mccusker_default")      # beside an open window, which holds only its own folder
     out = live.propose(copy, "w", title="One")
     _edit(copy, 0.003)
     n = len(session.project.history)
@@ -683,15 +930,15 @@ def test_an_ended_fit_is_told_once(window, monkeypatch):  # noqa: F811
     session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     live.propose(copy, "w", title="t")
     assert session.agent_live({})["run"] is None
     assert session.agent()["rows"] == []
     # a try the agent names and never closes keeps its name
     live.working("One more term")
-    live.copy_project().fit()
+    live.copy_project().fit(plan="mccusker_default")
     live.working("A wider range")
-    live.copy_project().fit()
+    live.copy_project().fit(plan="mccusker_default")
     live.finish_without_proposal("No better")
     first, row = session.agent()["rows"]
     assert (first["kind"], first["title"]) == ("fit", "One more term")
@@ -704,29 +951,14 @@ def test_stop_ends_the_agents_fit_and_the_row_says_so(window, monkeypatch):  # n
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
     session, state, _ = window
     copy = attach(state_dir=state).copy_project()
-    ended: list = []
-
-    def fit():
-        try:
-            for _ in range(50):
-                copy.fit(plan="mccusker_default")
-        except RefinementCancelled as exc:
-            ended.append(exc)
-
-    worker = threading.Thread(target=fit)
-    worker.start()
-    run = _live_until(session, lambda r: r is not None)
+    let_go = _fit_standing_at(1, copy, plan="mccusker_default")
+    run = session.agent_live({})["run"]
     with pytest.raises(GuiError):
         session.agent_stop({"run": "../../elsewhere"})
-    while not ended:
-        run = session.agent_live({})["run"] or run
-        try:
-            session.agent_stop({"run": run["id"]})
-        except GuiError:
-            pass
-        time.sleep(0.05)
-    worker.join(60)
-    _live_until(session, lambda r: r is None)
+    assert session.agent_stop({"run": run["id"]}) == {"stopping": run["id"]}
+    assert session.agent_live({})["run"]["stopping"]
+    assert [type(exc) for exc in let_go()] == [RefinementCancelled]
+    assert session.agent_live({})["run"] is None
     assert session.agent()["rows"][-1]["stopped"] is True
     # said to the agent too, since a fit past its last evaluation never reads it
     assert session.agent_wait_for_reply({"seconds": ["0"]})["items"][0]["kind"] == "stopped"

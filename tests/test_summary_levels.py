@@ -89,6 +89,29 @@ def test_a_joint_fits_histogram_scope_is_read_through():
     assert level_under(scoped, "qpa") == "info"
 
 
+def test_a_whole_pattern_bears_on_every_purpose():
+    """A bare ``pattern.{h}`` names one pattern of a joint fit as a whole, and
+    every shared number is fitted to its points (#2018).  A path inside the
+    pattern is still read through its own scope (the test above)."""
+    whole = _d("BANK_SIGMA_SUSPECT", ["pattern.1"])
+    assert {level_under(whole, p) for p in PURPOSES} == {"warning"}
+    inside = _d("RESOLUTION_UNCONSTRAINED", ["pattern.12.instrument.profile.u"])
+    assert level_under(inside, "qpa") == "info"
+
+
+def test_a_space_group_bears_on_every_purpose_and_a_species_on_its_sites():
+    """Neither is a parameter, so no purpose's globs name one.  The day
+    ``SPACE_GROUP_SETTING_ASSUMED`` got its audit row, it turned ``info`` for a
+    caller quoting a weight fraction, the number its message is about."""
+    for code in ("SPACE_GROUP_SETTING_ASSUMED", "CIF_PARENT_CONTRADICTED",
+                 "FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED"):
+        d = _d(code, ["phases.0.space_group"])
+        assert {level_under(d, p) for p in PURPOSES} == {"warning"}, code
+    site = _d("FLOOR_HIT", ["phases.0.atoms.1.species"])
+    assert level_under(site, "qpa") == "warning"
+    assert level_under(site, "microstructure") == "info"
+
+
 def test_a_named_variable_bears_on_every_purpose():
     """A ``vars.`` name drives paths the record cannot show (WP-1342), so a
     finding on one is never read as outside a purpose."""

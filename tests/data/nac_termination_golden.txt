@@ -10,20 +10,17 @@ Refinement.summary: converged (rietveld)
     warning[FLOOR_HIT]: phases.#atoms.#biso refined to its floor (ρ=#).
       at: phases.#atoms.#biso
       help: Quote an upper limit instead of a value, or remove the parameter if its phase or term is unsupported. For a displacement parameter, check absorption, species and occupancy.
+    info: DISPERSION_NEGLECTED
     info: CAPILLARY_OFFSET_UNAVAILABLE at instrument.geometry.goniometer_radius_mm
   report:
     # misfit regions. The top # carry #% of χ² and the other # carry #%.
     # observed peak(s) match no reflection (# on a drawn flank: see UnmatchedPeak.flank).
-    Between the peak regions the residual is systematic (χ²_red=# over # channels, Durbin-Watson d=# where # is uncorrelated).
-    No region entry covers this misfit.
     Layer # read # of # regions.
     # suggestion(s) are active.
     region ##°: #% of χ², max|Δ|/σ=#
     region ##°: #% of χ², max|Δ|/σ=#
     region ##°: #% of χ², max|Δ|/σ=#
     serial correlation (DW): #, esds inflated ×#
-  fixed parameters to consider: # of # by predicted ΔBIC, each freed alone; # more left out, strongly correlated with the free ones
-    free one only if it means something physically for this specimen; ref.suggest(data) ranks them
   deliverable: qpa
     background.absorption worst: phases.#atoms.#biso R²=#
     #: # ± #

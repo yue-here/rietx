@@ -439,7 +439,7 @@ def test_one_aperture_pinned_at_zero_still_sizes_nodes():
 
 
 def _rutile_axial(axial: float, free: bool) -> rx.Refinement:
-    """Synthetic rutile with S/L = H/L = ``axial``, free or fixed (#774)."""
+    """Synthetic rutile with S/L = H/L = ``axial``, set to refine or left to the plan (#774)."""
     P = rx.Parameter
     cell = rx.Cell(a=P(value=4.5937), b=P(value=4.5937), c=P(value=2.9587),
                    alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=90.0))
@@ -453,7 +453,7 @@ def _rutile_axial(axial: float, free: bool) -> rx.Refinement:
     ins.profile.w.value = 8e-3
     g = ins.geometry
     g.axial_sl.value = g.axial_hl.value = axial
-    g.axial_sl.vary = g.axial_hl.vary = free
+    g.axial_sl.vary = g.axial_hl.vary = True if free else None   # else left to the plan
     return rx.Refinement(st, ins)
 
 
@@ -643,8 +643,7 @@ def test_an_aperture_an_earlier_stage_refined_is_not_lifted_again():
     data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
                           sigma=np.sqrt(y).tolist())
     ref = _rutile_axial(0.0, False)
-    ref.instrument.geometry.axial_hl = rx.Parameter(value=floor, min=floor,
-                                                 vary=False)
+    ref.instrument.geometry.axial_hl = rx.Parameter(value=floor, min=floor)
     ref.structure.phases[0].scale.value *= 1e4
     ref.instrument.background.coefficients[0].value = 50.0
     plan = rx.RefinementPlan(stages=[
@@ -676,8 +675,9 @@ def _suggest_on_zero_apertures(truth, seed, exclude=()):
     """``_noisy_rutile_pair`` converged with the apertures held on zero, its
     weighted SSR, and ``suggest``'s answer there."""
     start, data = _noisy_rutile_pair(truth, seed)
-    start.set_vary(["*"], False)
-    start.set_vary(_SUGGEST_BASE, True)
+    # every row left to the plan, so the stage frees the base and ``suggest``
+    # may score the rest; ``False`` would fix them through any plan (WP-2341)
+    start.set_vary(["*"], None)
     start.run_stage(data, rx.Stage("base", _SUGGEST_BASE, max_iter=60),
                     telemetry=False)
     res = start.suggest(data, top_n=50, exclude=list(exclude))
@@ -717,8 +717,7 @@ def test_suggest_scores_an_aperture_on_zero_from_the_stages_lift(truth, route):
     assert set(top) == set(freed), [m.path for g in res.groups[:2]
                                     for m in g.members]
     refit = rx.Refinement(start.structure, start.instrument)
-    refit.set_vary(["*"], False)
-    refit.set_vary([*_SUGGEST_BASE, *freed], True)
+    refit.set_vary(["*"], None)
     out = refit.run_stage(data, rx.Stage("axial", [*_SUGGEST_BASE, *freed],
                                          max_iter=60), telemetry=False)
     # the probe started where the stage did, and said so

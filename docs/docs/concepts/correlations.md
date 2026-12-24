@@ -38,8 +38,9 @@ Between 20° and 40° 2θ, each of these four curves is a straight line to withi
 
 rietx reports a correlation at three strengths:
 
-- `HIGH_CORRELATION`, for a pair above |ρ| = 0.98.
+- `HIGH_CORRELATION`, for a pair above |ρ| = 0.98, at `info`.
   The data fix the combination better than either parameter, and the two esds are not independent measurements.
+  Each esd already carries the correlation, so the finding asks for nothing.
 - `FLAT_DIRECTION`, for a pair at |ρ| = 1.000 to three decimals.
   The data measure only one combination, and each esd holds only if the other parameter is right.
 - `COVARIANCE_DIRECTION_DISCARDED`, for a combination of several parameters the data do not constrain.
@@ -95,7 +96,7 @@ The [bound section](../theory/esds.md#an-interval-for-a-parameter-on-its-bound) 
 
 A correlation can be handled in five ways:
 
-- Hold one parameter at a value known from elsewhere, with `Refinement.hold`.
+- Fix one parameter at a value known from elsewhere, with `Refinement.set_vary(path, False)`.
   Calibrating the instrument on a standard with a certified cell is this case.
 - Free the two in different stages, so the fit approaches the answer one parameter at a time.
   The last stage still refines both, so its esds still show the correlation.

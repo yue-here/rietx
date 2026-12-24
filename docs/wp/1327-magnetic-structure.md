@@ -1,6 +1,6 @@
 # WP-1327 — a magnetic structure: state it, refine it, report what the powder cannot see
 
-Milestone: magnetic · Status: 🔄 2026-12-07 — every task has landed: PR #1731 (the exact angle columns in every solve, issue #1404's ruling) and PR #1908 (the flat-moment hold at a moved cell angle, #1907's first half) merged 2026-12-07; closing the WP is the maintainer's, and a close must place the open `### Inherited` items
+Milestone: magnetic · Status: 🔄 2026-12-23 — every task has landed; #1907's restore case merged as PR #2247 (2026-12-23), its second half open: PR #1731 (the exact angle columns in every solve, issue #1404's ruling) and PR #1908 (the flat-moment hold at a moved cell angle, #1907's first half) merged 2026-12-07; closing the WP is the maintainer's, and a close must place the open `### Inherited` items
 Depends on: 1326 (the satellite reflection list)
 Priority: P2 2026-09-23 — the open milestone's core; the moment and its hold start without 1326's list
 
@@ -140,6 +140,18 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-24, from WP-2354: three open points on a moment angle's profile interval, all Mike's.**
+  WP-2354 made the interval of an angle at an even direction opt-in and left these as they were.
+  (1) An angle under `MOMENT_ANGLE_FLAT_ROTATION` still gets its interval unasked, by his ruling on
+  #1576 (2026-11-18). His split on #1075 (2026-12-10) was asked about a direction the symmetry
+  fixes, so whether it covers this case too is unsaid. He was asked on PR #2604
+  (2026-12-24). If it does, `report.magnetic.conditional_angles`
+  goes, with its call in `attach_stationary_intervals`.
+  (2) Where the round's only angle column is a named variable (`vars.phi`), `flagged_moduli` builds
+  `vars.phi.dof0`, which is no row. The modulus then gets no interval, and the finding does not say
+  its esd assumes the direction. Read from the code, not run. Older than WP-2354.
+  (3) The finding points at `Refinement.profile_interval` for an angle with no half-width, which the
+  call refuses, since it has no scale to step in. No fit is known to reach it. Older too.
 - **2026-12-19, from the issue triage (#2340, a proposal on a stored format): the
   reflection table's `f_squared` on a magnetic phase, and a column for the magnetic term.**
   A follow-up to #613, which #633 closed by documenting that a `"total"` row's `f_squared`
@@ -747,6 +759,21 @@ rule above applies to the form factors.
   [1312](1312-neutron-followthrough.md) the joint-fit audit this term joins.
 
 ## Handover log
+
+- **2026-12-23** — A moment that vanishes during a fit no longer turns its last undetermined
+  angle into one with an esd. Where a stage's fit drives a moment to nothing, rietx puts the
+  moment back and solves once more. A direction the powder average cannot see was held along the
+  old crystal axes there. It is now carried across as a direction in the lattice, so the hold
+  still lies along it when the cell angle has moved. PR #2247 (Michael Gaultois) merged on
+  2026-12-23 through #2561. Entry from that merge round, docs only (PR #2567).
+  - *Done.* `refine._axes_across_frames`, in the single-pattern runner. A fit that never meets
+    that restore is unchanged to the bit.
+  - *Measured, by the review on the merged tree* (Windows, Python 3.12): the magnetic moment files,
+    134 passed and 8 skipped.
+  - *Still open.* The second half of issue #1907, in `### Inherited` above: a singular covariance
+    along an unseen rotation still reads as `MOMENT_UNSUPPORTED`. It is a magnetic diagnostic, so
+    the choice is Mike's, and the issue stays open.
+  - *Next:* #1907's second half. Then the close, which places the open `### Inherited` items.
 
 - **2026-12-20** (ghostshift close-batch, PR #2427) — contributor PR #2158 (Mike) merged on
   2026-12-12 as `491531f5e`; no work on the moment this session. It adds tests only. #1983

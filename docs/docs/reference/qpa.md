@@ -10,7 +10,7 @@ A Le Bail or Pawley fit reports none, because its scales are degenerate with the
 
 <!-- api-doc: no-exec — it refines a three-phase mixture -->
 ```python
-result = rx.refine(pattern, structure, instrument)
+result = rx.refine(pattern, structure, instrument, plan="mccusker_default")
 for row in result.qpa.phases:
     print(row.name, 100 * row.weight_fraction)
 ```
@@ -26,11 +26,14 @@ for row in result.qpa.phases:
 | `QuantitativePhaseAnalysis.crystalline_only` | `True`: the fractions are of the modelled crystalline content alone |
 | `QuantitativePhaseAnalysis.unmeasured_phases` | the phases with no fraction: no reflection in range, or a scale a stage held |
 | `QuantitativePhaseAnalysis.unmeasured_held` | the part of that list a stage held while a reflection is in range at the answer |
-| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list with no Z·M·V: a phase fitted by Pawley (`Phase.intensities`), or one holding extracted intensities with no calibrated cell mass |
+| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list with no Z·M·V: a phase fitted by Pawley (`Phase.intensities`), one holding extracted intensities with no calibrated cell mass, or one that states a cell and no atoms |
 | `QuantitativePhaseAnalysis.microabsorption` | the `MicroabsorptionCorrection` record, when the correction ran |
 | `QuantitativePhaseAnalysis.microabsorption_skipped` | why it did not run, when a phase asked for it |
+| `QuantitativePhaseAnalysis.weight_fraction_covariance` | the covariance of the uncorrected fractions, a square matrix in `phases` order, or `None` when the esds are `None` |
 | `QuantitativePhaseAnalysis.formula_unit_withheld` | why the mole fractions are absent, naming the phase: a formula unit left unresolved, or a calibrated cell mass (then both bases are absent) |
-| `QuantitativePhaseAnalysis.esd_basis` | where the esds came from when `Refinement.qpa` was given a covariance, and `None` otherwise |
+| `QuantitativePhaseAnalysis.esd_basis` | where the esds came from when `Refinement.qpa` was given a covariance, or that one is not known at a step of the history, and `None` otherwise |
+| `QuantitativePhaseAnalysis.scale_cov` | the covariance of the scales the fractions were formed from, in `scale_cov_paths` order: a fit's own block, or the one `Refinement.qpa` was given; `None` where none was |
+| `QuantitativePhaseAnalysis.scale_cov_paths` | the scale path of each row of `scale_cov` |
 
 `PhaseQuantity` is one phase's row.
 
@@ -51,6 +54,7 @@ for row in result.qpa.phases:
 | `PhaseQuantity.z` | formula units per cell |
 | `PhaseQuantity.z_source` | where `z` came from: `"composition"`, `"declared"` or `"unresolved"`; `None` on a calibrated phase |
 | `PhaseQuantity.molar_mass` | one formula unit's mass, in g/mol |
+| `PhaseQuantity.element_counts` | atoms per unit cell by element symbol, at the refined occupancies |
 | `PhaseQuantity.support_sigma` | how many esds from zero the phase's scale is, the number `PHASE_UNCONSTRAINED` decides on (on a joint fit, in this row's pattern, and the finding reads the largest) |
 | `PhaseQuantity.conditional_on` | the phase's paths the answer held at a handed-in value or left on a bound |
 | `PhaseQuantity.cell_mass_calibration` | for a phase holding extracted intensities, the record of the calibration its cell mass came from; `None` where the cell mass is summed from the atoms |
@@ -81,6 +85,9 @@ The site multiplicities are the ones the model compiled, so a coordinate that dr
 `PhaseQuantity.weight_fraction_stderr` is propagated through the covariance of all the scales together, rather than from each scale's esd alone, so it carries the same conditioning as every other esd rietx reports.
 W<sub>p</sub> divides by a sum over every phase, so one scale the data carry no gradient in makes every fraction's esd unknown.
 The whole block of esds is then `None`, and [`QPA_ESD_UNAVAILABLE`](diagnostics-refinement.md#qpa_esd_unavailable) names the phase that withheld it.
+`QuantitativePhaseAnalysis.weight_fraction_covariance` is the whole propagated matrix, so a ratio or sum of two fractions takes its esd from it rather than from the two esds alone.
+Its diagonal is each `PhaseQuantity.weight_fraction_stderr` squared, and each row sums to zero because the fractions sum to one.
+An unmeasured phase's row and column hold `None`, not zero.
 Where the refined scales give a non-positive Σ S·ZMV, there are no fractions to form: `RefinementResult.qpa` is `None`, and [`QPA_UNAVAILABLE`](diagnostics-refinement.md#qpa_unavailable) names the scales at or below zero.
 
 ### A mixture of three phases
@@ -226,8 +233,8 @@ It then reports a fraction with an ordinary esd, [`PHASE_UNCONSTRAINED`](diagnos
 
 Issue #1213 measured this on rietx's own simulated data.
 The specimen was LaB₆ alone, with a broad LaB₆ component the model lacked, and the model added a cubic perovskite whose lines lie within 0.3 % of LaB₆'s.
-The fit reported the absent perovskite at 17.7 ± 2.2 wt %, with [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) and [`BACKGROUND_ABSORPTION`](diagnostics-refinement.md#background_absorption), and its profile reached an excess of 0.31 with the fit admissible.
-A real CaF₂ phase at 3 nm in the same family draws `BACKGROUND_ABSORPTION` too, and `BOUND_HIT` under the same bounds, so every single-fit rule the issue tested either fired on both or missed the absent phase.
+The fit reported the absent perovskite at 17.7 ± 2.2 wt %, with a [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) and a high `Identifiability.background_absorption`, and its profile reached an excess of 0.31 with the fit admissible.
+A real CaF₂ phase at 3 nm in the same family reads as high, and draws `BOUND_HIT` under the same bounds, so every single-fit rule the issue tested either fired on both or missed the absent phase.
 
 The check that separated them is a rival model.
 Add a broad copy of the phase whose lines coincide (here a second LaB₆ phase with a small size seeded), free its scale and its size, and refit.
@@ -257,7 +264,7 @@ With no covariance every esd is `None`.
 An esd on a fraction comes from the covariance of the scales a fit refined, and nothing here refined one.
 Pass `scale_cov` to propagate one: the covariance of the scales of the phases that have a reflection in range and a Z·M·V (a Pawley phase has none), in phase order, square.
 The esds are then propagated through the whole of it, correlations included.
-The covariance that marginalises the background and every other parameter is a fit's own, and the package exposes no fit's scale covariance today.
+The covariance that marginalises the background and every other parameter is a fit's own, and its `result.qpa.scale_cov` is that block in this shape (`scale_cov_paths` names the rows), so `ref.qpa(data, scale_cov=result.qpa.scale_cov)` at the fit's values gives the fit's own esds.
 A block from a solve that held them drops the scales' correlations with them, and an esd then moves by ×0.71 to ×1.15, in both directions.
 `QuantitativePhaseAnalysis.esd_basis` says so whenever `scale_cov` was given, and the QPA table repeats it.
 
@@ -308,6 +315,7 @@ A phase with `Phase.intensities = "pawley"` has no fraction either: its intensit
 `QuantitativePhaseAnalysis.unmeasured_phases` and `structure_free_phases` both name it.
 The other fractions are relative among the phases fitted from a structure.
 For a fraction of the Pawley phase, fit it from a structure, or calibrate its cell mass as the next section describes.
+Where the phase states a cell and no atoms, `PhaseQuantity.cell_mass`, `PhaseQuantity.zmv` and the composition are `None` too.
 
 ### A phase with no known structure (PONKCS)
 

@@ -23,16 +23,15 @@ rietx refines in stages.
 A plan frees one group of parameters, converges, and then frees the next, in the order McCusker *et al.* (1999) recommend: background and scale, then cell and peak widths, then atoms.
 `mccusker_structural` is one such plan.
 
-A plan replaces the `vary` flags at each stage.
-A parameter you set to `vary = False` is freed again by the first stage that names it.
-`Refinement.hold` is the equivalent of TOPAS's `!`.
+A plan frees only the parameters left to it, those whose `vary` is `None`, the default.
+`Refinement.set_vary(path, False)` is the equivalent of TOPAS's `!`.
 It keeps a parameter at its value through every stage.
+A parameter set to `vary = True` refines from the stage of the plan that frees it, and a plan that frees it at no stage is refused.
 
 :::{admonition} Differs from TOPAS
-:class: warning
-In TOPAS, `th2_offset ! 0` keeps the zero shift at 0.
-In rietx, setting the value and `vary = False` does not, because a plan can free it.
-Use `set_values` and then `hold`.
+:class: note
+In TOPAS, `th2_offset ! 0` sets the zero shift and fixes it in one statement.
+In rietx these are two calls: `set_values`, then `set_vary` with `False`.
 :::
 
 ```text
@@ -42,10 +41,10 @@ th2_offset ! 0
 <!-- api-doc: no-exec — a fragment of a refinement that examples/switching.py runs, with its HOLD_BLOCKED_PLAN asserted -->
 ```python
 ref.set_values({"instrument.zero_shift": 0.0})
-ref.hold(["instrument.zero_shift"])
+ref.set_vary(["instrument.zero_shift"], False)
 ```
 
-A stage that tried to free a held parameter reports it as `HOLD_BLOCKED_PLAN`, and the fit goes on.
+A stage that tried to free a fixed parameter reports it as `HOLD_BLOCKED_PLAN`, and the fit goes on.
 
 ### Shared names are ties
 
@@ -98,7 +97,7 @@ Each line of a TOPAS parametric input has its rietx spelling:
 | `for xdds { ... }`, with `existing_prm i += 1;` and `#T_val(i)` | a python loop over the files, with each file's `T` at the same row of the coordinate table |
 | `#define`, `#ifdef` and `macro` | no equivalent: write out what they expand to, or a python function that builds the repeated part |
 | `fn cell_fT(a0, grad, theta, te) = a0 + grad/(Exp(theta/te) - 1);` | no equivalent: write the body into each formula with the arguments substituted, or build the text with a python function |
-| a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `Declaration.per_pattern` names them |
+| a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `Declaration.per_pattern` names them, except its scale and preferred orientation, which `Declaration.shared` shares |
 | `TCHZ_Peak_Type` on a phase | the phase's `gauss_strain` for the Gaussian tan²θ term U, `gauss_size` for the Gaussian 1/cos²θ term Z, `lor_strain` for the Lorentzian tanθ term X and `lor_size` for the Lorentzian 1/cosθ term Y. A phase's own V and W have no spelling, because rietx's V and W belong to the instrument. |
 | `local height` and `th2_offset = -2 57.2957795 (height) Cos(Th) / Rs;` | `instrument.geometry.sample_displacement`, in mm with the same sign, one per pattern. This is TOPAS's `Specimen_Displacement` written out, and the instrument's `goniometer_radius_mm` takes the place of `Rs`. |
 | `local` on a phase's parameter, such as each temperature's `beq` | `declare=rx.Declaration(per_pattern=["phases.0.atoms.0.biso"])` |
@@ -163,10 +162,17 @@ print([row.path for row in joint.parameters() if row.path.endswith("vars.b")])
 
 `joint.fit(patterns, plan=plan)` then refines one `b` per pattern and keeps the boron coordinate where it started.
 
-Three things a TOPAS input does have no rietx spelling yet:
+A `penalty` is an `ExpressionRestraint` ([How to restrain a formula](../guides/restrain.md#restrain-a-formula)), in a single fit and in a joint one.
+TOPAS adds the equation to χ² as written, and rietx squares its row.
+So `penalty = ((a - 7.30)/0.002)^2;` becomes `expression="a"`, `target=7.30` and `sigma=0.002`, with `paths={"a": "phases.0.cell.a"}`.
+A one-sided `penalty = If(a > 3.6215, ((a - 3.6215)/0.000001)^2, 0);` becomes `expression="max(0, a - 3.6215)"` and `sigma=0.000001`, with the same `paths`.
+To limit one parameter, its own `max` is a hard limit and needs no `sigma` ([How to set limits on a parameter](../guides/limit.md#guide-limit)).
+Take the square out: a formula that keeps it is squared a second time, and no warning says so.
+TOPAS also scales its penalties against the data unless `pen_weight = 1;` fixes that, and rietx's `sigma` is never rescaled.
+
+Two things a TOPAS input does have no rietx spelling yet:
 
 - A command that holds, ties or sets a joint fit's parameters. `hold`, `tie` and `set_values` take a single refinement only. The `turn_off` stage above holds, and one formula variable read by several targets ties them.
-- A restraint or a `penalty` in a joint fit, which refuses soft restraints.
 - `fit_obj`, a term added to the calculated pattern.
 
 An equation over a reflection, such as `th2_offset` written in `Xo` or `lor_fwhm` written in `H` and `Th`, is a peak equation (next section).
@@ -242,7 +248,7 @@ rietx separates the instrument's width from the sample's.
 The instrument carries Caglioti U, V and W and the Lorentzian X and Y.
 Each phase carries its own size and strain terms, which add to the instrument's.
 Calibrate the instrument on a standard with its certified cell held, save it, and load it for each sample.
-The `lab_calibrate` and `lab_sample_refine` plans do the two halves.
+The `instrument_calibrate` and `sample_refine` plans do the two halves.
 [About parameters](../concepts/parameters.md#instrument-and-specimen) explains the split.
 
 TOPAS's `CS_L` and `Strain_L` macros state a size and a strain.
@@ -278,7 +284,9 @@ The [report](../concepts/report.md) says where the pattern is misfit and what th
 ### Reading an `.inp`
 
 `read_project_model` opens a TOPAS `.inp` by its content, whatever its extension.
-The structure comes with the file's refine flags and its constraints:
+The reader parses the file's refine flags and keeps them on `model.stated`, each phase's and each site's under `vary`.
+The structure it builds leaves every parameter to the plan (`vary=None`).
+`apply_ties` then sets each parameter the file refines to refine, and declares the file's ties:
 
 <!-- api-doc: no-exec — needs a refined.inp on disk; examples/switching.py writes one, runs this and asserts the output -->
 ```python
@@ -300,7 +308,9 @@ apply_ties(ref, cons)
 ['refined.xye']
 >>> model.stated.background_terms, model.stated.background_refined
 (6, True)
->>> [r.path for r in ref.parameters() if r.vary][:4]
+>>> model.stated.phases[0].vary
+{'a': True, 'b': True, 'c': True, 'al': False, 'be': False, 'ga': False, 'scale': True}
+>>> [r.path for r in ref.parameters() if r.free][:4]
 ['phases.0.cell.a', 'phases.0.cell.c', 'phases.0.scale', 'phases.0.atoms.0.dof.0']
 ```
 
@@ -314,6 +324,9 @@ TOPAS_FEATURES_NOT_IMPORTED | refined.inp: this import is partial. The file stat
 
 A construct the reader cannot carry without misrepresenting the file is refused by name.
 A rigid body, `occ_merge`, a stacking-fault phase and a time-of-flight dataset are refused, because the numbers read back fine and the model would be wrong.
+An equation the reader cannot evaluate, such as one with an `If`, needs its value in the file.
+Run the file in TOPAS with `: 0` after the equation and read the output file, or write the value in place of the equation.
+A file that still holds the bare `: 0` is refused, naming the line and the equation ([Equations and `existing_prm`](../reference/foreign-files.md#equations-and-existing_prm)).
 [Names in other programs](../reference/foreign-names.md) maps each rietx parameter to its TOPAS name and gives the unit conversions.
 
 ### Porting an input that does not read
@@ -383,14 +396,22 @@ TOPAS integrates whole Lorentzian tails and rietx's windows keep 98 % of a peak'
 | --- | --- |
 | `xdd` | `rx.read_pattern` |
 | `lam`, `la`, `lo`, `lh` | `instrument.source.lines.*` |
-| `bkg` | `BackgroundChebyshev` |
+| `bkg` with n terms | `BackgroundChebyshev` with n terms |
 | `th2_offset` | `instrument.zero_shift`, `instrument.geometry.sample_displacement` |
+| `Zero_Error` | `instrument.zero_shift`, with the same sign |
+| `Specimen_Displacement`, `Radius(Rs)` | `instrument.geometry.sample_displacement` in mm with the same sign, and `goniometer_radius_mm` = `Rs` |
+| `LP_Factor(c)` | `instrument.polarization` = 1/(1 + cos² c) |
+| a capillary | `rx.Instrument.debye_scherrer` |
 | `Finger_et_al` | `instrument.geometry.axial_sl`, `axial_hl` |
 | `circles_conv` | `axial_hl` tied to `axial_sl` (below) |
 | `exp_conv_const` | an instrument peak equation with target `tail_extent` ({ref}`sec-prof-tail`) |
 | `scale` | `phases.*.scale` |
 | `beq` | `phases.*.atoms.*.biso` |
 | `r_wp`, `gof` | `RefinementResult.statistics` |
+
+The reader builds no `Instrument`, so the instrument rows are where an input's instrument goes.
+The signs of `Zero_Error` and `Specimen_Displacement` and the `LP_Factor` relation were measured against TOPAS's output (issue #661).
+The `bkg` basis was not compared with TOPAS's, so give `BackgroundChebyshev` the file's number of terms (its default is 4) and check the fit.
 
 rietx has no `circles_conv` of its own, because the Finger-Cox-Jephcoat model with equal apertures draws the same shape.
 Where the extent is written as −½·(180/π)·(A/R)²/tan 2θ, set S/L = H/L = A/(2R).

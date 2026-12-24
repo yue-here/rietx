@@ -15,9 +15,8 @@ row carries its evidence: `(Measured: …)` names the run and its number,
 
 **9d.1 You did not have to arrange any of this, and you cannot forget to.**
 Every `fit`, `run_stage`, `refine` and `refine_sequential` writes a run
-directory to disk whether or not you passed `events=`. There is no flag to set
-first and nothing to remember, so the correct action when a human asks to watch
-is to point them at a command, never to restart the fit with telemetry on.
+directory to disk whether or not you passed `events=`. When a human asks to
+watch, point them at a command. Never restart the fit to turn telemetry on.
 
 *(Measured: WP-1403's acceptance — a plain `fit()` in an empty directory leaves
 one run the watcher lists, 204 kB over six files on the synthetic five-stage
@@ -37,8 +36,7 @@ and report, or a folder's series.
 Give them the command and the port, and say which run is yours if the directory
 holds several. Name the run as you start it, with `label=` on the fit verb
 (9c.32). Unnamed, its label is the working directory's name, so in a shared tree
-say the run id instead. The window has a stop button in it, and
-9d.9 is what that does to you.
+say the run id instead. The window has a stop button (9d.9).
 
 *(Measured: WP-1402 checked the zoom in chromium — the axis range is identical
 before and after a forced redraw. The watcher's own effect on your fit is
@@ -112,11 +110,10 @@ default now.)*
 alone runs 1.01 to 1.03 times a bare fit's wall clock. Adding the per-stage
 picture takes it to 1.03 to 1.23 times over three patterns of 22 003, 7251 and
 4165 points. The charge is per stage and nearly constant, so a short fit pays
-the largest multiple and a long one barely notices. Disk is bounded by
-retention, which deletes by age and size rather than by count: nothing younger
-than a week goes, and above a 1 GiB ceiling the oldest finished runs go first. A
-root over the ceiling with nothing old enough warns and keeps everything, so a
-long batch never eats its own early runs.
+the largest multiple. Disk is bounded by retention, which deletes by age and size
+rather than by count: nothing younger than a week goes, and above a 1 GiB ceiling
+the oldest finished runs go first. A root over the ceiling with nothing old enough
+warns and keeps everything.
 
 *(Measured: WP-1401, WP-1402, WP-1404 and WP-1413 on `nac` (22 003 points),
 `cpd-2` (7251) and `trigger` (4165), seven interleaved repeats, `[dev]` venv,
@@ -173,12 +170,11 @@ macOS arm64.)*
 
 **9d.10 A joint fit is one run, with no picture and a row per pattern.**
 `JointRefinement.fit` and `refine_joint` take `events=`, `cancel=`,
-`telemetry=`, `label=` and `progress=` as `fit` does, and record one directory
-for the whole job. `rietx watch` lists it and follows its status, but draws no
-curves, because the live view draws one pattern. Read a pattern off the
-events instead: `stage_end` carries a `patterns` list, one row per
-pattern with its `pattern_index` and its Rwp. A cancel raises as in 9d.9,
-with `node_id` `None`, since a joint fit keeps no history.
+`telemetry=`, `label=` and `progress=` as `fit` does, and record one directory.
+`rietx watch` follows its status, but draws no curves. Read a pattern off the
+events instead: each row of `stage_end`'s `patterns` list has a `pattern_index`
+and an Rwp. A cancel raises as in 9d.9, with `node_id` `None`, since a joint fit
+keeps no history.
 
 *(Measured: WP-1341, `[dev]` venv, macOS arm64. The two-wavelength LaB6 pair
 logged one `fit_start`, five `stage_start` and `stage_end`, 38 `eval` and one
@@ -191,6 +187,10 @@ back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit 
 window writes their folder. Say `live.working("title")`, then
 `live.propose(p, "why", title="title", project_settings=[...])` or
 `live.finish_without_proposal("title")`. Read `.status`. `hold` any value you fixed,
-or their next fit frees it. Then loop on `live.wait_for_reply()` for their notes
-and answers. After a decline with no reason, stop and wait. Provisional.
+or their next fit frees it. When the person says "this peak", run
+`live = attach()` again and read `live.view`. If its `withheld` names a field, ask
+them what they mean. Then loop on `live.wait_for_reply()` for their notes and
+answers. After a decline with no reason, stop and wait.
 *(Measured: WP-2390.)*
+
+**9d.12 `preview=True`:** [api-figure](api-figure.md). *(Measured: WP-1949)*

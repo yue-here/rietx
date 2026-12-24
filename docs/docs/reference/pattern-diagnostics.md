@@ -68,6 +68,8 @@ That structure is a beamstop halo and air scatter rather than the specimen.
 Fitting a background through it describes non-specimen structure at several times the interior's fractional error.
 `signal_cutoffs` reports a boundary at each end.
 The leading one is within half a degree of the window the data owner's own TOPAS refinements of that file declare, and the trailing one a little further out.
+The settings were chosen on three scans from private neutron detectors and checked on 24 scans from ILL's D1B.
+They are untested on any other detector.
 
 :::{warning}
 `diagnose` trims nothing and re-measures nothing.
@@ -105,8 +107,8 @@ Measured on an ILL D1B constant-wavelength neutron scan of Co₃O₄ (λ = 2.52 
 Each therefore carries about 3 000 times the weight of a live channel.
 Fitted with those two channels inside the range, a 12-term Chebyshev background is dragged through zero to reach them, and Rwp comes back at 0.087.
 With them excluded, the same refinement gives 0.0074.
-The fit with them in emits fourteen bound hits, a `BACKGROUND_ABSORPTION` for every phase and a `DATA_SUPPORT_LOW`.
-None of those is the cause.
+The fit with them in emits fourteen bound hits and a `DATA_SUPPORT_LOW`.
+Neither is the cause.
 
 :::{warning}
 This check needs the file's own σ column and answers nothing without it.
@@ -152,7 +154,7 @@ An end region can be a detector bank's coverage running out in steps, or a synch
 An interior one can be a dead or excluded detector, two scans stitched together, a variable counting-time or slit schedule, or threshold-crossing chatter a channel or two wide.
 :::
 
-Three bundled patterns with a measured σ fire, and none of them is the plain detector falloff of the BT-1 patterns:
+Three of the lab and synchrotron patterns in the repository's test data show other causes:
 
 | Pattern | Fires | Reading |
 |---|---|---|
@@ -160,7 +162,7 @@ Three bundled patterns with a measured σ fire, and none of them is the plain de
 | `11BM_LaB6_660a.fxye` | high 53.0-67.0°, 2.82× | the same taper |
 | `nist_srm660c_100a.cif` | low 20.3-62.5°, 5.50×; interior 66.7-75.0°, 2.74×; interior 140.5-147.5°, 1.58× | a ladder that is not monotonic in either direction, which reads as a variable counting-time or slit schedule rather than a detector count; the two interior regions are threshold-crossing chatter |
 
-It is silent on the one other bundled pattern with σ (`panalytical_attenuator.xrdml`), and returns `None` on the two with no σ column.
+It is silent on `panalytical_attenuator.xrdml`, whose σ follows its counts, and returns `None` on a pattern with no σ column.
 The σ column is structured on all three that fire, so `edge` locates the structure and this table names its cause.
 
 The test does settle one thing: a σ column that shows this structure was measured.
@@ -265,42 +267,44 @@ That is a loss of power, not a false alarm, and `test_flank_lines_outside_the_ex
 
 ## Low-angle checks after a fit
 
-A fitted result carries two checks on the low-angle end that `air_scatter_gain` cannot make.
+A fitted result carries two numbers about the low-angle end that `air_scatter_gain` cannot give.
 `air_scatter_gain` tests the envelope's shape over the whole range, so a beam or air-scatter tail a few tens of channels wide out of several hundred barely moves it.
 Measured on a real pattern it reads 0.019 against the 0.3 trigger, because the tail carried 0.3 % of the whole-range residual the nested fit compares.
 
 ### Residual below the first reflection
 
-[`LOW_ANGLE_UNMODELLED`](diagnostics-refinement.md#low_angle_unmodelled) reads the fit's own residual over [`two_theta_min`, first tick − 2·FWHM).
-The first tick is taken over every phase, every emission line and every declared peak, so a peak's own low-angle flank is never counted.
-It fires when that region's mean weighted squared residual exceeds three times the whole-pattern reduced χ², and `Diagnostic.value` carries the ratio.
+`RefinementResult.low_angle_residual` is a `LowAngleResidual`, the fit's own residual over the fitted channels no reflection can reach.
+A joint fit has one per pattern, on `PatternResult.low_angle_residual`.
 
-The first tick is the lowest one with intensity behind it.
+| Field | Holds |
+|---|---|
+| `LowAngleResidual.first_reflection` | 2θ in degrees of the lowest reflection the data can see |
+| `LowAngleResidual.below` | the boundary in degrees, that reflection's 2θ less two of its FWHM; the channels below it are read |
+| `LowAngleResidual.n_channels` | how many fitted channels lie there |
+| `LowAngleResidual.chi2_ratio` | their mean squared weighted residual over the whole-pattern reduced χ²; 1 means the misfit there is like the rest of the pattern's |
+
+The first reflection is taken over every phase, every emission line and every declared peak, so a peak's own low-angle flank is never counted.
+
+That reflection is the lowest one with intensity behind it.
 A reflection counts when the norm of its calculated window, in units of σ, reaches {{ PHASE_SUPPORT_SIGMA }} on some emission line.
 That is the threshold `PHASE_UNCONSTRAINED` applies to a phase, applied reflection by reflection.
 A Kα2 or λ/2 image of a reflection the data sees therefore keeps its place however weak it is on its own.
 A tick with nothing behind it does not move the boundary: a phase held at a vanishing scale, a declared peak at zero area, or a reflection whose structure factor is zero.
 The FWHM is the instrumental width alone, from the Caglioti U, V, W and the Lorentzian X, Y.
-The check is silent when the region holds fewer than ten channels: no reflection carries intensity at all, or the first one sits at or near the low edge.
+The field is `None` when no channel lies below the boundary, when no reflection carries intensity, and on a time-of-flight bank.
 
-The message reports the ratio and leaves the remedy open.
-Raising the pattern's lower limit to where the residual falls under 2σ and adding the background's air-scatter term are both available.
-Only someone looking at the pattern can tell whether the region is outside the beam or the background model is locally wrong there.
+No threshold reads the ratio, and a mean over a few channels is noisy.
+A high ratio has several causes: air scatter, a beam-stop tail, or a real diffuse component.
+Only someone looking at the pattern can tell which.
+`RefinementResult.fit_range` says what a 2θ limit or an excluded region left out ([The fit range record](fit-range.md)).
 
 ### Undeclared air-scatter term
 
 `auto_background` declares the P-spline's 1/(2θ) term only when `air_scatter_gain` crosses 0.3, and a declined term is absent, so no plan can free it.
 On a line-dense synchrotron capillary pattern with a broad hump, that envelope test is blind.
 Its 3° windows miss a rise confined to the first few degrees, and they sit far above the true background where the lines crowd.
-On the synthetic NAC pattern of `tests/test_air_scatter_undeclared.py` (λ = 0.4133 Å, 0.5-50°, 0.005° steps) it reads 0.0042 with a strong rise and 0.044 without one.
-
-[`AIR_SCATTER_UNDECLARED`](diagnostics-corrections.md#air_scatter_undeclared) asks the fit instead.
-It fires on a P-spline with no air term when refitting the background with a 1/(2θ) column, the Bragg model held, would remove at least 0.5 % of χ² and at least 25 times the reduced χ².
-`Diagnostic.value` is the fraction.
-It is the one-column score test on the fit's own residual, so it needs no refit.
-It is one-sided, because the term is bounded at zero and cannot follow a residual leaning the other way.
-
-On that pattern it reads 0.13 with the rise, where declaring the term cuts χ² by 24 %, and it is silent on the control, where declaring the term cuts nothing.
-A weaker rise that `LOW_ANGLE_UNMODELLED` misses, because the rise runs on under the first lines, still reads 0.012.
-Where the spline can draw 1/(2θ) on its own, the projected column is small and the code is silent.
-The suggestion gives the remedy: declare the term and refit.
+No code tests the residual for an undeclared air-scatter term.
+`RefinementResult.air_scatter_chi2_share` is the fraction of χ² a 1/(2θ) column would remove in one step on the final residual, with the Bragg model held; it is `0.0` where that step removes nothing or the bounded term could only take a negative coefficient and `None` for any other background, and nothing compares it with a bar.
+If the rise is air scatter, declare the term and refit; the refined term and the residual at low angle are what to compare.
+A rise that is not air scatter, such as a beam-stop tail, is a reason to raise the lower limit instead, and a background too stiff at the low edge leaves the same residual.
+On the synthetic capillary pattern above with no rise in it, a spline too stiff for the broad hump reads a share of 0.029, and declaring the term does remove that much; with a rise it reads 0.17.

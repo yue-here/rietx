@@ -70,7 +70,7 @@ rigid-body table's.
 **Writing a Z-matrix** (:func:`to_zmatrix`) is the reverse: each line's
 internal coordinates are measured off the positions in the convention above,
 so :func:`from_zmatrix` rebuilds the fragment up to a rigid motion (never its
-mirror image, the dihedral signs being kept).  The reference atoms are a
+mirror image) when the writer chose the references.  The reference atoms are a
 construction choice, the caller's when given; otherwise each line's b is the
 nearest earlier atom among those *declared* bonded to it, else the nearest
 earlier atom.  c and d are the pair of earlier atoms that puts B, C, D
@@ -83,7 +83,17 @@ candidates; it declares no bond.  An atom on its reference line B–C (sine
 under :data:`COLLINEAR_TOL`) is written at exactly 0° or 180° with an inert
 dihedral, which is how :func:`from_zmatrix` accepts it, so a linear molecule
 writes and reads back without a dummy; the write moves that atom by at most
-r·:data:`COLLINEAR_TOL` (r its distance to B).  The writer adds no dummy: an atom off
+r·:data:`COLLINEAR_TOL` (r its distance to B).  That small move is what an
+ill-conditioned triple magnifies: a triple whose sine at C is s turns the
+dihedral's half-plane by the move over |CD|·s, so near a sine of 1e-6 the atom
+lands tenths of an ångström away, or on the other side of a plane.  Lines
+measured off positions are therefore placed again, and one that puts an atom
+more than :data:`ZMATRIX_REBUILD_TOL` from its place is refused naming its
+triple (:func:`check_placement`, which
+:func:`~rietx.crystallography.bodies.zmatrix_body_from_atoms` calls too).  The
+test is on the positions and not on the triple's angle, because a nearly
+collinear triple with no moved atom behind it still places its atom to
+rounding.  The writer adds no dummy: an atom off
 a line on which every earlier atom lies has no dihedral reference and is
 refused, and putting an off-line atom earlier in the order resolves it.
 
@@ -158,6 +168,16 @@ ZMATRIX_R_FLOOR: float = 1e-6
 #: a factor of two.  A line that is exactly on the line (0° or 180°) at its
 #: anchor stays there: its angle is not refined.
 ZMATRIX_ANGLE_EDGE: float = math.degrees(2.0 * COLLINEAR_TOL)
+
+#: Lines measured off a set of positions must put every atom back within this
+#: (Å), or its reference triple is refused.  The 0°/180° write moves an atom
+#: ~r·:data:`COLLINEAR_TOL`, 1-2e-6 Å, and a triple at sine s magnifies that by
+#: about 1/s, so the refusal starts near s = 1e-2, a triple within about half a
+#: degree of a line.  Measured on random fragments, a sound triple (s > 0.1)
+#: put atoms within 7e-6 Å (10 011) and the writer's own choice within 6e-6 Å
+#: (6084).  A coordinate typed to three decimals in Å is already off by up to
+#: 5e-4 Å, five times this.
+ZMATRIX_REBUILD_TOL: float = 1e-4
 
 # zmatrix_points' remedy for a collinear reference triple, which to_zmatrix,
 # refusing dummies, replaces with its own
@@ -382,6 +402,52 @@ def _collinear_sine(b, c, d) -> float:
     if nb == 0.0 or nd == 0.0:
         return 0.0
     return float(np.linalg.norm(np.cross(cb, cd)) / (nb * nd))
+
+
+def proper_rotation(a, b):
+    """The rotation R, never a reflection, that minimises Σ|R·aᵢ − bᵢ|².
+
+    ``a`` and ``b`` are centred already.  Reference: W. Kabsch (1976), *Acta
+    Cryst.* A32, 922-923, with the determinant's sign carried on the smallest
+    singular vector (W. Kabsch (1978), *Acta Cryst.* A34, 827-828).
+    """
+    u, _, vt = np.linalg.svd(a.T @ b)
+    flip = np.diag([1.0, 1.0, float(np.sign(np.linalg.det(vt.T @ u.T)))])
+    return vt.T @ flip @ u.T
+
+
+def check_placement(xyz, placed, refs: Sequence[Sequence[int]],
+                    names: Sequence[str], *, who: str, advice: str) -> None:
+    """Refuse lines that do not put the atoms they were measured from back.
+
+    ``placed`` is :func:`zmatrix_points` of lines measured off ``xyz`` with the
+    reference lines ``refs``.  The two sets are laid on each other by a rotation
+    and a shift, and an atom more than :data:`ZMATRIX_REBUILD_TOL` from its
+    place raises ``ValueError``.  Positions are compared and not distances: a
+    dihedral half-plane that turns by 180° puts a mirror image down with every
+    distance kept.  The line named is the first that breaks the fit of the
+    lines up to it, so its own dihedral reference is what failed; the message
+    says how far off a line its reference atoms are.  ``who`` opens the message
+    and ``advice`` closes it.
+    """
+    x, y = np.asarray(xyz, dtype=np.float64), np.asarray(placed, dtype=np.float64)
+
+    def off_place(n: int) -> float:
+        a, b = y[:n] - y[:n].mean(axis=0), x[:n] - x[:n].mean(axis=0)
+        moved = a @ proper_rotation(a, b).T - b
+        return float(np.sqrt((moved * moved).sum(axis=1).max()))
+
+    if len(x) == 0 or off_place(len(x)) <= ZMATRIX_REBUILD_TOL:
+        return
+    i = next((n for n in range(1, len(x) - 1)
+              if off_place(n + 1) > ZMATRIX_REBUILD_TOL), len(x) - 1)
+    triple = ", ".join(f"{k} ({names[k]})" for k in refs[i])
+    message = (f"{who}: the lines up to {i} ({names[i]}) put an atom {off_place(i + 1):.2g} Å "
+               f"from where it was measured. Line {i}'s reference atoms {triple}")
+    if len(refs[i]) == 3:
+        off = math.degrees(math.asin(min(1.0, _collinear_sine(*x[list(refs[i])]))))
+        message += f" are {off:.2g}° off a line, too little to fix its dihedral"
+    raise ValueError(f"{message}; {advice}")
 
 
 def zmatrix_points(refs: Sequence[Sequence[int]], values: Sequence[Sequence[float]],
@@ -691,9 +757,16 @@ def from_xyz(text: str, bonds=None, *, source: str = "XYZ text") -> Fragment:
 
 def read_xyz(path, bonds=None) -> Fragment:
     """A fragment from a bare XYZ file (:func:`from_xyz`, which has the format
-    and the refusals; ``bonds`` are the caller's, in file order)."""
+    and the refusals; ``bonds`` are the caller's, in file order).  The file is
+    read as UTF-8, a byte-order mark allowed; any other encoding is refused
+    (``ValueError`` naming the file and the first byte that does not decode)."""
     p = Path(path)
-    return from_xyz(p.read_text(encoding="utf-8-sig"), bonds, source=str(p))
+    try:
+        text = p.read_text(encoding="utf-8")  # from_xyz takes the mark off
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{p}: not UTF-8 text (byte {exc.object[exc.start]:#04x} "
+                         f"at offset {exc.start})") from exc
+    return from_xyz(text, bonds, source=str(p))
 
 
 #: The force fields :func:`from_smiles` minimises an embedding with, by name
@@ -982,8 +1055,10 @@ def to_zmatrix(fragment: Fragment, refs=None) -> list[tuple]:
     ``(species, b, r)``, ``(species, b, r, c, angle)``, then
     ``(species, b, r, c, angle, d, dihedral)``, with r in Å and the angles in
     degrees, measured off the fragment's positions in :func:`from_zmatrix`'s
-    convention.  ``from_zmatrix(to_zmatrix(f), f.bonds)`` is ``f`` up to a
-    rigid motion, its mirror image excluded, with every bond intact.
+    convention.  With the references chosen here,
+    ``from_zmatrix(to_zmatrix(f), f.bonds)`` is ``f`` up to a rigid motion,
+    its mirror image excluded, with every bond intact, less the 0°/180° write
+    below.
 
     ``refs`` gives each line's reference atoms as earlier indices, ``()``,
     ``(b,)``, ``(b, c)``, then ``(b, c, d)``.  Without it they are chosen
@@ -993,7 +1068,11 @@ def to_zmatrix(fragment: Fragment, refs=None) -> list[tuple]:
     at C, never three atoms the 0°/180° writes put on one line).  An atom on its
     reference line within :data:`COLLINEAR_TOL` is written at exactly 0° or
     180° with an inert 0° dihedral, the form :func:`from_zmatrix` accepts
-    there, which moves it by at most r·:data:`COLLINEAR_TOL`.
+    there, which moves it by at most r·:data:`COLLINEAR_TOL` (per atom, r its
+    distance to b).  Given ``refs`` put every atom back to
+    :data:`ZMATRIX_REBUILD_TOL` or are refused (:func:`check_placement`): a
+    triple barely off a line can turn the dihedral measured from it on the way
+    back and move an atom by tenths of an ångström.
 
     These references are chosen for the geometry, not for a refinement: r
     need not be a bond length, nor the dihedral a torsion about a bond.
@@ -1009,7 +1088,8 @@ def to_zmatrix(fragment: Fragment, refs=None) -> list[tuple]:
     a finite integer naming an earlier atom among them); and a reference
     triple that is collinear as placed, refused with :func:`zmatrix_points`'s
     words naming the line, and with the writer's advice (other ``refs``, or
-    another order) in place of a dummy.
+    another order) in place of a dummy; and a triple too nearly collinear to
+    place its line within :data:`ZMATRIX_REBUILD_TOL`, with the same advice.
     """
     x = fragment.xyz
     for i, s in enumerate(fragment.species):
@@ -1035,14 +1115,16 @@ def to_zmatrix(fragment: Fragment, refs=None) -> list[tuple]:
     # the placement's own refusals, with its words, before anything is
     # returned; the dummy it advises is refused here, so the advice is the
     # writer's
+    advice = ("pass refs whose three reference atoms are off a line, or put an "
+              "atom off that line earlier in the order")
     try:
-        zmatrix_points(refs, values, names=fragment.species)
+        placed = zmatrix_points(refs, values, names=fragment.species)
     except ValueError as err:
         if _DUMMY_ADVICE not in str(err):
             raise
-        raise ValueError("to_zmatrix: " + str(err).replace(
-            _DUMMY_ADVICE, "pass refs whose three reference atoms are off a "
-            "line, or put an atom off that line earlier in the order")) from None
+        raise ValueError("to_zmatrix: "
+                         + str(err).replace(_DUMMY_ADVICE, advice)) from None
+    check_placement(x, placed, refs, fragment.species, who="to_zmatrix", advice=advice)
     lines: list[tuple] = []
     for s, ref, val in zip(fragment.species, refs, values, strict=True):
         line: list = [s]

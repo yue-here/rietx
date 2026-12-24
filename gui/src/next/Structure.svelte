@@ -32,6 +32,7 @@
    * "Preview, not refined" as the Pattern graph's does (`gui/STYLE.md` § Layout:
    * a preview never reads as a changed fit).
    */
+  import type { Picked } from "./agent";
   import { type Say } from "./console";
   import { onDestroy, untrack } from "svelte";
 
@@ -309,7 +310,7 @@
       return;
     }
     const style = getComputedStyle(document.body);
-    const cell = style.getPropertyValue("--accent").trim() || "#c65d0a";
+    const cell = style.getPropertyValue("--accent").trim();
     const built = buildScene(theme === "dark" ? onDarkGround(geometry) : geometry,
                        { mode, hidden, showBoundary, exaggeration, cell, polyhedra: shown,
                          fills: planarRings ? geometry.rings ?? [] : [] });
@@ -349,7 +350,7 @@
       el = el.parentElement;
     }
     const token = getComputedStyle(document.body).getPropertyValue("--bg").trim();
-    return rgb(token || "#fbfaf8");
+    return rgb(token);
   }
 
   /** The a, b, c letters and the selection ring, as DOM over the canvas. */
@@ -433,6 +434,13 @@
 
   function select(atom: AtomId | null) {
     selected = atom;
+  }
+
+  /** The selected atom, for the agent (WP-2401). */
+  export function selectedItems(): Picked[] {
+    if (!geo || selIndex < 0) return [];
+    const site = geo.sites[geo.atoms[selIndex].site];
+    return [{ path: site.path, words: `atom ${site.label}` }];
   }
 
   /** Show the selected atom's environment alone, or end it (WP-1468). */

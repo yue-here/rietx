@@ -39,8 +39,13 @@ peak area divided by the peak height, and the table in
 {ref}`sec-units` rules that out as a width measure here. The lower-case $2w$ is a
 width in radians and has nothing to do with the Caglioti $W$ of
 {eq}`prof-caglioti-g`, which is a variance in deg². $K$ depends on the
-crystallite shape and on which of the two breadths is used: 0.89 for the FWHM of
-a sphere against 1.0747 for its integral breadth. An apparent size
+crystallite shape and on which of the two breadths is used. For the FWHM,
+Langford and Wilson (§ 3) find that it "does not display a wide variation with
+hkl or crystallite shape" and that 0.90 may be taken as a first approximation,
+with the size taken as the cube root of the crystallite volume for crystallites
+of one size; they give 0.892 for spheres (printed 0·8290 on p. 107, a
+misprint: their own $K_\beta = 1.0747$ and $K_w/K_\beta = 0.8300$ give 0.892).
+An apparent size
 is therefore an order-of-magnitude statement rather than a quotable two-figure
 one. It is also a lower bound unless the instrument and strain contributions
 have been taken out first, since Scherrer attributes every degree it is handed
@@ -233,9 +238,9 @@ size stored in the other's unit rather than read it as its own. A bank cannot
 convert a coefficient $x$ in degrees, since it has no wavelength and does not
 know the one $x$ was refined at; the refusal names $K/L = (\pi/180)\,x/\lambda$.
 A scan's refusal names the inverse at its own wavelength. A joint fit sharing one size between a
-bank and a scan would convert between the two units, as the joint
-fit already does across two wavelengths; that fit is not written for a bank
-yet. The apparent size is then
+bank and a scan converts between the two units, as it does across two
+wavelengths: the shared column carries the factor $(180/\pi)\lambda$ (its square for
+`gauss_size`). The apparent size is then
 
 ```{math}
 :label: ms-tof-size
@@ -299,13 +304,13 @@ letter for the coefficient alone, because $\Gamma$ is already the FWHM in
 
 The block is opt-in per phase, and no plan frees it until
 `phase.microstrain = StephensStrain.isotropic(1000, phase.cell)` declares it.
-`lab_sample_refine` then frees it in the sample-broadening stage.
+`sample_refine` then frees it in the sample-broadening stage.
 Declare it where the widths depend on direction as well as on 2θ.
 Once `lor_strain` has refined, reflections at similar angles stay broader along
 some directions than along others, and the difference curve shows a
 width-shaped misfit on those reflections alone.
 `FitReport.strain` measures that from the observed peak widths and names the broadest and
-narrowest directions with their width ratio.
+narrowest directions with their width ratio, where the data tell both widths from zero.
 Anisotropic crystallite size and a peak split by too high a symmetry also
 broaden some directions more than others, and `FitReport.strain` fits the
 tan θ form alone, so rule them out before quoting the coefficients.
@@ -374,9 +379,11 @@ over about 18 % of directions sampled uniformly in reciprocal space (about 30 %
 of directions Gaussian in $hkl$ index space), where no reflection in the fitted
 range sits (WP-1946). A joint fit holds each pattern's cone. The driver keeps a
 feasible start feasible and does not restore an infeasible one, so a block that
-starts a stage outside the cone is not held during that stage
-(`rietx.optimize.least_squares.strain_cone_inequalities`). Under `solver="trf"`, and for
-such a start, the guard is the only check, in a single fit and a joint one. The width law clamps a negative $\sigma^2(M)$ to zero
+would start a stage outside the cone is first moved onto the isotropic ray, at
+the stage's `strain_seed` or at 1000 ppm where it names none, and
+`StageResult.strain_start_moved` keeps the values it held when the stage
+first moved it (`rietx.optimize.least_squares.strain_cone_outside`). Under `solver="trf"`, and for
+a block no stage frees, the guard is the only check, in a single fit and a joint one. The width law clamps a negative $\sigma^2(M)$ to zero
 width, so a fit outside the cone has leaned on the clamp. The reflections past
 it lost all strain width, and the solver can use that set as a free hinge. Read
 a firing as "these coefficients are not quotable, and the fit leaned on the
@@ -411,7 +418,7 @@ At $S \equiv 0$ the square root in {eq}`ms-lambda` has unbounded slope, so strai
 stages seed through a dedicated mechanism rather than a generic parameter
 seed.
 
-The seed stays at a fixed microstrain (1000 ppm in `lab_sample_refine`) rather
+The seed stays at a fixed microstrain (1000 ppm in `sample_refine`) rather
 than at the `lor_strain` a phase carried before the block was declared. WP-1467
 compared the two starts. On the brucite acceptance pattern under the default LM
 driver the χ² agreed to 5 in 10⁵ (7.8943 against 7.8939). On one operando
@@ -419,3 +426,67 @@ pattern with two phases the start at the carried strain reached a lower χ² und
 LM (1.112 against 1.170) with the two phase fractions swapped, and a higher one
 under TRF (1.476 against 1.156). The measurements disagree, so the default is
 unchanged.
+
+## The strain surface
+
+The fifteen coefficients describe a shape, and nobody reads them as numbers.
+`rietx.viz.plot_strain_surface` draws the shape. Along a unit direction
+$\hat{\mathbf u}$ of reciprocal space, with $B$ the reciprocal basis in a
+Cartesian frame ($B^\top B = G^*$), the $hkl$ with $M = 1$ Å⁻² is
+$B^{-1}\hat{\mathbf u}$. The sum of {eq}`ms-sigma` evaluated there is
+
+```{math}
+:label: ms-surface
+
+\varepsilon^2(\hat{\mathbf u}) \;=\; 10^{12}\,\frac{\sigma^2(M)}{M^2}
+\;=\; \sum_{HKL} S_{HKL}\, h^H k^K l^L
+\Big|_{\mathbf h = B^{-1}\hat{\mathbf u}},
+```
+
+{source}`rietx.crystallography.stephens.directional_sigma2`
+
+because the quartic is homogeneous of degree 4 and $M$ of degree 2, so the
+value does not depend on how far along $\hat{\mathbf u}$ it is read. The
+surface is that sum, the same one the width law evaluates, never a second
+copy of it. Along a reflection $\mathbf h$ it equals the reflection's own
+$10^{12}\,\sigma^2(M)\cdot d^4_{hkl}$.
+$\varepsilon(\hat{\mathbf u})$ is the FWHM of ΔM/M along $\hat{\mathbf u}$ in
+ppm, a FWHM and not a standard deviation, as in {eq}`ms-lambda`. Since
+ΔM/M = 2Δd/d, it is twice the strain of {eq}`ms-strain-coefficient` along the
+same direction. The figure
+draws it as the distance from the origin and repeats it in colour, with
+$a^*$, $b^*$ and $c^*$ drawn from the origin. An axis that ends in front of the
+surface or behind it is dotted across it. An isotropic block,
+$S = \varepsilon^2\,[M^2]$, is a sphere of radius $\varepsilon$.
+
+A direction where $\varepsilon^2 < 0$ is outside the physical cone. The
+figure draws it at $\sqrt{|\varepsilon^2|}$ in red rather than clipping it to
+zero, because a clipped region reads as a narrow direction rather than an
+impossible one. One line under the figure gives the region's share of the
+sphere, since a small region can be hidden or face away. `annotate=False` leaves
+the line out, for a figure whose caption says it. A region too narrow for
+the sampled directions is searched for and drawn as well. The fit's findings
+stay in `RefinementResult.diagnostics`, and `STEPHENS_STRAIN_NOT_POSITIVE` can
+disagree with the figure. That guard tests the fitted reflections, and the
+figure the sphere. A block the default LM driver held on the cone at every
+reflection can still dip below zero between them, where the pattern measured
+nothing.
+
+No confidence band is drawn: a band needs the coefficients' covariance propagated
+direction by direction, and a diagonal shortcut is wrong in both directions. So
+the figure cannot say whether a lobe or a red region is significant. The example
+below shows why that matters. It is brucite fitted under `solver="trf"`, where
+the c* lobes reach about 2100 ppm and the red region covers half the sphere or
+more. With the fit's own covariance propagated, no direction is more than 0.2 esd
+below zero or more than 2 esd above it. The red says that these coefficients
+are not quotable. It does not measure anything about the specimen.
+
+```{image} ../figures/strain-surface-light.png
+:class: only-light
+:alt: The refined Stephens strain surface of brucite under the TRF driver, drawn over reciprocal-space directions with the a*, b* and c* axes, the region outside the physical cone in red, and its share of directions printed beneath
+```
+
+```{image} ../figures/strain-surface-dark.png
+:class: only-dark
+:alt: The refined Stephens strain surface of brucite under the TRF driver, drawn over reciprocal-space directions with the a*, b* and c* axes, the region outside the physical cone in red, and its share of directions printed beneath
+```

@@ -48,7 +48,7 @@ A pure λ fixes the penalty's weight against the data's, so it fixes the
 *relative* bias a too-stiff spline leaves in a broad feature. The χ² that bias
 costs grows with the feature's height in σ, so the same λ is stiffer, in what it
 costs, on a better-counted pattern. Measured on the synthetic NAC capillary
-pattern of `tests/test_air_scatter_undeclared.py` (0.005° steps,
+pattern of `tests/test_air_scatter_chi2_share.py` (0.005° steps,
 `auto_background`'s 3° knots, a hump of FWHM about 8° and 900 counts over a
 300-count level, no air rise), with every count multiplied by k:
 
@@ -61,15 +61,13 @@ pattern of `tests/test_air_scatter_undeclared.py` (0.005° steps,
 
 The excess over the λ = 0.01 column grows about tenfold per decade of k, as
 $(h/\sigma)^2$ would. `FitReport.background.worst_absorption` reads 0.02 in every
-cell and `BACKGROUND_ABSORPTION` fires in none, so on this pattern the lower λ
+cell, so on this pattern the lower λ
 buys the hump without reaching the lines. The rows are invariant to the step:
 the k = 1 cell at λ = 1 reads 3.761 at 0.001° steps. The default stays 1. On a
 well-counted pattern with a broad hump, the signature of a λ stiffer than the
-data supports is the one `increase_background_flexibility` reports: an
-off-region χ²_red well above 1 at a Durbin–Watson d well under 2 (here 4.04 and
+data supports is an off-region χ²_red (`FitReport.background`) well above 1 at a Durbin–Watson d well under 2 (here 4.04 and
 0.48 at λ = 1, 1.08 and 1.79 at λ = 0.01). Lower `lambda_smooth` a decade at a
-time, and read `worst_absorption` and `BACKGROUND_ABSORPTION` at each step before
-keeping one.
+time, and read `worst_absorption` at each step before keeping one.
 
 (a-measured-background)=
 ## A measured background
@@ -163,7 +161,7 @@ coefficients. Two points give a straight line under either curve. A fitted
 channel outside the points is refused rather than extrapolated, as for a
 measured curve.
 
-A placed point is an estimate of the background, so a new point is refined.
+A placed point is an estimate of the background, so refine it.
 Each height may be held on its own, but a held curve takes the error of the
 placement with it. In the troughs between broad peaks the placed level still
 holds peak tails. On a synthetic LaB₆ with broad peaks, twelve held points sat

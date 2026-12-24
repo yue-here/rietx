@@ -48,6 +48,7 @@ def _models():
     structure.phases[0].scale.value = 1.0
     structure.phases[1].scale.value = 0.05
     instrument = rx.read_gsas_prm(DATA / "OH_00.prm")
+    instrument.geometry.kind = "debye_scherrer"    # 11-BM's; a .prm states none
     instrument.source.dispersion = rx.Dispersion()
     instrument.background = BackgroundChebyshev.with_terms(8)
     return structure, instrument

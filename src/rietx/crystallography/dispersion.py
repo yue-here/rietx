@@ -34,8 +34,9 @@ Its known weaknesses, recorded so they are not rediscovered as bugs:
 * **Near an edge it is wrong in principle.** From DABAX's own header, it "does
   not account for the effects of neighboring atoms, which can be critical near
   an absorption edge" — within a few tens of eV the true f″ is the XANES of
-  the *compound*, which no atomic table knows.  Hence :data:`NEAR_EDGE_EV` and
-  the ``overrides`` escape hatch on the schema block.
+  the *compound*, which no atomic table knows.  Hence the
+  ``overrides`` escape hatch on the schema block, and :func:`near_edge` for a
+  caller who wants to ask.
 * **It produces occasional spurious f′** at the extremes of its range;
   xraylarch, which ships both, recommends Chantler over it wherever the two
   differ.  Between edges in the 3–70 keV powder band the two agree closely,
@@ -74,12 +75,19 @@ _DATA_FILE = "f1f2_CromerLiberman.dat"
 #: hydrous phase (brucite, fluorapatite) refine with dispersion on.
 _ZERO_DISPERSION = frozenset({"H", "D", "He"})
 
-#: Within this distance of an absorption edge the *tabulation* is wrong in
-#: principle, not merely coarsely sampled: f″ there is the near-edge structure
-#: of the compound, which depends on coordination and oxidation state.  Values
-#: are still returned (they are the best atomic estimate available) but the
-#: caller is expected to warn, and to prefer a measured override.
-NEAR_EDGE_EV = 50.0
+#: The way out a refusal outside the tabulated band names (issue #661,
+#: WP-1532).  An agent at a 74 keV beamline met the refusal and found the
+#: escape only in the :class:`~rietx.schemas.instrument.Dispersion`
+#: docstring.  A caller that has already taken it (the recipe reader, which
+#: declines and says so) strips it with ``str.removesuffix``.  The cost of
+#: the escape is stated as it is: ``refine._dispersion_diagnostics`` reads
+#: this same table, so out of band DISPERSION_NEGLECTED names every element
+#: and sizes none (WP-2005; the table's extension is WP-1925's).
+OUT_OF_BAND_ESCAPE = (
+    "; set `instrument.source.dispersion = None` to use f = f0 there "
+    "(DISPERSION_NEGLECTED then names the elements and cannot size the "
+    "neglect: it reads this same table, WP-1925), or supply a measured pair "
+    "through the source's dispersion overrides")
 
 
 @lru_cache(maxsize=1)
@@ -159,9 +167,14 @@ def _table_for(sym: str) -> np.ndarray:
     return table[sym]
 
 
-def near_edge(element: str, wavelength: float,
-              window_ev: float = NEAR_EDGE_EV) -> float | None:
-    """The absorption edge within ``window_ev`` of this wavelength, or None."""
+def near_edge(element: str, wavelength: float, window_ev: float) -> float | None:
+    """The absorption edge within ``window_ev`` of this wavelength, or None.
+
+    Near an edge f″ is the near-edge structure of the compound, which depends
+    on coordination and oxidation state, so the atomic values
+    :func:`dispersion` returns there are unreliable and a measured override is
+    better.  How near matters is the caller's, so the window has no default.
+    """
     energy = _HC_EV_ANGSTROM / wavelength
     for e in edges(element):
         if abs(energy - e) <= window_ev:
@@ -190,7 +203,8 @@ def dispersion(element: str, wavelength: float) -> tuple[float, float]:
     if not (e[0] <= energy <= e[-1]):
         raise ValueError(
             f"wavelength {wavelength} A (E = {energy / 1e3:.3f} keV) is outside "
-            f"the tabulated {e[0] / 1e3:.0f}-{e[-1] / 1e3:.0f} keV band for {sym}")
+            f"the tabulated {e[0] / 1e3:.0f}-{e[-1] / 1e3:.0f} keV band for {sym}"
+            + OUT_OF_BAND_ESCAPE)
     i = int(np.searchsorted(e, energy)) - 1
     i = max(0, min(i, len(e) - 2))
     if grid[i + 1, 2] > grid[i, 2]:
@@ -232,48 +246,56 @@ def dispersion_map(species: list[str], wavelength: float) -> dict[str, complex]:
     return {s: complex(*dispersion(s, wavelength)) for s in dict.fromkeys(species)}
 
 
-#: A single |F|² is shared across the source's emission lines, so f′/f″ are
-#: evaluated at the primary line only.  Cu Kα1 and Kα2 are 20 eV apart, which
-#: is nothing unless an edge lands between them — but a modelled Kβ line sits
-#: ~860 eV away, and there the assumption fails.  A line whose f′ or f″ differs
-#: from the primary's by more than this fraction of Z is refused rather than
-#: averaged.  (The fix, if a real dataset ever needs one, is cheap: the orbit
-#: sums in ``structure_factor`` are line-independent, so a per-line |F|² costs
-#: one extra combine per line, not a re-evaluation.)
-LINE_DISPERSION_TOL = 0.01
+#: An emission line takes its own f′/f″, and so its own |F|², where an
+#: element's f′ or f″ at the line differs from line 0's by more than this
+#: fraction of Z (:func:`resolve_lines`).  Below it the line shares line 0's
+#: |F|², which saves a structure factor.  At 0.5 % of Z sharing moves a phase
+#: scale by at most 0.4 %, so a weight fraction by at most 0.1 wt % (0.2
+#: where two phases move oppositely), and a Biso by at most 0.04 Å², over Z = 3-98, the six tabulated Kα doublets and
+#: a Kβ line at 14 % of its doublet (``tests/test_line_dispersion.py``).
+#: *(Chosen: WP-2416, 2026-12-23 — the round number that keeps that bar.)*
+LINE_SHARE_TOL = 0.005
 
 
-def resolve(species: list[str], wavelengths: tuple[float, ...],
+def resolve(species: list[str], wavelength: float,
             overrides: dict[str, tuple[float, float]] | None = None
             ) -> dict[str, complex]:
-    """{species label: f′ + i·f″} at the primary line, with the line guard.
+    """{species label: f′ + i·f″} at one wavelength (Å).
 
-    ``overrides`` maps an element symbol to a measured (f′, f″) pair; those
-    elements skip both the table lookup and the guard, which is the point —
-    an override is how a user supplies a value the table cannot give.
+    ``overrides`` maps an element symbol to a measured (f′, f″) pair, which
+    replaces the table for that element at every wavelength.  An override is
+    how a user supplies a value the table cannot give, inside an edge
+    interval above all.
     """
-    import gemmi
-
     overrides = overrides or {}
     out: dict[str, complex] = {}
     for label in dict.fromkeys(species):
         sym = normalize_element(label)
-        if sym in overrides:
-            out[label] = complex(*overrides[sym])
-            continue
-        primary = dispersion(sym, wavelengths[0])
-        z = float(gemmi.Element(sym).atomic_number) or 1.0
-        for lam in wavelengths[1:]:
-            other = dispersion(sym, lam)
-            drift = max(abs(other[0] - primary[0]), abs(other[1] - primary[1]))
-            if drift > LINE_DISPERSION_TOL * z:
-                raise ValueError(
-                    f"{sym} dispersion differs by {drift:.3f} e between the "
-                    f"source's {wavelengths[0]} A and {lam} A lines "
-                    f"({LINE_DISPERSION_TOL:.0%} of Z = {z:.0f} is the limit), "
-                    "so one structure factor cannot serve both: an absorption "
-                    "edge lies between them.  Refine the lines as separate "
-                    "patterns, drop the distant line, or supply a measured "
-                    "pair through the source's dispersion overrides")
-        out[label] = complex(*primary)
+        out[label] = complex(*(overrides[sym] if sym in overrides
+                               else dispersion(sym, wavelength)))
+    return out
+
+
+def resolve_lines(species: list[str], wavelengths: tuple[float, ...],
+                  overrides: dict[str, tuple[float, float]] | None = None
+                  ) -> list[dict[str, complex]]:
+    """:func:`resolve` per emission line, sharing line 0's where it serves.
+
+    An entry **is** line 0's dict where no species' f′ or f″ moves by more
+    than :data:`LINE_SHARE_TOL` of Z between the two lines.  Otherwise it is
+    the line's own, for every species.  An override holds one pair for all
+    lines, so an overridden element never splits a line; where another
+    element does, the pair enters that line's |F|² too.
+    """
+    import gemmi
+
+    first = resolve(species, wavelengths[0], overrides)
+    out = [first]
+    for lam in wavelengths[1:]:
+        own = resolve(species, lam, overrides)
+        apart = any(
+            max(abs(f.real - first[label].real), abs(f.imag - first[label].imag))
+            > LINE_SHARE_TOL * (gemmi.Element(normalize_element(label)).atomic_number or 1)
+            for label, f in own.items())
+        out.append(own if apart else first)
     return out

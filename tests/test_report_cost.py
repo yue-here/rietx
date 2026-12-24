@@ -17,16 +17,10 @@ from rietx.crystallography import satellites as crystal_satellites
 from rietx.crystallography import stephens
 from rietx.crystallography.symmetry import (
     get_spacegroup,
-    reflection_orbits,
     rotation_matrices,
 )
 from rietx.history.aggregate import _summarize_run
 from rietx.model.forward import compile_model
-from rietx.model.preferred_orientation import (
-    cos2_alpha,
-    march_term,
-    orbit_layout,
-)
 from rietx.optimize import identifiability, lapack
 from rietx.params.vector import ParameterTable
 from rietx.report import strain as strain_mod
@@ -71,86 +65,78 @@ def _counting_lstsq(monkeypatch) -> list[tuple[int, int]]:
     return shapes
 
 
-def _live_count(model, values, weight) -> int:
-    """``analyse_strain``'s own count, for the unguarded oracle."""
-    _d, _g, _l, tan_theta, _c = strain_mod._components(model, values, 0)
-    live = (np.sqrt(weight) > 1e-6 * max(float(np.sqrt(weight.max(initial=0.0))),
-                                         1e-300)) \
-        & np.isfinite(tan_theta[0]) & (tan_theta[0] > 0.0)
-    return int(live.sum())
+def _counting_solves(monkeypatch) -> list[int]:
+    """The number of unknowns of each width fit the strain arm runs."""
+    sizes: list[int] = []
+    real = strain_mod._solve
+
+    def counted(drawn, amp, par, *rest, **cone):
+        sizes.append(len(amp) + len(par))
+        return real(drawn, amp, par, *rest, **cone)
+
+    monkeypatch.setattr(strain_mod, "_solve", counted)
+    return sizes
 
 
 def test_a_phase_below_the_reflection_floor_costs_no_solve(monkeypatch):
     model, values = _brucite_model(15.0, 36.0)
-    old_weight = strain_mod._strain_errors(model, values, 0)[1]
-    shapes = _counting_lstsq(monkeypatch)
+    sizes = _counting_solves(monkeypatch)
     (row,) = strain_mod.analyse_strain(model, values)
-    assert shapes == []
-    assert row.r2 == 0.0
+    assert sizes == []
+    assert row.r2 is None and row.settled is None     # nothing was read (WP-2348)
     assert not row.detected
-    # the count it records is the one the four-step path recorded
-    assert row.n_reflections_used == _live_count(model, values, old_weight) < 6
+    assert 0 < row.n_reflections_used < 6
 
 
-def test_a_phase_above_the_floor_still_takes_every_gauss_newton_step(monkeypatch):
+def test_the_strain_arm_fits_three_width_models(monkeypatch):
+    """One Λ, the Laue-allowed patterns, a Λ per group: three fits a phase,
+    whatever the reflection count (WP-2004)."""
     model, values = _brucite_model(15.0, 120.0)
-    shapes = _counting_lstsq(monkeypatch)
-    strain_mod.analyse_strain(model, values)
-    solves = [s for s in shapes if s[0] == len(model.tt)]
-    assert len(solves) == strain_mod._GAUSS_NEWTON_ITERATIONS
+    sizes = _counting_solves(monkeypatch)
+    # the synthesis stands on a background of 40
+    values["instrument.background.c0"] = 40.0
+    (row,) = strain_mod.analyse_strain(model, values)
+    ng = strain_mod._Drawn(model, values, 0).n_group
+    assert row.instrument_y_included is False         # else the first two run twice
+    assert sizes == [ng + 1, ng + row.n_patterns, 2 * ng]
 
 
-def test_the_guard_changes_no_answer_above_the_floor():
+def test_the_width_fits_normal_matrix_is_the_same_in_blocks(monkeypatch):
+    """Summing the grid in blocks regroups one sum, against the dense product
+    of every column over the whole grid."""
     model, values = _brucite_model(15.0, 120.0)
-    plain = strain_mod._strain_errors(model, values, 0)
-    guarded = strain_mod._strain_errors(model, values, 0, min_reflections=6)
-    assert all(np.array_equal(a, b) for a, b in zip(plain, guarded, strict=True))
+    drawn = strain_mod._Drawn(model, values, 0)
+    amp = np.linspace(0.8, 1.2, drawn.n_group)
+    planes = drawn.planes(drawn.current + 0.05)
+    resid = drawn.residual(planes[0], amp)
+    jac = np.random.default_rng(1).random((len(drawn.group), 3))
+    for j in (None, jac):
+        got = drawn.normal(planes, amp, j, resid)
+        monkeypatch.setattr(strain_mod, "_BLOCK_POINTS", len(model.tt))
+        whole = drawn.normal(planes, amp, j, resid)
+        monkeypatch.undo()
+        for x, y in zip(got, whole, strict=True):
+            np.testing.assert_allclose(x, y, rtol=1e-12,
+                                       atol=1e-12 * np.abs(y).max())
 
 
-def _score_axis_loop(f, w, cos2, seg, counts):
-    """The one-r-at-a-time loop ``_score_axis`` replaced: the oracle."""
-    W = float(w.sum())
-    if W <= 0.0:
-        return 1.0, 0.0
-    fbar = float((w * f).sum() / W)
-    base_ss = float((w * (f - fbar) ** 2).sum())
-    if base_ss <= 0.0:
-        return 1.0, 0.0
-    best_r, best_ss = 1.0, base_ss
-    for r in texture_mod._R_GRID:
-        term = march_term(cos2, r)
-        p = np.bincount(seg, weights=term, minlength=len(counts)) / counts
-        denom = float((w * p * p).sum())
-        if denom <= 0.0:
-            continue
-        s = float((w * f * p).sum() / denom)
-        if s <= 0.0:
-            continue
-        ss = float((w * (f - s * p) ** 2).sum())
-        if ss < best_ss:
-            best_ss, best_r = ss, float(r)
-    return best_r, 1.0 - best_ss / base_ss
+@pytest.mark.parametrize("rows", [1, 50])
+def test_the_blocked_texture_grid_reads_the_same(rows, monkeypatch):
+    """Blocks of one r, and of 50 with a short last block of 21."""
+    members = 4000
 
+    class Heights:
+        def gain(self, p):
+            return (p * np.arange(1, len(p) + 1)[:, None]).sum(0)
 
-@pytest.mark.parametrize("symbol", ["P -3 m 1", "I 21 3", "P 1 21/c 1"])
-@pytest.mark.parametrize("rows", [None, 1, 50])
-def test_the_blocked_texture_grid_scores_bit_identically(symbol, rows, monkeypatch):
-    rng = np.random.default_rng(11)
-    hkl = rng.integers(-5, 6, size=(60, 3))
-    hkl = hkl[np.any(hkl != 0, axis=1)]
-    members, seg, counts = orbit_layout(reflection_orbits(get_spacegroup(symbol), hkl))
-    if rows is not None:
-        # blocks of one r, and of 50 r values with a short last block of 21,
-        # so a block's rows and the seams between blocks are both tested
-        monkeypatch.setattr(texture_mod, "_BLOCK_ELEMENTS", rows * len(members))
-    n = len(counts)
-    f = 1.0 + 0.3 * rng.standard_normal(n)
-    w = rng.random(n)
-    gstar = np.diag([0.1, 0.1, 0.05])
-    for axis in [(0, 0, 1), (1, 1, 0), (1, 2, 1)]:
-        cos2 = cos2_alpha(members, np.array(axis), gstar)
-        assert (texture_mod._score_axis(f, w, cos2, seg, counts)
-                == _score_axis_loop(f, w, cos2, seg, counts))
+    def factor(rs):
+        x = np.log(np.asarray(rs))
+        return np.stack([1.0 - (x - 0.3) ** 2, 2.0 - np.abs(x - 0.3)])
+
+    whole = texture_mod._best_r(Heights(), factor, members)
+    monkeypatch.setattr(texture_mod, "_BLOCK_ELEMENTS", rows * members)
+    assert texture_mod._best_r(Heights(), factor, members) == whole
+    assert whole[0] == pytest.approx(np.exp(0.3), rel=1e-3)
 
 
 def test_the_strain_basis_is_computed_once_and_handed_out_as_a_copy():
@@ -331,25 +317,71 @@ def test_correlation_findings_match_the_loop_in_content_and_order():
             == [[(f.code, f.paths, f.value, str(f)) for f in side] for side in want]
 
 
-#: a runaway ceiling, never a timer (``tests/CLAUDE.md`` § Budgets in tests).
-#: The row's two calls, serial, darwin/arm64, three other suites running
-#: (2026-12-09): 0.05-0.07 s over five runs after WP-2356, and 3.7-3.9 s
-#: over two runs before it (WP-2356's handover entry has both)
-CORRELATION_LISTING_CEILING_SECONDS = 1.0
+def _lines_run(call) -> tuple[int, object]:
+    """How many Python lines ``call`` runs, and what it returned.  A loop
+    over pairs shows here at any speed, where a clock reads the machine."""
+    n = 0
+
+    def trace(frame, event, arg):
+        nonlocal n
+        n += event == "line"
+        return trace
+
+    before = sys.gettrace()
+    sys.settrace(trace)
+    try:
+        out = call()
+    finally:
+        sys.settrace(before)
+    return n, out
 
 
 def test_the_correlation_listings_run_in_array_time_at_joint_fit_size():
     """A joint fit lists the pairs of thousands of free paths every stage,
-    and the per-pair Python work was O(p² log p) (WP-2347, A6)."""
-    import time
+    and the per-pair Python work was O(p² log p) (WP-2347, A6).
 
+    Counted, not timed: a 1.0 s ceiling read 1.03 and 2.03 s on two nightlies'
+    macOS runner (WP-2413).  Both listings run the same few hundred lines at
+    any size, so fewer lines than free paths is the bound; the loop they
+    replaced runs one or more per pair, 4.5 million here.
+    """
     n = 3000
     corr = _planted_correlation(n)
     free = [f"p{i}" for i in range(n)]
-    start = time.perf_counter()
-    top = identifiability.top_correlations(corr, free)
-    high, _ = _correlation_findings(corr, free, 0.95)
-    elapsed = time.perf_counter() - start
+    lines_top, top = _lines_run(lambda: identifiability.top_correlations(corr, free))
+    lines_high, (high, _) = _lines_run(
+        lambda: _correlation_findings(corr, free, 0.95))
     assert len(top) == identifiability.TOP_CORRELATIONS_K
     assert len(high) == 8
-    assert elapsed < CORRELATION_LISTING_CEILING_SECONDS
+    assert lines_top < n and lines_high < n
+
+    # the counter does see a loop over pairs
+    m = 60
+    small = _planted_correlation(m)
+    lines_loop, _ = _lines_run(
+        lambda: _top_correlations_sorted(small, free[:m], 5))
+    assert lines_loop > m * (m - 1) // 2
+
+
+def test_the_arms_read_the_same_from_one_shared_drawing():
+    """``build_report`` draws each phase once for both arms (WP-2004)."""
+    model, values = _brucite_model(15.0, 120.0)
+    values["instrument.background.c0"] = 40.0
+    values["instrument.profile.y"] = 0.02             # the strain arm's second read
+    drawn = strain_mod.drawn_phases(model, values)
+    texture = texture_mod.analyse_texture(model, values, drawn=drawn)
+    strain = strain_mod.analyse_strain(model, values, drawn=drawn)
+    assert texture == texture_mod.analyse_texture(model, values)
+    assert strain == strain_mod.analyse_strain(model, values)
+
+
+def test_a_width_models_normal_matrix_is_the_groups_own_projected():
+    """One matrix over a Λ per group serves every width model (WP-2004)."""
+    model, values = _brucite_model(15.0, 120.0)
+    drawn = strain_mod._Drawn(model, values, 0)
+    width = drawn.current + 0.05
+    at = strain_mod._Trial(drawn, width, np.linspace(0.8, 1.2, drawn.n_group))
+    jac = np.random.default_rng(1).random((drawn.n_group, 3))[drawn.group]
+    direct = drawn.normal(drawn.planes(width), at.amp, jac, at.resid)
+    for x, y in zip(at.projected(jac), direct, strict=True):
+        np.testing.assert_allclose(x, y, rtol=1e-9, atol=1e-9 * np.abs(y).max())

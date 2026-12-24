@@ -43,7 +43,6 @@ from ..schemas.pattern import PatternData
 from ..schemas.sequential import SeriesResult, _pattern_name, _rejected
 from ..sequential import (
     DIRECTIONS,
-    REFIT_MODES,
     RUNGS,
     unique_labels,
 )
@@ -62,6 +61,12 @@ CARRY_HELP = (
     "fractions, so this is a control for a parameter that provably must not "
     "chain, not a knob to tune."
 )
+
+#: What a later pattern runs, as ``series.json`` and the page's menu say it,
+#: and the call's ``staged=`` for each.  The stored words are older than the
+#: argument (WP-2341), and a saved series keeps them.
+STAGED_OF: dict[str, bool | None] = {"single": None, "stages": True}
+REFIT_MODES = tuple(STAGED_OF)
 
 #: The setting defaults, in one place so the GET before any PUT and the run agree.
 #: They are WP-0505's measured results and are deliberately not re-litigated in
@@ -134,13 +139,17 @@ class SeriesMember:
     #: names the file by (``DataRef.sha256``, WP-2376) and what "changed
     #: since this run" compares (:func:`walk_key`)
     sha256: str
+    #: what the reader repaired or assumed, as :func:`preview_pattern` sends it.
+    #: A saved series does not store it, so a restored member has none until
+    #: the run, whose result carries each pattern's own.
+    diagnostics: list[dict] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {"upload": self.token, "filename": self.filename,
                 "label": self.label, "x": self.x, "reader": self.reader,
                 "reader_options": dict(self.options), "n_points": self.n_points,
                 "two_theta_range": list(self.two_theta_range),
-                "has_sigma": self.has_sigma}
+                "has_sigma": self.has_sigma, "diagnostics": self.diagnostics}
 
 
 @dataclass
@@ -288,7 +297,8 @@ def members_from(entries: Any, uploads: UploadStore,
                 options=dict(preview["reader_options"]),
                 n_points=int(preview["n_points"]),
                 two_theta_range=tuple(preview["two_theta_range"]),
-                has_sigma=bool(preview["has_sigma"]), sha256=staged.sha256)
+                has_sigma=bool(preview["has_sigma"]), sha256=staged.sha256,
+                diagnostics=preview["diagnostics"])
         out.append(replace(seen, label=label, x=x))
     # the names the run will use, shown before it runs (``unique_labels``)
     folded: dict[str, int] = {}
@@ -325,8 +335,9 @@ def check_settings(carry: Any, refit: Any, direction: Any,
                    held: Any = ()) -> None:
     """Refuse a setting the chain would refuse, in the same words.
 
-    ``REFIT_MODES``/``DIRECTIONS`` are :mod:`rietx.sequential`'s own tuples, so
-    a menu offering a value the validator rejects is not expressible.  The
+    ``DIRECTIONS`` is :mod:`rietx.sequential`'s own tuple and :data:`STAGED_OF`
+    maps every word the menu offers, so a menu offering a value the call
+    rejects is not expressible.  The
     held globs go through :class:`~rietx.schemas.declaration.Declaration`'s
     own validator, so a scoped glob is refused here in the call's words.
     """
@@ -631,7 +642,7 @@ def trajectories(series: SeriesResult,
         # one while an agreement index has none at all, so a gap would be a
         # different question wearing the same answer's shape.
         if backward is not None and not series.is_derived_path(path):
-            other = backward.trajectory(path)
+            other = backward._points(path)
             # the drawn curve needs the two walks point for point; the gap
             # does not, the record having paired them by label
             if len(other) == len(traj):

@@ -167,6 +167,17 @@ def test_every_extra_component_kind_in_the_union_appears_in_the_arm(caps):
     assert caps.features["extra_components"] is bool(live)
 
 
+def test_the_time_of_flight_arm_does_not_deny_the_joint_bank_fit(caps):
+    """``capabilities()`` is the one call saying what a build can do (T-5): the
+    ``neutron_tof`` arm may not tell a client that several banks as one joint
+    residual are unwritten, since ``JointRefinement`` fits them."""
+    arm = {r.kind: r for r in caps.radiations}["neutron_tof"]
+    text = " ".join(arm.scatterer.split())
+    assert "JointRefinement fits several banks" in text
+    assert "several banks as one joint residual" not in text
+    assert "Le Bail and Pawley extraction on a bank are not written" in text
+
+
 def test_each_radiation_reports_what_actually_differs(caps):
     """Derived predicates, so each flag flips with its own feature (WP-1037).
 
@@ -204,6 +215,42 @@ def test_each_radiation_reports_what_actually_differs(caps):
     # every entry is documented rather than defaulting to its own discriminator
     assert all(r.title != r.kind and r.scatterer != "undocumented"
                for r in caps.radiations)
+
+
+def test_each_radiation_says_whether_a_fit_estimates_its_absorption(
+        caps, monkeypatch):
+    """Which source kinds turn a declared radius into a µR (#1467, item 2).
+
+    Two dispatches make the estimate.  A constant-wavelength source reads
+    ``LINEAR_ATTENUATION_BY_SOURCE``, the table the fit's estimator dispatches
+    on: a kind missing from it declines with
+    ``refine._NO_ATTENUATION_TABLE_ESTIMATE``.  A time-of-flight bank has no
+    single µ, so ``compile_tof_model`` estimates µR(λ) outside that table and
+    carries it on ``CompiledTOFModel.absorption_terms``.  Every kind is
+    pinned, since a flag that read ``False`` everywhere would pass a
+    membership check for a table that had emptied.  The flips at the end are
+    the derivation itself: taking a kind out of either live dispatch takes it
+    out of the next answer, which a hand-copied list could not do.
+    """
+    from rietx.model.forward_tof import CompiledTOFModel
+    from rietx.optimize import qpa
+
+    by_kind = {r.kind: r for r in caps.radiations}
+    assert by_kind["xray_cw"].absorption_estimable is True
+    assert by_kind["neutron_cw"].absorption_estimable is True
+    assert by_kind["neutron_tof"].absorption_estimable is True
+    assert "neutron_tof" not in qpa.LINEAR_ATTENUATION_BY_SOURCE
+
+    monkeypatch.delitem(qpa.LINEAR_ATTENUATION_BY_SOURCE, "neutron_cw")
+    flipped = {r.kind: r for r in capabilities().radiations}
+    assert flipped["neutron_cw"].absorption_estimable is False
+    assert flipped["xray_cw"].absorption_estimable is True
+    assert flipped["neutron_tof"].absorption_estimable is True
+
+    monkeypatch.setattr(CompiledTOFModel, "source_kind", "not_a_source")
+    flipped = {r.kind: r for r in capabilities().radiations}
+    assert flipped["neutron_tof"].absorption_estimable is False
+    assert flipped["xray_cw"].absorption_estimable is True
 
 
 def test_the_anode_arm_says_nothing_about_a_neutron_source(caps):
@@ -654,11 +701,6 @@ RENDERINGS = [
      "instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=+1.000)"),
     (GuardFinding.correlation("a", "b", -0.9912), "a ~ b (ρ=-0.991)"),
     (GuardFinding.at_bound("phases.0.atoms.0.biso"), "phases.0.atoms.0.biso"),
-    (GuardFinding.background_absorption("phases.0.atoms.1.biso", 0.4612),
-     "phases.0.atoms.1.biso (R²=0.46)"),
-    (GuardFinding.roughness_absorption(
-        "instrument.geometry.surface_roughness.b", 0.9481),
-     "instrument.geometry.surface_roughness.b (R²=0.95)"),
     (GuardFinding.nonpositive_adp("phases.0.atoms.0", -1.234e-3),
      "phases.0.atoms.0 (min eigenvalue -1.23e-03 Å²)"),
     (GuardFinding.nonpositive_strain("phases.0.microstrain", 12, 43,
@@ -679,8 +721,9 @@ def test_findings_carry_paths_and_a_number_instead_of_prose():
     assert rho.paths == ("a", "b") and rho.value == pytest.approx(-0.9912)
     bound = GuardFinding.at_bound("x")
     assert bound.paths == ("x",) and bound.value is None  # no number to report
-    r2 = GuardFinding.background_absorption("p", 0.46)
-    assert r2.code == "BACKGROUND_ABSORPTION" and r2.value == pytest.approx(0.46)
+    adp = GuardFinding.nonpositive_adp("p", -1.2e-3)
+    assert adp.code == "ADP_NOT_POSITIVE_DEFINITE"
+    assert adp.value == pytest.approx(-1.2e-3)
 
 
 def test_diagnostics_keep_their_messages_and_gain_their_paths():

@@ -150,7 +150,8 @@ to move are declared rather than left to be inferred:
   than refused, and an unknown key in one of the JSON sidecars is ignored.
 - Magnetic structure *determination* is provisional as a subsystem.
   `solve_magnetic` and the answer it returns (`rietx.strategy.magnetic`:
-  `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`) are listed in
+  `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`; `rietx.strategy.left_out`:
+  `RivalDifference`, `ReflectionDifference`) are listed in
   [API: techniques](api-techniques.md). The *chain* is settled (a propagation vector, candidate
   models per k, one trial refinement per powder-equivalence class, a ranked
   list with an abstention) and the criterion is not: it is a ΔBIC
@@ -160,6 +161,13 @@ to move are declared rather than left to be inferred:
   ranking to be restated; the operator list, the moments and the magCIF a
   solution writes are the stable part and carry the promises their own
   chapters make.
+- The Fourier maps of a fit are provisional, as the first exported part of
+  structure solution (`rietx.solve`). `fourier_maps` and the answer it
+  returns (`FourierMaps`, `FourierMap`, `MapPeak`) are listed in
+  [](fourier-maps.md). The default grid was measured on one real dataset
+  and the radius that merges a peak's symmetry copies on calculated patterns, and the structure viewer and
+  the direct-space solver still to come read these fields, so expect them to
+  grow.
 - The satellite test and the moment along a series are provisional too, and
   are named here because their modules also hold stable types.
   `SatelliteEvidence` and the `SatelliteCandidate` rows it ranks

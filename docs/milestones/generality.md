@@ -66,7 +66,10 @@ inherits `rcond`'s tier, the 2 is tiered on its own evidence).
    tested it, or the same choice made *by default* in an established Rietveld
    program. The programs are the seven rietx-bench runs: GSAS-II, FullProf, TOPAS,
    RIETAN-FP, BGMN, MAUD and EasyDiffraction (widened from the first three on
-   2026-10-21). A row resting on a program default names the programs it checked and what
+   2026-10-21). For indexing alone, DICVOL, ITO, TREOR and McMaille count too, where the
+   program makes the same choice and its manual or source has been read (ruled 2026-12-22,
+   WP-2007). A number that is part of a score there and a pass mark here is not the same
+   choice. A row resting on a program default names the programs it checked and what
    each does by default. The programs disagree, and a program that does otherwise by
    default (a dissenter) does not move a statistic, threshold or default off tier 2.
    Where they differ, rietx chooses by its design rules from inside the range of existing
@@ -344,7 +347,9 @@ harness is `tests/eval_report_agent` and `tests/eval_skill`; a run is registered
 made and its cells are a spend the maintainer approves per session. A poor result does not
 hold the demotion back. Rule 1's line does not move with agent performance, so the
 demotion lands, and a poor result sends the number's explanation back for work in the same
-WP, with one more round on the new wording (ruled 2026-10-19). The harness checks the
+WP, with one more round on the new wording (ruled 2026-10-19). On 2026-12-23 the maintainer
+waived the run for WP-2004's twelve limits and `HIGH_CORRELATION` ("skip it"), and the rule
+stands for every other contested demotion. The harness checks the
 explanation and gates nothing. At eight runs it cannot tell seven of eight from five of
 eight (Fisher's exact test, p = 0.57).
 
@@ -853,7 +858,9 @@ reverse it knowing what it would be giving up.
   tier 2, ambiguity 3. Every part of the split has a program that makes it by default.
   MAUD shares the specimen terms as rietx does, and four programs keep the scale per pattern. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
   orientation per pattern, and FullProf and TOPAS the cell. Preferred orientation across two
-  mounts is brought to the maintainer separately (WP-2003's handover of 2026-12-20).
+  mounts was brought to the maintainer separately (WP-2003's handover of 2026-12-20).
+  **Ruled by Yue 2026-12-22:** it is per pattern by default, since the same powder sits
+  differently in different holders (WP-2003's handover of that day).
 - **Three items from the same pass, answered 2026-11-22.** They waited on the maintainer
   from 2026-11-21.
 
@@ -871,7 +878,8 @@ reverse it knowing what it would be giving up.
   that § The rule asks of a contested demotion, a spend. **Ruled by Yue 2026-11-22:** deferred. The contested
   demotions (`HIGH_CORRELATION` and this one) wait for one agent run on
   `tests/eval_report_agent` after WP-2008 rewrites skill rule 7, so one spend measures both.
-  It flips if the warning is found causing harm in fits today.
+  It flips if the warning is found causing harm in fits today. **Ruled by Yue 2026-12-23:** the run is
+  waived for `HIGH_CORRELATION`, which is `info` from that day (WP-2004).
 
 ## The two reviews at the open
 

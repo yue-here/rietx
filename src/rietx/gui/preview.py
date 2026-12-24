@@ -12,7 +12,7 @@ fraction and window slack its last stage recorded, read off the nearest stage
 node at or above the head as ``refine.replay`` reads a stage node's. Replay
 compiles any other node at the defaults; the preview walks up to the stage
 instead, so an applied slider keeps the cut the fit ran at. A fit that ended
-on a closing stage (``lab_calibrate``, a Pawley series) draws at its 0.1 %,
+on a closing stage (``instrument_calibrate``, a Pawley series) draws at its 0.1 %,
 a default fit at the declared stages' 2 %, and a tree with no stage at the
 2 % a default fit will use. So at the head's values the preview draws the
 fit's own curve and Rwp, bit for bit on both shipped examples, and a slider
@@ -117,18 +117,18 @@ _CACHE_LOCK = threading.Lock()
 
 def _cut(refinement) -> tuple[float, float | None]:
     """The window area fraction and window slack the last fit's last stage
-    ran at: ``Refinement._peak_cut``, the reading ``predict`` on a grid
+    ran at: ``Refinement._answer_compile``, the reading ``predict`` on a grid
     shares (WP-2235). A head with no stage above it takes
     ``WINDOW_AREA_TOL``, the cut a default fit will use, and the default
     slack."""
-    cut = refinement._peak_cut()
+    cut = refinement._answer_compile()
     return (cut.get("window_area_tol", WINDOW_AREA_TOL),
             cut.get("window_slack_deg"))
 
 
 def _key(project) -> tuple:
     r = project.refinement
-    return (r._head_id, _cut(r), project.doc.mode,
+    return (r._head_id, _cut(r), r._answer_split is not None, project.doc.mode,
             None if project.doc.two_theta_limits is None
             else tuple(project.doc.two_theta_limits),
             tuple(map(tuple, project.data.excluded_regions)))
@@ -169,7 +169,9 @@ def _base(project) -> _Base:
     if structure_free and r.history is not None and r._head_id is not None:
         lebail = list(r.history[r._head_id].state.reflections)
     cut = key[1]
-    model = _compile(project, r.structure, r.instrument, lebail, cut)
+    # at the site counts the next fit starts from (WP-2418)
+    model = _compile(project, r.structure, r.instrument, lebail, cut,
+                     r._split_now())
     values = table.decode(table.x0())
     base = _Base(key=key, table=table, stored=[e.value for e in table.entries],
                  values=values, model=model, positions=_positions(model, values),

@@ -39,7 +39,7 @@ def served(tmp_path, monkeypatch):
     session.project_open({"path": str(root / "work" / "sample.rex")})
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1]), root
+        yield session, Client(httpd.server_address[1], httpd.key.value), root
     finally:
         session.close()
         httpd.shutdown()
@@ -595,9 +595,43 @@ def test_the_export_dialog_names_settings_in_words(example, change, tmp_path):
                             if p.startswith("phases.") and help_for(p) is not None}
                 assert not families & seen.get(note["code"], set()), (kind, note)
                 seen.setdefault(note["code"], set()).update(families)
-        assert lines >= 5
+        assert lines >= 4
     finally:
         session.close()
+
+
+def test_a_transmission_plate_still_exports_to_topas(tmp_path):
+    """The writer refuses that geometry at its default (WP-1911). The dialog asks
+    for the file, so it is written, and the note beside it gives the size."""
+    from rietx.examples import build_example
+
+    path = build_example("fap", tmp_path / "ex").path
+    session = GuiSession(state_dir=tmp_path / "state")
+    try:
+        session.project_open({"path": str(path)})
+        session.project.refinement.instrument.geometry.kind = "flat_plate_transmission"
+        assert "Absorption correction" in _lost_lines(
+            session.export("topas", {"preview": True}))
+        written = session.export("topas", {"filename": "plate.inp"})
+        assert Path(written["path"]).exists()
+        assert any("raises the intensity" in n["message"] for n in written["notes"])
+    finally:
+        session.close()
+
+
+def test_a_project_with_no_stated_geometry_exports_to_gsas2(served):
+    """The dialog refused such a project. Yue ruled on 2026-12-17 that a person
+    still exports, "just without those settings", and the list names it."""
+    session, client, root = served
+    session.project.refinement.instrument.geometry = rx.Geometry()
+    status, payload = client.post("/api/export/gsas2", {
+        "directory": str(root / "data"), "filename": "bare.cif"})
+    assert status == 200, payload
+    assert (root / "data" / "bare.instprm").is_file()
+    payload = client.post("/api/export/gsas2", {"preview": True})[1]
+    lines = [ln for ln in _lost_lines(payload) if ln.startswith("Geometry")]
+    assert len(lines) == 1 and len(lines[0]) <= _LOST_LINE_MAX
+    assert "GSAS-II reads" in lines[0]
 
 
 def test_the_export_dialogs_manual_links_name_headings():

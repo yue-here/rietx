@@ -1,8 +1,5 @@
 """A script, or a person's agent, at the project they have open (WP-2390).
 
-**Provisional.**  Names, routes and the discovery record may change in any
-release.
-
 A project has one writer.  Two processes on one ``.rex`` both number their next
 step ``n0007``, and the reload keeps one of the two (measured, WP-2390), so a
 script beside an open GUI does not open the project's folder.  It takes a copy,
@@ -12,9 +9,11 @@ works there with the whole Python API, and offers what it found::
 
     live = attach()
     print(live)                    # the project, where it stands, unapplied edits
+    live.view                      # the 2theta range and the row they are looking at
     live.report()                  # the FitReport of the fit on the person's screen
     p = live.copy_project()        # a Project of your own, at the same step
-    p.refinement.set_vary("phases.*.profile.lor_size", True)
+    p.refinement.use_preset("mccusker_default")      # what a standard fit refines
+    p.refinement.set_vary("phases.*.profile.lor_size", True)      # and one more
     p.fit()
     live.propose(p, "the 2theta tails fit only with it", title="Free the Lorentzian size")
     for reply in live.wait_for_reply():      # a note, or their answer to the proposal
@@ -32,10 +31,10 @@ proposals, the fit running in a copy as it goes, and what
 :meth:`AttachedGui.wait_for_reply` brings those and their answers.
 
 **How the window is found.**  ``rietx gui`` writes one record per server under
-the state directory, readable by its owner alone, with the address and the
-process id.  Jupyter, marimo and the Claude Code editor extensions find their
-servers the same way.  The address is asked again at :func:`attach`, so a record
-a crash left behind is skipped.
+the state directory, readable by its owner alone, with the address, the
+process id and the key every route asks for (WP-2403).  Jupyter, marimo and the
+Claude Code editor extensions find their servers the same way.  The address is
+asked again at :func:`attach`, so a record a crash left behind is skipped.
 """
 
 from __future__ import annotations
@@ -50,7 +49,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -145,7 +144,7 @@ def check_title(title: object) -> str:
 # ----------------------------------------------------------------------
 # the discovery record
 # ----------------------------------------------------------------------
-def write_record(state_dir: Path, *, url: str) -> Path:
+def write_record(state_dir: Path, *, url: str, key: str) -> Path:
     """Record this process's server, and drop the records of dead ones.
 
     Only this machine's: a home folder shared by several (a cluster) holds
@@ -154,7 +153,9 @@ def write_record(state_dir: Path, *, url: str) -> Path:
     from ..runs import _pid_alive
 
     folder = Path(state_dir) / SERVERS_DIR_NAME
-    folder.mkdir(parents=True, exist_ok=True)
+    # the mode at the making is what Windows reads (Python 3.12.4 and later
+    # give the folder to its owner), and the chmod is for one made before
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(folder, 0o700)
     for old in folder.glob("*.json"):
         if (old.stem.isdigit() and _pid_alive(int(old.stem)) is False
@@ -162,10 +163,10 @@ def write_record(state_dir: Path, *, url: str) -> Path:
             old.unlink(missing_ok=True)
     path = folder / f"{os.getpid()}.json"
     tmp = path.with_suffix(".tmp")
-    # created private, so the address is never readable between write and chmod
+    # created private, so the key is never readable between write and chmod
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump({"url": url, "pid": os.getpid(),
+        json.dump({"url": url, "key": key, "pid": os.getpid(),
                    "host": socket.gethostname()}, fh)
     os.replace(tmp, path)
     return path
@@ -179,26 +180,42 @@ def _record_host(path: Path) -> str | None:
         return None
 
 
+def _elsewhere(state_dir: Path) -> set[str]:
+    """The other computers that keep records in this folder.
+
+    Their addresses mean this computer's ports here, and whoever listens there
+    would be handed the key (WP-2403).
+    """
+    return {host for path in (state_dir / SERVERS_DIR_NAME).glob("*.json")
+            if (host := _record_host(path)) not in (None, socket.gethostname())}
+
+
 def _servers(state_dir: Path) -> list[dict]:
-    """``/api/version`` of every recorded server that still answers."""
+    """``/api/version`` of every server recorded here that still answers."""
     found = []
+    others = _elsewhere(state_dir)
     for path in sorted((state_dir / SERVERS_DIR_NAME).glob("*.json")):
+        if _record_host(path) in others:
+            continue
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
-            version = _call(record["url"], "GET", "/api/version", timeout=5.0)
+            # a window of rietx 1.14 or earlier has no key and asks for none
+            version = _call(record["url"], "GET", "/api/version",
+                            key=record.get("key"), timeout=5.0)
         except (OSError, ValueError, KeyError, TypeError, AttachError):
             continue
         if version.get("pid") == record.get("pid"):
-            found.append({**version, "url": record["url"]})
+            found.append({**version, "url": record["url"], "key": record.get("key")})
     return found
 
 
 def _call(url: str, method: str, path: str, body: dict | None = None, *,
-          timeout: float = _TIMEOUT) -> dict:
+          key: str | None = None, timeout: float = _TIMEOUT) -> dict:
     request = urllib.request.Request(
         url.rstrip("/") + path, method=method,
         data=None if body is None else json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json"})
+        headers={"Content-Type": "application/json",
+                 **({"Authorization": f"Bearer {key}"} if key else {})})
     try:
         with _urlopen(request, timeout=timeout) as answer:
             out = json.load(answer)
@@ -249,7 +266,7 @@ def attach(project: str | Path | None = None, *,
         # a window whose project another took over still shows it (WP-2397)
         named = [s for s in named if not s.get("taken_over")] or named
     if len(named) == 1:
-        return AttachedGui._read(named[0]["url"])
+        return AttachedGui._read(named[0]["url"], named[0]["key"])
     listing = "".join(f"\n  {s['project']}  ({s['url']})" + _WATCHING.get(s.get("watching"), "")
                       for s in found)
     if not named and project is not None and _named(found, project):
@@ -262,7 +279,10 @@ def attach(project: str | Path | None = None, *,
                           "<project>.rex`. A window started with `--state-dir DIR` is "
                           "found with attach(state_dir=DIR). A project no window has "
                           "open is worked on in a copy of its folder."
-                          + (f" Watching only:{listing}" if found else ""))
+                          + (f" Watching only:{listing}" if found else "")
+                          + (f" Windows recorded on {', '.join(sorted(others))} are found "
+                             f"from there, and this computer is {socket.gethostname()}."
+                             if (others := _elsewhere(where)) else ""))
     if not named:
         raise AttachError(f"no rietx window has {str(project)!r} open. Open now:"
                           f"{listing}")
@@ -392,6 +412,66 @@ class Reply:
                        ", and gave no reason: stop, and wait for a note")
 
 
+@dataclass(frozen=True)
+class View:
+    """What the person has on screen, as their page last said it (WP-2401).
+
+    Read it when they say "this peak" or "this atom".  The reflections in
+    ``two_theta`` are in ``result().ticks``, and ``result().tick_hkl`` beside
+    them.  It holds what shows: a choice made on a tab they have left is not in
+    it.  It follows the page within a second, and a browser that crashed leaves
+    its last one.
+
+    The person can keep any of it from you, and ``withheld`` says which.  Ask
+    them what they mean then, and do not guess it from the fit.
+    """
+
+    #: The graph that is up, such as ``"pattern"`` or ``"structure"``; ``None``
+    #: when the graphs are hidden.
+    graph: str | None
+    #: The 2theta range that graph is zoomed to.  ``None``: all of it, or a
+    #: graph with no zoom, so read it with ``graph``.
+    two_theta: tuple[float, float] | None
+    #: The dot-paths of the parameters and atoms they have selected, as
+    #: ``"phases.0.atoms.4"``.  ``[]``: none.  ``None``: withheld.
+    selected: list[str] | None
+    #: The 2theta of the peak they have selected in the peak list.
+    selected_peak: float | None
+    #: The label of the series' pattern that is drawn, or marked on the
+    #: ``"map"``.  ``None`` on ``"pattern"``: the project's own, which
+    #: :meth:`AttachedGui.result` reads.  ``"trends"`` draws no one pattern.
+    pattern_label: str | None
+    #: The names of the fields above that the person withheld.  Each is ``None``
+    #: and says nothing of the screen, but ``selected`` holds what they chose since.
+    withheld: list[str] = field(default_factory=list)
+    #: The person turned this off in the window's Settings, so every field is withheld.
+    turned_off: bool = False
+
+    def __str__(self) -> str:
+        if self.turned_off:
+            return ("not told: the person turned this off in the window's Settings. "
+                    "Ask them what they mean")
+        at = ("" if self.graph is None else f"the {self.graph} graph" + (
+            "" if self.two_theta is None else
+            " at {:.2f} to {:.2f} degrees 2theta".format(*self.two_theta)))
+        if self.pattern_label is not None:
+            at += f", drawing {self.pattern_label} of a series, which result() does not read"
+        chosen = list(self.selected or [])
+        if self.selected_peak is not None:
+            chosen.append(f"the peak at {self.selected_peak:.3f}")
+        return "; ".join(filter(None, [
+            at, "selected " + ", ".join(chosen) if chosen else "",
+            f"the person withheld {', '.join(self.withheld)}" if self.withheld else "",
+        ])) or "no graph"
+
+
+def _view(said: dict | None) -> "View | None":
+    if said is None:
+        return None
+    return View(**{**said, "two_theta": tuple(said["two_theta"])
+                   if said["two_theta"] else None})
+
+
 def _replies(items: list[dict]) -> "list[Reply]":
     return [Reply(kind=i["kind"], text=i.get("text") or "", node=i["node"],
                   two_theta=tuple(i["two_theta"]) if i.get("two_theta") else None)
@@ -442,19 +522,37 @@ class AttachedGui:
     #: What the person has sent and :meth:`wait_for_reply` has not brought you yet.
     #: Looking here does not mark it read.
     unread: "list[Reply]"
+    #: What the person has on screen: the 2theta range and what they have
+    #: selected.  ``None`` when no page has said, as after they close it.  What
+    #: they keep from you is named in its ``withheld`` and is never ``None`` here.
+    view: "View | None"
+    #: What every call carries, kept out of the repr.
+    _key: str | None = field(default=None, repr=False)
+
+    def _call(self, method: str, path: str, body: dict | None = None, *,
+              timeout: float = _TIMEOUT) -> dict:
+        return _call(self.url, method, path, body, key=self._key, timeout=timeout)
 
     @classmethod
-    def _read(cls, url: str) -> "AttachedGui":
-        doc = _call(url, "GET", "/api/project")
-        tree = _call(url, "GET", "/api/history")
-        return cls(url=url, path=Path(_call(url, "GET", "/api/version")["project"]),
+    def _read(cls, url: str, key: str | None = None) -> "AttachedGui":
+        def ask(path: str) -> dict:
+            return _call(url, "GET", path, key=key)
+
+        doc = ask("/api/project")
+        tree = ask("/api/history")
+        # one look: what waits to be read, and what is on the person's screen
+        look = ask("/api/agent/wait_for_reply?look=1")
+        return cls(url=url, path=Path(ask("/api/version")["project"]),
                    head=tree["head"], nodes=tree["nodes"],
-                   running=_call(url, "GET", "/api/run/state")["state"],
-                   proposal_mode=_call(url, "GET", "/api/agent")["mode"],
+                   running=ask("/api/run/state")["state"],
+                   proposal_mode=ask("/api/agent")["mode"],
                    project_settings={k: doc["doc"][k] for k in SETTINGS},
-                   unapplied=_call(url, "GET", "/api/recovery")["draft"],
+                   unapplied=ask("/api/recovery")["draft"],
                    scratch_of=doc.get("scratch_of"),
-                   unread=_replies(_call(url, "GET", "/api/agent/wait_for_reply?look=1")["items"]))
+                   unread=_replies(look["items"]),
+                   # a window of an earlier rietx does not say
+                   view=_view(look.get("view")),
+                   _key=key)
 
     def __getattr__(self, name: str):
         # reached only for a name this class does not have
@@ -482,6 +580,8 @@ class AttachedGui:
                  f"  at {self.head} ({at['name'] or at['kind']}{fit}), "
                  f"{len(self.nodes)} steps, {self.running}"]
         lines.append("  " + ", ".join(f"{k} {v}" for k, v in self.project_settings.items()))
+        if self.view is not None:
+            lines.append(f"  on the person's screen: {self.view}")
         if self.scratch_of:
             lines.append(f"  a scratch copy of {self.scratch_of}")
         if self.unapplied:
@@ -527,14 +627,14 @@ class AttachedGui:
         from ..schemas.results import RefinementResult
 
         return RefinementResult.model_validate(
-            _call(self.url, "GET", f"/api/result/whole?{self._mine()}"))
+            self._call("GET", f"/api/result/whole?{self._mine()}"))
 
     def report(self) -> "FitReport":
         """The :class:`FitReport` of that fit, as ``ref.report()`` returns it."""
         from ..report import FitReport
 
         try:
-            answer = _call(self.url, "GET", f"/api/report?{self._mine()}")
+            answer = self._call("GET", f"/api/report?{self._mine()}")
         except AttachError as exc:
             if exc.code != "RUN_IN_FLIGHT":
                 raise
@@ -560,7 +660,7 @@ class AttachedGui:
         from ..project import EXPORTS_DIR, HISTORY_FILE, LIVE_DIR, Project
 
         if into is None:
-            folder = _call(self.url, "POST", "/api/agent/copies",
+            folder = self._call("POST", "/api/agent/copies",
                            {"project": str(self.path)})["folder"]
             into = tempfile.mkdtemp(prefix="copy-", dir=folder)
         root = Path(into)
@@ -610,7 +710,7 @@ class AttachedGui:
         path = Path(getattr(project, "path", project)).resolve()
         if hasattr(project, "save") and path != self.path.resolve():
             project.save()  # an exclusion not saved yet is in no file to compare
-        out = _call(self.url, "POST", "/api/history/propose",
+        out = self._call("POST", "/api/history/propose",
                     {"copy": str(path), "title": title, "why": why, "node": node,
                      "project_settings": list(project_settings)})
         return Proposal(**{**out, "unread": _replies(out["unread"])})
@@ -623,7 +723,7 @@ class AttachedGui:
         :meth:`finish_without_proposal` or :meth:`wait_for_reply`.  The title you end with may be
         another.  At most :data:`TITLE_MAX` characters.
         """
-        _call(self.url, "POST", "/api/agent/working",
+        self._call("POST", "/api/agent/working",
               {"title": check_title(title), "project": str(self.path)})
 
     def finish_without_proposal(self, title: str) -> None:
@@ -633,7 +733,7 @@ class AttachedGui:
         help".  The person's history gains nothing.  At most :data:`TITLE_MAX`
         characters.
         """
-        _call(self.url, "POST", "/api/agent/finish_without_proposal",
+        self._call("POST", "/api/agent/finish_without_proposal",
               {"title": check_title(title), "project": str(self.path)})
 
     def wait_for_reply(self, seconds: float = 100.0) -> "list[Reply]":
@@ -649,6 +749,6 @@ class AttachedGui:
         if not 0 <= seconds <= WAIT_MAX:
             raise ValueError(f"seconds is at most {WAIT_MAX:g}, not {seconds!r}: call "
                              "wait_for_reply() again to go on waiting")
-        return _replies(_call(self.url, "GET",
+        return _replies(self._call("GET",
                               f"/api/agent/wait_for_reply?seconds={seconds:g}&{self._mine()}",
                               timeout=seconds + 15.0)["items"])

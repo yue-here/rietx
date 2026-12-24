@@ -121,6 +121,46 @@ def test_an_orbit_listed_twice_with_two_occupancies_is_refused(tmp_path):
         structure_from_cif(path)
 
 
+#: P1, so a copy can only be the site itself; 20 Å, where 0.005 is 0.1 Å
+_LARGE = """data_large
+_cell_length_a 20.0
+_cell_length_b 20.0
+_cell_length_c 20.0
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_symmetry_space_group_name_H-M 'P 1'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+C1 C 0.335 0.1249 0.7051 {occ}
+C2 C {xyz} {occ}
+"""
+
+
+@pytest.mark.parametrize("xyz, occ, labels", [
+    # C1 typed to two decimals: 0.12 Å away, x exactly on the bar
+    ("0.33 0.12 0.71", 1, ["C1"]),
+    # past the bar on one axis
+    ("0.3410 0.1249 0.7051", 1, ["C1", "C2"]),
+    # a split site: the same positions, half occupied each
+    ("0.33 0.12 0.71", 0.5, ["C1", "C2"]),
+])
+def test_a_copy_typed_to_two_decimals_in_a_large_cell_is_dropped(
+        tmp_path, xyz, occ, labels):
+    path = tmp_path / "large.cif"
+    path.write_text(_LARGE.format(xyz=xyz, occ=occ), encoding="utf-8")
+    diagnostics: list = []
+    atoms = structure_from_cif(path, diagnostics=diagnostics).phases[0].atoms
+    assert [a.label for a in atoms] == labels
+    codes = [d.code for d in diagnostics]
+    assert codes.count("CIF_SITE_LISTED_TWICE") == (labels == ["C1"])
+
+
 _MNF2 = """data_mnf2
 _cell_length_a 4.8734
 _cell_length_b 4.8734
@@ -179,7 +219,8 @@ def test_a_magnetic_site_listed_twice_with_its_image_moment_is_counted_once(tmp_
     path = tmp_path / "mnf2.mcif"
     path.write_text(_MNF2.format(m2="-4.6"), encoding="utf-8")
     diagnostics: list = []
-    read = structure_from_cif(path, diagnostics=diagnostics)
+    read = structure_from_cif(path, moment_ions={"Mn1": "Mn2+"},
+                              diagnostics=diagnostics)
     assert [a.label for a in read.phases[0].atoms] == ["Mn1", "F1"]
     assert "CIF_SITE_LISTED_TWICE" in [d.code for d in diagnostics]
 
@@ -191,6 +232,52 @@ def test_a_magnetic_site_listed_twice_with_another_moment_is_refused(tmp_path):
     path.write_text(_MNF2.format(m2="4.6"), encoding="utf-8")
     with pytest.raises(magcif.MagCifError, match="two moments"):
         structure_from_cif(path)
+
+
+#: C-centred with a mirror normal to b, the mirror's centred image listed first
+_MIRROR = _MNF2[:_MNF2.index("_parent_space_group")] + """\
+_parent_space_group.name_H-M_alt 'C 1 m 1'
+_parent_space_group.child_transform_Pp_abc 'a,b,c;0,0,0'
+loop_
+_space_group_symop_magn_operation.id
+_space_group_symop_magn_operation.xyz
+1 x,y,z,+1
+2 x+1/2,-y+1/2,z,+1
+3 x+1/2,y+1/2,z,+1
+4 x,-y,z,+1
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+Mn1 Mn 0 0.002 0 1
+Mn2 Mn 0.5 0.502 0 1
+loop_
+_atom_site_moment.label
+_atom_site_moment.crystalaxis_x
+_atom_site_moment.crystalaxis_y
+_atom_site_moment.crystalaxis_z
+Mn1 3 0 1
+Mn2 {m2}
+"""
+
+
+@pytest.mark.parametrize("m2, one_orbit", [("3 0 1", True), ("-3 0 -1", False)])
+def test_a_copys_moment_is_judged_under_the_closest_operation(tmp_path, m2, one_orbit):
+    """Mn1 sits 0.002 off the mirror, so operation 2 brings it 0.004 from Mn2 and
+    operation 3 brings it onto Mn2.  An in-plane moment changes sign under the
+    mirror, so the two disagree, and the exact one says what the copy is."""
+    path = tmp_path / "mirror.mcif"
+    path.write_text(_MIRROR.format(m2=m2), encoding="utf-8")
+    ions = {"Mn1": "Mn2+"}
+    if one_orbit:
+        read = structure_from_cif(path, moment_ions=ions)
+        assert [a.label for a in read.phases[0].atoms] == ["Mn1"]
+    else:
+        with pytest.raises(magcif.MagCifError, match="two moments"):
+            structure_from_cif(path, moment_ions=ions)
 
 
 _ROCKSALT_LABELLED = _ROCKSALT.replace("O1 O 0.5", "O1 O1 0.5")
@@ -215,7 +302,8 @@ def test_paths_name_the_site_after_the_magnetic_pass_drops_one(tmp_path):
     text = _MNF2.format(m2="-4.6").replace("F1 F 0.305", "F1 F1 0.305")
     path.write_text(text, encoding="utf-8")
     diagnostics: list = []
-    atoms = structure_from_cif(path, diagnostics=diagnostics).phases[0].atoms
+    atoms = structure_from_cif(path, moment_ions={"Mn1": "Mn2+"},
+                              diagnostics=diagnostics).phases[0].atoms
     assert [a.label for a in atoms] == ["Mn1", "F1"]
     (species,) = [d for d in diagnostics if d.code == "CIF_SPECIES_NORMALISED"]
     assert species.where == ["phases.0.atoms.1.species"]
@@ -261,6 +349,51 @@ def test_two_quoted_occupancies_summing_to_just_over_one_are_not_an_overfill(tmp
     atoms = structure_from_cif(path, diagnostics=diagnostics).phases[0].atoms
     assert [a.label for a in atoms] == ["Ni1", "O1", "Ni2"]
     assert not [d for d in diagnostics if d.code == "CIF_SITE_LISTED_TWICE"]
+
+
+@pytest.mark.parametrize("pair, read", [
+    (("0.505", "0.505"), True),      # a half and a half, each off by a whole 0.005
+    (("0.51", "0.50"), True),        # 1.01, the bar
+    (("0.30", "0.45"), True),        # well under one: a position partly empty
+    (("0.52", "0.50"), False),       # 1.02: no rounding to two decimals gives it
+])
+def test_the_occupancy_bar_is_two_roundings_to_the_second_decimal(tmp_path, pair, read):
+    """:data:`OCCUPANCY_TOLERANCE`, both sides: past it the two sites are one orbit
+    listed twice, and these differ in occupancy or not, so they are refused or dropped."""
+    path = tmp_path / "split.cif"
+    path.write_text(_ROCKSALT.replace("Ni1 Ni 0 0 0 1", f"Ni1 Ni 0 0 0 {pair[0]}")
+                    .format(extra=f"Ni2 Ni 0.5 0.5 0.0001 {pair[1]}\n"),
+                    encoding="utf-8")
+    if read:
+        assert len(structure_from_cif(path).phases[0].atoms) == 3
+    else:
+        with pytest.raises(ValueError, match="overfill one position"):
+            structure_from_cif(path)
+
+
+def test_two_copies_a_whole_bar_apart_in_occupancy_agree(tmp_path):
+    """1.00 and 0.99 differ by the bar, whatever their difference's last bits say."""
+    path = tmp_path / "twice.cif"
+    path.write_text(_ROCKSALT.format(extra="Ni2 Ni 0.5 0.5 0.0001 0.99\n"),
+                    encoding="utf-8")
+    assert len(structure_from_cif(path).phases[0].atoms) == 2
+
+
+@pytest.mark.parametrize("u, dropped", [
+    ("0.0051", True),       # one value rounded each way at the fourth decimal
+    ("0.0052", True),       # the bar, whatever 0.0052 - 0.0050's last bits say
+    ("0.0053", False),
+])
+def test_the_displacement_bar_is_a_value_printed_to_four_decimals(tmp_path, u, dropped):
+    """:data:`DUPLICATE_U_TOLERANCE`, both sides, through B = 8π²U."""
+    path = tmp_path / "twice.cif"
+    path.write_text(_WITH_B_AND_DISORDER + f"Ni2 Ni 0.5 0.5 0.0001 1 {u} . .\n",
+                    encoding="utf-8")
+    if dropped:
+        assert len(structure_from_cif(path).phases[0].atoms) == 2
+    else:
+        with pytest.raises(ValueError, match="differ in isotropic B"):
+            structure_from_cif(path)
 
 
 def test_one_diagnostics_list_across_two_reads_keeps_the_first_reads_paths(tmp_path):

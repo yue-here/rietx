@@ -44,7 +44,7 @@ EIGHT_LN2 = 8.0 * math.log(2.0)
 
 
 def _calibrated() -> rx.Instrument:
-    """An instrument shaped like a converged ``lab_calibrate``, doublet and all.
+    """An instrument shaped like a converged ``instrument_calibrate``, doublet and all.
 
     The same shape ``test_gsas_prm.py`` writes for the ``.prm`` writer, so the
     two formats' round trips are comparable.
@@ -155,7 +155,6 @@ def test_the_neutron_read_says_what_it_assumed_and_what_it_dropped():
     read_gsas2_instprm(HB2A, diagnostics=diagnostics)
     codes = {d.code for d in diagnostics}
     assert codes == {"GSAS2_INSTPRM_CONVENTION_ASSUMED",
-                     "GSAS2_INSTPRM_GEOMETRY_ASSUMED",
                      "GSAS2_INSTPRM_FIELD_NOT_READ"}
     (dropped,) = [d for d in diagnostics
                   if d.code == "GSAS2_INSTPRM_FIELD_NOT_READ"]
@@ -284,8 +283,25 @@ def test_a_stated_geometry_is_read_rather_than_assumed(tmp_path):
     instrument = read_gsas2_instprm(path, diagnostics=diagnostics)
     assert instrument.geometry.kind == "bragg_brentano"
     assert instrument.geometry.goniometer_radius_mm == pytest.approx(217.5)
-    assert not [d for d in diagnostics
-                if d.code == "GSAS2_INSTPRM_GEOMETRY_ASSUMED"]
+
+
+@pytest.mark.parametrize("wavelengths", [
+    "Lam:1.5405\n", "Lam1:1.5405\nLam2:1.5444\nI(L2)/I(L1):0.5\n"])
+def test_a_file_with_no_diff_type_states_no_geometry(tmp_path, wavelengths):
+    """GSAS-II falls back on the wavelength count; this reader picks none
+    (ruled 2026-12-22, WP-2006 § Inherited).  The radius the file does state
+    is kept, so setting ``geometry.kind`` is all the caller owes."""
+    path = tmp_path / "bare.instprm"
+    path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
+                    f"Type:PXC\n{wavelengths}SH/L:0.004\nGonio. radius:217.5\n",
+                    encoding="utf-8")
+    diagnostics: list = []
+    instrument = read_gsas2_instprm(path, diagnostics=diagnostics)
+    assert instrument.geometry.kind == "unstated"
+    assert not [d for d in diagnostics if "geometry" in d.message.lower()]
+    instrument.geometry.kind = "bragg_brentano"
+    assert instrument.geometry.goniometer_radius_mm == pytest.approx(217.5)
+    assert instrument.geometry.axial_sl.value == pytest.approx(0.002)
 
 
 # ------------------------------------------------------------------ the writer
@@ -386,13 +402,27 @@ def test_the_written_file_says_what_it_could_not_state(tmp_path):
     inst = _calibrated()
     inst.profile.u.vary = True
     diagnostics: list = []
+    inst.geometry.sample_displacement.value = 0.01
     rx.write_gsas2_instprm(inst, tmp_path / "said.instprm",
                            diagnostics=diagnostics)
     (row,) = [d for d in diagnostics
               if d.code == "GSAS2_INSTPRM_FIELD_NOT_WRITTEN"]
     assert row.level == "warning"
-    assert "the background" in row.message
+    assert "the specimen displacement" in row.message
     assert "every refine flag" in row.message
+    assert "background" not in row.message     # no .instprm holds one
+
+    # an instrument that loses nothing by the format writes in silence
+    # (WP-2006 Ruling 9): what no .instprm states is the docstring's
+    from rietx.io.instrument_profile import _iter_parameters
+
+    quiet_inst = _calibrated()
+    for param in _iter_parameters(quiet_inst):
+        param.vary = False
+    quiet: list = []
+    rx.write_gsas2_instprm(quiet_inst, tmp_path / "quiet.instprm",
+                           diagnostics=quiet)
+    assert [d for d in quiet if d.code == "GSAS2_INSTPRM_FIELD_NOT_WRITTEN"] == []
 
 
 def test_the_writer_refuses_a_geometry_gsas_ii_cannot_state():
@@ -400,6 +430,10 @@ def test_the_writer_refuses_a_geometry_gsas_ii_cannot_state():
     them; writing either would hand over a different experiment."""
     inst = rx.Instrument.flat_plate_transmission()
     with pytest.raises(ValueError, match="Diff-type"):
+        from_instrument_gsas2(inst)
+    # an unstated geometry is the caller's to state, and the message says how
+    inst.geometry = rx.Geometry()
+    with pytest.raises(ValueError, match="Set instrument.geometry.kind first"):
         from_instrument_gsas2(inst)
 
 
@@ -440,7 +474,9 @@ def test_the_written_values_are_the_real_files_own_spelling(tmp_path):
     item it states, character for character.
     """
     out = tmp_path / "again.instprm"
-    rx.write_gsas2_instprm(read_gsas2_instprm(HB2A), out)
+    instrument = read_gsas2_instprm(HB2A)
+    instrument.geometry.kind = "debye_scherrer"   # HB-2A's; the file states none
+    rx.write_gsas2_instprm(instrument, out)
     (original,) = read_instprm(HB2A.read_text(encoding="utf-8"))
     (written,) = read_instprm(out.read_text(encoding="utf-8"))
     assert original.items == {k: v for k, v in written.items.items()

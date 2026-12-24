@@ -133,6 +133,20 @@ def test_zmv_partial_occupancy_falls_back_to_one_formula_unit():
     assert math.isclose(zmv.cell_mass, 4 * 40.078 + 0.3 * 8 * 18.998, abs_tol=0.5)
 
 
+def test_an_occupancy_within_two_percent_of_one_is_a_full_site():
+    """The full-site window is 1 ± 0.02: LaB6 with La at 0.985 reads as whole
+    formula units, and at 0.975 or 1.025 as a partly occupied site."""
+    phase = make_lab6().phases[0]
+    partial = {}
+    for occ in (0.975, 0.985, 1.015, 1.025):
+        phase.atoms[0].occ.value = occ
+        zmv = phase_zmv(phase.space_group, phase.cell.lengths_angles(), _atoms(phase))
+        partial[occ] = zmv.partial_sites
+        assert zmv.z_resolved is (not zmv.partial_sites)
+    assert partial == {0.975: (("La", 0.975),), 0.985: (), 1.015: (),
+                       1.025: (("La", 1.025),)}
+
+
 def test_weight_fractions_no_covariance():
     # Two phases, equal Z·M·V, scales 3:1 → fractions 0.75/0.25.
     w, sc, si = weight_fractions([100.0, 100.0], [3.0, 1.0])
@@ -792,6 +806,69 @@ def test_a_source_with_no_table_declines_by_name():
     assert "attenuation unavailable" in reason and "neutron_tof" in reason
 
 
+# -- the #349 exports (WP-1942): element counts and Cov(W) on the result -----
+
+
+def test_element_counts_are_the_refined_cells_atoms_per_cell():
+    """CaF2 holds 4 Ca and 8 F per cell (4a and 8c), LaB6 1 La and 6 B; the
+    row carries the counts the Z·M·V pass weighed, at the refined occupancy."""
+    structure, values, compute_qpa = _two_phase_decoded([None, None])
+    qpa = compute_qpa(structure, values)
+    lab6, caf2 = qpa.phases
+    assert lab6.element_counts == pytest.approx({"La": 1.0, "B": 6.0})
+    assert caf2.element_counts == pytest.approx({"Ca": 4.0, "F": 8.0})
+    occ = next(k for k in values if k.startswith("phases.1.atoms.1.occ"))
+    values = {**values, occ: 0.5}
+    assert compute_qpa(structure, values).phases[1].element_counts == \
+        pytest.approx({"Ca": 4.0, "F": 4.0})
+    round_trip = QuantitativePhaseAnalysis.model_validate_json(qpa.model_dump_json())
+    assert round_trip.phases[1].element_counts == caf2.element_counts
+
+
+def test_weight_fractions_covariance_is_extra_and_leaves_the_three_unchanged():
+    scale_cov = np.array([[4.0, 3.5], [3.5, 4.0]])
+    three = weight_fractions([100.0, 300.0], [1.0, 2.0], scale_cov)
+    w, sc, si, cov_w = weight_fractions([100.0, 300.0], [1.0, 2.0], scale_cov,
+                                        with_covariance=True)
+    for a, b in zip(three, (w, sc, si), strict=True):
+        assert np.array_equal(a, b)
+    assert np.allclose(np.sqrt(np.diag(cov_w)), sc, rtol=0, atol=0)
+    assert weight_fractions([1.0, 1.0], [1.0, 1.0], None,
+                            with_covariance=True)[3] is None
+
+
+def test_the_weight_fraction_covariance_diagonal_is_stderr_squared():
+    """Two phases: the diagonal is σ(W)², each row sums to zero (W sums to
+    one), and the off-diagonal is the anticorrelation that forces."""
+    structure, values, compute_qpa = _two_phase_decoded([None, None])
+    scale_cov = np.array([[4e-4, 1e-4], [1e-4, 9e-4]])
+    qpa = compute_qpa(structure, values, scale_cov)
+    cov = np.array(qpa.weight_fraction_covariance, dtype=float)
+    stderr = np.array([p.weight_fraction_stderr for p in qpa.phases])
+    assert cov.shape == (2, 2)
+    assert np.allclose(np.diag(cov), stderr ** 2, rtol=1e-12, atol=0)
+    assert np.allclose(cov.sum(axis=1), 0.0, atol=1e-15)
+    assert cov[0, 1] < 0
+    assert compute_qpa(structure, values).weight_fraction_covariance is None
+
+
+def test_an_unmeasured_phase_leaves_the_covariance_without_a_number():
+    structure, values, compute_qpa = _three_phase_decoded([None] * 3)
+    scale_cov = np.array([[4e-4, 1e-4], [1e-4, 9e-4]])
+    qpa = compute_qpa(structure, values, scale_cov, unmeasured=[1])
+    cov = qpa.weight_fraction_covariance
+    assert [row[1] for row in cov] == [None, None, None]
+    assert cov[1] == [None, None, None]
+    measured = np.array([[cov[i][j] for j in (0, 2)] for i in (0, 2)])
+    assert np.all(np.isfinite(measured))
+    assert np.allclose(np.diag(measured),
+                       [qpa.phases[0].weight_fraction_stderr ** 2,
+                        qpa.phases[2].weight_fraction_stderr ** 2], rtol=1e-12)
+    # the lone phase seen is whole by definition: no esd, so no matrix
+    lone = compute_qpa(structure, values, scale_cov[:1, :1], unmeasured=[1, 2])
+    assert lone.weight_fraction_covariance is None
+
+
 # -- mole fractions (WP-1340) ----------------------------------------------
 
 def _perovskite(name: str, a_site) -> Phase:
@@ -1188,68 +1265,25 @@ def _on_minor(result, code):
 
 
 @pytest.mark.xdist_group("qpa-issue-1213")
-def test_a_strain_the_answer_held_is_reported_held_at_not_refined_to():
-    """The unseen case: the hold kept ``lor_strain`` at the caller's seed, so
-    ``STRAIN_UNUSUALLY_LARGE`` says so (WP-2073), and the path is the one the
-    answer stage's record holds."""
+def test_a_width_the_answer_held_reads_on_the_microstructure_block():
+    """The unseen case: the hold kept ``lor_strain`` at the caller's seed.  The
+    value is on the block, and the stage's record says it was held (WP-2005,
+    in place of the width flags' "held at")."""
     _, _, result = _i1213_fit("unseen")
-    assert "phases.1.lor_strain" in result.stages[-1].held
+    path = "phases.1.lor_strain"
+    assert path in result.stages[-1].held
     assert _on_minor(result, "PHASE_UNCONSTRAINED")
-    (flag,) = _on_minor(result, "STRAIN_UNUSUALLY_LARGE")
-    assert flag.where == ["phases.1.lor_strain"]
-    assert "held lor_strain at" in flag.message
-    assert "refined" not in flag.message
-    assert "did not refine it" not in flag.message   # the second sentence is cut
-    assert "BOUND_HIT" not in flag.suggestion
-    assert "StageResult.held" in flag.suggestion
-    assert flag.value == 10.0
-
-
-@pytest.mark.xdist_group("qpa-issue-1213")
-def test_a_size_the_answer_refined_is_still_reported_refined_to():
-    """The positive arm: a real 3 nm phase whose size the answer moved keeps
-    the refined wording and its BOUND_HIT advice."""
-    _, _, result = _i1213_fit("real nano")
-    assert "phases.1.lor_size" not in result.stages[-1].held
-    (flag,) = _on_minor(result, "SIZE_UNUSUALLY_SMALL")
-    assert flag.where == ["phases.1.lor_size"]
-    assert "refined lor_size to" in flag.message
-    assert "held" not in flag.message
-    assert flag.suggestion.startswith("Check whether BOUND_HIT fired")
-
-
-def test_the_flags_wording_follows_the_moving_set_and_none_claims_nothing():
-    """Both flags, direct: a path outside ``moving`` is held, inside it is
-    refined, and ``None`` (no table) keeps the refined wording."""
-    from rietx.refine import _size_flag_diagnostics, _strain_flag_diagnostics
-
-    lab6 = _i1213_lab6(1)
-    lab6.lor_strain.value = 3.0
-    lab6.lor_size.value = 2.0
-    s, ins = Structure(phases=[lab6]), _i1213_instrument(1, 3)
-    model = compile_model(s, ins, PatternData(two_theta=_I1213_TT.tolist(),
-                                              intensity=[1.0] * len(_I1213_TT)),
-                          mode="rietveld")
-    t = ParameterTable(s, ins)
-    values = t.decode(t.x0())
-    for fn, path in ((_strain_flag_diagnostics, "phases.0.lor_strain"),
-                     (_size_flag_diagnostics, "phases.0.lor_size")):
-        term = path.rsplit(".", 1)[1]
-        (bare,) = [d for d in fn(model, values, s) if d.where == [path]]
-        (moved,) = [d for d in fn(model, values, s, {path}) if d.where == [path]]
-        (kept,) = [d for d in fn(model, values, s, set()) if d.where == [path]]
-        assert f"refined {term} to" in bare.message
-        assert moved.message == bare.message and moved.suggestion == bare.suggestion
-        assert f"held {term} at" in kept.message
-        assert kept.value == bare.value
+    assert path not in {p.path for p in result.parameters}
+    term = result.microstructure[1].term("lor_strain")
+    assert term.path == path and term.coefficient == 10.0
+    assert term.value is not None and term.esd is None
 
 
 @pytest.mark.xdist_group("qpa-issue-1213")
 def test_the_absorbed_case_is_seen_and_its_widths_refined_to_a_bound():
     """The case the single fit has no rule for (WP-2073 § Context): the absent
     phase takes the foot, nothing calls it unseen or holds it, and its strain
-    refined onto the bound the case set.  (Its widths are bounded at the flag
-    thresholds, so neither width flag can fire here.)"""
+    refined onto the bound the case set."""
     _, _, result = _i1213_fit("absorbed")
     assert not _on_minor(result, "PHASE_UNCONSTRAINED")
     assert not [p for p in result.stages[-1].held if p.startswith("phases.1.")]
@@ -1336,6 +1370,28 @@ def test_a_bound_is_a_condition_and_a_floor_is_not():
         assert any(d.code == "FLOOR_HIT" for d in real.diagnostics)
         assert real.qpa.phases[1].conditional_on == []
         assert real.qpa.phases[1].support_sigma > 3
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_a_joint_rows_conditions_are_the_bounds_and_never_a_floor():
+    """The joint twin of the test above: LaB6's strain capped at half its true
+    value refines onto the cap (``BOUND_HIT``) and CaF2's size onto its zero
+    floor (``FLOOR_HIT``), so in each pattern LaB6's fraction is conditional
+    on the cap and CaF2's on nothing."""
+    from rietx import JointRefinement
+
+    data, s, ins = _i1213_case("real weak")
+    s.phases[0].lor_strain.value = 0.01             # drawn at 0.02
+    s.phases[0].lor_strain.max = 0.01
+    result = JointRefinement(s, [ins, ins.model_copy(deep=True)]).fit(
+        [data, data.model_copy(deep=True)], plan=_i1213_plan())
+    found = {d.code: d.where for d in result.diagnostics
+             if d.code in ("BOUND_HIT", "FLOOR_HIT")}
+    assert found == {"BOUND_HIT": ["phases.0.lor_strain"],
+                     "FLOOR_HIT": ["phases.1.lor_size"]}
+    for h in range(2):
+        assert [q.conditional_on for q in result.for_pattern(h).qpa.phases] == [
+            ["phases.0.lor_strain"], []]
 
 
 @pytest.mark.xdist_group("qpa-issue-1213")
@@ -1451,8 +1507,14 @@ def test_refinement_qpa_forms_fractions_at_the_held_values_with_no_fit():
     assert "drops the scales' correlations" in qc.esd_basis
     from rietx.io.exporters import qpa_table_csv
     assert "# weight_fraction_esd: propagated through the scale covariance" in qpa_table_csv(qc)
-    with pytest.raises(ValueError, match="2 x 2"):
+    with pytest.raises(ValueError, match="2 x 2") as wrong:
         ref.qpa(data, scale_cov=np.eye(3))
+    assert "have none" not in str(wrong.value)
+    # LaB6's (100) at 21.4° is in this range and no line of CaF2 is
+    tt = np.arange(20.5, 22.5, 0.02)
+    narrow = PatternData(two_theta=tt.tolist(), intensity=[10.0] * tt.size)
+    with pytest.raises(ValueError, match=r"1 x 1 .*\(phases \[1\] have none\)"):
+        ref.qpa(narrow, scale_cov=np.eye(3))
 
 
 @pytest.mark.parametrize("kernels", [False, True], ids=["numpy", "compiled"])
@@ -1472,6 +1534,51 @@ def test_refinement_qpa_reproduces_the_fits_fraction_bit_for_bit(kernels):
         compiled.set_enabled(was)
     assert q.phases[1].weight_fraction == fitted.qpa.phases[1].weight_fraction
     assert q.phases[0].weight_fraction == fitted.qpa.phases[0].weight_fraction
+
+
+@pytest.mark.parametrize("kernels", [False, True], ids=["numpy", "compiled"])
+def test_a_fits_own_scale_covariance_gives_its_esds_through_refinement_qpa(kernels):
+    """WP-2073's last acceptance clause, the follow-up on #1477: a supplied
+    scale covariance reproduces the fit's own esd.  The fit's record carries
+    the block its esds were propagated through (``QuantitativePhaseAnalysis.
+    scale_cov``, rows named by ``scale_cov_paths``); handed back to
+    ``Refinement.qpa`` at the fit's values it gives the fit's esds bit for bit.
+    The negative arm: the diagonal alone, which is what the esds give a
+    caller, moves them, so the test can tell the block from its diagonal.
+    Both runs under one declared kernel tier (tests/CLAUDE.md)."""
+    from rietx.model import compiled
+    from rietx.optimize.qpa import weight_fractions
+    from rietx.schemas.results import RefinementResult
+
+    was = compiled.set_enabled(kernels)
+    try:
+        data, s, ins = _i1213_case("real weak")
+        ref = Refinement(s, ins)
+        fitted = ref.fit(data, plan=_i1213_plan(), telemetry=False)
+        cov = fitted.qpa.scale_cov
+        q = ref.qpa(data, scale_cov=cov)
+    finally:
+        compiled.set_enabled(was)
+    assert fitted.qpa.scale_cov_paths == ["phases.0.scale", "phases.1.scale"]
+    c = np.asarray(cov)
+    assert c.shape == (2, 2) and c[0, 1] != 0.0
+    assert np.isclose(c[0, 1], c[1, 0], rtol=1e-12)  # symmetric to rounding
+    stderr = {p.path: p.stderr for p in fitted.parameters}
+    assert np.allclose(np.sqrt(np.diag(c)),
+                       [stderr[p] for p in fitted.qpa.scale_cov_paths], rtol=1e-9)
+    esd = [r.weight_fraction_stderr for r in fitted.qpa.phases]
+    assert None not in esd
+    assert [r.weight_fraction_stderr for r in q.phases] == esd
+    assert q.scale_cov == cov and q.scale_cov_paths == fitted.qpa.scale_cov_paths
+    _, diagonal_only, _ = weight_fractions([r.zmv for r in q.phases],
+                                           [r.scale for r in q.phases],
+                                           np.diag(np.diag(c)))
+    assert not np.allclose(diagonal_only, esd, rtol=1e-6)
+    # the block survives the result's JSON round trip, as numbers
+    back = RefinementResult.model_validate_json(fitted.model_dump_json())
+    assert back.qpa.scale_cov == cov
+    # no covariance given, none recorded
+    assert ref.qpa(data).scale_cov is None
 
 
 def test_refinement_qpa_raises_naming_the_case_when_there_is_no_fraction():
@@ -1537,8 +1644,9 @@ def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
         diags = ([] if where is None else
                  [Diagnostic(level="warning", code="PHASE_UNCONSTRAINED",
                              message="m", where=where, value=1.2)])
-        return SeriesEntry(index=i, x=float(i),
-                           qpa=QuantitativePhaseAnalysis(phases=rows),
+        return SeriesEntry(index=i, x=float(i), label=f"{300 + i} K",
+                           qpa=QuantitativePhaseAnalysis(
+                               phases=rows, unmeasured_phases=["Si"] if i == 1 else []),
                            diagnostics=diags)
 
     series = SeriesResult(entries=[entry(0, None, None), entry(1, [], None),
@@ -1546,7 +1654,10 @@ def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
     caf2 = series.qpa_trajectory("CaF2")
     assert caf2.conditional_on == [None, [], ["vars.A"]]
     assert caf2.unconstrained == [False, False, True]
-    assert "conditional on vars.A" in str(caf2)
+    # each caveat names the pattern by its label
+    assert "301 K: relative to the phases seen; Si not measured" in str(caf2)
+    assert ("302 K: PHASE_UNCONSTRAINED on this phase; the fraction is "
+            "conditional on vars.A") in str(caf2)
     assert series.qpa_trajectory("LaB6").unconstrained == [False, False, False]
 
 

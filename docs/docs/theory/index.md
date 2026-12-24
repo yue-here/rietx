@@ -17,13 +17,16 @@ Every displayed equation carries a source line naming that symbol, and the build
 - [Convergence](convergence.md) states when a fit counts as converged, and the shift test that stops a plan's last stage.
 - [Parameterisation and constraints](parameterisation.md) builds the parameter vector and ties its entries.
 - [A parameter as a function of each pattern's coordinates](parametric.md) holds one parameter of a joint fit to a declared function of where each pattern sits.
+- [Restraints on a sum of parameters](restraints.md) states the row for a weighted sum, and the ratio of two element groups, across phases.
 - [Representation analysis](representation-analysis.md) derives the magnetic structures a propagation vector allows.
 - [Superspace groups](superspace.md) describes a crystal modulated along one direction.
 - [Maximal subgroups and Wyckoff splittings](subgroups.md) builds every maximal subgroup of a space group, and how its Wyckoff positions split, from its operations.
 - [Indexing](indexing.md) says what a list of line positions can tell about a lattice.
 - [Search engines](engines.md) finds a cell from that list.
+- [Propagation-vector search](propagation-vector-search.md) ranks the vectors that could explain the peaks a nuclear model leaves.
+- [Fourier maps](fourier.md) gives the observed and difference maps of a converged fit, where a missing atom shows.
 - [Reading a paper against its own numbers](method.md) shows how three misprinted equations were caught.
-- [References](references.md) lists the works these pages cite.
+- [References](references.md) lists the works these pages cite, A to K, and [its second page](references-l-z.md) L to Z.
 
 <!-- The old manual's root page includes the text between these two markers, so it is written once (WP-1986). -->
 <!-- theory-conventions-start -->
@@ -43,8 +46,8 @@ equation. Match the θ-law, the limit and the sign of the effect, not the symbol
 Constant-wavelength X-ray and neutron powder data, and a single neutron
 time-of-flight bank: its calibration ({ref}`sec-tof-positions`), its peak shape
 ({ref}`sec-tof-profiles`) and the corrections that follow the wavelength along
-it ({ref}`sec-tof-spectrum`) are refined today. Several banks as one fit are
-not. Fundamental-parameters profiles are not implemented today. They are
+it ({ref}`sec-tof-spectrum`) are refined today. Several banks as one joint fit are
+refined too. Fundamental-parameters profiles are not implemented today. They are
 planned for v2, behind seams the forward model already carries.
 Spherical-harmonics texture,
 {eq}`corr-sh`, assumes cylindrical sample symmetry: one pattern cannot see a
@@ -103,11 +106,14 @@ esds
 convergence
 parameterisation
 parametric
+restraints
 representation-analysis
 superspace
 subgroups
 indexing
 engines
+propagation-vector-search
+fourier
 method
 ```
 
@@ -115,4 +121,5 @@ method
 :hidden:
 
 references
+references-l-z
 ```

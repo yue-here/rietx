@@ -53,7 +53,7 @@ The message names the formats this build reads and the three readers such a file
 fluorapatite.cif is not a refinement file this build can read. Supported: GSAS-II .gpx [.gpx], FullProf .pcr [.pcr], GSAS .EXP [.exp, .EXP], TOPAS .inp [.inp]. A powder pattern goes through read_pattern, a GSAS-I instrument-parameter file through read_gsas_prm, and a PowderLine recipe through read_recipe.
 ```
 
-A binary file gets "(it looks binary: …)" after its name, with how many NUL bytes its first 4 kB hold and where the first one is, since none of those three readers is the right advice for it. A text file with a stray NUL byte is told the NUL's offset and line instead, and is not called binary.
+A binary file gets "(it looks binary: …)" after its name, with how many NUL bytes its first 64 kB hold and where the first one is, since none of those three readers is the right advice for it. A text file with a stray NUL byte is told the NUL's offset and line instead, and is not called binary.
 
 A construct a reader cannot represent raises a `ValueError` naming the file.
 The reader never returns a half-built model.
@@ -78,8 +78,8 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 
 | Format | Keywords |
 |---|---|
-| TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Structure files](structure-files.md#reading-a-magnetic-phase)) |
-| FullProf `.pcr` | `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply |
+| TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)) |
+| FullProf `.pcr` | `dataset=` picks one pattern of a multi-pattern (`NPATT`) file, counted from 0, so `dataset=0` is the file's `Pattern# 1`; such a file refuses a build without it and lists its patterns. `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply |
 | GSAS `.EXP` | `phase=` picks a phase by number |
 | GSAS-II `.gpx` | `phase=` picks a phase by name or by number |
 
@@ -180,6 +180,30 @@ The constructs this build refuses are a rigid body, merged occupancies (`occ_mer
 The one magnetic-only form that does build is the merged magnetic part described below.
 Without a `diagnostics=` list the read is silent and returns the same model.
 
+### Equations and `existing_prm`
+
+An equation's value is computed from the parameters the file declares, wherever in the file they stand.
+The number after an equation, as in `occ Ni = 1 - 0.25;: 0.75`, is what TOPAS wrote there at its last run (Technical Reference version 9, § 2.9).
+The reader uses that number only in two cases:
+
+- It cannot evaluate the equation, for example one with an `If`.
+- The equation names a parameter the file gives several values, as a `local` may have one for each phase, or one whose edits the reader left out.
+
+The edits `existing_prm a = …;`, `+=`, `-=`, `*=`, `/=` and `^=` are applied in the order of the file (§ 2.11).
+An edit inside a loop, a condition or a macro is not applied.
+Neither is one that names a parameter edited further down.
+
+A `: 0` after an equation is no value.
+It asks TOPAS to write one there, and TOPAS replaces it at the next run (§ 2.9).
+Where the reader cannot evaluate the equation, it refuses the file and names the line, the equation and what stopped it.
+`TopasInpError` is raised at the read for an occupancy, B, a coordinate, an anisotropic displacement, a moment, a cell, a scale or an emission line.
+A profile, a radius or a time-of-flight term is refused by `to_instrument` or `to_tof_refinement`, and the structure still reads.
+A `weight_percent` is read as no value, because no rietx model is built from it.
+Run the file in TOPAS and read the output file, or write the value in place of the equation.
+
+A value resting on an edit left out, or on a parameter with several values, is still read.
+In both cases, and for that `weight_percent`, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
+
 ## TOPAS constraints as ties
 
 A TOPAS file states constraints that its numbers alone do not carry: one parameter name written at several values, and equations over names (TOPAS Technical Reference § 2.3).
@@ -234,6 +258,6 @@ It leaves a path as it is, and says why in `TopasConstraints.skipped`, when:
 
 `to_structure(scale="rietx")` converts TOPAS's scale from what the file states about its radiation: ÷ 100 under `neutron_data`, and ÷ K under `LP_Factor`.
 It refuses a file stating neither.
-A `"<name> magnetic part"` `str` of `mag_only` sites is merged back into its phase where it agrees with it ([Structure files](structure-files.md#reading-a-magnetic-phase)).
+A `"<name> magnetic part"` `str` of `mag_only` sites is merged back into its phase where it agrees with it ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)).
 The magnetic widths and the extinction come back from parameters named `p<i>_magnetic_lor_size`, `p<i>_magnetic_lor_strain` and `p<i>_extinction`, since TOPAS has no keyword for them.
 A file whose own parameter carries one of those names is read as the phase term, so each one read is reported as [`TOPAS_PHASE_TERM_READ`](diagnostics-projects.md#topas_phase_term_read).

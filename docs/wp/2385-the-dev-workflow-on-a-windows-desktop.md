@@ -1,6 +1,6 @@
 # WP-2385 — the development workflow on a Windows desktop
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — the workflow and both test suites run on Windows, the jax rows included, and every script writes LF; session liveness there and one slow test's Windows number are open; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
+Milestone: unscheduled · Status: 🔄 2026-12-22 — the workflow and both test suites run on Windows, the jax rows included, every script writes LF, and the remove hook takes a tree from inside it whichever parent started it; session liveness there and one slow test's Windows number are open; three Windows behaviours of the GUI and `rietx watch` wait to be reconciled with the GUI swap (WP-2378)
 Track: The repo's own process
 Depends on: —
 
@@ -97,6 +97,10 @@ None open.
   for `WorktreeRemove`): both take the exec form with `${CLAUDE_PROJECT_DIR}`, so a folder inside the tree cannot
   lose the script; the remove hook reads `worktree_path`, moves to the main checkout before deleting, so its own
   process no longer holds the tree on Windows, and does not wait on a parent that started it inside the tree
+- [x] The remove hook removes a tree from inside it whichever parent started it there (the 2026-12-20 nightly
+  failed two remove-hook tests on Windows): CPython's venv launcher, like Git Bash, keeps the folder it started in
+  until the hook exits, so a hook started inside the tree hands what is left to a detached copy of itself, started
+  from the main checkout, which retries once those parents have gone
 - [x] The jax rows run on Windows: `conftest.py` turns jax's on-disk compilation cache off there, since writing an
   entry overflows the interpreter's stack and kills the process
 - [x] Every script in the repository writes LF, not only the six fixed first: the validation page, the deferred API
@@ -127,6 +131,8 @@ None open.
   distortion-mode work (`docs/rulings.md` § Triggers); the question goes on #1075
 - [ ] The GUI's Windows behaviour (§ Found by the browser tests) is fixed as the maintainer rules, each a visual
   call; the three in today's page close with WP-2378's swap if it deletes that page first. The maintainer ruled 2026-12-18 that all six wait until the GUI swap's session has reconciled them with its own work; none is ruled before then
+- [x] The browser rows that failed now and then on this machine pass (2026-12-23): of four causes two were
+  the page's, one the test's, and one the port a server was given
 - [x] Tests (unit/property; acceptance if this WP carries it) + obs/calc/diff PNGs to `tests/output/` — no refinement is touched, so no PNG
 - [x] Skill: none — nothing here reaches an agent driving rietx
 
@@ -143,6 +149,123 @@ run passes; a fresh `EnterWorktree` on Windows reports `[dev] venv built`.
   placeholders, `WorktreeRemove` input.
 
 ## Handover log
+
+### 2026-12-23 — the browser rows that failed now and then
+
+Browser tests failed now and then on this machine, and CI runs no browser. Two of the causes were the page's:
+a user could meet both. Next: the open tasks above, unchanged.
+
+- *The run's words* (`test_gui_refine_browser.py`, three rows; the page). WP-2341 made Refine ticked a fit with
+  no stage name, so the slot said "starting" until the server answered, and the hold of half a second (WP-2389)
+  counted for that word. The words a test waits for were up for 500 ms less the answer's latency: 465 ms,
+  measured 325 to 470. A timer's resolution had no part in it. Two worse effects came with an answer later than
+  half a second: the last run's result came back as if it were the new one, and Run plan said "Running" after
+  a press on Refine ticked. `Frame.svelte` now keeps what was asked for (`asked`) until the answer. A refusal
+  also gives way to a run from elsewhere that ended between two frames, a sibling found by reading.
+- *The plan menu's keyboard* (`test_gui_plan_menu_browser.py`; the page). A menu opened before
+  `GET /api/plans` had answered put the focus on "Save as new plan…", the plans then arrived above it, and Tab
+  led out of the menu. `Menu.svelte` moves the focus to the first row as rows arrive, until the person
+  presses something. It is the one menu, so the action bar's plan list has it too.
+- *The button's colour* (the test). The pointer rested on Run plan, whose hover is a deeper tint.
+- *The port* (the package). This Windows hands out ports 1024 to 15000 (`netsh int ipv4 show dynamicport tcp`;
+  the default starts at 49152), and Chrome opens no page on 17 of them. `_http.LocalServer`, the class behind
+  `rietx gui`, `watch` and `compare`, passes them over when asked for any free port. The browser tests' own
+  servers are that class now, and a test holds them to it. `rietx compare --port 0` printed and opened port 0. A port
+  the caller names is kept, refused or not.
+- *The layout sweep at 700 px* (`test_gui_layout_browser.py`; the test). It listed a panel's controls before the
+  panel's data had arrived, pressed 19 where it wants over 100, and failed. Without a load it still missed 18
+  controls of the Report and 5 of the Structure graph. It also pressed a control by its
+  place in the list, which moved when more rows arrived. It now does both once the page's requests are answered.
+- *Not here*: a nightly that fails on a stale GUI build is PR #2537's.
+- *Measured* (Windows 11, Python 3.12, `[dev]` + playwright), failures out of runs. Before, alone: the held
+  words 9 of 11, the skipped tick 6 of 11, the colours 9 of 11, the plan menu on nac 2 of 11 and on fap 1 of 10.
+  Before, beside a load of two to four busy processes: 4 of 6, 5 of 6, 4 of 5, 2 of 5 and 0 of 5. After: 0 of 10
+  alone and 0 of 5 beside the load, for each. Other sessions' suites ran throughout. All the browser files once:
+  380 passed, 10 skipped, and the 700 px sweep above, which passes since.
+- *Settled by Claude*: the changed words are WP-2389's own, restored, so no new design was brought.
+
+
+### 2026-12-22 — the detached copy stays (PR #2447)
+
+The question the 2026-12-21 entry left for the maintainer is settled, and no code changed. PR #2447 merges as built:
+a hook started inside the tree hands what is left to a detached copy of itself. Main was merged into the branch.
+Next: archive one desktop-app session and check its folder goes, the liveness decision, then Mike on seed 16.
+
+- *Settled by Claude* under the documented contract of Claude Code's `WorktreeRemove` hook
+  (https://code.claude.com/docs/en/hooks.md): "if the worktree's directory is still there, remove it yourself, because
+  Claude Code doesn't fall back to git". The cleanup by the CLI measured on 2026-12-20 is one measurement of
+  undocumented behaviour.
+- *Blind check*: a decision-check agent first leaned to a test-only fix, since no real `python3` was known to hold the
+  folder. One fact moved it to this pick, as a clear call: python.org's install manager ships a `python3` that
+  starts the interpreter with `CreateProcess` and waits (python/pymanager `_msbuild.py:279`, `_launch.cpp:109,133`). That
+  source was read, not run. The 2026-12-21 checker, which preferred the test-only change, was not shown the
+  documented contract.
+- *Alternatives*: a test-only fix with the assertion kept, a test-only fix relying on the CLI, or skipping the two tests.
+
+### 2026-12-21 — the remove hook outlasts any parent that started it inside the tree
+
+The 2026-12-20 nightly failed two remove-hook tests on Windows, the first nightly after PR #2422. The cause is
+not a timer. CI's venv `python.exe` is CPython's venv launcher, a parent process that keeps the folder it was
+started in until the real interpreter exits. A hook started inside the tree makes one attempt only, since no
+wait inside it can outlast such a parent, and that attempt failed. The hook now hands what is left to a detached
+copy of itself, started from the main checkout, which deletes the folder once the parents have exited. A ghostshift
+runner did this. PR: #2447. Next: the maintainer answers the one question below (keep the detached copy, or
+revert to a test-only fix). Then the earlier next steps stand: archive one desktop-app session and check its
+folder goes, the liveness decision, then Mike on seed 16.
+
+- *Source*: the nightly run 50618335714 (2026-12-20), job "fast suite (Windows)":
+  `test_the_remove_hook_as_configured_runs_from_a_folder_inside_the_tree[main]` and `[tree]`, "failed to delete
+  …/wp9001: Permission denied". The same run's macOS job failed one timing test,
+  `test_report_cost.py::test_the_correlation_listings_run_in_array_time_at_joint_fit_size` (1.03 s against 1.0);
+  not this WP's, left alone.
+- *Measured* (Windows 11, this desktop, 2026-12-21):
+  - CI made its venv with uv 0.14.0 over the runner's python.org CPython 3.13.17 (job log), so its `python.exe`
+    is the venv launcher. Locally a stdlib `python -m venv` over uv's CPython 3.13.18 has the same launcher, and
+    the two tests fail exactly as on CI (2 failed, 4 passed). This worktree's uv 3.12 venv (a copied
+    interpreter), a uv 3.13 venv (uv's own launcher) and the Store `python3` start no holding parent, and pass.
+  - A probe started each interpreter in `tree/sub`, its child moving out at once: the stdlib launcher keeps the
+    folder (WinError 32, the folder is in use); the other two do not.
+  - Fail on purpose: the old hook against the new tests fails the strengthened parent test on every venv
+    (folder kept after 30 s) and both CI tests under the launcher. The new test for a `claude -w` run fails
+    against the first commit's hook, whose copy ran the tree's own deleted script.
+  - End to end: through the Store `python3` under a parent sitting in the tree, the old hook kept the folder for
+    40 s and printed "Permission denied"; the new one returned in 0.42 s and the folder was gone at 0.72 s. Under
+    a node host that exits as soon as the hook returns (libuv, as the CLI and the app use), with the launcher as
+    `python3`, the folder was gone 1.26 s after the start.
+  - Tests (`[dev]`, Python 3.12.16, Windows 11): the fast selection through the suite lock, on the first commit,
+    1 failed, 19204 passed, 618 skipped, 31 xfailed, 16:10, with my own probes running beside it. The failure,
+    `test_gui_watching.py::test_every_route_that_writes_is_refused_and_the_rest_write_nothing`, was a
+    `ConnectionAbortedError` under that load; it passes alone (29 s). The second commit touched only the hook and its
+    test file, which reran with three neighbours after it: `test_workflow_hooks.py`, `test_portability.py`,
+    `test_docs_consistency.py`, `test_private_terms.py`, 252 passed, 2 skipped (`-n 4`), one more than before the
+    commit, the one added test. It takes 1.43 s locally, as it waits for a parent and a detached copy. Under the
+    stdlib launcher venv the seven remove-hook tests pass (7 passed). Full suite not run: no measured number moves.
+- *Done*: `worktree_remove.py`. Started inside the tree, the hook makes one attempt. If the folder stays and git's
+  record of it has gone, it starts a detached copy (`--finish`) from the main checkout, with its streams on the
+  null device, leaving the host's job where the job allows. The copy runs from the source read at start, since
+  under `claude -w` the script is the tree's own and git deletes it. It takes an interpreter outside the tree. It
+  only deletes a folder under `.claude/worktrees/` that git no longer lists, for up to 20 s, and stops if git lists
+  the path again. A tree outside `.claude/worktrees/` gets no copy and keeps the "still there" message. Tests: the
+  parent-held test and the CI pair now wait for the folder to go (a runaway guard of 30 s); one new test runs
+  the tree's own copy of the hook.
+- *Review* (`/code-review high`, review only, six findings): five fixed in the second commit (the deleted script,
+  an interpreter inside the tree, a tree outside `.claude/worktrees/`, the host's job object, a tree made again
+  at the same path, which the copy would have force-removed through git). Declined: "a parent holding the tree
+  past 20 s defeats the copy", since the 2026-12-20 entry measured the CLI removing a tree from inside it in
+  0.4 s, so the CLI holds nothing.
+- *Settled by Claude* under the decision funnel, checked blind by a fresh agent:
+  (2) the copy fails silently, over a log file nobody reads or a "handed off" line (the 2026-11-21 ruling on
+  attention); the checker agreed. (3) finding 6 declined, as above; the checker agreed.
+- *Question for the maintainer* (call 1, a judgement difference): the checker leaned the other way. Its pick: change
+  only the test, starting the hook with the base interpreter, and stop asserting that the folder goes, because the
+  CLI was measured on 2026-12-20 removing the empty folder git left once the hook exited, so no production run on
+  record has kept a folder; "nothing is built before a case needs it" (design rule 5). This session's pick: the
+  detached copy, because the CLI's cleanup is undocumented and was measured once, at the tree's root and not from
+  a folder inside it, and because without the copy a launcher-`python3` user still sees a false "still there"
+  message. The copy is two commits on this branch; reverting them and taking the checker's test change is a small
+  diff either way.
+- *Not generalised*: the in-hook 20 s retry for a hook started outside the tree is unchanged, since a holder there
+  is not the hook's parent and a copy would wait no better. The create hook needs nothing: it deletes no folder.
 
 ### 2026-12-20 (3rd session) — scripts a bare python3 runs keep LF on Python 3.9
 

@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-20 — every task but one has landed: the swap merged (PR #2369, 2026-12-19; `/` serves the rebuilt page, the old one is deleted, the manual's screenshots are retaken as WebP) after the round-3 review fixes (PRs #2370 and #2371, 2026-12-18); the TOPAS transparency line waits on Mike's run in TOPAS (asked on PR #2347)
+Milestone: gui-overhaul · Status: 🔄 2026-12-23 — every task but one has landed: the swap merged (PR #2369, 2026-12-19; `/` serves the rebuilt page, the old one is deleted, the manual's screenshots are retaken as WebP) after the round-3 review fixes (PRs #2370 and #2371, 2026-12-18); the TOPAS transparency line waits on Mike's run in TOPAS (asked on PR #2347)
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -129,20 +129,22 @@ No flag, threshold or automatic action. The inventory walk is a test.
 
 ### Inherited
 
-- **From WP-2385 (2026-12-18), the browser tests on a Windows desktop.** Inventory row 104
-  ("This project's plan" in the menu) timed out in 2 of 4 serial runs of the `[plan]` section
-  there, and passed alone otherwise. Three of WP-2385's Windows findings sit in today's page,
-  which this swap deletes: the run button widening 8 px (`panels/ActionBar.svelte`), the ⌘⏎
-  label, and the 2 px title-row jump (`App.svelte`'s `.gtitle`). A layout test moved to the
-  new page should be run once on Windows, where Segoe UI and Consolas are wider than the Mac's
-  fonts (WP-2385 § Found by the browser tests).
-- **The maintainer ruled on 2026-12-18 that all six of WP-2385's Windows findings wait for this
-  WP.** This session reconciles them with the swap before anyone rules on them. The other three
-  are the rebuilt page's chart inking its noisy band lighter, `rietx watch`'s run list
-  clipping its heading by 1 px, and the closing save on pagehide that headless Chromium never
-  delivers. Each one's measurement and proposed fix is in WP-2385 § Found by the browser tests.
-  WP-2385's fast run of 2026-12-19, on main after the swap, failed only those last three: the
-  15 layout rows passed, so the swap removed the first three as expected.
+- **A stage that frees nothing makes the Text tab's document unreadable (2026-12-23, seen in the
+  browser).** Add a stage in the Plan tab, apply it empty, and the Text tab prints `stage stage 6
+  free` with nothing after `free`. The parser refuses that line, so no edit in the tab can apply
+  until the stage frees something. `textdoc`'s renderer and parser need one spelling for an empty
+  list.
+- **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
+  browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
+  2026-12-23. The maintainer's word starts it.
+
+- **From WP-2221 (2026-12-19), the symmetry line the old Model panel drew.** The swap deleted
+  `panels/Model.svelte`, the only caller of `lib/symmetry.symmetryLine`, which with its vitest
+  now has no caller. The maintainer had ruled on 2026-11-21 (WP-2221 task (c)) what that line
+  says for a group no tabulated setting names; the server half landed in WP-2221, and the
+  route now serves the operators' facts with the reason in `setting_error`. Whether the new
+  page shows that line, and where, waits on the maintainer (WP-2221's handover entry has the
+  question). Delete or re-home `symmetryLine` once he answers.
 
 ## Non-goals
 
@@ -439,6 +441,11 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       `not exported` or `partly:` with the closest equivalent. A link opens the program's
       part of the manual's new § What an export keeps. The writers' sentences stay in the
       Python diagnostics and the Console. PR #2347.
+- [x] **No edit is lost while an Apply is on its way.** Every panel keeps what was edited after its
+      request went (`gui/src/lib/pending.ts`): Parameters, Interactive, Plan, Text, the Instrument
+      dialog and the indexing search form. `tests/test_gui_edit_in_flight_browser.py`.
+- [x] **No click moves the head while a run is being asked for.** A run's request counts as `busy`,
+      and History's, the Report's and the agent panel's buttons wait for an Apply too.
 - [ ] **TOPAS transparency line confirmed in TOPAS (Mike).** The maintainer, 2026-12-18:
       "1. accept, and tag mike for a topas run before confirming. don't wait to build it,
       though." The line `th2_offset = -Rad*(t)*Sin(2*Th);` ships by default. Mike was asked
@@ -671,6 +678,13 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
 - [x] Skill: none expected. The agent skill drives the Python API, and the GUI's pages are not in
       it. Check `docs/skill/rietx/` for `--new` or `/next` before closing.
       *Checked 2026-12-18:* neither appears in `docs/skill/rietx/` or `.claude/skills/`.
+- [x] **The undo browser test that found no step after a run** (from § Inherited, 2026-12-22).
+      The test now waits for the server's answer to the run's request (`_run_answered`), as do
+      the Console and Refine tests that waited the same way. ⌘Z is refused from the press on
+      Refine, where it used to check out the step before under a run on its way.
+- [x] **The browser tests on a Windows desktop** (from § Inherited, 2026-12-23): WP-2414's five,
+      WP-2385's six and the ones that failed now and then. Four defects of the pages are fixed,
+      and the tests wait for what they read.
 
 ## Acceptance
 
@@ -699,6 +713,282 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-23, second session** (ghostshift runner, PR #2553) — An
+  edit made in the GUI while an Apply was on its way left the screen without a word. It stays now, as
+  the next pending edit. In the Text tab it often has to be typed again, and the tab says so. A click
+  could also move the project to another step while a refinement was starting, so the refinement began
+  from the wrong step. No button does that now.
+
+  *Done.*
+  1. `gui/src/lib/pending.ts` holds the rule. A panel notes what it sent, and drops only what still
+     stands as it was sent. It also keeps a value put back to the old one, which used to be read as
+     "no edit" because the old value was still the stored one.
+  2. The four panels § Inherited named: Parameters, Interactive, Plan and Text. Two more had the fault.
+     The Instrument dialog closed on a field typed into after Apply. In the indexing search form, the
+     answer to one press put a second press back. The Console repeats only what was sent.
+  3. ⌘Z takes back the edit made meanwhile first, then the Apply.
+  4. In the Text tab, the server reads the sent text again. Where it says nothing would change, the
+     typing is an edit of the new text. Otherwise it stays on screen as stale, and nothing is merged
+     (WP-1013). The first value edit after a fit goes stale, because the text prints esds that the edit ends.
+  5. A run's request counts as `busy`. History's Make current and Branch, the Report's Undo and the
+     agent panel's Accept and Go back also wait for an Apply, as ⌘Z already did. During an Apply the
+     server is idle, so it would take a checkout there.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]` with playwright 1.66.1, other sessions running).
+  `tests/test_gui_edit_in_flight_browser.py` holds the request and clicks with the mouse: all 16 fail on
+  the page as it was, and all 16 pass now. The head-moving click was also tried in real time, with nothing held: Refine,
+  then Make current, 12 times. The checkout left 12 to 34 ms after the run's request, before its answer,
+  in all 12. The server refused all 12 with a 409, since its run had begun. So one lands only where the
+  request itself is slow to arrive, or while an Apply before the run is on its way. Vitest: 1270 passed.
+  svelte-check: 0 errors.
+
+  The fast suite, 12 workers on a shared machine: 19965 passed, 607 skipped, 31 xfailed, 6 failed.
+  The six are browser tests of the bottom panel (4), a series and the layout sweep at 700 px. Run again
+  one at a time, five passed. The sixth, the panel's maximise test, also failed on the page as it was
+  (1 of 4 runs), so it is not this change. It measured the tabs before the History tab's count had
+  arrived. That test and the narrow-window one now wait for the count, and the maximise tests then
+  passed 5 of 5 runs. The layout sweep has the same weakness: the plan's name can arrive after its
+  snapshot. It is left as it is. The full suite was not run after this edit to two tests.
+
+  *With PR #2500* (another shift's: ⌘Z pressed twice in the agent panel). It queues the presses made
+  while a step is in flight, in `next/Frame.svelte:undoWindow`. This branch leaves that function alone.
+  The two merge without a conflict. The `busy` this branch widens and
+  the `asking` that function reads are the same moment, so the pressed keys are treated as before.
+
+  *Not generalised.* The Background graph's and the shortlist's own edits still go through during an
+  Apply. Each is a step of its own that the run then fits with, so nothing is lost. Two excluded regions
+  drawn within one answer would keep the second alone; each drag has to be armed first, so it was not
+  tried. A new defect is in § Inherited: an empty stage makes the Text tab's document unreadable.
+
+  *Review* (`/code-review high`): nine findings, all fixed. Three were edits still lost
+  in the shorter wait between the Apply's answer and the re-read, or a label `01` taken for `1`. Two
+  were ⌘Z steps filed in the wrong order. The others: Index could start before a setting pressed just
+  before it, a plan's stages could be matched with another request's, a reverted text could turn stale,
+  and a finished series left the Run table when Refine was pressed.
+
+  *Generality.* No heuristic, threshold or automatic action, and `_audit.py` is untouched, so the judge
+  was not asked. `python -m tests.reader_output`: unchanged.
+
+  *Settled by Claude* (the blind checker picked the same four).
+  1. Text typed during an Apply is kept, and the server decides whether it is stale. The rule is
+     WP-1013's: no merge, and only the server decides validity. Always stale was the alternative.
+  2. The head-moving buttons wait for an Apply as well as for a run's request. The alternative was the
+     request alone, as § Inherited proposed.
+  3. The Instrument dialog stays open on a late edit (`gui/STYLE.md`: an edit is pending until Apply).
+     Turning the fields off during the request was the alternative.
+  4. The edits made meanwhile are one undo step. One step for each was the alternative.
+
+  *Brought to `main` at `95fc17323`* the same day, with #2536 and #2500 in. One conflict, a comment in
+  `next/Candidates.svelte` beside the word this branch changes. On the merged tree vitest gives 1290
+  passed and svelte-check no errors. The 29 browser files on four workers beside other sessions gave
+  357 passed, 10 skipped and 4 failed: three sections of the inventory walk, and the layout sweep at
+  700 px, which reached 77 controls of the 100 it asks for. Run alone, the sweep and two of the three
+  pass. The third, the indexing section, also failed alone, and it fails on `main`. Its probe counted
+  the picked lines before the list had arrived, then waited for a button that only an unpicked pattern
+  has. It waits for one of the two now, and passes.
+
+  A local merge of this branch, PR #2535 and PR #2554 gave 20403 passed, 625 skipped and 31 xfailed on the fast suite (win32, Python 3.12, `[dev]`),
+  without the browser files.
+
+  *Next:* the shift lead starts no slow run for this, since nothing outside the GUI's page changed. Then
+  the empty stage in § Inherited.
+
+- **2026-12-23** (ghostshift runner, PR #2536) — The tests that drive the GUI in a real browser
+  failed on a Windows desktop, some always and some now and then. Most of the "now and then" was one
+  real defect: on Windows a page of rietx could open blank or without its style. That is fixed, with
+  three smaller faults of the pages. The other failures were the tests' own. No CI job runs these
+  tests, so the entry ends with a costed proposal for one that would.
+
+  *The pages.*
+  1. The three local servers let five connections wait (`socketserver`'s default). A page asks for
+     more at once, and Windows refuses the rest. `_http.LocalServer` lets 128 wait, Werkzeug's number.
+     In eight loads of the agent panel's test, 15 stylesheet or script requests were refused at five
+     and none at 128.
+  2. Opening a second project drew its tables, went back to "Loading the table…" and drew them again,
+     with every route fetched twice. The run's frame names the next project before the open answers.
+     `next/Frame.svelte` now keeps that frame until the project is published.
+  3. Apply, Refine or Run this stage pressed while an Apply was on its way did nothing. Each now waits
+     for it. A run whose project was replaced during the wait is dropped, and the Console says so.
+  4. The watcher's run list drew its heading as `r…` at its narrowest in Windows' Consolas. The floor
+     counted the cell's 14 px of padding in characters. It is now 69ch + 14 px: 513 px on a Mac as
+     before, and 470 px on Windows, up from 469.
+
+  *The tests, each with its cause.*
+  | Test | Failed on main, of 3 | Cause | Now |
+  |---|---|---|---|
+  | in use, three cases | 3 | Windows has no lock to ask, so it says it cannot tell (WP-2397) | each platform's words |
+  | icons in every bar, tabs' words, Compact | 3 | a chevron's thin tips fade, so its painted centre read 0.25 px low | the icon's centre is its shapes' |
+  | an atom's row | 3 | the Wyckoff letters are a second answer | waits for them |
+  | a closed tab's edit | 3 | `browser.new_page()` closes its window with the tab, and that ends the last request: 0 of 10 arrived, and 10 of 10 from a window that stays | the test's own window |
+  | a dense pattern as one band | 3 | Windows paints a slanted 1 px stroke fainter: 0.476 of the plot is inked, against a bar of 0.5 | bar 0.25; without the fill it is 0.025 |
+  | the watcher's floor | 3 | page fault 4 | fixed in the page |
+  | inventory, Plan | 2 | page fault 1, and stages counted before they were drawn | waits for them |
+  | a second project's width | 2 | page fault 2 | fixed in the page |
+  | the background graph's edits | 1 | page fault 3 | fixed in the page |
+  | the agent's Undo | 1 | a ⌘Z pressed during a step is dropped | **PR #2500 fixes it**; not touched here |
+  | the watcher's old panel choice | 0 | seen once: Windows gave the server port 10080, which Chromium refuses to open | this PC's setting, below |
+
+  On Windows the words of a Compact bar are painted 0.75 px above the icons' centre, the whole of what
+  the test allows. An icon's offset is now read to the quarter pixel, the picture's own step.
+  Two more failed only with four workers, in the inventory's graphs and in Settings. Both read a page
+  before it had answered, and both now wait.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]` with playwright 1.66.1, other sessions running). The 15
+  named tests, each alone in its own process, three times: 43 of 45 passed, and the two that failed
+  were faults in this branch's first edits, fixed before the second round. All 28 browser files on four
+  workers: 352 passed, 10 skipped. Fast suite: 19955 passed, 607 skipped, 31 xfailed, the browser files among them. vitest: 1259 passed, four of them new.
+
+  *Not generalised.* Resetting the open example reopens the same path, so its frame is not kept and it
+  still draws twice. A Refine waiting on an Apply could still reach a project that New project is
+  creating, until the server answers; that needs an Apply slower than filling the form.
+  `rietx watch` and `rietx compare` do not refuse a port in use on Windows as the GUI's server does;
+  not tried. This PC hands out ports from 1024 up, so about one server in a thousand gets one that
+  Chromium refuses. `netsh int ipv4 set dynamicport tcp start=49152 num=16384`, as administrator,
+  sets the usual range.
+
+  *Review* (`/code-review high`): two findings. A Refine could run on a project opened during its wait,
+  fixed. An edit made while an Apply is on its way is dropped, older than this branch, now in
+  § Inherited.
+
+  *Generality* (the judge's verdicts). The queue length, a number `_audit.py` leaves out of the
+  table: **holds**, since it reaches no fit and its source checks out. The page's waiting: **weak**
+  on the first reading. It found that Run this stage did not wait, that New project skipped the
+  check, and that a dropped Refine said nothing. *Author:* all three are fixed, the first
+  with a test. The dropped edit it also names is in § Inherited.
+
+  *Settled by Claude* (the checker picked the same four; it had seen the first two in the code).
+  - The watcher's floor is 69ch + 14 px, on the padding being in pixels. The other way: 72ch, which
+    moves the Mac by 7 px for nothing, or a before/after for the maintainer over one pixel.
+  - An icon's centre is read off its shapes, on the 0.25 px being the reading's own. The other way:
+    a bar of 1 px, which would pass a real slip. A planted 1 px shift fails, up or down.
+  - The dense band's bar is 0.25, ten times the broken value. The other way: 0.45, 5 % above
+    one machine's antialiasing.
+  - 128 connections wait, Werkzeug's number. The other way: the system's maximum, which varies.
+
+  *Where the browser tests could run: proposed, not built.* A job `browser` in `nightly.yml`, on Linux,
+  under the condition `middle` has, so a branch's run and the run after a merge do not pay for it. It
+  installs `[dev]` and playwright, runs `playwright install --with-deps --only-shell chromium`, and
+  runs the 28 files on four workers. Here that is 8 minutes of wall clock and about 34 minutes of test
+  time. CI has run 3 to 4 times slower than a desktop (WP-1547), so expect 25 to 35 runner minutes a
+  night, on top of the 334 that the night of 2026-12-22 took. The same job on each PR that touches the
+  GUI would cost at least five times that: 72 of the last 310 merges did, about five a day, before
+  counting their second pushes. JupyterLab runs its browser tests on PRs and on a schedule, whose runs
+  feed a flakiness report. marimo runs them on PRs that touch its front end. Playwright's own guide
+  advises against caching the browser. Not measured: whether the files pass on Linux, whose fonts
+  differ again. One dispatched run answers that before the job is allowed to turn a night red.
+
+  *Next:* the maintainer says whether to build that job. Then the edit dropped during an Apply
+  (§ Inherited). The WP still waits on Mike's TOPAS run (PR #2347).
+
+- **2026-12-22** (at the maintainer's word, PR #2496) — A series stopped exactly between two
+  patterns was recorded as finished. `rietx watch` showed it so. The GUI's window corrected it by
+  reading the series' answer. The record itself now says the series was stopped, so every viewer
+  agrees and the window no longer needs its correction.
+
+  *Done.* A stop inside a pattern is said by that fit's `fit_end`. A stop between two abandons no
+  fit, so no event said it, and `close` wrote `done`. `sequential.py:_run` now calls
+  `RunRecorder.stopped` where it adds `SEQUENTIAL_CANCELLED`, for the forward chain and for the
+  backward one, so the record and the answer say the same. `gui/watching.py:_publish_run` drops
+  its own reading of the answer. No release holds records that need it: `viz/series_files.py` and
+  the watching window are both newer than 1.14.0.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]`, on `ad06b85a2`). The new test in
+  `tests/test_telemetry.py` stops a series forward, backward, and on the way back of `both`. All
+  three read `done` with the two calls taken out, and `cancelled` with them. One test in
+  `tests/test_gui_watching_series.py` checks the window. Fast suite: 19462 passed, 618 skipped, 31 xfailed, playwright not
+  installed. Four tests are new.
+
+  *Review* (`/code-review high`): no important issue.
+
+  *Next:* unchanged from the entry below. The WP waits on Mike's TOPAS run (PR #2347).
+
+- **2026-12-22** (ghostshift runner, PR #2482) — `main` went red on a test that watches another
+  process's fit. The watching window was right, and the test was at fault: it looked every so often,
+  and a stage could begin and end between two looks. Seven tests had that shape, and
+  four more in the browser file. None depends on the machine's speed now. Making them exact showed
+  one real defect. A person who stopped a watched series could read "Finished, 2 of 8 converged", and that is fixed too.
+
+  *Cause.* The writer's own clock on the failing two-stage fit: stage 1 starts at 22 ms, its step
+  lands at 70, stage 2 starts at 78, its step lands at 136. The test held each stage's end for 0.4 s,
+  so the state it missed lasted about 0.5 s, and one slow look on a loaded runner is longer. The
+  window skips no stage in its log: it hands on every event of the run's file. Its drawing shows the
+  newest step at each look, so a short stage may never be drawn, which is what a poll is for.
+
+  *Done.* The test's second process has `held(...)`, an `events=` callback that stops the fit at an
+  event and waits for a line; `Agent.steps` and `Agent.let_go` drive it (`tests/test_gui_watching.py`).
+  Each test looks once at each step. The two in the agent panel's file do the same with a thread
+  (`_fit_standing_at`). `_until`, `_live_until` and the sleeping callbacks are gone. The assertions
+  are exact where they were ranges: the stage test names its four states in order, and the test that
+  follows a fit checks that no step was passed over. Four browser tests hold the fit the same way.
+
+  *The defect.* A series' record said `cancelled` as the stopped pattern's fit ended, about 70 ms
+  before the series wrote its answer. The window then read the answer once, without the stop in it,
+  and the page kept it until a reload. The window looks every 0.5 s, so about one stop in seven would
+  land there. `runs.py:RunRecorder` now says `cancelled` as it closes, after the answer. The state a
+  finished record holds is unchanged.
+  `test_a_stopped_series_is_running_until_its_answer_is_written` holds the series inside that gap,
+  and fails without the fix.
+
+  *Measured* (Windows 11, Ryzen 3900X, Python 3.12, `[dev]` venv with playwright). With every look
+  made 0.6 s late, 5 of the 7 old tests failed; at 2.0 s, 6 did. The 7 pass at both, and so does the new one. Then 20 runs of each passed, in
+  parallel batches: 20 of 20 for those 8, and 20 of 20 for the browser tests changed.
+  The fast suite on
+  this branch, on `d3ee6cddd`, playwright not installed: 19378 passed, 618 skipped, 31 xfailed in 13 min 54 s. Three
+  tests are new, and all three pass.
+
+  *Not generalised.* `test_gui_agent_browser.py`'s Stop test repeats its fit until a click lands, so
+  a slow look costs it time and no answer. The other waits in the GUI's tests are for a state that
+  stays once reached. One more gap is left alone:
+  the recorder removes a request to stop about 10 ms before it writes who asked, so a look between the
+  two reads `running` once more (seen in a probe).
+
+  *Review* (`/code-review high --fix`): three findings, all fixed, each against this session's own
+  change. A series stopped on a full disk was left at `running`. A second request to stop, made
+  while the answer was being written, was recorded as who stopped it. One changed browser test
+  counted steps before the window had read the last. The first two have tests in
+  `tests/test_telemetry.py`.
+
+  *Next:* unchanged. Windows' words in the three `test_gui_in_use_browser.py` cases, then the two
+  icon rows, which need a visual call. The WP itself still waits on Mike's TOPAS run (PR #2347).
+
+- **2026-12-22** (ghostshift runner, PR #2480) — A browser test said a run made in the window left
+  no step to undo. The run does leave its steps, and ⌘Z takes them back: the test looked before
+  the run had begun. A person could meet a gap beside it, on any platform, by pressing ⌘Z within a
+  tenth of a second of Refine. The window then stepped the model back while the run was on its
+  way, and the run started from the older model with nothing said. That press now does nothing,
+  as during a run.
+
+  *Done.* `test_undo_takes_a_run_made_in_the_page_back_in_one_step` waits for the answer to
+  `POST /api/run` (`tests/test_gui_inventory_browser.py:_run_answered`). It waited for the
+  button's "Refining…", which the page draws from the press (`next/Frame.svelte:starting`), and
+  then for an idle server. The siblings of that wait are fixed too: the Console's exported script
+  (an Apply had already moved the head it polled) and "the next run need not wait for the words".
+  `next/Frame.svelte:undoWindow` drops ⌘Z and ⇧⌘Z from the press on (`refining`, and `asking` for
+  the runs that start in `starting` alone, which are the Report tab's Apply and the series').
+
+  *Measured* (Windows 11, Ryzen 3900X, Python 3.12, `[dev]` venv). The failure reproduced alone,
+  1 of 1. A probe of the page then found the cause: in 8 of 8 presses the state route said idle
+  when the button already said "Refining…". In the same 8 the run wrote 5 nodes, ⌘Z reached the
+  start, and ⇧⌘Z the end. The run's request was answered in 14 to 84 ms on models of 2 to 62
+  atoms. With it held for 400 ms, ⌘Z checked out the parent under the run in 3 of 3 tries. After the fix the undo
+  file passed 5 of 5 runs. The fast suite on this branch with main merged (`2b8410c57`): 19368 passed, 624 skipped, 31 xfailed in 14 min 25 s, playwright not installed, so every browser file skips, as in CI. The one pytest added is in such a file and moves neither count. vitest: 1255 passed, one of them new. Browser files run alone, before the merge: inventory and layout 63 passed; Console, Refine, bottom panel, agent and in-use 54 passed, 5 failed, the five in § Inherited.
+
+  *Settled by Claude under STYLE.md interaction rule 10 and the guard an Apply has; the blind
+  check picked the same:* the press is dropped. The alternatives were to leave it, to
+  remember it and undo the run at its end, or to read it as Stop. Also settled, and picked alike:
+  the test waits for the route's answer, where `_wait_refining` needs a Stop button that a short
+  run may never enable.
+
+  *Review.* `/code-review high` returned no finding, but said it could not get the diff itself, so
+  it counts for little. The author read the diff again.
+
+  *Not done.* The seven other Windows failures do not share this cause (§ Inherited says what each
+  shows). A click on Make current in the same interval is recorded there, read in the code only.
+
+  *Next:* Windows' words in the three `test_gui_in_use_browser.py` cases, which need no visual
+  call; then the two icon rows, which do. The WP itself still waits on Mike's TOPAS run
+  (asked on PR #2347).
 
 - **2026-12-20** (ghostshift close-batch, PR #2427) — The Status line caught up with two
   merges. It was dated 2026-12-18 and written on the swap's own branch, so it called the swap
@@ -882,6 +1172,9 @@ npm --prefix gui test && npm --prefix gui run check
   in `PLAN_INFO`, so `capabilities()` and its meta-tests do not move. It sits in Python
   rather than TypeScript because the applicability tests read the model and the package's
   anode table, and one table then carries both facts.
+  *Amended 2026-12-24.* The order within a group was by internal name, so WP-2358's rename of
+  `lab_calibrate` moved the calibration above `lab_bragg_brentano`. `PLAN_GROUPS` now lists the
+  presets in the menu's order, and the menu is back as it was.
 
   *What decides each preset.*
 
@@ -1247,7 +1540,8 @@ npm --prefix gui test && npm --prefix gui run check
   question. The `.prm`'s `ZERO` in centidegrees is the PR's open question 3.
   *Questions for Yue*: none new. The open ones on this PR stand (`strict`, the two code
   names, the writers' default). The TOPAS absorption and the GSAS refusals above join
-  the default question.
+  the default question. *(The TOPAS half was answered on 2026-12-24 in WP-1911, PR #2628: a typed
+  radius or thickness is refused at the default, and so is every transmission plate.)*
   Next: Yue reads the list on the review page.
 
 - **2026-12-17, export dialog words** — The export dialog's two lists now name each

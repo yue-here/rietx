@@ -19,6 +19,7 @@ from __future__ import annotations
 import cmath
 import dataclasses
 import math
+from decimal import Decimal
 from fractions import Fraction as F
 
 import numpy as np
@@ -599,3 +600,205 @@ def test_the_isotropy_search_finds_the_same_groups_on_a_finer_delta_grid(monkeyp
     # positive arm: a grid that lacks thirds does lose groups
     monkeypatch.setattr(inc, "DELTA_GRID", 4)
     assert found() != at_24
+
+
+@pytest.mark.parametrize("lambdas", [{0.3}, frozenset({0.3}), (0.3,), 0.3])
+def test_one_lambda_given_as_a_set_is_that_value(lambdas):
+    """``np.ndim`` reads a set as a 0-d object, so ``{0.3}`` was wrapped as
+    one item and ``float`` raised a bare TypeError on it (#1871's
+    follow-up, the same shape as ``satellite_positions``'s)."""
+    lg = ir.little_group_on_line("P n m a", "(0,0,γ)", lambdas=lambdas)
+    assert lg.lambdas == (0.3,)
+
+
+@pytest.mark.parametrize("door", ["little_group_on_line", "extended_little_group_on_line"])
+def test_lambdas_as_a_set_of_several_values_are_refused_naming_the_order(door):
+    with pytest.raises(ValueError, match=rf"^{door}: .*no order.*q\.free"):
+        getattr(ir, door)("P 6/m m m", "(α,β,0)", lambdas={0.231, 0.117})
+
+
+@pytest.mark.parametrize("lambdas", [{0.3: "x"}, {"γ": 0.3}])
+@pytest.mark.parametrize("door", ["little_group_on_line", "extended_little_group_on_line"])
+def test_lambdas_given_as_a_mapping_are_refused_as_one_value(door, lambdas):
+    """A dict iterates its keys: ``{0.3: "x"}`` would be read as λ = 0.3.  A
+    mapping stays one item and is refused as a value that is not a number,
+    naming the call (main raised ``float``'s bare TypeError)."""
+    with pytest.raises(TypeError, match=rf"^{door}: lambdas value \{{.*\}} \(type \w+\) is not an int"):
+        getattr(ir, door)("P n m a", "(0,0,γ)", lambdas=lambdas)
+
+
+# every public entry point that reads λ through ``irreps._line_group``, and the
+# call its refusal names: its own, the one the caller wrote
+LINE_DOORS = {
+    "little_group_on_line": (
+        "little_group_on_line",
+        lambda sg, q, lam: ir.little_group_on_line(sg, q, lambdas=lam)),
+    "extended_little_group_on_line": (
+        "extended_little_group_on_line",
+        lambda sg, q, lam: ir.extended_little_group_on_line(sg, q, lambdas=lam)),
+    "line_irreps": (
+        "line_irreps",
+        lambda sg, q, lam: inc.line_irreps(sg, q, lam)),
+}
+
+
+@pytest.mark.parametrize("value", ["0.3", ("0.3",), [b"0.3"], True])
+@pytest.mark.parametrize("door", sorted(LINE_DOORS))
+def test_a_lambda_that_is_not_a_number_is_refused_as_satellite_positions_refuses_it(door, value):
+    """Main read ``lambdas="0.3"`` as (0.3,) and ``True`` as (1.0,), because
+    ``_line_group`` called ``float`` on each item, while
+    ``satellite_positions`` refuses both (#2254's review, follow-up 1).  One
+    reading of λ across the package: the same refusal, for the same reason,
+    naming the call."""
+    from rietx.crystallography.satellites import satellite_positions
+
+    name, call = LINE_DOORS[door]
+    with pytest.raises(TypeError) as on_line:
+        call("P n m a", "(0,0,γ)", value)
+    with pytest.raises(TypeError) as on_positions:
+        satellite_positions("P n m a", (5.0, 6.0, 7.0, 90, 90, 90), 2.4067,
+                            (5.0, 110.0), "(0,0,γ)", value)
+    assert str(on_line.value).startswith(f"{name}: lambdas value ")
+    assert (str(on_line.value).removeprefix(f"{name}: ")
+            == str(on_positions.value).removeprefix("satellite_positions: "))
+
+
+@pytest.mark.parametrize("value", [0.3, np.float64(0.3), F(3, 10), (0.3,), [np.float32(0.5)], 1,
+                                   np.int64(1), np.longdouble(0.3), np.array([0.3])])
+@pytest.mark.parametrize("door", sorted(LINE_DOORS))
+def test_a_lambda_that_is_a_number_still_reads_as_its_float(door, value):
+    """The positive arm: ints, Fractions, floats, numpy's, and a 1-d array of them."""
+    _, call = LINE_DOORS[door]
+    out = call("P n m a", "(0,0,γ)", value)
+    lg = out if door == "little_group_on_line" else (
+        out[0] if door == "extended_little_group_on_line" else None)
+    if lg is not None:
+        (want,) = value if np.ndim(value) else (value,)
+        assert lg.lambdas == (float(want),)
+    else:
+        assert len(out) > 0
+
+
+@pytest.mark.parametrize("door", sorted(LINE_DOORS))
+def test_two_lambdas_as_a_set_on_a_one_parameter_line_are_refused_for_the_count(door):
+    """A set of two values on a line with one free parameter was refused as
+    "a set has no order", and its advice (pass a tuple) led to a second
+    refusal, for the count (#2254's maintainer-method calibration).  The
+    count is the fault, so it is named first; following that message's
+    advice, one value per free direction, succeeds."""
+    name, call = LINE_DOORS[door]
+    with pytest.raises(ValueError, match=(
+            rf"^{name}: q=\(0,0,γ\) has 1 free parameter\(s\), and lambdas gives "
+            r"2 value\(s\) .*; pass one per free direction, in the order of q\.free$")) as first:
+        call("P n m a", "(0,0,γ)", {0.3, 0.4})
+    assert "no order" not in str(first.value)
+    call("P n m a", "(0,0,γ)", (0.3,))
+
+
+@pytest.mark.parametrize("door", sorted(LINE_DOORS))
+def test_a_set_of_the_wrong_count_on_a_two_parameter_line_is_refused_for_the_count(door):
+    """Three values on two free directions: the count again, not the order.
+    A set of exactly two there is still refused for its order (the test
+    above it), and that advice, a tuple of two, succeeds."""
+    name, call = LINE_DOORS[door]
+    with pytest.raises(ValueError, match=rf"^{name}: q=\(α,β,0\) has 2 free parameter\(s\), and lambdas gives 3"):
+        call("P 6/m m m", "(α,β,0)", {0.1, 0.2, 0.3})
+    with pytest.raises(ValueError, match=rf"^{name}: .*no order.*q\.free"):
+        call("P 6/m m m", "(α,β,0)", {0.231, 0.117})
+    call("P 6/m m m", "(α,β,0)", (0.231, 0.117))
+
+
+# every call that reads λ, the satellite calls included, on a line of one and
+# of two free parameters
+def _positions(call):
+    def run(q, lam):
+        from rietx.crystallography import satellites
+
+        sg, cell = (("P n m a", (5.0, 6.0, 7.0, 90, 90, 90)) if q == "(0,0,γ)" else
+                    ("P 6/m m m", (5.0, 5.0, 7.0, 90, 90, 120)))
+        return getattr(satellites, call)(sg, cell, 2.4067, (5.0, 60.0), q, lam)
+    return run
+
+
+def _on_line(door):
+    return lambda q, lam: LINE_DOORS[door][1](
+        "P n m a" if q == "(0,0,γ)" else "P 6/m m m", q, lam)
+
+
+LAMBDA_CALLS = {**{d: (LINE_DOORS[d][0], _on_line(d)) for d in LINE_DOORS},
+                **{c: (c, _positions(c)) for c in ("satellite_positions", "satellite_rows")}}
+
+
+class _OnlyFloat:
+    """A number of another library: it converts, and is none of the types read."""
+
+    def __float__(self):
+        return 0.3
+
+
+@pytest.mark.parametrize("value", [
+    np.array(0.3), [np.array(0.3)], np.array([[0.3]]), np.array(3, "m8[ns]"),
+    np.timedelta64(3, "ns"), np.bool_(True), np.ma.masked, np.ma.array([0.3], mask=[True]),
+    Decimal("0.3"), 0.3 + 0j, _OnlyFloat()],
+    ids=["0-d", "0-d-item", "2-d", "0-d-duration", "duration", "numpy-bool", "masked",
+         "masked-item", "decimal", "complex", "only-float"])
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_any_other_type_is_refused_naming_it_and_what_to_pass(call, value):
+    """The types read are a closed list.  What an object holds is not opened: a
+    masked item's ``.item()`` is 0.0, a duration's a bare 3, 23.1 %'s 23.1."""
+    name, run = LAMBDA_CALLS[call]
+    with pytest.raises(TypeError, match=(
+            rf"(?s)^{name}: lambdas value .* \(type \w+\) is not an int, a Fraction, a "
+            r"float or a numpy integer or float; pass float\(x\) for each value, or a "
+            r"Fraction for a commensurate one, as a 1-d sequence in the order of q\.free$")):
+        run("(0,0,γ)", value)
+
+
+@pytest.mark.parametrize("value", [np.array(0.3), Decimal("0.3"), _OnlyFloat()],
+                         ids=["0-d", "decimal", "only-float"])
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_following_the_type_refusal_succeeds(call, value):
+    _, run = LAMBDA_CALLS[call]
+    assert repr(run("(0,0,γ)", float(value))) == repr(run("(0,0,γ)", 0.3))
+
+
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_a_two_dimensional_array_is_told_to_be_one_dimensional(call):
+    """``np.loadtxt(..., ndmin=2)``: each item is a row, not a number."""
+    name, run = LAMBDA_CALLS[call]
+    rows = np.array([[0.231, 0.117]])
+    with pytest.raises(TypeError, match=rf"^{name}: .*\(type ndarray\) .* as a 1-d sequence"):
+        run("(α,β,0)", rows)
+    assert repr(run("(α,β,0)", rows.ravel())) == repr(run("(α,β,0)", (0.231, 0.117)))
+
+
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_the_count_refusal_does_not_print_a_whole_column(call):
+    name, run = LAMBDA_CALLS[call]
+    with pytest.raises(ValueError, match=rf"^{name}: .* 2000 value\(s\) .* and more; pass one") as info:
+        run("(0,0,γ)", np.full(2000, 0.3))
+    assert len(str(info.value)) < 400
+
+
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_a_one_dimensional_array_is_the_sequence_of_its_items(call):
+    _, run = LAMBDA_CALLS[call]
+    want = repr(run("(α,β,0)", (0.231, 0.117)))
+    for value in ([0.231, 0.117], np.array([0.231, 0.117])):
+        assert repr(run("(α,β,0)", value)) == want
+
+
+@pytest.mark.parametrize("value", [{"α": 0.231, "β": 0.117}, "0.231, 0.117",
+                                   {"0.231", "0.117"}, ("0.231",)])
+@pytest.mark.parametrize("call", sorted(LAMBDA_CALLS))
+def test_the_type_is_named_before_the_count_and_the_order(call, value):
+    """On a line of two free parameters a mapping of two values was refused as
+    "gives 1 value(s)", and a set of two strings for its order, whose advice
+    (pass a tuple) led to a second refusal.  The fault is the type, and the
+    message also says how to pass two values."""
+    name, run = LAMBDA_CALLS[call]
+    with pytest.raises(TypeError, match=(
+            rf"^{name}: lambdas value .* is not an int, .*as a 1-d "
+            r"sequence in the order of q\.free$")):
+        run("(α,β,0)", value)
+    run("(α,β,0)", (0.231, 0.117))

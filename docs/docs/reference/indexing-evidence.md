@@ -160,7 +160,8 @@ It returns a dict of figures, in drawing order:
 - `"validation"`: the validation-fit panel for `candidates[candidate]`.
 
 For the validation panel, pass `validation=` a pair from `rietx.indexing.validate_by_pawley` with `with_result=True` to draw a fit already in hand, or `data` and `instrument` to run that fit, or neither to draw the stored positions-only panel when the candidate carries one.
-`path=` saves each figure as `{path}_{name}.png`, and `style="dark"` draws all three dark.
+`path="nac.png"` writes `nac_peaks.png`, `nac_candidates.png` and `nac_validation.png`, and the suffix picks the format.
+The other keywords are [the ones every figure shares](figures.md#the-keywords-every-figure-shares), and each applies to all three figures.
 A wrong cell that scores well usually looks wrong at once, which is why the picture is part of the answer.
 
 ## From a candidate to a phase
@@ -201,4 +202,5 @@ Once a lattice is established, which reflections are systematically absent is th
 ### The way back from a refinement
 
 A refinement's report can send you here.
-When Layer 2 finds peak offsets beyond the linearisation radius across most of the misfitting regions, it suggests `reindex_or_recheck_cell`, and the move that suggestion asks for is an indexing search: pick the peaks and index the same pattern ([The fit report](report.md#layer-2)).
+A wrong cell leaves observed peaks that no reflection explains, and `FitReport.unmatched` lists them.
+To test that reading, pick the peaks and index the same pattern ([The fit report](report.md#layer-2)).

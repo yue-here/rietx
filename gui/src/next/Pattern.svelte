@@ -52,6 +52,7 @@
    * mark and the danger mark are DOM marks, so pointing repaints no pane
    * (gui/CLAUDE.md § Plot). The verbs are the workflow panel's (`onpeakedit`).
    */
+  import { PLAN } from "../lib/refine";
   import { onDestroy, untrack } from "svelte";
 
   import { ApiError } from "../api";
@@ -74,7 +75,7 @@
   import type { Member } from "./seriespattern";
   import { mergedCurves, togetherInk, type TogetherLine } from "./together";
   import { statusReadout, type StatusReadout } from "./readout";
-  import { CURVE_WORDS } from "./words";
+  import { CURVE_WORDS, UNFITTED, midline } from "./words";
   import { tip as withKey } from "../lib/keys";
 
   let {
@@ -210,7 +211,8 @@
      *  save the figure as drawn, as the context menu's Save as PNG… does, with
      *  a count so the same request made twice saves twice */
     pictureAt?: { seq: number } | null;
-    /** the empty state's Refine (inventory row 54), the action bar's own verb */
+    /** the empty state's Run plan (inventory row 54): a project not yet fitted
+     *  may have nothing ticked */
     onrefine?: (() => void) | null;
     refineDisabled?: boolean;
   } = $props();
@@ -340,10 +342,11 @@
   $effect(() => {
     if (!hasPreview) untrack(() => (shown = "preview"));
   });
-  const SHOWN: { id: "preview" | "last"; label: string; title: string }[] = [
+  const base = $derived(named ?? CURVE_WORDS.calc);
+  const SHOWN = $derived<{ id: "preview" | "last"; label: string; title: string }[]>([
     { id: "preview", label: "Preview", title: "Draw the pattern at the values not yet applied" },
-    { id: "last", label: "Last fit", title: "Draw the last fit, as it was before the edit" },
-  ];
+    { id: "last", label: base, title: `Draw the ${midline(base)}, as ${named === UNFITTED ? "they were" : "it was"} before the edit` },
+  ]);
   /** Whether the graph draws the preview. */
   const previewing = $derived(hasPreview && shown === "preview");
   /** Data only also hides the preview, which has no toggle in `toggles`. */
@@ -735,7 +738,8 @@
   $effect(() => {
     void painted;
     const x = zoomed ? chart?.fig.panes.main.scales.x : null;
-    const range: [number, number] | null = x ? [x.min, x.max] : null;
+    // a chart just built has no ends until it draws
+    const range: [number, number] | null = x && x.min != null && x.max != null ? [x.min, x.max] : null;
     untrack(() => onview(range));
   });
   onDestroy(() => onview(null));
@@ -1524,7 +1528,7 @@
              its Rwp is said beside the last fit's, as the prototype's is -->
         <b class="pv">Preview, not refined</b>
         <span class="stat">Rwp <span class="num">{pct(preview?.curves?.header?.rwp)}</span>{#if stats?.rwp != null},
-          last fit <span class="num">{pct(stats.rwp)}</span>{/if}</span>
+          {midline(base)} <span class="num">{pct(stats.rwp)}</span>{/if}</span>
       {:else if nav}
         <!-- a series member: ‹ › step the one selection every view shares,
              then its name and the prototype's line (round 12, call 2) -->
@@ -1568,7 +1572,7 @@
            Code's empty views): a series member is no fit to refine -->
       <p class="empty">No pattern to draw.{#if onrefine && !source}
         <button class="ghost" disabled={refineDisabled || busy} onclick={() => onrefine?.()}
-          title={withKey("Refine", "refine")}>Refine</button>{/if}</p>
+          title="Run the project's plan, which chooses the parameters">{PLAN.word}</button>{/if}</p>
     {:else if loadError}
       <p class="empty bad">{loadError}</p>
     {/if}
@@ -1998,7 +2002,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    width: 112px;
+    width: 132px;
     padding: 2px 0;
     /* a long list of patterns drawn together scrolls inside the plot */
     overflow-y: auto;
@@ -2043,7 +2047,7 @@
     align-items: center;
     gap: 6px;
     flex: none;
-    max-width: 112px;
+    max-width: 132px;
     height: 20px;
     padding: 0 4px;
     border: 0;

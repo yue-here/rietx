@@ -22,7 +22,11 @@ The models differ from each other because the formats do, and each one changes a
 | `TopasModel.emission_lines`, `TopasModel.emission_macro`, `TopasModel.anode` | every emission line in file order, and the macro that named the profile (`CuKa5`, read as anode `CuKa`) |
 | `TopasModel.wavelength` | the profile's reference wavelength: the `lo` of the `lo_ref` line, else of the line with the largest `la`, and `None` where the file states no profile |
 | `TopasModel.geometry` | `"debye_scherrer"` only where the file states a capillary construct, `None` where every dataset is time of flight, and otherwise `"bragg_brentano"`. That last value is the reader's default, so read this field only as "a capillary was declared, or not" |
-| `TopasModel.goniometer_radius_mm` | the goniometer radius, where the file states one |
+| `TopasModel.goniometer_radius_mm` | the secondary radius `Rs`, the one a specimen displacement divides by, where the file states one positive value for it. `None` where it states none, two different ones, or one that is not a radius, and when any radius in the file could not be read (`Rs 200` beside `Radius(217.5, 200)`) |
+| `TopasModel.secondary_radii` | every secondary radius the file states, in mm and file order: each `Rs` value and each `Radius(r)` or `Radius(r, r)` call |
+| `TopasModel.secondary_radius_datasets` | the dataset each of `secondary_radii` is stated in, in the same order: the index of its `xdd` block, or `None` above every one |
+| `TopasModel.phase_datasets` | every phase block's name, `str`, `hkl_Is`, `xo_Is` and `d_Is` alike, with the datasets it sits in: the names `to_instrument` takes as `phase=` |
+| `TopasModel.radius_unread` | each `Radius(…)` call not read as one radius, as its values: two different ones, since which is `Rs` has not been measured, or one that does not resolve (`None`); an `Rs` that does not resolve is `('Rs',)` |
 | `TopasModel.background_terms`, `TopasModel.background_refined` | how many coefficients the `bkg` list states, and whether any is refined (`@`) rather than held (`!`). Both `None` when the file states no `bkg` |
 | `TopasModel.skipped_blocks` | `str` blocks that stated no name, or neither a `space_group` nor a `mag_space_group`, with the cell, scale and `weight_percent` each did carry. Recorded whether or not a diagnostics list was passed |
 | `TopasModel.coverage` | what the reader met and did not carry ([TOPAS constructs and their stances](foreign-files.md#topas-constructs-and-their-stances)) |
@@ -31,6 +35,7 @@ The models differ from each other because the formats do, and each one changes a
 | `TopasModel.symbols` | every parameter the file declares, by name, with its value and refine flag: what a name in an equation refers to |
 | `TopasModel.neutron` | whether the file states `neutron_data` |
 | `TopasModel.lp_factor` | the angle of the file's `LP_Factor(c)`, or `None`. With `neutron`, what `to_structure(scale="rietx")` converts TOPAS's scale by |
+| `TopasModel.tchz` | every `TCHZ_Peak_Type(…)` call, in file order, with its twelve arguments, its six values by position, each one's refine flag, its dataset and the phase it sits in (`""` at dataset level). `to_instrument` reads it ([A TOPAS TCHZ profile](instrument-files.md#a-topas-tchz-profile)) |
 
 ## FullProf input files
 
@@ -41,7 +46,7 @@ The models differ from each other because the formats do, and each one changes a
 | `FullProfModel.path`, `FullProfModel.title` | the file, and its title line without a leading word `COMM` |
 | `FullProfModel.pcr_name` | the `PCR-file:` name in the header comment, which is often another refinement's |
 | `FullProfModel.phases` | every phase, nuclear and magnetic |
-| `FullProfModel.nuclear_phases`, `FullProfModel.magnetic_phases` | the same, split. A magnetic phase always reads, and builds only as the moments of the nuclear phase it restates ([Structure files](structure-files.md#magnetic-phases-in-a-fullprof-input-file)) |
+| `FullProfModel.nuclear_phases`, `FullProfModel.magnetic_phases` | the same, split. A magnetic phase always reads, and builds only as the moments of the nuclear phase it restates ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#magnetic-phases-in-a-fullprof-input-file)) |
 | `FullProfModel.chi2` | the converged figure, from the comment FullProf rewrites each cycle |
 | `FullProfModel.control` | the `Job`/`Npr`/`Nph` control line, field by field |
 | `FullProfModel.job` | the experiment the file declares: 0 for X-ray and 1 for neutron constant wavelength. A time-of-flight file (`Job = -1`) is refused at read |
@@ -58,6 +63,8 @@ The models differ from each other because the formats do, and each one changes a
 | `FullProfModel.cycles` | the `NCY`/`Eps` line, field by field: the cycle count, the convergence criterion, the relaxation factors and the 2θ range and step |
 | `FullProfModel.refined_parameter_count`, `FullProfModel.parameter_numbers` | the count of refined parameters the file declares, and every parameter number its codewords reference. Compare the two: they disagree in at least one real file |
 | `FullProfModel.output` | the output options the file sets |
+| `FullProfModel.patterns` | a multi-pattern (`NPATT`) file's patterns, each a `FullProfModel` of its own as the single-pattern file it would be: its control line, wavelength, background, zero line and the phases that contribute to it. Empty for a single-pattern file. On a multi-pattern file's own model, `control`, `output` and `cycles` hold the lines common to every pattern, `phases` is empty, and `job` and `lambda1` raise and name `patterns` |
+| `FullProfModel.pattern_weights`, `FullProfModel.pattern_flags` | a multi-pattern file's `W_PAT` weights as written, and the per-pattern flags after the `NPATT` count (1 refined, 0 excluded; a file with a 0 is refused). Each is `None` where the file has no such line |
 
 ## GSAS experiment files
 
@@ -328,8 +335,8 @@ For `U`, `V` and `W` it changes the unit and nothing else.
 The result is still a Gaussian variance in degrees², which is what GSAS-II states, so rietx's `profile.u`, `profile.v` and `profile.w` are 8 ln 2 times it.
 Setting `profile.u = terms["U"].degrees` gives a Gaussian 2.35 times too narrow.
 `instprm_factor` (in `rietx.io.projects.gsas2`) carries the whole factor, and [Instrument files](instrument-files.md#gsas-ii-instprm) gives the `.instprm` conversion.
-`Zero` is already in degrees, which is where the two GSAS generations differ: GSAS writes that field in centidegrees and GSAS-II does not.
-So `Gsas2Term.degrees` is `None` for `Zero`, meaning no conversion was needed.
+`Zero` is already in degrees, so `Gsas2Term.degrees` is `None` for it, meaning no conversion was needed.
+The `ZERO` of an older GSAS `.prm` has no confirmed unit: GSAS-II's importer reads it as centidegrees, and no GSAS run has settled it ([Instrument files](instrument-files.md#reading-a-prm)).
 
 ### Refused phases
 

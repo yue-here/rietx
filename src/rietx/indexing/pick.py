@@ -65,6 +65,17 @@ def pick_peaks(data: PatternData, instrument: Instrument, *,
     ``two_theta_limits`` requests the (low, high) window in degrees 2θ to pick
     in, on top of ``data.excluded_regions``.
 
+    ``shoulders`` also seeds a line that shows only as a shoulder on another.
+
+    ``flag_contamination`` leaves Kβ and tungsten Lα copies of the strongest
+    lines out of :meth:`PeakList.usable`, so out of indexing.  It acts only at
+    a laboratory anode's wavelength, and only when at least five of the eight
+    strongest lines carry a copy at one common intensity ratio.  The lines stay
+    in ``peaks``, flagged, and ``PEAK_CONTAMINATION_LINE`` names each one, its
+    parent and the ratio.  Pass ``False`` when the beam cannot carry those
+    lines (a synchrotron tuned near a tube's wavelength, a monochromator in the
+    beam) or when the diagnostic names a line you believe is real.
+
     Returns a :class:`PeakList`; abstention is a *result*, so an unindexably
     short list comes back as a list carrying ``PEAK_LIST_TOO_SHORT`` rather than
     as an exception.
@@ -115,6 +126,7 @@ def pick_peaks_with_state(data: PatternData, instrument: Instrument, *,
 def fit_peaks(data: PatternData, instrument: Instrument,
               positions: np.ndarray | list[float], *,
               two_theta_limits: tuple[float, float] | None = None,
+              flag_contamination: bool = True,
               ) -> PeakList:
     """Profile-fit the peaks at ``positions`` and nothing else, with no structure,
     space group or refinement.
@@ -160,6 +172,9 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     (:func:`~rietx.indexing.peakfit.reseed_candidate`) — so it catches a
     component detection never seeded as well as one it did.
 
+    ``flag_contamination`` is :func:`pick_peaks`' own: ``False`` keeps every
+    named line in :meth:`PeakList.usable`, Kβ and tungsten copies included.
+
     Returns a :class:`PeakList` like :func:`pick_peaks`, so
     :meth:`PeakList.usable` is still the screened view and ``peaks`` still
     holds everything with its reasons attached.
@@ -194,7 +209,8 @@ def fit_peaks(data: PatternData, instrument: Instrument,
             peaks.append(peak)
     peaks.sort(key=lambda p: p.two_theta)
 
-    flag_ghosts(peaks, lam0, det, source=instrument.source)
+    if flag_contamination:
+        flag_ghosts(peaks, lam0, det, source=instrument.source)
     flag_kalpha2_residuals(peaks, instrument.source.lines)
     _flag_extrapolated_background(peaks, det.two_theta)
 
@@ -443,7 +459,7 @@ def _axial_tail(fit: GroupFit, j: int) -> bool:
     changes a report and never the usable set.  Measured on
     SRM 660c it catches exactly the five tails, worth 125 ppm of
     certified-cell bias, and excluding the flagged components
-    (``use_for_indexing=False``) is what took the gate to ``high`` at −2 ppm.
+    (the ``excluded`` flag) is what took the gate to ``high`` at −2 ppm.
     """
     if fit.n < 2:
         return False

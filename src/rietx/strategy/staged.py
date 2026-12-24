@@ -14,8 +14,10 @@ from __future__ import annotations
 import dataclasses
 import fnmatch
 import functools
+import math
 import re
-from collections.abc import Iterable
+import warnings
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -29,15 +31,20 @@ from ..schemas.pattern import is_tof_model
 # time and this module is the *upper* layer; they are re-exported here, where
 # plan policy is read.
 from ..schemas.plan import (
-    CLOSING_WINDOW_TOL,  # noqa: F401  re-exported: the opt-in value, no longer a default here
+    CLOSING_WINDOW_TOL,  # noqa: F401  re-exported: the opt-in value, the default only where the table frees a magnetic width
     CORRELATION_GUARD,
     INTERMEDIATE_FTOL,
     INTERMEDIATE_LORENTZ_WINDOW_TOL,
+    MAGNETIC_WIDTH_NAMES,  # noqa: F401  re-exported beside the predicate
     PHASE_SUPPORT_SIGMA,
     SHIFT_OVER_ESD_TOL,
     PlanSpec,
+    TieAxialRatios,
     check_closing_window_tol,
     check_shift_over_esd_tol,
+    check_tie_axial_ratios,
+    default_closing_window_tol,
+    is_magnetic_width_path,  # noqa: F401  re-exported beside the default it serves
 )
 
 #: The name of the stage :meth:`RefinementPlan.closing_stage` appends.
@@ -106,7 +113,7 @@ def _dataclass_attr_hint(cls: type, name: str) -> AttributeError:
     hint = did_you_mean(name, fields)
     if hint:
         msg = f"{plain}; {hint}"
-    elif len(fields) <= 12:
+    elif len(fields) <= 15:
         msg = f"{plain}; its fields are {fields}"
     else:
         msg = plain
@@ -164,11 +171,17 @@ class Stage:
     #: then moved χ² by at most 1.8e-13 relative and every value by at most
     #: 2.3e-6 esd.
     seed: float = 0.0
-    #: microstrain (ppm of ΔM/M) to put a freed but still all-zero Stephens
-    #: block on before solving.  ``seed`` cannot serve: the S_HKL DOFs are
-    #: unbounded below, and their pathology at zero is the *exploding*
-    #: gradient of √Σ.  0 = no seed.  ``ParameterTable.seed_stephens``;
-    #: recorded in ``StageResult.seeded``, every DOF of the block at its seed.
+    #: microstrain (ppm of ΔM/M) to put a freed Stephens block on before
+    #: solving, with two jobs.  It starts a block that is still all-zero:
+    #: ``seed`` cannot serve, the S_HKL DOFs are unbounded below, and their
+    #: pathology at zero is the *exploding* gradient of √Σ
+    #: (``ParameterTable.seed_stephens``).  And under the default LM driver it
+    #: is where a block that starts the stage outside its positivity cone is
+    #: moved, LM holding the cone only from a start inside it, at
+    #: :data:`STRAIN_SEED_PPM` where this is 0
+    #: (``ParameterTable.move_stephens_onto_ray``; the old values go in
+    #: ``StageResult.strain_start_moved``).  0 = no seed for an all-zero block.
+    #: Recorded in ``StageResult.seeded``, every DOF of the block at its seed.
     strain_seed: float = 0.0
     #: c_w of McCusker eq (7), S = S_y + c_w·S_G: how heavily this stage weights
     #: the geometric 'observations' (every soft restraint the phases declare)
@@ -217,9 +230,29 @@ class Stage:
     #: last declared stage and for the closing stage when the plan has one).
     #: The exponential wings and the Gaussian extent are never loosened by it,
     #: and a constant-wavelength pattern or a Gaussian-branch bank ignores it.
-    #: Frozen at stage compile like every other window input.  Last of the
-    #: fields, so a stage built positionally reads as it always did.
+    #: Frozen at stage compile like every other window input.  After the
+    #: fields it was added beside, so a stage built positionally reads as it
+    #: always did.
     lorentz_window_tol: float | None = None
+    #: ``"auto"``: refine the two FCJ axial ratios as **one number**, H/L
+    #: following S/L, from this stage on, where no slit height is declared
+    #: (WP-2012).  Not declared is H/L at 0: a receiving slit of no height
+    #: passes no signal, so 0 is only ever the default (the maintainer's
+    #: ruling of 2026-11-30).  The tie is made only where S/L refines and H/L
+    #: is the plan's to move: a ratio the caller fixed, set to refine (H/L),
+    #: held or tied keeps what the caller said
+    #: (:func:`~rietx.model.forward.axial_tie_fits`).  It then joins the
+    #: refinement's own ties, so later stages, a second fit, ``parameters()``
+    #: and ``untie`` all see it, and ``StageResult.tied`` records the stage
+    #: that made it.  ``False`` leaves the pair as it is.
+    #:
+    #: Tied, the pair is GSAS-II's single ``SH/L``, which its Fortran splits
+    #: into equal halves (``pypowder.for:146`` passes SH/L/2 as both).  Held at
+    #: 0 instead, H/L leaves S/L to carry the whole asymmetry with a different
+    #: shape: S/L comes out near √2 too large, and the zero, the displacement
+    #: and the Lorentzian widths move to cover the rest (#1910).  Last of the
+    #: fields, for the positional rule above.
+    tie_axial_ratios: TieAxialRatios = False
 
     def __post_init__(self) -> None:
         # Refused where the stage is built, so before any compile, history
@@ -233,6 +266,7 @@ class Stage:
                 "solver no evaluation to make; a stage takes at least one "
                 "iteration. To read the model at its current values without "
                 "fitting it, call ref.evaluate(data).")
+        check_tie_axial_ratios(self.tie_axial_ratios)
 
     def __getattr__(self, name: str):
         if name in _PYDANTIC_SURFACE:
@@ -247,7 +281,7 @@ class Stage:
 #: flexible background will each happily absorb, and unlike extinction it has no
 #: |F|²-dependence to distinguish it.  Letting the structure settle first leaves
 #: roughness only its own (θ-only, low-angle-weighted) signature to fit — and
-#: whatever is left over is what the ROUGHNESS_ABSORPTION guard measures.
+#: ``Identifiability.roughness_absorption`` measures the overlap that is left.
 #:
 #: The glob matches only instruments that declared a block, so it is safe in
 #: any plan (same property as the preferred-orientation stage).  The seed lifts
@@ -261,22 +295,32 @@ class Stage:
 #: default is above its floor, so it starts where it is (issue #499).
 #:
 #: The one 0.3 starts both models' strength, and the two are recorded apart
-#: (WP-2002, the sixth round's Q3, ruled (c)).  Suortti's start does not change
-#: the answer (``tests/test_seed_invariance.py``, five patterns, three families).
-#: Pitschke's does: from c = 0 CPD zincite lands in the model's turned-over
-#: regime, which ``ROUGHNESS_OUTSIDE_REGIME`` flags, and from 0.3 it reaches the
-#: switched-off branch inside the valid range.  No program supplies a Pitschke
-#: start, so 0.3 stays, at tier 3.  A per-model value would need a per-path seed
-#: or a second stage, and an inert stage re-solves everything already freed.
+#: (WP-2002, the sixth round's Q3, ruled (c)).  Neither model's answer depends
+#: on whether its strength starts at 0.3 or at 0 (``tests/test_seed_invariance.py``,
+#: five patterns, three families).  Pitschke's did until WP-2412: at c = 0 the
+#: column of ``tau`` is exactly zero and rounding moved it, to its 0.3 bound on
+#: CPD corundum.  The ruling's own measurement had CPD zincite land in the
+#: model's turned-over regime, which ``ROUGHNESS_OUTSIDE_REGIME`` flags; no run
+#: since has reproduced it.  Of the starts measured since, only ``tau`` at 0.3
+#: reaches either.  No program
+#: supplies a Pitschke start, so 0.3 stays, at tier 3.  A per-model value would
+#: need a per-path seed or a second stage, and an inert stage re-solves
+#: everything already freed.
 ROUGHNESS_SEED = 0.3
 _ROUGHNESS_STAGE = (
     Stage("roughness", ["instrument.geometry.surface_roughness.*"],
           seed=ROUGHNESS_SEED),
 )
 
-#: The microstrain, in ppm of ΔM/M, that ``lab_sample_refine`` puts an all-zero
+#: λ of the primary line, as ``instrument_calibrate`` lists it.  The other
+#: lines are locked to it, so no plan names one.
+PRIMARY_WAVELENGTH = "instrument.source.lines.0.wavelength"
+
+#: The microstrain, in ppm of ΔM/M, that ``sample_refine`` puts an all-zero
 #: Stephens block at before solving (``Stage.strain_seed``): the width's square
-#: root has unbounded slope at zero, so some start is forced.  1000 ppm is
+#: root has unbounded slope at zero, so some start is forced.  It is also where
+#: a stage that names no ``strain_seed`` moves a block that starts it outside
+#: its positivity cone under LM.  1000 ppm is
 #: GSAS-II's isotropic microstrain default, on the isotropic ray.  WP-1467
 #: compared it with a start at the ``lor_strain`` the phase carried, folded onto
 #: the ray: equal on brucite under LM (χ² 7.8943 against 7.8939), and on one
@@ -286,9 +330,9 @@ _ROUGHNESS_STAGE = (
 STRAIN_SEED_PPM = 1000.0
 
 #: The specimen's own broadening, freed in one stage by the two presets that
-#: hold the instrument's widths (``lab_sample_refine``,
+#: hold the instrument's widths (``sample_refine``,
 #: ``series_sample_refine``).  The Stephens block is freed here and not after,
-#: for the reason ``lab_sample_refine`` states beside its use.
+#: for the reason ``sample_refine`` states beside its use.
 _SAMPLE_PROFILE_GLOBS = ["phases.*.lor_size", "phases.*.lor_strain",
                          "phases.*.gauss_size", "phases.*.gauss_strain",
                          "phases.*.microstrain.dof.*"]
@@ -393,6 +437,39 @@ MAGNETIC_WIDTH_STAGE_PATHS: tuple[tuple[str, ...], ...] = (
 )
 
 
+#: The :class:`Stage` fields a refit takes from the stage the fit it follows
+#: ended on (:func:`refit_stage`): what decides the channels, the weights and
+#: the partition a χ² is measured with, and where the solve stops.
+REFIT_CARRIES = ("ftol", "lebail_cycles", "lebail_tol", "restraint_weight_scale",
+                 "window_slack_deg", "lorentz_window_tol")
+
+
+def refit_stage(ran: Stage | None, name: str, turn_on: Iterable[str] = (), *,
+                to_minimum: bool = False, **own) -> Stage:
+    """The one stage of a refit the package runs after a fit and reads against it.
+
+    ``ran`` is the stage that fit ended on (``Refinement._answer_stage``, or
+    the last of :meth:`RefinementPlan.run_stages`), ``None`` for the default
+    stage.  The refit takes its :data:`REFIT_CARRIES`, so its χ² is measured
+    on the same windows and under the same objective as the fit's.  On the
+    default slack a refit of a fit at ``window_slack_deg=0.1`` differed from
+    it by 224 in χ² with nothing changed, and that difference was read as the
+    parameter's (#2607).
+
+    Every other field is the refit's own, given in ``own`` or left at its
+    default.  A refit starts at an answer, so it seeds nothing; it frees what
+    it names; and it has the default iteration cap, a runaway guard that a fit
+    stopped on purpose by a small one does not pass on.
+
+    ``to_minimum`` drops the fit's ``ftol`` for the solver's 1e-9, for a
+    profile that reads χ² finer than the fit's own stop.
+    """
+    carried = {} if ran is None else {f: getattr(ran, f) for f in REFIT_CARRIES}
+    if to_minimum:
+        carried["ftol"] = None
+    return Stage(name, list(turn_on), **{**carried, **own})
+
+
 def fixed_at_end(stages: Iterable[Stage],
                  paths: Iterable[str | tuple[str, ...]]) -> list[str]:
     """The paths a run of ``stages`` leaves fixed by a ``turn_off``, in ``paths`` order.
@@ -421,6 +498,15 @@ def fixed_at_end(stages: Iterable[Stage],
         if last is False:
             out.append(names[0])
     return out
+
+
+def _is_auto(value) -> bool:
+    """Whether ``value`` is ``"auto"``, the unset ``closing_window_tol`` (#1854).
+
+    By ``isinstance`` first, so a number or an array never meets ``==`` with a
+    string.
+    """
+    return isinstance(value, str) and value == "auto"
 
 
 def refit_later(path: str, later: Iterable[Stage]) -> bool:
@@ -484,11 +570,21 @@ class RefinementPlan:
     #: the sixth round's Q1 and Q2).  After the declared stages, one more
     #: recompiles at the answer with these windows and solves with every glob
     #: the plan freed (:meth:`closing_stage`); :data:`CLOSING_WINDOW_TOL` says
-    #: what it fixes, what it costs and what other programs do.  ``None``, the
-    #: default since WP-2222, runs the declared stages alone, which reproduces
-    #: every fit before the field, bit for bit; :data:`CLOSING_WINDOW_TOL` is
-    #: the opt-in for an answer to publish.
-    closing_window_tol: float | None = None
+    #: what it fixes, what it costs and what other programs do.  ``None`` runs
+    #: the declared stages alone, which reproduces every fit before the field,
+    #: bit for bit; :data:`CLOSING_WINDOW_TOL` is the opt-in for an answer to
+    #: publish.  ``"auto"``, the default, **follows the table**: a fit settles it
+    #: where it holds its parameter table (:meth:`_settled_for`,
+    #: :func:`~rietx.schemas.plan.default_closing_window_tol`), to
+    #: :data:`CLOSING_WINDOW_TOL` when the table frees a magnetic width (#1708's
+    #: ruling, 2026-11-19; #1850; the table and never the text of a glob,
+    #: Yue 2026-12-07), ``None`` otherwise (WP-2222).  An explicit ``None``
+    #: declines it either way.  ``"auto"`` is the spelling
+    #: :class:`~rietx.schemas.plan.PlanSpec` and the text document use too, so a
+    #: plan and its mirror carry one value (#1854), and a copy of the plan keeps
+    #: it until a fit settles it.  A plan nobody has settled reads ``"auto"``
+    #: here: compare with ``"auto"``, never with ``None`` or by truth value.
+    closing_window_tol: float | None | Literal["auto"] = "auto"
     #: where the last declared stage and the closing stage stop, in esd: at
     #: the first point where no free parameter's undamped Gauss-Newton shift
     #: reaches this fraction of its esd, the 1e-9 change in χ² still the
@@ -507,13 +603,56 @@ class RefinementPlan:
     #: buys.
     intermediate_lorentz_window_tol: float | None = INTERMEDIATE_LORENTZ_WINDOW_TOL
 
+    @property
+    def _settled_closing_tol(self) -> float | None:
+        """:attr:`closing_window_tol` as a number or ``None``: ``None`` while ``"auto"``.
+
+        What the closing stage would run at if no table settled the default,
+        which is what a reader without a table (a preview, a stored document)
+        can say.  A fit settles the field first (:meth:`_settled_for`), so after
+        one this is the tolerance the closing stage ran at.
+        """
+        value = self.closing_window_tol
+        if isinstance(value, str) and not _is_auto(value):
+            # a dataclass validates nothing, so a misspelling is refused here,
+            # naming the three values the field takes
+            raise ValueError(
+                f"closing_window_tol is a number strictly between 0 and 1, None "
+                f"for no closing stage, or 'auto' for the fit's parameter table "
+                f"to decide (1e-3 where it frees a magnetic width); got {value!r}")
+        return None if _is_auto(value) else value
+
+    def _stage_globs(self) -> list[str]:
+        """Every glob any declared stage frees, in first-seen order."""
+        return list(dict.fromkeys(g for s in self.stages for g in s.turn_on))
+
+    def _settled_for(self, freed: Iterable[str]) -> "RefinementPlan":
+        """This plan with an ``"auto"`` :attr:`closing_window_tol` settled from the table.
+
+        ``freed`` is the table paths the stages' globs would free:
+        ``table.would_free(plan._stage_globs())``, ``set_vary``'s own matcher, so
+        a tied, locked or held row and a force-fixed magnetic width do not
+        count.  :func:`~rietx.schemas.plan.default_closing_window_tol` reads
+        them (Yue's ruling, #1854, 2026-12-07: the table, never the text of a
+        glob).  A value the caller set, ``None`` included, is returned as it
+        is (the same plan); a fit records the plan this returns, so the record
+        says what the closing stage ran at.
+        """
+        if not _is_auto(self.closing_window_tol):
+            # a value no stage can run at is refused here, before any stage runs
+            check_closing_window_tol(self._settled_closing_tol)
+            return self
+        return dataclasses.replace(self, closing_window_tol=default_closing_window_tol(freed))
+
     def closing_stage(self, paths: Iterable[str | tuple[str, ...]] | None = None) -> Stage | None:
         """The stage a fit runs after the declared ones, or ``None``.
 
         It frees every glob any declared stage freed, in first-seen order,
         and takes the last declared stage's discrete settings (iterations, Le
         Bail cycles, c_w, window slack, its own ``ftol``), so a schedule's end
-        state is what it re-solves.  It seeds nothing: a row back on its floor
+        state is what it re-solves.  A tie of the axial pair needs no carrying
+        over, since the stage that made it left it on the table
+        (``Stage.tie_axial_ratios``).  It seeds nothing: a row back on its floor
         at the answer is where the data put it.  Its window fraction is
         :attr:`closing_window_tol`, which :meth:`stage_window_tols` carries.
         It does **not** take the last stage's ``lorentz_window_tol``: the
@@ -533,7 +672,7 @@ class RefinementPlan:
         name or frees alone.  A plan with no ``turn_off`` builds the closing
         stage it built before the field, whatever ``paths`` is.
         """
-        if check_closing_window_tol(self.closing_window_tol) is None or not self.stages:
+        if check_closing_window_tol(self._settled_closing_tol) is None or not self.stages:
             return None
         last = self.stages[-1]
         globs = list(dict.fromkeys(g for s in self.stages for g in s.turn_on))
@@ -566,7 +705,7 @@ class RefinementPlan:
         """
         tols: list[float | None] = [None] * len(self.stages)
         if self.closing_stage() is not None:
-            tols.append(self.closing_window_tol)
+            tols.append(self._settled_closing_tol)
         return tols
 
     def stage_lorentz_window_tols(self) -> list[float | None]:
@@ -782,9 +921,13 @@ class RefinementPlan:
         Sample transparency stays fixed (free it explicitly for low-absorbing
         samples).
 
-        **H/L stays at its declared value** (WP-2012): the FCJ weight is
+        **The axial pair refines as one number** (WP-2012).  The FCJ weight is
         symmetric under S/L ↔ H/L, so two free ratios have two mirrored
-        minima and a fit reports whichever it reached as two measurements."""
+        minima and a fit reports whichever it reached as two measurements.
+        Where no receiving-slit height is declared (H/L at 0), H/L follows
+        S/L, as GSAS-II's single SH/L does (``Stage.tie_axial_ratios``, the
+        maintainer's ruling of 2026-11-30).  A declared H/L stays at its value
+        and S/L refines alone."""
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
@@ -794,25 +937,41 @@ class RefinementPlan:
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
             Stage("lines_axial", ["instrument.source.lines.*.weight",
-                                  "instrument.geometry.axial_sl"]),
+                                  "instrument.geometry.axial_sl"],
+                  tie_axial_ratios="auto"),
             *_ROUGHNESS_STAGE,
         ])
 
     @classmethod
-    def lab_calibrate(cls) -> "RefinementPlan":
-        """Calibrate the instrument on a **certified line-profile standard**
-        (NIST SRM 660c LaB6): the certified cell is *held fixed* — that is
-        what pins the dispersion axis and decorrelates the otherwise-sloppy
-        {zero (const), displacement (cosθ), cell (tanθ)} triple — while zero,
-        displacement, the resolution function, the Kα2 ratio and the axial
-        ratio S/L refine.  Export the result with ``save_instrument_profile``;
-        refine unknowns against it with the ``lab_sample_refine`` plan.
+    def instrument_calibrate(cls) -> "RefinementPlan":
+        """Calibrate the instrument on a **certified standard**, any radiation.
 
-        **H/L stays at its declared value**, the receiving slit's height over
-        the goniometer radius (WP-2012, the maintainer's ruling of
+        The standard's certified cell is *held fixed* — that is what pins the
+        dispersion axis and decorrelates the otherwise-sloppy {zero (const),
+        displacement (cosθ), cell (tanθ)} triple — while zero, displacement,
+        the resolution function, the Kα2 ratio and the axial ratio S/L refine.
+        ``rx.Structure.from_standard("SRM 660c")`` builds one that way.
+        Export the result with ``save_instrument_profile``; refine unknowns
+        against it with the ``sample_refine`` plan.
+
+        **The wavelength refines beside the zero where a monochromator set
+        it.**  It stays where the instrument fixes it, as an anode's name
+        does.  It also stays where a phase's cell is not fixed, and in a joint
+        fit unless its own ``vary`` is ``True`` (``WAVELENGTH_HELD``).  A
+        refined one is reported as ``WAVELENGTH_CALIBRATION``.  A copy of this
+        plan with another ``max_iter`` or tolerance decides the same way; one
+        whose stages free something else is your own plan and runs as given
+        (:func:`~rietx.strategy.calibration.settle_wavelength`).
+
+        **A declared H/L stays at its value**, the receiving slit's height
+        over the goniometer radius (WP-2012, the maintainer's ruling of
         2026-11-01).  The FCJ weight is symmetric under S/L ↔ H/L, so a
-        pattern cannot tell the two apart; left at 0 it gives a one-ratio
-        model, close to GSAS-II's single SH/L.
+        pattern cannot tell the two apart.  With none declared (H/L at 0),
+        H/L follows S/L and one number refines (``Stage.tie_axial_ratios``, his
+        ruling of 2026-11-30).  That is GSAS-II's model: its single SH/L goes
+        to its FCJ routine as two equal halves (``pypowder.for:146``).  H/L
+        held at 0 is not: it puts S/L near √2 too large, and the zero, the
+        displacement and the Lorentzian widths move to cover the rest.
 
         **No roughness stage here, deliberately.**  A certified line-profile
         standard is a carefully prepared specimen, and this plan's job is to
@@ -833,17 +992,33 @@ class RefinementPlan:
         return cls(closing_window_tol=CLOSING_WINDOW_TOL, shift_over_esd_tol=None, stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
-                                "instrument.geometry.sample_displacement"]),
+                                "instrument.geometry.sample_displacement",
+                                PRIMARY_WAVELENGTH]),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
             Stage("lines_axial", ["instrument.source.lines.*.weight",
-                                  "instrument.geometry.axial_sl"]),
+                                  "instrument.geometry.axial_sl"],
+                  tie_axial_ratios="auto"),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
         ])
 
     @classmethod
     def lab_sample_refine(cls) -> "RefinementPlan":
+        """The old name of :meth:`sample_refine`, which it raises naming (WP-2358)."""
+        return PLAN_PRESETS[current_preset("lab_sample_refine")]()
+
+    @classmethod
+    def lab_calibrate(cls) -> "RefinementPlan":
+        """The old name of :meth:`instrument_calibrate`, which it returns (WP-2358).
+
+        It warns (:data:`DEPRECATED_PRESETS`).
+        """
+        _warn_deprecated("lab_calibrate")
+        return cls.instrument_calibrate()
+
+    @classmethod
+    def sample_refine(cls) -> "RefinementPlan":
         """Refine a *sample* against a **calibrated, frozen instrument**
         (the calibrate-on-standard → freeze → refine-sample workflow; see
         ``rietx.io.instrument_profile``).
@@ -878,7 +1053,7 @@ class RefinementPlan:
         name is the maintainer's, 2026-12-05).
 
         It frees the scale and background, the specimen displacement, the
-        cell, then the specimen's own broadening (``lab_sample_refine``'s
+        cell, then the specimen's own broadening (``sample_refine``'s
         ``disp`` and ``sample_profile`` stages).  It frees no other
         ``instrument.`` path: not the zero shift, the five profile terms, the
         axial ratios or the emission-line weights.  A path no stage frees
@@ -887,7 +1062,7 @@ class RefinementPlan:
         instrument stays where the calibration put it.
 
         The displacement is freed because it is a property of the mount, not
-        the instrument (``lab_sample_refine``'s reason): a calibration on a
+        the instrument (``sample_refine``'s reason): a calibration on a
         standard measured the standard's mount, and a heating stage moves the
         specimen's height with temperature.  On a capillary the glob matches
         nothing, since the capillary geometry locks it.  No displacement
@@ -946,14 +1121,13 @@ class RefinementPlan:
     def magnetic_width(cls) -> "RefinementPlan":
         """The three-step order for a **magnetic** broadening term (WP-1343).
 
-        The moment with the widths held at zero, then the widths freed beside
-        the converged moment (staging is cumulative, so the moment keeps
+        The moment with the widths held, then the widths freed beside the
+        converged moment (staging is cumulative, so the moment keeps
         refining; it is not held), then the same set as the last stage.  The
-        stage list itself is
-        :data:`MAGNETIC_WIDTH_STAGE_PATHS` — one authority, so
-        this preset and the ``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`` check
-        that reports a plan violating the order cannot describe different
-        orders.
+        stage list itself is :data:`MAGNETIC_WIDTH_STAGE_PATHS`.  The moment
+        is fitted twice, with the widths held and with them free, and
+        ``RefinementResult.magnetic_width_rungs`` keeps both fits, with no
+        verdict.
 
         Continues from a converged nuclear fit rather than replacing one: it
         frees no cell, no coordinate and no instrument width, because the
@@ -964,6 +1138,16 @@ class RefinementPlan:
         Steps 2 and 3 free **both** width terms — see
         ``MAGNETIC_WIDTH_STAGE_PATHS`` for why and for what freeing both
         costs.
+
+        **It ends with the closing stage** (:data:`CLOSING_WINDOW_TOL`), as
+        every fit whose table frees a magnetic width does unless its caller sets
+        ``closing_window_tol=None`` (#1708's ruling, 2026-11-19; #1850).  Step
+        2 frees the widths from zero, so their windows are sized at
+        ``MAGNETIC_SIZING_FLOOR``, and only a recompile at the width reached
+        takes the clipping back out: on #1850's MnF₂ repro the moment lands
+        0.12 plain esd from the closing-stage answer without it, and a
+        one-stage plan freeing the same globs 0.25; with it the two agree to
+        0.000 (``tests/test_magnetic_width_closing.py``).
         """
         names = ("moment", "magnetic_width", "moment_and_width")
         # no step seeds: step 2 frees the widths from their zero floor, where
@@ -1036,14 +1220,49 @@ PLAN_PRESETS = {
         "mccusker_structural": RefinementPlan.mccusker_structural,
         "magnetic_structural": RefinementPlan.magnetic_structural,
         "lab_bragg_brentano": RefinementPlan.lab_bragg_brentano,
-        "lab_calibrate": RefinementPlan.lab_calibrate,
-        "lab_sample_refine": RefinementPlan.lab_sample_refine,
+        "instrument_calibrate": RefinementPlan.instrument_calibrate,
+        "sample_refine": RefinementPlan.sample_refine,
         "series_sample_refine": RefinementPlan.series_sample_refine,
         "profile_only": RefinementPlan.profile_only,
         "pawley_default": RefinementPlan.pawley_default,
         "magnetic_width": RefinementPlan.magnetic_width,
     }.items()
 }
+
+#: A preset's old name -> the name it runs as, with a warning (WP-2358 R2).
+#: Not in :data:`PLAN_PRESETS`, so no menu or ``capabilities()`` offers it.
+DEPRECATED_PRESETS: dict[str, str] = {"lab_calibrate": "instrument_calibrate"}
+
+#: A preset's old name -> the name to write.  It is refused, naming that one
+#: (WP-2358 R4, by the ruling of 2026-11-23 on renames).
+RENAMED_PRESETS: dict[str, str] = {"lab_sample_refine": "sample_refine"}
+
+#: Both, for a stored document, which always opens: a reader maps an old name
+#: and says nothing, since nobody is writing it now.
+STORED_PRESET_NAMES: dict[str, str] = {**DEPRECATED_PRESETS, **RENAMED_PRESETS}
+
+
+def _warn_deprecated(name: str) -> None:
+    warnings.warn(f"the plan preset {name!r} is now "
+                  f"{DEPRECATED_PRESETS[name]!r}, which this call runs; the old "
+                  "name will be removed", FutureWarning, stacklevel=3)
+
+
+def current_preset(name: str) -> str:
+    """The preset ``name`` stands for today: itself, unless it is an old name.
+
+    An old name in :data:`DEPRECATED_PRESETS` warns, and one in
+    :data:`RENAMED_PRESETS` is refused.  Every verb that takes a preset's name
+    reads it through here.
+    """
+    if name in RENAMED_PRESETS:
+        raise ValueError(f"the plan preset {name!r} is renamed: write "
+                         f"{RENAMED_PRESETS[name]!r}")
+    if name in DEPRECATED_PRESETS:
+        _warn_deprecated(name)
+        return DEPRECATED_PRESETS[name]
+    return name
+
 
 #: (preset name, mode) -> the preset :func:`resolve_plan` runs in its place.
 #: Data, so the manual's plan page can say what each name runs as without a
@@ -1135,8 +1354,18 @@ def resolve_plan(plan: "RefinementPlan | PlanSpec | str", mode: Mode,
     """
     if isinstance(plan, PlanSpec):
         return plan.to_plan()
-    if not isinstance(plan, str):
+    if isinstance(plan, RefinementPlan):
         return plan
+    if not isinstance(plan, str):
+        # refused here, before any work, for every caller at once (WP-2335,
+        # carried by WP-2341): ``fit(plan=None)`` reached the first stage loop
+        # as an AttributeError naming ``.stages``, which says nothing of the fix
+        raise TypeError(
+            f"plan={plan!r} is not a plan; plan takes a preset name "
+            f"({', '.join(repr(n) for n in sorted(PLAN_PRESETS))}), a "
+            "RefinementPlan or a PlanSpec. To run one stage of your own "
+            "without a plan, call ref.run_stage(data, rx.Stage('mine', [...])).")
+    plan = current_preset(plan)
     name = _MODE_SUBSTITUTES.get((plan, mode), plan)
     try:
         built = PLAN_PRESETS[name]()
@@ -1182,7 +1411,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "A known structure after a Pawley fit of the same data has set "
             "the profile. Hold that profile with `Refinement.hold`, or this "
             "plan frees its widths and zero shift again. On a calibrated "
-            "instrument, use `lab_sample_refine` instead. Return to this plan "
+            "instrument, use `sample_refine` instead. Return to this plan "
             "whenever a structural refinement has gone wrong, because it "
             "converges the parameters everything else depends on."),
     ),
@@ -1226,8 +1455,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "Bragg-Brentano flat-plate order. The specimen displacement joins "
             "the zero shift. The transparency stays fixed. The axial "
             "(Finger-Cox-Jephcoat) ratio S/L refines with the emission-line "
-            "weights. H/L stays at the value you set, because swapping the two "
-            "ratios leaves the pattern unchanged."),
+            "weights. Swapping S/L and H/L leaves the pattern unchanged, so "
+            "only one number refines. Where H/L is 0 it follows S/L. An H/L "
+            "you set stays at its value."),
         modes=("rietveld",),
         when_to_use=(
             "A lab pattern where something outside the fit pins the zero shift "
@@ -1240,27 +1470,32 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "refines specimen and instrument effects together, so read the "
             "correlation guards before quoting a width."),
     ),
-    "lab_calibrate": PlanInfo(
-        title="Lab: calibrate on a standard",
+    "instrument_calibrate": PlanInfo(
+        title="Calibrate the instrument on a standard",
         description=(
-            "Step 1 of the two-step lab workflow. It refines the instrument "
-            "profile and the position corrections on a line-position standard "
-            "with its certified lattice parameters held fixed. Holding them "
-            "fixed decorrelates the zero shift, the specimen displacement and "
-            "the lattice parameters from one another. Of the two axial ratios "
-            "only S/L refines. Set H/L to the receiving slit's height over the "
-            "goniometer radius first, because swapping the two ratios leaves "
-            "the pattern unchanged. It ends with the closing stage, because "
-            "every later fit inherits the calibration's error."),
-        modes=("rietveld",),
+            "Step 1 of two: calibrate, then refine samples. It refines the zero "
+            "shift, the specimen displacement and the instrument's peak widths "
+            "on a standard whose certified cell you fixed, as "
+            "`Structure.from_standard` does. With a typed wavelength it "
+            "refines that too, against the fixed cell. A tube's wavelength "
+            "stays put. So does one beside a cell you left unfixed, and the "
+            "result says so. Swapping the axial ratios S/L and H/L leaves the "
+            "pattern unchanged, so only one number refines. If you know the "
+            "receiving slit's height, set H/L to it over the goniometer radius "
+            "first, and S/L refines alone. Where H/L is 0 it follows S/L. It ends "
+            "with the closing stage, because every later fit inherits the "
+            "calibration's error."),
+        modes=("rietveld", "pawley"),
         when_to_use=(
             "A standard (LaB6, Si or corundum), once per instrument "
-            "configuration. Follow it with `save_instrument_profile`."),
+            "configuration, in the laboratory or on a synchrotron. For a "
+            "standard whose atoms you do not know, use Pawley mode. Follow it "
+            "with `save_instrument_profile`."),
     ),
-    "lab_sample_refine": PlanInfo(
-        title="Lab: refine a specimen",
+    "sample_refine": PlanInfo(
+        title="Refine a sample on a calibrated instrument",
         description=(
-            "Step 2 of the two-step lab workflow. The instrument profile stays "
+            "Step 2 of two, after a calibration. The instrument profile stays "
             "at its calibrated values. Only the specimen's own broadening "
             "refines (size and strain, isotropic or Stephens-anisotropic). It "
             "combines with the instrument's by adding Gaussian variances and "
@@ -1285,7 +1520,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
         when_to_use=(
             "A series measured on an unchanged instrument, such as a "
             "temperature ramp. Calibrate the "
-            "instrument first, on a standard with `lab_calibrate` or on chosen "
+            "instrument first, on a standard with `instrument_calibrate` or on chosen "
             "patterns of the series, and pass the calibrated instrument to "
             "`refine_sequential`. The widths stay free so that a change in the "
             "specimen has somewhere to go. The esds are conditional on the "
@@ -1325,13 +1560,16 @@ PLAN_INFO: dict[str, PlanInfo] = {
         description=(
             "The turn-on order for a phase whose magnetic peaks are broader "
             "than its nuclear peaks. The first stage refines the moment with "
-            "the magnetic width held at zero. The second frees the width "
+            "the magnetic widths held. The second frees the widths "
             "beside the converged moment, and the moment keeps refining "
             "because staging is cumulative. The third frees both together and "
             "runs to the final tolerance. The plan frees nothing else. The "
             "moment and the width confound each other, since both lower the "
             "calculated magnetic peak's height. This order brings the moment "
-            "into the width stage already converged."),
+            "into the width stage already converged. It ends with the closing "
+            "stage, because a width freed from zero is drawn on windows sized "
+            "for a narrower peak. Any fit whose table frees a magnetic width "
+            "does, unless the plan sets `closing_window_tol=None`."),
         modes=("rietveld",),
         when_to_use=(
             "After a magnetic structure has converged and "
@@ -1340,11 +1578,241 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "decides which of the two carries the effect. Expect the other "
             "term back unmeasured. Expect the last stage to report `max_iter` "
             "in that case, since the solver keeps walking a direction the data "
-            "cannot constrain. Read `MAGNETIC_WIDTH_MOVED_MOMENT` before "
-            "dropping an unmeasured term, because the shift it names is the "
-            "measurement."),
+            "cannot constrain. The moment is fitted with the widths held and "
+            "again with them free, and `RefinementResult.magnetic_width_rungs` "
+            "holds both fits."),
     ),
 }
+
+
+@dataclass(frozen=True)
+class ParameterFamily:
+    """One family of parameters and where the presets free it.
+
+    ``globs`` are :data:`rietx.help.PARAMETER_HELP` keys, so a family says
+    nothing about a name that the help entries do not already define, and
+    ``tests/test_params_surface.py`` holds the families to a partition of those
+    keys.  ``place`` is the family's rank in the order every preset frees its
+    families in, counted from 1.  McCusker, Von Dreele, Cox, Louër & Scardi
+    (1999, J. Appl. Cryst. 32, 36-50, §§ 5 and 7) give the outline: scale, then
+    cell and 2θ correction together, peak width, asymmetry, positions, thermal
+    parameters.  The finer steps are rietx's.  Two families share a place where
+    no preset frees both.  No preset frees both the axial terms and the sample
+    broadening either, and that order (6 before 7) is rietx's too, against the
+    paper's width before asymmetry.  ``None`` means no
+    preset frees the family in a staged order, so it has no established place.
+
+    ``joins`` is where :func:`plan_from_flags` frees such a family when a caller
+    flags it: the place of the families it acts beside (a capillary offset moves
+    peaks, so it joins the zero shift).  ``None`` there puts it after every
+    placed family.  It is rietx's own grouping and no source states it.
+    """
+
+    name: str
+    globs: tuple[str, ...]
+    place: int | None
+    source: str
+    joins: float | None = None
+
+
+_PRESETS = "the presets' stage order"
+_UNPLACED = "freed by no preset"
+
+#: The order the presets free each parameter family in (WP-2341 task A6).  A
+#: fit with no plan named frees the flagged rows in it (:func:`plan_from_flags`).
+#: Under a plan the caller named it is advice only (ruled 2026-12-07): a row set
+#: to refine that such a plan never frees is refused, never slotted into a stage.
+PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
+    ParameterFamily("scale and background",
+                    ("phases.*.scale", "instrument.background.c*",
+                     "instrument.background.h*",
+                     "instrument.background.scale", "instrument.background.air"),
+                    1, _PRESETS),
+    ParameterFamily("zero shift and specimen displacement",
+                    ("instrument.zero_shift",
+                     "instrument.geometry.sample_displacement"),
+                    2, _PRESETS),
+    ParameterFamily("lattice parameters",
+                    ("phases.*.cell.a", "phases.*.cell.b", "phases.*.cell.c",
+                     "phases.*.cell.alpha", "phases.*.cell.beta",
+                     "phases.*.cell.gamma"),
+                    3, _PRESETS),
+    ParameterFamily("Caglioti W", ("instrument.profile.w",), 4, _PRESETS),
+    ParameterFamily("peak width and shape",
+                    ("instrument.profile.u", "instrument.profile.v",
+                     "instrument.profile.x", "instrument.profile.y"),
+                    5, _PRESETS),
+    ParameterFamily("emission-line weights and axial divergence",
+                    ("instrument.source.lines.*.weight", "instrument.geometry.axial_sl"),
+                    6, _PRESETS),
+    ParameterFamily("additive non-Bragg components",
+                    ("instrument.extra_components.*.position",
+                     "instrument.extra_components.*.height",
+                     "instrument.extra_components.*.fwhm",
+                     "instrument.extra_components.*.center",
+                     "instrument.extra_components.*.area",
+                     "instrument.extra_components.*.eta"),
+                    6, _PRESETS),
+    ParameterFamily("sample broadening",
+                    ("phases.*.lor_size", "phases.*.lor_strain",
+                     "phases.*.gauss_size", "phases.*.gauss_strain",
+                     "phases.*.microstrain.s*", "phases.*.microstrain.dof.*"),
+                    7, _PRESETS),
+    ParameterFamily("atomic coordinates",
+                    ("phases.*.atoms.*.x", "phases.*.atoms.*.y", "phases.*.atoms.*.z",
+                     "phases.*.atoms.*.dof.*",
+                     "phases.*.distortion_modes.modes.*.amplitude"),
+                    8, _PRESETS),
+    ParameterFamily("displacement parameters",
+                    ("phases.*.atoms.*.biso", "phases.*.atoms.*.u11",
+                     "phases.*.atoms.*.u22", "phases.*.atoms.*.u33",
+                     "phases.*.atoms.*.u12", "phases.*.atoms.*.u13",
+                     "phases.*.atoms.*.u23", "phases.*.atoms.*.adp.*"),
+                    9, _PRESETS),
+    ParameterFamily("preferred orientation and texture",
+                    ("phases.*.preferred_orientation.r", "phases.*.texture.*"),
+                    10, _PRESETS),
+    ParameterFamily("extinction", ("phases.*.extinction",), 11, _PRESETS),
+    ParameterFamily("surface roughness",
+                    ("instrument.geometry.surface_roughness.a",
+                     "instrument.geometry.surface_roughness.b",
+                     "instrument.geometry.surface_roughness.c",
+                     "instrument.geometry.surface_roughness.tau"),
+                    12, _PRESETS),
+    ParameterFamily("magnetic moments",
+                    ("phases.*.atoms.*.moment.crystalaxis_*",
+                     "phases.*.atoms.*.moment.dof*"),
+                    None, "the two magnetic presets free them in orders of their own",
+                    joins=1.5),
+    ParameterFamily("magnetic broadening",
+                    ("phases.*.magnetic_lor_size", "phases.*.magnetic_lor_strain"),
+                    None, "the `magnetic_width` preset frees them after the moments",
+                    joins=7),
+    ParameterFamily("site occupancy", ("phases.*.atoms.*.occ",), None, _UNPLACED),
+    ParameterFamily("wavelength", ("instrument.source.lines.*.wavelength",),
+                    None, _UNPLACED, joins=3),
+    ParameterFamily("polarisation", ("instrument.polarization",), None, _UNPLACED),
+    ParameterFamily("other peak-position corrections",
+                    ("instrument.geometry.sample_transparency",
+                     "instrument.geometry.capillary_offset_along_beam",
+                     "instrument.geometry.capillary_offset_across_beam"),
+                    None, _UNPLACED, joins=2),
+    ParameterFamily("axial divergence, second term", ("instrument.geometry.axial_hl",),
+                    None, _UNPLACED, joins=6),
+    ParameterFamily("monochromator box",
+                    ("instrument.profile.box_a", "instrument.profile.box_b"),
+                    None, _UNPLACED, joins=5),
+    ParameterFamily("time-of-flight calibration",
+                    ("instrument.source.difc", "instrument.source.difa",
+                     "instrument.source.tzero", "instrument.source.difb"),
+                    None, _UNPLACED, joins=2),
+    ParameterFamily("time-of-flight peak profile",
+                    ("instrument.source.profile_tof.alpha0",
+                     "instrument.source.profile_tof.alpha1",
+                     "instrument.source.profile_tof.beta0",
+                     "instrument.source.profile_tof.beta1",
+                     "instrument.source.profile_tof.sig0",
+                     "instrument.source.profile_tof.sig1",
+                     "instrument.source.profile_tof.sig2",
+                     "instrument.source.profile_tof.gam0",
+                     "instrument.source.profile_tof.gam1",
+                     "instrument.source.profile_tof.gam2"),
+                    None, _UNPLACED, joins=5),
+    ParameterFamily("incident spectrum", ("instrument.source.incident_spectrum.p*",),
+                    None, _UNPLACED, joins=1),
+    ParameterFamily("peak equations",
+                    ("instrument.peak_equations.*.*", "phases.*.peak_equations.*.*"),
+                    None, _UNPLACED),
+    ParameterFamily("parent-cell strain", ("phases.*.parent_cell.strain.*",),
+                    None, _UNPLACED, joins=3),
+    ParameterFamily("rigid bodies",
+                    ("phases.*.rigid_bodies.*.origin.x", "phases.*.rigid_bodies.*.origin.y",
+                     "phases.*.rigid_bodies.*.origin.z",
+                     "phases.*.rigid_bodies.*.origin.dof.*",
+                     "phases.*.rigid_bodies.*.rotation.*",
+                     "phases.*.rigid_bodies.*.torsions.*.twist",
+                     "phases.*.rigid_bodies.*.zmatrix.*.r",
+                     "phases.*.rigid_bodies.*.zmatrix.*.angle",
+                     "phases.*.rigid_bodies.*.zmatrix.*.dihedral"),
+                    None, _UNPLACED, joins=8),
+    ParameterFamily("named variables", ("vars.*",), None, _UNPLACED),
+)
+
+
+#: What a flag-driven stage is called, by the place it frees.
+_FLAG_STAGE_NAMES: dict[float, str] = {
+    1: "scale_bkg", 1.5: "moments", 2: "positions", 3: "cell", 4: "profile_w",
+    5: "profile", 6: "lines_axial", 7: "sample_profile", 8: "coordinates",
+    9: "displacement", 10: "preferred_orientation", 11: "extinction",
+    12: "roughness", math.inf: "others"}
+
+
+def _flag_place(rows: Iterable[str]) -> float:
+    """The earliest place among ``rows``, last where no family places any."""
+    places = [math.inf]
+    for row in rows:
+        family = next((f for f in PARAMETER_FAMILY_ORDER
+                       if any(fnmatch.fnmatchcase(row, g) for g in f.globs)), None)
+        if family is not None and (place := family.place or family.joins):
+            places.append(place)
+    return min(places)
+
+
+def plan_from_flags(paths: Iterable[str],
+                    reach: Mapping[str, Sequence[str]] | None = None
+                    ) -> RefinementPlan:
+    """The stages that free exactly ``paths``, in :data:`PARAMETER_FAMILY_ORDER`.
+
+    What ``Refinement.fit`` runs when no plan is named (WP-2341): the caller's
+    flags say *which* parameters refine and this says only *when*.  Every path
+    lands in one stage as a literal, so nothing else is freed and nothing is
+    dropped; one no family names goes last.  Stages are cumulative, as a
+    preset's are (McCusker et al., 1999, J. Appl. Cryst. 32, 36).
+
+    ``reach`` gives the rows each path moves (``ParameterTable.entry_reach``),
+    and a path is placed by the earliest of them.  A named variable a scale
+    follows is a scale: freed last, it left the scale where it started while
+    every other parameter refined, and three standards converged there.
+    Without ``reach`` a path is placed by its own name.
+
+    A plan of two stages or more ends with a ``final`` one that frees nothing
+    more.  The stage before it solved on peak windows cut at the widths it
+    started from, so the answer is solved once more on windows cut at the
+    widths it found, as the presets' own last stage does where the model has
+    nothing for it to free.  It also starts an axial ratio S/L that stands at
+    zero from ``AXIAL_SL_START``.  A stage that frees S/L before the sample's
+    widths can drive it to zero, where its column vanishes and no later stage
+    moves it (:func:`~rietx.model.forward.apertures_to_lift`).  Half of the
+    fluorapatite standard's points ended there, the cell 2.5 esd off.  Where the
+    data want zero, as corundum's do, the solve returns to it.
+
+    A stage carries what the presets give the same family: the surface-roughness
+    seed, the Stephens strain seed, and the moment moduli freed before the
+    angles (:meth:`RefinementPlan.magnetic_structural`).
+    """
+    by_place: dict[float, list[str]] = {}
+    moved: dict[str, Sequence[str]] = {}
+    for path in paths:
+        moved[path] = [path] if reach is None else reach.get(path, [path])
+        by_place.setdefault(_flag_place(moved[path]), []).append(path)
+    options = {7: {"strain_seed": STRAIN_SEED_PPM}, 12: {"seed": ROUGHNESS_SEED}}
+    stages: list[Stage] = []
+    for place in sorted(by_place):
+        group = by_place[place]
+        if place == 1.5 and (moduli := [
+                p for p in group
+                if any(r.endswith(".moment.dof0") for r in moved[p])]):
+            stages.append(Stage("moment_moduli", moduli))
+            group = [p for p in group if p not in moduli]
+        if group:
+            stages.append(Stage(_FLAG_STAGE_NAMES[place], group,
+                                **options.get(place, {})))
+    if len(stages) > 1:
+        from ..model.forward import AXIAL_SL_START
+
+        axial = [p for p in moved if p.endswith(".axial_sl")]
+        stages.append(Stage("final", axial, seed=AXIAL_SL_START if axial else 0.0))
+    return RefinementPlan(stages=stages)
 
 
 def _at_zero_floor(limit: tuple[str, float] | None) -> bool:
@@ -1419,7 +1887,8 @@ class GuardFinding:
     #: constant-wavelength pattern.  ``None`` on every other finding, which
     #: never asked (a bound or a correlation is no "bank" claim).  Read by
     #: ``refine._guard_diagnostics`` to pick the ``HUMP_TOO_NARROW``
-    #: suggestion: a bank has no Layer 0 census to read (#1548 round 6).
+    #: suggestion: a bank's census is in ``FitReport.tof_unmatched``, not the
+    #: Layer 0 list the scan's sentence names (#1548 round 6, #1978).
     bank: bool | None = None
 
     def __str__(self) -> str:
@@ -1454,6 +1923,17 @@ class GuardFinding:
                    detail=f" (ρ={cos:+.3f}{gap})", limit=limit)
 
     @classmethod
+    def constraint_active(cls, label: str, paths: tuple[str, ...]
+                          ) -> "GuardFinding":
+        """The free columns an inequality block's rows hold at the answer
+        (:func:`row_findings`, WP-2018 Q4).  ``label`` is the block's
+        (``"instrument.profile (phases.0)"`` for the Γ_G² floor).  It sits in
+        ``GuardReport.at_bounds`` beside the box's findings, so ``at_bound``
+        reads it, and its code is ``CONSTRAINT_ACTIVE``, the diagnostic that
+        reports the block and whose message names these paths."""
+        return cls("CONSTRAINT_ACTIVE", tuple(paths), None, label)
+
+    @classmethod
     def tied_at_bound(cls, path: str, gap_over_esd: float, *,
                       limit: tuple[str, float]) -> "GuardFinding":
         """A tied value held on its own limit by the row the LM step keeps
@@ -1465,16 +1945,6 @@ class GuardFinding:
                    detail=(f" (a tied value, held there inside the step, "
                            f"{gap_over_esd:.1e} esd from the limit)"),
                    limit=limit)
-
-    @classmethod
-    def background_absorption(cls, path: str, r2: float) -> "GuardFinding":
-        return cls("BACKGROUND_ABSORPTION", (path,), float(r2),
-                   f"{path} (R²={r2:.2f})")
-
-    @classmethod
-    def roughness_absorption(cls, path: str, r2: float) -> "GuardFinding":
-        return cls("ROUGHNESS_ABSORPTION", (path,), float(r2),
-                   f"{path} (R²={r2:.2f})")
 
     @classmethod
     def nonpositive_adp(cls, site: str, min_eigenvalue: float) -> "GuardFinding":
@@ -1615,18 +2085,15 @@ class GuardReport:
     ``nonpositive_texture`` is written by :func:`check_texture_positive`
     (WP-1960).
 
-    ``measured_background_absorption`` is the one field that is **not**
-    findings, and it is here rather than beside them so that the number a
-    report quotes and the bit a guard fires on come from one measurement
-    (WP-1055).  It carries every screened (path, R²) pair the block projection
-    produced — the guard keeps those over
-    :data:`BACKGROUND_ABSORPTION_GUARD` as ``background_correlations``, and
-    :class:`~rietx.schemas.results.Identifiability` carries all of them onto
-    the result, because a fired/not-fired bit is a verdict and 0.46-vs-0.08 is
-    evidence.
+    The ``measured_*`` fields are **not** findings.
+    ``measured_background_absorption`` carries every screened (path, R²) pair
+    the block projection produced (WP-1055), and
+    :class:`~rietx.schemas.results.Identifiability` carries them onto the
+    result.  No threshold reads them: a code that did fired on 1 of 18 public
+    fits and stayed silent on two backgrounds far too flexible (WP-2005).
 
-    The three ``measured_*`` fields after it (WP-1056) are the same
-    discipline for the parameter-space evidence: ``measured_top_correlations``
+    The three last ``measured_*`` fields (WP-1056) are the parameter-space
+    evidence: ``measured_top_correlations``
     is read from the same matrix in the same call as ``high_correlations``,
     ``measured_soft_modes`` from the same final Jacobian, and
     ``measured_exchangeability`` from one extra evaluate-only Jacobian at the
@@ -1638,10 +2105,6 @@ class GuardReport:
 
     high_correlations: list[GuardFinding] = field(default_factory=list)
     at_bounds: list[GuardFinding] = field(default_factory=list)
-    # structural parameters the background block could largely reproduce —
-    # the background-eats-the-structure failure mode, measured as a multiple
-    # correlation R² rather than a pairwise ρ (see check_guards)
-    background_correlations: list[GuardFinding] = field(default_factory=list)
     # anisotropic displacement tensors that are no longer ellipsoids
     nonpositive_adps: list[GuardFinding] = field(default_factory=list)
     # phases whose Stephens strain coefficients have left the physical cone
@@ -1673,24 +2136,23 @@ class GuardReport:
     # parameters sharing a direction the covariance solve discards (WP-1535):
     # a combination of columns, which no pairwise ρ reaches
     discarded_directions: list[GuardFinding] = field(default_factory=list)
-    # two-way surface-roughness degeneracy (WP-0502): either roughness is not
-    # identifiable from this data, or a displacement parameter is now hiding
-    # in it.  Same block-R² statistic as background_correlations.
-    roughness_correlations: list[GuardFinding] = field(default_factory=list)
     # declared background peaks that are no longer describing a *broad* feature
     # — a fitted width approaching the instrumental resolution is a reflection
     # being eaten, not diffuse scattering (see check_hump_width)
     narrow_humps: list[GuardFinding] = field(default_factory=list)
-    # not findings: the full screened (path, R²) table the background guard
-    # decided from — see the class docstring
+    # not findings: R² of each structural column on the background block's
+    # span, a multiple correlation rather than a pairwise ρ (class docstring)
     measured_background_absorption: dict[str, float] = field(default_factory=dict)
     #: R^2 of each structural column on the span of the **declared sharp
     #: peaks** (WP-1103) — the same statistic as the field above, asked of
-    #: the seam's other member.  Reported, never thresholded: nothing has
-    #: measured what separates a healthy declared peak from a parasitic one,
-    #: and the 0.25 above was measured for background blocks.  Empty when no
+    #: the seam's other member.  Reported, never thresholded.  Empty when no
     #: peak component is declared or freed.
     measured_extra_peak_absorption: dict[str, float] = field(default_factory=dict)
+    #: R² between surface roughness and the displacement parameters, both ways
+    #: (WP-0502).  Reported, never thresholded (WP-2005): at 0.9 a code fired
+    #: as often on fits that recovered the roughness as on fits that could
+    #: not, and the esd told the two apart.  Empty with no roughness free.
+    measured_roughness_absorption: dict[str, float] = field(default_factory=dict)
     # not findings either (WP-1056): the parameter-space evidence, as
     # schemas.results rows — CorrelationPair / SoftMode / ExchangeRow
     measured_top_correlations: list = field(default_factory=list)
@@ -1699,8 +2161,7 @@ class GuardReport:
 
     def findings(self) -> list[GuardFinding]:
         """Every finding, in the order the diagnostics are emitted in
-        (``refine._guard_diagnostics``): narrow peaks come *before* the
-        background/roughness absorption findings, matching that loop order.
+        (``refine._guard_diagnostics``).
 
         **Every** ``list[GuardFinding]`` field reaches this list, which
         ``tests/test_capabilities.py`` holds true by ``dataclasses.fields``
@@ -1713,32 +2174,7 @@ class GuardReport:
                 *self.nonpositive_peak_width, *self.unsupported_resolution,
                 *self.flat_directions, *self.discarded_directions,
                 *self.large_biso, *self.negative_biso,
-                *self.nonpositive_resolution, *self.narrow_humps,
-                *self.background_correlations, *self.roughness_correlations]
-
-
-#: R² beyond which the background block is reported as able to imitate a
-#: structural parameter (see ``optimize.statistics.background_absorption``).
-#: Measured separation: sane backgrounds (Chebyshev-6, the default 8°-knot
-#: penalized spline) sit at 0.01-0.03 even against broad peaks, while a
-#: 1°-knot unpenalized spline reaches 0.46.
-BACKGROUND_ABSORPTION_GUARD = 0.25
-
-#: R² beyond which surface roughness and the displacement parameters are
-#: reported as mutually substitutable (see
-#: ``optimize.statistics.roughness_absorption``, which projects out the scale
-#: and background first — without that every number saturates near 0.96).
-#: Measured on a synthetic large-cell lab pattern, varying only the low-angle
-#: cutoff: R²(Suortti b) = 0.06 with the fit reaching 7° 2θ (20 reflections
-#: below 40°), 0.62 from 15°, then 0.91 / 0.93 / 0.95 from 20° / 30° / 45° —
-#: the crossing happens exactly as the low-angle reflections that give the
-#: depression its lever arm drop out of range.  0.9 sits in that gap.
-#:
-#: Deliberately looser than BACKGROUND_ABSORPTION_GUARD: a background imitating
-#: a peak is always pathological, whereas roughness genuinely *is* a Q-dependent
-#: intensity trend, so partial overlap with the ADPs is expected physics and
-#: only near-total overlap is a finding.
-ROUGHNESS_ABSORPTION_GUARD = 0.9
+                *self.nonpositive_resolution, *self.narrow_humps]
 
 
 #: The multiple of the **instrumental** FWHM at its own position below which a
@@ -2028,7 +2464,8 @@ def stephens_clamp_share(model, ip: int, table, bad) -> float | None:
     and every angle-dependent correction left out: m·|F|² in Rietveld mode,
     the same I_calc :meth:`~rietx.model.forward.CompiledModel.structure_intensity_partition`
     returns, and the extracted per-hkl intensity (``hkl_intensity``) under Le
-    Bail and Pawley, where no structure factor exists.  Summed over the
+    Bail and Pawley, where no structure factor exists.  By the phase's mode,
+    since a Pawley phase can stand beside Rietveld ones.  Summed over the
     reflections whose frozen window reaches the fitted data, so a reflection
     the pattern does not show weighs nothing.
 
@@ -2041,7 +2478,7 @@ def stephens_clamp_share(model, ip: int, table, bad) -> float | None:
 
     cp = model.phases[ip]
     on = (np.asarray(cp.win[..., 1]) > np.asarray(cp.win[..., 0])).any(axis=0)
-    if model.mode == "rietveld":
+    if cp.mode == "rietveld":
         values = table.decode(table.x0())
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
@@ -2183,6 +2620,17 @@ GAUSSIAN_RESOLUTION_PATHS = ("instrument.profile.u", "instrument.profile.v",
                              "instrument.profile.w")
 
 
+#: The share of fitted points at which the pattern is "predominantly
+#: Lorentzian" for :func:`check_resolution_supported`: more than this fraction
+#: of the points have Γ_L > Γ_G.  McCusker et al. (1999) print no number, so
+#: the half (a majority) is rietx's reading of "predominantly"; the maintainer
+#: approved it at tier 3 on 2026-12-12.  The named alternative is the
+#: pseudo-Voigt fraction η > 0.5, which would warn on 4 of the 8 ``rietx
+#: compare`` reference fits instead of 1, NAC among them, where U, V and W come
+#: out physical.  *(Chosen: WP-2005, 2026-12-12 — the majority reading.)*
+RESOLUTION_LORENTZIAN_MAJORITY = 0.5
+
+
 def check_resolution_supported(table, model) -> list[GuardFinding]:
     """U, V, W refined on a pattern whose peaks are predominantly Lorentzian.
 
@@ -2203,8 +2651,10 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
     What the paper makes testable is *character*, and "predominantly" is a
     comparison rather than a constant: the pattern is predominantly Lorentzian
     where Γ_L exceeds Γ_G, and predominantly so where that holds at more than
-    half the fitted points.  No free constant enters, which is why this guard
-    has no tunable of its own.
+    half the fitted points.  One constant enters, the half
+    (:data:`RESOLUTION_LORENTZIAN_MAJORITY`): the paper prints no number, so
+    "predominantly" read as a majority of the points is rietx's own reading,
+    approved at tier 3 on 2026-12-12.
 
     Fires only on terms this table can actually **move**.  Held at a measured
     instrumental profile they are exactly what the paper prescribes, so
@@ -2250,7 +2700,7 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
         return []
 
     lorentzian = lo > g
-    if lorentzian.sum() * 2 <= tt.size:      # not predominantly, so no claim
+    if lorentzian.sum() <= RESOLUTION_LORENTZIAN_MAJORITY * tt.size:  # not predominantly, so no claim
         return []
     share = float(np.median(g / (g + lo))) if np.all(g + lo > 0.0) else 0.0
     return [GuardFinding.unsupported_resolution(
@@ -2594,6 +3044,28 @@ def _exact_active_bounds(outcome):
     return active
 
 
+def solved_bounds(outcome, bounds):
+    """The box ``outcome``'s solve held, where it recorded one, else ``bounds``.
+
+    ``bounds`` is the table's own ``bounds()`` now.  The two differ where a
+    limit is anchored at a value the commit has since moved: the default cell
+    window, re-centred on the answer, reads the answer as interior although
+    the solver stopped on the window's edge (WP-2018 C3a, Q13).  So the bound
+    test reads the limits the solver used (:attr:`~rietx.optimize.
+    least_squares.LSQOutcome.bounds`), and the table's only on a column a
+    chart change moved, which the record marks ``nan``, or where no solve
+    recorded a box.
+    """
+    import numpy as np
+
+    used = getattr(outcome, "bounds", None)
+    lo, hi = (np.asarray(b, dtype=np.float64) for b in bounds)
+    if used is None or len(used[0]) != len(lo):
+        return lo, hi
+    ulo, uhi = (np.asarray(b, dtype=np.float64) for b in used)
+    return (np.where(np.isnan(ulo), lo, ulo), np.where(np.isnan(uhi), hi, uhi))
+
+
 def bound_findings(bounds, free: list[str], theta, *,
                    cos=None, esd=None, active=None) -> list[GuardFinding]:
     """Free paths whose bound **carried load** — the one place this happens.
@@ -2737,6 +3209,39 @@ def bound_findings(bounds, free: list[str], theta, *,
         # outward would be *lowering* θ, i.e. g > 0; −1 at an upper one
         if sign * c > 0.0 and abs(c) >= BOUND_HIT_COS_MIN:
             out.append(GuardFinding.at_bound(path, c, scaled, limit=which))
+    return out
+
+
+def row_findings(outcome, free: list[str]) -> list[GuardFinding]:
+    """The inequality rows that hold the answer, one finding per block, as
+    :func:`bound_findings` takes the box (WP-2018 Q4).
+
+    WP-1929 keeps a row on its bound in the matrix and flags it
+    ``at_bound``.  A Γ_G² row is that bound on a combination of columns:
+    where the data ask for no Gaussian width at a reflection, the row holds
+    U, V, W and the phase's Gaussian terms together, and before this they
+    read ``at_bound`` False beside free-fit esds, with the only record a
+    ``CONSTRAINT_ACTIVE`` naming no path.  So every free column a holding
+    row reaches is reported, read off the driver's own test
+    (:attr:`~rietx.optimize.least_squares.LSQOutcome.active_rows`: on the
+    face, positive multiplier) where its box set is exact
+    (:func:`_exact_active_bounds`), and nowhere else.
+
+    A tied entry's own bound rows are left out: :func:`tied_bound_findings`
+    reports the tied value, which is the row's meaning, and its source
+    columns are not the thing held.
+    """
+    rows = getattr(outcome, "active_rows", None)
+    if not rows or _exact_active_bounds(outcome) is None:
+        return []
+    out: list[GuardFinding] = []
+    for label in sorted(rows):
+        if pressed_tied_paths({label: 1}):
+            continue
+        mask = rows[label]
+        paths = tuple(p for p, m in zip(free, mask, strict=False) if m)
+        if paths:
+            out.append(GuardFinding.constraint_active(label, paths))
     return out
 
 
@@ -2899,16 +3404,20 @@ def _correlation_findings(corr, free: list[str], threshold: float
     return high, flat
 
 
-def check_guards(table, outcome, threshold: float,
-                 background_threshold: float = BACKGROUND_ABSORPTION_GUARD,
-                 roughness_threshold: float = ROUGHNESS_ABSORPTION_GUARD,
-                 model=None, scan_exchangeability: bool = False) -> GuardReport:
-    """Correlation, bound, background/roughness-absorption, ADP-, strain- and
-    resolution-shape guards.
+def measure_screens(report: GuardReport, table, outcome, model=None, *,
+                    scan_exchangeability: bool = False, absent: Sequence[str] = ()):
+    """Fill ``report``'s ``measured_*`` fields and return the correlation they read.
 
-    ``scan_exchangeability`` additionally runs the WP-1056 held-parameter
-    scan (one extra evaluate-only Jacobian), which only the answer-producing
-    stage should pay for — ``_run_stage`` passes ``stage_index == n_stages``.
+    The one writer of those fields: :func:`check_guards` calls it on a solve's
+    outcome, and a history step on its Jacobian taken again (WP-1990).  The
+    matrix returned is the resolved one the guards threshold, ``None`` where
+    there is none.
+
+    ``absent`` names free columns the caller cannot vouch for.  An R² of one,
+    or on a block that holds one, is left out, by the rule
+    :func:`~rietx.optimize.statistics.block_projection_r2` has for a ``nan``
+    column.  The worst pairs, the soft modes and the exchange scan rank or
+    span every column, so any absent column leaves all three empty.
     """
     import numpy as np
 
@@ -2919,19 +3428,12 @@ def check_guards(table, outcome, threshold: float,
         roughness_absorption,
     )
 
-    report = GuardReport()
-    report.nonpositive_adps = check_adp_positive_definite(table)
-    report.nonpositive_strain = check_stephens_positive(table, model)
-    report.nonpositive_texture = check_texture_positive(table, model)
-    report.nonpositive_peak_width = check_peak_width_positive(table, model)
-    report.nonpositive_resolution = check_resolution_positive(table, model)
-    report.large_biso = check_biso_plausible(table, model)
-    report.negative_biso = check_biso_negative(table, model)
-    report.unsupported_resolution = check_resolution_supported(table, model)
-    report.narrow_humps = check_hump_width(table, model)
     free = table.free_paths
-
-    if outcome.correlation is not None and len(free) > 1:
+    if len(free) < 2:
+        return None
+    gone = [i for i, p in enumerate(free) if p in absent]
+    corr = None
+    if outcome.correlation is not None:
         corr = np.asarray(outcome.correlation)
         if outcome.jac is not None and not outcome.n_aux:
             # a ρ against a direction the Jacobian cannot resolve is rounding
@@ -2948,22 +3450,28 @@ def check_guards(table, outcome, threshold: float,
                 # ``soft_modes``' rule below: the stage already said so
                 if getattr(outcome, "covariance_error", None) is None:
                     raise
-        report.high_correlations, report.flat_directions = (
-            _correlation_findings(corr, free, threshold))
-        # measured once (WP-1056): the same matrix the loop above thresholds
-        report.measured_top_correlations = top_correlations(corr, free)
+        # measured once (WP-1056): the same matrix the guards threshold
+        if not gone:
+            report.measured_top_correlations = top_correlations(corr, free)
 
-    if outcome.jac is not None and len(free) > 1:
-        # measured once: the screened table travels to the result (WP-1055)
-        # and the threshold decides only which rows become findings
+    if outcome.jac is not None:
+        jac = outcome.jac
+        if gone:
+            jac = np.array(jac, dtype=np.float64)
+            jac[:, gone] = np.nan
+        # the screened table travels to the result whole (WP-1055)
         peak_prefixes = (model.peak_component_prefixes() if model is not None
                          else frozenset())
         report.measured_background_absorption = background_absorption(
-            outcome.jac, free, peak_prefixes)
+            jac, free, peak_prefixes)
         report.measured_extra_peak_absorption = extra_peak_absorption(
-            outcome.jac, free, peak_prefixes)
+            jac, free, peak_prefixes)
+        report.measured_roughness_absorption = roughness_absorption(
+            jac, free, peak_prefixes)
+        if gone:
+            return corr
         try:
-            report.measured_soft_modes = soft_modes(outcome.jac, free)
+            report.measured_soft_modes = soft_modes(jac, free)
         except np.linalg.LinAlgError:
             # the unit-column Gram is the matrix the esd computation already
             # failed to eigensolve (WP-1333, issue #225): the stage has said so
@@ -2974,6 +3482,39 @@ def check_guards(table, outcome, threshold: float,
                 raise
         if scan_exchangeability and model is not None:
             report.measured_exchangeability = exchangeability_scan(model, table)
+    return corr
+
+
+def check_guards(table, outcome, threshold: float,
+                 model=None, scan_exchangeability: bool = False) -> GuardReport:
+    """Correlation, bound, ADP-, strain- and
+    resolution-shape guards.
+
+    ``scan_exchangeability`` additionally runs the WP-1056 held-parameter
+    scan (one extra evaluate-only Jacobian), which only the answer-producing
+    stage should pay for — ``_run_stage`` passes ``stage_index == n_stages``.
+    """
+    import numpy as np
+
+    report = GuardReport()
+    report.nonpositive_adps = check_adp_positive_definite(table)
+    report.nonpositive_strain = check_stephens_positive(table, model)
+    report.nonpositive_texture = check_texture_positive(table, model)
+    report.nonpositive_peak_width = check_peak_width_positive(table, model)
+    report.nonpositive_resolution = check_resolution_positive(table, model)
+    report.large_biso = check_biso_plausible(table, model)
+    report.negative_biso = check_biso_negative(table, model)
+    report.unsupported_resolution = check_resolution_supported(table, model)
+    report.narrow_humps = check_hump_width(table, model)
+    free = table.free_paths
+
+    corr = measure_screens(report, table, outcome, model,
+                           scan_exchangeability=scan_exchangeability)
+    if corr is not None:
+        report.high_correlations, report.flat_directions = (
+            _correlation_findings(corr, free, threshold))
+
+    if outcome.jac is not None and len(free) > 1:
         try:
             # no esds, nothing to qualify.  The matrix is the one the
             # covariance cut: a moment angle the stationary test left out
@@ -2986,23 +3527,16 @@ def check_guards(table, outcome, threshold: float,
             # ``soft_modes``' rule above: the stage already said so
             if getattr(outcome, "covariance_error", None) is None:
                 raise
-        for path, r2 in sorted(report.measured_background_absorption.items(),
-                               key=lambda kv: -kv[1]):
-            if r2 > background_threshold:
-                report.background_correlations.append(
-                    GuardFinding.background_absorption(path, r2))
-        for path, r2 in sorted(roughness_absorption(
-                outcome.jac, free, peak_prefixes).items(),
-                               key=lambda kv: -kv[1]):
-            if r2 > roughness_threshold:
-                report.roughness_correlations.append(
-                    GuardFinding.roughness_absorption(path, r2))
 
     report.at_bounds = bound_findings(
-        table.bounds(), free, outcome.theta,
+        solved_bounds(outcome, table.bounds()), free, outcome.theta,
         cos=getattr(outcome, "residual_cosine", None),
         esd=getattr(outcome, "stderr_internal", None),
         active=_exact_active_bounds(outcome))
+    # the rows an LM inequality block holds at the answer, taken as the box
+    # is (WP-2018 Q4): ``at_bound`` projects them, ``CONSTRAINT_ACTIVE`` names
+    # them, and ``refine._guard_diagnostics`` leaves them to that finding
+    report.at_bounds += row_findings(outcome, free)
     # a tied value the LM step held on its own limit (WP-1325): the esds are
     # built only when a tied bound row pressed, which a default table never has
     pressed = pressed_tied_paths(getattr(outcome, "truncated_by", None))

@@ -158,20 +158,19 @@ indexing
 # The top candidate is the true cell, with its axes in a different order.
 # All three [search engines](https://rietx.org/docs/stable/reference/indexing.html#three-engines-and-why-the-default-is-all-of-them) found it.
 #
-# The verdict line names it.
-# rietx names a single cell only when exactly one candidate reaches [high confidence](https://rietx.org/docs/stable/reference/indexing.html#the-confidence-gate), and this one does.
+# It is the only candidate graded [`high`](https://rietx.org/docs/stable/reference/indexing.html#the-confidence-gate).
 # Its row indexes 51 of the 54 usable lines, and the indexer's own [whole-pattern fit](https://rietx.org/docs/stable/reference/indexing.html#the-whole-profile-test), a Pawley fit, reaches Rwp 0.043.
 # The row also counts 24 of the 87 lines it predicts as absent from the pattern.
 # The gate reads only the absent lines that no space group could remove, inside the first twenty lines, and here there are none.
 # The three lines it leaves are the candidate's [`unindexed_two_theta`](https://rietx.org/docs/stable/reference/indexing.html#one-candidate), printed below.
 # The one near 36° is two reflections 0.05° apart, fitted as one line between them.
 #
-# The verdict depends on every search finishing.
-# An engine stopped by `budget_seconds` makes the row say [`search_incomplete`](https://rietx.org/docs/stable/reference/indexing.html#presets-budgets-and-the-three-states-of-a-system), and the verdict line then says NO CELL.
+# The grade depends on every search finishing.
+# An engine stopped by `budget_seconds` makes the row say [`search_incomplete`](https://rietx.org/docs/stable/reference/indexing.html#presets-budgets-and-the-three-states-of-a-system), and the grade then drops to `medium`.
 #
-# That fit leaves no observed peak unmatched, so the row raises no [`INDEX_IMPURITY_LINES`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-impurity-lines) warning and gives no sign of a second phase.
+# That fit leaves no observed peak unmatched ([`unmatched_observed`](https://rietx.org/docs/stable/reference/indexing.html#the-whole-profile-test) is 0), so it gives no sign of a second phase.
 #
-# [`best_or_none()`](https://rietx.org/docs/stable/reference/indexing.html#the-result-object) returns a cell only when the gate passes.
+# [`best_or_none()`](https://rietx.org/docs/stable/reference/indexing.html#the-result-object) returns a cell only when exactly one candidate is `high`.
 # Here it returns the candidate.
 
 # %%
@@ -181,8 +180,8 @@ print(indexing.best_or_none())
 # The candidate prints every field, its figures of merit included.
 # [Indexing](https://rietx.org/docs/stable/theory/indexing.html#figures-of-merit-in-both-directions) explains the figures of merit behind the ranking.
 #
-# When no candidate reaches high confidence, `best_or_none()` returns `None` and the result carries [`INDEX_ABSTAINED`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-abstained).
-# Notebook 03b runs this search on a shorter scan of the same pattern, where rietx names no cell.
+# When no candidate reaches high confidence, `best_or_none()` returns `None`.
+# Notebook 03b runs this search on a shorter scan of the same pattern, where it does.
 #
 # ## Check the candidate with Pawley
 #

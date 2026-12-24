@@ -52,7 +52,7 @@ def gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("series-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -187,6 +187,10 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     # the unticked group was held on every pattern of both walks
     assert all(set(e.held_values) == {"instrument.zero_shift"}
                for e in session._series_run["result"].entries)
+    # an agent is told which pattern is drawn, since result() is not its (WP-2401)
+    page.wait_for_timeout(600)  # the page's own wait
+    assert "ramp0" in page.locator("section.graphs .gtitle").inner_text()
+    assert session._agent_sees()["pattern_label"] == "ramp0"
     assert not page.errors, page.errors
     page.close()
 
@@ -549,7 +553,7 @@ def map_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("map-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -608,6 +612,9 @@ def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, fi
     page.mouse.click(x, box["y"] + frame["T"] + rh * 2.5)
     page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'ramp2'")
     assert page.locator(".mapgraph .width input").is_visible()
+    page.wait_for_timeout(600)  # the page's own wait
+    shown = session._agent_sees()
+    assert (shown["graph"], shown["pattern_label"]) == ("map", "ramp2")  # WP-2401
     # one selection for every view (round 12, call 2): the Map's click marks
     # the Patterns table's row and moves the Pattern graph, and a row click
     # there moves the Map
@@ -685,7 +692,7 @@ def test_a_file_of_several_scans_lists_them_and_adds_the_ticked(browser, tmp_pat
                          state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        page = _open_next(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", 1440)
+        page = _open_next(browser, httpd.link, 1440)
         page.locator("button.mbtn.wf").click()
         page.get_by_role("menuitemradio", name="Series", exact=True).click()
         page.wait_for_selector(".wfsteps .empty")
@@ -763,6 +770,10 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
     rows = _rows(page)
     assert rows[0][4] == "first fit" and rows[1][4].startswith("previous"), rows
 
+    # with an agent attached, whose panel and status line say the range: a graph
+    # just rebuilt has none, and once said so by an error (WP-2401)
+    session.agent_wait_for_reply({"look": "1"})
+
     # one 2θ zoom: a drag across the Map zooms the Pattern graph
     page.get_by_role("tab", name="Map", exact=True).click()
     page.wait_for_selector(".mapgraph canvas")
@@ -803,7 +814,7 @@ def axis_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("axis-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -867,7 +878,7 @@ def carry_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("carry-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -912,7 +923,7 @@ def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path
              for i in range(n)]
     session = GuiSession(_project(tmp_path / "long.rex", paths[0]), state_dir=tmp_path / "state")
     httpd = _start(session)
-    page = _open_next(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", 1440)
+    page = _open_next(browser, httpd.link, 1440)
     try:
         page.locator("button.mbtn.wf").click()
         page.get_by_role("menuitemradio", name="Series", exact=True).click()
@@ -980,8 +991,8 @@ def saved_gui(tmp_path_factory, files):
     first = GuiSession(_project(root, files[0]), state_dir=state)
     httpd = _start(first)
     try:
-        _stage(Client(httpd.server_address[1]), files)
-        _run(Client(httpd.server_address[1]))
+        _stage(Client(httpd.server_address[1], httpd.key.value), files)
+        _run(Client(httpd.server_address[1], httpd.key.value))
     finally:
         first.close()
         httpd.shutdown()
@@ -990,7 +1001,7 @@ def saved_gui(tmp_path_factory, files):
     session = GuiSession(rx.Project.open(root), state_dir=state)
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         series_mod.MAP_REPLAY_SECONDS = was
         session.close()
@@ -1048,8 +1059,8 @@ def refused_gui(tmp_path_factory, files):
     first = GuiSession(_project(root, files[0]), state_dir=state)
     httpd = _start(first)
     try:
-        _stage(Client(httpd.server_address[1]), files)
-        _run(Client(httpd.server_address[1]))
+        _stage(Client(httpd.server_address[1], httpd.key.value), files)
+        _run(Client(httpd.server_address[1], httpd.key.value))
     finally:
         first.close()
         httpd.shutdown()
@@ -1057,7 +1068,7 @@ def refused_gui(tmp_path_factory, files):
     session = GuiSession(rx.Project.open(root), state_dir=state)
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
