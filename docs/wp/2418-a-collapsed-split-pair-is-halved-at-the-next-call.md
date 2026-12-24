@@ -34,6 +34,10 @@ the end of every call. The split-site test reads the fit's own split
 - [x] Keep the answer's split on the `Refinement` until an edit or a checkout.
 - [x] Run every refit made after a fit under the settings that fit ended on (#2607, folded in here
       2026-12-24).
+- [ ] Carry the recorded free set to the new DOF numbering when a site lands on a special position.
+      On the toy's mirror `dof.1` changes from y to z, and `_record_free_paths` writes the fit's old
+      names after `_write_back` has carried them. So the next stage frees a z the caller had held.
+      Older than the 2026-12-24 work, and it needs a DOF freed by name, not by `dof.*`.
 - [ ] Yue's: record it on the history node, so that `replay` keeps it. This is a stored-format
       change.
 
@@ -72,11 +76,14 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
     the trial stands. Every table build rederives those rows to zero, so an absolute value added the
     fit's own step, and each earlier probe's, again.
 
-  - `/code-review high --fix` found three more, each fixed. After a checkout and `report()`, a refit
+  - `/code-review high --fix` found six more. Five are fixed, and the last is the new task above: with
+    z held and y freed by name, the interval of the collapsed atom's B now reads ±2.5 esd with
+    `fit_is_minimum` `False`, where it used to stop on `"error"`. After a checkout and `report()`, a refit
     ran under the settings of whichever fit the object made last, and now runs under the recorded
     step's. The fit's σ was kept for any pattern with the same counts, and is now kept only where the
     esds agree too. `qpa`, the distances and the ranged `reflection_table` counted a collapsed site
-    afresh.
+    afresh, as did the GUI's slider preview. The count was also lost where `fit` restores a better
+    Le Bail pass or undoes a rejected warm refit.
 
   *Measured* (Windows, `[dev]`, Python 3.12, simulated patterns).
   - The issue's pattern, LaB6 and Si, 1e5 counts in the strongest channel. The 95 % interval of the
@@ -138,7 +145,8 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
     its closing compile is skipped.
   - A joint fit does not read `Stage.window_slack_deg` and does not say so. No refusal was added.
 
-  *Next.* Yue decides the last task, a stored field on the history node. Nothing else is open here.
+  *Next.* The free-set task, which needs the slow suite since every fit records that set. Then Yue
+  decides the last task, a stored field on the history node.
 - **2026-12-23** — Filed when WP-2053 closed (PR #2558, ghostshift runner). No open WP owns the
   split between calls: a search of the open files for `SITE_MULTIPLICITY_KEPT` and the orbit split
   found only WP-2053, whose own question is answered. Nothing was built or re-measured.

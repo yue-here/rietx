@@ -382,3 +382,36 @@ def test_the_window_s_preview_draws_the_fit_s_count(truth, collapsed):
     base = preview._base(Project(refinement=ref, data=truth, doc=SimpleNamespace(
         mode="rietveld", two_theta_limits=None)))
     assert len(orbit_split_of(base.model)[0][O1][0]) == 8
+
+
+def test_a_kept_le_bail_pass_keeps_the_count(truth, collapsed):
+    """Keep-best restores the better pass's state, which is no checkout.
+    Before, the next call read the pair as one atom at 10 O."""
+    ref, _ = collapsed
+    noisy = truth.model_copy(update={"intensity": np.random.default_rng(3).poisson(
+        np.asarray(truth.intensity)).astype(float).tolist()})
+    res = ref.fit(noisy, mode="lebail", telemetry=False, plan=rx.RefinementPlan(
+        stages=[rx.Stage("w", ["instrument.profile.w", "instrument.background.*"])],
+        lebail_passes=6))
+    stop = next(d for d in res.diagnostics
+                if d.code == "LEBAIL_ALTERNATION_STOPPED")
+    assert "Pass 1 of 2 was kept" in stop.message      # the premise: a restore
+    assert len(ref._split_now()[0][O1][0]) == 8
+
+
+def test_a_rejected_warm_refit_keeps_the_count(truth, collapsed, monkeypatch):
+    """A refit thrown away goes back to the answer's state and its counts, also
+    where the staged run after it is cancelled before its first stage."""
+    import sys
+
+    ref, _ = collapsed
+    token = rx.CancelToken()
+
+    def reject(result):
+        token.cancel()
+        return True
+
+    monkeypatch.setattr(sys.modules["rietx.refine"], "_rejected", reject)
+    with pytest.raises(rx.RefinementCancelled):
+        ref.fit(truth, plan=ref._last_plan, telemetry=False, cancel=token)
+    assert len(ref._split_now()[0][O1][0]) == 8

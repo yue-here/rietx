@@ -8736,6 +8736,7 @@ class Refinement:
         start = self.snapshot()
         pending = [r.model_copy(deep=True) for r in self._pending_reflections]
         head = self._head_id
+        answer_split = self._answer_split
         before = 0 if tree is None else len(tree.order)
         try:
             result = self._fit_plan(data, mode=mode, plan=_collapse(plan),
@@ -8750,6 +8751,8 @@ class Refinement:
                                           notes={"refit_discarded": "true"})
                 self._restore_state(start)
                 self._pending_reflections = pending
+                # ``start`` is the last answer's state, so its site counts hold
+                self._answer_split = answer_split
                 if tree is not None and head is not None:
                     tree.set_head(head)
                     self._head_id = head
@@ -8955,7 +8958,10 @@ class Refinement:
 
     def _keep_pass(self, result, state, head, fit_view) -> None:
         """Restore the pass ``_fit_lebail_alternation`` decided to keep."""
+        # no pass moves an atom, so the kept state's site counts are the last's
+        answer_split = self._answer_split
         self._restore_state(state)
+        self._answer_split = answer_split
         # ``_restore_state`` drops the fit's view of the values (it is what
         # ``checkout`` needs), but these *are* the values the kept pass
         # fitted, so ``result_``, ``report()``, ``predict()`` and the
