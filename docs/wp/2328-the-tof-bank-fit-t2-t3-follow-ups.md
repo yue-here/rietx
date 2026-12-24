@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-12-22 — a bank mixture's weight fractions are pinned (PR #2107); the post-fit verbs are PR #2135; the hump's stored unit waits on Yue; Layer 0 is Mike's PR #2253; the TOFSource refusals remain
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
-Priority: P3 2026-12-22 — was P2 for #2073, which PR #2018 fixed on `main`; each item left (a stored label, the post-fit verbs, views a bank fit lacks) has a workaround
+Priority: P2 2026-12-24 — was P3: two silent wrong numbers on a path few fits run, a curve beside an excluded region (#2594) and a TOPAS width law read as a constant (#2587)
 
 ## Goal
 
@@ -58,6 +58,25 @@ and the compile refuses either at or below `_MIN_RATE`. No test has data that
 pull `alpha1` down.
 
 ### Inherited
+
+- **2026-12-24, from the issue triage: four time-of-flight issues, all reproduced.** Checked at `0b6208092` (Windows, `[dev]`),
+  each with its issue's own script. All four are Mike's area, and he filed them.
+  - **#2594, a silent wrong curve.** `predict(result.tof)` is wrong beside an excluded region on a
+    counts bank: off by 72.0 at 21989 µs, where the calculated intensity is 64.0. `result.y_calc` and
+    `predict()` are right. `compile_tof_model` takes the channel widths from the grid it is passed, so
+    the gap reads as a wide channel. *First half, no decision needed:* where every grid point is a
+    channel of the last fit's pattern, take the widths from that fit. *Second half:* refusing a bare
+    grid with a gap needs a limit on how uneven a grid may be, and turns away grids accepted today.
+    Mike's call. He plans the first half after his open PRs.
+  - **#2587, a silent wrong width.** `read_topas_inp` reads `prm w = 3 D_spacing;: 4.5` as the constant
+    4.5, so a width proportional to d becomes flat (σ₀ 2.759 and σ₁ 0, against 0 and 1.226 without the
+    printed value). In `_read_bank` the `names` map prefers the value over the equation. The issue's fix
+    is to keep the equation wherever it reaches `D_spacing`. No real file seen has the pattern. The task
+    below for PR #2237's review has the neighbouring case, `start_X = Xm;: 1000`, and one session does both.
+  - **#2583 and #2584** are the two halves of the task below for PR #2253's review. #2583 here: finding
+    the line tops takes 2.36 s against 0.81 s for one evaluation (9194 lines, 1162 outside the data).
+    #2584 here: `ref.report()` counts 25 unmatched peaks, and `summary(report=build_report(result))`
+    prints 0. `plot_for_vlm(result)` promises dotted lines and draws none.
 
 - **2026-12-20, from the issue triage (#193, #1982): Mike's 2026-12-07 order
   for the bank's structure-free route is recorded nowhere.** On #1982 Mike
