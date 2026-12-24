@@ -125,6 +125,19 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-24, from PR @@PR@@'s tests: on a joint fit, a mixed position's stationary-angle finding
+  contradicts its own report row. For Mike.** `MOMENT_ANGLE_STATIONARY` can say "The data do not
+  support the moment of phases.0.atoms.0.moment.dof0 (MOMENT_UNSUPPORTED), so its angles give no
+  direction" where no `MOMENT_UNSUPPORTED` fired and the row says the position's support was not
+  tested. `joint.py`'s call of `moment_angle_stationary_diagnostics` passes no `positions=`, so each
+  atom's modulus is judged alone on its own esd. Measured on `main` at `ed1a60830` (win32, `[dev]`):
+  the NiO `R -3 m:R` child with Ni and Co half and half, 1.0 and 2.0 μ_B along [1 1 1], two
+  simulated neutron patterns (1.886 and 1.6 Å), Ni's angles free and Co's fixed. Ni's modulus reads
+  0.56 ± 0.82 μ_B, and the position reads 1.505 μ_B against a truth of 1.5. The first form
+  `refine._build_result` writes has the same gap. A single fit then replaces it with one that knows
+  the positions, unless its interval refits are off or were cancelled (the cancelled case is read,
+  not run). No number moves. Not fixed here.
+
 - **2026-12-24, from the issue triage in PR #2595 (#2585, a bug): at k ≠ 0 `solve_magnetic` refines the cell
   and Biso the caller fixed.** Checked at `0b6208092` (Windows, `[dev]`) with the issue's script: after
   `set_vary(..., False)` on a = 3.901 Å, c = 10.2 Å and Biso 0.4 and 0.6, the solve at (½, ½, 0) returns
@@ -1271,6 +1284,26 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-24 (3rd session) — a mixed position's direction lines are tested, and the Status names #1692 again (PR @@PR@@)
+
+Two small things left by PR #1725's merge (a ghostshift runner). Where two magnetic atoms share a
+position, a test now checks that the report names the direction of the atom it tested. Nothing was
+wrong there on a single fit. A joint fit has a wrong sentence, filed under `### Inherited`.
+
+- *Done.* The Status line lists #1692's moment per position again. The branch of #1725 lost it when it
+  merged `main` on 2026-12-23 (`77bd307b7`). #1692 is open and is Mike's to close.
+- *Done.* Two tests in `tests/test_unnamed_group_report.py`, each run with either atom as the tested
+  one. The first gives the atoms different directions, lets one atom's angles leave the covariance,
+  and reads that atom's own direction in the parent's frame. The second reads the flat-rotation sentence
+  of a mixed position's row, the combination #1725's last merge settled by hand with no test. Three
+  planted errors each fail them: the direction read from atom 0, the axis in crystal axes, and the
+  sentence on every row.
+- *Checked by whole fits, not kept as tests* (30 to 61 s each). Ni/Co on the NiO child, one atom fixed on
+  [1 1 1] and the other free, both ways round: the finding names the free atom and [1, 1, 1] of the
+  parent. With one atom's polar angle free and no azimuth, the flat-rotation sentence is on that atom's
+  row alone.
+- *Next.* Mike's two follow-ups on #1692, and the joint fit's sentence.
 
 ### 2026-12-24 (2nd session) — the k-search states its chance level in the manual, and its records say what was measured (PR #2605)
 
