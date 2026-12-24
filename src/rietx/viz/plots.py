@@ -1688,13 +1688,15 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
     delta = y_obs - y_calc
 
     # the list the report filled, in the abscissa plotted: a bank's regions and
-    # residual peaks are in ``tof_*``, in µs (#1978)
+    # unmatched peaks are in ``tof_*``, in µs (#1978)
     if result.axis == "tof":
         regions = [(r.tof_lo, r.tof_hi, r) for r in report.tof_regions]
-        peaks = [p.tof for p in report.tof_residual_peaks if p.height_over_sigma > 0]
+        peaks = [u.tof for u in report.tof_unmatched if u.kind == "unmatched_obs"]
+        marked = "observed peaks no reflection matches"
     else:
         regions = [(r.two_theta_lo, r.two_theta_hi, r) for r in report.regions]
         peaks = [p.two_theta for p in report.residual_peaks if p.height_over_sigma > 0]
+        marked = "residual peaks above the curve"
     regions = sorted(regions, key=lambda t: -t[2].chi2_share)[:n_regions]
     n_cols = max(len(regions), 1)
     residual_ink, region_ink = _VLM_INK[style]
@@ -1726,7 +1728,7 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
         if annotate:
             heads.append(ax.set_title(
                 f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
-                f"shaded = worst regions, marks below = residual peaks above the curve"))
+                f"shaded = worst regions, marks below = {marked}"))
         ax.set_ylabel("intensity")
         _legend(ax)             # the title is set by now, or absent
         # the panel's name in rietx.help.DIAGNOSTIC_VIEWS, which a diagnostic's

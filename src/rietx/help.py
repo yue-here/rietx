@@ -3844,7 +3844,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "phase. Both widths are in µs. A hump given no width keeps the 5.0 default, "
             "read there as 5 µs, and this reports that too. The factor of 4 is applied "
             "unmeasured on a bank, so compare the hump's width with the reflections near it "
-            "yourself. A bank's residual peaks are in `FitReport.tof_residual_peaks`. An "
+            "yourself. A bank's unmatched peaks are in `FitReport.tof_unmatched`. An "
             "angle-scanned pattern gets no such warning: "
             "`RefinementResult.hump_width_ratios` holds its humps' widths."
         ),
@@ -7174,7 +7174,7 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
 #: standard library at its top.
 RESULT_FIELD_TYPES: tuple[str, ...] = (
     "RefinementResult", "StageResult", "SeriesEntry", "SeriesResult",
-    "ResidualPeak", "TOFResidualPeak", "FlankEvidence", "StrainAnalysis")
+    "ResidualPeak", "TOFUnmatchedPeak", "FlankEvidence", "StrainAnalysis")
 
 #: One entry per field of every type in :data:`RESULT_FIELD_TYPES`, keyed
 #: ``"<Type>.<field>"`` (WP-2037).  A number in a result field costs nothing
@@ -8698,42 +8698,33 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         anchor="reference/report.html#residual-peaks",
     ),
-    # ---------------------------------------------------------- TOFResidualPeak
-    "TOFResidualPeak.tof": HelpEntry(
+    # ---------------------------------------------------------- TOFUnmatchedPeak
+    "TOFUnmatchedPeak.tof": HelpEntry(
         title="Position",
-        description="Where the peak of the difference curve sits, as a flight time.",
+        description="Where the residual peak or trough sits, as a flight time.",
         unit="µs",
     ),
-    "TOFResidualPeak.height_over_sigma": HelpEntry(
+    "TOFUnmatchedPeak.height_over_sigma": HelpEntry(
         title="Height",
-        description="As `ResidualPeak.height_over_sigma`, in units of the local esd.",
+        description="In units of the local esd. Positive for a trough too.",
     ),
-    "TOFResidualPeak.phase": HelpEntry(
-        title="Nearest reflection's phase",
+    "TOFUnmatchedPeak.kind": HelpEntry(
+        title="Which side is missing",
         description=(
-            "As `ResidualPeak.phase`: the phase whose reflection is drawn nearest the peak."
+            "`unmatched_obs`: a peak above the calculated curve with no reflection "
+            "within `match_tol_us`. `unmatched_calc`: the observed curve falls below "
+            "the calculated one at a reflection."
         ),
     ),
-    "TOFResidualPeak.hkl": HelpEntry(
-        title="Nearest reflection",
+    "TOFUnmatchedPeak.match_tol_us": HelpEntry(
+        title="Matching radius",
         description=(
-            "As `ResidualPeak.hkl`: the Miller indices of the nearest reflection."
+            "How near the top of a reflection's drawn profile had to be. `None` "
+            "where the model has no reflection."
         ),
-    ),
-    "TOFResidualPeak.reflection_tof": HelpEntry(
-        title="Nearest reflection's position",
-        description="The top of that reflection's drawn profile, as a flight time.",
         unit="µs",
     ),
-    "TOFResidualPeak.reflection_offset_fwhm": HelpEntry(
-        title="Distance to the nearest reflection",
-        description=(
-            "The peak's position minus `reflection_tof`, divided by that reflection's "
-            "drawn width, as `ResidualPeak.reflection_offset_fwhm`."
-        ),
-        anchor="reference/report.html#on-a-time-of-flight-bank",
-    ),
-    "TOFResidualPeak.flank": HelpEntry(
+    "TOFUnmatchedPeak.flank": HelpEntry(
         title="Against the drawn peaks",
         description=(
             "As `ResidualPeak.flank`, with the drawn peak in `peak_tof` and "

@@ -35,6 +35,7 @@ from .schemas import (
     LEBAIL_GAP_TOL,
     OFF_REGION_CHI2_RED_HIGH,
     OFF_REGION_DW_LOW,
+    VALIDITY_RADIUS_FWHM,
     BackgroundEvidence,
     FitReport,
     FlankEvidence,
@@ -42,7 +43,7 @@ from .schemas import (
     Region,
     ResidualPeak,
     TOFRegion,
-    TOFResidualPeak,
+    TOFUnmatchedPeak,
 )
 
 
@@ -374,26 +375,28 @@ TOF_REGION_GAP_CHANNELS = 20.0
 #:
 #: **Layer 0 runs on a time-of-flight bank in the bank's own abscissa**, into
 #: :attr:`~rietx.report.schemas.FitReport.tof_regions` and
-#: :attr:`~rietx.report.schemas.FitReport.tof_residual_peaks`, because
+#: :attr:`~rietx.report.schemas.FitReport.tof_unmatched`, because
 #: :class:`~rietx.report.schemas.Region` and
 #: :class:`~rietx.report.schemas.ResidualPeak` name their positions
 #: ``two_theta*`` and a consumer reading a field of that name is entitled to
 #: degrees.  ``regions`` and ``residual_peaks`` stay empty on a bank.
 #:
-#: What it cannot do without the compiled model is place its lines.  The two
-#: exponentials put the top of a drawn line late or early of its flight time
-#: by up to a good part of its width, and the regions are cut around the tops
-#: and each residual peak's distance is counted from one.  A report built from
-#: the result alone has neither, and abstains with this reason.  What still
-#: speaks is everything whose fields carry no axis: Rwp, GoF, the background
-#: evidence, the identifiability section, the geometry table and the
-#: microstructure blocks.
+#: What it cannot do without the compiled model is match a residual peak to a
+#: reflection.  No fixed window in µs fits a bank, whose widths grow with the
+#: flight time.
+#: So the radius is :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` times
+#: the FWHM the fit drew at the nearest reflection, the radius the satellite
+#: arm matches within on a scan, and the widths are the model's.  A report
+#: built from the result alone has none, and abstains with this reason rather
+#: than calling every peak unmatched.  What still speaks is everything whose
+#: fields carry no axis: Rwp, GoF, the background evidence, the
+#: identifiability section, the geometry table and the microstructure blocks.
 TOF_LAYER0_ABSTENTION = (
     "the fitted abscissa is a flight time in microseconds, and a bank's "
-    "regions and residual peaks are placed against the lines the fit drew, "
-    "which a report built from the result alone does not have; "
+    "unmatched-peak census matches within a radius read off the peak widths "
+    "the fit drew, which a report built from the result alone does not have; "
     "Refinement.report(), or build_report with model= and values=, fills "
-    "FitReport.tof_regions and FitReport.tof_residual_peaks. The residual "
+    "FitReport.tof_regions and FitReport.tof_unmatched. The residual "
     "statistics, the background evidence and the identifiability section "
     "below are axis-free and did run")
 
@@ -403,30 +406,41 @@ TOF_LAYER0_ABSTENTION = (
 TOF_LAYER1_ABSTENTION = (
     "the fitted abscissa is a flight time in microseconds: Layer 1 attributes "
     "misfit against templates in 2θ, so Layer 1 and Layer 2 did not run. "
-    "Layer 0's regions and residual peaks are in FitReport.tof_regions and "
-    "FitReport.tof_residual_peaks, in µs")
+    "Layer 0's regions and unmatched peaks are in FitReport.tof_regions and "
+    "FitReport.tof_unmatched, in µs")
 
-def _census_summary(n_total: int, kept: list, rest: list, peaks: list, *,
-                    min_peak_sigma: float) -> str:
-    """Layer 0's summary lines, one text for a scan and a bank (#1978)."""
+def _region_line(n_total: int, kept: list, rest: list) -> str:
+    """Layer 0's summary line on its regions, one text for a scan and a bank."""
     # One sentence a line (WP-1985): a reader scans the lines, and the
     # statistics this used to open with are the report's own rwp and gof.
-    summary = (f"{n_total} misfit regions. The top {len(kept)} carry "
-               f"{sum(r.chi2_share for r in kept):.0%} of χ²")
+    line = (f"{n_total} misfit regions. The top {len(kept)} carry "
+            f"{sum(r.chi2_share for r in kept):.0%} of χ²")
     if rest:
-        summary += (f" and the other {len(rest)} carry "
-                    f"{sum(r.chi2_share for r in rest):.0%}")
-    summary += ".\n"
+        line += (f" and the other {len(rest)} carry "
+                 f"{sum(r.chi2_share for r in rest):.0%}")
+    return line + ".\n"
+
+
+def _residual_peak_line(peaks: list[ResidualPeak], min_peak_sigma: float) -> str:
+    """A scan's summary line on its residual peaks."""
     if not peaks:
-        return summary + f"No residual peak is listed at {min_peak_sigma:g}σ."
+        return f"No residual peak is listed at {min_peak_sigma:g}σ."
     top = peaks[0]
-    at = (f"{top.tof:.0f} µs" if isinstance(top, TOFResidualPeak)
-          else f"{top.two_theta:.2f}°")
     above = sum(p.height_over_sigma > 0 for p in peaks)
-    return summary + (
-        f"{len(peaks)} residual peak(s): {above} above the calculated curve and "
-        f"{len(peaks) - above} below, the largest {top.height_over_sigma:+.0f}σ "
-        f"at {at}.")
+    return (f"{len(peaks)} residual peak(s): {above} above the calculated curve and "
+            f"{len(peaks) - above} below, the largest {top.height_over_sigma:+.0f}σ "
+            f"at {top.two_theta:.2f}°.")
+
+
+def _unmatched_line(obs: list[TOFUnmatchedPeak]) -> str:
+    """A bank's summary line on the residual peaks no reflection matches."""
+    line = f"{len(obs)} observed peak(s) match no reflection"
+    # the line every reader scans points at the evidence when any row sits on
+    # a drawn flank (WP-1977, ruled 2026-11-02): the cause is the reader's
+    n_flank = sum(1 for u in obs if u.flank is not None and u.flank.on_flank)
+    if n_flank:
+        line += f" ({n_flank} on a drawn flank: see TOFUnmatchedPeak.flank)"
+    return line + "."
 
 
 def _nearest(sorted_values: np.ndarray, to: np.ndarray) -> np.ndarray:
@@ -438,8 +452,8 @@ def _nearest(sorted_values: np.ndarray, to: np.ndarray) -> np.ndarray:
     return np.where(nearer, below, k)
 
 
-def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
-                        where: str) -> list[dict]:
+def _nearest_reflection(at: np.ndarray, result: RefinementResult,
+                        drawn) -> list[dict]:
     """For each residual position in ``at``, the fields of a row that name the
     line nearest it, the first where two share a position.
 
@@ -447,10 +461,8 @@ def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
     disagree.  A declared extra peak is one of them, under its reserved key
     with no indices: left out, a residual on it would read as far from every
     line.  Its width is the caller's own parameter, so its offset is ``None``.
-    ``drawn`` is ``(tick position, place, FWHM)`` of every line the model
-    draws: ``place`` is where a line stands for this purpose, and ``None``
-    leaves the ticks where they are and the offset unmeasured.  ``where``
-    names the position field.
+    ``drawn`` is ``(position, FWHM)`` of every line the model draws, and
+    ``None`` leaves the offset unmeasured.
     """
     names: list[str] = []
     hkls: list[list[int] | None] = []
@@ -468,35 +480,32 @@ def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
     if drawn is not None and len(drawn[0]):
         order = np.argsort(drawn[0], kind="stable")
         line = order[_nearest(drawn[0][order], place)]
-        place = np.where(phases, drawn[1][line], place)
-        fwhm = np.where(phases, drawn[2][line], 0.0)
+        place = np.where(phases, drawn[0][line], place)
+        fwhm = np.where(phases, drawn[1][line], 0.0)
     order = np.argsort(place, kind="stable")
     out = []
     for x, j in zip(at, order[_nearest(place[order], at)], strict=True):
         wide = fwhm is not None and fwhm[j] > 0
         out.append({
-            "phase": names[j], "hkl": hkls[j], where: float(place[j]),
+            "phase": names[j], "hkl": hkls[j],
+            "reflection_two_theta": float(place[j]),
             "reflection_offset_fwhm": (float((x - place[j]) / fwhm[j])
                                        if wide else None)})
     return out
 
 
-def _residual_peaks(x: np.ndarray, y_obs: np.ndarray, y_calc: np.ndarray,
+def _residual_peaks(tt: np.ndarray, y_obs: np.ndarray, y_calc: np.ndarray,
                     sigma: np.ndarray, result: RefinementResult, drawn, *,
                     above: np.ndarray, below: np.ndarray,
-                    min_peak_sigma: float) -> list:
-    """The report's rows for the peaks ``above`` and ``below``, largest first."""
-    tof = result.axis == "tof"
-    row = TOFResidualPeak if tof else ResidualPeak
-    at, where = (("tof", "reflection_tof") if tof
-                 else ("two_theta", "reflection_two_theta"))
-    flank = _flank_evidence([int(i) for i in above], x, y_obs, y_calc, sigma,
-                            min_sigma=min_peak_sigma, tof=tof)
+                    min_peak_sigma: float) -> list[ResidualPeak]:
+    """A scan's rows for the peaks ``above`` and ``below``, largest first."""
+    flank = _flank_evidence([int(i) for i in above], tt, y_obs, y_calc, sigma,
+                            min_sigma=min_peak_sigma)
     idx = np.concatenate([above, below]).astype(np.intp)
     height = (y_obs - y_calc)[idx] / sigma[idx]
-    near = _nearest_reflection(x[idx], result, drawn, where)
-    peaks = [row(**{at: float(x[i])}, height_over_sigma=float(h), **n,
-                 flank=flank.get(int(i)))
+    near = _nearest_reflection(tt[idx], result, drawn)
+    peaks = [ResidualPeak(two_theta=float(tt[i]), height_over_sigma=float(h), **n,
+                          flank=flank.get(int(i)))
              for i, h, n in zip(idx, height, near, strict=True)]
     peaks.sort(key=lambda p: -abs(p.height_over_sigma))
     return peaks
@@ -513,8 +522,8 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     that reflection's drawn width.  The regions are cut around every residual
     maximum of that height, so one the list leaves out still lies in a region.
 
-    On a time-of-flight bank the regions and the residual peaks run in µs into
-    ``tof_regions`` and ``tof_residual_peaks`` when ``model`` and ``values``
+    On a time-of-flight bank the regions and the unmatched-peak census run in
+    µs into ``tof_regions`` and ``tof_unmatched`` when ``model`` and ``values``
     are given, and abstain without them; see :data:`TOF_LAYER0_ABSTENTION`.
     """
     if result.axis == "tof":
@@ -573,8 +582,7 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     # --- the residual peaks, every one of them (WP-2004)
     drawn = None
     if model is not None and values is not None:
-        pos, fwhm = _peak_widths(model, values)
-        drawn = (pos, pos, fwhm)
+        drawn = _peak_widths(model, values)
     peaks = _residual_peaks(
         tt, y_obs, y_calc, sigma, result, drawn, above=peaks_obs,
         below=residual_peak_indices(-resid_norm, min_peak_sigma=min_peak_sigma,
@@ -585,8 +593,8 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     n_total = len(regions)
     kept = regions[:top_n]
     rest = regions[top_n:]
-    summary = _census_summary(n_total, kept, rest, peaks,
-                              min_peak_sigma=min_peak_sigma)
+    summary = (_region_line(n_total, kept, rest)
+               + _residual_peak_line(peaks, min_peak_sigma))
 
     # The background section takes the *full* segmentation, not the top-N kept
     # above: a channel outside the fifteen largest regions is in a small one,
@@ -602,24 +610,23 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
 
 
 def _drawn_lines(model, values: dict[str, float]
-                 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(flight time, apex, FWHM) of every reflection of a bank model, in µs.
+                 ) -> tuple[np.ndarray, np.ndarray]:
+    """(apex, FWHM) of every reflection of a bank model, in µs.
 
     The bank twin of :func:`rietx.report.satellites._peak_widths`: read from
     :meth:`~rietx.model.forward_tof.CompiledTOFModel.phase_peaks`, so the
-    width is the one the fit drew there, the specimen's broadening
+    radius is the width the fit drew there, the specimen's broadening
     included, and :meth:`~rietx.model.forward_tof.CompiledTOFModel.peak_fwhm`
     of its four shape parameters.  The place is where the drawn profile is
     highest, not the reflection's flight time: the back-to-back exponentials
-    put the maximum of the peak late or early, and a residual on top of a
-    drawn line would read as lying off it.  A line whose
+    put the maximum of the peak late or early by up to a radius, and a
+    residual on top of a drawn line would read as matching none.  A line whose
     position or width is not finite is left out, and one with no calculated
     intensity is kept, as a scan's ticks keep it.
     """
     # the maximum lies within one FWHM of the reflection; steps of 0.01 FWHM
-    # place it far closer than any use of it needs
+    # are far inside a radius of VALIDITY_RADIUS_FWHM
     span = np.linspace(-1.0, 1.0, 201)
-    pos: list[np.ndarray] = []
     apex: list[np.ndarray] = []
     fwhm: list[np.ndarray] = []
     for ip in range(len(model.phases)):
@@ -636,26 +643,52 @@ def _drawn_lines(model, values: dict[str, float]
             dt = f[:, None] * span[None, :]
             drawn = np.asarray(model.profile_at(
                 dt, *(v[good][:, None] for v in shape)), dtype=np.float64)
-            pos.append(p)
             apex.append(p + dt[np.arange(len(p)), np.argmax(drawn, axis=1)])
             fwhm.append(f)
     if not apex:
-        return np.zeros(0), np.zeros(0), np.zeros(0)
-    return np.concatenate(pos), np.concatenate(apex), np.concatenate(fwhm)
+        return np.zeros(0), np.zeros(0)
+    return np.concatenate(apex), np.concatenate(fwhm)
+
+
+def _match_radius(x: np.ndarray, rows: np.ndarray, apex: np.ndarray,
+                  fwhm: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Distance from each channel of ``rows`` to the drawn line that explains
+    it best, and the radius it is judged by.
+
+    A line's radius is :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` × its
+    own FWHM, the satellite arm's ``_radius`` read on a bank, and never under
+    half a channel: a residual peak is placed to the channel, so a line
+    inside its channel is at it.  The line kept is the one the peak lies the
+    fewest radii from, not the fewest µs: beside a broad line of one phase, a
+    sharp line of another can be nearer and not reach.
+    """
+    at = x[rows]
+    if not len(apex) or not len(at):
+        return np.full(len(at), np.inf), np.full(len(at), np.nan)
+    step = np.diff(x)
+    half = (0.5 * np.minimum(np.append(step, step[-1]),
+                             np.append(step[0], step))[rows]
+            if len(step) else np.zeros(len(at)))
+    dist = np.abs(at[:, None] - apex[None, :])
+    radius = np.maximum(VALIDITY_RADIUS_FWHM * fwhm[None, :], half[:, None])
+    row = np.arange(len(at))
+    best = np.argmin(dist / np.maximum(radius, 1e-300), axis=1)
+    return dist[row, best], radius[row, best]
 
 
 def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
                 *, top_n: int, min_peak_sigma: float) -> FitReport:
     """Layer 0 on a time-of-flight bank, in µs (#1978, ruled 2026-12-04).
 
-    The arithmetic is the scan's: the same flank walk, the same region
-    statistics, the same rows and the same summary.  Three things are the
-    bank's own:
+    The arithmetic is the scan's: the same residual peaks
+    (:func:`residual_peak_indices`), asked for their height alone, the same
+    flank walk and the same region statistics.  Two thresholds are in degrees on a
+    scan and are read here as the bank's own:
 
-    * a residual peak is asked for its height alone, on both sides of the
-      calculated curve;
-    * its distance is counted from the top of a reflection's drawn profile
-      (:func:`_drawn_lines`);
+    * a residual peak is matched when it lies within
+      :data:`~rietx.report.schemas.VALIDITY_RADIUS_FWHM` of a reflection's
+      FWHM from the top of its drawn profile (:func:`_match_radius`), the
+      radius the satellite arm already matches within;
     * regions are segmented :data:`TOF_REGION_GAP_CHANNELS` apart, the scan
       rule's channel half, counted on the bank's own grid; its 0.15° floor has
       no bank reading and is not carried.
@@ -673,13 +706,12 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     wd2 = w * delta * delta
     resid_norm = delta / sigma
 
-    drawn = _drawn_lines(model, values)
-    apex = drawn[1]
+    apex, fwhm = _drawn_lines(model, values)
 
     # --- regions: segmented on channel number, so the gap is a channel count
     # wherever the bank's step is, and an excluded range counts its channels
     peaks_obs = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma)
-    # the drawn apexes, as for the residual peaks, not the flight times: a region
+    # the drawn apexes, as in the census, not the flight times: a region
     # built on those could end short of the top of its own line
     all_pos = np.concatenate([apex, x[peaks_obs]])
     all_pos = all_pos[(all_pos >= x[0]) & (all_pos <= x[-1])]
@@ -714,15 +746,32 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
         ))
     regions.sort(key=lambda r: -r.chi2_share)
 
-    peaks = _residual_peaks(
-        x, y_obs, y_calc, sigma, result, drawn, above=peaks_obs,
-        below=residual_peak_indices(-resid_norm, min_peak_sigma=min_peak_sigma),
-        min_peak_sigma=min_peak_sigma)
+    # --- the census, each row with the radius it was matched within
+    unmatched: list[TOFUnmatchedPeak] = []
+    dist, radius = _match_radius(x, peaks_obs, apex, fwhm)
+    rows = [int(i) for i, d, r in zip(peaks_obs, dist, radius, strict=True)
+            if not d <= r]
+    tol = dict(zip(peaks_obs.tolist(), radius.tolist(), strict=True))
+    flank = _flank_evidence(rows, x, y_obs, y_calc, sigma,
+                            min_sigma=min_peak_sigma, tof=True)
+    for i in rows:
+        unmatched.append(TOFUnmatchedPeak(
+            tof=float(x[i]), height_over_sigma=float(resid_norm[i]),
+            kind="unmatched_obs",
+            match_tol_us=None if np.isnan(tol[i]) else float(tol[i]),
+            flank=flank[i]))
+    peaks_neg, _ = find_peaks(-resid_norm, height=min_peak_sigma, distance=5)
+    dist, radius = _match_radius(x, peaks_neg, apex, fwhm)
+    for i, d, r in zip(peaks_neg, dist, radius, strict=True):
+        if d <= r:
+            unmatched.append(TOFUnmatchedPeak(
+                tof=float(x[i]), height_over_sigma=float(-resid_norm[i]),
+                kind="unmatched_calc", match_tol_us=float(r)))
 
     stats = result.statistics
     kept, rest = regions[:top_n], regions[top_n:]
-    summary = _census_summary(len(regions), kept, rest, peaks,
-                              min_peak_sigma=min_peak_sigma)
+    obs = [u for u in unmatched if u.kind == "unmatched_obs"]
+    summary = _region_line(len(regions), kept, rest) + _unmatched_line(obs)
     background = assess_background(result, regions_bounds)
     if background is not None:
         clause = background_clause(background)
@@ -731,7 +780,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     return FitReport(
         rwp=stats.rwp, gof=stats.gof,
         tof_regions=kept, n_regions_total=len(regions),
-        tof_residual_peaks=peaks, background=background,
+        tof_unmatched=unmatched, background=background,
         abstained_reason=TOF_LAYER1_ABSTENTION, summary=summary,
     )
 

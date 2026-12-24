@@ -4,6 +4,6 @@
   nearest reflection (`phase`, `hkl`, `reflection_two_theta`) and its distance in that reflection's drawn widths
   (`reflection_offset_fwhm`), and calls no peak unmatched. `height_over_sigma` is negative below the curve, which
   replaces `kind`: use `p.height_over_sigma > 0` for `kind == "unmatched_obs"`. The list is longer, 115 rows against 86
-  on the 11-BM NAC standard. `tof_unmatched` is now `tof_residual_peaks`. `StageReport.n_unmatched_obs` and
+  on the 11-BM NAC standard. A time-of-flight bank keeps `tof_unmatched` as it was. `StageReport.n_unmatched_obs` and
   `n_unmatched_calc` are now `n_positive_residual_peaks` and `n_negative_residual_peaks`. `build_report` and
   `Refinement.report` no longer take `match_tol_deg`. A saved report still opens. No fit result changes.

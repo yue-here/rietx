@@ -537,13 +537,12 @@ opens without the field.
 
 Also in 1.37 (settled by Claude at the maintainer's word of 2026-12-24):
 ``FitReport.unmatched`` (``UnmatchedPeak``) becomes ``residual_peaks``
-(``ResidualPeak``), and ``tof_unmatched`` becomes ``tof_residual_peaks``.  The
+(``ResidualPeak``).  A time-of-flight bank's ``tof_unmatched`` stays as it was.  The
 list holds every residual peak of either sign, largest first, where it held
 the positive ones with no tick within 0.08° and the troughs within 0.08° of
 one.  ``height_over_sigma`` is signed, so ``kind`` goes.  Each row names its
 nearest reflection and the distance in that reflection's drawn FWHM.
-``build_report`` and ``Refinement.report`` lose ``match_tol_deg``, and a
-bank's row loses ``match_tol_us``.  ``StageReport.n_unmatched_obs`` and
+``build_report`` and ``Refinement.report`` lose ``match_tol_deg``.  ``StageReport.n_unmatched_obs`` and
 ``n_unmatched_calc`` become ``n_positive_residual_peaks`` and
 ``n_negative_residual_peaks``.  A stored report opens with its old rows,
 signed by their kind and with no reflection named; a stored rung's two counts
