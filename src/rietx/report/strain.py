@@ -229,7 +229,7 @@ class _Drawn:
     def __init__(self, model: CompiledModel, values: dict[str, float], ip: int,
                  y_calc: np.ndarray | None = None, *, heights_only: bool = False):
         cp = model.phases[ip]
-        #: no width is fitted on this drawing, so no slope is drawn for one
+        #: no width is fitted on this drawing, so :meth:`slope` draws nothing
         self.heights_only = heights_only
         lay = self.lay = cp.batch
         self.model = model
@@ -279,10 +279,13 @@ class _Drawn:
             self.lay, self.pos, w1, w2, self.finite, *self.apertures,
             compiled.SPELL_BASIS, self.box, self.tail, nodes=self.nodes)
 
-    def slope(self, width: np.ndarray, omega: np.ndarray) -> np.ndarray:
+    def slope(self, width: np.ndarray, omega: np.ndarray) -> np.ndarray | None:
         """∂Ω/∂Λ per row, a forward difference of the model's own profile: a
         re-derivation here would have to duplicate the smear, the width
-        combination and the shape dispatch, and could drift from them."""
+        combination and the shape dispatch, and could drift from them.
+        ``None`` on a drawing for heights alone."""
+        if self.heights_only:
+            return None
         step = 1e-6
         out = self.omega(width + step)
         out -= omega
@@ -380,9 +383,9 @@ class _Trial:
     @cached_property
     def normal(self) -> tuple[np.ndarray, np.ndarray]:
         """(JᵀJ, Jᵀr) over the group amplitudes, then the groups' own Λ."""
-        slope = (None if self.drawn.heights_only
-                 else self.drawn.slope(self.width, self.omega))
-        return self.drawn.normal((self.omega, slope), self.amp, None, self.resid)
+        return self.drawn.normal(
+            (self.omega, self.drawn.slope(self.width, self.omega)), self.amp,
+            None, self.resid)
 
     def projected(self, jac: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
         """:attr:`normal` over the amplitudes and a model's own parameters,

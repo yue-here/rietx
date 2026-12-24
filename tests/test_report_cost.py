@@ -487,18 +487,19 @@ def test_the_kernels_leave_the_pad_tail_zero():
 
 def test_a_drawing_for_heights_alone_gives_the_same_heights(monkeypatch):
     model, values = _brucite_model(15.0, 120.0)
-    slopes: list[int] = []
-    real = strain_mod._Drawn.slope
-    monkeypatch.setattr(strain_mod._Drawn, "slope",
-                        lambda *a: slopes.append(1) or real(*a))
+    draws: list[int] = []
+    real = strain_mod._Drawn.omega
+    monkeypatch.setattr(strain_mod._Drawn, "omega",
+                        lambda *a: draws.append(1) or real(*a))
     (whole,) = strain_mod.drawn_phases(model, values)
     (lean,) = strain_mod.drawn_phases(model, values, heights_only=True)
+    draws.clear()
     jtj, jtr = lean.start.normal
-    assert slopes == []
+    assert draws == []
     ng = whole.n_group
     assert np.array_equal(jtj[:ng, :ng], whole.start.normal[0][:ng, :ng])
     assert np.array_equal(jtr[:ng], whole.start.normal[1][:ng])
-    assert slopes == [1]
+    assert draws == [1]             # the slope's
 
 
 def test_a_rung_runs_neither_arm_a_stage_report_has_no_field_for(monkeypatch):
