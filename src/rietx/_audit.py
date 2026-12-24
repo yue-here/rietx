@@ -2653,18 +2653,18 @@ ROWS: tuple[Row, ...] = (
                   "phase without a radius, or no attenuation entry at this wavelength); the "
                   "fractions are then the uncorrected ones; gates nothing")),
     Row("MODEL_FAR_FROM_DATA", "code", tier=3, ambiguity=1,
-        evidence=("fires on its threshold's approved row (rietx.refine, B12, 2026-10-19); at "
+        evidence=("fires on its threshold's row (rietx.refine.MODEL_FAR_FROM_DATA_ALPHA); at "
                   "level error it sets RefinementResult.usable False and drives the series "
                   "quarantine of a kept attempt (WP-2003 C2 Q5, schemas.sequential._rejected), so "
                   "moving it to warning or moving the threshold changes what a series carries. "
-                  "Failing case, measured 2026-11-21 (WP-2005, numpy simulation, 2-4e5 draws a "
-                  "point): a correct model of flat Poisson data reads Rwp above 0.8 below about "
-                  "0.65 counts a step under the sqrt(max(y,1)) weights (0.81 at 0.6, 0.77 at 1.0, "
-                  "0.73 at 2.0)"),
+                  "Failing cases: a correct but weak phase flagged, by Pawley or Le Bail, and a wrong "
+                  "phase that catches a peak left silent (the threshold's row holds the numbers). The case approved here on 2026-11-22, a correct model "
+                  "of data below about 0.65 counts a step, belonged to the Rwp > 0.8 bar and went "
+                  "with it: no correct Rietveld fit at 0.05 to 1 counts a channel is flagged"),
         grounds=("A calculated pattern collapsed towards zero is no answer to any refiner, and "
                  "the package says so where it stops trusting the fit; the code is the act its "
                  "approved threshold triggers (WP-2005 consent line, ruled by Yue 2026-11-22, "
-                 "\"All as recommended\", with the low-count failing case written in)."),
+                 "\"All as recommended\")."),
         approved="2026-11-22"),
     Row("MOMENT_ANGLE_FLAT_ROTATION", "code", tier=1, ambiguity=1, response="warning",
         responds=("read the named moment angles as conditional on the rotation left free, "
@@ -9278,10 +9278,11 @@ ROWS: tuple[Row, ...] = (
                   "1e-10 FAP sits 0.026 esd from the 1e-12 arm). "
                   "Re-measured 2026-12-23, after WP-2315 merged lattice-forced groups into one column: "
                   "FAP's solves reach 220 columns and it alone passes the cut (NAC 76, cpd-1a 122); "
-                  "1e-8 and 1e-12 are now bit-identical to 1e-10 on it, so the 1e-8 case above no "
-                  "longer fails. A looser 1e-1 still moves it 1.3 plain esd with every stage converged, "
-                  "1e-4 moves it 7e-8. One family reached "
-                  "(docs/wp/2017-batch/group_c_20261223_summary.md). It also ends "
+                  "1e-8 and 1e-12 are now bit-identical to 1e-10 on it, so the "
+                  "November case above no longer fails and its distances are November's. Today's "
+                  "failing case is 1e-1, which moves FAP 1.34 plain esd; 1e-4 moves it 7e-8. One "
+                  "family reached (docs/wp/2017-batch/group_c_20261223_summary.md; the column counts "
+                  "are in group_b_q4_20261223_summary.md). It also ends "
                   "lm._proximal_block_step (WP-2315)"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
@@ -10354,12 +10355,10 @@ ROWS: tuple[Row, ...] = (
                   "group_n_um2_20261223_summary.md): SRM 660c with extinction "
                   "freed from 1e-3 ends on the bound at 0, and its esd is 0.709537, 0.709535 and "
                   "0.709559 at x1, x10 and /10, Rwp unchanged to 1e-9; one family"),
-        grounds=("The cpd-1a width and W esds follow the finite-difference step (51, 511, 4.26 "
-                 "at x1, x10, /10), and Q22a says a live column's esd should not depend on it; "
-                 "tier 3 as _MIN_GAMMA_G2. The um2 size is measured on one family (SRM 660c, "
-                 "2026-12-23): extinction's esd agrees to 3e-5 at x1, x10 and /10. A test on the "
-                 "real width state showing the esds steady would move the width size back to "
-                 "tier 1 (Yue's review of #1577, 2026-11-21)."),
+        grounds=("Measured on one family (SRM 660c, 2026-12-23), where extinction's esd agrees to "
+                 "3e-5 at x1, x10 and /10; tier 3 until more families that free extinction agree. "
+                 "Its sibling FLOOR_SEED_DEG is tier 3 because cpd-1a's width esds follow the "
+                 "step (Yue's review of #1577, 2026-11-21)."),
         approved="2026-11-21"),
     Row("rietx.params.vector.PARENT_STRAIN_PD_MARGIN", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the box sum 2|s_j|.|E_j|_2 < lambda_min(C) keeps the child metric "
@@ -10535,7 +10534,7 @@ ROWS: tuple[Row, ...] = (
                   "no correct start and no full collapse within a decade of alpha. "
                   "tests/test_far_from_data_family.py holds max correct p < alpha < min collapse p and "
                   "fails with alpha moved past either edge. Read again 2026-12-23: partial captures do "
-                  "straddle alpha (FAP p 0.0318 silent, 0.055 to 0.0941 flagged). Of the batch's 281 "
+                  "straddle alpha (FAP p 0.0318 silent, flagged from 0.055). Of the batch's 281 "
                   "displaced fits that missed the answer 112 are silent, 102 of them above the old Rwp "
                   "0.8 bar, so a series can accept such a frame and seed the next from it "
                   "(docs/wp/2017-batch/group_k_followups_20261223_summary.md: on a synthetic LaB6 ramp the "
@@ -10554,7 +10553,10 @@ ROWS: tuple[Row, ...] = (
                  "relatively small chi2 or Rwp values\"), never a ranking of alternatives by "
                  "Rwp. Known gap: a partial capture (scale at 0.2-25 % of the true value) can "
                  "read usable, because its model does carry Bragg intensity; its Rwp is "
-                 "already printed. Known false alarm: a correct but weak phase can be flagged "
+                 "already printed. So can a wrong phase that catches a peak: on six pure CPD "
+                 "patterns 12 of 30 wrong phases are silent, 7 of them at Rwp 0.809 to 0.822 "
+                 "(the same file; at the effective count N/f2 all 30 are flagged and none of "
+                 "the 6 right ones, a question open with Yue since 2026-12-24). Known false alarm: a correct but weak phase can be flagged "
                  "in Pawley, which spends one intensity per reflection, and in Le Bail, "
                  "whose partition can end above the background-only chi-squared, where "
                  "Rietveld is silent. Replaces the 2026-10-19 approval of the Rwp > 0.8 bar."),
@@ -14213,10 +14215,13 @@ ROWS: tuple[Row, ...] = (
                   "resonant neutron absorber. WP-2350, settled 2026-12-12 with no reason "
                   "field")),
     Row("MODEL_FAR_FROM_DATA.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: lists the inputs that place a peak and ranks none. Measured "
+        evidence=("arithmetic: lists the inputs that place a peak and ranks none; the weak-signal "
+                  "sentences for Pawley and Le Bail rest on "
+                  "docs/wp/2017-batch/group_k_followups_20261223_summary.md. Measured "
                   "2026-12-24 with a wrong cell, zero shift, wavelength or scale planted, 150 "
-                  "starts on 6 patterns: 41 fits were lost and the code fired on 22 of them, on no "
-                  "recovered one; a wrong structure was not tried. The figure of about 1 % for the "
+                  "starts on 6 patterns: 41 fits were lost, and the code fires on 32 of them and on "
+                  "no recovered one (22 under the Rwp bar that PR #1577 replaced); a wrong phase is in "
+                  "that file: 18 of 30 flagged. The figure of about 1 % for the "
                   "cell went: a synchrotron and a narrow lab pattern are lost at 1 %, and three "
                   "others recover from 2 %; settled by Claude 2026-12-24, checked blind "
                   "(docs/wp/2005-batch/rulings.md)")),
