@@ -48,6 +48,13 @@ Choosing a block is not yet supported, so split a multi-phase CIF into one file 
 
 It reads the cell, the space group, and each site's label, species, coordinates, occupancy and displacement parameter.
 The space group comes back as the extended Hermann-Mauguin symbol gemmi resolves, which names its setting (`F d -3 m:1`).
+A CIF can state that symbol twice, as `_space_group_name_H-M_alt` and as the older `_symmetry_space_group_name_H-M`.
+Two spellings of one setting agree, and `F d -3 m` beside `F d -3 m:2` reads in origin 2.
+Two symbols contradict each other where no setting fits both, such as `P n m a` beside `P b n m`.
+The file's symmetry operators or its Hall symbol then decide.
+A list of operators with a small fault, such as a missing `x,y,z`, still decides where it can belong to one of the two symbols only.
+Otherwise the read raises and names both tags, so delete the symbol that is wrong.
+A space-group number does not decide, because it names no setting.
 A U is converted to B = 8π²U.
 A site with no isotropic column takes the equivalent isotropic U of its anisotropic tensor, else 0.5 Å².
 A missing occupancy is 1.
