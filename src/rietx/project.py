@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from pydantic import ValidationError
 
 from . import _about, _writer
 from ._nearmiss import check_choice
@@ -50,7 +51,7 @@ from .io.readers import identify_format, read_pattern, reader_options_for
 from .optimize.least_squares import DEFAULT_SOLVER, SOLVERS
 from .refine import _VERSION, Refinement, _refuse_read_only
 from .runs import _replace
-from .schemas.common import Diagnostic, Mode, check_mode
+from .schemas.common import Diagnostic, Mode, check_mode, complaint
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
 from .schemas.migrate import migrate_document_text
@@ -297,7 +298,10 @@ class Project:
         # (schemas/migrate.py)
         saved = doc_path.read_bytes()
         doc_text, _ = migrate_document_text(saved.decode("utf-8"))
-        doc = ProjectDoc.model_validate_json(doc_text)
+        try:
+            doc = ProjectDoc.model_validate_json(doc_text)
+        except ValidationError as exc:
+            raise ValueError(f"{doc_path}: {complaint(exc)}") from exc
 
         major = doc.format_version.split(".")[0]
         if major != PROJECT_FORMAT_VERSION.split(".")[0]:
@@ -392,6 +396,9 @@ class Project:
         if read_only:
             tree.path = None  # in memory from here: nothing is appended
         ref = Refinement.from_node(tree, "head", backend=backend, solver=solver)
+        # so the report and the files of a step fitted in another session can
+        # be computed again, as after a move (``Refinement._have_answer``)
+        ref._fit_pattern = data
         project = cls(root, doc, data, ref, notes, history_notes)
         project.read_only = read_only
         ref._read_only = root.name if read_only else None

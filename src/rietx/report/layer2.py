@@ -32,6 +32,7 @@ this module made either.
 from __future__ import annotations
 
 import math
+from collections.abc import Collection
 from typing import NamedTuple, get_args
 
 import numpy as np
@@ -307,11 +308,18 @@ def compare_freed(restricted, full) -> FreedComparison:
     channel counts, intensities or modes, a path ``restricted`` frees or held
     that ``full`` neither frees nor held, nothing added, or a free count that
     moved by other than the free paths (a Pawley intensity block whose
-    reflection list changed).
+    reflection list changed).  Raises :class:`RuntimeError` for a refinement
+    with no fit on hand, a step drawn from its history included (WP-1990).
     """
     for name, ref in (("restricted", restricted), ("full", full)):
         if ref.result_ is None:
             raise RuntimeError(f"run a fit on the {name} refinement before comparing")
+        if ref.result_.stages is None:
+            # the charge and the order of the costs are read off the last stage
+            raise RuntimeError(
+                f"the {name} refinement is at a step of its history, which does "
+                "not record what its stage held or its cost. Refine from it "
+                "before comparing")
     held = {row.path: row.value for row in restricted.parameters()}
     return _freed_comparison(restricted.result_, held, full)
 
@@ -946,8 +954,17 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
     return actions
 
 
+def _floored_width_kinds(trend: TrendAnalysis,
+                         at_floor: Collection[str]) -> list[ActionKind]:
+    """The sample-width kinds that a narrowing trend names and cannot be taken."""
+    negative = {t.name for t in trend.templates if t.coefficient < 0.0}
+    return [kind for name, (kind, path) in _WIDTH_ACTIONS.items()
+            if name in negative and path.rsplit(".", 1)[-1] in at_floor]
+
+
 def _instrument_width_action(trend: TrendAnalysis,
-                             peers: list[SuggestedAction]
+                             peers: list[SuggestedAction],
+                             floored: Collection[ActionKind] = ()
                              ) -> list[SuggestedAction]:
     """``refine_profile_widths``: the instrument-side reading of a width trend.
 
@@ -965,10 +982,26 @@ def _instrument_width_action(trend: TrendAnalysis,
     widths belong to a calibration standard (``instrument_calibrate``), so on an
     unknown the sample terms are the first reading, and this is the one to
     reach for when they leave the trend standing.
+
+    ``floored`` names the peers :func:`suggest_actions` leaves out because
+    their widths are at their lower bound already.  They still set the
+    confidence, and with none of the rest left the text does not send the
+    reader to them.
     """
     if not peers:
         return []
     top = max(peers, key=lambda a: a.confidence)
+    rest = [a for a in peers if a.kind not in floored]
+    if rest:
+        advice = ("Instrument widths belong to a "
+                  "calibration standard, so try the sample terms first — and free "
+                  "these when they leave the trend standing: a Lorentzian sample "
+                  "FWHM cannot reproduce a Gaussian variance deficit")
+    else:
+        advice = ("The trend asks for narrower lines, and the sample widths that "
+                  "follow it are at their lower bound in every phase already. "
+                  "Instrument widths belong to a calibration standard, so check "
+                  "the loaded profile against one")
     for peer in peers:
         peer.alternatives = list(peer.alternatives) + ["refine_profile_widths"]
     return [SuggestedAction(
@@ -979,12 +1012,9 @@ def _instrument_width_action(trend: TrendAnalysis,
             f"({trend.misfit_share:.0%} of χ²): the Gaussian polynomial "
             "U·tan²θ + V·tanθ + W spans the sample templates' shapes over "
             "this range, so a width trend alone cannot separate instrument "
-            "from sample broadening. Instrument widths belong to a "
-            "calibration standard, so try the sample terms first — and free "
-            "these when they leave the trend standing: a Lorentzian sample "
-            "FWHM cannot reproduce a Gaussian variance deficit"),
+            "from sample broadening. " + advice),
         parameter_paths=list(_INSTRUMENT_WIDTH_PATHS),
-        alternatives=[a.kind for a in peers])]
+        alternatives=[a.kind for a in rest])]
 
 
 def suggest_actions(attributions: list[RegionAttribution],
@@ -995,7 +1025,8 @@ def suggest_actions(attributions: list[RegionAttribution],
                     geometry: str | None = None,
                     wavelength: float | None = None,
                     axial_off: bool = False,
-                    capillary_offsets_held: bool = False
+                    capillary_offsets_held: bool = False,
+                    widths_at_floor: Collection[str] = ()
                     ) -> list[SuggestedAction]:
     """Build the typed action list from Layers 0-1.
 
@@ -1022,6 +1053,13 @@ def suggest_actions(attributions: list[RegionAttribution],
     so its two offsets are locked.  The offset is still a possible cause and
     one stated number opens it, so the action stands and its rationale names
     the field (WP-2004).
+
+    ``widths_at_floor`` names the sample widths (``"lor_size"``,
+    ``"lor_strain"``) at their lower bound in every phase.  A negative width
+    coefficient asks for narrower lines, which such a width cannot give, so its
+    action is not emitted: ``axial_off``'s rule for a parameter at its zero.
+    The coefficient stays on the trend, and ``refine_profile_widths`` still
+    reads it from the instrument's side (WP-2004).
     """
     actions: list[SuggestedAction] = []
     by_obs = {t.observable: t for t in trends}
@@ -1040,8 +1078,13 @@ def suggest_actions(attributions: list[RegionAttribution],
     if "width" in by_obs:
         width_actions = _trend_actions(by_obs["width"], _WIDTH_ACTIONS, "deg",
                                        wavelength=wavelength)
-        actions += width_actions
-        actions += _instrument_width_action(by_obs["width"], width_actions)
+        floored = _floored_width_kinds(by_obs["width"], widths_at_floor)
+        width_actions += _instrument_width_action(by_obs["width"],
+                                                  width_actions, floored)
+        for action in width_actions:
+            action.alternatives = [k for k in action.alternatives
+                                   if k not in floored]
+        actions += [a for a in width_actions if a.kind not in floored]
 
     # intensity trend vs sin²θ/λ² is the ADP signature; its constant term is
     # a scale error

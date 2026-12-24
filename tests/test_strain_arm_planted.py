@@ -35,6 +35,7 @@ from rietx.params.vector import ParameterTable
 from rietx.report import strain as strain_mod
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import BackgroundChebyshev
+from rietx.schemas.plan import PHASE_SUPPORT_SIGMA
 from rietx.viz.plots import plot_result
 
 DATA = Path(__file__).parent / "data"
@@ -273,6 +274,26 @@ def test_no_direction_is_named_where_no_width_is_seen(monkeypatch):
     assert row.anisotropy is None and row.narrowest_over_esd == pytest.approx(0.1) and not row.detected
 
 
+@pytest.mark.parametrize(("over_esd", "named"), [(2.9, False), (3.1, True)])
+def test_a_width_is_named_at_three_of_its_esds(monkeypatch, over_esd, named):
+    """The number asked of a phase's scale, asked of the width and not of its
+    square: here the square stands at 1.45 and 1.55 of its own esds."""
+    assert strain_mod.STRAIN_WIDTH_SIGMA == PHASE_SUPPORT_SIGMA
+    model, values, _truth = _with_strain("corundum", (12.0, 1.0, 1.0, 1.0))
+
+    def esds(drawn, fit):
+        # σ(Λ²) = 2Λσ(Λ), every width but the narrow ones at 50 of its esds
+        return 2.0 * fit.width ** 2 / np.where(
+            fit.width > 1.5 * fit.width.min(), 50.0, over_esd)
+
+    monkeypatch.setattr(strain_mod, "_square_esds", esds)
+    (row,) = strain_mod.analyse_strain(model, values)
+    assert row.narrowest_over_esd == pytest.approx(over_esd)
+    # a detected row always names its direction: the Report tab prints it
+    assert row.broadest_hkl is not None and row.detected
+    assert (row.anisotropy is not None, row.narrowest_hkl is not None) == (named, named)
+
+
 def test_reflections_at_one_position_have_one_width():
     """(1 0 1) and (1 0 -1) coincide in a trigonal class and are not
     equivalent.  Nothing in a pattern separates their widths, so the arm fits
@@ -312,6 +333,7 @@ def _standard(key: str):
 
 def _tighter(monkeypatch, model, values):
     monkeypatch.setattr(strain_mod, "_GAIN_TOL", 1e-3)
+    monkeypatch.setattr(strain_mod, "_GAIN_SHARE", 0.0)
     return strain_mod.analyse_strain(model, values)[0]
 
 
@@ -538,22 +560,24 @@ class _TwoPeaks:
 
     def __init__(self, faint: float):
         self.columns = np.diag([1.0, faint, 1.0, faint])
-        self.width = np.zeros(2)
 
-    def planes(self, width):
-        self.width = width
-        return np.zeros((2, 4)), np.zeros((2, 4))
+    def omega(self, width):
+        return width            # all that :meth:`residual` reads of it
+
+    def slope(self, width, omega):
+        return np.zeros((2, 4))
 
     def residual(self, omega, amp):
-        return self.target - self.columns @ np.concatenate([amp, self.width])
+        return self.target - self.columns @ np.concatenate([amp, omega])
 
     def normal(self, planes, amp, jac, resid):
         return self.columns.T @ self.columns, self.columns.T @ resid
 
 
-def _solve_two_peaks(faint: float):
+def _solve_two_peaks(faint: float, at=None):
     return strain_mod._solve(
-        _TwoPeaks(faint), np.zeros(2), np.ones(2), np.zeros(2), lambda p: p, lambda p: None)
+        _TwoPeaks(faint), np.zeros(2), np.ones(2), np.zeros(2), lambda p: p, lambda p: None,
+        at=at)
 
 
 @pytest.mark.parametrize("faint", [1e-20, 1e-100, 1e-155, 1e-160, 0.0])
@@ -565,6 +589,17 @@ def test_a_peak_whose_column_underflows_does_not_stop_the_solve(faint):
     assert got.settled
     assert got.amp[0] == pytest.approx(1.0, abs=0.01)     # the first damped step
     assert np.isfinite(got.amp).all() and np.isfinite(got.par).all()
+
+
+def test_the_solve_leaves_the_matrix_it_starts_from_as_it_was():
+    """The three width fits and the texture arm start from one drawing, so a
+    column the solve zeroes for itself stays in the matrix they share."""
+    at = strain_mod._Trial(_TwoPeaks(1e-155), np.ones(2), np.zeros(2))
+    before = [part.copy() for part in at.normal]
+    assert 0.0 < before[0][1, 1] < 1e-290
+    _solve_two_peaks(1e-155, at)
+    for was, now in zip(before, at.normal, strict=True):
+        np.testing.assert_array_equal(now, was)
 
 
 def test_a_step_that_is_not_a_number_ends_the_solve_unsettled(monkeypatch):

@@ -154,9 +154,9 @@ export interface Headline {
   refusedBy: string[];
   /** observed peaks with no calculated tick — an impurity, or a wrong cell */
   unindexed: number;
-  /** calculated peaks with no observed intensity — the opposite diagnosis, and
-   *  the one a mispositioned model produces at *every* peak */
-  unobserved: number;
+  /** places where the observed curve falls below a calculated peak, which a
+   *  mispositioned model produces at *every* peak */
+  belowCalc: number;
   /** null when Layer 1 spoke; the reason when it abstained */
   abstained: string | null;
   /** the *report-level* predicted Δχ², or null — see `predictionNote` */
@@ -175,7 +175,7 @@ export interface Headline {
  * this one was found by looking at a real report rather than a fixture: a single
  * "15 unindexed" badge sat beside a summary reading "0 unmatched observed peak(s)"
  * on a fit whose cell was 0.0005 Å off.  All fifteen were `unmatched_calc` —
- * calculated peaks with no observed intensity, which is what a *mispositioned*
+ * the observed curve below a calculated peak, which is what a *mispositioned*
  * model produces at every peak — and calling them unindexed would point a user at
  * an impurity that is not there.
  */
@@ -199,7 +199,7 @@ export function headline(report: any): Headline {
       .sort((a, b) => b[1] - a[1])
       .map(([name, n]) => `${name} ×${n}`),
     unindexed: unmatched.filter((u) => u.kind === "unmatched_obs").length,
-    unobserved: unmatched.filter((u) => u.kind === "unmatched_calc").length,
+    belowCalc: unmatched.filter((u) => u.kind === "unmatched_calc").length,
     abstained: report?.abstained_reason ?? null,
     predicted: predicted === undefined ? null : num(predicted),
   };

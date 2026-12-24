@@ -445,6 +445,27 @@ class LSQOutcome:
     #: :func:`run_least_squares` alone; ``refine`` copies the answer stage's
     #: onto ``RefinementResult.y_background_esd``.
     background_esd: np.ndarray | None = None
+    #: the box this solve held, ``(lo, hi)`` over the **table columns only**
+    #: (indexes like :attr:`theta`), as :meth:`~rietx.params.vector.
+    #: ParameterTable.bounds` gave it when the solve started.  Three of that
+    #: box's limits are anchored at a value (the default cell window, the
+    #: strain and size caps), and committing the answer moves the value, so
+    #: asked again afterwards the table answers for a box centred on the
+    #: answer rather than the one the solver stopped on: a window that bound
+    #: four stages in a row read ``at_bound`` False with no ``BOUND_HIT``
+    #: (WP-2018 C3a, Q13).  ``staged.solved_bounds`` reads it.  A column a
+    #: chart change moved after the solve (:func:`rechart_outcome`) carries
+    #: ``nan`` there, read as "not recorded", since the solve's limit is in
+    #: the old chart.  ``None`` where no solve ran: the zero-parameter
+    #: return and a stop on a non-finite model.
+    bounds: tuple[np.ndarray, np.ndarray] | None = None
+    #: the inequality rows that hold the answer (WP-2018 Q4), by block label:
+    #: a boolean mask over the **table columns** (indexes like :attr:`theta`)
+    #: of the columns those rows reach, :attr:`.lm.LMOutcome.active_rows`
+    #: cut to the table.  ``{}`` where no row holds it; ``None`` where that
+    #: was not measured: under TRF, which has no rows, and where the
+    #: multiplier solve did not finish.  ``staged.row_findings`` reads it.
+    active_rows: dict[str, np.ndarray] | None = None
 
 
 @dataclass(frozen=True)
@@ -559,8 +580,11 @@ def covariance_jacobian(outcome: LSQOutcome, free_paths: list[str]):
     """The table columns as the covariance saw them: every row, a joint fit's
     penalty and restraint rows included (:attr:`LSQOutcome.jac_all_rows`), with
     :func:`stationary_columns` zeroed.  ``None`` where the outcome has no
-    Jacobian."""
-    jac = outcome.jac if outcome.jac_all_rows is None else outcome.jac_all_rows
+    Jacobian.  A history step's stand-in outcome
+    (:class:`~.step_covariance.StepCovariance`) has no such field: its
+    Jacobian is all of its rows."""
+    all_rows = getattr(outcome, "jac_all_rows", None)
+    jac = outcome.jac if all_rows is None else all_rows
     if jac is None:
         return None
     return _without_columns(jac, stationary_columns(outcome, free_paths))
@@ -598,12 +622,13 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
     s = np.asarray(signs, dtype=np.float64)
     tests = _rechart_stationary(outcome, theta,
                                 np.diag(s) if s.ndim == 2 else s, free_paths)
+    box = _rechart_bounds(outcome, theta, s)
     if s.ndim == 2:
         # a discarded direction mixes under T, so the guard re-reads the
         # new Jacobian; the esds it marked stay absent (the block rule above)
         return replace(_rechart_matrix(outcome, theta, s),
                        moment_angle_tests=tests, discarded=None,
-                       discarded_subspace=None)
+                       discarded_subspace=None, bounds=box)
 
     def padded(n: int) -> np.ndarray:
         # a Pawley block rides after the table columns and never moves
@@ -630,7 +655,38 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
                    jac=signed(outcome.jac),
                    jac_all_rows=signed(outcome.jac_all_rows),
                    correlation=corr, residual_cosine=cosine,
-                   moment_angle_tests=tests, discarded_subspace=subspace)
+                   moment_angle_tests=tests, discarded_subspace=subspace,
+                   bounds=box)
+
+
+def _rechart_bounds(outcome: LSQOutcome, theta: np.ndarray, s: np.ndarray
+                    ) -> tuple[np.ndarray, np.ndarray] | None:
+    """:attr:`LSQOutcome.bounds` for the committed chart: ``nan`` on every
+    column the chart change moved, kept bit for bit on the rest.
+
+    A column moved when its sign flipped, when T mixes it with another
+    (``s`` a matrix whose column is not the unit vector), or when the commit
+    changed its number (a torsion's translation, an angle the principal chart
+    rewrote) by more than 1e-9 of its size, which a commit's own round trip
+    through the column's value scale stays far under.  A limit the solve held there is in the chart it left, which no later
+    reader can test the committed value against.
+    """
+    if outcome.bounds is None:
+        return None
+    lo, hi = (np.array(b, dtype=np.float64) for b in outcome.bounds)
+    new = np.asarray(theta, dtype=np.float64)
+    old = np.asarray(outcome.theta, dtype=np.float64)
+    if len(lo) != len(new) or len(old) != len(new):
+        return None
+    if s.ndim == 2:
+        unit = np.eye(len(new))
+        moved = ~np.all(s == unit, axis=0) | ~np.all(s == unit, axis=1)
+    else:
+        moved = s != 1.0
+    moved |= np.abs(new - old) > 1e-9 * np.maximum(1.0, np.abs(old))
+    lo[moved] = np.nan
+    hi[moved] = np.nan
+    return lo, hi
 
 
 def _rechart_stationary(outcome: LSQOutcome, theta: np.ndarray,
@@ -4175,6 +4231,19 @@ def lorentzian_width_inequalities(model: CompiledModel, table: ParameterTable,
     return out
 
 
+def model_inequalities(model: CompiledModel, table: ParameterTable,
+                       x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
+    """The LM rows the model itself puts on a combination of columns: the strain
+    cone, the texture's positivity and the width floors.  A tied entry's own
+    bounds are :func:`tied_bound_inequalities`'."""
+    return (strain_cone_inequalities(model, table, x0)
+            + texture_positivity_inequalities(model, table, x0)
+            + gaussian_width_inequalities(model, table, x0)
+            + lorentzian_width_inequalities(model, table, x0)
+            + tof_gamma_inequalities(model, table, x0)
+            + tof_sigma_sq_inequalities(model, table, x0))
+
+
 def _joint_width_inequalities(models: list[CompiledModel], mtable, x0: np.ndarray
                               ) -> list["lm_mod.LinearInequality"]:
     """The single fit's Γ_G² and Γ_L rows, asked of each pattern and laid on
@@ -5000,12 +5069,7 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
         # *starting* point, because feasibility is maintained rather than
         # restored (see the builders)
         ineqs = _pad_inequalities(
-            strain_cone_inequalities(model, table, x0[:n_table])
-            + texture_positivity_inequalities(model, table, x0[:n_table])
-            + gaussian_width_inequalities(model, table, x0[:n_table])
-            + lorentzian_width_inequalities(model, table, x0[:n_table])
-            + tof_gamma_inequalities(model, table, x0[:n_table])
-            + tof_sigma_sq_inequalities(model, table, x0[:n_table])
+            model_inequalities(model, table, x0[:n_table])
             + tied_bound_inequalities(table, x0[:n_table], lo[:n_table],
                                       hi[:n_table]), n_aux)
         from . import lm as lm_mod
@@ -5199,7 +5263,9 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       esd_inflation=unc.esd_inflation,
                       moment_angle_tests=unc.moment_angle_tests,
                       face_esd_ratios=unc.face_ratios,
-                      background_esd=unc.background_esd)
+                      background_esd=unc.background_esd,
+                      bounds=(np.array(lo[:n_table]), np.array(hi[:n_table])),
+                      active_rows=_table_rows(res, solver, n_table))
 
 
 @dataclass
@@ -5870,7 +5936,23 @@ def run_multi_least_squares(models: list[CompiledModel],
                       n_constraint_truncations=(res.n_truncated if solver == "lm"
                                                 else 0),
                       truncated_by=(dict(res.truncated_by) if solver == "lm"
-                                    else {}))
+                                    else {}),
+                      bounds=(np.array(lo[:n_table]), np.array(hi[:n_table])),
+                      active_rows=_table_rows(res, solver, n_table))
+
+
+def _table_rows(res, solver: str, n_table: int) -> dict[str, np.ndarray] | None:
+    """:attr:`LSQOutcome.active_rows` off the driver's result: the LM masks
+    cut to the table columns, a block whose holding rows reach only the
+    Pawley block dropped; ``None`` under TRF, or where the driver's own is."""
+    if solver != "lm" or res.active_rows is None:
+        return None
+    out = {}
+    for label, mask in res.active_rows.items():
+        cut = np.asarray(mask[:n_table], dtype=bool)
+        if cut.any():
+            out[label] = cut
+    return out
 
 
 def covariance_estimates(jac: np.ndarray, fun: np.ndarray, n_free: int,

@@ -31,7 +31,7 @@ for row in result.qpa.phases:
 | `QuantitativePhaseAnalysis.microabsorption_skipped` | why it did not run, when a phase asked for it |
 | `QuantitativePhaseAnalysis.weight_fraction_covariance` | the covariance of the uncorrected fractions, a square matrix in `phases` order, or `None` when the esds are `None` |
 | `QuantitativePhaseAnalysis.formula_unit_withheld` | why the mole fractions are absent, naming the phase: a formula unit left unresolved, or a calibrated cell mass (then both bases are absent) |
-| `QuantitativePhaseAnalysis.esd_basis` | where the esds came from when `Refinement.qpa` was given a covariance, and `None` otherwise |
+| `QuantitativePhaseAnalysis.esd_basis` | where the esds came from when `Refinement.qpa` was given a covariance, or that one is not known at a step of the history, and `None` otherwise |
 | `QuantitativePhaseAnalysis.scale_cov` | the covariance of the scales the fractions were formed from, in `scale_cov_paths` order: a fit's own block, or the one `Refinement.qpa` was given; `None` where none was |
 | `QuantitativePhaseAnalysis.scale_cov_paths` | the scale path of each row of `scale_cov` |
 

@@ -140,11 +140,19 @@ from rietx.report.schemas import (
     VALIDITY_RADIUS_FWHM,
 )
 from rietx.schemas.fraction import FRACTION_PROFILE_DCHI2
-from rietx.schemas.indexing import MAX_RELATIVE_SIGMA_Q, MIN_LINES_PER_DOF
+from rietx.schemas.indexing import (
+    MAX_RELATIVE_SIGMA_Q,
+    MIN_LINES_CUBIC,
+    MIN_LINES_PER_DOF,
+)
 from rietx.schemas.interval import PARAMETER_INTERVAL_MAX_REFITS
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import RIGID_BODY_OVERLAP_FACTOR
 from rietx.schemas.suggest import SUGGEST_MIN_GAIN
+from rietx.solve.fourier import (
+    GRID_SAMPLES_PER_D_MIN,
+    MERGE_GRID_SPACINGS,
+)
 from rietx.strategy.staged import HUMP_MIN_WIDTH_MULT
 
 #: The repository root, which is what a blob URL's path is relative to.
@@ -302,10 +310,15 @@ MYST_SUBSTITUTIONS = {
     "DEFAULT_SEARCH_LINES": DEFAULT_SEARCH_LINES,
     "SEARCH_POOL_MULTIPLE": SEARCH_POOL_MULTIPLE,
     "IMPURITY_SIGMA": IMPURITY_SIGMA,
+    # a Fourier map's default grid, d_min over this many samples, and the radius
+    # in grid spacings within which a weaker extremum is a symmetry copy (WP-1901)
+    "FOURIER_GRID_SAMPLES": GRID_SAMPLES_PER_D_MIN,
+    "FOURIER_MERGE_SPACINGS": f"{MERGE_GRID_SPACINGS:g}",
     "ANGLE_STEP_DEG": ANGLE_STEP_DEG,
     "AXIS_STEP": AXIS_STEP,
     "MAX_AMBIGUITY_INDEX": MAX_AMBIGUITY_INDEX,
     "MAX_RELATIVE_SIGMA_Q": MAX_RELATIVE_SIGMA_Q,
+    "MIN_LINES_CUBIC": MIN_LINES_CUBIC,
     "MIN_LINES_PER_DOF": MIN_LINES_PER_DOF,
     # the formula-volume window (WP-1510, a ceiling only since WP-2030): the
     # scatter of one crystal, and Hofmann's band, whose upper edge is the ceiling

@@ -126,6 +126,7 @@ from .refine import (
     SCALE_B_SEPARATION_FLOOR,
     SCALE_B_STEP,
     CellReset,
+    _absorb_second_codes,
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_chi2_share,
@@ -208,7 +209,7 @@ from .refine import (
     _restrained_scale_phases,
     _restraint_pairs_stale_diagnostics,
     _rigid_body_unsupported,
-    _roughness_depression,
+    _roughness_intensity_decrease,
     _roughness_regime_diagnostics,
     _scale_b_ridge_diagnostics,
     _scales_read_at_the_data,
@@ -294,6 +295,8 @@ from .strategy.staged import (
     outcome_discarded_directions,
     pressed_tied_paths,
     resolve_plan,
+    row_findings,
+    solved_bounds,
     tied_bound_findings,
 )
 
@@ -385,10 +388,17 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "patterns support, and the third over-counts repeats of "
                       "one radiation.  None was taken (2026-10-31)"),
     "_far_from_data_diagnostics": (
-        (PATTERN,), "Rwp against one pattern; a pooled Rwp can hide one "
-                      "pattern the model does not describe"),
+        (PATTERN,), "one pattern's χ² against its own background-only refit; "
+                      "a pooled one can hide a pattern the model does not "
+                      "describe"),
     "_reader_diagnostics": (
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
+    "_model_diagnostics": (
+        (ABSENT,), "a single fit's group of the rows on the model (WP-1990); a "
+                   "joint fit calls each at the scope its own row gives"),
+    "_answer_diagnostics": (
+        (ABSENT,), "a single fit's group of the rows on the answer (WP-1990); a "
+                   "joint fit calls each at the scope its own row gives"),
     "_background_point_diagnostics": (
         (ABSENT,), "a joint fit refuses a manual background (WP-2382), so "
                    "there is no held point to read"),
@@ -474,6 +484,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                    "task"),
     "_slow_descent_diagnostics": (
         (FIT,), "the slow-descent rule reads the one joint solve's cost"),
+    "_absorb_second_codes": (
+        (FIT,), "with _phase_support_diagnostics, whose joint statement absorbs "
+                "the phase's own FLOOR_HIT and CELL_RUNAWAY (WP-2018 Q3)"),
     "_phase_support_diagnostics": (
         (FIT,), "a phase is unseen only when every pattern misses it, so the "
                 "statement is joint; a phase held in some patterns only is "
@@ -3823,7 +3836,7 @@ class JointRefinement:
         # BOUND_HIT/FLOOR_HIT diagnostics (WP-1076, WP-1929) and the
         # declared-peak diagnostics (WP-2141)
         at_bounds = bound_findings(
-            mt.bounds(), mt.free_paths, outcome.theta,
+            solved_bounds(outcome, mt.bounds()), mt.free_paths, outcome.theta,
             cos=outcome.residual_cosine, esd=outcome.stderr_internal,
             active=_exact_active_bounds(outcome))
         # a tied value the LM step held on its own limit, per pattern, a
@@ -4014,7 +4027,8 @@ class JointRefinement:
             per_floors.append(floored_paths(table, _hist_floors(at_bounds, h)))
             diags.extend(_extra_peak_diagnostics(
                 model, values, ticks, table, floors=per_floors[h]))
-            diags.extend(_far_from_data_diagnostics(model, y_calc, y_bkg, stats))
+            diags.extend(_far_from_data_diagnostics(model, y_calc, y_bkg, stats,
+                                                    values, table.free_bounds()))
             # the measurement's half only: support=None withholds the ratio,
             # which has no joint definition (DIAGNOSTIC_SCOPES says why)
             diags.extend(_data_support_diagnostics(None, model))
@@ -4045,7 +4059,7 @@ class JointRefinement:
                 qpa=qpa, absorption=absorption,
                 air_scatter_chi2_share=_air_scatter_chi2_share(
                     model, values, y_calc, stats),
-                roughness_depression=_roughness_depression(model, values),
+                roughness_intensity_decrease=_roughness_intensity_decrease(model, values),
                 low_angle_residual=_low_angle_residual(
                     model, values, y_calc, stats, ticks, tick_support),
                 # per pattern, like the QPA and the absorption record above:
@@ -4073,8 +4087,12 @@ class JointRefinement:
         # own unit.  With a correlation matrix this is a dense n x n, so
         # a second build here would double the cost for the same dict.
         esd_hist0 = per_esds[0] if per_esds else {}
-        parameters = self._parameters(at_bounds, per_esds, answer_runaway,
-                                      outcome.esd_inflation)
+        # the rows an LM block holds at the answer read ``at_bound`` True as
+        # a box does, and ``CONSTRAINT_ACTIVE`` names them (WP-2018 Q4); kept
+        # out of ``at_bounds``, which the parametric form test holds on
+        active_rows = row_findings(outcome, mt.free_paths)
+        parameters = self._parameters([*at_bounds, *active_rows], per_esds,
+                                      answer_runaway, outcome.esd_inflation)
         diagnostics = list(opening_diags) + self._top_diagnostics(
             outcome, correlation_guard, at_bounds, models, resolved)
         # which bank determined what, and whether the banks agree (T-5, FIT)
@@ -4106,7 +4124,7 @@ class JointRefinement:
             mt, coefficients, stage_results)
         if stage_results:
             diagnostics = diagnostics + _constraint_diagnostics(
-                stage_results[-1].name, outcome)
+                stage_results[-1].name, outcome, active_rows)
             # the answer-producing stage only: its covariance is the one every
             # reported esd is read off (WP-1333)
             diagnostics = diagnostics + _covariance_diagnostics(
@@ -4190,7 +4208,9 @@ class JointRefinement:
             support_stages = [sr.model_copy(update={
                 "held": [p for p in sr.held if p not in gone]})
                 for sr in stage_results]
-        diagnostics = diagnostics + _phase_support_diagnostics(
+        # one cause, one finding (WP-2018 Q3), as the single fit does
+        absorbed: list[Diagnostic] = []
+        diagnostics = _absorb_second_codes(diagnostics, _phase_support_diagnostics(
             per_support.max(axis=0), per_lines.sum(axis=0),
             _range_text(*models),
             [_unscoped(p) for p in mt.free_paths],
@@ -4201,7 +4221,10 @@ class JointRefinement:
             decided=decided, sigma=support_sigma,
             quantified=models[0].mode == "rietveld",
             read_at_data=_scales_read_at_the_data(
-                models, self.mtable.tables, decided))
+                models, self.mtable.tables, decided),
+            reach={_unscoped(c): [_unscoped(q) for q in moved]
+                   for c, moved in _joint_column_reach(mt).items()},
+            absorb=diagnostics, absorbed=absorbed), absorbed)
         # the patterns where the support hold kept a phase's per-pattern
         # structure, which PHASE_UNCONSTRAINED's joint statement cannot name
         # (WP-2028): a record of the hold, read off the answer's stage
