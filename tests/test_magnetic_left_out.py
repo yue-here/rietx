@@ -403,6 +403,53 @@ def test_a_line_two_classes_list_differently_is_judged_whole():
                ) < 0.02 * apart.left_out
 
 
+@pytest.mark.slow
+def test_a_mixed_position_is_judged_as_one_and_compared_in_the_cut():
+    """Mn and Fe half and half on one position, the deciding line cut: each
+    row carries the position's verdict (issue #1692) and each rival its
+    distance from the leader in the cut (#2542)."""
+    from tests.test_magnetic_solve import _atom
+
+    def mixed(moments=(None, None), magnetic=None):
+        phase = perovskite(magnetic=magnetic)
+        mn, fe = (_atom(f"{el}1", el, MN_SITE, moment=m)
+                  for el, m in zip(("Mn", "Fe"), moments, strict=True))
+        mn.occ.value = fe.occ.value = 0.5
+        phase.atoms[1:2] = [mn, fe]
+        return phase
+
+    ions = {"Mn1": "Mn3+", "Fe1": "Fe3+"}
+    ops, cent = candidate_named("P n m a", MN_SITE, (0, 0, 0),
+                                A_TYPE_BNS).group.xyz_strings()
+    truth = mixed([rx.Moment.from_values((m, 0.0, 0.0), ion)
+                   for m, ion in zip((3.5, 2.5), ions.values(), strict=True)],
+                  rx.MagneticSymmetry(operations=list(ops), centerings=list(cent)))
+    data = simulate(truth, neutron(), background=BACKGROUND).model_copy(
+        update={"excluded_regions": [ON_THE_LINE]})
+    ref = rx.Refinement(rx.Structure(phases=[mixed()]), neutron())
+    ref.fit(data, plan=NUCLEAR_PLAN)
+    plan = rx.RefinementPlan(stages=[rx.Stage("moments", [
+        "phases.*.scale", "instrument.background.c*",
+        "phases.*.atoms.*.moment.dof*"])])
+    s = rx.solve_magnetic(ref, data, k=(0, 0, 0), sites=list(ions), ion=ions,
+                          plan=plan)
+
+    refined = [t for t in s.trials if t.status == "refined"]
+    assert s.best is not None and s.best.bns_number == A_TYPE_BNS
+    for t in refined:
+        # one position: both rows share one moment and one verdict
+        assert [bool(m.cosited_with) for m in t.moments] == [True, True]
+        assert len({(m.cosited_magnitude, m.supported) for m in t.moments}) == 1
+    assert s.best.moments[0].cosited_magnitude == pytest.approx(3.0, abs=0.05)
+    # the class with no moment at all is compared too, and never leads
+    assert any(not t.supported for t in refined)
+    assert s.best.from_leader is None
+    rivals = [t for t in refined if t is not s.best]
+    assert rivals and all(t.from_leader.leader == s.best.class_index
+                          and t.from_leader.reflections[0].hkl == (0, 1, 0)
+                          for t in rivals), s.caveats
+
+
 def test_the_printed_line_says_whose_cell_and_which_emission_line():
     from rietx.strategy.left_out import ReflectionDifference, RivalDifference
     from tests.test_magnetic_solve import _solution, _trial
