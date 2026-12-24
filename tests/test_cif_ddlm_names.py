@@ -458,6 +458,8 @@ def test_a_centring_translation_left_out_is_put_back(tmp_path):
     (("P n m a", "P 21 21 21"), ["x,y,z", "-x+1/2,-y,z+1/2", "-x,y+1/2,-z"]),
     # P 2 2 2's list with one sign lost, or P m m m's generators
     (("P 2 2 2", "P m m m"), ["x,y,z", "-x,-y,z", "-x,y,-z", "x,y,-z"]),
+    # P 1 2/m 1's list with two rows blank, or P -1's
+    (("P -1", "P 1 2/m 1"), ["x,y,z", "-x,-y,-z", "?", "?"]),
     # P -1's second line overwritten, or P 1's line twice
     (("P -1", "P 1"), ["x,y,z", "x,y,z"]),
     # generators of neither
@@ -478,11 +480,45 @@ def test_an_operator_list_that_leaves_the_group_open_is_refused_for_that(
         assert "would)" not in str(refusal.value)
 
 
+@pytest.mark.parametrize("true, other", [
+    ("P n m a", "P 21 21 21"), ("P 21 21 21", "P n m a"), ("P 2 2 2", "P m m m"),
+    ("P n m a", "P b n m"), ("C 1 2/c 1", "P 1 2/c 1"), ("P 1 2/c 1", "C 1 2/c 1"),
+    ("P 4/m", "P 4/m m m"), ("R -3 c:H", "R 3 c:H")])
+def test_one_fault_never_completes_a_list_to_another_group(true, other):
+    """Each list of ``true``'s operators cut short, or with one sign, translation or
+    axis mistyped in one row, or one row copied over the next."""
+    ops = _operators(true)
+    faulty = [ops[:k] for k in range(1, len(ops))]
+    for k, op in enumerate(ops):
+        first, rest = op.split(",", 1)
+        wrong = [("-" + first).replace("--", "") + "," + rest, first + "+1/2," + rest,
+                 re.sub("[+-]1/2", "", op, count=1), ops[k - 1]]
+        faulty += [[*ops[:k], one, *ops[k + 1:]] for one in wrong if one != op]
+    for listed in faulty:
+        block = gemmi.cif.read_string(_two_symbols(
+            (_ALT1, _OLD), (true, other), _loop(_LOOP_TAGS[0], listed))).sole_block()
+        notes: list = []
+        cifmod._complete_operators("x.cif", block, notes)
+        if notes:
+            assert cifmod._settled_setting(block).xhm() == true, listed
+
+
 def test_an_operator_list_of_another_group_leaves_one_symbol_as_it_reads(tmp_path):
     """Issue #913 declined to refuse a list that is no group."""
     structure, diagnostics = _read(tmp_path, _two_symbols(
         (_ALT1,), ("P n m a",), _loop(_LOOP_TAGS[0], _operators("P 1 21/c 1")[1:])))
     assert _group(structure) == "P n m a" and diagnostics == []
+
+
+@pytest.mark.parametrize("tags", [
+    ["_Symmetry_Equiv_Pos_As_Xyz"], ["_Space_Group_Symop.Operation_XYZ"],
+    list(_LOOP_TAGS[:2]), list(_LOOP_TAGS[1:]), list(_LOOP_TAGS)], ids=" ".join)
+def test_a_faulty_list_is_completed_under_any_case_and_every_tag(tmp_path, tags):
+    loop = "\n".join(["loop_", *tags, *(" ".join([f"'{op}'"] * len(tags))
+                                       for op in _operators("P b n m")[1:]), ""])
+    structure, (note,) = _read(tmp_path, _two_symbols((_ALT1,), ("P n m a",), loop))
+    assert _group(structure) == "P b n m"
+    assert any(tag in note.message for tag in tags)
 
 
 def test_a_completed_list_keeps_the_loops_other_columns(tmp_path):

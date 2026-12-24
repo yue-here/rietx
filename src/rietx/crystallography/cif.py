@@ -1428,11 +1428,12 @@ def _complete_operators(path: str, block, diagnostics: list[Diagnostic] | None) 
 
     * the group has the type and the number of centring translations of one of the
       file's H-M symbols, the test :func:`_refuse_operators_against_symbol` makes;
-    * a list that has to be multiplied out could also be a longer list cut short,
-      or one with a wrong operator.  Cut short it gives a subgroup of the true
-      group, and with one operator wrong a supergroup (what is left of three or
-      more is over half of them).  So it is left alone where any setting of a
-      symbol the file names contains that group or is contained in it.
+    * a list that has to be multiplied out, or that repeats or blanks two rows or
+      more, could also be a longer list cut short, or one with a wrong operator.
+      Cut short it gives a subgroup of the true group, and with one operator
+      wrong a supergroup (what is left of three or more is over half of them).
+      So it is left alone where any setting of a symbol the file names contains
+      that group or is contained in it.
 
     Any other loop stays as it is, and so does the reading: a Hall symbol that
     names a setting has settled it, a bracketed label names the list as written,
@@ -1444,7 +1445,8 @@ def _complete_operators(path: str, block, diagnostics: list[Diagnostic] | None) 
     if any(split_group_label(gemmi.cif.as_string(v)) is not None for v in tokens):
         return
     operators = "_space_group_symop.operation_xyz"
-    for tag in (operators, *_DDLM_NAMES[operators]):
+    tags = [tag.lower() for tag in (operators, *_DDLM_NAMES[operators])]
+    for tag in tags:
         column = block.find_values(tag)
         loop = column.get_loop()
         if loop is None:
@@ -1473,32 +1475,33 @@ def _complete_operators(path: str, block, diagnostics: list[Diagnostic] | None) 
                    and (len(sg.operations().cen_ops) == centring or sg.hm.startswith("R"))
                    for sg in named):
             continue
-        if len(closed) > len(whole):
+        if len(closed) > len(whole) or len(column) > len(rows) + 1:
             numbers = {sg.number for sg in named}
             others = [_operations(sg) for sg in gemmi.spacegroup_table()
                       if sg.number in numbers]
             if any(other < set(closed) or set(closed) < other for other in others):
                 continue
-        width, at = loop.width(), loop.tags.index(tag)
+        name, width = column.tag, loop.width()
+        at = [k for k, held in enumerate(loop.tags) if held.lower() in tags]
         values = list(loop.values)
         table = [values[k * width:(k + 1) * width] for k in sorted(rows.values())]
         for xyz in closed:
             if xyz not in rows:
-                table.append(["?"] * width)
-                table[-1][at] = gemmi.cif.quote(xyz)
+                table.append([gemmi.cif.quote(xyz) if k in at else "?"
+                              for k in range(width)])
         added = [xyz for xyz in closed if xyz not in rows]
         faults = [f"{len(added)} missing ({', '.join(added[:3])}"
                   f"{', …' if len(added) > 3 else ''})"] if added else []
         if len(ops) > len(rows):
             faults.append(f"{len(ops) - len(rows)} listed again")
         if len(column) > len(ops):
-            faults.append("a row left blank")
+            faults.append(f"{len(column) - len(ops)} left blank")
         loop.set_all_values([list(values) for values in zip(*table)])
         if diagnostics is not None:
             diagnostics.append(Diagnostic(
-                level="info", code="CIF_OPERATORS_COMPLETED",
+                level="warning", code="CIF_OPERATORS_COMPLETED",
                 where=["phases.0.space_group"],
-                message=(f"{path}: the {tag} loop is not the full list of a group's "
+                message=(f"{path}: the {name} loop is not the full list of a group's "
                          f"operators ({'; '.join(faults)}). It was read as the "
                          f"{len(closed)} operators of {group.xhm()!r}, the group they "
                          f"generate."),
@@ -1507,14 +1510,13 @@ def _complete_operators(path: str, block, diagnostics: list[Diagnostic] | None) 
 
 
 def _group_of(triplets) -> gemmi.SpaceGroup | None:
-    """The tabulated setting whose operations these are, each listed or repeated.
+    """The tabulated setting whose operations these are, each listed once.
 
     gemmi alone also answers for a list that is no group: less ``x+1/2,y+1/2,z``
-    the operators of ``C m 2 m`` are ``P m 2 m`` to it.  One operator listed
-    twice and nothing else is no group either: the second may be a slip for another.
+    the operators of ``C m 2 m`` are ``P m 2 m`` to it.
     """
     listed = {op.triplet(): op for op in (gemmi.Op(t).wrap() for t in triplets)}
-    if not listed or len(listed) == 1 < len(triplets):
+    if not listed or len(listed) < len(triplets):
         return None
     found = gemmi.find_spacegroup_by_ops(gemmi.GroupOps(list(listed.values())))
     if found is None or _operations(found) != listed.keys():
@@ -1550,11 +1552,10 @@ def _settled_setting(block) -> gemmi.SpaceGroup | None:
     :func:`_read_ddlm_names` is still renaming.
     """
     ddlm = "_space_group_symop.operation_xyz"
-    listed = next((column for tag in (ddlm, *_DDLM_NAMES[ddlm])
-                   if (column := [gemmi.cif.as_string(v) for v in block.find_values(tag)
-                                  if not _states_nothing(v)])), [])
-    try:
-        found = _group_of(listed)
+    columns = [list(block.find_values(tag)) for tag in (ddlm, *_DDLM_NAMES[ddlm])]
+    listed = next((c for c in columns if not all(map(_states_nothing, c))), [])
+    try:                               # a "?" left in the list does not parse
+        found = _group_of([gemmi.cif.as_string(v) for v in listed])
     except (RuntimeError, ValueError):
         found = None
     return _hall_setting(block) if found is None else found

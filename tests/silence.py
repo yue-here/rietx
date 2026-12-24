@@ -203,8 +203,8 @@ def _operators_completed(k: int) -> list:
     from tests.test_cif_cell_filled import RUTILE, cif
 
     listed = [op.triplet() for op in gemmi.SpaceGroup("P 42/m n m").operations()][k:]
-    return _read_cif(cif("P 42/m n m", RUTILE, "loop_\n_space_group_symop_operation_xyz\n"
-                         + "".join(f"'{op}'\n" for op in listed)))
+    return _read_cif(cif("P 42/m n m", RUTILE, extra="\n".join(
+        ["loop_", "_space_group_symop_operation_xyz", *(f"'{op}'" for op in listed)])))
 
 
 def _cell_tie_fires() -> list:

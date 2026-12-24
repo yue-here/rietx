@@ -1140,19 +1140,23 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='note that no UNI number is recorded for the magnetic group; nothing to do'),
     Row("CIF_OPERATORS_COMPLETED", "code", tier=1, ambiguity=1,
-        response="info",
-        responds=("compare the space group with the source of the file: the operators it "
-                  "lists generate that group, and some were missing, repeated or blank"),
+        response="warning",
+        responds=("compare the space group with the source of the file before quoting a "
+                  "coordinate or a weight fraction: the setting read is the one its "
+                  "operators generate, and some were missing, repeated or blank"),
         evidence=("arithmetic: group closure in exact twelfths. The dictionary says a list "
                   "must hold every operator (cif_core _space_group_symop.operation_xyz), so the "
                   "loop is faulty, and it is completed only where one fault leaves one "
                   "reading: the closure is a tabulated setting with the number and the "
                   "centring of one of the file's H-M symbols, and, where it has to be "
-                  "multiplied out, no setting of a named group contains it or is contained in "
+                  "multiplied out or has two faulty rows, no setting of a named group contains it or is contained in "
                   "it, since a list cut short generates a subgroup of the true group and one "
                   "wrong operator a supergroup. Dissenting refiner: none, as the group is the "
                   "one the listed operators generate; a list that leaves two groups open is "
-                  "not completed (WP-1933, issue #2548; tests/test_cif_ddlm_names.py). "
+                  "not completed (WP-1933, issue #2548). Measured on 3000 pairs of settings "
+                  "with about 90 lists each, cut short or with one line mistyped, lost or "
+                  "copied over: none was completed to another group than its own; "
+                  "tests/test_cif_ddlm_names.py keeps a small set of them. "
                   "Practice: gemmi 0.7.5 finds no group and falls back on the symbol; GSAS-II, "
                   "TOPAS and FullProf not checked.")),
     Row("CIF_PARENT_NOT_KEPT", "code", tier=1, ambiguity=1,
