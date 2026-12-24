@@ -248,9 +248,7 @@ rests on these limits. A peak's own width (`pv_fwhm`, `h1`, `h2`, `spv_h1`, `spv
 between 1e-6 and 2·Val + 20 calculation steps. A width of many more than 20 steps at most about
 doubles, and one of 10 steps may reach 40. The floor is the only lower limit. A z-matrix distance
 moves between 0.5·Val and 2·Val, and `scale` has only its floor of 1e-11 (Table 2-1, re-read
-2026-12-23). rietx's report also bounds each step of its own per-reflection width extraction, at
-double and half the width and a 50 % change of intensity (`report/strain.py`, WP-2348). The
-values are rietx's own. rietx's fit, GSAS-II and FullProf take the damped
+2026-12-23). rietx's fit, GSAS-II and FullProf take the damped
 Gauss-Newton step with no limit per type (checked (source) for rietx and GSAS-II, (manual) for
 FullProf's relaxation factors, which scale a shift rather than bound it).
 
@@ -476,6 +474,24 @@ as a sound fit, not as a measured gain in accuracy. rietx's own measurement agre
 SRM 660c fixture, ignoring two holder lines moves the cell 0.4 ppm and reports an esd 9.9×
 the clean fit's. Rwp rises 4.4× in the same arm, and an esd scales with √χ², so the larger
 esd reports the worse fit; it does not measure the bias.
+
+## Which axis a March-Dollase texture has
+
+Surveyed 2026-12-24 for WP-2004, on when the report may name an axis.
+
+- International Tables C, § 2.3.3 (read in the library copy). "The preferred-orientation plane is selected
+  by trial and error." The route it gives refines each of the first dozen allowed hkl and takes the lowest
+  R(Bragg). It warns that specimens of one material may show different planes, and that the plane found may never
+  have occurred in the crystal morphology.
+- GSAS-II and EXPGUI (manual pages). The user states the axis, and r refines along it.
+- O'Connor & Li (abstract only, the paper is behind a paywall) urge caution with the March formula.
+- Dollase (1986) is the model's source. It is not held on this machine, so its text on choosing the
+  axis was not read.
+
+So practice tries axes and keeps the best scorer, or takes the axis from the user's knowledge of the
+habit. No source found says when two axes score too close to choose. rietx keeps the trial over
+axes and adds that test: an axis is named when the next trails by more than 10 in ΔBIC (Kass & Raftery
+1995, "very strong"), and the axes are ranked otherwise.
 
 ## When a peak counts as explained by a reflection
 
@@ -1606,6 +1622,14 @@ first at ζ = 0 raised Rwp from 8.22 % to 10.81 % (his Table 2).
 | rietx | none: Λ is wholly Lorentzian (ζ = 1) | clamped to zero width; the default LM driver holds σ² ≥ 0, and `STEPHENS_STRAIN_NOT_POSITIVE` reports the clamped intensity share under TRF |
 | GSAS-II 5.8.4 | `Mustrain;mx`, Stephens' form: γ += Mγ·mx, σ² += (Mγ·(1−mx))² (`GSASIIstrMath.py:3330-3331`; checked (source)) | no clamp at the width: `np.sqrt(Sum)` (`GSASIIstrMath.py:3265`; checked (source)); what follows a negative sum was not traced |
 | TOPAS (shipped macros) | `eta`: `gauss_fwhm = 1.8/π·pp·(1−eta)·Tan(Th)`, `lor_fwhm = 1.8/π·pp·eta·Tan(Th)` | `Sqrt(Max(mhkl, 0))`, the same clamp, reported nowhere; `Stephens_tetragonal` takes `Abs()` first, folding a negative σ² back into a positive width (TOPAS wiki, read 2026-09-25 by the review) |
+
+How directional broadening is recognised (added 2026-12-24 for WP-2004): Stephens fits
+single peaks one at a time and plots their widths against 2θ, where families of directions separate
+(his Fig. 1; p. 1 recommends the Williamson-Hall plot for it), then refines the block and compares its
+widths with the single-peak ones (his Fig. 2). He starts the coefficients from those single peaks
+(p. 4). A width per peak needs peaks that stand alone, and he had them on a synchrotron pattern. rietx reads whole patterns
+of overlapped peaks, so its report compares fits of the pattern and not a list of widths. No program
+that screens for directional strain by itself was found; the other programs were not searched for one.
 
 So no program reports a fit that leaned on the clamp, and a TOPAS Stephens fit carries no
 evidence that σ²(M) stayed positive. A protocol that refines ζ cannot be mirrored in rietx
@@ -2759,8 +2783,15 @@ programs' own scripting interfaces draw a figure was not checked.
 | pymatgen `get_plot` (a calculated powder pattern) | `ax=None`: a new figure | fixed, 16 × 10 | `annotate_peaks="compact"`; `None` drops the hkl labels | the axes | checked (source), [`core.py`](https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/src/pymatgen/analysis/diffraction/core.py) |
 
 Resolution: matplotlib 3.11.2 draws and saves at 100 dots per inch unless told (checked (source),
-`rcParamsDefault`). The notes for authors of the IUCr journals ask at least 600 for a bitmap, and
-a figure width under 8.8 cm for one column (from a search summary; the notes were not read).
+`rcParamsDefault`), on a 6.4 × 4.8 in page with 10 pt type. What journals ask of a figure, read
+2026-12-23:
+
+| Publisher | One column, two columns | Type | Dots per inch in a bitmap | Read |
+|---|---|---|---|---|
+| IUCr | 8.85 cm, not found | about 8 pt | 400 in colour, 600 in monochrome or grey | search summary of [the artwork guide](https://journals.iucr.org/j/services/help/artwork/guide.html), which refuses an automatic reader |
+| ACS | up to 3.33 in, up to 7 in | at least 4.5 pt | 300 in colour, 600 in grey, 1200 in black and white | page summary, [author guidelines](https://researcher-resources.acs.org/publish/author_guidelines?coden=jacsat), appendix 2 |
+| Elsevier | 90 mm, 190 mm | 7 pt | 300 for halftones, 500 for combinations, 1000 for line art | page summary, [sizing](https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-sizing) and [types](https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-types) |
+| Nature | 89 mm, 183 mm | 5 to 7 pt | 300 for photographs; PDF, EPS or AI preferred | page summary, [specifications](https://research-figure-guide.nature.com/figures/preparing-figures-our-specifications/) and [export](https://research-figure-guide.nature.com/figures/building-and-exporting-figure-panels/) |
 
 **What it adds up to.** One axis divides the functions: whether the figure belongs to the caller
 or to the function. A function of the first sort takes `ax=` as a keyword and touches nothing

@@ -128,8 +128,7 @@ for phase 0 goes here as c*·D, with
 `tie("instrument.background.scale", "phases.0.scale")` (Measured: WP-1512).
 
 **8.30 A joint fit puts each pattern's findings on its own pattern.** Read every
-`result.patterns[h].diagnostics`. `result.diagnostics` holds the shared structure, solve and plan,
-plus each pattern's `BACKGROUND_ABSORPTION`, on both lists: count it once.
+`result.patterns[h].diagnostics`. `result.diagnostics` holds the shared structure, solve and plan.
 `DATA_SUPPORT_LOW` never fires on a joint fit. `ref.report(h)` is pattern h's
 report, `for_pattern(h).diagnostics` its findings. If the last stage broadened
 peaks, its curves cut their tails and Layer 0 lists the cuts as unmatched.

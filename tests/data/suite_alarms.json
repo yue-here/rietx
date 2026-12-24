@@ -1,6 +1,6 @@
 {
  "comment": "rx.diagnostics_summary over rietx.viz.compare.STANDARDS' reference fits, a prompt and never a verdict (tests/suite_alarms.py). Re-pin with python -m tests.suite_alarms --write.",
- "written_on": "darwin/arm64, rietx 1.15.0.dev0",
+ "written_on": "win32/AMD64, rietx 1.15.0.dev0",
  "standards": {
   "brucite": {
    "BISO_UNUSUALLY_LARGE": "info",
@@ -8,14 +8,14 @@
    "DISPERSION_NEGLECTED": "info",
    "FLAT_DIRECTION": "warning",
    "FLOOR_HIT": "warning",
-   "HIGH_CORRELATION": "warning",
+   "HIGH_CORRELATION": "info",
    "INSTRUMENT_WIDTH_HELD": "warning"
   },
   "corundum": {
    "DISPERSION_NEGLECTED": "info",
    "FLAT_DIRECTION": "warning",
    "FLOOR_HIT": "warning",
-   "HIGH_CORRELATION": "warning",
+   "HIGH_CORRELATION": "info",
    "INSTRUMENT_WIDTH_HELD": "warning",
    "SPACE_GROUP_SETTING_ASSUMED": "warning"
   },
@@ -27,7 +27,7 @@
   "fluorite": {
    "DISPERSION_NEGLECTED": "info",
    "FLAT_DIRECTION": "warning",
-   "HIGH_CORRELATION": "warning",
+   "HIGH_CORRELATION": "info",
    "INSTRUMENT_WIDTH_HELD": "warning"
   },
   "lab6_capillary": {
@@ -50,7 +50,7 @@
    "DISPERSION_NEGLECTED": "info",
    "FLAT_DIRECTION": "warning",
    "FLOOR_HIT": "warning",
-   "HIGH_CORRELATION": "warning",
+   "HIGH_CORRELATION": "info",
    "INSTRUMENT_WIDTH_HELD": "warning",
    "RESOLUTION_NOT_POSITIVE": "warning"
   }
@@ -72,12 +72,12 @@
   "SPACE_GROUP_SETTING_ASSUMED": 1
  },
  "warnings_per_result": {
-  "phase_id": 7.125,
-  "qpa": 7.5,
-  "structure": 7.5,
-  "cell": 7.375,
-  "microstructure": 8.75,
-  "calibration": 8.875,
-  "magnetic": 7.5
+  "phase_id": 2.875,
+  "qpa": 3.25,
+  "structure": 3.25,
+  "cell": 3.125,
+  "microstructure": 4.5,
+  "calibration": 4.625,
+  "magnetic": 3.25
  }
 }

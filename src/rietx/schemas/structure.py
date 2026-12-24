@@ -38,9 +38,11 @@ from pydantic import (
 from .common import (
     SCHEMA_VERSION,
     Base,
+    Mode,
     Parameter,
     _InheritsDeclaredDefaults,
     combined_setting,
+    phase_modes,
     reading_stored_document,
     stamp_model,
     validating_edit_candidate,
@@ -3028,3 +3030,25 @@ def is_scaffold_phase(phase: Phase) -> bool:
     atom = phase.atoms[0]
     return (atom.label == SCAFFOLD_LABEL and atom.species == DUMMY_SPECIES
             and atom.x.value == atom.y.value == atom.z.value == 0.0)
+
+
+def needs_atoms(phase: Phase) -> bool:
+    """Whether intensities calculated from ``phase``'s structure would be the
+    placeholder's.  A phase holding extracted intensities carries the same
+    placeholder atom, and its |F|² are measured ones.
+    """
+    return phase.intensities != "extracted" and is_scaffold_phase(phase)
+
+
+def fitted_without_atoms(structure: Structure, mode: Mode) -> list[str]:
+    """The phases a fit of ``mode`` would calculate from the placeholder.
+
+    One list for every fit that refuses them and for the GUI's own refusal.  A
+    phase whose scale is zero and fixed (``vary=False``) is not on it: it adds
+    nothing to the curve, and a person keeps one to see where a suspected
+    phase's lines fall beside the refined ones.
+    """
+    return [ph.name for ph, how in zip(
+                structure.phases, phase_modes(structure, mode), strict=True)
+            if how == "rietveld" and needs_atoms(ph)
+            and not (ph.scale.value == 0.0 and ph.scale.vary is False)]
