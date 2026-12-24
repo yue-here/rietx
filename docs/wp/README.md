@@ -30,7 +30,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [1812](1812-gui-textdoc-skill-and-manual-for-bodies.md) | GUI, textdoc, skill and manual for bodies | 2026-11-17 | P4 | [rigid-bodies](#rigid-bodies) |
 | [1813](1813-fragment-io.md) | Fragment I/O: XYZ, Z-matrix write, SMILES behind an extra | 2026-12-23 | P4 | [rigid-bodies](#rigid-bodies) |
 | [1816](1816-a-body-keeps-its-declared-bonds.md) | A rigid body keeps its declared bonds, and anti-bump checks the pairs a torsion folds | 2026-12-07 | P3 | [rigid-bodies](#rigid-bodies) |
-| [1901](1901-the-difference-fourier-map.md) | The difference-Fourier map: a missing atom shows as a peak | 2026-12-07 | P3 | [structure-solution](#structure-solution) |
+| [1901](1901-the-difference-fourier-map.md) | The difference-Fourier map: a missing atom shows as a peak | 2026-12-22 | P3 | [structure-solution](#structure-solution) |
 | [1910](1910-the-extinction-screen-at-a-small-cell-error.md) | The extinction screen at a small cell error, and the other centring | 2026-11-01 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [1911](1911-the-foreign-writers-state-what-the-other-program-reads.md) | The foreign writers state what the other program reads: the setting, the scale, the free set | 2026-12-22 | P3 | [Unscheduled](#unscheduled-coming-from-another-code) |
 | [1913](1913-what-the-benchmark-agents-wrote-by-hand.md) | What the benchmark agents wrote by hand: a mixed site, a special-position retry loop, and `.esd` | 2026-12-22 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
@@ -80,7 +80,6 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2338](2338-the-psi-hrpt-pattern-reads.md) | The PSI HRPT pattern reads: a counts block, then a σ block | 2026-12-08 | P3 | [Unscheduled](#unscheduled-the-formats-a-lab-still-has) |
 | [2341](2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md) | A parameter is refined, fixed or left to the plan, and the model says which | 2026-12-23 | P2 | [Unscheduled](#unscheduled) |
 | [2342](2342-the-solvers-fragments-on-a-special-position-and-in-exchangeable-slots.md) | The solver's fragments: a body on a special position, and which body sits on which site | 2026-12-09 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
-| [2343](2343-disordered-pore-content-as-a-model-term.md) | Disordered pore content as a model term, for the solve cost and the fit | 2026-12-10 | P3 | [Unscheduled](#unscheduled-data-and-metadata-in-a-structure-out) |
 | [2354](2354-what-a-fit-does-after-its-answer.md) | What a fit does after its answer, and what it costs | 2026-12-20 | P2 | [Unscheduled](#unscheduled-a-long-run-is-not-one-fit) |
 | [2368](2368-a-pawley-background-that-falls-is-shown-and-can-be-stopped.md) | A Pawley background that falls is shown, and a caller can stop it | 2026-12-23 | P2 | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2369](2369-the-geometry-picked-plan-after-its-first-cut.md) | The geometry-picked plan after its first cut: joint fits, importers and the open questions | 2026-12-22 | P2 | [generality](#generality-the-audits) |
@@ -462,7 +461,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 
 | WP | Title | Status | Priority | Depends on |
 |---|---|---|---|---|
-| [1901](1901-the-difference-fourier-map.md) | The difference-Fourier map: a missing atom shows as a peak | 🔄 2026-12-07 | P3 | — |
+| [1901](1901-the-difference-fourier-map.md) | The difference-Fourier map: a missing atom shows as a peak | 🔄 2026-12-22 | P3 | — |
 | [1902](1902-the-solve-cost-as-a-quadratic-form.md) | The solve cost as a quadratic form, and the doublet question first | ✅ 2026-10-03 | — | — |
 | [1997](1997-the-direct-space-solver-on-main.md) | The direct-space solver on main: site classes, kernels, chemistry, engine and entry point | 🔄 2026-12-22 | P2 | [1902](1902-the-solve-cost-as-a-quadratic-form.md), [1940](1940-the-kernel-tier-in-a-wheel.md) ([1901](1901-the-difference-fourier-map.md) soft) |
 | [2109](2109-the-solve-cost-at-a-stated-march-dollase-r.md) | The solve cost at a stated March-Dollase r | ✅ 2026-11-07 | — | [1902](1902-the-solve-cost-as-a-quadratic-form.md) |
@@ -942,7 +941,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2069](2069-every-displacive-child-of-a-parent-in-a-stated-cell.md) | Every displacive child of a parent in a stated cell, several irreps included | ⬜ | P3 | — ([1419](1419-a-child-structure-refined-on-its-mode-amplitudes.md), [1919](1919-maximal-subgroups-generated-from-the-operators.md) soft) |
 | [2085](2085-a-phase-in-its-standardized-description.md) | A phase in its standardized description: the Parthé–Gelato Γ rule and the standardized CIF | ⬜ | P3 | #1332, [1452](1452-spglib-to-moyo.md) |
 | [2342](2342-the-solvers-fragments-on-a-special-position-and-in-exchangeable-slots.md) | The solver's fragments: a body on a special position, and which body sits on which site | 🔄 2026-12-09 | P3 | [1997](1997-the-direct-space-solver-on-main.md) ([1807](1807-a-body-on-a-special-position.md) soft) |
-| [2343](2343-disordered-pore-content-as-a-model-term.md) | Disordered pore content as a model term, for the solve cost and the fit | 🔄 2026-12-10 | P3 | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
+| [2343](2343-disordered-pore-content-as-a-model-term.md) | Disordered pore content as a model term, for the solve cost and the fit | ✅ 2026-12-23 | — | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 | [2345](2345-a-solve-scored-against-several-patterns.md) | A solve scored against several patterns at once, X-ray and neutron | ✅ 2026-12-22 | — | — ([1997](1997-the-direct-space-solver-on-main.md) soft) |
 | [2346](2346-symmetry-descent-in-the-solve.md) | Symmetry descent in the solve, from a parent solution | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) |
 | [2400](2400-space-group-competition-in-the-solve.md) | Space-group competition in the solve (S9) | ⬜ | P4 | [1997](1997-the-direct-space-solver-on-main.md) ([2346](2346-symmetry-descent-in-the-solve.md) soft) |

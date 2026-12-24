@@ -11647,6 +11647,71 @@ ROWS: tuple[Row, ...] = (
                  "mis-stated, before a default path calls require. Approved on the "
                  "judgement ground while only tests call it (ruled 2026-10-24)."),
         approved="2026-10-24"),
+    Row("rietx.solve.fourier.GRID_SAMPLES_PER_D_MIN", "constant", tier=3, value=3,
+        evidence=("WP-1901: fourier_maps' default grid step, d_min / 3, three samples across "
+                  "the shortest fringe the data resolve; the no-aliasing floor (2|h|max + 1 "
+                  "points an axis, arithmetic) applies on top, and a caller's grid_step "
+                  "replaces it. Difference maps, the job the default serves (measured "
+                  "2026-12-22, once reflections centred off the data were left out): each of "
+                  "51 single sites removed in turn from four structures at d_min 0.995-0.997 "
+                  "A (NAC cod_1000236, LaMnO3, YBa2Cu3O7 cod_9007744, an organic cod_1567181 "
+                  "with H), map drawn from the partial model on the complete model's pattern. "
+                  "49 put the top difference peak on the removed site within 0.25 d_min at "
+                  "d_min/3, at most 0.195 A (NAC Ca1; 0.193 A at d_min/6); the two misses "
+                  "(La1 of LaMnO3, Ba1 of YBa2Cu3O7) miss identically at d_min/6, so they are "
+                  "model bias, not the grid. Three sites of the organic (H1, H7, C7) move by "
+                  "more than 0.03 A between the two steps, two (O5, N1) by 0.03 A, at most "
+                  "0.046 A (C7, 0.053 against 0.007 A). Observed maps: La, Mn, Ba, Y and Cu "
+                  "within 0.031 A of a peak at either step; LaMnO3 O3/O4 0.111/0.191 A at "
+                  "d_min/3 against 0.103/0.138 A at d_min/6; YBa2Cu3O7 O4/O5 (0.60/0.78 A) "
+                  "and the organic's worst atom (0.97 A) have no peak near them among the 60 "
+                  "highest at either step. On real 11-BM NAC, refitted with one atom removed, "
+                  "the top difference peak lay 0.152 A from Na1 at the default, 0.167 A at a "
+                  "0.15 A step and 0.151 A at 0.08 A. The NAC refits are real data; the 51 "
+                  "sites are calculated patterns. Those figures stand unchanged on the lists "
+                  "ordered by fitted height (re-run 2026-12-23). Two more real families, "
+                  "measured 2026-12-23: each atom deleted in turn, refitted with "
+                  "mccusker_default from the acceptance protocol's start, top difference peak "
+                  "within 0.25 d_min of the site, at d_min/3 then d_min/6. Fluorapatite, lab "
+                  "Cu Ka (FAP.XRA), 15-130 deg, d_min 0.851 A: 6 of 7 and 6 of 7, worst found "
+                  "0.104 A (O7) and 0.110 A (P3); cut at 61.8 deg, d_min 1.501 A: 7 of 7 and "
+                  "7 of 7, worst 0.212 and 0.209 A (O7). PbSO4 round robin, neutron, d_min "
+                  "0.975 A: 5 of 5 and 5 of 5, worst 0.166 and 0.161 A (O3); lab Cu Ka, d_min "
+                  "0.783 A: 4 of 5 and 4 of 5, worst 0.088 and 0.098 A (O2). The two misses "
+                  "(Ca2 of fluorapatite, second peak; Pb of PbSO4, third) miss alike at both "
+                  "steps. All three families are development data. tests/test_fourier_map.py"),
+        grounds=("Judgement ground: the default sets where a listed peak is placed, its "
+                 "height and so the order of the list, and the merge radius with it (one "
+                 "spacing), never whether a map is drawn or what it is evidence of (no "
+                 "threshold acts on it, and a peak is a place to look, refitted before it "
+                 "counts). On the difference map the default finds every removed site that "
+                 "d_min/6 finds, on the calculated patterns, fluorapatite and PbSO4 (NAC "
+                 "refits were run at 0.15 and 0.08 A, not d_min/6); a finer grid costs "
+                 "memory and time as its cube (a 26 A cubic cell took 19.5 s at 81^3, "
+                 "WP-1901's log), buys about 0.05 A on an observed map's light atom (LaMnO3 "
+                 "O4); on fluorapatite cut at d_min 1.5 A it moves a difference peak by at "
+                 "most 0.08 A, nearer the site or further. A refiner wanting more passes "
+                 "grid_step. Mechanical ground: three unrelated real families (11-BM NAC; "
+                 "lab fluorapatite; the PbSO4 round robin, neutron and X-ray), untested on "
+                 "time-of-flight data, which the call refuses."),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.solve.fourier.MERGE_GRID_SPACINGS", "constant", tier=3, value=1.0,
+        evidence=("WP-1901: an extremum within this many grid spacings of an image of a "
+                  "stronger one already listed is dropped, a symmetry copy as a rule, and "
+                  "counted in FourierMap.n_merged. Measured on the self-partition of the same "
+                  "four structures (probe, 2026-12-22): radius 0.5, 1 and 2 spacings list "
+                  "the same ten highest observed-map peaks in all four; n_merged moves "
+                  "by 0 to 9 (NAC 1418/1418/1421, LaMnO3 265/265/266, YBa2Cu3O7 156/156/157, "
+                  "cod_1567181 1017/1017/1026). Where it fails: two true peaks of one "
+                  "orbit-class closer than a grid spacing (under about 0.33 A at the default "
+                  "step and d_min near 1 A) list as one; no such case measured. tests/test_fourier_map.py"),
+        grounds=("Judgement ground: the radius decides only which symmetry copies of a "
+                 "peak the list keeps, and every merge is counted on the record "
+                 "(n_merged), so nothing is dropped without a number; half the radius "
+                 "merges the same extrema, and one spacing is under what the map resolves. "
+                 "Mechanical ground: pending; four calculated patterns, never varied on a "
+                 "real one."),
+        approved="2026-12-22", approved_by="checked"),
     Row("rietx.solve.moves._TAU", "constant", tier=1, value=6.283185307179586,
         evidence="arithmetic: 2π, the phase of exp(2πi h·x)"),
     Row("rietx.solve.tempering.REFRESH_EVERY", "constant", tier=1, value=1000,
