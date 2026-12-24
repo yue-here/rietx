@@ -927,15 +927,16 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
             level="warning", code="INDEX_VOLUME_TOO_SMALL",
             message=(f"The cell volume {cand.volume:.1f} Å³ is below "
                      f"{DEFAULT_MIN_VOLUME:g} Å³, the floor a search keeps by "
-                     "default."),
+                     "default. Few real cells are this small."),
             where=where,
             suggestion=("Check the wavelength, since a wrong one scales every "
-                        "volume by its cube. The cell may be a fraction of the "
-                        "true one: compare it with a larger candidate that "
-                        "indexes the same lines, or pass formula= and read "
-                        "formula_units. A real cell can be this small too, "
-                        "such as the primitive cell of copper or iron (about "
-                        "11.8 Å³) or a high-pressure phase.")))
+                        "volume by its cube. Then compare the cell with each "
+                        "larger candidate that indexes the same lines, or "
+                        "pass formula= and read formula_units. The primitive "
+                        "cell of copper or iron (about 11.8 Å³) and some "
+                        "high-pressure phases are real cells this small. A "
+                        "lower min_volume lets such cells into the list and "
+                        "does not remove this caveat.")))
     if "volume_too_large" in cand.confidence_caveats:
         from .quality import VOLUME_ENVELOPE_SLACK
         out.append(Diagnostic(

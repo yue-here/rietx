@@ -487,7 +487,8 @@ Confidence = Literal["high", "medium", "low"]
 #: symmetry appears only at a loose tolerance, or the two methods disagree.
 #: ``volume_too_small`` — the volume is below
 #: :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME`, the floor a search keeps
-#: by default.  ``volume_too_large`` — the volume is over
+#: by default; a caller's lower ``min_volume`` leaves the test at the default
+#: (Mike, #1059 answer 9).  ``volume_too_large`` — the volume is over
 #: :data:`~rietx.indexing.quality.VOLUME_ENVELOPE_SLACK` times Smith's (1977)
 #: estimate, so the cell predicts many more lines than the pattern shows down
 #: to its N-th line's d-spacing.  One caveat until 1.13 (``volume_unphysical``);

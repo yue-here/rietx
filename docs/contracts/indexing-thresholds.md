@@ -283,3 +283,7 @@ Also 1.15 (#1059, answer 7): ``index_pattern`` raises ``PEAK_SIGMA_ASSUMED`` on 
 list that came as positions, once, quoting the median σ(2θ) the list carries.
 ``PEAK_POSITION_PRECISION`` no longer says it; that code is the coarse-list
 warning alone.
+
+Also 1.15 (#1059, answer 9): ``INDEX_VOLUME_TOO_SMALL`` says that a lower
+``min_volume`` does not remove it, and no longer reads a small cell as a
+fraction of the true one.  The caveat tested 15 Å³ before and still does.

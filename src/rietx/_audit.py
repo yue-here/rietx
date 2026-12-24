@@ -2387,7 +2387,8 @@ ROWS: tuple[Row, ...] = (
                   "search was given, and read the medium cap as the volume's whole verdict"),
         evidence=("warning; fires exactly when the candidate's volume is below "
                   "engines.DEFAULT_MIN_VOLUME (its own row), the floor every engine and the "
-                  "prior check keep, so it fires only under a caller's lowered min_volume; it "
+                  "prior check keep, so it fires only under a caller's lowered min_volume, "
+                  "which leaves the caveat's own test at 15; it "
                   "caps the candidate at medium and leaves it in the ranked list; one-atom "
                   "cells under the floor exist (the primitive cells of fcc Cu and bcc Fe are "
                   "about 11.8 Å³, arithmetic from their lattice constants); one of the two "
@@ -2396,8 +2397,11 @@ ROWS: tuple[Row, ...] = (
         grounds=("Caps the candidate's confidence and ranks nothing: a fixed 15 Å³ floor "
                  "cannot call a true cell wrong, since Cu's or Fe's one-atom primitive cell "
                  "sits under it; ruled by Yue 2026-12-03 on #1999 (B, both volume caveats "
-                 "cap; WP-2007 § Inherited, WP-2249)."),
-        approved="2026-12-03"),
+                 "cap; WP-2007 § Inherited, WP-2249). A lowered min_volume does not silence "
+                 "it, since a wrong small cell can then rank above the true one, and the "
+                 "text calls no small cell a sub-cell: Ruled by Mike on PR #1059 (answer 9, "
+                 "2026-12-23)."),
+        approved="2026-12-23"),
     Row("INDEX_WEAK_LINE_RETRY", "code", tier=2, ambiguity=1,
         evidence=("info; fires when the full list, inlier retry included, ends with no lattice "
                   "two engines agree on (workflow._no_agreement, the inlier retry's own test, "
@@ -13559,9 +13563,10 @@ ROWS: tuple[Row, ...] = (
                   "search, or more lines; picks none")),
     Row("INDEX_VOLUME_TOO_SMALL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: a wrong wavelength scales every volume by its cube, so it names "
-                  "the wavelength, then the reading where the cell is a fraction of the true one "
-                  "(a larger candidate indexing the same lines, or formula_units under a "
-                  "declared formula; measured on a synthetic bcc Fe list, WP-2249), then the "
+                  "the wavelength, then the two comparisons that tell a true small cell from "
+                  "a wrong one (a larger candidate indexing the same lines, or formula_units "
+                  "under a declared formula; measured on a synthetic bcc Fe list, WP-2249), "
+                  "then the "
                   "primitive cell of fcc Cu or bcc Fe (about 11.8 Å³, arithmetic from the "
                   "lattice constants) and a high-pressure phase as the readings where the "
                   "cell is real; picks none")),

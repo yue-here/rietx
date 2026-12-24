@@ -1421,6 +1421,26 @@ def test_a_short_clean_list_is_searched_ranked_and_capped():
                for cand in ev.candidates)
 
 
+def test_a_lowered_min_volume_does_not_silence_the_small_cell_caveat():
+    """Mike's answer 9 on #1059: the caveat tests 15 Å³ whatever floor the
+    caller set, since a lower floor is what lets a small wrong cell in, and its
+    text calls no small cell a fraction of the true one."""
+    a = 2.35                                      # 13.0 Å³, a real answer here
+    result = index_pattern(
+        _peak_list((a,) * 3 + (90.0,) * 3),
+        spec=SearchSpec(systems=("cubic",), min_volume=5.0,
+                        shift_allowance_deg=1e-9))
+    small = [c for c in result.candidates if c.volume < 15.0]
+    assert any(c.cell[0] == pytest.approx(a, abs=1e-3) for c in small)
+    for cand in small:
+        assert "volume_too_small" in cand.confidence_caveats
+        said = next(d for d in cand.diagnostics
+                    if d.code == "INDEX_VOLUME_TOO_SMALL")
+        assert "min_volume" in said.suggestion
+        for text in (said.message, said.suggestion):
+            assert "fraction of" not in text and "sub-cell" not in text
+
+
 def test_a_coarse_list_is_searched_and_every_cell_says_so():
     """Mike's answer 4 on #1059.  A fitted list whose median σ(Q)/Q is over the
     bar was refused before any engine ran; it is searched, the true cell is
