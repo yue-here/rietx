@@ -228,10 +228,10 @@ fits. C1b lands only on a recorded ruling.
 
 ### 2026-12-24 — an angle's interval is computed only when asked for (PR #2604)
 
-A magnetic fit whose moment points along a symmetry direction now returns in a third to two thirds
-of the time it took. It used to refit tens of times to put an interval on each moment angle, a
-number that is rarely quoted. It now does that only for the size of the moment, which is the number
-a paper quotes. No refined value, esd or interval on a moment's size changes. Someone who wants the
+A magnetic fit whose moment points along a symmetry direction now returns in roughly a third to two
+thirds of the time it took. It used to refit tens of times to put an interval on each moment angle,
+a number that is rarely quoted. It now does that only for the size of the moment, which is the
+number a paper quotes. No refined value, esd or interval on a moment's size changes. Someone who wants the
 interval on an angle asks for it with one call, and the fit's own message names that call. This was
 the last task, so the WP closes. A ghostshift runner did it.
 
@@ -255,7 +255,14 @@ esd, Rwp, χ² and every modulus interval is identical as printed by `repr`.
 
 | fit | refits after the answer | seconds |
 |---|---|---|
-TIMETABLE
+| one-site `Pnma`, simulated | 88 → 29 | 24.7-29.4 → 10.3-14.4 |
+| two-site `Pnma`, simulated | 172 → 56 | 71.0 → 26.0 |
+| NiO in its child group, simulated | 54 → 26 | 5.4 → 2.8 |
+| LaMnO₃, BT-1 data | 56 → 28 | 69.7-70.2 → 40.8-41.2 |
+| flat rotation left free, simulated | 42 → 42 | unchanged |
+
+The first and fourth rows are two runs each in alternation, the second and third one run. The machine
+was loaded, and an earlier run of the first and fourth took about half the seconds. Read the refits.
 
 *Gotchas.* Three open points on these intervals went to WP-1327's `### Inherited`, for Mike.
 A fourth from the review went to WP-2418's.
