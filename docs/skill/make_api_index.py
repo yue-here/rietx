@@ -570,7 +570,8 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "`references/magnetic.md` for what each reading must not be "
                 "taken to mean. Provisional: the criterion may still move.",
                 ("rx.solve_magnetic", "rx.MagneticSolution", "rx.MagneticTrial",
-                 "rx.MomentMinimum", "rx.MomentRow"),
+                 "rx.MomentMinimum", "rx.MomentRow", "rx.RivalDifference",
+                 "rx.ReflectionDifference"),
             ),
             (
                 "Displacive mode amplitudes",
