@@ -7087,16 +7087,10 @@ ROWS: tuple[Row, ...] = (
                   "must be to count as on a special position). RIETAN-FP, BGMN, MAUD and "
                   "EasyDiffraction were not checked. pymatgen-core, no refinement program, uses "
                   "1e-4. The value was ruled on 2026-12-13 (WP-2006 Ruling 18, reversed). "
-                  "Besides site_orbit's snap it has two "
-                  "rigid-body uses (WP-1807, #1005). (1) params.vector._refuse_body_off_its_"
+                  "Besides site_orbit's snap it has one "
+                  "rigid-body use (WP-1807, #1005): params.vector._refuse_body_off_its_"
                   "sites holds the exact invariance miss to _BODY_SITE_MISS_FACTOR x SITE_TOL, "
-                  "the two positions' snap residuals (at most 6 x SITE_TOL, 8 chosen). (2) "
-                  "params.bodies._SNAP_REACH, the snap's reach per fractional coordinate, "
-                  "from which RigidBodyBlock._axis_tilt_bound derives the linear-body axis "
-                  "test's tilt bound in radians (a derived value, whose tier follows this "
-                  "row's); that test compared the tilt with "
-                  "this fractional tolerance itself until #1226's finding, refusing a CO2-like "
-                  "body on the P n m a mirror whose atoms all passed the site check")),
+                  "the two positions' snap residuals (at most 6 x SITE_TOL, 8 chosen)")),
     Row("rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG", "constant", tier=3,
         value=0.001,
         evidence=("largest deviation of a symmetry-fixed angle from its value that "
@@ -10443,28 +10437,6 @@ ROWS: tuple[Row, ...] = (
                   "far below any structural distance")),
     Row("rietx.params.bodies._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
-    Row("rietx.params.bodies._SNAP_REACH", "constant", tier=2, value=0.00010000000010000001,
-        evidence=("arithmetic: site_orbit's snapped position is the mean of images each within "
-                  "SITE_TOL x (1 + _SITE_TOL_SLACK) of the typed site in every fractional "
-                  "coordinate (its step-1 test), so the mean is too, and it lies on the site's "
-                  "element. site_reach makes that a distance: |M d| is convex in d, so over the "
-                  "box it peaks at a corner, this x the cell's longest body diagonal (A). "
-                  "RigidBodyBlock._axis_tilt_bound makes that a tilt: with u the template's "
-                  "principal axis and s_i each point's offset along it from the centroid, "
-                  "n.u = sum s_i h_i / sum s_i^2 exactly (h_i the point's offset from the "
-                  "site's plane or line), so the tilt's sine is at most the reach x "
-                  "sum |s_i| / sum s_i^2. It replaces the comparison of that sine with "
-                  "SITE_TOL itself (#1226). Its tier follows SITE_TOL's: the value is SITE_TOL "
-                  "x (1 + _SITE_TOL_SLACK), the slack tier 1, and the derivation has no "
-                  "free factor, so it takes SITE_TOL's tier, 2 "
-                  "(docs/milestones/generality.md, The rule). Tested: a CO2-like body (C-O 1.16 A) on the "
-                  "P n m a mirror with an O typed up to SITE_TOL/2 off it builds at b = 6 and "
-                  "20 A, as one along the P 1 2 1 2-fold does, both refused on main; a body "
-                  "exempt from the overlap refusal builds at 0.99 x the bound and is refused "
-                  "at 1.01 x, naming its atom (tests/test_rigid_body_special.py)"),
-        grounds=("Never refuses a body whose atoms all passed the site check, and a body "
-                 "tilted past it has an atom further from the element than any snap moves a "
-                 "site, so no refiner's choice turns on it")),
     Row("rietx.params.derived._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
     Row("rietx.params.expression.MAX_DEPTH", "constant", tier="invariant", value=64,

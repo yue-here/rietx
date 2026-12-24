@@ -136,6 +136,23 @@ group places a site body's other atoms) and the CIF dictionary's meaning of a
 disorder group; kind 1, no threshold. The bond-count rule below then counts
 bonds across these images.
 
+**A body on a special position, three defects (#2602 and #2603, folded
+2026-12-24).** Both reports are Mike's and both reproduced on `main`
+`c3626286e`. They sit here because the last task made this WP the owner of the
+site body's molecule, and WP-1807 is closed.
+
+1. The rotation count read the listed atoms alone. A site body lists one atom
+   per image, so SO₄ on -4 lists S and one O, two points on a line. It was
+   refused as a tilted linear body. Half of HNNH on -1 lost its third turn with
+   no message.
+2. `add_body(centre=True)` projected the template's centroid with the site's
+   crystal-frame operations before the orientation was applied. It subtracted
+   the wrong part.
+3. `site_orbit` never returned on a NaN position, a regression from WP-2349.
+
+Tier: 1 and 3 add no number. 2 compares with half of
+`RIGID_BODY_INVARIANCE_TOL`, the arithmetic bound on one typed point (tier 1).
+
 ### Inherited
 
 - **2026-12-06, from WP-1515's close (first from WP-1809, closed, PR #1287): a
@@ -188,6 +205,14 @@ bonds across these images.
       arm. Tests: the P-1 half chain gets no row on its own bonds, the released
       arm restrains the bonds joining the halves, and a disordered body at
       occupancy 1/|G_s| keeps its other orientations out of its contacts.
+- [x] The rotations of a site body are read off its listed atoms with their
+      images (#2602, folded 2026-12-24). Test: the table's DOFs span the rigid
+      motions that keep the site, derived from the images alone, on 15 site
+      symmetries and eight shapes.
+- [ ] `add_body(centre=True)` puts the template's centroid on the origin, on a
+      special position as on a general one (#2603, folded 2026-12-24).
+- [ ] A position that is not finite is refused at the call (#2603, folded
+      2026-12-24), in `site_orbit` and by name in the body builders.
 
 ## Acceptance
 

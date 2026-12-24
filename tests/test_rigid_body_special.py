@@ -40,7 +40,7 @@ from rietx.io.projects.gsas2 import read_gsas2_gpx, to_structure
 from rietx.io.readers import read_pattern
 from rietx.model.forward import WINDOW_MIN_DEG, compile_model
 from rietx.optimize.qpa import phase_zmv
-from rietx.params.bodies import RigidBodyBlock, compose_rotation, site_reach
+from rietx.params.bodies import RigidBodyBlock, compose_rotation
 from rietx.params.derived import cartesian_frame
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
@@ -290,7 +290,7 @@ def test_the_polar_law_would_take_diacetylene_out_of_its_mirror():
     assert abs(wrong @ u) < 1e-9 and abs(wrong[1]) < 1e-12   # in the mirror plane
     good = RigidBodyBlock(phase_base="p", body_base="b", atom_bases=["a"] * 6,
                           template=block.template, q0=block.q0,
-                          site_axes=wrong.reshape(3, 1), site_reach=site_reach(m))
+                          site_axes=wrong.reshape(3, 1))
     x[9] = math.radians(1.0)
     moved = good.evaluate(x).reshape(-1, 3)
     out = float(np.abs(moved[:, 1] - 0.75).max() * phase.cell.b.value)
@@ -888,7 +888,7 @@ def test_a_linear_body_off_its_site_axis_by_cif_precision_is_accepted():
         assert ok and _dofs(table) == (2, 1)
 
 
-# ------------- #1226's finding: the linear axis test's tilt bound is in radians
+# ------------- #1226's finding: a linear body typed within the site's snap builds
 CO = 1.16  # Å, the C-O bond of the CO2-like body
 
 
@@ -927,26 +927,13 @@ def _build_co2(phase: Phase) -> ParameterTable:
     return ParameterTable(_with_body(phase, body), LAB)
 
 
-def _bound(phase: Phase) -> float:
-    """The derived tilt bound, from the arithmetic alone: SITE_TOL × the cell's
-    longest body diagonal (Å) × Σ|s_i| / Σ s_i², with s = (0, ±CO) along the
-    body, so ÷ CO."""
-    from rietx.crystallography.symmetry import SITE_TOL
-
-    m = np.asarray(cartesian_frame(phase.cell.lengths_angles()), dtype=np.float64)
-    diag = max(float(np.linalg.norm(m @ np.array(s, dtype=np.float64)))
-               for s in ((1, 1, 1), (1, 1, -1), (1, -1, 1), (-1, 1, 1)))
-    return SITE_TOL * diag / CO
-
-
 @pytest.mark.parametrize("b", [6.0, 20.0])
 def test_a_linear_body_typed_within_the_mirror_snap_builds_at_any_cell_edge(b):
     """#1226's finding: the axis test compared the sine of a tilt with the
     fractional SITE_TOL, so on ``main`` this body, whose atoms all pass the site
     check, was refused at "90°" from an O typed 4e-5 off at b = 6 Å and 2e-5 at
     b = 20 Å.  Every offset the mirror snaps (up to SITE_TOL/2) builds with its
-    one turn about the normal, the two O on opposite sides included, and the
-    block's bound is the arithmetic's."""
+    one turn about the normal, the two O on opposite sides included."""
     from rietx.crystallography.symmetry import SITE_TOL
 
     h = SITE_TOL / 2.0 * (1.0 - 1e-6)
@@ -954,7 +941,6 @@ def test_a_linear_body_typed_within_the_mirror_snap_builds_at_any_cell_edge(b):
         table = _build_co2(_mirror_co2(b, dy1, dy2))
         block = table._bodies[0][2]
         assert block.body_axes.shape[1] == 2 and _dofs(table) == (2, 1), (dy1, dy2)
-    assert block.axis_tol == pytest.approx(_bound(_mirror_co2(b, 0.0)), rel=1e-6)
 
 
 def test_a_linear_body_typed_off_the_two_fold_builds_along_it():
@@ -968,41 +954,24 @@ def test_a_linear_body_typed_off_the_two_fold_builds_along_it():
     assert table._bodies[0][2].body_axes.shape[1] == 2 and _dofs(table) == (1, 0)
 
 
-@pytest.mark.parametrize("scale,ok", [(0.99, True), (1.01, False)])
-def test_a_linear_body_tilted_past_the_bound_is_refused_naming_its_atom(scale, ok):
-    """The positive arm.  The tilt's sine is Σ s_i h_i / Σ s_i², so the body
-    turned rigidly about C, its two O CO·tilt Å off the plane or line on
-    opposite sides, tilts by ``tilt``.  With the overlap refusal exempted by
-    a ``disorder_group``, the axis test is what decides: 0.99 × the derived
-    bound builds, 1.01 × is refused, on the mirror and on the 2-fold, naming
-    an O (the two sit equally far off).  Without the exemption the same tilt
-    puts O1 off the mirror next to its own image, refused as an overlap
-    naming O1."""
-    b = 20.0
-    dy = CO * scale * _bound(_mirror_co2(b, 0.0)) / b
-    a = float(np.linalg.norm(np.asarray(cartesian_frame(
-        _axis_co2(0.0, 0.0).cell.lengths_angles()))[:, 0]))
-    dx = CO * scale * _bound(_axis_co2(0.0, 0.0)) / a
-    cases = ((_mirror_co2(b, dy, -dy, group="1"), "perpendicular", (2, 1)),
-             (_axis_co2(dx, 0.0, -dx, group="1"), "the turn axis", (1, 0)))
-    for phase, case, dofs in cases:
-        if ok:
-            table = _build_co2(phase)
-            assert table._bodies[0][2].body_axes.shape[1] == 2 and _dofs(table) == dofs
-            continue
-        with pytest.raises(ValueError, match=(
-                rf"RIGID_BODY_NOT_INVARIANT: rigid body 'CO2': a linear body on this "
-                rf"site .* tilted .*° from {case}, more than the .*° that atoms within the site "
-                rf"tolerance allow, and its atom 'O[12]' lies furthest off")):
-            _build_co2(phase)
-    if not ok:
-        with pytest.raises(ValueError, match=(
-                r"RIGID_BODY_IMAGE_OVERLAP: rigid body 'CO2' has the image of its atom 'O1'")):
-            _build_co2(_mirror_co2(b, dy, -dy))
+def test_a_linear_molecule_tilted_off_its_site_is_not_a_linear_body():
+    """#2602: the listed atoms lie on one line and their images on another, so
+    the body is the crossed pair and the site's one turn moves it.  A CO2
+    tilted 5° off the mirror, or off the 2-fold, and disordered over the two
+    orientations builds with that turn, where the table read the listed atoms
+    alone and refused both.  Without the ``disorder_group`` the tilt puts O1
+    beside its own image, refused as an overlap naming O1."""
+    dy = CO * math.sin(math.radians(5.0)) / 20.0
+    for phase, dofs in ((_mirror_co2(20.0, dy, -dy, group="1"), (2, 1)),
+                        (_axis_co2(0.015, 0.0, -0.015, group="1"), (1, 1))):
+        assert _dofs(_build_co2(phase)) == dofs
+    with pytest.raises(ValueError, match=(
+            r"RIGID_BODY_IMAGE_OVERLAP: rigid body 'CO2' has the image of its atom 'O1'")):
+        _build_co2(_mirror_co2(20.0, dy, -dy))
 
 
-# ------- #1551's review, follow-up 2: no site_reach, no typed site, no axis test
-def _typed_exactly(direction: np.ndarray, labels=("O1", "C", "O2"), **kw) -> RigidBodyBlock:
+# ------- #1551's review, follow-up 2: a block built directly takes the nearer case
+def _typed_exactly(direction: np.ndarray) -> RigidBodyBlock:
     """A CO2-like linear body called directly, its axis typed exactly along
     ``direction`` on a site whose one turn axis is n = (1, 1, 1)/√3.  R₀ is
     read back from its quaternion record, so the axis is off by rounding."""
@@ -1014,7 +983,7 @@ def _typed_exactly(direction: np.ndarray, labels=("O1", "C", "O2"), **kw) -> Rig
     return RigidBodyBlock(phase_base="p", body_base="b", atom_bases=["a0", "a1", "a2"],
                           template=np.array([[-CO, 0.0, 0.0], [0.0, 0.0, 0.0], [CO, 0.0, 0.0]]),
                           q0=np.asarray(q0, dtype=np.float64),
-                          site_axes=_N111.reshape(3, 1), labels=labels, **kw)
+                          site_axes=_N111.reshape(3, 1))
 
 
 _N111 = np.ones(3) / math.sqrt(3.0)
@@ -1022,20 +991,19 @@ _IN_PLANE = (np.array([1.0, -1.0, 0.0]) / math.sqrt(2.0),
              np.array([1.0, 1.0, -2.0]) / math.sqrt(6.0))   # ⊥ n, orthonormal
 
 
-def test_a_direct_caller_with_no_site_reach_builds_a_body_typed_exactly():
-    """#1551's review: ``site_reach=0.0`` held the axis to the bit, and a tilt
-    computed in floating point is rarely zero, so a body typed exactly was
-    refused (5.5e-17 rad on Linux in the polar-law test).  ``None``, now the
-    default, means no typed site: the axis test does not apply, the nearer case
-    is taken, perpendicular (one turn about n) or along n (none), and a commit
-    after a turn, which re-runs the test, keeps it."""
+def test_a_linear_body_across_or_along_its_axis_takes_that_case_past_rounding():
+    """#1551's review: a tilt computed in floating point is rarely zero, so a
+    linear body's axis is along n or across it to rounding only (5.5e-17 rad
+    on Linux).  The nearer case is taken, across (one turn about n) or along
+    it (none), and a commit after a turn, which reads the case again, keeps
+    it."""
     tilts = []
     for k in range(12):
         t = math.radians(7.0 + 30.0 * k)
         block = _typed_exactly(math.cos(t) * _IN_PLANE[0] + math.sin(t) * _IN_PLANE[1])
         u = block.r0 @ np.cross(block.body_axes[:, 0], block.body_axes[:, 1])
         tilts.append(abs(float(_N111 @ u)))
-        assert block.axis_tol is None and block.n_rot == 1
+        assert block.n_rot == 1
         assert np.array_equal(block.axes[:, 0], _N111)
         assert block.commit_rotation(np.array([math.radians(3.0)])) is not None
         block.settle_anchor()
@@ -1043,26 +1011,9 @@ def test_a_direct_caller_with_no_site_reach_builds_a_body_typed_exactly():
     along = _typed_exactly(_N111)
     u = along.r0 @ np.cross(along.body_axes[:, 0], along.body_axes[:, 1])
     tilts.append(float(np.linalg.norm(u - (_N111 @ u) * _N111)))
-    assert along.axis_tol is None and along.n_rot == 0
-    # the precondition, on this platform: rounding tilted some axis, which a
-    # bound of 0 refuses (every tilt here is a few ulps)
+    assert along.n_rot == 0
+    # the precondition, on this platform: rounding tilted some axis
     assert 0.0 < max(tilts) < 1e-14, tilts
-
-
-@pytest.mark.parametrize("reach", [0.0, 1e-4])
-def test_an_explicit_site_reach_still_refuses_a_tilted_body(reach):
-    """The other arm: a number keeps #1551's test and its refusal.  The body
-    tilted 0.01 rad out of the plane ⊥ n is past the bound for a reach of 0
-    and of 1e-4 Å (8.6e-5 rad), refused naming an O; with no reach given it
-    builds with its one turn about n, the axis test not applying."""
-    tilted = math.cos(0.01) * _IN_PLANE[0] + math.sin(0.01) * _N111
-    with pytest.raises(ValueError, match=(
-            r"RIGID_BODY_NOT_INVARIANT: a linear body on this site must lie along its "
-            r"one allowed turn axis or perpendicular to it; its axis is tilted 0\.573° "
-            r"from perpendicular, more than the .*° that atoms within the site "
-            r"tolerance allow, and its atom 'O[12]' lies furthest off")):
-        _typed_exactly(tilted, site_reach=reach)
-    assert _typed_exactly(tilted).n_rot == 1
 
 
 def test_add_body_refuses_a_torsion_naming_an_atom_it_dropped():
@@ -1283,3 +1234,163 @@ def test_the_default_centring_keeps_the_typed_precision_bound_on_a_site(space_gr
         warnings.simplefilter("ignore", UserWarning)
         add_body(phase, "B", [f"A{k}" for k in range(n)], ["C"] * n, worst[1],
                  (0.0, 0.0, 0.0))
+
+
+# ----- #2602: whether a body is linear is read off the listed atoms and their images
+def _rigid_motions(phase: Phase, origin) -> tuple[np.ndarray, np.ndarray]:
+    """The rigid motions that keep a body on its site, derived without the axial law.
+
+    The whole body is every image of its listed atoms (all but the first,
+    which is a spectator) under the operations fixing ``origin``, each taken
+    on the lattice branch that does.  A rigid motion is the field
+    u(q) = t + ω × q, six numbers, and it keeps the symmetry when the field at
+    an image is the operation's rotation of the field at the atom,
+    u(W·q) = W·u(q), for every atom and operation.  Returns the listed atoms'
+    displacements under a basis of those motions, (3n, d), and the whole body's
+    points (Å): the rank of the first is the count of parameters the body has,
+    with a turn that moves nothing, or only shifts the body, counted out by
+    the rank itself."""
+    o = np.asarray(origin, dtype=np.float64)
+    m = np.asarray(cartesian_frame(phase.cell.lengths_angles()), dtype=np.float64)
+    ws = []
+    for op in resolve_group(phase.space_group, None).operations():
+        r = np.array(op.rot, dtype=np.float64) / op.DEN
+        miss = r @ o + np.array(op.tran, dtype=np.float64) / op.DEN - o
+        if np.abs(miss - np.round(miss)).max() < 1e-9:
+            ws.append(m @ r @ np.linalg.inv(m))
+    listed = (_xyz(phase)[1:] - o) @ m.T
+
+    def field(q):
+        x, y, z = q
+        return np.hstack([np.eye(3), [[0, z, -y], [-z, 0, x], [y, -x, 0]]])
+
+    law = np.vstack([field(w @ q) - w @ field(q) for w in ws for q in listed])
+    _, s, vt = np.linalg.svd(law)
+    keeps = vt[np.concatenate([s, np.zeros(6 - len(s))]) < 1e-9]
+    whole = np.array([w @ q for w in ws for q in listed])
+    return np.vstack([field(q) for q in listed]) @ keeps.T, whole
+
+
+def _table_motions(table: ParameterTable, phase: Phase) -> np.ndarray:
+    """The listed atoms' displacements (Å) per free body DOF, by central difference."""
+    m = np.asarray(cartesian_frame(phase.cell.lengths_angles()), dtype=np.float64)
+    theta, n = table.x0(), len(phase.atoms)
+    free = [k for k, p in enumerate(table.free_paths) if ".rigid_bodies." in p]
+    cols = []
+    for k in free:
+        ends = []
+        for h in (1e-4, -1e-4):
+            x = theta.copy()
+            x[k] += h
+            ends.append(_decoded_xyz(table, table.decode(x), n)[1:])
+        cols.append((((ends[0] - ends[1]) / 2e-4) @ m.T).ravel())
+    return np.array(cols).reshape(len(free), 3 * (n - 1)).T
+
+
+def _rank(a: np.ndarray) -> int:
+    return int(np.linalg.matrix_rank(a, tol=1e-6)) if a.size else 0
+
+
+ORTHO = (11.0, 12.0, 13.0, 90.0, 90.0, 90.0)
+MONO = (11.0, 12.0, 13.0, 90.0, 103.0, 90.0)
+TETRA = (11.0, 11.0, 13.0, 90.0, 90.0, 90.0)
+HEXA = (12.0, 12.0, 13.0, 90.0, 90.0, 120.0)
+CUBIC = (12.0, 12.0, 12.0, 90.0, 90.0, 90.0)
+#: site symmetry, space group, cell, origin on it, the site's axis (fractional)
+_SITES_BY_SYMMETRY = [
+    ("1", "P 1", (11.0, 12.0, 13.0, 85.0, 97.0, 103.0), (0.1, 0.2, 0.3), (0, 0, 1)),
+    ("-1", "P -1", (11.0, 12.0, 13.0, 85.0, 97.0, 103.0), (0.5, 0.0, 0.5), (0, 0, 1)),
+    ("2", "P 1 2 1", MONO, (0.0, 0.2, 0.5), (0, 1, 0)),
+    ("m", "P 1 m 1", MONO, (0.1, 0.5, 0.3), (0, 1, 0)),
+    ("2/m", "P 1 2/m 1", MONO, (0.0, 0.0, 0.5), (0, 1, 0)),
+    ("mm2", "P m m 2", ORTHO, (0.5, 0.0, 0.2), (0, 0, 1)),
+    ("222", "P 2 2 2", ORTHO, (0.0, 0.5, 0.0), (0, 0, 1)),
+    ("4", "P 4", TETRA, (0.5, 0.5, 0.2), (0, 0, 1)),
+    ("-4", "P -4", TETRA, (0.5, 0.5, 0.5), (0, 0, 1)),
+    ("4/m", "P 4/m", TETRA, (0.0, 0.0, 0.5), (0, 0, 1)),
+    ("3", "P 3", HEXA, (1 / 3, 2 / 3, 0.2), (0, 0, 1)),
+    ("-3", "P -3", HEXA, (0.0, 0.0, 0.5), (0, 0, 1)),
+    ("32", "P 3 2 1", HEXA, (0.0, 0.0, 0.0), (0, 0, 1)),
+    ("-6", "P -6", HEXA, (1 / 3, 2 / 3, 0.5), (0, 0, 1)),
+    ("23", "P 2 3", CUBIC, (0.5, 0.5, 0.5), (1, 1, 1)),
+]
+#: a body as its listed atoms, each (along the axis, across it, across both) in Å
+_BODIES_BY_SHAPE = {
+    "centre and one arm": [(0.0, 0.0, 0.0), (0.9, 1.1, 0.3)],
+    "centre and one arm across": [(0.0, 0.0, 0.0), (0.0, 1.45, 0.0)],
+    "centre and one arm along": [(0.0, 0.0, 0.0), (1.45, 0.0, 0.0)],
+    "two atoms on one arm": [(0.7, 0.9, 0.4), (1.4, 1.8, 0.8)],
+    "two atoms across, on one arm": [(0.0, 1.0, 0.0), (0.0, 2.2, 0.0)],
+    "two atoms along": [(0.8, 0.0, 0.0), (2.0, 0.0, 0.0)],
+    "two atoms off a line": [(0.8, 1.0, 0.0), (1.0, 1.9, 1.2)],
+    "three atoms": [(0.0, 0.0, 0.0), (0.9, 1.1, 0.3), (1.3, 2.4, 0.2)],
+}
+
+
+def _site_body(space_group, cell, origin, axis, shape) -> tuple[Phase, Structure]:
+    """A phase of one spectator and the listed atoms of ``shape``, and its body."""
+    m = np.asarray(cartesian_frame(cell), dtype=np.float64)
+    e1 = m @ np.asarray(axis, dtype=np.float64)
+    e1 /= np.linalg.norm(e1)
+    # across the axis along a cell edge, where a mirror or a 2-fold of the
+    # higher sites may hold it
+    e2 = m @ np.array([1.0, 0.0, 0.0])
+    e2 -= (e2 @ e1) * e1
+    e2 /= np.linalg.norm(e2)
+    frame = np.array([e1, e2, np.cross(e1, e2)])
+    frac = np.asarray(origin) + np.array(shape) @ frame @ np.linalg.inv(m).T
+    P = Parameter
+    phase = Phase(name="s", space_group=space_group, cell=Cell(**{
+        k: P(value=v) for k, v in zip(("a", "b", "c", "alpha", "beta", "gamma"), cell,
+                                      strict=True)}),
+        atoms=[Atom(label="Q", species="Na", x=P(value=0.27), y=P(value=0.36),
+                    z=P(value=0.08))] + [
+            Atom(label=f"A{k}", species="S" if not np.any(shape[k]) else "O",
+                 x=P(value=float(x)), y=P(value=float(y)), z=P(value=float(z)))
+            for k, (x, y, z) in enumerate(frac)])
+    body = body_from_atoms(phase, [f"A{k}" for k in range(len(shape))], "B",
+                           origin=tuple(origin))
+    return phase, _with_body(phase, body)
+
+
+@pytest.mark.parametrize("site", _SITES_BY_SYMMETRY, ids=[s[0] for s in _SITES_BY_SYMMETRY])
+def test_a_site_body_refines_every_motion_its_site_allows_and_no_flat_one(site):
+    """#2602: the table's body DOFs against the rigid motions that keep the
+    site, derived from the images alone (:func:`_rigid_motions`).  Three
+    statements per body: the DOFs are as many as the motions that move the
+    listed atoms, none of them is flat, and they span the same displacements.
+    A shape the site's images crowd is refused and skipped: five of the eight
+    or more build on every site but 23, whose twelve images leave the two along
+    its 3-fold."""
+    symmetry, sg, cell, origin, axis = site
+    built = 0
+    for name, shape in _BODIES_BY_SHAPE.items():
+        phase, structure = _site_body(sg, cell, origin, axis, shape)
+        try:
+            table = ParameterTable(structure, LAB)
+        except ValueError as exc:
+            assert "RIGID_BODY_IMAGE_OVERLAP" in str(exc), (name, exc)
+            continue
+        built += 1
+        for glob in BODY:
+            table.set_vary(glob, True)
+        want, _ = _rigid_motions(phase, origin)
+        got = _table_motions(table, phase)
+        assert got.shape[1] == _rank(want) == _rank(got), (name, got.shape[1], _rank(want))
+        assert _rank(np.hstack([got, want])) == _rank(want), name
+    assert built >= (2 if symmetry == "23" else 5), built
+
+
+def test_a_sulfate_on_a_four_bar_site_builds_and_turns_about_its_axis():
+    """#2602's own case, through ``add_body``: a regular SO4 on -4 keeps S and
+    one O, two points on a line, and was refused as a linear body tilted off
+    its site.  It builds with no origin DOF and one turn, about c."""
+    d = 1.49 / math.sqrt(3.0)
+    template = [(0.0, 0.0, 0.0), (d, d, d), (-d, -d, d), (d, -d, -d), (-d, d, -d)]
+    with pytest.warns(UserWarning, match="lists 2 of the template's 5 points"):
+        phase = add_body(_site_phase("P -4", TETRA), "SO4", ["S", "O1", "O2", "O3", "O4"],
+                         ["S", "O", "O", "O", "O"], template, (0.5, 0.5, 0.5))
+    table = ParameterTable(Structure(phases=[phase]), LAB)
+    assert _dofs(table) == (0, 1)
+    assert np.allclose(table._bodies[0][2].axes[:, 0], (0.0, 0.0, 1.0))
+    assert _counts(phase)["O"] == 4.0
