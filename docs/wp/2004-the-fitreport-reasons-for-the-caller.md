@@ -344,6 +344,58 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-24 (third) — the peak floor and the match window together (ghostshift runner, branch `wp2004-peak-list-both`)
+
+A measurement for Yue's two open questions, and no new rule. The branch is stack 9 (`d3ece6ae0`) with 807ac86e3 (floor) and
+ff613f247 (window) cherry-picked. The floor's branch was not merged whole, because its two earlier commits remove the impurity suggestion.
+
+"Floor": a peak in the difference curve must stand 5σ above the difference beside it, as well as above zero. "Window": a peak
+counts as explained within that share of the drawn FWHM, in place of 0.08°. Lost: of the planted lines that make a 5σ
+peak in the difference curve, the share the list leaves out. Shoulder: 1 to 2 FWHM from the top of a line over 30σ. Empty: 3 FWHM or
+more from every line. Each cell of a planted row draws 300 lines per pattern and height, one at a time, with no refit. All eight
+standards are development data; Windows, `[dev]`.
+
+| | today (0.08°) | floor alone | window 0.85 alone | **both, 0.85** | both, 0.4 | both, 1 |
+|---|---|---|---|---|---|---|
+| **As fitted, nothing planted: entries** | | | | | | |
+| `examples/nac_11bm.py` (NAC, 11-BM) | 53 | 1 | 115 | **29** | 38 | 26 |
+| … of them on the flank of a drawn peak | 14 | 0 | 76 | **28** | 37 | 25 |
+| … noise on a broad misfit | 38 | 0 | 38 | **0** | 0 | 0 |
+| … a real line no phase explains (5.18°) | 1 | 1 | 1 | **1** | 1 | 1 |
+| eight standards together | 187 | 43 | 209 | **78** | 97 | 74 |
+| … flank / noise / on a drawn line / real | 53/117/10/7 | 26/0/10/7 | 141/61/0/7 | **71/0/0/7** | 88/0/2/7 | 67/0/0/7 |
+| **Planted foreign lines lost, 11-BM (NAC, LaB₆)** | | | | | | |
+| empty places, 30σ | 27 % | 27 % | 0 | **0** | 0 | 0 |
+| empty places, 8 to 15σ | 26 % | 26 % | 0 | **0** | 0 | 0 |
+| shoulders, 30σ | 100 % | 100 % | 0 | **0** | 0 | 0.2 % |
+| shoulders, 8 to 15σ | 100 % | 100 % | 0.1 % | **4 %** | 4 % | 5 % |
+| random places, 30σ | 35 % | 35 % | 1 % | **1 %** | 0.5 % | 2 % |
+| **Planted foreign lines lost, six laboratory patterns** | | | | | | |
+| empty places, 30σ | 0 | 0 | 0 | **0** | 0 | 0 |
+| empty places, 8 to 15σ | 0 | 0.1 % | 0 | **0.1 %** | 0.1 % | 0.1 % |
+| shoulders, 30σ | 27 % | 27 % | 27 % | **27 %** | 13 % | 33 % |
+| shoulders, 8 to 15σ | 30 % | 31 % | 28 % | **29 %** | 18 % | 33 % |
+| random places, 30σ | 14 % | 15 % | 20 % | **20 %** | 10 % | 23 % |
+| **Nothing foreign, positions off: entries** | | | | | | |
+| zero off 0.1 or 0.2 FWHM (16 cases) | 445 | 94 | 502 | **59** | 513 | 39 |
+| zero off 0.4 or 0.7 FWHM (16 cases) | 591 | 109 | 1176 | **307** | 868 | 132 |
+| cell off 0.1 or 0.4 %, scale, background and Biso refitted (24 fits) | 1873 | 670 | 2146 | **393** | 412 | 390 |
+| entries the report's impurity test calls foreign, the 32 zero cases | 41 | 9 | 163 | **9** | 24 | 9 |
+
+**Read.** The floor removes the noise and not the flanks: on NAC the window adds 62 flank entries, and the floor brings the 76 down to 28.
+Those are profile-shape misfits. Over 31 NAC and CaF₂ lines above 150σ the median difference is +1 % of the line height at 1 to 1.2 FWHM
+on both sides, and zero from 2 FWHM out, so no truncated tail makes them. Each carries `on_flank`. The 7 entries off a flank are real
+lines: 5.18° on NAC, three on the LaB₆ capillary, and one within 0.02° of a Cu Kβ position each on zincite, fluorite and brucite. A filter on
+`on_flank` would leave only those 7. It would also drop 98 to 99 % of the planted shoulder lines at 8 to 15σ, so none was added.
+
+**The window's own counts do not reproduce.** The audit row `LAYER0_MATCH_FWHM` and the 2026-12-24 entry on `wp2004-match-window` give 102, 204 and
+76 foreign peaks at 0.85, 0.4 and 1. The pushed commit gives 163, 188 and 129 on the same stored fits; the 41 at 0.08° does. Cause
+not found. Whoever lands the window corrects the row.
+
+**Gates.** Six test files, not slow: 317 passed, 1 failed. The failure is `test_an_audited_row_carries_its_evidence`, which waits for
+Yue's date on that row. No full suite. **Owed by whoever lands it**: a `THRESHOLDS_VERSION` bump (the window's contract text merged into an
+older version's entry), and the question to Mike about `indexing/workflow.py`, which counts unexplained peaks through `build_layer0`.
+
 ### 2026-12-24 (second) — what the report's screens cost (ghostshift runner, first commit of `wp2004-report-rows-rest`)
 
 The strain and texture screens take about a third of the time they did. A plain fit never paid it.
