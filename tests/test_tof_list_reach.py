@@ -506,10 +506,53 @@ def test_a_joint_restart_and_leave_one_out_keep_the_answers_lines():
     assert moved(fresh().refit(data, result=saved)) < 0.01
     assert ref._refit_lines is None     # the next fit lists its own
 
-    width = "pattern.0.instrument.source.profile_tof.gam1"
-    ref.set_values({width: ref.result_.parameter(width).value * (1.0 + 1e-9)})
-    ref.refit(data)
-    assert [(1, 0, 0) in listed(m) for m in ref._models] == [False, True, True]
+
+
+@pytest.mark.parametrize("path", ["phases.0.cell.a",
+                                  "pattern.0.instrument.source.profile_tof.gam1"])
+@pytest.mark.parametrize("saved", [False, True])
+def test_a_joint_scan_of_what_lists_the_lines_is_one_curve(path, saved):
+    """The guide's scan: hold a row, move it, ``refit``.  Each point keeps the
+    answer's lines, so χ² rises by the square of the shift in esds."""
+    fresh, data = three_banks()
+    ref = fresh()
+    best = ref.fit(data, plan=JOINT)
+    ref.set_vary(path, False)
+    row, start = best.parameter(path), {"result": best} if saved else {}
+
+    def chi2(result):
+        return sum(np.sum(((np.asarray(p.y_obs) - np.asarray(p.y_calc))
+                           / np.asarray(p.sigma)) ** 2) for p in result.patterns)
+
+    for shift in (-2.0, 0.0, 2.0):
+        ref.set_values({path: row.value + shift * row.stderr})
+        at = ref.refit(data, **start)
+        assert all((1, 0, 0) in listed(m) for m in ref._models)
+        assert chi2(at) - chi2(best) == pytest.approx(shift ** 2, abs=1.5)
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_a_joint_restart_on_wider_peaks_lets_a_line_join(saved):
+    """The restart keeps the answer's lines and adds the ones that now reach,
+    here through a variable the widths of bank 0 follow."""
+    data, scale = cropped_truth(EDGE)
+    path = "pattern.0.instrument.source.profile_tof."
+
+    def fresh():
+        ref = rx.JointRefinement(cubic(scale), [bank(WIDE), bank(NARROW)])
+        ref.add_variable("w", 0.2, vary=False)
+        for k in ("sig1", "gam1"):
+            ref.tie(path + k, "vars.w", scale=WIDE[k])
+        return ref
+
+    ref = fresh()
+    first = ref.fit([data, data], plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", ["*instrument.background.c*"])]))
+    assert not any((1, 0, 0) in listed(m) for m in ref._models)
+    ref = fresh() if saved else ref
+    ref.set_values({"vars.w": 1.5})
+    ref.refit([data, data], **({"result": first} if saved else {}))
+    assert [(1, 0, 0) in listed(m) for m in ref._models] == [True, False]
 
 
 def test_a_far_tail_does_not_free_a_scale_and_a_b_one_line_cannot_separate():

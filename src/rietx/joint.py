@@ -68,7 +68,7 @@ from .model.forward import (
     recorded_window_tol,
     window_loss,
 )
-from .model.forward_tof import solved_lines_of
+from .model.forward_tof import solved_lines_of, with_lines_now
 from .model.microstructure import floored_paths, microstructure_table
 from .model.origin import check_joint_origin_sharing, check_origin_ties
 from .model.restraints import summarise_restraints
@@ -2022,8 +2022,9 @@ class JointRefinement:
         #: it is solved on that answer's (#2549); ``None`` lists them at the
         #: widths each stage starts from
         self._refit_lines: list[SolvedLines | None] | None = None
-        #: what the last answer's far lines were listed from, per pattern
-        self._answer_lists: list[dict[str, object]] | None = None
+        #: per pattern, the last answer's far lines and the values they were
+        #: listed from, which :meth:`refit` restarts on
+        self._answer_lines: list[tuple[SolvedLines | None, dict[str, object]]] = []
         #: the 2θ limits ``result_`` was fitted under, per pattern, which
         #: :meth:`refit` restarts it under (WP-2103); a result keeps its
         #: weights but not its limits
@@ -2514,8 +2515,9 @@ class JointRefinement:
         restart of a fit that ended elsewhere would move it.
 
         On a time-of-flight bank the stage solves with the lines the fit
-        listed from past the end of its data (each ``PatternResult.tick_hkl``),
-        unless you changed a width, a cell or the calibration since.
+        listed from past the end of its data (each ``PatternResult.tick_hkl``).
+        Where you changed a width, a cell or the calibration since, a line
+        that now reaches the data joins them.
 
         A restart of a converged fit stops in that one stage and moves nothing
         by more than 0.01 esd.  Holds and ties declared since are honoured,
@@ -2542,13 +2544,18 @@ class JointRefinement:
             _refuse_restart_shape(result, self.n_patterns, data, kw)
             written = _restart_values(self.mtable, result)
             self.mtable.write_values(written, record=False)
-            # a width the caller set and the result did not write is theirs
+            lines = [_lines_of_pattern(p, s.phases) for p, s in zip(
+                start.patterns, self.mtable.structures, strict=True)]
+            # a width the caller set and the result did not write, or a
+            # variable that may drive one, can differ from the fit's
             placed = {at for name in written for at in self.mtable.places(name)}
-            moved = {h for h, p in self.mtable.user_set - placed if _lists_lines(p)}
+            moved = {h for h, p in self.mtable.user_set - placed
+                     if _lists_lines(p) or is_variable_path(p)}
         else:
             kw.setdefault("two_theta_limits", self._fit_limits)
-            moved = {h for h, (was, s, i) in enumerate(zip(
-                self._answer_lists, self.mtable.structures, self.mtable.instruments,
+            lines = [kept for kept, _ in self._answer_lines]
+            moved = {h for h, ((_, was), s, i) in enumerate(zip(
+                self._answer_lines, self.mtable.structures, self.mtable.instruments,
                 strict=True)) if was != _list_values(s, i)}
         # a row the caller holds stays out of the stage the caller did not
         # write, rather than being freed there and reported as blocked
@@ -2565,8 +2572,9 @@ class JointRefinement:
         kw.setdefault("mode", start.mode)
         kw.setdefault("weights", [h.weight for h in start.patterns])
         self._refit_lines = [
-            None if h in moved else _lines_of_pattern(p, s.phases) for h, (p, s) in
-            enumerate(zip(start.patterns, self.mtable.structures, strict=True))]
+            with_lines_now(kept, s, i) if h in moved and kept is not None else kept
+            for h, (kept, s, i) in enumerate(zip(
+                lines, self.mtable.structures, self.mtable.instruments, strict=True))]
         try:
             return self.fit(data, plan=plan, **kw)
         finally:
@@ -2809,8 +2817,10 @@ class JointRefinement:
                     + self._leave_one_out(data, limits, weights, stream, cancel,
                                           plan)})
             self._restart_from = self.result_
-            self._answer_lists = [_list_values(s, i) for s, i in zip(
-                self.mtable.structures, self.mtable.instruments, strict=True)]
+            self._answer_lines = [
+                (solved_lines_of(m, s, i), _list_values(s, i)) for m, s, i in zip(
+                    self._models, self.mtable.structures, self.mtable.instruments,
+                    strict=True)]
             self._answer = self._freeze_answer()
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,

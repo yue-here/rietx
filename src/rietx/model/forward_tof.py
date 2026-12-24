@@ -1357,6 +1357,22 @@ def solved_lines_of(model, structure: Structure, instrument: Instrument
     return SolvedLines(tof_range=(model.tof_min, model.tof_max), hkl=far)
 
 
+def with_lines_now(lines: SolvedLines, structure: Structure,
+                   instrument: Instrument) -> SolvedLines:
+    """``lines`` and every line the values held now list from past the margin.
+
+    For a restart whose widths or cells were moved: a solved line stays, so
+    the χ² of the points of a scan compare, and one that now reaches joins."""
+    d_lo, d_hi = _margin_d_range(instrument.source, *lines.tof_range)
+    hkl = []
+    for ip, (phase, had) in enumerate(zip(structure.phases, lines.hkl, strict=True)):
+        refl, past = _generate_bank_reflections(
+            instrument.source, phase, ip, phase.cell.lengths_angles(), d_lo, d_hi,
+            *lines.tof_range)
+        hkl.append([*had, *refl.hkl[past].tolist()])
+    return SolvedLines(tof_range=lines.tof_range, hkl=hkl)
+
+
 def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
                                d_lo: float, d_hi: float,
                                tof_min: float, tof_max: float,
