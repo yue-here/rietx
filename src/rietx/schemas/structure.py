@@ -2823,11 +2823,22 @@ class Structure(Base):
     def from_standard(cls, name: str, *, own_width: bool = True) -> "Structure":
         """A certified standard as a one-phase structure, its cell fixed.
 
-        ``name`` is the certificate's own, such as ``"SRM 640c"`` (silicon) or
-        ``"SRM 660c"`` (LaB6); ``capabilities().standards`` lists them with
-        each certified cell, its uncertainty and the certificate read.  An
-        unknown name is refused with the list, and so is ``"SRM 674b"``, a set
-        of four powders: name one, ``"SRM 674b CeO2"``.
+        Parameters
+        ----------
+        name
+            The certificate's own name, such as ``"SRM 640c"`` (silicon) or
+            ``"SRM 660c"`` (LaB6); ``capabilities().standards`` lists them. An
+            unknown name is refused with the list, and so is ``"SRM 674b"``, a
+            set of four powders: name one, ``"SRM 674b CeO2"``.
+        own_width
+            ``True`` fixes the crystallite size and strain the certificate
+            states, where it states them. ``False`` leaves both at zero and to
+            the plan.
+
+        Notes
+        -----
+        ``capabilities().standards`` gives each certified cell, its uncertainty
+        and the certificate read.
 
         Every length and angle is fixed at the certified value for 22.5 °C, so
         no plan refines it.  Nothing corrects it for the scan's temperature.
@@ -2840,9 +2851,8 @@ class Structure(Base):
         :class:`~rietx.Refinement` or :class:`~rietx.JointRefinement`; a copy
         dumped before then loses it, with a warning.  NIST gives both as
         information values, without an uncertainty for the size.
-        ``own_width=False`` leaves both at zero and to the plan, as for any
-        other structure.  So do SRM 640g and 676a, whose certificates state
-        neither, and SRM 674b: its certificate gives crystallite sizes that its
+        SRM 640g and 676a are left at zero and to the plan like any other
+        structure, since their certificates state neither, and so is SRM 674b: its certificate gives crystallite sizes that its
         own line list contradicts, so they are quoted in
         ``capabilities().standards`` and not applied.
 

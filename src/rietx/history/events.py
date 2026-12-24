@@ -285,17 +285,27 @@ def new_run_id() -> str:
 class EventStream:
     """Append-only JSONL sink (and/or a callback) for refinement events.
 
-    ``path`` — file to append to (created; parent must exist).  Opening one
-    writes a :class:`RunHeader` line first, so a reader can tell this run
-    from any run appended before it; a callback never receives it.
-    ``callback`` — called with each event dict after it is written; exceptions
-    in the callback are the caller's problem (they propagate — a monitoring
-    hook that crashes the refinement is a bug you want to see, not swallow).
-    ``preview`` — off by default; on, each accepted ``eval`` reaches the
-    callback with a ``preview`` key beside ``data`` (the fitted grid,
-    ``y_calc`` as an ndarray and every moving path's value), which no file
-    ever receives (module docstring, WP-1949).  It needs a callback, and the
-    arrays are the callback's to read during the call: copy what you keep.
+    Parameters
+    ----------
+    path
+        A file to append the events to, one JSON object per line; its directory
+        must exist. ``None`` writes no file.
+    callback
+        Called with each event as a dict, after it is written. An exception it
+        raises propagates and stops the fit.
+    preview
+        ``True`` adds a ``preview`` key to each accepted ``eval`` event the
+        callback receives, with the fitted grid, the calculated pattern and the
+        moving values. It needs a ``callback``, and a joint fit refuses it.
+
+    Notes
+    -----
+    Opening a ``path`` writes a :class:`RunHeader` line first, so a reader can
+    tell this run from any run appended before it; a callback never receives
+    it.  A callback's exceptions are not swallowed: a monitoring hook that
+    crashes the refinement is a bug you want to see.  A preview never reaches a
+    file (module docstring, WP-1949), and its arrays are the callback's to read
+    during the call: copy what you keep.
     """
 
     def __init__(self, path: str | Path | None = None, callback=None, *,

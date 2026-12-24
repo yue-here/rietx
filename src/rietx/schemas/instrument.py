@@ -2895,12 +2895,22 @@ class Instrument(_InheritsDeclaredDefaults):
                        mu_r: float | None = None) -> "Instrument":
         """Capillary preset: a synchrotron's wavelength, or a tube's anode.
 
-        Give one of the two.  ``wavelength`` (Å) is what a monochromator
+        Parameters
+        ----------
+        radiation
+            An anode's name, such as ``"CuKa"`` or ``"CuKa1"``, for a laboratory
+            capillary, in place of ``wavelength``. Its wavelengths are fixed.
+        ka2_ratio
+            The starting weight of Kα2 relative to Kα1. It acts only where
+            ``radiation`` names a doublet.
+
+        Notes
+        -----
+        Give one of ``wavelength`` and ``radiation``.  ``wavelength`` (Å) is what a monochromator
         passes; it stays undecided (``vary=None``), so a calibration can
         refine it.  ``radiation`` names an anode in :data:`_RADIATIONS`, as in
         :meth:`bragg_brentano`, for a laboratory capillary: its Kα lines are
-        physical constants, so they are fixed (WP-2358 R3), and ``ka2_ratio``
-        seeds the Kα2/Kα1 weight.  A tube's wavelength typed as a number is
+        physical constants, so they are fixed (WP-2358 R3).  A tube's wavelength typed as a number is
         undecided like any other.
 
         ``polarization`` follows the GSAS POLA convention (see :class:`Source`).
