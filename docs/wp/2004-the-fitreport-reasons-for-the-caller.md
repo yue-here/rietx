@@ -441,7 +441,7 @@ standards and on brucite as the GUI fits it. `tests.reader_output` changes one l
 
 Three rows of the Report tab's browser files failed and 66 passed, on a scratch build of the page. `test_every_row_of_the_section_is_reached[fresh]` ran into a timeout and passes alone.
 `test_no_control_on_the_rebuilt_page_moves_the_layout` tried to press the strain line's help terms inside the closed Advanced section, at both widths. The sweep counted a
-control in a closed section as shown. It now asks the browser whether the control is visible; the rerun is not in yet. The committed build of the page is not rebuilt here, and the
+control in a closed section as shown. It now asks the browser whether the control is visible, and both widths pass. The committed build of the page is not rebuilt here, and the
 full suite did not run.
 
 **Open: misfit below the curve gets no region of its own.** The regions are cut around the ticks and the residual maxima over 5σ, as on `main`.
