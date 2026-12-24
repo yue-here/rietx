@@ -280,7 +280,7 @@ its tier.
   *Known mistake.* A right phase over a background held 5 % off has f = 27, so a series retries that frame and
   seeds nothing from it. It takes a phase faint beside the misfit: three LaB₆ ramps over a background held 5 % low (40
   counts, 2000 counts, and 2000 counts with the phase 20 times weaker) carried all seven frames at either count.
-  GATES_HERE
+  *Gates* (Windows 11, Python 3.12, `[dev]`): not finished; the last commit of the branch writes them here.
   *Left:* Yue's answers above. The scripts in `docs/wp/2017-batch/` import a spy this change removed, and run
   at the commits they name.
 
