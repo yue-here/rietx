@@ -10802,6 +10802,7 @@ class Refinement:
                     f"list. Give it its atoms, or pass the pattern with "
                     f"mode='lebail' or mode='pawley'.")
         mode = mode or self._mode
+        _refuse_modulation_outside_pawley(self.structure, mode, "reflection_table")
         if _frees_intensities(phase_modes(self.structure, mode)):
             raise ValueError(
                 "a range with no pattern cannot list intensities that come "

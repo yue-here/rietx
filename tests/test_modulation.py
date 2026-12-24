@@ -349,7 +349,9 @@ def test_only_pawley_intensities_fit_a_modulated_phase(mode):
     with pytest.raises(ValueError, match="^suggest: "):
         ref().suggest(_pattern(), mode=mode)
     for verb, call in (("predict", lambda: ref().predict(np.arange(10.0, 60.0, 0.05))),
-                       ("reflection_table", lambda: ref().reflection_table(_pattern()))):
+                       ("reflection_table", lambda: ref().reflection_table(_pattern())),
+                       ("reflection_table", lambda: ref().reflection_table(
+                           mode=mode, two_theta_limits=(10.0, 60.0)))):
         with pytest.raises(ValueError, match=f"^{verb}: "):
             call()
 
