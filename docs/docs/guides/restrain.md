@@ -58,12 +58,11 @@ bond [2, 4] 1.552 +1.2
 bond [2, 5] 1.573 +3.3
 bond [2, 6] 1.526 -1.4
 angle [4, 2, 5] 110.834 +1.4
-['fluorapatite P3', 'fluorapatite O6'] The bond restraint deviates +3.3σ from its target (1.573 vs 1.54).
 ```
 
 `RefinementResult.restraints` holds one row per restraint, with the computed value and its deviation from the target in units of sigma.
-The P3–O6 bond ends 3.3 sigma from its target, and the fit reports [`RESTRAINT_TENSION`](../reference/diagnostics-refinement.md#restraint_tension).
-The diagnostic's `where` names the two atoms.
+The P3–O6 bond ends 3.3 sigma from its target, and its row is where that shows.
+Whether a deviation that size is a restraint fighting the data is your call: the row carries the number, and no diagnostic restates it.
 
 Here the pattern's 5 751 points outweigh four restraints.
 The script refits with every sigma a thousand times larger, so the restraints pull on nothing, and each bond moves by at most 0.0011 Å:
@@ -161,7 +160,7 @@ Read the row in the report like any other restraint, as kind `linear` keyed `res
 Two cases need care:
 
 - Where the data cannot measure the partition at all, a wrong ratio is never in tension, because nothing in the pattern disagrees with it.
-  `RESTRAINT_TENSION` can only fire where the data measure the partition themselves.
+  The row's `deviation_over_sigma` can only grow where the data measure the partition themselves.
 - The row reads each phase's occupancies once, when it is built.
   A stage that refines one of those occupancies reports `LINEAR_RESTRAINT_STALE`.
   Rebuild the row from the refined occupancies, or hold them while the row is on.

@@ -1450,8 +1450,8 @@ def counting_coverage(
 
     **Where it fires on the bundled patterns**, and why a detector-count reading
     of ``edge`` is too narrow for all of them (pinned in ``test_background_auto``,
-    tabulated in the manual).  Three of the repo's patterns with a measured σ
-    fire, none of them a plain detector-bank falloff.  The two 11-BM synchrotron
+    tabulated in the manual).  Three lab and synchrotron patterns of the
+    repo's fire, none of them a plain detector-bank falloff.  The two 11-BM synchrotron
     scans (``11BM_NAC.fxye`` high 46-60°, 2.80×; ``11BM_LaB6_660a.fxye`` high
     53-67°, 2.82×) rise *smoothly* over the last third — an analyser bank tapering
     out, not the quantised step the BT-1 ends show, so "detectors are integers"
