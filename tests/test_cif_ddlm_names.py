@@ -441,6 +441,15 @@ def test_a_faulty_operator_list_is_ignored_where_no_symbol_contradicts(
     assert diagnostics == []
 
 
+def test_a_faulty_list_beside_another_list_settles_nothing(tmp_path):
+    """The whole list under the older tag says ``P n m a``."""
+    with pytest.raises(ValueError, match="the file holds another list, which differs"):
+        _read(tmp_path, _two_symbols(
+            (_ALT1, _OLD), ("P n m a", "P b n m"),
+            _loop(_LOOP_TAGS[0], _operators("P n m a"))
+            + _loop(_LOOP_TAGS[1], _operators("P b n m")[1:])))
+
+
 def _lost_centring(symbol: str) -> list[str]:
     return [op for op in _operators(symbol) if op != "x+1/2,y+1/2,z"]
 

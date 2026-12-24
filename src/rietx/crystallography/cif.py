@@ -1392,14 +1392,6 @@ def _one_statement(ddlm: str, a: str, b: str) -> str | None:
     return b if says_more[1] > says_more[0] else a
 
 
-def _stated(block, ddlm: str) -> list[str]:
-    """The tokens of an item, placeholders included, under the first of its names
-    that states any."""
-    return next((column for tag in (ddlm, *_DDLM_NAMES[ddlm])
-                 if not all(map(_states_nothing,
-                                column := list(block.find_values(tag))))), [])
-
-
 def _settled_setting(block, *, hall_only: bool = False) -> gemmi.SpaceGroup | None:
     """The tabulated setting the block's operators state, or else its Hall symbol.
 
@@ -1408,8 +1400,12 @@ def _settled_setting(block, *, hall_only: bool = False) -> gemmi.SpaceGroup | No
     :func:`_read_ddlm_names` is still renaming.
     """
     def stated(ddlm):
-        return [gemmi.cif.as_string(v) for v in _stated(block, ddlm)
-                if not _states_nothing(v)]
+        for tag in (ddlm, *_DDLM_NAMES[ddlm]):
+            column = [gemmi.cif.as_string(v) for v in block.find_values(tag)
+                      if not _states_nothing(v)]
+            if column:
+                return column
+        return []
 
     try:
         ops = [] if hall_only else [
@@ -1470,11 +1466,13 @@ def _mend_operators(block, first: str, second: str) -> str:
     declined that diagnostic on 2026-11-02 (issue #913).
     """
     ddlm = "_space_group_symop.operation_xyz"
-    column = _stated(block, ddlm)
-    if not column:
+    tags = (ddlm, *_DDLM_NAMES[ddlm])
+    columns = [column for tag in tags
+               if not all(map(_states_nothing, column := list(block.find_values(tag))))]
+    if not columns:
         return ""
     why, ops = "", {}
-    for token in column:
+    for token in columns[0]:
         if _states_nothing(token):
             continue
         try:
@@ -1487,19 +1485,20 @@ def _mend_operators(block, first: str, second: str) -> str:
         ops[op.triplet()] = op
     closed = {} if why else _closure(ops)
     group = gemmi.find_spacegroup_by_ops(gemmi.GroupOps(list(closed.values())))
-    if group is not None and len(column) == len(ops) == len(closed):
+    if group is not None and len(columns[0]) == len(ops) == len(closed):
         return ""
-    tags = (ddlm, *_DDLM_NAMES[ddlm])
     if _settled_setting(block, hall_only=True) is not None:
         for tag in tags:
             block.find_values(tag).erase()
         return ""
+    if any(column != columns[0] for column in columns):
+        return "the file holds another list, which differs"
     if why or group is None:
         return why or "they generate no tabulated setting"
     named = [_hm_settings(token, every=True) for token in (first, second)]
     if not any(group.xhm() in settings for settings in named):
         return f"they generate {group.xhm()!r}, which no symbol in the file names"
-    if (len(closed) > len(ops.keys() | {"x,y,z"}) or len(column) > len(ops) + 1
+    if (len(closed) > len(ops.keys() | {"x,y,z"}) or len(columns[0]) > len(ops) + 1
             or len(closed) == 1):
         for name in sorted(named[1] if group.xhm() in named[0] else named[0]):
             other = {op.wrap().triplet() for op in gemmi.SpaceGroup(name).operations()}
