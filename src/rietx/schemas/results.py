@@ -3090,7 +3090,10 @@ class RefinementResult(Base):
     mode: Mode
     parameters: list[RefinedParameter]
     statistics: Statistics
-    stages: list[StageResult] = Field(default_factory=list)
+    #: one record per stage the fit ran.  ``None`` on a history step drawn again
+    #: (WP-1990): a node keeps no stage record, and an empty list would say no
+    #: stage ran.  ``refine.replay`` runs none and returns ``[]``.
+    stages: list[StageResult] | None = Field(default_factory=list)
     diagnostics: list[Diagnostic] = Field(default_factory=list)
     provenance: Provenance
 
