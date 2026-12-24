@@ -1872,9 +1872,13 @@ class SeriesResult(Base):
         # copy that a future change to it would not know to keep in step with.
         # A series has one deliverable of its own; any other is refused below,
         # by _deliverable_lines, naming where it is decided
-        lines += _diagnostic_lines(self.diagnostics,
-                                   "series" if deliverable == "series" else None,
-                                   levels=levels)
+        own = _diagnostic_lines(self.diagnostics,
+                                "series" if deliverable == "series" else None,
+                                levels=levels, label="series diagnostics")
+        if self.code_counts:
+            # "none" here says nothing of the patterns' own findings (WP-2003)
+            own[0] += "; each pattern's own are counted below"
+        lines += own
         lines.append(f"  trajectory ({self.x_label}):")
         # the steps' one line (WP-2003): read off the field, which is sorted
         # largest first, so this is its first numbered row and nothing else
@@ -1911,13 +1915,16 @@ class SeriesResult(Base):
                     "of its S_y")
             lines.append(f"    largest forward-backward cost gap: {cost.label} "
                          f"{size}{counts} (series.direction_costs)")
-        # and the counts' one line (WP-2003, C6): the three largest, read
-        # off the field, which is sorted largest first
+        # and the counts' one line (WP-2003, C6): the worst level first, and
+        # the field's order, largest first, within a level.  By count alone an
+        # info code on every pattern hid a BOUND_HIT on one of them.
         if self.code_counts:
+            order = ("error", "warning", "info")
+            worst = sorted(self.code_counts, key=lambda c: order.index(c.level))
             top = ", ".join(
                 f"{c.code}{'' if c.path is None else ' on ' + c.path} "
-                f"{c.count} of {c.n_patterns}" for c in self.code_counts[:3])
-            lines.append(f"    most frequent per-pattern codes: {top}"
+                f"{c.count} of {c.n_patterns}" for c in worst[:3])
+            lines.append(f"    per-pattern codes, worst level first: {top}"
                          f"{', …' if len(self.code_counts) > 3 else ''} "
                          f"(series.code_counts)")
         shown = (list(range(n)) if n <= 2 * max_entries else

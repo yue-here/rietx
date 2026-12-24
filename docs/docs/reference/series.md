@@ -503,7 +503,7 @@ One `BOUND_HIT` is a pattern that hit a bound, while a `BOUND_HIT` in most patte
 `SeriesCodeCount.code` and `SeriesCodeCount.path` name the pair, and `path` is `None` for a code that named no parameter.
 A code that names a position in its own pattern, a 2θ span or a line of the file, also has `path` `None`: the positions usually differ from file to file, so they stay on each entry's diagnostic. `rietx.sequential.PLACED_IN_ITS_PATTERN` lists those codes.
 `SeriesCodeCount.count` is the patterns it fired on, `SeriesCodeCount.n_patterns` the patterns in the series, and `SeriesCodeCount.level` the worst level among them.
-The summary prints the three largest in its trajectory block, and the entries still carry every occurrence.
+The summary prints three in its trajectory block, the worst level first and the largest count within a level, and the entries still carry every occurrence.
 No count is called persistent, and no diagnostic fires on one.
 A code about how a pattern was measured, listed in `rietx.sequential.NOT_A_SERIES_FINDING`, is never counted.
 

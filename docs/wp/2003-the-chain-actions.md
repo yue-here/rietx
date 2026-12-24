@@ -210,6 +210,7 @@ which Yue decided on 2026-11-29.
   The ruling of 2026-10-23 (`docs/rulings.md`) says the default view prints by level. The second
   half is the words: `diagnostics: none` counts the series' own findings, and reads as none in any
   pattern. Both change what a reader receives, so they take a `tests.reader_output` diff.
+  *Fixed 2026-12-24*, the first in the printed line and not in the field; the handover log says why.
 
 - **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
   from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
@@ -430,6 +431,19 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-24 — a series printout names a warning before an info code (ghostshift runner, branch `messages-1224`)
+
+A bound hit in one pattern of four sat behind an ellipsis, after two `info` codes that fired on all four, under
+`diagnostics: none`. The line now reads `per-pattern codes, worst level first: BOUND_HIT on phases.0.cell.a 1 of 4, …`, and the
+first line reads `series diagnostics: none; each pattern's own are counted below`.
+
+Settled by Claude, with a blind check, and the check changed the first call:
+
+- `SeriesResult.code_counts` keeps its order, largest count first, and only the printed line sorts by level. The ruling of
+  2026-11-03 gives the field that order. The ruling of 2026-10-23 says the default view prints by level.
+- The label is constant, since `diagnostics: 1 row, 0 errors` misleads the same way as `none`. The pointer appears where the
+  counts have a row. A single fit's line is unchanged.
 
 ### 2026-12-23 — a code placed in its own pattern is one row of the series tally (PR #2558, ghostshift runner)
 

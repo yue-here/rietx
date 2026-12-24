@@ -5427,7 +5427,8 @@ ROWS: tuple[Row, ...] = (
                   "on it one property of every file read as rows of 1 of N; WP-2373). It replaces SEQUENTIAL_PERSISTENT_FINDING, whose "
                   "half cut and five-pattern minimum had no measurement behind them and kept "
                   "planted's FLOOR_HIT, 63 of 248, silent. The summary prints one line naming "
-                  "the three largest counts and the field; the reading is its help entry "
+                  "three rows, the worst level first and the largest count within a level, and the "
+                  "field; the reading is its help entry "
                   "(2003-batch/batch.md, C6, ruled by the maintainer 2026-11-03)")),
     Row("rietx.schemas.sequential.SeriesResult.direction_gaps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: under direction='both', every path's forward-minus-backward value "
