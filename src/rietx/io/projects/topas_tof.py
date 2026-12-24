@@ -76,6 +76,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -303,15 +304,20 @@ def _law(text: str, names: dict):
         f(1.0)
     except (_Unreadable, ZeroDivisionError, OverflowError, ValueError) as exc:
         return None, str(exc)
-    if doubts := getattr(names, "doubts", None):
-        seen, stack = set(), [text]
-        while stack:
-            for name in _topas._named(stack.pop()) - seen:
-                seen.add(name)
-                names.said.update(dict.fromkeys(doubts.get(name, ())))
-                if isinstance(names.get(name), str):
-                    stack.append(names[name])
+    _say_reached(text, names)
     return f, None
+
+
+def _say_reached(text: str, names: dict) -> None:
+    """Say the doubt of every parameter ``text`` names, itself or through the
+    equations ``names`` holds."""
+    seen, stack = set(), [text]
+    while stack:
+        for name in _topas._named(stack.pop()) - seen:
+            seen.add(name)
+            if isinstance(names.get(name), str):
+                stack.append(names[name])
+    _topas._say_doubt(seen, names)
 
 
 def _sampled(law) -> np.ndarray:
@@ -560,10 +566,13 @@ def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
         try:
             law = _Eq(expr, names)
             at = float(law(1.0))
-            return at if law(2.0) == at else math.nan   # a function of d is no end
+            if law(2.0) != at:
+                return math.nan                 # a function of d is no end
         except (ValueError, ZeroDivisionError, OverflowError, TypeError,
                 RecursionError):
             return math.nan
+        _say_reached(expr, names)
+        return at
 
     out = []
     for m in re.finditer(rf"\b{keyword}\b", text):
@@ -732,6 +741,7 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
     loops = "\n".join(_topas._brace_body(quoted, m.end() - 1) for m in
                       re.finditer(r"\bfor\s+xdds\b[^{}]*\{", quoted))
     in_file = _topas._declarations(active, unplaced)
+    edited = Counter(name for name, *_ in _topas._edits(quoted))
     starts = [o.start() for o in _topas._BLOCK.finditer(active)
               if o["kw"] in _topas._DATASET_OPENERS]
     banks = {}
@@ -744,7 +754,8 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
             continue
         end = starts[k + 1] if k + 1 < len(starts) else len(active)
         banks[k] = _read_bank(k, constructs, quoted[starts[k]:end],
-                              bodies, in_file, unsettled, loops, unplaced, said)
+                              bodies, in_file, unsettled, loops, unplaced, said,
+                              edited)
     return banks
 
 
@@ -770,7 +781,7 @@ def _with_macros(bank, text, bodies) -> str:
 
 def _read_bank(k, constructs, span, bodies, in_file,
                unsettled=frozenset(), loops="", unplaced=None,
-               said=None) -> TopasTOFBank:
+               said=None, edited=None) -> TopasTOFBank:
     """One dataset, read **phase by phase**: a dataset-level card reaches every
     phase and a phase-level one only its own, so each phase is read as the
     dataset's head plus its own block, and the bank is what they agree on —
@@ -784,8 +795,17 @@ def _read_bank(k, constructs, span, bodies, in_file,
                              else len(span))]
               for i, o in enumerate(blocks) if o["kw"] == "str"] or [""]
     whole = _with_macros(bank, span, bodies)
-    file_reads, _, file_symbols = in_file
-    span_reads, _, span_symbols = _topas._declarations(whole, unplaced)
+    file_reads, file_laws, file_symbols = in_file
+    span_reads, span_laws, span_symbols = _topas._declarations(
+        whole, unplaced, (file_reads, file_symbols))
+    # An edit written in another dataset is not in this one's text. A parameter
+    # with one value in the file is the same one there, so the file's read of
+    # it stands, and of what is computed from it.
+    here = Counter(name for name, *_ in _topas._edits(span))
+    afar = {n for n, count in (edited or {}).items() if count > here[n]}
+    for n in [n for n, r in span_reads.items() if afar & {n, *r.refs}
+              and n in file_reads and n not in file_symbols.several]:
+        del span_reads[n]
     reads = {**file_reads, **span_reads}
 
     def table():
@@ -799,9 +819,17 @@ def _read_bank(k, constructs, span, bodies, in_file,
 
     names, symbols = table(), table()
     # The number written after an equation in `D_spacing` is no reflection's
-    # value, so such a name keeps its equation here.
-    names.update({n: r.expr for n, r in reads.items()
-                  if r.written and "D_spacing" in r.expr})
+    # value, so such a name keeps its equation here, as does every name computed
+    # from one. A `: 0` after it is then not what was read, and only an edit
+    # left out or a second value leaves it in doubt.
+    exprs = {n: r.expr for n, r in {**file_laws, **file_reads, **span_laws,
+                                    **span_reads}.items() if r.expr}
+    for n in _topas._over_d_spacing(exprs):
+        names[n] = exprs[n]
+        own = span_symbols if n in span_reads or n in span_laws else file_symbols
+        names.doubts.pop(n, None)
+        if n in own.several | own.edited and n in own.doubts:
+            names.doubts[n] = own.doubts[n]
     # A declaration whose equation reaches `D_spacing` has no value until a
     # reflection gives it one, so the reader's symbol table leaves it out; the
     # equation itself is what a law here evaluates.
@@ -983,11 +1011,15 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
     difc_name = bank.sources.get("difc_name")
     t1_value = difc.value if difc is not None else None
 
+    def by_name(name: str) -> float | None:
+        _topas._say_doubt({name}, symbols)
+        return symbols.get(name)
+
     def t1_of(arg: str) -> float | None:
         a = arg.strip().lstrip("!@").strip()
         if difc_name and a == difc_name:
             return t1_value
-        return symbols.get(a)
+        return by_name(a)
 
     # widths: TOF_PV, or pv_fwhm / pv_lor stated directly
     fwhm_law = eta_law = None
@@ -1044,7 +1076,7 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
         try:
             w = float(args[4])
         except ValueError:
-            w = symbols.get(args[4].strip())
+            w = by_name(args[4].strip())
         t1 = t1_of(args[5])
         side = {"+": "late", "-": "early"}.get(args[6].strip())
         if None in (a0, a1, w, t1, side) or a0.value is None or a1.value is None:

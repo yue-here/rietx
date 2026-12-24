@@ -5200,6 +5200,13 @@ def test_an_edited_parameter_keeps_its_refine_state(tmp_path, prms, refined):
     ("prm !w 0.5\nexisting_prm w min 0;", {}, "not a form this reader parses"),
     ("prm !w 0.5\nif Prm_There(w) { existing_prm w = 0.25; }", {}, "a loop or a condition"),
     ("macro Edit { existing_prm w = 0.25; }\nprm !w 0.5\nEdit", {}, "the macro Edit"),
+    # the parameter edited is the macro's argument, or the macro is another's
+    ("macro Set(v) { existing_prm v = 0.25; }\nprm !w 0.5\nSet(w)", {}, "the macro Set"),
+    ("macro In(v) { existing_prm v = 0.25; }\nmacro Out(u) { In(u) }\n"
+     "prm !w 0.5\nOut(w)", {}, "the macro In"),
+    # `+=` rests on w's own equation, as `w = w + 1` does
+    ("prm !k 1\nprm w = 0.1 k;\nexisting_prm w += 1;\nexisting_prm k = 5;", {},
+     "names k, which is edited further down"),
     ("prm !w 0.5\nprm !k 2\nexisting_prm w *= k;\nexisting_prm k = 3;", {},
      "names k, which is edited further down"),
     ("existing_prm w = 0.25;", dict(b="beq w 0.5"), "no `prm` or `local` declares"),
@@ -5222,6 +5229,43 @@ def test_the_number_topas_wrote_settles_an_edit_not_applied(tmp_path):
     assert model.phases[0].sites[1].beq == 0.25 and said == []
     model, said = _said(tmp_path, prms + "\nprm p = 2 w;: 0.50000", b="beq = p/2;")
     assert model.phases[0].sites[1].beq == 0.25 and said == []
+
+
+def test_a_name_before_a_parenthesis_is_a_factor(tmp_path):
+    """``edge (1 + 0.3)`` is a product and no call, so the edge keeps the refine
+    state of ``edge``, and a parameter with two values is still named."""
+    model, _ = _said(tmp_path, "prm edge 3", cell="a = edge (1 + 0.3);")
+    assert model.phases[0].cell["a"] == pytest.approx(3.9)
+    assert model.phases[0].vary["a"] is True
+    _, (one,) = _said(tmp_path, "prm !k 1.7\nlocal k 1.8", b="beq = k (1 + 1);")
+    assert "k has more than one value" in one.message
+
+
+@pytest.mark.parametrize("written", ["", ": 5.51543"])
+@pytest.mark.parametrize("equation, value", [
+    ("Sqrt(2) ap", 3.9 * 2 ** 0.5), ("ap Sqrt(2)", 3.9 * 2 ** 0.5),
+    ("ap*Sqrt(2)", 3.9 * 2 ** 0.5), ("Abs(0 - 1.6) + ap", 5.5),
+    ("ap(1 + 0.5)", 5.85)])
+def test_a_cell_edge_reads_the_functions_of_its_equation(
+        tmp_path, equation, value, written):
+    """The cell scan blanks a macro's arguments, and ``Sqrt(2)`` is no macro:
+    with it blanked, ``a = Sqrt(2) ap;`` read as ``ap``."""
+    model, said = _said(tmp_path, "prm ap 3.9", cell=f"a = {equation};{written}")
+    phase = model.phases[0]
+    assert phase.cell["a"] == pytest.approx(value, rel=1e-12)
+    assert phase.stated["a"].value == phase.cell["a"]
+    assert phase.vary["a"] is True and said == []
+
+
+@pytest.mark.parametrize("card", [
+    "TCHZ_Peak_Type(pku, w, pkv, 0, !pkw, 0.003, !pkx, 0, pky, 0, !pkz, 0)",
+    "Radius(w)"])
+def test_a_macro_argument_naming_an_unsettled_parameter_is_said(tmp_path, card):
+    """A bare name is read without :func:`_read_tail`, and is no less in doubt."""
+    _, (one,) = _said(tmp_path, "prm !w 0.5\nif 1 { existing_prm w = 0.25; }\n" + card)
+    assert "w was read as 0.5" in one.message
+    _, said = _said(tmp_path, "prm !w 0.5\nexisting_prm w = 0.25;\n" + card)
+    assert said == []
 
 
 def test_an_edit_nothing_reads_is_not_said(tmp_path):
@@ -5271,3 +5315,4 @@ def test_a_tie_is_read_through_a_juxtaposed_product():
     from rietx.io.projects.topas_ties import affine_of
 
     assert affine_of("2 a1 + 3 (b - 1)") == ({"a1": 2.0, "b": 3.0}, -3.0)
+    assert affine_of("2 Pi a1 + Pi") == ({"a1": 2 * math.pi}, math.pi)

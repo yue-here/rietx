@@ -858,10 +858,18 @@ _LAW_SHAPE = ('    peak_type pv pv_lor 0 pv_fwhm = {width};\n'
     ("local w = 3 D_spacing;: 0\n", "w"),
     ("prm k 3\nlocal w = k D_spacing;: 0.00000\n", "w"),
     ("prm !k 1.5\nexisting_prm k *= 2;\n", "k D_spacing"),
+    ("prm w = 1.5 D_spacing;\nexisting_prm w *= 2;\n", "w"),
+    ("local w = 1.5 D_spacing;: 0.00000\nlocal u = 2 w;\n", "u"),
+    ("local w = 1.5 D_spacing;\nlocal u = 2 w;: 0\n", "u"),
 ])
 def test_a_law_reads_its_equation_and_its_edits(tmp_path, head, width):
     """A `: 0` after an equation asks TOPAS for its value (Technical Reference
-    version 9, § 2.9), and `existing_prm` edits a parameter (§ 2.11)."""
+    version 9, § 2.9), and `existing_prm` edits a parameter (§ 2.11). The law is
+    then read whole, so nothing is said of it."""
+    diags: list = []
+    read_topas_inp(_inp(tmp_path, head + _HEAD + _PHASE + _LAW_SHAPE.format(width=width)),
+                   diagnostics=diags)
+    assert "TOPAS_VALUE_UNSETTLED" not in [d.code for d in diags]
     _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="3 D_spacing"))
     _, bank = _bank(tmp_path, head=head + _HEAD,
                     phase=_PHASE + _LAW_SHAPE.format(width=width))
@@ -875,9 +883,43 @@ def test_a_law_reads_its_equation_and_its_edits(tmp_path, head, width):
      _LAW_SHAPE.format(width="k D_spacing")),
     ("prm !k 20\nif Prm_There(k) { existing_prm k = 4; }\n",
      _SHAPE.replace("!a0, 20", "!a0, = k;")),
+    # a macro argument that names the parameter, with no equation to read
+    ("prm !k 10000\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _SHAPE.replace("1, t1, -", "1, k, -")),
+    ("prm !k 1\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _SHAPE.replace("1, t1, -", "k, t1, -")),
+    ("prm !k 5000\nif Prm_There(k) { existing_prm k = 4; }\n",
+     "    start_X = k;\n" + _SHAPE),
 ])
 def test_a_law_over_an_edit_not_applied_says_so(tmp_path, prm, shape):
     diags: list = []
     read_topas_inp(_inp(tmp_path, prm + _HEAD + _PHASE + shape), diagnostics=diags)
     (one,) = [d for d in diags if d.code == "TOPAS_VALUE_UNSETTLED"]
     assert "existing_prm k = 4;" in one.message and "was read as" in one.message
+
+
+def _two_banks(tmp_path, head, first, second):
+    """``alpha0`` of two datasets whose leading exponential takes ``= q;``, and
+    what the reader could not settle."""
+    shape = _LAW_SHAPE.format(width="3 D_spacing").replace("!a0, 20", "!a0, = q;")
+    diags: list = []
+    model = read_topas_inp(_inp(tmp_path, head + "".join(
+        _HEAD + f"\n{prms}\n" + _PHASE + shape for prms in (first, second))),
+        diagnostics=diags)
+    return ([bank.profile["alpha0"].value for bank in model.tof_banks.values()],
+            [d for d in diags if d.code == "TOPAS_VALUE_UNSETTLED"])
+
+
+@pytest.mark.parametrize("head, first, second, values", [
+    # each dataset's own `local`, over a parameter of the file
+    ("prm !k 2\n", "local !q = 10 k;: 0", "local !q = 5 k;: 0", (20, 10)),
+    ("prm !k 2\n", "local !q = 10 k;", "local !q = 5 k;\nexisting_prm q += k;", (20, 12)),
+    # one parameter of the file, edited in the dataset after its own
+    ("", "prm !q 20", "existing_prm q = 10;", (10, 10)),
+])
+def test_a_dataset_reads_the_files_parameters_and_edits(
+        tmp_path, head, first, second, values):
+    got, said = _two_banks(tmp_path, head, first, second)
+    want, _ = _two_banks(tmp_path, "", *(f"local !q {v}" for v in values))
+    assert got == pytest.approx(want, rel=1e-12) and want[0] > 0
+    assert said == []

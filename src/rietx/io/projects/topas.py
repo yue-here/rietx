@@ -1854,6 +1854,14 @@ class _Symbols(dict):
         self.said: dict[str, None] = {}
 
 
+def _say_doubt(names, symbols: dict[str, float]) -> None:
+    """Add to ``symbols.said`` why the value of any of ``names`` may not be
+    TOPAS's, for a value taken by name and not through :func:`_read_tail`."""
+    if doubts := getattr(symbols, "doubts", None):
+        for name in sorted(names):
+            symbols.said.update(dict.fromkeys(doubts.get(name, ())))
+
+
 def _flag(*tokens: str | None, named: str | None = None) -> bool | None:
     """The refine tri-state a set of flag tokens, a name and a write-back tick.
 
@@ -2308,16 +2316,42 @@ def _unplaced_edits(active: str, stripped: str) -> dict[str, str]:
     """The parameters edited where this reader cannot say what the edit does,
     each with the statement and why: inside a brace of ``active`` (the text
     before its loops are expanded, since a loop runs its edit once per pattern),
-    or in the body of a macro ``active`` uses."""
+    or in the body of a macro ``active`` uses, itself or through another. The
+    name edited may be the macro's own argument, so each call is read with its
+    arguments in place."""
     out = {name: f"`{statement}` stands inside a loop or a condition"
            for name, _, _, statement, placed in _edits(active) if not placed}
-    if "existing_prm" in stripped:
-        for m in _MACRO_DEF.finditer(stripped):
-            macro = re.match(r"macro\s*(\w*)", m.group())[1]
-            if macro and re.search(rf"\b{macro}\b", active):
-                for name, _, _, statement, _ in _edits(_brace_body(stripped, m.end() - 1)):
+    if "existing_prm" not in stripped:
+        return out
+    macros = []                     # (name, its parameters, its body)
+    for m in _MACRO_DEF.finditer(stripped):
+        head = re.match(r"macro\s*(\w*)\s*(?:\(([^)]*)\))?", m.group())
+        if head[1]:
+            macros.append((head[1], re.findall(_NAME, head[2] or ""),
+                           _brace_body(stripped, m.end() - 1)))
+    # Only a macro that edits, or calls one that does, is followed.
+    editing: set[str] = set()
+    while grown := {n for n, _, body in macros if n not in editing and (
+            _EDIT.search(body) or _named(body) & editing)}:
+        editing |= grown
+
+    def follow(text: str, chain: tuple[str, ...]) -> None:
+        for macro, params, body in macros:
+            if macro not in editing or macro in chain:
+                continue
+            # one expansion per distinct call
+            calls = {tuple(_call_args(text, m.end() - 1) or ()) if m[1] else ()
+                     for m in re.finditer(rf"\b{macro}\b(\s*\()?", text)}
+            for args in sorted(calls):
+                given = {p: a.lstrip("!@ \t") for p, a in zip(params, args)}
+                inner = _EQUATION_NAME.sub(
+                    lambda m: given.get(m.group(), m.group()), body)
+                for name, _, _, statement, _ in _edits(inner):
                     out.setdefault(name, f"`{statement}` stands in the macro "
                                          f"{macro}, whose body is not expanded")
+                follow(inner, (*chain, macro))
+
+    follow(active, ())
     return out
 
 
@@ -2330,7 +2364,8 @@ class _Declared:
     statement: str = ""          # the equation as written, to quote
 
 
-def _declarations(text: str, unplaced: dict[str, str] | None = None
+def _declarations(text: str, unplaced: dict[str, str] | None = None,
+                  outer: tuple[dict[str, _Read], _Symbols] | None = None
                   ) -> tuple[dict[str, _Read], dict[str, _Read], _Symbols]:
     """Every declaration in ``text``: ``(resolved, unresolved, symbols)``.
 
@@ -2368,6 +2403,10 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None
     naming one still refuses; they are kept so the refusal can say why
     (:func:`_why_unresolved`). ``symbols`` is the resolved values as every
     resolver takes them (:class:`_Symbols`).
+
+    Where ``text`` is one dataset of the file, ``outer`` is the file's own reads
+    and symbols. A name ``text`` does not declare has its value there, and is not
+    returned.
     """
     declared: dict[str, _Declared] = {}
     #: every distinct value or equation the file gives a name, to tell a
@@ -2414,24 +2453,38 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None
             declared[m["name"]] = _Declared(_Read(
                 float(m["value"]), _flag(named=m["name"]), m["name"]))
     several = {name for name, seen in spelled.items() if len(seen) > 1}
-    edits = [e for e in _edits(text) if e[0] in declared]
-    left_out = _unapplied_edits(edits, declared, several, foreign, unplaced or {})
+    file_reads, file_symbols = outer or ({}, _Symbols())
+    beyond = {n: r for n, r in file_reads.items() if n not in declared}
+    known = {**{n: _Declared(r) for n, r in beyond.items()}, **declared}
+    edits = [e for e in _edits(text) if e[0] in known]
+    left_out = {name: why for name, why in _unapplied_edits(
+        edits, known, several, foreign, unplaced or {}).items() if name in declared}
+    edits = [e for e in edits if e[0] in declared]
     while True:
-        applied = _with_edits(declared, [e for e in edits if e[0] not in left_out])
-        out, pending, unsure, own = _settled(applied, several | left_out.keys())
+        applied = _with_edits(declared, [e for e in edits if e[0] not in left_out],
+                              known)
+        out, pending, unsure, own = _settled(
+            applied,
+            several | left_out.keys() | (file_symbols.several & beyond.keys()),
+            {n: r.value for n, r in beyond.items()})
+        laws = _over_d_spacing({n: r.expr for n, r in
+                                {**beyond, **out, **pending}.items() if r.expr})
         # An edited parameter whose equation does not evaluate goes back to
         # what was declared: refusing the file is not this function's choice.
+        # One over `D_spacing` has no value to give, and its edit stands.
         failed = {name: f"`{statement}` holds an equation this reader does not "
                         f"evaluate"
                   for name, _, _, statement, _ in edits
-                  if name not in left_out and name not in out}
+                  if name not in left_out and name not in out and name not in laws}
         if not failed:
             break
         left_out.update(failed)
     for name, why in left_out.items():
-        if name in out:
+        if name in out or name in laws:
+            read_as = (f"`= {(out.get(name) or pending[name]).expr};`"
+                       if name in laws else repr(out[name].value))
             own[name] = (f"{why}, so the edit was not applied and {name} was "
-                         f"read as {out[name].value!r}")
+                         f"read as {read_as}")
     for name in several - set(own):
         own[name] = (f"{name} has more than one value in the file, as a "
                      f"`local` may have one per phase, and every equation naming "
@@ -2439,8 +2492,10 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None
                      if name in out else "")
     # What each equation reaches, once every value is known. Direct first,
     # then closed over the table, so a chain of any depth names its roots.
-    values = {name: read.value for name, read in out.items()}
-    direct: dict[str, set[str]] = {}
+    reads = {**beyond, **out}
+    values = {name: read.value for name, read in reads.items()}
+    direct: dict[str, set[str]] = {n: set(r.refs) & reads.keys()
+                                   for n, r in beyond.items()}
     for name, read in out.items():
         if read.expr is not None:
             refs: set[str] = set()
@@ -2462,16 +2517,32 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None
         # A value TOPAS wrote rests on nothing this reader computed, so the
         # doubt of what its equation names stops there.
         computed = (set() if read.written else
-                    closure(name, lambda r: not out[r].written))
-        doubt = tuple(sorted({own[r] for r in {name, *computed} if own.get(r)}))
+                    closure(name, lambda r: not reads[r].written))
+        doubt = tuple(sorted(
+            {own[r] for r in {name, *computed} if own.get(r)}
+            | {d for r in computed & beyond.keys() for d in beyond[r].doubt}))
         if reach or doubt:
             out[name] = replace(read, refs=tuple(sorted(reach)), doubt=doubt)
-    return out, pending, _Symbols(out, frozenset(unsure), frozenset(left_out))
+    symbols = _Symbols(out, frozenset(unsure), frozenset(left_out))
+    # an equation over `D_spacing` binds no value and may be in doubt all the same
+    symbols.doubts.update({n: (why,) for n, why in own.items()
+                           if why and n not in out})
+    return out, pending, symbols
 
 
 def _named(expr: str) -> set[str]:
-    """The names an equation holds that are not function calls."""
+    """The names an equation holds, its functions' among them."""
     return set(_EQUATION_NAME.findall(expr))
+
+
+def _over_d_spacing(exprs: dict[str, str]) -> set[str]:
+    """The names of ``exprs`` whose equations reach ``D_spacing``, themselves or
+    through each other: a function of the reflection, with no one value."""
+    over: set[str] = set()
+    while grown := {n for n, e in exprs.items()
+                    if n not in over and _named(e) & (over | {"D_spacing"})}:
+        over |= grown
+    return over
 
 
 def _unapplied_edits(edits, declared, several, foreign, unplaced) -> dict[str, str]:
@@ -2489,7 +2560,7 @@ def _unapplied_edits(edits, declared, several, foreign, unplaced) -> dict[str, s
                 stack.extend(_named(declared[n].read.expr or ""))
         return seen
 
-    for i, (name, _, expr, statement, placed) in enumerate(edits):
+    for i, (name, op, expr, statement, placed) in enumerate(edits):
         if not placed:
             why = f"`{statement}` stands inside a loop or a condition"
         elif expr is None:
@@ -2499,7 +2570,8 @@ def _unapplied_edits(edits, declared, several, foreign, unplaced) -> dict[str, s
         elif name in foreign:
             # § 2.11 defines the edit for a `prm` or a `local`.
             why = f"`{statement}` edits a parameter no `prm` or `local` declares"
-        elif later := sorted(n for n in reached(expr) - {name} if last.get(n, -1) > i):
+        elif later := sorted(n for n in reached(f"{name} {expr}" if op else expr) - {name}
+                             if last.get(n, -1) > i):
             # Whether the edit takes the value of the moment or keeps the
             # equation is not stated, and here the two differ.
             why = f"`{statement}` names {later[0]}, which is edited further down"
@@ -2509,8 +2581,10 @@ def _unapplied_edits(edits, declared, several, foreign, unplaced) -> dict[str, s
     return out
 
 
-def _with_edits(declared: dict[str, _Declared], edits) -> dict[str, _Declared]:
-    """``declared`` with each edit folded into its parameter's equation."""
+def _with_edits(declared: dict[str, _Declared], edits,
+                known: dict[str, _Declared]) -> dict[str, _Declared]:
+    """``declared`` with each edit folded into its parameter's equation.
+    ``known`` is every parameter an edit may name, the file's own included."""
     out = dict(declared)
     for name, op, expr, statement, _ in edits:
         read = out[name].read
@@ -2519,7 +2593,7 @@ def _with_edits(declared: dict[str, _Declared], edits) -> dict[str, _Declared]:
         if op:
             expr = f"{before}{op}({expr})"
         vary = read.vary
-        if not any(n in declared for n in _named(expr)):
+        if not any(n in known for n in _named(expr)):
             # Still a constant: an independent parameter, with its own flag.
             value = _resolve(expr, {})
             if value is not None:
@@ -2532,12 +2606,14 @@ def _with_edits(declared: dict[str, _Declared], edits) -> dict[str, _Declared]:
     return out
 
 
-def _settled(declared: dict[str, _Declared], several: set[str]
+def _settled(declared: dict[str, _Declared], several: set[str],
+             beyond: dict[str, float]
              ) -> tuple[dict[str, _Read], dict[str, _Read], set[str], dict[str, str]]:
     """Evaluate ``declared`` to a fixed point: ``(resolved, unresolved, the names
     resting on one of ``several``, the doubt each name starts of its own)``.
     ``several`` is every name whose value this reader cannot settle: one with
-    several values, or one whose edits were left out."""
+    several values, or one whose edits were left out.
+    ``beyond`` holds the values of the names ``declared`` does not."""
     out = {n: d.read for n, d in declared.items() if d.read.expr is None}
     pending = {n: d for n, d in declared.items() if d.read.expr is not None}
     own: dict[str, str] = {}
@@ -2563,7 +2639,7 @@ def _settled(declared: dict[str, _Declared], several: set[str]
     while pending:
         # Each sweep sees what the last one bound, so a cycle or an undeclared
         # name cannot loop.
-        values = {name: read.value for name, read in out.items()}
+        values = {**beyond, **{name: read.value for name, read in out.items()}}
         bound = {name: value for name, one in pending.items()
                  if (value := _resolve(one.read.expr, values)) is not None}
         for name, value in bound.items():
@@ -2594,9 +2670,10 @@ def _reach(read: _Read, symbol_reads: dict[str, _Read]) -> set[str]:
     return {ref for ref in out if ref in symbol_reads}
 
 
-#: A name in an equation that is not a function call: ``Get(a)`` reaches ``a``
-#: and not ``Get``, and ``4.8e-5`` holds no name because ``e`` follows a digit.
-_EQUATION_NAME = re.compile(rf"\b{_NAME}\b(?!\s*\()")
+#: A name in an equation; ``4.8e-5`` holds none, because ``e`` follows a digit.
+#: A function's name matches too, since ``k (1 + x)`` is a product over ``k``
+#: and reads like a call: a caller keeps the names the file declares.
+_EQUATION_NAME = re.compile(rf"\b{_NAME}\b")
 
 
 #: What an equation may hold for :func:`_resolve` to evaluate it, for a refusal.
@@ -2625,9 +2702,11 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
     def walk(expr: str, chain: list[str]) -> bool:
         """Whether ``expr`` reaches a missing name or a cycle."""
         found = False
-        for name in _EQUATION_NAME.findall(expr):
-            if name in symbols or name == "Pi":
-                continue
+        for m in _EQUATION_NAME.finditer(expr):
+            name = m.group()
+            if name in symbols or name == "Pi" or (
+                    name not in unresolved and re.match(r"\s*\(", expr[m.end():])):
+                continue        # the last is a function, or cannot be told from one
             if name in chain:
                 cycle = chain[chain.index(name):] + [name]
                 if sorted(cycle[:-1]) not in [sorted(c[:-1]) for c in cycles]:
@@ -3123,7 +3202,13 @@ def _slot_value(raw: str, symbols: dict[str, float]) -> float | None:
         return read.value
     from .topas_tof import explicit_products
 
-    return _resolve(raw, symbols) if explicit_products(raw) == raw else None
+    if explicit_products(raw) != raw:
+        return None
+    refs: set[str] = set()
+    value = _resolve(raw, symbols, refs=refs)
+    if value is not None:
+        _say_doubt(refs, symbols)
+    return value
 
 
 def _dataset_at(openers: list, offset: int) -> int | None:
@@ -3411,8 +3496,9 @@ def _masked(text: str, *, keep_get: bool = False) -> str:
     on top of this, for the cell scan alone.
 
     ``keep_get`` yields the **second** view, and the cell scan is the only caller
-    that wants it: a lone name inside a ``Get(...)`` survives the argument
-    blanking. The two views answer two different questions about the same line,
+    that wants it: an equation survives the argument blanking whole, and so does
+    a lone name inside a ``Get(...)``. With ``Sqrt(2)`` blanked out of it,
+    ``a = Sqrt(2) ap;`` still reads, as ``ap``. The two views answer two different questions about the same line,
     which is why one text could not serve both. ``b = Get(a);`` *states* ``b``
     and merely *references* ``a``, so locating a key must not see the ``a``
     (or `ga = Get(al);` would report a phase as stating an ``al`` it never wrote)
@@ -3421,9 +3507,12 @@ def _masked(text: str, *, keep_get: bool = False) -> str:
     """
     masked = re.sub(r'"[^"\n]*"', lambda m: _blank(m.group()), text)
     # `\b` anchors the name's start so a kept `Get(a)` cannot be re-entered one
-    # character in and blanked as `et(a)`.
-    masked = re.sub(r"\b\w+\([^)]*\)",
-                    lambda m: (m.group() if keep_get and _GET.fullmatch(m.group())
+    # character in and blanked as `et(a)`. An equation is met whole at its `=`,
+    # unless a macro's parenthesis opened first and holds it.
+    equation = r"=[^;\n]*;|" if keep_get else ""
+    masked = re.sub(rf"{equation}\b\w+\([^)]*\)",
+                    lambda m: (m.group() if m.group()[0] == "="
+                               or keep_get and _GET.fullmatch(m.group())
                                else _blank(m.group())), masked)
     masked = re.sub(r"\b(?:prm|local)\b[^\n]*|\bexisting_prm\b[^;\n]*;?",
                     lambda m: _blank(m.group()), masked)
@@ -3470,8 +3559,8 @@ def _cell_search_text(chunk: str, *, keep_get: bool = False) -> str:
     blanked on top (:func:`_blank_sites`). Kept as a named successor so a test
     can pin what survives a chunk without a whole file per hole.
 
-    ``keep_get`` selects :func:`_masked`'s second view — the one that keeps a
-    ``Get(name)`` whole — which the cell loop reads *values* from after locating
+    ``keep_get`` selects :func:`_masked`'s second view — the one that keeps an
+    equation and a ``Get(name)`` whole — which the cell loop reads *values* from after locating
     the key on the view that does not."""
     return _blank_sites(_masked(chunk, keep_get=keep_get))
 
@@ -3814,7 +3903,7 @@ def read_topas_inp(path: str | Path, *,
             scale_read = _read("scale", chunk, symbols)
             model.skipped_blocks.append(SkippedBlock(
                 lacked=lacks, n_sites=n_sites,
-                cell=_cell_reads(_blank_sites(mchunk), symbols),
+                cell=_cell_reads(_blank_sites(gchunk), symbols),
                 scale=scale_read.value if scale_read else None,
                 weight_percent=_field("weight_percent", chunk, symbols)))
             continue
@@ -3991,7 +4080,9 @@ def read_topas_inp(path: str | Path, *,
         if read is not None:
             phase.stated["scale"] = read
         for key in ("a", "b", "c", "al", "be", "ga"):
-            if (cread := _read(key, _cell_search_text(chunk), symbols)) is not None:
+            cread = _read(key, _cell_search_text(chunk, keep_get=True), symbols)
+            # A `Get` names a keyword and no parameter: the coupling above has it.
+            if cread is not None and not _GET.search(cread.expr or ""):
                 phase.stated[key] = cread
         phase.weight_percent = _field("weight_percent", chunk, symbols)
 

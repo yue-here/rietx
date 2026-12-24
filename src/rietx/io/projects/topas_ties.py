@@ -208,7 +208,7 @@ class _NotAffine(ValueError):
 
 def affine_of(expr: str) -> tuple[dict[str, float], float]:
     """``(terms, const)`` for an equation affine in names, or :class:`_NotAffine`."""
-    from .topas_tof import explicit_products
+    from .topas_tof import _Eq, explicit_products
 
     try:
         tree = ast.parse(explicit_products(expr.strip().rstrip(";")), mode="eval").body
@@ -219,6 +219,8 @@ def affine_of(expr: str) -> tuple[dict[str, float], float]:
         if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
             return {}, float(node.value)
         if isinstance(node, ast.Name):
+            if node.id in _Eq._CONSTS:
+                return {}, _Eq._CONSTS[node.id]
             return {node.id: 1.0}, 0.0
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
             t, c = walk(node.operand)
