@@ -120,9 +120,10 @@ one standardised exactly and rebuilt from its own (P, p) as maximal.
 
 A distortion whose superlattice peaks index on a child cell $P_c$ keeps a
 subgroup H of G whose translations contain that cell's lattice $L_c$. Such an H
-need not be maximal, and a chain of maximal subgroups to it can pass through
-groups whose lattices do not contain $L_c$, so the subgroups that fit the cell are
-listed directly, as the subgroups of one finite group. Let L₀ be the largest
+need not be maximal. Every group on a chain of maximal subgroups down to it
+contains H, so its lattice contains $L_c$ too; rather than walk the chains, the
+subgroups that fit the cell are listed directly, as the subgroups of one finite
+group. Let L₀ be the largest
 sublattice of $L_c$ that the point group P maps onto itself,
 
 ```{math}
@@ -165,13 +166,18 @@ a subnormal series refines to one whose every step is normal of prime index,
 and $L_c/L_0$ is subnormal in any H that contains it, through the abelian
 group of H's translations. So a chain of such steps leads to every H.
 
-The subgroups are then grouped into G-conjugacy classes, and the members of a
-class whose lattice contains $L_c$ are its domains in the cell
-{cite}`campbell2006` (§ 4.6). Each class, and each domain, is stated with its
-(P, p) checked exactly as above. In a centrosymmetric parent a chiral class
+The subgroups are then grouped into G-conjugacy classes, and each class lists
+its conjugates in the cell, the members whose lattice contains $L_c$. The domains
+of one distortion are related by operations of G that the distortion loses
+{cite}`campbell2006` (§ 4.6), so their groups are conjugates of H. The number of
+domain states is the index of H in G, not the number of conjugates
+{cite}`wondratschek2011` (Lemma 1.2.7.2.2): P4mm in Pm3̄m's own cell has index 6
+and three conjugates, each the group of two antiparallel states. The (P, p) of a
+class is checked exactly as above, and an element of G carries it onto each
+conjugate. In a centrosymmetric parent a chiral class
 holds both enantiomorphs, since an improper operation of G carries one onto
-the other: in Fd3̄m's cubic cell one class of index 8 holds four P4₃32 domains
-and four P4₁32.
+the other: in Fd3̄m's cubic cell one class of index 8 holds four P4₃32 and
+four P4₁32, each enantiomorph with its own checked (P, p).
 
 The counts for the cells the tests pin: Pm3̄m has 98 subgroups in 33 classes in
 its own cell (the subgroups of m3̄m), 1199 in 694 in the a + c, 2b, −a + c cell

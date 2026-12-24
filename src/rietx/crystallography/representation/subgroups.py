@@ -60,7 +60,7 @@ choice 1, and rhombohedral ones on hexagonal axes.
 **Every subgroup in a stated cell** (:func:`in_cell`, WP-2069): the subgroups
 whose translations contain a cell's are those of the finite group G/L₀, L₀ the
 largest sublattice of the cell's lattice the point group keeps, found by
-cyclic extension (Neubüser 1960) and grouped into classes with their domains
+cyclic extension (Neubüser 1960) and grouped into classes with their conjugates
 in the cell; the manual's *Every subgroup in a stated cell* section has the
 method and its completeness.
 
@@ -92,7 +92,7 @@ from ..symmetry import as_group
 from ..wyckoff import SPGLIB_REFUSALS, coordinate_basis
 from .irreps import _row_hnf
 
-__all__ = ["MAX_INDEX", "CellDomain", "CellSubgroup", "CellSubgroups", "MaximalSubgroup",
+__all__ = ["MAX_INDEX", "CellConjugate", "CellSubgroup", "CellSubgroups", "MaximalSubgroup",
            "WyckoffPosition", "WyckoffPositions", "WyckoffSplitting", "in_cell", "is_maximal",
            "maximal", "wyckoff_positions", "wyckoff_splitting"]
 
@@ -849,7 +849,7 @@ def _short_origin(p, H: _Group):
     cols = _columns(H.L)
     # the 27 candidates in integers over one common denominator: the order of the
     # key below is unchanged by a positive scale, and Fraction arithmetic was most
-    # of the cost of listing the domains of every subgroup in a cell (in_cell)
+    # of the cost of listing the conjugates of every subgroup in a cell (in_cell)
     den = 1
     for x in (*base, *(v for col in cols for v in col)):
         den = den * x.denominator // math.gcd(den, x.denominator)
@@ -1352,20 +1352,30 @@ def _cell_matrix(supercell):
     if len(rows) != 3 or any(np.shape(r) != (3,) for r in rows):
         raise ValueError(f"supercell must be a 3x3 matrix whose columns are the cell's axes in the "
                          f"group's fractions; got shape {np.shape(supercell)}")
+    for i, row in enumerate(rows):
+        for j, v in enumerate(row):
+            try:
+                if isinstance(v, (bool, np.bool_)):
+                    raise TypeError  # True would be read as the length 1
+                _q(v)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError(f"supercell[{i}][{j}] is {v!r}, not an integer or a ratio "
+                                 f"with denominator <= {_FLOAT_DENOMINATOR_MAX}: each column is "
+                                 "a lattice vector in the group's fractions") from None
     return _mat(rows)
 
 
 @dataclass(frozen=True)
-class CellDomain:
-    """One domain of a :class:`CellSubgroup`: a conjugate gHg⁻¹ (g ∈ G) whose lattice contains the cell's.
+class CellConjugate:
+    """One conjugate gHg⁻¹ (g ∈ G) of a :class:`CellSubgroup` whose lattice contains the cell's.
 
     ``transform`` is its (P, p), r_parent = P·r_child + p, under which the
-    operations of ``symbol``'s standard setting are the domain's exactly: the
+    operations of ``symbol``'s standard setting are the conjugate's exactly: the
     class representative's checked (P, p) carried by an element of G, or,
     for the other enantiomorph, its own checked one.  ``number`` and ``symbol`` are the
     class's, except in a chiral class of a parent with improper operations,
     where an improper conjugator carries one enantiomorph to the other
-    (P4₃32 and P4₁32 in Fd-3m's cubic cell): each domain names its own.
+    (P4₃32 and P4₁32 in Fd-3m's cubic cell): each conjugate names its own.
     """
 
     number: int
@@ -1374,13 +1384,13 @@ class CellDomain:
 
     @property
     def basis(self) -> str:
-        """The domain's axes as sums of G's, A1's notation: ``"a+c,2b,-a+c"``."""
+        """The conjugate's axes as sums of G's, A1's notation: ``"a+c,2b,-a+c"``."""
         P = self.transform[0]
         return ",".join(_combination([P[i][j] for i in range(3)], "abc") for j in range(3))
 
     @property
     def origin(self) -> str:
-        """The domain's origin in G's fractions: ``"1/2,0,1/2"``."""
+        """The conjugate's origin in G's fractions: ``"1/2,0,1/2"``."""
         return ",".join(str(x) for x in self.transform[1])
 
     def __str__(self) -> str:
@@ -1392,13 +1402,15 @@ class CellSubgroup:
     """One G-conjugacy class of the subgroups of G whose translations contain a stated cell's.
 
     ``number``, ``symbol`` and ``transform`` (P, p) are those of the class's
-    representative, ``domains[0]``, in spglib's standard setting of its type,
+    representative, ``conjugates[0]``, in spglib's standard setting of its type,
     checked exactly (P⁻¹HP is that setting's operation list and lattice, in
     ``Fraction`` arithmetic), as :class:`MaximalSubgroup` is.  ``index`` is
     [G : H].  ``class_size`` is the number of subgroups conjugate to H in G,
-    whether or not their lattice contains the cell's; ``domains`` are those
-    that do, each with its own exact (P, p) (:class:`CellDomain`): the class's
-    domains in the stated cell (Campbell, Stokes, Tanner & Hatch 2006, § 4.6).
+    whether or not their lattice contains the cell's; ``conjugates`` are those
+    that do, each with its own exact (P, p) (:class:`CellConjugate`).  The
+    number of domain states is ``index``, not the number of conjugates
+    (Wondratschek 2011, ITA A1 Lemma 1.2.7.2.2): P4mm in Pm-3m's own cell has
+    index 6 and 3 conjugates, each the group of two antiparallel states.
     ``conjugacy_class`` numbers the classes in the order the result lists them.
     """
 
@@ -1408,35 +1420,35 @@ class CellSubgroup:
     index: int
     conjugacy_class: int
     class_size: int
-    domains: tuple[CellDomain, ...]
+    conjugates: tuple[CellConjugate, ...]
     _keys: frozenset = field(default=frozenset(), repr=False, compare=False)
 
     @property
     def basis(self) -> str:
         """The representative's axes as sums of G's: ``"a+c,2b,-a+c"``."""
-        return self.domains[0].basis
+        return self.conjugates[0].basis
 
     @property
     def origin(self) -> str:
         """The representative's origin in G's fractions."""
-        return self.domains[0].origin
+        return self.conjugates[0].origin
 
     def describes(self, symbol: str, transform) -> bool:
-        """Whether ``symbol`` under (P, p) = ``transform`` is one of this class's domains.
+        """Whether ``symbol`` under (P, p) = ``transform`` is one of ``conjugates``.
 
-        The pair is rebuilt in G's coordinates and compared with each domain
+        The pair is rebuilt in G's coordinates and compared with each conjugate
         as an operation set with its lattice, exactly, as
         :meth:`MaximalSubgroup.describes` compares, so any (P, p) the affine
-        normaliser relates to a domain's matches it, and a wrong origin or a
+        normaliser relates to a conjugate's matches it, and a wrong origin or a
         transposed basis does not.  A conjugate whose lattice does not contain
-        the cell's is not a domain, so the answer for it is ``False``.
+        the cell's is not listed, so the answer for it is ``False``.
         """
         P, p = _mat(transform[0]), tuple(_q(x) for x in transform[1])
         return _rebuilt_key(symbol, P, p) in self._keys
 
     def __str__(self) -> str:
         return (f"[{self.index}] {self.symbol} ({self.number})  {self.basis}  origin "
-                f"{self.origin}  {len(self.domains)} of {self.class_size} conjugates in the cell")
+                f"{self.origin}  {len(self.conjugates)} of {self.class_size} conjugates in the cell")
 
 
 @dataclass(frozen=True)
@@ -1448,7 +1460,7 @@ class CellSubgroups:
     that G's point group maps onto itself (columns in G's fractions), and
     ``quotient_order`` is |G/L₀|: every subgroup H with T(H) ⊇ L_c contains
     L₀, so it is one subgroup of the finite group G/L₀.  ``subgroup_count``
-    is the number of those subgroups, Σ len(c.domains) over ``classes``, the
+    is the number of those subgroups, Σ len(c.conjugates) over ``classes``, the
     G-conjugacy classes with a member in the cell, sorted by index, then by
     decreasing space-group number.  G itself is the first class and L_c's
     own P1 the last.
@@ -1520,7 +1532,7 @@ def in_cell(group, supercell) -> CellSubgroups:
     combinations of the group's lattice, centrings included: [[1, 0, -1],
     [0, 2, 0], [1, 0, 1]] is a+c, 2b, −a+c.  Only its lattice L_c counts, so
     no origin is taken: each child's origin is its p, and the same group at
-    another origin is listed as a domain.  The three columns span the lattice
+    another origin is listed as a conjugate.  The three columns span the lattice
     that counts, so a centred child's conventional cell (I4/mcm's
     a+b, −a+b, 2c) spans less than the child's own lattice and lists every
     subgroup that fits that smaller lattice, the child among them; pass the
@@ -1532,22 +1544,27 @@ def in_cell(group, supercell) -> CellSubgroups:
     are all found by cyclic extension (Neubüser 1960, *Numer. Math.* **2**,
     280), complete because G/L₀ is solvable (``_cyclic_extension``), and
     grouped into G-conjugacy classes; the members of a class whose lattice
-    contains L_c are its domains in the cell (Campbell, Stokes, Tanner &
-    Hatch 2006, *J. Appl. Cryst.* **39**, 607, § 4.6).  Each class is named
+    contains L_c are its ``conjugates``, the groups of the domains
+    that fit the cell (Campbell, Stokes, Tanner & Hatch 2006, *J. Appl. Cryst.*
+    **39**, 607, § 4.6).  Each class is named
     by spglib's standard setting of its type (Togo, Shinohara & Tanaka 2024)
     with (P, p) checked exactly, operation by operation, by
-    :func:`maximal`'s standardiser.  A domain gHg⁻¹ takes (A·P, A·p + a)
-    for a proper g = (A, a) of G, exact by construction, and its operation
-    list is computed in ``Fraction`` arithmetic and compared with the integer
-    tables; a domain only an improper g reaches (the other enantiomorph of a
-    chiral class) is standardised and checked on its own.
+    :func:`maximal`'s standardiser.  A conjugate gHg⁻¹ takes (A·P, A·p + a)
+    for a proper g = (A, a) of G, exact by construction.  Its operation list
+    is computed in ``Fraction`` arithmetic, and its rotations and its number
+    of translations modulo L₀ are compared with the integer tables'; the
+    translation parts are not.  A conjugate only an improper g reaches (the
+    other enantiomorph of a chiral class) is standardised and checked on its
+    own.
 
     This lists group theory only: no atoms are read, nothing is ranked, and
     a subgroup no displacement of a given structure can realise is listed
     like any other (that filter needs the atoms). There is no size limit:
-    the cost grows with |G/L₀| and with the number of subgroups, which the
+    the time grows with |G/L₀| and with the number of subgroups, which the
     manual's Theory page counts for the cells the tests pin (7082 in 1427
-    classes for Pm-3m in 2a, 2b, 2c).
+    classes for Pm-3m in 2a, 2b, 2c), and the memory with |G/L₀|².  Unequal
+    axes make |G/L₀| large: Pm-3m in a, 2b, 3c has |G/L₀| = 10368 and needs
+    about 2 GB.
 
     Raises ``ValueError``, naming the fix, when ``supercell`` is not a 3×3
     matrix (a (P, p) pair included), is singular, or has a column that is
@@ -1605,7 +1622,7 @@ def in_cell(group, supercell) -> CellSubgroups:
         ri = np.flatnonzero(rep)
         normaliser = np.flatnonzero(rep[Q.conj[:, ri]].all(axis=1))
         improper = next((int(e) for e in normaliser if _det3(Q.rotation(e)) < 0), None)
-        domains, domain_keys = [], set()
+        conjugates, conjugate_keys = [], set()
         for k in members:
             K, g = orbit[k]
             g = int(Q.mul[g, Q.inv[g0]])  # carries the representative onto K
@@ -1622,17 +1639,17 @@ def in_cell(group, supercell) -> CellSubgroups:
             if _det3(A) > 0:
                 P2 = _mm(A, P)
                 p2 = _short_origin(_add(_mv(A, p), a), Kg)
-                domains.append(CellDomain(number, symbol, (P2, p2)))
+                conjugates.append(CellConjugate(number, symbol, (P2, p2)))
             else:  # a chiral class no improper element normalises: the other enantiomorph
-                domains.append(CellDomain(*_standardise(Kg, metric, index)))
-            domain_keys.add(Kg.key())
-        rows.append((index, number, symbol, (P, p), len(orbit), tuple(domains),
-                     frozenset(domain_keys), rep_key))
+                conjugates.append(CellConjugate(*_standardise(Kg, metric, index)))
+            conjugate_keys.add(Kg.key())
+        rows.append((index, number, symbol, (P, p), len(orbit), tuple(conjugates),
+                     frozenset(conjugate_keys), rep_key))
     rows.sort(key=lambda r: (r[0], -r[1], r[7]))
     classes = tuple(CellSubgroup(number=number, symbol=symbol, transform=transform, index=index,
-                                 conjugacy_class=c, class_size=size, domains=domains,
-                                 _keys=dkeys)
-                    for c, (index, number, symbol, transform, size, domains, dkeys, _)
+                                 conjugacy_class=c, class_size=size,
+                                 conjugates=conjugates, _keys=ckeys)
+                    for c, (index, number, symbol, transform, size, conjugates, ckeys, _)
                     in enumerate(rows))
     return CellSubgroups(group=name, supercell=Pc, sublattice=sublattice, quotient_order=Q.n,
                          subgroup_count=len(found), classes=classes)

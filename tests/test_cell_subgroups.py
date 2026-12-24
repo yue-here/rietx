@@ -4,7 +4,7 @@
 largest sublattice of the cell's lattice the point group keeps, lists every
 subgroup of G/L₀ that contains the cell's translations by cyclic extension
 (Neubüser 1960), groups them into G-conjugacy classes, and states each class and
-each of its domains in the cell with an exactly checked (P, p).  What is pinned,
+each of its conjugates in the cell with an exactly checked (P, p).  What is pinned,
 and against what (never a count alone, because under a transposed action every
 count passes too: root CLAUDE.md § Invariants):
 
@@ -27,13 +27,13 @@ count passes too: root CLAUDE.md § Invariants):
   choices) and Im-3m in their conventional cells, with named classes and the
   enantiomorph pair P4₃32/P4₁32 in one class; Pnma in a 2a cell.
 * **Cross-checks**: every ``maximal(G, supercell=P)`` result is one class's
-  domain (WP-2069 lists this as chunk D; it is cheap, so it is here); every
-  child ``distortion_candidates`` states is one class's domain, with its group.
+  conjugate (WP-2069 lists this as chunk D; it is cheap, so it is here); every
+  child ``distortion_candidates`` states is one class's conjugate, with its group.
 * **Invariants**: two orders of cyclic extension give one list; three pairs of
-  parent settings give one multiset of (index, domain count, domain groups);
+  parent settings give one multiset of (index, conjugate count, conjugate groups);
   the integer tables agree with exact Fraction products, and a transposed action
-  would not; every domain's (P, p), rebuilt from gemmi's setting of its symbol,
-  is that domain and no other.
+  would not; every conjugate's (P, p), rebuilt from gemmi's setting of its symbol,
+  is that conjugate and no other.
 * **Refusals** with their text (D40): a string, a (P, p) pair, a wrong shape, a
   singular cell, a column outside the parent's lattice.
 * **Slow**: the 2a, 2b, 2c cell of Pm-3m (7082 subgroups in 1427 classes, the
@@ -115,9 +115,9 @@ def describing(result, symbol, transform):
 
 
 def signature(result):
-    """What two settings of one parent must share: per class, its index, domain
-    count and the groups of its domains."""
-    return Counter((c.index, len(c.domains), tuple(sorted(Counter(d.number for d in c.domains).items())))
+    """What two settings of one parent must share: per class, its index, conjugate
+    count and the groups of its conjugates."""
+    return Counter((c.index, len(c.conjugates), tuple(sorted(Counter(d.number for d in c.conjugates).items())))
                    for c in result.classes)
 
 
@@ -233,12 +233,15 @@ def test_in_its_own_cell_the_list_is_the_point_groups_subgroups(own_cell):
     assert (own_cell.subgroup_count, len(own_cell.classes)) == (98, 33)
     ours = set()
     for c in own_cell.classes:
-        assert c.class_size == len(c.domains)  # every conjugate keeps L, so all fit
-        for d in c.domains:
+        assert c.class_size == len(c.conjugates)  # every conjugate keeps L, so all fit
+        for d in c.conjugates:
             ours.add(frozenset(S._rebuild(d.symbol, d.transform).reps))
     assert ours == subs
-    named = {(c.number, c.index, len(c.domains)) for c in own_cell.classes}
+    named = {(c.number, c.index, len(c.conjugates)) for c in own_cell.classes}
     assert {(221, 1, 1), (123, 3, 3), (166, 4, 4), (47, 6, 1), (2, 24, 1), (1, 48, 1)} <= named
+    # conjugates are not domain states: BaTiO3's P4mm has 6 of those (the index, ITA A1
+    # Lemma 1.2.7.2.2, Example 1.2.7.3.1) and 3 conjugate groups
+    assert (99, 6, 3) in named
     assert own_cell.classes[0].number == 221 and own_cell.classes[-1].number == 1
 
 
@@ -246,7 +249,7 @@ def test_the_x_cell_adds_the_k_subgroups_the_own_cell_lacks(own_cell, x_cell):
     """The positive arm: P4/mmm with a, b, 2c (index 6) fits the X cell, not the parent's."""
     k_sub = ("P 4/m m m", (X_CELL, (0, 0, 0)))
     hits = describing(x_cell, *k_sub)
-    assert [(c.number, c.index, len(c.domains), c.class_size) for c in hits] == [(123, 6, 1, 3)]
+    assert [(c.number, c.index, len(c.conjugates), c.class_size) for c in hits] == [(123, 6, 1, 3)]
     assert describing(own_cell, *k_sub) == []
     assert len(x_cell.classes) > len(own_cell.classes)
     # every class of the own cell is a class of the X cell too, with its index
@@ -281,7 +284,7 @@ def test_pnma_and_r3c_both_fit_the_pnma_cell(hs_cell):
     numbers = {c.number for c in hs_cell.classes}
     assert {62, 74, 167, 12, 11, 2} <= numbers
     r3c = describing(hs_cell, "R -3 c:H", (cols((-1, 1, 0), (0, -1, 1), (2, 2, 2)), (0, 0, 0)))
-    assert [(c.number, c.index, len(c.domains)) for c in r3c] == [(167, 8, 4)]
+    assert [(c.number, c.index, len(c.conjugates)) for c in r3c] == [(167, 8, 4)]
 
 
 def test_the_i4mcm_tilt_is_found_in_its_own_cell():
@@ -302,7 +305,7 @@ def test_the_lamno3_pnma_is_one_class_of_its_cell(lamno3_cell):
     symbol = str(structure_from_cif(DATA / "gsas2_bt1_lamno3.cif").phases[0].space_group)
     assert gemmi.find_spacegroup_by_name(symbol).number == 62
     hits = describing(lamno3_cell, symbol, (LAMNO3_P, LAMNO3_ORIGIN))
-    assert [(c.number, c.index, len(c.domains)) for c in hits] == [(62, 24, 2)]
+    assert [(c.number, c.index, len(c.conjugates)) for c in hits] == [(62, 24, 2)]
     # a quarter-cell origin is no subgroup of Pm-3m at all
     assert describing(lamno3_cell, "P n m a", (LAMNO3_P, [Fraction(1, 4), 0, 0])) == []
 
@@ -312,12 +315,12 @@ def test_the_lamno3_pnma_is_one_class_of_its_cell(lamno3_cell):
 def test_fd3m_in_its_cubic_cell(fd3m):
     """Non-symmorphic and F-centred: the t-subgroups and the enantiomorph class."""
     assert (fd3m.quotient_order, fd3m.subgroup_count, len(fd3m.classes)) == (192, 600, 99)
-    named = Counter((c.number, c.index, len(c.domains)) for c in fd3m.classes)
+    named = Counter((c.number, c.index, len(c.conjugates)) for c in fd3m.classes)
     for row in [(227, 1, 1), (216, 2, 1), (210, 2, 1), (203, 2, 1), (141, 3, 3), (166, 4, 4)]:
         assert named[row] == 1, row
-    chiral = [c for c in fd3m.classes if {d.number for d in c.domains} == {212, 213}]
+    chiral = [c for c in fd3m.classes if {d.number for d in c.conjugates} == {212, 213}]
     assert len(chiral) == 1
-    assert Counter(d.number for d in chiral[0].domains) == {212: 4, 213: 4}
+    assert Counter(d.number for d in chiral[0].conjugates) == {212: 4, 213: 4}
     assert chiral[0].index == 8
 
 
@@ -332,7 +335,7 @@ def test_pnma_in_a_doubled_cell():
     """A low-symmetry parent: Pnma with 2a."""
     result = in_cell("P n m a", cols((2, 0, 0), (0, 1, 0), (0, 0, 1)))
     assert (result.quotient_order, result.subgroup_count, len(result.classes)) == (16, 35, 27)
-    named = Counter((c.number, c.index, len(c.domains)) for c in result.classes)
+    named = Counter((c.number, c.index, len(c.conjugates)) for c in result.classes)
     assert named[(62, 1, 1)] == 1 and named[(14, 2, 1)] == 2 and named[(33, 4, 2)] == 1
 
 
@@ -347,7 +350,7 @@ def test_a_fractional_cell_of_a_centred_parent_is_its_lattice():
 
 @pytest.mark.parametrize("group, cell", [("P m -3 m", LAMNO3_P), ("P m -3 m", HS_CELL),
                                          ("F d -3 m:2", I3), ("I m -3 m", I3)])
-def test_every_maximal_subgroup_that_keeps_the_cell_is_a_domain(group, cell):
+def test_every_maximal_subgroup_that_keeps_the_cell_is_a_conjugate(group, cell):
     """WP-1919's generator, an independent construction (chunk D's check)."""
     result = in_cell(group, cell)
     found = S.maximal(group, supercell=cell)
@@ -358,7 +361,7 @@ def test_every_maximal_subgroup_that_keeps_the_cell_is_a_domain(group, cell):
         assert hits[0].index == m.index
 
 
-def test_each_r_point_tilt_child_that_fits_the_cell_is_a_domain(hs_cell):
+def test_each_r_point_tilt_child_that_fits_the_cell_is_a_conjugate(hs_cell):
     """distortion_candidates' R-point O-site children: present where their lattice fits."""
     cands = I.distortion_candidates(_perovskite(), (h, h, h), sites=["O"])
     seen = 0
@@ -445,12 +448,12 @@ def test_the_integer_tables_are_the_exact_products_and_a_transposed_action_is_no
 
 
 @pytest.mark.parametrize("which", ["fd3m", "lamno3_cell"])
-def test_every_domain_is_its_own_subgroup_and_in_one_class(which, request):
-    """Each domain's (P, p), rebuilt from gemmi's setting of its symbol, is that domain only."""
+def test_every_conjugate_is_its_own_subgroup_and_in_one_class(which, request):
+    """Each conjugate's (P, p), rebuilt from gemmi's setting of its symbol, is that one only."""
     result = request.getfixturevalue(which)
     keys = []
     for c in result.classes:
-        for d in c.domains:
+        for d in c.conjugates:
             key = S._rebuild(d.symbol, d.transform).key()
             assert key in c._keys
             keys.append(key)
@@ -485,6 +488,14 @@ def test_a_wrong_shape_is_refused():
         in_cell("P m -3 m", [[1, 0, 0], [0, 1, 0]])
 
 
+@pytest.mark.parametrize("entry", [True, np.True_, 2j, float("nan"), float("inf"), None, 0.123456])
+def test_an_entry_that_is_no_ratio_is_refused_naming_the_argument(entry):
+    """``True`` would otherwise be read as the length 1, and the rest fail inside ``Fraction``."""
+    with pytest.raises(ValueError) as err:
+        in_cell("P -1", [[1, 0, 0], [0, 1, entry], [0, 0, 1]])
+    assert f"supercell[1][2] is {entry!r}, not an integer or a ratio" in str(err.value)
+
+
 def test_a_singular_cell_is_refused():
     with pytest.raises(ValueError, match=r"singular"):
         in_cell("P m -3 m", cols((1, 0, 0), (0, 1, 0), (1, 1, 0)))
@@ -514,12 +525,12 @@ def cube2():
 def test_the_doubled_cube_reproduces_the_spike_count(cube2):
     """#1225's spike: 7082 subgroups of Pm-3m/2L in 1427 classes; all fit 2a, 2b, 2c."""
     assert (cube2.quotient_order, cube2.subgroup_count, len(cube2.classes)) == (384, 7082, 1427)
-    assert all(c.class_size == len(c.domains) for c in cube2.classes)
+    assert all(c.class_size == len(c.conjugates) for c in cube2.classes)
     for glazer, symbol, number, vectors, origin in HOWARD_STOKES:
         hits = describing(cube2, symbol, (cols(*vectors), origin))
         assert [c.number for c in hits] == [number], glazer
     r3c = [c for c in cube2.classes if c.number == 167]
-    assert sorted((c.index, len(c.domains)) for c in r3c) == [(8, 4), (8, 4), (32, 16), (32, 16)]
+    assert sorted((c.index, len(c.conjugates)) for c in r3c) == [(8, 4), (8, 4), (32, 16), (32, 16)]
 
 
 @pytest.mark.slow
