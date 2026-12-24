@@ -1,4 +1,4 @@
-"""A CIF is read in time proportional to its length, embedded reflections included.
+"""A CIF, or a TOPAS input file, is read in time proportional to its length.
 
 SHELXL writes the whole reflection list into the CIF as one text field, up to
 167 897 lines in the files measured for WP-2006.  The readers blank a field and
@@ -6,6 +6,8 @@ then look for tags at the start of a line.  ``^\\s*`` crosses line ends, so on
 the blank run each line rescanned the rest of it, and 8 000 reflections took 6 s.
 ``magcif._INDENT`` stays on its line.  The tests here say that it finds what
 ``^\\s*`` found, and that the work grows with the text and not with its square.
+The TOPAS reader had the same fault in its background list, through two ``\\s*``
+side by side.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from rietx.crystallography import cif, magcif
 from rietx.crystallography.cif import structure_from_cif
 from rietx.io import instrument_profile
 from rietx.io.formats import zip_collection
+from rietx.io.projects import topas
 
 from .test_magcif import _ALL, _IONS, _magcif
 
@@ -128,8 +131,46 @@ def test_the_readers_answer_as_they_did(tmp_path, monkeypatch):
     assert {type(a) for a in new} == {bool, type(None), str}
 
 
+def test_a_topas_background_list_is_read_as_before():
+    """Every string of up to six pieces, with the marker's space matched as it
+    was, twice over: the same list, the same slots, the same markers."""
+    crossing = topas._BKG_SLOT.replace(r"\s*(?:(?P<flag>[@!])\s*)?", r"\s*(?P<flag>[@!])?\s*")
+    assert crossing != topas._BKG_SLOT
+    unnamed = [p.replace("?P<flag>", "") for p in (crossing, topas._BKG_SLOT)]
+    n = 0
+    for size in range(1, 7):
+        for pieces in itertools.product(["1.5", "`_0.2", " ", "\n", "@", "!"], repeat=size):
+            text = "bkg" + "".join(pieces) + "\nlam"
+            old, new = (re.search(f"bkg((?:{p})+)", text) for p in unnamed)
+            assert (old and old.span(1)) == (new and new.span(1)), text
+            if old is None:
+                continue
+            old, new = ([(m.span(), m["flag"]) for m in re.finditer(p, old[1])]
+                        for p in (crossing, topas._BKG_SLOT))
+            assert old == new, text
+            n += len(old)
+    assert n > 10_000
+
+
+_INP = """xdd "a.xy"
+bkg @ 1.0 2.0 3.0
+{comment}lam ymin_on_ymax 0.001 la 1 lo 1.54 lh 0.1
+str
+space_group "F m -3 m"
+a 4.2 b 4.2 c 4.2
+site Mg x 0 y 0 z 0 occ Mg 1 beq 0.5
+scale @ 0.1
+"""
+
+
 def _reads(tmp_path, kind: str, lines: int):
-    """A callable reading one file whose text field has ``lines`` reflections."""
+    """A callable reading one file whose text field has ``lines`` reflections,
+    or a TOPAS input with as many commented lines after its background."""
+    if kind == "topas":
+        path = tmp_path / f"{lines}.inp"
+        path.write_text(_INP.format(comment="' a commented line\n" * lines),
+                        encoding="utf-8", newline="\n")
+        return lambda: topas.read_topas_inp(str(path))
     field = "\n_shelx_hkl_file\n;\n" + "   1   0   0  123.45    1.23   1\n" * lines + ";\n"
     if kind == "nuclear":
         source = (ROOT / "tests/data/cod_1000055.cif").read_text(encoding="utf-8")
@@ -153,9 +194,9 @@ def _seconds(call) -> float:
     return min(out)
 
 
-@pytest.mark.parametrize("kind", ["nuclear", "magnetic"])
-def test_reading_time_follows_the_length_of_a_text_field(tmp_path, kind):
-    """Sixteen times the reflections cost at most sixteen times as long where
+@pytest.mark.parametrize("kind", ["nuclear", "magnetic", "topas"])
+def test_reading_time_follows_the_length_of_the_text(tmp_path, kind):
+    """Sixteen times the lines cost at most sixteen times as long where
     the work is linear, and 256 times where it is quadratic.  The bar is their
     geometric mean, four times clear of both.  It compares two sizes on one
     machine and is no speed requirement."""
