@@ -1499,8 +1499,12 @@ ROWS: tuple[Row, ...] = (
                   "from its off state; both, through intensities_not_written, for "
                   "each phase marked pawley or extracted, one note per mark, whose "
                   "intensities the other program computes from atoms the fit did "
-                  "not use. tests/test_export_loss.py holds "
-                  "all three and their silent cases, and sorts every Phase field by "
+                  "not use; both, through constraints_left_out, for declared "
+                  "restraints and rigid bodies; gsas.from_structure for each declared "
+                  "peak equation of a phase; fullprof.from_structure, through "
+                  "flags_left_out, for each free parameter the .pcr gives no codeword. "
+                  "tests/test_export_loss.py holds "
+                  "each and its silent case, and sorts every Phase field by "
                   "what each writer does with it; acts on nothing (#2582, WP-1911)"),
         grounds=("What the writer does not write, by comparison of the model with the "
                  "file. FullProf has background forms (Nba, fullprof._BACKGROUND_LINES) "
@@ -1513,7 +1517,8 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("hold back a scale, Biso, width or weight fraction the other "
                   "program refines from this file until the suggestion is followed "
-                  "there, since its pattern differs from rietx's")),
+                  "there, since its pattern differs from rietx's or, for restraints, "
+                  "rigid bodies and refine flags, it refines without them")),
     Row("EXPORT_NOT_READ_BACK", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write did: fires only under a writer's "
                   "strict=False (io/projects/export_loss.py) where the file states a "
@@ -1700,7 +1705,8 @@ ROWS: tuple[Row, ...] = (
                   "rietx's, when comparing intensities")),
     Row("GSAS2_CIF_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas2._report_cif: since WP-2006 Ruling 9 it fires only where a phase '
-                  'carries a Stephens block, March-Dollase, texture, extinction or restraints, '
+                  'carries a Stephens block, March-Dollase, texture, extinction, restraints, '
+                  'a rigid body or a peak equation, '
                   'each named; what no CIF states for any model (refine flags, phase scale, '
                   'sample broadening) is in from_structure\'s docstring and the help entry '
                   '(tests/test_projects_gsas2.py::test_the_phase_cif_says_what_it_could_not_state, '
@@ -1886,7 +1892,8 @@ ROWS: tuple[Row, ...] = (
         evidence=('read the site at instrument_profile._instprm_write_reports: since WP-2006 Ruling 9 it '
                   'fires only where the instrument loses something, a geometry field away from '
                   'its default (_unwritten_geometry), a non-TCHZ shape, a monochromator box, a '
-                  'peak tail, an extra component or a refine flag; what no .instprm states for any instrument '
+                  'peak tail, an extra component, a peak equation or a refine flag; what no '
+                  '.instprm states for any instrument '
                   '(background, absorption, displacement, transparency) is in the writer\'s '
                   'docstring and the help entry '
                   '(tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state, '
@@ -2149,7 +2156,8 @@ ROWS: tuple[Row, ...] = (
                   'only where the instrument loses something: a geometry GSAS-II 5.8.4 would pick '
                   'wrong by wavelength count (GSASIIfiles.py:252-261), a geometry field away from '
                   'its default (_unwritten_geometry), a non-TCHZ shape, a monochromator box, a '
-                  'peak tail, an extra component or a refine flag; what no .prm states is in the '
+                  'peak tail, an extra component, a peak equation or a refine flag; what no '
+                  '.prm states is in the '
                   'docstring and the help entry '
                   '(tests/test_gsas_prm.py::'
                   'test_the_writer_names_a_geometry_gsas_ii_would_read_wrong) '
@@ -4502,13 +4510,19 @@ ROWS: tuple[Row, ...] = (
         grounds=('Building without the construct would misrepresent the file, which is an '
                  'exactness reason and not a threshold.')),
     Row("TOPAS_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
-        evidence=('read the site at topas.py:5329: fires when a written phase carries a texture, '
-                  'extinction or magnetic-only width the writer does not state (extinction and '
-                  'widths are written when the refined writer has instrument=); the file then '
-                  'states none of them and TOPAS computes each phase without them; names the '
-                  'phases and terms'),
-        grounds=('The writer has no TOPAS statement for them, so the omission is forced and '
-                 'listed.')),
+        evidence=('read its sites: topas._not_written_diagnostics, when a written phase carries '
+                  'a texture, extinction, a magnetic-only width, a March r away from 1 or a '
+                  'peak equation the file does not state (extinction and widths are written, '
+                  'and an equation refused, with instrument=); '
+                  'topas._no_pattern_diagnostics, one note per instrument term away '
+                  'from its off state when instrument= comes without pattern=; and '
+                  'export_loss.constraints_left_out and flags_left_out, for declared restraints '
+                  'and rigid bodies and for a free parameter the file does not refine. Each '
+                  'follows from comparing the model with the file, with no threshold; '
+                  'tests/test_export_loss.py holds each with its silent case (WP-1911)'),
+        grounds=('The file states none of them, so the omission is listed. The first two change '
+                 'the pattern TOPAS computes. The last leaves the pattern alone and changes '
+                 'what TOPAS refines.')),
     Row("TOPAS_FIRST_RUN_READ", "code", tier=1, ambiguity=1,
         evidence=('read the site at topas.py:3693: fires when a #if or #elseif tests Run_Number '
                   'and the file states num_runs other than 1 (or one the reader cannot '
@@ -14421,7 +14435,8 @@ ROWS: tuple[Row, ...] = (
     Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read export_loss.not_written: it passes on its caller's words, and "
                   "each caller has its own row (rietx.io.projects.*.from_structure and "
-                  "export_loss.intensities_not_written)")),
+                  "export_loss.intensities_not_written, constraints_left_out and "
+                  "flags_left_out)")),
     Row("EXTRA_PEAK_NO_INTENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names dropping the component or checking its centre bounds; "
                   "picks neither")),
@@ -14463,8 +14478,9 @@ ROWS: tuple[Row, ...] = (
                   "presets that state it, and ranks none of them; which geometry the instrument "
                   "has is the caller's")),
     Row("GSAS2_CIF_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=('read gsas2.py:2164: tells the caller to set the listed terms in GSAS-II; '
-                  'names no value')),
+        evidence=('read gsas2._report_cif: tells the caller to set the listed terms in GSAS-II, '
+                  'or, for a peak equation, which rietx does not translate, to refine without '
+                  'it before comparing; names no value')),
     Row("GSAS2_GPX_BACKGROUND_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read gsas2.py:1404: 'Choose a background and refine it' names no background "
                   "and ranks none (auto_background is the caller's verb)")),
@@ -15186,9 +15202,11 @@ ROWS: tuple[Row, ...] = (
     Row("TOPAS_FEATURE_REFUSED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=('read the two sites (topas.py:3752, :3761): point to model.phases and '
                   'model.time_of_flight for what the file states')),
-    Row("TOPAS_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("read topas.py:5329: 'State them in TOPAS before you compare results', the "
-                  "writer's omission remedy")),
+    Row("TOPAS_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
+        evidence=("read the two sites (topas._not_written_diagnostics, "
+                  "_no_pattern_diagnostics): state the terms in TOPAS before comparing, and "
+                  "pass pattern= for the instrument terms this writer can state; names no "
+                  "value")),
     Row("TOPAS_MAGNETIC_GROUP_READ.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('read topas.py:4102: pass to_structure(magnetic_symmetry=...) with an operator '
                   'list if the file uses another setting; the argument that overrides the '
@@ -15242,6 +15260,16 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.symmetry.rhombohedral_restated_diagnostic.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
+    Row("rietx.io.projects.export_loss._left_out.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("passes on its caller's words under the writer's own code; the two callers, "
+                  "constraints_left_out and flags_left_out, have their own rows")),
+    Row("rietx.io.projects.export_loss.constraints_left_out.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("set the named restraints or rigid bodies in the other program before "
+                  "refining there; whether to restrain there at all is the caller's, and it "
+                  "names no value")),
+    Row("rietx.io.projects.export_loss.flags_left_out.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("free the named parameters in the other program if the caller wants them "
+                  "refined there; conditional, and picks nothing")),
     Row("rietx.io.projects.export_loss.intensities_not_written.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a phase whose intensities are not "
                   "its atoms', by mark. pawley (intensities refined): check its atoms in the "
@@ -15262,8 +15290,9 @@ ROWS: tuple[Row, ...] = (
                   "FullProf, the user's own points or one of its polynomials (Nba, "
                   "fullprof._BACKGROUND_LINES), since the file's two points have "
                   "codeword 0 and are held; ranks neither and names no value")),
-    Row("rietx.io.projects.gsas.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .EXP: set the named terms in GSAS "
+    Row("rietx.io.projects.gsas.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
+        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .EXP. For a peak equation, which "
+                  "rietx does not translate: refine without it before comparing. Otherwise: set the named terms in GSAS "
                   "after the data are added, since GSAS keeps all but the texture with a "
                   "histogram and refines a texture against one; names no value")),
     Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", tier=1, ambiguity=1, value=1,

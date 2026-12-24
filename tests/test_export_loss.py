@@ -361,16 +361,19 @@ def test_a_lost_setting_names_itself_for_the_dialog():
 @pytest.mark.parametrize("change", [
     lambda g: setattr(g, "thickness_mm", 0.5),
     lambda g: setattr(g, "kind", "flat_plate_transmission"),
-], ids=["thickness", "transmission"])
-def test_topas_names_the_absorption_rietx_infers_under_strict_false(tmp_path, change):
-    """An absorption rietx applies with no µR or µt stated has no TOPAS
-    statement; the GUI's export names it, so its list cannot say every setting
-    was exported (WP-2378's review). The default writes it as before, the
-    writers' default being an open question on the PR."""
+    lambda g: (setattr(g, "kind", "debye_scherrer"),
+               setattr(g, "capillary_radius_mm", 0.25)),
+], ids=["thickness", "transmission", "capillary radius"])
+def test_topas_refuses_the_absorption_rietx_infers(tmp_path, change):
+    """An absorption rietx applies with no µR or µt stated changes the pattern
+    as a stated one does, so the default refuses it too (WP-1911), as
+    ``write_fullprof_pcr`` already did."""
     inst = _xray(1.54)
     change(inst.geometry)
-    write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
-                    pattern=_pattern(), diagnostics=[])
+    with pytest.raises(ValueError, match="so (rietx|the file)|always applies"):
+        write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
+                        pattern=_pattern(), diagnostics=[])
+    assert not (tmp_path / "a.inp").exists()
     d = []
     write_topas_inp(_cubic("Mn"), tmp_path / "b.inp", instrument=inst,
                     pattern=_pattern(), diagnostics=d, strict=False)
@@ -673,7 +676,6 @@ _EDITS = {
         space_group="P m -3 m", transform="a,b,c", strain=[])},
 }
 
-_NOT_BUILT = "recorded in WP-1911 as dropped without a word, and not built"
 _NOT_THE_PATTERN = "QPA reads it from the caller; it is no part of the pattern"
 
 #: What a writer does with each field: "written", "named" (a diagnostic under
@@ -684,13 +686,15 @@ _FATES = {
                          "preferred_orientation", "lor_size", "lor_strain",
                          "gauss_size", "gauss_strain"), "written"),
         **dict.fromkeys(("intensities", "extracted_intensities", "extinction",
-                         "texture", "microstrain"), "named"),
+                         "texture", "microstrain", "restraints", "rigid_bodies",
+                         "peak_equations"), "named"),
     },
     "gsas": {
         **dict.fromkeys(("name", "space_group", "cell", "atoms"), "written"),
         **dict.fromkeys(("intensities", "extracted_intensities", "extinction",
                          "texture", "microstrain", "preferred_orientation",
-                         "lor_size", "lor_strain", "gauss_size", "gauss_strain"),
+                         "lor_size", "lor_strain", "gauss_size", "gauss_strain",
+                         "restraints", "rigid_bodies", "peak_equations"),
                         "named"),
         "scale": "no .EXP written here holds one, for any model",
     },
@@ -704,9 +708,7 @@ for _fates in _FATES.values():
         **dict.fromkeys(("particle_radius_um", "formula_units"), _NOT_THE_PATTERN),
         "floating_origin": "it fixes the origin of rietx's own fit, and the "
                            "coordinates written are the same",
-        "rigid_bodies": "the atoms are written where the body puts them; the "
-                        "constraint is " + _NOT_BUILT,
-        **dict.fromkeys(("restraints", "peak_equations", "tables"), _NOT_BUILT),
+        "tables": "only a peak equation reads one, and a writer names that",
     })
 
 
@@ -758,11 +760,10 @@ def test_a_writer_does_with_each_phase_field_what_the_table_says(program, field)
         assert measured == "silent" and len(fate) > 20, new
 
 
-@pytest.mark.parametrize("program, path", [
-    ("fullprof", "lor_size"), ("gsas", "lor_size"), ("gsas", "scale")])
+@pytest.mark.parametrize("program, path", [("gsas", "lor_size"), ("gsas", "scale")])
 def test_a_refine_flag_a_writer_drops_is_silent_on_purpose(program, path):
-    """Below the field level: a freed width is written held or not at all, and
-    neither writer says so (recorded in WP-1911, not built)."""
+    """Below the field level: a `.EXP` holds no width and no scale for any
+    model, and its docstring says so."""
     def phase(vary):
         st = _cubic("Mn")
         getattr(st.phases[0], path).vary = vary
@@ -771,3 +772,268 @@ def test_a_refine_flag_a_writer_drops_is_silent_on_purpose(program, path):
     held, freed = [], []
     assert _written(program, phase(False), held) == _written(program, phase(True), freed)
     assert [n.message for n in held] == [n.message for n in freed]
+
+
+# --- peak equations, constraints, flags and a file without its data (WP-1911) ----
+
+def _peak_equations(target, expression, **coefficients):
+    from rietx.schemas.peak_equation import PeakEquation
+    return [PeakEquation(target=target, expression=expression,
+                         coefficients={k: _p(v) for k, v in coefficients.items()})]
+
+
+def _with_equation(owner):
+    """``(structure, instrument)`` with one equation declared on ``owner``."""
+    st, inst = _cubic("Mn"), _xray(1.54)
+    if owner == "phase":
+        st.phases[0].peak_equations = _peak_equations(
+            "lor_fwhm", "y*tan(theta)", y=0.1)
+    elif owner == "instrument":
+        inst.peak_equations = _peak_equations("shift", "y*tan(theta)", y=0.1)
+    return st, inst
+
+
+_EQUATION_WRITERS = {
+    "topas": lambda st, i, p, **kw: write_topas_inp(st, p, instrument=i,
+                                                    pattern=_pattern(), **kw),
+    "topas without pattern": lambda st, i, p, **kw: write_topas_inp(
+        st, p, instrument=i, **kw),
+    "fullprof": lambda st, i, p, **kw: write_fullprof_pcr(st, p, instrument=i, **kw),
+}
+
+
+@pytest.mark.parametrize("program, owner", [
+    ("topas", "phase"), ("topas", "instrument"),
+    ("topas without pattern", "phase"),
+    ("fullprof", "phase"), ("fullprof", "instrument")])
+def test_a_peak_equation_is_refused_and_named_under_strict_false(
+        tmp_path, program, owner):
+    """The equation moves a width or a position, and the file states neither
+    the equation nor its effect: with it and without it the bytes are equal."""
+    write = _EQUATION_WRITERS[program]
+    st, inst = _with_equation(owner)
+    path = "phases.0" if owner == "phase" else "instrument"
+    with pytest.raises(ValueError, match="peak equation on the .* a different pattern"):
+        write(st, inst, tmp_path / "a", diagnostics=[])
+    assert not (tmp_path / "a").exists()
+    d = []
+    with collecting() as losses:
+        write(st, inst, tmp_path / "a", diagnostics=d, strict=False)
+    assert [x.where for x in _changed(d)] == [[f"{path}.peak_equations.0"]]
+    assert "Peak equation" in [loss.setting for loss in losses]
+    d = []
+    write(*_with_equation(None), tmp_path / "b", diagnostics=d, strict=False)
+    assert _changed(d) == []
+    a, b = ((tmp_path / n).read_text(encoding="utf-8") for n in "ab")
+    assert a.replace("a.xye", "b.xye") == b
+
+
+@pytest.mark.parametrize("write, code", [
+    (lambda st, i, p, d: write_topas_inp(st, p, diagnostics=d),
+     "TOPAS_FIELD_NOT_WRITTEN"),
+    (lambda st, i, p, d: rx.write_gsas_exp(st, p, diagnostics=d), CODE_NOT_WRITTEN),
+    (lambda st, i, p, d: rx.write_gsas2_phase_cif(st, p, diagnostics=d),
+     "GSAS2_CIF_FIELD_NOT_WRITTEN"),
+    (lambda st, i, p, d: write_gsas_prm(i, p, diagnostics=d),
+     "GSAS_PRM_FIELD_NOT_WRITTEN"),
+    (lambda st, i, p, d: rx.write_gsas2_instprm(i, p, diagnostics=d),
+     "GSAS2_INSTPRM_FIELD_NOT_WRITTEN"),
+], ids=["str", "exp", "cif", "prm", "instprm"])
+def test_the_other_writers_name_a_peak_equation_under_their_own_code(
+        tmp_path, write, code):
+    owner = "instrument" if "INSTPRM" in code or "PRM" in code else "phase"
+    said = {}
+    for which in (owner, None):
+        d = []
+        write(*_with_equation(which), tmp_path / f"{which}", d)
+        said[which] = any("peak equation" in n.message for n in d if n.code == code)
+    assert said == {owner: True, None: False}
+    assert (tmp_path / owner).read_bytes() == (tmp_path / "None").read_bytes()
+
+
+def _constrained(kind):
+    st = _cubic("Mn", "O")
+    if kind == "restraint":
+        st.phases[0].restraints = [rx.BondRestraint(
+            atom_i=0, atom_j=1, target=2.0, sigma=0.01)]
+    elif kind == "across phases":
+        st.phases.append(_cubic("Fe").phases[0].model_copy(update={"name": "two"}))
+        st.restraints = [rx.LinearRestraint(
+            terms=[("phases.0.cell.a", 1.0), ("phases.1.cell.a", -1.0)],
+            target=0.0, sigma=0.01)]
+    elif kind == "rigid body":
+        from tests.test_rigid_body import Q_TRUE, body_structure
+        st = body_structure(Q_TRUE)
+    return st
+
+
+_WHERE = {"restraint": "phases.0.restraints", "across phases": "restraints",
+          "rigid body": "phases.0.rigid_bodies.0"}
+
+
+@pytest.mark.parametrize("strict", [True, False])
+@pytest.mark.parametrize("program", ["topas", "topas str", "fullprof", "gsas"])
+@pytest.mark.parametrize("kind", sorted(_WHERE))
+def test_a_restraint_and_a_rigid_body_are_named_and_never_refused(
+        tmp_path, kind, program, strict):
+    def note(structure):
+        d = []
+        target = tmp_path / "a"
+        if program == "topas":
+            write_topas_inp(structure, target, instrument=_xray(1.54),
+                            pattern=_pattern(), diagnostics=d, strict=strict)
+        elif program == "topas str":
+            write_topas_inp(structure, target, diagnostics=d, strict=strict)
+        elif program == "fullprof":
+            write_fullprof_pcr(structure, target, instrument=_xray(1.54),
+                               diagnostics=d, strict=strict)
+        else:
+            rx.write_gsas_exp(structure, target, diagnostics=d)
+        return [n for n in d if "The calculated pattern does not depend" in n.message]
+
+    (named,) = note(_constrained(kind))
+    assert named.where == [_WHERE[kind]] and named.level == "warning"
+    assert "Set them in" in named.suggestion
+    assert note(_constrained(None)) == []
+
+
+def test_fullprof_names_the_flags_it_holds():
+    """A `.pcr` written here gives codewords to the structure alone, so a freed
+    width or instrument term is held in FullProf."""
+    def notes(*paths):
+        st, inst = _cubic("Mn"), _xray(1.54)
+        for path in paths:
+            owner = inst if path.startswith("instrument.") else st.phases[0]
+            for name in path.split(".")[1:-1]:
+                owner = getattr(owner, name)
+            getattr(owner, path.split(".")[-1]).vary = True
+        d = []
+        text = from_structure(st, instrument=inst, diagnostics=d)
+        return text, [n for n in _not_written(d) if "refine flag" in n.message]
+
+    bare, none = notes()
+    assert none == []
+    text, (one,) = notes("phases.lor_size", "instrument.zero_shift")
+    assert text == bare
+    assert sorted(one.where) == ["instrument.zero_shift", "phases.0.lor_size"]
+    assert "FullProf holds them" in one.message
+    # a flag the file states is not in the note
+    text, none = notes("phases.scale")
+    assert text != bare and none == []
+
+
+def _free_everything(st, inst):
+    phase = st.phases[0]
+    for p in (phase.cell.a, phase.scale, phase.lor_size, phase.atoms[0].biso,
+              phase.atoms[0].occ, inst.zero_shift, inst.profile.u, inst.profile.x,
+              inst.geometry.sample_displacement, inst.geometry.axial_sl,
+              *inst.background.coefficients):
+        p.vary = True
+    return st, inst
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_a_topas_input_written_from_the_stored_flags_frees_what_they_free(
+        tmp_path, whole):
+    """Read back by rietx's own reader: the structure's free set through
+    ``TopasConstraints``, the rest as the file's free ``prm`` names."""
+    import re
+
+    from rietx.io.projects.topas_refined import stored_rows
+    from rietx.io.projects.topas_ties import TopasConstraints
+
+    st, inst = _free_everything(_cubic("Mn"), _xray(1.54))
+    d = []
+    write_topas_inp(st, tmp_path / "a.inp", instrument=inst, diagnostics=d,
+                    pattern=_pattern() if whole else None)
+    assert not [n for n in d if "refine flag" in n.message]
+    read = TopasConstraints()
+    rx.read_project_model(tmp_path / "a.inp").to_structure(constraints=read)
+    stored = {r.path for r in stored_rows(st) if r.vary}
+    # lor_size is an equation in TOPAS, which the reader names and does not take
+    assert {p for p, free in read.free.items() if free} == stored - {"phases.0.lor_size"}
+    text = (tmp_path / "a.inp").read_text(encoding="utf-8")
+    free = {"p0_lor_size", "prof_u", "prof_x"}
+    if whole:
+        free |= {"geom_sample_displacement", "geom_axial_sl"}
+        assert "bkg @" in text and "th2_offset zero_shift 0" in text
+    assert set(re.findall(r"^prm (\w+) [-\d]", text, re.M)) == free
+
+
+def test_a_topas_input_names_a_flag_it_cannot_write(tmp_path):
+    """TOPAS could refine a March r and a wavelength; this writer states
+    neither as a parameter."""
+    st, inst = _cubic("Mn", preferred_orientation=rx.PreferredOrientation(
+        axis=(0, 0, 1))), _xray(1.54)
+    st.phases[0].preferred_orientation.r.vary = True
+    inst.source.lines[0].wavelength.vary = True
+    d = []
+    write_topas_inp(st, tmp_path / "a.inp", instrument=inst, pattern=_pattern(),
+                    diagnostics=d)
+    (note,) = [n for n in d if "refine flag" in n.message]
+    assert note.code == "TOPAS_FIELD_NOT_WRITTEN"
+    assert sorted(note.where) == ["instrument.source.lines.0.wavelength",
+                                  "phases.0.preferred_orientation.r"]
+
+
+def _harmonic():
+    inst = rx.Instrument.constant_wavelength_neutron(1.54)
+    inst.source.harmonics = [rx.Harmonic(order=2, weight=_p(0.01))]
+    return inst
+
+
+def _edit(change):
+    inst = _xray(1.54)
+    change(inst)
+    return inst
+
+
+@pytest.mark.parametrize("make, path", [
+    (lambda: _edit(lambda i: setattr(i.zero_shift, "value", 0.02)),
+     "instrument.zero_shift"),
+    (lambda: _edit(lambda i: setattr(i.geometry.sample_displacement, "value", 0.02)),
+     "instrument.geometry.sample_displacement"),
+    (lambda: _edit(lambda i: setattr(i.geometry.sample_transparency, "value", 0.002)),
+     "instrument.geometry.sample_transparency"),
+    (lambda: _edit(lambda i: setattr(i.geometry.axial_sl, "value", 0.02)),
+     "instrument.geometry.axial_sl"),
+    (lambda: _edit(lambda i: setattr(i.geometry, "mu_t", 0.4)),
+     "instrument.geometry.mu_t"),
+    (lambda: _edit(lambda i: setattr(i.geometry, "thickness_mm", 0.1)),
+     "instrument.geometry.thickness_mm"),
+    (lambda: _edit(lambda i: setattr(i, "extra_components", [rx.HumpComponent(
+        position=_p(30.0), height=_p(5.0), fwhm=_p(4.0))])),
+     "instrument.extra_components"),
+    (lambda: _edit(lambda i: setattr(i, "peak_equations", _peak_equations(
+        "shift", "y*tan(theta)", y=0.1))), "instrument.peak_equations.0"),
+    (_harmonic, "instrument.source.harmonics"),
+])
+def test_topas_without_a_pattern_names_each_instrument_term_it_leaves_out(
+        tmp_path, make, path):
+    """``instrument=`` alone gives the ``str`` blocks their peak shape, for a
+    pattern already in TOPAS, so nothing is refused (the settled answer)."""
+    d = []
+    with collecting() as losses:
+        write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=make(),
+                        diagnostics=d)
+    (note,) = [n for n in d if n.code == "TOPAS_FIELD_NOT_WRITTEN"]
+    assert note.where == [path]
+    assert len(losses) == 1
+    assert "not in this file: the data, wavelengths" in (
+        tmp_path / "a.inp").read_text(encoding="utf-8")
+
+
+def test_topas_without_a_pattern_names_nothing_at_the_off_states(tmp_path):
+    """The header line still says what the file does not hold. A capillary with
+    µR = 0 has the correction off, so it loses nothing."""
+    capillary = _xray(1.54)
+    capillary.geometry.kind, capillary.geometry.mu_r = "debye_scherrer", 0.0
+    for inst in (_xray(1.54), capillary):
+        d = []
+        write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst, diagnostics=d)
+        assert d == []
+    header = "not in this file: the data"
+    assert header in (tmp_path / "a.inp").read_text(encoding="utf-8")
+    for kw in ({}, {"instrument": _xray(1.54), "pattern": _pattern()}):
+        write_topas_inp(_cubic("Mn"), tmp_path / "b.inp", **kw)
+        assert header not in (tmp_path / "b.inp").read_text(encoding="utf-8")

@@ -195,6 +195,7 @@ import itertools
 import math
 import re
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -5186,7 +5187,7 @@ def _instrument_terms(instrument: Instrument | None, *,
     (``write_zero_shift``); ``.prm``'s writer is the precedent for refusing it.
     Returns the LINE-3, LINE-8 and LINE-14 values to write.
     """
-    from .export_loss import setting_changed
+    from .export_loss import absorption_in_use, setting_changed
 
     terms = dict(sycos=0.0, sysin=0.0, ilo=0, cthm=1.0, rpolarz=0.0, zero=0.0)
     if instrument is None:
@@ -5243,21 +5244,9 @@ def _instrument_terms(instrument: Instrument | None, *,
              f"not compute", "instrument.geometry.surface_roughness",
              f"Surface roughness ({geometry.surface_roughness.kind.capitalize()}). "
              f"The file states none.", "Surface roughness")
-    absorbing = None
-    if geometry.kind == "debye_scherrer":
-        if geometry.mu_r:
-            absorbing = f"instrument.geometry.mu_r is {geometry.mu_r!r}"
-        elif geometry.mu_r is None and geometry.capillary_radius_mm is not None:
-            absorbing = ("instrument.geometry.capillary_radius_mm is declared, "
-                         "so rietx estimates a mu_r from the composition")
-    elif geometry.kind == "flat_plate_transmission":
-        absorbing = ("instrument.geometry.kind is 'flat_plate_transmission', "
-                     "whose sec(theta) volume factor rietx always applies")
-    elif geometry.mu_t is not None or geometry.thickness_mm is not None:
-        absorbing = ("instrument.geometry.mu_t or thickness_mm is declared, so "
-                     "rietx applies a finite-thickness reflection correction")
+    absorbing = absorption_in_use(geometry)
     if absorbing:
-        lost(f"{absorbing}, and this writer writes muR = 0 with no absorption "
+        lost(f"{absorbing[1]}, and this writer writes muR = 0 with no absorption "
              f"correction, so the file would state intensities rietx does not "
              f"compute", "instrument.geometry",
              "Absorption correction. The file states muR = 0, "
@@ -5473,6 +5462,33 @@ def _widths(phase, instrument: Instrument | None, *, strict: bool = True,
             terms["gauss_size"]]
 
 
+def _held_flags(structure: Structure, instrument: Instrument | None,
+                numbers: dict[str, int], restated: list[str]) -> list[str]:
+    """The free parameters that got no codeword of their own (WP-1911).
+
+    ``numbers`` holds each source the writer gave a FullProf parameter number.
+    A FullProf width is the instrument's plus the sample's in one number, so no
+    codeword can state either flag, and every instrument term is written held
+    but a manual background's heights.  ``restated`` lists the phases written
+    on hexagonal axes, whose held cell and sites
+    ``FULLPROF_RHOMBOHEDRAL_RESTATED`` names.
+    """
+    from .topas_refined import stored_rows
+
+    def key(path: str) -> str:
+        head, _, rest = path.partition(".")
+        if head == "phases":
+            index, _, rest = rest.partition(".")
+            return f"{index}:phases.0.{rest}"
+        return f"background:{path.rsplit('.', 1)[-1]}"
+
+    on_new_axes = tuple(f"{base}.{part}." for base in restated
+                        for part in ("cell", "atoms"))
+    return [r.path for r in stored_rows(structure, instrument)
+            if r.vary and key(r.path) not in numbers
+            and not r.path.startswith(on_new_axes)]
+
+
 def _limit_not_written(param: Parameter, number: int | None, entry: tuple,
                        phase, restated: bool) -> str | None:
     """Why a written cell edge's or Biso's bound cannot be a LINE-47 limit.
@@ -5609,8 +5625,8 @@ def from_structure(structure: Structure, *,
     identity: the zero shift (unless ``write_zero_shift``), a displacement or
     transparency off Bragg-Brentano, the capillary offsets, absorption (no
     ``mu_r``/``mu_t``/specimen dimension, and not a transmission plate),
-    surface roughness, declared extra components, texture and extinction (0).
-    Each is written at FullProf's identity (``Zero = 0``, ``muR = 0``), and
+    surface roughness, declared extra components, texture, extinction (0) and
+    a declared peak equation. Each is written at FullProf's identity (``Zero = 0``, ``muR = 0``), and
     each is **refused away from its identity** under ``strict=True`` (the
     ``.prm`` writer's zero shift is the precedent), because the file would
     compute a different model; ``strict=False`` writes it at the identity and
@@ -5623,8 +5639,11 @@ def from_structure(structure: Structure, *,
     ``instrument`` is given (#2582); a call without one gave the writer no
     background to lose. The same code names a phase whose intensities rietx
     does not take from its atoms
-    (:func:`~.export_loss.intensities_not_written`). The one
-    exception is a manual background, whose points the user placed and which FullProf states
+    (:func:`~.export_loss.intensities_not_written`), a restraint or a rigid
+    body, and a refine flag no codeword here states: a width's, a preferred
+    orientation's or an instrument term's (WP-1911). None of those last three
+    moves the calculated pattern. The one
+    exception on the background is a manual background, whose points the user placed and which FullProf states
     the same way (``Nba`` ≥ 2 points, each with its height and codeword, a
     held height's codeword 0). Its straight lines are written exactly. Its
     cubic spline is written as straight lines through the same points, the
@@ -5726,11 +5745,21 @@ def from_structure(structure: Structure, *,
         refuse_operation_list,
         refuse_parent_cell,
     )
-    from .export_loss import check_strict, refuse_without_atoms, setting_changed
+    from .export_loss import (
+        check_strict,
+        lose_peak_equations,
+        peak_equations,
+        refuse_without_atoms,
+        setting_changed,
+    )
     refuse_without_atoms(structure, "write_fullprof_pcr()")
     check_strict(strict, diagnostics)
+    start = len(diagnostics) if diagnostics is not None else 0
     job, lambda1, lambda2, ratio = _radiation(instrument, strict=strict,
                                               diagnostics=diagnostics)
+    lose_peak_equations(partial(setting_changed, strict, diagnostics),
+                        peak_equations(structure, instrument),
+                        program="FullProf", advice="Refine without the equation")
     neutron = job == 1
     terms = _instrument_terms(instrument, write_zero_shift=write_zero_shift,
                               strict=strict, diagnostics=diagnostics)
@@ -6165,7 +6194,15 @@ def from_structure(structure: Structure, *,
     # flat two-point placeholder, the minimum this reader accepts, so the
     # export dialog lists the background as left out (WP-2378), and a Python
     # caller is told at either `strict` (#2582)
-    from .export_loss import intensities_not_written, not_written, record
+    from .export_loss import (
+        CODE,
+        CODE_NOT_WRITTEN,
+        constraints_left_out,
+        flags_left_out,
+        intensities_not_written,
+        not_written,
+        record,
+    )
     if instrument is not None:
         if manual is None:
             record("instrument.background", "Background")
@@ -6183,6 +6220,18 @@ def from_structure(structure: Structure, *,
                    "straight lines through the same points")
     intensities_not_written(diagnostics, structure, file=".pcr",
                             program="FullProf")
+    constraints_left_out(diagnostics, structure, code=CODE_NOT_WRITTEN,
+                         file=".pcr", program="FullProf")
+    if diagnostics is not None:
+        flags_left_out(
+            diagnostics, structure,
+            _held_flags(structure, instrument, numbers, rhombohedral),
+            # axial divergence is named for how FullProf computes it, with its
+            # values written, so its flags still need naming
+            {w for d in diagnostics[start:]
+             if d.code in (CODE, CODE_NOT_WRITTEN) for w in d.where
+             if w != "instrument.geometry.axial_sl"},
+            code=CODE_NOT_WRITTEN, file=".pcr", program="FullProf")
     lines.extend(point_lines)
     # LINE 12 (Nsc > 0), NAM DFP DFPP ITY. Neutron: an isotope's b as a user
     # scattering length, DFP in 10^-12 cm and ITY 0 ("only reads a user

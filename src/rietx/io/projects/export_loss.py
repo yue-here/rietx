@@ -26,6 +26,11 @@ background in a ``.pcr``, which this package does not translate into
 FullProf's points, polynomials or Chebyshev series, or a sample width in a
 ``.EXP`` written with no histogram.  Refusing it would refuse nearly every
 export, so :func:`not_written` names it at either ``strict``.
+
+A loss that leaves the calculated pattern alone is named the same way, and
+never refused: a restraint or a rigid body (:func:`constraints_left_out`) and
+a refine flag (:func:`flags_left_out`) say what a refinement may do, and the
+file computes rietx's pattern without them (WP-1911).
 """
 
 from __future__ import annotations
@@ -175,6 +180,162 @@ def not_written(diagnostics: list | None, *, where, file: str, what: str,
 def and_list(words: list[str]) -> str:
     """``a``, ``a and b`` or ``a, b and c``, for a message."""
     return " and ".join(filter(None, [", ".join(words[:-1]), words[-1]]))
+
+
+#: What a peak equation's target is called in a message.
+_TARGET_WORDS = {
+    "lor_fwhm": "Lorentzian width",
+    "gauss_fwhm": "Gaussian width",
+    "gauss_fwhm_squared": "Gaussian width",
+    "shift": "peak position",
+    "intensity_factor": "peak intensity",
+}
+
+
+def peak_equations(structure=None, instrument=None) -> list[tuple[str, str]]:
+    """``(path, words)`` of each declared peak equation, for a file without it.
+
+    Declared is the test, as it is for the peak tail
+    (:func:`~rietx.schemas.instrument.tail_in_use`), whatever the equation
+    evaluates to.  A ``tail_extent`` is that tail, which each writer names on
+    its own, so it is left out here.  A ``Table1D`` needs no name of its own:
+    only an equation reads one.
+    """
+    owners = [(f"phases.{i}", f" of {ph.name!r}", ph)
+              for i, ph in enumerate(structure.phases if structure else [])]
+    if instrument is not None:
+        owners.append(("instrument", "", instrument))
+    return [(f"{base}.peak_equations.{j}",
+             f"peak equation on the {_TARGET_WORDS[eq.target]}{whose} "
+             f"({eq.target} = {eq.expression})")
+            for base, whose, owner in owners
+            for j, eq in enumerate(owner.peak_equations)
+            if eq.target != "tail_extent"]
+
+
+#: A peak equation's line in the export dialog.
+PEAK_EQUATION = "Peak equation"
+
+
+def lose_peak_equations(lose, rows, *, program: str, advice: str) -> None:
+    """Hand each row of :func:`peak_equations` to ``lose``, which is
+    :func:`lost` or a writer's own :func:`setting_changed`: the file would
+    compute a different pattern, so it is refused under ``strict``."""
+    for path, words in rows:
+        lose(f"{path} is a {words}, and this writer does not state one in "
+             f"{program}, so the file would compute a different pattern. "
+             f"{advice}, or pass strict=False with diagnostics=[] to write the "
+             f"file without it",
+             where=path, setting=PEAK_EQUATION,
+             message=f"{words[0].upper()}{words[1:]}. The file states none.")
+
+
+def absorption_in_use(geometry) -> tuple[str, str] | None:
+    """``(path, why)`` where rietx applies an absorption correction, else None.
+
+    Stated or implied (``CompiledModel._absorption``): a ``mu_r`` above 0; a
+    capillary radius, from which rietx estimates one; a ``mu_t`` or a thickness
+    on a plate; and a transmission plate's volume factor, which always acts.
+    """
+    if geometry.kind == "debye_scherrer":
+        if geometry.mu_r:
+            return ("instrument.geometry.mu_r",
+                    f"instrument.geometry.mu_r is {geometry.mu_r!r}")
+        if geometry.mu_r is None and geometry.capillary_radius_mm is not None:
+            return ("instrument.geometry.capillary_radius_mm",
+                    "instrument.geometry.capillary_radius_mm is declared, "
+                    "so rietx estimates a mu_r from the composition")
+    elif geometry.kind == "flat_plate_transmission":
+        return ("instrument.geometry.kind",
+                "instrument.geometry.kind is 'flat_plate_transmission', "
+                "whose sec(theta) volume factor rietx always applies")
+    elif geometry.mu_t is not None or geometry.thickness_mm is not None:
+        name = "mu_t" if geometry.mu_t is not None else "thickness_mm"
+        return (f"instrument.geometry.{name}",
+                "instrument.geometry.mu_t or thickness_mm is declared, so "
+                "rietx applies a finite-thickness reflection correction")
+    return None
+
+
+def _left_out(diagnostics: list | None, code: str, *, message: str,
+              suggestion: str, where: list[str]) -> None:
+    """Append one note under the writer's own ``code``, as :func:`not_written`."""
+    if diagnostics is not None:
+        diagnostics.append(Diagnostic(level="warning", code=code, message=message,
+                                      suggestion=suggestion, where=where))
+
+
+def constraints_left_out(diagnostics: list | None, structure, *, code: str,
+                         file: str, program: str) -> None:
+    """Name the restraints and rigid bodies ``file`` does not state.
+
+    Neither moves the calculated pattern, so no writer refuses one.
+    """
+    where, counts, bodies = [], [], []
+    for i, ph in enumerate(structure.phases):
+        if ph.restraints:
+            where.append(f"phases.{i}.restraints")
+            counts.append(f"{len(ph.restraints)} on {ph.name!r}")
+            record(where[-1], "Restraints")
+        for b, body in enumerate(ph.rigid_bodies):
+            where.append(f"phases.{i}.rigid_bodies.{b}")
+            bodies.append(f"{body.name!r} of {ph.name!r}")
+            record(where[-1], "Rigid body", "as separate atoms")
+    if structure.restraints:
+        # a restraint across phases is the structure's (WP-1942)
+        where.append("restraints")
+        counts.append(f"{len(structure.restraints)} across phases")
+        record("restraints", "Restraints")
+    if not where:
+        return
+    what = []
+    if counts:
+        what.append(f"the restraints ({', '.join(counts)})")
+    if bodies:
+        what.append(f"the rigid bod{'y' if len(bodies) == 1 else 'ies'} "
+                    f"{and_list(bodies)}")
+    atoms = (" It holds a rigid body's atoms one by one, where the body puts them."
+             if bodies else "")
+    _left_out(
+        diagnostics, code, where=where,
+        message=(f"The {file} does not state {and_list(what)}.{atoms} The "
+                 f"calculated pattern does not depend on them, and {program} "
+                 f"refines without them."),
+        suggestion=f"Set them in {program} before you refine there.")
+
+
+def flags_left_out(diagnostics: list | None, structure, paths, named, *,
+                   code: str, file: str, program: str) -> None:
+    """Name the refine flags at ``paths``, which ``file`` does not state.
+
+    ``named`` holds the dot-paths of the terms the writer has named as left
+    out, whose flags need no second note.  A peak equation, a peak tail and a
+    monochromator box are always named where one is declared, under paths that
+    are not the start of their coefficients', so those are left out by name.
+    """
+    from ...help import _setting_words
+
+    paths = [p for p in paths if ".peak_equations." not in p
+             and not p.startswith("instrument.profile.box_")
+             and not any(p == w or p.startswith(f"{w}.") for w in named)]
+    if not paths:
+        return
+    groups: dict[str, list[str]] = {}
+    for path in paths:
+        owner = ".".join(path.split(".")[:2]) if path.startswith("phases.") else ""
+        groups.setdefault(owner, []).append(path)
+    for group in groups.values():
+        record(group, "Refine flags of "
+               + _setting_words(group, start=False, place=False))
+    one = len(paths) == 1
+    _left_out(
+        diagnostics, code, where=paths,
+        message=(f"The {file} does not state the refine flag{'' if one else 's'} "
+                 f"of the {_setting_words(paths, structure, start=False)}. {program} "
+                 f"holds {'it at its value' if one else 'them at their values'} "
+                 f"in the file."),
+        suggestion=(f"Free {'it' if one else 'them'} in {program} if you want "
+                    f"{'it' if one else 'them'} refined there."))
 
 
 def intensities_not_written(diagnostics: list | None, structure, *, file: str,

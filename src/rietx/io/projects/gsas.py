@@ -1966,7 +1966,8 @@ def from_structure(structure: Structure, *, title: str = "",
     state is named, ``EXPORT_FIELD_NOT_WRITTEN`` (:func:`_unwritten_terms` has
     where GSAS keeps each, #2582).  The same code names a phase whose
     intensities rietx does not take from its atoms
-    (:func:`~.export_loss.intensities_not_written`).
+    (:func:`~.export_loss.intensities_not_written`), a peak equation, which is
+    not translated, and the restraints and rigid bodies (WP-1911).
 
     A species is written as the atom rietx computes, in the manual's type
     grammar (:func:`gsas_species`).  Where rietx computes the neutral atom for
@@ -2117,7 +2118,16 @@ def from_structure(structure: Structure, *, title: str = "",
     # records; the export dialog lists each in use (WP-2378), and a Python
     # caller is told of each but the scale, which no file written here holds
     # (#2582)
-    from .export_loss import and_list, intensities_not_written, not_written, record
+    from .export_loss import (
+        CODE_NOT_WRITTEN,
+        PEAK_EQUATION,
+        and_list,
+        constraints_left_out,
+        intensities_not_written,
+        not_written,
+        peak_equations,
+        record,
+    )
     left_out: list[str] = []
     named: list[str] = []
     terms: list[str] = []
@@ -2148,7 +2158,20 @@ def from_structure(structure: Structure, *, title: str = "",
             instead=" ".join([*why, "The file holds nothing instead."]),
             suggestion=("In GSAS, set what is missing after you add the data and "
                         "before you compare results."))
+    equations = peak_equations(structure)
+    if equations:
+        for path, _ in equations:
+            record(path, PEAK_EQUATION)
+        not_written(
+            diagnostics, where=[path for path, _ in equations], file=".EXP",
+            what="; ".join(f"the {words}" for _, words in equations),
+            instead=("rietx does not translate a peak equation into GSAS's terms. "
+                     "The file holds nothing instead."),
+            suggestion=("Refine without the equation in rietx before you compare "
+                        "results with GSAS."))
     intensities_not_written(diagnostics, structure, file=".EXP", program="GSAS")
+    constraints_left_out(diagnostics, structure, code=CODE_NOT_WRITTEN,
+                         file=".EXP", program="GSAS")
     if diagnostics is not None:
         from ...help import _setting_words
 
