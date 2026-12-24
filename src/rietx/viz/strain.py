@@ -45,10 +45,19 @@ result does not carry, and a diagonal shortcut is wrong in both directions
 from __future__ import annotations
 
 import operator
+from pathlib import Path
 
 import numpy as np
 
-from .plots import BASE, _figure_class, _handed_back, _palette, _pyplot, _style_context
+from .plots import (
+    BASE,
+    _check_annotate,
+    _figure_class,
+    _handed_back,
+    _palette,
+    _pyplot,
+    _style_context,
+)
 
 #: The directions drawn by default, and the fewest the negative region is
 #: searched and measured on, so a coarser drawing says the same about it.
@@ -238,7 +247,7 @@ def _over_the_surface(ax, verts: np.ndarray, point: np.ndarray) -> bool:
 
 
 def plot_strain_surface(structure, *, phase: int | None = None,
-                        path: str | None = None, style: str = "light",
+                        path: str | Path | None = None, style: str = "light",
                         n_directions: int = _N_DIRECTIONS, elev: float = 22.0,
                         azim: float = -58.0, font_size: float = BASE,
                         dpi: int = 150, title: str | None = None,
@@ -272,9 +281,7 @@ def plot_strain_surface(structure, *, phase: int | None = None,
     from ..crystallography.stephens import S_NAMES, reciprocal_frame
 
     hue = _palette(style)
-    if not isinstance(annotate, bool):
-        raise ValueError(f"annotate={annotate!r}: True or False, for the line rietx "
-                         "writes under the figure; words of your own go in title=")
+    _check_annotate(annotate)
     ph = _phase_of(structure, phase)
     try:
         n_directions = operator.index(n_directions)

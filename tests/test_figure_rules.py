@@ -74,14 +74,6 @@ _ASKED = "waits for Yue's answer to question {} of the review page (yue-here/rie
 WAITING = {
     ("render_structure", "style"): _ASKED.format(3),
     ("render_structure", "title"): _ASKED.format(4),
-    **{(f, "path"): _NOT_BUILT for f in ("plot_for_vlm", "plot_indexing")},
-    **{(f, "title"): _NOT_BUILT for f in (
-        "plot_for_vlm", "plot_indexing", "plot_peak_list", "plot_candidates",
-        "plot_validation")},
-    **{(f, "annotate"): _NOT_BUILT for f in (
-        "plot_result", "plot_pattern", "plot_trajectory", "plot_peak_list",
-        "plot_candidates", "plot_validation", "plot_indexing", "plot_for_vlm",
-        "render_structure")},
     ("plot_for_vlm", "style"): _NOT_BUILT,
     **{(f, "figsize"): _NOT_BUILT for f in (
         "plot_strain_surface", "plot_trajectory", "plot_peak_list",
@@ -105,7 +97,7 @@ ANNOTATIONS = {
     "plot_validation": (r"validation of P m -3 m: Rwp=",),
     "plot_indexing": (r"usable lines, source=", r"ranked candidates:", r"^#1 .*indexed",
                       r"validation of P m -3 m: Rwp="),
-    "plot_for_vlm": (r"Rwp=.*GoF", r"model error in noise units", r"^R1$", r"^R1: "),
+    "plot_for_vlm": (r"Rwp=.*GoF", r"model error in noise units", r"^R\d$", r"^R\d: "),
     "render_structure": (),
 }
 

@@ -5,6 +5,34 @@ This page gives the options of the fit figure `RefinementResult.plot`, and `rend
 [Exports and derived tables](exports.md) gives the curves and tick positions a figure is drawn from.
 [Objects in a notebook or a terminal](result.md#objects-in-a-notebook-or-a-terminal) says how a figure displays in a notebook, and `PatternData.plot` draws a pattern before any model exists ([Plotting a pattern](data.md#plotting-a-pattern)).
 
+## The keywords every figure shares
+
+Every figure function in `rietx.viz` takes these keywords, and each means the same thing on all of them.
+`RefinementResult.plot`, `PatternData.plot` and `SeriesResult.plot` pass theirs on to `plot_result`, `plot_pattern` and `plot_trajectory`.
+
+| Keyword | Default | Effect |
+|---|---|---|
+| `path` | `None` | writes the figure to that file as well, in the format the suffix names |
+| `title` | `None` | adds your words above the figure, and removes nothing rietx wrote |
+| `annotate` | `True` | `False` leaves out the text rietx writes about the result; axis labels, tick labels, legends and colour bars stay |
+
+What `annotate=False` leaves out:
+
+| Function | Goes | Stays |
+|---|---|---|
+| `plot_result` | the line with the mode, Rwp and GoF | the curve and phase names in the margin |
+| `plot_trajectory` | the largest forward-backward gap in a panel's title | the parameter's name, and the marks `mark_diagnostics=` draws |
+| `plot_strain_surface` | the sentence under the surface | the axis letters |
+| `plot_peak_list` | the line with the count, source, wavelength and median σ | the legend with its counts |
+| `plot_candidates` | the line that says how to read the ticks, and each row's counts, M₂₀ and confidence | each row's rank, system, centring, a and V |
+| `plot_validation` | the line with Rwp, GoF and the absences | the legend with its counts |
+| `plot_for_vlm` | the panel titles and the region labels, so a model has no exact number to read | the legend |
+| `plot_pattern`, `render_structure` | nothing | |
+
+`plot_indexing` draws up to three figures, so `path="nac.png"` writes `nac_peaks.png`, `nac_candidates.png` and `nac_validation.png`.
+`plot_for_vlm` writes PNG only.
+`render_structure` returns an image, and takes no `title=`.
+
 ## The fit figure
 
 `RefinementResult.plot` draws the standard panel: the observed points, the calculated line, the `obs − calc` difference on the same axis at the same scale, and one row of reflection ticks per phase.
@@ -25,6 +53,7 @@ It forwards to `rietx.viz.plots.plot_result`.
 | `figsize`, `font_size` | 7.6 in wide, 11 pt | the size the figure is built at |
 | `dpi` | 300 | the raster resolution of a PNG |
 | `title` | `None` | words drawn above the data panel ([Printing a result](result.md#printing-a-result)) |
+| `annotate` | `True` | `False` leaves out the line with Rwp and GoF |
 
 `two_theta_limits` selects channels rather than cropping a whole-range figure.
 The intensity scale, the difference offset and the tick rows are built from what the window contains, so a zoom into a weak region is a figure of its own data.

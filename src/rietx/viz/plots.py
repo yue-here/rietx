@@ -653,6 +653,18 @@ def _title(ax, title: str | None, font_size: float) -> None:
         ax.set_title(title, fontsize=font_size, pad=0.6 * font_size)
 
 
+def _check_annotate(annotate) -> None:
+    """Refuse the likeliest misuse of ``annotate=``: a caption in it."""
+    if not isinstance(annotate, bool):
+        raise ValueError(f"annotate={annotate!r}: True or False, for the text rietx writes "
+                         "about the result; words of your own go in title=")
+
+
+def _headed(title: str | None, line: str | None) -> str:
+    """The caller's title above rietx's own line, whichever of them there are."""
+    return "\n".join(t for t in (title, line) if t)
+
+
 #: Where a gutter label starts, as a fraction of the axes width.
 _GUTTER_X = 1.012
 #: How far beside the axes :func:`_height_clip` reaches, in axes widths: far
@@ -796,7 +808,7 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
                 label_align: str = "bottom",
                 figsize: tuple[float, float] | None = None,
                 font_size: float = BASE, dpi: int = 300,
-                title: str | None = None):
+                title: str | None = None, annotate: bool = True):
     """Standard Rietveld panel: observed, calculated, difference, tick rows.
 
     The difference is the classic ``obs − calc`` on the intensity axis, at the
@@ -862,8 +874,11 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     ``title`` names the figure above the data panel, in the panel's own type.
     It is off by default and the default figure is unchanged by it: a panel for
     a report takes its title from the caption, and the fit statistics stay a
-    corner annotation either way.
+    corner annotation either way.  ``annotate=False`` leaves those statistics
+    out, for a figure whose caption gives them.  The room above the tallest
+    peak stays, so the two figures line up.
     """
+    _check_annotate(annotate)
     if x_axis is None:
         # a result with no curve has no abscissa to follow, and keeps the
         # scan's default
@@ -1065,10 +1080,11 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
         # can never collide with a peak; in axes coordinates, as the y label
         # is, so a caller's zoom keeps it in the corner
         s = result.statistics
-        ax.text(0.0, (u_top + 0.055 * u_span - u_bottom) / (u_head - u_bottom),
-                f"{result.mode}    $R_\\mathrm{{wp}}$ = {s.rwp:.4f}"
-                f"    GoF = {s.gof:.2f}", ha="left", va="bottom",
-                transform=ax.transAxes)
+        if annotate:
+            ax.text(0.0, (u_top + 0.055 * u_span - u_bottom) / (u_head - u_bottom),
+                    f"{result.mode}    $R_\\mathrm{{wp}}$ = {s.rwp:.4f}"
+                    f"    GoF = {s.gof:.2f}", ha="left", va="bottom",
+                    transform=ax.transAxes)
 
         # one label convention for the whole figure: the right-hand gutter
         tail = slice(-max(5, x.size // 50), None)
@@ -1229,7 +1245,7 @@ def plot_pattern(data, *, path: str | Path | None = None,
                  y_scale: str = "linear", style: str = "light",
                  figsize: tuple[float, float] | None = None,
                  font_size: float = BASE, dpi: int = 300,
-                 title: str | None = None, model=None):
+                 title: str | None = None, annotate: bool = True, model=None):
     """A measured pattern on its own, before any model exists.
 
     The data panel of :func:`plot_result` with nothing modelled in it: the same
@@ -1250,7 +1266,8 @@ def plot_pattern(data, *, path: str | Path | None = None,
     ``two_theta_limits``, ``x_axis``/``wavelength``, ``y_scale``, ``style``,
     ``figsize``/``font_size``/``dpi`` and ``title`` mean exactly what they
     mean on :func:`plot_result`; the default size is the result panel's own,
-    so a before-and-after pair lines up.
+    so a before-and-after pair lines up.  ``annotate`` changes nothing here,
+    since a pattern carries no text about a result.
 
     A notebook output has no caption, so the 2θ label names the radiation
     whenever something states it (WP-2039): ``2θ (degrees), Cu Kα, λ =
@@ -1284,6 +1301,7 @@ def plot_pattern(data, *, path: str | Path | None = None,
     from ..schemas.pattern import require_two_theta
 
     require_two_theta(data, "plot_pattern()")
+    _check_annotate(annotate)
     _check_panel_args(style, x_axis, y_scale, wavelength)
     if model is not None and y_scale != "linear":
         raise ValueError("model= draws its tick rows below the data floor, "
@@ -1426,7 +1444,8 @@ def plot_pattern(data, *, path: str | Path | None = None,
 
 
 def plot_for_vlm(result: RefinementResult, report=None, *,
-                 path: str, n_regions: int = 4, dpi: int = 140):
+                 path: str | Path | None = None, n_regions: int = 4, dpi: int = 140,
+                 title: str | None = None, annotate: bool = True):
     """Annotated multi-panel montage drawn for a vision-language model to read.
 
     VLM benchmarks (CharXiv, ChartMuseum) show frontier models fail precise
@@ -1441,14 +1460,13 @@ def plot_for_vlm(result: RefinementResult, report=None, *,
     outlines and difference curves, which is precisely the evidence a VLM is
     asked to judge.
 
-    There is no ``title=`` here, and a call passing one is refused by name
-    (WP-1444).  Every panel title in the montage is already evidence the model
-    reads as text — the overview's carries Rwp, GoF and the legend of the
-    shading — so a caller's words prefixed to it would push those numbers
-    further from the start of the line or across a wrap, the one place this
-    figure cannot afford to lose them.  A batch keys its montages by ``path``.
+    ``title`` is written on a line of its own above the montage.  The panel
+    titles are the evidence a model reads as text, so their numbers keep the
+    start of the line.  ``annotate=False`` leaves those titles and the region
+    labels out, and a model then has no exact number to read.
     """
-    if not str(path).lower().endswith(".png"):
+    _check_annotate(annotate)
+    if path is not None and not str(path).lower().endswith(".png"):
         raise ValueError("plot_for_vlm writes PNG only (JPEG artifacts destroy "
                          "thin peak/difference lines); pass a .png path")
     plt = _pyplot()
@@ -1488,16 +1506,18 @@ def plot_for_vlm(result: RefinementResult, report=None, *,
     ax.plot(tt, y_calc, "-", lw=0.9, color="#c23b22", label="calculated")
     for i, (lo, hi, _region) in enumerate(regions):
         ax.axvspan(lo, hi, color="#f2c14e", alpha=0.45, lw=0)
-        ax.annotate(f"R{i + 1}", ((lo + hi) / 2,
-                                  ax.get_ylim()[1] * 0.95),
-                    ha="center", fontsize=9, fontweight="bold", color="#8a6d00")
+        if annotate:
+            ax.annotate(f"R{i + 1}", ((lo + hi) / 2,
+                                      ax.get_ylim()[1] * 0.95),
+                        ha="center", fontsize=9, fontweight="bold", color="#8a6d00")
     for at, kind in unmatched:
         if kind == "unmatched_obs":
             ax.axvline(at, color="#7a1fa8", lw=0.8, ls=":", alpha=0.8)
     s = result.statistics
-    ax.set_title(f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
-                 f"shaded = worst regions, dotted = unmatched observed peaks",
-                 fontsize=10)
+    if annotate:
+        ax.set_title(f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
+                     f"shaded = worst regions, dotted = unmatched observed peaks",
+                     fontsize=10)
     ax.set_ylabel("intensity")
     ax.legend(loc="upper right", fontsize=8, frameon=False)
     # the panel's name in rietx.help.DIAGNOSTIC_VIEWS, which a diagnostic's
@@ -1511,8 +1531,9 @@ def plot_for_vlm(result: RefinementResult, report=None, *,
     ax.axhspan(-3, 3, color="#2a9d2a", alpha=0.15, lw=0)
     ax.set_ylabel(r"$\Delta/\sigma$")
     ax.set_xlabel(x_label)
-    ax.set_title(r"model error in noise units (green band = ±3$\sigma$; "
-                 "a correct model stays inside)", fontsize=9)
+    if annotate:
+        ax.set_title(r"model error in noise units (green band = ±3$\sigma$; "
+                     "a correct model stays inside)", fontsize=9)
 
     # -- panels 3..: worst regions zoomed
     for i, (r_lo, r_hi, region) in enumerate(regions):
@@ -1526,20 +1547,25 @@ def plot_for_vlm(result: RefinementResult, report=None, *,
         axr.plot(tt[m], delta[m] - 0.15 * span, "-", lw=0.8, color="#4a4a4a")
         ends = (f"{r_lo:.0f}-{r_hi:.0f} " + chr(956) + "s"
                 if result.axis == "tof" else f"{r_lo:.2f}-{r_hi:.2f}°")
-        axr.set_title(f"R{i + 1}: {ends}\n"
-                      f"local Rwp={region.local_rwp:.3f}, "
-                      f"{region.chi2_share:.0%} of χ², "
-                      f"max|Δ/σ|={region.max_abs_delta_over_sigma:.0f}",
-                      fontsize=8)
+        if annotate:
+            axr.set_title(f"R{i + 1}: {ends}\n"
+                          f"local Rwp={region.local_rwp:.3f}, "
+                          f"{region.chi2_share:.0%} of χ², "
+                          f"max|Δ/σ|={region.max_abs_delta_over_sigma:.0f}",
+                          fontsize=8)
         axr.tick_params(labelsize=7)
 
-    fig.savefig(path, format="png")
+    if title is not None:
+        fig.suptitle(title, fontsize=10)
+    if path is not None:
+        fig.savefig(path, format="png")
     return _handed_back(fig)
 
 
 def plot_trajectory(series, paths, *, path: str | Path | None = None,
                     dpi: int = 150, mark_diagnostics: bool = True,
-                    title: str | None = None, style: str = "light"):
+                    title: str | None = None, style: str = "light",
+                    annotate: bool = True):
     """Parameter trajectories across a sequential series (WP-0505).
 
     One stacked panel per requested display path, resolved through
@@ -1572,7 +1598,8 @@ def plot_trajectory(series, paths, *, path: str | Path | None = None,
     (WP-2003), so a mark would draw one the package does not hold.  For the
     same reason a panel's title quotes the path's largest forward-backward gap
     from ``SeriesResult.direction_gaps`` as a number, under ``direction="both"``
-    alone.
+    alone.  ``annotate=False`` leaves that number out.  The rings, the crosses
+    and the shaded steps are ``mark_diagnostics``', which writes no text.
 
     ``title`` names the whole figure above its stacked panels, whose own
     left-hand titles stay the parameter each one draws; absent by default,
@@ -1582,6 +1609,7 @@ def plot_trajectory(series, paths, *, path: str | Path | None = None,
     trajectory roles (WP-1970), as :func:`plot_result`'s does.
     """
     hue = _palette(style)
+    _check_annotate(annotate)
     plt = _pyplot()
 
     if isinstance(paths, str):
@@ -1667,7 +1695,7 @@ def plot_trajectory(series, paths, *, path: str | Path | None = None,
                                    x[traj.labels.index(last)],
                                    color=hue["reseeded"], alpha=0.10, lw=0)
             flag = (f"  [largest forward-backward gap {largest_gap[name]:.1f}σ]"
-                    if name in largest_gap else "")
+                    if annotate and name in largest_gap else "")
             ax.set_ylabel(name.split(".")[-1] if len(name) > 24 else name, fontsize=8)
             ax.set_title(f"{name}{flag}", fontsize=9, loc="left")
             ax.tick_params(labelsize=8)

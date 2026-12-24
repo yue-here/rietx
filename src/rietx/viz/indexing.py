@@ -29,12 +29,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from contextvars import ContextVar
+from pathlib import Path
 
 import numpy as np
 
 from ..schemas.indexing import _MODE_NAMES
 from ..schemas.results import require_two_theta_grid
-from .plots import PALETTES, _palette
+from .plots import PALETTES, _check_annotate, _headed, _palette
 
 # The roles, in PALETTES per ground: ``index_obs`` and ``index_calc`` for
 # observed data and the calculated model, ``index_bkg`` and ``index_diff`` for
@@ -94,8 +95,9 @@ def _two_theta_of_q(q: np.ndarray, wavelength: float) -> np.ndarray:
     return np.degrees(2.0 * np.arcsin(arg))
 
 
-def plot_peak_list(peaks, data=None, *, path: str | None = None,
-                   dpi: int = 150, title: str | None = None, style: str = "light"):
+def plot_peak_list(peaks, data=None, *, path: str | Path | None = None,
+                   dpi: int = 150, title: str | None = None, style: str = "light",
+                   annotate: bool = True):
     """The picked lines over the pattern they came from — the search's real input.
 
     ``data`` is optional: with a
@@ -109,7 +111,9 @@ def plot_peak_list(peaks, data=None, *, path: str | None = None,
     real-data indexing failure this package has measured turned out to be about.
     ``sigma_assumed`` is deliberately **not** one of them: it is a property of the
     whole list rather than of a line (every entry of a ``from_positions`` list
-    carries it), so it belongs in the title, where it says once what it means.
+    carries it), so it belongs in the line above the figure, where it says once
+    what it means.  ``title`` goes above that line, and ``annotate=False``
+    leaves the line out.
 
     ``style="dark"`` draws on the dark page's ground in the dark palette, as
     :func:`~rietx.viz.plots.plot_result`'s does.
@@ -119,6 +123,7 @@ def plot_peak_list(peaks, data=None, *, path: str | None = None,
     if data is not None:
         require_two_theta(data, "plot_peak_list()")
     hue = _palette(style)
+    _check_annotate(annotate)
     plt = _pyplot()
     usable = peaks.usable()
     tt = np.array([p.two_theta for p in usable], dtype=np.float64)
@@ -157,11 +162,11 @@ def plot_peak_list(peaks, data=None, *, path: str | None = None,
         ax.axhline(0.0, lw=0.4, color=hue["zero"], zorder=0)
         ax.set_xlabel(r"2$\theta$ (deg)")
         ax.set_ylabel("intensity")
-        ax.set_title(title or (
+        ax.set_title(_headed(title, annotate and (
             f"{len(usable)} usable lines, source={peaks.source}, "
             rf"$\lambda$={peaks.wavelength:.5f} Å, "
             rf"median $\sigma$(2$\theta$)={median_sigma:.4f}°"
-            + (" (assumed, not measured)" if assumed else "")), fontsize=10)
+            + (" (assumed, not measured)" if assumed else ""))), fontsize=10)
         ax.legend(loc="upper right", fontsize=8, frameon=False)
         fig.tight_layout()
         if path is not None:
@@ -169,9 +174,9 @@ def plot_peak_list(peaks, data=None, *, path: str | None = None,
     return _handed_back(fig, style)
 
 
-def plot_candidates(candidates: Sequence, peaks, *, path: str | None = None,
+def plot_candidates(candidates: Sequence, peaks, *, path: str | Path | None = None,
                     n: int = 5, dpi: int = 150, title: str | None = None,
-                    q_match=None, style: str = "light"):
+                    q_match=None, style: str = "light", annotate: bool = True):
     """Ranked candidates as tick rows against the observed lines.
 
     **The forward and reverse directions are both visible, which is the whole
@@ -202,12 +207,16 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | None = None,
     match is not.
 
     ``style="dark"`` draws on the dark page's ground, each row in the dark
-    ground's colour of its rank.
+    ground's colour of its rank.  ``title`` goes above the line that says how
+    to read the ticks.  ``annotate=False`` leaves out that line and each row's
+    counts, M₂₀ and confidence.  A row's rank, system, centring, a and V stay,
+    since they say which cell it is.
     """
     from ..indexing.engines import scored_positions
     from ..indexing.fom import MATCH_SIGMA, match_lines, predicted_lines
 
     hue = _palette(style)
+    _check_annotate(annotate)
     plt = _pyplot()
     shown = list(candidates)[:n]
     if not shown:
@@ -272,11 +281,12 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | None = None,
                 share = float(np.mean(seen)) if len(seen) else 0.0
             m20 = fom_value("m20") if fom_value else None
             label = (f"#{row + 1} {cand.system} {cand.centring}  "
-                     f"a={cand.cell[0]:.4f} V={cand.volume:.1f} Å³  "
-                     f"{cand.n_indexed}/{cand.n_lines} indexed, "
-                     f"{share:.0%} of predicted lines seen "
-                     f"({int(inview.sum())} drawn)")
-            if m20 is not None:
+                     f"a={cand.cell[0]:.4f} V={cand.volume:.1f} Å³")
+            if annotate:
+                label += (f"  {cand.n_indexed}/{cand.n_lines} indexed, "
+                          f"{share:.0%} of predicted lines seen "
+                          f"({int(inview.sum())} drawn)")
+            if annotate and m20 is not None:
                 label += f", M20={m20:.1f}"
             # ``confidence`` defaults to ``"low"`` on an *ungated* candidate, so
             # printing it unconditionally would put a verdict in the picture that
@@ -284,7 +294,7 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | None = None,
             # than low or carries the caveats that made it low; both are shown.
             conf = getattr(cand, "confidence", None)
             caveats = list(getattr(cand, "confidence_caveats", ()) or ())
-            if conf and (conf != "low" or caveats):
+            if annotate and conf and (conf != "low" or caveats):
                 # capped: a candidate can carry six caveats, and a label wider than
                 # the axes is a label nobody reads.  The count is kept, so a reader
                 # knows there are more rather than being shown a truncated set as
@@ -317,17 +327,18 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | None = None,
         axt.set_yticks([])
         axt.set_xlabel(r"2$\theta$ (deg)")
         axt.set_xlim(tt_lo - 1.0, tt_hi + 1.0)
-        ax.set_title(title or ("ranked candidates: solid tick = predicted line with "
-                               "an observed line under it, faint = predicted and "
-                               "absent"), fontsize=10)
+        ax.set_title(_headed(title, annotate and (
+            "ranked candidates: solid tick = predicted line with an observed line "
+            "under it, faint = predicted and absent")), fontsize=10)
         fig.tight_layout()
         if path is not None:
             fig.savefig(path)
     return _handed_back(fig, style)
 
 
-def plot_validation(validation, result=None, *, path: str | None = None,
-                    dpi: int = 150, title: str | None = None, style: str = "light"):
+def plot_validation(validation, result=None, *, path: str | Path | None = None,
+                    dpi: int = 150, title: str | None = None, style: str = "light",
+                    annotate: bool = True):
     """The Pawley validation fit, with both detector lists marked.
 
     ``result`` is the :class:`~rietx.schemas.results.RefinementResult` from
@@ -342,8 +353,11 @@ def plot_validation(validation, result=None, *, path: str | None = None,
     two failures the fit statistic cannot separate.
 
     ``style="dark"`` draws on the dark page's ground in the dark palette.
+    ``title`` goes above the line that gives Rwp, GoF and the absences, and
+    ``annotate=False`` leaves that line out.
     """
     hue = _palette(style)
+    _check_annotate(annotate)
     plt = _pyplot()
     # a check that did not run carries None, drawn as no marks and counted as
     # "not checked" rather than as 0 (WP-2329)
@@ -369,7 +383,8 @@ def plot_validation(validation, result=None, *, path: str | None = None,
             ax.set_yticks([])
             ax.set_xlabel(r"2$\theta$ (deg)")
             ax.legend(loc="upper right", fontsize=8, frameon=False)
-            ax.set_title(title or _validation_title(validation), fontsize=10)
+            ax.set_title(_headed(title, annotate and _validation_title(validation)),
+                         fontsize=10)
             fig.tight_layout()
             if path is not None:
                 fig.savefig(path)
@@ -399,7 +414,8 @@ def plot_validation(validation, result=None, *, path: str | None = None,
                     label=f"unmatched observed ({len(unmatched)})")
         ax.set_ylabel("intensity")
         ax.legend(loc="upper right", fontsize=8, frameon=False)
-        ax.set_title(title or _validation_title(validation), fontsize=10)
+        ax.set_title(_headed(title, annotate and _validation_title(validation)),
+                     fontsize=10)
 
         axd.plot(tt, (y_obs - y_calc) / result.sig(), "-", lw=0.6, color=hue["index_diff"])
         axd.axhspan(-3, 3, color=hue["band"], alpha=0.15, lw=0)
@@ -439,7 +455,9 @@ def _window_from_result(result, peaks) -> np.ndarray:
 
 def plot_indexing(result, peaks, *, data=None, instrument=None,
                   candidate: int = 0, n: int = 5, validation=None,
-                  path: str | None = None, dpi: int = 150, style: str = "light"):
+                  path: str | Path | None = None, dpi: int = 150,
+                  style: str = "light", title: str | None = None,
+                  annotate: bool = True):
     """The whole visual check, as a function of (result, pattern) — WP-1043.
 
     The user's design call made the picture part of the deliverable: one
@@ -463,8 +481,11 @@ def plot_indexing(result, peaks, *, data=None, instrument=None,
       neither, and the stored positions-only panel is drawn when the
       candidate carries one.
 
-    ``path`` is a stem: each figure is saved as ``f"{path}_{name}.png"``.
-    Figures are returned open either way, and closing them is the caller's.
+    ``path`` names up to three files, each with its figure's name before the
+    suffix: ``path="nac.png"`` writes ``nac_peaks.png``, ``nac_candidates.png``
+    and ``nac_validation.png``.  The suffix picks the format, and a name
+    without one writes PNG.  ``title`` goes above each figure's own line, and
+    ``annotate=False`` leaves those lines out, as on each function.  Figures are returned open either way, and closing them is the caller's.
     They stay with pyplot even in a notebook, unlike a single figure: the
     dict prints as text, so the inline backend draws each one as the cell
     ends, with its dark copy beside it.  ``style`` draws all three figures, as
@@ -472,14 +493,17 @@ def plot_indexing(result, peaks, *, data=None, instrument=None,
     """
     from ..schemas.pattern import require_two_theta
 
-    _palette(style)  # refused before a validation fit is spent on it
+    # refused before a validation fit is spent on it
+    _palette(style)
+    _check_annotate(annotate)
     if data is not None or instrument is not None:
         require_two_theta(data, "plot_indexing()", instrument=instrument)
     token = _COMPOSING.set(True)
     try:
         figures = _compose_indexing(result, peaks, data=data, instrument=instrument,
                                     candidate=candidate, n=n, validation=validation,
-                                    dpi=dpi, style=style)
+                                    dpi=dpi, style=style, title=title,
+                                    annotate=annotate)
     finally:
         _COMPOSING.reset(token)
     if path is not None:
@@ -487,15 +511,26 @@ def plot_indexing(result, peaks, *, data=None, instrument=None,
         # caller's ``savefig.facecolor`` would frame a dark figure in white
         with _context(_pyplot(), style):
             for name, fig in figures.items():
-                fig.savefig(f"{path}_{name}.png")
+                stem, suffix = _stem_and_suffix(path, fig)
+                fig.savefig(f"{stem}_{name}{suffix}")
     return figures
 
 
+def _stem_and_suffix(path, fig) -> tuple[str, str]:
+    """``path`` split before a suffix matplotlib writes, else whole with
+    ``.png``: ``scan_1.5`` is a name with a dot in it, and names no format."""
+    suffix = Path(path).suffix
+    if suffix[1:].lower() in fig.canvas.get_supported_filetypes():
+        return str(path)[:-len(suffix)], suffix
+    return str(path), ".png"
+
+
 def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
-                      validation, dpi, style) -> dict:
-    """:func:`plot_indexing`'s figures, in drawing order."""
+                      validation, **look) -> dict:
+    """:func:`plot_indexing`'s figures, in drawing order.  ``look`` is the
+    keywords every figure function shares."""
     figures: dict = {}
-    figures["peaks"] = plot_peak_list(peaks, data, dpi=dpi, style=style)
+    figures["peaks"] = plot_peak_list(peaks, data, **look)
 
     cands = list(getattr(result, "candidates", ()) or ())
     if cands:
@@ -503,8 +538,7 @@ def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
             raise ValueError(f"candidate {candidate} is out of range for "
                              f"{len(cands)} candidate(s)")
         figures["candidates"] = plot_candidates(
-            cands, peaks, n=n, dpi=dpi, style=style,
-            q_match=_window_from_result(result, peaks))
+            cands, peaks, n=n, q_match=_window_from_result(result, peaks), **look)
         chosen = cands[candidate]
         if validation is None and data is not None and instrument is not None:
             from ..indexing.workflow import validate_by_pawley
@@ -513,12 +547,12 @@ def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
                                             peaks=peaks, with_result=True)
         if validation is not None:
             val, fit = validation
-            figures["validation"] = plot_validation(val, fit, dpi=dpi, style=style)
+            figures["validation"] = plot_validation(val, fit, **look)
         elif chosen.pawley is not None:
             # positions only — strictly worse than the fit panel and drawn
             # anyway: the two detector lists are what separate a wrong metric
             # from an oversized one, and they need no refit
-            figures["validation"] = plot_validation(chosen.pawley, dpi=dpi, style=style)
+            figures["validation"] = plot_validation(chosen.pawley, **look)
     return figures
 
 
