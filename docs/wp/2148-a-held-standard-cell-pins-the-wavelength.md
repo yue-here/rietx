@@ -147,6 +147,22 @@ planted value in both plan shapes. The flat arms are refused. No stage drops
 
 ## Handover log
 
+- **2026-12-24 (merge with `instrument_calibrate`, #2581)**
+  - *How the two rules meet.* The preset's own decision comes first and is unchanged: an undecided λ refines
+    only where every phase's cell is fixed, and never in a joint fit. The fence of this WP decides for
+    every other plan, and for a λ the caller set to refine.
+  - *Measured* on synthetic Si + CeO₂, 441 combinations of the two cells, λ, the plan, and one pattern or two,
+    on `main`, this branch and the merged tree. A plan of the caller's own gives this branch's answer in all
+    210. The preset gives `main`'s answer wherever λ is undecided or fixed. With λ set to refine it now
+    runs where the fence admits it: both patterns of a joint fit refine against one fixed standard, which
+    `main` refuses.
+  - *Texts.* `strategy/calibration.py` and the `WAVELENGTH_HELD` audit row said this WP builds the mixture case.
+    They now say what it builds, and that the preset frees no cell.
+  - *Open, for the maintainer.* Whether the preset should refine undecided wavelengths in a joint fit whose
+    cells are all fixed. Its ground for holding them was the fence that refused every pattern's λ at once.
+  - *Found, not changed.* A cell that nobody fixed and no stage frees still pulls λ, and the finding does not
+    name it. With Si fixed, CeO₂ free and an undecided Ni cell 1000 ppm off, λ comes out 42 ppm high and
+    `WAVELENGTH_CALIBRATION` names Si alone.
 - **2026-12-23 (the maintainer's rule, and the merge with the refine setting of #2464)**
   - *Ruled* on PR #1575: beside a free cell only a cell the caller fixed (`vary=False`, which
     `hold` writes) pins the scale; an undecided one (`vary=None`) does not, and λ stays where it

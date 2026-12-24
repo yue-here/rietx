@@ -1122,6 +1122,31 @@ def test_arm_b_refines_both_wavelengths_against_a_held_standard(cu_mixture,
     _plot_patterns(result, "wp2148_arm_b")
 
 
+@pytest.mark.xdist_group("wavelength-mixture")
+def test_beside_a_free_sample_cell_the_preset_holds_and_your_own_stage_refines(cu_mixture):
+    """``instrument_calibrate`` asks for every phase's cell, the fence for one (WP-2358).
+
+    The sample's cell is free from an earlier stage.  The preset's wavelength
+    stage keeps λ and warns; the same frees in a stage of the caller's own
+    refine it against the fixed Si, and one finding speaks each time.
+    """
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    def after(stage):
+        ref = Refinement(_start(ceo2_free=None), _ds(1.5406), history=False)
+        ref.run_stage(cu_mixture, Stage("scale_bkg", ["phases.*.scale",
+                                                      "instrument.background.*"]))
+        ref.run_stage(cu_mixture, Stage("sample", ["phases.1.cell.*"]))
+        found = {c for c in _codes(ref.run_stage(cu_mixture, stage)) if c.startswith("WAVELENGTH")}
+        return ref.instrument.source.primary_wavelength, found
+
+    preset = next(s for s in RefinementPlan.instrument_calibrate().stages if WL in s.turn_on)
+    assert after(preset) == (1.5406, {"WAVELENGTH_HELD"})
+    lam, found = after(Stage("own", ["instrument.zero_shift", WL]))
+    assert found == {"WAVELENGTH_CALIBRATION"}
+    assert abs(lam / LAM_CU - 1) < 5e-6           # planted 500 ppm above the start
+
+
 def _plot_patterns(result, stem):
     """Obs/calc/diff per pattern of a joint result, to ``tests/output``."""
     import matplotlib
@@ -1583,6 +1608,9 @@ def test_the_count_is_of_wavelengths_that_could_be_free():
     Beside a free cell; with every cell staying put both fit, as they did.
     """
     doublets = [Instrument.bragg_brentano(radiation=anode) for anode in ("CuKa", "MoKa")]
+    for ins in doublets:                   # an anode's name fixes them (WP-2358)
+        for line in ins.source.lines:
+            line.wavelength.vary = None
     mt = MultiParameterTable(make_lab6(), doublets)
     assert mt.set_vary([WL], True)
     with pytest.raises(ValueError, match="^2 of 2 wavelengths are free"):
