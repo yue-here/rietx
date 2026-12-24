@@ -414,7 +414,70 @@ rietx's own, and the number it restated is on the result.
 ``LEBAIL_ALTERNATION_STOPPED`` is ``info`` for every stop reason.  No
 fitted number moved.
 
-1.28 → 1.29 (PR #2327, Part of #724): two ``MomentEvidence`` rows that both
+1.28 → 1.29 (WP-2004, the maintainer's ruling of 2026-12-23): twelve limits
+that chose when the report printed a verdict sentence are removed with the
+sentences.  The numbers they read stay.  ``ExchangeFinding.exchangeable``,
+``Statistics.identifiability_clause`` and the summary's exchange sentence go
+with ``EXCHANGEABLE_MIN_R2``, ``EXCHANGE_PARTNER_MIN_SIGNIFICANCE`` and
+``RIVAL_DECISIVE_MIN_CHI2_RATIO``; ``r2``, ``partner_significance`` and
+``RivalComparison.chi2_ratio`` stay.  The summary no longer quotes the Le Bail
+gap (``LEBAIL_GAP_NOTABLE``) or names un-modelled contents (``CONTENTS_*``);
+``FitReport.lebail_gap`` and the per-region intensity coefficients stay.
+``abstained_kind`` has two values, ``immature`` and ``unreadable``: a layer
+that read ``resolution_limited`` (``RESOLUTION_LIMITED_*``,
+``REINDEX_MIN_FAR_*``) now reads ``unreadable``, and
+``RegionAttribution.gate_failures`` says which check failed.
+``collect_better_data`` leaves ``ActionKind`` with ``COLLECT_DATA_CONFIDENCE``.
+A stored result that carries ``identifiability_clause`` opens without it.  The
+diagnostic ``HIGH_CORRELATION`` is raised at ``info`` and suggests nothing.  No
+gate moved.
+
+1.29 → 1.30 (WP-2005, the generality audit's rulings of 2026-11-22):
+``DATA_SUPPORT_LOW``, ``NEUTRON_RESONANT_ABSORBER`` and
+``ROUGHNESS_OUTSIDE_REGIME`` are each split by level, the other halves being
+``DATA_SUPPORT_BELOW_PREFERRED``, ``NEUTRON_STRONG_ABSORBER`` and
+``ROUGHNESS_PAST_TURNOVER``.  No line moved.  ``ROUGHNESS_UNCONSTRAINED`` loses
+``ROUGHNESS_MIN_DEPRESSION`` and fires only on a correction that ended exactly
+off.  Six codes are removed with their thresholds, each of which was rietx's
+own, and the numbers they compared are on the result:
+``SIZE_UNUSUALLY_SMALL`` (``SIZE_FLAG_SIZE_A``) and ``STRAIN_UNUSUALLY_LARGE``
+(``STRAIN_FLAG_WIDTH``), whose size and strain are ``MicrostructureTerm.value``
+on ``RefinementResult.microstructure``; ``LOW_ANGLE_UNMODELLED``
+(``LOW_ANGLE_UNMODELLED_RATIO`` and ``LOW_ANGLE_MIN_CHANNELS``), whose ratio is
+``RefinementResult.low_angle_residual.chi2_ratio``; ``FROZEN_COMPILE_STALE``;
+``BACKGROUND_ABSORPTION`` (``BACKGROUND_ABSORPTION_GUARD``, 0.25); and
+``ROUGHNESS_ABSORPTION`` (``ROUGHNESS_ABSORPTION_GUARD``, 0.9), whose number is
+the new ``Identifiability.roughness_absorption``.  With
+``BACKGROUND_ABSORPTION`` go the summary's sentence on a background that can
+reproduce a structural parameter and the suggestion
+``decrease_background_flexibility``, which leaves ``ActionKind``.
+``Identifiability.background_absorption`` and
+``BackgroundEvidence.worst_absorption`` keep every number.  A stored report
+that names the kind, or ``collect_better_data``, opens without that
+suggestion.  No fitted number moved.
+
+1.30 → 1.31 (WP-2004): the strain arm's reading is a fit's minimum.
+``StrainAnalysis.r2`` is now one fall in χ² over another: what the
+Laue-allowed Stephens patterns gain over one isotropic strain, over what a
+width of its own for every d-spacing gains.  It was the R² of a fit to widths
+that four Gauss-Newton steps had extracted, and on CPD brucite ``detected``
+changed with the number of steps.  ``StrainAnalysis.settled`` is new: False
+where a width fit ran out of steps, and ``detected`` is then False.
+``STRAIN_MIN_*`` did not move.  On the eight standards of ``rietx compare`` as
+fitted, brucite's ``detected`` goes from True to False and the other eight
+phases stay False.  The texture arm ranks its axes on the pattern's χ².
+``TextureAnalysis.candidates`` (``TextureCandidate``) is new and replaces
+``runner_up_axis`` and ``runner_up_r2``, and a stored report that carries the
+two opens without them.  ``best_axis`` and
+``march_coefficient`` are ``None`` unless the next axis trails by
+``TEXTURE_DELTA_BIC``, where 0.4 filled them always.  ``detected`` also asks
+that lead over no texture, and ``n_reflections_used`` counts coincident
+reflections once.  ``TEXTURE_AXIS_AMBIGUITY`` is removed, and so is
+``TEXTURE_MIN_R2`` (0.5), which decided nothing once the evidence was asked
+for; the other ``TEXTURE_MIN_*`` did not move.  On the same eight standards
+``detected`` goes from True to False on brucite and nowhere else.
+
+1.31 → 1.32 (PR #2327, Part of #724): two ``MomentEvidence`` rows that both
 lack an esd are a powder-degenerate pair when the fit's covariance determines
 their quadrature sum, whatever their correlation.  They were one only at
 |ρ| ≥ ``MOMENT_PAIR_RHO_MIN``.  Such a pair now fills ``paired_with``,

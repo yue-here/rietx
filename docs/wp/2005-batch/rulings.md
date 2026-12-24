@@ -101,7 +101,9 @@ maintainer, who answered "All as recommended". **Ruled by Yue 2026-11-22:** defe
 demotion waits for one agent run on `tests/eval_report_agent` after WP-2008 rewrites skill
 rule 7, so one spend measures this demotion and WP-2003's contested one together. The pick
 flips if the warning is found causing harm in fits today. The brief below is as written on
-2026-11-21.
+2026-11-21. **Ruled by Yue 2026-12-23:** the agent run is waived ("skip it", WP-2004 brief 3), so
+option (a) landed on WP-2004's branch: `info`, with no suggestion, and skill rule 6 says what the
+code means.
 
 **The decision.** Should `HIGH_CORRELATION` stop being a warning? It goes to you because two
 written instructions conflict. Body rule 7 of the agent skill tells an agent to act at the
@@ -212,3 +214,26 @@ recorded here and dated into the two code rows and `MAGNETIC_WIDTH_MOMENT_SHIFT_
 *Done 2026-12-23 by PR #2312, Mike's removal PR.* The removals themselves are not in WP-2005's PR #2136: Mike said the wording comes with the
 removal PR, and the result field's design is his (magnetic path, `docs/milestones/magnetic.md`
 § Who decides).
+
+## Settled by Claude, 2026-12-24, on measurements
+
+Written blind-check picks beside the author's, on a tree without the author's. All data here is
+development data. "The eleven patterns" are NIST SRM 660c LaB6, the CPD round robin's corundum,
+zincite, fluorite and brucite, and GSAS-II's fluorapatite (lab); NAC, a LaB6 capillary and a
+LaB6-cBN mixture on APS 11-BM (synchrotron); Co3O4 on ILL D1B and LaMnO3 on NIST BT-1 (neutron).
+
+| Row | Outcome | Measured | Alternative |
+|---|---|---|---|
+| `BACKGROUND_ABSORPTION` | removed with its 0.25, the report's sentence and `decrease_background_flexibility`; the R² table stays | fires on 1 of 18 public fits (the eight standards, ten round-robin mixtures); five ways of following its advice never silenced it and moved a fraction by at most 0.4 wt%, against an error of 24; two backgrounds of 18 and 30 terms stayed silent, moving an answer by at most 1.2 esd | keep at tier 3 |
+| `ROUGHNESS_ABSORPTION` | removed with its 0.9; the R² is `Identifiability.roughness_absorption` | planted roughness on 3 patterns of 3 laboratories: fires on 7 of 9 fits that recovered it within 1.5 esd, and on 6 of 9 that could not, where b's esd is 0.43 to 0.82 against 0.08 | keep at tier 3 |
+| `FROZEN_COMPILE_STALE` | removed with its 1 % | 1 of 151 compiles above the line (2026-12-09); the result reports the fresh figure either way, and `StageResult.rwp` holds the other. A joint fit's figure per pattern is in its `stage_end` event alone | a field for the gap |
+| `HARMONIC_HELD.suggestion` | removed | none; the row's own response is "nothing", and the caller may have measured the fraction | keep |
+| `CORRELATION_GUARD` and the two defaults that quote it | tier 2 | GSAS-II lists pairs above 0.95 to 0.99 (`docs/practice.md`) | tier 3 |
+| `LEBAIL_ALTERNATION_STOPPED.suggestion`, `COVARIANCE_UNAVAILABLE.suggestion` | kept for the cycle cap alone; no longer names correlated parameters | none; a fit with no covariance has no correlation to read | drop both |
+| `PATTERN_UNDERSAMPLED`, its suggestion, `SAMPLING_*` | tier 1 on McCusker's five steps; the suggestion tier 2; the two constants tier 3 | on the eleven patterns the count is 0.91 to 1.20 of the fitted figure for the peaks it counted and 0.73 to 1.07 of that for every reflection; one verdict in 40 differs, or two, thinned copies included | a field |
+| `CONSTRAINT_ACTIVE.suggestion` | no advice to restart | four restarts of the seven fits that raise it: a constrained row moves by up to 2.53 esd, and a fit that never raises it by up to 3.97 (profile terms) | keep the advice (the author's first pick) |
+| `LOW_ANGLE_EDGE_FWHM` | new name for the 2 widths `low_angle_residual` had inline; tier 3 | the eight standards: from 2 to 3 widths the ratio moves by at most 5 % on seven, and 0.103 to 0.060 on brucite; at 1 width it reads up to 4.8 times more | 3 widths |
+| `STAGE_MAX_ITER.suggestion` | fit again or raise `max_iter`; free fewer if it stops there again | 25 planted hits: a second fit cleared 19, a split stage 0 of 10. Three real hits, from wrong starts: a second fit cleared two, and nothing cleared a cell 5 % off. No degenerate stall was tried | the old advice |
+| `MODEL_FAR_FROM_DATA.suggestion` | no figure for how close the cell must be | 150 wrong starts on 6 patterns, 41 lost, 22 of them flagged. A cell 1 % off is lost on NAC and SRM 660c; three patterns recover from 2 % | say 0.5 % (the author's first pick) |
+| `PATTERN_DEAD_CHANNELS`, its three `DEAD_LEVEL_*`/`DEAD_WEIGHT_*` limits and its suggestion | waits for the maintainer | 27 of 58 files with a measured σ, all ILL D1B, all truly dead; no false hit in 1 260 planted trials on seven patterns; silent below about 100 counts of background, and on D1B's second dead pair at 0.8° | list the interval and stay silent |
+| `PAWLEY_OVERLAP_UNRESOLVED` with its 0.3, `HUMP_TOO_NARROW` with its 4 | wait for the maintainer, since the checker chose otherwise | seven simulated structures, 883 overlapped reflections: in a flagged group 46 % are off by over 30 %, in an unflagged one 2 %. Humps on 4 patterns: see the handover entry of 2026-12-24 | |

@@ -138,7 +138,13 @@ def test_constraint_active_diagnostic_units():
     assert d.code == "CONSTRAINT_ACTIVE"
     assert d.level == "info"           # admissible, not wrong — never a warning
     assert "3 step(s)" in d.message and "sample_profile" in d.message
-    assert "Vary the starting seed" in d.suggestion
+    # a value on its limit survives every restart, so no advice to restart
+    assert d.suggestion is None
+
+    floored = _constraint_diagnostics("sample_profile", SimpleNamespace(
+        n_constraint_truncations=1,
+        truncated_by={"instrument.profile (Γ_G²)": 1}))[0]
+    assert "no Gaussian width" in floored.suggestion
 
 
 def test_outcome_records_which_driver_ran(pattern):
