@@ -8494,8 +8494,9 @@ class Refinement:
         """A re-fit: ``plan`` collapsed to one stage, and staged if rejected.
 
         One rung, on the series' test (:func:`~rietx.schemas.sequential.
-        _passed_over`, ruled 2026-11-03) and with no fence beside it (WP-2224
-        design 3).  A rejected one-stage fit is discarded: its nodes stay in
+        _passed_over`) and with no fence beside it (WP-2224 design 3).  The
+        test for a rejected fit was ruled 2026-11-03; its clause for a fit no
+        better than the background alone is Claude's (WP-2005).  A rejected one-stage fit is discarded: its nodes stay in
         the tree, marked ``refit_discarded``, and the head, the models and the
         free set go back to where it started, so the staged plan runs from the
         same converged state a first-fit-style ``staged=True`` would.

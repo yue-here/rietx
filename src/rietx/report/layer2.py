@@ -261,8 +261,10 @@ def _beats_background(fit) -> bool:
     from an earlier one.
 
     An exception to DESIGN Rule 4 ("an Rwp comparison is never its evidence"),
-    ruled by the maintainer 2026-11-17: a significance test against a nested
-    model, never a ranking of rival fits.
+    ruled by the maintainer 2026-11-17 for the error this test then raised, at
+    the count N: a significance test against a nested model, never a ranking of
+    rival fits.  Its use here and the count N/f² are settled by Claude
+    2026-12-24 (WP-2005) and wait for the maintainer.
 
     ``True`` where no background-only number was recorded, since nothing was
     tested.  Where N/f² leaves no degrees of freedom the test is read at N, and
