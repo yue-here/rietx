@@ -31,6 +31,11 @@ from tests.test_gui_layout_browser import (  # noqa: E402
 from tests.test_watch_browser import _chromium  # noqa: E402
 
 BAND = '.gctl .vg:has([aria-label="Band"])'
+#: the px left on the title line to the right of its words
+ROOM = """() => {
+  const line = document.querySelector('.bggraph .gtitle'), ink = document.createRange();
+  ink.selectNodeContents(line.querySelector('span'));
+  return line.getBoundingClientRect().right - ink.getBoundingClientRect().right; }"""
 
 
 def _press(page, selector: str) -> int:
@@ -88,6 +93,8 @@ def test_a_reopened_pawley_curve_says_no_band_yet_until_refined(tmp_path):
             _press(page, 'section.graphs .tabs [role="tab"]:text-is("Background")')
             title = page.locator(".bggraph .gtitle")
             assert title.inner_text().strip() == "No band yet"
+            # the text above reads the same when cut, so the ink is measured too
+            assert page.evaluate(ROOM) >= 0
             before = page.evaluate(SNAP, NEXT_GRAPHS)
 
             # a pending hold says Preview alone, and nothing moves for the words

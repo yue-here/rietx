@@ -10,11 +10,11 @@
    * from the data alone (WP-2368), so it is gone until the next Refine once
    * that fit no longer describes the curve, a pending hold included. The
    * control's tooltip then says why, and the title line says "No band yet"
-   * where the next Refine brings one (`noBandYet`). It draws the band at `BAND_LEVEL` esd times the
-   * multiplier chosen on the title line ("Band ± 3 15 60 esd": the ± once,
-   * so the choices read as half-widths without the sign on each, Yue,
-   * 2026-12-18: "Either use it once or not at all"), and says both apart in
-   * that control's tooltip.
+   * where the next Refine brings one (`noBandYet`). It draws the band at
+   * `BAND_LEVEL` esd times the multiplier chosen on the title line
+   * ("Band ± 3 15 60 esd": the ± once, so the choices read as half-widths
+   * without the sign on each, Yue, 2026-12-18: "Either use it once or not at
+   * all"), and says both apart in that control's tooltip.
    *
    * The prototype's screen, restated in WP-2218 § Context: the title line
    * holds Type and "Band", and no title, since the tab names the graph (Yue,
