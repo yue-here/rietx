@@ -6118,6 +6118,10 @@ class ParameterTable:
         * ``RIGID_BODY_LINEAR_BEND``: an angle or a dihedral of a linear body
           (inertia rank 2).  Bent, it lies in the half-plane the Z-matrix's
           frame fixes, and the body has no third turn to choose that plane.
+          On a special position the same holds of a line on one straight line
+          with its references, where the listed atoms lie on one line too: the
+          images may take the whole body off a line (Ni–C≡N of Ni(CN)₄ on a
+          4-fold), but no turn of it chooses the plane of that bend.
         * ``RIGID_BODY_INERT_DIHEDRAL``: a dihedral on a line whose angle is
           exactly 0° or 180°, where it moves nothing.
         * ``RIGID_BODY_TORSION_REACH``: a dihedral beside a free
@@ -6137,6 +6141,9 @@ class ParameterTable:
         * ``RIGID_BODY_INERT_INTERNAL``: an internal that moves no atom (only
           dummies): its column is zero.
         """
+        from ..crystallography.fragments import zmatrix_points
+        from .bodies import rotation_axes
+
         moving = set(self.moving_paths)
         for bbase, (body, on_site) in self._zmatrix_bodies.items():
             free = [q for q in self._zmatrix_paths[bbase] if q in moving]
@@ -6146,6 +6153,9 @@ class ParameterTable:
             values = {q: self.entries[self._paths[q]].value
                       for q in self._zmatrix_paths[bbase]}
             pattern = block.reach_pattern()
+            listed_linear = rotation_axes(block.template).shape[1] == 2
+            at = zmatrix_points(block.zmatrix.refs, block.zmatrix._values(
+                [values[q] for q in self._zmatrix_paths[bbase]]))
 
             def reach(path):
                 col = block.inputs.index(path)
@@ -6171,6 +6181,14 @@ class ParameterTable:
                         "bend puts it in the half-plane the Z-matrix's frame fixes, "
                         "and a linear body has no third turn to choose that plane; "
                         f"free only its lengths, and {fix}")
+                if (name != "r" and listed_linear
+                        and rotation_axes(at[[k, line.b, line.c]]).shape[1] == 2):
+                    raise ValueError(
+                        f"RIGID_BODY_LINEAR_BEND: {who}, and the line is straight: its "
+                        "atom and its references lie on one line, as the body's listed "
+                        "atoms do. A bend puts it in the half-plane the Z-matrix's "
+                        "frame fixes, and no turn the site allows chooses that plane; "
+                        f"{fix}")
                 angle = values.get(f"{bbase}.zmatrix.{k}.angle")
                 if name == "dihedral" and angle in (0.0, 180.0):
                     raise ValueError(

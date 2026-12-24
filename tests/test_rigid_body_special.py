@@ -31,6 +31,7 @@ from rietx.crystallography.bodies import (
     add_body,
     body_from_atoms,
     place_body_atoms,
+    zmatrix_body_from_atoms,
 )
 from rietx.crystallography.cif import structure_from_cif
 from rietx.crystallography.magnetic.operators import allowed_moment_basis
@@ -1503,3 +1504,47 @@ def test_a_body_builder_refuses_a_number_that_is_not_finite_by_name(bad):
     placed = add_body(phase, "B", ["N1", "N2"], ["N", "N"], **good)
     with pytest.raises(ValueError, match="body_from_atoms 'B': origin .* is not finite"):
         body_from_atoms(placed, ["N1", "N2"], "B", origin=(0.0, bad, 0.0))
+
+
+# ----- a Z-matrix bend whose plane no turn chooses, on a body its images take off a line
+@pytest.mark.parametrize("space_group", ["P 4", "P 4/m"])
+def test_a_straight_arm_of_a_site_body_still_refuses_its_bend(space_group):
+    """Ni(CN)4 on a 4-fold lists Ni, C and N on one line, and its images take
+    the whole body off it, so the body's own rank no longer says that the bend
+    at C has no plane.  The angle is refused on the line's own atoms."""
+    P = Parameter
+    phase = Phase(name="s", space_group=space_group, cell=Cell(**{
+        k: P(value=v) for k, v in zip(("a", "b", "c", "alpha", "beta", "gamma"), TETRA,
+                                      strict=True)}),
+        atoms=[Atom(label=sp, species=sp, x=P(value=0.5 + 0.8 * r / TETRA[0]),
+                    y=P(value=0.5 + 0.6 * r / TETRA[1]), z=P(value=0.0))
+               for sp, r in (("Ni", 0.0), ("C", 1.86), ("N", 3.01))])
+    body = zmatrix_body_from_atoms(phase, ["Ni", "C", "N"], "B", origin="Ni",
+                                   tree=[("Ni", "C"), ("C", "N")])
+    table = ParameterTable(_with_body(phase, body), LAB)
+    block = table._bodies[0][2]
+    assert block.body_axes.shape[1] == 3 and block.n_rot == 1
+    table.set_vary(["*"], False)
+    assert table.set_vary(["*.zmatrix.2.angle"], True)
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_LINEAR_BEND: .* line 2 \(N\)'s angle "
+                                         r".* the line is straight"):
+        table.refuse_free_internals()
+
+
+def test_a_real_bend_of_a_site_body_listing_two_atoms_is_free():
+    """The other arm: HNNH on a centre lists N and H, two points on a line, and
+    its N-N-H angle is a bend in the molecule's own plane.  The dummy line is
+    the second N, which no freed length moves, so the angle alone is free."""
+    P = Parameter
+    zmatrix = [ZLine(atom="N1"), ZLine(atom="N2", b=0, r=P(value=1.25)),
+               ZLine(atom="H1", b=0, c=1, r=P(value=1.02), angle=P(value=107.0)),
+               ZLine(atom="H2", b=1, c=0, d=2, r=P(value=1.02), angle=P(value=107.0),
+                     dihedral=P(value=180.0))]
+    with pytest.warns(UserWarning, match="as images of the atoms kept"):
+        phase = add_body(_site_phase("P -1", ORTHO), "B", ["N1", "N2", "H1", "H2"],
+                         ["N", "N", "H", "H"], None, (0.0, 0.0, 0.0), zmatrix=zmatrix)
+    assert phase.rigid_bodies[0].atoms == ["N1", "H1"]
+    table = ParameterTable(Structure(phases=[phase]), LAB)
+    table.set_vary(["*"], False)
+    assert table.set_vary(["*.zmatrix.2.angle"], True)
+    table.refuse_free_internals()
