@@ -2827,13 +2827,13 @@ class Structure(Base):
         ----------
         name
             The certificate's own name, such as ``"SRM 640c"`` (silicon) or
-            ``"SRM 660c"`` (LaB6); ``capabilities().standards`` lists them. An
-            unknown name is refused with the list, and so is ``"SRM 674b"``, a
-            set of four powders: name one, ``"SRM 674b CeO2"``.
+            ``"SRM 660c"`` (LaB6); ``capabilities().standards`` lists them. A name
+            the library lacks is refused, and so is ``"SRM 674b"``, a set of four
+            powders: name one, ``"SRM 674b CeO2"``.
         own_width
             ``True`` fixes the crystallite size and strain the certificate
-            states, where it states them. ``False`` leaves both at zero and to
-            the plan.
+            states, where it states them; SRM 674b's are not applied. ``False``
+            leaves both at zero and to the plan.
 
         Notes
         -----

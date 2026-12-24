@@ -4993,11 +4993,12 @@ def to_instrument(model: TopasModel, instrument, *,
     phase
         The phase whose ``TCHZ_Peak_Type`` call to take, where phases state
         different ones. ``None`` takes every phase's, and is refused where they
-        differ.
+        differ or only some state one.
     dataset
         The file's dataset to read, 0 for its first ``xdd``-family block, where
-        datasets state different calls or radii. ``None`` reads them all, and is
-        refused where they differ.
+        datasets state different calls or radii. ``None`` reads ``phase``'s own
+        datasets, or without ``phase`` all of them, and is refused where they
+        differ or only some state one.
     radius_mm
         The goniometer's secondary radius in millimetres, in place of the
         file's. ``None`` reads the file's where it states one.

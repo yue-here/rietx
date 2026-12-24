@@ -2899,9 +2899,12 @@ class Instrument(_InheritsDeclaredDefaults):
         ----------
         radiation
             An anode's name, such as ``"CuKa"`` or ``"CuKa1"``, for a laboratory
-            capillary, in place of ``wavelength``. Its wavelengths are fixed.
+            capillary, in place of ``wavelength`` ([preset
+            fields](settings.md#instrument-preset-fields)). Its wavelengths are
+            fixed.
         ka2_ratio
-            The starting weight of Kα2 relative to Kα1. It acts only where
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). It acts only where
             ``radiation`` names a doublet.
 
         Notes
