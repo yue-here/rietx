@@ -213,6 +213,7 @@ from .crystallography.wyckoff import adp_basis, coordinate_basis, stabilizer_rot
 from .history.events import EventStream, _attach_progress, as_event_stream
 from .history.store import holds_a_log
 from .history.tree import RefinementTree
+from .model.forward import AXIAL_PATHS
 from .optimize import lapack
 from .optimize.cancel import RefinementCancelled
 from .optimize.least_squares import DEFAULT_SOLVER, NFEV_PER_ITERATION, SOLVERS
@@ -2313,6 +2314,9 @@ class SequentialRefinement:
         #: one, and ``carry``'s default ``["*"]`` would be a claim nothing kept
         #: (WP-1441).
         previous_vars: dict[str, float] = {}
+        #: whether that pattern ended with H/L tied to S/L, so the H/L it
+        #: hands over declares no slit height (WP-2012, ``_fit_one``)
+        previous_axial_tied = False
         #: the last accepted pattern's carry source (``previous``, moments
         #: floored) and variables, where a cold rung's held paths read their
         #: values, so they read what a warm rung would (WP-2081, rule 6).
@@ -2402,7 +2406,8 @@ class SequentialRefinement:
                         stamp={**stamp,
                                **_rung_stamp(rung, escalation=bool(tried))},
                         hold_source=None if rung_warm else hold_source,
-                        hold_vars=None if rung_warm else hold_vars)
+                        hold_vars=None if rung_warm else hold_vars,
+                        previous_axial_tied=previous_axial_tied and rung_warm)
                 except RefinementCancelled:
                     cancelled = True
                     break
@@ -2566,6 +2571,12 @@ class SequentialRefinement:
                      for r in entry.magnetic])
                 pending_floor = [to_series.get(p, p) for p in floored_own]
                 previous = (carried, models[k][1])
+                # the register, never ``StageResult.tied``: a kept Le Bail
+                # pass after the first found the tie standing and records none
+                axial_tie = best_ref._ties.get(AXIAL_PATHS[1])
+                previous_axial_tied = (
+                    axial_tie is not None and axial_tie.const == 0.0
+                    and list(axial_tie.terms) == [(AXIAL_PATHS[0], 1.0)])
                 previous_index = k
                 previous_gof = (entry.statistics.gof
                                 if entry.statistics is not None else None)
@@ -2628,8 +2639,13 @@ class SequentialRefinement:
                  stream: EventStream | None = None,
                  stamp: dict | None = None, cancel=None,
                  hold_source: tuple[Structure, Instrument] | None = None,
-                 hold_vars: dict[str, float] | None = None):
+                 hold_vars: dict[str, float] | None = None,
+                 previous_axial_tied: bool = False):
         """One pattern: warm the models from ``previous``, then run ``plan``.
+
+        ``previous_axial_tied`` says the fit ``previous`` came from ended with
+        H/L tied to S/L (``Stage.tie_axial_ratios``), so the H/L it hands over is
+        that fit's S/L and declares no slit height.
 
         ``hold_source`` and ``hold_vars`` are where a cold fit's held paths
         read their values (:func:`_keep_held_values`); ``None`` leaves each
@@ -2668,6 +2684,13 @@ class SequentialRefinement:
             ref = Refinement(structure, instrument, backend=self._backend,
                              solver=self._solver,
                              history=self._history_spec(label + history_suffix))
+        # A tie never crosses a pattern, and this pattern's own stage makes it
+        # again.  Told apart from a height the caller declares, which
+        # ``prepare`` may just have done, by where the value came from (WP-2012)
+        if previous is not None and previous_axial_tied:
+            carried = previous[1].geometry.axial_hl.value
+            if instrument.geometry.axial_hl.value == carried:
+                ref._carried_axial_hl = carried
         # A rung is a bet the ladder may discard, and a verify refit is read
         # for one value: neither pays the moment angles' profile interval,
         # 20-32 refits an angle.  The chain attaches it once, to the attempt

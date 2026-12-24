@@ -608,6 +608,25 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 
 ## Handover log
 
+- **2026-12-24** (V-a, PR #2103) — `validate_magnetic_phase` no longer stops two kinds of phase that
+  rietx accepted without it. Our own check of the PR found both, and neither was ever on `main`.
+  - *A cell a rounding step off its group.* The parameter table accepts a tied length up to 1e-5
+    (relative) off and a fixed angle up to 1e-3° off, and fits the group's cell. The P 1 list kept the
+    stored numbers, so its lines split and `Refinement` refused the phase with `MAGNETIC_P1_MISMATCH`:
+    MnF₂ with `b` = 4.873405 beside `a` = 4.8734, or γ = 90.0005°. Both sides now take the cell as
+    `metric.read_stated_cell` reads it for the group. No tolerance is added.
+  - *A read with `diagnostics=`.* A magCIF whose phase the forward model refuses (`b` = 4.8736, a
+    displacement tensor its site does not allow, a label that names no species) read without the list
+    and raised with it. The reader now calls `validate_as_read`, which reports
+    `MAGNETIC_P1_CHECK_SKIPPED` with the reason. A fit still refuses the phase.
+  - *Measured* on random magnetic groups in random settings (synthetic; Mac arm64, Python 3.12). With
+    cells up to 3e-6 (relative) and 3e-4° off, the check reported an error on 131 of 133 phases before
+    and on 0 of 134 after. With exact cells it is silent on 375 of 375, and the intensities equal a
+    separate sum over the cell to 4e-15.
+  - *Left:* `Refinement.branch` does not carry the reach the check was run to, so a branch fitted to
+    data below 1 Å gives no `MAGNETIC_P1_CHECK_CAPPED`. That is with Mike.
+  - *Next:* V-b's two report fields, then I-c.
+
 - **2026-12-23** — A CIF saved in Latin-1 now reads as the same file in UTF-8 does (issue #2508, PR #2544). A file with an accented author name in one block and the structure in another raised a bare `UnicodeDecodeError` that named no file. The block chooser of PR #1257, recorded here, asks gemmi for every value of every block, and gemmi decodes a value as UTF-8 only when asked.
   - *Done.* `cif._file_text` decodes a file that is not UTF-8 as Latin-1, and `structure_from_cif` parses that text. So every later read is covered, among them the space-group symbol of a one-block file and the item walk open PR #2334 adds to `magcif.py`. A gzipped file is decompressed first, since gemmi opens one by itself. `read_pattern`'s pdCIF reader asks only for numbers and the block name, and read or refused alike in both encodings.
   - *Settled by Claude* under the one-block behaviour already on `main`: Latin-1 with no diagnostic, over `errors="replace"`, which merged two labels differing in one accent. A blind check picked the same.

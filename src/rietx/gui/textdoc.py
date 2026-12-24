@@ -140,6 +140,9 @@ STAGE_KEYS = tuple(k for k in StageSpec.model_fields
 STAGE_FIX_WORD = "fix"
 #: The subset that must come back as ``int``.
 STAGE_INT_KEYS = ("max_iter", "lebail_cycles")
+#: The keys that take a word rather than a number, and the words (WP-2012).
+#: Rendered only away from the default, so ``False`` needs no spelling.
+STAGE_WORD_KEYS = {"tie_axial_ratios": ("auto",)}
 
 #: Blocks whose *name* is reserved so a later WP can fill them in without a
 #: format bump.  Recognised by the parser and refused with the owner, which is
@@ -604,6 +607,10 @@ def _phase_comment(phase) -> str:
     facts = phase_facts(phase, 0)
     if "error" in facts:
         return f"{phase.space_group}: unresolvable symbol"
+    if facts.get("setting_error"):
+        # a list no tabulated setting names (#1688): the facts it gives alone
+        return (f"{phase.space_group}: {facts['n_operations']} operations, "
+                f"{facts['crystal_system']}, no tabulated setting")
     if facts["n_operations"] is not None:
         # an operation list has no number of its own: the one quoted is its
         # closest type's, and the line says so rather than naming it
@@ -983,6 +990,15 @@ def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
             if not fixes:
                 fail(n, f"stage {name!r}: 'fix' takes '<glob>[, <glob>…]'", raw, name)
                 return None
+            continue
+        if key in STAGE_WORD_KEYS:
+            words = STAGE_WORD_KEYS[key]
+            if not tail or tail[0] not in words:
+                fail(n, f"stage {name!r}: {key!r} takes "
+                        f"{' or '.join(map(repr, words))}"
+                        + (f" but found {tail[0]!r}" if tail else ""), raw, name)
+                return None
+            fields[key] = tail.pop(0)
             continue
         if key not in keys or not tail or _number(tail[0]) is None:
             fail(n, f"stage {name!r}: expected '<{'|'.join(keys)}> <number>' "

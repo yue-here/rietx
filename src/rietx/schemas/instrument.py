@@ -206,9 +206,9 @@ class Harmonic(_InheritsDeclaredDefaults):
     # **No ceiling** (WP-2002, the B9 ruling of 2026-10-19).  The 0.5 it
     # carried before 1.10 was a chosen limit on a quantity that stays physical:
     # a weight is an intensity ratio, and only below 0 is it not one.  A large
-    # value is still the finding the old ceiling was meant to make, and
-    # ``HARMONIC_FRACTION`` says so at ``warning`` past
-    # :data:`~rietx.refine.HARMONIC_IMPLAUSIBLE_FRAC`.
+    # value is still the finding the old ceiling was meant to make, and the
+    # refined weight with its esd is what says so (WP-2005 removed the 15 %
+    # warning that restated it).
     weight: Parameter = Field(
         default_factory=lambda: Parameter(
             value=HARMONIC_WEIGHT_SEED, min=0.0, max=math.inf, unit=None)
@@ -246,8 +246,8 @@ def check_harmonics(harmonics: list[Harmonic], *, kind: str,
             f"Declare the lambda/{harmonics[0].order} component as a plain "
             f"EmissionLine in source.lines: a line that far from line 0 gets "
             f"its own f', f'' and so its own |F|^2. That forgoes the order "
-            f"declaration and so the HARMONIC_FRACTION diagnostic, which is "
-            f"the whole difference")
+            f"declaration, so the line's wavelength is not tied to the "
+            f"fundamental's")
     seen: set[int] = set()
     for h in harmonics:
         if h.order in seen:
@@ -1177,8 +1177,8 @@ class Geometry(_InheritsDeclaredDefaults):
     1994, J. Appl. Cryst. 27, 892): ``axial_sl`` and ``axial_hl`` are the
     FCJ S/L and H/L ratios — sample and receiving-slit axial half-lengths
     over the goniometer radius.  Both zero → symmetric profile (FCJ off).
-    S/L and H/L enter the aberration nearly symmetrically and are strongly
-    correlated; refining only one (or tying them equal) is common practice.
+    Swapping S/L and H/L gives the same profile, so no pattern can say which
+    is which.  Refine one, with H/L held at the slit's value or tied to S/L.
 
     ``surface_roughness`` is an **opt-in** block (default ``None``) carrying the
     third Bragg-Brentano sample aberration: unlike displacement and

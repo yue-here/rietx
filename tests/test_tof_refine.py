@@ -1264,9 +1264,8 @@ def test_a_banks_report_does_not_call_a_lines_flanks_background(
     assert "Between the peak regions" not in report.summary
     assert "Outside the regions the residual is systematic" in report.summary
     assert "the flanks of wider lines, a misfit background, or both" in report.summary
-    # a scan's sentence is as it was
-    assert background_clause(report.background).startswith(
-        "Between the peak regions the residual is systematic")
+    # a scan has no such sentence (WP-2004): the numbers are fields
+    assert "systematic" not in (background_clause(report.background) or "")
     # positive arm: the misfit is there, and named by the regions
     assert report.tof_regions[0].chi2_share > 0.1
 
