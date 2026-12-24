@@ -462,21 +462,68 @@ def test_every_reported_position_follows_the_refined_vector():
     live, _ = model._cell_block(cp, _cell(values), model.line_lambdas(values),
                                 values=values)
     assert np.array_equal(_components(model, values, 0)[0], live)
+    # the data-support census, whose d chooses a reflection's resolution shell
+    from rietx.optimize.statistics import _reflection_peaks
+
+    census = _reflection_peaks(model, values)
+    assert len(census) > sat.sum()
+    for _lo, _hi, drawn, d in census:
+        assert d == pytest.approx(
+            LAMBDA / (2 * np.sin(np.radians(drawn[0][0] / 2))), rel=1e-9)
+
+
+def _compiled_index_reads(source: str) -> list[int]:
+    """The lines that take a position from a reflection list's own index: any
+    ``….reflections.index`` inside a ``d_spacings(…)`` call, whatever holds the
+    phase and however the call is wrapped, and any ``….reflections.two_theta(…)``."""
+    import ast
+
+    def names(node, *attrs):
+        for attr in reversed(attrs):
+            if not (isinstance(node, ast.Attribute) and node.attr == attr):
+                return False
+            node = node.value
+        return True
+
+    lines = []
+    for call in ast.walk(ast.parse(source)):
+        if not isinstance(call, ast.Call):
+            continue
+        func = getattr(call.func, "attr", getattr(call.func, "id", None))
+        if names(call.func, "reflections", "two_theta") or (
+                func == "d_spacings"
+                and any(names(n, "reflections", "index") for n in ast.walk(call))):
+            lines.append(call.lineno)
+    return sorted(lines)
 
 
 def test_no_reader_takes_d_from_the_compiled_index():
     """The guard on the test above: a new reader of ``reflections.index`` in the
     model or a report has to go through ``_row_index``, or say here why not."""
-    import re
-
     src = Path(rx.__file__).parent
     allowed = {"solve/cost.py", "strategy/staged.py", "strategy/magnetic.py"}
-    bad = [f"{p.relative_to(src)}:{n}" for p in sorted(src.rglob("*.py"))
-           if p.relative_to(src).as_posix() not in allowed
-           for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
-           if re.search(r"d_spacings\(\s*cp\.reflections\.index|reflections\.two_theta\(",
-                        line)]
+    bad = []
+    for p in sorted(src.rglob("*.py")):
+        text = p.read_text(encoding="utf-8")
+        name = p.relative_to(src).as_posix()
+        if name not in allowed and "reflections" in text:
+            bad += [f"{name}:{n}" for n in _compiled_index_reads(text)]
     assert not bad, bad
+
+
+@pytest.mark.parametrize("line, seen", [
+    ("d = d_spacings(cp.reflections.index, *cell)", True),
+    ("d = np.asarray(d_spacings(model.phases[ip].reflections.index, *cell))", True),
+    ("d = d_spacings(\n    np.asarray(cp.reflections.index), *cell)", True),
+    ("d = lattice.d_spacings(cp.reflections.index[keep], *cell)", True),
+    ("t = cp.reflections.two_theta(cell, lam)", True),
+    ("d = d_spacings(model._row_index(cp, values), *cell)", False),
+    ("m = monomial_matrix(cp.reflections.index)", False),
+])
+def test_the_guard_sees_every_spelling_of_the_compiled_index(line, seen):
+    """It matched ``cp.reflections.index`` alone, and the data-support census, which
+    spells the phase ``model.phases[ip]``, read the compiled index unseen."""
+    assert bool(_compiled_index_reads(line)) is seen
 
 
 def test_the_satellites_are_the_phases_own_operations():
