@@ -347,6 +347,55 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-24 (seventh) — four calls that were never the package's to make (ghostshift runner, branch `wp2004-our-call`)
+
+Base: stack 11 (`7b58ac4d4`). Windows, `[dev]`, loaded PC. Every data set below is development data.
+
+**Overlapped Pawley intensities.** `PAWLEY_OVERLAP_UNRESOLVED`, its suggestion and its 30 % limit are gone.
+`RefinementResult.overlap_groups` lists every group, with the summed intensity and that sum's esd over the whole covariance.
+`PatternResult` and `SeriesEntry` carry it too.
+
+**A narrow background hump.** `HUMP_TOO_NARROW` no longer fires on an angle scan. `RefinementResult.hump_width_ratios` gives each
+hump's width over the instrument's. A real feature three widths wide and a hump that settled on an impurity line give the same
+ratio, so the ratio alone names neither. A time-of-flight bank keeps the warning, which is Mike's to judge.
+
+**A phase with a cell and no atoms.** Every picture draws the bare cell, decided once in `gui/structure3d.build`. No colour, type or
+layout rule changed. Left for the maintainer to see: the colour key still has an `Atoms` box with nothing under it, the title line
+cuts the note at the default pane width, and Parameters still lists the placeholder's row. The preview leaves the phase out of the
+curve (`gui-preview-cell-only`, WP-2358), and its title line now reads "Phase 'corundum' has no atoms". Five other sentences that
+held a bare phase name quote it the same way.
+
+**An ion with no X-ray table** keeps the neutral atom and its warning. Only the row's date is owed.
+
+**The dead-channel window, measured and not changed.** `DEAD_LEVEL_WINDOW_DEG` is 3°. The answer is the same from 1° to 5° on
+27 D1B patterns (24 measured, 3 with a planted pair) and on about 30 others with a σ column, none of which gives a false report.
+At 0.5° the dead pair is missed on 22 of the 24. From 6° the low-angle pair in the beam-stop shadow is reported too, and it is dead.
+Planted runs of 0.5 to 0.9° are found in 0 of 12 at 1° and in 12 of 12 from 1.5°. So 3° sits inside a plateau from 1.5° to 5°.
+
+**Settled by Claude, 2026-12-24, checked blind.** Both demotions rest on the 2026-11-16 entry of `docs/rulings.md` ("Demoting such a
+verdict to a field is not brought") and Rule 1. That replaces "Yue's, still open" for these two in the fourth entry below, and the
+line in WP-2005 that sent them to the maintainer. The bare cell rests on Rule 5, *Convention*: the CIF export, the bond table and
+the phase fractions already leave the placeholder out. The ion rests on Rule 1's last paragraph.
+
+**For the maintainer:** the name `hump_width_ratios`, since no program has a term for it (`overlap_groups` is the model's own name);
+a date on the dead-channel rows and on the ion's row.
+
+**For #2533** (Mike's, one-bank Pawley). It uses `PAWLEY_UNRESOLVED_REL` in `_undetermined_columns` and `_starts_a_stage`, in the
+manual and in one row. That constant is gone, so the PR needs one of its own. It edits the removed diagnostic and the hump row of
+`tof.md`, and one of its tests asserts the removed code. Its bank would fill `overlap_groups` as it stands.
+
+`generality-review` read the rows. Both new ones hold at tier 1. Three texts were corrected: the grouping constant also decides
+whether the last Pawley stage is solved again, a hump's ratio is `None` under an instrument width of 0.001°, and four comments
+still called the hump check a scan's. It asked for a line in the report naming each field. None was added, since the
+2026-11-21 entry of `docs/rulings.md` has a removed verdict print nowhere new.
+
+**Gates** (Windows, `[dev]`, 12 workers): the fast suite, 23 696 passed, 634 skipped, 44 xfailed and 4 failed. Two are
+`test_gui_dist.py`, since the GUI's build is left to main. Two were `reference/result.md` over its 50 000 characters. Its two new
+sections moved to `derived.md` and `instrument.md`, and the manual, help and validation files then pass (1 556). The 14 slow Pawley
+rows pass. GUI vitest 1 312 passed, svelte-check clean. Browser rows with a local build: the 3D viewer 15 passed; the title
+line, menus and Agent tab 39 passed and 2 failed. Those two wait for the page to lose focus, and fail the same with the
+committed build. The manual builds with `-W`, Vale has no error, and the reader's printout is the same as on stack 11.
+
 ### 2026-12-24 (sixth, while batching, ghostshift runner) — the strain screen's second stop is looser than its row said
 
 `r2` is the share of a pattern's width misfit that one anisotropic strain explains. The screen stops the fit
