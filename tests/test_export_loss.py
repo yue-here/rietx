@@ -929,7 +929,7 @@ def test_a_restraint_and_a_rigid_body_are_named_and_never_refused(
 
     (named,) = note(_constrained(kind))
     assert named.where == [_WHERE[kind]] and named.level == "warning"
-    assert "Set them in" in named.suggestion
+    assert f"Set {'it' if kind == 'rigid body' else 'them'} in" in named.suggestion
     assert note(_constrained(None)) == []
 
 
