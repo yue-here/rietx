@@ -371,6 +371,9 @@ and the distance to it in drawn widths. `tof_unmatched`, `kind` and `match_tol_u
 - `plot_for_vlm`'s title keys only what is drawn. The checker found the second half, the key to marks on a fit with none.
 - "no counts" in the montage's title and a dash in the GUI, the page's sign for a missing number.
 
+**Gates** (Windows, `[dev]`, five workers, other runners beside them), for this entry and WP-2003's of the same day. The slow report and bank rows with the CuCr₂O₄ ramp: 975 passed, 9 skipped, 1 xfailed.
+The touched, tree-wide and docs fast files: 2 359 passed, 12 skipped. Vitest: 1 325 passed. Not run: the full suite. `tests.reader_output` is unchanged against stack 13.
+
 *Next*: Mike's answer to the draft, which the lead holds. The GUI's bank rows are WP-2328's task.
 
 ### 2026-12-24 (tenth) — a report draws nothing twice (ghostshift runner, branch `report-cost`, on `wp2004-numbers-no-cutoff`)
