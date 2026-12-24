@@ -206,11 +206,8 @@ different bounds out of it, and no calibrated constant enters.
 ```{warning}
 This bounds the numerics and not the strain. It sits two orders of magnitude
 above anything a specimen produces (≈ 83 deg on a 10–80° scan), so it makes no
-judgement about whether a width is believable. That judgement is the
-`STRAIN_UNUSUALLY_LARGE` diagnostic, which fires above
-{{ STRAIN_FLAG_WIDTH }} deg, the top of a corpus of 606 solved refinements, and
-bounds nothing. Nanocrystalline and heavily defective specimens refine into that
-tail legitimately. Treat a flag there as a number to check.
+judgement about whether a width is believable. That judgement is yours.
+`RefinementResult.microstructure` gives the Δd/d each strain term implies.
 ```
 
 The bound is applied at the optimiser interface for one stage, and never on the

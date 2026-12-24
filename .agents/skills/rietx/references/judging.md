@@ -223,8 +223,7 @@ and reports it at pattern 0's wavelength, saying so through
 `SIZE_NORMALISED_ACROSS_WAVELENGTHS`. Each pattern's own structure copy
 carries the coefficient it needs; the crystallite behind them is one number.
 
-**`STRAIN_UNUSUALLY_LARGE` flags a coefficient
-outside its usual range, and `BOUND_HIT` or `FLOOR_HIT` on the same path says why it stopped
+**`BOUND_HIT` or `FLOOR_HIT` on a size or strain path says why it stopped
 there:** a width term pinned to a bound is a held value, not a measurement,
 and reads no differently in the table until you check for it.
 

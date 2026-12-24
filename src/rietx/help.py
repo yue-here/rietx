@@ -40,9 +40,6 @@ is a factor of 0.508 at 2θ = 90° and 0.878 at 30°.  The ratio *varies with
 angle*, so no phase scale absorbs it and it biases ADPs and phase fractions.
 The naming is the whole guard: a reader who can reach the computing function
 can check it, and a session renaming that function finds the entry by grep.
-A threshold goes further and is **pinned** — see
-``test_quoted_thresholds_are_the_codes_own`` in ``tests/test_help.py`` — because
-a number has a live constant to be held against where a sentence does not.
 
 ``typical`` is the one field with no live authority.  It is a range a reader can
 sanity-check their own number against, sourced from McCusker et al. (1999)
@@ -1090,9 +1087,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "derived from the fitted 2θ range, since a line cannot be wider than the "
             "interval it was measured over. It sits two orders of magnitude above any "
             "specimen, and `BOUND_HIT` reports it if reached. Setting max to any finite "
-            "value, however large, is your own claim and switches that default off. A "
-            "width past 1.5 deg raises `STRAIN_UNUSUALLY_LARGE`. That flag marks the "
-            "value and does not bound it."
+            "value, however large, is your own claim and switches that default off. The "
+            "Δd/d the width implies is in `RefinementResult.microstructure`."
         ),
         unit="deg 2θ", default="0.0",
         typical="0-0.3 deg",
@@ -5885,21 +5881,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the block in the last stage. Either refit "
             "makes the coefficients admissible, not measured, so compare a few starts. "
             "Do not quote the coefficients."
-        ),
-    ),
-    "STRAIN_UNUSUALLY_LARGE": HelpEntry(
-        title="Strain broadening is unusually large",
-        description=(
-            "A phase's strain broadening is far above the range seen in solved "
-            "refinements. It is physically possible, so the fit is finished and may be "
-            "right. A strain this large reaches across the pattern and competes with the "
-            "background and with overlapping phases. Check that the broad lines belong "
-            "to this phase and not to an unmodelled peak shape, an amorphous component "
-            "or a second phase. If the strain is on its limit, the bound set the width. "
-            "If the answer stage held the strain rather than refining it (a phase the "
-            "data cannot see, your own hold, or a plan that never freed it or fixed "
-            "it again), the message says held at and the suggestion names which: the "
-            "number is the value that stage started from, not a measurement."
         ),
     ),
     "TEXTURE_NOT_POSITIVE": HelpEntry(

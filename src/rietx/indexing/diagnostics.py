@@ -540,8 +540,8 @@ def refinement_width_diagnostics(measured: float,
                       "for this diffractometer. Do not quote intensities, "
                       "occupancies or ADPs until the widths agree.")
     else:
-        suggestion = ("Read STRAIN_UNUSUALLY_LARGE, BOUND_HIT and "
-                      "result.microstructure for a width term that ran away, then check "
+        suggestion = ("Read result.microstructure and "
+                      "BOUND_HIT for a width term that ran away, then check "
                       "that instrument.profile is not broader than this "
                       "diffractometer.")
     return [Diagnostic(

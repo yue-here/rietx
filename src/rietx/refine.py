@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from functools import wraps
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -13713,21 +13713,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     diagnostics = diagnostics + _scale_b_ridge_diagnostics(
         [model], [values], structure, stage_results)
 
-    # A strain broader than solved refinements normally use — a flag to check,
-    # not a bound (the bound is params.vector.strain_cap, one tier up).
-    # Both say "held at" for a path the answer did not move (WP-2073):
-    # the answer's ``moving_paths``, the set the parameter rows were read off.
-    # The suggestion names which hold kept it (the maintainer's follow-up).
-    stopped = _answer_stopped(stage_results)
-    refined = _stages_freed(stage_results)
-
-    def still(path: str) -> str | None:
-        return _still_case(path, table, stopped, refined)
-
-    diagnostics = diagnostics + _strain_flag_diagnostics(model, values, structure,
-                                                         set(table.moving_paths),
-                                                         still=still)
-
     # A refined occupancy past a full site (WP-2002): Atom.occ has no ceiling,
     # so this is what meets one.
     diagnostics = diagnostics + _occupancy_flag_diagnostics(
@@ -13740,9 +13725,9 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 
     # The width census against the answer's own widths (WP-1336, issue #249):
     # the one width check that looks at the data rather than at a refined
-    # coefficient, so it speaks where the two flags above have nothing to read
-    # — a model with no size or strain freed.  Why here and not as a
-    # precondition call: ``indexing.diagnostics.refinement_width_diagnostics``.
+    # coefficient, so it speaks where no size or strain term is freed.  Why
+    # here and not as a precondition call:
+    # ``indexing.diagnostics.refinement_width_diagnostics``.
     diagnostics = diagnostics + _width_census_diagnostics(model, values, structure,
                                                           significance, support_sigma)
 
@@ -16305,209 +16290,6 @@ def _scale_b_ridge_diagnostics(models: list[CompiledModel],
                 "phase also lifts the hold."),
         ))
     return out
-
-
-#: Sample strain (as a Lorentzian **FWHM** coefficient in deg 2θ, i.e. in
-#: ``lor_strain``'s own units) above which a refinement is flagged for a reader
-#: to adjudicate.  Not a bound — nothing is constrained by this number, and the
-#: fit that trips it is complete and may well be right.
-#:
-#: **Set from the corpus, not from taste.**  Surveyed across the 606 solved
-#: TOPAS ``.inp`` files of our archive (1213 strain records in 346 files;
-#: `strain_L` and the `Microstrain()` macro that wraps it, which is the same
-#: FWHM·tanθ convention as ``lor_strain``): median 0.076, p75 0.16, p90 0.68,
-#: p99 1.21, and the explicit ceilings those authors wrote by hand cluster at
-#: 0.1, 0.2, 0.3, 0.7, 1.0 and 1.5.  1.5 is the top of that band and just over
-#: the p99.
-#:
-#: What actually chose it is the **gap**, which is a more robust authority than
-#: a percentile in a corpus this heavily templated (a single calibration block
-#: copy-pasted into 78 files inflates any quantile).  Above 1.5 the corpus holds
-#: 8 of 1213 records (0.66 %) in 5 independent contexts, and every one was
-#: inspected: five are pegged at an author's own ``max 5`` ceiling and carry
-#: TOPAS's ``_LIMIT_MAX_5`` divergence annotation, one belongs to a phase named
-#: "pixie_dust" — an unindexed placeholder mid structure-solution — and the rest
-#: are a minor secondary phase absorbing an unmodelled peak shape.  So this
-#: threshold separates *fits* from *divergence signatures* in the corpus we
-#: have, rather than separating materials, and the nanocrystalline and heavily
-#: defective specimens that legitimately live in the 0.4–1.5 tail (dozens of
-#: independent files) stay below it and stay silent.
-#:
-#: ``gauss_strain`` is a variance in deg², so it is compared against the square
-#: of this width — one number, both terms, the same reasoning
-#: :func:`~rietx.params.vector.strain_cap_hi` uses for the bound.
-STRAIN_FLAG_WIDTH = 1.5
-
-
-def _strain_flag_diagnostics(model: CompiledModel, values: dict[str, float],
-                             structure: Structure,
-                             moving: set[str] | None = None, *,
-                             still: Callable[[str], str | None] | None = None,
-                             ) -> list[Diagnostic]:
-    """``STRAIN_UNUSUALLY_LARGE`` — a strain past what solved refinements use.
-
-    **The upper of two tiers, and the two do different jobs.**  One tier down,
-    :func:`~rietx.params.vector.strain_cap` is a solver bound derived from the
-    pattern's own 2θ extent; it protects the *numerics*, is not a judgement
-    about the specimen, and reports itself as ``BOUND_HIT`` on the path it
-    holds.  This tier protects the *interpretation*: it says a number is
-    surprising, which only a reader can settle.  Collapsing them into one
-    threshold would either flag honest broad-peak fits or permit the 1.1e5 that
-    :data:`~rietx.params.vector.strain_cap`'s docstring measures — the corpus
-    ceiling and the numerical fence are two orders of magnitude apart, and each
-    is wrong in the other's job.
-
-    So the register is deliberately *not* the Stephens cone's "not quotable".
-    A fit here is finished, and its strain is physically possible; what is
-    unusual is how far out in the corpus it sits.  It does not gate anything
-    ("report, never refuse"), and it is per-pattern, which is where a batch
-    caller most needs it — a series of 248 patterns cannot be read as 248
-    reports, and this is the kind of flag issue #141's batch verb would
-    aggregate.
-
-    ``microstrain`` blocks are deliberately **not** covered; see the module's
-    ``STRAIN_FLAG_WIDTH`` note and the PR that added it.  A declared Stephens
-    block *replaces* ``lor_strain`` — its isotropic direction is identically
-    that column, so the path is locked and the width law reads zero for it
-    (``CompiledModel.lor_strain_term``, WP-1467) — so its stored value is no
-    width and is not tested; the block's own Λ(hkl) is not an entry with a
-    width.
-
-    ``moving`` is the answer's ``ParameterTable.moving_paths``.  A path outside
-    it was not refined — a stage hold (``StageResult.held``: an absent phase,
-    WP-1301), a user hold, or never freed — so the message says the value was
-    *held at* what the stage was handed, never "refined to" it (WP-2073, the
-    rule of WP-1076 that a message naming its discriminator makes the claim).
-    ``None`` makes no claim about which paths moved and keeps the refined
-    wording, which is what a caller with no table has always read.
-    ``still`` says which case kept a path (:func:`_still_case`), and
-    the suggestion names that one; ``None``, or a case it cannot settle, keeps
-    the suggestion naming all three.
-    """
-    # **Runs on both arms**, and the threshold is one number for
-    # both because the quantity is: ``lor_strain`` is a tanθ coefficient in
-    # deg 2θ on a scan and the *same* coefficient on a bank, which reads it as
-    # Δd/d = radians(c)/2 (``model.forward_tof.sample_broadening_terms``) — the
-    # λ-free half of WP-1131's asymmetry.  The corpus behind the threshold is
-    # constant-wavelength TOPAS, but what it measures is a fractional spread in
-    # d, so it transfers; the size twin below is the one that had to change its
-    # arithmetic.
-    out: list[Diagnostic] = []
-    for ip in range(len(model.phases)):
-        name = structure.phases[ip].name
-        for term, width in (
-                ("lor_strain", None if structure.phases[ip].microstrain is not None
-                 else values.get(f"phases.{ip}.lor_strain")),
-                ("gauss_strain", _sqrt_or_none(values.get(f"phases.{ip}.gauss_strain")))):
-            if width is None or not width > STRAIN_FLAG_WIDTH:
-                continue
-            path = f"phases.{ip}.{term}"
-            held = moving is not None and path not in moving
-            out.append(Diagnostic(
-                level="warning", code="STRAIN_UNUSUALLY_LARGE",
-                where=[path], value=float(width),
-                message=(f"Phase {ip} ({name}) "
-                         + (f"held {term} at" if held else f"refined {term} to")
-                         + f" a strain broadening of {width:.4g} deg (FWHM "
-                         f"coefficient of tanθ), {width / STRAIN_FLAG_WIDTH:.0f}× "
-                         f"the flag threshold of {STRAIN_FLAG_WIDTH}."),
-                suggestion=(_HELD_FLAG_SUGGESTIONS[still(path) if still else None]
-                            if held else
-                            "Check whether BOUND_HIT fired on the same path. "
-                            "If the specimen really is this defective, the "
-                            "value stands; this flag changes nothing in the fit."),
-            ))
-    return out
-
-
-#: The suggestion the two width flags carry when the flagged path did not move
-#: in the answer (WP-2073), keyed by which way a path is still
-#: :func:`_still_case` established: a stage hold (``StageResult.held``), the
-#: caller's hold (:meth:`Refinement.hold`), a plan that never freed it, or a
-#: plan that refined it and then fixed it (``turn_off``).  The
-#: message says "held at" once and no more (the maintainer cut a second
-#: sentence that repeated it, 2026-11-17).  ``None``, a case the records do not
-#: settle (a tied path, or no stage record), keeps the text naming all three.
-_HELD_FLAG_SUGGESTIONS: dict[str | None, str] = {
-    "stage": ("The answer stage held the path (StageResult.held names it), and "
-              "PHASE_UNCONSTRAINED says why. This flag changes nothing in the fit."),
-    "caller": ("Your hold kept the path (Refinement.hold), so the value is yours. "
-               "This flag changes nothing in the fit."),
-    "plan": ("No stage of the plan left the path free, so the value is the one "
-             "handed in. This flag changes nothing in the fit."),
-    "earlier": ("An earlier stage refined the path and the plan then fixed it "
-                "(StageResult.freed and StageResult.fixed), so the value is that "
-                "stage's. This flag changes nothing in the fit."),
-    None: ("If StageResult.held names the path, PHASE_UNCONSTRAINED says why the "
-           "stage held it; otherwise your hold or the plan kept it, and the value "
-           "is yours. This flag changes nothing in the fit."),
-}
-
-
-def _still_case(path: str, table: ParameterTable,
-                stopped: Iterable[str] | None,
-                refined: Iterable[str] = (),
-                ) -> Literal["stage", "caller", "plan", "earlier"] | None:
-    """Which way a path the answer did not move was kept still
-    (WP-2073, the maintainer's follow-up on #1477).
-
-    Read off the answer's own records, each case by a positive test: the
-    caller's hold is :meth:`ParameterTable.held_by` (the table's register,
-    never the verb's), on the path or on a source its tie follows; a stage hold
-    is the path, or a tie source, among ``stopped``, the columns the **answer
-    stage** held and what each stopped (``StageResult.held`` and
-    ``held_reach``, as :func:`_phase_conditions` reads them); an earlier stage
-    is the path, or a tie source, among ``refined``, what the stages freed
-    (:func:`_stages_freed`), so a strain a later ``turn_off`` fixed is not
-    called handed in; and the plan is
-    what is left for an untied, unheld path once these are excluded, which needs
-    the stage record, so ``stopped`` ``None`` never reads as "plan".  ``None``
-    where the records do not settle it (a locked or tied path the two tests
-    miss, a path not in ``table``): the caller gets the text naming all three.
-    """
-    entry = next((e for e in table.entries if e.path == path), None)
-    if entry is None or entry.locked:
-        return None
-    sources = {path, *(s for s, _ in entry.tie.terms)} if entry.tie else {path}
-    if any(table.held_by(q) == "caller" for q in sources):
-        return "caller"
-    if stopped is None:
-        return None
-    if not sources.isdisjoint(stopped):
-        return "stage"
-    if not sources.isdisjoint(refined):
-        return "earlier"
-    if entry.tie is None and not entry.held:
-        return "plan"
-    return None
-
-
-def _answer_stopped(stage_results: list[StageResult] | None) -> set[str] | None:
-    """The paths the answer stage held: its ``held`` columns and every tied
-    entry each stopped (``held_reach``), for :func:`_still_case`; ``None``
-    with no stage record."""
-    if not stage_results:
-        return None
-    last = stage_results[-1]
-    return {*last.held, *(q for reach in last.held_reach.values() for q in reach)}
-
-
-def _stages_freed(stage_results: list[StageResult] | None) -> set[str]:
-    """Every column any stage refined (``StageResult.freed``, which leaves out
-    what the stage held), for :func:`_still_case`."""
-    return {q for sr in stage_results or () for q in sr.freed}
-
-
-def _sqrt_or_none(variance: float | None) -> float | None:
-    """A Gaussian **variance** (deg²) as the width it contributes (deg).
-
-    ``gauss_strain`` multiplies tan²θ, so its square root is the quantity
-    comparable with ``lor_strain`` and with the corpus's ``strain_G`` — the
-    conversion that lets :data:`STRAIN_FLAG_WIDTH` be one number.
-    """
-    if variance is None or not variance > 0.0:
-        return None
-    return math.sqrt(float(variance))
 
 
 def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],

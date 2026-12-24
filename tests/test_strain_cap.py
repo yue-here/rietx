@@ -18,15 +18,12 @@ The consequences were a starved 16 wt % phase, weight fractions inflated ×1.19
 and a covariance that overflowed until 179 of 248 patterns returned
 weight-fraction esds above 100 wt %.
 
-Two tiers, because the numbers do two jobs and are two orders of magnitude
-apart:
-
-* ``params.vector.strain_cap`` — a **solver bound** derived from the pattern's
-  own fitted 2θ extent (a line wider than the interval it was measured over is
-  not a line).  Protects the numerics, says nothing about the specimen, and
-  reports itself through the ``BOUND_HIT`` machinery that already existed.
-* ``refine.STRAIN_FLAG_WIDTH`` — a **flag** set from the corpus of 606 solved
-  TOPAS refinements.  Protects the interpretation, changes no number.
+``params.vector.strain_cap`` is a **solver bound** derived from the pattern's
+own fitted 2θ extent (a line wider than the interval it was measured over is
+not a line).  It protects the numerics, says nothing about the specimen, and
+reports itself through the ``BOUND_HIT`` machinery that already existed.  The
+second tier, a flag at 1.5 deg on the refined value, was removed (WP-2005); the
+strain is read from ``RefinementResult.microstructure``.
 
 The rule the whole design turns on is identity: a bound is never free, since
 TRF takes its per-coordinate trust-region scale from the distance to it, so a
@@ -59,7 +56,6 @@ from rietx.params.vector import (
     strain_cap,
     strain_cap_hi,
 )
-from rietx.refine import STRAIN_FLAG_WIDTH
 
 
 def _cell() -> rx.Cell:
@@ -117,10 +113,9 @@ def test_the_cap_is_self_scaling_rather_than_a_constant():
     assert narrow < lab < synchrotron
     # Generous by construction: the tightest of the three is a deliberately
     # pathological 10°-wide window at high angle, and even that clears the
-    # TOPAS protocol's 0.3 on this data by 40× and the tier-2 flag by 8×.  A
-    # cap that could fire on an honest fit would be worse than no cap.
+    # TOPAS protocol's 0.3 on this data by 40×.  A cap that could fire on an
+    # honest fit would be worse than no cap.
     assert min(lab, synchrotron, narrow) > 30 * 0.3
-    assert min(lab, synchrotron, narrow) > 5 * STRAIN_FLAG_WIDTH
 
 
 def test_a_range_that_states_nothing_caps_nothing():
@@ -261,89 +256,6 @@ def test_a_locked_lor_strain_cannot_be_capped():
     table.freeze_strain_cap(strain_cap(10.0, 80.0))
     assert "phases.0.lor_strain" not in table.free_paths
     table.bounds()   # and it does not raise
-
-
-# ----------------------------------------------------------------------
-# tier 2: the flag, and what it must not do
-# ----------------------------------------------------------------------
-def test_the_flag_sits_above_the_corpus_of_solved_refinements():
-    """Set from the archive's 606 TOPAS refinements, not from taste.
-
-    p99 of 1213 strain records is 1.21 and the hand-written ceilings those
-    authors used top out at 1.5; above that the corpus holds 8 records in 5
-    contexts, every one a divergence signature.  Pinned so that a later edit
-    to the constant has to argue with the survey.
-    """
-    assert STRAIN_FLAG_WIDTH == 1.5
-    # two orders of magnitude below the numerical fence on a normal lab scan:
-    # the tiers must not collapse into each other
-    assert strain_cap(10.0, 80.0) > 30 * STRAIN_FLAG_WIDTH
-
-
-def test_a_legitimately_broad_fit_is_not_flagged():
-    """The regression that matters: nanocrystalline and defective specimens
-    live in the corpus's 0.4-1.5 tail (dozens of independent files) and must
-    stay silent, or the flag is noise and gets ignored."""
-    from rietx.refine import _strain_flag_diagnostics
-
-    structure = rx.Structure(phases=[_phase("nanocrystalline")])
-    for width in (0.3, 0.7, 1.2, 1.5):
-        values = {"phases.0.lor_strain": width, "phases.0.gauss_strain": 0.0}
-        assert _strain_flag_diagnostics(_FakeModel(), values, structure) == [], width
-
-
-def test_the_flag_names_the_phase_and_the_value():
-    from rietx.refine import _strain_flag_diagnostics
-
-    structure = rx.Structure(phases=[_phase("mayenite")])
-    found = _strain_flag_diagnostics(
-        _FakeModel(),
-        {"phases.0.lor_strain": 2.2e5, "phases.0.gauss_strain": 0.0},
-        structure)
-    assert [d.code for d in found] == ["STRAIN_UNUSUALLY_LARGE"]
-    d = found[0]
-    assert d.where == ["phases.0.lor_strain"]
-    assert d.value == pytest.approx(2.2e5)
-    assert "mayenite" in d.message and "2.2e+05" in d.message
-    assert "146667× the flag threshold of 1.5" in d.message   # 2.2e5 / 1.5
-    assert "BOUND_HIT" in d.suggestion
-    assert d.level == "warning"
-
-
-def test_a_lor_strain_under_a_stephens_block_is_not_flagged():
-    """WP-1467: the block replaces lor_strain, so its stored value is no
-    width the model draws, and flagging it would describe a width that is
-    not there."""
-    from rietx.refine import _strain_flag_diagnostics
-
-    phase = _phase("mayenite")
-    phase.microstrain = rx.StephensStrain.isotropic(600.0, phase.cell)
-    structure = rx.Structure(phases=[phase])
-    assert _strain_flag_diagnostics(
-        _FakeModel(),
-        {"phases.0.lor_strain": 2.2e5, "phases.0.gauss_strain": 0.0},
-        structure) == []
-
-
-def test_the_flag_reads_gauss_strain_as_a_variance():
-    """``gauss_strain`` is deg², so it is compared as its square root.
-
-    Without the conversion the flag would fire on every Gaussian variance above
-    1.5 deg² — a width of only 1.22 deg — and be wrong about the units.
-    """
-    from rietx.refine import _strain_flag_diagnostics
-
-    structure = rx.Structure(phases=[_phase()])
-    below = {"phases.0.lor_strain": 0.0,
-             "phases.0.gauss_strain": STRAIN_FLAG_WIDTH ** 2 * 0.9}
-    above = {"phases.0.lor_strain": 0.0,
-             "phases.0.gauss_strain": STRAIN_FLAG_WIDTH ** 2 * 1.5}
-    assert _strain_flag_diagnostics(_FakeModel(), below, structure) == []
-    flagged = _strain_flag_diagnostics(_FakeModel(), above, structure)
-    assert [d.where for d in flagged] == [["phases.0.gauss_strain"]]
-    # reported as the width it contributes, not as the stored variance
-    assert flagged[0].value == pytest.approx(
-        math.sqrt(STRAIN_FLAG_WIDTH ** 2 * 1.5))
 
 
 # ======================================================================
@@ -503,18 +415,11 @@ def test_one_selector_answers_which_line_reads_a_size():
 
 
 # ======================================================================
-# tier 2 in a JOINT (joint) refinement
+# the size and the strain a joint fit reports
 # ======================================================================
 def _broad_structure(strain: float, size_coeff: float) -> rx.Structure:
-    """One phase whose sample widths sit past the strain flag, held there.
-
-    Held (``vary=False``) rather than refined on purpose: a flag reads the
-    *value* a result carries, so this asks the question the reviewer's finding is
-    about — does the joint result builder look? — without a synthetic fit having
-    to be coaxed into a runaway first.  It also keeps tier 1 out of the way: an
-    unfree entry is no column of θ, so no bound is applied and nothing but the
-    flag can move.
-    """
+    """One phase with a wide sample size and strain, held (``vary=False``):
+    the test reads how a result reports the values, not how a fit finds them."""
     p = rx.Parameter
     return rx.Structure(phases=[rx.Phase(
         name="broad", space_group="P m -3 m", cell=_cell(),
@@ -539,7 +444,7 @@ def _flat_pattern(instrument, tt_lo: float, tt_hi: float) -> rx.PatternData:
                           intensity=(np.maximum(y, 1.0) + 10.0).tolist())
 
 
-#: 2.0 deg against a 1.5 flag, and a 3 nm crystallite at Cu Kα.
+#: 2.0 deg, and a 3 nm crystallite at Cu Kα.
 _JOINT_STRAIN = 2.0
 _JOINT_SIZE_COEFF = size_coefficient_for_size(30.0, 1.5406, SCHERRER_K)
 
@@ -576,13 +481,6 @@ def test_a_joint_fit_reads_one_size_and_one_strain_off_the_shared_columns():
     result = ref.fit(patterns, plan=plan)
 
     assert len(result.patterns) == 2
-    for hist in result.patterns:
-        # strain is λ-free, so the two patterns report the one shared number
-        (flag,) = [d for d in hist.diagnostics if d.code == "STRAIN_UNUSUALLY_LARGE"]
-        assert flag.value == _JOINT_STRAIN
-        assert flag.where == ["phases.0.lor_strain"]
-    assert "STRAIN_UNUSUALLY_LARGE" not in {d.code for d in result.diagnostics}
-
     for r in (result, result.for_pattern(0), result.for_pattern(1)):
         block, = r.microstructure
         assert block.term("lor_size").value == pytest.approx(30.0, rel=1e-3)   # Å

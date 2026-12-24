@@ -323,7 +323,6 @@
   "diagnostics:STEPHENS_ESD_FACE_DEPENDENT",
   "diagnostics:STEPHENS_ESD_UNAVAILABLE",
   "diagnostics:STEPHENS_STRAIN_NOT_POSITIVE",
-  "diagnostics:STRAIN_UNUSUALLY_LARGE",
   "diagnostics:TEXTURE_NOT_POSITIVE",
   "diagnostics:TOF_CHANNEL_WIDTH_APPLIED",
   "diagnostics:TOPAS_BLOCK_SKIPPED",

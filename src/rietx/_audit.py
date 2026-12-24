@@ -3994,7 +3994,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: sigma^2(M) is a variance and cannot be negative (Stephens 1999); "
                   "fires exactly where the refined coefficients give one below zero past "
                   "staged.STEPHENS_CONE_TOL (tier 1)")),
-    Row("STRAIN_UNUSUALLY_LARGE", "code"),
     Row("TEXTURE_NOT_POSITIVE", "code", tier=1, ambiguity=1,
         evidence=("physics: a pole density cannot be negative; fires exactly where the "
                   "truncated series goes below zero on the sphere past "
@@ -9829,7 +9828,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.SPECIES_FALLBACK_MIN_DELTA_FRAC", "constant", tier=1, value=0.0,
         evidence=("arithmetic: a cut of 0 gates nothing (|delta| < 0 never holds), so every "
                   "substitution is reported; the maintainer's choice on issue #202")),
-    Row("rietx.refine.STRAIN_FLAG_WIDTH", "constant", value=1.5),
     Row("rietx.refine._CENTROID_SITES_NAMED", "constant", value=12),
     Row("rietx.refine._SUPPLIED_POLARIZATION", "constant", tier=1, value=(0.5, 0.99),
         evidence=("arithmetic: the two polarisation values the package's presets and the "
@@ -13354,7 +13352,6 @@ ROWS: tuple[Row, ...] = (
                  "schedule, WP-2047's per-evaluation windows) are the package's."),
         approved="2026-10-25"),
     Row("STEPHENS_STRAIN_NOT_POSITIVE.suggestion", "suggestion", value=1),
-    Row("STRAIN_UNUSUALLY_LARGE.suggestion", "suggestion", value=1),
     Row("TEXTURE_NOT_POSITIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names a lower order, held top terms, or the LM driver; picks "
                   "none")),
@@ -13503,8 +13500,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "STAGE_MAX_ITER.suggestion",
     "STAGE_PATH_NOT_FREE.suggestion",
     "STEPHENS_STRAIN_NOT_POSITIVE.suggestion",
-    "STRAIN_UNUSUALLY_LARGE",
-    "STRAIN_UNUSUALLY_LARGE.suggestion",
     "rietx.background.diagnostics.CUTOFF_MIN_DEG",
     "rietx.background.diagnostics.DEAD_LEVEL_FRACTION",
     "rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG",
@@ -13611,7 +13606,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.refine.RESONANT_ABSORBER_SEVERE_BARN",
     "rietx.refine.ROUGHNESS_MIN_DEPRESSION",
     "rietx.refine.Refinement.run_stage:correlation_guard",
-    "rietx.refine.STRAIN_FLAG_WIDTH",
     "rietx.refine._CENTROID_SITES_NAMED",
     "rietx.refine._dedup_high_correlations.suggestion",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
@@ -13812,7 +13806,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "STAGE_MAX_ITER",
     "STAGE_PATH_UNKNOWN",
     "STEPHENS_STRAIN_NOT_POSITIVE",
-    "STRAIN_UNUSUALLY_LARGE",
     "TEXTURE_NOT_POSITIVE",
     "TOPAS_BLOCK_SKIPPED",
     "TOPAS_CELL_COUPLING_DROPPED",

@@ -120,7 +120,6 @@ from .refine import (
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_chi2_share,
-    _answer_stopped,
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
@@ -208,10 +207,7 @@ from .refine import (
     _site_glob_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
-    _stages_freed,
     _start_support,
-    _still_case,
-    _strain_flag_diagnostics,
     _symmetry_silence_diagnostics,
     _tick_rows,
     _tie_terms,
@@ -357,9 +353,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_extra_peak_diagnostics": (
         (PATTERN,), "a declared peak lives on one instrument's "
                       "extra_components, against that pattern's ticks"),
-    "_strain_flag_diagnostics": (
-        (PATTERN,), "read off each pattern's own copy (λ-free, repeated "
-                      "so a pattern's list is complete on its own)"),
     "_width_census_diagnostics": (
         (PATTERN,), "the census is one pattern's channels against one "
                       "instrument's fitted widths (WP-1336); a joint fit that "
@@ -3988,34 +3981,10 @@ class JointRefinement:
             diags.extend(_wavelength_calibration_diagnostics(
                 self._declared_wavelengths[h], table, values, esd_h,
                 pinned_by=_WAVELENGTH_PINNED_BY_HELD_PATTERN, h=h))
-            # The strain flag, per pattern: λ-free, and repeated for the same
-            # reason the absorption and wavelength rows above are — a caller
-            # reads one pattern's diagnostics and must not have to know that
-            # this one row lives somewhere else.
-            moving_h = set(table.moving_paths)
-            # which hold kept a still path (WP-2073): the answer stage's held
-            # columns cut to this pattern's own names, as the origin findings
-            # cut ``freed`` (``_joint_origin_findings``), and this pattern's
-            # table for the caller's hold
-            def own(names, prefix=f"pattern.{h}."):
-                return {_unscoped(q) for q in names
-                        if q.startswith(prefix) or not q.startswith("pattern.")}
-
-            stopped_h = _answer_stopped(stage_results)
-            if stopped_h is not None:
-                stopped_h = own(stopped_h)
-
-            def still_h(path, table=table, stopped=stopped_h,
-                        refined=own(_stages_freed(stage_results))):
-                return _still_case(path, table, stopped, refined)
-
-            diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h,
-                                                  still=still_h))
             # The data-side width check (WP-1336), per pattern for the same
             # reason: its comparator is this instrument's fitted widths on this
             # pattern's channels, the one place a too-narrow declared profile
-            # shows when no size or strain term is freed to give the flags above
-            # a number to read.
+            # shows when no size or strain term is freed.
             diags.extend(_width_census_diagnostics(model, values, struct,
                                                    sigma=support_sigma))
             # What this pattern's own radiation is owed (WP-1344): each of

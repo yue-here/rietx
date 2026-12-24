@@ -969,13 +969,11 @@ def strain_cap(tt_min: float, tt_max: float) -> float:
     already use: a bound the measurement itself states.
 
     It is also *generous by construction*.  On a 10–80° scan it is ≈ 83.4 deg:
-    278× the TOPAS protocol's 0.3, 56× the ``STRAIN_UNUSUALLY_LARGE`` flag
-    below, and still 1300× under the runaway above.  That separation is the
-    design and not slack — this fence is not the judgement about whether a
-    strain is *believable*, which is a question about the sample that only a
-    reader can settle.  That judgement is
-    :data:`~rietx.refine.STRAIN_FLAG_WIDTH`, set from the corpus of solved
-    refinements, which changes no number and only speaks.
+    278× the TOPAS protocol's 0.3 and still 1300× under the runaway above.
+    That separation is the design and not slack — this fence is not the
+    judgement about whether a strain is *believable*, which is a question about
+    the sample that only a reader can settle, off
+    ``RefinementResult.microstructure``.
 
     **Enforced at stage granularity**, exactly like :func:`cell_window`, and
     with the same consequence: a single stage that starts below the cap is

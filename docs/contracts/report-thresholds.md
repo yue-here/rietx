@@ -433,8 +433,9 @@ diagnostic ``HIGH_CORRELATION`` is raised at ``info`` and suggests nothing.  No
 gate moved.
 
 Also in 1.29 (WP-2005, the generality audit's rulings of 2026-11-22):
-``SIZE_UNUSUALLY_SMALL`` is removed with ``SIZE_FLAG_SIZE_A``.  It fired on a
-threshold of rietx's own.  The size is ``MicrostructureTerm.value`` on
+``SIZE_UNUSUALLY_SMALL`` and ``STRAIN_UNUSUALLY_LARGE`` are removed with
+``SIZE_FLAG_SIZE_A`` and ``STRAIN_FLAG_WIDTH``.  Each fired on a threshold of
+rietx's own.  The size and the strain are ``MicrostructureTerm.value`` on
 ``RefinementResult.microstructure``.  No fitted number moved.
 
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
