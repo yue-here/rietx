@@ -15,9 +15,9 @@ row carries its evidence: `(Measured: …)` names the run and its number,
 
 **9d.1 You did not have to arrange any of this, and you cannot forget to.**
 Every `fit`, `run_stage`, `refine` and `refine_sequential` writes a run
-directory to disk whether or not you passed `events=`. There is no flag to set
-first and nothing to remember, so the correct action when a human asks to watch
-is to point them at a command, never to restart the fit with telemetry on.
+directory to disk whether or not you passed `events=`. No flag is needed,
+so when a human asks to watch, point them at a command; never restart the fit
+with telemetry on.
 
 *(Measured: WP-1403's acceptance — a plain `fit()` in an empty directory leaves
 one run the watcher lists, 204 kB over six files on the synthetic five-stage
@@ -195,3 +195,5 @@ or their next fit frees it. Asked about "this peak", `attach()`
 again, read `live.view`; if `withheld`, ask. Then loop on `live.wait_for_reply()` for notes and
 answers. After a decline with no reason, stop and wait.
 *(Measured: WP-2390.)*
+
+**9d.12 `preview=True`:** [api-figure](api-figure.md). *(Measured: WP-1949)*
