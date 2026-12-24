@@ -4264,7 +4264,7 @@ def _direction_gaps(forward: SeriesResult,
     for path in forward.paths(varied_only=False):
         if path in relative:
             continue
-        f, b = forward.trajectory(path), backward.trajectory(path)
+        f, b = forward._points(path), backward._points(path)
         first_in_b: dict[str, int] = {}
         for j, label in enumerate(b.labels):
             first_in_b.setdefault(label, j)

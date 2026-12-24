@@ -95,9 +95,9 @@ def test_every_action_kind_is_classified_and_the_split_is_declared():
         assert rule.kind == kind
         how.setdefault(rule.how, []).append(kind)
     assert len(how["stage"]) == 13
-    assert how["index"] == ["reindex_or_recheck_cell"]
+    assert set(how) == {"stage", "advice"}
     assert sorted(how["advice"]) == [
-        "add_impurity_phase", "increase_background_flexibility"]
+        "increase_background_flexibility"]
 
     # a note is the substitute for a button, so it exists exactly where there is
     # no button — and a `stage` kind's explanation is the suggestion's own
@@ -137,7 +137,7 @@ def test_an_applicable_action_is_one_stage_named_after_its_kind():
                               shift_over_esd_tol=0.1).api_call()
 
     with pytest.raises(ValueError, match="not carried out by a stage"):
-        stage_for(_action("add_impurity_phase"))
+        stage_for(_action("increase_background_flexibility"))
 
 
 def test_the_echoed_line_carries_the_plan_settings_the_stage_will_run_at():
@@ -168,11 +168,10 @@ def test_the_echoed_line_carries_the_plan_settings_the_stage_will_run_at():
 def test_advice_kinds_refuse_in_their_own_words_rather_than_silently():
     """"Unapplicable" is a statement with content, not an absent button."""
     free = {"phases.0.scale": "", "instrument.background.0": ""}
-    for kind in ("add_impurity_phase",
-                 "increase_background_flexibility"):
-        why = refusal(_action(kind, ["phases.*.scale"]), held=free)
-        assert why.startswith("not a one-click action")
-        assert RECIPES[kind].note in why
+    kind = "increase_background_flexibility"
+    why = refusal(_action(kind, ["phases.*.scale"]), held=free)
+    assert why.startswith("not a one-click action")
+    assert RECIPES[kind].note in why
 
     # The background kind stays advice for a structural reason, not for want
     # of evidence: a Chebyshev term is a property of the model, not a member of
@@ -182,19 +181,24 @@ def test_advice_kinds_refuse_in_their_own_words_rather_than_silently():
     assert "biasing ADPs" in note
 
 
-@pytest.mark.parametrize("kind", ["collect_better_data",
-                                  "decrease_background_flexibility"])
-def test_a_stored_report_naming_a_removed_kind_opens_without_it(kind):
-    """WP-2004 and WP-2005 took a kind each out of ``ActionKind``.  A report
-    stored with one still opens, and keeps its other suggestions.  A kind that
-    never existed is still refused."""
+@pytest.mark.parametrize("kind, execution", [
+    ("collect_better_data", "advice"),
+    ("decrease_background_flexibility", "advice"),
+    ("add_impurity_phase", "advice"),
+    ("reindex_or_recheck_cell", "index")])
+def test_a_stored_report_naming_a_removed_kind_opens_without_it(kind, execution):
+    """WP-2004 and WP-2005 took kinds out of ``ActionKind``.  A report stored
+    with one still opens, and keeps its other suggestions, without the kind
+    among their ``alternatives``.  A kind that never existed is still refused."""
     from rietx.report.schemas import FitReport, StageReport
 
     keep = _action("refine_cell", ["phases.*.cell.*"]).model_dump(mode="json")
-    gone = {**keep, "kind": kind}
+    keep["alternatives"] = [kind, "refine_zero_shift"]
+    gone = {**keep, "kind": kind, "execution": execution}
     report = FitReport(rwp=0.1, gof=1.0, summary="s").model_dump(mode="json")
     opened = FitReport.model_validate({**report, "suggested_actions": [gone, keep]})
     assert [a.kind for a in opened.suggested_actions] == ["refine_cell"]
+    assert opened.suggested_actions[0].alternatives == ["refine_zero_shift"]
     rung = opened.for_stage("s").model_dump(mode="json")
     assert [a.kind for a in StageReport.model_validate(
         {**rung, "actions": [gone, keep]}).actions] == ["refine_cell"]
@@ -223,33 +227,11 @@ def test_a_stored_report_naming_a_second_texture_axis_opens():
     from rietx.report.schemas import FitReport
 
     row = {"phase_index": 0, "best_axis": [0, 0, 1], "march_coefficient": 0.7,
-           "r2": 0.8, "n_reflections_used": 12, "detected": True, "caveat": None,
+           "r2": 0.8, "n_reflections_used": 12, "detected": True, "caveat": "an impurity",
            "runner_up_axis": [1, 0, 0], "runner_up_r2": 0.6}
     report = FitReport(rwp=0.1, gof=1.0, summary="s").model_dump(mode="json")
     opened = FitReport.model_validate({**report, "texture": [row]}).texture[0]
     assert opened.best_axis == (0, 0, 1) and opened.candidates == []
-
-
-def test_indexing_is_applicable_now_that_the_engine_exists():
-    """The refusal a client could watch expire — expired (WP-1024, via WP-1037).
-
-    This test's first version was a sentinel: it asserted the live flag
-    ``is False`` so it would fail the day the engine landed and demand the
-    applicable branch.  It slept through the event it was set for — the flag's
-    ``hasattr`` name was wrong (``index`` against an export named
-    ``index_pattern``), so the flag stayed ``False`` with the engine present.
-    ``test_capabilities.py`` now meta-tests the name against ``__all__``; what
-    is left to assert here is both sides of the gate on the live flag.
-    """
-    action = _action("reindex_or_recheck_cell", ["phases.*.cell.*"])
-    held = {"phases.0.cell.a": ""}
-    # a build that reports no engine still gets the refusal, with the reason…
-    why = refusal(action, held=held, indexing=False)
-    assert "features['indexing']" in why
-    # …and the live flag now takes the applicable branch
-    assert rx.capabilities().features["indexing"] is True
-    assert refusal(action, held=held,
-                   indexing=rx.capabilities().features["indexing"]) == ""
 
 
 def test_the_veto_outranks_every_other_reason():
@@ -278,7 +260,7 @@ def test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest(n_active):
 
     kinds = ["refine_zero_shift", "refine_cell", "refine_profile_widths",
              "refine_scale", "refine_biso", "refine_preferred_orientation",
-             "refine_sample_displacement", "add_impurity_phase",
+             "refine_sample_displacement", "refine_sample_transparency",
              "refine_axial_asymmetry"]
     active = [_action(k) for k in kinds[:n_active]]
     vetoed = [_action("refine_cell", vetoed_by="already refined")]
