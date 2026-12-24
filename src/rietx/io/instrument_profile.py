@@ -1494,6 +1494,7 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             clauses.append(
                 "The peak tail has no PRCF type 3 term, so it was not "
                 "written.")
+        clauses += _peak_equation_clauses(instrument)
         if instrument.extra_components:
             clauses.append(
                 f"{len(instrument.extra_components)} extra component(s) were "
@@ -2138,6 +2139,14 @@ def from_instrument_gsas2(instrument: Instrument, *,
     return write_instprm(items)
 
 
+def _peak_equation_clauses(instrument: Instrument) -> list[str]:
+    """What a ``.prm`` or an ``.instprm`` says of each equation it leaves out."""
+    from .projects.export_loss import peak_equations
+
+    return [f"The {words} was not written, since the file has no term for one."
+            for _, words in peak_equations(instrument=instrument)]
+
+
 def _record_not_written(instrument: Instrument, *, background: bool = False) -> None:
     """The export dialog's lines for what a ``.prm`` or an ``.instprm`` does
     not state (WP-2378): each setting in use, one line each, in the order the
@@ -2145,7 +2154,7 @@ def _record_not_written(instrument: Instrument, *, background: bool = False) -> 
     item (an ``.instprm``; a ``.prm`` has none to lose, as it never holds one).
     """
     from ..help import _setting_words
-    from .projects.export_loss import record
+    from .projects.export_loss import PEAK_EQUATION, peak_equations, record
     geometry, profile = instrument.geometry, instrument.profile
     if background and instrument.background is not None:
         record("instrument.background", "Background")
@@ -2168,6 +2177,8 @@ def _record_not_written(instrument: Instrument, *, background: bool = False) -> 
         record("instrument.profile.box_a", "Monochromator box")
     if tail_in_use(instrument):
         record("instrument.profile.tail_extent", "Peak tail")
+    for path, _ in peak_equations(instrument=instrument):
+        record(path, PEAK_EQUATION)
     if instrument.extra_components:
         record("instrument.extra_components", "Extra background peaks")
     if any(p.vary for p in _iter_parameters(instrument)):
@@ -2220,6 +2231,7 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
     if tail_in_use(instrument):
         clauses.append(
             "The peak tail has no .instprm item, so it was not written.")
+    clauses += _peak_equation_clauses(instrument)
     if instrument.extra_components:
         clauses.append(
             f"{len(instrument.extra_components)} extra component(s) were not "
