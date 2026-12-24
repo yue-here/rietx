@@ -667,6 +667,19 @@ def test_staged_false_in_a_series_and_a_joint_fit():
     assert _all_at_once_stages(joint.result_) == ["all_at_once"]
 
 
+def test_staged_reaches_the_fit_through_every_one_call_form():
+    """``refine_joint`` took ``staged=`` and dropped it (issue #2562)."""
+    data = synthesize()
+    structure, instrument = perturbed_models()
+    instruments = [instrument, instrument.model_copy(deep=True)]
+    joint = rx.refine_joint([data] * 2, structure, instruments, plan="mccusker_default",
+                            staged=False, telemetry=False)
+    assert _all_at_once_stages(joint) == ["all_at_once"]
+    single = rx.refine(data, *perturbed_models(), plan="mccusker_default",
+                       staged=False, telemetry=False)
+    assert _all_at_once_stages(single) == ["all_at_once"]
+
+
 @pytest.mark.parametrize("call", [
     lambda d: Refinement(*_flagged_models()).fit(d, refit="stages"),
     lambda d: rx.refine(d, *_flagged_models(), refit="single"),

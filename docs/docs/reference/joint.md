@@ -37,6 +37,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `mode` | `fit`, `refine_joint` | `"rietveld"` | `"rietveld"` or `"pawley"` ([Modes](#modes)); `"lebail"` raises `NotImplementedError` |
 | `two_theta_limits` | `fit`, `refine_joint` | `None` | one `(low, high)` for every pattern, or one per pattern |
 | `weights` | `fit`, `refine_joint` | `None`, 1.0 each | one positive relative weight per pattern's residual block |
+| `staged` | `fit`, `refine_joint` | `None` | `False` frees everything the fit refines at once, in one stage named `all_at_once`; `None` and `True` free it in stages |
 | `events`, `cancel`, `telemetry`, `label`, `progress` | `fit`, `refine_joint` | `None` | as on `Refinement.fit` ([Events and cancellation](#events-and-cancellation)) |
 
 | Attribute | Holds |
@@ -145,7 +146,7 @@ The joint call was `refine_multi` and `MultiHistogramRefinement`, and each old n
 A shared parameter is one row and a per-pattern one is a row per pattern.
 A row tied to a per-pattern source is that pattern's own and carries its scope too: with `Declaration(per_pattern=["phases.0.cell.a"])` on a cubic phase, `b` follows each pattern's `a` and lists as `pattern.1.phases.0.cell.b`.
 After a fit, each row carries that fit's esd.
-A joint fit frees parameters through its plan's globs and has no `set_vary`; the verbs that edit a row are in [Steering a joint fit](#steering-a-joint-fit).
+The verbs that edit a row are in [Steering a joint fit](#steering-a-joint-fit).
 
 The cell is the one entry in that rule that is a judgement.
 The structure is shared because it is one structure: space group, coordinates, ADPs and occupancies together.
@@ -352,33 +353,12 @@ On HRPD the 90° bank, not the 168.6° one, carries most of the intensity weight
 
 ## Profile scan
 
-A joint fit often has one parameter that is weakly determined for a physical reason: an antisite fraction between two elements whose scattering lengths barely differ, a site occupancy, a small strain.
-Freeing it with everything else has two failure modes.
-The solver can land in a local minimum, and its esd comes from a linearised curvature the data does not have.
+A profile scan holds one parameter on a grid, refines everything else at each point, and reads the value off the minimum of χ² and the interval off its width.
+It suits a parameter that is poorly determined for a physical reason: an antisite fraction between two elements whose scattering lengths barely differ, a site occupancy, a small strain.
+Freed with everything else, such a parameter can land in a local minimum, and its esd comes from a linearised curvature the data does not have.
 
-A profile scan holds the parameter on a grid, refines everything else at each point, and reads the value off the minimum of χ² and the interval off its width.
-It measures the curvature from which `rietx.optimize.statistics.normal_covariance` builds an esd, and `ParameterTable.unmeasured_rows` names what a direction the data does not move reached.
-There is no scan verb.
-On a single `Refinement` the scan composes verbs that exist:
-
-| Step | Verb |
-|---|---|
-| fork a fresh line of work per grid point | `Refinement.branch`, `Refinement.checkout` |
-| pin the scanned parameter at the grid value | `Refinement.set_values`, then `Refinement.set_vary(path, False)` so no stage frees it |
-| refine the rest | `Refinement.fit` or `Refinement.run_stage` |
-| read the curve | `RefinementResult.statistics` for χ² and Rwp; `RefinementResult.phase_agreement` for that phase's R<sub>Bragg</sub> |
-
-`set_values` and `hold` commit history nodes, so the whole scan is recoverable.
-Branching per grid point keeps one point from seeding the next.
-
-`JointRefinement` keeps no history, so a joint scan records no nodes.
-Scan a joint fit with one fit per grid point, each from a structure carrying the grid value, under a plan whose stages do not free the scanned path, and read each result's `RefinementResult.statistics`.
-Set the value on the shared model.
-`Declaration` decides whether the scanned path is shared, and scanning a per-pattern path pins it in one pattern only, a different experiment.
-
-The minimum gives the value, and the interval where χ² rises by 1 above the minimum is the 1σ range for one parameter.
-A scan measures only the surface it searched.
-A coarse grid can step over a narrow minimum, and the interval is only as good as the grid spacing, so refine the grid near the minimum before quoting a number.
+No verb scans a joint fit.
+`JointRefinement.set_vary`, `JointRefinement.set_values` and `JointRefinement.refit` compose one, on one object and from one kept answer: [How to scan one parameter of a joint fit](../guides/scan.md) runs it and reads the curve.
 
 ## Joint result
 

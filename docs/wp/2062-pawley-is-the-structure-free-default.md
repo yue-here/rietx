@@ -159,6 +159,21 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-12-24, from a probe of PR #2503 (filed in PR #2599): a Rietveld phase hidden under a Pawley phase reads as
+  present whether or not it is there.** New with #2503, unreleased (1.14.0 predates it); synthetic
+  patterns, at `0b6208092` and `0d06d74e8`. It needs every line under the Pawley phase's and a scale no
+  stage refines. An absent phase stored at 0 to 0.01 of a reference scale reads 0 to 1.5σ and is held
+  with the warning. At 0.3 to 10 it reads 60 to 86.5σ, its cell and Biso are freed, and no
+  `PHASE_UNCONSTRAINED` names it. Beside a real third phase, an absent one stored at 0.02 (15.8σ) got
+  15.1(1) wt% where 0 is right, Rwp 0.130 either way, with no diagnostic about it.
+  *Cause:* `refine._answer_significance` steps the scale with the Pawley intensities held (15th session,
+  item 1), and they have absorbed what the stored scale left. The message's caveat is skipped at 3σ or more.
+  *Two candidate fixes, neither chosen.* (a) Read it with the intensities free too and take the lower: 10
+  of 12 full-overlap fits fall under 3σ, two reach 3.7 and 3.8, a phase in the clear stays at 279σ. This
+  reopens item 1, whose 152σ for that reading the probe did not reproduce. (b) The share of the scale's
+  column inside the Pawley columns (≥ 0.990 under full overlap, ≤ 0.066 otherwise): a threshold and an audit row.
+  `test_the_scale_is_read_with_the_pawley_intensities_of_the_answer` pins today's reading and would change.
+  *Older and weaker:* a refined scale read 5.6σ from one start, 33σ on one seed of five; `HIGH_CORRELATION` fires.
 - **2026-12-13, from WP-2352 (closed): two more texts now send a structure-free fit to
   Pawley.** SKILL.md §2's Pawley paragraph prefers it to Le Bail, and the manual's
   `reference/refinement.md` § Le Bail passes shows why: on a Lorentzian-rich synthetic
