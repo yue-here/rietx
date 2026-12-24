@@ -249,7 +249,7 @@ from .schemas.results import (
     _provenance_line,
     _stage_lines,
 )
-from .schemas.sequential import _rejected
+from .schemas.sequential import _passed_over
 from .schemas.structure import (
     Phase,
     Structure,
@@ -3652,12 +3652,15 @@ def _node_refit_frees(tree: RefinementTree,
 def _warm_refit_rejected(rejected: RefinementResult) -> Diagnostic:
     """``WARM_REFIT_REJECTED``: the one-stage re-fit was discarded (WP-2224)."""
     errors = sorted({d.code for d in rejected.diagnostics if d.level == "error"})
-    how = ("diverged" if rejected.status == "diverged"
-           else "ended with " + ", ".join(errors))
+    stats = rejected.statistics
+    how = (f"diverged (Rwp {stats.rwp:.4f})" if rejected.status == "diverged"
+           else f"ended with {', '.join(errors)} (Rwp {stats.rwp:.4f})" if errors
+           # the third fact the retry acts on (_passed_over): two numbers
+           else (f"reached Rwp {stats.rwp:.4f}, where the background alone "
+                 f"reaches {stats.rwp_without_phases:.4f}"))
     return Diagnostic(
         level="info", code="WARM_REFIT_REJECTED",
-        message=(f"The one-stage re-fit {how} (Rwp "
-                 f"{rejected.statistics.rwp:.4f}), so it was discarded and the "
+        message=(f"The one-stage re-fit {how}, so it was discarded and the "
                  f"plan was run in stages from the same start."))
 
 
@@ -8509,8 +8512,9 @@ class Refinement:
         """A re-fit: ``plan`` collapsed to one stage, and staged if rejected.
 
         One rung, on the series' test (:func:`~rietx.schemas.sequential.
-        _rejected`, ruled 2026-11-03) and with no fence beside it (WP-2224
-        design 3).  A rejected one-stage fit is discarded: its nodes stay in
+        _passed_over`) and with no fence beside it (WP-2224 design 3).  The
+        test for a rejected fit was ruled 2026-11-03; its clause for a fit no
+        better than the background alone is Claude's (WP-2005).  A rejected one-stage fit is discarded: its nodes stay in
         the tree, marked ``refit_discarded``, and the head, the models and the
         free set go back to where it started, so the staged plan runs from the
         same converged state a first-fit-style ``staged=True`` would.
@@ -8536,7 +8540,7 @@ class Refinement:
             result = self._fit_plan(data, mode=mode, plan=_collapse(plan),
                                     events=stream, cancel=cancel,
                                     telemetry=False, refit="single", **kw)
-            if _rejected(result):
+            if _passed_over(result):
                 rejected = result
                 if tree is not None:
                     for node_id in tree.order[before:]:
@@ -8577,7 +8581,7 @@ class Refinement:
         """
         import json
 
-        if result.status != "converged" or _rejected(result):
+        if result.status != "converged" or _passed_over(result):
             return
         self._refit_key = _refit_key(self, data, mode, two_theta_limits)
         self._refit_frees = frees = self._plan_frees(plan)
@@ -14139,14 +14143,16 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     diagnostics = diagnostics + _width_census_diagnostics(model, values, structure,
                                                           significance, support_sigma)
 
-    # The two robustness statements that are about the *run* rather than a
-    # parameter, so they are Diagnostics here rather than GuardFindings (which
-    # exist to carry paths — these have none).  Both cover the silent-failure
-    # case a batch caller hits: a status of "converged" that is true of the
-    # solver and false of the answer (WP-1028 §§(c),(d)).
+    # What the background alone reaches, beside the fit's own Rwp: a number and
+    # no finding (WP-2005).  Here and not in ``_answer_statistics``, which a
+    # profile refit runs at every trial and reads χ² alone from.
+    stats.rwp_without_phases = _rwp_without_phases(
+        model, values, y_bkg, table.free_bounds())
+
+    # Statements about the *run* rather than a parameter, so they are
+    # Diagnostics here and not GuardFindings, which exist to carry paths
+    # (WP-1028 §(d)).
     diagnostics = (diagnostics
-                   + _far_from_data_diagnostics(model, y_calc, y_bkg, stats,
-                                              values, table.free_bounds())
                    + _max_iter_diagnostics(stage_results)
                    + _lebail_cap_diagnostics(stage_results)
                    + _slow_descent_diagnostics(stage_results))
@@ -15119,182 +15125,58 @@ def _declared_wavelengths(instrument: Instrument) -> list[float]:
             for p in getattr(instrument.source, "wavelength_parameters", ())]
 
 
-#: ``MODEL_FAR_FROM_DATA``'s test is Hamilton's (1965) R-factor ratio test of the
-#: fit against a **background-only** fit of the same data, at this level
-#: (Hamilton 1965, Acta Cryst. 18, 502).  It replaced the bar ``Rwp > 0.8``
-#: (WP-2017 group K, ruled by Yue 2026-11-17).  Between 0.001 and 0.05 at most
-#: 2 of the 260 probe rows change verdict, so the level is not tuned.
-MODEL_FAR_FROM_DATA_ALPHA = 0.05
+def _rwp_without_phases(model: AnyCompiledModel, values: dict, y_bkg,
+                         free_bounds) -> float:
+    """The Rwp of the best fit by the **background alone**, over the fit's own
+    channels and σ: ``Statistics.rwp_without_phases``, for its two writers.
 
+    The declared linear background is refitted from scratch with its P-spline
+    penalty rows; the fixed part and the declared humps and sharp peaks stay
+    at the fit's values.  Linear least squares, since the background is linear
+    in its coefficients (``CompiledModel.bkg_design``).
 
-def _background_only_chi2(model: CompiledModel, values: dict | None,
-                          y_bkg, free_bounds=None) -> tuple[float, int]:
-    """χ² (Σ((y_obs − fit)/σ)², unreduced) of the best fit of the data by the
-    **background alone** — the declared linear background refitted from
-    scratch, the P-spline penalty rows, the fixed part and the declared humps
-    and sharp peaks kept at the fit's values — and
-    the number of coefficients that fit spent.  Linear least squares: the
-    background is linear in its coefficients (``CompiledModel.bkg_design``).
+    ``free_bounds`` is each free path's lower and upper limit.  A coefficient
+    the fit held stays at its value here too, and a free one stays inside its
+    limits.  Refitting either past what the fit was allowed would give the
+    background-only model a freedom the fit did not have, so the two would not
+    be nested, and a correct phase over a background held or bounded a few per
+    cent off would read as explaining nothing.
 
-    With ``values`` and ``free_bounds`` (each free path's lower and upper
-    limit), a coefficient the fit held stays at its value here too, and a free
-    one stays inside its limits.  Refitting either past what the fit was
-    allowed would give the background-only model a freedom the fit did not
-    have, so the two would not be nested and a correct phase over a background
-    held or bounded a few per cent off would read as a collapse."""
-    import numpy as np
-
+    The denominator is ``Statistics.rwp``'s, Σ(y_obs/σ)², so a fit whose
+    phases explain nothing reads the same number twice.
+    """
     y_obs = np.asarray(model.y_obs, dtype=np.float64)
     sig = np.asarray(model.sigma, dtype=np.float64)
     design = np.asarray(model.bkg_design, dtype=np.float64)
-    n_bkg = design.shape[0]
-    extra = np.zeros_like(y_obs)
-    if values is not None and n_bkg:
-        coeffs = np.array([float(values[p]) for p in model.bkg_paths])
-        extra = np.asarray(y_bkg, dtype=np.float64) - coeffs @ design
-    elif model.fixed_background is not None:
-        extra = np.asarray(model.fixed_background, dtype=np.float64)
-    if values is not None and getattr(model, "peak_components", ()):
+    coeffs = np.array([float(values[p]) for p in model.bkg_paths])
+    limits = [free_bounds.get(p, (0.0, 0.0)) for p in model.bkg_paths]
+    lo, hi = np.array(limits, dtype=np.float64).reshape(-1, 2).T
+    free = lo < hi
+    lo, hi = lo[free], hi[free]
+    # everything the refit leaves alone: ``y_bkg`` less the free terms
+    fixed = np.asarray(y_bkg, dtype=np.float64)
+    if free.any():
+        fixed = fixed - coeffs[free] @ design[free]
+    if getattr(model, "peak_components", ()):
         # ``y_bkg`` carries the humps but not the declared sharp peaks, and a
         # peak that is not a phase's must not stand in for the phases
-        extra = extra + np.asarray(model.extra_peak_curve(values), dtype=np.float64)
-    pen = (None if model.bkg_penalty is None
-           else np.asarray(model.bkg_penalty, dtype=np.float64))
-    pen_target = None if pen is None else np.zeros(pen.shape[0])
-    lo = hi = None
-    if values is not None and free_bounds is not None and n_bkg:
-        limits = [free_bounds.get(p, (0.0, 0.0)) for p in model.bkg_paths]
-        lo, hi = np.array(limits, dtype=np.float64).T
-        free = lo < hi
-        if not free.all():
-            extra = extra + coeffs[~free] @ design[~free]
-            design = design[free]
-            if pen is not None:
-                pen_target = -(pen[:, ~free] @ coeffs[~free])
-                pen = pen[:, free]
-            lo, hi = lo[free], hi[free]
-            n_bkg = design.shape[0]
-    target = (y_obs - extra) / sig
-    if n_bkg == 0:
-        return float(target @ target), 0
-    a = design.T / sig[:, None]
-    rows, rhs = a, target
-    if pen is not None:
-        rows, rhs = np.vstack([a, pen]), np.concatenate([target, pen_target])
-    sol = lapack.lstsq(rows, rhs, rcond=None)[0]
-    if lo is not None and (np.any(sol < lo) or np.any(sol > hi)):
-        from scipy.optimize import lsq_linear
+        fixed = fixed + np.asarray(model.extra_peak_curve(values), dtype=np.float64)
+    resid = (y_obs - fixed) / sig
+    if free.any():
+        a = design[free].T / sig[:, None]
+        rows, rhs = a, resid
+        if model.bkg_penalty is not None:
+            pen = np.asarray(model.bkg_penalty, dtype=np.float64)
+            rows = np.vstack([a, pen[:, free]])
+            rhs = np.concatenate([resid, -(pen[:, ~free] @ coeffs[~free])])
+        sol = lapack.lstsq(rows, rhs, rcond=None)[0]
+        if np.any(sol < lo) or np.any(sol > hi):
+            from scipy.optimize import lsq_linear
 
-        sol = lsq_linear(rows, rhs, bounds=(lo, hi), method="bvls").x
-    r = target - a @ sol
-    return float(r @ r), n_bkg
-
-
-def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
-                               stats, values: dict | None = None,
-                               free_bounds=None) -> list[Diagnostic]:
-    """``MODEL_FAR_FROM_DATA``: the answer is not a refinement of this model.
-
-    The defect this exists for is a *silent* one — the refinement does not
-    error at Rwp = 7225 %, it returns ``status="converged"`` with the profile
-    terms pinned to bounds, and a batch caller reads the status and believes
-    it (WP-1028 §(c)), and at that Rwp nobody builds a report.
-
-    **The test** (WP-2017 group K, Yue 2026-11-17): the error fires when the
-    model's χ² is no better than a background-only fit's, by Hamilton's (1965,
-    Acta Cryst. 18, 502) R-factor ratio test at α =
-    :data:`MODEL_FAR_FROM_DATA_ALPHA`, via
-    :func:`rietx.report.layer2.hamilton_justified`.  The restricted model is
-    the declared background refitted alone, a coefficient the fit held staying
-    held and a bounded one inside its limits, so that the two are nested; the added parameters are the free ones
-    beyond it. Where the test has no degrees of freedom left (as many
-    parameters as channels), the two χ² are compared directly. The old bar
-    ``Rwp > 0.8`` is gone, not kept beside it: it missed a full collapse on
-    unthinned FAP (scale to zero at Rwp 0.693, reported usable) and flagged 15
-    of 96 correct fits at 0.05-0.2 counts a channel, where this test flags
-    none; between α = 0.001 and 0.05 at most 2 of 260 probe rows change
-    verdict.
-
-    **An exception to DESIGN Rule 4** ("An Rwp comparison is never its
-    evidence"), ruled by Yue on 2026-11-17 and recorded here, where it acts,
-    not in the rule: the comparison is a *significance test against the nested
-    background-only model*, never a ranking of alternatives by Rwp.  Toby
-    (2006, *Powder Diffraction* 21, 67) notes that a background-only fit "can
-    give relatively small χ² or Rwp values", which is why Rwp alone cannot
-    say.
-
-    **Three known limits.**  A *partial capture* — the scale at 0.2-25 % of the
-    true value, or one phase of several lost — can read usable under this test,
-    because its model does carry Bragg intensity.  In group K's batch 112 of
-    281 displaced fits that missed the answer are silent, 102 of them above
-    Rwp 0.8, so a series can accept such a frame and seed the next from it.
-    Its Rwp is printed for the reader.  A *wrong phase* can read usable too: the
-    test counts channels as independent, a misfit is not, and a few overlaps
-    make a small gain significant.  Of 30 wrong single-phase fits to laboratory
-    patterns 12 are silent, 7 of them at Rwp 0.809-0.822.  And group K's batch
-    is Rietveld: a correct but weak phase can be flagged in Pawley, which spends
-    one parameter per reflection, and in Le Bail, whose partition can end above
-    the background-only χ² (``docs/wp/2017-batch/group_k_followups.py``).
-
-    The **cause is measured, not asserted**: the diagnostic reports what share
-    of the observed above-background intensity the model actually put
-    somewhere, because the signature of the frozen-window failure is that the
-    calculated pattern is nearly all background — every reflection is being
-    evaluated outside the window it was compiled with, so it contributes
-    nothing anywhere.  A model that is merely *wrong* still has peaks.
-    """
-    import numpy as np
-
-    from rietx.report.layer2 import _hamilton_f, hamilton_justified
-
-    sig = np.asarray(model.sigma, dtype=np.float64)
-    resid = (np.asarray(model.y_obs, dtype=np.float64)
-             - np.asarray(y_calc, dtype=np.float64)) / sig
-    chi2_full = float(resid @ resid)
-    if chi2_full <= 0.0:       # an exact fit is the opposite of a collapse
-        return []
-    chi2_bkg, n_bkg = _background_only_chi2(model, values, y_bkg, free_bounds)
-    n = int(len(resid))
-    n_free = int(stats.n_free_parameters)
-    if free_bounds is not None:
-        n_bkg_free = sum(1 for p in model.bkg_paths if p in free_bounds)
-    else:
-        n_bkg_free = n_bkg
-    n_added = max(n_free - n_bkg_free, 1)
-    if hamilton_justified(chi2_bkg, chi2_full, n, n_bkg, n_added,
-                          alpha=MODEL_FAR_FROM_DATA_ALPHA):
-        return []
-    if (_hamilton_f(chi2_bkg, chi2_full, n, n_bkg, n_added) is None
-            and chi2_full < chi2_bkg):     # no dof left: untested, not a collapse
-        return []
-    bragg_calc = float(np.sum(np.asarray(y_calc) - np.asarray(y_bkg)))
-    obs_excess = float(np.sum(np.asarray(model.y_obs) - np.asarray(y_bkg)))
-    share = ""
-    if obs_excess > 0.0:
-        share = (f" The model accounts for {bragg_calc / obs_excess:.1%} of "
-                 f"the observed above-background intensity.")
-    suggestion = ("Do not read the status, the parameter values or their "
-                  "esds. Check the cell, the wavelength, the zero shift and "
-                  "the 2θ range, then re-index if the cell is in doubt.")
-    # a right cell can draw this error on a weak pattern (group K's follow-up),
-    # by a different route in each structure-free mode
-    modes = {cp.mode for cp in getattr(model, "phases", ())}
-    if "pawley" in modes:
-        suggestion += (" Or the Bragg signal is too weak to support one free "
-                       "intensity per reflection.")
-    if "lebail" in modes:
-        suggestion += (" Or the Bragg signal is too weak for the Le Bail "
-                       "partition, which can then end worse than the "
-                       "background alone.")
-    return [Diagnostic(
-        level="error", code="MODEL_FAR_FROM_DATA",
-        message=(f"Rwp = {stats.rwp:.1%}; the fit is no better than the "
-                 f"background alone (Hamilton, α = "
-                 f"{MODEL_FAR_FROM_DATA_ALPHA:g}).{share}"),
-        where=[],
-        suggestion=suggestion,
-    )]
-
+            sol = lsq_linear(rows, rhs, bounds=(lo, hi), method="bvls").x
+        resid = resid - a @ sol
+    scaled = y_obs / sig
+    return float(np.sqrt((resid @ resid) / (scaled @ scaled)))
 
 
 def _extra_peak_diagnostics(model: CompiledModel, values: dict,
@@ -16438,8 +16320,8 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
 
     Fires for a single-phase model only when there is something to say — a hold
     that acted, or a phase with no line in range.  A lone phase under the noise
-    with nothing held is MODEL_FAR_FROM_DATA's statement, not this one, and
-    that is what it was before this diagnostic said anything about holds.
+    with nothing held is read off its scale's esd and off
+    ``Statistics.rwp_without_phases``, never said here.
 
     ``sigma`` is the threshold a phase must reach to count as seen: the plan's
     ``phase_support_sigma``, so the report and the hold read one number, or

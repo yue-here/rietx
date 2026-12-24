@@ -112,7 +112,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 
 Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints in full, then grep its code. The fields: [judging](references/judging.md).
 
-8. **Status and guards first.** `result.usable` is false when the fit did not converge or carries an `"error"` diagnostic: read no value from it. Then `result.diagnostics`, then `result.statistics.max_shift_over_esd`. Above 0.1 under `converged`, a direction is still walking: bound it, or find its correlated partner (rule 6).
+8. **Status and guards first.** `result.usable` says only `converged` today. Compare the two Rwp a result prints: equal to the background alone means the phases explain nothing. Then `result.diagnostics`, then `result.statistics.max_shift_over_esd`. Above 0.1 under `converged`, a direction is still walking: bound it, or find its correlated partner (rule 6).
 9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cumulative_chi2_breakpoints`; TOF: `tof_regions` alone.
 10. **Read `report.residual_peaks`** (TOF: `tof_residual_peaks`), largest first, negative below the calculated curve. Each names its nearest reflection. Far off it (`reflection_offset_fwhm`): a missing phase, a wrong cell or a shift. Near: a misfit of the line or a foreign one (`flank`, abstention.md). `result.tick_hkl` names `result.ticks` by index.
 11. **Check that the values are possible**: no negative Biso, no occupancy above 1, no cell moved further than its start could have been off, no non-ellipsoid ADP. Read the bonds and angles in `result.geometry` too, which nothing scores. A `None` esd means no covariance or fixed by symmetry, never zero.

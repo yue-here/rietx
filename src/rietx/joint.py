@@ -150,7 +150,6 @@ from .refine import (
     _escaped_cell_paths,
     _every_phase_unseen,
     _extra_peak_diagnostics,
-    _far_from_data_diagnostics,
     _fitted_scale_theta,
     _fixed_literal_diagnostics,
     _flag_plan,
@@ -209,6 +208,7 @@ from .refine import (
     _rigid_body_unsupported,
     _roughness_intensity_decrease,
     _roughness_regime_diagnostics,
+    _rwp_without_phases,
     _scale_b_ridge_diagnostics,
     _scales_read_at_the_data,
     _significance_columns,
@@ -384,10 +384,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "candidates on #1124: two warn on fits the other "
                       "patterns support, and the third over-counts repeats of "
                       "one radiation.  None was taken (2026-10-31)"),
-    "_far_from_data_diagnostics": (
-        (PATTERN,), "one pattern's χ² against its own background-only refit; "
-                      "a pooled one can hide a pattern the model does not "
-                      "describe"),
     "_reader_diagnostics": (
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
     "_model_diagnostics": (
@@ -4004,8 +4000,10 @@ class JointRefinement:
             per_floors.append(floored_paths(table, _hist_floors(at_bounds, h)))
             diags.extend(_extra_peak_diagnostics(
                 model, values, ticks, table, floors=per_floors[h]))
-            diags.extend(_far_from_data_diagnostics(model, y_calc, y_bkg, stats,
-                                                    values, table.free_bounds()))
+            # per pattern alone (WP-2005): the pooled statistics carry none,
+            # since a pooled one can hide a pattern the model does not describe
+            stats.rwp_without_phases = _rwp_without_phases(
+                model, values, y_bkg, table.free_bounds())
             # the measurement's half only: support=None withholds the ratio,
             # which has no joint definition (DIAGNOSTIC_SCOPES says why)
             diags.extend(_data_support_diagnostics(None, model))

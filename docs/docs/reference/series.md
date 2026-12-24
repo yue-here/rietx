@@ -257,6 +257,7 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 | `SeriesEntry.rwp_over_median` | the kept attempt's Rwp over the median Rwp of the patterns accepted before it in the walk, with no threshold; `None` where no median existed, on the first pattern walked or after every earlier pattern was quarantined |
 | `SeriesEntry.warm_gof_over_seed` | the first warm attempt's GoF over the GoF of the pattern its warm start came from, a record and no trigger: a high value is a reason to rerun that pattern with `staged=True` ([Restart ladder](series-ladder.md#restart-ladder)); `None` without a warm start or when that attempt raised |
 | `SeriesEntry.seeded_from` | the index of the pattern whose fitted state seeded this pattern's warm rungs: the last one accepted before it in the walk, which skips a quarantined pattern; `None` where there was no warm start |
+| `SeriesEntry.carried` | whether the chain carried this pattern on, as a start for the next and in the median; `False` where the fit was rejected, or fits no better than the background alone ([Quarantine](series-ladder.md#quarantine)); `None` in a series stored before the field |
 | `SeriesEntry.floored` | the moment modulus paths that reached the kept attempt at their floor, because the pattern it warm-started from did not support them; empty when the kept attempt started cold |
 | `SeriesEntry.held_values` | each path `declare` or the `constrain` hook held on this pattern, with its value, site coordinate DOFs left out; `None` where nothing was held |
 | `SeriesEntry.held_shift_over_esd` | per held path, how many esds this pattern's data would move it if freed alone, signed, with no threshold; `None` where nothing was held, or for a path no fit could free or the data cannot see |
@@ -355,7 +356,7 @@ The list goes straight to `SeriesResult.plot`:
 result.plot(result.moved_paths(), path="moved.png")
 ```
 
-The spread is taken over measured points: a point with an esd, on a pattern that was not [quarantined](#quarantine).
+The spread is taken over measured points: a point with an esd, on a pattern the chain [carried on](#quarantine).
 Three kinds of path are never ranked.
 A path with no esd, which includes every agreement index, has no scale to rank on.
 A path whose value is a step from where each fit began, a coordinate degree of freedom or a rigid body's rotation, gives way to the coordinate rows it drives.
@@ -405,7 +406,7 @@ It returns a `MagneticTrajectory`, which is a `Trajectory` with more columns, so
 | `MagneticTrajectory.stderr` | its esd, `None` on every unsupported point |
 | `MagneticTrajectory.supported` | per point, whether \|m\| cleared three of its own esds |
 | `MagneticTrajectory.held` | the complement of `supported` |
-| `MagneticTrajectory.measured` | per point, whether the pattern gave a verdict at all; `False` where the modulus has no esd (it was stated and held, or the pattern could not see the phase) or the pattern was [quarantined](#quarantine) |
+| `MagneticTrajectory.measured` | per point, whether the pattern gave a verdict at all; `False` where the modulus has no esd (it was stated and held, or the pattern could not see the phase) or the chain [stepped over](#quarantine) the pattern |
 | `MagneticTrajectory.status` | that pattern's fit status, because `supported` is a ratio against a covariance |
 | `MagneticTrajectory.labels`, `MagneticTrajectory.positions` | the pattern label at each point, and its index in the series |
 | `MagneticTrajectory.atom`, `MagneticTrajectory.ion` | the site and its form-factor key |
@@ -539,8 +540,8 @@ A cold fit runs the full staged plan from the starting models, and k pairs run u
 On a 68-pattern thermal ramp with four steps over four patterns, the chain took 11.6-12.0 s and the chain with the check 12.1-12.2 s, 5 % more.
 The time scales with the patterns refitted, not with the series length.
 
-A step into or out of a quarantined pattern, one `SEQUENTIAL_UNRECOVERED` names, is left out of the list, because its values are not a measurement.
-The steps are dropped, never bridged, because a bridge over several quarantined patterns spans that many steps.
+A step into or out of a pattern the chain stepped over (`SeriesEntry.carried` is `False`) is left out of the list, because its values are not a measurement.
+The steps are dropped, never bridged, because a bridge over several such patterns spans that many steps.
 A pattern whose Rwp is high over the median keeps its steps.
 In a 24-pattern ramp with one blank frame, the blank's cell is fitted to noise and steps 33 times the median, and a cold refit confirms that step at 1.00, because two cold fits reproduce the same noise.
 So read a large step beside its patterns' GoF and R<sub>exp</sub> ([Quarantine](#quarantine)).
@@ -548,7 +549,7 @@ A path whose value is a step from where its fit began, in `SeriesResult.relative
 
 ### Restart ladder
 
-A warm fit that diverged, raised or carries an `error` code climbs a ladder of attempts: the collapsed warm refit, the full staged plan from the warm state, then the full staged plan from the starting models.
+A warm fit that diverged, raised, carries an `error` code or fits no better than the background alone climbs a ladder of attempts: the collapsed warm refit, the full staged plan from the warm state, then the full staged plan from the starting models.
 A clean warm fit never climbs on its GoF: `SeriesEntry.warm_gof_over_seed` records the ratio and you decide.
 The entry keeps the best attempt, and `SeriesEntry.rung` says which one it was.
 [Restart ladder and quarantine](series-ladder.md#restart-ladder) gives the triggers, the first-rung bound and the attempts that raise.
@@ -556,6 +557,7 @@ The entry keeps the best attempt, and `SeriesEntry.rung` says which one it was.
 ### Quarantine
 
 A fit still rejected after the last attempt is quarantined: it seeds no successor and joins no median.
+A pattern no attempt fits better than the background alone is stepped over the same way, and is called no failure.
 [Restart ladder and quarantine](series-ladder.md#quarantine) says why a high Rwp alone is not quarantined.
 
 ### Forward and backward chains

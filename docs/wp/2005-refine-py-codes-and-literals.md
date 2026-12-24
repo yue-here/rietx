@@ -118,7 +118,8 @@ its tier.
   scan12. When this WP tiers a code's level or threshold, say in its row that lowering it to
   `warning` or moving the threshold changes what a series carries. *(Dated 2026-12-24: PR #1577 removes the
   0.8 bar. The code now fires where the fit is no better than the background alone, by Hamilton's test at
-  `MODEL_FAR_FROM_DATA_ALPHA` = 0.05. Its two rows say so, and the chain action is as above.)*
+  `MODEL_FAR_FROM_DATA_ALPHA` = 0.05. Its two rows say so, and the chain action is as above.
+  Later that day the code was removed; the chain asks the test itself, `schemas.sequential._passed_over`.)*
 - **From WP-2037 (2026-10-24, second session, PR #1145): this WP's codes are the view's loudest, so their responses decide how quiet it gets.** Over the eight `rietx compare` standards' fits (darwin/arm64), `HIGH_CORRELATION` is 44 % of all warning rows, `FLAT_DIRECTION` takes the running total to 69 % and `FLOOR_HIT` to 87 %. On cpd-1a under `qpa`, 49 of 57 warnings still print in full, 24 of them `HIGH_CORRELATION` and 22 `FLAT_DIRECTION`, because a code still on `_audit.RESPONSE_BASELINE` stays a warning under every purpose. Giving each a response (and its `where`-derived purposes) is what quiets the view; each one given `response="warning"` adds its pair to `tests/silence.py` (`FLOOR_HIT` has one). `rx.diagnostics_summary` and `python -m tests.suite_alarms` re-measure the numbers.
 - **From WP-2002 (2026-10-21, 4th session): tier 2 names seven programs.** `docs/milestones/generality.md` § The rule's tier 2 now reads "by default in an established Rietveld program": GSAS-II, FullProf, TOPAS, RIETAN-FP, BGMN, MAUD and EasyDiffraction, the list rietx-bench runs (the maintainer's instruction). A row resting on a program default names the programs it checked and what each does; a program doing otherwise by default is a dissenter, one without the feature is neither. What each does on peak windows, staging, roughness starts, width limits, dispersion, solver, mode and background seed is in `docs/practice.md`; where each program's manual or source sits is in the maintainer's memory (`foreign-code-sources-on-disk`), and rietx-bench's `tools/` holds BGMN, MAUD, RIETAN-FP and EasyDiffraction's environment beside GSAS-II and FullProf.
 - **From WP-2002 (2026-10-20, PR #1050): `OCCUPANCY_ABOVE_ONE` is new** (`refine._occupancy_flag_diagnostics`, a warning when a refined occupancy exceeds 1, from the B9 ruling). With no significance gate it fires on counting noise about half the time on a freely refined full site (synthetic LaB6, 1.032 ± 0.025). Whether to gate it is with the maintainer; the message quotes the distance above 1 in esds.
@@ -241,6 +242,53 @@ its tier.
 - `docs/milestones/generality.md`; WP-1985; WP-1076 (a declared name is a claim).
 
 ## Handover log
+
+- **2026-12-24** — `MODEL_FAR_FROM_DATA` removed and its number put on the result, on branch
+  `wp2005-no-far-from-data-error` from `main` (ghostshift runner, unattended).
+  *Ruling:* Yue, 2026-12-24, on whether the lost fits need words as well as the number: "Number is enough if I'm
+  right in thinking this level of mistake is hard to miss by callers". The error therefore goes, which supersedes the
+  rulings of 2026-11-17 (the error) and 2026-11-22 (its tier). He ruled nothing else here but the name
+  `rwp_without_phases`: "Go with your leans on the two we discussed", this name being one of the two.
+  *Settled by Claude, waiting for Yue:* a series steps over a frame no better than its background alone; the test counts
+  N/f² observations; and the field that records it is named `carried`. The name sits near two unrelated ones, the
+  series' `carry=` argument and `on_error="carry"`. The two audit rows, `SeriesEntry.carried` and
+  `report.layer2._BACKGROUND_TEST_ALPHA`, carry no `approved` date, so
+  `test_audit_table.py::test_an_audited_row_carries_its_evidence` fails until he rules. The table has no state for a
+  new tier-3 row that waits: `unaudited` is refused for a new name by `tests/audit_delta.py`.
+  *Done:* `Statistics.rwp_without_phases`, the Rwp of the background refitted with no phase, for a single fit
+  and per pattern of a joint one. It prints beside Rwp, on the same line, wherever a result prints its Rwp: `summary()`,
+  `print(result)`, a series' pattern rows and the last fit of `print(refinement)`. This departs from the ruling of
+  2026-11-21, that a removed verdict leaves its number in a field and prints nowhere new, on his condition that the
+  mistake is hard to miss. `usable` no longer reads `False` on a fit at that Rwp. A refinement now
+  raises no `error` diagnostic, so `usable` equals `status == "converged"`, and its docstring, the manual and
+  the skill say so. A series retries a frame no better than its background, carries nothing on from it and
+  records it; it no longer calls the frame unrecovered. The re-fit's fallback and the GUI's series seed use the
+  same test.
+  *The structure solver's refusal is dropped*, settled by Claude on the ruling above and Rule 1. The cost reads an
+  extraction's cell, profile and background and solves its own intensities. On a synthetic phase of 36σ, two draws of
+  two, the Le Bail partition ends above the background alone with the cell right to 0.1 %, and the cost still ranks the
+  true structure above all 200 shuffles of its |F|². `main` refused both. `SolveCost.records["extraction"]` holds the
+  two Rwp. A wrong cell is no longer refused either: NAC 3 % off reads 29 beside 0.88, and at 11σ to 18σ the Le Bail
+  cell had walked 0.9 to 7 % off in all six draws.
+  *Measured at `108e78b5a`, development data throughout.* The error fired on 219 of 348 lost fits. Of the
+  others, 12 converged with no sign that the phase was absent. At N/f² the test fails 30 of 30 wrong single phases on
+  six laboratory patterns, against 18 to 20 at N, and none of 179 right or recovered fits. Eleven series at five
+  noise draws hold 260 frames with a phase: 236 end right, 224 with no retry, and 229 to 233 where an empty
+  frame may seed the next one. Either count gives the same 236; N/f² also passes over two half-captured frames.
+  *Also settled by Claude:* no p-value field, since the two Rwp are the statistic. `Diagnostic.view` stays, which Yue
+  approved on 2026-11-18 (WP-1133); no code uses it now.
+  *Known mistake.* A right phase over a background held 5 % off has f = 27, so a series retries that frame and
+  seeds nothing from it. It takes a phase faint beside the misfit: three LaB₆ ramps over a background held 5 % low (40
+  counts, 2000 counts, and 2000 counts with the phase 20 times weaker) carried all seven frames at either count.
+  *Gates* (Windows 11, Python 3.12, `[dev]`, `main` at `18f6499fa` merged in): the fast suite, 23669 passed, 634
+  skipped, 3 failed. One failure is the audit test above. The other two are `test_gui_dist.py`'s, because `gui/src`
+  changed and `main` builds the dist. The solve tests with their slow rows, 290 passed; the slow series and family rows,
+  15 passed. Before the last three changes, vitest 1311 passed. Ruff clean, Vale 0 errors. `tests.reader_output` within
+  its budget. The tutorials' text outputs gained the printed pair alone; notebook 05 was rebuilt from its failed-pattern
+  cells on. There, on Windows, the pattern after the 2 % jump ends at Rwp 0.91 on `main` and here alike, where the
+  committed output recovers it at 0.04. That output is kept, and the cause is not known.
+  *Left:* Yue's answers above. The scripts in `docs/wp/2017-batch/` import a spy this change removed, and run
+  at the commits they name.
 
 - **2026-12-24** — `roughness_depression` renamed to `roughness_intensity_decrease`, on branch
   `rename-roughness-intensity-decrease` from stack 9 (ghostshift runner, unattended; *2026-12-24:* merged in PR #2612).

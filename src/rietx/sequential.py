@@ -106,16 +106,21 @@ test, :func:`~rietx.schemas.sequential._rejected`, asked by the ladder of its
 best attempt and by the quarantine of the kept one: ``"diverged"``, or a
 diagnostic at level ``error``, the package's own "do not read the values, for
 any purpose", which a warm start does (WP-2003, C2 q5, ruled 2026-10-26).
-Before it a ``converged`` fit under ``MODEL_FAR_FROM_DATA`` seeded its
-successor into the same collapse, and only the Rwp fence C1 removed had been
-catching it.  Before WP-1051 a doubly-failed pattern did both — it seeded its
+Before it a ``converged`` fit that had collapsed seeded its successor into the
+same collapse, and only the Rwp fence C1 removed had been catching it.  Such a
+collapse carries no code since WP-2005.  The chain treats it the same way,
+through :func:`~rietx.schemas.sequential._passed_over`: a fit no better than
+the background alone climbs the ladder, and left there it seeds nothing and
+joins no median.  It is no failure, since a blank frame reads the same, so
+``SEQUENTIAL_UNRECOVERED`` does not name it.  ``SeriesEntry.carried`` records
+what the chain did.  Before WP-1051 a doubly-failed pattern did both — it seeded its
 neighbour with garbage and dragged the median that then decided every later
 trigger, so one failure could quietly raise the bar for the rest of the series.
 
 **What triggers the ladder is deliberately narrow: a warm rung that was
-rejected or raised** (:func:`_reseed_needed`, and the raise at its own site in
-:meth:`SequentialRefinement._chain`).  Each is a fact the package already
-reads as a failed fit; ``"max_iter"`` is not one, the plan's own budget being
+rejected, raised, or fitted no better than the background alone** (:func:`_reseed_needed`, and the raise at its own site in
+:meth:`SequentialRefinement._chain`).  Each is a fact about that pattern's own
+fit that another start could change; ``"max_iter"`` is not one, the plan's own budget being
 able to stop a closing stage at a good answer.  **Rwp is not a default
 trigger** (WP-2003, batch C1):
 ``reseed_factor`` is the caller's own fence, ``None`` by default, and
@@ -248,6 +253,7 @@ from .schemas.sequential import (
     SeriesFailure,
     SeriesResult,
     SeriesStep,
+    _passed_over,
     _pattern_name,
     _rejected,
 )
@@ -2514,6 +2520,9 @@ class SequentialRefinement:
             # been fenced against, a record with no threshold (WP-2003, C1)
             entry.rwp_over_median = _rwp_over_median(best, accepted_rwp)
             entry.warm_gof_over_seed = gof_ratio
+            # asked of the result, whose rows are its own model's; the entry
+            # keeps the answer, so a reloaded series steps over the same ones
+            entry.carried = not _passed_over(best)
 
             entries[k] = entry
             results[k] = best
@@ -2527,8 +2536,9 @@ class SequentialRefinement:
             # "Rejected" is the ladder's own test (_rejected): diverged, or
             # carrying an error-level diagnostic, whose values the package
             # says not to read for any purpose, a warm start included
-            # (WP-2003, C2 q5, ruled 2026-10-26).  Asked of the entry, so a
-            # reloaded series quarantines the same patterns.
+            # (WP-2003, C2 q5, ruled 2026-10-26).  A fit no better than the
+            # background alone is stepped over too and called no failure
+            # (_passed_over, WP-2005).
             # Never an Rwp high against the chain's median: Rwp cannot tell a
             # blank frame from a lasting change, and quarantine is the wrong
             # answer for the second (WP-1469).  Measured on a 24-pattern ramp whose counts
@@ -2538,7 +2548,7 @@ class SequentialRefinement:
             # iterations); an unmodelled phase from pattern 6, +107 %.  So a
             # caller's ``reseed_factor`` decides an escalation and never what
             # the chain carries.
-            if not _rejected(entry):
+            if entry.carried:
                 # WP-1329's hold along the series: a modulus this pattern did
                 # not support is reseeded to its floor before it becomes the
                 # next pattern's starting point.  ``models[k]`` — what the
@@ -3039,9 +3049,20 @@ def _data_chi2(result: RefinementResult, data: PatternData) -> float | None:
     return float(resid @ resid)
 
 
+def _standing(fit: RefinementResult) -> int:
+    """0 for a fit the chain carries on, 1 for one it steps over with nothing
+    wrong in it (no better than the background alone), 2 for a rejected one."""
+    return 2 if _rejected(fit) else int(_passed_over(fit))
+
+
 def _better(a: RefinementResult, b: RefinementResult,
             data: PatternData | None = None) -> bool:
     """Is ``a`` the fit to keep?  Not rejected first, then the full cost.
+
+    :func:`_standing` is the first question.  Between two attempts neither of
+    which is rejected, one that fits better than the background alone beats
+    one that does not (WP-2005), so a rung that found the phase is never lost
+    to one that did not.
 
     *Rejected* is :func:`~rietx.schemas.sequential._rejected`, the test the
     quarantine applies to the kept attempt (WP-2003, C2 q5): ranked by
@@ -3062,8 +3083,8 @@ def _better(a: RefinementResult, b: RefinementResult,
     ``max_iter`` attempt ties a ``converged`` one: the status can mean the
     closing stage's last iterations at a good answer.
     """
-    if _rejected(a) != _rejected(b):
-        return _rejected(b)
+    if _standing(a) != _standing(b):
+        return _standing(a) < _standing(b)
     if _same_objective(a, b):
         return a.stages[-1].cost_final < b.stages[-1].cost_final
     if data is not None and a.sigma != b.sigma:
@@ -3101,8 +3122,8 @@ def _prefer(result: RefinementResult, truncated: bool,
     """
     if best is None:
         return True
-    if _rejected(result) != _rejected(best):
-        return _rejected(best)
+    if _standing(result) != _standing(best):
+        return _standing(result) < _standing(best)
     if truncated != best_truncated:
         return best_truncated
     return _better(result, best, data)
@@ -3151,15 +3172,17 @@ def _reseed_needed(result: RefinementResult, accepted_rwp: list[float],
                    factor: float | None) -> bool:
     """Whether the ladder climbs past ``result``, the best attempt so far.
 
-    A rejected attempt always (:func:`~rietx.schemas.sequential._rejected`:
-    diverged, or carrying an ``error``-level diagnostic, WP-2003 C2 q5) — the
-    one test the quarantine asks of the kept attempt too, so an attempt the
-    ladder would climb past is never one the chain then carries.  Past that
+    One the chain would not carry on, always
+    (:func:`~rietx.schemas.sequential._passed_over`: diverged, carrying an
+    ``error``-level diagnostic, WP-2003 C2 q5, or no better than the
+    background alone, WP-2005) — the one test asked of the kept attempt too,
+    so an attempt the ladder would climb past is never one the chain then
+    carries.  Past that
     only the caller's own Rwp fence, when ``factor`` is given (WP-2003, C1).
     A rung that raised escalates at its own site in
     :meth:`SequentialRefinement._chain`, having no result to test.
     """
-    if _rejected(result):
+    if _passed_over(result):
         return True
     if factor is None:
         return False
@@ -3186,7 +3209,12 @@ def _reseed_diagnostics(entry: SeriesEntry) -> list[Diagnostic]:
                f"rejected too ({_rejection(entry)}).")
         advice = "Read SEQUENTIAL_UNRECOVERED on this pattern first."
     else:
-        fit = ""
+        # what the chain did next, with the number it did it on (WP-2005)
+        alone = (entry.statistics.rwp_without_phases if entry.statistics
+                 else None)
+        fit = ("" if entry.carried is not False or alone is None else
+               f" The background alone reaches {alone:.4f}, so no later "
+               "pattern started from this fit.")
         advice = ("Check whether the specimen or the model changed at this "
                   "point of the series.")
     return [Diagnostic(
@@ -3565,10 +3593,9 @@ def _series_steps(series: SeriesResult,
     is taken modulo a turn: the chart they are reported in has a cut, and a
     moment sitting on it steps by 2π in value while it does not move (#604).
 
-    **A step into or out of a quarantined pattern is not a row** (WP-1469):
-    a rejected entry (diverged, or carrying an ``error``-level code, WP-2003
-    C2 q5) already has ``SEQUENTIAL_UNRECOVERED`` naming it, and its values
-    are not a measurement to step from.  The steps are
+    **A step into or out of a pattern the chain stepped over is not a row**
+    (WP-1469): its values are not a measurement to step from, and
+    ``SeriesEntry.carried`` marks it (``False``).  The steps are
     dropped, **never bridged**: a bridge over a run of such patterns spans
     that many of the series' steps and reads as one step.  A pattern whose
     Rwp sits high over the accepted median (``rwp_over_median``) is listed
@@ -3585,7 +3612,7 @@ def _series_steps(series: SeriesResult,
     600 K → 800 K across a held 700 K pattern, and on the planted series' blank
     frame (WP-1965) the cell's largest step spanned the frame.
     """
-    rejected = {i for i, e in enumerate(series.entries) if _rejected(e)}
+    skipped = {i for i, e in enumerate(series.entries) if _passed_over(e)}
     out: list[SeriesStep] = []
     for path in series.paths(varied_only=False):
         if path in relative:
@@ -3593,7 +3620,7 @@ def _series_steps(series: SeriesResult,
         traj = series.trajectory(path)
         if len(traj) < 2:
             continue
-        kept = np.asarray([pos not in rejected for pos in traj.positions])
+        kept = np.asarray([pos not in skipped for pos in traj.positions])
         _xv, value, sd = traj.arrays()
         signed = np.diff(value)
         if path in angles:

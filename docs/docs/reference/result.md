@@ -55,6 +55,7 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 | `Statistics.chi2` | the reduced χ², Σw δ²/(N − P) | how far the fit is from statistical perfection; 1.0 means the residual is the size of the noise |
 | `Statistics.gof` | Rwp / Rexp | the square root of `Statistics.chi2`, also called S or χ |
 | `Statistics.rwp_background_subtracted` | Rwp with the background removed from both patterns | the more meaningful figure when the background carries most of the raw intensity |
+| `Statistics.rwp_without_phases` | the Rwp the background reaches with no phase; `None` on a joint fit's pooled statistics | equal to `Statistics.rwp`, the phases explain nothing of the pattern, whatever `status` says |
 | `Statistics.durbin_watson` | the serial-correlation statistic | about 2 when neighbouring residuals are independent; far from 2, the misfit is structured whatever Rwp says |
 | `Statistics.esd_inflation` | the Bérar-Lelann factor | what the reported esds were multiplied by to account for that serial correlation; already applied |
 | `Statistics.n_points`, `Statistics.n_free_parameters` | N and P | the counts the rest is read against |
@@ -62,6 +63,11 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 
 `Statistics.chi2` is the reduced χ² and not Σw δ².
 The two differ by a factor of N − P, which on a real pattern is several thousand.
+
+`Statistics.rwp_without_phases` prints beside Rwp, as `Rwp 0.0893 (background alone 0.6928)`.
+The background is refitted, and a coefficient your fit held or limited stays so.
+Declared humps and sharp peaks keep the fit's values.
+Where the two agree, check the cell, wavelength, zero shift and 2θ range, or read the pattern as holding none of the phase.
 
 The band on `Statistics.max_shift_over_esd` is quoted from the guidelines and gates nothing.
 A converged stage meets it, so the number says most on a stage that stopped on its iteration budget: how far the solve was still moving, in esds.
@@ -363,7 +369,7 @@ Each entry is a `Diagnostic`:
 | `Diagnostic.where` | the parameter paths involved |
 | `Diagnostic.value` | the headline number where the code has one, such as a correlation's ρ or an absorption's block R²; `None` means no single number, not zero |
 | `Diagnostic.explanation` | what the code means and why it fires |
-| `Diagnostic.view` | the rendered view that shows the finding, such as `"plot_for_vlm.overview"`; `None` where no view has been checked for the code, which is most codes |
+| `Diagnostic.view` | the rendered view that shows the finding, such as `"plot_for_vlm.overview"`; `None` today for every code |
 
 `Diagnostic.explanation` is the same for every finding with that code, so it is looked up in `rietx.help.DIAGNOSTIC_HELP` when read.
 It is `None` for a code this version does not describe.
@@ -398,6 +404,7 @@ It never lowers a diagnostic raised as an error.
 The diagnostics header counts the rows the map set, and each word it refused, such as "1 allow refused: an error stays an error".
 `RefinementResult.usable_under({"PATTERN_UNDERSAMPLED": "deny"})` is `usable` under the same map, so a pipeline can treat a code as blocking.
 `usable` itself reads nothing but the stored result, so it answers the same on every machine.
+A refinement raises no `error` diagnostic today, so on a new fit it equals `status == "converged"`.
 It stays under 80 lines on a five-stage fit.
 [A first fit in Python](../start/first-fit.md) shows one.
 

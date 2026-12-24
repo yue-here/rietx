@@ -2007,12 +2007,12 @@ def test_a_hook_tie_on_a_renumbered_sites_dof_is_reanchored_not_added_twice(pbso
             return inner(*args, **kwargs)
         ref.fit = fit
 
-    # The toy pattern fits to Rwp 0.999 under this plan, so MODEL_FAR_FROM_DATA
-    # (error) makes the chain quarantine pattern 0 and start pattern 1 cold
-    # (WP-2003 C2 q5).  What is pinned here is the re-anchor through a warm
+    # The toy pattern fits to Rwp 0.999 under this plan, no better than the
+    # background alone, so the chain steps over pattern 0 and starts pattern 1
+    # cold (WP-2005).  What is pinned here is the re-anchor through a warm
     # start, which the quarantine is orthogonal to, so the chain reads only
     # divergence as a rejection in this test.
-    monkeypatch.setattr(sequential, "_rejected",
+    monkeypatch.setattr(sequential, "_passed_over",
                         lambda fit: fit.status == "diverged")
     # At Rwp 0.999 χ²_red is 4.1e4, so dz's esd reads 13 against the 0.022
     # the old stop moves it, and the shift test stops at its first iteration

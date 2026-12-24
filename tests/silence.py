@@ -984,7 +984,7 @@ def _path_not_run_silent() -> list:
 def _unrecovered(status: str, *codes: str) -> list:
     """``SEQUENTIAL_UNRECOVERED``'s builder on one synthetic entry kept after
     every rung, ending ``status`` and carrying each of ``codes`` at the level
-    ``MODEL_FAR_FROM_DATA`` really has (``error``) or, for a ``code`` spelled
+    a rejection needs (``error``) or, for a ``code`` spelled
     ``warning:CODE``, at warning."""
     from rietx.schemas.common import Diagnostic
     from rietx.schemas.results import Statistics
@@ -1008,7 +1008,7 @@ def _unrecovered_fires() -> list:
     """Kept after every rung: diverged, or converged under an error-level
     code (WP-2003, C2 q5)."""
     return (_unrecovered("diverged")
-            + _unrecovered("converged", "MODEL_FAR_FROM_DATA"))
+            + _unrecovered("converged", "PATTERN_TOTAL_SCATTERING"))
 
 
 def _strong_absorber(species: str) -> list:
