@@ -261,6 +261,10 @@ solve. `tests/test_report_cost.py` holds the three solve sizes and the blocked s
 - [ ] A cheaper product for the Le Bail gap's Hessian, chosen on density (Inherited, WP-2004).
 - [ ] `build_report` passes a `check` to the Le Bail gap, so a stop request is read while a stage
       report is built (Inherited, WP-2004).
+- [x] A large normal matrix no longer costs 60 times more on many BLAS threads than on one
+      (`lapack.gram`, 2026-12-24).
+- [ ] `eigh` and `solve` still slow down on every logical core (2026-12-24 entry, *Left*). The cure
+      is a BLAS thread limit, which holds for the whole process, so it is the maintainer's call.
 - [ ] Say that a report's cost grows with the reflection count where the cost is given: the `fit`
       docstring, `reference/report.md` and the skill's `series.md` (#2104). PR #2591's branch has the
       sentences, with its own numbers.
@@ -283,6 +287,44 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+### 2026-12-24 (second) — a large product stalled on every BLAS thread (ghostshift runner)
+
+A report on a large structure took up to five times longer on a PC with many cores than it needed
+to, and most of that is gone. The cause was one matrix product. numpy forms `A @ A.T` with BLAS
+`syrk`. Once the matrix has 8 rows a thread, OpenBLAS runs `syrk` on every logical core and the
+threads wait on one another, so any other work on the machine stalls them all. `lapack.gram` forms
+the same matrix in blocks of 96 rows, off the diagonal with `gemm`, and that did not stall.
+
+*Measured* (Windows 11, Ryzen 3900X, 12 cores and 24 threads, `[dev]`, Python 3.12, OpenBLAS 0.3.34;
+seconds of wall time, one to three runs a cell; other work ran on the machine, which moved a repeat
+by up to 25 %). In the last column's session one thread took 35 s for the acridine fit and 32 s for its
+report.
+
+| | 1 thread | 4 threads | 24 (the default), before | 24, after |
+|---|---|---|---|---|
+| nac, SRM 660c, cpd-1a: fit | 1.0, 1.2, 3.9 | 1.0, 1.3, 3.7 | 1.1, 1.2, 3.7 | as before |
+| cpd-1a report | 3.1 | 3.3 | 3.7 | 4.0 |
+| acridine form IX (COD 2242872): fit | 26 | 27 | 26 | 31 |
+| the same, report | 25 | 24 | 39 | 33 |
+| the same report, four processes at once | 44 | 43 | 233 | 51 |
+| Nb₁₈W₁₆O₉₃, 886 reflections: report | 13 | 8.6 | 64 | 16 |
+| Nb₁₈W₁₆O₉₃, 886 Pawley intensities: fit | 10 | 9.8 | 91 | 43 |
+| the same fit, four at once | 13 | 15 | not run | 127 |
+
+- *By size*, at 24 threads against one: `syrk` of 300 × 2 048, 5 ms to 300-630 ms; `solve` of 100
+  unknowns, 0.06 ms to 32-64 ms; `eigh` of 60, 0.3 ms to 1.6 ms; `cholesky` of 300, 0.4 ms to 1 ms.
+  From 1 to 12 threads the worst was `solve`, 30 times.
+- *Numbers.* Up to 96 columns the product is numpy's own call. nac, SRM 660c, cpd-1a and acridine
+  are the same bits. The structural fit of the large cell moved by at most 1e-7 esd, and its esds
+  by 3e-8 of themselves. A thread count already moves more: 3e-6 esd, 4e-5 of an esd.
+- *The kernels' own pool* (`model/compiled.py`) makes no BLAS call and is untouched.
+
+*Left.* What remains at 24 threads is inside LAPACK's `eigh` and `solve`, where no call site can
+choose. It is 40 of the large Pawley fit's 43 s. A limit on BLAS threads during a fit would cure it,
+and on OpenBLAS that limit holds for the whole process. The embedding guide names the variable.
+`docs/practice.md` § BLAS threads in one process has what other packages do. The magnetic and
+distortion-mode modules form a few products of the same shape. They are small and were left.
 
 ### 2026-12-24 — the strain extraction was replaced on main, and this WP stays open for the rest
 

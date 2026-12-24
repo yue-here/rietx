@@ -2791,6 +2791,25 @@ pinned to one thread in both. So rietx keeps its default in a pool and does not 
 `OMP_NUM_THREADS`: under loky, or under the BLAS pinning `batch-operating.md` 9c.31 advises,
 that variable is 1, the setting measured slower.
 
+## BLAS threads in one process
+
+Surveyed 2026-12-24 for WP-1335 (a report on a 24-thread PC slower at the default BLAS threads than
+at one). numpy and SciPy each carry their own OpenBLAS on Windows and Linux, and each starts one
+thread per logical core.
+
+| Library | What it does about BLAS threads |
+|---|---|
+| rietx | leaves the setting alone. `optimize.lapack.gram` keeps a large normal matrix off OpenBLAS's threaded `syrk` |
+| OpenBLAS 0.3.34 | threads `syrk` on every core from 8 rows a thread, and each thread waits on the others in a loop (`driver/level3/level3_syrk_threaded.c`, `param.h` for Haswell, checked (source)). Its issue #6261, open, reports `syrk` up to 2.5 times slower than `gemm` on tall, narrow matrices, met by scikit-learn on a 16-core Ryzen |
+| threadpoolctl 3.8 | sets the count inside a `with` block and restores it. On OpenBLAS's own thread pool the limit holds for the whole process, whichever thread asked (README, checked (manual)) |
+| scikit-learn | depends on threadpoolctl. KMeans fits hold BLAS at one thread inside its own OpenMP loops (`sklearn/cluster/_kmeans.py`, checked (source)). Its guide warns of oversubscription and names the environment variables |
+| SciPy, numpy | both leave BLAS at its default and point the user to threadpoolctl (SciPy "Parallel execution", numpy "Global state", checked (manual)) |
+| GSAS-II | sets no BLAS thread count in its refinement code (GitHub code search for `NUM_THREADS` and `threadpoolctl`; the only hits are its document-search tool) |
+
+Measured for WP-1335 (ran) on a 12-core, 24-thread Ryzen 3900X: from 1 to 8 threads every fit and
+report timed stayed within 1.5 times its fastest. At 24 threads a Pawley fit of 886 intensities went
+from 10 s to 91 s. One BLAS thread was never more than 1.5 times slower than the best count.
+
 ## What a refined parameter is: the physical quantity or a model coefficient
 
 Surveyed 2026-11-21 for the sample-broadening parametrisation question, one session, all seven

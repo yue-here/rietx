@@ -379,6 +379,7 @@ it did. The full report went from 0.27 to 0.19 s on SRM 660c, 0.50 to 0.44 on NA
 - The strain arm is about three quarters of what remains on the slow fits. Half of its drawing is the forward difference for the
   width slope. An analytic slope would save up to that half, and would move the fitted widths in their last digits.
 - `_Drawn.normal` took 1.3 s on 24 OpenBLAS threads and 0.06 s on one, on a PC busy with other suites. It is a machine effect, not measured idle.
+  *(Measured and cured 2026-12-24, WP-1335 § Handover log: OpenBLAS's threaded `syrk`.)*
 
 ### 2026-12-24 (ninth) — `diagnose` names no end of the range (ghostshift runner, stack 12)
 

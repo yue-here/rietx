@@ -458,7 +458,7 @@ def _low_rank_pinv(X: np.ndarray, w: np.ndarray) -> np.ndarray:
     e = column_rescale(sw)             # exact powers of two, far columns only
     if e is not None:
         sw = sw * e
-    G = sw.T @ sw
+    G = lapack.gram(sw.T)
     G = 0.5 * (G + G.T)
     d = np.sqrt(np.diag(G))
     live = d > 0.0
@@ -564,7 +564,7 @@ class SolveCost:
 
     def dense(self) -> np.ndarray:
         """M as a dense array: for checks and one-off solves, never a loop."""
-        return self.M0.toarray() - self.V @ self.V.T
+        return self.M0.toarray() - lapack.gram(self.V)
 
     def chi2(self, f2: np.ndarray) -> tuple[float, float]:
         """χ² at the closed-form non-negative scale, and that scale."""
@@ -800,7 +800,7 @@ class SolveCost:
             V = np.asarray(wom.T @ X) @ L                     # ΩᵀWX·L
             b = b - V @ yx
             c = c - float(yx @ yx)
-        M = M0.toarray() - V @ V.T                            # once, for the floor
+        M = M0.toarray() - lapack.gram(V)                      # once, for the floor
         ip_sol, *_ = lapack.lstsq(M, b, rcond=None)
         cp = model.phases[phase]
         cell = _cell(values, phase)

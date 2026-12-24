@@ -345,7 +345,7 @@ class _Drawn:
                     columns[n_here:, lo - c0:hi - c0] += jac[lay.k[j]][:, None] * wide
             at = np.concatenate([here, ng + here if jac is None
                                  else np.arange(ng, ng + n_par)])
-            jtj[np.ix_(at, at)] += columns @ columns.T
+            jtj[np.ix_(at, at)] += lapack.gram(columns)
             jtr[at] += columns @ resid[c0:c1]
         return jtj, jtr
 
