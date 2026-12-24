@@ -1511,15 +1511,18 @@ def test_the_strain_arm_holds_the_magnetic_component_as_drawn():
     """``report.strain`` redraws a phase reflection by reflection from
     ``phase_peaks``; on a split phase that is the nuclear component, so the
     magnetic one is held as drawn.  On a noiseless pattern of the model
-    itself every inferred width error is then zero to rounding, magnetic-only
-    reflections included."""
-    from rietx.report.strain import _strain_errors
+    itself the nuclear peaks redrawn at the model's own strain then leave no
+    residual, magnetic-only reflections included."""
+    from rietx.report.strain import _Drawn
 
     model, _t, v = _state(_mnf2(strain=0.15), moving=None)
     assert model.mag_split(0)
     model.y_obs[:] = np.asarray(model.evaluate(v), dtype=np.float64)
-    d_lambda, _weight = _strain_errors(model, v, 0)
-    assert np.max(np.abs(d_lambda)) < 1e-6
+    drawn = _Drawn(model, v, 0)
+    omega, _ = drawn.planes(drawn.current)
+    left = drawn.residual(omega, np.ones(drawn.n_group))
+    assert np.max(np.abs(drawn.target)) > 1.0
+    assert np.max(np.abs(left)) < 1e-9 * np.max(np.abs(drawn.target))
 
 
 def test_a_freed_width_with_no_esd_is_named_not_measured():

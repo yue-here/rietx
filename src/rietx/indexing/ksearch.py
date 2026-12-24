@@ -26,7 +26,8 @@ scoring any k.
 
 **The chance level is Boole's bound** (:func:`~rietx.indexing.kvector.kgrid_bound`,
 ``weighting="flat"``: every k scored is held to log₁₀(N/α)), with no shuffle, no
-margin and no free factor.  Every row carries its adjusted p, min(1, P·nₛ/wₛ), so a
+margin and no free factor.  The inequality is Boole's (Boole, G. (1854), *An
+Investigation of the Laws of Thought* (London: Walton and Maberly)).  Every row carries its adjusted p, min(1, P·nₛ/wₛ), so a
 reader can re-read the ranking at another α without a rerun; with ``"flat"`` that
 is N·P.  ``alpha`` is a stated convention, 0.01, not a measurement: if the
 unexplained peaks of n patterns were placed at random, at most about α·n would
@@ -53,9 +54,11 @@ Peaks crowding the nuclear lines are what a profile misfit leaves; so is a real
 k whose satellites sit near nuclear lines, which is why the row warns
 (``K_SEARCH_CROWDED`` when p < ``alpha``) and withholds nothing.
 
-**Measured on one family, untested beyond it.**  The windows, the crowding row
-and the bound were exercised on synthetic CW-neutron patterns (Pnma, 5.74 × 7.70
-× 5.54 Å, λ 2.41 Å, 10-140° 2θ; issue #795 and WP-1418's K1a and K1b handovers).
+**Measured on three synthetic cells, untested beyond them.**  The windows, the
+crowding row and the bound were exercised on synthetic CW-neutron patterns at
+λ 2.41 Å: Pnma (5.74 × 7.70 × 5.54 Å), R-3c (5.12 × 13.68 Å) and P2₁/c (6.10 ×
+4.70 × 9.30 Å, β 92°).  Issue #795 and WP-1418's K1a and K1b handovers hold the
+runs.
 
 **The default strata order** is K1a's listing order, points, then lines, then
 planes, then the general stratum, after Wills (2009) § 3.1, which searches special
@@ -153,8 +156,10 @@ K_SEARCH_RADIUS_FWHM: float = 0.25
 #: one input gives one answer on any machine and under any load.  It is the
 #: largest 1/:data:`K_SEARCH_GRID_DENOMINATOR` grid of the 230 space groups in
 #: their standard settings (137 312 k, the F-centred orthorhombic groups), so a
-#: default search of the whole grid is never cut; a caller's finer ``strata``
-#: can be.  *(Chosen: WP-1418, 2026-12-17 — the largest standard-setting grid
+#: default search in a standard setting is never cut.  Some non-standard settings
+#: have a larger grid, which it cuts and says so (``K_SEARCH_CUT``), such as ``C -1``
+#: (262 147 k), ``F 1 2/m 1`` (266 305) and ``F -1`` (524 291).  A caller's finer
+#: ``strata`` can be cut too.  ``budget="full"`` searches either whole.  *(Chosen: WP-1418, 2026-12-17 — the largest standard-setting grid
 #: over any smaller count, which would cut the default search of 14 to 56 space
 #: groups; provisional, checked again when the grid's denominator or the strata
 #: enumeration changes, or when the multi-k machinery lands)*
@@ -479,8 +484,7 @@ def _windows(parent: KParent, exclude, width, kp: KPeaks, radius: float,
              radius_source: str):
     """The windows as (centres, half-widths, FWHM per line or None, source)."""
     if exclude is not None:
-        arr = np.asarray(exclude, dtype=np.float64).reshape(-1, 2) if len(exclude) else \
-            np.zeros((0, 2))
+        arr = np.array(_exclude_pairs(exclude), dtype=np.float64).reshape(-1, 2)
         return arr[:, 0], arr[:, 1], None, "caller"
     lines = np.asarray(lattice_two_theta(parent.group, parent.cell, parent.wavelength,
                                          parent.two_theta_max, parent.two_theta_min),

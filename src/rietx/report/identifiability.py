@@ -9,11 +9,10 @@ consulted, so the section speaks on an abstained report too.
 The contract, the reading and the citations are the
 :class:`~rietx.report.schemas.IdentifiabilityEvidence` and
 :class:`~rietx.report.schemas.ExchangeFinding` docstrings; this module is
-how the numbers are computed, and the predicates the summary clause and the
-protocol reading share.
+how the numbers are computed.
 
-**Measured separations** (LaB₆ fixtures, 2026-08-12; thresholds in
-:mod:`~rietx.report.schemas`, the spike table in the WP-1056 handover):
+**Measured values** (LaB₆ fixtures, 2026-08-12; the spike table in the
+WP-1056 handover):
 
 =====================================  ========  =============  ==========
 state                                  R²(disp)   partner σ      softest λ
@@ -24,10 +23,10 @@ clean reference, full window           0.999945   zero: 1.6      1.21e-02
 =====================================  ========  =============  ==========
 
 R² and the soft spectrum are *identical* between E2 and clean — both are
-design-matrix properties of the sampled range — so the exchange clause also
-requires what a design matrix cannot supply, a partner significantly off its
-null.  The soft modes get no clause: every full-window TCHZ fit carries the
-u/v/w combination, softer than its worst pair shows (WP-2004).
+design-matrix properties of the sampled range.  Only the partner's distance
+from its null tells the two apart, so an exchange is read from both numbers.
+The section gives them for every row and passes no verdict: the limits that
+did (R² 0.90, 5σ) rested on these simulated fits alone (WP-2004).
 """
 
 from __future__ import annotations
@@ -38,26 +37,9 @@ from scipy.special import ndtri
 from ..optimize.identifiability import NULL_IDENTITY
 from ..schemas.results import ExchangeRow, RefinementResult
 from .schemas import (
-    EXCHANGE_PARTNER_MIN_SIGNIFICANCE,
-    EXCHANGEABLE_MIN_R2,
-    RIVAL_DECISIVE_MIN_CHI2_RATIO,
     ExchangeFinding,
     IdentifiabilityEvidence,
 )
-
-
-def is_exchangeable(r2: float, partner_significance: float | None) -> bool:
-    """The two-condition discriminator — the one predicate the summary
-    clause, the ``exchangeable`` field and the agent skill's reading share.
-
-    Both halves are required because either alone fires on a clean fit:
-    R² is a design-matrix property (measured identical on E2 and its clean
-    reference), and a significant partner with a low R² is just a fitted
-    parameter with nothing to exchange against.
-    """
-    return (r2 >= EXCHANGEABLE_MIN_R2
-            and partner_significance is not None
-            and partner_significance >= EXCHANGE_PARTNER_MIN_SIGNIFICANCE)
 
 
 def _delta_r(result: RefinementResult) -> tuple[float, float] | None:
@@ -100,8 +82,7 @@ def _assess_exchange(row: ExchangeRow,
     return ExchangeFinding(
         held=row.held, r2=row.r2, partners=dict(row.partners),
         partner=partner, partner_null=null, partner_value=value,
-        partner_esd=esd, partner_significance=significance,
-        exchangeable=is_exchangeable(row.r2, significance))
+        partner_esd=esd, partner_significance=significance)
 
 
 def assess_identifiability(result: RefinementResult
@@ -128,84 +109,3 @@ def assess_identifiability(result: RefinementResult
         delta_r_slope=dr[0] if dr else None,
         delta_r_intercept=dr[1] if dr else None,
         top_correlations=top, soft_modes=modes, exchanges=exchanges)
-
-
-def identifiability_clause(evidence: IdentifiabilityEvidence | None
-                           ) -> str | None:
-    """The summary's identifiability clause(s), or None when nothing crosses
-    a comment threshold.  One line, with no newline inside: the eval shim
-    excises it as the exact substring ``"\\n" + clause``.
-
-    One statement: the strongest firing exchange (others counted, never
-    listed — the exchanges table has them).  The threshold decides where the
-    *comment* starts, never what the section carries.  The soft modes are read
-    in ``soft_modes`` and earn no sentence: the eigenvalue at which one is
-    worth saying has no source (WP-2004).
-
-    **The exchange sentence makes a claim about this *fit*, and names the
-    experiment** (WP-1063).  Both halves are corrections, each with its own
-    measurement behind it:
-
-    - *the level*.  "The data cannot tell" is false where the data can: on
-      real SRM 660c the R² 0.9977 zero↔displacement pair is separated
-      decisively by fitting each rival alone with the other at its null —
-      Rwp 0.09361 / χ² 4.0752 against 0.08661 / 3.4890 on 5332 points, and
-      the zero-only model biases *a* by +100 ppm.  R² is a **geometric**
-      measure of column overlap; at these counting statistics the 0.23 % it
-      leaves unexplained decides.  So the sentence says what is true of the
-      fit in hand, and points at the measurement that settles it.
-    - *the action*.  Naming a degeneracy without naming what to do about it
-      is read as an invitation to free the rival.  Measured over 30 real
-      agent runs (WP-1059): seven of the twenty position-episode cells
-      answered this sentence by freeing **both** parameters onto the ridge
-      the manual forbids, and in six of the seven the clause was in the
-      agent's context before it wrote that overlay
-      (``tests/eval_report_agent/mine_transcripts.py``).  Only two of the
-      seven ever quoted it — a reader acts on this sentence without echoing
-      it, which is why the fix is the sentence and not its prominence.
-
-    - *the license* (WP-1065).  Naming the experiment without saying what
-      its outcome licenses reproduces the same failure one step later:
-      round 3 of the report eval measured a real decisive state (SRM 660c,
-      knocked displacement, rivals separated at χ² ratio 1.1679) going 0/7
-      valid — cells ran the swap, won it, and had nowhere to read that
-      winning it is an answer, so they declined or hedged a solved fit.  The
-      continuation states **both** branches — decisive (the data has chosen;
-      the winning rival's fit is the answer, quoted without caveat) and tie
-      (protocol, or the declared stand-off) — because round 2 measured the
-      cost of naming the degeneracy without the action and round 3 the cost
-      of naming the experiment without the license, and stating only the
-      decisive branch would recreate the asymmetry a third time, on ties.
-      The strength grade is :data:`~rietx.report.schemas
-      .RIVAL_DECISIVE_MIN_CHI2_RATIO`, quoted live rather than restated; no
-      verdict token enters the summary — the license is stated, the verdict
-      stays the reader's.
-
-    It names the experiment, never the API: :func:`~rietx.report.layer2
-    .compare_rivals` runs exactly this and the agent skill §9 names it, but a
-    summary string that named a function would be advice a non-python
-    consumer cannot take.
-    """
-    if evidence is None:
-        return None
-    firing = [e for e in (evidence.exchanges or []) if e.exchangeable]
-    if firing:
-        worst = max(firing, key=lambda e: e.r2)
-        others = (f" (and {len(firing) - 1} more held candidate(s), "
-                  f"see identifiability.exchanges)" if len(firing) > 1 else "")
-        return (
-            f"Fitted {worst.partner} = {worst.partner_value:.6g} stands "
-            f"{worst.partner_significance:.0f}σ from {worst.partner_null:g} "
-            f"but is exchangeable with the held {worst.held} "
-            f"(R² = {worst.r2:.4f}){others}. "
-            f"This fit cannot tell which is physical. "
-            f"Fit each of the pair alone with the other held at its null, "
-            f"and compare χ². "
-            f"Do not free both into one fit, because that gives a ridge. "
-            f"A χ² gap of ≥ {RIVAL_DECISIVE_MIN_CHI2_RATIO - 1:.0%} means "
-            f"the data has chosen, and the winning rival's fit is the answer, "
-            f"quoted without caveat. "
-            f"A smaller gap leaves the pair unresolved. "
-            f"Fix it by protocol (a calibrant-fixed zero, a wider window) or "
-            f"say the data has not chosen.")
-    return None
