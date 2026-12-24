@@ -122,6 +122,25 @@ choice.
 
 ### Inherited
 
+- **From WP-2348 (2026-12-23): what a cheaper strain solve may change, and one saving
+  beside it.** The step limits are now named constants in `report/strain.py`
+  (`_STEP_BROADEN_FWHM`, `_STEP_NARROW_FWHM`, `_STEP_AMPLITUDE`, `_SHARED_STEPS_MAX`), and
+  their audit rows hold the measurements.
+  - *A small error in the step is harmless.* Each per-reflection step was multiplied by a
+    random relative error (three draws, the planted LaMnO₃ rows at 20° and 30°). An error
+    of 4e-6, the largest #2104 measured for the sparse AᵀA route, moved r² by at most 1e-5
+    and the ratio by 2.4e-6, and renamed no direction. An error of 1e-4 moved r² by at
+    most 2.4e-4 and the ratio by 6e-5. The draw is even over the unknowns. A real route's error gathers in the
+    weak directions near the `rcond` cut, so check the route itself on the fixture.
+  - *The four per-reflection steps have not converged on an overlapped pattern*, so the
+    reading depends on their count (the numbers are in WP-2004's `### Inherited`). A
+    route that changes the count changes what the report says.
+  - *A shared step held at its floor repeats to the cap.* Where the fit's own width is
+    already too broad and the phase has no Lorentzian width to give up, each shared step
+    asks for less than zero and is held, so all four run and the last ones change nothing
+    (`test_the_shared_steps_are_capped_where_none_can_land`). Each costs a full column
+    build. Ending the shared steps when every held group sits at its floor saves them.
+
 - **From WP-2004 (2026-12-23): the Le Bail gap now runs until its ratio settles, and a cheaper
   Newton step would pay for it.** The gap costs 0.03-5 s on the standards, 7-16 s at 1 100
   reflections and 66-73 s at 2 900, where the rest of the report costs about 123 s (Windows, loaded).

@@ -213,6 +213,21 @@ a `tests/data/README.md` row.
 
 ### Inherited
 
+- **2026-12-24, from the issue triage in PR #2595 (#2582): `write_fullprof_pcr` writes a fitted background as a
+  flat line at height 10, and a Python caller is not told.** Checked at `0b6208092` (Windows, `[dev]`): a Chebyshev
+  fit at about 240 counts writes `5.0 10.0 0.0` and `155.0 10.0 0.0`, with `diagnostics` empty. The
+  docstring says a background other than a manual one does not travel, and the GUI's export dialog
+  lists it (WP-2378).
+  *Settled by Claude* under the 2026-11-22 delegation on diagnostic text, not checked blind: add a
+  diagnostic that names the background and what the file holds, at every `strict`, and refuse
+  nothing. Nearly every fit has a Chebyshev background, so a refusal would stop the default export,
+  and the other program refines its own background. The alternative, a refusal under `strict=True`, is
+  the rule for a setting that changes the model.
+  *Siblings, the same silence:* `write_gsas2_instprm` drops the background and no diagnostic names it
+  (run). `write_gsas_exp` drops the phase scale, sample broadening, preferred orientation,
+  texture and extinction (read in `io/projects/gsas.py`, not run). Each calls `export_loss.record`, which
+  only the dialog hears. One change covers every `record` site that has no diagnostic beside it.
+
 - **2026-12-22, from the issue triage (#2458, a message defect): the reader's refusal of a
   non-zero `ZERO` names no way through, and one of its reasons is false.** `read_gsas_prm` refuses
   a non-zero `ICONS` `ZERO` and stops there. *Checked against the tree at cd0d18090*:
@@ -252,7 +267,15 @@ a `tests/data/README.md` row.
   clamps the width at a floor. FullProf's and TOPAS's behaviour needs a
   black-box run. Until one exists, the writers could report the pair
   (the 2θ where the width turns negative) in their diagnostics.
-
+- **2026-11-17, from [1455](1455-a-topas-tchz-profile-reads-in.md): the
+  reader half of #732 reads the macro only.** `topas.to_instrument` reads a
+  `TCHZ_Peak_Type(…)` call and the secondary radius (`Rs`, `Radius(r)`) into an
+  `Instrument`, mapping the six slots by position as TOPAS 6 computes them
+  (measured, fixtures `tests/data/topas_tchz_nacl_xray_run1[01]*`). It does not
+  read back the `peak_type pv` + `pv_fwhm`/`pv_lor` equations this writer
+  emits, so an instrument does not yet round-trip through a `.inp`; that read
+  is this WP's, if a round trip is still wanted. The writer's `Rp R Rs R` line
+  now reads back as `goniometer_radius_mm` = R.
 - **2026-11-28, from the issue triage (#1853, a bug): with no `free=`, the
   TOPAS writer frees what the parameter table ties or force-fixes.** The
   default path, `stored_free_paths` (`io/projects/topas_refined.py:188`), reads

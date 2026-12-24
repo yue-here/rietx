@@ -197,14 +197,50 @@ def _gauge_free_lengths(rep, irrep):
     return np.linalg.norm(columns, axis=0) / np.abs(columns).max()
 
 
+def _dropped_and_kept(monkeypatch, rep, irrep):
+    """``basis_vectors``' basis, its largest value under ``MODE_ATOL`` and its smallest over it."""
+    cut = modes.MODE_ATOL  # a Recorder already, inside a sweep
+    seen = Recorder(getattr(cut, "value", cut))
+    with monkeypatch.context() as patch:
+        patch.setattr(modes, "MODE_ATOL", seen)
+        basis = modes.basis_vectors(rep, irrep)
+    return basis, *seen.edges()["basis_vectors"][:2]
+
+
+def _short_column_gauge(rep, irrep, short):
+    """``irrep`` in a gauge where the second column ``basis_vectors`` keeps is about ``short`` long.
+
+    For dimension 2 and multiplicity 2.  Column c of the row-1 projector has
+    the coordinates A_c·u in the multiplicity space, with u the first gauge
+    vector, so columns 0 and c are parallel where det[A_0·u, A_c·u] = 0, a
+    quadratic in u.  The gauge returned stands ``short`` off a root of it.
+    """
+    weight = np.kron(np.eye(rep.n_atoms), np.linalg.cholesky(rep.metric).T)
+    images = np.einsum("gab,ij,gjk->aibk", irrep.matrices, weight, rep.matrices.conj())
+    images *= irrep.dimension / rep.little.order
+    n = rep.dimension
+    gram = np.einsum("ji,ajbk->iakb", weight, images).reshape(2 * n, 2 * n)
+    values, vectors = np.linalg.eigh((gram + gram.conj().T) / 2)
+    coordinates = (vectors[:, -2:] * np.sqrt(values[-2:])).conj().T.reshape(2, n, 2)
+    a, b = coordinates[:, 0], coordinates[:, 1]
+    u = np.array([1.0, np.roots(np.polysub(np.polymul(a[0, ::-1], b[1, ::-1]),
+                                           np.polymul(a[1, ::-1], b[0, ::-1])))[0]])
+    u /= np.linalg.norm(u)
+    across = np.array([-u[1].conj(), u[0].conj()])
+    gauge = np.column_stack([u * np.cos(short) + across * np.sin(short),
+                             across * np.cos(short) - u * np.sin(short)])
+    return dataclasses.replace(irrep, matrices=np.einsum("ba,gbc,cd->gad", gauge.conj(),
+                                                         irrep.matrices, gauge))
+
+
 @pytest.mark.parametrize("numbers", SWEEPS)
 def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
     """The audit row for ``modes.MODE_ATOL``, and the algebraic uses of ``order_parameter.ISOTROPY_ATOL``.
 
     Over each group, on a special site at Γ, three zone-boundary k and three k
     with a third, a quarter and a sixth in them, and on a general site at Γ:
-    every projector column, equivariance residual and imaginary part
-    ``MODE_ATOL`` is compared with is under 1e-12 or over 1e-2, and every
+    for an irrep of dimension 1 every projector column, residual and imaginary
+    part ``MODE_ATOL`` is compared with is under 1e-12 or over 1e-2, and every
     singular value of the fixed-subspace search (relative) likewise.  Neither
     depends on a refined number: a projector is built from the operations, k
     and the group's own metric.
@@ -213,12 +249,13 @@ def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
     linear-algebra library picks it: one column of P a -3 is kept at 0.63 on
     Windows and 0.0081 on Linux.  There the kept value is the column's length
     under the whole irrep's projector, which no gauge moves, times a gauge's
-    share of it.  So that length carries the gap for d > 1, and the recorded
-    values carry the dropped side alone.
+    share of it.  So that length carries the kept side for d > 1.  The dropped
+    side has no fixed edge either: Gram-Schmidt divides by the kept length, so
+    the orthonormality residual is round-off over the shortest one.  GitHub's
+    Linux read 3.1e-12 (2026-12-23), what a column of about 1e-3 gives.  What holds in every gauge is their product.
     """
     mode = _record(monkeypatch, (modes, "MODE_ATOL"))
-    several = Recorder(modes.MODE_ATOL.value)
-    lengths = []
+    lengths, products = [], []
     iso = _record(monkeypatch, (order_parameter, "ISOTROPY_ATOL"))
     monkeypatch.setattr(order_parameter._nullspace, "__defaults__", (iso,))
     for symbol in _standard_settings(numbers):
@@ -232,9 +269,10 @@ def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
                 if not multiplicity:
                     continue
                 lengths.append(_gauge_free_lengths(rep, irrep))
-                with monkeypatch.context() as gauge:
-                    if irrep.dimension > 1:
-                        gauge.setattr(modes, "MODE_ATOL", several)
+                if irrep.dimension > 1:
+                    basis, dropped, kept = _dropped_and_kept(monkeypatch, rep, irrep)
+                    products.append(dropped * min(kept, 1.0))
+                else:
                     basis = modes.basis_vectors(rep, irrep)
                 if not rep.little.has_minus_k:
                     continue
@@ -244,10 +282,31 @@ def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
     _assert_gap(mode, 1e-12, 1e-2, functions=("magnetic_representation", "decompose",
                                               "basis_vectors"))
     _assert_gap(iso, 1e-12, 1e-2, functions=("_nullspace", "order_parameter_space"))
-    assert several.edges()["basis_vectors"][0] <= 1e-12
+    assert max(products) <= 1e-12
     length = np.concatenate(lengths)
     assert np.all((length <= 1e-12) | (length >= 0.5))
     assert length.min() <= 1e-12
+
+
+@pytest.mark.parametrize("label", ["S2", "S4", "S6"])
+def test_the_round_off_mode_atol_sees_is_a_rounding_error_over_the_shortest_kept_column(
+        monkeypatch, label):
+    """The audit row for ``modes.MODE_ATOL``, on the side a gauge moves.
+
+    The three irreps of P a -3 at (½, ½, ½), each in a planted gauge whose
+    second kept column is 0.42, 0.042, ... 4.2e-5 long.  The basis is right in
+    every one, and the largest value under the cut stays under 1e-14 over that
+    length, so it nears the cut as the column nears 1e-5 and shorter.
+    """
+    k = (H, H, H)
+    rep = modes.magnetic_representation("P a -3", (0.0, 0.0, 0.0), k)
+    irrep, = (x for x in irreps.small_irreps("P a -3", k) if x.label == label)
+    for short in (1e-1, 1e-2, 1e-3, 1e-4, 1e-5):
+        moved = _short_column_gauge(rep, irrep, short)
+        basis, dropped, kept = _dropped_and_kept(monkeypatch, rep, moved)
+        assert basis.multiplicity == 2
+        assert 2 * short < kept < 6 * short
+        assert dropped * kept <= 1e-14
 
 
 #: A site just past ``SITE_TOL`` (1e-4) of a special position: its images are
