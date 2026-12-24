@@ -1,8 +1,7 @@
 # WP-1901 — the difference-Fourier map: a missing atom shows as a peak
 
-Milestone: structure-solution · Status: 🔄 2026-12-22 — every task is done in PR #2134: `rx.fourier_maps` public and provisional, its Theory chapter and Reference page, both tier-3 rows checked; closing it is the maintainer's, after the merge
+Milestone: structure-solution · Status: ✅ 2026-12-24 — `rx.fourier_maps` is public and provisional, merged from PR #2134 in PR #2612; the panel that draws the maps is WP-2423
 Depends on: —
-Priority: P3 2026-09-30 — a view over what a converged fit already knows, and the first user-visible rung of the structure-solution milestone
 
 ## Goal
 
@@ -43,25 +42,10 @@ Amendments from the review:
   families 2026-12-23; see those handover entries);
   the merge leaves a count, `FourierMap.n_merged`. No threshold is applied.
 
-### Inherited
-
-- **2026-10-02, from the issue triage (issue #653): the GUI panel this WP
-  fences out has a written proposal.** It draws the maps this WP computes in
-  the structure viewer and in `render_structure`: ΔF isosurfaces at ±nσ with
-  a slider in σ units, the peak list as linked markers, a slice plane, the
-  structure's own extent rules, and the map's caveats on screen (model bias,
-  d_min and completeness, negative nuclear density being real for negative-b
-  species). The package computes the mesh and the browser draws triangles,
-  per WP-1015's rule; mesh against a ~1 MB 64³ grid is to be measured. It is
-  **not this WP's scope**, and nothing here changes. It reaches this WP in one
-  place: the map's grid, σ and peak list are the inputs the panel would read,
-  so keep them a public return rather than a private intermediate. File the
-  panel as its own WP when this one closes, from #653's text.
-
 ## Non-goals
 
 - Charge flipping, direct space, the cost function (WP-1902 and later).
-- A GUI panel, a skill reference, a capabilities flag.
+- A GUI panel (WP-2423), a skill reference, a capabilities flag.
 
 ## Tasks
 
@@ -119,6 +103,25 @@ Amendments from the review:
 | Physics adds its equation to Part 2 | `theory/fourier.md`, four labelled equations with sources |
 
 ## Handover log
+
+### 2026-12-24 — closed: the maps are on `main`
+
+Anyone with a converged Rietveld fit can now ask where the model lacks an atom, with one call. It
+draws the observed and the difference map and lists each peak with the nearest atom. PR #2134
+(mustachefeeling) reached `main` in PR #2612.
+
+- *Checked against `main` at `2b8bb31a3`:* the module and its four exports, the alias
+  `structure_factors_ab`, both audited constants, the Theory chapter, the Reference page, the
+  compatibility entry and the skill's row and index are there. `tests/test_fourier_map.py`: 31
+  passed, slow rows included (Windows, `[dev]`).
+- *Settled by Claude, and open to a later ruling:* a multi-phase fit with no `phase` is refused, and
+  the test's bar is 0.25·d_min. Both were left for the maintainer to confirm. The first follows
+  DESIGN-RULES 1. The module is provisional, so either can still change.
+- *The panel:* issue #653 asked for the maps in the structure viewer, and this file said to file that
+  work at the close. It is WP-2423. Issue #653 stays open for it.
+- *Issue #1424 stays open.* It belongs to the magnetic solver, and nothing here touches it.
+- *No code review and no suite.* This close changes only documents.
+- *Next:* nothing here.
 
 ### 2026-12-23 — review round on PR #2134: ordered lists, a short print, the grid on three families
 
