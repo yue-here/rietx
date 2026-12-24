@@ -662,7 +662,7 @@ _EDITS = {
     "formula_units": lambda ph: {"formula_units": 2},
     "propagation_vector": lambda ph: {"propagation_vector": ("0", "0", "1/2")},
     "modulation": lambda ph: {"modulation": rx.Modulation(
-        vectors=[rx.ModulationVector(line="(0,0,γ)", lambdas=[_p(0.31)])],
+        vectors=[rx.ModulationVector(line="(0,0,γ)", qz=_p(0.31))],
         satellite_orders=(1,))},
     "magnetic_symmetry": lambda ph: dict(_magnetic()),
     "restraints": lambda ph: {"restraints": [rx.BondRestraint(

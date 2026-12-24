@@ -1033,12 +1033,12 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "phases.*.modulation.vectors.*.q*": HelpEntry(
         title="Modulation vector component",
         description=(
-            "qx, qy or qz of the modulation vector q: the value itself, in units of "
-            "a*, b* or c* of the phase's conventional cell. It places every satellite "
+            "`qx`, `qy` or `qz` of the modulation vector q: the value itself, in units "
+            "of a*, b* or c* of the phase's conventional cell. It places every satellite "
             "H + m·q as the cell places the main reflections, so a cell stage refines "
             "it. The line Phase.modulation declares says which components are free, "
-            "which follow another (qy = qx on (α,α,0)) and which are exact (qx = 1/2 "
-            "on (1/2,0,γ)); only a free one can be set or refined. Two limits on its "
+            "which follow another (`qy` = `qx` on (α,α,0)) and which are exact (`qx` = "
+            "1/2 on (1/2,0,γ)); only a free one can be set or refined. Two limits on its "
             "esd: it holds for the minimum the fit found, and another start can end "
             "in another minimum at an equal Rwp, so refit from starts either side; "
             "and the satellites take the phase's own peak width, so where they are "
