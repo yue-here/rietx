@@ -8,14 +8,16 @@ interface convention.  See ``ATTRIBUTION.md``.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping
 from functools import lru_cache
 from types import MappingProxyType
-from typing import Annotated, ClassVar, Literal, get_args
+from typing import Annotated, Any, ClassVar, Literal, get_args, get_origin
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, model_validator
+from pydantic_core import PydanticCustomError
 
-from .._nearmiss import check_choice, did_you_mean
+from .._nearmiss import check_choice, did_you_mean, quoted
 
 #: Data-contract version of the pydantic schemas (``Capabilities.schema_version``).
 #: Any change a consumer could observe bumps the last component by one, and
@@ -116,11 +118,151 @@ def _nested_field_paths(cls: type, name: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _missing_field_hint(cls: type[BaseModel], name: str) -> str:
+    """What follows "``cls`` has no ``name``": the likely right name, or ``""``.
+
+    The closest own field, else every field of a small schema.  One answer
+    for an attribute read off a model (:meth:`Base.__getattr__`), one set on
+    it, and a key of a stored document (:func:`_name_the_likely_word`).
+    """
+    hint = did_you_mean(name, cls.model_fields)
+    if not hint and len(cls.model_fields) <= getattr(cls, "_ATTR_HINT_FIELD_CAP", 0):
+        hint = f"its fields are {list(cls.model_fields)}"
+    return hint
+
+
+def _members(annotation: object) -> list:
+    """The classes and containers ``annotation`` admits, unions opened."""
+    if get_origin(annotation) in (list, tuple, dict) or (
+            isinstance(annotation, type) and not get_args(annotation)):
+        return [annotation]
+    return [m for arg in get_args(annotation) for m in _members(arg)]
+
+
+def _members_under(members: list, step: object) -> list:
+    """What one step of a pydantic ``loc`` below ``members`` admits.
+
+    A step is a field name, an index or a dict key.  It is also the label
+    pydantic gives a member of a union, its class name or its ``kind``, which
+    goes no deeper and only says which member was tried.
+    """
+    models = [m for m in members if isinstance(m, type) and issubclass(m, BaseModel)]
+    under = [m.model_fields[step].annotation for m in models if step in m.model_fields]
+    under += [get_args(m)[-1 if get_origin(m) is dict else 0] for m in members
+              if get_args(m) and (get_origin(m) is dict or isinstance(step, int))]
+    if under:
+        return [m for annotation in under for m in _members(annotation)]
+    # a member with a validator of its own is labelled "function-after[f(), Name]"
+    return [m for m in models if re.search(rf"\b{m.__name__}\b", str(step)) or (
+        "kind" in m.model_fields
+        and step in get_args(m.model_fields["kind"].annotation))] or members
+
+
+def _members_at(cls: type[BaseModel], loc: tuple) -> list:
+    """What the pydantic ``loc`` below ``cls`` admits."""
+    members: list = [cls]
+    for step in loc:
+        members = _members_under(members, step)
+    return members
+
+
+def _the_member_meant(cls: type[BaseModel], errors: list[dict]) -> list[dict]:
+    """``errors`` without those of the union members the input is not.
+
+    A union with no discriminator (``Instrument.background``) reports every
+    member it tried, so one misspelt key arrived beside a dozen complaints that
+    the block is not some other kind.  Where the input's ``kind`` names a
+    member, only that member's errors are the reader's.  Where it names none,
+    the answer is one error at ``kind`` holding every member's word.
+    """
+    wrong: dict[tuple, dict[tuple, dict]] = {}   # the union -> member -> its kind error
+    for err in errors:
+        loc = err["loc"]
+        if (err["type"] == "literal_error" and len(loc) > 2 and loc[-1] == "kind"
+                and isinstance(loc[-2], str)
+                and not any(loc[-2] in getattr(m, "model_fields", ())
+                            for m in _members_at(cls, loc[:-2]))):
+            wrong.setdefault(loc[:-2], {})[loc[:-1]] = err
+    for union, members in wrong.items():
+        inside = [e for e in errors if e["loc"][:len(union)] == union]
+        meant = [e for e in inside if e["loc"][:len(union) + 1] not in members]
+        if not meant:
+            words = [w for e in members.values()
+                     for w in re.findall(r"'([^']*)'", e["ctx"]["expected"])]
+            first = next(iter(members.values()))
+            meant = [{**first, "loc": (*union, "kind"), "ctx": {"expected": quoted(words)},
+                      "msg": f"Input should be {quoted(words)}"}]
+        # by identity: an error's input may be an array, which has no one truth
+        gone = {id(e) for e in inside}
+        at = next(i for i, e in enumerate(errors) if id(e) in gone)
+        rest = [e for e in errors if id(e) not in gone]
+        errors = rest[:at] + meant + rest[at:]
+    return errors
+
+
+def _name_the_likely_word(cls: type[BaseModel], exc: ValidationError) -> ValidationError:
+    """``exc``, with the message of each misspelt word naming the likely one.
+
+    Pydantic answers a key no field has with "Extra inputs are not permitted",
+    and a word outside a ``Literal`` with the whole list.  A stored document is
+    typed as a call is, so it gets the answer a call gets (WP-2302, WP-2421).
+    Every other error is kept as it was, with its type and location, bar a
+    union's other members (:func:`_the_member_meant`).
+    """
+    lines: list[dict] = []
+    found = exc.errors(include_url=False)
+    errors = _the_member_meant(cls, found)
+    for err in errors:
+        kind, message, ctx = err["type"], err["msg"], err.get("ctx")
+        said = ""
+        if "did you mean" in message or "has no field" in message:
+            said = message  # a model built inside this one has named it
+        elif kind in ("extra_forbidden", "no_such_attribute"):
+            *walk, name = err["loc"]
+            owners = [m for m in _members_at(cls, walk) if isinstance(m, type)
+                      and issubclass(m, BaseModel) and name not in m.model_fields]
+            if owners:
+                hints = [_missing_field_hint(m, str(name)) for m in owners]
+                best = max(range(len(owners)), key=lambda i: "did you mean" in hints[i])
+                said = f"{owners[best].__name__} has no field {name!r}"
+                said += f"; {hints[best]}" if hints[best] else ""
+        elif kind in ("literal_error", "union_tag_invalid"):
+            typed = ctx.get("tag", err["input"])
+            choices = re.findall(r"'([^']*)'", ctx.get("expected_tags", ctx.get("expected")))
+            if isinstance(typed, str) and (hint := did_you_mean(typed, choices, n=1)):
+                said = f"{message}; {hint}"
+        line = {"type": kind, "loc": err["loc"], "input": err["input"]}
+        if said:
+            line["type"] = PydanticCustomError(kind, said, ctx)
+        elif ctx:
+            line["ctx"] = ctx
+        lines.append(line)
+    if errors is found and all(isinstance(line["type"], str) for line in lines):
+        return exc
+    return ValidationError.from_exception_data(exc.title, lines)
+
+
+def complaint(exc: ValueError) -> str:
+    """``exc`` in one line, for a refusal that names the file it came from.
+
+    A ``ValidationError`` gives its first error, its place first, and says how
+    many more there are.  Any other error gives its own words.
+    """
+    if not isinstance(exc, ValidationError):
+        return str(exc)
+    first, *more = exc.errors(include_url=False)
+    at = ".".join(map(str, first["loc"]))
+    return (f"{at}: " if at else "") + first["msg"].removeprefix("Value error, ") + (
+        f" (and {len(more)} more)" if more else "")
+
+
 class Base(BaseModel):
     """Base for every rietx schema.
 
     ``extra="forbid"`` makes unknown fields a loud error, which gives agents an
-    actionable message instead of a silently dropped key.
+    actionable message instead of a silently dropped key.  The message names
+    the field the key is close to (:func:`_name_the_likely_word`), from the
+    constructor, a stored document and an assignment alike.
 
     A wrong attribute name is answered with the right one wherever one can be
     found (WP-1302): a name that lives on a nested block gets that block's
@@ -144,6 +286,41 @@ class Base(BaseModel):
     #: Above this many fields, an unresolved miss with no close match does not
     #: try to list them all — the list would be longer than the error.
     _ATTR_HINT_FIELD_CAP: ClassVar[int] = 12
+
+    def __init__(self, /, **data: Any) -> None:
+        __tracebackhide__ = True
+        try:
+            super().__init__(**data)
+        except ValidationError as exc:
+            raise _name_the_likely_word(type(self), exc) from None
+
+    # pydantic's own mark for an ``__init__`` that only passes through (its
+    # ``RootModel`` sets it): without it a nested model is built through python
+    __init__.__pydantic_base_init__ = True  # type: ignore[attr-defined]
+
+    @classmethod
+    def model_validate(cls, obj: Any, **kw: Any):
+        """Pydantic's, with a misspelt word's message naming the likely one."""
+        __tracebackhide__ = True
+        try:
+            return super().model_validate(obj, **kw)
+        except ValidationError as exc:
+            raise _name_the_likely_word(cls, exc) from None
+
+    @classmethod
+    def model_validate_json(cls, json_data: str | bytes | bytearray, **kw: Any):
+        """Pydantic's, with a misspelt word's message naming the likely one."""
+        __tracebackhide__ = True
+        try:
+            return super().model_validate_json(json_data, **kw)
+        except ValidationError as exc:
+            raise _name_the_likely_word(cls, exc) from None
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        try:
+            super().__setattr__(name, value)
+        except ValidationError as exc:
+            raise _name_the_likely_word(type(self), exc) from None
 
     def __getattr__(self, name: str):
         """A pointer, not an alias — see :func:`_nested_field_paths`.
@@ -180,13 +357,8 @@ class Base(BaseModel):
                 + " or ".join(paths)
                 + ". The top level carries what this schema declares; a value "
                   "computed about it lives in the block that computed it.")
-        hint = did_you_mean(name, type(self).model_fields)
-        if hint:
-            raise AttributeError(f"{plain}; {hint}")
-        fields = list(type(self).model_fields)
-        if len(fields) <= type(self)._ATTR_HINT_FIELD_CAP:
-            raise AttributeError(f"{plain}; its fields are {fields}")
-        raise AttributeError(plain)
+        hint = _missing_field_hint(type(self), name)
+        raise AttributeError(f"{plain}; {hint}" if hint else plain)
 
     def __repr_args__(self):
         """Pydantic's fields, with every long sequence shown as a count and a
@@ -766,7 +938,7 @@ class Diagnostic(Base):
         :data:`rietx.help.DIAGNOSTIC_VIEW_OF` (WP-1133).
 
         A name in :data:`rietx.help.DIAGNOSTIC_VIEWS`, such as
-        ``"plot_for_vlm.residual"``.  ``None`` where no view has been checked
+        ``"plot_for_vlm.overview"``.  ``None`` where no view has been checked
         for the code, which is most codes.  The pointer is a name and never an image, so the caller
         decides whether to draw it.
         """

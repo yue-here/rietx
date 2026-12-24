@@ -104,6 +104,7 @@ A distance prints on one line, such as `Ca1–O5  2.3898(50) Å  5_565` from the
 
 Geometry is computed for a Rietveld fit only.
 In Le Bail and Pawley mode `RefinementResult.geometry` is `None`, because the dummy atom those modes require is not a structure to measure.
+For the same reason a phase that states a cell and no atoms has no rows beside Rietveld phases, and a note names it.
 The table is computed when the fit closes.
 The covariance it needs comes from the final Jacobian, and the Jacobian is not stored.
 

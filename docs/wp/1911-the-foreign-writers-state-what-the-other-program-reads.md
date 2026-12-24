@@ -213,20 +213,28 @@ a `tests/data/README.md` row.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage in PR #2595 (#2582): `write_fullprof_pcr` writes a fitted background as a
-  flat line at height 10, and a Python caller is not told.** Checked at `0b6208092` (Windows, `[dev]`): a Chebyshev
-  fit at about 240 counts writes `5.0 10.0 0.0` and `155.0 10.0 0.0`, with `diagnostics` empty. The
-  docstring says a background other than a manual one does not travel, and the GUI's export dialog
-  lists it (WP-2378).
-  *Settled by Claude* under the 2026-11-22 delegation on diagnostic text, not checked blind: add a
-  diagnostic that names the background and what the file holds, at every `strict`, and refuse
-  nothing. Nearly every fit has a Chebyshev background, so a refusal would stop the default export,
-  and the other program refines its own background. The alternative, a refusal under `strict=True`, is
-  the rule for a setting that changes the model.
-  *Siblings, the same silence:* `write_gsas2_instprm` drops the background and no diagnostic names it
-  (run). `write_gsas_exp` drops the phase scale, sample broadening, preferred orientation,
-  texture and extinction (read in `io/projects/gsas.py`, not run). Each calls `export_loss.record`, which
-  only the dialog hears. One change covers every `record` site that has no diagnostic beside it.
+- **2026-12-24, from the issue triage in PR #2595 (#2582), corrected the same day: `write_fullprof_pcr` writes a
+  fitted background as a flat line held at height 10, and a Python caller is not told.** Checked at
+  `0b6208092` (Windows, `[dev]`): a Chebyshev fit at about 240 counts writes `5.0 10.0 0.0` and
+  `155.0 10.0 0.0`, with `diagnostics` empty. The third number is the codeword, and 0 holds the point.
+  So FullProf does not refine this background: it stays flat at 10 until the user frees or replaces
+  it. The entry as first filed said FullProf refines its own, which is wrong, and the writer's
+  docstring still reads that way ("the receiving program's to refine"). A manual background's
+  points are written, so only the other kinds are lost. The GUI's export dialog lists the loss
+  (WP-2378).
+  *Settled by Claude, checked by a blind decision-check, 2026-12-24:* one new warning code, recorded
+  at any `strict` as `FULLPROF_LIMITS_NOT_WRITTEN` is, and fired only when an instrument is given and
+  its background is not manual. It names the flat line held at 10 and says to set a background in
+  FullProf. No refusal: nearly every fit has a Chebyshev background, so one would stop the default
+  export. Writing the fitted curve as points is a possible later feature, since it needs the
+  pattern's 2θ range.
+  *Siblings:* `write_gsas2_instprm` stays silent on the background, which no `.instprm` holds
+  (WP-2006 § Rulings 9; pinned by
+  `test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state`). For `write_gsas_exp`,
+  the lost phase scale and background are already fixed text in `io/projects/gsas.py::from_structure`'s
+  docstring. Its sample broadening, preferred orientation, texture and extinction are not: only the
+  export dialog hears of them (`export_loss.record`). A diagnostic should name each one that differs
+  from its off state.
 
 - **2026-12-22, from the issue triage (#2458, a message defect): the reader's refusal of a
   non-zero `ZERO` names no way through, and one of its reasons is false.** `read_gsas_prm` refuses

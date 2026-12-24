@@ -1,6 +1,6 @@
 # WP-1418 — the magnetic structure is determined, not only stated
 
-Milestone: magnetic · Status: 🔄 2026-12-23 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), and #2510 and #1851 (PR #2543); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
+Milestone: magnetic · Status: 🔄 2026-12-24 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), #2510 and #1851 (PR #2543), #724's hold on the fallback route (PR #2327), and M-8's K1b `search_kvector` (PR #1912, merged through #2598); M-8's K2 and K3, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
 Depends on: PR #290's `crystallography.magnetic` (landed 2026-09-10);
 1326 (the k candidates) for the k-search rung; 1327 (the moment, the hold)
 for the determination verb. The irrep and isotropy rungs depend on nothing
@@ -132,7 +132,7 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   drops the setting when the child is built. *Yue's ruling of 2026-12-05 settles the direction*: a
   parameter a person fixed is never freed by the package. So the trials and the nuclear reference hold
   it, or the solve refuses. Which one, and what a child atom with several parent settings takes, is
-  Mike's. PR #2327 (open) ties and holds children the parent's group cannot state, whatever the caller
+  Mike's. PR #2327 ties and holds children the parent's group cannot state, whatever the caller
   set, so it does not close this. WP-2341 § Inherited has the same defect in the other rebuilding
   functions, and the combining rule.
 
@@ -213,8 +213,8 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   children get no automatic tie. The flip PR carries the skip of
   already-symmetry-tied targets, `where` and counts on
   `SOLVE_B_TIED_PER_PARENT_SITE`, an info row for the opt-out, the audit
-  re-tier and every moved pin. Landed: the opt-in (`a82b16acb`, PR #746). In
-  flight: PR #2327 (the fallback route holds cell and Biso). Remains: steps
+  re-tier and every moved pin. Landed: the opt-in (`a82b16acb`, PR #746)
+  and the fallback route's hold on cell and Biso (PR #2327). Remains: steps
   1-4. Mike asked for the atoms of the three-site Pnma fixture (k = (½, 0, ½),
   BNS 11.55) behind the 2026-10-05 comment; they are recorded nowhere in the
   tree. Checked at `286820c77`.
@@ -1271,6 +1271,96 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-24 — a search ranks propagation vectors against the peaks a nuclear model leaves (K1b, PR #1912)
+
+Someone with a neutron pattern whose nuclear model leaves peaks unexplained can now ask which
+magnetic propagation vectors would explain them. The answer is a ranked list. Each row says how
+likely a match that good would be by accident. The search never picks one, because peak positions
+alone cannot confirm a propagation vector: a refinement does that. Michael Gaultois's PR #1912
+merged on 2026-12-24 through #2598. Entry from that merge round, docs only (PR #2600).
+
+- *Done.* `rietx.indexing.ksearch.search_kvector` scores the 1/64 grid and returns a
+  `KSearchResult` ranked by adjusted p under Boole's bound. `best_or_none()` is `None` on every
+  call and `withheld` says why. The design and the simulated arms are in the 2026-11-25 entry, and
+  the chosen values in the 2026-12-09 entry.
+- *Changed since those entries.* The budget is a count of k (`K_SEARCH_BUDGET_K`, 137 312), so one
+  input gives one answer on a loaded machine. A search whose windows leave no peak returns at once
+  with `K_SEARCH_NO_PEAKS_KEPT`. A cleared row comes with `K_SEARCH_UNCONFIRMED`.
+- *What a reader can trip on.* The default grid holds no k with a third in it, and (⅓ ⅓ 0) is one.
+  The warnings name the search that holds them, `strata=kgrid_strata(group, denominator=48)`.
+- *Measured, by the last review* (Windows 11, Python 3.12, `[dev,jax]`, at `c9056683c`): the
+  k-search and k-vector files, slow rows included, with the audit, help, skill, manual and schema
+  files, 1119 passed, 1 skipped.
+- *Mike's to decide, neither blocking.* Whether the default grid should hold the thirds. Whether
+  the nuclear windows get a width constant of their own or go on reading `RESOLUTION_FWHM`.
+- *Follow-ups from the review, not done.* The `K_SEARCH_BUDGET_K` audit row says that non-standard
+  settings' grids were not counted, and the constant's comment says that a default search is never
+  cut. The docstring gives those grids: `C -1` has 262 147 k and `F -1` 524 291, so a default
+  search there is cut. The radius row should say that no factor below 0.25 was measured. Boole's
+  inequality needs its citation, and the adjusted p and the crowding statistic need a Theory
+  equation.
+- *Next.* Those follow-ups, in one PR. Then K2, which passes the search the residue of a fit, and
+  K3, real k, which Mike proposed on 2026-12-17 (#795) to split into its machinery and its ranking.
+  M-8 stays unticked until both are in.
+
+### 2026-12-23 — the solve says how far apart its starts stopped (PR #2231, issue #1424)
+
+A user of `solve_magnetic` whose starts stopped at different moment sizes that fit equally well
+now gets a warning, `MOMENT_MINIMA_TIED`, with every such place, its esds and the range each
+modulus spans. Before, the printed solution said 3.501 ± 0.002 for a site that could equally be 0.70.
+
+*Measured* on synthetic two-site P n m a sets. Without added misfit the warning fires on 203 of 204
+unequal pairs and on none of 36 equal ones. Over ten misfit levels (1520 solves, median f² per level
+2.2 to 25.9) it fires on 99 of 240 pairs 0.05 μ_B apart, 199 of 240 pairs 0.10 apart and 234 of 240
+pairs 0.20 apart. It fires on 6 of 800 equal pairs, all from one of 40 background shapes.
+
+*Tried and dropped:* counting two places as one assignment where a refit with the moduli halfway
+between them is accepted. At N/f² it is accepted on 127 of the 298 exchanges 0.05 or 0.10 μ_B wide, so it would have
+hidden them. Read at N it keeps 294 of the 298, but the rise then understates the scatter of (m_a − m_b)² two- to
+threefold under a strong background or intensity misfit.
+
+*Ruled by Mike,* 2026-12-23, on PR #2231: parent sites are counted, every pair of places is tested, the gap is
+read at the class's own N/f², and only classes in play are judged. The range replaces a count of assignments.
+
+*Left:* an exchange between two atoms the magnetic cell splits from one parent site is not reported.
+The rates are untested beyond the synthetic sets.
+
+### 2026-12-23 — a class the parent's group cannot state is ranked on the parent's nuclear model (PR #2327, part of #724)
+
+At a k where the parent's group cannot state a class, for example one that lowers the crystal
+class, `solve_magnetic` now ranks that class on the parent's nuclear model without being asked:
+the child's cell stays where the parent's cell puts it, and the copies of one parent atom share
+one Biso, in the trial and in its nuclear reference. Two moments whose sizes the pattern cannot
+separate are reported as one measured quadrature sum, also when neither size has an esd. The
+solve abstains more often in return: where a class and a P-1 class nested in it fit equally well,
+it names neither.
+
+*Done.* The hold covers every row that moves the child's cell, the lattice strains included, so a
+caller's plan cannot free it; the caveat names such an entry as held, tied or fixed.
+`SOLVE_B_TIED_PER_PARENT_SITE` records the hold and says how to rank the child untied
+(`nuclear_group="magnetic"`). `_pair_degenerate_moments` pairs two moduli without esds when their
+sum is estimable, whatever their ρ, and the message gives the value each would have if the two
+were equal, as a condition. Report thresholds 1.33.
+
+*Measured,* on development data, CW neutron only. Ba₂FeSbSe₅ at 1.5 K (LLB G4.1): 11.55 is solved
+with and without the hold. The two Fe orbits read 5.65 and 0.01 μ_B before, with child Biso from
+−14 to +20 Å². Held, they fold into one pair with a quadrature sum of 5.44(18) μ_B, and Biso runs
+from 0.02 to 2.0 Å². On synthetic trirutile at k = (0, ½, ½) no planted truth is solved wrong: a
+P-1 truth of 3.2 and 3.6 μ_B is solved, with equal and with unequal Biso. One of 1.1 and 1.2 μ_B,
+and one with a P-1 strain of the cell, abstain. Three planted 12.64 truths that were solved
+without the hold now abstain.
+
+*Ruled by Mike:* the hold is a provisional heuristic at tier 3 (2026-12-17), re-validated when
+children of several irreps (WP-2069) and multi-k children land and when `tie_to_parent`'s default
+is settled. The per-site number is stated only as a condition (2026-12-23).
+
+*Open.* At a k where some classes take the parent route and some do not, the first keep a free
+cell and free Biso unless `tie_to_parent=True`; that goes with the default's four steps (#724,
+2026-12-20 above). The 2026-10-13 decision on a parent-route child's cell under
+`tie_to_parent=True` is not built.
+
+*Next:* unchanged from 2026-12-20.
 
 ### 2026-12-23 — a plan that frees a moment's variable is not told its moment is held, and a decimal k has one reading (PR #2543, issues #2510 and #1851)
 

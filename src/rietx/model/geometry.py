@@ -83,9 +83,10 @@ from .restraints import (
 #:
 #: The slack is **not** a physical constant and is cited to nobody: 0.4 Å is
 #: the tolerance bond-perception software conventionally allows, and it decides
-#: which *loop* a row is listed in and nothing else — a pair past it is still
-#: reported, as a contact.  It travels on ``GeometryTable.bond_slack`` so a
-#: reader never has to guess which value produced a table.
+#: which *loop* a row is listed in — a pair past it is still reported, as a
+#: contact — and which pairs ``report/body_misfit.py`` reads as bonded.  It
+#: travels on ``GeometryTable.bond_slack`` so a reader never has to guess which
+#: value produced a table.
 BOND_SLACK_ANG = 0.40
 
 #: A radius criterion is not evidence of a metal-metal bond, so a pair of two
@@ -714,15 +715,23 @@ def _assemble(sites_of, values: dict, phases, table, covariance, *,
     ``covariance(ip, n_atoms)`` is :func:`_covariance`'s answer for phase
     ``ip``, or ``None``; ``table`` is read only where it is not ``None``.  ``capped`` False lifts
     :data:`MAX_ASYM_ATOMS` (the explicit census call, which was asked for).
+    ``None`` where every phase states a cell and no atoms.
     """
     from ..schemas.results import GeometryAngle, GeometryDistance, GeometryTable
+    from ..schemas.structure import is_scaffold_phase
 
     notes: list[str] = []
     distances: list[GeometryDistance] = []
     angles: list[GeometryAngle] = []
     torsions: list = []
+    if all(is_scaffold_phase(p) for p in phases):
+        return None
     for ip, sites in enumerate(sites_of):
         phase = phases[ip]
+        if is_scaffold_phase(phase):
+            notes.append(f"{phase.name}: it states a cell and no atoms; no "
+                         "geometry listed for this phase")
+            continue
         if capped and sites.n_asym > MAX_ASYM_ATOMS:
             notes.append(f"{phase.name}: {sites.n_asym} asymmetric-unit atoms "
                          f"exceeds the {MAX_ASYM_ATOMS}-atom search limit; no "
@@ -795,7 +804,7 @@ def geometry_table(structure, coordinates=None):
     Notes
     -----
     Every esd is ``None``, since no fit means no covariance, and ``None`` with
-    no phase, as for a result.  Each phase's orbit split is decided at the
+    no phase or none that states atoms, as for a result.  Each phase's orbit split is decided at the
     coordinates given, so an atom moved off a special position gets its whole
     orbit.  Only each species' element is read, for its covalent radius; no
     scattering factor is looked up.
@@ -1084,6 +1093,7 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
         GeometryRequest,
         GeometryTable,
     )
+    from ..schemas.structure import is_scaffold_phase
 
     if not isinstance(request, GeometryRequest):
         request = GeometryRequest.model_validate(request)
@@ -1092,6 +1102,9 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
         raise ValueError(f"geometry request names phase {ip}, but the structure "
                          f"has {len(structure.phases)} phase(s)")
     phase, sites = structure.phases[ip], sites_of[ip]
+    if is_scaffold_phase(phase):
+        raise ValueError(f"phase {ip} ({phase.name!r}) states a cell and no "
+                         "atoms, so it has no geometry to measure")
     values = table.decode(theta)
     cell = tuple(values[f"phases.{ip}.cell.{k}"] for k in _CELL_NAMES)
     g = _metric_g(cell)
