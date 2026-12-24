@@ -394,6 +394,39 @@ def test_a_view_spells_its_own_rows_as_a_single_fit_does(two_patterns):
             result.for_pattern(bad)
 
 
+def test_a_mode_a_view_leaves_out_holds_little_of_its_paths(two_patterns, monkeypatch):
+    """``SOFT_MODE_MIN_LOADING`` lists a mode's paths, and a view keeps a mode by
+    its listed paths.  So a mode left out of a view can hold a path of that
+    view, or a shared one, at under 1 % of the mode each, and no more.  The
+    joint result keeps every mode."""
+    from rietx.optimize import identifiability
+
+    def fitted():
+        structure, instruments = perturbed_inputs()
+        return JointRefinement(structure, instruments).fit(
+            two_patterns, plan="mccusker_default")
+
+    result = fitted()
+    k, floor = identifiability.soft_modes.__defaults__
+    assert floor == identifiability.SOFT_MODE_MIN_LOADING
+    monkeypatch.setattr(identifiability.soft_modes, "__defaults__", (k, 0.0))
+    whole = fitted().identifiability.soft_modes      # every loading listed
+    listed = result.identifiability.soft_modes
+    assert [m.eigenvalue for m in whole] == pytest.approx([m.eigenvalue for m in listed])
+    left_out = 0
+    for h in (0, 1):
+        kept = {m.eigenvalue for m in result.for_pattern(h).identifiability.soft_modes}
+        assert kept
+        for mode, full in zip(listed, whole, strict=True):
+            if mode.eigenvalue in kept:
+                continue
+            left_out += 1
+            mine = [v for p, v in full.loadings.items()
+                    if p.startswith(f"pattern.{h}.") or not p.startswith("pattern.")]
+            assert mine and max(v * v for v in mine) < 0.01
+    assert left_out
+
+
 @pytest.fixture(scope="module")
 def size_patterns():
     """test_multi_histogram's WP-1131 pair: one 400 Å specimen, two λ."""

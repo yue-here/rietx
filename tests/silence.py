@@ -111,6 +111,50 @@ def _snap_silent() -> list:
                         .read_text(encoding="utf-8")))
 
 
+def _setting_assumed(symbol: str) -> list:
+    """What a read says of diamond under ``symbol``."""
+    from rietx.crystallography.symmetry import setting_diagnostics
+
+    return setting_diagnostics(symbol, source="phase 'diamond'",
+                               where=["phases.0.space_group"],
+                               cell=(3.567, 3.567, 3.567, 90.0, 90.0, 90.0),
+                               sites=[("C", 0.125, 0.125, 0.125, 1.0)])
+
+
+def _setting_assumed_fires() -> list:
+    return _setting_assumed("F d -3 m")
+
+
+def _setting_assumed_silent() -> list:
+    """The origin written into the symbol, and a group with one setting."""
+    return [*_setting_assumed("F d -3 m:1"), *_setting_assumed("F m -3 m")]
+
+
+def _pks(rows) -> list:
+    """What the reader says of two bare columns under a peak list's suffix."""
+    import rietx as rx
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "rows.pks"
+        path.write_text("".join(f"{t:.2f} {y}\n" for t, y in rows), encoding="utf-8",
+                        newline="\n")
+        rx.read_pattern(path, diagnostics=found)
+    return found
+
+
+def _may_be_peak_list_fires() -> list:
+    """Nine reflections of a cubic cell, no header and no hkl."""
+    from tests.test_readers import _CUBIC_LINES
+
+    return _pks([(t, 100 + i) for i, t in enumerate(_CUBIC_LINES)])
+
+
+def _may_be_peak_list_silent() -> list:
+    """Nine rows of a scan, its 0.013° step printed to two decimals."""
+    return _pks([(10.0 + 0.013 * i, 500 + i % 7) for i in range(9)])
+
+
 def _multiplicity_fires() -> list:
     """A file stating multiplicity 6 for a site nowhere near a 6e position."""
     from tests.test_cif_stated_columns import FE, MULT, O_FAR, _cif
@@ -1730,6 +1774,23 @@ def _topas_tof_flags(flag: str) -> list:
     return found
 
 
+def _topas_edit(edit: str) -> list:
+    """``read_topas_inp``'s diagnostics for the synthetic file of
+    ``tests/test_projects_topas.py``, a B factor resting on a parameter that
+    ``edit`` changes."""
+    from rietx.io.projects.topas import read_topas_inp
+    from tests.test_projects_topas import _EQ_PHASE
+
+    text = f"prm !w 0.5\n{edit}\n" + _EQ_PHASE.format(
+        cell="a 3.9", a="beq 0.45", b="beq = w;: 0", ox="0", occ="1")
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "edit.inp"
+        path.write_text(text, encoding="utf-8", newline="\n")
+        read_topas_inp(path, diagnostics=found)
+    return found
+
+
 # ------------------------------------------------------------ peak equations
 
 
@@ -2504,6 +2565,8 @@ SILENCE: dict[str, Pair] = {
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
     "PATTERN_COLUMNS_IGNORED": Pair(
         _columns_ignored_fires, _columns_ignored_silent, "tests/test_readers.py"),
+    "PATTERN_MAY_BE_PEAK_LIST": Pair(
+        _may_be_peak_list_fires, _may_be_peak_list_silent, "tests/test_readers.py"),
     "PATTERN_NET_HAS_BACKGROUND": Pair(
         _net_background_fires, _net_background_silent, "tests/test_readers.py"),
     "PATTERN_SIGMA_NONPOSITIVE": Pair(
@@ -2566,6 +2629,8 @@ SILENCE: dict[str, Pair] = {
         _site_kept_fires, _site_kept_silent, "tests/test_site_twins_merged.py"),
     "SITE_TWINS_MERGED": Pair(
         _site_merged_fires, _site_merged_silent, "tests/test_site_twins_merged.py"),
+    "SPACE_GROUP_SETTING_ASSUMED": Pair(
+        _setting_assumed_fires, _setting_assumed_silent, "tests/test_symmetry_orbits.py"),
     "SPECIES_FALLBACK_NEUTRAL": Pair(
         functools.partial(_species_fallback, "Fe4+", "S2-"),
         functools.partial(_species_fallback, "Fe3+", "O2-", "Na+", "57Fe3+", "Fe"),
@@ -2604,6 +2669,10 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_topas_tof_flags, "@"),
         functools.partial(_topas_tof_flags, "!"),
         "tests/test_projects_topas_tof.py::test_a_refined_macro_argument_the_bank_cannot_carry_is_named"),
+    "TOPAS_VALUE_UNSETTLED": Pair(
+        functools.partial(_topas_edit, "if 1 { existing_prm w = 0.25; }"),
+        functools.partial(_topas_edit, "existing_prm w = 0.25;"),
+        "tests/test_projects_topas.py::test_an_edit_the_reader_cannot_follow_is_said"),
 }
 
 

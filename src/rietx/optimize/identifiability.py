@@ -62,7 +62,9 @@ SOFT_MODES_K = 3
 #: or drops a mode by its listed loadings, so there the floor decides
 SOFT_MODE_MIN_LOADING = 0.10
 
-#: partner loadings below this magnitude are omitted from an exchange row
+#: partner loadings below this magnitude are omitted from an exchange row.  It
+#: also decides whom the report may name as the partner, and which rows the
+#: summary's cell deliverable prints
 EXCHANGE_MIN_LOADING = 0.05
 
 #: The held-parameter families the scan projects — the aberration and scale
@@ -278,13 +280,16 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
     ]
     if not candidates:
         return []
+    # a row the caller fixed (its setting ``False``, WP-2341) is the held row
+    # the scan is about, and ``set_vary`` declines it, so its hold is lifted
+    # for this one evaluation and put back below
+    lifted = table._lift_holds(set(candidates))
     try:
         # the paths ``set_vary`` **took**, never the ones it was offered.  It
         # declines a row for reasons this list cannot enumerate and should not
-        # try to: a caller's hold (WP-1435), a wavelength the free cell makes
-        # degenerate, and whatever is added next.  Asking for the requested
-        # set back is an index error on the first one it declines, which is
-        # what a held cell produced.
+        # try to: a wavelength the free cell makes degenerate, and whatever is
+        # added next.  Asking for the requested set back is an index error on
+        # the first one it declines, which is what a held cell produced.
         candidates = table.set_vary(candidates, True)
         if not candidates:
             return []
@@ -343,3 +348,4 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
         return rows
     finally:
         table.set_vary(candidates, False)
+        table._restore_holds(lifted)

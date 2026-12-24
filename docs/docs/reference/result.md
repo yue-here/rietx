@@ -5,6 +5,7 @@ This page gives what a `RefinementResult` carries beside the refined values: the
 `Refinement.fit` and `refine` return a `RefinementResult`.
 [API: everyday calls](api.md#results) lists every field.
 The refined values are `RefinementResult.parameters`, one row per parameter with its esd, and `RefinementResult.parameter` looks one up by path.
+For a path with no row it raises `KeyError`, and the message says whether a stage held the parameter, something fixed it, or no parameter has that name.
 A row's esd is `None` where the data do not determine the parameter: it measured nothing, or it lies on a combination the covariance discards ([Why a direction the data do not move has no esd](../concepts/correlations.md#why-a-direction-the-data-do-not-move-has-no-esd)).
 [Derived quantities](derived.md) gives the distances, angles, cell volumes, sizes and strains a fit computes from them.
 
@@ -301,11 +302,11 @@ On a restrained refinement it is the first thing to read, before Rwp.
 
 | Field | Is |
 |---|---|
-| `RestraintRow.kind` | `"bond"`, `"angle"`, `"value"`, `"tether"` or `"anti_bump"`; a tether is zero inside its maximum distance and an anti-bump zero beyond its minimum |
-| `RestraintRow.phase_index` | which phase |
+| `RestraintRow.kind` | `"bond"`, `"angle"`, `"value"`, `"linear"`, `"expression"`, `"tether"` or `"anti_bump"`; a tether is zero inside its maximum distance and an anti-bump zero beyond its minimum |
+| `RestraintRow.phase_index` | which phase; `None` for a row of `Structure.restraints` |
 | `RestraintRow.atoms` | the atom indices a distance or angle restraint names, two or three of them; `None` for a value restraint |
-| `RestraintRow.path` | the dot-path a value restraint names; `None` otherwise |
-| `RestraintRow.computed`, `RestraintRow.target` | the value at the answer and the declared target, in Å for a distance, degrees for an angle, or the parameter's own units |
+| `RestraintRow.path` | the dot-path a value restraint names; `restraints.<k>`, its place in the list, for a row of `Structure.restraints`; `None` otherwise |
+| `RestraintRow.computed`, `RestraintRow.target` | the value at the answer and the declared target, in Å for a distance, degrees for an angle, the parameter's own units, or the sum's or formula's |
 | `RestraintRow.deviation` | computed − target |
 | `RestraintRow.sigma`, `RestraintRow.weight` | the σ and the weight you declared |
 | `RestraintRow.deviation_over_sigma` | the deviation in units of that σ |

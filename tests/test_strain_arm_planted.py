@@ -409,6 +409,25 @@ def test_a_fit_cut_short_has_no_verdict(monkeypatch):
     assert row.anisotropy >= strain_mod.STRAIN_MIN_ANISOTROPY
 
 
+@pytest.mark.parametrize("floor", [0.003, 0.03])
+def test_the_naming_floor_moves_no_verdict(monkeypatch, floor):
+    """``_QUOTABLE_WEIGHT_FRAC`` picks which directions are named.  Three times
+    either way leaves the verdict and the ratio of a planted strain."""
+    model, values, _truth = _with_strain("zincite", (12.0, 1.0, 1.0))
+    (at_default,) = strain_mod.analyse_strain(model, values)
+    monkeypatch.setattr(strain_mod, "_QUOTABLE_WEIGHT_FRAC", floor)
+    (row,) = strain_mod.analyse_strain(model, values)
+    assert at_default.detected and row.detected
+    assert row.anisotropy == pytest.approx(at_default.anisotropy, rel=0.1)
+
+
+def test_a_report_stored_with_the_old_verdict_opens():
+    """``separable`` left the row in WP-2004; ``gram_condition`` is its number."""
+    row = strain_mod.StrainAnalysis.model_validate(
+        {"phase_index": 0, "gram_condition": 40.0, "separable": True})
+    assert row.gram_condition == 40.0
+
+
 # ---------------------------------------------------------------------------
 # instrument_y_refined: where the Y came from (ruled by Yue, 2026-12-22)
 # ---------------------------------------------------------------------------

@@ -5239,14 +5239,13 @@ class GuiSession:
         must not be two answers.
         """
         report = self._report_object(plan)
-        # both hoisted: ``_held`` rebuilds a ParameterTable and ``_indexing`` probes
-        # every optional dependency's import, and a report carries a dozen actions
-        held, indexing = self._held(), _indexing()
+        # hoisted: ``_held`` rebuilds a ParameterTable, and a report carries a
+        # dozen actions
+        held = self._held()
         # the stored plan, whose two settings an applied stage runs at
         stored = self._need_project().doc.plan
         return {"report": report.model_dump(mode="json"),
-                "apply": [describe_action(a, held=held, indexing=indexing,
-                                          plan=stored)
+                "apply": [describe_action(a, held=held, plan=stored)
                           for a in report.suggested_actions]}
 
     def _held(self) -> dict[str, str]:
@@ -5290,7 +5289,7 @@ class GuiSession:
         kind = _need(body, "kind")
         report = self._report_object(body.get("plan"))
         action = _pick_action(report, kind, body.get("paths"))
-        why = refusal(action, held=self._held(), indexing=_indexing())
+        why = refusal(action, held=self._held())
         if why:
             raise GuiError(
                 f"{kind} cannot be applied here: {why}", code="ACTION_NOT_APPLICABLE",
@@ -6980,16 +6979,6 @@ def _locate(message: str, text: str) -> dict:
                 return {"line": n, "message": message, "where": path,
                         "text": line.rstrip()}
     return {"line": 0, "message": message, "where": "", "text": ""}
-
-
-def _indexing() -> bool:
-    """Whether this build has an indexing engine — a *derived* predicate.
-
-    Read through ``capabilities()`` rather than by importing ``index``, so the one
-    action whose availability is a build feature turns on by itself when WP-1024
-    lands and nothing here has to be edited (WP-1007's rule).
-    """
-    return bool(_capabilities().features.get("indexing"))
 
 
 def _pick_action(report, kind: str, paths: Any = None):

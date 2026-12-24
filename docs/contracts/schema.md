@@ -1237,10 +1237,16 @@ Also in 0.64 (WP-1942): ``Structure.restraints``, a list of
 ``LinearRestraint`` (a soft row on Σ c·p over (path, coefficient) pairs,
 which may span phases), with ``RestraintRow.kind`` gaining ``"linear"``;
 ``PhaseQuantity.element_counts``;
-``QuantitativePhaseAnalysis.weight_fraction_covariance``; and
-``FitReport.unidentified_phase``.  Additive and defaulted (an empty list,
-``None``), the 0.25 → 0.26 rule, so every stored document opens unchanged;
+and ``QuantitativePhaseAnalysis.weight_fraction_covariance``.  Additive and
+defaulted (an empty list, ``None``), the 0.25 → 0.26 rule, so every stored
+document opens unchanged;
 an older build refuses a document carrying any of the keys.
+
+Also in 0.64 (WP-1995): ``Structure.restraints`` takes a second kind,
+``ExpressionRestraint`` (a soft row on a formula over named variables and
+entry paths), with ``RestraintRow.kind`` gaining ``"expression"``.  Additive:
+the two kinds share no required field, so a stored list reads as before, and
+an older build refuses a document that holds one.
 
 Also in 0.64 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
 the covariance of the scales the fractions were formed from, and
