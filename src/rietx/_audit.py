@@ -10966,7 +10966,13 @@ ROWS: tuple[Row, ...] = (
                   "on nothing. Chosen on the issue's two synthetic families (rietx's own forward "
                   "model, one source under the generality rule) and read on SRM 1976a and 11-BM "
                   "LaB6 660a; untested beyond them. No program's default reports a level past "
-                  "a cut, so none is a precedent"),
+                  "a cut, so none is a precedent. Second use (#2542): strategy.left_out takes "
+                  "the median of sigma^2 over its fitted law within this width of a cut, which "
+                  "scales sigma in every channel left out. With 4 degree windows hidden on five "
+                  "public patterns (two BT-1, two HB-2A, one 11-BM), each also less its "
+                  "background, the file's sigma^2 over the rule's had a median of 0.98-1.01 and "
+                  "98 % lay in 0.53-2.8; that reads the whole rule at 1 degree, not the width "
+                  "against another; untested beyond them"),
         grounds=("A reporting width of ours, with no null to calibrate it: the level, far "
                  "level and slopes beside each cut are read over 1 degree, the width rides on "
                  "the record (fit_range.cut_window_deg), and it gates nothing and moves no "
