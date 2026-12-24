@@ -4776,6 +4776,29 @@ class ParameterTable:
                           *(p for paths in self._anchored_torsions.values()
                             for p in paths)))
 
+    def turns_since(self, start: ParameterTable) -> dict[str, float]:
+        """How far each body turned between ``start``'s record and this table's.
+
+        One number per :attr:`anchored_rotation_paths` row, in that row's unit:
+        a rotation DOF's component of Log(R·R_startᵀ) (rad) on ``start``'s
+        increment axes, or a torsion's angle difference taken into
+        (−180, 180] (degrees).  Every commit zeroes those rows, so a fit from
+        ``start``'s answer has to be read off the anchors: by value both fits
+        read 0 whatever the body did (WP-2418).
+        """
+        from ..crystallography import rotation
+        from .bodies import wrap_degrees
+
+        out: dict[str, float] = {}
+        for (bbase, _, now), (_, _, was) in zip(self._bodies, start._bodies,
+                                                strict=True):
+            omega = np.asarray(rotation.vector_from_matrix(now.r0 @ was.r0.T))
+            out.update(zip(was.rotation_paths(bbase),
+                           (float(v) for v in was.axes.T @ omega), strict=True))
+            out.update(zip(self._anchored_torsions[bbase],
+                           (wrap_degrees(v) for v in now.phi0 - was.phi0), strict=True))
+        return out
+
     @property
     def dihedral_paths(self) -> frozenset[str]:
         """Every Z-matrix dihedral (degrees, WP-1814): compared across fits
