@@ -951,20 +951,30 @@ def test_without_a_measured_sigma_the_census_declines_rather_than_guesses():
     assert dead_channels(tt, y, None) == []
 
 
-@pytest.mark.parametrize("n", [2, 10, 11, 20, 50, 200])
-@pytest.mark.parametrize("at", [0, 500, None])
-@pytest.mark.parametrize("fill", [None, 0.0, -2.0])
-def test_a_dead_run_of_any_length_is_one_run_with_its_own_ends(n, at, fill):
-    """0.1 to 20° at 0.1° a step, against a 3° level window: a gap wider than
-    half the window used to be missed, or quoted by its first channels alone.
-    ``None`` is the D1B pair's own readings, 3 and 5, which no fill repeats."""
+@pytest.mark.parametrize(("n", "found"), [(2, 1), (10, 1), (11, 0), (20, 0)])
+def test_a_long_run_of_varying_counts_is_declined_rather_than_fragmented(n, found):
+    """Past ``CUTOFF_MIN_DEG`` the level estimate cannot survive a run nothing
+    marks as a fill, and the honest failure is silence.  The readings here are
+    the D1B pair's own, 3 and 5 in turn.  The length test alone was not enough:
+    it left a 1.9° dropout reported as a spurious *one-channel* run, because
+    the collapsed level stopped the rest of it being flagged at all."""
     from rietx.background.diagnostics import dead_channels
 
-    total = len(_monitor_normalised().tt())
-    at = total - n if at is None else at
-    tt, y, sig = _arrays(_monitor_normalised(dead=tuple(range(at, at + n))))
-    if fill is not None:
-        y[at:at + n], sig[at:at + n] = fill, 1.0
+    tt, y, sig = _arrays(_monitor_normalised(dead=tuple(range(600, 600 + n))))
+    assert len(dead_channels(tt, y, sig)) == found
+
+
+@pytest.mark.parametrize("n", [2, 10, 11, 20, 50, 200])
+@pytest.mark.parametrize("at", [0, 500, None])
+@pytest.mark.parametrize("fill", [0.0, -2.0])
+def test_a_gap_filled_with_one_value_is_one_run_with_its_own_ends(n, at, fill):
+    """0.1 to 20° at 0.1° a step, against a 3° level window: a gap wider than
+    half the window used to be missed, or quoted by its first channels alone."""
+    from rietx.background.diagnostics import dead_channels
+
+    tt, y, sig = _arrays(_monitor_normalised())
+    at = len(tt) - n if at is None else at
+    y[at:at + n], sig[at:at + n] = fill, 1.0
     runs = dead_channels(tt, y, sig)
     assert [r.n_channels for r in runs] == [n]
     assert runs[0].two_theta_min == tt[at]
@@ -973,8 +983,8 @@ def test_a_dead_run_of_any_length_is_one_run_with_its_own_ends(n, at, fill):
 
 @pytest.mark.parametrize("fill", [0.0, -1.0])
 def test_a_filled_gap_is_found_where_the_level_is_above_the_patterns_median(fill):
-    """The weight test against the pattern's median channel misses a gap on a
-    hump, 500 counts here over a median of 60.  The repeated fill finds it."""
+    """The gap is judged against the 500 counts beside it here, and the
+    pattern's median of 60 has no say."""
     from rietx.background.diagnostics import dead_channels
 
     tt = np.arange(5.0, 120.0, 0.05)

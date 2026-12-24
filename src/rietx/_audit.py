@@ -6138,7 +6138,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.background.diagnostics._DEAD_REPAIR_PASSES", "constant", tier=1, value=6,
         evidence=("a numerical setting: the cap of a fixed-point loop that settles on pass 2 or 3 "
                   "on every fixture and synthetic measured (WP-1415); each pass repairs about one 3 "
-                  "deg window, and a reportable run is under 1 deg. "
+                  "deg window. A reportable run of varying counts is under 1 deg, and a gap filled "
+                  "with one value is withheld before the first pass. "
                   "tests/test_data_support.py::test_the_repair_cap_decides_no_run doubles it and "
                   "finds the same runs")),
     Row("rietx.background.diagnostics._W_LA1", "constant", tier=1, value=1.47638,
