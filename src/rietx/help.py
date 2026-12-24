@@ -3109,6 +3109,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "GUI's export does."
         ),
     ),
+    "EXPORT_FIELD_NOT_WRITTEN": HelpEntry(
+        title="Part of the model is not in the other program's file",
+        description=(
+            "The file for FullProf or GSAS leaves out part of this model. The "
+            "message names what is missing and says what the file holds in its "
+            "place, if anything. The other program computes a different pattern from "
+            "the file until you set that part there. A FullProf file holds a "
+            "background only when the background is points you placed. Any other "
+            "kind is replaced by a flat, held background. GSAS keeps a phase's "
+            "sample broadening, preferred orientation, texture and extinction with "
+            "its data, and the experiment file is written before any data are added."
+        ),
+    ),
     "EXPORT_NOT_READ_BACK": HelpEntry(
         title="The other program reads this file; rietx does not",
         description=(

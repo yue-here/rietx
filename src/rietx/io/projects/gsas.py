@@ -1844,6 +1844,41 @@ def _write_label(text: str, *, what: str) -> str:
     return f"{text:<{_WRITE_LABEL}}"
 
 
+def _histogram_terms(phase) -> list[tuple[str, str, str, list[str]]]:
+    """The phase terms away from their off state that GSAS keeps with a
+    histogram, so a ``.EXP`` written with none leaves them out.
+
+    One row per term: its words in a message, its line in the export dialog
+    and that line's path under the phase, and its parameters' paths there.
+    A Stephens block replaces ``lor_strain``, whose stored value rietx then
+    ignores (``CompiledModel.lor_strain_term``).
+    """
+    block = phase.microstrain
+    broadening = [name for name in ("lor_size", "lor_strain", "gauss_size",
+                                    "gauss_strain")
+                  if getattr(phase, name).value != 0.0
+                  and not (name == "lor_strain" and block is not None)]
+    if block is not None:
+        broadening += [f"microstrain.{name}" for name in type(block).model_fields
+                       if getattr(block, name).value != 0.0]
+    po, texture, extinction = (phase.preferred_orientation, phase.texture,
+                               phase.extinction)
+    rows = [
+        ("sample broadening", "Sample broadening", "", broadening),
+        ("preferred orientation", "Preferred orientation",
+         "preferred_orientation.r",
+         ["preferred_orientation.r"] if po is not None and po.r.value != 1.0
+         else []),
+        ("texture", "Spherical-harmonics texture", "texture",
+         [f"texture.{name}" for name, c in texture.coefficients.items()
+          if c.value != 0.0] if texture is not None else []),
+        ("extinction", "Extinction", "extinction",
+         ["extinction"] if extinction is not None and extinction.value != 0.0
+         else []),
+    ]
+    return [row for row in rows if row[3]]
+
+
 def from_structure(structure: Structure, *, title: str = "",
                    diagnostics: list[Diagnostic] | None = None) -> str:
     """Serialise ``structure`` as GSAS-I ``.EXP`` text — the inverse of
@@ -1894,7 +1929,10 @@ def from_structure(structure: Structure, *, title: str = "",
     before any data was loaded looks like, and this reader already has a
     sentence for one.  The phase scale does not carry either — the read drops
     it in the other direction for the reason ``GSAS_EXP_SCALE_NOT_COMPARABLE``
-    gives.
+    gives.  Those are absent from every file written here, so no diagnostic
+    names them.  GSAS also keeps a phase's sample broadening, preferred
+    orientation, texture and extinction with a histogram.  Each one that is
+    away from its off state is named, ``EXPORT_FIELD_NOT_WRITTEN`` (#2582).
 
     A species is written as the atom rietx computes, in the manual's type
     grammar (:func:`gsas_species`).  Where rietx computes the neutral atom for
@@ -2040,21 +2078,29 @@ def from_structure(structure: Structure, *, title: str = "",
     # a .EXP with no histogram holds no histogram-phase record, so the phase
     # scale and every term GSAS keeps there (the sample broadening, preferred
     # orientation, extinction) are left out; the export dialog lists each in
-    # use (WP-2378)
-    from .export_loss import record
+    # use (WP-2378), and a Python caller is told of each but the scale, which
+    # no file written here holds (#2582)
+    from .export_loss import not_written, record
+    left_out: list[str] = []
+    named: list[str] = []
     for i, phase in enumerate(structure.phases):
-        record(f"phases.{i}.scale", "Phase scale")
-        if any(getattr(phase, name).value for name in (
-                "lor_size", "lor_strain", "gauss_size", "gauss_strain")) \
-                or phase.microstrain is not None:
-            record(f"phases.{i}", "Sample broadening")
-        po = phase.preferred_orientation
-        if po is not None and po.r.value != 1.0:
-            record(f"phases.{i}.preferred_orientation.r", "Preferred orientation")
-        if phase.texture is not None:
-            record(f"phases.{i}.texture", "Spherical-harmonics texture")
-        if phase.extinction is not None and phase.extinction.value != 0.0:
-            record(f"phases.{i}.extinction", "Extinction")
+        at = f"phases.{i}"
+        record(f"{at}.scale", "Phase scale")
+        here: list[str] = []
+        for what, line, line_at, paths in _histogram_terms(phase):
+            record(f"{at}.{line_at}" if line_at else at, line)
+            left_out += [f"{at}.{path}" for path in paths]
+            here.append(what)
+        if here:
+            named.append(f"{', '.join(here)} of {phase.name!r}")
+    if left_out:
+        not_written(
+            diagnostics, where=left_out, file=".EXP",
+            what="; ".join(named),
+            instead=("GSAS keeps these with a histogram, and this file has none, "
+                     "so nothing stands in their place."),
+            suggestion=("Set them in GSAS after you add the data, before you "
+                        "compare results."))
     if diagnostics is not None:
         from ...help import _setting_words
 

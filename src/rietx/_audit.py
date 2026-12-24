@@ -1465,6 +1465,22 @@ ROWS: tuple[Row, ...] = (
         responds=("hold back a cell, width, intensity or occupancy the other "
                   "program refines from this file until the named setting is set "
                   "there, since its pattern differs from rietx's")),
+    Row("EXPORT_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
+        evidence=("a record of what a write left out, at either strict "
+                  "(io/projects/export_loss.not_written, two callers): "
+                  "fullprof.from_structure when an instrument is given and its "
+                  "background is not a manual one, since the .pcr then holds two "
+                  "points at height 10 with codeword 0, which FullProf does not "
+                  "refine; gsas.from_structure for each phase whose sample "
+                  "broadening, March r, texture coefficient or extinction is away "
+                  "from its off state, since GSAS keeps those with a histogram and "
+                  "the file has none. tests/test_export_loss.py holds both and "
+                  "their silent cases; acts on nothing (#2582, WP-1911)"),
+        grounds="The written file has no field for them, so the omission is forced.",
+        response="warning",
+        responds=("hold back a scale, Biso, width or weight fraction the other "
+                  "program refines from this file until the named part is set there, "
+                  "since its pattern differs from rietx's")),
     Row("EXPORT_NOT_READ_BACK", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write did: fires only under a writer's "
                   "strict=False (io/projects/export_loss.py) where the file states a "
@@ -13222,6 +13238,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: each names the measurement or rerun that would add the missing "
                   "evidence for the reason given (counts at the disputed positions, range, a "
                   "finished screen, the cell and wavelength); picks no class")),
+    Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("read export_loss.not_written: it passes on its caller's words, and "
+                  "each caller has its own row (rietx.io.projects.*.from_structure)")),
     Row("EXTRA_PEAK_NO_INTENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names dropping the component or checking its centre bounds; "
                   "picks neither")),
@@ -13968,6 +13987,14 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.symmetry.rhombohedral_restated_diagnostic.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
+    Row("rietx.io.projects.fullprof.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .pcr background: the user's own "
+                  "points, or the two heights freed, since a codeword of 0 holds a "
+                  "parameter (fullprof.decode_codeword); ranks neither and names no value")),
+    Row("rietx.io.projects.gsas.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .EXP: set the named terms in GSAS "
+                  "after the data are added, since GSAS keeps them with a histogram; names "
+                  "no value")),
     Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", value=1),
     Row("rietx.schemas.results._cap_one_code.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,

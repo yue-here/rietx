@@ -252,8 +252,13 @@ A dispersion override, or `dispersion=None`, is refused at write, because this m
 With `strict=False`, `dispersion=None` is written as f′ = f″ = 0 for every species, which FullProf computes with, and [`EXPORT_NOT_READ_BACK`](diagnostics-projects.md#export_not_read_back) says so.
 
 The fitted 2θ range, the background and every control and output switch are protocol that `to_structure` never reads into a `Structure`.
-The writer fills them with inert placeholders (a two-point flat background and one cycle) to keep the file complete.
+The writer fills them with placeholders to keep the file complete.
 A `.pcr` is positional, so every line the reader expects has to exist even where a `Structure` carries nothing for it.
+
+A manual background's points are written.
+In place of any other kind the file holds two points at height 10, each with codeword 0, so FullProf keeps the background flat at 10 and does not refine it.
+[`EXPORT_FIELD_NOT_WRITTEN`](diagnostics-projects.md#export_field_not_written) says so whenever an `instrument=` is given, at either `strict`.
+Before you refine in FullProf, replace the two points with your own, or free their heights.
 
 FullProf's `Occ` is a site's occupancy times its multiplicity over the general position's (FullProf manual, p. 102).
 rietx's reader takes `Occ` as the fully occupied value, so by default a partly occupied site is refused.
@@ -302,6 +307,8 @@ A blank phase name, a line break in a name, a comment marker (`!`, `#` or `<--`)
 
 `write_gsas_exp(structure, path, title=)` writes a `.EXP` with no histograms, which is what a GSAS experiment file looks like before any data is loaded.
 The instrument, the wavelengths, the profile and background coefficients, the excluded regions and the phase scale are not written.
+Neither are a phase's sample broadening, preferred orientation, texture and extinction, which GSAS keeps with a histogram.
+[`EXPORT_FIELD_NOT_WRITTEN`](diagnostics-projects.md#export_field_not_written) names each of those four that the structure carries.
 
 A `.EXP` is read by column rather than by token.
 A value whose shortest exact decimal fits its ten columns crosses untouched.

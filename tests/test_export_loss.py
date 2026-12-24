@@ -13,7 +13,12 @@ import pytest
 import rietx as rx
 from rietx.io.instrument_profile import write_gsas_prm
 from rietx.io.projects import write_fullprof_pcr, write_topas_inp
-from rietx.io.projects.export_loss import CODE, CODE_READ_BACK, collecting
+from rietx.io.projects.export_loss import (
+    CODE,
+    CODE_NOT_WRITTEN,
+    CODE_READ_BACK,
+    collecting,
+)
 from rietx.io.projects.fullprof import from_structure, read_fullprof_pcr
 from tests.test_projects_fullprof import _cubic, _xray
 
@@ -371,3 +376,136 @@ def test_topas_names_the_absorption_rietx_infers_under_strict_false(tmp_path, ch
                     pattern=_pattern(), diagnostics=d, strict=False)
     assert [x.message for x in _changed(d)] == [
         "Absorption correction. The file states none."]
+
+
+# --- what a file leaves out at either strict (WP-1911, #2582) ---------------
+
+def _not_written(diagnostics):
+    return [d for d in diagnostics if d.code == CODE_NOT_WRITTEN]
+
+
+def _backgrounds():
+    return {
+        "chebyshev": rx.BackgroundChebyshev.with_terms(4),
+        "pspline": rx.BackgroundPSpline.for_range(10.0, 100.0),
+        "fixed": rx.BackgroundFixedPlusChebyshev(
+            fixed_two_theta=[10.0, 100.0], fixed_intensity=[200.0, 300.0]),
+    }
+
+
+@pytest.mark.parametrize("strict", [True, False])
+@pytest.mark.parametrize("kind", ["chebyshev", "pspline", "fixed"])
+def test_fullprof_names_the_background_it_replaces(kind, strict):
+    """The file holds two points at height 10 with codeword 0, so FullProf
+    neither has the background nor refines one. The bytes are what they were."""
+    inst = _xray(1.54)
+    inst.background = _backgrounds()[kind]
+    d = []
+    text = from_structure(_cubic("Mn"), instrument=inst, diagnostics=d, strict=strict)
+    (note,) = _not_written(d)
+    assert note.level == "warning"
+    assert note.where == ["instrument.background"]
+    assert "does not state the background" in note.message
+    assert "flat background of height 10" in note.message
+    assert "held" in note.message and "FullProf" in note.suggestion
+    assert "5.0 10.0 0.0\n155.0 10.0 0.0\n" in text
+    if strict:  # strict=False requires the list
+        assert text == from_structure(_cubic("Mn"), instrument=inst)
+
+
+@pytest.mark.parametrize("strict", [True, False])
+def test_fullprof_names_no_background_where_none_is_lost(strict):
+    """A manual background's points are in the file, and a call with no
+    instrument gave the writer no background to lose."""
+    inst = _xray(1.54)
+    inst.background = rx.BackgroundManual(
+        two_theta=[10.0, 100.0], curve="linear",
+        heights=[rx.Parameter(value=9.0), rx.Parameter(value=8.0)])
+    for instrument in (inst, None):
+        d = []
+        from_structure(_cubic("Mn"), instrument=instrument, diagnostics=d,
+                       strict=strict)
+        assert _not_written(d) == []
+
+
+def _stephens(**values):
+    return rx.StephensStrain(**{k: rx.Parameter(value=v) for k, v in values.items()})
+
+
+@pytest.mark.parametrize("fields, words, where, dialog", [
+    ({"lor_size": 0.1}, "sample broadening", ["lor_size"], "Sample broadening"),
+    ({"lor_strain": 0.1}, "sample broadening", ["lor_strain"], "Sample broadening"),
+    ({"gauss_size": 0.01}, "sample broadening", ["gauss_size"], "Sample broadening"),
+    ({"gauss_strain": 0.01}, "sample broadening", ["gauss_strain"],
+     "Sample broadening"),
+    # the block replaces lor_strain, whose stored value rietx ignores
+    ({"microstrain": _stephens(s400=1.0, s040=1.0, s004=1.0), "lor_strain": 0.1},
+     "sample broadening",
+     ["microstrain.s400", "microstrain.s040", "microstrain.s004"],
+     "Sample broadening"),
+    ({"preferred_orientation": rx.PreferredOrientation(
+        axis=(0, 0, 1), r=rx.Parameter(value=0.8))},
+     "preferred orientation", ["preferred_orientation.r"], "Preferred orientation"),
+    ({"texture": rx.SphericalHarmonicTexture(order=4, coefficients={
+        "c4_1": rx.Parameter(value=0.3)})},
+     "texture", ["texture.c4_1"], "Spherical-harmonics texture"),
+    ({"extinction": 0.5}, "extinction", ["extinction"], "Extinction"),
+])
+def test_gsas_names_each_histogram_term_it_drops(tmp_path, fields, words, where,
+                                                 dialog):
+    """GSAS keeps these with a histogram and the file has none, so nothing
+    stands in their place. The file is the one a phase without them writes."""
+    fields = {k: rx.Parameter(value=v) if isinstance(v, float) else v
+              for k, v in fields.items()}
+    d = []
+    with collecting() as losses:
+        rx.write_gsas_exp(_cubic("Mn", **fields), tmp_path / "a.EXP", diagnostics=d)
+    (note,) = _not_written(d)
+    assert note.level == "warning"
+    assert sorted(note.where) == sorted(f"phases.0.{w}" for w in where)
+    assert note.message.startswith(f"The .EXP does not state {words} of 'syn'. ")
+    assert "nothing stands in" in note.message and "GSAS" in note.suggestion
+    assert dialog in [loss.setting for loss in losses]
+    rx.write_gsas_exp(_cubic("Mn"), tmp_path / "b.EXP")
+    assert (tmp_path / "a.EXP").read_bytes() == (tmp_path / "b.EXP").read_bytes()
+
+
+def test_gsas_names_every_term_of_every_phase_in_one_note(tmp_path):
+    first, second = _cubic("Mn", extinction=rx.Parameter(value=0.5)), _cubic("Fe")
+    first.phases[0].lor_size.value = 0.1
+    second.phases[0].name = "other"
+    second.phases[0].gauss_size.value = 0.01
+    d = []
+    rx.write_gsas_exp(rx.Structure(phases=first.phases + second.phases),
+                      tmp_path / "a.EXP", diagnostics=d)
+    (note,) = _not_written(d)
+    assert note.where == ["phases.0.lor_size", "phases.0.extinction",
+                          "phases.1.gauss_size"]
+    assert ("sample broadening, extinction of 'syn'; sample broadening of 'other'"
+            in note.message)
+
+
+@pytest.mark.parametrize("phase", [
+    {},
+    {"preferred_orientation": rx.PreferredOrientation(axis=(0, 0, 1))},
+    {"texture": rx.SphericalHarmonicTexture(order=4)},
+    {"texture": rx.SphericalHarmonicTexture(order=4, coefficients={
+        "c4_1": rx.Parameter(value=0.0)})},
+    {"extinction": rx.Parameter(value=0.0)},
+])
+def test_gsas_names_nothing_at_every_terms_off_state(tmp_path, phase):
+    """r = 1, a texture whose coefficients are 0 and an extinction of 0 each
+    compute as if the block were absent, so the file loses nothing."""
+    d = []
+    with collecting() as losses:
+        rx.write_gsas_exp(_cubic("Mn", **phase), tmp_path / "a.EXP", diagnostics=d)
+    assert _not_written(d) == []
+    assert [loss.setting for loss in losses] == ["Phase scale"]
+
+
+def test_the_gsas2_instrument_file_stays_silent_on_the_background(tmp_path):
+    """No ``.instprm`` holds one, for any model (WP-2006 § Rulings 9)."""
+    d = []
+    rx.write_gsas2_instprm(_xray(1.54), tmp_path / "a.instprm", diagnostics=d)
+    assert _not_written(d) == []
+    assert not any("background" in n.message for n in d)
