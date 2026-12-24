@@ -706,7 +706,7 @@ def test_answers_reach_the_agent_with_their_reason(window):  # noqa: F811
     # the second goes on from the first, so taking it took both, and the reason
     # they gave for declining the first is not what they think of it now
     turn = next(t for t in _turns(session) if t["tip"] == first)
-    assert (turn["answer"], turn["reason"]) == ("accepted", "")
+    assert (turn["answer"], turn["reason"]) == ("accepted", None)
 
 
 def test_an_older_waiting_proposal_can_be_answered(window):  # noqa: F811
