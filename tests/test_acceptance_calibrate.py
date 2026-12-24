@@ -9,10 +9,11 @@ XND finds +41.4 ppm with its own asymmetry function
 (``test_acceptance_si640c.py``).  What is asserted is that rietx's own answer
 has not moved, and that the fit says what it did to the wavelength.
 
-The asymmetry model is Finger-Cox-Jephcoat with S/L refined and H/L at 0, the
-preset's.  Dropping the lines below 7.7 deg takes the silicon answer from +19
-to +11 ppm, and holding S/L at its start to +58, so the model and the range move it by
-several esd (2026-12-23, win32/x86-64, scratch fits on 5-50 deg).
+The asymmetry model is Finger-Cox-Jephcoat with H/L tied to S/L, the preset's
+where no slit height is declared (WP-2012).  With H/L held at 0 the two scans
+give +18.5 and -10.0 ppm at Rwp 0.0896 and 0.0808, and with S/L held at its
+start the silicon scan gives +58, so the model moves the answer by several esd
+(2026-12-23 and 24, win32/x86-64).
 
 Declared, not inherited: dispersion is off, as in the two suites whose patterns
 these are; ``intermediate_ftol`` and ``closing_window_tol`` are the preset's
@@ -50,7 +51,7 @@ def _calibrate(name, scan, stated, background, limits):
     row = result.parameter(PRIMARY_WAVELENGTH)
     ppm, esd = 1e6 * (row.value / stated - 1), 1e6 * row.stderr / stated
     print(f"{name}: {ppm:+.2f} ppm from the stated {stated} A, esd {esd:.2f} ppm, "
-          f"FCJ asymmetry with S/L refined; Rwp {result.statistics.rwp:.4f}")
+          f"FCJ asymmetry with S/L = H/L refined; Rwp {result.statistics.rwp:.4f}")
     [said] = [d for d in result.diagnostics if d.code == "WAVELENGTH_CALIBRATION"]
     assert said.value == pytest.approx(ppm, rel=1e-9)
     assert result.status == "converged"
@@ -64,10 +65,10 @@ def test_the_wavelength_from_silicon():
     ppm, esd, result = _calibrate(
         "SRM 640c", "11BM_Si640c.xy", 0.412359,
         BackgroundPSpline.for_range(*limits, knot_step_deg=4.0), limits)
-    # a drift pin on rietx's own value, 0.2 esd wide
-    assert ppm == pytest.approx(18.5, abs=2.0)
-    assert esd == pytest.approx(9.1, abs=1.0)
-    assert result.statistics.rwp == pytest.approx(0.0896, abs=0.001)
+    # a drift pin on rietx's own value, 0.3 esd wide
+    assert ppm == pytest.approx(30.3, abs=2.0)
+    assert esd == pytest.approx(7.3, abs=1.0)
+    assert result.statistics.rwp == pytest.approx(0.0905, abs=0.001)
 
 
 def test_the_wavelength_from_lanthanum_hexaboride():
@@ -75,7 +76,7 @@ def test_the_wavelength_from_lanthanum_hexaboride():
     ppm, esd, result = _calibrate(
         "SRM 660a", "11BM_LaB6_660a.fxye", 0.4131280,
         rx.BackgroundChebyshev.with_terms(8), (3.0, 60.0))
-    # a drift pin on rietx's own value, 0.4 esd wide
-    assert ppm == pytest.approx(-10.0, abs=0.5)
-    assert esd == pytest.approx(1.26, abs=0.15)
-    assert result.statistics.rwp == pytest.approx(0.0808, abs=0.001)
+    # a drift pin on rietx's own value, 0.5 esd wide
+    assert ppm == pytest.approx(-7.1, abs=0.5)
+    assert esd == pytest.approx(1.05, abs=0.15)
+    assert result.statistics.rwp == pytest.approx(0.0810, abs=0.001)

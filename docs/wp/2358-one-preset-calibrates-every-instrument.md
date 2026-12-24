@@ -1,9 +1,8 @@
 # WP-2358 — One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — built: the preset, the standards library and the wavelength decision (PR #2581); what is left is the S/L = H/L tie, which waits on WP-2012's plan channel
+Milestone: unscheduled · Status: ✅ 2026-12-24 — one preset, `instrument_calibrate`, calibrates a tube, a synchrotron or a reactor beam (PR #2581), and its axial-ratio tie joined it in PR #2592
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2148 soft (an internal standard mixed into the sample)
-Priority: P3 2026-12-23 — the silent wrong wavelength is fixed (PR #2581); what is left, the axial-ratio tie, moves a refined λ by 3 to 12 ppm on the two scans measured and waits on WP-2012
 
 ## Goal
 
@@ -248,7 +247,9 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
   one the caller fixed. An undecided cell does not, and λ then stays put. WP-2148 builds it.
 - **The axial ratios (design point 2).** Settled by Claude 2026-12-09 under the
   maintainer's 2026-11-30 ruling on #1910 (WP-2012): S/L = H/L tied where no slit
-  height is declared, a declared one held. The build waits on WP-2012's tie channel.
+  height is declared, a declared one held. Built 2026-12-24: WP-2012's
+  `Stage.tie_axial_ratios="auto"`, asked for by the plan's `lines_axial` stage. The
+  maintainer named the option on 2026-12-23.
 - **The LaB6 acceptance gate (settled 2026-12-22, handover log).** Brought 2026-12-09 with the measurements; see the
   handover entry.
 
@@ -350,6 +351,32 @@ npm --prefix gui test   # the GUI mentions the plan
   calibration frees).
 
 ## Handover log
+
+### 2026-12-24 — the axial tie joins `instrument_calibrate` (ghostshift runner, stack 7, PR #2592)
+
+A calibration on an instrument that declares no slit height now refines the two axial ratios as one
+number, on a synchrotron as on a tube. This is the task the entries below left to WP-2012. It came with
+the merge of the two branches, and no code was written for it.
+
+*Measured* (win32/x86-64, `[dev]`, 2026-12-24). λ in ppm from the stated value, by the preset:
+
+| scan, 2θ range | H/L held at 0 | S/L = H/L | predicted 2026-12-09 |
+|---|---|---|---|
+| Si 640c, 2-50° | +18.5 (9.1), Rwp 0.0896 | +30.3 (7.3), Rwp 0.0905 | +30.4 |
+| LaB6 660a, 3-60° | −10.0 (1.3), Rwp 0.0808 | −7.1 (1.1), Rwp 0.0810 | −7.1 |
+| Si 640c, 5-50°, the guide's fit | +19.0 (1.5), Rwp 0.0710 | +30.6 (1.2), Rwp 0.0722 | none |
+
+- Both answers land where the 2026-12-09 entry said they would. The silicon one moves towards XND's +41.4,
+  and the LaB6 one towards the beamline's own value. Neither reference is a certificate.
+- Rwp is worse by 0.0002 to 0.0012 with the tie on these two scans. On NIST SRM 660c, a tube, it is better
+  by 0.010 (WP-2012). So the tie rests on the ruling of 2026-11-30 and on GSAS-II's practice, and not on Rwp.
+- Re-pinned: the two rows of `test_acceptance_calibrate.py`, their claims in the validation matrix, and the
+  guide's page. `test_on_a_tube_it_reproduces_the_plan_it_replaces_bit_for_bit` writes the tie into
+  the old stage list, so it still checks that a tube's wavelength changes nothing.
+
+*Closed.* The question on looks in the entry below stays open for the maintainer: the GUI's import form
+offers no anode for a capillary, and the plan menu keeps both renamed plans under "Lab". WP-2148 decides
+when one fixed phase is enough.
 
 ### 2026-12-23 (3rd session) — the review's findings fixed: 674b's sizes, the tube's quiet line, sizes on a bank, and the wavelength decision
 

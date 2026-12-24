@@ -482,6 +482,7 @@ class MagneticTrial:
     refusal: str | None = None
     rwp: float | None = None
     gof: float | None = None
+    #: ``None`` on a refused row, and where either χ² is not positive
     delta_bic: float | None = None
     r_magnetic: float | None = None
     #: the moment parameters the ΔBIC charges: the rank of the moment rows the
@@ -604,7 +605,8 @@ class SubgroupAudit:
     ``delta_bic_over_winner`` is :func:`~rietx.report.layer2.delta_bic` with
     the **winner** as the restricted model, so a positive number favours the
     subgroup; ``None`` when the subgroup refused (``status="refused"``,
-    ``refusal`` says why) rather than being ranked and losing.
+    ``refusal`` says why) rather than being ranked and losing, and where
+    either χ² is not positive.
     """
 
     bns_number: str
@@ -1440,7 +1442,7 @@ def _descend(parent, winner_trial: "MagneticTrial",
             status="refined"))
         if result.status != "converged":
             short.append(f"{candidate.label} ({result.status!r})")
-        if margin > tie_width:
+        if margin is not None and margin > tie_width:
             beat.append((margin, candidate))
     if beat:
         beat.sort(key=lambda row: -row[0])
@@ -2767,9 +2769,14 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         # compares trials against a fit with a different free set
         turn_off = [p for p in stage.turn_off if _MOMENT_GLOB not in p]
         if (nuclear_stages and turn_on == nuclear_stages[-1].turn_on
-                and turn_off == nuclear_stages[-1].turn_off):
+                and turn_off == nuclear_stages[-1].turn_off
+                and stage.tie_axial_ratios in (False, nuclear_stages[-1].tie_axial_ratios)):
             continue
-        nuclear_stages.append(Stage(stage.name, turn_on, turn_off=turn_off))
+        # and its axial tie, or the trials' H/L follows S/L and the
+        # reference's stays at 0 (WP-2012).  A tie outlives its stage, so a
+        # repeat that asks for none is still a repeat
+        nuclear_stages.append(Stage(stage.name, turn_on, turn_off=turn_off,
+                                    tie_axial_ratios=stage.tie_axial_ratios))
     # the trials' absent-phase hold and correlation guard, so the reference a
     # ΔBIC compares them with is fitted under the same rule (WP-2002, B1)
     nuclear_plan = RefinementPlan(stages=nuclear_stages,
@@ -3122,6 +3129,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 reference_status=reference_of[(kk, index)][5],
                 _structure=ref.fitted_structure, _result=result,
                 _refinement=ref, _plan=trial_plan))
+            said = ("undefined" if trials[-1].delta_bic is None
+                    else f"{trials[-1].delta_bic:.1f}")
             if moments and all(abs(m.magnitude) <= MOMENT_FLOOR_MU_B
                                for m in moments):
                 # ruled on #1576 (Q14): at a modulus on its floor the model is
@@ -3131,7 +3140,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     f"class {index}: every moment modulus sits at its floor "
                     f"({MOMENT_FLOOR_MU_B:g} μ_B), where the model is singular "
                     f"and BIC's regular asymptotics do not hold, so its ΔBIC "
-                    f"({trials[-1].delta_bic:.1f}) places this never-eligible "
+                    f"({said}) places this never-eligible "
                     f"class among the rejected ones and measures no more than "
                     f"that")
             if result.status != "converged":
@@ -3139,14 +3148,14 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     f"class {index}: the trial fit stopped at "
                     f"{result.status!r} after {SOLVE_MAX_CONTINUATIONS} "
                     f"continuations of its iteration budget, so its ΔBIC "
-                    f"({trials[-1].delta_bic:.1f}) measures where the solver "
+                    f"({said}) measures where the solver "
                     f"stopped rather than a minimum; it is listed and not "
                     f"ranked")
             if reference_of[(kk, index)][5] != "converged":
                 caveats.append(
                     f"class {index}: its nuclear reference stopped at "
                     f"{reference_of[(kk, index)][5]!r}, so its ΔBIC "
-                    f"({trials[-1].delta_bic:.1f}) is inflated by the "
+                    f"({said}) is inflated by the "
                     f"reference's own distance from a minimum; it is listed "
                     f"and not ranked")
 

@@ -373,7 +373,48 @@ charge it in place of ``n_added``, so they move by ln N per held column.
 whose restricted fit held a column the fuller one never freed.  No threshold moved,
 and no number moved where neither fit held a column.
 
-1.24 → 1.25 (PR #2327, Part of #724): two ``MomentEvidence`` rows that both
+1.24 → 1.25 (WP-2018, the maintainer's ruling of 2026-11-16): ``RIGID_BODY_MISFIT`` is removed with its two thresholds,
+``MISFIT_ALPHA`` (1e-3) and ``MISFIT_BIC`` (10), the ``alpha`` and
+``bic_threshold`` keywords that set them, and ``BodyMisfitRow.fires``.
+Every number its message gave is on ``BodyMisfitRow``.  ``f_statistic`` and
+``p_value`` are ``None`` where the test has no degree of freedom, and were
+0 and 1.  ``delta_bic`` on ``BodyMisfitRow``, ``FreedComparison`` (with
+``delta_bic_raw_n``) and ``DistortionBlockTest``, and the function
+``rietx.report.delta_bic``, are ``None`` where either χ² is not positive, and
+were 0.  No other number moved.
+
+1.25 → 1.26 (WP-2004): a scan's summary has no sentence on misfit between the
+peak regions.  It spoke when ``OFF_REGION_CHI2_RED_HIGH`` and
+``OFF_REGION_DW_LOW`` both passed; its four numbers are the ``off_region_*``
+fields of ``BackgroundEvidence``, and ``increase_background_flexibility``
+carries them as before.  A time-of-flight bank's summary is unchanged.  No
+threshold moved.
+
+1.26 → 1.27 (WP-2004, #2456, the maintainer's ruling of 2026-12-23):
+``reindex_or_recheck_cell`` and ``increase_background_flexibility`` are
+suggested by no emitter.  Both stay in ``ActionKind`` as ``alternatives``:
+the first of ``add_impurity_phase``, the second of ``refine_biso``.
+``add_impurity_phase`` no longer takes the second as an alternative, nor a
+clause about the background, when ``OFF_REGION_*`` pass.
+``BACKGROUND_INCREASE_CAP`` is removed.  ``REINDEX_MIN_FAR_*`` are read by
+``abstained_kind`` alone and ``OFF_REGION_*`` by a time-of-flight bank's
+summary alone.  No threshold moved.
+
+1.27 → 1.28 (WP-2005, the generality audit's rulings of 2026-11-22):
+``AIR_SCATTER_UNDECLARED``, ``HARMONIC_FRACTION``, ``HARMONIC_ABSENT``,
+``RESTRAINT_TENSION``, ``ABSORPTION_THICKNESS_MATTERS`` and
+``ABSORPTION_PLATE_THICKNESS`` are removed with their thresholds
+(``AIR_SCATTER_UNDECLARED_FRACTION``, ``_SCORE``, ``HARMONIC_ABSENT_FRAC``,
+``HARMONIC_IMPLAUSIBLE_FRAC``, ``RESTRAINT_TENSION_SIGMA``,
+``FLAT_PLATE_BIAS_MIN`` and an inline 0.7): each fired on a threshold of
+rietx's own, and the number it restated is on the result.
+``BISO_UNUSUALLY_LARGE`` and ``EXTRA_PEAK_ON_REFLECTION`` are ``info``.
+``DISPERSION_NEGLECTED`` is one ``info`` record with no threshold
+(``DISPERSION_NEGLECT_FRAC`` and ``_SEVERE`` removed), and
+``LEBAIL_ALTERNATION_STOPPED`` is ``info`` for every stop reason.  No
+fitted number moved.
+
+1.28 → 1.29 (PR #2327, Part of #724): two ``MomentEvidence`` rows that both
 lack an esd are a powder-degenerate pair when the fit's covariance determines
 their quadrature sum, whatever their correlation.  They were one only at
 |ρ| ≥ ``MOMENT_PAIR_RHO_MIN``.  Such a pair now fills ``paired_with``,

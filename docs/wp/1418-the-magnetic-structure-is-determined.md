@@ -125,6 +125,17 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-24, from the issue triage in PR #2595 (#2585, a bug): at k ≠ 0 `solve_magnetic` refines the cell
+  and Biso the caller fixed.** Checked at `0b6208092` (Windows, `[dev]`) with the issue's script: after
+  `set_vary(..., False)` on a = 3.901 Å, c = 10.2 Å and Biso 0.4 and 0.6, the solve at (½, ½, 0) returns
+  3.89999, 10.19998, 0.376 and 0.596 with no diagnostic. At k = 0 all four stay. `carrier._restated`
+  drops the setting when the child is built. *Yue's ruling of 2026-12-05 settles the direction*: a
+  parameter a person fixed is never freed by the package. So the trials and the nuclear reference hold
+  it, or the solve refuses. Which one, and what a child atom with several parent settings takes, is
+  Mike's. PR #2327 (open) ties and holds children the parent's group cannot state, whatever the caller
+  set, so it does not close this. WP-2341 § Inherited has the same defect in the other rebuilding
+  functions, and the combining rule.
+
 - **2026-12-23, from the issue triage (#2485, a bug): `solve_magnetic` drops every phase but the
   magnetic one, so a real moment can come back as "nothing to solve".** Both the reference fit and
   every trial are built as one-phase structures (`strategy/magnetic.py:2729`, `:2781` and `:2800`).
@@ -1272,7 +1283,7 @@ caller's plan cannot free it; the caveat names such an entry as held, tied or fi
 `SOLVE_B_TIED_PER_PARENT_SITE` records the hold and says how to rank the child untied
 (`nuclear_group="magnetic"`). `_pair_degenerate_moments` pairs two moduli without esds when their
 sum is estimable, whatever their ρ, and the message gives the value each would have if the two
-were equal, as a condition. Report thresholds 1.25.
+were equal, as a condition. Report thresholds 1.29.
 
 *Measured,* on development data, CW neutron only. Ba₂FeSbSe₅ at 1.5 K (LLB G4.1): 11.55 is solved
 with and without the hold. The two Fe orbits read 5.65 and 0.01 μ_B before, with child Biso from
