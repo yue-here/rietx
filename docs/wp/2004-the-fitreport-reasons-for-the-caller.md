@@ -424,8 +424,8 @@ on the question, but double check your reasoning first". So this part is **settl
   dropping it, since the report's own sentence above it carries the number. It stays because the lead asked for the counts where the old ones printed.
 
 **Waits on someone:**
-- **Yue, the look before the merge:** the Report tab's table and grey badge, and the marks `plot_for_vlm` draws under the baseline. Full-height lines covered the NAC
-  pattern, 68 of them. The names go with it. The `LAYER0_PEAK_SIGMA` row keeps his date for the 5σ above the curve. Its use on the dips is
+- **Yue, the look before the merge:** the Report tab's table and grey badge, with the names. The marks `plot_for_vlm` draws under the
+  baseline are approved ("Go for 1-3", item 1, 2026-12-24); full-height lines covered the NAC pattern, 68 of them. The `LAYER0_PEAK_SIGMA` row keeps his date for the 5σ above the curve. Its use on the dips is
   settled by Claude and waits for his approval of the PR.
 - **Mike, the bank's half:** `tof_unmatched` is `tof_residual_peaks`, its window of 0.4 FWHM is gone, and its peaks still ask for height alone. The trigger sends
   a time-of-flight call to him, so this branch does not merge before his answer.
@@ -482,7 +482,7 @@ cuts the note at the default pane width, and Parameters still lists the placehol
 curve (`gui-preview-cell-only`, WP-2358), and its title line now reads "Phase 'corundum' has no atoms". Five other sentences that
 held a bare phase name quote it the same way.
 
-**An ion with no X-ray table** keeps the neutral atom and its warning. Only the row's date is owed.
+**An ion with no X-ray table** keeps the neutral atom and its warning. Yue approved it on 2026-12-24.
 
 **The dead-channel window, measured and not changed.** `DEAD_LEVEL_WINDOW_DEG` is 3°. The answer is the same from 1° to 5° on
 27 D1B patterns (24 measured, 3 with a planted pair) and on about 30 others with a σ column, none of which gives a false report.
@@ -494,8 +494,9 @@ verdict to a field is not brought") and Rule 1. That replaces "Yue's, still open
 line in WP-2005 that sent them to the maintainer. The bare cell rests on Rule 5, *Convention*: the CIF export, the bond table and
 the phase fractions already leave the placeholder out. The ion rests on Rule 1's last paragraph.
 
-**For the maintainer:** the name `hump_width_ratios`, since no program has a term for it (`overlap_groups` is the model's own name);
-a date on the dead-channel rows and on the ion's row.
+**For the maintainer, answered 2026-12-24:** the name `hump_width_ratios` is approved ("Go for 1-3", item 3). The dead-channel limits
+are approved ("Approve dead channels"), and so is the ion's row ("Ions: I think 1. Presumably careful qpa work will check the ions
+used").
 
 **For #2533** (Mike's, one-bank Pawley). It uses `PAWLEY_UNRESOLVED_REL` in `_undetermined_columns` and `_starts_a_stage`, in the
 manual and in one row. That constant is gone, so the PR needs one of its own. It edits the removed diagnostic and the hump row of
