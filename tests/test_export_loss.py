@@ -457,6 +457,11 @@ def _stephens(**values):
         axis=(0, 0, 1), r=rx.Parameter(value=0.8))},
      "preferred orientation (r = 0.8)", ["preferred_orientation.r"],
      "Preferred orientation"),
+    # near its off state, r still reads as away from 1
+    ({"preferred_orientation": rx.PreferredOrientation(
+        axis=(0, 0, 1), r=rx.Parameter(value=0.9998))},
+     "preferred orientation (r = 0.9998)", ["preferred_orientation.r"],
+     "Preferred orientation"),
     ({"texture": rx.SphericalHarmonicTexture(order=4, coefficients={
         "c4_1": rx.Parameter(value=0.3)})},
      "texture", ["texture.c4_1"], "Spherical-harmonics texture"),

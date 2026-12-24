@@ -1891,7 +1891,7 @@ def _unwritten_terms(phase) -> list[tuple[str, str, str, str, list[str]]]:
     rows = [
         ("sample broadening", "; ".join(values), "Sample broadening", "",
          broadening),
-        ("preferred orientation", f"r = {po.r.value:.3g}" if po is not None else "",
+        ("preferred orientation", f"r = {po.r.value:.6g}" if po is not None else "",
          "Preferred orientation", "preferred_orientation.r",
          ["preferred_orientation.r"] if po is not None and po.r.value != 1.0
          else []),
