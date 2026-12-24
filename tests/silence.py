@@ -240,17 +240,6 @@ def _cell_filled_silent() -> list:
     return _read_cif(cif("P 42/m n m", RUTILE))
 
 
-def _operators_completed(k: int) -> list:
-    """Rutile's operator loop from its ``k``-th line (``cif.py``'s ``_complete_operators``)."""
-    import gemmi
-
-    from tests.test_cif_cell_filled import RUTILE, cif
-
-    listed = [op.triplet() for op in gemmi.SpaceGroup("P 42/m n m").operations()][k:]
-    return _read_cif(cif("P 42/m n m", RUTILE, extra="\n".join(
-        ["loop_", "_space_group_symop_operation_xyz", *(f"'{op}'" for op in listed)])))
-
-
 def _cell_tie_fires() -> list:
     """A cubic b printed 5.64101 beside a = 5.641: one value within the file's
     digits, read as a and said (``cif.py``'s ``_correct_cell_ties``)."""
@@ -2466,9 +2455,6 @@ SILENCE: dict[str, Pair] = {
         _cell_filled_fires, _cell_filled_silent, "tests/test_cif_cell_filled.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
-    "CIF_OPERATORS_COMPLETED": Pair(
-        lambda: _operators_completed(1), lambda: _operators_completed(0),
-        "tests/test_cif_ddlm_names.py"),
     "CIF_PARENT_CONTRADICTED": Pair(
         _parent_contradicted_fires, _parent_contradicted_silent, "tests/test_cif_parent.py"),
     "CIF_SITE_LISTED_TWICE": Pair(

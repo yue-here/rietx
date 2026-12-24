@@ -220,7 +220,7 @@ def test_a_placeholder_states_no_origin(tmp_path, lines):
     # one operator that cannot be parsed
     (_ops_loop("F d -3 m:2") + "'x,y,oops'\n",
      "lists operators in _space_group_symop_operation_xyz that this reader "
-     "cannot use ('x,y,oops' is not a symmetry operator)"),
+     "cannot use"),
 ], ids=["H-M symbol as Hall", "untabulated Hall", "unparsable operator"])
 def test_an_entry_that_fixes_no_setting_is_named_not_denied(tmp_path, lines, said):
     symbol, _, cell, site = FAMILIES["diamond, F d -3 m"]

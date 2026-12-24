@@ -390,180 +390,108 @@ def _operators(symbol: str) -> list[str]:
 
 def _generators(symbol: str) -> list[str]:
     """The operators of ``symbol`` in order, less those the earlier ones give."""
-    kept: list[gemmi.Op] = []
+    kept: dict[str, gemmi.Op] = {}
     for op in map(gemmi.Op, _operators(symbol)):
         if op.triplet() not in cifmod._closure(kept):
-            kept.append(op.wrap())
-    return [op.triplet() for op in kept]
+            kept[op.triplet()] = op
+    return list(kept)
 
 
 #: One fault each in a list of operators, as a hand-edited file shows it
 _FAULTY = {
-    "x,y,z left out": lambda ops: ops[1:],
-    "x,y,z twice": lambda ops: ops + ops[:1],
-    "one twice": lambda ops: ops + ops[-1:],
-    "all twice": lambda ops: ops + ops,
-    "a blank row": lambda ops: ops + ["?"],
-    "the last left out": lambda ops: ops[:-1],
+    "x,y,z left out": lambda symbol: _operators(symbol)[1:],
+    "x,y,z twice": lambda symbol: [*_operators(symbol), "x,y,z"],
+    "one twice": lambda symbol: [*_operators(symbol), _operators(symbol)[-1]],
+    "all twice": lambda symbol: _operators(symbol) * 2,
+    "a blank row": lambda symbol: [*_operators(symbol), "?"],
+    "the last left out": lambda symbol: _operators(symbol)[:-1],
+    "generators": _generators,
 }
-_COMPLETED = "CIF_OPERATORS_COMPLETED"
 _LOOP_TAGS = ("_symmetry_equiv_pos_as_xyz", "_space_group_symop_operation_xyz",
               "_space_group_symop.operation_xyz")
 
 
-@pytest.mark.parametrize("fault", [*_FAULTY, "generators"])
+@pytest.mark.parametrize("fault", _FAULTY)
 @pytest.mark.parametrize("symbols", [
     ("P n m a", "P b n m"), ("F d -3 m:1", "F d -3 m:2"), ("C 1 2/c 1", "I 1 2/a 1"),
-    ("P 1 21/c 1", "P 1 21/n 1")], ids=" ".join)
+    ("P 1 21/c 1", "P 1 21/n 1"), ("C m 2 m", "P n m a")], ids=" ".join)
 def test_a_faulty_operator_list_still_settles_two_symbols(tmp_path, symbols, fault):
-    """Review of PR #2614: such a list was thrown away and the file refused, with
-    a message that asked for operators."""
+    """gemmi finds no group in such a list, or the primitive one."""
     for order in (symbols, symbols[::-1]):
         for symbol, tag in zip(symbols * 2, _LOOP_TAGS):
-            ops = (_generators(symbol) if fault == "generators"
-                   else _FAULTY[fault](_operators(symbol)))
-            structure, diagnostics = _read(
-                tmp_path, _two_symbols((_ALT1, _OLD), order, _loop(tag, ops)))
-            assert _group(structure) == symbol
-            (note,) = diagnostics
-            assert note.code == _COMPLETED and tag in note.message
-            other, = set(symbols) - {symbol}
-            assert f"{symbol!r} agrees" in note.message
-            assert f"{other!r} names another setting of that space group" in note.message
+            structure, diagnostics = _read(tmp_path, _two_symbols(
+                (_ALT1, _OLD), order, _loop(tag, _FAULTY[fault](symbol))))
+            assert _group(structure) == symbol and diagnostics == []
 
 
-@pytest.mark.parametrize("fault", [*_FAULTY, "generators"])
-@pytest.mark.parametrize("symbol, listed", [
-    ("P n m a", "P b n m"), ("F d -3 m", "F d -3 m:2"), ("F d -3 m:1", "F d -3 m:2"),
-    ("C m 2 m", "C m 2 m")])
-def test_a_faulty_operator_list_decides_for_one_symbol_too(tmp_path, symbol, listed, fault):
-    """As the whole list does.  The symbol's own setting was read, or for ``C m 2 m``
-    less its last operator ``P m 2 m``, and nothing said so."""
-    ops = (_generators(listed) if fault == "generators"
-           else _FAULTY[fault](_operators(listed)))
+@pytest.mark.parametrize("fault", _FAULTY)
+@pytest.mark.parametrize("tags, symbols, listed", [
+    ((_ALT1,), ("P n m a",), "P b n m"), ((_OLD,), ("P n m a",), "P b n m"),
+    ((_ALT,), ("P 1 21/c 1",), "P 1 1 21/b"), ((_ALT1,), ("P n m a",), "P 1 21/c 1"),
+    ((_ALT1, _OLD), ("P n m a", "Pnma"), "P b n m"),
+    ((_ALT, _FULL), ("P n m a", "Pnma"), "P b n m")])
+def test_a_faulty_operator_list_is_ignored_where_no_symbol_contradicts(
+        tmp_path, tags, symbols, listed, fault):
+    """Ruled 2026-11-02 on issue #913: with one symbol, or two that agree, a list
+    that is no group is no diagnostic.  The symbol is read, whatever the list's
+    group is.  gemmi itself passes one operator listed twice, and reads the list."""
     structure, diagnostics = _read(tmp_path, _two_symbols(
-        (_ALT1,), (symbol,), _loop(_LOOP_TAGS[0], ops)))
-    assert _group(structure) == listed
-    clean, notes = _read(tmp_path, _two_symbols(
-        (_ALT1,), (symbol,), _loop(_LOOP_TAGS[0], _operators(listed))))
-    assert _group(clean) == listed and notes == []
-    # every operator is there and the symbol agrees, so the row changes nothing
-    agrees = listed.startswith(symbol)
-    silent = agrees and ("twice" in fault or "blank" in fault)
-    assert [d.code for d in diagnostics] == ([] if silent else [_COMPLETED])
-    if not silent:
-        said = "agrees" if agrees else "names another setting of that space group"
-        assert f"The file's symbol {symbol!r} {said}." in diagnostics[0].message
+        tags, symbols, _loop(_LOOP_TAGS[0], _FAULTY[fault](listed))))
+    assert _group(structure) == (listed if fault == "one twice" else symbols[0])
+    assert diagnostics == []
 
 
-@pytest.mark.parametrize("ops, said", [
-    (lambda ops: ops[1:], "leaves out 1 of the 8 operators of 'P b n m' (x,y,z). The"),
-    (lambda ops: ops + ops[:1], "lists all 8 operators of 'P b n m', with 1 row repeated. The"),
-    (lambda ops: ops + ["?", "?"],
-     "lists all 8 operators of 'P b n m', with 2 rows left blank. The"),
-    (lambda ops: [*ops[1:], ops[1], "."], "leaves out 1 of the 8 operators of 'P b n m' "
-     "(x,y,z), with 1 row repeated and 1 row left blank. The")])
-def test_a_completed_list_is_described_as_the_file_has_it(tmp_path, ops, said):
-    """A whole list with a row repeated was called "not the full list"."""
-    _, (note,) = _read(tmp_path, _two_symbols(
-        (_ALT1,), ("P n m a",), _loop(_LOOP_TAGS[0], ops(_operators("P b n m")))))
-    assert f"the {_LOOP_TAGS[0]} loop {said}" in note.message
-
-
-def _on_cell(text: str, cell) -> str:
-    for name, value in zip(("length_a", "length_b", "length_c",
-                            "angle_alpha", "angle_beta", "angle_gamma"), cell):
-        text = re.sub(rf"(_cell[_.]{name}) \S+", rf"\1 {value}", text)
-    return text
-
-
-_CELL_SAYS = pytest.mark.parametrize("cell, own, listed", [
-    ((10, 11, 12, 90, 100, 90), "P 1 21/c 1", "P 1 1 21/b"),
-    ((10, 11, 12, 90, 90.05, 90), "P 1 21/c 1", "P 1 1 21/b"),
-    ((10, 11, 12, 90, "90.02(1)", 90), "P 21/c", "P 1 1 21/b"),
-    ((10, 10, 12, 90, 90, 120), "R -3 m", "R -3 m:R"),
-    ((10, 10, 12, 90, 90, 120), "R -3 m:H", "R -3 m:R"),
-    ((10, 10, 10, 80, 80, 80), "R -3 m:R", "R -3 m:H")], ids=str)
-
-
-@_CELL_SAYS
-@pytest.mark.parametrize("fault", ["x,y,z left out", "x,y,z twice", "a blank row"])
-@pytest.mark.parametrize("dotted", [False, True])
-def test_a_faulty_list_does_not_outrank_the_cell(tmp_path, cell, own, listed, fault, dotted):
-    """Second review of PR #2614: the setting read had to fit the cell on ``main``,
-    and a mended list then gave one the parameter table refuses."""
-    text = _on_cell(_two_symbols((_ALT1,), (own,), _loop(
-        _LOOP_TAGS[0], _FAULTY[fault](_operators(listed)))), cell)
-    if dotted:
-        text = text.replace("_cell_", "_cell.")
-    structure, diagnostics = _read(tmp_path, text)
-    phase = structure.phases[0]
-    assert gemmi.SpaceGroup(phase.space_group).number == gemmi.SpaceGroup(listed).number
-    assert phase.space_group != listed and diagnostics == []
-    assert phase.cell.beta.value == float(str(cell[4]).split("(")[0])
-
-
-def test_a_whole_list_still_outranks_the_cell(tmp_path):
-    text = _two_symbols((_ALT1,), ("P 1 21/c 1",),
-                        _loop(_LOOP_TAGS[0], _operators("P 1 1 21/b")))
-    structure, _ = _read(tmp_path, _on_cell(text, (10, 11, 12, 90, 100, 90)))
-    assert _group(structure) == "P 1 1 21/b"
-
-
-@_CELL_SAYS
-def test_the_cell_is_asked_before_a_faulty_list_settles_two_symbols(
-        tmp_path, cell, own, listed):
-    if own in ("P 21/c", "R -3 m"):
-        return                         # these agree with ``listed``
-    for pair in ((own, listed), (listed, own)):
-        def text(ops, pair=pair):
-            return _on_cell(_two_symbols((_ALT1, _OLD), pair,
-                                         _loop(_LOOP_TAGS[0], ops[1:])), cell)
-
-        with pytest.raises(ValueError, match="cannot use .they generate .*cell fits less"):
-            _read(tmp_path, text(_operators(listed)))
-        structure, _ = _read(tmp_path, text(_operators(own)))
-        assert _group(structure) == own
-
-
-def test_a_symbol_the_listed_rows_cannot_belong_to_is_ruled_out(tmp_path):
-    """Seven of ``P n m a``'s eight operators are no list of ``P 1``, whose one row
-    could hold one mistake.  Two rows could be ``P -1``'s, or ``P 1``'s and a slip."""
-    for pair in (("P n m a", "P 1"), ("P 1", "P n m a")):
-        structure, (note,) = _read(tmp_path, _two_symbols(
-            (_ALT1, _OLD), pair, _loop(_LOOP_TAGS[0], _operators("P n m a")[:-1])))
-        assert _group(structure) == "P n m a"
-        assert "'P 1' names another space group" in note.message
+def _lost_centring(symbol: str) -> list[str]:
+    return [op for op in _operators(symbol) if op != "x+1/2,y+1/2,z"]
 
 
 def test_gemmi_alone_finds_no_group_or_the_wrong_one_in_a_faulty_list():
-    """What ``_complete_operators`` is there for.  A gemmi that answers better
-    makes it unneeded, and this says so."""
+    """What ``_mend_operators`` is there for.  A gemmi that answers better makes it
+    unneeded, and this says so."""
     def found(ops):
         return gemmi.find_spacegroup_by_ops(gemmi.GroupOps([gemmi.Op(o) for o in ops]))
 
     whole = _operators("C m 2 m")
     assert found(whole).hm == "C m 2 m"
     assert found(whole[1:]) is None and found(whole + whole[:1]) is None
-    assert found([op for op in whole if op != "x+1/2,y+1/2,z"]).hm == "P m 2 m"
+    assert found(_lost_centring("C m 2 m")).hm == "P m 2 m"
 
 
-def test_a_centring_translation_left_out_is_put_back(tmp_path):
-    """gemmi reads the primitive group from what is left."""
-    ops = _operators("C m 2 m")
-    ops.remove("x+1/2,y+1/2,z")
-    structure, _ = _read(tmp_path, _two_symbols(
-        (_ALT1,), ("C m 2 m",), _loop(_LOOP_TAGS[0], ops)))
-    assert _group(structure) == "C m 2 m"
+def test_a_list_that_lost_its_centring_settles_two_symbols(tmp_path):
+    """By itself, or by the Hall symbol beside it, which is read first."""
+    loop = _loop(_LOOP_TAGS[0], _lost_centring("C m 2 m"))
+    for pair in (("C m 2 m", "P n m a"), ("P n m a", "C m 2 m")):
+        for hall, group in (("", "C m 2 m"), ("P n m a", "P n m a")):
+            extra = hall and f"_space_group_name_Hall '{gemmi.SpaceGroup(hall).hall}'\n"
+            structure, _ = _read(tmp_path, _two_symbols((_ALT1, _OLD), pair, loop + extra))
+            assert _group(structure) == group
+
+
+@pytest.mark.parametrize("cell, own, listed", [
+    ((10, 11, 12, 90, 100, 90), "P 1 21/c 1", "P 1 1 21/b"),
+    ((10, 11, 12, 90, "90.02(1)", 90), "P 1 21/c 1", "P 1 1 21/b"),
+    ((10, 10, 12, 90, 90, 120), "R -3 m:H", "R -3 m:R"),
+    ((10, 10, 10, 80, 80, 80), "R -3 m:R", "R -3 m:H")], ids=str)
+def test_a_faulty_list_the_cell_contradicts_settles_nothing(tmp_path, cell, own, listed):
+    """An angle off 90° by any amount says which axis is unique."""
+    for pair in ((own, listed), (listed, own)):
+        for symbol in pair:
+            text = _two_symbols((_ALT1, _OLD), pair,
+                                _loop(_LOOP_TAGS[0], _operators(symbol)[1:]))
+            for name, value in zip(("length_a", "length_b", "length_c", "angle_alpha",
+                                    "angle_beta", "angle_gamma"), cell):
+                text = re.sub(rf"(_cell_{name}) \S+", rf"\1 {value}", text)
+            if symbol == own:
+                assert _group(_read(tmp_path, text)[0]) == own
+                continue
+            with pytest.raises(ValueError, match="cannot use .they generate .*cell fits less"):
+                _read(tmp_path, text)
 
 
 @pytest.mark.parametrize("symbols, ops, why", [
     # under half of P m m m's list, or P 2 2 2's generators
     (("P 2 2 2", "P m m m"), ["x,y,z", "-x,-y,z", "-x,y,-z"],
      "they could be a faulty list of 'P 2 2 2' or of 'P m m m'"),
-    # half of P n m a's list, which is P 21 21 21 on another origin
-    (("P n m a", "P 21 21 21"), ["x,y,z", "-x+1/2,-y,z+1/2", "-x,y+1/2,-z"],
-     "they generate no tabulated setting"),
     # P 2 2 2's list with one sign lost, or P m m m's generators
     (("P 2 2 2", "P m m m"), ["x,y,z", "-x,-y,z", "-x,y,-z", "x,y,-z"],
      "they could be a faulty list of 'P m m m' or of 'P 2 2 2'"),
@@ -571,11 +499,12 @@ def test_a_centring_translation_left_out_is_put_back(tmp_path):
     (("P -1", "P 1 2/m 1"), ["x,y,z", "-x,-y,-z", "?", "?"],
      "they could be a faulty list of 'P -1' or of 'P 1 2/m 1'"),
     # P -1's second line overwritten, or P 1's line twice
-    (("P -1", "P 1"), ["x,y,z", "x,y,z"], "x,y,z is the only one"),
-    # generators of neither
+    (("P -1", "P 1"), ["x,y,z", "x,y,z"],
+     "they could be a faulty list of 'P 1' or of 'P -1'"),
     (("P n m a", "P b n m"), ["-x,-y,-z", "y,x,z"], "they generate no tabulated setting"),
-    (("P n m a", "P b n m"), _operators("P 1 21/c 1")[1:],
-     "they generate 'P 1 21/c 1', which no symbol in the file names"),
+    # a setting of the right group, which neither symbol names
+    (("P n m a", "P b n m"), _operators("P m n b")[1:],
+     "they generate 'P m n b', which no symbol in the file names"),
     (("P n m a", "P b n m"), ["x,y,z", "x,x,z"], "'x,x,z' is not a symmetry operator"),
     (("P n m a", "P b n m"), ["x,y,z", "x+y,y,z"], "they generate no tabulated setting"),
     (("P n m a", "P b n m"), ["x,y,z", "nonsense"], "'nonsense' is not a symmetry operator"),
@@ -597,9 +526,10 @@ def test_an_operator_list_that_leaves_the_group_open_is_refused_for_that(
     ("P n m a", "P 21 21 21"), ("P 21 21 21", "P n m a"), ("P 2 2 2", "P m m m"),
     ("P n m a", "P b n m"), ("C 1 2/c 1", "P 1 2/c 1"), ("P 1 2/c 1", "C 1 2/c 1"),
     ("P 4/m", "P 4/m m m"), ("R -3 c:H", "R 3 c:H")])
-def test_one_fault_never_completes_a_list_to_another_group(true, other):
+def test_one_fault_never_completes_a_list_to_the_other_group(true, other):
     """Each list of ``true``'s operators cut short, or with one sign, translation or
-    axis mistyped in one row, or one row copied over the next."""
+    axis mistyped in one row, or one row copied over the next.  A list that is a
+    whole group as it stands is taken at its word."""
     ops = _operators(true)
     faulty = [ops[:k] for k in range(1, len(ops))]
     for k, op in enumerate(ops):
@@ -610,48 +540,30 @@ def test_one_fault_never_completes_a_list_to_another_group(true, other):
     for listed in faulty:
         block = gemmi.cif.read_string(_two_symbols(
             (_ALT1, _OLD), (true, other), _loop(_LOOP_TAGS[0], listed))).sole_block()
-        notes: list = []
-        cifmod._complete_operators("x.cif", block, notes)
-        if notes:
+        why = cifmod._mend_operators(block, *map(gemmi.cif.quote, (true, other)))
+        if not why and list(block.find_values(_LOOP_TAGS[0])) != [f"'{o}'" for o in listed]:
             assert cifmod._settled_setting(block).xhm() == true, listed
-
-
-def test_an_operator_list_of_another_group_leaves_one_symbol_as_it_reads(tmp_path):
-    """Issue #913 declined to refuse a list that is no group."""
-    structure, diagnostics = _read(tmp_path, _two_symbols(
-        (_ALT1,), ("P n m a",), _loop(_LOOP_TAGS[0], _operators("P 1 21/c 1")[1:])))
-    assert _group(structure) == "P n m a" and diagnostics == []
 
 
 @pytest.mark.parametrize("tags", [
     ["_Symmetry_Equiv_Pos_As_Xyz"], ["_Space_Group_Symop.Operation_XYZ"],
-    list(_LOOP_TAGS[:2]), list(_LOOP_TAGS[1:]), list(_LOOP_TAGS)], ids=" ".join)
+    list(_LOOP_TAGS[:2]), list(_LOOP_TAGS[1:]), list(_LOOP_TAGS),
+    ["_symmetry_equiv_pos_site_id", _LOOP_TAGS[0]]], ids=" ".join)
 def test_a_faulty_list_is_completed_under_any_case_and_every_tag(tmp_path, tags):
     loop = "\n".join(["loop_", *tags, *(" ".join([f"'{op}'"] * len(tags))
                                        for op in _operators("P b n m")[1:]), ""])
-    structure, (note,) = _read(tmp_path, _two_symbols((_ALT1,), ("P n m a",), loop))
+    structure, _ = _read(tmp_path, _two_symbols((_ALT1, _OLD), ("P n m a", "P b n m"), loop))
     assert _group(structure) == "P b n m"
-    assert any(tag in note.message for tag in tags)
-
-
-def test_a_completed_list_keeps_the_loops_other_columns(tmp_path):
-    ops = _operators("P b n m")[1:]
-    loop = ("loop_\n_symmetry_equiv_pos_site_id\n_symmetry_equiv_pos_as_xyz\n"
-            + "".join(f"{k} '{op}'\n" for k, op in enumerate(ops, 2)))
-    structure, (note,) = _read(tmp_path, _two_symbols((_ALT1,), ("P n m a",), loop))
-    assert _group(structure) == "P b n m"
-    assert "leaves out 1 of the 8 operators of 'P b n m' (x,y,z)" in note.message
 
 
 @pytest.mark.parametrize("extra", [
     "", "_space_group_name_Hall 'nonsense'\n",
     _loop("_space_group_symop_operation_xyz", ["nonsense"]),
 ], ids=["nothing", "a Hall symbol of no group", "operators that do not parse"])
-@pytest.mark.parametrize("tags", [(_ALT, _OLD), (_ALT, _ALT1), (_FULL, _OLD),
-                                  (_ALT, _FULL), (_ALT1, _OLD), (_ALT1, _FULL)])
-def test_symbols_that_contradict_are_refused_where_nothing_settles_them(
+@pytest.mark.parametrize("tags", [(_ALT, _ALT1), (_FULL, _OLD)])
+def test_one_item_with_two_symbols_is_refused_where_nothing_settles_it(
         tmp_path, tags, extra):
-    with pytest.raises(ValueError, match="delete the (one|symbol) that is wrong") as refusal:
+    with pytest.raises(ValueError, match="delete the one that is wrong") as refusal:
         _read(tmp_path, _two_symbols(tags, ("P n m a", "P b n m"), extra))
     assert "'P n m a'" in str(refusal.value) and "'P b n m'" in str(refusal.value)
 
@@ -664,12 +576,12 @@ _EVERY_SPELLING = [(a, f) for a in (_ALT1, _ALT) for f in (_OLD, _FULL)]
 @pytest.mark.parametrize("alt, full", [
     ("F d -3 m:1", "F d -3 m:2"), ("P n m a", "P b n m"), ("R -3 m:H", "R -3 m:R"),
     ("P n m a", "P n a 21"), ("P n n n:1", "F d -3 m"), ("P 21/c", "P 21/n"),
-    ("P 1", "P n m a")])
+    ("P 1", "P n m a"), ("F d -3 m S", "F d -3 m:2"), ("Fd-3mZ", "F d -3 m S")])
 def test_one_refusal_however_the_tags_are_spelled(tmp_path, tags, alt, full):
     """Issue #2548, ruled 2026-12-24.  A space-group number does not settle it,
-    whichever symbol it agrees with: only operators or a Hall symbol do."""
-    numbers = [gemmi.find_spacegroup_by_name(s).number for s in (alt, full)]
-    for extra in ("", *(f"_space_group_IT_number {n}\n" for n in numbers)):
+    whichever symbol it agrees with: only operators or a Hall symbol do.  ``S`` is
+    ICSD's letter for origin 1 and ``Z`` for origin 2."""
+    for extra in ("", "_space_group_IT_number 62\n", "_space_group_IT_number 227\n"):
         for one, two in ((alt, full), (full, alt)):
             with pytest.raises(ValueError) as refusal:
                 _read(tmp_path, _two_symbols(tags, (one, two), extra))
@@ -680,127 +592,55 @@ def test_one_refusal_however_the_tags_are_spelled(tmp_path, tags, alt, full):
                 f"it is not read; delete the one that is wrong, or correct it")
 
 
-@pytest.mark.parametrize("tags", _EVERY_SPELLING)
-@pytest.mark.parametrize("one, two, group", [
-    ("P n m a", "pnma", "P n m a"),
-    ("P n m a", "P 21/n 21/m 21/a", "P n m a"),
-    ("C m c e", "C m c a", "C m c a"),
-    ("C c c e:2", "C c c a:2", "C c c a:2"),
-    ("C c c b:1", "C c c a:1", None),
-    ("C m m e", "C m m b", "C m m b"),
-    ("Cmme", "C m m b", "C m m b"),
-    ("C 2/m 2/m 2/e", "C m m b", "C m m b"),
-    ("A e m m", "A c m m", "A c m m"),
-    ("C c c e:2", "C c c b:2", "C c c b:2"),
-    ("C c c e", "C c c b:2", "C c c b:2"),
-    ("P 21/c", "P 1 21/c 1", "P 1 21/c 1"),
-    ("P 21/m", "P 1 1 21/m", "P 1 1 21/m"),
-    ("C2", "C 1 1 2", "C 1 1 2"),
-    ("C21", "C 1 1 21", "C 1 1 21"),
-    ("B2", "B 1 2 1", "B 1 2 1"),
-    ("P 3 2", "P 3 2 1", "P 3 2 1"),
-    ("R 3 :H", "R 3:H", "R 3:H"),
-    ("F d -3 m", "F d -3 m:1", "F d -3 m:1"),
-    ("F d -3 m", "F d -3 m:2", "F d -3 m:2"),
-    ("C c c e", "C c c a:2", "C c c a:2"),
-    ("P n m a", "no table holds this", "P n m a"),
-])
-def test_symbols_that_agree_are_never_refused(tmp_path, tags, one, two, group):
-    """Two spellings of one setting agree, and a symbol that leaves the setting
-    open is answered by one that names it, whichever tag holds which."""
+@pytest.mark.parametrize("fault", ["x,y,z left out", "generators"])
+def test_the_origin_letter_of_icsd_is_settled_like_any_symbol(tmp_path, fault):
+    for pair in (("F d -3 m S", "F d -3 m:2"), ("F d -3 m:2", "Fd-3mS")):
+        for origin in (1, 2):
+            for ops in (_operators(f"F d -3 m:{origin}"), _FAULTY[fault](f"F d -3 m:{origin}")):
+                structure, _ = _read(tmp_path, _two_symbols(
+                    (_ALT1, _OLD), pair, _loop(_LOOP_TAGS[0], ops)))
+                assert _group(structure) == f"F d -3 m:{origin}"
+        with pytest.raises(ValueError, match="a different group"):
+            _read(tmp_path, _two_symbols((_ALT, _OLD), pair, _loop(
+                _LOOP_TAGS[0], _operators("P n m a"))))
+
+
+@pytest.mark.parametrize("one, two", [
+    ("P n m a", "pnma"), ("P n m a", "P 21/n 21/m 21/a"), ("C m c e", "C m c a"),
+    ("C c c b:1", "C c c a:1"), ("C m m e", "C m m b"), ("C 2/m 2/m 2/e", "C m m b"),
+    ("A e m m", "A c m m"), ("C c c e", "C c c b:2"), ("P 21/m", "P 1 1 21/m"),
+    ("C2", "C 1 1 2"), ("C21", "C 1 1 21"), ("B2", "B 1 2 1"), ("P 3 2", "P 3 2 1"),
+    ("R 3 :H", "R 3:H"), ("P n m a", "no table holds this")])
+def test_symbols_that_can_agree_are_read_as_the_first_alone(tmp_path, one, two):
+    """Two spellings of one setting, or a symbol that leaves its setting open beside
+    one that names it, are no contradiction."""
     for pair in ((one, two), (two, one)):
-        text = _two_symbols(tags, pair)
-        if one == "P 3 2":             # gemmi alone reads it as P 32
-            text = text.replace("_cell_angle_gamma 90", "_cell_angle_gamma 120")
-        structure, diagnostics = _read(tmp_path, text)
-        assert _group(structure) == (group or pair[0])
-        assert diagnostics == []
+        def text(tags, pair=pair):
+            text = _two_symbols(tags, pair)
+            return text.replace("_cell_angle_gamma 90", "_cell_angle_gamma 120"
+                                ) if "3" in one else text
+
+        if pair[0] == "no table holds this" or gemmi.find_spacegroup_by_name(pair[0]) is None:
+            _read(tmp_path, text((_ALT1, _OLD)))
+            continue
+        assert _read(tmp_path, text((_ALT1, _OLD))) == _read(tmp_path, text((_ALT1,)))
 
 
 def test_no_spelling_of_a_tabulated_symbol_contradicts_it():
     """The refusal rests on what a symbol means, so each way of writing one of
     gemmi's settings has to share a setting with the symbol itself."""
-    settings = cifmod._hm_settings
     for sg in gemmi.spacegroup_table():
         symbol = sg.xhm()
         for spelling in (sg.hm, symbol.replace(":", " :"), symbol.replace(" ", ""),
                          symbol.lower(), symbol.replace(" ", "_"),
                          " ".join(p for p in sg.hm.split() if p != "1")):
-            named = settings(gemmi.cif.quote(spelling))
-            assert not named or named & settings(gemmi.cif.quote(symbol)), (
-                symbol, spelling)
-
-
-def test_a_bare_symbol_two_tags_repeat_keeps_its_open_origin(tmp_path):
-    """Neither tag says which origin, so origin 1 is read and said (WP-2006)."""
-    structure, diagnostics = _read(
-        tmp_path, _two_symbols((_ALT1, _OLD), ("F d -3 m", "Fd-3m")))
-    assert _group(structure) == "F d -3 m:1"
-    assert [d.code for d in diagnostics] == ["SPACE_GROUP_SETTING_ASSUMED"]
-
-
-@pytest.mark.parametrize("angles, alt, legacy, read", [
-    ((90, 90, 120), "R -3 m", "R -3 m:R", "R -3 m:H"),
-    ((90, 100, 90), "P 21/m", "P 1 1 21/m", "P 1 21/m 1")])
-def test_a_bare_undotted_symbol_the_cell_answers_stays_as_it_read(
-        tmp_path, angles, alt, legacy, read):
-    """Such a file opened and fitted before #2548, on the axes its cell states."""
-    text = _two_symbols((_ALT1, _OLD), (alt, legacy))
-    for name, angle in zip(("alpha", "beta", "gamma"), angles):
-        text = text.replace(f"_cell_angle_{name} 90", f"_cell_angle_{name} {angle}")
-    assert _group(_read(tmp_path, text)[0]) == read
-
-
-@pytest.mark.parametrize("tags", _EVERY_SPELLING)
-@pytest.mark.parametrize("alt, legacy, read", [
-    ("P 21/m", "P 1 1 21/m", "P 1 21/m 1"), ("P 21/c", "P 21/c 1 1", "P 1 21/c 1"),
-    ("C 2/c", "C 1 1 2/c", "C 1 2/c 1"), ("P 21/n", "P 1 1 21/n", "P 1 21/n 1")])
-@pytest.mark.parametrize("beta", ["90.002", "90.05(1)", "90.08", "100"])
-def test_the_one_angle_off_90_says_which_axis_is_unique(tmp_path, tags, alt, legacy, read, beta):
-    """The older symbol fixes β, so reading it put a stated 90.05° back to 90°."""
-    text = _two_symbols(tags, (alt, legacy)).replace("_cell_angle_beta 90",
-                                                    f"_cell_angle_beta {beta}")
-    structure, diagnostics = _read(tmp_path, text)
-    assert _group(structure) == read and diagnostics == []
-    assert structure.phases[0].cell.beta.value == float(beta.split("(")[0])
-
-
-def test_two_angles_off_90_say_nothing_of_the_unique_axis(tmp_path):
-    text = _two_symbols((_ALT1, _OLD), ("P 21/m", "P 1 1 21/m"))
-    for name in ("beta", "gamma"):
-        text = text.replace(f"_cell_angle_{name} 90", f"_cell_angle_{name} 90.05")
-    assert _group(_read(tmp_path, text)[0]) == "P 1 1 21/m"
-
-
-@pytest.mark.parametrize("tags", _EVERY_SPELLING)
-def test_the_origin_letter_of_icsd_names_the_origin(tmp_path, tags):
-    """``S`` is origin 1 and ``Z`` origin 2, and gemmi knows neither."""
-    for letter, origin in (("S", 1), ("Z", 2)):
-        for symbol in (f"F d -3 m {letter}", f"Fd-3m{letter}"):
-            for other in ("F d -3 m", f"F d -3 m:{origin}", symbol):
-                for pair in ((symbol, other), (other, symbol)):
-                    structure, diagnostics = _read(tmp_path, _two_symbols(tags, pair))
-                    assert _group(structure) == f"F d -3 m:{origin}" and diagnostics == []
-            for pair in ((symbol, f"F d -3 m:{3 - origin}"),
-                         (f"F d -3 m:{3 - origin}", symbol)):
-                with pytest.raises(ValueError, match="nothing in the file settles"):
-                    _read(tmp_path, _two_symbols(tags, pair))
-
-
-@pytest.mark.parametrize("letter", "SZ")
-@pytest.mark.parametrize("other", ["F d -3 m:1", "F d -3 m:2", "F d -3 m"])
-def test_a_refusal_quotes_the_origin_letter_the_file_has(tmp_path, letter, other):
-    for pair in ((f"F d -3 m {letter}", other), (other, f"F d -3 m {letter}")):
-        with pytest.raises(ValueError, match="a different group") as refusal:
-            _read(tmp_path, _two_symbols((_ALT1, _OLD), pair, _loop(
-                _LOOP_TAGS[0], _operators("F -4 3 m"))))
-        assert any(f"the H-M symbol {symbol!r} names" in str(refusal.value)
-                   for symbol in pair)
+            assert not cifmod._symbols_contradict(
+                gemmi.cif.quote(spelling), gemmi.cif.quote(symbol)), (symbol, spelling)
 
 
 def test_an_origin_letter_is_read_only_after_a_symbol_with_two_origins():
-    for symbol in ("P 21/m S", "R -3 m Z", "P n m a Z", "S", "", "F d -3 m:2"):
-        assert cifmod._plain_origin(symbol) == symbol
+    for symbol in ("P 21/m S", "R -3 m Z", "P n m a Z", "S"):
+        assert cifmod._hm_settings(gemmi.cif.quote(symbol), every=True) == set()
 
 
 def test_an_operator_list_under_its_own_label_is_kept(tmp_path):
@@ -810,16 +650,6 @@ def test_an_operator_list_under_its_own_label_is_kept(tmp_path):
         (_ALT1, _OLD), (label, "P 1"), _loop("_space_group_symop_operation_xyz", ops)))
     assert _group(structure) == label
     assert structure.phases[0].symmetry_operations == ops
-
-
-def test_a_magnetic_files_ordinary_symbols_are_not_compared(tmp_path):
-    """That path is not this rule's: its operators are the magnetic ones."""
-    text = _magnetic(tmp_path)
-    alone, _ = _read(tmp_path, text.replace(
-        "_cell_length_a", f"{_ALT1} 'I m a 2'\n_cell_length_a", 1))
-    both, _ = _read(tmp_path, text.replace(
-        "_cell_length_a", f"{_ALT1} 'I m a 2'\n{_OLD} 'I b m 2'\n_cell_length_a", 1))
-    assert _group(alone) == _group(both)
 
 
 def test_a_quoted_placeholder_beside_a_value_is_not_a_second_value(tmp_path):
@@ -901,23 +731,19 @@ def test_a_repeated_label_is_refused_under_the_files_aniso_tag(tmp_path):
         _read(tmp_path, text)
 
 
-def _magnetic(tmp_path) -> str:
-    """A magCIF whose operators say ``I b m 2`` and whose parent symbol ``I m a 2``."""
+@pytest.mark.parametrize("tag", ["_space_group.name_H-M_alt", "_space_group.name_H-M_full"])
+def test_a_dotted_symbol_does_not_take_the_magnetic_operators_place(tmp_path, tag):
+    """A magCIF's nuclear group comes from its magnetic operators, here ``I b m 2``
+    for a file whose parent symbol is ``I m a 2``."""
     from tests.test_magcif import _magcif, _moment_loop
 
-    return _magcif(
+    text = _magcif(
         tmp_path, "ima2", parent="I m a 2", it=46, bns="46.245", symbol="I m' a' 2",
         cell=(5.0, 15.0, 5.5, 90.0, 90.0, 90.0),
         operations=("x,y,z,+1", "-x,-y,z,+1", "x,-y+1/2,z,-1", "-x,y+1/2,z,-1"),
         centerings=("x,y,z,+1", "x+1/2,y+1/2,z+1/2,+1"), sites=("Fe1 Fe3+ 0 0 0 1",),
         moment_loop=_moment_loop([("Fe1", "0.0", "0.0", "2.0", "0,0,mz")])
     ).read_text(encoding="utf-8")
-
-
-@pytest.mark.parametrize("tag", ["_space_group.name_H-M_alt", "_space_group.name_H-M_full"])
-def test_a_dotted_symbol_does_not_take_the_magnetic_operators_place(tmp_path, tag):
-    """A magCIF's nuclear group comes from its magnetic operators."""
-    text = _magnetic(tmp_path)
     alone, said = _read(tmp_path, text)
     both, said_too = _read(tmp_path, text.replace(
         "_cell_length_a", f"{tag} 'I m a 2'\n_cell_length_a", 1))

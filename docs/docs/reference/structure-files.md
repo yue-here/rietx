@@ -49,10 +49,11 @@ Choosing a block is not yet supported, so split a multi-phase CIF into one file 
 It reads the cell, the space group, and each site's label, species, coordinates, occupancy and displacement parameter.
 The space group comes back as the extended Hermann-Mauguin symbol gemmi resolves, which names its setting (`F d -3 m:1`).
 A CIF can state that symbol twice, as `_space_group_name_H-M_alt` and as the older `_symmetry_space_group_name_H-M`.
-Two spellings of one setting agree, and a symbol that leaves the setting open is answered by one that names it, so `F d -3 m` beside `F d -3 m:2` reads in origin 2.
+Two spellings of one setting agree, and `F d -3 m` beside `F d -3 m:2` reads in origin 2.
 Two symbols that name different groups or settings, such as `P n m a` beside `P b n m`, contradict each other.
 The file's symmetry operators or its Hall symbol then decide.
-With neither, or with an operator list that could belong to more than one group, the read raises and names both tags, so delete the symbol that is wrong.
+A list of operators with a small fault, such as a missing `x,y,z`, still decides where it can belong to one of the two symbols only.
+Otherwise the read raises and names both tags, so delete the symbol that is wrong.
 A space-group number does not decide, because it names no setting.
 A U is converted to B = 8π²U.
 A site with no isotropic column takes the equivalent isotropic U of its anisotropic tensor, else 0.5 Å².
@@ -93,11 +94,6 @@ The read raises, naming the file and each missing item, where the space group do
 - the file is a magCIF
 
 It raises too on a number no cell can have: a length of 0 Å or below, an angle outside 0° to 180°, or three angles that form no cell.
-
-A list of symmetry operators that leaves some out, repeats one or has a blank row is completed where those it holds generate the group of one of the file's symbols, and reported as [`CIF_OPERATORS_COMPLETED`](diagnostics-structures.md#cif_operators_completed).
-A file under `P n m a` that lists the operators of `P b n m` without `x,y,z` is read in `P b n m`.
-Such a list is not used where the cell fits the symbol's own setting better, as a β of 100° fits `P 1 21/c 1` and not `P 1 1 21/b`.
-A repeated or blank row beside every operator is reported only where the symbol names another setting.
 
 A cell angle that differs from its space group's fixed value by a small amount is set to that value, and reported as [`CIF_CELL_ANGLE_CORRECTED`](diagnostics-structures.md#cif_cell_angle_corrected).
 A β of 90.002(3) under `P m m m` is an experimenter quoting a refined number.
