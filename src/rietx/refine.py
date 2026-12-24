@@ -9908,7 +9908,7 @@ class Refinement:
         ``curves`` is the stage's own evaluation at its answer
         (``_StageHold.curves``), read rather than repeated (WP-2354, C2).
         """
-        from .report import build_report
+        from .report import _built
 
         result = _build_result(
             model, table, outcome.theta, mode=mode, status=outcome.status,
@@ -9928,11 +9928,11 @@ class Refinement:
         # direction folds here as it does in ``report()`` (WP-2230)
         covariance = (result, table, outcome.theta, outcome.stderr_internal,
                       outcome.correlation, outcome.discarded_subspace)
-        report = build_report(result, model=model,
-                              values=table.decode(outcome.theta), plan=plan,
-                              structure=self.structure, instrument=self.instrument,
-                              free_paths=list(table.free_paths),
-                              covariance=covariance)
+        report = _built(result, rung=True, model=model,
+                        values=table.decode(outcome.theta), plan=plan,
+                        structure=self.structure, instrument=self.instrument,
+                        free_paths=list(table.free_paths),
+                        covariance=covariance)
         return report.for_stage(name)
 
     def _retry_specimen_absorption(self) -> None:
