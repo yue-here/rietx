@@ -196,16 +196,16 @@ Neither is one that names a parameter edited further down.
 
 A `: 0` after an equation is no value.
 It asks TOPAS to write one there, and TOPAS replaces it at the next run (§ 2.9).
-Where the reader cannot evaluate the equation, with a `: 0` after it or with nothing, it refuses the file and names the line, the equation and what stopped it.
+Where the reader cannot evaluate the equation, it refuses the file and names the line, the equation and what stopped it.
 `TopasInpError` is raised at the read for an occupancy, B, a coordinate, an anisotropic displacement, a moment, a cell, a scale or an emission line.
 A profile, a radius or a time-of-flight term is refused by `to_instrument` or `to_tof_refinement`, and the structure still reads.
-A block the reader skips keeps the cell it states, so `to_structure` refuses to leave it out even where that cell is such an equation.
 A `weight_percent` is read as no value, because no rietx model is built from it, and a cell's `min` or `max` as no limit.
 A limit over `Val`, TOPAS's name for the value of the moment, moves with every iteration, so it is read as no limit without a warning unless it stands in a function such as `Max(3.8, Val - 0.1)`.
 Run the file in TOPAS and read the output file, or write the value in place of the equation.
 
 A value resting on an edit left out, or on a parameter with several values, is still read.
-A scale or an emission line that holds no number and no complete equation, such as `scale Foo(3)`, is read as absent, and an occupancy as 1.
+An emission line whose `la` or `lo` holds no number, or an equation the reader cannot evaluate with no `: 0` after it, is read as absent.
+So is a scale that holds no number and no complete equation, such as `scale Foo(3)`, and such an occupancy is read as 1.
 In all these cases, and for that `weight_percent` or limit, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
 
 ## TOPAS constraints as ties
