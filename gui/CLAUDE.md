@@ -605,6 +605,8 @@ Each was found in a browser, and jsdom cannot see it.
   `Refinement._cannot_write` is the one gate, shared with Python's writers, and
   `/api/result`'s `unwritable` carries its reason per kind (WP-1990). A new export is one of
   `_EXPORT_OF_A_FIT` unless a set above it names it, and takes no test of its own.
+  Its regions, 2θ range and fit mode become the project's (`Project._put_back`), and the
+  answer's `put_back` says so; `⌘Z` and a proposal's moves send or mean `"settings": "keep"`.
 - **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
   parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,

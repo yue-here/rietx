@@ -4151,7 +4151,7 @@ class Refinement:
         fit = tree._fit_behind(node.id)
         if fit is not None:
             data = _on_step_regions(fit, data)
-        result, model, table, measured, held, merged = _replay_parts(
+        result, model, table, measured, held, sites = _replay_parts(
             tree, node.id if fit is None else fit.id, data,
             esds=None if fit is None else "all" if covariance else "recorded")
         result.node_id = node.id
@@ -4181,7 +4181,7 @@ class Refinement:
                 + result.diagnostics + standard_width_diagnostics(self.structure))
         return result, model, table, measured, held, {
             "fitted": fit is not None, "fits_step": fits_step,
-            "merged": sorted(merged),
+            "merged": sorted(sites.merged), "unsure": sorted(sites.unsure),
             "file_statistics": filed,
             # its regions as they were: a project changes the list in place
             "drawn_on": data.model_copy(
@@ -4270,10 +4270,18 @@ class Refinement:
                     "have probably changed since, and a step this old does not "
                     "record its own: put them back, or refine from "
                     "it. That adds a step, and values may move slightly")
-        if answer["merged"]:
-            atoms = " and ".join(
+
+        def _named(paths: list[str]) -> str:
+            return " and ".join(
                 self.structure.phases[int(p.split(".")[1])].atoms[
-                    int(p.split(".")[3])].label for p in answer["merged"])
+                    int(p.split(".")[3])].label for p in paths)
+
+        if answer["unsure"]:
+            return (f"{step} ends with {_named(answer['unsure'])} on a special "
+                    "position, and its history does not say how many images its "
+                    "fit counted there. Refine from it first")
+        if answer["merged"]:
+            atoms = _named(answer["merged"])
             return (f"{step} was fitted with {atoms} a little off a special "
                     "position, where its images count more than once. Going to "
                     "the step put it on that position, so the model is not the "
@@ -17581,7 +17589,7 @@ def _other_channels_diagnostics(node: HistoryNode, model: CompiledModel,
 def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
                   esds: Literal["recorded", "all"] | None = None,
                   ) -> tuple[RefinementResult, CompiledModel, ParameterTable,
-                             StepCovariance | None, list[str], frozenset[str]]:
+                             StepCovariance | None, list[str], _FittedSites]:
     """:func:`replay`'s answer with the model it compiled, which
     :meth:`Refinement._recompute_answer` keeps for the report.
 
@@ -17589,7 +17597,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     the covariance again too (WP-1990), so every esd built from it is there,
     screens the same Jacobian for ``identifiability``, and returns the covariance
     with it; ``None`` where it was not asked for or not measured.  The held paths
-    follow, then the sites :func:`_fitted_sites` found merged since the fit."""
+    follow, then how the fit read each site (:func:`_fitted_sites`)."""
     node = tree[node_id]
     expected = tree.header.data_fingerprint
     if expected:
@@ -17782,7 +17790,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
     return result, model, table, measured, [] if record is None else [
-        *record.held, *record.cell_reset], sites.merged
+        *record.held, *record.cell_reset], sites
 
 
 def _compile_step(node: HistoryNode, structure: Structure, instrument: Instrument,
@@ -17816,6 +17824,9 @@ class _FittedSites(NamedTuple):
     positions: Mapping[str, np.ndarray] = MappingProxyType({})
     #: the sites a merge has put exactly on their position since the fit
     merged: frozenset[str] = frozenset()
+    #: the sites whose count is a guess: earlier steps give several, and none
+    #: gives back the Rwp the step recorded
+    unsure: frozenset[str] = frozenset()
 
 
 #: A shift onto a special position under this (fractional) is rounding: a merge
@@ -17838,7 +17849,8 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
 
     Those steps can disagree where separate calls follow one another.  The one
     taken gives the Rwp the step recorded, on the windows its stage solved on.
-    Nothing is judged against a threshold: the nearest is taken.
+    Where none does (a stage solved twice, other channels), the nearest is
+    drawn, and its sites are ``unsure``: no file states them.
     """
     def _xyz(atom) -> np.ndarray:
         return np.array([atom.x.value, atom.y.value, atom.z.value], dtype=np.float64)
@@ -17888,6 +17900,8 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
     def split_at(start: HistoryNode) -> list:
         return [phase_orbit_split(p) for p in start.state.structure.phases]
 
+    recorded = fit.metrics.statistics
+
     def misfit(start: HistoryNode) -> float:
         began = tree[fit.parent].state
         try:
@@ -17895,23 +17909,32 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
                                   orbit_split=split_at(start))
             if state.reflections:   # a Pawley phase beside this one
                 _restore_lebail(state.reflections, model)
-            table = ParameterTable(structure, state.instrument)
+            # as the step stored it: a merge has moved an atom since
+            table = ParameterTable(state.structure, state.instrument)
             now = compute_statistics(
                 model.y_obs, model.evaluate(table.decode(table.x0())), model.sigma,
-                n_free=fit.metrics.statistics.n_free_parameters or 0)
+                n_free=recorded.n_free_parameters or 0)
         except (ValueError, KeyError, IndexError):
             return math.inf
-        return abs(now.rwp - fit.metrics.statistics.rwp)
+        return (abs(now.rwp - recorded.rwp) if _fits_the_step(fit, model)
+                else math.inf)
 
-    more, start = (starts[0] if len(starts) == 1 else
-                   min(starts, key=lambda found: misfit(found[1])))
+    unsure: frozenset[str] = frozenset()
+    if len(starts) == 1:
+        more, start = starts[0]
+    else:
+        off = [misfit(found) for _, found in starts]
+        more, start = starts[off.index(min(off))]
+        if min(off) > 1e-9 * recorded.rwp:
+            unsure = frozenset(f"phases.{ip}.atoms.{j}" for ip, j in
+                               {site for seen, _ in starts for site in seen})
     if not more:
-        return _FittedSites()
+        return _FittedSites(unsure=unsure)
     base = {site: f"phases.{site[0]}.atoms.{site[1]}" for site in more}
     merged = frozenset(base[site] for site in more if fresh[site][1])
     return _FittedSites(split_at(start), {
         path: _xyz(start.state.structure.phases[ip].atoms[j])
-        for (ip, j), path in base.items() if path not in merged}, merged)
+        for (ip, j), path in base.items() if path not in merged}, merged, unsure)
 
 
 def _solved_model(tree: RefinementTree, node: HistoryNode, data: PatternData,

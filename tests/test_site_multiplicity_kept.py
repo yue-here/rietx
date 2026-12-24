@@ -345,3 +345,17 @@ def test_a_step_whose_site_a_return_merges_is_drawn_as_fitted_and_writes_no_file
     # its directions are numbered again, so no esd of an old one is quoted
     assert [p.stderr for p in ref.result_.parameters
             if p.path.startswith(f"phases.0.atoms.{O1}.dof.")] == [None, None]
+
+
+def test_a_count_no_earlier_step_reproduces_is_never_written(truth, tmp_path):
+    """Two starts give two counts and the recorded Rwp is neither's: a guess."""
+    ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
+                        _instrument())
+    for stage in (ALL, ALL):
+        node = ref.run_stage(truth, stage, telemetry=False).node_id
+    ref.checkout(node)
+    ref.write_cif(tmp_path / "known.cif")
+    ref.history[node].metrics.statistics.rwp *= 1.5
+    ref.checkout(node)
+    with pytest.raises(RuntimeError, match="does not say how many images"):
+        ref.write_cif(tmp_path / "guess.cif")

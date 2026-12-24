@@ -273,7 +273,9 @@ points. The entry gives that reason. Put the regions back, or refine from the no
 
 The same four are refused at a node whose fit left an atom a little off a special
 position, where going to the node put the atom on it. The model is then not the one
-the fit measured. Refine from the node to write them.
+the fit measured. They are refused too where an atom ended on a special position and
+the history does not say how many images the fit counted there. Refine from the node
+to write them.
 
 A node that only edited a value was never fitted. Its curve is
 calculated at the node's values, and the graph calls it `Current values`. Its Rwp

@@ -218,6 +218,7 @@ Its mode is that of the last fit before it, and a node before any fit leaves the
 A `UserWarning` says what changed.
 `Refinement.branch` with a node id does the same, since it moves the project's history to that node.
 The plan stays, and `Refinement.merge` changes no setting.
+`Project.save` writes the settings put back to the project's file.
 The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ against stay the ones the `Refinement` was built with.
 
 ### Extracted intensities
