@@ -182,7 +182,7 @@ Two cases need care:
 An `ExpressionRestraint` holds the value of a formula near a target.
 Other programs call one a penalty.
 It goes in `Structure.restraints` beside the sums, and its row is √weight × (formula − target) / sigma {eq}`par-expression-restraint`.
-This one is zero while the cell edge stays under 9.40 Å and pulls back above it:
+This one holds the volume of a hexagonal cell near 523.0 Å³, a value from another measurement with an uncertainty of 0.5 Å³:
 
 ```python
 import rietx as rx
@@ -190,7 +190,9 @@ from rietx.examples import examples_dir
 
 structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 structure.restraints = [rx.ExpressionRestraint(
-    expression="max(0, a - 9.40)", paths={"a": "phases.0.cell.a"}, sigma=0.002)]
+    expression="a^2 * c * sqrt(3)/2",
+    paths={"a": "phases.0.cell.a", "c": "phases.0.cell.c"},
+    target=523.0, sigma=0.5)]
 ```
 
 | Field | What it holds |
@@ -233,7 +235,8 @@ Take the first of these three that can state the limit:
 3. A restraint, for what no bound can state.
    That is a product of parameters, such as the volume of a cell that is not cubic, or a limit that has an uncertainty of its own.
 
-A hinge such as `max(0, x)` is a soft limit, and `sigma` sets how far past it the value ends.
+A hinge such as `max(0, a^2 * c * sqrt(3)/2 - 523.0)` is zero under the limit and pulls back above it.
+It is a soft limit, and `sigma` sets how far past it the value ends.
 Compare `sigma` with the esd the quantity has in a fit without the restraint.
 At a tenth of that esd, about 1 % of the excess over the limit is left.
 At several times that esd, almost all of it is left.
