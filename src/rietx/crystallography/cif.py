@@ -1328,8 +1328,8 @@ def _hm_settings(token: str) -> set[str]:
 
     gemmi's one answer is widened where the symbol says less than it.  Without
     its blanks ``P 3 2`` is P32, and it is also P321 or P312 less an axis written
-    ``1``; ``C2`` is ``C 1 2 1`` and also ``C 1 1 2``.  An e-glide symbol (``C c c e``) is answered in origin 1 alone, and as
-    one of the older letters it stands for: ``C m m e`` is ``C m m a`` and also
+    ``1``; ``C2`` is ``C 1 2 1`` and also ``C 1 1 2``.  An e-glide symbol
+    (``C c c e``) is answered in origin 1 alone, and as one of the older letters it stands for: ``C m m e`` is ``C m m a`` and also
     ``C m m b``, two settings.  Two symbols of one operator list (``C c c a:1``
     and ``C c c b:1``) get one name.  An origin letter (:data:`_ORIGIN_LETTERS`)
     is read as the setting it names.
@@ -1557,8 +1557,9 @@ def _complete_operators(path: str, block,
                      f"structure was read in that setting. The file's symbol "
                      + ", and ".join(f"{symbol!r} {verdict}"
                                      for symbol, verdict in said.items()) + "."),
-            suggestion=("Compare the space group with the source of the file. If "
-                        "it is another one, list all its operators.")))
+            suggestion=("Compare the space group and its setting (axes and origin) "
+                        "with the source of the file. If the source gives another "
+                        "setting, list all the operators of that one.")))
     return why
 
 

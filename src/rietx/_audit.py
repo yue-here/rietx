@@ -1138,34 +1138,39 @@ ROWS: tuple[Row, ...] = (
                  'says so.'),
         response='info',
         responds='note that no UNI number is recorded for the magnetic group; nothing to do'),
-    Row("CIF_OPERATORS_COMPLETED", "code", tier=1, ambiguity=1,
+    Row("CIF_OPERATORS_COMPLETED", "code", tier=1, ambiguity=3,
         response="warning",
-        responds=("compare the space group with the source of the file before quoting a "
-                  "coordinate or a weight fraction: the setting read is the one its "
+        responds=("compare the space group and its setting with the source of the file before "
+                  "quoting a coordinate or a weight fraction: the setting read is the one its "
                   "operators generate, and some were missing, or the symbol names another"),
-        evidence=("arithmetic: group closure in exact twelfths. The dictionary says a list "
-                  "must hold every operator (cif_core _space_group_symop.operation_xyz), so the "
-                  "loop is faulty, and it is completed only where one fault leaves one "
-                  "reading. (1) The closure is a tabulated setting with the number and the "
-                  "centring of one of the file's H-M symbols. (2) Where it has to be "
-                  "multiplied out or has two faulty rows, no setting of a named group contains "
-                  "it, or is contained in it with all the rows but one: a list cut short "
-                  "generates a subgroup of the true group, and one wrong operator a "
-                  "supergroup. (3) No setting the file's symbols name fits the stated cell "
-                  "better, by any amount. A refiner who would keep the symbol dissented while "
-                  "(3) was missing: a c-unique list under P 1 21/c 1 with beta = 100 deg took "
-                  "an axis the cell rules out (second review of PR #2614). One dissenter is "
-                  "left, whom the warning serves: a list copied from another setting of the "
-                  "symbol's group, in a cell that fits both, is read by the list, as a whole "
-                  "list is on every version (WP-1933, issue #2548). Measured on 3000 pairs of "
-                  "settings with about 48 lists each, cut short or with one line mistyped, "
-                  "lost or copied over: none was completed to another group than its own. Two "
-                  "faults can: P 1 c 1's two operators with one mistyped to P 1 n 1's and "
-                  "x,y,z lost. A row repeated or blank beside every operator says nothing "
-                  "where the symbols agree. tests/test_cif_ddlm_names.py. Practice: gemmi "
-                  "0.7.5 finds no group without x,y,z, with it repeated or with a row blank and "
-                  "falls back on the symbol, and without a centring row finds the primitive "
-                  "group; GSAS-II, TOPAS and FullProf not checked.")),
+        evidence=("arithmetic: group closure in exact 24ths (gemmi.Op.DEN). The dictionary "
+                  "says a list must hold every operator (cif_core "
+                  "_space_group_symop.operation_xyz), so the loop is faulty. It is completed "
+                  "on three conditions. (1) The closure is a tabulated setting with the number "
+                  "and the centring of one of the file's H-M symbols; the centring is not "
+                  "asked of an R group, whose two settings differ in it. (2) Where it has to "
+                  "be multiplied out or has two faulty rows, no setting of a named group "
+                  "contains it, or is contained in it with all the rows but one: a list cut "
+                  "short generates a subgroup of the true group, and one wrong operator among "
+                  "three or more a supergroup. A list short of x,y,z alone is not asked this, "
+                  "so x,-y,z alone under P 1 m 1 beside P 1 2/m 1 reads P 1 m 1. (3) No "
+                  "setting the file's symbols name fits the stated cell better, which is no "
+                  "worse in angle and length and different in one, by any amount. A closure "
+                  "past 192 operations, the most a space group has in a cell, is no group. A "
+                  "Hall symbol that names a setting, or a bracketed label, is read instead. "
+                  "Kind 1 where the symbol names the setting read; kind 3 where it names "
+                  "another. The dissenter there keeps the symbol: P n m a over a faulty P b n "
+                  "m list, in a cell that fits both. The list is read, as a whole list is on "
+                  "every version, and the warning says which symbol disagrees (WP-1933, issue "
+                  "#2548). Measured on 3000 pairs of settings with about 48 lists each, cut "
+                  "short or with one line mistyped, lost or copied over: none was completed to "
+                  "another group than its own. Two faults can do it: P 1 c 1's two operators "
+                  "with one mistyped to P 1 n 1's and x,y,z lost. A row repeated or blank "
+                  "beside every operator is not reported where the symbols agree; a missing "
+                  "one is, since the reader supplied it. tests/test_cif_ddlm_names.py. "
+                  "Practice: gemmi 0.7.5 finds no group without x,y,z, with it repeated or "
+                  "with a row blank and falls back on the symbol, and without a centring row "
+                  "finds the primitive group; GSAS-II, TOPAS and FullProf not checked.")),
     Row("CIF_PARENT_NOT_KEPT", "code", tier=1, ambiguity=1,
         evidence=("a record of a value not carried: a nuclear file states "
                   "_parent_space_group.name_H-M_alt or .child_transform_Pp_abc (cif_mag.dic "
@@ -14546,9 +14551,10 @@ ROWS: tuple[Row, ...] = (
         evidence=('arithmetic: on disagreement only, asks that the operator loop and the '
                   'symmform be checked against each other; ranks neither (magcif.py:2036-2038)')),
     Row("CIF_OPERATORS_COMPLETED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: the group follows from the operators the file lists, so a "
-                  "source that gives another group shows an operator to be wrong; names "
-                  "the comparison and the loop to correct")),
+        evidence=("arithmetic: the setting follows from the operators the file lists, so a "
+                  "source that gives another shows the list to be wrong or copied from "
+                  "elsewhere; names the comparison, of group and setting, and the loop to "
+                  "correct")),
     Row("CIF_PARENT_CONTRADICTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the three statements to check against the source, "
                   "the space group, the parent's symbol and the transform, and picks none "

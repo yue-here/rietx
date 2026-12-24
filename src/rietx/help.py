@@ -2658,7 +2658,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Hermann-Mauguin symbols, so the reader completed the list and read the "
             "structure in that setting. The message says what was wrong with the list, "
             "and whether the file's symbol agrees. "
-            "Nothing is wrong if that is the space group of the source. Where the "
+            "Nothing is wrong if the source gives that space group in that setting "
+            "(axes and origin). Where the "
             "list could also be a longer one cut short, or the cell fits the symbol's "
             "setting better, the reader does not use the list."
         ),

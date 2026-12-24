@@ -307,6 +307,62 @@ the NAC + CaF₂ file reads back with its su.
 
 ## Handover log
 
+### 2026-12-24 (3rd session) — a completed list gives way to the cell, and the messages say what is true (ghostshift runner)
+
+A second independent review of PR #2614 found one regression and three wrong messages. A CIF under
+`P 1 21/c 1` with β = 100° can hold a faulty list of `P 1 1 21/b`'s operators. `main` ignored such a list.
+The PR completed it, and so read a unique axis that the cell rules out. A completed list is now set aside
+where the symbol's own setting fits the stated cell better. The entry below stands, with these changes.
+
+- *The cell test* (`cif._cell_misfit`). For each setting it takes the largest difference between a stated angle
+  and the one symmetry asks, and the same for lengths. Any amount counts, so β = 90.05° decides too. A whole
+  list still outranks the cell, as on `main`. With two contradicting symbols the test runs first. A list it sets
+  aside settles nothing, so the file is refused.
+- *The warning* names the file's symbol and says whether it agrees. It says that a list leaves operators
+  out only where it does. A repeated or blank row gives no warning where every operator is listed and
+  each symbol agrees.
+- *The refusal* says why the list cannot be used. It could belong to either of two groups, it generates no
+  tabulated setting, the cell fits it less well, or a row is no operator. A symbol is quoted as the file
+  writes it. `F d -3 m S` was quoted as `F d -3 m:1`.
+- *A symbol the rows rule out.* `P n m a` beside `P 1` with 7 of its 8 operators was refused. It now reads
+  `P n m a`, since at most one row of a `P 1` list can be a slip.
+- *`C2` without blanks* also means `C 1 1 2`, so the two agree. `main` read that pair and the PR refused it.
+- *Measured again* (Windows, Python 3.12, gemmi 0.7.5). The 144 000 faulty lists: still none completed to
+  another group than its own. Lists with one line lost are read in 27 561 of 35 940 cases (19 060 before), and
+  lists of generators only for 69 % of the pairs (47 % before). The review's own 14 000 lists hold one
+  or two faults each: 5473 were completed to the right group and 7 to a wrong one, each of those with two faults.
+  The grid of 1204 files against `main` `0368d95d2` gives the same counts as the entry below. So do the
+  23 CIFs in the repository. Of the 1496 faulty lists under one symbol, 22 still read in another setting
+  than the whole list. The entry below said 16, which left out one kind of fault.
+- *Class 8 below is not an exception to #913.* Two contradicting symbols over another group's operators are
+  refused on `main` too, where it can read both symbols. It differs only where gemmi cannot read `S` or `Z`.
+- *Two classes of file more read differently from `main`:* `C2` beside an older `C 1 1 2` reads `C 1 1 2` (class 2),
+  and `F d -3 m Z` in both tags over another group's operators is refused (class 8).
+- *Settled by Claude.* (1) "Contradicts the cell" is read as "fits it less well than a symbol's own setting", so
+  a cell that is slightly off under both still uses the list. The alternative ignores the cell in that case.
+  (2) A missing `x,y,z` under a symbol that agrees keeps its warning, since the reader supplied an operator. The
+  alternative is silence, as for a repeated row.
+- *Agent skill.* The new row passed the file's size budget once `main` moved, so two rows drop "same reader and channel".
+- *Left.* With one symbol, a list that is set aside gives no message, as on `main`. The reason is computed
+  (`_complete_operators` returns it), so a diagnostic could carry it. The four points under *Left* below stand.
+
+*Generality* (the judge's verdicts on the row before its last edit)
+
+- `CIF_OPERATORS_COMPLETED`: **weak**. "The case for acting is stronger, and completing with a warning is the
+  right behaviour." The row called it kind 1 and named a dissenter, which makes it kind 3. Three sentences of the
+  evidence were wrong or left out a limit. *Answer:* the row is kind 3, and each sentence is corrected.
+- Its suggestion: **weak**, since `P n m a` and `P b n m` are one space group, so "compare the space group" finds
+  a match. *Answer:* it now says the group and its setting, and so does the help entry.
+- The limit of 192, "all the rows but one" and "two faulty rows": **hold**. No warning where nothing
+  changes: **holds**.
+
+*Verification.* On the final code (Windows, Python 3.12, `[dev]`, `main` `0368d95d2` merged in): the CIF, magCIF,
+  symmetry, GSAS-II, GUI-read, help and silence test files, slow rows included, gave 2479 passed, 2 skipped and 1 xfailed. The
+  documentation, skill, audit-table and manual files gave 509 passed and 1 skipped. The review's scripts were rerun. The fast
+  suite and the full suite were not run here.
+
+**Next.** Merge PR #2614. Then C-e, once WP-1918's I-c lands, or C-g.
+
 ### 2026-12-24 (2nd session) — a faulty list of operators is completed, and the review of PR #2614 is answered (ghostshift runner)
 
 PR #2614 refuses a CIF whose two space-group symbols contradict each other, unless its symmetry operators
@@ -381,8 +437,6 @@ one symbol. That is fixed too.
   documentation, skill, audit-table and manual files gave 509 passed and 1 skipped. Ruff and Vale report no error, and
   `tests.reader_output` no change. `/code-review high` had three findings, all fixed: a tag in another letter case,
   a loop with two operator columns, and a test helper. The fast suite and the full suite were not run here.
-
-**Next.** Merge PR #2614. Then C-e, once WP-1918's I-c lands, or C-g.
 
 ### 2026-12-24 — a CIF whose two space-group symbols contradict each other is refused (#2548, ghostshift runner)
 

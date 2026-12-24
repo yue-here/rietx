@@ -536,6 +536,18 @@ def test_a_symbol_the_listed_rows_cannot_belong_to_is_ruled_out(tmp_path):
         assert "'P 1' names another space group" in note.message
 
 
+def test_gemmi_alone_finds_no_group_or_the_wrong_one_in_a_faulty_list():
+    """What ``_complete_operators`` is there for.  A gemmi that answers better
+    makes it unneeded, and this says so."""
+    def found(ops):
+        return gemmi.find_spacegroup_by_ops(gemmi.GroupOps([gemmi.Op(o) for o in ops]))
+
+    whole = _operators("C m 2 m")
+    assert found(whole).hm == "C m 2 m"
+    assert found(whole[1:]) is None and found(whole + whole[:1]) is None
+    assert found([op for op in whole if op != "x+1/2,y+1/2,z"]).hm == "P m 2 m"
+
+
 def test_a_centring_translation_left_out_is_put_back(tmp_path):
     """gemmi reads the primitive group from what is left."""
     ops = _operators("C m 2 m")
