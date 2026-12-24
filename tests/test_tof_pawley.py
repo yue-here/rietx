@@ -217,11 +217,61 @@ def test_a_bank_fit_reports_its_agreement_per_phase(rietveld_fit):
     assert row.n_reflections > 30
 
 
+def test_the_maps_of_a_bank_fit_show_its_atoms(rietveld_fit):
+    """``rx.fourier_maps`` on a fitted bank: each atom an extremum of the
+    observed map, titanium a hole because its scattering length is negative."""
+    ref, _result = rietveld_fit
+    maps = rx.fourier_maps(ref)
+    assert maps.units == "fm/Å³"
+    top = [*maps.observed.peaks[:3], maps.observed.holes[0]]
+    assert [{p.nearest_atom for p in top[:3]}, top[3].nearest_atom] == [
+        {"Ba", "O1", "O2"}, "Ti"]
+    assert max(p.nearest_distance for p in top) < 0.1
+
+
+def _density(structure, d_min, xyz, magnitudes_of=None):
+    """(1/V) Σ_h F e^{−2πi h·x} (fm/Å³) at ``xyz`` by direct sum to ``d_min``.
+
+    With ``magnitudes_of``, the coefficients are the exact (|F| of that
+    structure − |F| of ``structure``) on ``structure``'s phases: the difference
+    map a perfect partition would give.  Scattering lengths are Sears's.
+    """
+    b = {"Ba": 5.07, "Ti": -3.438, "O": 5.803, "H": -3.739}
+    n = int(np.ceil(C / d_min))
+    axis = np.arange(-n, n + 1)
+    h = np.stack(np.meshgrid(axis, axis, axis, indexing="ij"), -1).reshape(-1, 3)
+    s2 = (h[:, 0] ** 2 + h[:, 1] ** 2) / A ** 2 + h[:, 2] ** 2 / C ** 2
+    keep = (s2 > 0) & (s2 <= (1 + 1e-9) / d_min ** 2)
+    h, s2 = h[keep], s2[keep]
+
+    def factor(st):
+        total = np.zeros(len(h), dtype=complex)
+        for a in st.phases[0].atoms:
+            x, y, z = a.x.value, a.y.value, a.z.value
+            # the P4mm orbits used here: one site on an axis, or two on mirrors
+            images = {(x, y, z), (y, x, z)}
+            total += (a.occ.value * b[a.species] * np.exp(-a.biso.value * s2 / 4)
+                      * np.exp(2j * np.pi * h @ np.array(list(images)).T).sum(axis=1))
+        return total
+
+    f = factor(structure)
+    if magnitudes_of is not None:
+        f = (np.abs(factor(magnitudes_of)) - np.abs(f)) * np.exp(1j * np.angle(f))
+    return float((f * np.exp(-2j * np.pi * h @ np.array(xyz))).sum().real / (A * A * C))
+
+
 @pytest.mark.parametrize("arm", ["bank", "scan"])
 @pytest.mark.parametrize("missing, kind", [("O2", "peaks"), ("H", "holes")])
 def test_the_difference_map_of_a_bank_finds_what_the_model_lacks(missing, kind, arm):
     """#193's acceptance: an oxygen left out is the top peak and a hydrogen left
-    out the deepest hole, as a constant-wavelength scan of the same model finds.
+    out the deepest hole, as a constant-wavelength scan of the same model finds,
+    each at its site and with the height a direct sum gives.
+
+    The scan stops at the bank's d_min, so both maps rest on the same
+    reflections.  The complete model's observed map has the direct sum's height
+    at the site.  The partial model shares overlapped counts out by its own
+    intensities, so its difference peak is lower than exact magnitudes would
+    make it: 0.82 (bank) and 0.86 (scan) of that for O2, 0.64 and 0.73 for H.
 
     The hydrogen is 0.3 occupied.  At full occupancy the model is wrong enough
     that ghosts at the metal sites are deeper, on the scan's map as well.
@@ -235,7 +285,7 @@ def test_the_difference_map_of_a_bank_finds_what_the_model_lacks(missing, kind, 
         ins, blank, compile_ = bank(), pattern(np.ones(len(GRID))), compile_tof_model
     else:
         ins = rx.Instrument.constant_wavelength_neutron(1.2)
-        tt = np.arange(10.0, 140.0, 0.05)
+        tt = np.arange(10.0, 2.0 * np.degrees(np.arcsin(0.6 / 0.92)), 0.05)
         blank = PatternData(two_theta=tt.tolist(), intensity=[1.0] * len(tt))
         compile_ = compile_model
 
@@ -245,13 +295,23 @@ def test_the_difference_map_of_a_bank_finds_what_the_model_lacks(missing, kind, 
 
     model, values = at_start(full, blank)
     y = blank.model_copy(update={"intensity": np.asarray(model.evaluate(values)).tolist()})
-    model, values = at_start(partial, y)
-    best = getattr(fourier_maps_from_model(model, values, partial).difference, kind)[0]
     want = {"O2": (0.5, 0.0, 0.485), "H": (0.5, 0.0, 0.0)}[missing]
+
+    maps = fourier_maps_from_model(*at_start(full, y), full)
+    grid = maps.observed.grid
+    node = tuple(round(x * n) % n for x, n in zip(want, grid.shape, strict=True))
+    at = [i / n for i, n in zip(node, grid.shape, strict=True)]
+    assert grid[node] == pytest.approx(_density(full, maps.d_min, at), rel=2e-3)
+
+    maps = fourier_maps_from_model(*at_start(partial, y), partial)
+    assert maps.n_reflections == 43
+    best = getattr(maps.difference, kind)[0]
     off = min(np.linalg.norm([(p - q + 0.5) % 1.0 - 0.5
                               for p, q in zip(best.xyz, w, strict=True)] * np.array([A, A, C]))
               for w in (want, (want[1], want[0], want[2])))
     assert off < 0.35, best
+    known = _density(partial, maps.d_min, want, magnitudes_of=full)
+    assert 0.6 < best.height / known < 1.0
 
 
 # ----------------------------------------------------------------------

@@ -7,3 +7,4 @@
   The incident spectrum's coefficients are held under Pawley, as the phase scale is.
 - **A Rietveld fit of a bank reports R(Bragg) and R(F) per phase** (issue #193), on `RefinementResult.phase_agreement` and on each bank's `PatternResult.phase_agreement` in a joint fit.
   Both lists were empty on a bank before, because the observed-intensity partition was not written there.
+  `fourier_maps` draws the maps of a fitted bank from the same partition.

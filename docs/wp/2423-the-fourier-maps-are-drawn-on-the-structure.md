@@ -52,7 +52,6 @@ is arithmetic.
 - Computing the maps, and maximum-entropy maps, which stay fenced.
 - A magnetic difference map, which is a vector density.
 - Adding an atom by a click on a peak.
-- A map on a time-of-flight bank, which `fourier_maps` refuses.
 
 ## Tasks
 
