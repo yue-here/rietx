@@ -98,7 +98,11 @@
   const rows = $derived(report ? actionRows(report.suggested_actions ?? [], arms) : []);
   const fitDiagnostics = $derived(orderDiagnostics(diagnostics));
   const regions = $derived(report ? worstRegions(report.regions ?? []) : []);
-  const unmatched = $derived((report?.unmatched ?? []).slice(0, 10));
+  /** `+48` / `−75`: which side of the calculated curve a peak lies on is the sign */
+  const signed = (v: any, places: number) =>
+    (num(v) < 0 ? "−" : "+") + Math.abs(num(v)).toFixed(places);
+  // the report's list is largest first
+  const residualPeaks = $derived((report?.residual_peaks ?? []).slice(0, 10));
   // null until the applied run has ended and its result arrived: before then
   // `chi2` is still the χ² the action was applied at, and subtracting would
   // print a confident "0" for a measurement not yet made
@@ -226,14 +230,8 @@
       <span>Rwp <span class="mono tabular">{(hl.rwp * 100).toFixed(3)} %</span></span>
       <span>GoF <span class="mono tabular">{hl.gof.toFixed(3)}</span></span>
       <span class="muted">Layer 1 on <span class="mono tabular">{hl.gated}</span> regions</span>
-      <!-- two counts, not one: an observed peak with no tick is an impurity or a
-           wrong cell, an observed curve below a calculated peak what a mispositioned
-           model produces at every peak -->
-      {#if hl.unindexed}
-        <span class="warn" title="Observed peaks with no calculated reflection nearby">{hl.unindexed} unindexed</span>
-      {/if}
-      {#if hl.belowCalc}
-        <span class="muted" title="Places where the observed curve falls below a calculated peak: a wrong position or width, or a weak or absent phase">{hl.belowCalc} calculated above observed</span>
+      {#if hl.residualPeaks}
+        <span class="muted"><span class="mono tabular">{hl.residualPeaks}</span> residual peaks</span>
       {/if}
     </p>
 
@@ -320,16 +318,20 @@
       </table>
     {/if}
 
-    {#if unmatched.length}
-      <h3>Unmatched peaks</h3>
+    {#if residualPeaks.length}
+      <h3>Residual peaks{#if hl && hl.residualPeaks > residualPeaks.length}{" "}<span class="muted">largest {residualPeaks.length} of {hl.residualPeaks}</span>{/if}</h3>
       <table class="rtable peaks">
-        <thead><tr><th>2θ</th><th class="num">Height</th><th>Kind</th></tr></thead>
+        <thead><tr><th>2θ</th>
+          <th class="num"><Help for="result_fields:ResidualPeak.height_over_sigma">Height</Help></th>
+          <th><Help for="result_fields:ResidualPeak.phase">Nearest reflection</Help></th>
+          <th class="num"><Help for="result_fields:ResidualPeak.reflection_offset_fwhm">Distance</Help></th></tr></thead>
         <tbody>
-          {#each unmatched as p (p.two_theta + p.kind)}
+          {#each residualPeaks as p (p.two_theta)}
             <tr onclick={() => frame(p.two_theta - 0.3, p.two_theta + 0.3)}>
               <td><button class="pick mono" title="Frame this peak on the pattern">{p.two_theta.toFixed(3)}°</button></td>
-              <td class="num mono">{num(p.height_over_sigma).toFixed(0)}σ</td>
-              <td>{p.kind === "unmatched_obs" ? "Observed, no reflection" : "Calculated above observed"}</td>
+              <td class="num mono">{signed(p.height_over_sigma, 0)}σ</td>
+              <td>{#if p.phase}{p.phase}{#if p.hkl}{" "}{formatHkl(p.hkl)}{/if}{/if}</td>
+              <td class="num mono">{#if p.reflection_offset_fwhm != null}{signed(p.reflection_offset_fwhm, 1)} FWHM{/if}</td>
             </tr>
           {/each}
         </tbody>

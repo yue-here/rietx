@@ -499,7 +499,7 @@ def test_a_joint_result_is_measured_on_a_compile_at_its_answer(size_fixture):
 
     The last stage frees ``lor_size``, so the peaks outgrow the windows sized
     where that stage started.  Measured on that stage's compile, the report
-    read the cut tails as unmatched peaks (WP-1341: 44 and 27); the closing
+    read the cut tails as residual peaks (WP-1341: 44 and 27); the closing
     stage hides that, so it is switched off here to leave the case bare.
     """
     patterns, _ = size_fixture
@@ -517,7 +517,9 @@ def test_a_joint_result_is_measured_on_a_compile_at_its_answer(size_fixture):
         np.testing.assert_allclose(result.patterns[h].y_calc,
                                    fresh.evaluate(table.decode(table.x0())),
                                    rtol=1e-12, atol=1e-9)
-        assert ref.report(h).unmatched == [], f"hist {h}: cut tails read as peaks"
+        off = [p for p in ref.report(h).residual_peaks if p.height_over_sigma > 0
+               and abs(p.two_theta - p.reflection_two_theta) > 0.08]
+        assert off == [], f"hist {h}: cut tails read as peaks"
     # the stage keeps its own compile's figure, so the result shows the gap
     assert result.stages[-1].rwp > result.statistics.rwp * 1.002
 

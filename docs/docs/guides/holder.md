@@ -120,25 +120,25 @@ That is expected for a holder line on a sample peak.
 If you declared the peak to cover a reflection the model misfits, fix the model instead.
 
 A declared peak's positions also join the reflection ticks, under the key `"(extra)"` of `result.ticks`.
-The report shows where a line is ignored and that declaring it removes the misfit:
+The report shows where a line is ignored, and that declaring it removes the misfit:
 
 ```{literalinclude} ../../../examples/guides/holder.py
 :language: python
-:start-after: "# guide: unmatched start"
-:end-before: "# guide: unmatched end"
+:start-after: "# guide: residual start"
+:end-before: "# guide: residual end"
 ```
 
 <!-- output of examples/guides/holder.py -->
 ```text
-ignored   worst region 44.4-44.9°, 12% of χ²; unmatched peaks between 44.3 and 45.1°: []
-declared  worst region 31.5-32.5°, 10% of χ²; unmatched peaks between 44.3 and 45.1°: []
+ignored   worst region 44.4-44.9°, 12% of χ²
+  44.66° +17σ, nearest reflection fluorapatite [4, 0, 0] at 44.69°
+declared  worst region 31.5-32.5°, 10% of χ²
 ```
 
-With the line ignored, its place is the worst region of the pattern.
-`FitReport.unmatched` does not list the line in either fit.
-Its Kα1 image at 44.66° sits within {{ LAYER0_MATCH_TOL_DEG }}° of the Kα2 tick of (400), so it counts as matched.
-Its Kα2 image at 44.78° does not stand {{ LAYER0_PEAK_SIGMA }} esds above the residual beside it.
-An empty list therefore does not show that a pattern has no foreign line, so look at the worst regions too.
+With the line ignored, its place is the worst region of the pattern, and `FitReport.residual_peaks` lists it 17 esds above the calculated curve.
+The nearest reflection is the Kα2 image of (400), 0.03° away.
+Lying near a reflection does not mean that the reflection explains the peak.
+Declaring the line removes both.
 
 ## Check a peak the data may not have
 

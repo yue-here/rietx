@@ -30,7 +30,12 @@ const REPORT = {
     { two_theta_lo: 20, two_theta_hi: 22, chi2_share: 0.4, local_rwp: 0.2,
       max_abs_delta_over_sigma: 14, n_reflections: 3 },
   ],
-  unmatched: [{ two_theta: 31.5, kind: "unmatched_obs", height_over_sigma: 9 }],
+  residual_peaks: [
+    { two_theta: 31.5, height_over_sigma: -12.2, phase: "LaB6", hkl: [2, 1, 1],
+      reflection_two_theta: 31.45, reflection_offset_fwhm: 0.52, flank: null },
+    { two_theta: 44.66, height_over_sigma: 9, phase: null, hkl: null,
+      reflection_two_theta: null, reflection_offset_fwhm: null, flank: null },
+  ],
   trends: [], texture: [], strain: [],
 };
 const APPLY = [
@@ -95,6 +100,14 @@ describe("the Report tab", () => {
     expect(text(document.body)).toContain("Texture: phase 1 along 001, r = 0.700, R² 0.94");
     expect(text(document.body)).toContain("Texture: phase 2, axis not settled, R² 0.94");
   });
+  it("lists each residual peak with its side and its nearest reflection", async () => {
+    open();
+    await settle();
+    const rows = [...document.querySelectorAll(".rtable.peaks tbody tr")]
+      .map((tr) => [...tr.querySelectorAll("td")].map((td) => text(td)));
+    expect(rows).toEqual([["31.500°", "−12σ", "LaB6 (2 1 1)", "+0.5 FWHM"],
+      ["44.660°", "+9σ", "", ""]]);
+  });
   it("prints a width ratio only where the report quotes one", async () => {
     const row = { settled: true, r2: 0.871, delta_bic: 41.6, n_reflections_used: 23,
       anisotropy: null, broadest_hkl: null, narrowest_hkl: null };
@@ -136,7 +149,7 @@ describe("the Report tab", () => {
     expect(first?.className).toContain("summary");
     const head = text(document.querySelector(".head"));
     expect(head).toContain("9.100 %");
-    expect(head).toContain("1 unindexed");
+    expect(head).toContain("2 residual peaks");
     expect(document.body.textContent).not.toContain("v7");
     expect(document.querySelector(".chip")).toBeNull();
     expect(text(document.querySelector(".fitdiag summary"))).toContain("BOUND_HIT");

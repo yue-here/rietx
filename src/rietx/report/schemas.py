@@ -196,9 +196,10 @@ class Region(Base):
 
 
 class FlankEvidence(Base):
-    """Where an ``unmatched_obs`` peak sits against the peaks the model draws
-    (WP-1977, #1106, #1217).  Built by :func:`.layer0.build_layer0` for every
-    ``unmatched_obs`` row, by the walk :func:`.layer0.on_drawn_flank` makes.
+    """Where a residual peak above the calculated curve sits against the peaks
+    the model draws (WP-1977, #1106, #1217).  Built by
+    :func:`.layer0.build_layer0` for every such row, by the walk
+    :func:`.layer0.on_drawn_flank` makes.
 
     From the residual peak the walk goes uphill along ``y_calc`` to the apex
     of the drawn peak it sits under.  That apex counts only when its
@@ -208,7 +209,7 @@ class FlankEvidence(Base):
     The data then do not resolve the residual from the peak.  A shape or
     asymmetry misfit, an unmodelled Kα2, a split of the line by lower symmetry,
     a class of lines drawn narrower than it is and a foreign line all look like
-    that, and the evidence here is what separates them (``rietx.help.explain("UnmatchedPeak.flank")``).
+    that, and the evidence here is what separates them (``rietx.help.explain("ResidualPeak.flank")``).
 
     ``peak_two_theta`` and the four fields after it are ``None`` where no
     drawn peak lies uphill of the residual, and ``on_flank`` is then False.
@@ -222,8 +223,7 @@ class FlankEvidence(Base):
     an ``on_flank`` row on the same side, this one included.  A shape misfit
     leaves a lobe on every line strong enough to show it, so 6 of 6 reads
     differently from 1 of 20.  Both counts are ``None`` where ``on_flank`` is
-    False.  A lobe within ``LAYER0_MATCH_TOL_DEG`` of a tick is no row, so it
-    is not counted.  "Same side" is the whole test of similarity: each row's
+    False.  "Same side" is the whole test of similarity: each row's
     ``offset_fwhm`` is there to compare.
     """
 
@@ -236,28 +236,42 @@ class FlankEvidence(Base):
     lines_as_strong: int | None
     lines_with_lobe: int | None
     #: The drawn peak's flight time and width, in µs, on a time-of-flight
-    #: row (:class:`TOFUnmatchedPeak`, #1978).  There ``peak_two_theta`` and
+    #: row (:class:`TOFResidualPeak`, #1978).  There ``peak_two_theta`` and
     #: ``peak_fwhm_deg`` are ``None`` and these two take their place, ``None``
     #: on the same terms.  ``None`` on every angular row.
     peak_tof: float | None = None
     peak_fwhm_us: float | None = None
 
 
-class UnmatchedPeak(Base):
-    """One Layer-0 peak-accounting row; the list is ``FitReport.unmatched``,
-    and its counts alone (no positions) ride on
-    :class:`StageReport` as ``n_unmatched_obs``/``n_unmatched_calc``.
+class ResidualPeak(Base):
+    """One peak of the difference curve; the list is ``FitReport.residual_peaks``.
 
-    ``flank`` is ``None`` where it was not measured: every ``unmatched_calc``
-    row, and a row built outside :func:`.layer0.build_layer0`.  Its absence
-    never means "not on a flank".
+    The list holds every peak that stands ``build_report``'s
+    ``min_peak_sigma`` esds from zero and from the residual on both its sides,
+    largest first, wherever it lies.  It sorts none of them into causes.
+    :class:`StageReport` carries the two counts.
+
+    ``height_over_sigma`` is positive where the observed curve is above the
+    calculated one and negative where it is below.  The four fields after it
+    name the nearest reflection of ``result.ticks`` (every emission line, no
+    declared extra peak): the phase, as that tick row is keyed; its Miller
+    indices, with the satellite order appended where it has one; its drawn
+    position; and how far the peak lies from it in that reflection's drawn
+    FWHM, negative below it.  All four are ``None`` where no phase has a
+    reflection, and the offset is also ``None`` on a report built without the
+    compiled model, which holds the widths.
+
+    ``flank`` is ``None`` where it was not measured: every peak below the
+    calculated curve, and a row built outside :func:`.layer0.build_layer0`.
+    Its absence never means "not on a flank".
     """
 
     two_theta: float
     height_over_sigma: float
-    # "unmatched_obs" (no calc tick within LAYER0_MATCH_TOL_DEG) |
-    # "unmatched_calc" (the observed curve below the calculated one at a tick)
-    kind: str
+    phase: str | None = None
+    hkl: list[int] | None = None
+    reflection_two_theta: float | None = None
+    reflection_offset_fwhm: float | None = None
     flank: FlankEvidence | None = None
 
 
@@ -278,31 +292,27 @@ class TOFRegion(Base):
     n_reflections: int
 
 
-class TOFUnmatchedPeak(Base):
-    """One Layer-0 peak-accounting row of a time-of-flight bank (#1978).
+class TOFResidualPeak(Base):
+    """One peak of a time-of-flight bank's difference curve (#1978).
 
-    :class:`UnmatchedPeak` with its position as a flight time in µs; the list
-    is ``FitReport.tof_unmatched``.  ``kind`` reads as it does there.  A
-    residual peak is matched when a reflection of the model lies within
-    ``match_tol_us`` of it, whether or not it has calculated intensity, as on
-    a scan.  The distance is taken from the top of that reflection's drawn
-    profile, and ``match_tol_us`` is :data:`VALIDITY_RADIUS_FWHM` times its
-    FWHM, the radius the satellite arm already matches within on a scan, or
-    half a channel where that is wider.  A fixed window in µs would be too
-    wide at short flight times and too narrow at long ones, since a bank's
-    widths grow with the flight time.  ``match_tol_us`` is the radius of
-    the reflection that came nearest to matching, counted in its own radii;
-    ``None`` where the model has no reflection at all.
+    :class:`ResidualPeak` with its positions as flight times in µs; the list
+    is ``FitReport.tof_residual_peaks``.  A bank's peak stands
+    ``min_peak_sigma`` esds from zero, and is not asked to stand as far from
+    the residual beside it.  ``reflection_tof`` is the top of the nearest
+    reflection's drawn profile, which the two exponentials put late or early
+    of its flight time, and the offset is counted from there.
 
     ``flank`` is :class:`FlankEvidence` with the drawn peak in
     ``peak_tof``/``peak_fwhm_us``; ``None`` on the same terms as on
-    :class:`UnmatchedPeak`.
+    :class:`ResidualPeak`.
     """
 
     tof: float
     height_over_sigma: float
-    kind: str
-    match_tol_us: float | None
+    phase: str | None = None
+    hkl: list[int] | None = None
+    reflection_tof: float | None = None
+    reflection_offset_fwhm: float | None = None
     flank: FlankEvidence | None = None
 
 
@@ -924,6 +934,29 @@ _REMOVED_KINDS = frozenset({"add_impurity_phase",
                             "collect_better_data",
                             "decrease_background_flexibility",
                             "reindex_or_recheck_cell"})
+
+
+def _residual_peaks_from_unmatched(value: Any) -> Any:
+    """``value`` with the rows a report before thresholds 1.37 stored under
+    ``unmatched`` and ``tof_unmatched`` read as residual peaks: the sign goes
+    on the height, where ``kind`` carried it, ``match_tol_us`` goes, and the
+    rows are ordered as the list is."""
+    if not isinstance(value, dict):
+        return value
+    value = dict(value)
+    for old, new in (("unmatched", "residual_peaks"),
+                     ("tof_unmatched", "tof_residual_peaks")):
+        rows = value.pop(old, None)
+        if rows is None or new in value:
+            continue
+        peaks = []
+        for row in rows:
+            row = {k: v for k, v in row.items() if k != "match_tol_us"}
+            if row.pop("kind", None) == "unmatched_calc":
+                row["height_over_sigma"] = -row["height_over_sigma"]
+            peaks.append(row)
+        value[new] = sorted(peaks, key=lambda p: -abs(p["height_over_sigma"]))
+    return value
 
 
 def _drop_removed_kinds(value: Any, field: str) -> Any:
@@ -1616,11 +1649,12 @@ class StageReport(Base):
     #: suggestions the strategy veto marked inactive — what the plan you are
     #: running already covers
     n_actions_vetoed: int = 0
-    #: Layer-0 peak accounting: observed peaks no tick explains and lines the
-    #: observed curve falls below.  Counts, not positions, which
-    #: :attr:`FitReport.unmatched` lists
-    n_unmatched_obs: int = 0
-    n_unmatched_calc: int = 0
+    #: how many of the report's residual peaks lie above the calculated curve,
+    #: and how many below.  Counts, not positions, which
+    #: :attr:`FitReport.residual_peaks` lists.  ``None`` on a report stored
+    #: before thresholds 1.37, which counted other rows
+    n_positive_residual_peaks: int | None = None
+    n_negative_residual_peaks: int | None = None
     #: ``lebail_gap.ratio`` — structural-vs-profile triage (None outside
     #: Rietveld mode, absent for cause)
     lebail_gap_ratio: float | None = None
@@ -1641,6 +1675,11 @@ class StageReport(Base):
     @model_validator(mode="before")
     @classmethod
     def _open_without_removed_kinds(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            # counts of the peaks away from a tick, and of the troughs at one:
+            # neither says how many peaks there were
+            value = {k: v for k, v in value.items()
+                     if k not in ("n_unmatched_obs", "n_unmatched_calc")}
         return _drop_removed_kinds(value, "actions")
 
 
@@ -1832,17 +1871,21 @@ class FitReport(Base):
     cumulative_chi2_breakpoints: list[float] = Field(default_factory=list)
     regions: list[Region] = Field(default_factory=list)
     n_regions_total: int = 0
-    unmatched: list[UnmatchedPeak] = Field(default_factory=list)
+    #: every peak of the difference curve, above and below, largest first
+    #: (:class:`ResidualPeak`).  A report stored before thresholds 1.37 opens
+    #: with the rows its ``unmatched`` held, which left out the peaks within
+    #: 0.08° of a tick and the troughs away from one
+    residual_peaks: list[ResidualPeak] = Field(default_factory=list)
     #: Layer 0 on a time-of-flight bank (#1978): the regions and the
-    #: unmatched-peak census in µs, since ``regions`` and ``unmatched`` name
+    #: residual peaks in µs, since ``regions`` and ``residual_peaks`` name
     #: their positions in degrees and stay empty on a bank.  Filled when the
     #: report is built with the compiled model (``Refinement.report()`` passes
-    #: it), because the matching radius is read off the widths the fit drew;
+    #: it), because the regions and the offsets are read off the lines it drew;
     #: empty on every angular report, and on a bank report built from the
     #: result alone, which then says so in ``abstained_reason``.
     #: ``n_regions_total`` counts the regions of whichever list is filled.
     tof_regions: list[TOFRegion] = Field(default_factory=list)
-    tof_unmatched: list[TOFUnmatchedPeak] = Field(default_factory=list)
+    tof_residual_peaks: list[TOFResidualPeak] = Field(default_factory=list)
     #: the satellite arm (WP-1326): per phase, whether the unexplained
     #: intensity indexes as satellites of an enumerated candidate set of
     #: propagation vectors.  Empty when no compiled model was supplied — the
@@ -1922,7 +1965,8 @@ class FitReport(Base):
     @model_validator(mode="before")
     @classmethod
     def _open_without_removed_kinds(cls, value: Any) -> Any:
-        return _drop_removed_kinds(value, "suggested_actions")
+        return _residual_peaks_from_unmatched(
+            _drop_removed_kinds(value, "suggested_actions"))
 
     def __str__(self) -> str:
         """The report as a person scans it: the agreement, ``summary`` one
@@ -1951,6 +1995,7 @@ class FitReport(Base):
         """
         active = [a for a in self.suggested_actions if a.active]
         bg = self.background
+        peaks = [*self.residual_peaks, *self.tof_residual_peaks]
         return StageReport(
             stage=stage,
             rwp=self.rwp,
@@ -1961,12 +2006,8 @@ class FitReport(Base):
             actions=active[:max_actions],
             n_actions_omitted=max(0, len(active) - max_actions),
             n_actions_vetoed=len(self.suggested_actions) - len(active),
-            n_unmatched_obs=sum(1 for u in [*self.unmatched,
-                                            *self.tof_unmatched]
-                                if u.kind == "unmatched_obs"),
-            n_unmatched_calc=sum(1 for u in [*self.unmatched,
-                                             *self.tof_unmatched]
-                                 if u.kind == "unmatched_calc"),
+            n_positive_residual_peaks=sum(p.height_over_sigma > 0 for p in peaks),
+            n_negative_residual_peaks=sum(p.height_over_sigma < 0 for p in peaks),
             lebail_gap_ratio=None if self.lebail_gap is None
             else self.lebail_gap.ratio,
             lebail_gap_settled=None if self.lebail_gap is None

@@ -527,8 +527,7 @@ The separability caveat beside the size is each report's own, from that pattern'
 
 A joint result's curves come from a compile at its answer, as a single fit's do.
 The last stage solved on windows sized at the values it started from.
-If it broadened the peaks, their tails stop at those windows, and a report read off that compile counts the cut as unmatched peaks.
-On that size pair with the closing stage switched off, that compile gives 38 and 28 unmatched peaks, and the compile at the answer gives none.
+If it broadened the peaks, their tails stop at those windows, and a report read off that compile lists the cut as residual peaks.
 The last stage's `StageResult.rwp` keeps the pooled figure of its own compile, and its `stage_end` event keeps each pattern's.
 
 ## Precision of a joint fit

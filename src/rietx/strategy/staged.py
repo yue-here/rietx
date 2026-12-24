@@ -1854,7 +1854,7 @@ class GuardFinding:
     #: constant-wavelength pattern.  ``None`` on every other finding, which
     #: never asked (a bound or a correlation is no "bank" claim).  Read by
     #: ``refine._guard_diagnostics`` to pick the ``HUMP_TOO_NARROW``
-    #: suggestion: a bank's census is in ``FitReport.tof_unmatched``, not the
+    #: suggestion: a bank's list is in ``FitReport.tof_residual_peaks``, not the
     #: Layer 0 list the scan's sentence names (#1548 round 6, #1978).
     bank: bool | None = None
 

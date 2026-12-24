@@ -85,7 +85,7 @@ STATES: dict[int, str] = {
     144: "a Text-tab notice, which shows only over a stale or refused buffer",
     165: "a report that suggests an action; the walk's fits suggest none",
     168: "a report that suggests an action, so a predicted Δχ² to bound",
-    170: "an unmatched peak in the report; the walk's fits have none",
+    170: "a residual peak in the report; the walk's fits have none",
     214: "the rebuilt page draws the start screen only with no project open, so there is "
          "no project for Back to go to",
     218: "an open the server refuses",

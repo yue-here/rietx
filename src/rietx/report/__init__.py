@@ -26,7 +26,6 @@ from .identifiability import (
     assess_identifiability,
 )
 from .layer0 import (
-    LAYER0_MATCH_TOL_DEG,
     LAYER0_PEAK_SIGMA,
     background_clause,
     build_layer0,
@@ -83,6 +82,7 @@ from .schemas import (
     LeBailGap,
     Region,
     RegionAttribution,
+    ResidualPeak,
     RivalComparison,
     RivalFit,
     SatelliteCandidate,
@@ -95,10 +95,9 @@ from .schemas import (
     SuggestedAction,
     TextureAnalysis,
     TOFRegion,
-    TOFUnmatchedPeak,
+    TOFResidualPeak,
     TrendAnalysis,
     TrendTemplate,
-    UnmatchedPeak,
     VerificationOutcome,
 )
 from .strain import analyse_strain, drawn_phases
@@ -141,10 +140,10 @@ __all__ = [
     "SuggestedAction",
     "TextureAnalysis",
     "TOFRegion",
-    "TOFUnmatchedPeak",
+    "TOFResidualPeak",
     "TrendAnalysis",
     "TrendTemplate",
-    "UnmatchedPeak",
+    "ResidualPeak",
     "VerificationOutcome",
     "analyse_moments",
     "analyse_satellites",
@@ -370,7 +369,7 @@ def _twin(model, structure, instrument, window_area_tol):
 def build_report(result: RefinementResult, *, model=None, values=None,
                  plan=None, free_paths: list[str] | None = None,
                  structure=None, instrument=None, held: list[str] | None = None,
-                 top_n: int = 15, match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
+                 top_n: int = 15,
                  min_peak_sigma: float = LAYER0_PEAK_SIGMA,
                  covariance: tuple | None = None,
                  instrument_y_refined: bool | None = None,
@@ -448,11 +447,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
 
         plan = resolve_plan(plan, result.mode,
                             model.geometry_kind if model is not None else None)
-    # a bank's census reads its matching radius off the model's drawn widths
-    # (#1978), so the model goes in; a scan's Layer 0 does not read it
-    report = build_layer0(result, top_n=top_n, match_tol_deg=match_tol_deg,
-                          min_peak_sigma=min_peak_sigma, model=model,
-                          values=values)
+    # the drawn widths a residual peak's distance is counted in are the
+    # model's, and a bank's regions are cut around its drawn lines (#1978)
+    report = build_layer0(result, top_n=top_n, min_peak_sigma=min_peak_sigma,
+                          model=model, values=values)
     # Soft-restraint deviations are model-free (carried from the result), so they
     # surface even at Layer 0 — a restraint fighting the data is worth reporting
     # regardless of whether the fit is mature enough to linearise.
@@ -584,7 +582,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # peaks.  It is model-free in the same sense they are: positions only.
     sat_ticks = np.asarray([t for positions in result.ticks.values()
                             for t in positions], dtype=np.float64)
-    # every positive residual peak, not Layer 0's ``unmatched_obs`` subset: the
+    # every positive residual peak by height alone, not Layer 0's list: the
     # arm sorts them itself so one radius decides both the tick test and the
     # satellite test (``report/satellites.py``'s docstring has the measurement)
     tt_res = require_two_theta_grid(result, "build_report()")

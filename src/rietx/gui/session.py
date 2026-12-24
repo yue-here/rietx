@@ -5114,8 +5114,8 @@ class GuiSession:
                 f"about individual parameters (Layer 1 abstains above "
                 f"{MATURITY_MAX_RWP:.0%}). At this level the usual cause is not "
                 f"a parameter but a premise: check that the structure and the "
-                f"pattern are of the same specimen, and read Layer 0's "
-                f"unmatched peaks before changing anything."
+                f"pattern are of the same specimen, and read the "
+                f"report's residual peaks before changing anything."
                 if rwp > MATURITY_MAX_RWP else ""),
         }
         return {"result": payload}

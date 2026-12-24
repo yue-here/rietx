@@ -144,16 +144,16 @@ A Pawley fit of it then tests the lattice and nothing else:
 Rwp 0.090
 phases.0.cell.a  9.37092(12)
 phases.0.cell.c  6.88532(11)
-unmatched observed peaks 8, on a drawn peak's flank 8
-the others at []
+19 residual peaks above the curve
+farthest from a reflection: 49.28°, +6σ, -3.0 FWHM from [3, -1, 3]
 ```
 
 This fit refines the cell, which the validation fit held.
 Its plan and background differ from the validation's too, so its Rwp of 0.090 does not compare with the validation's 0.183.
 
-`FitReport.unmatched` lists each observed peak that no calculated reflection explains.
-All eight sit on the flank of a peak the fit draws, where a misfit of peak shape leaves its residual.
-A wrong cell, or a second phase, would leave whole peaks away from any drawn one.
+`FitReport.residual_peaks` lists every peak of the difference curve, with its distance from the nearest reflection in that reflection's drawn widths.
+No peak above the curve lies more than three widths from a reflection here, where a misfit of peak shape leaves its residual.
+A wrong cell, or a second phase, would leave tall peaks many widths from any reflection.
 None is left here, so the lattice indexes the pattern.
 
 ## Find the extinction symbol

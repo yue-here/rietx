@@ -1724,7 +1724,7 @@ def test_stiff_background_reports_the_misfit_between_the_peaks():
         a.kind for a in report.suggested_actions]
     # noise on a residual this high clears 5σ and stands under 5σ above its
     # neighbours, so it is no peak: the census listed 146 here (WP-2004)
-    obs = [u for u in report.unmatched if u.kind == "unmatched_obs"]
+    obs = [p for p in report.residual_peaks if p.height_over_sigma > 0]
     assert 0 < len(obs) <= 5, len(obs)
     assert report.suggested_actions == []
 

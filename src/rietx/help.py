@@ -3834,7 +3834,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "too. The factor of 4 that decides it was measured on one "
             "constant-wavelength case and is applied unmeasured on a bank, so compare "
             "the hump's width with the reflections near it yourself. A bank's "
-            "unmatched peaks are in `FitReport.tof_unmatched`."
+            "residual peaks are in `FitReport.tof_residual_peaks`."
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(
@@ -7169,7 +7169,7 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
 #: record what a fit *did*: ``StageResult``, ``SeriesEntry`` and
 #: ``RefinementResult`` are the action-record types the generality record's
 #: § Acceptance names, and ``SeriesResult`` is where WP-2003's demoted step
-#: statistic lands.  ``UnmatchedPeak`` and ``FlankEvidence`` are the report's
+#: statistic lands.  ``ResidualPeak`` and ``FlankEvidence`` are the report's
 #: rows WP-1977 put evidence on in place of a suggestion, the seat the
 #: generality record's § Demotion names for a statistic with its meaning.
 #: ``StrainAnalysis`` is here because its ratio means two things, and two of
@@ -7178,7 +7178,7 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
 #: standard library at its top.
 RESULT_FIELD_TYPES: tuple[str, ...] = (
     "RefinementResult", "StageResult", "SeriesEntry", "SeriesResult",
-    "UnmatchedPeak", "TOFUnmatchedPeak", "FlankEvidence", "StrainAnalysis")
+    "ResidualPeak", "TOFResidualPeak", "FlankEvidence", "StrainAnalysis")
 
 #: One entry per field of every type in :data:`RESULT_FIELD_TYPES`, keyed
 #: ``"<Type>.<field>"`` (WP-2037).  A number in a result field costs nothing
@@ -8563,34 +8563,56 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`backward`, which carries none of its own."
         ),
     ),
-    # ---------------------------------------------------------- UnmatchedPeak
-    "UnmatchedPeak.two_theta": HelpEntry(
+    # ---------------------------------------------------------- ResidualPeak
+    "ResidualPeak.two_theta": HelpEntry(
         title="Position",
-        description="Where the residual peak or trough sits, in degrees 2θ.",
+        description="Where the peak of the difference curve sits.",
         unit="deg",
     ),
-    "UnmatchedPeak.height_over_sigma": HelpEntry(
+    "ResidualPeak.height_over_sigma": HelpEntry(
         title="Height",
         description=(
-            "How far the residual stands above (`unmatched_obs`) or below "
-            "(`unmatched_calc`) the calculated curve there, in units of the local esd."
+            "Observed minus calculated at the peak, in units of the local esd: "
+            "positive where the observed curve is above the calculated one, negative "
+            "where it is below."
         ),
+        anchor="reference/report.html#residual-peaks",
     ),
-    "UnmatchedPeak.kind": HelpEntry(
-        title="Above or below the calculated curve",
+    "ResidualPeak.phase": HelpEntry(
+        title="Nearest reflection's phase",
         description=(
-            "`unmatched_obs`: an observed peak with no calculated tick within 0.08°. "
-            "`unmatched_calc`: a place at a calculated line where the observed curve "
-            "falls below the calculated one. A line drawn at a wrong position or "
-            "width leaves one with its whole intensity there, so it is no sign by "
-            "itself that the line is weak or absent."
+            "The phase whose reflection is drawn nearest the peak, as `result.ticks` "
+            "names it. Near does not mean that the reflection explains the peak. `None` "
+            "where no phase has a reflection."
         ),
-        anchor="reference/report.html#unmatched-peaks",
     ),
-    "UnmatchedPeak.flank": HelpEntry(
+    "ResidualPeak.hkl": HelpEntry(
+        title="Nearest reflection",
+        description=(
+            "That reflection's Miller indices, with the satellite order after them where "
+            "it has one."
+        ),
+    ),
+    "ResidualPeak.reflection_two_theta": HelpEntry(
+        title="Nearest reflection's position",
+        description="Where the fit draws that reflection, on whichever emission line is nearest.",
+        unit="deg",
+    ),
+    "ResidualPeak.reflection_offset_fwhm": HelpEntry(
+        title="Distance to the nearest reflection",
+        description=(
+            "The peak's position minus the reflection's, divided by that reflection's "
+            "drawn width at half maximum. Negative below the reflection. A misfit of "
+            "position, width or shape leaves peaks within a few widths of a line, and a "
+            "foreign line can fall anywhere. `None` in a report built without the "
+            "compiled model, which holds the widths."
+        ),
+        anchor="reference/report.html#residual-peaks",
+    ),
+    "ResidualPeak.flank": HelpEntry(
         title="Against the drawn peaks",
         description=(
-            "Where an `unmatched_obs` peak sits against the peaks the model draws. "
+            "Where a peak above the calculated curve sits against the peaks the model draws. "
             "`on_flank` says the observed curve rises from it into a drawn peak with "
             "no valley as deep as `build_report`'s `min_peak_sigma` (default 5σ), so "
             "the data do not resolve the two. Five causes leave "
@@ -8609,38 +8631,46 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "one hkl class under anisotropic size broadening does the same on "
             "nuclear lines. A foreign line is a lone shoulder that "
             "fits none of these. `None` means not "
-            "measured: every `unmatched_calc` row."
+            "measured: every peak below the calculated curve."
         ),
-        anchor="reference/report.html#unmatched-peaks",
+        anchor="reference/report.html#residual-peaks",
     ),
-    # ---------------------------------------------------------- TOFUnmatchedPeak
-    "TOFUnmatchedPeak.tof": HelpEntry(
+    # ---------------------------------------------------------- TOFResidualPeak
+    "TOFResidualPeak.tof": HelpEntry(
         title="Position",
-        description="Where the residual peak or trough sits, as a flight time.",
+        description="Where the peak of the difference curve sits, as a flight time.",
         unit="µs",
     ),
-    "TOFUnmatchedPeak.height_over_sigma": HelpEntry(
+    "TOFResidualPeak.height_over_sigma": HelpEntry(
         title="Height",
-        description="As `UnmatchedPeak.height_over_sigma`, in units of the local esd.",
+        description="As `ResidualPeak.height_over_sigma`, in units of the local esd.",
     ),
-    "TOFUnmatchedPeak.kind": HelpEntry(
-        title="Which side is missing",
+    "TOFResidualPeak.phase": HelpEntry(
+        title="Nearest reflection's phase",
         description=(
-            "As `UnmatchedPeak.kind`, with `match_tol_us` in place of the 0.08°."
+            "As `ResidualPeak.phase`."
         ),
     ),
-    "TOFUnmatchedPeak.match_tol_us": HelpEntry(
-        title="Matching radius",
+    "TOFResidualPeak.hkl": HelpEntry(
+        title="Nearest reflection",
         description=(
-            "How near the top of a reflection's drawn profile had to be. `None` "
-            "where the model has no reflection."
+            "As `ResidualPeak.hkl`."
         ),
+    ),
+    "TOFResidualPeak.reflection_tof": HelpEntry(
+        title="Nearest reflection's position",
+        description="The top of that reflection's drawn profile, as a flight time.",
         unit="µs",
     ),
-    "TOFUnmatchedPeak.flank": HelpEntry(
+    "TOFResidualPeak.reflection_offset_fwhm": HelpEntry(
+        title="Distance to the nearest reflection",
+        description="As `ResidualPeak.reflection_offset_fwhm`, counted from `reflection_tof`.",
+        anchor="reference/report.html#on-a-time-of-flight-bank",
+    ),
+    "TOFResidualPeak.flank": HelpEntry(
         title="Against the drawn peaks",
         description=(
-            "As `UnmatchedPeak.flank`, with the drawn peak in `peak_tof` and "
+            "As `ResidualPeak.flank`, with the drawn peak in `peak_tof` and "
             "`peak_fwhm_us`."
         ),
         anchor="reference/report.html#on-a-time-of-flight-bank",
@@ -8702,8 +8732,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Lines with a lobe",
         description=(
             "How many of those carry an `on_flank` row on the same side, this one "
-            "included. A lobe within 0.08° of a tick, or under the detection level, "
-            "is no row and is not counted. "
+            "included. A lobe under the detection level is no row and is not counted. "
             "`None` where `on_flank` is False."
         ),
     ),
