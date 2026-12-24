@@ -10,5 +10,7 @@
   `P 42/m n m`, `5.43` and `5.430(1)`. The one that says more is taken, so
   `F d -3 m` beside `F d -3 m:1` reads in origin 1. Values that differ are
   refused, naming both tags; a null (`?` or `.`) beside a value is not a second
-  value. Sites split over two loops, one under each kind of name, are joined by
+  value. A dotted `_space_group.name_H-M_alt` that shares no setting with the older
+  `_symmetry_space_group_name_H-M` is refused too, unless the file's operators or
+  Hall symbol state the setting. Sites split over two loops, one under each kind of name, are joined by
   label.
