@@ -32,5 +32,5 @@ Refinement.summary: converged (rietveld)
     N points=#, N reflections=#, effective obs=#
     σ source: file
   provenance: rietx #, backend=numpy, solver=lm
-  Rwp # / Rexp # (GoF #), Rp #, χ² #, DW #
+  Rwp # (background alone #) / Rexp # (GoF #), Rp #, χ² #, DW #
   visual check: call summary(plot='fit.png') or plot_for_vlm(result, report) to draw these regions
