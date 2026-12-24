@@ -192,7 +192,9 @@ class Modulation(Base):
     @model_validator(mode="before")
     @classmethod
     def _orders_are_declared(cls, data):
-        if isinstance(data, dict) and "satellite_orders" not in data:
+        # a misspelt key is left to the base's answer, which names the field meant
+        if (isinstance(data, dict) and "satellite_orders" not in data
+                and set(data) <= set(cls.model_fields)):
             raise ValueError(
                 "Modulation: satellite_orders is required: the orders |m| whose "
                 "satellites H ± m·q become reflections, such as (1,) or (1, 2). It "
