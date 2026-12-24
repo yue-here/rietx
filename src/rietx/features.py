@@ -405,6 +405,7 @@ FEATURES: dict[str, Feature] = {
             "intensities § The magnetic structure factor",
             "intensities § The magnetic component's own width",
             "intensities § The dipole approximation",
+            "intensities § When the data support a moment",
             "parameterisation § Magnetic moment constraints",
             "parameterisation § Moment degrees of freedom",
             "esds § A moment angle at a direction the symmetry fixes",

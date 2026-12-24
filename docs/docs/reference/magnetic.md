@@ -191,24 +191,23 @@ print(row.magnitude, row.magnitude_esd, row.supported, row.unmeasured_directions
 | Field | Is | Reads as |
 |---|---|---|
 | `MomentEvidence.phase`, `MomentEvidence.atom` | which site | the labels you gave, which may repeat across phases. A phase that states its cell through a parent (`Phase.parent_cell`) is named with the parent's setting, the transform and its magnetic group's BNS number, each with its crystal system |
-| `MomentEvidence.path` | the name of the site's modulus, a `phases.*.atoms.*.moment.dof0` parameter | the key to the same number in `RefinementResult.parameters` |
+| `MomentEvidence.path` | the site's modulus parameter, `phases.*.atoms.*.moment.dof0` | the key to the same number in `RefinementResult.parameters` |
 | `MomentEvidence.ion` | the form-factor key in force | |
 | `MomentEvidence.magnitude`, `MomentEvidence.magnitude_esd` | the refined modulus and its esd, μ<sub>B</sub> | the esd is copied from `RefinementResult.parameters`, Bérar-Lelann inflated like every esd; `None` when the block did not refine |
-| `MomentEvidence.magnitude_from_components` | \|m\| recomputed from the components with the oblique metric | equal to the modulus unless the last stage moved a lattice parameter α, β or γ; a 41 % disagreement on a hexagonal cell is what a Euclidean norm gives |
+| `MomentEvidence.magnitude_from_components` | \|m\| recomputed from the components with the oblique metric | equal to the modulus unless the last stage moved α, β or γ; a 41 % gap on a hexagonal cell is what a Euclidean norm gives |
 | `MomentEvidence.crystalaxis` | the three components the modulus and angles imply | derived, so no esd |
 | `MomentEvidence.approximation` | the form factor used, named, and its row's footing | ⟨j<sub>0</sub>⟩ alone, or ⟨j<sub>0</sub>⟩ + (2/g − 1)⟨j<sub>2</sub>⟩ with g; then Brown's row, naming its computed tail only when the fit's reflections reach past his fitted range, or a computed table; each computed curve with its code and "computed for rietx, not peer-reviewed" |
 | `MomentEvidence.free_directions` | every direction the site symmetry leaves free | `"polar"`, `"azimuth"` |
 | `MomentEvidence.unmeasured_directions` | those the powder average did not determine | held, so they carry no esd |
 | `MomentEvidence.paired_with` | the paths of other sites this modulus is powder-degenerate with | empty for an ordinary site; [`MOMENT_PAIR_DEGENERATE`](diagnostics-structures.md#moment_pair_degenerate) names the pair |
-| `MomentEvidence.paired_magnitude`, `MomentEvidence.paired_magnitude_esd` | the quadrature sum √(Σm²) over the pair, with its esd from the fit's covariance | the number the powder measures for a degenerate pair; `None` otherwise |
-| `MomentEvidence.supported` | whether the modulus is above 0.001 μ<sub>B</sub> and above three of its own esds | false means the data do not support a moment here; `None` means the modulus has no esd, so nothing was tested |
+| `MomentEvidence.paired_magnitude`, `MomentEvidence.paired_magnitude_esd` | the pair's quadrature sum √(Σm²) and its esd from the fit's covariance | the number the powder measures for a degenerate pair; `None` otherwise |
+| `MomentEvidence.cosited_with` | the other atoms on its position (mixed occupancy) | empty for a lone atom |
+| `MomentEvidence.cosited_magnitude`, `MomentEvidence.cosited_magnitude_esd`, `MomentEvidence.cosited_esd_excludes` | the moment per position \|Σ occ·m\|, μ<sub>B</sub>, its esd, and the stationary angles the esd omits | form factors at Q → 0; esd `None` without the covariance |
+| `MomentEvidence.cosited_delta_chi2_zero` | the rise of χ² with that moment held at zero, the rest refitted, in χ²<sub>red</sub>·f² | `None` for a lone atom or no refit |
+| `MomentEvidence.supported` | whether the modulus is above 0.001 μ<sub>B</sub> and above three of its own esds; co-sited: whether `cosited_delta_chi2_zero` is above 9 | false: no supported moment; `None`: untested |
 | `MomentEvidence.note` | a sentence for whichever case applies | empty when there is nothing to add |
 
-The support test is a ratio.
-Refine a moment against a pattern above the ordering temperature and the modulus has nowhere to go, because |F<sub>m</sub>|² ∝ m² and the only way to lower χ² is to remove the magnetic intensity.
-Where it stops depends on the rest of the model, so a small value is not a measurement.
-On the Cr<sub>2</sub>WO<sub>6</sub> tutorial pattern at 150 K, refined from the ideal trirutile positions with the protocol in `tests/test_acceptance_magnetic.py`, the modulus stops at 0.059 μ<sub>B</sub> with an esd of 0.39, so `supported` is false.
-At 4 K the same model gives 2.125 ± 0.045 μ<sub>B</sub>, a ratio of 47, and `supported` is true.
+[When the data support a moment](../theory/intensities.md#when-the-data-support-a-moment) gives both tests.
 
 ### Directions a powder cannot see
 
@@ -247,15 +246,17 @@ An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE
 | `MomentAngleTest.half_widths` | on a passing round, each angle's distance either side of that direction at which χ², everything else held, rises by χ²<sub>red</sub>·f² |
 | `MomentAngleTest.flat_rotation` | on a passing round, each site's flat-rotation check (theory page above) |
 
-Such an angle carries its profile interval in place of an esd ([How to quote a parameter that ended on its bound](../guides/interval.md)).
-After the last stage, a single-pattern fit runs `Refinement.profile_interval` for each angle the test left out, stepping from its half-width, and stores the answer on the row as `RefinedParameter.interval`.
-`MOMENT_ANGLE_STATIONARY` then gives each angle's distance from the direction and says whether the interval includes it.
-Where it does, the data cannot tell the moment from one along that direction.
+`MOMENT_ANGLE_STATIONARY` gives each angle's distance from the direction.
+The fit computes no interval for the angle, so its row reads `None` for both `stderr` and `interval`.
+To quote the angle, call `Refinement.profile_interval` with its path ([How to quote a parameter that ended on its bound](../guides/interval.md)).
+The call steps from the angle's half-width and costs 20-32 refits.
+An angle under `MOMENT_ANGLE_FLAT_ROTATION` is the exception: the fit computes its interval and stores it on the row.
+Where the interval includes the direction, `MomentAngleTest.stationary_at`, the data cannot tell the moment from one along it.
 For a phase that states its cell through a parent (`Phase.parent_cell`), both findings name the direction, and the axis of a flat rotation, as the parent's lattice direction first with this cell's beside it.
 They leave the direction out where the round moved a variable of yours, or where the site's other angle is tied.
 
-The modulus of each such site gets its profile interval too, on its own row.
-Its esd stays on the row, and it assumes the angles sit on the direction.
+The modulus of each such site has an esd, which assumes the angles sit on the direction.
+So after the last stage, a single-pattern fit computes the modulus's profile interval and stores it on the row as `RefinedParameter.interval`, beside the esd.
 On a two-site test set a weak modulus's esd covered the truth 82 % of the time at a nominal 95 %, and its profile interval 93-98 % (issue #1075).
 The message quotes each modulus by its interval.
 Where the profile found the data χ² below the fit, the message gives the drop and says the interval is measured from the fit.
@@ -263,7 +264,7 @@ Where that drop reaches the interval's own cut, the fit did not reach its minimu
 The row then keeps no interval, and the message gives the lowest point and says to refit from it.
 A site whose modulus the data do not support (`MOMENT_UNSUPPORTED`) is profiled too, but the message does not read its angles as a direction.
 
-The refits run on a copy, so the history gains no node, and only a fit whose test passed pays for them: 20-32 refits an angle, 2.6-16.7 s on the two-site test fits of 0.2-1.2 s, and 22-36 refits a modulus, 2.5-11.8 s each.
+The refits run on a copy, so the history gains no node, and only a fit whose test passed pays for them: 22-36 refits a modulus, 2.5-11.8 s each on the two-site test fits of 0.2-1.2 s.
 A sequential series pays it once a pattern, on the attempt it keeps.
 A joint fit computes no interval, and its rows read `None`.
 
@@ -435,7 +436,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MagneticTrial.n_moment_parameters`, `MagneticTrial.n_free_parameters` | the moment parameters the ΔBIC charges, held rows included, and the whole free count | `None` on a refused trial |
 | `MagneticTrial.moments` | one `MomentRow` per site with a moment | |
 | `MagneticTrial.held` | the parameters the stage held | a direction here was not measured |
-| `MagneticTrial.supported` | whether any site's moment, or any degenerate pair's quadrature sum, passed the support test | false disqualifies the trial |
+| `MagneticTrial.supported` | whether any site, degenerate pair or mixed position passed the support test | false disqualifies the trial |
 | `MagneticTrial.anti_translation_drift` | how far a supercell refinement left its own group, μ<sub>B</sub> | zero is the pass; `None` for k = 0 |
 | `MagneticTrial.n_starts` | the starts the moment stage ran from | one per magnetic site plus the equal-magnitude one; 1 for a single site |
 | `MagneticTrial.n_minima` | how many places the starts stopped, two counted apart when some site's \|m\| differs by more than `SOLVE_MINIMUM_MODULUS_SIGMA` combined esds at the ranking's windows, a site without an esd counting apart unless both starts removed its moment | more than one means a single start could have reported another answer; one does not show a single minimum, only that `n_starts` starts agreed. Measured on synthetic k = 0 neutron P n m a sets only |
@@ -445,12 +446,13 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MomentMinimum.chi2` | the weighted residual sum of squares at the ranking's windows | two entries' ΔBIC is N/f² × ln of their χ² ratio, as the ranking charges it; the raw difference is not a ΔBIC |
 | `MomentMinimum.moduli` | each moment-carrying site's \|m\| in μ<sub>B</sub>, at the best of the starts | a minimum differing only in directions or relative signs is the same entry |
 | `MomentMinimum.esds` | each site's \|m\| esd at the same start, `None` where the fit gave none | the entry's best start's; each entry is more than `SOLVE_MINIMUM_MODULUS_SIGMA` combined esds from every entry above it on some site; the other starts' esds are not kept |
-| `MomentMinimum.start_chi2` | every start's χ², in the order of `starts` | a start joins the first entry whose best start it agrees with, so starts of one entry agree with that best start, not necessarily with each other: a best start with wide esds can hold starts that differ |
+| `MomentMinimum.start_chi2` | every start's χ², in the order of `starts` | a start joins the first entry whose best start it agrees with, so an entry's starts agree with that best start, not necessarily with each other |
 | `MomentRow.label`, `MomentRow.ion` | the site and its form-factor key | |
 | `MomentRow.magnitude`, `MomentRow.esd` | \|m\| in μ<sub>B</sub> and the modulus's esd | the components carry none |
 | `MomentRow.sigma` | \|m\| over its own esd | `None` without an esd |
 | `MomentRow.crystalaxis` | the three components | |
-| `MomentRow.supported` | the support test for this site | `None` without an esd |
+| `MomentRow.supported` | the support test for this site | co-sited: the position's; `None` where nothing was tested (no esd, or on a co-sited row no zero-moment refit) |
+| `MomentRow.cosited_with`, `MomentRow.cosited_magnitude`, `MomentRow.cosited_magnitude_esd`, `MomentRow.cosited_esd_excludes`, `MomentRow.cosited_delta_chi2_zero` | as on `MomentEvidence` | |
 | `MomentRow.unmeasured_directions` | directions the powder average did not determine | a result about the measurement |
 | `MomentRow.paired_with` | the other site this modulus is powder-degenerate with | |
 | `MomentRow.paired_magnitude`, `MomentRow.paired_magnitude_esd` | the pair's quadrature sum and its esd | the number the powder measures for the pair; `None` without a pair |

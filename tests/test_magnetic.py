@@ -2091,6 +2091,8 @@ def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
             "turn_off": "is fixed by the stage's turn_off"}[caller] in finding.message
     assert "conditional" in finding.message
     rows = {p.path: p for p in result.parameters}
+    # automatic here still: his 2026-12-10 split (WP-2354) is of an angle at a
+    # direction the pattern is even about, and this one is at none
     assert rows[f"{base}.dof1"].stderr is None
     assert rows[f"{base}.dof1"].interval is not None
     assert rows[f"{base}.dof0"].interval is not None
@@ -2327,7 +2329,10 @@ def test_a_round_over_two_sites_blames_only_the_site_that_fired():
     import math
     from types import SimpleNamespace
 
-    from rietx.report.magnetic import moment_angle_stationary_diagnostics
+    from rietx.report.magnetic import (
+        conditional_angles,
+        moment_angle_stationary_diagnostics,
+    )
     from rietx.schemas.results import FlatRotationCheck, MomentAngleTest
 
     a, b = "phases.0.atoms.0.moment.dof1", "phases.0.atoms.1.moment.dof1"
@@ -2349,6 +2354,8 @@ def test_a_round_over_two_sites_blames_only_the_site_that_fired():
     assert (f"{b} sits at a direction the pattern is even about"
             in finding.message)
     assert f"Each profile interval quoted here for {a} is conditional" in finding.message
+    # and only that site's angle keeps an automatic interval (WP-2354)
+    assert conditional_angles(test) == [a]
 
 
 @pytest.mark.parametrize("columns, fires", [("one", False), ("two", True)])
