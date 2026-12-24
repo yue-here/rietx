@@ -579,6 +579,13 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     under his ruling on #1576
     (:func:`~rietx.report.magnetic.conditional_angles`), from its half-width.
 
+    **A modulus on a mixed-occupancy position gets no profile of its own**
+    (issue #1692, the #1725 build, card 2): it is not separately determined,
+    so the position's profile interval on |Σ occ·m| goes on its row instead
+    (:func:`~rietx.strategy.cosited_support.attach_position_intervals`, run
+    first, on every position D2 flags, a stationary angle or an unsupported
+    position).  An angle of such a position follows the rule above.
+
     The ``MOMENT_ANGLE_STATIONARY`` finding is then rebuilt from the rows in
     place, so it quotes the intervals.
 
@@ -596,7 +603,9 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
         modulus_profile_withheld,
         moment_angle_stationary_diagnostics,
     )
+    from .cosited_support import attach_position_intervals
 
+    positions = attach_position_intervals(refinement, data, cancel=cancel)
     result = refinement.result_
     stage = result.stages[-1] if result is not None and result.stages else None
     tests = getattr(stage, "moment_angle_tests", None) or []
@@ -606,8 +615,11 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     rows = {r.path: r for r in result.parameters}
     # each flagged site's modulus, which steps from its esd, after the angles
     # a free flat rotation stopped, where one has a half-width to step from
-    # (none means no curvature either, ``_half_widths``)
-    moduli = [m for m in flagged_moduli(passed.paths) if m in rows and rows[m].vary]
+    # (none means no curvature either, ``_half_widths``).  A co-sited modulus
+    # already carries its position's interval
+    cosited = {p for c in positions.values() for p in c.paths}
+    moduli = [m for m in flagged_moduli(passed.paths)
+              if m in rows and rows[m].vary and m not in cosited]
     paths = [p for p in conditional_angles(passed) if p in passed.half_widths] + moduli
     withheld = {}
     for path in paths:
@@ -631,6 +643,7 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
             row.interval = interval
     (rebuilt,) = moment_angle_stationary_diagnostics(stage, result.parameters,
                                                      withheld=withheld,
+                                                     positions=positions,
                                                      structure=refinement.fitted_structure)
     diagnostics = list(result.diagnostics)
     # the finding is MOMENT_ANGLE_FLAT_ROTATION where the round's own
