@@ -305,7 +305,7 @@ Once `lor_strain` has refined, reflections at similar angles stay broader along
 some directions than along others, and the difference curve shows a
 width-shaped misfit on those reflections alone.
 `FitReport.strain` measures that from the observed peak widths and names the broadest and
-narrowest directions with their width ratio.
+narrowest directions with their width ratio, where the data tell both widths from zero.
 Anisotropic crystallite size and a peak split by too high a symmetry also
 broaden some directions more than others, and `FitReport.strain` fits the
 tan θ form alone, so rule them out before quoting the coefficients.

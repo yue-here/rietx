@@ -47,7 +47,7 @@ const trace = (): Trace => ({
     { index: 1, label: "T310", x: 310, status: "converged", rwp: 0.051,
       marks: ["SEQUENTIAL_RESEED"],
       findings: [{ code: "BOUND_HIT", level: "warning" },
-                 { code: "HIGH_CORRELATION", level: "warning" }] },
+                 { code: "HIGH_CORRELATION", level: "info" }] },
     { index: 2, label: "T320", x: null, status: "failed", rwp: null,
       marks: ["SERIES_PATTERN_FAILED"], findings: [] },
     { index: 3, label: "T330", x: 330, status: "converged", rwp: 0.2,

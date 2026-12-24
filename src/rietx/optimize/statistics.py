@@ -1012,14 +1012,8 @@ def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
     intensity, which is the shortcut a caller reaches for when they mean
     "ignore this bit" and declare a component instead of excluding a region.
 
-    Reported and **not thresholded**.  The 0.25 that fires
-    ``BACKGROUND_ABSORPTION`` was measured for background blocks — 0.01-0.03 for
-    a stiff background against 0.46 for a flexible one — and nothing has
-    measured what separates a healthy declared peak from a parasitic one.  A
-    threshold copied across would be a number wearing evidence it does not have,
-    so this ships as a number a reader judges, and the WP records the separation
-    it measured either way (root CLAUDE.md: a new correction ships with a record
-    field, never an Rwp comparison).
+    Reported and **not thresholded**: a number a reader judges, as the
+    background's is.
 
     ``peak_prefixes`` is the same set :func:`background_absorption` excludes, so
     the two statistics partition the declared components between them rather
@@ -1261,8 +1255,8 @@ def _roughness_nuisance(path: str, peak_prefixes: frozenset[str]) -> bool:
     :func:`background_absorption` excludes and :func:`extra_peak_absorption`
     takes, so all three read one partition of the declared components: a
     declared sharp peak is not background flexibility, and projecting its
-    columns out here would quietly shrink the very partial R² this guard is
-    read from.  Required rather than defaulted, for the reason stated one
+    columns out here would quietly shrink the very partial R² this screen
+    reports.  Required rather than defaulted, for the reason stated one
     function up.
     """
     return (path.endswith(".scale")
@@ -1284,17 +1278,20 @@ def roughness_absorption(jac: np.ndarray, free_paths: list[str],
 
     The phase scale and the background are treated as **nuisance** directions
     and projected out of everything first (see :func:`_roughness_nuisance`);
-    without that step every number here saturates near 0.96 and the guard is
-    blind.  Both remaining directions are reported, because they answer
-    different questions:
+    without that step every number here saturates near 0.96 and says nothing.
+    Both remaining directions are reported, because they answer different
+    questions:
 
     * ``instrument.geometry.surface_roughness.*`` keys — how much of the
-      roughness column the displacement block can still reproduce.  High ⇒
-      *roughness is not identifiable from this data* and whatever it refined to
-      is arbitrary.
+      roughness column the displacement block can still reproduce.
     * ``…biso`` / ``…adp.k`` keys — how much of that parameter the roughness
-      block can reproduce.  High ⇒ *the displacement parameter is hiding in
-      roughness*, so its esd understates its true uncertainty.
+      block can reproduce.
+
+    Reported and **not thresholded** (WP-2005).  With roughness planted on the
+    patterns of three laboratories, a line at 0.9 fired on 7 of 9 fits that
+    recovered it within 1.5 esd and on 6 of 9 cut to start at 40°, where b's
+    esd was five to ten times larger.  So the esd separates the two and this
+    number does not.
 
     Measured on a synthetic large-cell lab pattern with scale, background, both
     Biso and both Suortti parameters free, varying only the low-angle cutoff:
@@ -1305,9 +1302,8 @@ def roughness_absorption(jac: np.ndarray, free_paths: list[str],
     R²(roughness b)         0.06   0.62   0.91   0.93   0.95
     ======================  =====  =====  =====  =====  =====
 
-    i.e. the statistic tracks the thing that actually determines
-    identifiability — how many *reflections* fall in the range where the
-    depression has a lever arm — rather than the nominal 2θ limit.
+    i.e. the statistic tracks how many *reflections* fall in the range where
+    the depression has a lever arm, rather than the nominal 2θ limit.
 
     As for :func:`background_absorption`, pairwise ρ is the wrong statistic (a
     block of many coefficients absorbs collectively while every individual |ρ|

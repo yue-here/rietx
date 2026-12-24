@@ -26,7 +26,7 @@ for row in result.qpa.phases:
 | `QuantitativePhaseAnalysis.crystalline_only` | `True`: the fractions are of the modelled crystalline content alone |
 | `QuantitativePhaseAnalysis.unmeasured_phases` | the phases with no fraction: no reflection in range, or a scale a stage held |
 | `QuantitativePhaseAnalysis.unmeasured_held` | the part of that list a stage held while a reflection is in range at the answer |
-| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list with no Z·M·V: a phase fitted by Pawley (`Phase.intensities`), or one holding extracted intensities with no calibrated cell mass |
+| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list with no Z·M·V: a phase fitted by Pawley (`Phase.intensities`), one holding extracted intensities with no calibrated cell mass, or one that states a cell and no atoms |
 | `QuantitativePhaseAnalysis.microabsorption` | the `MicroabsorptionCorrection` record, when the correction ran |
 | `QuantitativePhaseAnalysis.microabsorption_skipped` | why it did not run, when a phase asked for it |
 | `QuantitativePhaseAnalysis.weight_fraction_covariance` | the covariance of the uncorrected fractions, a square matrix in `phases` order, or `None` when the esds are `None` |
@@ -233,8 +233,8 @@ It then reports a fraction with an ordinary esd, [`PHASE_UNCONSTRAINED`](diagnos
 
 Issue #1213 measured this on rietx's own simulated data.
 The specimen was LaB₆ alone, with a broad LaB₆ component the model lacked, and the model added a cubic perovskite whose lines lie within 0.3 % of LaB₆'s.
-The fit reported the absent perovskite at 17.7 ± 2.2 wt %, with [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) and [`BACKGROUND_ABSORPTION`](diagnostics-refinement.md#background_absorption), and its profile reached an excess of 0.31 with the fit admissible.
-A real CaF₂ phase at 3 nm in the same family draws `BACKGROUND_ABSORPTION` too, and `BOUND_HIT` under the same bounds, so every single-fit rule the issue tested either fired on both or missed the absent phase.
+The fit reported the absent perovskite at 17.7 ± 2.2 wt %, with a [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) and a high `Identifiability.background_absorption`, and its profile reached an excess of 0.31 with the fit admissible.
+A real CaF₂ phase at 3 nm in the same family reads as high, and draws `BOUND_HIT` under the same bounds, so every single-fit rule the issue tested either fired on both or missed the absent phase.
 
 The check that separated them is a rival model.
 Add a broad copy of the phase whose lines coincide (here a second LaB₆ phase with a small size seeded), free its scale and its size, and refit.
@@ -315,6 +315,7 @@ A phase with `Phase.intensities = "pawley"` has no fraction either: its intensit
 `QuantitativePhaseAnalysis.unmeasured_phases` and `structure_free_phases` both name it.
 The other fractions are relative among the phases fitted from a structure.
 For a fraction of the Pawley phase, fit it from a structure, or calibrate its cell mass as the next section describes.
+Where the phase states a cell and no atoms, `PhaseQuantity.cell_mass`, `PhaseQuantity.zmv` and the composition are `None` too.
 
 ### A phase with no known structure (PONKCS)
 

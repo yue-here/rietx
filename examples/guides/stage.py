@@ -60,7 +60,7 @@ assert result.stages[-1].window_area_tol == 0.02  # `run_stage`'s default window
 assert plan_ref.result_.stages[-1].window_area_tol is None  # a declared stage records none
 assert sorted(p.path for p in result.parameters) == sorted(
     p.path for p in plan_ref.result_.parameters)
-assert "FROZEN_COMPILE_STALE" not in {d.code for d in result.diagnostics}
+assert abs(result.stages[-1].rwp - result.statistics.rwp) < 5e-3 * result.statistics.rwp
 again = ref.branch().run_stage(data, rx.Stage("again", []), two_theta_limits=(15, 130))
 assert f"{again.statistics.rwp:.4f}" == "0.0946"
 # The page's cell sentence: the preset's a against GSAS's converged a in the

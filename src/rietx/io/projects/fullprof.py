@@ -5726,7 +5726,8 @@ def from_structure(structure: Structure, *,
         refuse_operation_list,
         refuse_parent_cell,
     )
-    from .export_loss import check_strict, setting_changed
+    from .export_loss import check_strict, refuse_without_atoms, setting_changed
+    refuse_without_atoms(structure, "write_fullprof_pcr()")
     check_strict(strict, diagnostics)
     job, lambda1, lambda2, ratio = _radiation(instrument, strict=strict,
                                               diagnostics=diagnostics)

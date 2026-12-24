@@ -1022,9 +1022,9 @@ class RoughnessSuortti(_InheritsDeclaredDefaults):
     peak moves out as sinθ_min grows.  Past b ≈ 3 the correction is effectively
     dead and its gradient is flat, so an optimiser that wanders there stalls.
     Two things guard this: the staged plan seeds ``b`` near the sensitive
-    region rather than at its floor of 0, and the ``ROUGHNESS_UNCONSTRAINED``
-    diagnostic fires on *either* dead branch by measuring the modelled
-    depression over the fitted window instead of looking at ``b`` itself.
+    region rather than at its floor of 0, and
+    ``RefinementResult.roughness_depression`` reads near zero on *either* dead
+    branch, since it is the modelled depression and not ``b`` itself.
     ``max = 5`` bounds the excursion without pretending the bound is physics.
 
     Two properties the rest of the code relies on:

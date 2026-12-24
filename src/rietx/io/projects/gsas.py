@@ -1990,7 +1990,9 @@ def from_structure(structure: Structure, *, title: str = "",
         refuse_parent_cell,
         refuse_propagation_vector,
     )
+    from .export_loss import refuse_without_atoms
 
+    refuse_without_atoms(structure, "write_gsas_exp()")
     if len(structure.phases) > _WRITE_MAX_PHASES:
         raise ValueError(
             f"a .EXP states its phase types on one 'EXPR NPHAS' record of "

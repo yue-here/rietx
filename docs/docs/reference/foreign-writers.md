@@ -18,6 +18,8 @@ TOPAS writes `@` or `!`, or a name where a tie needs one and after a fit.
 FullProf writes one codeword number per free parameter, and a tied value shares its source's number.
 GSAS writes `Y` on the cell record and its `X`, `U` and `F` letters on a site's.
 
+Every writer refuses a phase that states a cell and no atoms, because its one atom is a placeholder the other program would calculate from.
+
 ```python
 import tempfile
 from pathlib import Path
