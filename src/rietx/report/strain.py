@@ -97,21 +97,39 @@ _QUOTABLE_WEIGHT_FRAC = 0.01
 #: for; four converge on the injection test.  See :func:`_strain_errors`.
 _GAUSS_NEWTON_ITERATIONS = 4
 
+#: the trust region of one extraction step.  A step broadens a peak by at most
+#: this many times its own FWHM (1: it at most doubles) ...
+_STEP_BROADEN_FWHM = 1.0
+#: ... narrows it by at most this many (0.5: it at most halves) ...
+_STEP_NARROW_FWHM = 0.5
+#: ... and changes its intensity by at most this fraction, either way.
+#: *(Chosen: WP-2348, 2026-12-09 — the three steps' grounds and measurements
+#: are their rows in ``rietx._audit``.)*
+_STEP_AMPLITUDE = 0.5
+
+#: most steps shared by the whole phase before the per-reflection ones.  They
+#: stop at the first whose Λ no group's trust region holds, so this is a
+#: runaway guard.  A step whose amplitude alone was held does not repeat.
+#: *(Chosen: WP-2348, 2026-12-09 — a cost bound; ``rietx._audit`` has the row.)*
+_SHARED_STEPS_MAX = 4
+
 
 def _bounded(current: np.ndarray, step: np.ndarray | float,
              reach: np.ndarray, floor: np.ndarray) -> np.ndarray:
     """``current + step``, the step held inside the extraction's trust region.
 
     ``reach`` is the Λ that moves a group's narrowest member's FWHM by that
-    FWHM.  A step may raise Λ by one reach and lower it by half of one, so
-    it at most doubles or halves the peak's width, as the amplitude step's
-    ±50 % at most halves its height.  It never goes below ``floor``, where a
-    member's Lorentzian width reaches zero.  Without this a near-collinear
-    group took steps of 10⁴ FWHM (WP-2348), and the profile, which clamps a
-    negative width to zero, stopped agreeing with the Λ the arm reported.
+    FWHM.  A step may raise Λ by ``_STEP_BROADEN_FWHM`` reaches and lower it
+    by ``_STEP_NARROW_FWHM``, so it at most doubles or halves the peak's
+    width, as ``_STEP_AMPLITUDE`` at most halves its intensity.  It never
+    goes below ``floor``, where a member's Lorentzian width reaches zero.
+    Without this a near-collinear group took steps of 10⁴ FWHM (WP-2348), and
+    the profile, which clamps a negative width to zero, stopped agreeing with
+    the Λ the arm reported.
     """
     reach = np.where(np.isfinite(reach), reach, 0.0)
-    return np.maximum(current + np.clip(step, -0.5 * reach, reach), floor)
+    return np.maximum(current + np.clip(
+        step, -_STEP_NARROW_FWHM * reach, _STEP_BROADEN_FWHM * reach), floor)
 
 
 def _components(model: CompiledModel, values: dict[str, float], ip: int
@@ -288,8 +306,8 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
     amp_factor = np.ones(n_group)   # multiplicative: each step scales the current
     weight = np.zeros(n_group)
     h_lambda = 1e-6
-    # the shared steps run until one lands inside every group's trust region,
-    # at most as many as the per-reflection steps that follow
+    # the shared steps run until no group's trust region holds the step in Λ,
+    # at most ``_SHARED_STEPS_MAX`` of them
     shared, n_shared, done, first = n_iter > 0, 0, 0, True
     while done < max(n_iter, 1):
         y = y_other.copy()
@@ -352,13 +370,14 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
                 step, *_ = lapack.lstsq(design, delta, rcond=None)
             except np.linalg.LinAlgError:
                 return np.zeros(n), np.zeros(n)
-            amp_factor[live] *= 1.0 + np.clip(step[0], -0.5, 0.5)
+            amp_factor[live] *= 1.0 + np.clip(
+                step[0], -_STEP_AMPLITUDE, _STEP_AMPLITUDE)
             free = d_lambda[live] + step[1]
             d_lambda[live] = _bounded(d_lambda[live], step[1], reach[live],
                                       floor[live])
             n_shared += 1
             held = np.isfinite(reach[live]) & (d_lambda[live] != free)
-            shared = bool(held.any()) and n_shared < n_iter
+            shared = bool(held.any()) and n_shared < _SHARED_STEPS_MAX
             continue
         design = np.hstack([col_a[:, live], col_w[:, live]])
         # rcond, not the machine-precision default: peaks that merely *overlap*
@@ -381,7 +400,8 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
                 return np.zeros(n), np.zeros(n)
             break
         n_live = int(live.sum())
-        amp_factor[live] *= 1.0 + np.clip(step[:n_live], -0.5, 0.5)
+        amp_factor[live] *= 1.0 + np.clip(
+            step[:n_live], -_STEP_AMPLITUDE, _STEP_AMPLITUDE)
         d_lambda[live] = _bounded(d_lambda[live], step[n_live:], reach[live],
                                   floor[live])
         done += 1
