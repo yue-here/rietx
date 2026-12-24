@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #@@PR@@ (17th session); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -159,21 +159,6 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
-- **2026-12-24, from a probe of PR #2503 (filed in PR #2599): a Rietveld phase hidden under a Pawley phase reads as
-  present whether or not it is there.** New with #2503, unreleased (1.14.0 predates it); synthetic
-  patterns, at `0b6208092` and `0d06d74e8`. It needs every line under the Pawley phase's and a scale no
-  stage refines. An absent phase stored at 0 to 0.01 of a reference scale reads 0 to 1.5σ and is held
-  with the warning. At 0.3 to 10 it reads 60 to 86.5σ, its cell and Biso are freed, and no
-  `PHASE_UNCONSTRAINED` names it. Beside a real third phase, an absent one stored at 0.02 (15.8σ) got
-  15.1(1) wt% where 0 is right, Rwp 0.130 either way, with no diagnostic about it.
-  *Cause:* `refine._answer_significance` steps the scale with the Pawley intensities held (15th session,
-  item 1), and they have absorbed what the stored scale left. The message's caveat is skipped at 3σ or more.
-  *Two candidate fixes, neither chosen.* (a) Read it with the intensities free too and take the lower: 10
-  of 12 full-overlap fits fall under 3σ, two reach 3.7 and 3.8, a phase in the clear stays at 279σ. This
-  reopens item 1, whose 152σ for that reading the probe did not reproduce. (b) The share of the scale's
-  column inside the Pawley columns (≥ 0.990 under full overlap, ≤ 0.066 otherwise): a threshold and an audit row.
-  `test_the_scale_is_read_with_the_pawley_intensities_of_the_answer` pins today's reading and would change.
-  *Older and weaker:* a refined scale read 5.6σ from one start, 33σ on one seed of five; `HIGH_CORRELATION` fires.
 - **2026-12-13, from WP-2352 (closed): two more texts now send a structure-free fit to
   Pawley.** SKILL.md §2's Pawley paragraph prefers it to Le Bail, and the manual's
   `reference/refinement.md` § Le Bail passes shows why: on a Lorentzian-rich synthetic
@@ -830,6 +815,9 @@ ruling.
       crashes, and the Pawley phase reads as unseen after a Rietveld fit (WP-2392's trial).
       *(2026-12-22, 15th session: two causes in `refine._answer_significance`, both fixed;
       PR #2503.)*
+- [x] A Rietveld phase wholly under a Pawley phase's lines read as present, whether or not it was
+      there (probe of #2503). *(2026-12-24, 17th session: the reading is marginal over the Pawley
+      intensities; PR #@@PR@@.)*
 - [x] The two missing overlap-group tests of WP-2374 (`PawleyBlock.overlap_groups`, the two
       suggestion texts). *(2026-12-22, 15th session: four assertions and one hand-built
       block; each planted error now fails two tests.)*
@@ -862,6 +850,88 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-24 (17th session) — a phase hidden under a Pawley phase's lines no longer reads as present
+
+A fit can treat one phase by Pawley and the others from their structures. If every line of one of
+those others lies under a Pawley line, the pattern cannot show whether that phase is there, because
+the Pawley intensities can draw any line they cover. Since PR #2503 rietx called such a phase clearly
+present, freed its cell and gave it a weight fraction, even on patterns made without it. It now reads
+as unseen, its cell is held, and a warning says the data cannot show whether it is there. A phase with
+lines of its own is still seen on those lines.
+
+*Cause.* `refine._answer_significance` read the scale with the Pawley intensities held. They had
+already absorbed whatever the stored scale left under their lines, so the reading was of the stored
+value. It is now marginal over them: `statistics.marginal_rows` projects their columns out of the
+other columns and out of the residual, and the existing readers run on what is left. A column that
+keeps no more than `PINV_RCOND` of its square is absorbed and reads 0σ. There is no new constant.
+
+*Why the 15th session read 152σ and the probe did not.* In the 15th session's case both cells were equal and
+fixed, so the hidden scale's column lay exactly in the Pawley span. The pseudo-inverse drops such a
+direction, and it hands back a small esd instead of none. In that case it returns 514σ for the stored
+value. The 152 itself was not reproduced. The probe's cells differed by 2e-4 to 3e-4 or were free, so
+nothing was dropped. With the cells offset by 1e-6, 1e-5, 1e-4 and 1e-3 the reading is 0.46, 4.9, 48.7
+and 258σ, and 3.6σ with cell and width free.
+
+*The three candidates* (Si or a cubic alloy beside a Pawley phase, simulated, counting noise; 24 seeds
+unless said):
+
+| case | held, as #2503 | (a) marginal | (b) lower of the two |
+|---|---|---|---|
+| absent, all lines covered, stored at 0 to 1 | up to 86.5σ | median 0 to 0.9, 2 of 168 over 3σ, highest 3.64 | at most (a) |
+| present, all lines covered, stored at 1 | 255σ | median 0, 2 of 168 over 3σ | at most (a) |
+| present, lines clear | 279σ | 279σ | 279σ |
+| present, a few weak clear lines, stored at 0 (6 seeds) | 1.0σ | 9.3σ | 1.0σ, so not seen |
+
+(b) still follows the stored scale, and it calls a visible phase unseen. (c), the share of the scale's
+column inside the Pawley span, runs from 0.0002 to 1 for a hidden absent phase, whose cell wanders. It
+is 0.99 for a phase visible at 12.8σ, so no threshold separates the two.
+
+*Settled by Claude* under those measurements and Rule 1, not yet checked blind: (a). It replaces the 15th
+session's item 1. The two reasons given there do not hold: the 152σ was the dropped direction, and
+another Rietveld phase's scale is left out because the hold could land on a phase that is there, while
+a Pawley phase is never held.
+
+*At the package's own decision* (10 seeds, a third phase present). Stored at 0, 0.01, 0.02, 0.05, 0.3,
+1, 3 or 10 times the reference, or refined, a hidden phase is held and named by
+`PHASE_UNCONSTRAINED` 10 times of 10 in every row, absent or present. A present phase in the clear is
+seen 10 of 10 at 130 to 280σ. An absent one in the clear is held in every row bar one refined fit at
+3.39σ. The weight fraction of a hidden phase whose scale is not refined still follows the scale handed in
+(15 wt% at 0.02), as for any unseen phase, and the warning now stands beside it. On the 11-BM NAC pattern, CaF2
+beside Pawley NAC reads 586σ over 2-24° and 646σ over 2-50°. Given a wrong cell, it reads 0 and is held.
+
+*What is left.* La/I in the CsCl arrangement under a body-centred Pawley phase, absent and stored at 1, where it
+carries 93 % of the Pawley phase's intensity: 7 of 24 fits still read over 3σ (highest 14), and 4 of 24
+with the scale refined (highest 102, the Pawley phase having walked off). At 0.3 or less, none of 24. The old
+reading was wrong on all 24.
+
+*Siblings.* The refined scale's reading had the older, weaker form (up to 320σ on a hidden phase)
+and is fixed by the same call. Clean, read in the code: esds, `HIGH_CORRELATION`, `FLAT_DIRECTION`,
+discarded directions and the QPA esds take the covariance with the intensities in it; a series
+copies each pattern's reading; a joint fit refuses a Pawley phase beside Rietveld ones. Left, still
+read with the intensities held: the stage-start line screen, which only chooses what to hold before
+the solve; `soft_modes`; the background and roughness absorption tables; and the scale-B separation
+test. For the last, a phase over 26-48° beside Pawley lines refined to a scale of 0.0004(8274) and B
+of −4.6(15671) with no hold. The same fit with both phases from structures did the same, so the
+gap is not Pawley's. `FLAT_DIRECTION` fired on both.
+
+*Fits with no Pawley phase are unchanged.* Fifteen test files (750 tests) were run on main's source and on
+this branch with every result and every significance reading hashed: 1096 distinct records, equal in
+both.
+
+*Tests.* In `tests/test_pawley_beside_rietveld.py`, the test that pinned the old reading (257σ) and the old
+message's test are replaced by tests of the hidden phase (absent and present), of weak clear lines
+against the full-matrix solution, and of a failed eigensolve; two in `tests/test_covariance_scaling.py`.
+On main's source eight of the cases fail. `/code-review high` found one fault, fixed: a failed
+eigensolve in the projection would have lost a finished fit.
+
+*Gates* (worktree `.venv`, `[dev,jax]`, win32/x86-64, 6 workers, `not slow`). The 17 files that touch the
+changed functions, the documents and the names: 808 passed, 1 failed, 1 skipped. The one failure was the new
+eigensolve test's own patch target; corrected, its file passes, 26. Ruff, Vale (0 errors) and
+`tests.reader_output` (no change) are clean. The added tests take 6 s, none in the slow tail. No fast or
+full suite: CI runs the first. *Generality*: `_audit.py` is untouched and no heuristic is added.
+
+*Next*: a blind check of the pick, then the 15th session's list.
 
 ### 2026-12-23 (16th session) — the empty-phase refusal names the route for a bare cell
 
