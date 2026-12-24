@@ -357,15 +357,19 @@ to 0.005 of itself. It does not, because the last step's gain is not all that is
 
 | `_GAIN_SHARE` | r2 too high by at most | fits over 0.01 | `detected` changed | trial patterns drawn |
 |---|---|---|---|---|
-| 0.005, as merged in PR #2612 | 0.055 | 11 | 0 | 1 581 |
-| 0.002 | 0.039 | 8 | 0 | 1 780 |
-| **0.0005** | 0.020 | 3 | 0 | 1 990 |
-| 0, no such stop | the reference | the reference | the reference | 2 565 |
+| 0.005, as merged in PR #2612 | 0.060 | 16 | 0 | 2 104 |
+| 0.002 | 0.060 | 13 | 0 | 2 328 |
+| **0.0005** | 0.020 | 5 | 0 | 2 667 |
+| 0, no such stop | the reference | the reference | the reference | 3 457 |
 
-114 fits: the eight standards, 24 patterns made from four of them, 82 simulated of LaMnO₃, fluorapatite and
+142 fits: the eight standards, 24 patterns made from four of them, 110 simulated of LaMnO₃, fluorapatite and
 acridine. Development data, Windows. **Settled by Claude under *Arithmetic accuracy*:** 0.0005. The alternative
-was to keep 0.005 and correct the row, since no verdict moved. The row of `_GAIN_TOL` now names its own limit too:
-under about ten reflections, and on acridine, the second decimal is not held.
+was to keep 0.005 and correct the row, since no verdict moved.
+
+**Open: the other stop on acridine.** `_GAIN_TOL` ends both width fits. On 26 simulated acridine patterns r2 reads up to
+0.067 higher than with both stops 100 times tighter. 23 of those tighter fits reach the cap of 100 steps
+(`_MAX_STEPS`), so the minimum itself is not known. A run with a higher cap would settle whether 0.1 is
+tight enough there. The row says so.
 
 ### 2026-12-24 (fourth) — the last rows that are neither Mike's nor waiting (ghostshift runner, branch `wp2004-last-rows`)
 

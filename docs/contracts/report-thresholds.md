@@ -509,8 +509,10 @@ unchanged, and no threshold moved.
 
 1.34 → 1.35 (WP-2004): ``StrainAnalysis.separable`` and
 ``STRAIN_MAX_GRAM_CONDITION`` (1000) are removed; ``gram_condition`` is the
-number it judged.  A stored report opens without the field.  No other
-threshold moved.
+number it judged.  A stored report opens without the field.  The strain
+screen's second stop, ``_GAIN_SHARE``, goes from 0.005 to 0.0005, so
+``StrainAnalysis.r2`` can fall, by up to 0.054 on 142 fits, none of which
+changes ``detected``.  No other threshold moved.
 
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
