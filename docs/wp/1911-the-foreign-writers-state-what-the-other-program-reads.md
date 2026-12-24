@@ -663,7 +663,7 @@ land alone before the transform exists.
 
 ## Handover log
 
-- **2026-12-24** (ghostshift runner, #2582 only, PR #PRNUM). A FullProf file written from a fit
+- **2026-12-24** (ghostshift runner, #2582 only, PR #2611). A FullProf file written from a fit
   does not hold the fitted background. It holds a flat one at height 10 that FullProf does not
   refine, and until now only the GUI's export window said so. The writer now tells a Python caller
   too, whether or not it is asked to be strict. The GSAS experiment file does the same for a
@@ -710,6 +710,12 @@ land alone before the transform exists.
       and `.instprm` writers name theirs.
     - `GSAS2_CIF_FIELD_NOT_WRITTEN` also fires for a preferred orientation at r = 1 and a texture
       whose coefficients are all 0, where nothing is lost.
+  - Review: `/code-review high` found one defect, a stale GUI help-key fixture, now fixed. The
+    generality judge has not run on the four new audit rows, nor a blind check on the two messages.
+  - Tests (Windows 11, Python 3.12, `[dev]`), targeted files only, no fast or full selection: 847
+    passed, 1 skipped, 1 xfailed on the final code, and the FullProf, GSAS-II and background files
+    before it, 974 passed with the stale fixture the one failure. `tests.reader_output` exits 0;
+    it runs no writer. Ruff clean, Vale 0 errors.
   - Next: the maintainer's decisions on Parts B to D. Writing the fitted background itself is a
     possible later feature. FullProf takes points, or a Chebyshev series (`Nba = -5`), and either
     needs the pattern's 2θ range, which the writer is not given.
