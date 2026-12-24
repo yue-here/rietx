@@ -116,6 +116,7 @@ from .model.origin import (
     compile_origin,
 )
 from .model.peak_equations import WIDTH_TARGETS
+from .model.preferred_orientation import refuse_unstated_texture
 from .model.profiles.caglioti import (
     _MIN_GAMMA_G2,
     gaussian_fwhm,
@@ -3617,6 +3618,21 @@ def _refuse_without_atoms(structure: Structure, mode: Mode, verb: str, *,
         + ("set its intensities='pawley' to refine them beside the other phases"
            if beside else
            "pass mode='pawley', which refines the intensities"))
+
+
+def _refuse_unstated_texture(structure: Structure, instrument: Instrument,
+                             mode: Mode, verb: str) -> None:
+    """Refuse ``verb`` where a texture it would draw has no specimen geometry.
+
+    ``compile_model`` refuses the same thing, and inside a fit that is after
+    the first stage has begun (WP-2369).  A Le Bail or Pawley phase draws no
+    texture, so its block is not asked about.
+    """
+    for ip, (phase, pm) in enumerate(zip(
+            structure.phases, phase_modes(structure, mode), strict=True)):
+        if phase.texture is not None and pm not in ("lebail", "pawley"):
+            refuse_unstated_texture(instrument.geometry.kind,
+                                    f"phases.{ip}.texture", verb)
 
 
 def _draw_without_atoms(model: CompiledModel, structure: Structure) -> None:
@@ -8737,6 +8753,7 @@ class Refinement:
         # positions a cell gives
         if not self._evaluating:
             _refuse_without_atoms(self.structure, mode, "fit()")
+            _refuse_unstated_texture(self.structure, self.instrument, mode, "fit()")
         self._retry_specimen_absorption()
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
@@ -10050,6 +10067,8 @@ class Refinement:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
         _refuse_without_atoms(self.structure, mode or self._mode, "run_stage()")
+        _refuse_unstated_texture(self.structure, self.instrument,
+                                 mode or self._mode, "run_stage()")
         self._retry_specimen_absorption()
         phase_support_sigma = check_phase_support_sigma(phase_support_sigma)
         shift_over_esd_tol = check_shift_over_esd_tol(shift_over_esd_tol)

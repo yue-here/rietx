@@ -197,6 +197,7 @@ from .refine import (
     _refuse_flags,
     _refuse_part_of_a_rotation,
     _refuse_unreadable_rows,
+    _refuse_unstated_texture,
     _refuse_without_atoms,
     _refuse_without_phases,
     _released_stays_fixed,
@@ -2676,9 +2677,10 @@ class JointRefinement:
             raise NotImplementedError(
                 f"phase(s) {held} declare intensities='extracted', which a joint "
                 "fit does not honour yet. Fit each pattern with Refinement.fit.")
-        for s in self.mtable.structures:
+        for s, ins in zip(self.mtable.structures, self.mtable.instruments, strict=True):
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
             _refuse_without_atoms(s, mode, "refine_joint()", beside=False)
+            _refuse_unstated_texture(s, ins, mode, "refine_joint()")
         data = list(data)
         n = self.n_patterns
         if len(data) != n:

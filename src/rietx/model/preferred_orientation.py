@@ -203,6 +203,22 @@ TEXTURE_SAMPLE_PSI_DEG = {
 }
 
 
+def refuse_unstated_texture(kind: str, path: str, verb: str = "") -> None:
+    """Refuse the texture block at ``path`` where geometry ``kind`` has no ψ.
+
+    ψ is where the specimen's axis sits, which only a stated geometry says
+    (WP-2015), and 0° and 90° give different answers.  ``compile_model`` asks,
+    and so does each fitting call before any work (WP-2369), with ``verb`` its
+    own name.
+    """
+    if kind in TEXTURE_SAMPLE_PSI_DEG:
+        return
+    raise ValueError(
+        f"{verb + ': ' if verb else ''}{path} needs the specimen geometry, and "
+        f"instrument.geometry.kind is {kind!r}; state it as one of "
+        f"{sorted(TEXTURE_SAMPLE_PSI_DEG)}")
+
+
 def texture_term_weights(degrees, psi_deg: float) -> np.ndarray:
     """w_t = √(4π/(2l+1))·P_l(cos ψ) for each term's degree l.
 
