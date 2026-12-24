@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-23 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads very slowly (open task), Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; the magnetic and symmetry-mode tolerances: seven closed with tests, eight stay unaudited, ruled by Mike (PR #2554); `peaklist._MIN_ROWS` and `LINE_DISPERSION_TOL` are open
+Milestone: generality · Status: 🔄 2026-12-23 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads in linear time, Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; the magnetic and symmetry-mode tolerances: seven closed with tests, eight stay unaudited, ruled by Mike (PR #2554); `peaklist._MIN_ROWS` and `LINE_DISPERSION_TOL` are open
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -198,11 +198,11 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
 - [x] Set `TWIN_DISTANCE`'s bar (§ Rulings 16): 0.005 on each fractional coordinate, in
       `_sites_listed_twice`, the moment test in `_drop_listed_twice` and the messages. The
       constant is now `DUPLICATE_COORD_TOL`.
-- [ ] A CIF with a long embedded text field reads in quadratic time. Five patterns begin `^\s*`
+- [x] A CIF with a long embedded text field reads in quadratic time. Five patterns begin `^\s*`
       under `(?m)`, and `\s` crosses line ends, so each blank line rescans the rest of the run:
       `magcif.refuse_draft_tags` and `refuse_modulation` (run once per tag, on text whose fields
       were just blanked), and three in `cif._magnetic_content`. `[^\S\n]*` stays on the line.
-      Measured in the 2026-12-22 (later) entry.
+      Measured in the 2026-12-22 (later) entry. (2026-12-24, branch `wp2006-cif-text-speed`.)
 - [x] The export dialog writes a GSAS-II `.instprm` for an unstated instrument, with no
       `Diff-type` line and the omission named, where it refuses today. Yue ruled on
       2026-12-17 (WP-2378) that a person exports "just without those settings", and
@@ -352,6 +352,52 @@ reading defaults.
 
 ## Handover log
 
+- **2026-12-24** — A CIF that carries its reflection list now opens in under a second.
+  It took 6 s at 8 000 reflections, and four times as long for twice the list. No file is read
+  differently. Branch `wp2006-cif-text-speed`, with no PR of its own: it joins a batch.
+  *Done*: the five patterns take `magcif._INDENT`, `^[^\S\n]*`, which stays on its line. Two
+  siblings of the same shape changed with them: `zip_collection._PDCIF_TAG` and
+  `instrument_profile._TOF_TYPE_LINE`. The sweep below found one more that a real file can meet:
+  `topas._BKG_SLOT` had two `\s*` side by side, so a `.inp` with 8 000 commented lines after its
+  `bkg` list took 3.9 s. It takes 0.18 s. `refuse_draft_tags` blanks the text fields once and not once per tag.
+  *Measured* (win32, Python 3.12, `[dev]`, other runners on the machine), seconds for one
+  `structure_from_cif`, with SHELXL-style reflections appended to `cod_1000055.cif` and to the
+  Cr2WO6 magCIF of `test_magcif`:
+
+  | reflections | nuclear, before | after | magnetic, before | after |
+  |---|---|---|---|---|
+  | 0 | 0.008 | 0.008 | 0.07 | 0.04 |
+  | 1 000 | 0.10 | 0.010 | 0.19 | 0.04 |
+  | 2 000 | 0.41 | 0.012 | 0.38 | 0.05 |
+  | 4 000 | 1.7 | 0.035 | 2.6 | 0.06 |
+  | 8 000 | 6.1 | 0.05 | 9.2 | 0.08 |
+  | 32 000 | not run | 0.15 | not run | 0.16 |
+  | 168 000 | not run | 0.56 | not run | 0.80 |
+
+  *Tests*: `tests/test_reader_text_speed.py`. Both indents find the same tags at the same places in
+  every CIF, dictionary and `.instprm` in the tree, in `test_magcif`'s magCIFs, and after every run
+  of up to three whitespace characters out of eleven kinds. The speed test reads 1 000 and 16 000
+  reflections (or commented lines, for TOPAS) and holds the ratio under 64. Linear work gives 16 at most and quadratic work 256.
+  With `^\s*` put back the two CIF ratios were 200 and 137, and it failed. A third test refuses the next multi-line
+  pattern in `src` that opens with `^\s*`.
+  *Swept, and left*: 387 of the 388 `re` calls in `src` were run on repeated text of 250 to 8 000
+  characters. The 388th is built from a staged file's name. Nobody's file is known to hit what is left:
+  - `magcif._KVEC_BLOCK`, `_DRAFT_KVEC_BLOCK` and `_K_ROWS_END` cross lines too. They are slow only
+    where thousands of blank or comment lines stand between a k tag and its value, or after the
+    file's last k with no tag following: 4.5 s and 2 s at 8 000 lines. Comment lines put at 40 other
+    places in the same magCIF read in linear time. `\n\s*+` would close them.
+  - TOPAS input: `_MACRO_DEF`, `_FOR_HEAD`, `_ANY_CALL`, `_ADP_WINDOW` and the three `_TAIL_*` need
+    a run of blank text (a blanked comment) between a keyword or an `@` and what should follow it,
+    with the wrong thing after the run. Commented lines put at up to 25 places in each of four
+    `.inp` files read in linear time at every one. `_MACRO_DEF` is cubic, 2.7 s for a bare `macro` before 1 200 blank lines.
+  - `xrdml._COMMENT` needs thousands of `<!--` never closed.
+  - The rest see one token, one label or one line: `magcif._SU` and `_K_VALUE`, `pdcif._SU`,
+    `xy._COMMA_IN_NUMBER`, `peaklist`'s row, `fullprof._FILES`, `fullprof_ins8`'s key list,
+    `base._TEMP_K_RE`, the superspace symbols, the species and volume patterns, and one name search
+    in `gui/session.py`. The `.rxt` parser uses no regular expression.
+  *For whoever lands PR #2474*: it conflicts with the batch in `cif.py`, at the "no atom sites
+  found" refusal, with or without this change. These lines merge clean, and #2474 adds no pattern
+  of this shape.
 - **2026-12-23 (3rd session)** — `MODE_ATOL`'s gap depends on the machine, and its audit row now says so.
   The slow test of PR #2554 failed on one GitHub runner (run 51400876094: 3.1e-12 against its bar of
   1e-12) and passed on the same base in run 51370918250.

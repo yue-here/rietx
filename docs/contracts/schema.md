@@ -1406,10 +1406,10 @@ Also in 0.64 (WP-2018): ``CandidateGroup.delta_bic`` may be ``None``, where the
 predicted χ² is not positive, and was 0 there.  ``ParameterCandidate.delta_bic``
 and ``CandidateGroup.delta_bic_raw_n``, already optional, are ``None`` there too.
 
-Also in 0.64 (WP-2005): ``RefinementResult.roughness_depression`` and
-``PatternResult.roughness_depression`` are new, ``None`` where the geometry
+Also in 0.64 (WP-2005): ``RefinementResult.roughness_intensity_decrease`` and
+``PatternResult.roughness_intensity_decrease`` are new, ``None`` where the geometry
 declares no roughness.  ``SeriesEntry`` gains ``restraints``, ``absorption``,
-``microstructure``, ``air_scatter_chi2_share``, ``roughness_depression`` and
+``microstructure``, ``air_scatter_chi2_share``, ``roughness_intensity_decrease`` and
 ``low_angle_residual``, each a copy of the pattern's own result field and empty where that is.
 
 Also in 0.64 (WP-2005): ``Identifiability.roughness_absorption`` is new, R² of

@@ -83,9 +83,10 @@ from .restraints import (
 #:
 #: The slack is **not** a physical constant and is cited to nobody: 0.4 Å is
 #: the tolerance bond-perception software conventionally allows, and it decides
-#: which *loop* a row is listed in and nothing else — a pair past it is still
-#: reported, as a contact.  It travels on ``GeometryTable.bond_slack`` so a
-#: reader never has to guess which value produced a table.
+#: which *loop* a row is listed in — a pair past it is still reported, as a
+#: contact — and which pairs ``report/body_misfit.py`` reads as bonded.  It
+#: travels on ``GeometryTable.bond_slack`` so a reader never has to guess which
+#: value produced a table.
 BOND_SLACK_ANG = 0.40
 
 #: A radius criterion is not evidence of a metal-metal bond, so a pair of two

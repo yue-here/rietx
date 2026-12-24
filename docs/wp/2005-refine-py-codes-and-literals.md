@@ -1,6 +1,6 @@
 # WP-2005 — `refine.py`'s codes and its inline literals
 
-Milestone: generality · Status: 🔄 2026-12-23 — rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 2026-12-24: 6 more removed, 14 names left, 4 of them codes, listed in the handover entry
+Milestone: generality · Status: 🔄 2026-12-23 — rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 2026-12-24: 6 more removed, 13 names left, 4 of them codes, listed in the handover entries
 Track: The audits
 Depends on: 2002
 Priority: P3 2026-10-23 — 2002 closed, its last item touching no code here; codes, not actions; a verdict here is a flag the caller reads, and the workaround is to read past it
@@ -91,6 +91,17 @@ its tier.
   small enough to ignore.
 - **2026-12-20, from WP-2004 (PR #2436): the report's background-absorption threshold takes the guard's ruling.** `report.schemas.BACKGROUND_ABSORPTION_NOTABLE` is set equal to `staged.BACKGROUND_ABSORPTION_GUARD` with no factor, so it inherits the guard's tier and stays unaudited until this WP's ruling on the guard (`2005-batch/rulings.md`, the `BACKGROUND_ABSORPTION` row). It decides the report's background sentence and its `decrease_background_flexibility` suggestion, so the three-family measurement covers that use too. When the guard's row is tiered, give the report's row the same tier and evidence in the same change.
 - **2026-12-20, from WP-2004 (PR #2406): the two bands under `DATA_SUPPORT_LOW` and the step band under `PATTERN_UNDERSAMPLED` are tier 2, read in McCusker et al. (1999).** `OBS_PER_PARAMETER_MIN` (3) and `_PREFERRED` (5) quote § 9 (p. 12 of the PDF), `EFFECTIVE_OBS_ALPHA` (2) quotes Altomare et al. (1995) § 2(b), and `STEPS_PER_FWHM_MIN` quotes § 2 (p. 2). So this WP's class C proposal for `DATA_SUPPORT_LOW` now has its constants tiered. The generality judge raised one case against the warning, not the numbers: `DataSupport` counts reflections only, with no restraint rows, so a heavily restrained molecular fit that is well determined below 3 per parameter still gets the warning. That is the code row's question.
+- **2026-11-19, from WP-2017 groups E and F (PR #1577, Q11): `AIR_SCATTER_UNDECLARED` fired where
+  declaring the term moved nothing, and its row is still `unaudited`.** The groups fitted Si SRM
+  640c, cpd-1a and qarr corundum, and cpd-1c with the air term off and on. The code fired on
+  every arm with the term off and on none with it on, including the shipped pick on Si SRM 640c
+  and on cpd-1c, where declaring the term moved the answer 4e-6 and 0.049 esd. Its thresholds
+  are owed a measurement as one of this WP's codes. **Flag:** it has the shape of
+  `EXTINCTION_UNDECLARED`, a warning that a term was not declared, read off the residual,
+  which the maintainer removed on 2026-11-04 (WP-1944, ruling 3: findable through the
+  documentation, never detected from the residual; `342daf5ed`). Read that ruling before
+  re-measuring. Routed by the maintainer's walk on #1577 (comment 6963408737), settled under the
+  WP-filing rule.
 - **From WP-2075 (2026-11-09, PR #1480): `RefinementResult.fit_range` exists on that branch**,
   so the `LOW_ANGLE_UNMODELLED` retext can point at it once #1480 merges. A "below" span
   (`fit_range.outside[*]`, `kind == "below"`) carries `count_share`, `level_ratio_at_cut`
@@ -105,7 +116,9 @@ its tier.
   not only a message: `MODEL_FAR_FROM_DATA_RWP` (0.8, `refine.py:9684`, tier 3 on its own row)
   above all, which is what restored the path guide's 800 K rescue and quarantines tut05-broken's
   scan12. When this WP tiers a code's level or threshold, say in its row that lowering it to
-  `warning` or moving the threshold changes what a series carries.
+  `warning` or moving the threshold changes what a series carries. *(Dated 2026-12-24: PR #1577 removes the
+  0.8 bar. The code now fires where the fit is no better than the background alone, by Hamilton's test at
+  `MODEL_FAR_FROM_DATA_ALPHA` = 0.05. Its two rows say so, and the chain action is as above.)*
 - **From WP-2037 (2026-10-24, second session, PR #1145): this WP's codes are the view's loudest, so their responses decide how quiet it gets.** Over the eight `rietx compare` standards' fits (darwin/arm64), `HIGH_CORRELATION` is 44 % of all warning rows, `FLAT_DIRECTION` takes the running total to 69 % and `FLOOR_HIT` to 87 %. On cpd-1a under `qpa`, 49 of 57 warnings still print in full, 24 of them `HIGH_CORRELATION` and 22 `FLAT_DIRECTION`, because a code still on `_audit.RESPONSE_BASELINE` stays a warning under every purpose. Giving each a response (and its `where`-derived purposes) is what quiets the view; each one given `response="warning"` adds its pair to `tests/silence.py` (`FLOOR_HIT` has one). `rx.diagnostics_summary` and `python -m tests.suite_alarms` re-measure the numbers.
 - **From WP-2002 (2026-10-21, 4th session): tier 2 names seven programs.** `docs/milestones/generality.md` § The rule's tier 2 now reads "by default in an established Rietveld program": GSAS-II, FullProf, TOPAS, RIETAN-FP, BGMN, MAUD and EasyDiffraction, the list rietx-bench runs (the maintainer's instruction). A row resting on a program default names the programs it checked and what each does; a program doing otherwise by default is a dissenter, one without the feature is neither. What each does on peak windows, staging, roughness starts, width limits, dispersion, solver, mode and background seed is in `docs/practice.md`; where each program's manual or source sits is in the maintainer's memory (`foreign-code-sources-on-disk`), and rietx-bench's `tools/` holds BGMN, MAUD, RIETAN-FP and EasyDiffraction's environment beside GSAS-II and FullProf.
 - **From WP-2002 (2026-10-20, PR #1050): `OCCUPANCY_ABOVE_ONE` is new** (`refine._occupancy_flag_diagnostics`, a warning when a refined occupancy exceeds 1, from the B9 ruling). With no significance gate it fires on counting noise about half the time on a freely refined full site (synthetic LaB6, 1.032 ± 0.025). Whether to gate it is with the maintainer; the message quotes the distance above 1 in esds.
@@ -229,6 +242,53 @@ its tier.
 
 ## Handover log
 
+- **2026-12-24** — `roughness_depression` renamed to `roughness_intensity_decrease`, on branch
+  `rename-roughness-intensity-decrease` from stack 9 (ghostshift runner, unattended; no PR, it joins that stack).
+  *Ruling:* Yue, 2026-12-24, on the brief of three names: "Check for confusion and adherence to
+  literature terms then go with your leans". `low_angle_residual` and `StrainAnalysis.narrowest_over_esd` stay.
+  *The word, settled by Claude under that instruction:* the lead's lean was to drop "depression", which reads as
+  a dip in the surface, for `roughness_intensity_loss`. The check then chose "decrease". Pitschke et al. (1993)
+  and the later paper on microabsorption corrections in Rietveld analysis both write of a "decrease" of
+  intensity in their abstracts. The core CIF dictionary uses the word for falling intensities. rietx's
+  `window_loss` already means intensity its profile windows drop.
+  *Done:* the field on `RefinementResult`, `PatternResult` and `SeriesEntry`, with its helper, help keys, audit
+  rows, manual, skill index and unreleased notes. The help text defines it as a decrease. The theory page
+  keeps its prose.
+  *Old name:* no release tag and no commit of `main` holds it, so there is no alias and no migration. A
+  history file never held the field and opens as before. A result or series saved from the stack's
+  development build carries the old key and is refused, naming it; run the fit again. The GUI opens such a project
+  and says the last series answer could not be read; the patterns stay listed.
+  *Gates* (Windows 11, Python 3.12, `[dev]`, `-n 2`): the files naming the field and the tree-wide ones, fast
+  selection, 1379 passed, 1 skipped, 1 failed. The failure is stack 9's own, the same on `8c11c698c`: the built
+  bibliography page is 50199 characters, over its 50000 cap (`test_manual.py`). Slow rows of
+  `test_surface_roughness.py`, `test_sequential.py` and `test_schemas.py`: 9 passed, 1 xpassed. Ruff clean, Vale
+  0 errors. `tests.reader_output`: only the stack's two known lines against `main`. Not run: the whole suite.
+- **2026-12-24** — the species-fallback survey, on branch `wp2005-species-fallback` from
+  `wp2005-refine-py-next` (ghostshift runner, unattended; no PR, it joins the next stack).
+  *Done:* two surveys in `docs/practice.md`: § "An ion missing from the X-ray table", and § "A background
+  peak that narrows onto a line", for the maintainer's decision on `HUMP_TOO_NARROW`. The suggestion of
+  `SPECIES_FALLBACK_NEUTRAL` is tier 1. It names a tabulated ion only where one lies between the neutral
+  atom and the ion asked for, and gives the neutral spelling that ends the warning. The help text said
+  every reflection is off by the electron-count fraction, which holds at zero angle alone.
+  *For the maintainer:* the code itself, still unaudited. The fallback it reports is the package's own act.
+  FullProf, TOPAS, CrysFML and cctbx refuse the ion; GSAS-II and MAUD take the neutral atom. Both checks
+  said the call is his (CONTRIBUTING.md § A heuristic needs its tier) and that keeping it with the warning is
+  probably right. Recommended: keep, tier 2, dated.
+  *Settled by Claude, 2026-12-24* under his delegation of diagnostic text: the suggestion. A blind check
+  picked the same rule and added the neutral spelling. The `generality-review` agent failed a first text
+  that called the neutral atom "the closest it holds" where no ion lies between: false for W⁵⁺ (W⁶⁺ is
+  tabulated). That sentence is gone. The alternative was no suggestion.
+  *Measured* (development data): neutral for ion moves a Biso by at most 1.1 esd (CPD zincite and zircon, NAC
+  at 11-BM), a scale by at most 3.6 %, NAC's Ca occupancy by 1.8 esd, and a CPD-1h fraction by 0.7 wt%.
+  Rwp moves by up to 0.5 points either way. S⁶⁺ and C⁴⁺ could not be measured.
+  *Note:* writing the ion the suggestion names also changes the magnetic form factor of a site with a
+  moment, which matters in a joint fit with a neutron pattern. The suggestion does not say so.
+  *Gates:* Windows 11, Python 3.12, `[dev]`, `-n 2`: the touched, tree-walking and reader-facing test files, fast
+  selection, 2302 passed, 1 skipped, 2 xfailed, 1 failed. The failure came from the base: `test_skill_claims.py`
+  still quoted the skill's "within ~1 %", which 972216c6d removed. Its line is deleted. After that and two
+  wording edits, six of those files again: 266 passed, 1 skipped. Ruff clean, Vale 0 errors, after a `max_iter`
+  the base had left bare in the help text. Not run: the slow rows, the whole suite, the browser tests.
+  *Left, 13 names:* the ones below less the suggestion.
 - **2026-12-24** — the 58 names of `refine.py` still unaudited, sorted on branch `wp2005-refine-py-next`
   (ghostshift runner, unattended; no PR, it joins the next stack). It sits on the stack that carries PR
   #2136 and on WP-2004's `wp2004-limits-to-numbers`.
@@ -236,12 +296,12 @@ its tier.
   - Three splits. `DATA_SUPPORT_LOW` (under 3) and `DATA_SUPPORT_BELOW_PREFERRED` (3 to 5);
     `NEUTRON_RESONANT_ABSORBER` and `NEUTRON_STRONG_ABSORBER`; `ROUGHNESS_OUTSIDE_REGIME` and
     `ROUGHNESS_PAST_TURNOVER`. `ROUGHNESS_UNCONSTRAINED` keeps its exact case, and
-    `RefinementResult.roughness_depression` holds the number its 1 % line read.
+    `RefinementResult.roughness_intensity_decrease` holds the number its 1 % line read.
   - Six codes removed: `BACKGROUND_ABSORPTION`, `ROUGHNESS_ABSORPTION`, `FROZEN_COMPILE_STALE`,
     `SIZE_UNUSUALLY_SMALL`, `STRAIN_UNUSUALLY_LARGE` and `LOW_ANGLE_UNMODELLED`. The last one's reading
     is `RefinementResult.low_angle_residual`; the roughness R² is `Identifiability.roughness_absorption`.
   - A series entry carries its pattern's `restraints`, `absorption`, `microstructure`,
-    `air_scatter_chi2_share`, `roughness_depression` and `low_angle_residual`. That closes the
+    `air_scatter_chi2_share`, `roughness_intensity_decrease` and `low_angle_residual`. That closes the
     2026-12-23 entry's known gap.
   - The suggestions tiered or reworded, with their measurements in `2005-batch/rulings.md`.
   - Two defects fixed on the way. A stored report holding a verdict WP-2004 removed would not open
