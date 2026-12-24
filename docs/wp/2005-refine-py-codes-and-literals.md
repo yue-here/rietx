@@ -84,6 +84,14 @@ its tier.
     not say which case it was in, and a refit without the limit measures the distance. A blind check
     picked the same content and corrected the wording: "the fit", since restraints count too, and no
     direction for a tied value.
+  - *Built 2026-12-24, `PHASE_UNCONSTRAINED`, settled by Claude on the same grounds and not ruled by
+    Yue.* The suggestion now opens with a check, before it says to take the phase out: compare
+    `result.ticks` with the peaks, since a wrong starting cell or zero shift reads the same as an
+    absent phase. The order matters, because taking the phase out first would discard one that is
+    there. Only the ordinary branch carries it. The help entry said the phase was absent or out of
+    range, which ruled this case out, and it is corrected. No threshold was added. *The
+    alternative:* say it in the help entry, the manual and the skill alone. A blind check picked the
+    clause and its place as a clear call.
 
   PR #2268 rewrites `PHASE_UNCONSTRAINED`'s message and leaves both suggestions as they are.
 

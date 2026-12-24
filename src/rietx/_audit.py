@@ -15111,7 +15111,8 @@ ROWS: tuple[Row, ...] = (
     Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: three cases, each read off the record (no line in range, scale held, "
                   "phase unseen), each naming dropping the phase or the one change that lets its "
-                  "scale refine; picks neither")),
+                  "scale refine; the unseen case first names the check that tells a start off the "
+                  "peaks from an absent phase; picks none")),
     Row("PLAN_FREES_NO_MOMENT.suggestion", "suggestion", value=1, tier=1, ambiguity=1,
         evidence=("arithmetic: a parameter no stage frees cannot be refined, so the remedy "
                   "names the glob that frees the moment DOFs and the preset that names it "

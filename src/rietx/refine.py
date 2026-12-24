@@ -17190,7 +17190,14 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 "reflection of it is already in range (or free the zero shift "
                 "first), so its scale refines from the first stage."
                 if scale_only else
-                "Treat those values as unmeasured. Take the phase out of the "
+                # before "take it out", which would discard a phase that is
+                # there: missed peaks read as unseen too, and telling the two
+                # apart needs a threshold this finding does not have
+                # (WP-2005, 2026-12-24)
+                "Treat those values as unmeasured. First compare the "
+                "calculated line positions (result.ticks) with the peaks: a "
+                "wrong starting cell or zero shift reads the same as an "
+                "absent phase. If they agree, take the phase out of the "
                 "model, or seed its scale off the floor before you free "
                 "anything else of it."
                 + (" If Pawley lines cover its lines, only a line of it that "
