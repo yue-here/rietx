@@ -16,9 +16,9 @@ is reproducible across versions.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ..schemas.common import Base, Diagnostic
 from ..schemas.results import (
@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.29"
+THRESHOLDS_VERSION = "1.30"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -177,14 +177,10 @@ LEBAIL_GAP_TOL = 1e-3
 #: (LaB₆ fixtures, `tests/test_background_auto.py`, 2026-08-12): a 1°-knot
 #: unpenalized spline absorbs R² 0.46 at off-region d 2.03, a hump fitted with
 #: a 2-term Chebyshev leaves off-region χ²_red 12.6 at d 0.19 and absorbs
-#: 0.02, and a converged clean fit reads 0.02 / 0.97 / 2.00 — so neither gate
-#: can fire on the other's failure and the clean control fires neither.
+#: 0.02, and a converged clean fit reads 0.02 / 0.97 / 2.00.
 #:
-#: The flexible direction reads
-#: :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD` itself: the
-#: report and the ``BACKGROUND_ABSORPTION``
-#: diagnostic describe one measurement, and a report recommending a stiffer
-#: background while the guard stays silent would be two verdicts on it.
+#: The flexible direction has no threshold since WP-2005: the absorption is a
+#: number on the section.
 #:
 #: The stiff/wavy direction needs **both** of the other two, and the pairing
 #: is the point.  ``OFF_REGION_CHI2_RED_HIGH`` says there is misfit between
@@ -478,9 +474,7 @@ class BackgroundEvidence(Base):
     block projection R² of its Jacobian column onto the background column span
     (:class:`~rietx.schemas.results.Identifiability`).  Pairwise ρ cannot see
     it — measured ~0.2 per coefficient while the block absorbed ~46 %.  Every
-    screened pair is reported, not just the ones over
-    :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD`, because the
-    number is the evidence and the threshold is only where the comment starts.  ``None`` — never an
+    screened pair is reported and no threshold reads one (WP-2005).  ``None`` — never an
     empty table, never a zero headline — whenever nothing was screened
     (WP-1465): the result carried no Jacobian-time measurement at all, or the
     answer stage had no target or no block to screen it against.  Le Bail and
@@ -589,6 +583,16 @@ class ExchangeFinding(Base):
     partner_value: float | None = None
     partner_esd: float | None = None
     partner_significance: float | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_exchangeable(cls, value: Any) -> Any:
+        """Open a report stored while the verdict had a field here (before
+        WP-2004).  ``r2`` and ``partner_significance``, the two numbers it
+        read, stay."""
+        if isinstance(value, dict) and "exchangeable" in value:
+            value = {k: v for k, v in value.items() if k != "exchangeable"}
+        return value
 
 
 class IdentifiabilityEvidence(Base):
@@ -912,9 +916,31 @@ ActionKind = Literal[
     "refine_scale",
     "add_impurity_phase",
     "increase_background_flexibility",
-    "decrease_background_flexibility",
     "reindex_or_recheck_cell",
 ]
+
+#: Kinds a stored report may name and no build emits any more (WP-2004,
+#: WP-2005).  Opening the report drops the suggestion: the numbers behind it
+#: are fields of the same document.
+_REMOVED_KINDS = frozenset({"collect_better_data",
+                            "decrease_background_flexibility"})
+
+
+def _drop_removed_kinds(value: Any, field: str) -> Any:
+    """``value`` with the suggestions of a removed kind left out of ``field``.
+
+    An ``abstained_kind`` of ``resolution_limited`` reads ``unreadable``, the
+    kind such a layer has had since WP-2004; ``regions`` says which check failed.
+    """
+    if isinstance(value, dict) and value.get("abstained_kind") == "resolution_limited":
+        value = {**value, "abstained_kind": "unreadable"}
+    rows = value.get(field) if isinstance(value, dict) else None
+    if not isinstance(rows, list):
+        return value
+    kept = [a for a in rows
+            if not (isinstance(a, dict) and a.get("kind") in _REMOVED_KINDS)]
+    return value if len(kept) == len(rows) else {**value, field: kept}
+
 
 #: How a kind is carried out.  ``stage`` — one ``run_stage`` over the action's
 #: globs.  ``index`` — a long-running search, not a stage, and the only kind
@@ -1594,7 +1620,7 @@ class StageReport(Base):
     #: ``lebail_gap.settled`` — ``False`` where that ratio's partition stopped
     #: at its cap.  Writer: :meth:`FitReport.for_stage`.
     lebail_gap_settled: bool | None = None
-    #: the two background triggers (WP-1055), and only those two: the
+    #: the two background numbers (WP-1055), and only those two: the
     #: too-stiff detector and the too-flexible one.  The Rwp /
     #: Rwp-background-subtracted pair is deliberately absent — measured, every
     #: background-dominated pattern crosses any useful threshold on it,
@@ -1604,6 +1630,11 @@ class StageReport(Base):
     off_region_chi2_reduced: float | None = None
     worst_absorption: float | None = None
     worst_absorption_path: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _open_without_removed_kinds(cls, value: Any) -> Any:
+        return _drop_removed_kinds(value, "actions")
 
 
 #: How many of its own esds a moment must be before the report calls it
@@ -1825,6 +1856,11 @@ class FitReport(Base):
 
     # -- Layer 2
     suggested_actions: list[SuggestedAction] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _open_without_removed_kinds(cls, value: Any) -> Any:
+        return _drop_removed_kinds(value, "suggested_actions")
 
     def __str__(self) -> str:
         """The report as a person scans it: the agreement, ``summary`` one

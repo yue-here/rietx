@@ -53,7 +53,7 @@ Rietveld refinement locally fits a model you already believe. Check each row bef
 | Requirement | How |
 |---|---|
 | Every crystalline phase is modelled | `rx.Structure.from_cif` per phase, joined as `rx.Structure(phases=[*a.phases, *b.phases])`. A missing phase shows as `unmatched_obs` (rule 10) |
-| The starting cell is within ~1 % | the CIF, or `rx.index_pattern` (§7d). Peak windows are fixed per stage, so a peak further off is out of reach and reads as `unmatched_obs` |
+| The starting cell puts each calculated line on its observed peak | the CIF, or `rx.index_pattern` (§7d). Peak windows are fixed per stage, so a peak further off is out of reach and reads as `unmatched_obs` |
 | The wavelength is right | the file header, an instrument file (api-io), or `rx.Instrument.bragg_brentano(radiation=...)`: `"CrKa"`, `"FeKa"`, `"CoKa"`, `"CuKa"`, `"MoKa"`, `"AgKa"`, suffix `1` for Kα1 only. No fit detects a wrong one. Never hand-enter a textbook value (§8.11) |
 | The geometry is right | `rx.Instrument.bragg_brentano`, or `rx.Instrument.debye_scherrer` for a capillary. Aberrations are per geometry; hand-built: `unstated` |
 | Intensities are raw counts | `rx.read_pattern` reads the file's esd column. Wrong weights make every esd wrong |
@@ -135,7 +135,7 @@ Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints i
 |---|---|---|
 | Phase ID | `unmatched_obs` (rule 10); `report.lebail_gap.ratio`, Rietveld over Le Bail Rwp: ≫ 1: every line indexed, the intensity model misfits | no strong `unmatched_obs`. An abstention on broad overlapped peaks does not block it |
 | QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, then absorption geometry, then impossible values. A large gap ratio means wrong fractions | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. The esd is precision, not accuracy ([judging](references/judging.md)) |
-| Microstructure | `result.microstructure`: size (Å), Δd/d, `size_agreement`; the report's `separable`; `SIZE_UNUSUALLY_SMALL`, `STRAIN_UNUSUALLY_LARGE`, `BOUND_HIT` | `separable` is not `False` and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. `False` asks for a wider 2θ range |
+| Microstructure | `result.microstructure`: size (Å), Δd/d, `size_agreement`; the report's `separable`; `BOUND_HIT` | `separable` is not `False` and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. `False` asks for a wider 2θ range |
 | Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with each exchange swapped (rule 13) |
 | Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 13); an absolute only against a standard |
 | Calibration | instrument terms; the certified cell held | the cell never freed (`instrument_calibrate`, rule 5) |

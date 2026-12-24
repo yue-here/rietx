@@ -83,7 +83,7 @@ Layer 2 turns the readings into `SuggestedAction` objects.
 Each has a kind, a confidence between 0 and 1, the reasoning, and the parameters it would free.
 When the evidence fits more than one kind, the action lists the alternatives.
 Most kinds free parameters in a new stage.
-The rest are advice: add an impurity phase, or make the background less flexible.
+One is advice: add an impurity phase.
 Two kinds are only ever alternatives, re-indexing the cell and making the background more flexible.
 
 A suggestion changes nothing by itself.

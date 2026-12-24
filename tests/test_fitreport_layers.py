@@ -1713,6 +1713,7 @@ def test_identifiability_carrier_is_additive(truth):
 
     old = Identifiability(background_absorption={"phases.0.scale": 0.1})
     assert old.top_correlations == [] and old.exchangeability == []
+    assert old.roughness_absorption == {}
 
     full = Identifiability(
         background_absorption={},

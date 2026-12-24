@@ -77,7 +77,7 @@ SURFACES = ("probed", "delivered", "voiced")
 #: rename instead of the miner silently counting zero.  ``background`` joined
 #: for round 3 (WP-1064): the python arm's "read the evidence tables?"
 #: question needs both halves of the WP-1055/1056 evidence counted
-#: ``exchangeable`` left the schema in thresholds version 1.28; the archived
+#: ``exchangeable`` left the schema in thresholds version 1.29; the archived
 #: rounds carry it, so it is still counted (:data:`RETIRED_FIELD_TOKENS`)
 FIELD_TOKENS: dict[str, tuple[type[pydantic.BaseModel], str]] = {
     "exchangeable": (ExchangeFinding, "exchangeable"),

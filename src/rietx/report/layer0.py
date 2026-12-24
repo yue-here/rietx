@@ -27,7 +27,7 @@ import numpy as np
 from scipy.signal import find_peaks, peak_prominences, peak_widths
 
 from ..schemas.results import RefinementResult, require_two_theta_grid
-from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD, Stage
+from ..strategy.staged import Stage
 from .background import assess_background
 from .schemas import (
     LEBAIL_GAP_TOL,
@@ -304,18 +304,6 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
         settled=settled)
 
 
-def too_flexible(bg: BackgroundEvidence) -> bool:
-    """The background can imitate a structural parameter (WP-1055).
-
-    One predicate, consulted by the summary clause here and by the Layer-2
-    emitter, so the sentence and the action cannot disagree about what the
-    evidence says.  An unmeasured screen (``None``, WP-1465) says nothing
-    either way, so it cannot fire.
-    """
-    return (bg.worst_absorption is not None
-            and bg.worst_absorption >= BACKGROUND_ABSORPTION_GUARD)
-
-
 def too_stiff(bg: BackgroundEvidence) -> bool:
     """Systematic misfit between the peak regions — magnitude **and** shape.
 
@@ -330,42 +318,27 @@ def too_stiff(bg: BackgroundEvidence) -> bool:
             and bg.off_region_durbin_watson < OFF_REGION_DW_LOW)
 
 
-def background_clause(bg: BackgroundEvidence, *,
-                      tof: bool = False) -> str | None:
-    """The summary's background lines, or None when there is nothing to say.
+def background_clause(bg: BackgroundEvidence) -> str | None:
+    """A time-of-flight bank's background line, or None for nothing to say.
 
-    A threshold here decides whether the summary *comments*, never whether the
-    section publishes: :class:`~rietx.report.schemas.BackgroundEvidence` is
-    on the report either way, and the Rwp pair — which no threshold can make
-    newsworthy without firing on every lab pattern — is published and never
-    quoted here (the schema docstring has the measurement).
+    A scan's summary has no background line.  Its misfit between the regions
+    (WP-2004) and the background's absorption of a structural parameter
+    (WP-2005) were verdicts on thresholds set on one LaB6 fixture each, and
+    both are numbers on :class:`~rietx.report.schemas.BackgroundEvidence`.
 
-    A scan's misfit between its regions has no line (WP-2004): the sentence
-    was a verdict on two thresholds set on one LaB6 fixture.  Its four numbers
-    are the section's ``off_region_*`` fields.
-
-    ``tof`` is a time-of-flight bank's report (#1978), which keeps its line.
-    Its regions are cut by :data:`TOF_REGION_GAP_CHANNELS` with no floor in
+    A bank (#1978) keeps its line for the misfit.  Its regions are cut by :data:`TOF_REGION_GAP_CHANNELS` with no floor in
     µs, so on a fine grid the flanks of a lone line lie outside its region,
     and the line names them beside the background.
     """
-    parts: list[str] = []
-    if too_flexible(bg):
-        parts.append(
-            f"The background can reproduce {bg.worst_absorption:.0%} of "
-            f"{bg.worst_absorption_path} (block projection R²).\n"
-            f"ADPs, scales and any QPA fractions from this fit are biased, "
-            f"and the bias lowers Rwp.")
-    if tof and too_stiff(bg):
-        parts.append(
-            f"Outside the regions the residual is systematic "
+    if not too_stiff(bg):
+        return None
+    return (f"Outside the regions the residual is systematic "
             f"(χ²_red={bg.off_region_chi2_reduced:.1f} over "
             f"{bg.off_region_points} channels, Durbin-Watson "
             f"d={bg.off_region_durbin_watson:.2f} where 2 is uncorrelated).\n"
             f"On a bank a region reaches {TOF_REGION_GAP_CHANNELS / 2:.0f} "
             f"channels past a line, so this can be the flanks of wider "
             f"lines, a misfit background, or both.")
-    return "\n".join(parts) if parts else None
 
 
 #: How near a predicted position an observed peak must be to count as
@@ -543,10 +516,6 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     # above: a channel outside the fifteen largest regions is in a small one,
     # not off-region, and the off-region share is the whole point.
     background = assess_background(result, regions_bounds)
-    if background is not None:
-        clause = background_clause(background)
-        if clause is not None:
-            summary += "\n" + clause
 
     return FitReport(
         rwp=stats.rwp, gof=stats.gof,
@@ -723,7 +692,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
                               flank_field="TOFUnmatchedPeak.flank")
     background = assess_background(result, regions_bounds)
     if background is not None:
-        clause = background_clause(background, tof=True)
+        clause = background_clause(background)
         if clause is not None:
             summary += "\n" + clause
     return FitReport(

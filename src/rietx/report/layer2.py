@@ -42,7 +42,6 @@ from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coeffi
 from ..schemas.common import Diagnostic
 from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult
-from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 from .schemas import (
     IMPURITY_SHIFT_CAP,
     MIN_COEF_SIGNIFICANCE,
@@ -896,61 +895,6 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
             kind="refine_preferred_orientation",
             confidence=round(confidence, 3), rationale=rationale,
             parameter_paths=[f"phases.{t.phase_index}.preferred_orientation.r"]))
-    return out
-
-
-def background_actions(background) -> list[SuggestedAction]:
-    """The over-flexible background, from its absorption screen (WP-1055).
-
-    Emitted from :attr:`FitReport.background`, on both sides of the maturity
-    gate: the evidence is a fit-time projection, and a background failure is a
-    common *cause* of an immature fit, the same reasoning that puts texture
-    and strain before the gate.
-
-    The other direction has no action (ruled by the maintainer 2026-12-23,
-    WP-2004).  Misfit between the peaks is given by line tails as much as by a
-    stiff background, so ``increase_background_flexibility`` led the list on
-    fits whose background was right.  Its four numbers are the
-    ``off_region_*`` fields of the same section, and the kind stays an
-    alternative of ``refine_biso``.
-
-    It stays ``how="advice"``: changing what a background can absorb is not
-    a stage over parameters.  ``parameter_paths`` is therefore **empty**
-    rather than ``instrument.background.*``: that glob would read as "free the
-    background" (which every plan already does, so the strategy veto would
-    grey out the suggestion for the wrong reason) when the edit being proposed
-    is to the background's *shape*, not to its free set.
-
-    Confidence has no χ²-share importance term **by construction** — the whole
-    signature of an over-flexible background is that it does not show up in
-    χ² — so the projection R² carries both roles: how much of the parameter
-    the background can reproduce *is* how much of it is at risk.
-    """
-    if background is None:
-        return []
-    from .layer0 import too_flexible
-
-    out: list[SuggestedAction] = []
-    if too_flexible(background):
-        over = sum(1 for r2 in (background.absorption or {}).values()
-                   if r2 >= BACKGROUND_ABSORPTION_GUARD)
-        out.append(SuggestedAction(
-            kind="decrease_background_flexibility",
-            confidence=round(min(0.85, float(background.worst_absorption)), 3),
-            rationale=(
-                f"the background column span reproduces "
-                f"{background.worst_absorption:.0%} of "
-                f"{background.worst_absorption_path} "
-                f"({over} of {len(background.absorption or {})} screened "
-                f"structural parameters over "
-                f"{BACKGROUND_ABSORPTION_GUARD:.0%}), so that parameter is "
-                f"substitutable with the background rather than measured "
-                f"against it.  This is the failure mode that improves every "
-                f"statistic while it biases: ADPs up, scales and hence QPA "
-                f"fractions down, Rwp down.  Expect Rwp to get *worse* when "
-                f"you stiffen it — that is the cost, and an unbiased ADP is "
-                f"what it buys"),
-            alternatives=[]))
     return out
 
 

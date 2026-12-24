@@ -432,6 +432,30 @@ A stored result that carries ``identifiability_clause`` opens without it.  The
 diagnostic ``HIGH_CORRELATION`` is raised at ``info`` and suggests nothing.  No
 gate moved.
 
+1.29 → 1.30 (WP-2005, the generality audit's rulings of 2026-11-22):
+``DATA_SUPPORT_LOW``, ``NEUTRON_RESONANT_ABSORBER`` and
+``ROUGHNESS_OUTSIDE_REGIME`` are each split by level, the other halves being
+``DATA_SUPPORT_BELOW_PREFERRED``, ``NEUTRON_STRONG_ABSORBER`` and
+``ROUGHNESS_PAST_TURNOVER``.  No line moved.  ``ROUGHNESS_UNCONSTRAINED`` loses
+``ROUGHNESS_MIN_DEPRESSION`` and fires only on a correction that ended exactly
+off.  Six codes are removed with their thresholds, each of which was rietx's
+own, and the numbers they compared are on the result:
+``SIZE_UNUSUALLY_SMALL`` (``SIZE_FLAG_SIZE_A``) and ``STRAIN_UNUSUALLY_LARGE``
+(``STRAIN_FLAG_WIDTH``), whose size and strain are ``MicrostructureTerm.value``
+on ``RefinementResult.microstructure``; ``LOW_ANGLE_UNMODELLED``
+(``LOW_ANGLE_UNMODELLED_RATIO`` and ``LOW_ANGLE_MIN_CHANNELS``), whose ratio is
+``RefinementResult.low_angle_residual.chi2_ratio``; ``FROZEN_COMPILE_STALE``;
+``BACKGROUND_ABSORPTION`` (``BACKGROUND_ABSORPTION_GUARD``, 0.25); and
+``ROUGHNESS_ABSORPTION`` (``ROUGHNESS_ABSORPTION_GUARD``, 0.9), whose number is
+the new ``Identifiability.roughness_absorption``.  With
+``BACKGROUND_ABSORPTION`` go the summary's sentence on a background that can
+reproduce a structural parameter and the suggestion
+``decrease_background_flexibility``, which leaves ``ActionKind``.
+``Identifiability.background_absorption`` and
+``BackgroundEvidence.worst_absorption`` keep every number.  A stored report
+that names the kind, or ``collect_better_data``, opens without that
+suggestion.  No fitted number moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

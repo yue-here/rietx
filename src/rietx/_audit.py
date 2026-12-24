@@ -611,15 +611,21 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.Statistics.rp",
     "rietx.schemas.results.Statistics.rwp",
     "rietx.schemas.results.Statistics.rwp_background_subtracted",
+    "rietx.schemas.sequential.SeriesEntry.absorption",
+    "rietx.schemas.sequential.SeriesEntry.air_scatter_chi2_share",
     "rietx.schemas.sequential.SeriesEntry.diagnostics",
     "rietx.schemas.sequential.SeriesEntry.index",
     "rietx.schemas.sequential.SeriesEntry.label",
+    "rietx.schemas.sequential.SeriesEntry.low_angle_residual",
     "rietx.schemas.sequential.SeriesEntry.magnetic",
+    "rietx.schemas.sequential.SeriesEntry.microstructure",
     "rietx.schemas.sequential.SeriesEntry.n_iterations",
     "rietx.schemas.sequential.SeriesEntry.node_id",
     "rietx.schemas.sequential.SeriesEntry.parameters",
     "rietx.schemas.sequential.SeriesEntry.phase_agreement",
     "rietx.schemas.sequential.SeriesEntry.qpa",
+    "rietx.schemas.sequential.SeriesEntry.restraints",
+    "rietx.schemas.sequential.SeriesEntry.roughness_depression",
     "rietx.schemas.sequential.SeriesEntry.rwp_warm",
     "rietx.schemas.sequential.SeriesEntry.statistics",
     "rietx.schemas.sequential.SeriesEntry.status",
@@ -669,7 +675,6 @@ ROWS: tuple[Row, ...] = (
                   "ruled by Yue 2026-12-02, rename at read settled by Claude the same "
                   "day under that ruling; the allow-list and its rename at read ruled "
                   "by Yue 2026-12-11)")),
-    Row("BACKGROUND_ABSORPTION", "code"),
     Row("BACKGROUND_ORDER_AT_CAP", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing: the chosen order is the scan's cap, not a Durbin-Watson stop",
@@ -1251,8 +1256,8 @@ ROWS: tuple[Row, ...] = (
                   "comparison and rigid_body_misfit (WP-2220)")),
     Row("CONSTRAINT_ACTIVE", "code", tier=1, ambiguity=1,
         response="info",
-        responds=("note which width the floor held; the next fit's start decides whether it "
-                  "holds again"),
+        responds=("read the coefficients or widths the message names as set by the "
+                  "constraint"),
         scope=('microstructure', 'calibration'),
         evidence=("arithmetic: counts the LM steps held against a built-in linear inequality "
                   "(the Stephens cone, Gamma_G^2 >= 1e-8) in the final stage; fires exactly "
@@ -1270,7 +1275,23 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: fires exactly when the esd calculation raised after the "
                   "solver returned (refine.py _covariance_diagnostics), so the stage's "
                   "values stand with no esds")),
-    Row("DATA_SUPPORT_LOW", "code"),
+    Row("DATA_SUPPORT_BELOW_PREFERRED", "code", tier=1, ambiguity=1,
+        evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 9: 'at least three and "
+                  "preferably five' observations per parameter; fires from OBS_PER_PARAMETER_MIN up "
+                  "to OBS_PER_PARAMETER_PREFERRED, both tier 2 on the same sentence; split off "
+                  "DATA_SUPPORT_LOW, settled by Claude 2026-11-22, checked blind (WP-2005 consent "
+                  "line); gates nothing"),
+        response="info",
+        responds="nothing to do: the ratio meets the guideline's minimum and not its preference",
+        scope=("all",)),
+    Row("DATA_SUPPORT_LOW", "code", tier=1, ambiguity=3,
+        evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 9: the "
+                  "observation/parameter ratio 'should be at least three'; fires below "
+                  "OBS_PER_PARAMETER_MIN, which holds that number; the three-to-five band is "
+                  "DATA_SUPPORT_BELOW_PREFERRED's since settled by Claude 2026-11-22, checked blind "
+                  "(WP-2005 consent line). Known gap: DataSupport counts reflections and no "
+                  "restraint rows, so a well restrained molecular fit still gets it (the judge's "
+                  "case, WP-2004); gates nothing")),
     Row("DECLARED_RANGE_NOT_RESTORED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: an older file's hand-set parameter has no limits and "
                   "migration found no declared range for its path (schemas/migrate.py "
@@ -1412,7 +1433,6 @@ ROWS: tuple[Row, ...] = (
         responds=("quote an upper limit, not a value, for the parameter on its floor, and "
                   "check whatever trades against it before quoting an ADP, an occupancy or "
                   "a scale")),
-    Row("FROZEN_COMPILE_STALE", "code"),
     Row("FULLPROF_BINDING_LIMIT_NOT_APPLIED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: fires once per LINE-47 hard limit (FullProf manual p. 126) "
                   "that limit_readings does not apply and whose value, the first from the "
@@ -2133,9 +2153,10 @@ ROWS: tuple[Row, ...] = (
                   "_harmonic_diagnostics); the harmonic is the caller's declaration")),
     Row("HIGH_CORRELATION", "code", tier=3, ambiguity=3,
         response="info",
-        responds="nothing: each esd comes from the full covariance and already carries the correlation",
+        responds=("nothing: each esd comes from the full covariance and already carries the "
+                  "correlation"),
         evidence=("arithmetic past a limit: fires when a pair of free parameters has |rho| above "
-                  "plan.correlation_guard (CORRELATION_GUARD, 0.98, unaudited in its own row), rho "
+                  "plan.correlation_guard (CORRELATION_GUARD, 0.98), rho "
                   "from the covariance the esds come from; the paths and rho are in where and value. "
                   "Practice (docs/practice.md, Correlations): GSAS-II 5.8.4 lists pairs in its log, "
                   "TOPAS v9 gives the matrix and flags nothing, FullProf 8.20 writes the matrix on "
@@ -2484,7 +2505,6 @@ ROWS: tuple[Row, ...] = (
         responds=("before quoting the moment, compare the lowest line's drawn and observed "
                   "FWHM, eta and position under the asymmetry used; where they disagree, "
                   "quote the listed shift as a systematic on the moment")),
-    Row("LOW_ANGLE_UNMODELLED", "code"),
     Row("MAGNETIC_FORM_FACTOR_COMPUTED_TAIL", "code", tier=1, ambiguity=1, response="info",
         responds=("note that the moments' highest-angle form-factor values are computed "
                   "free-ion tails, which approximation_name also names; nothing is owed"),
@@ -2596,7 +2616,27 @@ ROWS: tuple[Row, ...] = (
                   "MomentEvidence.supported verdict through report.magnetic.moment_supported, "
                   "so its cut is MOMENT_SUPPORT_SIGMA's and MOMENT_FLOOR_MU_B's rows, not "
                   "its own")),
-    Row("NEUTRON_RESONANT_ABSORBER", "code"),
+    Row("NEUTRON_RESONANT_ABSORBER", "code", tier=1, ambiguity=1,
+        evidence=("physics: the nuclide's scattering length is complex and varies near its "
+                  "resonance, and the table (Sears 1992) carries the real thermal value; the set is "
+                  "neutron.RESONANT_ABSORBERS, each with its lowest ENDF/B-VIII.0 resonance; states "
+                  "both wavelengths and judges neither; info since the split off "
+                  "NEUTRON_STRONG_ABSORBER, settled by Claude 2026-11-22, checked blind (WP-2005 "
+                  "consent line); gates nothing"),
+        response="info",
+        responds=("nothing by itself: the message sets the resonance's wavelength beside the "
+                  "instrument's, for a reader who wants to know how near it is"),
+        scope=("all",)),
+    Row("NEUTRON_STRONG_ABSORBER", "code", tier=1, ambiguity=1,
+        evidence=("physics: Cd, Eu, Sm or Gd is in a structure fitted to neutron data with no mu_r "
+                  "or mu_t declared, each absorbing 2520 to 49700 barn at 1.798 A (Sears 1992, "
+                  "src/rietx/data/b_Sears.dat); a fact of the table, since "
+                  "RESONANT_ABSORBER_SEVERE_BARN sits in a gap. It reads the resonant absorbers "
+                  "alone, so 10B, 3He, 164Dy and natural Dy and B are not named; settled by Claude "
+                  "2026-11-22, checked blind (docs/wp/2005-batch/rulings.md); gates nothing"),
+        response="warning",
+        responds="put the specimen's absorption on the geometry before quoting a scale, a fraction or a displacement parameter",
+        scope=("qpa", "structure", "magnetic")),
     Row("OCCUPANCY_ABOVE_ONE", "code", tier=1, ambiguity=3,
         evidence=("physics: a full site is occupancy 1 by definition; reports the refined "
                   "value with its distance in esds and gates nothing (B9 ruling "
@@ -3005,10 +3045,21 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing to fit: open the diffraction pattern the reduction started from, or "
                   "rename a 2θ scan that only carries a .gr, .sq or .fq suffix"),
         scope=("all",)),
-    Row("PATTERN_UNDERSAMPLED", "code", response="warning",
-        responds=("read an intensity- or width-derived number (a fraction, an ADP, a size, "
-                  "a strain, an instrument width) as less certain than its esd, and "
-                  "re-collect at a step near FWHM/5 where it must be quotable"),
+    Row("PATTERN_UNDERSAMPLED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: fires below STEPS_PER_FWHM_MIN, tier 2 on McCusker et al. (1999) "
+                  "section 2 (Question E). Measured 2026-12-24 on 11 patterns (lab: NIST SRM 660c "
+                  "LaB6, four CPD round-robin phases (corundum, zincite, fluorite, brucite), GSAS- "
+                  "II's fluorapatite; synchrotron: NAC, a LaB6 capillary and a LaB6-cBN mixture on "
+                  "APS 11-BM; neutron: Co3O4 on ILL D1B, LaMnO3 on NIST BT-1; all development "
+                  "data), whole and thinned 2, 4 and 8 times: against the fitted widths of the "
+                  "peaks it counted, the count at full sampling is 0.91 to 1.20 of the true one and "
+                  "the verdict at five differs in 1 of 40 rows. Against the fitted widths of every "
+                  "reflection it is 0.73 to 1.07, and 2 of 40 differ (fluorapatite 4.65 against "
+                  "5.10, SRM 660c at half sampling 4.84 against 5.19): resolved peaks are the "
+                  "narrower, low-angle ones, so near five it warns early; settled by Claude "
+                  "2026-12-24, checked blind (docs/wp/2005-batch/rulings.md); gates nothing"),
+        response="warning",
+        responds="read an intensity- or width-derived number (a fraction, an ADP, a size, a strain, an instrument width) as less certain than its esd, and re-collect at a step near FWHM/5 where it must be quotable",
         scope=("qpa", "structure", "microstructure", "calibration", "magnetic")),
     Row("PATTERN_WEIGHT_SCALES_AS_ESD", "code", tier=3, ambiguity=3,
         evidence=("warning; fires when the least-squares slope b of ln w on ln y over the "
@@ -3604,9 +3655,28 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: a free rigid-body rotation or shift whose Jacobian column is "
                   "zero has no information in the data; fires exactly then (refine.py "
                   "_rigid_body_unsupported)")),
-    Row("ROUGHNESS_ABSORPTION", "code"),
-    Row("ROUGHNESS_OUTSIDE_REGIME", "code"),
-    Row("ROUGHNESS_UNCONSTRAINED", "code"),
+    Row("ROUGHNESS_OUTSIDE_REGIME", "code", tier=2, ambiguity=1,
+        evidence=("Pitschke, Hermann & Mattern (1993) Eq 18: the derivation holds for sin(theta) >= "
+                  "tau; fires where tau exceeds sin(theta) of the lowest reflection, where the "
+                  "factor is above 1; the band above it is ROUGHNESS_PAST_TURNOVER's since settled "
+                  "by Claude 2026-11-22, checked blind (WP-2005 consent line); gates nothing")),
+    Row("ROUGHNESS_PAST_TURNOVER", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: with u = tau/sin(theta) the correction depends on angle through u(1 "
+                  "- u), which peaks at u = 1/2, so between tau and 2 tau the depression falls "
+                  "again towards low angle; the half is the formula's own turnover "
+                  "(RoughnessPitschke's docstring); split off ROUGHNESS_OUTSIDE_REGIME, settled by "
+                  "Claude 2026-11-22, checked blind (WP-2005 consent line); gates nothing"),
+        response="info",
+        responds="read tau as this pattern's fitting parameter and not as a measured roughness",
+        scope=("all",)),
+    Row("ROUGHNESS_UNCONSTRAINED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: fires exactly where the Suortti factor is 1 at every angle (b = "
+                  "0 or a = 1), with no threshold; the scale's and Biso's esds differ x1.1 to x4.4 "
+                  "between the two off states on the CPD round robin (WP-2002, fifth round, Q4); "
+                  "under solver=\"trf\" an iterate stops short of the bound and the code can stay silent; "
+                  "the 1 % line (ROUGHNESS_MIN_DEPRESSION) went and the number is "
+                  "RefinementResult.roughness_depression, settled by Claude 2026-11-22, checked "
+                  "blind (WP-2005 consent line); gates nothing")),
     Row("SCALE_B_INSEPARABLE", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: over the fitted range a phase's scale and Biso columns "
                   "separate by less than SCALE_B_SEPARATION_FLOOR (2*sqrt(PINV_RCOND), tier "
@@ -3843,7 +3913,6 @@ ROWS: tuple[Row, ...] = (
                   "one specimen's size is one column scaled by (lambda_h/lambda_0)^p; states "
                   "that conversion and is silent while no scaled term is off zero "
                   "(joint.py:2249-2300; WP-1131, WP-1343)")),
-    Row("SIZE_UNUSUALLY_SMALL", "code"),
     Row("SOLVE_B_TIED_PER_PARENT_SITE", "code", tier="caller", ambiguity=2,
         evidence="opt-in: solve_magnetic(tie_to_parent=True), default False"),
     Row("SPACE_GROUP_SETTING_ASSUMED", "code"),
@@ -4008,7 +4077,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: sigma^2(M) is a variance and cannot be negative (Stephens 1999); "
                   "fires exactly where the refined coefficients give one below zero past "
                   "staged.STEPHENS_CONE_TOL (tier 1)")),
-    Row("STRAIN_UNUSUALLY_LARGE", "code"),
     Row("TEXTURE_NOT_POSITIVE", "code", tier=1, ambiguity=1,
         evidence=("physics: a pole density cannot be negative; fires exactly where the "
                   "truncated series goes below zero on the sphere past "
@@ -5057,6 +5125,20 @@ ROWS: tuple[Row, ...] = (
                   "the removed AIR_SCATTER_UNDECLARED's number, which counted the spline's "
                   "penalty and could pass 1, under DESIGN-RULES Rule 1 "
                   "(tests/test_air_scatter_chi2_share.py)")),
+    Row("rietx.schemas.results.RefinementResult.roughness_depression", "action", tier=1, ambiguity=3,
+        evidence=("arithmetic: 1 minus the smallest value of the modelled roughness factor at the "
+                  "reflections, with no threshold and no verdict; None where no roughness is "
+                  "declared; replaces the removed 1 % arm of ROUGHNESS_UNCONSTRAINED "
+                  "(tests/test_surface_roughness.py)")),
+    Row("rietx.schemas.results.RefinementResult.low_angle_residual", "action", tier=1,
+        ambiguity=3,
+        evidence=("arithmetic: the mean squared weighted residual over the channels below the "
+                  "first supported reflection less 2 FWHM, over the whole-pattern reduced chi2; "
+                  "no threshold and no verdict, since air scatter, a beam-stop tail and diffuse "
+                  "scattering leave the same residual (#1219); the boundary and the channel "
+                  "count travel beside the ratio; None where no channel lies below or on a TOF "
+                  "bank; replaces the removed LOW_ANGLE_UNMODELLED's number under DESIGN-RULES "
+                  "Rule 1 (tests/test_low_angle_region.py)")),
     Row("rietx.schemas.results.RefinementResult.microstructure", "action", tier=3, ambiguity=1,
         evidence=("WP-2232: a width coefficient under BOUND_QUANTILE esds of zero reads as a "
                   "one-sided bound (MicrostructureTerm.lower on a size, .upper on a strain), "
@@ -5443,8 +5525,31 @@ ROWS: tuple[Row, ...] = (
                  "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
                  "only on simulated leaks."),
         approved="2026-12-22"),
-    Row("rietx.background.diagnostics.SAMPLING_HEIGHT_FRACTION", "constant", value=0.03),
-    Row("rietx.background.diagnostics.SAMPLING_PROMINENCE_SIGMA", "constant", value=5.0),
+    Row("rietx.background.diagnostics.SAMPLING_HEIGHT_FRACTION", "constant", tier=3, value=0.03,
+        evidence=("chooses which peaks the median step count covers, in a unit the declared sigma "
+                  "cannot move; swept 0.015 to 0.05 (WP-1415). Reference: the fitted widths, over "
+                  "the step, of the peaks this number itself selects, on the 11 patterns "
+                  "PATTERN_UNDERSAMPLED's row names (lab, synchrotron and neutron; 2026-12-24); the "
+                  "count is 0.91 to 1.20 of it at full sampling, and 0.73 to 1.07 of the figure "
+                  "over every reflection. Halving the number moves the count by up to 28 %, "
+                  "doubling it by up to 18 %. Failing case: near five steps it can decide the "
+                  "warning, as on fluorapatite, 4.65 here and 5.10 over every reflection"),
+        grounds=("The guideline's sentence is about a pattern's peaks as a whole, so a median over "
+                 "the stronger ones is the reading, and the limit is McCusker's five, not this "
+                 "number; settled by Claude 2026-12-24, checked blind "
+                 "(docs/wp/2005-batch/rulings.md)."),
+        approved="2026-12-24",
+        approved_by="checked"),
+    Row("rietx.background.diagnostics.SAMPLING_PROMINENCE_SIGMA", "constant", tier=3, value=5.0,
+        evidence=("chooses which maxima the median step count covers: noise maxima on one 1e5-count "
+                  "peak read 1.38 steps instead of 3.2 without it (WP-1071). Halving and doubling "
+                  "it move the count by at most 1.9 % on the 11 patterns PATTERN_UNDERSAMPLED's row "
+                  "names, full and thinned (2026-12-24). No failing case found"),
+        grounds=("No refiner reads a noise maximum as a peak, and the limit the count is compared "
+                 "with is McCusker's five, not this number; settled by Claude 2026-12-24, checked "
+                 "blind (docs/wp/2005-batch/rulings.md)."),
+        approved="2026-12-24",
+        approved_by="checked"),
     Row("rietx.background.diagnostics.STEPS_PER_FWHM_MAX", "constant", tier=2, value=10.0,
         evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36 section "
                   "2, read in the paper (WP-2004, 2026-12-20): 'There should be at least five "
@@ -5466,8 +5571,15 @@ ROWS: tuple[Row, ...] = (
                  "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
                  "only on simulated leaks."),
         approved="2026-12-22"),
-    Row("rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS", "constant", value=3),
-    Row("rietx.background.diagnostics._DEAD_REPAIR_PASSES", "constant", value=6),
+    Row("rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS", "constant", tier=1, value=3,
+        evidence=("arithmetic: the decimals a message quotes an interval to; the interval is "
+                  "widened outward to them, so it contains the run at any value")),
+    Row("rietx.background.diagnostics._DEAD_REPAIR_PASSES", "constant", tier=1, value=6,
+        evidence=("a numerical setting: the cap of a fixed-point loop that settles on pass 2 or 3 "
+                  "on every fixture and synthetic measured (WP-1415); each pass repairs about one 3 "
+                  "deg window, and a reportable run is under 1 deg. "
+                  "tests/test_data_support.py::test_the_repair_cap_decides_no_run doubles it and "
+                  "finds the same runs")),
     Row("rietx.background.diagnostics._W_LA1", "constant", tier=1, value=1.47638,
         evidence=("physics: tabulated emission wavelength, Bearden (1967) Rev. Mod. Phys. 39, 78 "
                   "(docstring)")),
@@ -9534,13 +9646,13 @@ ROWS: tuple[Row, ...] = (
                   "section 9, read in the paper (WP-2004, 2026-12-20): 'The observation/"
                   "parameter ratio should be at least three and preferably five' (p. 12 of the "
                   "PDF), counting observations by Altomare et al. (1995)'s method, which "
-                  "effective_observations implements. The paper sets the band; the code it "
-                  "feeds, DATA_SUPPORT_LOW, is WP-2005's")),
+                  "effective_observations implements. The paper sets the band; the "
+                  "codes it feeds are DATA_SUPPORT_LOW and DATA_SUPPORT_BELOW_PREFERRED")),
     Row("rietx.optimize.statistics.OBS_PER_PARAMETER_PREFERRED", "constant", tier=2, value=5.0,
         evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36-50, "
                   "section 9, read in the paper (WP-2004, 2026-12-20): 'at least three and "
-                  "preferably five' (p. 12 of the PDF). The paper sets the band; the code it "
-                  "feeds, DATA_SUPPORT_LOW, is WP-2005's")),
+                  "preferably five' (p. 12 of the PDF). The paper sets the band; the "
+                  "codes it feeds are DATA_SUPPORT_LOW and DATA_SUPPORT_BELOW_PREFERRED")),
     Row("rietx.optimize.statistics.PINV_RCOND", "constant", tier=1, value=1e-15,
         evidence=("numerical floor: 1e-15 = 4.5 eps_fp64, numpy.linalg.pinv's own default (checked:"
                   " numpy 2.5.4 docstring)")),
@@ -9830,7 +9942,6 @@ ROWS: tuple[Row, ...] = (
                  "never decides the cut (there overlap 1 coincides with both angles free, "
                  "where it cannot fail). Ruled by Mike on PR #2271."),
         approved="2026-12-15"),
-    Row("rietx.refine.FROZEN_COMPILE_CHI2_REL", "constant", value=0.01),
     Row("rietx.refine.LEBAIL_CONVERGED_REL", "constant", tier=3, value=0.0001,
         evidence=("WP-1323: one family, 11-BM LaB6+cBN (cell exact 16.908 to 16.908; +0.3 % 16.969 "
                   "to 16.967); stops the opt-in multi-pass alternation (lebail_passes > 1) and "
@@ -9838,9 +9949,22 @@ ROWS: tuple[Row, ...] = (
         grounds=("Stops an opt-in alternation once a pass no longer lowers Rwp; kept at the "
                  "measured value, one family (B11, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.refine.LOW_ANGLE_MIN_CHANNELS", "constant", value=10),
-    Row("rietx.refine.LOW_ANGLE_UNMODELLED_RATIO", "constant", value=3.0),
     Row("rietx.refine.MAGNETIC_TICK_PURITY", "constant", value=0.05),
+    Row("rietx.refine.LOW_ANGLE_EDGE_FWHM", "constant", tier=3, value=2.0,
+        evidence=("where RefinementResult.low_angle_residual's region ends below the first "
+                  "reflection, in that reflection's instrument width; two keep the peak's own flank "
+                  "out (a Lorentzian holds 1/17 of its height there). Measured 2026-12-24 on the "
+                  "eight comparison standards (lab: NIST SRM 660c LaB6, four CPD round-robin "
+                  "phases, GSAS-II's fluorapatite; synchrotron: NAC and a LaB6 capillary on APS "
+                  "11-BM; development data): from 2 to 3 widths the ratio moves by up to 5 % on "
+                  "seven, and at 1 width it reads up to 4.8 times the value at 2, the flank's own "
+                  "misfit. Failing case: brucite, 0.103 at 2 and 0.060 at 3; a specimen that "
+                  "broadens its peaks far past the instrument's width leaves flank in the region"),
+        grounds=("The boundary and the channel count travel beside the ratio, no limit reads it, "
+                 "and no refiner would count a peak's flank as the region below it; settled by "
+                 "Claude 2026-12-24, checked blind (docs/wp/2005-batch/rulings.md)."),
+        approved="2026-12-24",
+        approved_by="checked"),
     Row("rietx.refine.MODEL_FAR_FROM_DATA_RWP", "constant", tier=3, value=0.8,
         evidence=("WP-1028 (c): the zero-scale attractor converges at Rwp 0.99999, honest bad fits "
                   "sit at 0.2-0.5, the failures above it at 72.25 and 2.6e3 (docstring); gates "
@@ -9858,12 +9982,15 @@ ROWS: tuple[Row, ...] = (
                  "untested beyond its one real family (B2, ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.refine.PAWLEY_UNRESOLVED_REL", "constant", value=0.3),
-    Row("rietx.refine.RESONANT_ABSORBER_SEVERE_BARN", "constant", value=1000.0),
+    Row("rietx.refine.RESONANT_ABSORBER_SEVERE_BARN", "constant", tier=1, value=1000.0,
+        evidence=("arithmetic: names a set of natural elements in the shipped table and measures "
+                  "nothing; among the resonant absorbers the element cross-sections jump from Yb's "
+                  "34.8 to Cd's 2520 barn, and any line from 100 to 2500 picks the same four "
+                  "(tests/test_neutron_cw.py::test_the_strong_absorber_line_sits_in_a_gap_of_the_table)")),
     Row("rietx.refine.RESTRAINT_PAIRS_STALE_LISTED", "constant", tier="invariant", value=5,
         evidence=("answer-invariant: shortens the spelled-out list only; the count, value and "
                   "where are the same at any cap; tests/test_planarity_restraints.py::test_the_"
                   "listing_cap_changes_the_message_and_nothing_else")),
-    Row("rietx.refine.ROUGHNESS_MIN_DEPRESSION", "constant", value=0.01),
     Row("rietx.refine.SCALE_B_SEPARATION_FLOOR", "constant", tier=1, value=6.324555320336758e-08,
         evidence=("numerical floor: 2*sqrt(PINV_RCOND), where pinv's cut drops a unit pair at angle"
                   " r (eigenvalue 1-|c| ~ r^2/2 against rcond*lambda_max, lambda_max ~ 2); inherits"
@@ -9872,12 +9999,15 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical floor: a displacement changes heights only, so the forward difference "
                   "is exact for the question; h sets the rounding floor eps/(2h*s^2), 1e-12 to "
                   "4e-11, three decades under the floor")),
-    Row("rietx.refine.SIZE_FLAG_SIZE_A", "constant", value=50.0),
     Row("rietx.refine.SPECIES_FALLBACK_MIN_DELTA_FRAC", "constant", tier=1, value=0.0,
         evidence=("arithmetic: a cut of 0 gates nothing (|delta| < 0 never holds), so every "
                   "substitution is reported; the maintainer's choice on issue #202")),
-    Row("rietx.refine.STRAIN_FLAG_WIDTH", "constant", value=1.5),
-    Row("rietx.refine._CENTROID_SITES_NAMED", "constant", value=12),
+    Row("rietx.refine._CENTROID_SITES_NAMED", "constant", tier=1, value=12,
+        evidence=("tier 1's cap clause: ORIGIN_FIXED_ON_POLAR_AXIS's message names twelve sites "
+                  "with their weights and counts the rest; "
+                  "tests/test_floating_origin.py::test_a_long_site_list_is_cut_in_the_message_and_whole_in_where: "
+                  "15 sites, 15 paths, 'and 3 more'"),
+        grounds=("Every site is in where, so the cap hides none.")),
     Row("rietx.refine._SUPPLIED_POLARIZATION", "constant", tier=1, value=(0.5, 0.99),
         evidence=("arithmetic: the two polarisation values the package's presets and the "
                   "Source default supply (0.5, the unpolarised beam; "
@@ -10497,7 +10627,7 @@ ROWS: tuple[Row, ...] = (
                   "chi-squared(1) 95 % point (docstring)")),
     Row("rietx.schemas.fraction.FRACTION_PROFILE_FWHM_MAX_SPAN", "constant", tier=3, value=0.5,
         evidence=("WP-1320: on the full span a pinned width outran the frozen windows "
-                  "(FROZEN_COMPILE_STALE at 85 deg on an 85 deg fixture, not at 60 deg); inline "
+                  "(their chi2 1 % apart at 85 deg on an 85 deg fixture, not at 60 deg); inline "
                   "in default_fwhm_grid until the B14 lift"),
         grounds=("A numerical setting of the width grid, on the default path since the "
                  "skill sends every agent to profile_fraction (B12's ruling); tier 3 with a "
@@ -10789,7 +10919,15 @@ ROWS: tuple[Row, ...] = (
                   "cpd-1a and NAC (0.008-0.019); LaB6 misses that by 0.908 esd on U from the "
                   "Gaussian-variance clamp, which moves U at any window (WP-1955); 1.05-2.05x the "
                   "fit time (WP-2002, the sixth round's Q1 and Q2)")),
-    Row("rietx.schemas.plan.CORRELATION_GUARD", "constant", value=0.98),
+    Row("rietx.schemas.plan.CORRELATION_GUARD", "constant", tier=2, value=0.98,
+        evidence=("GSAS-II 5.8.4 lists pairs above max(0.95, 0.99 x the largest), so between 0.95 "
+                  "and 0.99 (GSASIImath.py:143-147, docs/practice.md); FullProf's manual advises "
+                  "acting above about 0.5; TOPAS prints the matrix and lists none; "
+                  "RIETAN-FP, BGMN, MAUD and EasyDiffraction were not checked. A value inside "
+                  "that range: it decides which pairs HIGH_CORRELATION lists at info, with no "
+                  "suggestion, and which pairs FLAT_DIRECTION tests, so a caller's guard above "
+                  "FLAT_DIRECTION's own 0.9995 also silences that warning; settled by Claude and "
+                  "checked blind 2026-12-24 (WP-2005)")),
     Row("rietx.schemas.plan.INTERMEDIATE_FTOL", "constant", tier=3, value=1e-06,
         evidence=("behind the closing stage, with the last declared stage converged (WP-2045), "
                   "1e-6 against every stage at 1e-9 within 0.1 plain esd on FAP, cpd-1a and "
@@ -11233,7 +11371,6 @@ ROWS: tuple[Row, ...] = (
                  "with the pick; kept at its value, which no family measured (B12, ruled "
                  "2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD", "constant", value=0.25),
     Row("rietx.strategy.staged.BOUND_HIT_COS_MIN", "constant", tier=3, value=0.0001,
         evidence=("WP-1434: |cos| 1.5e-2 to 2.1e-1 over the 32 binding cases against 5.0e-10 at a "
                   "free optimum, 1e-4 sits 145x and 2e5x inside; FAP, Si SRM 640c, make_lab6; "
@@ -11271,7 +11408,6 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-12"),
     Row("rietx.strategy.staged.RESOLUTION_CONE_TOL", "constant", tier=1, value=1e-09,
         evidence="numerical floor: same association-order argument as STEPHENS_CONE_TOL"),
-    Row("rietx.strategy.staged.ROUGHNESS_ABSORPTION_GUARD", "constant", value=0.9),
     Row("rietx.strategy.staged.ROUGHNESS_SEED", "constant", tier=3, value=0.3,
         evidence=("_ROUGHNESS_STAGE's seed, recorded per model on StageResult.seeded. Suortti's "
                   "b: start-invariant from 0.3 and 0 on five lab patterns from three families "
@@ -11442,7 +11578,10 @@ ROWS: tuple[Row, ...] = (
                   "(Rwp 0.966) on the scaled esd")),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
         evidence="arithmetic: the empty container; resolve_plan supplies every plan a fit runs"),
-    Row("rietx.schemas.plan.PlanSpec:correlation_guard", "default", value=0.98),
+    Row("rietx.schemas.plan.PlanSpec:correlation_guard", "default", tier=2, ambiguity=3, value=0.98,
+        evidence=("quotes schemas.plan.CORRELATION_GUARD, tier 2 on GSAS-II's own list between 0.95 "
+                  "and 0.99; it changes which pairs are listed and tested for flatness, and no "
+                  "fitted value; settled by Claude and checked blind 2026-12-24 (WP-2005)")),
     Row("rietx.schemas.plan.PlanSpec:intermediate_ftol", "default", tier=3, ambiguity=1, value=1e-06,
         evidence=("behind the closing stage, with the last declared stage converged (WP-2045), "
                   "1e-6 against every stage at 1e-9 within 0.1 plain esd on FAP, cpd-1a and "
@@ -11851,7 +11990,10 @@ ROWS: tuple[Row, ...] = (
                   "checkout set them), the full range on a fresh one: GSAS-II full-range Limits, "
                   "checked"
                   "; seven programs, 2026-10-21 (docs/practice.md): the full range in GSAS-II, FullProf, RIETAN-FP, MAUD and EasyDiffraction, BGMN the instrument function's range, TOPAS's default not stated")),
-    Row("rietx.refine.Refinement.run_stage:correlation_guard", "default", value=0.98),
+    Row("rietx.refine.Refinement.run_stage:correlation_guard", "default", tier=2, ambiguity=3, value=0.98,
+        evidence=("quotes schemas.plan.CORRELATION_GUARD, tier 2 on GSAS-II's own list between 0.95 "
+                  "and 0.99; it changes which pairs are listed and tested for flatness, and no "
+                  "fitted value; settled by Claude and checked blind 2026-12-24 (WP-2005)")),
     Row("rietx.refine.Refinement.run_stage:window_area_tol", "default", tier=2, ambiguity=1, value=None,
         evidence=("None resolves to forward.WINDOW_AREA_TOL since WP-2222, the windows a default "
                   "fit's declared stages measure its answer on: TOPAS's cut, 2 % of a Lorentzian, "
@@ -12595,9 +12737,8 @@ ROWS: tuple[Row, ...] = (
     Row("ATOM_LABELS_RENAMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the new labels the message lists, or the file edit "
                   "that makes the rename unneeded; picks nothing")),
-    Row("BACKGROUND_ABSORPTION.suggestion", "suggestion", value=1),
     Row("BACKGROUND_ORDER_AT_CAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: points at the finding that measures a too-flexible background "
+        evidence=("arithmetic: points at the number that measures a too-flexible background "
                   "and at the other kind; picks neither")),
     Row("BACKGROUND_POINT_ABOVE_DATA.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names two ways back, refine the named heights or move the "
@@ -12619,7 +12760,10 @@ ROWS: tuple[Row, ...] = (
                   "lines first when the scatter grows with lag; moves nothing")),
     Row("BISO_NEGATIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: lists the usual causes and holding B with a note; picks none"),
-    Row("BISO_UNUSUALLY_LARGE.suggestion", "suggestion", value=1),
+    Row("BISO_UNUSUALLY_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: lists the usual causes (species, occupancy, absorption, background) "
+                  "and says how to quote a site that is genuinely mobile; picks none, like "
+                  "BISO_NEGATIVE's")),
     Row("BOUND_HIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names widening the limit or fixing the parameter; picks "
                   "neither")),
@@ -12702,19 +12846,36 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the one remedy for a fit short of its optimum, running "
                   "it on, and the two ways to start it (more iterations, or the other "
                   "fit's values)")),
-    Row("CONSTRAINT_ACTIVE.suggestion", "suggestion", value=1),
+    Row("CONSTRAINT_ACTIVE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: says what a held strain cone or Gaussian width floor leaves "
+                  "unmeasured, and is absent for any other constraint. The advice to restart and "
+                  "quote what survives went, since a width on its floor survives every restart. "
+                  "Measured 2026-12-24, four perturbed restarts of each of the seven fits that "
+                  "raise the code: a constrained row moved by up to 2.53 esd and a fit that never "
+                  "raises it by up to 3.97 (its profile terms), so a restart separates nothing; "
+                  "settled by Claude 2026-12-24, checked blind (docs/wp/2005-batch/rulings.md)")),
     Row("COVARIANCE_DIRECTION_DISCARDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names three levers, fewer free, held known values, a wider "
                   "range; picks none")),
-    Row("COVARIANCE_UNAVAILABLE.suggestion", "suggestion", value=1),
-    Row("DATA_SUPPORT_LOW.suggestion", "suggestion", value=1),
+    Row("COVARIANCE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: the esd computation raised, so it names the two changes that shrink "
+                  "or condition the matrix (fewer free parameters, a restraint) and a refit; it no "
+                  "longer names the most correlated parameters, which the missing covariance would "
+                  "have shown; settled by Claude and checked blind 2026-12-24 (WP-2005)")),
+    Row("DATA_SUPPORT_LOW.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names two ways to raise the ratio (fewer parameters, more range) and "
+                  "restraints, which support a fit without changing a ratio that counts reflections "
+                  "alone, and says so; picks none")),
     Row("DECLARED_RANGE_NOT_RESTORED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the act that restores a limit"),
     Row("DECLARED_RANGE_RESTORED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the act that keeps a range other than the declared one, "
                   "an explicit range on the Parameter, and sets no limit itself "
                   "(schemas/migrate.py _restored_note)")),
-    Row("DISPERSION_NEGLECTED.suggestion", "suggestion", value=1),
+    Row("DISPERSION_NEGLECTED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the switch that restores the correction, and the overrides "
+                  "where the table has no value and Dispersion() alone is refused; conditional, "
+                  "since the caller turned the correction off by name")),
     Row("DISTORTION_READING_UNDECIDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("leaves the choice to the caller: keep the parameters' own amplitudes, or the "
                   "one call that writes a shorter vector, each with its length. The vector is given "
@@ -12759,7 +12920,10 @@ ROWS: tuple[Row, ...] = (
     Row("EXTRA_PEAK_NO_INTENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names dropping the component or checking its centre bounds; "
                   "picks neither")),
-    Row("EXTRA_PEAK_ON_REFLECTION.suggestion", "suggestion", value=1),
+    Row("EXTRA_PEAK_ON_REFLECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: conditional on the component standing in for a misfitting "
+                  "reflection, which only the caller knows; names the three parameters that set "
+                  "such a reflection's shape and height")),
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names holding one at a known value or staging them apart; "
                   "picks neither. For the axial pair it names holding H/L or the tie instead: "
@@ -12767,7 +12931,10 @@ ROWS: tuple[Row, ...] = (
                   "started equal stays equal (#2229: truth 0.05 and 0.01 from 0.03 and 0.03 ends "
                   "at 0.0332 twice, from 0.035 and 0.025 at 0.0500 and 0.0100), so it asks for a "
                   "refit from unequal values first")),
-    Row("FLOOR_HIT.suggestion", "suggestion", value=1),
+    Row("FLOOR_HIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: a scale or width cannot go below zero, so a wider bound cannot help "
+                  "and the measurement is one-sided; names an upper limit or dropping the term, and "
+                  "for a displacement parameter absorption, species and occupancy; picks neither")),
     Row("FULLPROF_MAGNETIC_PHASE_OMITTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=('read both sites (fullprof.py:3730, :3743): names the one flag (leave '
                   'nuclear_only off) that reads the phase or says why it cannot; ranks no '
@@ -12826,7 +12993,6 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read instrument_profile.py:690: 'Name the set with read_gsas_prm(..., "
                   "profile_set=N)', the argument that overrides the default")),
-    Row("HARMONIC_HELD.suggestion", "suggestion", value=1),
     Row("HISTORY_ATOM_REFERENCES_KEPT.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the two repairs the message's finding admits and "
@@ -12964,7 +13130,11 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: Laue classes differ in which reflections are equivalent, which an "
                   "overlapped multiplet hides, so one class's solution cannot stand for "
                   "another's; asks for at least one per class and picks none")),
-    Row("LEBAIL_ALTERNATION_STOPPED.suggestion", "suggestion", value=1),
+    Row("LEBAIL_ALTERNATION_STOPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: at the cap alone, names the setting that lifts it, as "
+                  "LEBAIL_CYCLES_AT_CAP's does; the advice to check cell and background after a "
+                  "pass that did not lower Rwp is gone, since it read a cause off an Rwp change; "
+                  "settled by Claude and checked blind 2026-12-24 (WP-2005)")),
     Row("LEBAIL_CYCLES_AT_CAP.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the stage setting that lifts the cap"),
     Row("LOW_ANGLE_ASYMMETRY_UNCALIBRATED.suggestion", "suggestion", tier=2, ambiguity=3,
@@ -12978,7 +13148,6 @@ ROWS: tuple[Row, ...] = (
                   "tolerance, is the one measured on the two samples of issue #1090: "
                   "LaMnO3 BT-1, where it matched the 11.5 deg line, and Ba2FeSbSe5 G4.1, "
                   "where it drew a tail the 9.35 deg line lacks")),
-    Row("LOW_ANGLE_UNMODELLED.suggestion", "suggestion", value=1),
     Row("MAGNETIC_FORM_FACTOR_COMPUTED_TAIL.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: says nothing is owed, since past Brown's ranges f^2 is under "
@@ -13001,7 +13170,14 @@ ROWS: tuple[Row, ...] = (
                   "the tabulated band or in an interval holding an absorption edge, or a "
                   "resonant neutron absorber. WP-2350, settled 2026-12-12 with no reason "
                   "field")),
-    Row("MODEL_FAR_FROM_DATA.suggestion", "suggestion", value=1),
+    Row("MODEL_FAR_FROM_DATA.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: lists the inputs that place a peak and ranks none. Measured "
+                  "2026-12-24 with a wrong cell, zero shift, wavelength or scale planted, 150 "
+                  "starts on 6 patterns: 41 fits were lost and the code fired on 22 of them, on no "
+                  "recovered one; a wrong structure was not tried. The figure of about 1 % for the "
+                  "cell went: a synchrotron and a narrow lab pattern are lost at 1 %, and three "
+                  "others recover from 2 %; settled by Claude 2026-12-24, checked blind "
+                  "(docs/wp/2005-batch/rulings.md)")),
     Row("MOMENT_ANGLE_FLAT_ROTATION.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence=("#599 fixture (R-3m:R): with both angles free the hold turns the moment "
                   "onto the axis's meridian and holds the azimuth, and the polar angle's esd is "
@@ -13034,7 +13210,14 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: an esd is no interval where the column vanishes; the profile "
                   "interval is the likelihood statement, kept at m >= 0 where the sign is "
                   "unseen (WP-2060)")),
-    Row("NEUTRON_RESONANT_ABSORBER.suggestion", "suggestion", value=1),
+    Row("NEUTRON_RESONANT_ABSORBER.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("physics: when the thermal value fails, and what it then reaches; both "
+                  "wavelengths are in the message at constant wavelength, and a time-of-flight bank "
+                  "has no single one")),
+    Row("NEUTRON_STRONG_ABSORBER.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("physics: absorption left out is a reparameterisation of scale and Biso "
+                  "(model/absorption.py; exact for a capillary, Rouse 1970), so it names the two "
+                  "fields that declare it")),
     Row("OCCUPANCY_ABOVE_ONE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: names the one reading under which the value is right (site "
                   "scattering on a mixed site) and the model terms to check otherwise")),
@@ -13134,7 +13317,10 @@ ROWS: tuple[Row, ...] = (
                   "GoF or esd from it) and smoothed or interpolated counts (write the "
                   "processing's esds to the errors dataset the reader takes as sigma); "
                   "prescribes neither and takes no action (hdf5.py _sub_poisson)")),
-    Row("PATTERN_UNDERSAMPLED.suggestion", "suggestion", value=1),
+    Row("PATTERN_UNDERSAMPLED.suggestion", "suggestion", tier=2, ambiguity=1, value=1,
+        evidence=("McCusker et al. (1999) section 2 gives the step, FWHM/5; conditional on the "
+                  "intensities having to be quotable, and nothing done after the measurement "
+                  "repairs it; settled by Claude 2026-12-24, checked blind (docs/wp/2005-batch/rulings.md)")),
     Row("PATTERN_X_AXIS_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("says 'Check <field> in the file', the field the message names; takes no "
                   'action (base.py:599)')),
@@ -13220,7 +13406,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("names the two causes of a component too wide for the instrument, the "
                   "background and a broad second phase, and the check of each; picks neither")),
     Row("PEAK_WIDTH_LAW_MISMATCH.suggestion", "suggestion", value=2),
-    Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", value=1),
+    Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: three cases, each read off the record (no line in range, scale held, "
+                  "phase unseen), each naming dropping the phase or the one change that lets its "
+                  "scale refine; picks neither")),
     Row("PLAN_FREES_NO_MOMENT.suggestion", "suggestion", value=1, tier=1, ambiguity=1,
         evidence=("arithmetic: a parameter no stage frees cannot be refined, so the remedy "
                   "names the glob that frees the moment DOFs and the preset that names it "
@@ -13259,8 +13448,16 @@ ROWS: tuple[Row, ...] = (
     Row("RECIPE_FIT_RANGE_CHANNELS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read recipe.py:464: 'Check this count against the reference engine's before "
                   "you compare any Rwp', root CLAUDE.md's protocol-adoption rule")),
-    Row("RESOLUTION_NOT_POSITIVE.suggestion", "suggestion", value=1),
-    Row("RESOLUTION_UNCONSTRAINED.suggestion", "suggestion", value=1),
+    Row("RESOLUTION_NOT_POSITIVE.suggestion", "suggestion", tier=2, ambiguity=1, value=1,
+        evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 5: where the data do not "
+                  "determine U, V and W, constrain or fix them; a standard with its certified cell "
+                  "held fixed is how the fixed values are measured (lab_calibrate), and a squared "
+                  "width below zero is no width to report")),
+    Row("RESOLUTION_UNCONSTRAINED.suggestion", "suggestion", tier=2, ambiguity=3, value=1,
+        evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 5, Synchrotron, names the "
+                  "failure (U, V, W unconstrained on predominantly Lorentzian data) and says to "
+                  "constrain or fix them; a calibration on a standard is where the held values come "
+                  "from; read in the paper 2026-11-21 (WP-2005)")),
     Row("LINEAR_RESTRAINT_STALE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the two remedies (rebuild the row from the refined occupancies, or hold them) and picks neither"),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=1,
@@ -13279,9 +13476,12 @@ ROWS: tuple[Row, ...] = (
     Row("RIGID_BODY_UNSUPPORTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: a zero column carries no information, so holding it loses "
                   "none")),
-    Row("ROUGHNESS_ABSORPTION.suggestion", "suggestion", value=1),
-    Row("ROUGHNESS_OUTSIDE_REGIME.suggestion", "suggestion", value=2),
-    Row("ROUGHNESS_UNCONSTRAINED.suggestion", "suggestion", value=1),
+    Row("ROUGHNESS_OUTSIDE_REGIME.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the angle at which sin(theta) = tau and the other roughness "
+                  "model, which has no such limit; picks neither")),
+    Row("ROUGHNESS_UNCONSTRAINED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: the factor is 1 at every reflection, so dropping the block changes "
+                  "no intensity and leaves one reading of the esds")),
     Row("SCALE_B_INSEPARABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names the two inputs that separate the columns, an outside B "
                   "or a second d-spacing")),
@@ -13363,7 +13563,6 @@ ROWS: tuple[Row, ...] = (
                   "declares a size per pattern instead (joint.py:2293-2298); its T-5c "
                   "twin (_size_unit_diagnostics, a bank beside a scan) names the "
                   "microstructure block and the same argument")),
-    Row("SIZE_UNUSUALLY_SMALL.suggestion", "suggestion", value=1),
     Row("SPACE_GROUP_SETTING_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the setting taken and every alternative, as a symbol to '
                   'write into the file, and ranks none (symmetry.py:1436-1438)')),
@@ -13376,7 +13575,14 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names how to list the pattern's rows and the two ways to "
                   "change the plan, a glob that reaches them or a stage scoped to one "
                   "pattern, and picks neither (joint.py:2579-2582)")),
-    Row("STAGE_MAX_ITER.suggestion", "suggestion", value=1),
+    Row("STAGE_MAX_ITER.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names running on, and freeing fewer parameters where the stage stops "
+                  "on its budget again. Measured 2026-12-24: of 25 hits planted by cutting healthy "
+                  "fits to 1 to 5 iterations, a second fit cleared 19, and splitting the stage 0 of "
+                  "the 10 it applied to. The three hits at default budgets came from wrong starts: "
+                  "a second fit cleared two, and nothing cleared a cell 5 % off. A degenerate stall "
+                  "was not measured; settled by Claude 2026-12-24, checked blind "
+                  "(docs/wp/2005-batch/rulings.md)")),
     Row("STAGE_NOT_FINITE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names the two levers that change what a stage reaches, its "
                   "free set and its start, and picks neither; under solver='trf' alone, "
@@ -13384,7 +13590,10 @@ ROWS: tuple[Row, ...] = (
                   "driver's Gaussian and Lorentzian width floors "
                   "(gaussian_width_inequalities, lorentzian_width_inequalities) that TRF "
                   "has no vocabulary for")),
-    Row("STAGE_PATH_NOT_FREE.suggestion", "suggestion", value=3),
+    Row("STAGE_PATH_NOT_FREE.suggestion", "suggestion", tier=1, ambiguity=1, value=3,
+        evidence=("arithmetic: names the paths that are free in place of the one asked for (the "
+                  "tie's sources, the site's dof rows, the body's own rows, the parent's edges), or "
+                  "the table that says why none is")),
     Row("STAGE_PATH_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=1, value=3,
         evidence=("arithmetic: names the current spelling, the declaration, or the table "
                   "that lists every path")),
@@ -13401,8 +13610,10 @@ ROWS: tuple[Row, ...] = (
                  "depend on; the remedies that removed the runaway (WP-2045's tolerance "
                  "schedule, WP-2047's per-evaluation windows) are the package's."),
         approved="2026-10-25"),
-    Row("STEPHENS_STRAIN_NOT_POSITIVE.suggestion", "suggestion", value=1),
-    Row("STRAIN_UNUSUALLY_LARGE.suggestion", "suggestion", value=1),
+    Row("STEPHENS_STRAIN_NOT_POSITIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the driver that holds the cone and the two ways a fit under it "
+                  "ends outside (no stage freed the block, a later stage's reflections); says what "
+                  "a refit does not make the coefficients, measured; picks no cause")),
     Row("TEXTURE_NOT_POSITIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names a lower order, held top terms, or the LM driver; picks "
                   "none")),
@@ -13476,7 +13687,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.symmetry.rhombohedral_restated_diagnostic.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
-    Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", value=1),
+    Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: hands on the suggestion of the strongest hit on a pair, "
+                  "FLAT_DIRECTION's own (tiered on its row) or none for HIGH_CORRELATION; adds no "
+                  "advice")),
     Row("rietx.schemas.results._cap_one_code.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names result.diagnostics, the stored list that keeps every "
@@ -13487,20 +13701,8 @@ ROWS: tuple[Row, ...] = (
 #: The names allowed at ``unaudited``, sorted.  Written once at the open
 #: (2026-10-19); it shrinks as rows are audited.
 UNAUDITED_BASELINE: tuple[str, ...] = (
-    "BACKGROUND_ABSORPTION",
-    "BACKGROUND_ABSORPTION.suggestion",
-    "BISO_UNUSUALLY_LARGE.suggestion",
-    "CONSTRAINT_ACTIVE.suggestion",
-    "COVARIANCE_UNAVAILABLE.suggestion",
-    "DATA_SUPPORT_LOW",
-    "DATA_SUPPORT_LOW.suggestion",
-    "DISPERSION_NEGLECTED.suggestion",
     "EXTINCTION_FORBIDDEN_INTENSITY",
     "EXTINCTION_SYMBOL_AMBIGUOUS",
-    "EXTRA_PEAK_ON_REFLECTION.suggestion",
-    "FLOOR_HIT.suggestion",
-    "FROZEN_COMPILE_STALE",
-    "HARMONIC_HELD.suggestion",
     "HUMP_TOO_NARROW",
     "HUMP_TOO_NARROW.suggestion",
     "INDEX_BRAVAIS_AMBIGUOUS",
@@ -13512,21 +13714,13 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "INDEX_SHIFT_DETECTED",
     "INDEX_SHIFT_FROM_PAIRS",
     "INDEX_SHIFT_MODEL_AMBIGUOUS",
-    "LEBAIL_ALTERNATION_STOPPED.suggestion",
-    "LOW_ANGLE_UNMODELLED",
-    "LOW_ANGLE_UNMODELLED.suggestion",
     "MAGNETIC_WIDTH_UNMEASURED",
     "MAGNETIC_WIDTH_UNMEASURED.suggestion",
     "MAGNETIC_WIDTH_UNMODELLED",
     "MAGNETIC_WIDTH_UNMODELLED.suggestion",
-    "MODEL_FAR_FROM_DATA.suggestion",
     "MOMENT_PAIR_DEGENERATE",
-    "NEUTRON_RESONANT_ABSORBER",
-    "NEUTRON_RESONANT_ABSORBER.suggestion",
     "PATTERN_DEAD_CHANNELS",
     "PATTERN_DEAD_CHANNELS.suggestion",
-    "PATTERN_UNDERSAMPLED",
-    "PATTERN_UNDERSAMPLED.suggestion",
     "PAWLEY_OVERLAP_UNRESOLVED",
     "PAWLEY_OVERLAP_UNRESOLVED.suggestion",
     "PEAK_ASYMMETRY_UNMODELLED",
@@ -13542,33 +13736,13 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_CAPPED",
     "PEAK_WIDTH_LAW_MISMATCH",
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
-    "PHASE_UNCONSTRAINED.suggestion",
-    "RESOLUTION_NOT_POSITIVE.suggestion",
-    "RESOLUTION_UNCONSTRAINED.suggestion",
-    "ROUGHNESS_ABSORPTION",
-    "ROUGHNESS_ABSORPTION.suggestion",
-    "ROUGHNESS_OUTSIDE_REGIME",
-    "ROUGHNESS_OUTSIDE_REGIME.suggestion",
-    "ROUGHNESS_UNCONSTRAINED",
-    "ROUGHNESS_UNCONSTRAINED.suggestion",
-    "SIZE_UNUSUALLY_SMALL",
-    "SIZE_UNUSUALLY_SMALL.suggestion",
     "SPACE_GROUP_SETTING_ASSUMED",
     "SPECIES_FALLBACK_NEUTRAL",
     "SPECIES_FALLBACK_NEUTRAL.suggestion",
-    "STAGE_MAX_ITER.suggestion",
-    "STAGE_PATH_NOT_FREE.suggestion",
-    "STEPHENS_STRAIN_NOT_POSITIVE.suggestion",
-    "STRAIN_UNUSUALLY_LARGE",
-    "STRAIN_UNUSUALLY_LARGE.suggestion",
     "rietx.background.diagnostics.CUTOFF_MIN_DEG",
     "rietx.background.diagnostics.DEAD_LEVEL_FRACTION",
     "rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG",
     "rietx.background.diagnostics.DEAD_WEIGHT_RATIO_MIN",
-    "rietx.background.diagnostics.SAMPLING_HEIGHT_FRACTION",
-    "rietx.background.diagnostics.SAMPLING_PROMINENCE_SIGMA",
-    "rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS",
-    "rietx.background.diagnostics._DEAD_REPAIR_PASSES",
     "rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL",
     "rietx.crystallography.cif.DUPLICATE_U_TOLERANCE",
     "rietx.crystallography.cif.OCCUPANCY_TOLERANCE",
@@ -13659,18 +13833,8 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
     "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
-    "rietx.refine.FROZEN_COMPILE_CHI2_REL",
-    "rietx.refine.LOW_ANGLE_MIN_CHANNELS",
-    "rietx.refine.LOW_ANGLE_UNMODELLED_RATIO",
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
-    "rietx.refine.RESONANT_ABSORBER_SEVERE_BARN",
-    "rietx.refine.ROUGHNESS_MIN_DEPRESSION",
-    "rietx.refine.Refinement.run_stage:correlation_guard",
-    "rietx.refine.SIZE_FLAG_SIZE_A",
-    "rietx.refine.STRAIN_FLAG_WIDTH",
-    "rietx.refine._CENTROID_SITES_NAMED",
-    "rietx.refine._dedup_high_correlations.suggestion",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
     "rietx.report.layer2.IMPURITY_SIGMA",
     "rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY",
@@ -13726,12 +13890,8 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.PEAK_WIDTH_SCALE_BOUNDS",
     "rietx.schemas.indexing.PEAK_WINDOW_FWHM_MULT",
     "rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD",
-    "rietx.schemas.plan.CORRELATION_GUARD",
-    "rietx.schemas.plan.PlanSpec:correlation_guard",
     "rietx.strategy.magnetic.SOLVE_D_MIN",
-    "rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD",
     "rietx.strategy.staged.HUMP_MIN_WIDTH_MULT",
-    "rietx.strategy.staged.ROUGHNESS_ABSORPTION_GUARD",
 )
 
 #: The code rows still without a response, sorted.  Written once when the
@@ -13741,7 +13901,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "ABSORPTION_ESTIMATE_UNAVAILABLE",
     "ABSORPTION_MU_R_OUT_OF_RANGE",
     "ADP_NOT_POSITIVE_DEFINITE",
-    "BACKGROUND_ABSORPTION",
     "BISO_NEGATIVE",
     "BOUND_HIT",
     "BRINDLEY_OUTSIDE_REGIME",
@@ -13763,7 +13922,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "EXTRA_PEAK_NO_INTENSITY",
     "FLAT_DIRECTION",
     "FLAT_DIRECTION_OMITTED",
-    "FROZEN_COMPILE_STALE",
     "FULLPROF_MAGNETIC_PHASE_OMITTED",
     "FULLPROF_OCCUPANCY_UNCHECKED",
     "FULLPROF_RHOMBOHEDRAL_RESTATED",
@@ -13815,7 +13973,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "K_VECTOR_UNSEPARATED",
     "LANDE_G_ASSUMED",
     "LAUE_CLASS_NOT_SEPARABLE",
-    "LOW_ANGLE_UNMODELLED",
     "MAGNETIC_SUBGROUP_PREFERRED",
     "MAGNETIC_WIDTH_UNMEASURED",
     "MAGNETIC_WIDTH_UNMODELLED",
@@ -13823,7 +13980,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "MODEL_FAR_FROM_DATA",
     "MOMENT_ANGLE_STATIONARY",
     "MOMENT_PAIR_DEGENERATE",
-    "NEUTRON_RESONANT_ABSORBER",
     "OCCUPANCY_ABOVE_ONE",
     "ORIGIN_NOT_FIXED",
     "PARAMETRIC_FORM_REJECTED",
@@ -13859,18 +14015,15 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "RECIPE_SCHEMA_UNTESTED",
     "RESOLUTION_NOT_POSITIVE",
     "RIGID_BODY_UNSUPPORTED",
-    "ROUGHNESS_ABSORPTION",
     "ROUGHNESS_OUTSIDE_REGIME",
     "ROUGHNESS_UNCONSTRAINED",
     "SCALE_B_INSEPARABLE",
-    "SIZE_UNUSUALLY_SMALL",
     "SOLVE_B_TIED_PER_PARENT_SITE",
     "SPACE_GROUP_SETTING_ASSUMED",
     "SPECIES_FALLBACK_NEUTRAL",
     "STAGE_MAX_ITER",
     "STAGE_PATH_UNKNOWN",
     "STEPHENS_STRAIN_NOT_POSITIVE",
-    "STRAIN_UNUSUALLY_LARGE",
     "TEXTURE_NOT_POSITIVE",
     "TOPAS_BLOCK_SKIPPED",
     "TOPAS_CELL_COUPLING_DROPPED",

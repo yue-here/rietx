@@ -70,11 +70,11 @@ A `PatternResult`'s own statistics leave it `None`, and `RefinementResult.for_pa
 
 Every figure in the block, and `RefinementResult.y_calc` beside it, is measured on a fresh compile at the values the result returns.
 The last stage solved on a compile whose peak windows and quadrature node counts were frozen at the values the stage started from.
-When the two χ² differ by more than 1 %, the result carries [`FROZEN_COMPILE_STALE`](diagnostics-refinement.md#frozen_compile_stale) with both figures in its message.
+`RefinementResult.stages[-1].rwp` keeps that compile's Rwp. A gap between the two says the last stage carried its peaks past the windows it was solved on, so solve once more with an empty stage and compare. A plan's closing stage does this already.
 The esds are not re-measured.
 They are the last solve's, read off its Jacobian, and the history node keeps the frozen compile's figures.
-A Pawley result reports the frozen compile's figures and never carries `FROZEN_COMPILE_STALE`, because its intensity block belongs to the solve.
-A joint fit compiles each pattern again at its answer and compares each pattern's χ², naming the worst.
+A Pawley result reports the frozen compile's figures, because its intensity block belongs to the solve.
+A joint fit compiles each pattern again at its answer.
 
 The literature is not consistent about which quantity is called χ².
 The IUCr guidelines {cite}`mccusker1999` write χ² = Rwp/Rexp and say it should approach 1.
@@ -216,7 +216,8 @@ Nothing here refuses anything.
 The number is evidence, read beside the fit and never as a gate on it.
 A ratio below {{ OBS_PER_PARAMETER_MIN }} is a reason to hold parameters, and it does not mean the fit is wrong.
 [Identifiability](#identifiability) answers the sharper question of which parameter is unsupported.
-A ratio below {{ OBS_PER_PARAMETER_PREFERRED }} raises [`DATA_SUPPORT_LOW`](diagnostics-refinement.md#data_support_low), as a warning below {{ OBS_PER_PARAMETER_MIN }} and as information between the two.
+A ratio below {{ OBS_PER_PARAMETER_MIN }} raises the warning [`DATA_SUPPORT_LOW`](diagnostics-refinement.md#data_support_low).
+A ratio from there up to {{ OBS_PER_PARAMETER_PREFERRED }} raises [`DATA_SUPPORT_BELOW_PREFERRED`](diagnostics-refinement.md#data_support_below_preferred), as information.
 
 ## Identifiability
 
@@ -228,8 +229,9 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 
 | Field | Is | Reads as |
 |---|---|---|
-| `Identifiability.background_absorption` | dot-path → the block projection R² of that structural column onto the background column span | how much of a parameter the background could imitate; every screened path is listed, including those under the guard threshold, and these are the numbers the [`BACKGROUND_ABSORPTION`](diagnostics-refinement.md#background_absorption) diagnostic decided on |
+| `Identifiability.background_absorption` | dot-path → the block projection R² of that structural column onto the background column span | how much of a parameter the background could imitate; every screened path is listed, with no threshold |
 | `Identifiability.extra_peak_absorption` | the same R², onto the span of the declared sharp peaks | how much of a parameter a declared peak could imitate; evidence only, with no threshold, and empty when no peak is declared or freed |
+| `Identifiability.roughness_absorption` | the same R² between surface roughness and the displacement parameters, both ways, once the scale and the background have taken what they can | how far the two could imitate each other, with no threshold; the esd of each already carries it. Empty when no roughness is free |
 | `Identifiability.top_correlations` | the pairs with the largest \|ρ\|, each a `CorrelationPair`, worst first | which two refined parameters moved together |
 | `Identifiability.soft_modes` | the softest directions of the scale-normalised normal matrix, each a `SoftMode` | the same problem where it involves three parameters or more, which no pairwise list can show |
 | `Identifiability.exchangeability` | one `ExchangeRow` per held parameter screened | whether a parameter you held could have been absorbed by the ones you refined |
@@ -244,7 +246,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 | `ExchangeRow.r2` | the block projection R² of its column onto the span of the free ones, evaluated at the converged values with the candidate freed on a copy of the vary set and never refined |
 | `ExchangeRow.partners` | dot-path → signed loading of the reconstruction, kept above 0.05: which fitted values absorb the held parameter's signature |
 
-The two absorption tables partition the declared extra components by kind.
+The background and extra-peak tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.
 The softest modes are carried whatever their eigenvalues. Near 0, the parameters can trade against each other.
 
@@ -261,7 +263,7 @@ Read `None` as "not measured here", never as "no degeneracy".
 
 A joint fit screens each pattern's own rows.
 Its `Identifiability.background_absorption` keys carry a `pattern.<h>.` prefix, shared paths included, and `RefinementResult.for_pattern` hands one pattern's view its own rows without the prefix.
-A joint fit also runs the declared-peak screen per pattern, keyed `pattern.<h>.` like the background screen, and the correlation and soft-mode screens over the joint matrix, so `extra_peak_absorption`, `top_correlations` and `soft_modes` are filled there.
+A joint fit also runs the declared-peak and roughness screens per pattern, keyed `pattern.<h>.` like the background screen, and the correlation and soft-mode screens over the joint matrix, so `extra_peak_absorption`, `roughness_absorption`, `top_correlations` and `soft_modes` are filled there.
 Only `exchangeability` stays empty, because its held-parameter scan re-compiles one model and a joint fit has one per pattern.
 
 ### Background component counts
@@ -360,7 +362,7 @@ Each entry is a `Diagnostic`:
 | `Diagnostic.where` | the parameter paths involved |
 | `Diagnostic.value` | the headline number where the code has one, such as a correlation's ρ or an absorption's block R²; `None` means no single number, not zero |
 | `Diagnostic.explanation` | what the code means and why it fires |
-| `Diagnostic.view` | the rendered view that shows the finding, such as `"plot_for_vlm.residual"`; `None` where no view has been checked for the code, which is most codes |
+| `Diagnostic.view` | the rendered view that shows the finding, such as `"plot_for_vlm.overview"`; `None` where no view has been checked for the code, which is most codes |
 
 `Diagnostic.explanation` is the same for every finding with that code, so it is looked up in `rietx.help.DIAGNOSTIC_HELP` when read.
 It is `None` for a code this version does not describe.

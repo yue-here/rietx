@@ -408,17 +408,17 @@ The package does not apply them on its own.
 | `SuggestedAction.execution` | how the kind is carried out: `"stage"`, `"index"` or `"advice"` | `"advice"` is what says an empty `parameter_paths` is by design; `None` only on an action built by hand |
 | `SuggestedAction.active` | true when `vetoed_by` is `None` | the predicate a trajectory filters on |
 
-The vocabulary is closed, with 17 kinds.
+The vocabulary is closed, with 16 kinds.
 Two of them, `reindex_or_recheck_cell` and `increase_background_flexibility`, appear only among another action's `alternatives`.
 Thirteen free parameters in one stage and carry `execution="stage"`: `refine_zero_shift`, `refine_sample_displacement`, `refine_sample_transparency`, `refine_capillary_offset_along_beam`, `refine_capillary_offset_across_beam`, `refine_cell`, `refine_profile_widths`, `refine_sample_size_broadening`, `refine_sample_strain_broadening`, `refine_axial_asymmetry`, `refine_biso`, `refine_preferred_orientation` and `refine_scale`.
 `reindex_or_recheck_cell` carries `"index"`.
 Its paths name the cell, `phases.*.cell.*`, and the move it asks for is an indexing search.
-Three are advice: `add_impurity_phase`, `increase_background_flexibility` and `decrease_background_flexibility`.
+Two are advice: `add_impurity_phase` and `increase_background_flexibility`.
 
 `SuggestedAction.expected_delta_chi2` is one number for the whole report.
 It is the χ² share of each region that passed its gates times that region's local R², summed, times the fit's reduced χ².
-The report stamps it on every action except the texture and background ones, so it cannot rank or distinguish suggestions.
-Texture and background actions carry `None`, as does every action on an abstained report.
+The report stamps it on every action except the texture ones, so it cannot rank or distinguish suggestions.
+Texture actions carry `None`, as does every action on an abstained report.
 It is not a bound on what applying an action achieves.
 A refinement also moves regions that failed a gate and stretches no region covers.
 On a synthetic LaB₆ fit with the cell 0.0005 Å off, it predicted 16.16 and freeing the cell gained 16.31.

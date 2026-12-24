@@ -998,7 +998,7 @@ def test_every_vocabulary_member_appears_in_the_protocol():
     from rietx.report.schemas import ActionKind, GateCode
 
     members = (*get_args(GateCode), *get_args(ActionKind))
-    assert len(members) >= 21, "vocabulary import broke — Literals moved?"
+    assert len(members) >= 20, "vocabulary import broke — Literals moved?"
     text = _protocol_text()
     missing = [m for m in members if f"`{m}`" not in text]
     assert not missing, (

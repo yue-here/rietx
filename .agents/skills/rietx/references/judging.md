@@ -108,7 +108,9 @@ intensities pinned at zero.
 ## §4b — QPA and the background
 
 `report.background.absorption` gives, per parameter, the share of its column
-the background block can reproduce. A background that is too flexible wins on
+the background block can reproduce. A phase broadened past
+the instrument acts as a second background, so read each phase's size and
+strain first. A background that is too flexible wins on
 Rwp and GoF while it biases B and the scales, and it can drive Biso negative. The too-stiff side has no guard but the off-region numbers (rule 14).
 A large `lebail_gap.ratio` here means the intensity model is wrong, and so are
 the fractions. A P-spline λ tuned by hand on 1.5 or older does not carry over.
@@ -223,8 +225,7 @@ and reports it at pattern 0's wavelength, saying so through
 `SIZE_NORMALISED_ACROSS_WAVELENGTHS`. Each pattern's own structure copy
 carries the coefficient it needs; the crystallite behind them is one number.
 
-**`SIZE_UNUSUALLY_SMALL` and `STRAIN_UNUSUALLY_LARGE` flag a coefficient
-outside its usual range, and `BOUND_HIT` or `FLOOR_HIT` on the same path says why it stopped
+**`BOUND_HIT` or `FLOOR_HIT` on a size or strain path says why it stopped
 there:** a width term pinned to a bound is a held value, not a measurement,
 and reads no differently in the table until you check for it.
 
