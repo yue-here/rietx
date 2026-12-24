@@ -630,6 +630,11 @@ describe("the File menu's exports", () => {
     expect(cif.title).toMatch(/^The history keeps no covariance/);
   });
 
+  it("offers the CIF where the step's covariance can be computed again (WP-1990)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true, covariance: true };
+    expect((await exportItem("Refined structure (CIF)…")).disabled).toBe(false);
+  });
+
   it("keeps the reflections open where the fit was drawn again (WP-2406)", async () => {
     fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true };
     expect((await exportItem("Reflections (CSV)…")).disabled).toBe(false);

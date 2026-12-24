@@ -19,6 +19,7 @@ what the run left behind.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from http.client import HTTPConnection
@@ -4032,6 +4033,14 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     assert (result["fitted"], result["statistics"]["rwp"]) == (True, recorded)
     assert result["redrawn"]
     assert any(r["esd"] for r in payload["parameters"])
+    # an esd built from several parameters is computed for whoever states it
+    # (WP-1990): the fraction's was lost at every move
+    assert result["esds_due"]
+    whole = client.get("/api/result/whole")[1]
+    assert whole["node_id"] == head_before and whole["statistics"]["rwp"] == recorded
+    assert whole["qpa"]["phases"][0]["weight_fraction_stderr"] is not None
+    result = client.get("/api/result")[1]["result"]
+    assert (result["esds_due"], result["covariance"]) == (False, True)
     drawn = _packed(client, "/api/result/curves").arrays["y_calc"]
     own = _packed(client, f"/api/history/curves?node={head_before}").arrays["y_calc"]
     np.testing.assert_array_equal(drawn, own)
@@ -4048,8 +4057,9 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     assert client.post("/api/history/checkout", {"node_id": "n9999"})[0] == 404
 
 
-#: What each export needs at a step drawn from the history (WP-2406): the words
-#: of its refusal, or ``None`` where the file holds nothing the step lacks.
+#: What each export needs at a step drawn from the history whose covariance could
+#: not be computed again (WP-2406, WP-1990): the words of its refusal, or ``None``
+#: where the file holds nothing the step lacks.
 EXPORTS_OF_A_STEP = {
     "cif": "keeps no covariance", "qpa": "keeps no covariance",
     "result_json": "keeps no covariance", "html": "which points its Rwp counted",
@@ -4061,8 +4071,9 @@ EXPORTS_OF_A_STEP = {
 
 @pytest.fixture(scope="module")
 def exports_at(tmp_path_factory, pattern_file):
-    """Each export's answer at a fit, at that fit drawn again from its step, and
-    at a step that only edited a value: ``(status, error or text)`` by kind."""
+    """Each export's answer at a fit, at that fit drawn again from its step with
+    its covariance and without it, and at a step that only edited a value:
+    ``(status, error or text)`` by kind."""
     session = GuiSession(state_dir=tmp_path_factory.mktemp("exports-state"))
     project = _open(session, tmp_path_factory.mktemp("exports") / "exports.rex", pattern_file)
     # the series export's own gate, which the drawn curve plays no part in
@@ -4091,9 +4102,36 @@ def exports_at(tmp_path_factory, pattern_file):
     session.history_checkout({"node_id": edit})
     at["edited"] = write()
     session.history_checkout({"node_id": fit})
-    at["redrawn"] = write()
+    at["again"] = write()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("rietx.optimize.step_covariance.covariance_at", lambda *a: None)
+        session.history_checkout({"node_id": edit})
+        session.history_checkout({"node_id": fit})
+        at["redrawn"] = write()
     yield at
     session.close()
+
+
+@pytest.mark.parametrize("kind", ["cif", "qpa"])
+def test_a_move_back_to_a_fit_writes_the_esds_the_fit_wrote(exports_at, kind):
+    """Of the cell, volume, distances and fractions, in the same files (WP-1990)."""
+    def stated(text):
+        return ([ln for ln in text.splitlines() if re.search(r"\d\(\d+\)", ln)]
+                if kind == "cif" else text)
+    fit, again = exports_at["fit"][kind], exports_at["again"][kind]
+    assert (fit[0], again[0]) == (200, 200), again[1]
+    assert stated(again[1]) == stated(fit[1])
+    if kind == "cif":
+        assert "_cell_volume" in "".join(stated(fit[1]))
+
+
+def test_a_move_back_to_a_fit_writes_its_result_but_no_html_report(exports_at):
+    status, text = exports_at["again"]["result_json"]
+    assert status == 200, text
+    esds = [{r["path"]: r["stderr"] for r in json.loads(t)["parameters"]}
+            for t in (text, exports_at["fit"]["result_json"][1])]
+    assert esds[0] == esds[1] and any(esds[0].values())
+    assert exports_at["again"]["html"][0] == 409
 
 
 def test_every_export_says_what_it_needs_of_a_step():
@@ -4510,10 +4548,10 @@ def test_no_frame_names_a_step_before_its_curve_is_drawn(fitted, monkeypatch):
     stood, there = ref._head_id, session.project.history.root.id
     recompute, begun = type(ref)._recompute_answer, threading.Event()
 
-    def slow(self, data):
+    def slow(self, data, **how):
         begun.set()
         time.sleep(0.4)
-        recompute(self, data)
+        recompute(self, data, **how)
 
     monkeypatch.setattr(type(ref), "_recompute_answer", slow)
     move = threading.Thread(target=client.post, args=("/api/history/checkout", {"node_id": there}))
@@ -4525,6 +4563,37 @@ def test_no_frame_names_a_step_before_its_curve_is_drawn(fitted, monkeypatch):
         move.join()
         monkeypatch.undo()
         client.post("/api/history/checkout", {"node_id": stood})
+
+
+def test_a_move_does_not_wait_for_the_esds_of_the_step_before(fitted, monkeypatch):
+    """They are computed with no lock held, and dropped once the window has
+    moved on (WP-1990)."""
+    session, client = fitted[:2]
+    ref = session.project.refinement
+    stood, there = ref._head_id, session.project.history.root.id
+    client.post("/api/history/checkout", {"node_id": stood})
+    drawn, begun, go_on = type(ref)._drawn_answer, threading.Event(), threading.Event()
+
+    def slow(self, data, *, covariance=True):
+        if covariance:
+            begun.set()
+            assert go_on.wait(30)
+        return drawn(self, data, covariance=covariance)
+
+    monkeypatch.setattr(type(ref), "_drawn_answer", slow)
+    asked = threading.Thread(target=client.get, args=("/api/result/whole",))
+    asked.start()
+    try:
+        assert begun.wait(30)
+        assert client.post("/api/history/checkout", {"node_id": there})[0] == 200
+        assert asked.is_alive()
+        now = ref.result_
+    finally:
+        go_on.set()
+        asked.join()
+        monkeypatch.undo()
+    assert now.node_id == there and ref.result_ is now
+    client.post("/api/history/checkout", {"node_id": stood})
 
 
 def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
