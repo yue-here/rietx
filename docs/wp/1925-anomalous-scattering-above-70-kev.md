@@ -176,6 +176,32 @@ names the workaround, and the 3-70 keV tests are unchanged.
 
 ## Handover log
 
+- **2026-12-25, second entry** — a recipe on an absorption edge warns, on branch `recipe-edge-1225` off
+  `dispersion-high-1225`, by a ghostshift runner. The ghostshift lead opens the PR.
+
+  *Done.* `RECIPE_DISPERSION_DECLINED` is a `warning`, bearing on quantification and structure. Its message
+  names every element the table has no value for, and spells out the `Dispersion(overrides=...)` line that
+  restores the correction. The reader still opens the file with f = f₀ for every element.
+
+  *Measured.* On an element's K edge, f = f₀ misstates |f|² of a neighbouring element by 12 to 31 % (Mn, Co,
+  Ni at the iron edge; Fe, Ni, Cu at the cobalt edge) and by 4 to 12 % at the La and W edges (Ba, Pb), at sinθ/λ of
+  0 to 0.3 Å⁻¹. On synthetic two-phase patterns, with an estimated pair for the edge element as the truth:
+
+  | edge, phases | true wt % of the first | f = f₀ for all | table kept for the others | the pair given |
+  |---|---|---|---|---|
+  | Fe K, Fe + NiO | 10.8 | 5.2 (scale ratio 0.46 of true) | 4.3 | 10.8 |
+  | Co K, CoO + Cu | 65.9 | 48.8 (0.49) | 44.2 | 65.9 |
+  | La K, LaB₆ + BaO | 12.3 | 10.7 (0.85) | 9.6 | 12.3 |
+  | W K, W + NiO | 34.9 | 30.5 (0.82) | 30.6 | 34.9 |
+  | W K, W + Pb | 10.4 | 9.1 (0.87) | 8.7 | 10.4 |
+
+  *Settled by Claude, checked blind by a `decision-check` agent, which picked the same.* The decline warns, on an
+  edge and outside 3 to 200 keV alike. *Grounds:* a `warning` is what a reader must act on before quoting a fraction
+  or a Biso (`docs/milestones/generality.md` § The rule), and one code has one level. What the reader does is
+  unchanged, so this is diagnostic text (`docs/rulings.md` § Delegations). *Alternatives:* keep `info`; keep the
+  table for the other elements, which moves the fraction further off in four of the five cases, because the
+  errors no longer partly cancel; refuse the recipe, which would refuse a file main reads today.
+
 - **2026-12-25** — f′ and f″ reach 200 keV, on branch `dispersion-high-1225` off
   `stack/2026-12-25-c4aacd-16`, by a ghostshift runner. The ghostshift lead opens the PR.
 

@@ -4155,16 +4155,24 @@ ROWS: tuple[Row, ...] = (
                   'covers included; extrapolating past the band or across an edge would be '
                   'wrong. An edge interval is 0.4 % of the energy wide on both sides of 70 keV '
                   '(chosen above it to match the older table). On an edge a refiner with a '
-                  'measured pair would supply it, so that part is weaker than the band part '
+                  'measured pair would supply it, so that part is weaker than the band part. '
+                  'The cost of f = f0 on synthetic two-phase patterns with the wavelength on a K '
+                  'edge of the first phase (2026-12-25, an estimated pair for that element as the '
+                  'truth): bcc Fe beside NiO reads 5.2 wt% for a true 10.8, or 7.1 with Biso free '
+                  '(2.2 for a true 0.5 A^2, GoF 1.09); CoO beside Cu 48.8 for 65.9, LaB6 beside BaO '
+                  '10.7 for 12.3, W beside NiO 30.5 for 34.9. The pair given restores each to 0.1 '
+                  'wt%. Keeping the table for the other elements, with f = f0 on the edge one, '
+                  'moves the fraction further off in 4 of 5 cases, so the reader does not '
                   '(tests/test_recipe.py::test_dispersion_is_declined_off_the_table_and_said, '
                   '::test_dispersion_is_declined_on_an_absorption_edge, '
+                  '::test_the_way_back_from_an_absorption_edge_is_the_one_named, '
                   '::test_dispersion_stays_on_inside_the_table)'),
         grounds=("No tabulated value exists there; the decline is exactly the table's own "
                  'exception.'),
-        response='info',
-        responds=("note that f' and f'' are zero for this fit, and check the heavy species whose "
-                  'K edge is near the beam; on an edge, supply a measured pair through '
-                  'Dispersion.overrides')),
+        response='warning',
+        responds=("supply f' and f'' through Dispersion.overrides, as the message spells out, "
+                  'before quoting a weight fraction, scale, occupancy or Biso'),
+        scope=('qpa', 'structure')),
     Row("RECIPE_ENGINE_DEFAULT_DECLINED", "code", tier=3, ambiguity=3,
         evidence=("info; io.recipe._report_engine_default: fires when a size or strain "
                   "block exists with a null magnitude, and where names the block. GSAS-II "

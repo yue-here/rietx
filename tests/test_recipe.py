@@ -635,6 +635,9 @@ def test_dispersion_is_declined_off_the_table_and_said(lab6_doc):
             if x.code == "RECIPE_DISPERSION_DECLINED"]
     assert "247.9" in d.message                       # E = 247.97 keV
     assert "dispersion = None" not in d.message      # already taken: not advised
+    # no element has a value out there, so the way back names every one
+    assert d.level == "warning"
+    assert """Dispersion(overrides={"B": (f', f''), "La": (f', f'')})""" in d.message
 
 
 def test_dispersion_is_declined_on_an_absorption_edge(lab6_doc):
@@ -646,7 +649,44 @@ def test_dispersion_is_declined_on_an_absorption_edge(lab6_doc):
     assert recipe.instrument.source.dispersion is None
     (d,) = [x for x in recipe.diagnostics
             if x.code == "RECIPE_DISPERSION_DECLINED"]
-    assert "absorption edge of La" in d.message and "overrides" in d.message
+    assert "absorption edge of La" in d.message
+    # f = f0 biases a fraction and a Biso with a good fit, so it is a warning
+    assert d.level == "warning" and "weight fraction" in d.message
+    assert """Dispersion(overrides={"La": (f', f'')})""" in d.message
+
+
+def test_the_way_back_from_an_absorption_edge_is_the_one_named(lab6_doc):
+    """The assignment the message gives is enough for the model to compile."""
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
+    from rietx.schemas.instrument import Dispersion
+
+    def curve(dispersion):
+        recipe.instrument.source.dispersion = dispersion
+        return rx.Refinement(recipe.structure, recipe.instrument,
+                             history=False).predict(recipe.pattern)
+
+    recipe = _at_wavelength(lab6_doc, _HC_EV_ANGSTROM / edges("La")[-1])
+    off = curve(None)
+    with pytest.raises(ValueError, match="absorption edge of La"):
+        curve(Dispersion())
+    assert not np.allclose(curve(Dispersion(overrides={"La": (-5.2, 2.0)})), off)
+
+
+def test_every_element_on_an_edge_is_named_at_once(lab6_doc, monkeypatch):
+    """Two elements on edges cost one read, never a second refusal."""
+    import rietx.io.recipe as module
+
+    def on_edge(sym, lam):
+        raise ValueError(f"E = 1 keV falls in an interval that contains an "
+                         f"absorption edge of {sym}; f' cannot be interpolated")
+
+    monkeypatch.setattr(module, "dispersion", on_edge)
+    recipe = _at_wavelength(lab6_doc, 1.5406)
+    (d,) = [x for x in recipe.diagnostics
+            if x.code == "RECIPE_DISPERSION_DECLINED"]
+    assert "absorption edge of B" in d.message and "absorption edge of La" in d.message
+    assert """{"B": (f', f''), "La": (f', f'')}""" in d.message
 
 
 def test_dispersion_stays_on_inside_the_table(lab6_doc):
