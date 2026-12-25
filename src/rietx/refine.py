@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import fnmatch
+import functools
 import io
 import math
 import os
@@ -143,6 +144,7 @@ from .optimize.least_squares import (
     stationary_columns,
     strain_cone_outside,
 )
+from .optimize.lm import ProfileStop
 from .optimize.qpa import (
     LINEAR_ATTENUATION_BY_SOURCE,
     compute_qpa,
@@ -3980,13 +3982,18 @@ class Refinement:
         self._statistics_only = False
         #: whether a stage leaves the support hold out: no hold at its start
         #: (:func:`_hold_unsupported_phases`) and no collapse at its answer
-        #: (WP-2018 Q8).  Only the profile interval's refits set it, through
+        #: (WP-2018 Q8).  Only a profile's refits set it, through
         #: :meth:`_trial`.  A profile likelihood is over one model, the fit's,
         #: so its refits hold only what the fit held, which
-        #: ``parameter_interval._walk`` fixes by name; a hold re-decided at a
+        #: the profile fixes by name; a hold re-decided at a
         #: pinned value froze a cell the fit refined and put an end on a step
         #: the hold made.  ``fit`` ignores it.
         self._fit_holds_only = False
+        #: when a profile refit knows its χ² well enough
+        #: (:class:`~rietx.optimize.lm.ProfileStop`), or ``None``, the state of
+        #: every tree a caller can reach.  Set by the profile that owns the
+        #: trial, before each refit: its ceiling follows the lowest χ² found.
+        self._profile_stop: ProfileStop | None = None
         #: the two plan settings a stage reads, as the last ``fit`` or
         #: ``run_stage`` ran them (WP-2002, B1): the keywords of
         #: :meth:`run_stage`, so a fit the package runs on the caller's behalf
@@ -4754,7 +4761,7 @@ class Refinement:
         WP-2002): the package discards its result, and the interval's own
         refits are trials.  ``statistics_only=True`` is a profile's: its
         ``run_stage`` returns a :class:`_ProfileRefit`, the statistics, stage
-        record and node alone (WP-2354, C1a).  ``fit_holds_only=True`` is a
+        record and node alone, with the fractions on request (WP-2354, C1a).  ``fit_holds_only=True`` is a
         profile's too: its stages take no support hold of their own
         (``_fit_holds_only``, WP-2018 Q8).
         """
@@ -8119,6 +8126,8 @@ class Refinement:
         # and the shift test (WP-2317 R6), decided by the same caller
         if shift_tol is not None:
             stage_ftol["shift_tol"] = shift_tol
+        if self._profile_stop is not None:
+            stage_ftol["profile_stop"] = self._profile_stop
         # what the stage starts from, kept for the collapse case below, with
         # the moment frames its DOFs are numbers in: the answer can rebuild
         # them (``_reframe_at_answer``), and a restore puts back both
@@ -10292,7 +10301,10 @@ class Refinement:
                 return _ProfileRefit(
                     status=outcome.status, statistics=stats,
                     stages=[stage_result],
-                    node_id=self._head_id if tree is not None else None)
+                    node_id=self._head_id if tree is not None else None,
+                    fractions=functools.partial(
+                        _fractions_alone, model, table, outcome.theta,
+                        self.structure, stage_result))
             self._answer_covariance = (self.result_, table, outcome.theta,
                                        outcome.stderr_internal,
                                        outcome.correlation,
@@ -14381,12 +14393,29 @@ class _ProfileRefit:
     written as a whole run writes it, so the profile is bit-identical wherever
     the whole result would have built.  A probe at which ``_build_result``
     raises was an error point that ended its side; here it is measured.
+
+    A fraction profile reads the weight fractions too, so ``fractions()``
+    forms them, without esds, when asked (WP-2017).
     """
 
     status: str
     statistics: Statistics
     stages: list[StageResult]
     node_id: str | None
+    fractions: Callable[[], QuantitativePhaseAnalysis | None]
+
+
+def _fractions_alone(model: AnyCompiledModel, table: ParameterTable,
+                     theta: np.ndarray, structure: Structure,
+                     stage: StageResult) -> QuantitativePhaseAnalysis | None:
+    """:class:`_ProfileRefit`'s weight fractions: ``_build_result``'s, the esds
+    and the diagnostics left out."""
+    held = _held_scale_phases(stage)
+    qpa, _ = _quantify_phases(
+        table, theta, None, None, structure, table.decode(theta), model,
+        unmeasured=_unmeasured_phases(model, [stage], held=held), held=held,
+        structure_free=_pawley_phase_indices(model, structure))
+    return qpa
 
 
 def _answer_statistics(model: AnyCompiledModel, table: ParameterTable,

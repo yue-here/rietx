@@ -4567,7 +4567,8 @@ def _tracked(residual, tracker: _StepTracker, events, stage: str, table,
 
 def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
                 inequalities, events, stage: str, track=None, table=None,
-                normal_equations=None, cancel=None, preview=None, shift_tol=None):
+                normal_equations=None, cancel=None, preview=None, shift_tol=None,
+                profile_stop=None):
     """Run the bounded-LM driver, adapted to the scipy result shape.
 
     The two drivers are kept interchangeable at exactly this point: everything
@@ -4588,7 +4589,8 @@ def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
     ``normal_equations`` is the driver's own (:func:`.lm.minimize`), and
     ``cancel`` is also read inside each step's bounded solve.  ``preview`` is
     :func:`_tracked`'s, fed the residual the driver hands ``on_trial``.
-    ``shift_tol`` is the driver's shift test (WP-2317), ``None`` for none.
+    ``shift_tol`` is the driver's shift test (WP-2317), ``None`` for none, and
+    ``profile_stop`` a profile refit's (:class:`~.lm.ProfileStop`).
     """
     from . import lm as lm_mod
 
@@ -4617,7 +4619,7 @@ def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
                            normal_equations=normal_equations,
                            check=(None if cancel is None
                                   else _cancel_check(cancel, stage)),
-                           shift_tol=shift_tol)
+                           shift_tol=shift_tol, profile_stop=profile_stop)
 
 
 class _StepTracker:
@@ -4981,7 +4983,8 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
                   x0: np.ndarray, lo: np.ndarray, hi: np.ndarray, *, n_table: int,
                   n_aux: int, max_nfev: int, ftol: float, events, stage: str,
                   tracker, backend: str, solver: str, cancel=None, preview=None,
-                  shift_tol: float | None = None):
+                  shift_tol: float | None = None,
+                  profile_stop: "lm_mod.ProfileStop | None" = None):
     """One driver run of :func:`run_least_squares`, either driver's result
     shape; a function of its own so that one ``try`` covers both drivers
     (WP-2048)."""
@@ -5008,7 +5011,9 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
                           ftol=ftol, inequalities=ineqs, events=events, stage=stage,
                           track=tracker, table=table,
                           normal_equations=normal_equations, cancel=cancel,
-                          preview=preview, shift_tol=shift_tol)
+                          preview=preview, shift_tol=shift_tol,
+                          profile_stop=(None if profile_stop is None else
+                                        replace(profile_stop, n_data=model.n_points)))
     else:
         with lapack.scipy_trf():
             res = least_squares(residual, x0, jac=jacobian, bounds=(lo, hi), method="trf",
@@ -5024,7 +5029,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       solver: str = DEFAULT_SOLVER,
                       cancel=None,
                       background_esd: bool = True,
-                      shift_tol: float | None = None
+                      shift_tol: float | None = None,
+                      profile_stop: "lm_mod.ProfileStop | None" = None
                       ) -> LSQOutcome:
     """Solve one stage.  ``cancel`` — a :class:`~.cancel.CancelToken`, read
     between residual evaluations; a set token raises
@@ -5033,7 +5039,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     ``shift_tol`` stops the default driver once no free parameter's undamped
     step is that many of its esds (WP-2317; :func:`.lm._max_shift_over_esd`).
     ``None``, the default here, stops on ``ftol`` alone, and ``solver="trf"``
-    has no such test.  ``background_esd`` asks for
+    has no such test.  ``profile_stop`` is a profile refit's stop on χ²
+    (:class:`~.lm.ProfileStop`), the default driver's too.  ``background_esd`` asks for
     :attr:`LSQOutcome.background_esd` on a Pawley solve; ``refine`` asks
     only on a plan's last stage, whose solve a result is built from, since
     the data rows need an eigensolve of their own (WP-2368)."""
@@ -5134,7 +5141,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                             n_table=n_table, n_aux=n_aux, max_nfev=max_nfev,
                             ftol=ftol, events=events, stage=stage,
                             tracker=tracker, backend=backend, solver=solver,
-                            cancel=cancel, preview=preview, shift_tol=shift_tol)
+                            cancel=cancel, preview=preview, shift_tol=shift_tol,
+                            profile_stop=profile_stop)
     except _NonFiniteJacobian as stop:
         return stopped("jacobian", stop.columns)
     if solver == "lm":
