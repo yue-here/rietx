@@ -4299,7 +4299,8 @@ ROWS: tuple[Row, ...] = (
         responds="nothing; compare the version's change notes if a value looks wrong"),
     Row("RECIPE_VALUE_DEFAULTED", "code", tier=1, ambiguity=1,
         evidence=('read recipe._read_instrument: fires on an X-ray recipe that states a '
-                  'polarisation neither as Polariz. nor in parameterization.polarization; '
+                  'polarisation neither as Polariz. nor in parameterization.polarization, '
+                  'and does not flag it (a flagged one with no value refines from 0.99, unreported); '
                   'K comes back at 0.99, the DEBYE_SCHERRER_POLARIZATION row, as before '
                   '(tests/test_recipe.py::test_an_absent_polarization_is_reported). A Cu '
                   'Kalpha1 capillary simulated at K 0.5 and fitted at 0.99 put the '

@@ -121,6 +121,7 @@ from ..model.profiles.caglioti import (
 from ..params.vector import background_parameters, extra_component_parameters
 from ..schemas.common import Diagnostic, Parameter, leave_to_plan
 from ..schemas.instrument import (
+    DEBYE_SCHERRER_POLARIZATION,
     TCHZ_BOUNDS,
     BackgroundChebyshev,
     EmissionLine,
@@ -697,7 +698,8 @@ def _read_instrument(payload: dict, pattern: PatternData,
         pol = _iparm(iparm, "Polariz.")
         source = Source(lines=[line],
                         polarization=Parameter(
-                            value=0.99 if pol is None else float(pol),
+                            value=(DEBYE_SCHERRER_POLARIZATION if pol is None
+                                   else float(pol)),
                             min=0.0, max=1.0))
         entry = par.get("polarization")
         if not _is_off(entry):
