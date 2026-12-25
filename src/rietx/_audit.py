@@ -244,7 +244,10 @@ TABLES: dict[str, tuple[str, ...]] = {
         "indexing.reduce._SELLING_ROWS",
         "io.projects.fullprof._BACKGROUND_LINES",
         "io.projects.fullprof._DEFINED_VALUES",
+        "io.projects.fullprof._JDI_VALUES",
+        "io.projects.fullprof._JVI_VALUES",
         "io.projects.fullprof._N_T_EXTRA_LINES",
+        "io.projects.fullprof._STRAIN_QUARTIC_LINES",
         "model.tof_spectrum.COEFFICIENT_COUNTS",
         "params.expression.FUNCTIONS",
         "params.expression._INFIX",
@@ -252,6 +255,7 @@ TABLES: dict[str, tuple[str, ...]] = {
     ),
     "codes, ranks and orders whose numbers only label or sort": (
         "io.instrument_profile._PRCF_TYPE_REFUSALS",
+        "io.projects.fullprof._STR_REFUSED",
         "model.tof_spectrum.SPECTRUM_TYPES",
         "optimize.least_squares._TRF_TERMINATION",
         "schemas.results._VIEW_RANK",

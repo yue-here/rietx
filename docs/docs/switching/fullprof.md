@@ -84,7 +84,7 @@ FullProf also states the sample's size and strain through a phase's own paramete
 FullProf's X is rietx's `y` plus the phase's `lor_strain`, and its Y is rietx's `x` plus `lor_size`.
 rietx keeps the instrument's width apart from the sample's, so that a calibrated instrument can be loaded for each specimen.
 The reader states the wavelengths, the zero and the background on the `FullProfModel` and builds only the `Structure`.
-The widths and FullProf's anisotropic strain coefficients (`Str = 1`, S<sub>HKL</sub> with their Lorentzian share `XI`) stay on each phase's `profile`, under FullProf's names and in its units.
+The widths and FullProf's anisotropic strain coefficients (`Str = 1`, `S_400` and the rest, with their Lorentzian share `XI`) stay on each phase's `profile`, under FullProf's names and in its units.
 rietx's exporters write FullProf's profile names, and nothing reads them back.
 [Names in other programs](../reference/foreign-names.md) gives each name.
 

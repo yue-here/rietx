@@ -2401,8 +2401,8 @@ def _read_npatt_phase(cur: _Cursor, path: Path, index: int, views: list) -> None
         raise FullProfPcrError(
             f"{where}: Nvk = {int(shared['nvk'])}, which adds "
             f"{abs(int(shared['nvk']))} propagation vector(s), two lines each. "
-            f"They are not read in the NPATT layout. A nuclear phase is "
-            f"computed without them: remove those lines and set Nvk to 0.")
+            f"They are not read in the NPATT layout. Remove those lines and set "
+            f"Nvk to 0 to read the phase without them.")
     options = (_read_more(cur, where, index, single=False)
                if int(shared["more"]) != 0 else {})
     _, jcontr = cur.ints(f"phase {index} ({name}) pattern contributions "
