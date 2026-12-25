@@ -1054,6 +1054,9 @@ both costs. `predict_then_verify`, `distortion_block_tests` and `rigid_body_misf
 `profile_interval` pins what the fit freed, so its refits compile on the fit's windows
 (`_trial(on_fit_windows=True)`). A refit whose peaks outgrow them sizes its own. No fit's own number moves.
 
+`compare_freed` as committed, 12 null pairs with Y truly zero: 0.05 rms and 0.16 at most, against 0.77 and
+1.67 on each fit's own windows.
+
 A first version gave every trial its fit's windows and quadrature counts, and two rows caught it.
 A trial that freed S/L drew no asymmetry, because the fit had no FCJ nodes. A cubic and a tetragonal model
 were paired by index, although (200) is another line in each. So node counts are never shared, a trial that
@@ -1064,6 +1067,11 @@ frees more sizes its own windows, and two space groups are read each on its own.
 10⁶ counts: 0.36, 0.67 and 0.47 esd rms before, 0.06, 0.06 and 0.09 now. Ten of the 18 converged fits
 read `fit_is_minimum` before, and all 18 do now. Refits fell from 27-41 to 21-22. On BT-1 LaMnO₃ the ends sit up to 0.2 esd from those with every
 window at 0.1 %, as before.
+
+*Moved pins.* `examples/guides/next.py`: ΔBIC +30.9 → +30.5, and +30.5 is what windows at 0.1 % give.
+`examples/guides/interval.py` (fluorapatite): the upper end of the extinction interval 0.752 → 0.736 µm², against 0.749 at 0.1 %. That one
+moved away from the reference. The cut itself sets that end: at cuts from 3 % to 0.5 % it runs from 0.79 to 0.74
+on either rule, so 0.752 at 2 % was a chance match. The Ca1 Biso interval went from 0.367-0.594 to 0.368-0.593.
 
 *Settled by Claude* (blind `decision-check`, whose picks matched).
 1. A default fit's χ² stays as it is, and the manual says how to compare two by hand. A closing stage for
