@@ -1191,21 +1191,75 @@ def test_a_banks_regions_are_cut_by_the_named_channel_gap(tof_fit):
         np.testing.assert_allclose(got, [(x[a], x[b]) for a, b in want])
 
 
-def test_a_banks_report_does_not_call_a_lines_flanks_background(
-        bank_missing_a_phase):
-    """A bank's regions are 20 channels wide with no floor in µs, narrower than
-    a line on this grid, so the flanks of the left-out NaCl lines lie outside
-    them.  The summary called that misfit "between the peak regions" that "no
-    region entry covers", which sends a reader to the background.  It names
-    both readings now, and the evidence keeps its numbers."""
-    ref, _result, _t, _w = bank_missing_a_phase
-    report = ref.report()
+def test_a_banks_region_reaches_two_widths_each_side_of_a_line(tof_fit):
+    """Ruled by Mike on PR #2253 (2026-12-23): a region covers at least
+    ``TOF_REGION_REACH_FWHM`` drawn widths each side of its lines, and the
+    channel count where that is further.  Two whose reaches meet are one."""
+    from rietx.report.layer0 import (
+        TOF_REGION_GAP_CHANNELS,
+        TOF_REGION_REACH_FWHM,
+        _layer0_tof,
+    )
+
+    _ref, result = tof_fit
+    x = np.asarray(result.x())
+    step, t = x[1] - x[0], x[500]
+    half = TOF_REGION_GAP_CHANNELS / 2 * step
+
+    def regions(at, fwhm):
+        report = _layer0_tof(result, _DrawnComb(at, fwhm), {}, top_n=15,
+                             min_peak_sigma=1e9)
+        return sorted((r.tof_lo, r.tof_hi) for r in report.tof_regions)
+
+    narrow, wide = 0.4 * half, 3.0 * half
+    np.testing.assert_allclose(regions([t], narrow), [(t - half, t + half)])
+    reach = TOF_REGION_REACH_FWHM * wide
+    np.testing.assert_allclose(regions([t], wide), [(t - reach, t + reach)])
+    # further apart than the channel count joins, and one region or two by width
+    apart = 1.9 * reach
+    assert apart > 2 * half
+    np.testing.assert_allclose(regions([t, t + apart], wide),
+                               [(t - reach, t + apart + reach)])
+    assert len(regions([t, t + apart], narrow)) == 2
+    assert len(regions([t, t + 2.1 * reach], wide)) == 2
+    # and a region stops at the pattern's ends
+    first = regions([x[3]], wide)
+    np.testing.assert_allclose(first, [(x[0], x[3] + reach)])
+
+
+def test_a_foreign_lines_flanks_lie_in_its_region(bank_missing_a_phase):
+    """On this grid 20 channels are narrower than a line, so the flanks of the
+    left-out NaCl lines lay outside every region (χ²_red 12 there) and the
+    summary said so.  A residual peak now takes the width of the line nearest
+    it."""
+    ref, _result, t_strongest, fwhm = bank_missing_a_phase
+    report = ref.report(top_n=999)
+    assert report.background.off_region_chi2_reduced < 1.5
+    assert "Outside the regions" not in report.summary
+    held = [r for r in report.tof_regions if r.tof_lo <= t_strongest <= r.tof_hi]
+    assert len(held) == 1 and held[0].chi2_share > 0.1
+    # the nearest line is another d-spacing's, so its width is near, not equal
+    assert held[0].tof_lo < t_strongest - 1.5 * fwhm
+    assert held[0].tof_hi > t_strongest + 1.5 * fwhm
+
+
+def test_a_banks_misfit_outside_its_regions_names_the_tails_too(tof_fit):
+    """What lies outside a bank's regions can be a strong line's tail, so the
+    summary names that beside the background and keeps the numbers."""
+    from rietx.report.layer0 import build_layer0
+
+    ref, result = tof_fit
+    x = result.x()
+    waved = result.model_copy(update={
+        "y_obs": (np.asarray(result.y_obs)
+                  + 2.0 * result.sig() * np.sin((x - x[0]) / 2000.0)).tolist()})
+    report = build_layer0(waved, model=ref._model, values=ref._answer["values"])
     assert report.background.off_region_chi2_reduced > 1.5
     assert "Between the peak regions" not in report.summary
     assert "Outside the regions the residual is systematic" in report.summary
-    assert "the flanks of wider lines, a misfit background, or both" in report.summary
-    # positive arm: the misfit is there, and named by the regions
-    assert report.tof_regions[0].chi2_share > 0.1
+    assert ("a region reaches 2 line widths past a line, or 10 channels where "
+            "that is further, so this can be the tails of strong lines, a misfit "
+            "background, or both") in report.summary
 
 
 def test_a_bank_report_built_from_the_result_alone_lists_its_peaks(

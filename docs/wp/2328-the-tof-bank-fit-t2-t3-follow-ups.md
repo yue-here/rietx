@@ -332,6 +332,8 @@ pull `alpha1` down.
       pattern, with no fit. Both refused it by name (`require_two_theta`).
       A fit's own empty stage already evaluates a bank, so the door was what
       was left. *(Found 2026-12-22, PR #2135; built 2026-12-25.)*
+- [x] `Refinement.background(data)` and `qpa(data)` on a bank's pattern, through the same door.
+      `profile_fraction` and `split_site_tests` stay refused. *(2026-12-25.)*
 - [x] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
       (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
       *(PR #2079, Mike's: an `ESD` record states no basis.)*
@@ -348,9 +350,10 @@ pull `alpha1` down.
       strongest line is left out of the model is reported unmatched at its
       flight time. Mike's to build, with the rest of the track.
       *(PR #2253, merged 2026-12-23.)*
-- [ ] A floor under a bank's region width: 2 drawn FWHM each side of a line, in its own PR with
+- [x] A floor under a bank's region width: 2 drawn FWHM each side of a line, in its own PR with
       its own audit row, comparing gaps of 10, 20 and 40 channels. Ruled by Mike on PR #2253,
-      2026-12-23. On a fine grid a region can be narrower than the line in it today.
+      2026-12-23. On a fine grid a region could be narrower than the line in it. *(Built
+      2026-12-25, compared on synthetic banks. Mike's 14 fitted banks were not run again.)*
 - [ ] The GUI's Report tab reads a bank's regions and peaks. `gui/src/next/Report.svelte` reads
       `regions` and `residual_peaks`, which stay empty on a bank. The tab would show the summary's
       count with no rows under it. Read `tof_regions` and `tof_residual_peaks` in µs. A row's click
@@ -389,6 +392,34 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-25, second entry** — Two more calls serve a time-of-flight bank, and a bank's report now
+  gives each line a region wide enough to hold it (branch `tof-small-1225`, a ghostshift runner).
+  *The calls.* `Refinement.background(data)` and `qpa(data)` ask what `evaluate` asks and take the
+  three range keywords. At a fit's answer they equal the fit's own numbers to the bit, for both
+  intensity bases and on a limited range. A bank states no wavelength, so the correction for
+  absorption between grains stays `None` with its reason, as in the fit.
+  *One number moved, on a scan too.* `qpa(data)` now reads the last fit's range when none is given.
+  It read the whole pattern, so a phase with no line in the fitted range got a fraction from its
+  untouched scale, where the fit gave `None`. *Settled by Claude* under Rule 5, *Convention*
+  (`evaluate`, `reflection_table` and `suggest` do this). The alternative was to keep the whole
+  pattern as the default. `background(data)` keeps it, since it evaluates the grid it is given, as
+  `predict` does; the manual says to pass the range.
+  *The regions.* `TOF_REGION_REACH_FWHM = 2.0`, Mike's ruling on PR #2253. A residual peak has no
+  drawn width, so it takes that of the line nearest it, as its distance to that line is counted
+  (*settled by Claude*; the alternative was the channel count alone, which cuts a foreign line's
+  flanks off). Two regions whose reaches meet are one. The angle scan's code was not touched.
+  *The comparison,* on synthetic banks with 2 to 26 channels per FWHM, each with the right model and
+  with a phase left out (audit row, `docs/contracts/report-thresholds.md`). With the reach, gaps of
+  10, 20 and 40 channels cut the same regions from about 20 channels per FWHM up. At 2 channels per
+  FWHM they cut 26, 16 and 8, and nothing measured prefers 20 to 10. 20 stays, as ruled.
+  With a phase left out at 8 channels per FWHM, the reduced χ² outside the regions falls from 11.6 to 1.3.
+  A crowded pattern pays: with a 12 Å primitive cubic cell, 67 regions become 28 and the largest
+  holds 26 % of χ² where it held 14 %.
+  *For Mike:* (1) the 14 banks behind the first row are not on this machine, so the comparison Mike
+  asked for on them is still owed. (2) Is the nearest line's width right for a residual peak?
+  *Generality review:* both rows were reworded on its findings, and the reach of 1 and 3 FWHM and
+  the crowded cell were measured at its request.
+
 - **2026-12-25** — A starting model on a time-of-flight bank can now be looked at without fitting
   it. `Refinement.evaluate(data)` and `reflection_table(data)` refused a bank's pattern, and now
   give what they give on a scan (branch `tof-evaluate-1225`, a ghostshift runner).
@@ -399,7 +430,7 @@ unit, and each other task is ticked or declined with its reason.
   an excluded region, a Lorentzian profile, a declared window slack, and absorption with extinction.
   *One number moved.* With `history=False` and a last stage declaring `window_slack_deg`,
   `predict(data)` dropped the slack and missed `y_calc` by up to 0.0064 counts. It no longer does.
-  *Still refused on a bank:* `background(data)`, `qpa(data)`, and `reflection_table` over a range
+  *Still refused on a bank:* `background(data)`, `qpa(data)` (served by the next entry), and `reflection_table` over a range
   with no pattern. The joint fit has no `evaluate` for a scan or a bank.
   Gates (Windows x86-64, py3.12 `[dev]`, no full suite): the time-of-flight files, the files that read an
   evaluation, a table, a report or a suggestion, slow rows included, and the tree-wide checks: 4352 passed,

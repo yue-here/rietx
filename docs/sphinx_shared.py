@@ -124,6 +124,7 @@ from rietx.report.layer0 import (
     LAYER0_MATCH_TOL_DEG,
     LAYER0_PEAK_SIGMA,
     TOF_REGION_GAP_CHANNELS,
+    TOF_REGION_REACH_FWHM,
 )
 from rietx.report.schemas import (
     LEBAIL_GAP_TOL,
@@ -412,6 +413,8 @@ MYST_SUBSTITUTIONS = {
     "THRESHOLDS_VERSION": THRESHOLDS_VERSION,
     # how far apart two lines of a bank may be and share a misfit region (#1978)
     "TOF_REGION_GAP_CHANNELS": f"{TOF_REGION_GAP_CHANNELS:g}",
+    # and how many line widths past a line that region reaches at least (WP-2328)
+    "TOF_REGION_REACH_FWHM": f"{TOF_REGION_REACH_FWHM:g}",
     "VALIDITY_RADIUS_FWHM": VALIDITY_RADIUS_FWHM,
     "WINDOW_AREA_TOL": WINDOW_AREA_TOL,
 }
