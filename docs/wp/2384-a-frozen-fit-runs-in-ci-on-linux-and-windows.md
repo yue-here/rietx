@@ -1,9 +1,8 @@
 # WP-2384 — A frozen one-fit script runs in CI on Linux and Windows
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — the nightly `frozen` job is on `main` (PR #2439) and its first run is green on Linux and Windows; the acceptance's control run, with the hook removed, is left
+Milestone: unscheduled · Status: ✅ 2026-12-25 — the nightly `frozen` job is green on Linux and Windows (PR #2439), and with the hook removed it fails on both for the missing package data (run 51750274163)
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: —
-Priority: P3 2026-12-17 — the shipped PyInstaller hook was checked once, by hand on macOS; a hook that breaks on Linux or Windows would reach an embedding application unflagged, but no user has reported one
 
 ## Goal
 
@@ -32,7 +31,7 @@ A scheduled CI job freezes a one-fit script with the PyInstaller hook rietx ship
 - [x] A script under `tests/` (outside the wheel) that builds the one-fit inputs from package data, fits, and prints the three facts as JSON. It runs unfrozen in the fast suite, so its logic is tested on every PR.
 - [x] A `nightly.yml` job, Linux and Windows: build the wheel, install it and PyInstaller into a clean venv, freeze the script, run it from an empty directory with `RIETX_RUNS_DIR` set, and assert the three facts.
 - [x] The job's first green run on both platforms, its wall time and bundle size recorded in the handover entry. (2026-12-22, nightly run 51064963561.)
-- [ ] The acceptance's control run: the `frozen` job red on both platforms on a branch whose `pyproject.toml` has no `pyinstaller40` entry point.
+- [x] The acceptance's control run: the `frozen` job red on both platforms on a branch whose `pyproject.toml` has no `pyinstaller40` entry point. (2026-12-25, run 51750274163.)
 - [x] Skill: none expected, since an agent driving rietx does not freeze it (as WP-1950 said on 2026-11-17). Confirmed 2026-12-19: this WP adds a script under `tests/` and a CI job, and no public name.
 
 ## Acceptance
@@ -52,6 +51,29 @@ gh run list --workflow nightly.yml --limit 1
 
 ## Handover log
 
+- **2026-12-25** — the control run, and the WP closes. The nightly job that freezes a fit was
+  run once with rietx's PyInstaller hook taken out, and it failed on Linux and on Windows for
+  that reason. So the job can fail, and a hook that stops working will turn the nightly red.
+  - *Measured.* Run 51750274163, dispatched on the throwaway branch `frozen-control-1225` at
+    `74d53fb0b`: `main` at `4b5beef1d`, less the `pyinstaller40` entry point in
+    `pyproject.toml` and every other job in `nightly.yml`. PyInstaller 6.22.3 and rietx
+    1.15.0.dev0, as in the green run of 2026-12-22. The wheel, the install and the freeze
+    succeeded on both, and only the step "Run the frozen fit from an empty directory" failed.
+
+    | | Linux x86_64 (job 159981356563) | Windows AMD64 (job 159981356333) |
+    |---|---|---|
+    | the error | `ModuleNotFoundError: No module named 'rietx.data'` | the same |
+    | the warning before it | `no installed distribution named 'rietx': results will be stamped '0.0.0+dev'` | the same |
+    | exit code | 1 | 1 |
+    | job, wall | 47 s | 101 s |
+    | bundle (`du -sh`) | 213M | 176M |
+
+    Both lines are what the controls made by hand showed on macOS (WP-1950) and Windows (the
+    2026-12-19 entry). The unchanged nightly passed on `main` the day before (run 51589206562).
+  - *Not shown.* The run stops at the missing data, before the fit. So the checks on the
+    kernels and on the run directory have still failed only in the unit test of `judge()`.
+  - *Next.* None here. Issue #1651 closes with the PR that lands this entry. The branch
+    `frozen-control-1225` is never merged and can be deleted.
 - **2026-12-22** — the job's first run in CI, recorded by a ghostshift runner in PR #2518. The scheduled nightly on `main` froze the one-fit script on Linux and on Windows, and both frozen fits passed all three checks. The hook rietx ships is therefore tested every night on the two platforms nobody had checked in CI. The WP stays open for one run: nothing in CI has yet shown that the job fails when the hook is missing, which the acceptance asks for.
   - *Measured.* Nightly run 51064963561 (schedule, `main` at `8322d47b8`, 2026-12-22 13:06 UTC), PyInstaller 6.22.3, `rietx-kernels` 1.5.0, rietx 1.15.0.dev0. In both, the kernels loaded and were enabled, the stamped version was the installed one, one run directory sat under the root, the working directory was empty, and the fit converged at Rwp 0.09283, the number of both freezes made by hand.
 
