@@ -486,14 +486,12 @@ class TopasModel:
     #: ``la``/``lo`` an array, and a doublet is two of them.
     emission_lines: list = field(default_factory=list)
     goniometer_radius_mm: float | None = None
-    #: ``"debye_scherrer"`` only where the file **states** a capillary construct
-    #: (:data:`_CAPILLARY`), ``None`` where every dataset is time of flight, and
-    #: otherwise ``"bragg_brentano"`` — which is this reader's **default**, not
-    #: something the file said: a ``neutron_data`` file or one carrying only a
-    #: ``Radius(…)`` arrives as ``"bragg_brentano"`` whatever its experiment
-    #: was. So choose the :class:`~rietx.schemas.instrument.Instrument`
-    #: preset from the radiation and the experiment you know, and read this
-    #: field only as "a capillary was declared, or not".
+    #: ``"debye_scherrer"`` where the file states a capillary construct
+    #: (:data:`_CAPILLARY`), and ``None`` where it states none or where every
+    #: dataset is time of flight.  ``None`` says nothing about the experiment: a
+    #: ``Radius(…)`` alone names no geometry.  So choose the
+    #: :class:`~rietx.schemas.instrument.Instrument` preset from the radiation
+    #: and the experiment you know.
     geometry: str | None = None
     #: The run's own converged ``r_wp``/``gof`` — the one stated at top level,
     #: above every block opener. ``None`` where the file states none there or
@@ -3905,11 +3903,8 @@ def read_topas_inp(path: str | Path, *,
     if (len(set(model.secondary_radii)) == 1 and not model.radius_unread
             and 0.0 < model.secondary_radii[0] < math.inf):
         model.goniometer_radius_mm = model.secondary_radii[0]
-    model.geometry = ("debye_scherrer" if _CAPILLARY.search(active)
-                      else "bragg_brentano")
-    # A time-of-flight dataset has no diffractometer geometry of either kind,
-    # so a file whose every dataset is one states none — `bragg_brentano` was
-    # this reader's default, and on such a file it was a fact nobody wrote.
+    if _CAPILLARY.search(active):
+        model.geometry = "debye_scherrer"
     model.time_of_flight = _time_of_flight(stripped, active)
     if model.time_of_flight:
         from .topas_tof import read_tof_banks

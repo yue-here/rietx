@@ -639,3 +639,65 @@ def test_the_structure_route_names_the_placeholder_and_no_other_atom(opened, bui
     _adopt(session)
     n = len(session.project.refinement.structure.phases)
     assert session.structure()["placeholders"] == [f"phases.{n - 1}.atoms.0"]
+
+
+def test_a_stored_preset_follows_the_geometry_and_an_edited_plan_does_not(opened, built):
+    """#1409 item 7: a Rietveld preset stored on a flat plate frees the specimen
+    displacement, and on a capillary the zero.  Left as stored it fits the other
+    geometry's offset: 145 ppm on this specimen's cell, 20 of its esds."""
+    session = opened(built)
+    p = session.project
+    flat = _preset("mccusker_default", "rietveld", "bragg_brentano")
+    capillary = _preset("mccusker_default", "rietveld", "debye_scherrer")
+    assert flat != capillary
+
+    def set_geometry(**geometry):
+        body = p.refinement.instrument.model_dump(mode="json")
+        body["geometry"] = geometry
+        return session.instrument_patch({"instrument": body})["plan"]
+
+    session.plan_put({"preset": "mccusker_default"})
+    root = p.refinement._head_id
+    assert p.refinement.instrument.geometry.kind == "bragg_brentano"
+    assert p.doc.plan == flat
+    assert set_geometry(kind="debye_scherrer") == "mccusker_default"
+    assert p.doc.plan == capillary
+    assert session.plan()["preset"] == "mccusker_default"
+    stored = json.loads((p.path / "project.json").read_text(encoding="utf-8"))
+    assert PlanSpec.model_validate(stored["plan"]) == capillary
+    # a checkout across the edit takes the plan back with the geometry
+    session.history_checkout({"node_id": root})
+    assert p.doc.plan == flat
+
+    edited = flat.model_copy(update={"stages": flat.stages[:-1]})
+    for plan in (edited, None):
+        p.doc.plan = plan
+        assert set_geometry(kind="debye_scherrer") is None
+        assert p.doc.plan == plan
+        session.history_checkout({"node_id": root})
+        assert p.doc.plan == plan
+
+
+@pytest.mark.parametrize("before, after", [("bragg_brentano", "debye_scherrer"),
+                                           ("debye_scherrer", "bragg_brentano")])
+def test_a_geometry_change_keeps_the_preset_a_switch_back_returns_to(
+        opened, built, before, after):
+    """The Rietveld preset a Pawley switch set aside survives a geometry change,
+    and comes back expanded for the new geometry."""
+    session = opened(built)
+    p = session.project
+    radius = p.refinement.instrument.geometry.goniometer_radius_mm
+
+    def set_geometry(kind):
+        body = p.refinement.instrument.model_dump(mode="json")
+        body["geometry"] = {"kind": kind, "goniometer_radius_mm": radius}
+        session.instrument_patch({"instrument": body})
+
+    set_geometry(before)
+    session.plan_put({"preset": "mccusker_structural"})
+    _switch(session, "pawley")
+    set_geometry(after)
+    assert p.doc.plan == _preset("mccusker_default", "pawley", after)
+    assert p.doc.ui[method_mod.PLAN_KEY] == "mccusker_structural"
+    _switch(session, "rietveld")
+    assert p.doc.plan == _preset("mccusker_structural", "rietveld", after)

@@ -291,6 +291,7 @@
   "diagnostics:RECIPE_PLAN_STAGED",
   "diagnostics:RECIPE_SCALE_RESEEDED",
   "diagnostics:RECIPE_SCHEMA_UNTESTED",
+  "diagnostics:RECIPE_VALUE_DEFAULTED",
   "diagnostics:RECIPE_ZERO_WEIGHT_EXCLUDED",
   "diagnostics:RESOLUTION_NOT_POSITIVE",
   "diagnostics:RESOLUTION_UNCONSTRAINED",

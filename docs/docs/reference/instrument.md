@@ -427,14 +427,15 @@ A diamond-structure crystal cut on all-odd indices, such as Ge(733), cancels its
 
 ## Geometry
 
-`Geometry.kind` is one of `"debye_scherrer"`, `"bragg_brentano"` and `"flat_plate_transmission"`, and it decides which other fields apply.
+`Geometry.kind` is `"unstated"`, `"debye_scherrer"`, `"bragg_brentano"` or `"flat_plate_transmission"`, and it decides which other fields apply.
+A fit on an unstated geometry applies no geometry correction and warns with [`GEOMETRY_UNSTATED`](diagnostics-refinement.md#geometry_unstated).
 A field that belongs to another geometry is refused.
 
 Every geometry:
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `Geometry.kind` | one of three strings | `"debye_scherrer"` | which of the three geometries |
+| `Geometry.kind` | one of four strings | `"unstated"` | which geometry, or that none was stated |
 | `Geometry.goniometer_radius_mm` | `float` or `None` | `None` | R in mm; required for `bragg_brentano`, and what {eq}`pos-capillary` divides by |
 | `Geometry.axial_sl`, `Geometry.axial_hl` | `Parameter` | 0.0, at or above 0 | Finger-Cox-Jephcoat axial divergence: the specimen and receiving-slit half-lengths over R |
 | `Geometry.packing_fraction` | `float` | 0.6, in (0, 1] | the solid fraction of the specimen, used to estimate µR and µt |
