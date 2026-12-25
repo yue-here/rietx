@@ -3231,10 +3231,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
     Refuses by name on a non-neutron pattern, on a pattern the nuclear fit did
     not use, on a phase the trials cannot carry, on a ``plan`` that fits no
-    moment in some class and on a variable set to refine that no stage frees.  Everything else — no unexplained intensity, no
-    candidate k, a tie at the top — is *reported*, which is the 1043/1301 rule this workflow inherits: a determination stage
-    returns a ranked list with a stated criterion and an abstention reason,
-    never a confident wrong singleton.
+    moment in some class and on a variable set to refine that no stage frees.
+    Everything else — no unexplained intensity, no candidate k, a tie at the
+    top — is *reported*, which is the 1043/1301 rule this workflow inherits: a
+    determination stage returns a ranked list with a stated criterion and an
+    abstention reason, never a confident wrong singleton.
     """
     check_choice("nuclear_group", nuclear_group, SUPERCELL_NUCLEAR_GROUPS)
     from ..crystallography.satellites import zone_boundary_candidates
