@@ -39,7 +39,7 @@ from numbers import Integral
 
 import numpy as np
 
-from .._nearmiss import check_choice, quoted
+from .._nearmiss import check_choice
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import (
     METRIC_DOF,
@@ -77,18 +77,14 @@ CENTRINGS: dict[str, tuple[str, ...]] = {
     "triclinic": ("P",),
 }
 
-#: Bravais centrings a caller may ask for: :data:`CENTRINGS`, and monoclinic I
-#: (Mike, 2026-12-25, PR #2616).  An I lattice is a C lattice on other axes, so
-#: the default search finds it as C.  Searching both letters by default would
-#: take longer and report one lattice twice, its finders split between the two.
+#: Bravais centrings a caller may ask for: :data:`CENTRINGS`, monoclinic A and
+#: I, and orthorhombic A and B (Mike, 2026-12-25, PR #2616).  Each of these
+#: lattices is a C lattice on other axes, so the default search finds it as C.
+#: Asked for, A and B are answered in C, and I in I unless C is asked for too
+#: (:meth:`SearchSpec.searched_as`, #2635).
 ASKABLE_CENTRINGS: dict[str, tuple[str, ...]] = {
-    **CENTRINGS, "monoclinic": (*CENTRINGS["monoclinic"], "I")}
-
-#: Letters refused because the search re-sets such a cell to its C axes and
-#: keeps the letter asked for, which is a wrong cell (#2635).  A search asked
-#: for C finds each of these lattices and names it C.
-_FOUND_AS_C: dict[str, tuple[str, ...]] = {
-    "orthorhombic": ("A", "B"), "monoclinic": ("A",)}
+    **CENTRINGS, "orthorhombic": (*CENTRINGS["orthorhombic"], "A", "B"),
+    "monoclinic": (*CENTRINGS["monoclinic"], "A", "I")}
 
 
 def check_search_words(*, systems: Iterable[str] | None = None,
@@ -114,11 +110,6 @@ def check_search_words(*, systems: Iterable[str] | None = None,
                 "centrings would be silently skipped; omit the key to "
                 "keep its default set, or drop the system from `systems`")
         for letter in letters:
-            if letter in _FOUND_AS_C.get(system, ()):
-                raise ValueError(
-                    f"centrings[{system!r}] takes "
-                    f"{quoted(ASKABLE_CENTRINGS[system])}, not {letter!r}; "
-                    "asking for 'C' finds that lattice in its C setting")
             check_choice(f"centrings[{system!r}]", letter,
                          ASKABLE_CENTRINGS[system])
     if shift_template is not None:
@@ -574,6 +565,31 @@ class SearchSpec:
             return self.centrings[system]
         return CENTRINGS.get(system, ("P",))
 
+    def search_centrings(self, system: str) -> tuple[str, ...]:
+        """The letters an engine searches for :meth:`centrings_for`'s.
+
+        A lattice is reported in its conventional setting, where an A or B one
+        is C (``reduce.conventional_centring``).  All three letters therefore
+        ask for the same lattices, and an engine searches them once, as C.
+        Searched as A, the dichotomy's axis-swap prune lost those whose every
+        A description lay in the half it drops (#2635).  Monoclinic I names
+        those lattices too.  Asked for with C it is searched as C, so the axis
+        range bounds the C axes; without C it is searched and reported as I.
+        """
+        return tuple(dict.fromkeys(self.searched_as(system, letter)
+                                   for letter in self.centrings_for(system)))
+
+    def searched_as(self, system: str, letter: str) -> str:
+        """The letter an engine searches for one of :meth:`centrings_for`'s."""
+        from .reduce import conventional_centring
+        return conventional_centring(system, letter, c_asked=self.asks_c(system))
+
+    def asks_c(self, system: str) -> bool:
+        """Is C among the letters searched, under any letter reported as C?"""
+        from .reduce import conventional_centring
+        return any(conventional_centring(system, letter) == "C"
+                   for letter in self.centrings_for(system))
+
     @property
     def inliers(self) -> bool:
         """Is this search accepting by inlier count (:data:`INLIERS`)?"""
@@ -913,12 +929,12 @@ def provisional_payload(cands: Sequence[EngineCandidate]) -> list[dict]:
     the WP-1043 evidence shape.
     """
     top = sorted(cands, key=lambda c: (-c.n_indexed, c.volume))
-    return [{"cell": [round(float(v), 6) for v in
-                      conventional_fit(c.fit, c.system, c.centring)[0].cell],
+    return [{"cell": [round(float(v), 6) for v in c.cell],
              "system": c.system, "centring": c.centring,
              "n_indexed": int(c.n_indexed),
              "volume": round(float(c.volume), 2), "provisional": True}
-            for c in top[:PROVISIONAL_STREAM_TOP]]
+            for c, _change in map(conventional_candidate,
+                                  top[:PROVISIONAL_STREAM_TOP])]
 
 
 # ----------------------------------------------------------------------
@@ -1708,6 +1724,7 @@ def to_cell_candidate(cand: EngineCandidate, peaks: PeakList, *,
                       diagnostics: Sequence[Diagnostic] = (),
                       q_match: np.ndarray | None = None,
                       search: np.ndarray | None = None,
+                      c_asked: bool = False,
                       ) -> CellCandidate:
     """Score a candidate with the whole FoM panel and pack it for reporting.
 
@@ -1720,10 +1737,12 @@ def to_cell_candidate(cand: EngineCandidate, peaks: PeakList, *,
     ``search`` is the driven set (:func:`search_line_order`); given it and the
     engine's assignment, the candidate carries what the inlier rule leaves —
     ``n_search_unindexed`` and the residue ``unindexed_two_theta``.
+    ``c_asked`` says the search asked for C (:meth:`SearchSpec.asks_c`).
     """
     n_unindexed = _panel_trim(n_unindexed)
     engine_fit = cand.fit
-    fit, change = conventional_fit(engine_fit, cand.system, cand.centring)
+    cand, change = conventional_candidate(cand, c_asked=c_asked)
+    fit = cand.fit
     tt_esd = peaks.two_theta_esd()
     q_esd = peaks.q_esd()
     q, tt = scored_positions(peaks, fit)
@@ -1767,7 +1786,8 @@ def to_cell_candidate(cand: EngineCandidate, peaks: PeakList, *,
 IDENTITY_CHANGE = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
 
 
-def conventional_fit(fit: CandidateFit, system: str, centring: str
+def conventional_fit(fit: CandidateFit, system: str, centring: str, *,
+                     c_asked: bool = False
                      ) -> tuple[CandidateFit, tuple[tuple[int, int, int], ...] | None]:
     """The fit re-set to its conventional setting, and the change of basis.
 
@@ -1777,7 +1797,7 @@ def conventional_fit(fit: CandidateFit, system: str, centring: str
     else is setting-invariant and kept: the residuals, the shift, χ²."""
     from .qspace import cell_esds, cell_from_af
     from .reduce import af_map, conventional_setting
-    change = conventional_setting(fit.af, system, centring)
+    change = conventional_setting(fit.af, system, centring, c_asked=c_asked)
     if change is None:
         return fit, None
     t = af_map(change)
@@ -1785,6 +1805,27 @@ def conventional_fit(fit: CandidateFit, system: str, centring: str
     cov = t @ np.asarray(fit.cov_af, dtype=np.float64) @ t.T
     return replace(fit, af=af, cov_af=cov, cell=cell_from_af(af),
                    cell_esd=cell_esds(af, cov)), change
+
+
+def conventional_candidate(cand: EngineCandidate, *, c_asked: bool = False
+                           ) -> tuple[EngineCandidate,
+                                      tuple[tuple[int, int, int], ...] | None]:
+    """The candidate re-set to its conventional setting, and the change of basis.
+
+    The one place a candidate changes setting: the fit
+    (:func:`conventional_fit`), the assigned hkl (h' = M·h) and the centring
+    letter move together, because axes under another setting's letter are
+    another lattice (#2635).  Where the fit has no setting to choose
+    (``reduce.conventional_setting`` returns ``None``) the candidate comes back
+    as it is, in its own letter.  ``c_asked`` sets a monoclinic I one in C."""
+    from .reduce import conventional_centring
+    fit, change = conventional_fit(cand.fit, cand.system, cand.centring,
+                                   c_asked=c_asked)
+    if change is None:
+        return cand, None
+    hkl = np.asarray(cand.hkl) @ np.asarray(change, dtype=np.int64).T
+    return replace(cand, fit=fit, hkl=hkl, centring=conventional_centring(
+        cand.system, cand.centring, c_asked=c_asked)), change
 
 
 def _volume_esd(fit: CandidateFit) -> float:
@@ -1909,7 +1950,9 @@ def dedup_groups(cands: Sequence[EngineCandidate], *, cancel=None,
     — but keyed within a centring, because the
     same metric with two different centrings is two different *lattices* (one
     predicts half the lines of the other) and merging them would silently drop a
-    hypothesis the figures of merit are there to choose between.
+    hypothesis the figures of merit are there to choose between.  The centring is
+    the conventional setting's (``reduce.conventional_centring``): a prior stated
+    in an A setting is the lattice an engine found as C (#2635).
 
     The *groups*, not just the survivors, because WP-1024's consensus needs to
     know **which engines** produced one lattice: agreement is the confidence, so
@@ -1958,6 +2001,13 @@ def dedup_groups(cands: Sequence[EngineCandidate], *, cancel=None,
     return _dedup_groups(cands, fast=True, cancel=cancel, keep=keep)
 
 
+def _family(cand: EngineCandidate) -> str:
+    """The letter a merge compares: C for every letter that names C's lattices.
+    An I candidate meets a C one only where the search asked for both."""
+    from .reduce import conventional_centring
+    return conventional_centring(cand.system, cand.centring, c_asked=True)
+
+
 def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
                   cancel=None, keep: int = 0) -> list[list[EngineCandidate]]:
     """:func:`dedup_groups`, with its caches and volume index switchable."""
@@ -1995,7 +2045,8 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
                    else np.asarray(cov, dtype=np.float64).tobytes())
         red_cov = reduced_covariance(cov, t)
         prepared.append((cand, red, volume,
-                         (af_key, cov_key, cand.system, cand.centring), red_cov,
+                         (af_key, cov_key, cand.system, _family(cand)),
+                         red_cov,
                          _gate_inputs(red, red_cov) if fast and red_cov is not None
                          else None))
 
@@ -2017,7 +2068,8 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
             break
         if fast:
             vols, ids, unbounded = by_volume.setdefault(
-                (cand.system, cand.centring), ([], [], []))
+                (cand.system, _family(cand)),
+                ([], [], []))
             if np.isfinite(volume) and rtol < 1.0:
                 # |v − o| ≤ rtol·max(v, o) ⇔ v(1 − rtol) ≤ o ≤ v/(1 − rtol),
                 # widened so rounding at either edge is left to the gate
@@ -2065,6 +2117,8 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
 
 def _dedup_admits(cand: EngineCandidate, volume: float, entry: tuple) -> bool:
     """Whether dedup's walk asks the χ² test of ``cand`` against a kept group."""
+    from .reduce import same_face_centred_lattice
+
     group, _red, other_volume, _cov = entry
     # volume gate first: two lattices whose reduced volumes differ by more
     # than a per-cent cannot pass a χ² test on their metrics, and this is
@@ -2072,7 +2126,20 @@ def _dedup_admits(cand: EngineCandidate, volume: float, entry: tuple) -> bool:
     if abs(volume - other_volume) > DEDUP_VOLUME_RTOL * max(volume, other_volume):
         return False
     other = group[0]
-    return other.centring == cand.centring and other.system == cand.system
+    if other.system != cand.system:
+        return False
+    if other.centring == cand.centring:
+        return True
+    if _family(other) != _family(cand):
+        return False
+    # one letter only once both are re-set, and the metrics the χ² test reads
+    # do not show which face is centred: A and C on the same axes are two lattices
+    try:
+        a, b = (conventional_fit(c.fit, c.system, c.centring, c_asked=True)[0]
+                for c in (other, cand))
+        return same_face_centred_lattice(a.af, b.af, cov_a=a.cov_af, cov_b=b.cov_af)
+    except (ValueError, np.linalg.LinAlgError, RuntimeError):
+        return False
 
 
 def _ask_stacked(cand: EngineCandidate, red: np.ndarray, volume: float,
@@ -2872,4 +2939,4 @@ __all__ = ["ASKABLE_CENTRINGS", "CEILING_GRANULARITY_SECONDS", "CENTRINGS",
            "width_allowance", "absence_window",
            "get_engine", "incomplete_diagnostic", "predicted_reflection_count",
            "reflection_ceiling_ok", "register_engine", "solution_key",
-           "to_cell_candidate", "trial_hkl"]
+           "conventional_candidate", "to_cell_candidate", "trial_hkl"]

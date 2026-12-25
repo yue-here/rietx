@@ -355,8 +355,8 @@ class Capabilities(Base):
     #: ``SYSTEM_ORDER`` verbatim — the order *is* information (cheapest first)
     crystal_systems: list[str] = Field(default_factory=list)
     #: Bravais centrings a search tries by default in each system,
-    #: ``engines.CENTRINGS`` verbatim.  A caller may ask for monoclinic I too
-    #: (``engines.ASKABLE_CENTRINGS``)
+    #: ``engines.CENTRINGS`` verbatim.  A caller may ask for monoclinic A and I
+    #: and orthorhombic A and B too (``engines.ASKABLE_CENTRINGS``)
     centrings: dict[str, list[str]] = Field(default_factory=dict)
     shift_templates: list[str] = Field(default_factory=list)
     modes: list[Mode] = Field(default_factory=list)

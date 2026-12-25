@@ -615,7 +615,7 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
     out.candidates = [
         to_cell_candidate(c, peaks, k_sigma=spec.k_sigma,
                           n_unindexed=trim, q_match=q_match,
-                          search=driven)
+                          search=driven, c_asked=spec.asks_c(c.system))
         for c in ranked]
     # a supercell the data refute sits below its parent (WP-1449), and one the
     # data support sits above it (WP-1510).  Here, on the engines' list, so
@@ -639,7 +639,7 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
         out.candidates += [
             to_cell_candidate(c, peaks, k_sigma=spec.k_sigma,
                               n_unindexed=trim, q_match=q_match,
-                              search=driven)
+                              search=driven, c_asked=spec.asks_c(c.system))
             for c in tail]
     finished = {r.engine: r.search_complete for r in results}
     for cand in out.candidates:
