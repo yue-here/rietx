@@ -388,6 +388,7 @@ Past each cap one line gives the count left out and points at `RefinementResult.
 
 `print(result)`, which is `str(result)`, is the view a bare `RefinementResult` can answer on its own.
 It shows each stage's status, the last stage's convergence number (max|Δθ|/esd), every diagnostic, the provenance, and the agreement indices last.
+On a joint fit those diagnostics are the fit's own, and one line per pattern follows the pooled indices with that pattern's Rwp and codes.
 It is given no deliverable, so an error prints in full and every other diagnostic on one line, its code, its paths and the purposes it is a warning under.
 `RefinementResult.summary(deliverable="qpa")` prints the same view with the diagnostics read under that purpose: the errors and the warnings for it in full, the rest one line each.
 It adds nothing else, and its last diagnostic line names `Refinement.summary`, which prints the rows that decide the purpose.
@@ -485,6 +486,7 @@ print(series.summary(deliverable="series"))
 
 A batch of fits is read as counts rather than row by row.
 `diagnostics_summary(results)` takes a list of `RefinementResult`s and returns a `DiagnosticsSummary`.
+A joint result counts as one, with its patterns' rows beside its own.
 Every level it counts comes from the view `summary()` prints.
 So a count never disagrees with a printed row.
 `deliverable=` and `levels=` mean what they mean to `summary()`.

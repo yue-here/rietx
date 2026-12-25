@@ -405,6 +405,9 @@ The pooled figure describes neither.
 
 `RefinementResult.for_pattern` returns a single-pattern view of one pattern.
 Its curves, statistics, ticks, radiation, phase quantities, absorption record, air-scatter share, fit range and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
+The joint result's own curves are pattern 0's, so its pooled Rwp does not describe them.
+`plot`, `plot_for_vlm`, `write_html`, `write_refinement_cif`, `build_report` and the other readers of one pattern's curves refuse a joint result of several patterns with a `ValueError`, and take the view.
+`print(result)` gives the pooled indices, then one line per pattern with its label, its Rwp and its diagnostic codes, the first and last five of a long list.
 The view's `parameters` keep the shared rows and that pattern's own rows.
 Its own rows lose their `pattern.<h>.` prefix, and other patterns' rows are dropped.
 `RefinementResult.instrument_at_defaults` follows the same rule: the joint result lists every pattern's held package defaults, a pattern's own under its `pattern.<h>.` path, and the view keeps its own and the shared ones.

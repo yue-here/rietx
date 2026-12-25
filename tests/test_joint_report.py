@@ -20,6 +20,7 @@ from rietx.model.forward import WINDOW_MIN_DEG
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.optimize.statistics import MAX_SHIFT_CONVERGED
 from rietx.params.multi import SharingMap
+from rietx.schemas.common import Diagnostic
 from rietx.strategy.staged import RefinementPlan
 from tests.test_multi_histogram import (
     _broadened,
@@ -1426,3 +1427,147 @@ def test_the_soft_modes_of_a_block_jacobian_are_the_dense_matrixs():
         assert b.loadings.keys() == d.loadings.keys()
         for k in d.loadings:
             assert b.loadings[k] == pytest.approx(d.loadings[k], abs=1e-9)
+
+
+# --------------------------------- one pattern's readers, and the printed form --
+def _one_pattern_readers() -> dict:
+    """Every exported function that reads one pattern's curves or statistics,
+    as a call on ``(result, structure, instrument, path)``."""
+    from rietx import report
+    from rietx.io import exporters
+    from rietx.viz import html, plots
+
+    return {
+        "refinement_cif_doc": lambda r, s, i, p: exporters.refinement_cif_doc(r, s, i),
+        "write_refinement_cif": lambda r, s, i, p: exporters.write_refinement_cif(
+            r, s, i, p / "a.cif"),
+        "plot": lambda r, s, i, p: r.plot(p / "a.png"),
+        "plot_result": lambda r, s, i, p: plots.plot_result(r),
+        "plot_for_vlm": lambda r, s, i, p: plots.plot_for_vlm(r),
+        "html.page": lambda r, s, i, p: html.page(r),
+        "write_html": lambda r, s, i, p: html.write_html(r, p / "a.html"),
+        "build_report": lambda r, s, i, p: report.build_report(r),
+        "build_layer0": lambda r, s, i, p: report.build_layer0(r),
+        "assess_background": lambda r, s, i, p: report.assess_background(r, []),
+        "assess_identifiability": lambda r, s, i, p: report.assess_identifiability(r),
+        "estimate_delta_chi2": lambda r, s, i, p: report.estimate_delta_chi2(r, []),
+        "weighted_residual": lambda r, s, i, p: report.weighted_residual(r),
+        "cumulative_chi2": lambda r, s, i, p: report.cumulative_chi2(r),
+        "cumulative_delta_chi2": lambda r, s, i, p: report.cumulative_delta_chi2(r, r),
+        "split_localisation": lambda r, s, i, p: report.split_localisation(r, r),
+        "structured_residual": lambda r, s, i, p: report.structured_residual(r),
+        "background_bulge": lambda r, s, i, p: report.background_bulge(r),
+        "replica_scan": lambda r, s, i, p: report.replica_scan(r),
+    }
+
+
+@pytest.fixture(scope="module")
+def printed_fit(two_patterns):
+    structure, instruments = perturbed_inputs()
+    ref = JointRefinement(structure, instruments)
+    plan = RefinementPlan(stages=[Stage("all", TURN_ON)])
+    return ref, ref.fit(two_patterns, plan=plan, telemetry=False)
+
+
+@pytest.mark.parametrize("name", sorted(_one_pattern_readers()))
+def test_a_reader_of_one_pattern_refuses_a_joint_result(printed_fit, tmp_path, name):
+    """A joint result's curves are pattern 0's and its Rwp is pooled, so a file
+    or figure of it would state one pattern's curve under another number.  The
+    refusal comes before anything is written and names the view to pass."""
+    ref, result = printed_fit
+    call = _one_pattern_readers()[name]
+    models = ref.fitted_structures[1], ref.fitted_instruments[1], tmp_path
+    with pytest.raises(ValueError, match=r"joint fit of 2.*result\.for_pattern\(h\)"):
+        call(result, *models)
+    assert not list(tmp_path.iterdir())
+    if name == "split_localisation":     # one phase tells itself apart from nothing
+        return
+    call(result.for_pattern(1), *models)
+    # one pattern fitted jointly is that pattern, whichever way it is passed
+    alone = result.model_copy(update={"patterns": result.patterns[:1]})
+    call(alone, *models)
+
+
+def test_the_reader_list_holds_every_function_annotated_for_a_result():
+    """``rietx.report`` and the two figure modules: a new function that takes a
+    result is added above, or named here with the reason it reads a joint one."""
+    import inspect
+
+    from rietx import report
+    from rietx.io import exporters
+    from rietx.viz import html, plots
+
+    #: counts every pattern's rows
+    joint_too = {"diagnostics_summary"}
+    found = set()
+    for module in (report, exporters, html, plots):
+        for name, f in vars(module).items():
+            if (name.startswith("_") or not inspect.isfunction(f)
+                    or not f.__module__.startswith(module.__name__)):
+                continue
+            if any("RefinementResult" in str(p.annotation) or p.name == "result"
+                   for p in inspect.signature(f).parameters.values()):
+                found.add("html.page" if name == "page" else name)
+    assert found - joint_too <= set(_one_pattern_readers())
+
+
+def test_a_printed_joint_result_gives_each_patterns_rwp_and_codes(printed_fit):
+    """The pooled Rwp describes no pattern, and the findings about one pattern
+    are on that pattern, so the printed form lists both."""
+    _ref, result = printed_fit
+    note = Diagnostic(level="warning", code="PATTERN_UNDERSAMPLED", where=[], message="m")
+    second = result.patterns[1].model_copy(update={"diagnostics": [note, note]})
+    noted = result.model_copy(update={"diagnostics": [],
+                                      "patterns": [result.patterns[0], second]})
+    text = str(noted)
+    assert "fit diagnostics: none; each pattern's own are listed below" in text
+    rows = [line for line in text.splitlines() if line.startswith("    [")]
+    assert len(rows) == 2
+    for h, (row, p) in enumerate(zip(rows, noted.patterns, strict=True)):
+        assert row.startswith(f"    [{h}] {p.label} Rwp={p.statistics.rwp:.4f}")
+    assert rows[1].endswith("diagnostics: PATTERN_UNDERSAMPLED (warning) ×2")
+    # the caller's own level reaches the pattern rows
+    assert "PATTERN_UNDERSAMPLED (error)" in noted.summary(
+        levels={"PATTERN_UNDERSAMPLED": "deny"})
+    assert noted.usable and not noted.usable_under({"PATTERN_UNDERSAMPLED": "deny"})
+    # a single fit prints as it did
+    assert "    [0]" not in str(result.for_pattern(0))
+
+
+def test_a_long_joint_result_elides_its_middle_and_still_counts_its_codes(printed_fit):
+    _ref, result = printed_fit
+    note = Diagnostic(level="warning", code="PATTERN_UNDERSAMPLED", where=[], message="m")
+    p = result.patterns[0].model_copy(update={"diagnostics": []})
+    noted = p.model_copy(update={"diagnostics": [note, note]})
+    many = result.model_copy(update={"patterns": [p] * 6 + [noted] + [p] * 23})
+    text = str(many)
+    assert "… 20 more …" in text and "[29]" in text and "[6]" not in text
+    assert "PATTERN_UNDERSAMPLED (warning) 1 of 30" in text
+
+
+def test_a_batch_count_reads_a_joint_results_patterns(printed_fit):
+    from rietx.report.batch import diagnostics_summary
+
+    _ref, result = printed_fit
+    note = Diagnostic(level="warning", code="PATTERN_UNDERSAMPLED", where=[], message="m")
+    noted = result.model_copy(update={
+        "diagnostics": [],
+        "patterns": [p.model_copy(update={"diagnostics": [note]}) for p in result.patterns]})
+    [tally] = diagnostics_summary([noted]).codes
+    assert (tally.n_results, tally.n_rows) == (1, 2)
+
+
+def test_the_html_command_takes_the_pattern_to_draw(printed_fit, tmp_path, capsys):
+    from rietx.cli import main
+
+    _ref, result = printed_fit
+    joint, out = tmp_path / "joint.json", tmp_path / "a.html"
+    joint.write_text(result.model_dump_json(), encoding="utf-8")
+    for argv, said in ([], "--pattern 1"), (["--pattern", "2"], "counted from 0"):
+        with pytest.raises(SystemExit) as stop:
+            main(["html", str(joint), str(out), *argv])
+        assert stop.value.code == 2
+        assert said in capsys.readouterr().err
+        assert not out.exists()
+    assert main(["html", str(joint), str(out), "--pattern", "1"]) == 0
+    assert f"Rwp={result.patterns[1].statistics.rwp:.4f}" in out.read_text(encoding="utf-8")

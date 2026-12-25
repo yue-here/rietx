@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Literal
@@ -2949,6 +2950,52 @@ def _agreement_line(stats: Statistics) -> str:
     return line
 
 
+#: A joint result's printed view lists this many patterns at each end, a
+#: series' own count (:meth:`~rietx.schemas.sequential.SeriesResult.summary`).
+_PATTERN_LINES = 5
+
+
+def _pattern_codes(diagnostics: list[Diagnostic], deliverable: str | None,
+                   levels: dict[str, str] | None) -> list[tuple[str, str]]:
+    """``(code, level)`` of each row, in :func:`diagnostic_view`'s order."""
+    return [(row.diagnostic.code, row.level)
+            for row in diagnostic_view(diagnostics, deliverable, levels)]
+
+
+def _pattern_lines(patterns: list[PatternResult], deliverable: str | None = None,
+                   levels: dict[str, str] | None = None) -> list[str]:
+    """A joint result's patterns under its pooled agreement line: each one's
+    own Rwp and diagnostic codes, in a series' entry form.
+
+    The bracketed number is the ``h`` of ``for_pattern(h)``.  A pattern the
+    elision leaves out still has its codes in the tally above the rows.
+    """
+    n = len(patterns)
+    codes = [_pattern_codes(p.diagnostics, deliverable, levels) for p in patterns]
+    lines = []
+    shown: list[int | None] = list(range(n))
+    if n > 2 * _PATTERN_LINES:
+        shown = [*range(_PATTERN_LINES), None, *range(n - _PATTERN_LINES, n)]
+        order = ("error", "warning", "info")
+        fired = Counter(key for own in codes for key in dict.fromkeys(own))
+        tally = sorted(fired.items(), key=lambda t: (order.index(t[0][1]), -t[1]))
+        if tally:
+            lines.append("    codes, worst level first: " + ", ".join(
+                f"{code} ({level}) {count} of {n}" for (code, level), count in tally))
+    for h in shown:
+        if h is None:
+            lines.append(f"    … {n - 2 * _PATTERN_LINES} more …")
+            continue
+        p = patterns[h]
+        own = ", ".join(f"{code} ({level}){f' ×{k}' if k > 1 else ''}"
+                        for (code, level), k in Counter(codes[h]).items())
+        lines.append(f"    [{h}] {p.label} Rwp={p.statistics.rwp:.4f}"
+                     f"{_background_alone(p.statistics)}, "
+                     f"diagnostics: {own or 'none'}")
+    lines.append("    result.for_pattern(h).summary() prints pattern h in full")
+    return lines
+
+
 #: What :attr:`RefinementResult.n_extra_components` was called in v1.2, kept as
 #: the one spelling of the legacy name the way
 #: ``schemas.instrument._LEGACY_COMPONENT_FIELD`` is for the field it renames.
@@ -3612,7 +3659,7 @@ class RefinementResult(Base):
         who treats a code as blocking asks :meth:`usable_under` instead.
         """
         return (self.status == "converged"
-                and not any(d.level == "error" for d in self.diagnostics))
+                and not any(d.level == "error" for d in self._every_diagnostic()))
 
     def usable_under(self, levels: dict[str, str]) -> bool:
         """:attr:`usable` with the caller's per-code override applied
@@ -3632,7 +3679,13 @@ class RefinementResult(Base):
         """
         return (self.status == "converged"
                 and not any(row.level == "error"
-                            for row in diagnostic_view(self.diagnostics, None, levels)))
+                            for row in diagnostic_view(self._every_diagnostic(),
+                                                       None, levels)))
+
+    def _every_diagnostic(self) -> list[Diagnostic]:
+        """The result's own rows, then each pattern's on a joint fit, whose
+        findings about one pattern are on that pattern alone."""
+        return [*self.diagnostics, *(d for p in self.patterns for d in p.diagnostics)]
 
     # -- the abscissa ------------------------------------------------------
     @model_validator(mode="after")
@@ -3920,7 +3973,8 @@ class RefinementResult(Base):
 
     def __str__(self) -> str:
         """The termination view a bare result can answer (WP-1302): per-stage
-        status, every diagnostic, provenance, agreement indices last.  It takes
+        status, every diagnostic, provenance, agreement indices last, each
+        pattern's own beneath the pooled ones on a joint fit.  It takes
         no deliverable, so the diagnostics print as :func:`diagnostic_view`
         gives them without one: the errors in full, every other row on one
         line (WP-2037).
@@ -3961,12 +4015,20 @@ class RefinementResult(Base):
         explanation (:func:`_diagnostic_lines`)."""
         lines = [f"RefinementResult: {self.status} ({self.mode})"]
         lines += _stage_lines(self.stages, self.statistics.max_shift_over_esd)
-        lines += _diagnostic_lines(self.diagnostics, deliverable, notebook=notebook,
-                                   levels=levels)
+        own = _diagnostic_lines(self.diagnostics, deliverable, notebook=notebook,
+                                levels=levels, label="fit diagnostics"
+                                if self.patterns else "diagnostics")
+        if self.patterns:
+            # "none" here says nothing of the patterns' own findings
+            own[0] += "; each pattern's own are listed below"
+        lines += own
         if deliverable is not None:
             lines.append(f"    {RESULT_DELIVERABLE_NOTE}")
         lines += _parametric_lines(self.parametric, self.parametric_form,
                                    self.parametric_form_joint)
         lines.append(_provenance_line(self.provenance))
         lines.append(_agreement_line(self.statistics))
+        if self.patterns:
+            lines[-1] += f"; pooled over {len(self.patterns)} pattern(s):"
+            lines += _pattern_lines(self.patterns, deliverable, levels)
         return lines
