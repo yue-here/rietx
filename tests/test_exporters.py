@@ -330,6 +330,74 @@ def test_qpa_table_reports_microabsorption_status():
     assert "radii missing" in skipped
 
 
+def _qpa_rows(text):
+    import csv
+
+    return list(csv.DictReader(ln for ln in text.splitlines()
+                               if not ln.startswith("#")))
+
+
+def test_qpa_table_carries_the_molar_calibration_and_composition_columns():
+    """Appended after the older eleven columns, from the row's own fields, and
+    empty where the row has none (WP-2073, #1653)."""
+    from rietx.crystallography.atomic_volume import formula_counts
+
+    qpa = _two_phase_qpa()
+    first, second = qpa.phases
+    first.mole_fraction, first.mole_fraction_stderr = 0.3, 0.02
+    first.mole_fraction_formula_unit = 0.4
+    first.mole_fraction_formula_unit_stderr = 0.03
+    first.element_counts = {"O": 18.0, "Al": 12.0}
+    second.weight_fraction_calibration_stderr = 0.004
+    second.cell_mass_calibration = "PONKCS, standard 'Si', weighed 1:1"
+    text = qpa_table_csv(qpa)
+    header = next(ln for ln in text.splitlines() if not ln.startswith("#"))
+    assert header == (
+        "phase,weight_fraction,weight_fraction_esd,weight_fraction_corrected,"
+        "scale,cell_mass,cell_volume,zmv,mu_r,brindley_tau,particle_radius_um,"
+        "mole_fraction,mole_fraction_esd,mole_fraction_formula_unit,"
+        "mole_fraction_formula_unit_esd,weight_fraction_calibration_esd,"
+        "cell_mass_calibration,element_counts")
+    a, b = _qpa_rows(text)
+    assert [float(a[k]) for k in ("mole_fraction", "mole_fraction_esd",
+                                  "mole_fraction_formula_unit",
+                                  "mole_fraction_formula_unit_esd")] == [
+        0.3, 0.02, 0.4, 0.03]
+    assert a["element_counts"] == "Al12 O18"
+    assert formula_counts(a["element_counts"]) == first.element_counts
+    assert a["weight_fraction_calibration_esd"] == a["cell_mass_calibration"] == ""
+    assert float(b["weight_fraction_calibration_esd"]) == 0.004
+    assert b["cell_mass_calibration"] == second.cell_mass_calibration
+    assert [b[k] for k in ("mole_fraction", "mole_fraction_esd",
+                           "mole_fraction_formula_unit",
+                           "mole_fraction_formula_unit_esd",
+                           "element_counts")] == [""] * 5
+    # a partly occupied site keeps its fractional count
+    first.element_counts = {"La": 2.4, "Sr": 1.6, "Fe": 4.0, "O": 12.0}
+    assert _qpa_rows(qpa_table_csv(qpa))[0]["element_counts"] == "Fe4 La2.4 O12 Sr1.6"
+
+
+def test_qpa_table_says_when_its_fractions_are_correlated():
+    """Only where two or more were measured with a covariance: a lone phase
+    is 100 % by definition, though the record holds a 1 x 1 zero for it."""
+    qpa = _two_phase_qpa()
+    assert "correlated" not in qpa_table_csv(qpa)        # no covariance
+    qpa.weight_fraction_covariance = [[1e-4, -1e-4], [-1e-4, 1e-4]]
+    [line] = [ln for ln in qpa_table_csv(qpa).splitlines() if "correlated" in ln]
+    assert line.startswith("# ") and "weight_fraction_covariance" in line
+    lone = QuantitativePhaseAnalysis(phases=qpa.phases[:1],
+                                     weight_fraction_covariance=[[0.0]])
+    assert "correlated" not in qpa_table_csv(lone)
+
+
+@pytest.mark.parametrize("reason", ["No basis for B", "No basis for B."])
+def test_qpa_table_says_why_the_formula_unit_column_is_empty(reason):
+    qpa = _two_phase_qpa()
+    assert "No basis" not in qpa_table_csv(qpa)
+    qpa.formula_unit_withheld = reason
+    assert "# No basis for B." in qpa_table_csv(qpa).splitlines()
+
+
 # ----------------------------------------------------------------------
 # refinement CIF — export then re-read through the package's own readers
 # ----------------------------------------------------------------------

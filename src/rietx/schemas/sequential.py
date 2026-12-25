@@ -547,6 +547,28 @@ class QPATrajectory(Trajectory):
     #: which places a held ``vars.X`` on the phase whose cell it drives
     #: (``StageResult.held_reach``), where the finding names ``vars.X`` alone.
     unconstrained: list[bool] = Field(default_factory=list)
+    #: per point, the phase's mole fraction counted in unit cells and in
+    #: formula units, with their esds: ``PhaseQuantity``'s fields of the same
+    #: names, **as percentages**, the unit of ``value`` (WP-2073, #1653).
+    #: ``None`` where that pattern's row has none; its
+    #: ``QuantitativePhaseAnalysis.formula_unit_withheld`` says why.
+    mole_fraction: list[float | None] = Field(default_factory=list)
+    mole_fraction_stderr: list[float | None] = Field(default_factory=list)
+    mole_fraction_formula_unit: list[float | None] = Field(default_factory=list)
+    mole_fraction_formula_unit_stderr: list[float | None] = Field(default_factory=list)
+    #: per point, the esd the weight fraction takes from calibrated cell
+    #: masses, which ``stderr`` leaves out, in ``stderr``'s unit; ``None``
+    #: where no calibrated phase was measured or its calibration gave no esd.
+    #: The constant is one number for the whole series, so this part does not
+    #: scatter from point to point: it moves the curve as a whole.
+    weight_fraction_calibration_stderr: list[float | None] = Field(default_factory=list)
+    #: per point, the record of the calibration this phase's cell mass came
+    #: from (``PhaseQuantity.cell_mass_calibration``); ``None`` where the cell
+    #: mass is summed from the atoms.
+    cell_mass_calibration: list[str | None] = Field(default_factory=list)
+    #: per point, atoms per unit cell by element symbol at that pattern's
+    #: refined occupancies (``PhaseQuantity.element_counts``)
+    element_counts: list[dict[str, float] | None] = Field(default_factory=list)
 
     @property
     def basis_changes(self) -> bool:
@@ -1463,6 +1485,15 @@ class SeriesResult(Base):
             # as the row carries it: ``None`` (no measurement) is not ``[]``
             traj.conditional_on.append(None if row.conditional_on is None
                                        else list(row.conditional_on))
+            for name in ("mole_fraction", "mole_fraction_stderr",
+                         "mole_fraction_formula_unit",
+                         "mole_fraction_formula_unit_stderr",
+                         "weight_fraction_calibration_stderr"):
+                v = getattr(row, name)
+                getattr(traj, name).append(None if v is None else 100.0 * v)
+            traj.cell_mass_calibration.append(row.cell_mass_calibration)
+            traj.element_counts.append(None if row.element_counts is None
+                                       else dict(row.element_counts))
             ip = next(k for k, r in enumerate(e.qpa.phases) if r.name == phase)
             own = set(row.conditional_on or ())
             traj.unconstrained.append(any(

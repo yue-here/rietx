@@ -453,6 +453,14 @@ A corrected fraction still 11 wt % from the weighed value is evidence that this 
 ## Writing the table
 
 `Refinement.write_qpa_table` writes the table to a CSV file, or a tab-separated one for a `.tsv` or `.tab` suffix ([Exports and derived tables](exports.md)).
-The file opens with `#` comment lines stating the crystalline-only scope and, where it applies, the microabsorption correction or why it was skipped.
+The file opens with `#` comment lines stating the crystalline-only scope and, where they apply, that the fractions are correlated, why no mole fraction per formula unit is given, and the microabsorption correction or why it was skipped.
+After `phase`, its columns are the `PhaseQuantity` fields of the same names, with `_esd` for `_stderr`, and a value the fit does not have is an empty cell.
+The calibration's esd has a column of its own, `weight_fraction_calibration_esd`, because `weight_fraction_esd` leaves it out.
+`element_counts` is one cell in the form of a CIF's `_chemical_formula_sum`, such as `Fe4 La2.4 O12 Sr1.6`, but counts the atoms in one unit cell at the refined occupancies.
 A joint fit reports a `QuantitativePhaseAnalysis` per pattern on `PatternResult.qpa`, and a series reports one per pattern on `SeriesEntry.qpa`.
 `SeriesResult.qpa_trajectory` turns one phase's fraction into a trajectory across the series ([Sequential refinement](series.md)). `QPATrajectory.support_sigma`, `QPATrajectory.conditional_on` and `QPATrajectory.unconstrained` give, per point, the phase's `PhaseQuantity.support_sigma`, its `PhaseQuantity.conditional_on` as the row carries it (`None` stays `None`, distinct from an empty list) and whether the pattern carried `PHASE_UNCONSTRAINED` on it. A point whose pattern held the phase's structure is kept and marked, not dropped: that hold leaves the scale free, so the fraction is still measured. Where you fixed the scale yourself, `QPATrajectory.conditional_on` names it. No threshold decides the mark. A finding marks the point when a path it names is the phase's own or is on the row's `PhaseQuantity.conditional_on`, so a held variable driving the phase's cell, which the finding names alone, marks it too.
+The other fields of the row come per point as well, `None` where that pattern has none.
+`QPATrajectory.mole_fraction`, `QPATrajectory.mole_fraction_stderr`, `QPATrajectory.mole_fraction_formula_unit` and `QPATrajectory.mole_fraction_formula_unit_stderr` are percentages, as the weight fraction in `QPATrajectory.value` is.
+`QPATrajectory.weight_fraction_calibration_stderr` is in the unit of `QPATrajectory.stderr`, and `QPATrajectory.cell_mass_calibration` names the calibration.
+That constant is one number for the whole series, so its error moves every point together and does not scatter them.
+`QPATrajectory.element_counts` gives the atoms per unit cell at each point's refined occupancies.
