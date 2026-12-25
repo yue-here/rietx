@@ -3794,7 +3794,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "stage pattern may number such an atom too, since a name held the "
             "atom's place in the list up to release 1.14. It reached nothing then "
             "and reaches nothing now, and it stops no fit. A saved stage pattern such as "
-            "atoms.O*.occ reached nothing then either. By label it would reach the "
+            "`atoms.O*.occ` reached nothing then either. By label it would reach the "
             "oxygens, so it is left out of the plan, which frees what it always did."
         ),
     ),
