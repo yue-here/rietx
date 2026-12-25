@@ -1294,6 +1294,24 @@ def test_an_hrpt_file_reads_3220_points_with_its_own_sigma(footer, tmp_path):
     assert float(meta["temperature_k"]) == 298.998
     assert meta["sample"] == "NAC, synthetic"
     assert meta["title"].startswith("HRPT, NAC")
+    assert meta["probe"] == "neutron"
+
+
+@pytest.mark.parametrize("title, neutron", [
+    ("HRPT, NAC", True), ("DMC NAC 2.45", True), ("HRPT_NAC", True), ("\ufeffHRPT", True),
+    ("NAC, measured on HRPT", False), ("HRPTX", False), ("", False)])
+def test_a_psi_file_is_a_neutron_pattern_where_its_title_names_the_instrument(
+        title, neutron, tmp_path):
+    """FullProf's ``Ins = 8`` is a layout, so only the title can say.  The GUI's
+    import form pre-filled an X-ray instrument for an HRPT file (WP-2338)."""
+    from rietx.gui.imports import suggest_instrument
+
+    p = write_ins8(tmp_path / "t.dat", [100.0] * 20, [10.0] * 20)
+    _, rest = p.read_text(encoding="utf-8").split("\n", 1)
+    p.write_text(f"{title}\n{rest}", encoding="utf-8")
+    meta = rx.read_pattern(p).metadata
+    assert meta.get("probe") == ("neutron" if neutron else None)
+    assert (suggest_instrument(meta) is None) is neutron
 
 
 @pytest.mark.parametrize("change, held", [(-1, 6439), (+1, 6441)])

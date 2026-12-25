@@ -405,7 +405,7 @@ A label or species that is blank or holds whitespace, and a non-finite value, ar
 
 No `to_structure` builds these from its file, so no writer writes them back for the reader to find:
 
-- the emission profile and the instrument geometry, since no reader returns an `Instrument`, except where a TOPAS or FullProf writer is given `instrument=`;
+- the emission profile and the instrument geometry, except where a TOPAS or FullProf writer is given `instrument=`. `topas.to_instrument` and `fullprof.to_instrument` read the widths back, and no geometry;
 - cell and site bound windows, except the `min` and `max` a TOPAS file written with `free=` states.
 
 ## What an export keeps

@@ -366,7 +366,10 @@ PROJECT_FORMATS: tuple[ProjectFormat, ...] = (
                      "LINE-12 user scattering lengths, read as isotopes",
                      "the run's own chi2 and per-phase R_Bragg",
                      "a constant-wavelength multi-pattern (NPATT) file's "
-                     "patterns, each built alone with dataset=N",
+                     "patterns, each built alone with dataset=N, or together "
+                     "by fullprof.to_joint",
+                     "the wavelengths, zero and Npr = 7 widths, read by "
+                     "fullprof.to_instrument",
                      "the data file it points at"),
             reports_at="build",
             matches=_matches_fullprof_pcr,

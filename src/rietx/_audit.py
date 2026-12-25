@@ -245,7 +245,10 @@ TABLES: dict[str, tuple[str, ...]] = {
         "indexing.reduce._SELLING_ROWS",
         "io.projects.fullprof._BACKGROUND_LINES",
         "io.projects.fullprof._DEFINED_VALUES",
+        "io.projects.fullprof._JDI_VALUES",
+        "io.projects.fullprof._JVI_VALUES",
         "io.projects.fullprof._N_T_EXTRA_LINES",
+        "io.projects.fullprof._STRAIN_QUARTIC_LINES",
         "model.tof_spectrum.COEFFICIENT_COUNTS",
         "params.expression.FUNCTIONS",
         "params.expression._INFIX",
@@ -253,6 +256,7 @@ TABLES: dict[str, tuple[str, ...]] = {
     ),
     "codes, ranks and orders whose numbers only label or sort": (
         "io.instrument_profile._PRCF_TYPE_REFUSALS",
+        "io.projects.fullprof._STR_REFUSED",
         "model.tof_spectrum.SPECTRUM_TYPES",
         "optimize.least_squares._TRF_TERMINATION",
         "schemas.results._VIEW_RANK",
@@ -1697,19 +1701,88 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("before comparing a refined cell, Biso, scale or coordinate with the "
                   "file's, hold the named parameter inside the limit (its min and max) "
-                  "or say the two fits differ by it"),
+                  "or say the two fits differ by it, which is all a Biso beside a "
+                  "refined Bov allows"),
         scope=("all",)),
     Row("FULLPROF_LIMITS_NOT_APPLIED", "code", tier=1, ambiguity=1,
         evidence=("info; a record of what a read did not carry: fires once per LINE-47 "
                   "hard limit (FullProf manual p. 126, NUMPAR LowLIMIT HighLIMIT) that "
                   "limit_readings does not apply, where the file's value is inside it, "
                   "with the reason (no entry in FullProf's units, March r or W at 0, a "
-                  "multiplier other than +1, IBOUND 1, a symmetry-tied cell entry); "
+                  "multiplier other than +1, IBOUND 1, a symmetry-tied cell entry, a "
+                  "Biso beside a refined Bov); "
                   "acts on nothing"),
         response="info",
         responds=("decide whether the parameter it names should be held inside the "
-                  "limit, and set that Parameter's min and max if so"),
+                  "limit, and set that Parameter's min and max if so; a biso holding "
+                  "Biso + a refined Bov takes no such box"),
         scope=("all",)),
+    Row("FULLPROF_PROFILE_ADJUSTED", "code", tier=1, ambiguity=1,
+        evidence=("info; io.projects.fullprof.to_instrument, one per value the read "
+                  "moved, by the rule TOPAS_PROFILE_ADJUSTED's row states "
+                  "(_held_widths.hold_at is both calls' box rule): a W from 0 up to "
+                  "caglioti._MIN_GAMMA_G2 raised to it, or a bound of the caller's "
+                  "instrument moved to take the file's value. Fires exactly when the "
+                  "stored value or a bound differs from what the file or the caller "
+                  "stated (tests/test_projects_fullprof_instrument.py::"
+                  "test_a_moved_bound_and_a_raised_w_are_reported)"),
+        grounds=("The value is the file's and is held, so a moved bound is idle until a "
+                 "stage frees the parameter, and the message gives the old bound to "
+                 "restore. No refiner would drop the file's value for it."),
+        response="info",
+        responds=("nothing, unless a later stage frees the parameter: the widened bound "
+                  "is then its box")),
+    Row("FULLPROF_INSTRUMENT_DIFFERS", "code", tier=1, ambiguity=1,
+        evidence=("warning; a record of what a read could not carry: "
+                  "io.projects.fullprof.to_instrument, for the two terms it does not carry "
+                  "exactly. S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
+                  "otherwise, 3.6 % of the largest peak against FullProf 8.20 on one "
+                  "example at S/L 0.03 and H/L 0.02 (WP-2378), more above AsyLim. "
+                  "muR differing from the caller's mu_r, a 0 in either included. Reported "
+                  "and never set, since FullProf's absorption factor has not been held "
+                  "against rietx's. Acts on nothing"),
+        response="warning",
+        responds=("before quoting Biso or a phase fraction, set mu_r on a capillary to the "
+                  "specimen's value, or, for the axial terms, refine them against the data"),
+        scope=("all",)),
+    Row("FULLPROF_PHASE_NOT_IN_PATTERN", "code", tier=1, ambiguity=1,
+        evidence=("info; a record of what a build did: io.projects.fullprof.to_joint, one "
+                  "per phase and pattern with JCONTR = 0 (FullProf manual p. 89: the phase "
+                  "does not contribute to that pattern), whose copy of the phase gets a "
+                  "scale of 0, held, with its own March r and per-pattern cell. A joint fit has one phase list, so a scale of 0 is "
+                  "the file's own model stated in it (tests/"
+                  "test_projects_fullprof_instrument.py::"
+                  "test_a_phase_a_pattern_leaves_out_stays_out_of_the_fit)"),
+        grounds=("Settled 2026-11-16 (WP-2058). No dissenter: FullProf computes nothing of "
+                 "the phase there."),
+        response="info",
+        responds=("nothing, or free the named scale to ask whether the pattern shows the "
+                  "phase after all")),
+    Row("FULLPROF_OVERALL_B_ADDED", "code", tier=1, ambiguity=1,
+        evidence=("info; a record of what a read did: fullprof.to_structure, one per built "
+                  "phase without moments whose Bov is not 0, whose value it added to every "
+                  "biso. The FullProf manual (July 2001, p. 58) puts exp(-Bov |h|/2) on F^2; "
+                  "Bov is in A^2, so |h| stands for |h|^2 = 4 s^2 and the factor on F is "
+                  "exp(-Bov s^2), each atom's B raised by Bov. The printed page lacks the "
+                  "square, and no FullProf run has checked it (2026-12-25). "
+                  "tests/test_projects_fullprof_overall_b.py holds each peak to that factor"),
+        grounds=("Settled 2026-12-25 (WP-2058), checked blind. No dissenter to the sum: it "
+                 "is the file's own model, stated in the one B an atom has here. A refined "
+                 "Bov also ties every B, which FULLPROF_TIE_DROPPED reports."),
+        response="info",
+        responds="nothing: each biso is the file's own total"),
+    Row("FULLPROF_OVERALL_B_NOT_ADDED", "code", tier=1, ambiguity=1,
+        evidence=("warning; a record of what a read left out: fullprof.to_structure, one per "
+                  "phase built with moments (a Jbt 1 phase merged onto it, or Jbt 10) where "
+                  "it or its magnetic phase states a non-zero Bov. The biso values are the "
+                  "file's Biso, as before the code existed. No value where the two "
+                  "phases' Bov differ. Whether Bov joins the biso here is open, and the "
+                  "magnetic area's (WP-2058). Acts on nothing "
+                  "(tests/test_projects_fullprof_overall_b.py::"
+                  "test_a_phase_with_moments_keeps_its_b_and_says_so)"),
+        response="warning",
+        responds=("add Bov to each biso, or refine them, before comparing B, a scale or a "
+                  "moment with the file's")),
     Row("FULLPROF_BACKGROUND_STRAIGHTENED", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing, or switch the manual background to straight lines before "
@@ -1924,7 +1997,9 @@ ROWS: tuple[Row, ...] = (
                   "refine the ion"),
         scope=("all",)),
     Row("FULLPROF_TIE_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the three sites in fullprof.to_structure: a codeword tie the '
+        evidence=('read the five sites, four in fullprof.to_structure and one in to_joint (a codeword '
+                  'tying a scale, a March r or a cell parameter the patterns state apart, each of '
+                  'which the joint call refines per pattern), and a refined Bov, one parameter moving every B of a phase: a codeword tie the '
                   'Structure cannot hold is not carried. Arm 1 (dropped_ties) fires only under '
                   "drop_parameter_ties=True (default False, the caller's declared choice); arm 2 "
                   '(recoverable_ties) a cross-atom tie the caller can restore in one unambiguous tie_equal '
@@ -1934,7 +2009,9 @@ ROWS: tuple[Row, ...] = (
                   'dropped '
                   '(tests/test_projects_fullprof.py::test_an_ambiguous_cross_atom_tie_still_refuses)'),
         grounds=('The Structure has no tie field, so a loss is forced by the model and each arm '
-                 'names the restoring call.'),
+                 'names the restoring call. to_joint keeps the joint call\'s per-pattern default, '
+                 'since a shared path needs one starting value in every pattern, and names '
+                 'Declaration.shared.'),
         response="warning",
         responds=("re-declare the tie before quoting the cell, coordinate, Biso or occupancy it "
                   "held")),
@@ -15241,10 +15318,14 @@ ROWS: tuple[Row, ...] = (
     Row("FULLPROF_OCCUPANCY_UNEQUAL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('names what each of the two causes asks for, a vacant site its occ and a '
                   'rounded Occ nothing; ranks neither')),
-    Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=3,
-        evidence=('read the three sites (fullprof.py:3801, :3814, :3843): each names the '
-                  'restoring call (tie_equal on the column or DOF paths, tie with scale= for a '
-                  'signed group); the DOF-path rule is tested '
+    Row("FULLPROF_OVERALL_B_NOT_ADDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the two ways to the file's B, its sum or a refinement, "
+                  "and ranks neither; where the two phases' Bov differ no one B is the "
+                  "file's, and it names the refinement alone")),
+    Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=5,
+        evidence=('read the five sites: four in fullprof.to_structure name the '
+                  'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
+                  'signed group), and to_joint names Declaration.shared; the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
     Row("GEOMETRY_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field, the radius bragg_brentano needs and the three "

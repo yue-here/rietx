@@ -3046,10 +3046,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "FullProf, rerun on this file, would hold at the limit. The reader could "
             "not carry the limit "
             "over, and the message says why: the value builds no parameter in "
-            "FullProf's units, or the limit reaches a value where the model is "
-            "undefined. The built parameter is free to leave the limit, so the two fits "
+            "FullProf's units, the limit reaches a value where the model is "
+            "undefined, or the file refines an overall B beside a limited Biso. The built parameter is free to leave the limit, so the two fits "
             "can differ by it. Hold the parameter inside the limit, or compare the two "
-            "fits knowing they differ there."
+            "fits knowing they differ there. Beside a refined overall B only the "
+            "second applies, because the built B is the sum of the two."
         ),
     ),
     "FULLPROF_LIMITS_NOT_APPLIED": HelpEntry(
@@ -3061,9 +3062,64 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "onto one: a cell length or angle, a Biso or the March coefficient r. "
             "This limit did not map, and the message says why. A scale or an "
             "occupancy is never in FullProf's units, a coordinate refines through its "
-            "site's free directions, and no instrument or background is built from the "
-            "file. The file's value is inside the limit. Set the parameter's min and "
-            "max yourself where it should stay inside the limit."
+            "site's free directions, and a limit on a width, the zero shift or the "
+            "background is never set. The file's value is inside the limit. Set the parameter's min and "
+            "max yourself where it should stay inside the limit. The file's numbers do "
+            "not fit a B read as Biso plus a refined overall B."
+        ),
+    ),
+    "FULLPROF_PROFILE_ADJUSTED": HelpEntry(
+        title="A FullProf profile value or its box was adjusted",
+        description=(
+            "Reading a FullProf file's instrument terms into an instrument you passed "
+            "changed one value in one of two ways. A W between 0 and 1e-8 was raised "
+            "to 1e-8, the smallest Gaussian variance this package holds. Or the "
+            "instrument you passed had a min or max the file's value lies outside, "
+            "and the bound was moved to take the value. The value is held either way. "
+            "The bound matters only if a later stage frees the parameter."
+        ),
+    ),
+    "FULLPROF_INSTRUMENT_DIFFERS": HelpEntry(
+        title="The instrument computes a term differently from the FullProf file",
+        description=(
+            "The instrument read from a FullProf file does not reproduce one term of "
+            "the file's calculated pattern, and the message gives the file's value. "
+            "The absorption stays as the instrument you passed states it. On a "
+            "capillary, set `mu_r` where the file's value is right; another geometry "
+            "has no `mu_r`. The "
+            "axial divergence is set from the file, but FullProf computes that "
+            "asymmetry its own way and only below its `AsyLim` angle. Peak heights at "
+            "low angle then differ, so refine the two axial terms against your data."
+        ),
+    ),
+    "FULLPROF_OVERALL_B_ADDED": HelpEntry(
+        title="A FullProf overall B was added to each atom's B",
+        description=(
+            "A FullProf phase can state one overall B (`Bov`) besides each atom's own "
+            "Biso, and FullProf adds the two. This package has one B per atom, so each "
+            "is read as the sum, and the message gives the value added. A limit the "
+            "file puts on a Biso moves by the same amount."
+        ),
+    ),
+    "FULLPROF_OVERALL_B_NOT_ADDED": HelpEntry(
+        title="A FullProf overall B is missing from the atoms' B",
+        description=(
+            "A FullProf phase can state one overall B (`Bov`) besides each atom's own "
+            "Biso, and FullProf adds the two. This phase carries magnetic moments, and "
+            "for such a phase the reader keeps each atom's Biso alone. Every B then "
+            "starts away from the file's, and held there it biases the scale and the "
+            "moments. Add the value in the message to each B, or refine them. Where "
+            "the magnetic phase states another value, no one B gives both, so refine."
+        ),
+    ),
+    "FULLPROF_PHASE_NOT_IN_PATTERN": HelpEntry(
+        title="A phase is held out of one pattern, as the FullProf file states",
+        description=(
+            "A FullProf file that refines several patterns lists, for each phase, the "
+            "patterns it contributes to. This phase does not contribute to this "
+            "pattern. A joint refinement gives every pattern the same phases, so the "
+            "phase is there with a scale of 0, held. Free that scale only to ask "
+            "whether the pattern shows the phase after all."
         ),
     ),
     "FULLPROF_BACKGROUND_STRAIGHTENED": HelpEntry(

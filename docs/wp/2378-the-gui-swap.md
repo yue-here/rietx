@@ -129,11 +129,11 @@ No flag, threshold or automatic action. The inventory walk is a test.
 
 ### Inherited
 
-- **A stage that frees nothing makes the Text tab's document unreadable (2026-12-23, seen in the
-  browser).** Add a stage in the Plan tab, apply it empty, and the Text tab prints `stage stage 6
-  free` with nothing after `free`. The parser refuses that line, so no edit in the tab can apply
-  until the stage frees something. `textdoc`'s renderer and parser need one spelling for an empty
-  list.
+- **A stage that frees nothing made the Text tab's document unreadable (2026-12-23). Built
+  2026-12-25** (branch `silent-reads-1225`): `free` may have nothing after it. A second cause was
+  found: the Plan tab names a stage `stage 6`, and a name with a space did not read back whether
+  or not the stage freed anything, so such a name is now double-quoted. No document that parsed
+  parses differently, so `rxt 1` stands. Settled by Claude, checked blind.
 - **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
   browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
   2026-12-23. The maintainer's word starts it.

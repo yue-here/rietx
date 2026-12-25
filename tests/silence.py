@@ -3062,6 +3062,37 @@ def _pcr_one_site(sg: str, x: float, occ: float) -> list:
     return _pcr_built(nat=1, sg=sg, atoms=line, cell=cell)
 
 
+def _pcr_instrument(s_l: str) -> list:
+    """What reading an X-ray pattern whose two phases state this ``S_L`` says."""
+    import rietx as rx
+    from rietx.io.projects.fullprof import read_fullprof_pcr, to_instrument
+    from tests.fullprof_npr7 import joint_file
+
+    found: list = []
+    asym = f"0.0 0.0 0.0 0.0 0.0 0.0 {s_l} 0.00000"
+    with tempfile.TemporaryDirectory() as tmp:
+        path = joint_file(pathlib.Path(tmp),
+                          asym={(2, "PbSO4"): asym, (2, "Cu"): asym})
+        to_instrument(read_fullprof_pcr(path), rx.Instrument.bragg_brentano(),
+                      dataset=1, diagnostics=found)
+    return found
+
+
+def _pcr_magnetic_bov(bov: float) -> list:
+    """What building a nuclear and a magnetic phase stating this ``Bov`` says."""
+    from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
+    from tests.test_projects_fullprof import _pcr
+    from tests.test_projects_fullprof_magnetic import _magnetic, _nuclear
+    from tests.test_projects_fullprof_overall_b import _with_bov
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = _pcr(pathlib.Path(tmp), "b.pcr", _with_bov(_nuclear(), bov),
+                    _with_bov(_magnetic(), bov))
+        to_structure(read_fullprof_pcr(path), diagnostics=found)
+    return found
+
+
 def _pcr_shared_biso() -> list:
     from tests.test_projects_fullprof import _SHARED_BISO_SITES
 
@@ -3328,6 +3359,13 @@ SILENCE: dict[str, Pair] = {
     "GEOMETRY_UNSTATED": Pair(
         _geometry_unstated_fires, _geometry_unstated_silent,
         "tests/test_geometry_unstated.py"),
+    "FULLPROF_INSTRUMENT_DIFFERS": Pair(
+        functools.partial(_pcr_instrument, "0.03000"),
+        functools.partial(_pcr_instrument, "0.00000"),
+        "tests/test_projects_fullprof_instrument.py::test_what_the_instrument_computes_differently_is_reported"),
+    "FULLPROF_OVERALL_B_NOT_ADDED": Pair(
+        functools.partial(_pcr_magnetic_bov, 0.52), functools.partial(_pcr_magnetic_bov, 0.0),
+        "tests/test_projects_fullprof_overall_b.py::test_a_phase_with_moments_keeps_its_b_and_says_so"),
     "FULLPROF_OCCUPANCY_UNEQUAL": Pair(
         _occ_unequal_fires, _occ_unequal_silent, "tests/test_projects_fullprof.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(

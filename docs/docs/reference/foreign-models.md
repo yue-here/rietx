@@ -45,7 +45,7 @@ The models differ from each other because the formats do, and each one changes a
 |---|---|
 | `FullProfModel.path`, `FullProfModel.title` | the file, and its title line without a leading word `COMM` |
 | `FullProfModel.pcr_name` | the `PCR-file:` name in the header comment, which is often another refinement's |
-| `FullProfModel.phases` | every phase, nuclear and magnetic |
+| `FullProfModel.phases` | every phase, nuclear and magnetic. A phase's `profile` holds each pattern's scale, widths, preferred orientation and asymmetry under FullProf's names, and the lines a strain or size model adds: `s_400` and the other coefficients of `Str = 1` with their Lorentzian share `xi`, the platelet or needle axis `sz1` to `sz3` and the microstrain axis `st1` to `st3`. `to_structure` builds none of the widths, and [`to_instrument`](instrument-files.md#a-fullprof-profile) reads U to Y |
 | `FullProfModel.nuclear_phases`, `FullProfModel.magnetic_phases` | the same, split. A magnetic phase always reads, and builds only as the moments of the nuclear phase it restates ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#magnetic-phases-in-a-fullprof-input-file)) |
 | `FullProfModel.chi2` | the converged figure, from the comment FullProf rewrites each cycle |
 | `FullProfModel.control` | the `Job`/`Npr`/`Nph` control line, field by field |
