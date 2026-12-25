@@ -164,6 +164,10 @@ def test_intensities_the_restraint_set_are_named_after_a_move():
     assert "PAWLEY_OFF_DATA_RIDGED" in codes
     redrawn = _redrawn(ref, data, ref._head_id)
     assert _codes(redrawn)["PAWLEY_OFF_DATA_RIDGED"] == codes["PAWLEY_OFF_DATA_RIDGED"]
+    # the infinite esds the step records read back as they were written
+    assert redrawn.overlap_groups == fit.overlap_groups
+    again = replay(ref.history, ref._head_id, data)
+    assert again.statistics.rwp == pytest.approx(fit.statistics.rwp, rel=1e-9)
 
 
 def test_overlapping_groups_are_listed_after_a_move():

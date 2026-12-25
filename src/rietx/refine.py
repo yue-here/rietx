@@ -11533,7 +11533,8 @@ class Refinement:
         Notes
         -----
         See :func:`rietx.io.exporters.reflection_table`.  In Le Bail/Pawley
-        mode the intensities are the extracted/refined ones held on the model.
+        mode the intensities are the extracted/refined ones held on the model,
+        and ``None`` where no emission line is centred on the fitted data.
         On a time-of-flight bank there is one row per reflection, placed by
         ``tof`` in µs, with ``wavelength`` and ``two_theta`` ``None``.
 
@@ -11559,8 +11560,9 @@ class Refinement:
 
         Every row carries ``relative_intensity``, the strongest row of its
         phase in the returned table at 100.  The first two forms also list
-        reflections just outside the data, whose tails reach it, so the row at
-        100 may be one of those.  Coincident reflections stay separate rows.
+        reflections just outside the data, whose tails reach it, so in Rietveld
+        mode the row at 100 may be one of those.  Coincident reflections stay
+        separate rows.
         Nothing on this refinement is written or replaced.  Both argument forms
         are a scan's: a bank's is refused by name, as :meth:`evaluate` refuses
         it.
@@ -11719,8 +11721,8 @@ class Refinement:
         PONKCS's first step (Scarlett & Madsen 2006, Powder Diffr. 21, 278,
         p. 279): a phase that indexes but has no structure is fitted by
         Pawley (``intensities="pawley"`` beside Rietveld phases, or a
-        ``mode="pawley"`` fit; not Le Bail, which marks no reflection off the data), ideally where it is the main
-        phase.  This returns a copy of that phase with ``intensities =
+        ``mode="pawley"`` fit; not Le Bail, whose intensities carry no esd),
+        ideally where it is the main phase.  This returns a copy of that phase with ``intensities =
         "extracted"`` and the fit's per-reflection intensities stored as
         ``extracted_intensities``, each divided by the phase's scale and by
         what a Rietveld phase multiplies |F|² by on the primary line
@@ -11752,9 +11754,9 @@ class Refinement:
         if cp.mode == "lebail":
             raise ValueError(
                 f"{verb}: phase {self.structure.phases[ip].name!r} was partitioned "
-                "by Le Bail, which records no reflection as off the data, so the "
-                "table would hold intensities the data never measured.  Fit it "
-                "with intensities='pawley' first")
+                "by Le Bail, whose intensities carry no esd, so nothing says how "
+                "well the data measure each one.  Fit it with "
+                "intensities='pawley' first")
         if cp.mode != "pawley" or cp.hkl_intensity is None:
             raise ValueError(
                 f"{verb}: phase {self.structure.phases[ip].name!r} was fitted from "
@@ -15413,7 +15415,8 @@ def _merged_group_states(pb, ip: int, cp) -> list[MergedGroup]:
     Each group is one Pawley column (``PawleyBlock.merged``), so its summed
     intensity is the column's value and its esd is the column's esd.  The
     members' own intensities in ``ReflectionState.intensity`` are shares of
-    that sum and carry an infinite esd.
+    that sum and carry an infinite esd.  So does the sum of a group centred
+    off the data, which the ridge set (``PawleyBlock.off_data``).
     """
     r0, r1 = pb.refl_slices[ip]
     hkl = cp.reflections.hkl
@@ -15423,7 +15426,8 @@ def _merged_group_states(pb, ip: int, cp) -> list[MergedGroup]:
             continue
         local = [int(r) - r0 for r in g]
         col = int(pb.refl_col[g[0]])
-        sd = None if pb.stderr is None else float(pb.stderr[col])
+        sd = (None if pb.stderr is None else float("inf") if col in pb.off_data
+              else float(pb.stderr[col]))
         out.append(MergedGroup(
             hkl=[[int(v) for v in hkl[k]] for k in local],
             intensity=float(cp.hkl_intensity[local].sum()),
@@ -15571,9 +15575,9 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
 
     A reflection with no emission line centred on the fitted data is kept in
     the list (so a stage can move it onto the data) and ridged toward zero
-    (:meth:`CompiledModel.build_pawley_restraint`, WP-1459).  Its reported
-    intensity is then the ridge's answer, not the data's, and nothing in the
-    value or its esd says so.
+    (:meth:`CompiledModel.build_pawley_restraint`, WP-1459).  Its intensity is
+    then the ridge's answer and no measurement, so the reflection table leaves
+    it blank and the history gives it an infinite esd; this names the blanks.
     """
     pb = model.pawley
     if pb is None or not pb.off_data:
@@ -15589,11 +15593,10 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
     return [Diagnostic(
         level="info", code="PAWLEY_OFF_DATA_RIDGED", where=labels,
         message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} have "
-                 f"no emission line centred on the fitted data, so their "
-                 f"intensities come from the restraint."),
-        suggestion="Leave these out if you copy intensities out of the "
-                   "history; extracted_phase and the Fourier maps already do. "
-                   "Widen the fitted range if you need them.",
+                 f"no emission line centred on the fitted data, so the data do "
+                 f"not measure their intensities. The reflection table leaves "
+                 f"them blank, and the history gives them an infinite esd."),
+        suggestion="Widen the fitted range if you need them.",
     ) for ip, labels in by_phase.items()]
 
 

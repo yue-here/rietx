@@ -5059,12 +5059,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Some reflections have no emission line centred inside the fitted data. They "
             "stay in the list so that a stage can move them onto the data. A restraint "
-            "pulls their intensities towards zero, so the value and its esd come from "
-            "the restraint and not from the data, except that under an instrument tail "
+            "pulls their intensities towards zero, so the value comes from the restraint "
+            "and not from the data, except that under an instrument tail "
             "a line's tail can carry part of its area onto the data, which then share "
-            "in its value. `extracted_phase` and the Fourier maps leave them out. Leave "
-            "them out too if you copy intensities from the history. Widen the fitted range "
-            "if you need them."
+            "in its value. The reflection table and its CSV leave `intensity` blank for them, "
+            "their esd in the history is infinite, and `extracted_phase` and the Fourier maps "
+            "leave them out. Widen the fitted range if you need them."
         ),
     ),
     "PEAK_POSITION_AT_BOUND": HelpEntry(

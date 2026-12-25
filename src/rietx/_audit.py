@@ -3623,8 +3623,8 @@ ROWS: tuple[Row, ...] = (
                   "its sigma")),
     Row("PAWLEY_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
         response="info",
-        responds=("nothing: extracted_phase and the Fourier maps leave these intensities out; "
-                  "leave them out too if you copy a list from the history"),
+        responds=("nothing: it says why these intensities are blank in the reflection table "
+                  "and carry an infinite esd in the history"),
         evidence=("arithmetic: a Pawley reflection with no emission line centred inside the "
                   "fitted data has no data column, so only the ridge sets its intensity, "
                   "except where an instrument tail carries part of its area onto the data "

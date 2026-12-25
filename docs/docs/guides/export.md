@@ -68,6 +68,7 @@ Filter on `line == 0` for one row per reflection.
 `two_theta` is where the model places the peak, with the zero shift and the geometry's position corrections included, so it matches the tick marks on the plot.
 `intensity` is the reflection's whole modelled integrated intensity: the scale, multiplicity, |F|², preferred orientation, line weight, Lorentz-polarisation factor and the specimen corrections multiplied together.
 `relative_intensity` is that number with the strongest row of the same phase at 100.
+After a Le Bail or Pawley fit both are empty for a reflection whose peak is centred beyond the ends of the data.
 `f_squared` is |F|² alone, averaged over the reflection and its Friedel mate, and empty after a Le Bail or Pawley fit, where no structure computes it.
 
 `Refinement.reflection_table` returns the same rows as `ReflectionRow` objects, without writing a file.

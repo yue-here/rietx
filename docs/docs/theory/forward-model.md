@@ -239,8 +239,9 @@ that order. One the data do reach has a column far more precise than a prior
 that wide. Without the ridge, a synthetic series refined one such intensity to
 $10^{12}$, and TRF's step test, which is relative to $\lVert x\rVert$, ended
 warm refits early (WP-1459). The result names the ridged reflections, one
-`PAWLEY_OFF_DATA_RIDGED` diagnostic per phase, because their intensities are
-the ridge's and not the data's.
+`PAWLEY_OFF_DATA_RIDGED` diagnostic per phase. Their intensities are the ridge's
+and not the data's, so the reflection table leaves them blank and the history
+records an infinite esd.
 
 ### A Pawley phase beside Rietveld phases
 
