@@ -56,10 +56,11 @@ from rietx.report import (
     compare_freed,
 )
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
-from rietx.schemas.structure import Structure
+from rietx.schemas.structure import Structure, ValueRestraint
 from rietx.strategy.fraction_profile import data_chi2
 from rietx.strategy.magnetic import SOLVE_TIE_DELTA_BIC
 from tests import test_distortion_totals as T
+from tests.test_tof_refine import bank
 
 P_ = rx.Parameter
 AMP = "phases.0.distortion_modes.modes.{}.amplitude"
@@ -367,6 +368,74 @@ def test_a_fit_stopped_early_does_not_stop_its_refits_there(early):
     assert (refit.status, refit.stages[-1].ftol) == ("converged", None)
     row = ref.distortion_block_tests(data, reduced_retest=False).tests[0]
     assert (row.status_restricted, row.chi2_ordered) == ("converged", True)
+
+
+@SYN
+def test_a_banks_coarse_lorentz_windows_do_not_reach_the_refits():
+    """On a time-of-flight bank a stage's ``lorentz_window_tol`` shapes the solve and never the
+    χ², which is read on the full windows.  The fit stops 134 above its minimum, and a restart
+    has to find that.
+
+    Revert: with the fit's tolerance in the refits there is no restart, and the row read
+    against the unfinished fit has Λ's p at 0.006 for a tilt that is not there.
+    """
+    unseeded, seeded, _, _ = family("S_R")
+    inst = bank(gam1=5.0)
+    inst.background.coefficients[0].value = 100.0
+    background = [f"instrument.background.c{i}" for i in range(4)]
+    tof = np.arange(11000.0, 34000.0, 8.0)
+
+    def pattern(y, **kw):
+        return rx.PatternData(intensity_basis="density", tof=tof.tolist(),
+                              intensity=np.asarray(y).tolist(), **kw)
+
+    truth = Structure(phases=[unseeded.phase.model_copy(deep=True)])
+    scale = truth.phases[0].scale
+    for _ in range(2):                              # the second pass predicts at 20 000 counts
+        y = np.asarray(rx.Refinement(truth, inst.model_copy(deep=True),
+                                     history=False).predict(pattern(np.ones_like(tof))))
+        scale.value *= 20000.0 / (y.max() - 100.0)
+    sigma = np.sqrt(np.maximum(y, 1.0))
+    z = np.random.default_rng([77, 6]).normal(size=len(tof))
+    data = pattern(y + sigma * z, sigma=sigma.tolist())
+    child = seeded.phase.model_copy(deep=True)
+    child.scale.value = scale.value
+    ref = rx.Refinement(Structure(phases=[child]), inst, history=False)
+    for path, source, coeff, _ in seeded.biso_ties:
+        ref.tie(path, {source: coeff})
+    free = ["phases.0.scale", *background, "phases.0.cell.*", "phases.0.atoms.*.biso",
+            "phases.0.distortion_modes.modes.*.amplitude",
+            "instrument.source.profile_tof.sig1", "instrument.source.profile_tof.gam1"]
+    fit = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.0.scale", *background]),
+        rx.Stage("all", free, lorentz_window_tol=1e-2)]), telemetry=False).statistics
+    out = ref.distortion_block_tests(data, reduced_retest=False)
+    (row,) = out.tests
+    assert len(out.restarts) >= 1
+    assert row.chi2_full < data_chi2(fit) - 50.0
+    assert row.lambda_p > 0.05
+
+
+@SYN
+def test_a_restraint_the_fit_left_out_does_not_pull_its_refits():
+    """The last stage ran at ``restraint_weight_scale=0``, so its refits do too.
+
+    Revert: at full weight the refit is pulled off the fit's answer, and the loss reads
+    ΔBIC +74 for a tilt that is not there.
+    """
+    ref, data = _null_ref()
+    biso = next(p for p in ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", FREE)]),
+                                   telemetry=False).parameters
+                if p.vary and p.path.endswith("biso"))
+    ref, data = _null_ref()
+    ref.structure.phases[0].restraints = [
+        ValueRestraint(path=biso.path, target=biso.value + 0.3, sigma=0.01)]
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.0.scale", "instrument.background.*"]),
+        rx.Stage("all", FREE, restraint_weight_scale=0.0)]), telemetry=False)
+    (row,) = ref.distortion_block_tests(data, reduced_retest=False).tests
+    assert row.delta_bic < 0.0
+    assert row.lambda_p > 0.05
 
 
 @SYN

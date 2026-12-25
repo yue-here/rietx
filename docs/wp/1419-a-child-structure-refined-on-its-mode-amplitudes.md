@@ -867,17 +867,19 @@ every shipped fixture are bit-identical.
 
 ### 2026-12-25 — a block test refits under the settings of the fit it is read against
 
-`distortion_block_tests` no longer reports a tilt that is not there after a fit with its own
-`window_slack_deg` or with `closing_window_tol`. It holds a block at 0, refits, and reads that χ²
-against the fit's. The refit ran on the default peak windows whatever the fit had used, and ΔBIC
-counted the difference between the two sets of windows as the tilt's. A plan that frees a magnetic
-width was affected too, since it runs a closing stage unasked. The default settings of a nuclear fit,
-`mccusker_structural` included, give the numbers they gave before.
+The test that asks whether a distortion is needed no longer reports a tilt that is not there after a
+fit with its own peak windows or restraint weight. It holds the distortion at 0, refits, and compares
+the two χ². The refit ran at the default windows and weight whatever the fit had used, and the
+difference was counted as the tilt's. Four kinds of fit were affected: another window width on the
+last stage, another restraint weight there, a closing stage asked for, and a magnetic width freed,
+which runs a closing stage unasked. A nuclear fit at the default settings gives the numbers it gave
+before.
 
 - *Done.* The test's three refits (block held, restart, reduced child) take the stage WP-2418's
-  `refit_stage` builds, in the one-stage `_RestartPlan` that `Refinement.evaluate` runs. They keep
-  the solver's own stop where the fit's last stage set a coarse `ftol`, since a restart has to
-  finish what such a fit did not. PR #2629 left this file to us.
+  `refit_stage` builds, in the one-stage `_RestartPlan` that `Refinement.evaluate` runs. They do
+  not take a coarse `ftol` or `lorentz_window_tol` from the fit's last stage. Neither enters how a χ²
+  is measured, and a restart has to finish what they left short of the minimum. PR #2629 left this
+  file to us.
 - *Measured* (simulated neutron patterns of SrTiO₃'s I 4/m c m child with no tilt, three seeds, macOS,
   Python 3.12, on `main` `89a9936e1`). ΔBIC of the tilt, which should be about −ln N_eff:
 
@@ -887,6 +889,9 @@ width was affected too, since it runs a closing stage unasked. The default setti
   | with `closing_window_tol=1e-3` | 58.9 to 106.3 | −7.4 to −7.8 |
   | last stage `window_slack_deg=0.5` | 9.0 to 38.4 | −7.4 to −7.7 |
   | last stage `window_slack_deg=3` | 53.8 to 109.8 | −7.4 to −7.8 |
+
+  With a restraint on one Biso and the last stage at `restraint_weight_scale=0`, one of the patterns
+  read +73.6 before and −7.7 after.
 
   A real block stays found: LaMnO₃'s Γ child with planted modes and the closing stage read 115.8 to
   118.4 before and 106.5 to 114.7 after. A refit that frees nothing now has the fit's own χ² to

@@ -595,8 +595,9 @@ def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
     windows, restraint weight and plan settings, by the route
     :meth:`~rietx.refine.Refinement.evaluate` takes.  On the default windows a
     refit of a fit at ``window_slack_deg=0.5`` counted the peak tails between
-    the two as the held block's.  A stage's own ``ftol`` is not taken: a
-    restart has to finish what a fit stopped early did not.
+    the two as the held block's.  A stage's own ``ftol`` and
+    ``lorentz_window_tol`` are not taken.  Neither enters how a χ² is
+    measured, and a restart has to finish what they left short of the minimum.
     """
     from ..strategy.refit import _RestartPlan
     from ..strategy.staged import refit_stage
@@ -605,7 +606,8 @@ def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
     # WP-2317 R6), its stop included
     settings = ref._plan_settings
     plan = _RestartPlan(
-        stages=[refit_stage(ref._answer_stage, name, free, to_minimum=True)],
+        stages=[refit_stage(ref._answer_stage, name, free, to_minimum=True,
+                            lorentz_window_tol=None)],
         window_tol=settings["window_area_tol"],
         correlation_guard=settings["correlation_guard"],
         phase_support_sigma=settings["phase_support_sigma"],
