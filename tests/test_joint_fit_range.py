@@ -105,15 +105,14 @@ def test_a_joint_fit_of_one_pattern_has_the_single_fits_record(scan):
             assert b == pytest.approx(a, rel=1e-6)
 
 
-def test_a_joint_cif_loop_states_the_measured_range(scan):
-    """The loop a joint result writes is pattern 0's, and so is its range."""
+def test_a_joint_patterns_cif_loop_states_the_measured_range(scan):
+    """A joint fit's file is written per pattern, from that pattern's view."""
     structure, ins = perturbed_models()
     result = rx.JointRefinement(structure, [ins, ins.model_copy(deep=True)]).fit(
         [_banded(scan), scan], plan=PLAN, telemetry=False,
         two_theta_limits=[LIMITS, None])
     lam = ins.source.primary_wavelength
-    pairs = dict(pattern_items(result, lam)[0])
-    assert pairs == dict(pattern_items(result.for_pattern(0), lam)[0])
+    pairs = dict(pattern_items(result.for_pattern(0), lam)[0])
     assert pairs["_pd_meas_number_of_points"] == str(len(scan.two_theta))
     assert "_pd_proc_info_excluded_regions" in pairs
 

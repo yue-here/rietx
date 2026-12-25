@@ -56,6 +56,7 @@ from ..schemas.results import (
     PhaseAgreement,
     QuantitativePhaseAnalysis,
     RefinementResult,
+    one_pattern,
 )
 from ..schemas.structure import Structure, needs_atoms
 from .cif.blocks import _hill, block_name, write_document, write_structure_block
@@ -1194,12 +1195,19 @@ def _moment_esds(result: RefinementResult, ip: int,
     return esds
 
 
+def _cif_pattern(result: RefinementResult, where: str) -> RefinementResult:
+    """:func:`one_pattern`, naming the models each pattern's file takes."""
+    return one_pattern(result, where, also=(
+        " with ref.fitted_structures[h] and ref.fitted_instruments[h]"))
+
+
 def refinement_cif_doc(result: RefinementResult, structure: Structure,
                        instrument: Instrument, *,
                        pattern: PatternData | None = None,
                        reflections: list[ReflectionRow] | None = None
                        ) -> gemmi.cif.Document:
     """Build the refinement CIF as a gemmi document (see :func:`write_refinement_cif`)."""
+    result = _cif_pattern(result, "refinement_cif_doc()")
     if pattern is not None:
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()
@@ -1281,6 +1289,11 @@ def write_refinement_cif(result: RefinementResult, structure: Structure,
     pattern loop and refinement scalars live on the first block only, and
     nothing reassembles N blocks into one refinement.
 
+    A joint result of several patterns is refused, because the file states one
+    pattern and one set of R factors.  Write one file per pattern, from
+    ``result.for_pattern(h)`` with that pattern's
+    ``JointRefinement.fitted_structures[h]`` and ``fitted_instruments[h]``.
+
     ``pattern`` is the pattern the fit was given.  With it the profile loop
     carries every measured point, a weight of 0 marking each the fit did not
     use; without it, only the fitted points (:mod:`rietx.io.cif.powder`).
@@ -1288,6 +1301,7 @@ def write_refinement_cif(result: RefinementResult, structure: Structure,
     the reflection table only a fit's compiled model can build
     (:func:`refinement_cif_doc`'s ``reflections``).
     """
+    result = _cif_pattern(result, "write_refinement_cif()")
     if pattern is not None:
         require_matched_axis(pattern, "write_refinement_cif()", instrument=instrument)
     write_document(refinement_cif_doc(result, structure, instrument,

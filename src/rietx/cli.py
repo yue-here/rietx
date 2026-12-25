@@ -79,7 +79,8 @@ def main(argv: list[str] | None = None) -> int:
               "  runs [dir] [--label NAME] [--json]\n"
               "                                    summarise the runs under a directory,\n"
               "                                    job by job\n"
-              "  html <result.json> <out.html>     render a saved RefinementResult to HTML\n"
+              "  html <result.json> <out.html> [--pattern N]\n"
+              "                                    render a saved RefinementResult to HTML\n"
               "  index <pattern> --wavelength A [...]\n"
               "                                    determine the unit cell of an unknown\n"
               "                                    phase (rietx index --help)\n"
@@ -121,16 +122,35 @@ def _compare(argv: list[str]) -> int:
 
 
 def _html(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("usage: rietx html <result.json> <out.html>", file=sys.stderr)
-        return 2
+    p = CommandParser(
+        prog="rietx html",
+        description="Write a saved RefinementResult as a standalone HTML page.")
+    p.add_argument("result", help="a RefinementResult saved as JSON")
+    p.add_argument("out", help="the HTML file to write")
+    p.add_argument("--pattern", type=int, default=None, metavar="N",
+                   help="which pattern of a joint fit to draw, counting from 0; "
+                        "a joint result of several is refused without it, and "
+                        "the refusal lists them")
+    args = p.parse_args(argv)
     from .schemas.results import RefinementResult
     from .viz.html import write_html
 
-    with open(argv[0], encoding="utf-8") as fh:
+    with open(args.result, encoding="utf-8") as fh:
         result = RefinementResult.model_validate_json(fh.read())
-    write_html(result, argv[1])
-    print(f"wrote {argv[1]}")
+    # a single fit is its own pattern 0
+    n = max(1, len(result.patterns))
+    if args.pattern is None and n > 1:
+        listed = "".join(f"\n  --pattern {h}  {q.label}  Rwp={q.statistics.rwp:.4f}"
+                         for h, q in enumerate(result.patterns))
+        p.error(f"{args.result} holds a joint fit of {n} patterns, and a page "
+                f"draws one: pass --pattern <n>{listed}")
+    if args.pattern is not None and not 0 <= args.pattern < n:
+        p.error(f"--pattern {args.pattern}: {args.result} holds {n} pattern(s), "
+                f"counted from 0")
+    if result.patterns:
+        result = result.for_pattern(args.pattern or 0)
+    write_html(result, args.out)
+    print(f"wrote {args.out}")
     return 0
 
 

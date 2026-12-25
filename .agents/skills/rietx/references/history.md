@@ -76,7 +76,8 @@ To test whether a suggestion improves χ² (whether it is physical is yours to j
 
 ```python
 outcome = rx.report.predict_then_verify(ref, data, report.suggested_actions[0])
-# runs the action on a branch, keeps it only if χ² actually improves by ≥1 %
+# a trial on a branch: accepted if χ² falls by ≥1 %. `ref` keeps its own fit,
+# so an accepted reason ends in the run_stage call that makes the change
 print(outcome.accepted, outcome.reason, outcome.predicted_delta_chi2,
       outcome.observed_delta_chi2)
 ```

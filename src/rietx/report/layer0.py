@@ -27,7 +27,7 @@ import numpy as np
 from scipy.signal import find_peaks, peak_prominences, peak_widths
 
 from ..model.components import EXTRA_TICK_KEY
-from ..schemas.results import RefinementResult, require_two_theta_grid
+from ..schemas.results import RefinementResult, one_pattern, require_two_theta_grid
 from ..strategy.staged import Stage
 from .background import assess_background
 from .satellites import _peak_widths
@@ -577,6 +577,7 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     ``model`` and ``values`` are given, and abstain without them; see
     :data:`TOF_LAYER0_ABSTENTION`.
     """
+    result = one_pattern(result, "build_layer0()")
     if result.axis == "tof":
         if model is None or values is None:
             return _layer0_abstained(result, min_peak_sigma=min_peak_sigma)

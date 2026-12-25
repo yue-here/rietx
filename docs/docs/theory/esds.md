@@ -113,8 +113,8 @@ Divide it by $f$ for the uncorrected number. The exact $f$ is `stderr` over
 `stderr_uncorrected` on any row of the same fit. `Statistics.esd_inflation`
 measures $f$ again at the values the result reports, while the esds carry the
 $f$ of the solve's last residual. The two agreed to 0.75 % or better on the
-single-pattern fits measured, and differed by 4 % on a joint fit with
-pattern weights 1:4. Values are quoted with two-significant-figure su's per
+fits measured. A joint fit reads both on $\Delta/\sigma$, before the pattern
+weights enter, so a common factor on the weights moves no esd. Values are quoted with two-significant-figure su's per
 the IUCr convention {cite}`schwarzenbach1989`.
 
 ### What other programs report
@@ -381,7 +381,8 @@ suite the Lorentzian $Y$ refines to 0 ± 0.0181. Its 95 % end lies at 0.0166,
 
 A joint fit minimises $S = \sum_h w_h S_h$ over its patterns $h$, with $w_h$ the
 pattern's weight and $S_h$ its own $\chi^2$. The profile is read on $S$, and
-$\chi^2_{\mathrm{red}}$ and $S''/S$ in {eq}`est-interval` are those of $S$ too.
+$\chi^2_{\mathrm{red}}$ in {eq}`est-interval` is that of $S$ too. $S''/S$ is read
+over every pattern's $\Delta/\sigma$, without the weights.
 They are the two factors the joint esd carries, so a two-sided interval on a
 quadratic profile is again the value ± 1.96 esd.
 

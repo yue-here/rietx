@@ -704,8 +704,9 @@ def test_veto_by_already_free_parameters(truth):
 
 
 def test_predict_then_verify_accepts_a_real_improvement(truth):
-    """Verification must accept an action that genuinely helps, and the
-    rollback must leave the parent state untouched."""
+    """Verification must accept an action that genuinely helps and leave the
+    caller's fit untouched, and its reason must end in the call that makes the
+    change: run as printed, it lands on the trial's χ²."""
     structure, ins, data = truth
     start = ins.model_copy(deep=True)
     start.zero_shift.value = 0.02
@@ -727,6 +728,33 @@ def test_predict_then_verify_accepts_a_real_improvement(truth):
     [freed] = outcome.comparison.freed
     assert freed.path == "instrument.zero_shift" and freed.held_at == 0.02
     assert abs(freed.t_ratio) > 10 and outcome.comparison.delta_bic > 10
+    assert "still holds its own fit" in outcome.reason
+    call = outcome.reason[outcome.reason.index("ref.run_stage("):]
+    kept = eval(call, {"ref": ref, "data": data, "rx": rx})
+    assert ref.result_ is kept
+    assert chi2_before - kept.statistics.chi2 == outcome.observed_delta_chi2
+
+
+def test_the_call_an_accepted_action_names_runs_the_trials_own_settings(truth):
+    """A fit under its own restraint weight, window slack and correlation guard
+    is verified under them, so the printed call carries them."""
+    structure, ins, data = truth
+    start = ins.model_copy(deep=True)
+    start.zero_shift.value = 0.02
+    ref = rx.Refinement(structure, start, history=False)
+    ref.fit(data, plan=rx.RefinementPlan(correlation_guard=0.9, stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"],
+                 window_slack_deg=0.1, restraint_weight_scale=2.0)]))
+    before = ref.result_.statistics.chi2
+    outcome = predict_then_verify(ref, data, rx.SuggestedAction(
+        kind="refine_zero_shift", confidence=0.9, rationale="test",
+        parameter_paths=["instrument.zero_shift"]))
+    call = outcome.reason[outcome.reason.index("ref.run_stage("):]
+    for setting in ("window_slack_deg=0.1", "restraint_weight_scale=2.0",
+                    "correlation_guard=0.9"):
+        assert setting in call
+    kept = eval(call, {"ref": ref, "data": data, "rx": rx})
+    assert before - kept.statistics.chi2 == outcome.observed_delta_chi2
 
 
 def test_predict_then_verify_rejects_a_useless_action(truth):
@@ -739,7 +767,7 @@ def test_predict_then_verify_rejects_a_useless_action(truth):
         parameter_paths=["instrument.geometry.sample_transparency"])
     outcome = predict_then_verify(ref, data, useless)
     assert not outcome.accepted
-    assert "rolled back" in outcome.reason
+    assert outcome.reason.endswith("; rejected")
     [freed] = outcome.comparison.freed
     assert freed.path == "instrument.geometry.sample_transparency"
     assert abs(freed.t_ratio) < 3 and outcome.comparison.delta_bic < 0

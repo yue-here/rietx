@@ -2001,16 +2001,20 @@ def _solved_statistics(patterns: Sequence[tuple], weights: Sequence[float],
     data rows.
 
     Each pattern is ``(y_obs, y_calc, σ)``.  Its residual is √w_h·Δ/σ, as the
-    solve scales it (``least_squares._multi_closures``), so ``chi2`` and
-    ``esd_inflation`` are the two factors a joint esd carries.  At unit weights
-    these are ``result_.statistics``' own.
+    solve scales it (``least_squares._multi_closures``), so ``chi2`` is the
+    factor a joint esd carries.  ``esd_inflation``, its other factor, is read on
+    Δ/σ without the weight, as the solve reads it
+    (``least_squares._covariance_and_inflation``).  At unit weights these are
+    ``result_.statistics``' own.
     """
     y_obs, y_calc, sigma = (
         np.concatenate([np.asarray(p[k], dtype=np.float64) for p in patterns])
         for k in range(3))
     root = np.concatenate([np.full(len(p[0]), math.sqrt(w))
                            for p, w in zip(patterns, weights, strict=True)])
-    return compute_statistics(y_obs, y_calc, sigma / root, n_free=n_free)
+    weighted = compute_statistics(y_obs, y_calc, sigma / root, n_free=n_free)
+    return weighted.model_copy(update={"esd_inflation": compute_statistics(
+        y_obs, y_calc, sigma, n_free=n_free).esd_inflation})
 
 
 class JointRefinement:
@@ -2146,8 +2150,8 @@ class JointRefinement:
         self._orbit_splits: list | None = None
         #: the fit window ``result_`` was fitted under, per pattern and on its
         #: own axis, which
-        #: :meth:`refit` restarts it under (WP-2103); a result keeps its
-        #: weights but not its limits
+        #: :meth:`refit` restarts it under (WP-2103); a restart from a saved
+        #: result takes its weights but not its limits
         self._fit_limits: list[tuple[float, float] | None] | None = None
         #: the plan and the patterns ``result_`` was fitted under, which a
         #: refit read against it runs under (:meth:`_run_refit`)
@@ -2653,9 +2657,10 @@ class JointRefinement:
 
         The restart runs under the fit's own ``weights`` (each
         ``PatternResult.weight``) and fit windows, unless they are passed.  A
-        result does not keep its windows, so under ``result=`` a pattern the
-        result fitted on fewer channels than this one has raises until
-        ``two_theta_limits``, ``tof_limits`` or ``d_limits`` is passed.
+        restart does not take the windows from the result, so under
+        ``result=`` a pattern the result fitted on fewer channels than this
+        one has raises until ``two_theta_limits``, ``tof_limits`` or
+        ``d_limits`` is passed.
 
         The stage solves as the fit's closing stage did: at its ``ftol``
         (``StageResult.ftol``) and at the restraint weight c_w the result
@@ -4538,8 +4543,9 @@ class JointRefinement:
             status=outcome.status, mode=models[0].mode,
             parameters=parameters, statistics=combined,
             stages=stage_results, diagnostics=diagnostics, provenance=provenance,
-            # top-level arrays mirror pattern 0 so .plot() and existing
-            # consumers keep working; the real per-pattern data is in patterns.
+            # top-level arrays mirror pattern 0, and the pooled statistics
+            # are not theirs, so every reader of one pattern takes
+            # for_pattern(h) (schemas.results.one_pattern refuses the pair)
             two_theta=per_pattern[0].two_theta, tof=per_pattern[0].tof,
             y_obs=per_pattern[0].y_obs,
             y_calc=per_pattern[0].y_calc, y_background=per_pattern[0].y_background,
@@ -4726,7 +4732,7 @@ class JointRefinement:
                 s0 = mt.column_scale(e.path)
                 sd = None if sd is None else sd / s0
                 # the single fit's rule (``refine._uncorrected``, WP-2002 B4):
-                # the joint solve's own factor, read off its weighted residual
+                # the joint solve's own factor, read off its last residual
                 params.append(RefinedParameter(
                     path=e.path, value=e.value / s0, vary=e.vary, stderr=sd,
                     stderr_uncorrected=_uncorrected(sd, esd_inflation),
@@ -4974,8 +4980,9 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
     the shared rows after it (a two-pattern LaB6 fit refitted with a third:
     pattern 0's Rwp went from 0.04 to 0.75, under ``converged``).
 
-    **The fit window.**  The result keeps each pattern's weight but not the
-    window it was fitted under, only the channels it kept.  Without one of the
+    **The fit window.**  A restart takes each pattern's weight from the result
+    but not the window it was fitted under, which only a scan's result records
+    (``PatternResult.fit_range``).  Without one of the
     window keywords a pattern whose result holds fewer channels than
     this restart would fit was range-limited, and fitting its whole range
     would move the answer: refused, with the range it was fitted over.
@@ -5007,9 +5014,9 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
             raise ValueError(
                 f"result= fitted pattern {h} on {kept} channels, "
                 f"{x[0]:g}-{x[-1]:g} {unit}, and this "
-                "pattern has more: a result keeps its weights but not its "
-                f"fit window, so pass {WINDOW_KEYWORDS[d.axis]} as it was "
-                "fitted with")
+                "pattern has more: a restart takes the weights from the "
+                "result but not the fit window, so pass "
+                f"{WINDOW_KEYWORDS[d.axis]} as it was fitted with")
 
 
 def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:

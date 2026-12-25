@@ -87,7 +87,7 @@ One kind is only ever an alternative, making the background more flexible.
 
 A suggestion changes nothing by itself.
 `rietx.report.predict_then_verify` tries one on a branch of the refinement and accepts it if χ² falls by more than 1 %.
-The working state stays where it was.
+Your refinement keeps its own fit either way, and an accepted outcome names the call that makes the change.
 
 Whether a freed parameter is worth its place is a separate question.
 rietx answers it with the change in the Bayesian information criterion (BIC), which weighs the fall in χ² against the extra parameter.

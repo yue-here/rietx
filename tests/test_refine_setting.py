@@ -550,7 +550,7 @@ def test_a_trial_refuses_to_move_a_row_the_caller_fixed(data):
 
 def test_a_verify_trial_names_a_glob_whose_every_match_the_caller_fixed(data):
     """The glob freed nothing and the outcome read as a trial that gained
-    nothing (``+0.00%; rolled back``).  A glob with a row left to free stays
+    nothing (``+0.00%; rejected``).  A glob with a row left to free stays
     silent about the fixed one, as a plan's glob does."""
     from rietx.report import predict_then_verify
 

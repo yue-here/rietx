@@ -163,13 +163,14 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
     `profile_interval` takes `cancel=` on both fits.
   - *Settled by Claude, with a blind check agreeing on all six.* The threshold is scaled by
     χ²_red·f² of the weighted sum the solve minimises, as the joint esd is (Rule 5,
-    Convention). The esd keeps its one scale. No diagnostic for unequal patterns, since each
+    Convention). Since 2026-12-25 f is read on Δ/σ, without the weights, in both. The esd keeps its one scale. No diagnostic for unequal patterns, since each
     pattern's χ²_red is on the result. A refit holds what the fit held (WP-2018 Q8). `node_id`
     is `None`.
   - *Measured* (Windows, Python 3.12, `[dev]`; `2103-measure/interval_coverage.py`, 100 seeds a
     case). The 95 % interval held the truth for 97 % of interior rows with right σ, 99 % with the
     X-ray σ halved, 97 % with that balanced by weights, and 94 % at weights (1, 4), where the
-    oxygen x fell to 87 %. A width with its truth on the floor of 0: 99-100 %, and 99 % with
+    oxygen x fell to 87 %. With f read on Δ/σ (2026-12-25) the two weighted cases read 98 % and
+    92 %, the oxygen x 86 %. A width with its truth on the floor of 0: 99-100 %, and 99 % with
     the truth one esd above it. Predicted by the sandwich and found, sd of (value − truth)/esd
     for the oxygen x: 0.60 and 0.55 with the X-ray σ halved, 1.17 and 1.24 at weights (1, 4).
     20 refits and 1.0-1.1 s for a two-sided interval, 14 parameters and 4000 points. A single

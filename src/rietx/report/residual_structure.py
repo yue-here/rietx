@@ -53,7 +53,7 @@ import numpy as np
 from pydantic import Field
 
 from ..schemas.common import Base
-from ..schemas.results import require_two_theta_grid
+from ..schemas.results import one_pattern, require_two_theta_grid
 from ..strategy.staged import HUMP_MIN_WIDTH_MULT
 from .localisation import _emission_rank, _local_fwhm, _position_groups
 
@@ -269,6 +269,7 @@ class ReplicaScan(Base):
 # -- shared arrays -----------------------------------------------------------
 
 def _arrays(result, where: str):
+    result = one_pattern(result, f"{where}()")
     tt = require_two_theta_grid(result, where)
     y_obs = np.asarray(result.y_obs, dtype=np.float64)
     y_calc = np.asarray(result.y_calc, dtype=np.float64)

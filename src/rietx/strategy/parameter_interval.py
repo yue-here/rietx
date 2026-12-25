@@ -72,7 +72,9 @@ of the fit: its tables (``_scan_tables``, one per pattern), a trial and its
 refit (``_trial``, ``_run_refit``), and the statistics the threshold is scaled
 from (``_profiled_statistics``).  The solve minimises S = Σ_h w_h·S_h over the
 patterns h, so Δχ² is S's rise, and the threshold is c·S/(N − P)·f² with f read
-on the residual the solve saw, √w_h·Δ/σ.  Those are the two factors a joint esd
+on Δ/σ, as a single fit reads it: f measures how the residual runs along the
+pattern, and it depends on the residual's size, so read on √w_h·Δ/σ it would
+move with a common factor on the weights.  Those are the two factors a joint esd
 carries (``least_squares.run_multi_least_squares``), so on a quadratic profile
 the ends are the value ± √c esd here too.  With e² the covariance element of
 the row before its scale, Δχ² at the truth t is (v − t)²/e², whose mean over

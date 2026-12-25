@@ -829,7 +829,8 @@ def _group_sum_stderr(pb, cols: np.ndarray, stderr_full: np.ndarray,
     return out
 
 
-def _guarded_covariance(jac, fun, n_free: int, n_data: int
+def _guarded_covariance(jac, fun, n_free: int, n_data: int, *,
+                        row_weight: np.ndarray | None = None
                         ) -> tuple[np.ndarray | None, np.ndarray | None,
                                    float | None, str | None,
                                    tuple[int, np.ndarray] | None,
@@ -880,7 +881,8 @@ def _guarded_covariance(jac, fun, n_free: int, n_data: int
         eigen = equilibrated_eigen(jac) if _SHARE_EIGEN else None
         stderr, corr, factor = _covariance_and_inflation(jac, fun, n_free,
                                                          n_data=n_data,
-                                                         eigen=eigen)
+                                                         eigen=eigen,
+                                                         row_weight=row_weight)
     except np.linalg.LinAlgError as exc:
         return None, None, None, repr(exc), None, None
     # outside the guard: where the covariance did form, a failure of the
@@ -1189,7 +1191,8 @@ def _half_widths(curvature_diag: np.ndarray, resid: np.ndarray,
 def stationary_angle_test(resid, x: np.ndarray, jac: np.ndarray, n_data: int,
                           free_paths: list[str],
                           entries: list[dict[tuple[int, str], float]],
-                          n_free: int, angle_block=None
+                          n_free: int, angle_block=None,
+                          row_weight: np.ndarray | None = None
                           ) -> tuple[list[MomentAngleTest] | None, list[int]]:
     """Which free moment angles sit at a direction the pattern is even about (WP-1929).
 
@@ -1218,7 +1221,8 @@ def stationary_angle_test(resid, x: np.ndarray, jac: np.ndarray, n_data: int,
     the floor.  A moment tilted 0.05 rad fails jointly beside two azimuths that
     pass alone, and this is how they are separated.
 
-    ``resid`` is the solve's residual; only its first ``n_data`` rows are read.
+    ``resid`` is the solve's residual; only its first ``n_data`` rows are read,
+    f on them without ``row_weight`` (:func:`_covariance_and_inflation`).
     ``angle_block`` is :func:`_analytic_angle_block`'s answer for the solve's
     model, where it has one: a round whose set it claims builds its columns
     and curvature from it, and every other round, or a caller passing
@@ -1248,7 +1252,7 @@ def stationary_angle_test(resid, x: np.ndarray, jac: np.ndarray, n_data: int,
 
     r_stop = r(x)
     chi2_red = float(r_stop @ r_stop) / max(n_data - n_free, 1)
-    f = berar_lelann_factor(r_stop)
+    f = berar_lelann_factor(r_stop if row_weight is None else r_stop / row_weight)
     scale = chi2_red * f * f
     if not (np.isfinite(scale) and scale > 0.0):
         return None, []
@@ -5764,7 +5768,9 @@ def run_multi_least_squares(models: list[CompiledModel],
     weight ``w_h`` scales both that
     pattern's data and its penalty rows by ``√w_h`` — keeping the smoothness
     prior's strength relative to the data fixed; default unit weights leave the
-    residual identical to N independent solves sharing the structure.
+    residual identical to N independent solves sharing the structure.  The BL
+    factor is read on each point's own Δ/σ, the weight divided out, so a factor
+    common to every weight moves no esd.
 
     ``solver`` selects the driver exactly as in :func:`run_least_squares` —
     this is the *second* entry point WP-0308 warned about, and a solver swap
@@ -5912,6 +5918,11 @@ def run_multi_least_squares(models: list[CompiledModel],
     shift_reading = (getattr(res, "gauss_newton_shift", None) if solver == "lm"
                      else None)
 
+    # √w_h on each data row, which the Bérar-Lelann factor is read without;
+    # ``None`` at unit weights, where the solve's rows are Δ/σ already
+    row_weight = (None if weights is None or all(w == 1.0 for w in weights) else
+                  np.concatenate([np.full(m.n_points, np.sqrt(w))
+                                  for m, w in zip(models, weights, strict=True)]))
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
     stderr_full = discards = subspace = corr_full = subspace_full = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
@@ -5923,13 +5934,14 @@ def run_multi_least_squares(models: list[CompiledModel],
             _column_entries(mtable.tables,
                            [mtable.col_map(h) for h in range(len(mtable.tables))],
                            len(res.x)),
-            len(res.x))
+            len(res.x), row_weight=row_weight)
         # off the full vector, the Pawley blocks with it, then sliced: the
         # single fit's rule, so the table esds carry the intensities'
         # correlation (``run_least_squares``)
         (stderr_full, corr, esd_inflation, covariance_error, discards,
          subspace) = _guarded_covariance(_without_columns(res.jac, stationary),
-                                         res.fun, len(res.x), n_data=n_data_total)
+                                         res.fun, len(res.x), n_data=n_data_total,
+                                         row_weight=row_weight)
         corr_full, subspace_full = corr, subspace
         if stderr_full is not None:
             stderr, corr = stderr_full[:n_table], corr[:n_table, :n_table]
@@ -6043,7 +6055,8 @@ def covariance_estimates(jac: np.ndarray, fun: np.ndarray, n_free: int,
 
 
 def _covariance_and_inflation(jac: np.ndarray, fun: np.ndarray, n_free: int,
-                              n_data: int | None = None, *, eigen=None
+                              n_data: int | None = None, *, eigen=None,
+                              row_weight: np.ndarray | None = None
                               ) -> tuple[np.ndarray, np.ndarray, float]:
     """:func:`covariance_estimates`' esds and correlation, and the Bérar-Lelann
     factor those esds were multiplied by.
@@ -6052,10 +6065,14 @@ def _covariance_and_inflation(jac: np.ndarray, fun: np.ndarray, n_free: int,
     measured on the solve's own last residual, and the residual a result's
     ``Statistics.esd_inflation`` is measured on is another one, built at the
     result's own compile.  Measured on 11-BM NAC (2-24°), the two differ by
-    0.07 % on a Rietveld fit and 0.75 % on a Le Bail fit; on a joint fit
-    weighted 1:4 they differ by 4 %, since the solve's residual carries the
-    weights (WP-2002, B4).  ``RefinedParameter.stderr_uncorrected`` divides
-    by this one.
+    0.07 % on a Rietveld fit and 0.75 % on a Le Bail fit (WP-2002, B4).
+    ``RefinedParameter.stderr_uncorrected`` divides by this one.
+
+    ``row_weight`` is the √w_h a joint fit put on each data row of ``fun``.  The
+    factor is measured with it divided out, on Δ/σ: the factor is not invariant
+    to the residuals' scale, and the paper's zᵢ are read off differences
+    normalised by their own σ.  Read off the weighted rows, two patterns at
+    weights (10, 10) reported esds 7.5 % above the same fit at (1, 1).
     """
     from .statistics import (
         berar_lelann_factor,
@@ -6105,5 +6122,5 @@ def _covariance_and_inflation(jac: np.ndarray, fun: np.ndarray, n_free: int,
             corr[:, wide] = k_corr[:, wide]
     corr = np.clip(corr, -1.0, 1.0)
     np.fill_diagonal(corr, np.where(sqrt > 0.0, 1.0, 0.0))
-    factor = berar_lelann_factor(data)
+    factor = berar_lelann_factor(data if row_weight is None else data / row_weight)
     return sqrt * factor, corr, factor

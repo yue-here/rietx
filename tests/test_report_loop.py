@@ -235,13 +235,13 @@ def _assert_dag_hygiene(episode: EpisodeResult) -> None:
     whose ``history.compare`` row shows it improved < 1 % over its parent —
     the acceptance criterion, read back out of the record.  (A trial that
     *failed* to solve is a rejection with no node, so the leaf count is the
-    count of "rolled back" rejections, not of all rejections.)
+    count of the rejections whose reason states a trial's χ², not of all.)
     """
     tree = episode.ref.history
     leaves = _dead_verify_leaves(tree)
     rolled_back = [r for r in episode.rounds
                    if r.outcome is not None and not r.outcome.accepted
-                   and "rolled back" in r.outcome.reason]
+                   and r.outcome.reason.startswith("χ² ")]
     assert len(leaves) == len(rolled_back), (
         f"{len(rolled_back)} rolled-back rejections but {len(leaves)} dead "
         f"verify leaves: {[n.id for n in leaves]}")
