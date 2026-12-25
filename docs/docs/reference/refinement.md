@@ -382,7 +382,7 @@ for stage in result.stages:
 | `StageResult.name` | the stage's name, as the plan gave it |
 | `StageResult.status` | `converged` or `max_iter` |
 | `StageResult.n_iterations` | residual evaluations the solve made, the start included |
-| `StageResult.cost_initial`, `StageResult.cost_final` | the cost the stage started from and the cost it reached |
+| `StageResult.cost_initial`, `StageResult.cost_final` | half χ², restraint and penalty rows included, where the stage started and where it stopped |
 | `StageResult.freed` | the parameters this stage's patterns freed, less any the stage held |
 | `StageResult.ftol` | the tolerance it ran at; `None` is the solver default |
 | `StageResult.shift_over_esd_tol` | the shift test it ran, as a fraction of each esd; `None` when it ran none ([The shift test](stopping.md#the-shift-test)) |

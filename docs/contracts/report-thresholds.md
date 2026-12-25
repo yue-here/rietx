@@ -586,6 +586,12 @@ except on one pattern with no directional strain, where it moved by 21 %, about
 one esd of its narrowest width.  A ratio or a named direction can also appear or
 go.  ``delta_bic`` crossed 10 on none.  No fitted number moved.
 
+Also in 1.37 (#2648, settled by Claude): ``chi2_ordered`` compares χ² with the
+margin of 2.  It compared half of it, ``StageResult.cost_final``, so a fuller
+fit could end 4 above the restricted one and read ordered.  A pair between 2
+and 4 out of order now reads ``False`` and carries ``COMPARISON_UNCONVERGED``.
+``NESTED_COST_MARGIN`` keeps its value.  No fitted number moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

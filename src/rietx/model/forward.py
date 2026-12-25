@@ -7912,6 +7912,67 @@ def rewindow(model: CompiledModel, values: dict[str, float]) -> CompiledModel:
     return replace(model, phases=phases)
 
 
+def share_windows(model: CompiledModel, other: CompiledModel) -> CompiledModel:
+    """``model`` on ``other``'s peak windows, reflection by reflection.
+
+    Two fits are read on one set of channels per peak only where their windows
+    are the same.  Sized each at its own answer, a window edge that moves by one
+    channel adds or drops the peak's height there, and a refit from a fit's own
+    answer differed from it by up to 6 in χ² with nothing changed (#2648).
+
+    ``model`` itself comes back where every window is already the same, and
+    where the two cannot be paired: another grid, phase count or emission-line
+    count, or a time-of-flight bank, whose windows are sized by another rule.
+    A reflection ``other`` does not list keeps the window ``model`` sized, and
+    one ``model`` draws nowhere stays undrawn.  The declared extra peaks keep
+    theirs.  Indices pair only within one space-group setting, which is the
+    caller's to know.
+
+    The FCJ node counts stay ``model``'s own.  They size a quadrature and
+    select no channel, and a fit with no axial divergence has none: on its
+    counts a trial that freed S/L drew no asymmetry at all.
+
+    A model with a magnetic phase comes back as it is too, so a magnetic fit
+    and its trials size their own windows as before #2648.  That is a choice
+    left open for the magnetic path's owner (docs/rulings.md, 2026-11-04) and
+    not a limit of the method.
+    """
+    if is_tof_model(model) or is_tof_model(other):
+        return model
+    if any(cp.win_mag is not None for m in (model, other) for cp in m.phases):
+        return model
+    tt = np.asarray(model.tt, dtype=np.float64)
+    if (len(model.phases) != len(other.phases)
+            or not np.array_equal(tt, np.asarray(other.tt, dtype=np.float64))
+            or len(model.line_wavelengths) != len(other.line_wavelengths)):
+        return model
+
+    def keys(refl: ReflectionSet) -> list[tuple[int, ...]]:
+        return [tuple(int(v) for v in row) for row in refl.hklm]
+
+    phases, moved = [], False
+    for cp, ref in zip(model.phases, other.phases, strict=True):
+        at = {key: k for k, key in enumerate(keys(ref.reflections))}
+        pairs = [(k, at[key]) for k, key in enumerate(keys(cp.reflections)) if key in at]
+        mine, theirs = np.array(pairs, dtype=np.intp).reshape(-1, 2).T
+        win = cp.win.copy()
+        # a line this compile drew nowhere has no finite width or position
+        # here, and a window would put it into the pattern as nan
+        drawn = win[:, mine, 1] > win[:, mine, 0]
+        win[:, mine] = np.where(drawn[..., None], ref.win[:, theirs], win[:, mine])
+        if np.array_equal(win, cp.win):
+            phases.append(cp)
+            continue
+        moved = True
+        phases.append(replace(
+            cp, win=win, batch=_batch_layout(win, cp.fcj_n, tt), scalar_cache={},
+            # its own copy: a partition on these windows writes to it
+            hkl_intensity=(None if cp.hkl_intensity is None
+                           else np.array(cp.hkl_intensity)),
+            fcj_cache=None if cp.fcj_cache is None else {}))
+    return replace(model, phases=phases) if moved else model
+
+
 def window_loss(model: CompiledModel, values: dict[str, float], *,
                 frozen: np.ndarray | None = None) -> float | None:
     """The share of the Bragg intensity ``model``'s frozen windows drop at

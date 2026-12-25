@@ -110,6 +110,7 @@ from .model.forward import (
     pawley_layout_at,
     recorded_window_tol,
     rewindow,
+    share_windows,
     window_loss,
 )
 from .model.forward_tof import CompiledTOFModel, compile_tof_model
@@ -4094,6 +4095,11 @@ class Refinement:
         #: against (:meth:`_weigh_as_fitted`).  ``None`` on every tree a caller
         #: holds.
         self._answer_sigma: tuple | None = None
+        #: the compiled model of the fit a trial is read against, whose peak
+        #: windows each of its compiles takes (:meth:`_on_fitted_windows`,
+        #: #2648).  Set by :meth:`_trial` under ``on_fit_windows``; ``None``
+        #: on every tree a caller holds.
+        self._answer_windows: AnyCompiledModel | None = None
 
         # history state
         self.history: RefinementTree | None = None
@@ -4860,7 +4866,8 @@ class Refinement:
 
     def _trial(self, *, record: bool = True,
                statistics_only: bool = False,
-               fit_holds_only: bool = False) -> "Refinement":
+               fit_holds_only: bool = False,
+               on_fit_windows: bool = False) -> "Refinement":
         """A private working tree for a fit the *package* runs, never the caller's.
 
         :meth:`branch` where there is a history to branch, and otherwise a
@@ -4879,6 +4886,12 @@ class Refinement:
         record and node alone, with the fractions on request (WP-2354, C1a).  ``fit_holds_only=True`` is a
         profile's too: its stages take no support hold of their own
         (``_fit_holds_only``, WP-2018 Q8).
+
+        ``on_fit_windows=True`` compiles the trial on this fit's own peak
+        windows (:meth:`_on_fitted_windows`, #2648).  It is for a trial that
+        pins what the fit freed.  A trial that frees more sizes its own, since
+        its peaks may gain tails the fit's windows cut off, and the two are
+        then read on the trial's (``report.layer2._chi2_read_beside``).
         """
         if self.history is not None and record:
             ref = self.branch()
@@ -4892,6 +4905,9 @@ class Refinement:
         ref._auto_intervals = False
         ref._auto_support = False
         ref._answer_sigma = self._fitted_sigma()
+        if on_fit_windows:
+            ref._answer_windows = (self._model if self._answer_windows is None
+                                   else self._answer_windows)
         # and for the trial's whole life at the split its fit was solved at: a
         # refit that pins a coordinate of a collapsed pair is still of that fit
         if ref._orbit_split is None and ref._answer_split is not None:
@@ -4950,6 +4966,19 @@ class Refinement:
         if (fitted is not None and fitted[2] == data.sigma
                 and np.array_equal(fitted[0], model.y_obs)):
             model.sigma = fitted[1]
+
+    def _on_fitted_windows(self, model: AnyCompiledModel) -> AnyCompiledModel:
+        """``model`` on the peak windows of the fit this trial is read against.
+
+        A profile's χ² at a pinned value is compared with the fit's, and
+        each compile would size its windows at its own start.  A width that
+        moved by a tenth of its esd can carry an edge across a channel, and
+        that alone moved a refit's χ² by up to 6 with no parameter added
+        (#2648).  ``model`` unchanged on every tree a caller holds, on a trial
+        not built with ``on_fit_windows``, and on one whose peaks outgrew those windows (:meth:`_run_stage`).
+        """
+        return (model if self._answer_windows is None
+                else share_windows(model, self._answer_windows))
 
     def _pin(self, paths: Iterable[str]) -> None:
         """Hold each of ``paths`` fixed on this trial, and nothing beside it.
@@ -7909,6 +7938,9 @@ class Refinement:
         outgrown = (stage.window_slack_deg is None and outcome.non_finite is None
                     and first_loss is not None
                     and first_loss > recorded_window_tol(window_area_tol))
+        if outgrown:
+            # a trial whose peaks left the fit's windows sizes its own from here
+            self._answer_windows = None
         stale_windows = outgrown and _improved_on_fresh_windows(
             model, found, table.decode(outcome.theta))
         # only where the uniform slack draws other windows: a stage asking for
@@ -8262,6 +8294,7 @@ class Refinement:
                 # on a stage whose answer a later one refits (_run_stage); a bank's
                 # windows have no such slack, _compile_for dropping it there
                 movement_slack=movement_slack)
+            new_model = self._on_fitted_windows(new_model)
             self._weigh_as_fitted(new_model, data, self._answer_sigma)
             table.push_moment_frames(new_model)
             outside = ([b.removesuffix(".microstrain")
@@ -10269,6 +10302,7 @@ class Refinement:
             # stage ran at: a result is never measured on coarse windows
             # (issue #193, the diagnostic-tense condition)
             lorentz_window_tol=None)
+        fresh = self._on_fitted_windows(fresh)
         # and the solve's moment frames, never the fresh compile's: this one is
         # built at the fitted cell, so a last stage that moved an angle would
         # otherwise read the refined moment DOFs in a frame they were never
@@ -10860,6 +10894,9 @@ class Refinement:
         trial = self._trial(record=False)
         # it frees nothing, so no setting is asked of it
         trial._evaluating = True
+        # the windows this tree itself is read on: its own values', or the
+        # fit's where it is a trial of one
+        trial._answer_windows = self._answer_windows
         trial.fit(data, mode=mode or self._mode,
                   **window_kw(data.axis,
                               self._limits if limits is None else limits),

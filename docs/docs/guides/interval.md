@@ -36,11 +36,11 @@ The same rows appear in the `FLOOR_HIT` diagnostic for a floor at 0, and in `BOU
 
 <!-- output of examples/guides/interval.py -->
 ```text
-one-sided True: 0.000 to 0.752
+one-sided True: 0.000 to 0.736
 ```
 
 A row on its bound gets a one-sided interval: the bound is one end, and the other is where χ² has risen by 2.71 × χ²<sub>red</sub> × f², with f the fit's `Statistics.esd_inflation`.
-At 95 %, read this one as "extinction is below 0.752 µm²", mosaic blocks no larger than about 0.9 µm.
+At 95 %, read this one as "extinction is below 0.736 µm²", mosaic blocks no larger than about 0.9 µm.
 A one-sided bound read from the esd would reach 1.645 × 1.958 = 3.2 µm², more than four times as far.
 The data push extinction below 0, so χ² rises from the floor faster than the esd assumes.
 
@@ -60,10 +60,10 @@ Here it is on the Biso of Ca1:
 
 <!-- output of examples/guides/interval.py -->
 ```text
-0.479 ± 0.060  one-sided False: 0.367 to 0.594
+0.479 ± 0.060  one-sided False: 0.368 to 0.593
 ```
 
-The ends are 1.9 esd on either side of the value.
+The ends are 1.8 esd below the value and 1.9 esd above it.
 Where χ² is a parabola in the parameter they would both be 1.96 esd, so here the esd is a fair summary and the interval adds little.
 Profile a row away from its bounds when it is strongly correlated with a row that is on one: the bound can stop it on one side.
 
@@ -75,7 +75,7 @@ Each side steps outward by 1, 2, 4, … esd until χ² passes the threshold, the
 Where the first step already passes the threshold, the esd was far too large to step in, and the side steps back in until a probe lands inside.
 A moment's modulus on its dead column at m = 0 is the usual case: an esd of 1e4 μ<sub>B</sub> against an end near 0.06 μ<sub>B</sub>.
 Every refit keeps the fit's own free set, so a parameter the fit held is not freed by a pinned value.
-It also runs with the settings of the fit's last stage, such as its peak windows and restraint weight, so its χ² can be compared with the fit's.
+It also runs on the fit's own peak windows and with the settings of its last stage, such as the restraint weight, so its χ² can be compared with the fit's.
 `interval.n_refits` counts the refits, and `interval.points` holds each pinned value with its χ².
 
 Every refit runs on a branch of the history.

@@ -1485,7 +1485,7 @@ ROWS: tuple[Row, ...] = (
                   "fit it names on to convergence and compare again"),
         evidence=("arithmetic: fires exactly when either fit of a nested comparison has a "
                   "status other than 'converged', or the fuller fit's minimised cost "
-                  "(the last stage's cost_final: data chi2 plus restraint and penalty rows) sits above the "
+                  "(twice the last stage's cost_final: data chi2 plus restraint and penalty rows) sits above the "
                   "restricted one's by more than report.layer2.NESTED_COST_MARGIN (a model that "
                   "contains another can reproduce it, so at both optima S_full <= "
                   "S_restricted; the data chi2 alone carries no such bound; "
@@ -11915,12 +11915,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: 2 ln B from 2 to 6 is "
                   "'positive' evidence, so 2 is the band's lower edge and an excess of the "
                   "fuller fit's minimised cost under it cannot move a delta_bic verdict; "
-                  "absolute, in the cost units delta_bic is read in; measured stopping noise "
+                  "absolute, in chi2, the unit delta_bic is read in (compared with half of it, cost_final, until 2026-12-25, so it allowed 4; #2648); measured stopping noise "
                   "between two converged fits of one nested pair is 1.1e-7 relative, about "
-                  "0.0006 cost units on issue #1685's fixture, so the margin holds until a "
+                  "0.0006 in chi2 on issue #1685's fixture, and up to 2.2 on a CPD mixture whose "
+                  "Gaussian width sits on its floor (2026-12-25, WP-1955), so the margin holds until a "
                   "cost near 1e7 (the docstring's known limit); replaces optimize.lm.FTOL "
                   "(1e-9 relative, below that noise) and was chosen over GSAS-II 5.8.4's 1e-3 "
-                  "relative stop (about 6 cost units there, already 'strong'); ruled by the "
+                  "relative stop (about 6 in chi2 there, already 'strong'); ruled by the "
                   "maintainer 2026-11-20 (WP-2220)")),
     Row("rietx.report.localisation.SPLIT_TOLERANCE_DEG", "constant", tier=1, value=1e-06,
         evidence=("numerical floor: two child ticks computed from one cell closer than "

@@ -1671,6 +1671,8 @@ class StageResult(Base):
     #: ``nfev`` on both drivers, and the unit ``Stage.max_iter`` × 4 caps
     #: (``NFEV_PER_ITERATION``, WP-1937)
     n_iterations: int
+    #: ½·Σ of the squared weighted residuals, restraint and penalty rows
+    #: included (scipy's convention), so χ² is twice it
     cost_initial: float
     cost_final: float
     freed: list[str] = Field(default_factory=list)

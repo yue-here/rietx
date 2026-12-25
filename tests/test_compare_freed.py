@@ -254,18 +254,20 @@ def test_ordering_alone_fires_where_status_says_converged():
                                    where=["x"]) is None
 
 
-def test_the_ordering_margin_is_two_cost_units_at_any_scale():
+def test_the_ordering_margin_is_two_in_chi2_at_any_scale():
     """The margin is absolute, in the units ΔBIC is read in (ruled
     2026-11-20): an excess just under 2 is ordered, just over is not, on a
-    small cost and on a large one alike, and on the stage-less fallback."""
+    small χ² and on a large one alike, and on the stage-less fallback.  A
+    stage records half of χ² (``StageResult.cost_final``), so the margin is
+    1 there: compared with it as it stood, a fuller fit could end 4 above."""
     from types import SimpleNamespace as NS
 
     from rietx.report.layer2 import NESTED_COST_MARGIN, _chi2_ordered
 
     assert NESTED_COST_MARGIN == 2.0
 
-    def staged(cost):
-        return NS(stages=[NS(cost_final=cost)])
+    def staged(chi2):
+        return NS(stages=[NS(cost_final=0.5 * chi2)])
 
     def bare(chi2_red, n_points, n_free):
         return NS(stages=[], statistics=NS(chi2=chi2_red, n_points=n_points,
