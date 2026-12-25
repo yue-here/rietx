@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — the six geometric restraint kinds name atoms by label; label paths (value restraints, ties, holds, globs, dot-paths) are next, their bumps covered (Q1, 12-11)
+Milestone: unscheduled · Status: 🔄 2026-12-25 — the six geometric restraint kinds name atoms by label; label paths (value restraints, ties, holds, globs, dot-paths) are next: one module now spells every atom path, and the switch is the next leg
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -304,6 +304,80 @@ two alone. An edit that takes the label of a tied atom, or of one a
 `ValueRestraint` names, away beside an arrival still drops the tie or restraint with a warning. It
 should be refused the same way.
 
+## Design: paths on labels (tasks 4 and 5, second half, 2026-12-25)
+
+Written before the code. The form is the ruling's own: `phases.0.atoms.O1.biso` (Yue,
+2026-12-02). Everything after the label is spelled as it was (`dof.0`, `adp.1`,
+`moment.dof0`). The phase stays an index (§ Non-goals).
+
+**Size**, re-counted on `3ebc46309a`, since the November counts have grown:
+
+| What | Lines |
+|---|---|
+| `src` lines that build an atom path from an index | 143 in 38 files |
+| `src` lines that read an index back out of one | about 90 in 25 files: 25 regexes, the rest `split(".")` |
+| Tests holding an index path | 1654 in 175 files, 158 of them built in an f-string |
+| Docs, examples, tutorials, skill | about 125 in 38 files |
+| GUI front end | 40 in 11 source files, about 150 in its tests |
+
+That is three legs. Each merges alone.
+
+1. **One authority, the index still in the path** (built 2026-12-25). One module builds and reads
+   every atom path. No other place in `src` spells one, and a test holds that. Nothing a user sees
+   moves.
+2. **The switch.** The authority writes the label. Stored documents migrate at read, the formats
+   bump, and the tests, docs, examples, skill and GUI move with it. This is one change, since two
+   forms would otherwise stand side by side.
+3. **What the switch makes dead goes.** The atom half of `twins`' renumbering and of
+   `_SeriesNumbering`, and the refusal of an edit that takes a named label away beside an
+   arrival.
+
+**The authority.** `src/rietx/_atom_paths.py`, private, as `_nearmiss.py` is. It imports nothing
+from the package, so `schemas` can use it. A builder takes the atom list and the place, never the
+place alone, so leg 2 changes `segment` and `place` and nothing that calls them.
+`tests/test_atom_paths.py` proves that: it swaps the two for their label forms and refits PbSO₄ with
+a tie, a hold, a value restraint and a bond. Every value, esd and the Rwp are the same bits.
+
+**The hot loop.** A compiled model keeps indices. The forward model looks values up by path, so
+each phase carries its atoms' path bases (`CompiledPhase.atom_bases`), built once where a stage
+compiles.
+
+**What a reader sees after leg 2.** A row is 0.9 characters longer on average, and at most 3 (300
+sites in the committed CIFs: a label averages 2.4 characters, an index 1.5). The GUI's parameter
+tree already shows the label and never the path. Tables, `.rxt` rows and a report's paths change
+spelling and keep their order.
+
+**Settled for leg 2**, by Claude under the grounds named. A `decision-check` agent saw the evidence
+without the picks and chose the same option on all six.
+
+1. *An index a caller writes* is refused before any work, and the message names the label path. That
+   covers a literal and a glob whose atom segment is all digits. Grounds: Design Rule 4, and the
+   ruling of 2026-11-23 on `hist.` ("Rename, with refusal"). Alternative: read it as the atom now at
+   that place. Its edges: a plan refuses only where the index has an atom to name, and past the end
+   keeps `STAGE_PATH_UNKNOWN`. `result.parameter(path)` on a saved result matches that result's own
+   rows first. A lone `ValueRestraint` cannot know the label, so its message shows
+   `phase.atoms[3].label`. `phases.*.atoms.3.biso` lists each phase's label.
+2. *A stored glob that mixes digits and wildcards* (`atoms.1*`) is matched against the old index
+   paths of its own structure. It stays where the atoms are the same, and becomes one glob per atom
+   where they differ. Match the whole glob, since `*` crosses dots. A node's action reads its
+   parent's numbering, its state its own, and `TreeHeader.plan` the root's. Grounds: a saved plan
+   means what it meant. Alternative: refuse it at load.
+3. *`plans.json`* has no structure to read an index against, so an entry is translated when it is
+   loaded into a project (`gui/session.py`, `plan_put`). `save()` rewrites each entry under the
+   current version, so a mixed glob needs a mark per entry. Alternative: refuse old plans.
+4. *A plan in `project.json`* is read against the history's head, after `from_node` in
+   `Project.open`. It changes in memory, and `_saved` stays the bytes on disk. Alternative: the root.
+5. *A stored label that cannot be a segment, or repeats,* is renamed at read (Yue, 2026-12-11). The
+   rename reaches rigid bodies (`atoms`, `riding`, a torsion's `axis` and `moves`, a Z-matrix's
+   `atom`) and restraints. It runs before the site-twin merge and reuses the parent node's rename.
+6. *A stored index past the list* stays as written and is named in `HISTORY_ATOM_REFERENCES_KEPT`,
+   whose text gains the case. It does not stop a fit. Alternative: `index 7`, which a `.rxt` row
+   splits on its space.
+
+**Waits on Yue: two formats the 2026-12-11 approval did not name.** It covered the history,
+project, `.rxt` and GUI-recovery formats. The saved plans (`plans.json`) and a saved series
+(`series.json` and `run.json`, whose `carry`, `held` and `plan` hold globs) came later.
+
 ## Non-goals
 
 - Phase keys. Phases are matched by name where unique (WP-1991), and `phases.0` stays an index
@@ -348,6 +422,12 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       stage globs, and whatever the assessment adds. Rigid bodies already comply.
       (2026-12-25: the six geometric restraint kinds, § Design. The seventh, `ValueRestraint`,
       holds a dot-path and moves with the ties, holds, globs and paths.)
+      Split into three legs in § Design: paths on labels:
+  - [x] **One module builds and reads an atom's path**, the index still in it. (2026-12-25,
+        `rietx._atom_paths`, held by `tests/test_atom_paths.py`.)
+  - [ ] **The switch to the label**, with the migration, the format bumps, the tests, docs, skill
+        and GUI below, in one change. An index a caller writes is refused.
+  - [ ] **The renumbering the switch makes dead goes.**
 - [ ] **Migration at read.** Every old index-keyed file opens: projects, histories, saved plans,
       `.rxt`. A test opens a project saved before the change and fits from its head.
       (2026-12-25: histories and structure documents whose geometric restraints hold integers,
