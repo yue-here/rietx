@@ -3767,10 +3767,10 @@ REFIT_KEY_NOTE = "refit_key"
 REFIT_FREES_NOTE = "refit_frees"
 
 #: Model fields a fit or a free-set verb writes without moving the model:
-#: ``vary`` (a plan replaces the flags, ``set_vary`` edits them) and
-#: ``stderr`` (each fit writes its esds back).  Every other field is a value
+#: ``vary`` (a plan replaces the flags, ``set_vary`` edits them), the record of
+#: where the flag came from, and ``stderr`` (each fit writes its esds back).  Every other field is a value
 #: or a statement about the specimen, and a change to it ends a re-fit.
-_REFIT_KEY_SKIPS = frozenset({"vary", "stderr"})
+_REFIT_KEY_SKIPS = frozenset({"vary", "vary_from_file", "stderr"})
 
 
 def _refit_key_payload(obj):

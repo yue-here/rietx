@@ -3823,7 +3823,8 @@ def _cubic_al(*, a_vary=True, biso_vary=True):
 
 
 def _assert_parameter_equal(a: rx.Parameter, b: rx.Parameter):
-    assert a.value == b.value and a.vary == b.vary
+    # a row left to the plan is written held, and reads back so (WP-2341 B6)
+    assert a.value == b.value and b.vary is bool(a.vary)
 
 
 def test_write_topas_inp_round_trips_cell_atoms_and_refine_flags(tmp_path):
@@ -4140,7 +4141,8 @@ def test_write_topas_inp_round_trips_a_magnetic_phase(case, tmp_path):
             == get_spacegroup(phase.space_group).xhm())
     got, want = built.atoms[0].moment, phase.atoms[0].moment
     assert got.values() == pytest.approx(want.values(), rel=2.3e-16, abs=0)
-    assert got.vary and got.ion == want.ion and got.g == 2.0
+    assert got.vary is None                   # a moment's flag is not carried yet
+    assert got.ion == want.ion and got.g == 2.0
     assert built.atoms[1].moment is None
     for key in ("x", "y", "z", "occ", "biso"):
         _assert_parameter_equal(getattr(phase.atoms[0], key),
@@ -4580,7 +4582,7 @@ def test_a_forbidden_moment_component_is_written_held(tmp_path):
     line = _moment_line(path)
     assert "mlx ! 0.0 mly ! 0.0 mlz @ " in line, line
     back = to_structure(read_topas_inp(path)).phases[0]
-    assert back.atoms[0].moment.vary          # the reader gives all three the flag
+    assert back.atoms[0].moment.vary is None  # a moment's flag is not carried yet
 
 
 def test_a_held_moment_stays_held_on_every_component(tmp_path):

@@ -559,7 +559,7 @@ def _named_read(name: str) -> "_topas._Read":
 
 
 def _param(read, unit: str | None = None) -> Parameter:
-    return Parameter(value=float(read.value), unit=unit, **file_setting(read.vary))
+    return Parameter(value=float(read.value), unit=unit, **file_setting(False if read.constant else read.vary))
 
 
 def _keyword_values(text: str, keyword: str) -> list[str]:
@@ -981,7 +981,7 @@ def _read_calibration(bank, text, names, symbols, reads) -> None:
                     read.value, c, rel_tol=_EXACT, abs_tol=_EXACT):
                 # the declared number, which the evaluation has just confirmed
                 bank.calibration[key] = Parameter(value=float(read.value),
-                                                  unit=unit, **file_setting(read.vary))
+                                                  unit=unit, **file_setting(False if read.constant else read.vary))
             else:
                 bank.calibration[key] = Parameter(value=float(c), unit=unit)
                 # a term the file refines through an expression this reader
@@ -1343,7 +1343,7 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
         difb=cal["difb"].value, profile=profile)
     src = instrument.source
     instrument = instrument.model_copy(update={"source": src.model_copy(update={
-        key: getattr(src, key).model_copy(update={"vary": cal[key].vary})
+        key: getattr(src, key).model_copy(update=file_setting(cal[key].vary))
         for key in ("difc", "difa", "tzero", "difb")})})
     if bank.background:
         instrument = instrument.model_copy(update={"background": BackgroundChebyshev(

@@ -282,6 +282,30 @@ register is what makes it a held row. A7 keeps the result once that register is 
 holds' existing record fields are where clause 9's "the result records the row and the rule"
 lands, so no new field is needed.
 
+### How each format states a refine flag (task B2, 2026-12-25)
+
+Read from each program's own description, cited where the reader cites it, before the flags are
+carried. `vary` is what the reader writes. `None` is a parameter the file says nothing about.
+
+| Format | How the file says "refined" | How it says "not refined" | What `to_structure` writes |
+|---|---|---|---|
+| GSAS `.EXP` (LAUR 86-748, `CRS` records) | `Y` on the `ABC` record, one flag for the six cell values; the letters `X`, `F`, `U` on an atom's second record; `Y` beside the histogram scale and the phase fraction | a blank or `N`, which is also every parameter's start | cell, x y z, occupancy, B: `True` or `False`. Scale: see below |
+| GSAS-II `.gpx` (`Cell[0]`; the atom's flag string) | `Cell[0]` true; the letters `F`, `X`, `U` (and `M`); `[value, True]` beside a scale or a texture term | `False`, `0` ("cannot be refined") or a missing letter, which is also the default | as GSAS, with a carried texture's coefficients under its one flag |
+| FullProf `.pcr` (the manual's codeword, 10 × number + multiplier) | a codeword other than 0; two values with one number are one parameter | `0.00`; the slot is always written, so this is also the default | cell, x y z, Biso, scale: `True` or `False`. A line without its codeword column is refused. Occupancy stays `None`: rietx's is not the file's number |
+| TOPAS `.inp` (*Technical Reference* § 2.1, "When is a parameter refined") | `@`, or a name with no `!` in front ("flagged for refinement by giving it a name"); a value TOPAS wrote back with a backtick | `!` before the name; a plain number with neither, which § 2.1 makes a constant | cell, x y z, occupancy, beq or the ADPs, scale, the terms rietx's own files reserve, a TOF bank's calibration and widths: `True` or `False` |
+| TOPAS, an equation `= expr;` (§ 2.4, a constraint) | a cell edge resolved through a refined name is refined with it | not stated | `None`, except that cell edge |
+| PowderLine recipe (JSON, `[value, refine_flag, min, max]`) | `true` | `false`; `null` or an absent entry states nothing | every flagged group: `True` or `False` |
+| Jana `.m40` (M98 p. 97) | the digit 1 | the digit 0; but REFINE's automatic mode, its default, ignores these keys (M98 pp. 225, 236) | `None`. The reader is in no public registry, and most files do not establish that their keys were used |
+
+Two consequences.
+
+- **Only TOPAS's `!` and FullProf's typed 0 can be a choice, and neither can be told from a
+  default** (TOPAS's own output keeps `!`, and a template writes it). So a `False` from any file
+  means "that program did not refine it", and never "its author fixed it".
+- **A scale is the one flag whose value stays behind in GSAS and GSAS-II.** Both split it between the
+  histogram and the phase, on a normalisation of their own, and rietx starts at 1e-3. `True` where
+  either is refined. `None` where both are held: `False` would hold the start value.
+
 ### Measurements
 
 All on development data: the package was developed on these files, so the numbers show the

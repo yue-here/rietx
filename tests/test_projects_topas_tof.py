@@ -99,7 +99,7 @@ def test_pk_xo_in_an_argument_free_macro_is_the_calibration(tmp_path):
     _, bank = _bank(tmp_path, head=head, phase=_PHASE + _SHAPE.replace("t1", "difc"))
     cal = {k: (p.value, p.vary) for k, p in bank.calibration.items()}
     assert cal == {"tzero": (3.0, False), "difc": (9000.0, True),
-                   "difa": (1.5, False), "difb": (0.0, False)}
+                   "difa": (1.5, False), "difb": (0.0, None)}   # no difb in the file
 
 
 def test_tof_pv_is_a_tch_pair_that_reproduces_its_fwhm_and_eta(tmp_path):
@@ -323,10 +323,13 @@ def test_a_written_bank_reads_back_identical(tmp_path, gam, difb, vary):
     st2, ins2 = TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
     for key in ("difc", "difa", "tzero", "difb"):
         a, b = getattr(ins.source, key), getattr(ins2.source, key)
-        assert (a.value, a.vary) == (b.value, b.vary), key
+        # a row left to the plan is written held (WP-2341 B6)
+        stated = bool(a.vary) if difb == 0.0 or b.value else None
+        assert (a.value, b.vary) == (b.value, stated), key
     for key in ProfileTOF.model_fields:
         a, b = getattr(ins.source.profile_tof, key), getattr(ins2.source.profile_tof, key)
-        assert (a.value, a.vary) == (b.value, b.vary), key
+        # a None width is written as a plain number or a ``!``: held either way
+        assert (a.value, bool(a.vary)) == (b.value, b.vary), key
     assert [c.value for c in ins2.background.coefficients] == [10.0, -2.0, 0.5]
     assert st2.phases[0].scale.value == st.phases[0].scale.value
     assert [(at.x.value, at.biso.value, at.biso.vary) for at in st2.phases[0].atoms] == [

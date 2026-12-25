@@ -2285,7 +2285,8 @@ def test_a_multi_site_phase_makes_no_such_claim(tmp_path):
 
 
 def _assert_parameter_equal(a: rx.Parameter, b: rx.Parameter):
-    assert a.value == b.value and a.vary == b.vary
+    # a row left to the plan is written held, and reads back so (WP-2341 B6)
+    assert a.value == b.value and b.vary is bool(a.vary)
 
 
 def test_write_fullprof_pcr_round_trips_a_multi_phase_structure(tmp_path):

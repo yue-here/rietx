@@ -225,7 +225,7 @@ def test_a_zero_freedom_site_does_not_get_a_vary_it_cannot_honour(fap):
 
 
 def test_the_recovered_protocol_reproduces_gsas_own_variable_count(fap):
-    """21 structural + 1 scale + 3 background + 3 profile = the file's own 28.
+    """22 structural + 3 background + 3 profile = the file's own 28.
 
     The flags are spread over eleven records and the count is stated in a
     twelfth that the reader never consults.  This is the row that no
@@ -234,14 +234,15 @@ def test_the_recovered_protocol_reproduces_gsas_own_variable_count(fap):
     structure = to_structure(fap)
     ref = rx.Refinement(structure, rx.Instrument.bragg_brentano())
     structural = sum(1 for r in ref.parameters() if r.refinable and r.vary)
-    assert structural == 21             # cell a and c, 12 coordinate DOFs, 7 Biso
-
     (hist,) = fap.histograms
+    # cell a and c, 12 coordinate DOFs, 7 Biso, and the phase's scale, which
+    # GSAS holds as a histogram scale and a phase fraction and refines as one
+    assert structural == 22
+    assert hist.refine_scale + fap.hap[(1, 1)].refine_phase_fraction == 1
+
     total = (structural
-             + (1 if hist.refine_scale else 0)
              + (hist.background.n_coefficients if hist.background.refined else 0)
-             + len(fap.profile().refined_names)
-             + (1 if fap.hap[(1, 1)].refine_phase_fraction else 0))
+             + len(fap.profile().refined_names))
     assert total == fap.n_variables == 28
 
 

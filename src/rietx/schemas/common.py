@@ -14,7 +14,15 @@ from functools import lru_cache
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, get_args, get_origin
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    model_serializer,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from .._nearmiss import check_choice, did_you_mean, quoted
@@ -406,7 +414,7 @@ class Parameter(Base):
         Whether ``vary`` was read from another program's file (WP-2341).  A
         fit that names a plan sets such a row back to ``None`` first; a
         setting made in rietx holds through any plan.  Assigning ``vary``
-        makes it ``False``.
+        makes it ``False``.  Written to JSON only where it is ``True``.
     min, max:
         Inclusive bounds passed to the bounded minimiser, which refines the
         value in these units (WP-1938).  A ``transform`` written before
@@ -423,6 +431,14 @@ class Parameter(Base):
     max: float = math.inf
     unit: str | None = None
     stderr: float | None = None
+
+    @model_serializer(mode="wrap")
+    def _dump_the_mark_only_where_set(self, handler):
+        """A model no file set a flag on is stored as it was before the mark."""
+        out = handler(self)
+        if not self.vary_from_file:
+            out.pop("vary_from_file", None)
+        return out
 
     def __setattr__(self, name: str, value: Any) -> None:
         super().__setattr__(name, value)
