@@ -1,6 +1,6 @@
 # WP-2074 — The report says where the residual is structured: a structured-residual scan, the background's bulge, a replica scan on isolated lines
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — three readings landed (#2119), under the names Yue ruled; split_lines, the bulge under a line, stack_residuals open
+Milestone: unscheduled · Status: 🔄 2026-12-25 — three readings landed (#2119), under the names Yue ruled; the bulge under a line not built, by Rule 5; split_lines and stack_residuals wait for a case
 Track: Render what the fit already knows
 Depends on: — (2004 soft: the report's tiers and thresholds land there first; 2339 soft: the auto P-spline's low-edge error is what every row meets first)
 Priority: P3 2026-11-28 — a view over what the fit already knows: on-demand functions over stored curves, no action, no code; the surface was ruled 2026-11-17 (#1585), the tier-3 choices are still owed
@@ -135,7 +135,8 @@ as rows later.
 - [x] Bulge: `rietx.report.background_bulge`. The width skip measured on 11-BM Si 640c with
       the Kapton blank held: the blank's noise spikes are skipped, its halo is reported.
 - [x] Replica scan on isolated lines: `rietx.report.replica_scan`; blind spots in the docstring.
-- [ ] The bulge under a sharp line: `background_bulge` reads each hull stretch from its
+- [x] *Not built, 2026-12-25 (settled by Claude under Rule 5, "nothing is built before a case
+      needs it"; handover entry).* The bulge under a sharp line: `background_bulge` reads each hull stretch from its
       highest point, so a line on a broad hump takes the reading or hides it (review
       finding, 2026-12-09). A grey opening at `HUMP_MIN_WIDTH_MULT` line widths before
       the hull is one fix; it changes what `n_narrow` counts.
@@ -171,6 +172,28 @@ J. Appl. Cryst. 20, 356; Davies 1977, Biometrika 64, 247; Davies 1987, Biometrik
 
 ## Handover log
 
+- **2026-12-25** — The background's bulge under a sharp line stays unread, and nothing is built for
+  it. The question asked first was Yue's: is this our call to make, and does a user need it?
+  - *Who meets it.* Only a caller who holds a measured blank with a line taller than the hump under
+    it. A Chebyshev does not draw a line that narrow, nor does a P-spline on `for_range`'s 5° knots.
+    A declared hump or a manual curve is the caller's own drawing. A blank's line and its halo are
+    the caller's own measurement, seen before the fit.
+  - *Who asked.* Nobody: the source is a code review of this function (2026-12-09). FAP, the 11-BM
+    LaB₆ capillary and NAC, fitted again today, have no narrow feature at all. The function prints
+    nowhere by default.
+  - *The listed fix does not work on the one real blank in the tree.* On `11BM_Kapton.xy` over
+    10-45° the level is 24 counts. A 20-count hump, 6° wide, was added at 25°. The smoothed curve reads
+    80 % above its hull. The function reads 333 %, and after a grey opening at four line widths
+    (0.04°) 205 %. The hull runs along the lowest noise channels, and an opening keeps them. So the
+    larger fault over a held blank is its counting noise, and a fix starts there.
+  - *Done.* The docstring now says a height over a held noisy blank is not the hump's own, with
+    those numbers. No behaviour changed.
+  - *Settled by Claude* under `docs/DESIGN-RULES.md` Rule 5, *Direction*; no blind check, since a
+    written rule decides it. The alternative: read the refined part of the background apart from the
+    held curve, which has no noise. That is the design to start from if a case comes.
+  - *What re-opens it.* A fit over a held blank where a caller has to know whether the refined part
+    took up a hump.
+  - *Next.* `split_lines` and `stack_residuals`, each only when its case comes.
 - **2026-12-22** — The scan that says where a fit's residual has structure is now called
   `structured_residual`. Its first name used "coherent", which a diffraction reader takes
   for coherent scattering or a coherent domain size. The branch is merged with main.
