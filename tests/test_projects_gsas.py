@@ -1209,6 +1209,18 @@ def test_an_overflowed_optional_field_is_absent_and_reported(tmp_path, key,
     assert not [d for d in _diagnostics(FAP) if d.code == "GSAS_FIELD_OVERFLOW"]
 
 
+def test_an_overflowed_displacement_reads_as_zero_and_is_reported(tmp_path):
+    """The case the warning is for: a U of asterisks comes back as 0, a number
+    the file could have stated."""
+    path = _fap_with(tmp_path, "overflow.EXP", "CRS1  AT  1B", 0, 10)
+    diagnostics: list = []
+    model = read_gsas_exp(path, diagnostics=diagnostics)
+    assert model.phases[0].atoms[0].uiso == 0.0
+    assert read_gsas_exp(FAP).phases[0].atoms[0].uiso > 0.0
+    (d,) = [d for d in diagnostics if d.code == "GSAS_FIELD_OVERFLOW"]
+    assert d.where == ["CRS1  AT  1B"]
+
+
 def _diagnostics(path):
     out: list = []
     read_gsas_exp(path, diagnostics=out)

@@ -965,7 +965,7 @@ ROWS: tuple[Row, ...] = (
                   'with no threshold and no record. FullProf, TOPAS and the rest not checked.'),
         grounds=("The act, putting a symmetry-fixed angle on its symmetry value, is GSAS-II's by "
                  "default; the band it acts in is CIF_ANGLE_CORRECT_MAX_DEG's row, and past it "
-                 'the reader refuses rather than chooses.'),
+                 "the reader leaves the angle as written and ParameterTable refuses it."),
         response="warning",
         responds=("check the angle against its source before quoting the cell; if the deviation is"
                   " real, use a space group that leaves the angle free")),
@@ -1621,12 +1621,11 @@ ROWS: tuple[Row, ...] = (
         responds=('note which sites carry moments and in which group, and check the '
                   'partial-moment flag if one is named')),
     Row("FULLPROF_OCCUPANCY_UNCHECKED", "code", tier=1, ambiguity=3,
-        evidence=('read fullprof.to_structure: fires exactly when a phase has one atom, '
-                  'since the occupancy-ratio check compares that site with itself (one equation '
-                  "in FullProf's one free common Occ factor); a probe (S/probe_single.py) on a "
-                  'synthetic single-site .pcr fires it for F m -3 m, P 42/m n m and F d -3 m '
-                  'alike. Since WP-2006 Ruling 8 it fires only where the reader chose an origin '
-                  '(:1 or :2 resolved from a bare symbol), so F m -3 m raises nothing '
+        evidence=('read fullprof.to_structure: fires exactly when a phase has one atom and the '
+                  'reader resolved its bare symbol to origin choice 1 or 2 (WP-2006 Ruling 8); '
+                  'the occupancy-ratio check then compares that site with itself, one equation '
+                  "in FullProf's one free common Occ factor. F m -3 m, with one origin setting, "
+                  'raises nothing '
                   '(tests/test_projects_fullprof.py::test_a_single_site_phase_with_one_origin_setting_raises_nothing)'),
         grounds=('The arithmetic fact is exact, and it is raised only where a chosen origin '
                  'went untested.'),
@@ -1730,8 +1729,9 @@ ROWS: tuple[Row, ...] = (
                   "drop_parameter_ties=True (default False, the caller's declared choice); arm 2 "
                   '(recoverable_ties) a cross-atom tie the caller can restore in one unambiguous tie_equal '
                   'call (atom_tie_recoverability); arm 3 (dropped_cell_ties) a cell tie the space group does '
-                  'not reproduce (cell_parameter_ties, _symmetry_reproduces). An ambiguous atom '
-                  'tie is refused, never dropped '
+                  'not reproduce (cell_parameter_ties, _symmetry_reproduces). With '
+                  'drop_parameter_ties at its default an ambiguous atom tie is refused, never '
+                  'dropped '
                   '(tests/test_projects_fullprof.py::test_an_ambiguous_cross_atom_tie_still_refuses)'),
         grounds=('The Structure has no tie field, so a loss is forced by the model and each arm '
                  'names the restoring call.'),
@@ -1845,8 +1845,10 @@ ROWS: tuple[Row, ...] = (
                   " (tree items the reader has no stance on or declines, and histograms whose "
                   "coefficients keep the file's own names); restraints and a sequential fit's "
                   "results, whose loss changes what the structure means, have codes of their own"),
-        grounds=("A capability limit of the reader. A detector image or a second histogram's "
-                 "profile terms are no part of the structure built, so no number of it changes."),
+        grounds=("A capability limit of the reader. A detector image, single-crystal data or a "
+                 "time-of-flight histogram's profile terms are no part of the structure built. An "
+                 "item the reader has no stance on is named, since the reader cannot say what it "
+                 "holds."),
         response="info",
         responds=("nothing; the listed items are not part of the model built, and are named so "
                   "nobody looks for them on it"),
@@ -1866,17 +1868,22 @@ ROWS: tuple[Row, ...] = (
         grounds=("A capability limit of the reader: the file states targets and the Structure "
                  "built has none of them."),
         response="warning",
-        responds=("declare the project's restraints before quoting a coordinate, bond length or "
-                  "ADP they held")),
+        responds=("declare the project's restraints before quoting a coordinate, bond length, "
+                  "occupancy or other number they held")),
     Row("GSAS2_GPX_SEQUENTIAL_NOT_READ", "code", tier=1, ambiguity=1,
         evidence=("read gsas2.read_gsas2_gpx: fires where the tree holds a filled 'Sequential "
-                  "results' item. GSAS-II's SeqRefine writes its answers to that item alone "
-                  "(GSASIIstrMain.py: SetSeqResult; SetPhaseData is called only by the single "
-                  "fit, read 2026-12-25), so the phases read are the start model"),
+                  "results' item. GSAS-II's SeqRefine refuses to refine the cell and never calls "
+                  "SetPhaseData, so the phases' cell and coordinates are the model the sequence "
+                  "started from. SetSeqResult does write each pattern's phase fraction, size, "
+                  "strain, background and instrument terms back to its histogram "
+                  "(GSASIIstrIO.py:919-1004), and the covariance and Rwp are the last pattern's "
+                  "(GSAS-II v5.11.2, read 2026-12-25). Not checked: a single fit run after the "
+                  "sequence, which would leave the item in place"),
         grounds="A capability limit of the reader: the refined values are in a table it does not read.",
         response="warning",
-        responds=("read each histogram's cell, scale and coordinates from GSAS-II's sequential "
-                  "results table, and quote none from this model")),
+        responds=("read each pattern's cell and coordinates from GSAS-II's sequential results "
+                  "table before quoting one; model.phases holds the starting model, and model.rwp "
+                  "is the last pattern's")),
     Row("GSAS2_GPX_SETTING_FROM_OPERATORS", "code", tier=1, ambiguity=1,
         evidence=("read the site at gsas2.py:1374: fires when the project's operators settle a "
                   'two-setting symbol; the setting is read from the operators, and the message '
@@ -2000,8 +2007,8 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS2_INSTPRM_VALUE_DEFAULTED", "code", tier=1, ambiguity=1,
         evidence=('read instrument_profile._instprm_reports: fires when an item the format '
                   "declares (INSTPRM_CW_SINGLE or _DOUBLET, GSAS-II's own key list) is absent "
-                  'from the file, after skipping Bank, Z and Azimuth (rietx has no parameter for '
-                  'either and refuses a non-zero one), Lam/Lam1 spellings and Polariz. on '
+                  'from the file, after skipping Bank (reported as not read), Z and Azimuth '
+                  '(no parameter here; a non-zero one is refused), Lam/Lam1 spellings and Polariz. on '
                   "neutron; the absent items come back at the package's default and are named "
                   '(tests/test_gsas2_instprm.py::test_an_item_the_format_declares_and_a_file_omits_is_named)'),
         grounds=("Which items the format declares is the format's list, and the report names "
@@ -2141,12 +2148,14 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='nothing, unless the largest named change exceeds the precision you need'),
     Row("GSAS_FIELD_OVERFLOW", "code", tier=1, ambiguity=1,
-        evidence=("read gsas.py's overflow wrapper: fires per record whose optional field holds "
-                  "only asterisks, a Fortran overflow, and is read as absent "
+        evidence=("read gsas.py's overflow wrapper: fires once per optional field holding "
+                  "only asterisks, a Fortran overflow, which is read as absent "
                   "(tests/test_gsas_prm.py::test_an_overflowed_prcf_cutoff_is_reported_once, "
-                  "tests/test_projects_gsas.py::test_an_overflowed_optional_field_is_absent_and_reported)."
-                  " An anisotropic U reads as 0, which is the number at stake; an esd or a history"
-                  " Rwp read as None says so on the model"),
+                  "tests/test_projects_gsas.py::test_an_overflowed_optional_field_is_absent_and_reported, "
+                  "::test_an_overflowed_displacement_reads_as_zero_and_is_reported)."
+                  " A U (isotropic or not), a zero shift, a profile cutoff and a formula content"
+                  " then read as 0 and a March-Dollase ratio as 1, which look like stated"
+                  " numbers; an esd or a history Rwp reads None"),
         grounds="The format's overflow convention leaves no number to read.",
         response="warning",
         responds=("take the value at the record and columns named from GSAS's listing before "
@@ -3249,7 +3258,7 @@ ROWS: tuple[Row, ...] = (
                   'not give the raw counts by a scale the reader can establish. Seven sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
                   'Sites: base.py sigma_by_arithmetic (neither y nor y*t whole numbers, or no counting time, '
-                  'the Rigaku and Bruker RAW path), brml.py (unit not counts), '
+                  'the Rigaku, Bruker RAW and NeXus path), brml.py (unit not counts), '
                   'uxd.py (cps with no usable _STEPTIME), xrdml.py (cps with no '
                   'counting time, or an unrecognised unit), formats/gsas.py (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
@@ -3626,10 +3635,10 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing: it says why these intensities are blank in the reflection table "
                   "and carry an infinite esd in the history"),
         evidence=("arithmetic: a Pawley reflection with no emission line centred inside the "
-                  "fitted data has no data column, so only the ridge sets its intensity, "
-                  "except where an instrument tail carries part of its area onto the data "
-                  "(WP-2351): such a line has a data column and is ridged by choice, not by "
-                  "arithmetic, and the data then share in its value; "
+                  "fitted data meets it only through a tail. Its column is zero or nearly so and "
+                  "the ridge sets its intensity. Where a long instrument tail carries much of its "
+                  "area onto the data (WP-2351) the data share in the value, and it is ridged and "
+                  "left blank by choice, not by arithmetic; "
                   "fires exactly when such reflections exist; the ridge's floor "
                   "(model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3) shapes the ridge and "
                   "decides nothing here")),
@@ -4005,24 +4014,28 @@ ROWS: tuple[Row, ...] = (
         responds=("check the channel count against the reference engine's before comparing any "
                   'Rwp')),
     Row("RECIPE_FLAG_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the three sites in recipe.py (Z flagged at zero, a '
-                  'background-peak gamma flag and a size or strain half whose LG_eta '
-                  'puts it at its off state): each is a refine flag the model cannot honour, '
-                  'reported at warning because the fit then has one free parameter fewer than '
-                  'the reference engine '
-                  '(tests/test_recipe.py::test_an_off_state_half_is_held_and_said)'),
-        grounds=("No parameter exists to receive the flag, and upstream's rule 4 forbids "
-                 'ignoring one silently.'),
+        evidence=('read the three sites in recipe.py: Z flagged at zero, a background-peak '
+                  'gamma flag, and a size or strain effect whose magnitude and LG_eta are both '
+                  'flagged while LG_eta puts one half at its off state. In each the fit has one '
+                  'free parameter fewer than the reference engine. A magnitude flagged alone '
+                  'frees one parameter in both and raises nothing '
+                  '(tests/test_recipe.py::test_an_off_state_half_is_held_and_said, '
+                  '::test_a_magnitude_flagged_alone_frees_what_the_reference_frees)'),
+        grounds=("Z and the background peak's gamma have no parameter here. A size or strain half "
+                 "at its off state has one and is held, since the recipe's own LG_eta stands. "
+                 "Upstream's rule 4 forbids ignoring a flag silently."),
         response="warning",
         responds=("allow for one fewer free parameter before comparing a scale, width, size or "
                   "strain with the reference engine's")),
     Row("RECIPE_FLAG_TRANSLATED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at recipe.py:1230: fires when LG_eta is flagged and both halves '
-                  "are on, so the recipe's (magnitude, eta) pair becomes two free coefficients "
+        evidence=('read recipe._split: fires when the magnitude or LG_eta is flagged and both '
+                  "halves are on, so the recipe's (magnitude, eta) pair becomes two free "
+                  "coefficients, one more than the reference frees where it flags one of the two "
                   '(lor = eta x total, gauss = ((1 - eta) x total)^2, the units measured against '
                   'the committed LaB6 GSAS-II output, '
                   'tests/test_recipe.py::test_gaussian_and_lorentzian_units_are_the_measured_ones, '
-                  '::test_an_interior_eta_frees_both_halves)'),
+                  '::test_an_interior_eta_frees_both_halves, '
+                  '::test_a_magnitude_flagged_alone_frees_what_the_reference_frees)'),
         grounds=("A translation of one model's parameters into another's, measured against the "
                  "program's output."),
         response='info',
@@ -4061,14 +4074,18 @@ ROWS: tuple[Row, ...] = (
         responds=("note the stages the recipe's flags were split into; the last one frees "
                   "exactly the recipe's own set")),
     Row("RECIPE_SCALE_RESEEDED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at recipe.py:1263 and forward.seed_phase_scales (:4906-4935): '
-                  "the recipe's scale (every recipe says 1) is replaced by the closed-form "
-                  'factor that matches the summed calculated intensity to the data, split evenly '
-                  'across phases; arithmetic, and the one authority shared with viz.compare '
-                  '(tests/test_recipe.py::test_the_scale_is_reseeded_not_carried)'),
-        grounds="Arithmetic area matching; a foreign scale is in another code's units.",
-        response='info',
-        responds='nothing, the scales start near the data and refine from there'),
+        evidence=("read recipe._seed_scales: fires where the recipe holds a phase's scale fixed. "
+                  "The stated value is in another program's units, so a start matched to the "
+                  "data's total intensity and split evenly between the phases "
+                  "(forward.seed_phase_scales) replaces it, and no stage refines it. With every "
+                  "scale held the fractions follow from the cells' masses alone. A flagged scale "
+                  "raises nothing, since its start is refined away "
+                  "(tests/test_recipe.py::test_a_held_scale_is_reseeded_and_warned_about)"),
+        grounds=("A capability limit: the number the recipe holds cannot be read in rietx's "
+                 "units, and the one put in its place is no measurement."),
+        response="warning",
+        responds=("free the scale, or set it yourself, before quoting a scale, fraction or Biso; "
+                  "the value held is the reader's start and not the recipe's")),
     Row("RECIPE_SCHEMA_UNTESTED", "code", tier=1, ambiguity=1,
         evidence=('read recipe.read_recipe: fires exactly when schema_version is not in '
                   'KNOWN_SCHEMA_VERSIONS, the versions the reader was checked against; nothing '
@@ -4760,9 +4777,12 @@ ROWS: tuple[Row, ...] = (
                   "this file until then"),
         scope=('all',)),
     Row("TOPAS_CELL_COUPLING_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read topas.read_topas_inp: fires when a cell tie (b = Get(a)) is copied '
+        evidence=('read topas.read_topas_inp: fires when a cell tie (b = Get(a), or one '
+                  'named parameter on both edges) is copied '
                   'as a value and the space group does not tie the edges; silent where '
-                  '_symmetry_reproduces says it does (tests/test_projects_topas.py:3696-3733); '
+                  '_symmetry_reproduces says it does (tests/test_projects_topas.py::'
+                  'test_the_shared_parameter_coupling_stays_silent_where_symmetry_ties_it, '
+                  '::test_the_get_arm_is_unchanged); '
                   'the model has no tie field, so the loss is forced and the restoring call is '
                   'named'),
         grounds='The model cannot hold the tie, and the report is raised only where it is lost.',
@@ -4773,10 +4793,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("read the two sites in topas.read_topas_inp. The first names the constructs "
                   "coverage.py declares REPORTED with changes_numbers=True, the ones whose loss "
                   "changes the computed intensities or the refined structure (a texture, a "
-                  "specimen correction, a restraint, a scale modifier). The rest (peak shape, "
-                  "widths, 2θ corrections, emission profile) stay on model.coverage alone, because"
-                  " rietx fits its own and every .inp states a peak shape, and so do a stated site multiplicity, which rietx derives, and an MVW weight percent, which is a result: it fired on 5 of the 7 "
-                  "bundled .inp files before WP-2004 and on 1 after. The second names calls the "
+                  "specimen correction, a restraint, a scale modifier). The rest stay on "
+                  "model.coverage alone: rietx fits its own peak shape, widths and 2θ "
+                  "corrections, the caller states the wavelength where the emission profile is "
+                  "not read, a site multiplicity is derived, and an MVW weight percent is a "
+                  "result. Before WP-2004 it fired on 5 of the 7 bundled .inp files, since every "
+                  ".inp states a peak shape, and on 1 after. The second names calls the "
                   "file makes without a definition and the table has no row for. The stance table "
                   "is completeness-tested against the format's phase scope (coverage.PHASE_SCOPE, "
                   "tests/test_projects_topas.py)"),
@@ -4815,7 +4837,8 @@ ROWS: tuple[Row, ...] = (
         evidence=('read topas.read_topas_inp: fires when a #if or #elseif tests Run_Number '
                   'and the file states num_runs other than 1 (or one the reader cannot '
                   "evaluate); the branches are read as Run_Number 0 reads them, TOPAS's own "
-                  'first run (tests/test_projects_topas.py:1910-1914)'),
+                  'first run (tests/test_projects_topas.py::'
+                  'test_a_run_number_condition_reads_the_first_run_and_says_so)'),
         grounds=('Run_Number starts at 0 in TOPAS, and a file with no num_runs has only that '
                  'run.'),
         response="warning",
@@ -14946,9 +14969,10 @@ ROWS: tuple[Row, ...] = (
         evidence=('read gsas2.py:1423: points to a magCIF read with Structure.from_cif; the only '
                   'site that has a suggestion is the magnetic-phase warning')),
     Row("GSAS2_GPX_RESTRAINT_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("read gsas2.read_gsas2_gpx: names Phase.restraints, which takes the bond, angle "
-                  "and value kinds; GSAS-II states more kinds than that, and the counts in the "
-                  "message name each")),
+        evidence=("read gsas2.read_gsas2_gpx: names Phase.restraints, which takes bond, angle, "
+                  "planarity and torsion rows among others; a composition is a LinearRestraint on "
+                  "Structure.restraints, and a kind with no row in either is still counted in the "
+                  "message")),
     Row("GSAS2_GPX_SEQUENTIAL_NOT_READ.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="read gsas2.read_gsas2_gpx: names the table that holds the values"),
     Row("GSAS2_GPX_TEXTURE_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,

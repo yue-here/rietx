@@ -1388,15 +1388,17 @@ def read_gsas2_gpx(path: str | Path, *,
         elif kind == "Sequential results" and payload:
             line = f"{label!r} is {what}. This reader does not carry it."
             reported.append(line)
-            # GSAS-II's SeqRefine writes its answers here alone (5.8.4's
-            # SetSeqResult; only a single fit calls SetPhaseData), so the
-            # phases are the start model and no pattern's answer.
+            # GSAS-II's SeqRefine never calls SetPhaseData, so the cells and
+            # coordinates are the start model's.  Its SetSeqResult does write
+            # each pattern's fraction, widths and background to the histogram,
+            # and the last pattern's covariance (v5.11.2).
             own[line] = Diagnostic(
                 level="warning", code="GSAS2_GPX_SEQUENTIAL_NOT_READ",
                 message=(f"{p}: the project holds the results of a sequential "
                          f"fit, one set per histogram, and this reader does "
-                         f"not carry them. model.phases is the model the "
-                         f"sequence started from."),
+                         f"not carry them. The cells and coordinates on "
+                         f"model.phases are the model the sequence started "
+                         f"from, and model.rwp is its last pattern's."),
                 suggestion="Read each histogram's values from GSAS-II's "
                            "sequential results table.",
                 where=["sequential_results"])

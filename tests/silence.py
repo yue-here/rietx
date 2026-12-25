@@ -3398,6 +3398,9 @@ SILENCE: dict[str, Pair] = {
     "RECIPE_NOTHING_REFINED": Pair(
         functools.partial(_recipe_doc, "example_DRX_33", "*"), functools.partial(_recipe_doc, "example_DRX_33"),
         "tests/test_recipe.py::test_a_recipe_that_flags_nothing_is_a_simulation"),
+    "RECIPE_SCALE_RESEEDED": Pair(
+        functools.partial(_recipe_doc, "example_DRX_33", "scale"), functools.partial(_recipe_doc, "example_DRX_33"),
+        "tests/test_recipe.py::test_a_held_scale_is_reseeded_and_warned_about"),
     "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": Pair(
         functools.partial(_restraint_dropped, "lebail", "phases.0.cell.a"),
         functools.partial(_restraint_dropped, "rietveld", "phases.0.cell.a"),

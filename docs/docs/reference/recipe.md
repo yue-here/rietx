@@ -44,7 +44,7 @@ A recipe rietx cannot represent raises `RecipeError`, naming the field ([Refusal
 | `Recipe.pattern` | the pattern, as `PatternData` |
 | `Recipe.plan` | a `RefinementPlan` that frees the parameters the recipe flags ([The refinement plan](#the-refinement-plan)) |
 | `Recipe.limits` | the recipe's `fit_range` in degrees 2θ, inclusive at both ends, or `None` where the recipe states none |
-| `Recipe.diagnostics` | every field dropped, convention assumed and value re-seeded |
+| `Recipe.diagnostics` | every field dropped, convention assumed and held value re-seeded |
 | `Recipe.schema_name` | the `schema_name` the document declares |
 | `Recipe.schema_version` | the `schema_version` the document declares |
 | `Recipe.phase_names` | each phase's `phase_name` in the recipe, in order, or its key where it has none |
@@ -156,15 +156,15 @@ So the reader splits the magnitude.
 η of it becomes the Lorentzian coefficient and (1 − η) the Gaussian one, squared because `gauss_size` and `gauss_strain` are FWHM² terms.
 At η = 1 the Gaussian half is exactly zero.
 That half stays fixed at zero, so the recipe's own η stands and the magnitude refines.
-`RECIPE_FLAG_DROPPED` says the fit runs one parameter short of the reference engine's.
-Where the recipe flags `LG_eta` itself and both halves are non-zero, both refine, and `RECIPE_FLAG_TRANSLATED` says so.
+Where the recipe flags `LG_eta` as well, `RECIPE_FLAG_DROPPED` says the fit runs one parameter short of the reference engine's.
+Where both halves are non-zero, a flag on the magnitude or on `LG_eta` frees both, and `RECIPE_FLAG_TRANSLATED` says so.
 
 ### Values not carried across
 
 Some numbers in a recipe describe another engine's state, and the reader replaces them.
 
 - The Chebyshev background carries across: its term count, its refine flag and its curve. GSAS-II's `chebyschev-1` background is the same Chebyshev basis over the fitted range, and GSAS-II's fitted range ends one channel past an upper limit that falls between channels. So the coefficients are restated on this package's fitted range, and the curve matches GSAS-II's own to the coefficients' printed digits. A recipe that states a term count and no coefficients starts them at zero (`RECIPE_BACKGROUND_RESEEDED`). If it does not refine them either, the background is held at zero and `RECIPE_BACKGROUND_HELD_AT_ZERO` warns, because the scale and Biso absorb any real background. One whose count and coefficient list disagree is refused.
-- Each phase scale is re-seeded so that the summed calculated intensity matches the data (`RECIPE_SCALE_RESEEDED`). Each code normalises a scale its own way, and on the committed recipes GSAS-II and TOPAS converge four orders of magnitude apart for the same specimen.
+- Each phase scale starts where the summed calculated intensity matches the data, split evenly between the phases. Each code normalises a scale its own way, and on the committed recipes GSAS-II and TOPAS converge four orders of magnitude apart for the same specimen. A scale the recipe holds fixed stays at that start, and `RECIPE_SCALE_RESEEDED` warns, because a weight fraction read from it measures nothing.
 - A broadening block present with a null magnitude is left at zero broadening (`RECIPE_ENGINE_DEFAULT_DECLINED`). GSAS-II fills it with its own project defaults, 1 µm and 1000 × 10⁻⁶. The recipe states no value, so rietx adds none.
 - Anomalous dispersion is switched off where the wavelength lies outside the bundled table's 3-70 keV band (`RECIPE_DISPERSION_DECLINED`). Both committed recipes are at 0.1665 Å (74.5 keV).
 

@@ -250,6 +250,7 @@ The pattern measures only their sum, which `MergedGroup.intensity` records with 
 Each member's row in `ReflectionState.intensity` is its share of the sum by multiplicity, and its `ReflectionState.stderr` row is infinite, because no member's own intensity is measured.
 A Pawley reflection with no emission line centred between the ends of the data has an infinite `ReflectionState.stderr` too.
 Its intensity came from a restraint, and it is kept because a restored fit starts from it.
+A Le Bail fit has no esds, so nothing on the step marks such a reflection: read `Refinement.reflection_table`, which leaves it blank.
 
 In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Pawley node carries 129 refined intensities, among them 37 merged groups, and the Rietveld nodes carry none.
 

@@ -112,9 +112,10 @@ class Feature:
     whether losing the construct changes the intensities computed from the
     structure or the structure the file refined, so that a fraction, a Biso, an
     occupancy or a coordinate read from the import is not the file's model.
-    The peak shape, the widths, the peak positions and the emission profile are
-    not, because rietx fits its own to the pattern; every TOPAS file states a
-    peak shape, so a warning naming one would fire on every import (WP-2004).
+    The peak shape, the widths and the peak positions are not, because rietx
+    fits its own to the pattern, nor is the emission profile, whose wavelength
+    the caller states.  Every TOPAS file states a peak shape, so a warning
+    naming one would fire on every import (WP-2004).
     """
 
     name: str

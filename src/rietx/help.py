@@ -3337,7 +3337,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Part of the GSAS-II project was not read",
         description=(
             "A project file holds a whole GSAS-II session, and this reader takes the "
-            "powder part. Images, single-crystal histograms, sequential-fit results "
+            "powder part. Images, single-crystal histograms "
             "and tree items it has no rule for are named in the message and carried "
             "nowhere. A time-of-flight histogram is kept, with its profile coefficients "
             "under the file's own names. The built structure uses none of these, so "
@@ -3370,9 +3370,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The project holds a GSAS-II sequential fit, which stores one set of refined "
             "values per histogram in a table of its own. This reader does not read that "
-            "table. The phases it reads hold the model the sequence started from, so "
-            "their cell and coordinates are no histogram's answer. Read each value from "
-            "GSAS-II's sequential results table before you quote it."
+            "table. The cells and coordinates it reads are the model the sequence started "
+            "from, and the project's Rwp is the last pattern's. Read each pattern's cell and "
+            "coordinates from GSAS-II's sequential results table before you quote one."
         ),
     ),
     "GSAS2_GPX_SETTING_FROM_OPERATORS": HelpEntry(
@@ -5507,7 +5507,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A recipe refine flag was not honoured",
         description=(
             "The recipe flags a parameter for refinement that has no counterpart here, "
-            "or that would sit at its off state. The flag was not applied, so this fit "
+            "or it flags the Lorentzian share of a broadening effect while that share puts one "
+            "half at its off state. The flag was not applied, so this fit "
             "has fewer free parameters than the reference engine's, and what the "
             "parameter would have absorbed lands in its neighbours. Keep that in mind "
             "when you compare esds and χ²."
@@ -5518,9 +5519,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "GSAS-II describes a broadening effect with a magnitude and a Lorentzian "
             "share. This package has no share, only separate Lorentzian and Gaussian "
-            "coefficients, so a freed share became two free coefficients. They hold the "
-            "same two free directions under different names. Look for those two in the "
-            "result."
+            "coefficients, so a flag on either became two free coefficients. Where the recipe "
+            "flags the magnitude and the share, they hold the same two free directions under "
+            "different names. Where it flags one of the two, this fit has one free parameter "
+            "more than the reference engine's. Look for those two in the result."
         ),
     ),
     "RECIPE_NOTHING_REFINED": HelpEntry(
@@ -5543,12 +5545,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "RECIPE_SCALE_RESEEDED": HelpEntry(
-        title="Phase scales were re-seeded from the data",
+        title="A held phase scale is not the recipe's",
         description=(
-            "A scale factor's normalisation belongs to each program, so the recipe's "
-            "value cannot be carried across. The scales were set so that the calculated "
-            "intensity matches the data in total, and then refined. Do not compare a "
-            "scale with the recipe's number or with another engine's."
+            "The recipe holds this phase's scale fixed. A scale factor's normalisation "
+            "belongs to each program, so the recipe's value cannot be carried across. The "
+            "reader put a start value in its place, set so that the calculated intensity "
+            "matches the data in total and split evenly between the phases, and no stage "
+            "refines it. Free the scale, or set it yourself, before you quote a scale, a "
+            "weight fraction or a Biso."
         ),
     ),
     "RECIPE_SCHEMA_UNTESTED": HelpEntry(

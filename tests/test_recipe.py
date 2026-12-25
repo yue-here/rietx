@@ -233,6 +233,25 @@ def test_an_off_state_half_is_held_and_said(drx):
     assert all("off state" in d.message for d in dropped)
 
 
+@pytest.mark.parametrize("eta, freed_here", [(1.0, 1), (0.25, 2)])
+def test_a_magnitude_flagged_alone_frees_what_the_reference_frees(drx_doc, eta, freed_here):
+    """GSAS-II frees one parameter.  At LG_eta = 1 so does this reader, and it
+    says nothing; at an interior share it frees two, and says that."""
+    doc = _edit(drx_doc)
+    broadening = (doc["payload"]["phases"]["DRX_33"]["parameterization"]
+                  ["peak_broadening"])
+    broadening["size_broadening"]["LG_eta"] = [eta, False, None, None]
+    recipe = read_recipe(doc)
+    freed = _freed(recipe) & {"phases.0.lor_size", "phases.0.gauss_size"}
+    assert len(freed) == freed_here
+    here = [d for d in recipe.diagnostics if "DRX_33" in d.message
+            and "size_broadening" in d.message]
+    assert "RECIPE_FLAG_DROPPED" not in {d.code for d in here}
+    told = [d for d in here if d.code == "RECIPE_FLAG_TRANSLATED"]
+    assert len(told) == freed_here - 1
+    assert all("one more than the reference engine frees" in d.message for d in told)
+
+
 def test_the_sh_l_split_is_declared_not_measured(lab6, lab6_doc):
     shl = lab6_doc["payload"]["instrument"]["initialization"][0]["SH/L"][1]
     g = lab6.instrument.geometry
@@ -627,7 +646,23 @@ def test_the_scale_is_reseeded_not_carried(lab6, lab6_doc):
     assert lab6_doc["payload"]["phases"]["LaB6"]["parameterization"]["scale"][0] == 1
     (phase,) = lab6.structure.phases
     assert phase.scale.value != 1.0
-    assert "RECIPE_SCALE_RESEEDED" in _codes(lab6)
+    # the recipe refines it, so its start is no result and nothing is said
+    assert "RECIPE_SCALE_RESEEDED" not in _codes(lab6)
+
+
+def test_a_held_scale_is_reseeded_and_warned_about(drx_doc):
+    """The recipe holds the second phase's scale at 1, in another program's
+    units: the start put there is never refined, so it is said."""
+    doc = _edit(drx_doc)
+    key = list(doc["payload"]["phases"])[1]
+    doc["payload"]["phases"][key]["parameterization"]["scale"] = [1, False, None, None]
+    recipe = read_recipe(doc)
+    (said,) = [d for d in recipe.diagnostics if d.code == "RECIPE_SCALE_RESEEDED"]
+    phase = recipe.structure.phases[1]
+    assert said.level == "warning" and said.where == ["phases.1.scale"]
+    assert phase.name in said.message and said.value == phase.scale.value != 1.0
+    freed = _freed(recipe)
+    assert "phases.0.scale" in freed and "phases.1.scale" not in freed
 
 
 def test_the_background_carries_its_count_its_flag_and_its_curve(lab6, lab6_doc):

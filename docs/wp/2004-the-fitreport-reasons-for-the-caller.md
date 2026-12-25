@@ -346,6 +346,38 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-25 (third) — the two halves together, and the judge's second pass (ghostshift runner, branch `messages-1225`)
+
+Merges `responses-io-1225` into `responses-fit-1225`. `RESPONSE_BASELINE` ends at 57 names, 128 less the 33 and the 38 that left it.
+`tests/data/suite_alarms.json` did not move when written again.
+
+**A warning that names only a hump or an extra peak** reads as a warning for fractions, structures and series, since the fit branch
+changed the purposes. Checked on `RECIPE_BACKGROUND_PEAK_DEGENERATE`, `RECIPE_FLAG_DROPPED`, `TOPAS_FIELD_NOT_WRITTEN`, `FLOOR_HIT` and
+`EXTRA_PEAK_ON_REFLECTION`. `RECIPE_FLAG_DROPPED` had named the background too, to get that effect. It names the hump alone now.
+Under magnetic moments all of them stay info until Michael answers the question in the fit codes' entry.
+
+**An intensity the data never measured is blank**, in Pawley and in Le Bail (settled by Claude,
+[2005-batch/rulings.md](2005-batch/rulings.md) § The fit codes' responses). A Le Bail row showed its flat start there, 214 against a median of 67.
+The compile already knew which reflections these are, in both modes. A merged group off the data has an infinite esd as well.
+
+**`generality-review` read the 28 rows corrected after its first pass, and the blank.** 18 held, four of them with a word corrected, and the other ten are rewritten. Three of the
+corrections change what a reader sees:
+- `GSAS2_GPX_SEQUENTIAL_NOT_READ` said GSAS-II writes a sequential answer to one table alone. It writes each pattern's phase fraction, widths and
+  background to the histogram too, which rietx does read. Only the cells and coordinates are the start model's. The message says so now.
+- `RECIPE_FLAG_DROPPED` fired where a recipe flags a size and not its `LG_eta`. The reference then frees one parameter and so does rietx.
+  It is silent there. At an interior share rietx frees two, which nothing said, and `RECIPE_FLAG_TRANSLATED` now does.
+- `RECIPE_SCALE_RESEEDED` fired on every recipe, the fault of the removed scale codes. But a scale the recipe holds fixed is replaced as well and is never
+  refined. So it warns there and is silent elsewhere. Settled by Claude on the judge's reading; removing it everywhere was the alternative.
+  Both bundled recipes flag every scale, so how often a real one holds a scale is unknown.
+
+**Seen and left.**
+- A reflection inside an excluded region keeps a number no point measured, in both modes. It read 215 on the fluorapatite, the flat start.
+  Under Pawley its history esd is infinite already. No code names it, so blanking it needs one of its own.
+- A scale held by the caller's own `vary=False` gets an ordinary weight fraction, and `PhaseQuantity.conditional_on` does not name it
+  (`refine._phase_conditions` skips every scale path). Read in the code and not measured.
+
+**Gates**: GATES
+
 ### 2026-12-25 — every reader, importer and writer code says what its reader does (ghostshift runner, branch `responses-io-1225`, on stack 14)
 
 Of the codes with no response, 38 are raised by a file reader, an importer or a writer. 36 now declare one and 2 are gone, which takes the
@@ -371,7 +403,7 @@ tests nothing. `GSAS2_CIF_FIELD_NOT_WRITTEN` fired for a March r of 1 and an all
 on a project whose restraint page had only been opened. `DECLARED_RANGE_RESTORED`'s info branch could not be reached.
 
 **From the review of the table rows.** The judge asked whether an unread sequential fit is harmless. It is not: GSAS-II's `SeqRefine`
-writes its answers to the results table alone, so the phases rietx reads are the start model. That line now has a warning of its own.
+never writes a refined cell or coordinate to the phases, so those rietx reads are the start model. That line now has a warning of its own.
 The judge also found that a code leaving `RESPONSE_BASELINE` starts to be weighed by its `where`. `GSAS2_INSTPRM_VALUE_DEFAULTED` named
 `instrument.profile` whatever was missing, so a missing zero read as info under a cell. It now names each parameter.
 The `where` of the other warnings was checked the same way, and `RECIPE_FLAG_DROPPED`'s background peak was the one other case.
@@ -414,7 +446,7 @@ the phase's own tick marks for peaks that no other phase explains. Peaks beside 
 None mean the phase is absent or too weak.
 
 **Two reviews changed the result.** Both blind checks chose a warning for `PAWLEY_OFF_DATA_RIDGED`. Their brief did not say
-that `extracted_phase` and the Fourier maps leave those intensities out, which `generality-review` found, so it stays info. The
+that `extracted_phase` and the Fourier maps leave those intensities out, which `generality-review` found, so it stays info (the third entry of this day blanks them). The
 same review found that `STAGE_MAX_ITER` went silent where a plan's `turn_off` keeps an earlier stage's value.
 `refine._answer_stages` now names those stages too.
 

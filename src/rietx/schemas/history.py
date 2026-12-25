@@ -366,7 +366,9 @@ class ReflectionState(Base):
     kind: Literal["lebail_extracted", "pawley_refined"] = "lebail_extracted"
     #: Pawley has esds; Le Bail does not.  ``inf`` where the data never measured
     #: the row: a merged group's member, or a reflection centred off the data,
-    #: whose ``intensity`` is the restraint's and is kept to seed a restore
+    #: whose ``intensity`` is the restraint's and is kept to seed a restore.
+    #: Under Le Bail nothing here marks such a reflection; the reflection
+    #: table leaves it blank
     stderr: list[float] | None = None
     varied: bool = False  # were these free in θ?
     #: Pawley only: the phase's lattice-merged groups (WP-2315), written by
