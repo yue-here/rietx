@@ -94,9 +94,9 @@ A tighter convergence stop does not remove it.
 In the same tests the refined values moved by under 0.3 esd, and the esds by under 2 %.
 At a million counts in the strongest peak they moved by up to 0.5 esd and 8 %.
 
-Two ways give a difference you can read to about 0.1:
+Two ways give a closer difference:
 
-- For nested models, call `rietx.report.compare_freed`. It reads both answers on one fit's windows.
+- For nested models, call `rietx.report.compare_freed`. It reads both answers on one fit's windows. The error was then 0.02 to 0.2 for a width and 0.05 to 0.4 for an occupancy.
 - For any pair, give both plans a closing stage with `closing_window_tol=1e-3`. The error was then under 0.02 on the same pairs.
 
 The pinned refits of `profile_interval` run on the windows of the fit they are read against.

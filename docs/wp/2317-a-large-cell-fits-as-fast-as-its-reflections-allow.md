@@ -1095,7 +1095,10 @@ seeds with all blocks truly zero, refits on one window set gave the same rows as
   in χ² (18906) while U, V and W slid by 1.4 to 3 esd, each reported `converged`.
   Turning the shift test off changes nothing. The Gaussian width variance sits on its floor there.
 
-*Tests.* `tests/test_one_window_set.py`. Release note `issue2648-windows.numbers-that-move.md`. Branch `refit-scatter-1225`, on `pawley-chi2-1225`, no PR.
+*Tests.* `tests/test_one_window_set.py`. Release note `issue2648-windows.numbers-that-move.md`.
+*Gates* (Windows, `[dev]`, no jax or torch, so their rows skipped): the test files the change reaches with the documents' and
+tree-wide files, 4002 passed. Backends, goldens and compiled kernels passed on the same source. Slow rows of 14 files, 46 passed and
+the one pin above moved. The printout and the audit table are unchanged against the base. The full suite did not run. Branch `refit-scatter-1225`, on `pawley-chi2-1225`, no PR.
 
 ### 2026-12-23 — R7's narrower windows lost fits that start 2 % off in the cell; the stage now starts over on the wide ones (ghostshift runner)
 
