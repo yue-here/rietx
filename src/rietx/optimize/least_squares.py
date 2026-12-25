@@ -729,7 +729,8 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
         tm = padded(len(se))
         if np.all(np.isfinite(se[touched])):
             c = np.eye(len(se)) if corr is None else np.asarray(corr, dtype=np.float64)
-            cov = c * np.outer(se, se)
+            with np.errstate(invalid="ignore"):   # an unmeasured column's inf esd
+                cov = c * np.outer(se, se)
             cov = np.where(np.isfinite(cov), cov, 0.0)
             tinv = np.linalg.inv(tm)
             new = tinv @ cov @ tinv.T
@@ -3637,6 +3638,76 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
     return jacobian
 
 
+def _origin_shift_columns(table: ParameterTable) -> list[int]:
+    """The free columns that only slide whole phases along their floating origins.
+
+    In a polar group (P 1, P 2₁, Cc, …) moving every atom of a phase by one
+    vector along a floating direction
+    (:func:`~rietx.crystallography.wyckoff.floating_origin_basis`) multiplies
+    each F by a phase factor and leaves every |F|² as it was, so the data
+    rows of such a column are zero in truth.  Computed, they are a sum over
+    the atoms that cancels only to rounding, about 1e-16 of its terms.  The
+    solver scales each column to unit length, so it reads that noise as a
+    gradient: a P 1 phase holding one rigid body had its origin moved 4e11
+    cells in one stage, where a double no longer holds the body's shape and
+    the commit refused it (``RIGID_BODY_TEMPLATE_DRIFT``).  The rule is the one
+    ``RigidBodyBlock._zero_still_atoms`` applies to an atom at a turn's
+    centre: a partial that is zero in truth is written as an exact zero.
+
+    One free column has to do it alone.  That is the origin of the only body
+    in a phase, or a variable every atom's coordinate follows.  Where two or
+    more columns slide the phase together, as with every atom free, each
+    column is real and only their sum is flat, which the solver's eigenvalue
+    cut (``lm._solve_step``) already takes out.
+
+    The answer holds for the whole solve.  A coordinate row is affine in θ or
+    a body's, and a body's atoms follow its origin at unit rate in every
+    pose; a column reaching any other row, a formula's included, is declined.
+    """
+    n_atoms: dict[int, int] = {}
+    for e in table.entries:
+        if (row := _SITE_ROW_PATH.match(e.path)) and row.group(3) == "x":
+            n_atoms[int(row.group(1))] = n_atoms.get(int(row.group(1)), 0) + 1
+    out: list[int] = []
+    slopes = None
+    formulas = table.derived_paths() - set(table.body_rows())
+    for c, (path, extra, _own) in enumerate(
+            _column_identities(table, _column_extras(table))):
+        moved: dict[int, set[int]] = {}
+        for q in (path, *extra):
+            row = _SITE_ROW_PATH.match(q)
+            if q in formulas or (row and row.group(3) not in ("x", "y", "z")):
+                break
+            if row:
+                moved.setdefault(int(row.group(1)), set()).add(int(row.group(2)))
+            elif not (is_variable_path(q) or _SITE_PARENT_PATH.match(q)):
+                break
+        else:
+            if not moved or any(len(js) != n_atoms[ip] for ip, js in moved.items()):
+                continue
+            if slopes is None:
+                slopes = table.local_jacobian(table.x0()).tocsc()
+            col = slopes[:, [c]].toarray().ravel()
+            if all(_slides_whole(table, col, ip, n_atoms[ip]) for ip in moved):
+                out.append(c)
+    return out
+
+
+def _slides_whole(table: ParameterTable, col: np.ndarray, ip: int, n: int) -> bool:
+    """Whether ``col``, ∂p/∂θ_c, moves phase ip's ``n`` atoms by one vector
+    along its floating origin (both comparisons at rounding size)."""
+    steps = np.array([[col[table._paths[f"phases.{ip}.atoms.{j}.{x}"]] for x in "xyz"]
+                      for j in range(n)])
+    slack = 8.0 * np.finfo(np.float64).eps * float(np.abs(steps).max())
+    if np.abs(steps - steps[0]).max() > slack:
+        return False
+    floating = np.array(table._phase_floats(ip)[0], dtype=np.float64).reshape(-1, 3)
+    if not len(floating):
+        return False
+    along, *_ = lapack.lstsq(floating.T, steps[0], rcond=None)
+    return bool(np.abs(floating.T @ along - steps[0]).max() <= slack)
+
+
 def _jacobian_for(model, table, backend: str):
     """The Jacobian callable for ``backend`` (lazy import keeps numpy pure).
 
@@ -3667,10 +3738,18 @@ def _jacobian_for(model, table, backend: str):
         raise ValueError(f"unknown backend {backend!r}; "
                          f"available: numpy, jax, {', '.join(TORCH_DEVICES)}")
 
+    still = _origin_shift_columns(table)
+    n_data = row_layout.layout(model)[0].n
+
     def jacobian(theta: np.ndarray) -> np.ndarray:
+        J = inner(theta)
+        if still:
+            # the data rows alone: a restraint or an origin row the column
+            # moves is a real gradient
+            J[:n_data, still] = 0.0
         # policy read per call, not per closure build: a `with precision_policy`
         # block around a refine must take effect on an already-built solver
-        return get_precision_policy().cast_columns(inner(theta))
+        return get_precision_policy().cast_columns(J)
 
     return jacobian
 

@@ -173,3 +173,144 @@ def test_one_expansion_serves_every_body_column(monkeypatch):
     assert on <= (n_cell + 2) * n_sites, (on, n_cell, n_sites)
     off, *_ = _expansions(monkeypatch, decline=True)
     assert off >= (n_cell + n_body) * n_sites, (off, n_cell, n_body, n_sites)
+
+
+# ------------------------------------------------ a phase that floats whole
+def _p1_body(turn=0.0):
+    from tests.test_rigid_body import Q_TRUE, _turned, body_structure
+
+    return body_structure(_turned(Q_TRUE, turn, (1, 0, 0)) if turn else Q_TRUE,
+                          sg="P1")
+
+
+def _solve_columns(structure, globs, backend="numpy", prepare=None):
+    """Each free column's data-row norm, from the Jacobian the solver gets."""
+    from rietx.model.forward import compile_model
+    from rietx.optimize.least_squares import _jacobian_for
+    from rietx.params.vector import ParameterTable
+    from tests.test_rigid_body import INS, synthesize
+
+    model = compile_model(structure, INS, synthesize(structure), mode="rietveld")
+    table = ParameterTable(structure, INS)
+    if prepare is not None:
+        prepare(table)
+    table.set_vary(globs, True)
+    J = np.asarray(_jacobian_for(model, table, backend)(table.x0()))
+    return dict(zip(table.free_paths, np.linalg.norm(J[:len(model.tt)], axis=0),
+                    strict=True))
+
+
+@pytest.mark.parametrize("backend", ["numpy", "jax"])
+def test_the_only_body_of_a_p1_phase_has_a_still_origin(backend):
+    """Moving a P 1 phase's only body slides the whole phase, which changes no
+    |F|²: its origin columns are exact zeros, where the sum over its atoms
+    left 2e-12 beside turn columns of 2e3.  In P -1 the same three columns are
+    3e4 and stay."""
+    if backend == "jax":
+        pytest.importorskip("jax")
+    from tests.test_rigid_body import BODY_GLOBS, Q_TRUE, body_structure
+
+    norms = _solve_columns(_p1_body(), BODY_GLOBS, backend)
+    fixed = _solve_columns(body_structure(Q_TRUE), BODY_GLOBS, backend)
+    origin = [p for p in norms if ".origin." in p]
+    assert len(origin) == 3
+    assert all(norms[p] == 0.0 for p in origin)
+    assert all(fixed[p] > 1e3 for p in origin)
+    assert all(norms[p] > 1e2 for p in norms if ".rotation." in p)
+
+
+def test_a_polar_axis_stills_the_origin_along_it_alone():
+    """P 2₁ floats along b: the only body's shift along b is still, and its
+    shifts along a and c move it against its own screw image."""
+    from rietx.crystallography.bodies import place_body_atoms
+    from rietx.schemas.structure import Phase, Structure
+    from tests.test_rigid_body import BODY_GLOBS
+
+    phase = _p1_body().phases[0].model_dump()
+    phase["space_group"] = "P 1 21 1"
+    phase["cell"]["alpha"]["value"] = phase["cell"]["gamma"]["value"] = 90.0
+    norms = _solve_columns(
+        Structure(phases=[place_body_atoms(Phase.model_validate(phase))]), BODY_GLOBS)
+    x, y, z = (norms[f"phases.0.rigid_bodies.0.origin.dof.{k}"] for k in range(3))
+    assert y == 0.0
+    assert x > 1.0 and z > 1.0
+
+
+def _p1_atoms(shift=0.0):
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.structure import Atom, Phase, Structure
+    from tests.test_rigid_body import _cell
+
+    atoms = [Atom(label=s, species=s, x=P(value=x + shift), y=P(value=y), z=P(value=z))
+             for s, x, y, z in (("Fe", 0.10, 0.20, 0.30), ("Br", 0.35, 0.61, 0.47),
+                                ("Na", 0.72, 0.44, 0.83))]
+    return Structure(phases=[Phase(
+        name="t", space_group="P1", cell=_cell(), atoms=atoms,
+        scale=P(value=1e-2, min=0.0, transform="softplus"))])
+
+
+def test_only_a_shift_of_the_whole_phase_is_still():
+    """One column carrying every atom's x in P 1 slides the phase, so it is
+    still.  The same column leaving one atom behind, or carrying one of them at
+    half the rate, moves atoms against each other and is not."""
+    from rietx.params.vector import AffineTie
+
+    master = "phases.0.atoms.0.dof.0"
+
+    def norm(rates):
+        def tie(table):
+            for j, rate in rates.items():
+                table.set_tie(f"phases.0.atoms.{j}.dof.0",
+                              AffineTie(terms=((master, rate),)))
+        return _solve_columns(_p1_atoms(), [master], prepare=tie)[master]
+
+    assert norm({1: 1.0, 2: 1.0}) == 0.0
+    assert norm({1: 1.0}) > 1.0
+    assert norm({1: 1.0, 2: 0.5}) > 1.0
+
+
+def test_a_variable_that_slides_a_p1_phase_leaves_it_in_place():
+    """No body, so no commit guard: before the column was an exact zero this
+    fit read converged with every x at 2e11 and nothing said."""
+    from rietx import Refinement
+    from rietx.strategy.staged import RefinementPlan, Stage
+    from tests.test_rigid_body import INS, synthesize
+
+    ref = Refinement(_p1_atoms(0.004), INS, history=False)
+    ref.add_variable("shift", 0.0, vary=True)
+    for j in range(3):
+        ref.tie(f"phases.0.atoms.{j}.dof.0", "vars.shift")
+    result = ref.fit(synthesize(_p1_atoms()), plan=RefinementPlan(stages=[
+        Stage("s", ["phases.*.scale", "instrument.background.*", "vars.shift"])]))
+    assert result.status == "converged"
+    xs = [a.x.value for a in ref.fitted_structure.phases[0].atoms]
+    assert xs == pytest.approx([0.104, 0.354, 0.724], abs=1e-12)
+
+
+def test_a_p1_body_refines_its_turn_and_stays_where_it_was_put():
+    """``RIGID_BODY_TEMPLATE_DRIFT`` at commit, raised by a sound model: the
+    solver read the origin columns' rounding noise as a gradient and moved the
+    body 4e11 cells, where a double holds the body's shape to 6e-4 Å.  The body
+    stays in its cell, turns back onto the truth, and the report names the
+    three DOFs the pattern cannot measure."""
+    from rietx import Refinement
+    from rietx.strategy.staged import RefinementPlan, Stage
+    from tests.test_rigid_body import (
+        BODY_GLOBS,
+        INS,
+        Q_TRUE,
+        _angle_deg,
+        synthesize,
+    )
+
+    start = _p1_body(1.0)
+    ref = Refinement(start, INS, history=False)
+    result = ref.fit(synthesize(_p1_body()), plan=RefinementPlan(
+        stages=[Stage("body", BODY_GLOBS, max_iter=200)]))
+    assert result.status == "converged"
+    body = ref.fitted_structure.phases[0].rigid_bodies[0]
+    assert body.origin.values() == start.phases[0].rigid_bodies[0].origin.values()
+    assert _angle_deg(body.orientation, Q_TRUE) < 0.1
+    found = [d for d in result.diagnostics if d.code == "RIGID_BODY_UNSUPPORTED"]
+    assert [d.where for d in found] == [
+        [f"phases.0.rigid_bodies.0.origin.dof.{k}" for k in range(3)]]

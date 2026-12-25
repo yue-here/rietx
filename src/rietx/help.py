@@ -5703,8 +5703,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A rigid body motion is not measured",
         description=(
             "A free rotation or shift of a rigid body has no effect on the pattern. The "
-            "usual cause is a turn that moves only zero-occupancy atoms, or a turn about "
-            "an axis the template is symmetric under. The value and the esds of the body "
+            "usual cause is a turn that moves only zero-occupancy atoms, a turn about "
+            "an axis the template is symmetric under, or a shift of the only body of a "
+            "phase along an axis where its space group leaves the origin free. The value and the esds of the body "
             "atoms are not measurements. Hold what the suggestion names and refit."
         ),
     ),
