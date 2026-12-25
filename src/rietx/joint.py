@@ -276,6 +276,7 @@ from .sequential import _SeriesStream
 from .strategy.calibration import settle_joint_wavelengths
 from .strategy.refit import _all_at_once, _RestartPlan, check_staged
 from .strategy.staged import (
+    _ZERO_GLOB,
     PLAN_PRESETS,
     STRAIN_SEED_PPM,
     GuardFinding,
@@ -4807,18 +4808,24 @@ def _claimed_geometries(kinds: Sequence[str],
                         mtable: MultiParameterTable) -> list[str | None]:
     """The geometry each pattern hands :func:`resolve_plan`: its own.
 
-    ``None`` for all where they differ and the caller joined the patterns'
-    zero shifts, by ``Declaration(shared=["instrument.zero_shift"])`` or by a
-    tie onto one variable.  The pattern that is not Bragg-Brentano refines that zero, so it
-    moves in the Bragg-Brentano pattern too, and freeing the displacement
-    beside it would free both, which the maintainer's ruling of 2026-11-16
-    excludes.
+    ``None`` for a pattern whose zero shift moves with that of a pattern of
+    another geometry: the caller shared it
+    (``Declaration(shared=["instrument.zero_shift"])``), or tied both rows
+    onto one variable.  The pattern that is not Bragg-Brentano refines that
+    zero, so it moves in the Bragg-Brentano pattern too, and freeing the
+    displacement beside it would free both, which the maintainer's ruling of
+    2026-11-16 excludes.  A zero the caller fixed moves in no pattern, so
+    it withholds nothing.  The result does not yet say that a displacement
+    was held (WP-2369 § Tasks).
     """
-    zero = "instrument.zero_shift"
-    if len(set(kinds)) > 1 and (mtable.sharing.is_shared(zero) or any(
-            target.endswith(zero) for target in mtable.user_ties)):
-        return [None] * len(kinds)
-    return list(kinds)
+    if len(set(kinds)) == 1 or not (mtable.sharing.is_shared(_ZERO_GLOB) or mtable.user_ties
+                                    or mtable.parametric or mtable.expressions):
+        return list(kinds)      # nothing joins two rows, so none is asked
+    moves = [set(mtable.would_free([mtable._canonical(h, _ZERO_GLOB)]))
+             for h in range(len(kinds))]
+    return [None if any(other != kind and mine & theirs
+                        for other, theirs in zip(kinds, moves, strict=True)) else kind
+            for kind, mine in zip(kinds, moves, strict=True)]
 
 
 def _resolve_joint_plan(plan: RefinementPlan | PlanSpec | str, mode: str,

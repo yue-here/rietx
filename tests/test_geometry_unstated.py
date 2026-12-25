@@ -224,6 +224,71 @@ def test_a_zero_joined_across_geometries_leaves_the_displacement_held(joined):
     ref.add_variable("zero", 0.0)
     ref.tie(_ZERO, "vars.zero")         # one variable drives both patterns' rows
     assert _claimed_geometries(stated, ref.mtable) == [None, None]
+    ref.set_vary("vars.zero", False)    # a zero that stays put joins nothing
+    assert _claimed_geometries(stated, ref.mtable) == stated
+
+
+@pytest.mark.parametrize("case, freed", [
+    ("a tie in the Bragg-Brentano pattern", [True, False, True]),
+    ("a tie in the capillary pattern", [True, False, True]),
+    ("a tie joining patterns 0 and 1", [False, False, True]),
+    ("an equation driving every zero", [False, False, False]),
+    ("a shared zero", [False, False, False]),
+    ("a shared zero the caller holds", [True, False, True]),
+])
+def test_a_displacement_is_withheld_only_where_its_zero_moves_with_anothers(case, freed):
+    """Per pattern: the zeros of patterns 0 and 2 (Bragg-Brentano) and 1
+    (capillary) are asked which move together, not whether anything is tied."""
+    from rietx.joint import _resolve_joint_plan
+
+    declare = {
+        "an equation driving every zero": rx.Declaration(parametric=[
+            rx.ParametricEquation(name="z", target=_ZERO, basis="constant")]),
+        "a shared zero": rx.Declaration(shared=[_ZERO]),
+        "a shared zero the caller holds": rx.Declaration(shared=[_ZERO])}.get(case)
+    structure, _, _ = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
+    ref = rx.JointRefinement(structure, [
+        Instrument.bragg_brentano(), Instrument.debye_scherrer(1.5406),
+        Instrument.bragg_brentano()], declare=declare)
+    ties = {"a tie in the Bragg-Brentano pattern": [0],
+            "a tie in the capillary pattern": [1],
+            "a tie joining patterns 0 and 1": [0, 1]}.get(case, [])
+    if ties:
+        ref.add_variable("zero", 0.0)
+    for h in ties:
+        ref.tie(f"pattern.{h}.{_ZERO}", "vars.zero")
+    if case.endswith("holds"):
+        ref.hold(_ZERO)
+    plan = _resolve_joint_plan("mccusker_default", "rietveld", ref.mtable)
+    moved = {p for s in plan.stages for p in ref.mtable.would_free(s.turn_on)}
+    assert [f"pattern.{h}.{_DISPLACEMENT}" in moved for h in range(3)] == freed
+
+
+def test_a_known_shared_zero_held_by_the_caller_leaves_the_displacement_to_refine():
+    """The preset, run by name, lands the planted displacement."""
+    from rietx.viz.plots import plot_result
+
+    structure, instruments, _ = _joint_pair(("doublet", "capillary"))
+    for ins in instruments:
+        ins.zero_shift.value = 0.02
+    instruments[0].geometry.sample_displacement.value = 0.10
+    grid = np.arange(20.0, 120.0, 0.04)
+    patterns = [rx.PatternData(
+        two_theta=grid.tolist(),
+        intensity=np.asarray(rx.Refinement(structure, i).predict(grid)).tolist())
+        for i in instruments]
+    instruments[0].geometry.sample_displacement.value = 0.0
+    ref = rx.JointRefinement(structure, instruments, declare=rx.Declaration(shared=[_ZERO]))
+    ref.hold(_ZERO)
+    result = ref.fit(patterns, plan="mccusker_default")
+    _OUT.mkdir(exist_ok=True)
+    for h in range(2):
+        plot_result(result.for_pattern(h),
+                    path=str(_OUT / f"wp2369_shared_zero_fixed_h{h}.png"))
+    rows = {p.path: p.value for p in result.parameters}
+    # noiseless data from the model fitted, as in the routed fit below
+    assert rows[f"pattern.0.{_DISPLACEMENT}"] == pytest.approx(0.10, abs=1e-4)
+    assert _ZERO not in rows
 
 
 def test_a_mixed_joint_fits_preset_flags_and_report_read_the_same_routing():

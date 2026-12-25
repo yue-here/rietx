@@ -108,6 +108,8 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
       `for_pattern` unscoping them (PR #2258).
 - [x] Joint fits: the per-histogram geometry addition (item 1), 2026-12-25.
 - [x] Items 3, 9 and 10 (2026-12-24, the handover log has each).
+- [ ] A joint fit says when its preset held a displacement for a shared zero. Built as the code
+      `SPECIMEN_DISPLACEMENT_HELD`, which waits on the maintainer's approval (2026-12-25, third entry).
 - [ ] Items 4, 5 and 7 and the K = 0.99 case: each built, ruled, or recorded as declined with
       its reason.
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
@@ -129,6 +131,30 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - McCusker, L. B. et al. (1999). J. Appl. Cryst. 32, 36-50, § 5 and p. 41.
 
 ## Handover log
+
+- **2026-12-25 (third entry)** — Two cases of a joint fit with tied zero shifts now refine the
+  specimen displacement. A finding that names a displacement the preset held is written and waits on
+  the maintainer (ghostshift runner, on the shared branch `stack/2026-12-24-c4aacd-14`).
+  - *The call was blind-checked on 2026-12-25.* The call is the corner of the entry below: where a
+    Bragg-Brentano pattern shares its zero with a pattern of another geometry, the preset refines
+    the zero and holds the displacement. The checker picked the same, as a lean, on condition that
+    the fit says so (`docs/DESIGN-RULES.md` Rule 4). It is Claude's settlement and not a ruling.
+  - *The condition is not met yet.* No existing channel says it: `HOLD_BLOCKED_PLAN` reports the
+    caller's own hold and advises releasing it, and `instrument_at_defaults` carries a value and no
+    reason. The new code `SPECIMEN_DISPLACEMENT_HELD` does. The generality judge agreed that a new
+    code is needed and put it at tier 3, since it voices the package's own act (WP-2005, Question E).
+    Such a row enters with the maintainer's dated approval. The list of rows without one
+    (`_audit.AWAITING_APPROVAL`) is full and only shrinks, so the code is not on this branch. It is
+    written, tested and reworded as the judge asked, as one commit to apply after the approval.
+  - *Two cases corrected.* A tie on one pattern's zero alone, and a shared zero the caller fixed,
+    also withheld the displacement. In neither does a zero move with another geometry's, so the
+    Bragg-Brentano pattern refines its displacement, as a single fit does. An equation
+    (`Declaration.parametric`) that drives both zeros now withholds it, as a shared zero does. The
+    judge read this change and it holds.
+  - *Measured.* On a noiseless pair with a shared zero of 0.02° and a displacement of 0.10 mm, the
+    preset leaves the Bragg-Brentano pattern at Rwp 0.19. With the zero fixed at 0.02° the same
+    preset returns the 0.10 mm. A plan that frees both returns both, since the capillary pattern
+    measures the zero.
 
 - **2026-12-25 (second entry)** — A joint fit that mixes a Bragg-Brentano pattern with another
   geometry now corrects each pattern's peak positions by that pattern's own geometry. Issue #1555

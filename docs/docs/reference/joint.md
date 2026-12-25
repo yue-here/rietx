@@ -67,7 +67,8 @@ With a named plan, a parameter set to refine that no stage frees is refused too.
 
 `mccusker_default` corrects the peak positions of each pattern by that pattern's own geometry.
 A Bragg-Brentano pattern refines its specimen displacement and holds its zero shift, and a pattern of any other geometry refines its zero shift.
-Where the geometries differ and the patterns share one zero shift, every pattern refines that zero and no displacement refines, because the two correlate almost exactly.
+Where patterns of different geometry share a zero shift that refines, they refine that zero and the displacement stays held.
+If you fix the shared zero, the displacement refines.
 A `RefinementPlan` or `PlanSpec` you pass runs as written.
 
 ## Modes
