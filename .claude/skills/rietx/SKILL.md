@@ -73,12 +73,12 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 
 | Preset (`rx.PLAN_INFO`) | When |
 |---|---|
-| `mccusker_default` | after a held Pawley profile (rule 4), and to reset a fit gone wrong: scale, background, zero, cell, widths |
-| `mccusker_structural` | the same, then coordinates, Biso and ADPs, declared PO, extinction, roughness. The worked default (§10) |
-| `lab_bragg_brentano` | zero and sample displacement free together (rule 5), with Kα2 ratio and axial S/L. Only where something outside the fit pins one of the two |
-| `instrument_calibrate` | `fit(plan=)` only: a standard, its certified cell held; then `rx.save_instrument_profile` |
-| `sample_refine` | a specimen after `rx.load_instrument_profile`, the only plan whose size and strain are the sample's |
-| `pawley_default` | `mode="pawley"`: cell, zero and widths; one free intensity per reflection |
+| `mccusker_default` | after a held Pawley profile (rule 4) or to reset a bad fit: scale, background, zero, cell, widths |
+| `mccusker_structural` | the same, then coordinates, Biso, ADPs, declared PO, extinction, roughness. The worked default (§10) |
+| `lab_bragg_brentano` | zero and displacement both (rule 5), Kα2 ratio, axial S/L. Only with one pinned outside the fit. Take S/L from a calibration or instrument file; refine only without one |
+| `instrument_calibrate` | `fit(plan=)` only: a standard, certified cell held; then `rx.save_instrument_profile` |
+| `sample_refine` | a specimen after `rx.load_instrument_profile`: only here are size and strain the sample's |
+| `pawley_default` | `mode="pawley"`: cell, zero, widths; one free intensity per reflection |
 
 **Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`). On broad Lorentzian lines a Le Bail fit can stop far above the minimum with `usable` True (a lab NIST SRM 660c pattern).
 
