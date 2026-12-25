@@ -943,11 +943,19 @@ Branch `constants-1224`, no PR.
   (`test_a_visible_cell_tied_to_an_absent_ones_refines`).
 - *Kept from it:* the 0.05 Å pad, which the `CELL_RUNAWAY` check borrowed. It is now `CELL_SAFETY_PAD_A`, so that
   trigger is where it was. The 1.5 Å floor is gone. It could act only on a cell under 1.9 Å.
-- *The generality judge.* It read the branch once and refused a `holds` to every tier-3 row but `_R_GRID_LIMIT`.
-  The grid's `N_FWHM` and `FWHM_MIN` stay at tier 3 too, since one family of synthetic mixtures graded them.
+- *The generality judge, first reading.* It refused a `holds` to every tier-3 row but `_R_GRID_LIMIT`.
+  The grid's `N_FWHM` and `FWHM_MIN` stay at tier 3, since one family of synthetic mixtures graded them.
   `BRACKET_GROWTH` is back at tier 3, because a profile that crosses the cut twice on one side still lets the growth
-  choose the end. `FWHM_MAX_SPAN` keeps the maintainer's approval. `SETTLE_RUNS` now quotes its only reader: 93
-  settled points, at most three refits, so four never binds. A profile's end search no longer has a silent budget.
+  choose the end. `SETTLE_RUNS` now quotes its only reader: 93 settled points, at most three refits, so four never
+  binds. A profile's end search no longer has a silent budget.
+- *Its second reading, 2026-12-25, on the stack.* Two rows had carried the date of a ruling on something else, and now
+  carry none. `CELL_SAFETY_PAD_A` waits for the maintainer: his ruling of 2026-10-19 named 15 % and 6° and no pad.
+  `PARAMETER_INTERVAL_SETTLE_RUNS` waits for Mike, since only the test of two magnetic atoms on one position reads it.
+  Both values are as they were. `BRACKET_GROWTH` is approved on the judge's check. `CHI2_TOL` had been tested in one of
+  its three readers. It is now tested in all three, and 0.003 and 0.03 move nothing a reader would see.
+- *Met on the stack (2026-12-25).* A profile's refits go through `Refinement._run_refit` (WP-2418), so the refits
+  between the grid's points run under the fit's own peak windows. After a return to an earlier step, a limit held beside
+  a row and an absent phase's held cell give the same intervals to the bit (`tests/test_bounds_beside_rows.py`).
 - *Gotcha.* A minimiser that re-evaluates its bracket can land in another basin of the other parameters. Each search
   starts from the refit it narrows in on.
 

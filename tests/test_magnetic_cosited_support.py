@@ -832,6 +832,27 @@ def test_an_unsupported_position_carries_its_interval_not_its_moduli(null_fe_cr)
         assert "profile interval on |sum occ*m|" in report[p].note
 
 
+@pytest.mark.parametrize("tol", [0.003, 0.03])
+def test_the_settle_tolerance_moves_no_position_interval(null_fe_cr, weak_fe_cr,
+                                                         tol, monkeypatch):
+    """``PARAMETER_INTERVAL_CHI2_TOL`` here: when a refit counts as settled.
+    Three times either way moves neither the χ² the verdict is read on nor the
+    interval's end by a hundredth."""
+    from rietx.strategy import cosited_support
+
+    monkeypatch.setattr(cosited_support, "PARAMETER_INTERVAL_CHI2_TOL", tol)
+    for shipped, moments in ((null_fe_cr, mixed(0.0, 0.0)),
+                             (weak_fe_cr, mixed(1.2, 0.8))):
+        again = fit(moments, mixed(2.0, 1.0))
+        (was,), (now,) = (r._position_nulls[1].values() for r in (shipped, again))
+        assert now.delta == pytest.approx(was.delta, abs=0.01 * was.cut)
+        assert (now.interval is None) == (was.interval is None)
+        if was.interval is not None:
+            assert now.interval.lower == was.interval.lower
+            assert now.interval.upper == pytest.approx(was.interval.upper, rel=0.01)
+    assert null_fe_cr._position_nulls[1][PAIR].interval is not None
+
+
 def test_an_occupancy_tied_to_a_variable_leaves_the_position_untested():
     """Round 5, finding 1 of #1725: occ0 = x, occ1 = 1 - x with ``vars.x``
     free is the usual mixed-site constraint.  The tied occupancies are rows of

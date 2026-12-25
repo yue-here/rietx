@@ -24,6 +24,7 @@ second half of the module tests (``Refinement.profile_fraction``).  The
 numbers the manual's QPA chapter quotes are this module's.
 """
 
+import dataclasses
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +36,7 @@ from rietx.model.forward import compile_model
 from rietx.model.profiles.caglioti import gaussian_fwhm, lorentzian_fwhm
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
-from rietx.schemas.fraction import FractionProfile
+from rietx.schemas.fraction import FRACTION_PROFILE_N_FWHM, FractionProfile
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
@@ -257,7 +258,7 @@ def _range_at(monkeypatch, ref, data, **grid) -> tuple[float, float]:
 
     with monkeypatch.context() as m:
         for name, value in grid.items():
-            m.setattr(fraction_profile, f"FRACTION_PROFILE_{name}", value)
+            m.setattr(fraction_profile, name, value)
         profile = ref.profile_fraction(data, "CaF2")
     assert profile.fit_admissible
     return profile.range_low, profile.range_high
@@ -271,12 +272,17 @@ GRID_CASES = [(CONTROL_SCALE, None), (4e-5, None), (4e-4, None), (TRACE_SCALE, H
 @pytest.mark.parametrize(("scale", "hump"), GRID_CASES)
 def test_the_grid_only_finds_the_basins(scale, hump, monkeypatch):
     """``FRACTION_PROFILE_N_FWHM`` and ``_FWHM_MIN``: each end of the range is
-    solved, so neither moves one by a tenth of an esd (WP-2017 group O).  Run
+    solved, so neither moves one by a tenth of an esd (WP-2017 group O), nor
+    does the χ² tolerance an end is solved to and a dip is followed at.  Run
     as given, the same default grid misses the ends by 0.3 to 1.4 esd."""
     ref, result, data = _fitted(scale, hump)
     bar = 0.1 * result.qpa.phases[1].weight_fraction_stderr
     shipped = _range_at(monkeypatch, ref, data)
-    for grid in ({"N_FWHM": 7}, {"N_FWHM": 33}, {"FWHM_MIN": 0.003}, {"FWHM_MIN": 0.03}):
+    for grid in ({"FRACTION_PROFILE_N_FWHM": 7}, {"FRACTION_PROFILE_N_FWHM": 33},
+                 {"FRACTION_PROFILE_FWHM_MIN": 0.003},
+                 {"FRACTION_PROFILE_FWHM_MIN": 0.03},
+                 {"PARAMETER_INTERVAL_CHI2_TOL": 0.003},
+                 {"PARAMETER_INTERVAL_CHI2_TOL": 0.03}):
         assert _range_at(monkeypatch, ref, data, **grid) == pytest.approx(
             shipped, abs=bar), grid
     if hump is None:
@@ -291,7 +297,7 @@ def test_the_reach_of_the_grid_decides_which_basins_are_seen(multimodal, monkeyp
     fixture's hump basin is past the grid, and the range reads as one basin's."""
     ref, _, data = multimodal
     assert _range_at(monkeypatch, ref, data)[1] > 0.5
-    assert _range_at(monkeypatch, ref, data, FWHM_MAX_SPAN=0.3)[1] < 0.03
+    assert _range_at(monkeypatch, ref, data, FRACTION_PROFILE_FWHM_MAX_SPAN=0.3)[1] < 0.03
 
 
 def test_an_end_where_chi2_jumps_is_pinned_and_the_search_stops():
@@ -306,6 +312,33 @@ def test_an_end_where_chi2_jumps_is_pinned_and_the_search_stops():
         _solve_end(chi2, (0.3, 0.1), (1.5, height), 0.0, 1.0)
         assert max(x for x in seen if x < 0.7) == pytest.approx(0.7, rel=1e-7)
         assert len(seen) < 100, (height, len(seen))
+
+
+def test_every_refit_of_a_search_runs_as_the_fit_it_is_read_against(
+        control, monkeypatch):
+    """The refits between the grid's points start from earlier refits, and still
+    run under the settings of the step the caller returned to, a peak window's
+    slack among them (#2607), never those of the fit that came after it."""
+    _, _, data = control
+    ref = rx.Refinement(*_models(CONTROL_SCALE, FITTED_BACKGROUND_TERMS))
+    stages = [*PLAN.stages[:-1],
+              dataclasses.replace(PLAN.stages[-1], window_slack_deg=0.3)]
+    fit = ref.fit(data, telemetry=False, plan=RefinementPlan(stages=stages))
+    ref.fit(data, telemetry=False,
+            plan=RefinementPlan(stages=[Stage("later", ["phases.0.scale"])]))
+    ref.checkout(fit.node_id)
+    ref.report()
+    ran, run_stage = [], rx.Refinement.run_stage
+
+    def spy(self, data, stage, **kw):
+        ran.append((stage.window_slack_deg, kw["shift_over_esd_tol"]))
+        return run_stage(self, data, stage, **kw)
+
+    monkeypatch.setattr(rx.Refinement, "run_stage", spy)
+    profile = ref.profile_fraction(data, "CaF2")
+    assert len(ran) == len(profile.points) > FRACTION_PROFILE_N_FWHM + 1
+    assert set(ran) == {(0.3, None)}
+    assert profile.fit_admissible and profile.excess < 1.0
 
 
 def test_the_profile_moves_nothing(multimodal, multimodal_profile):

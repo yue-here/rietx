@@ -141,7 +141,7 @@ def test_a_table_of_numbers_is_found_or_declared(monkeypatch):
     stale = sorted(set(names) - _audit.constants().keys())
     assert not stale, f"TABLES names the walk does not find: {stale}"
     monkeypatch.undo()
-    assert len(_audit.TABLES[_audit.UNPLACED]) <= 13, (
+    assert len(_audit.TABLES[_audit.UNPLACED]) <= 7, (
         "a choice gets a row; this group holds what 2026-12-24 found and only shrinks")
 
 
@@ -204,8 +204,16 @@ def test_an_audited_row_carries_its_evidence():
                 f"{row.name}: an audited {row.kind} row states its kind under "
                 "DESIGN.md § Rules, 1")
         if row.tier == 3 or (row.tier == 2 and row.kind == "action"):
-            assert row.grounds and row.approved, (
-                f"{row.name}: tier {row.tier} {row.kind} needs grounds and approved")
+            assert row.grounds, f"{row.name}: tier {row.tier} {row.kind} needs grounds"
+            assert bool(row.approved) != (row.name in _audit.AWAITING_APPROVAL), (
+                f"{row.name}: tier {row.tier} {row.kind} needs a dated approval, or a "
+                "place in AWAITING_APPROVAL, and never both")
+
+
+def test_the_rows_awaiting_an_approval_only_shrink():
+    assert all(ROWS[name].tier == 3 for name in _audit.AWAITING_APPROVAL)
+    assert len(_audit.AWAITING_APPROVAL) <= 2, (
+        "a new tier-3 row enters with its approval; this holds what 2026-12-25 found")
 
 
 def test_every_unaudited_row_is_on_the_baseline():

@@ -87,7 +87,7 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
   accept or decline.
 
 - **From WP-2013 (2026-11-03, PR #1369): a reader default the hump ruling left standing.** `HumpComponent.position` is now required of a caller (maintainer, 2026-11-02), because the old 0.0 placed a hump below any measured range. `io/recipe.py`'s background-peak builder still writes `0.0 if pos is None`, silently, so a PowderLine recipe whose `single_peaks` entry has no position gets the placeholder the ruling removed, and a flagged position starts its refinement there. Refusing it or reporting it changes what `read_recipe` returns, so it goes to the maintainer before merge (memory rule on reader output). No recipe with a null position has been seen; whether PowderLine writes one is unchecked. Still open; on the maintainer's list of 2026-11-16.
-- **From WP-2001 (2026-10-19): numbers inside a dict, list or array.** Done 2026-12-24 (handover): the walk sees them, and `_audit.TABLES` lists the containers that choose nothing. Thirteen choices stay there for their area's owner.
+- **From WP-2001 (2026-10-19): numbers inside a dict, list or array.** Done 2026-12-24 (handover): the walk sees them, and `_audit.TABLES` lists the containers that choose nothing. Seven choices stay there for their area's owner.
 - **From [2014](2014-a-heuristic-meets-the-judge-on-every-path.md)'s close, confirmed 2026-11-17: a silent repair in the FullProf reader.** `fullprof._OCCUPANCY_RTOL = 5e-3` lets per-site occupancy ratios spread 0.5 % and then builds 1.0 on every site with no diagnostic (`io/projects/fullprof.py` around lines 2364 and 3635). A probe that scaled one site's Occ by 0.996 built every site full with no record; 0.995 is refused. The constant's comment puts the file's rounding at 2e-5. The same constant gates the magnetic Scale × f² match (around line 2730). A fix adds a record or narrows the bound, and either changes what `read_project` returns, so it goes to the maintainer. The row is a tier-3 candidate in `2006-batch/tiers.md`.
 - **2026-10-20, from [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md): declared names with no writer.** `PhaseMicrostructure.separable` and `.size_strain_collinearity` (written only on the report's copy) and `ProjectFormat.refuses` (set by no member). Re-checked 2026-11-17; the write, retire or document choice is in `2006-batch/surface.md` for the maintainer. The third, `SuggestedAction.vetoed_by`'s docstring, was fixed in part 2.
 - **2026-11-28, from the issue triage (issue #1629, WP-1448's follow-ups): two constants whose
@@ -379,13 +379,18 @@ one atom. Both rows are tier 3 with his date, and `UNAUDITED_BASELINE` is two sh
   Five numbers were choices with no row. `_NS_PER_ELEMENT` moves no answer. `RIDING_LENGTHS` is SHELXL's and
   International Tables'. `_DEBYE_NODES` and `_R_GRID_N` are tier 1 on new tests. `_R_GRID_LIMIT` is tier 3: a March r
   past 0.25-4 is reported as texture with no number, and corundum planted at 0.2 shows it.
-  Thirteen more are choices in indexing, magnetic structures, distortion modes and time of flight. They stand in
+  Seven more are choices in indexing, magnetic structures and distortion modes. They stand in
   `TABLES`' last group, which a test only lets shrink, for Mike to place: `_ASSUMED_ION_SLJ`, `_G_REQUIRED_Z`,
-  `_TRIGONAL_POINTS`, `SEARCH_PRESETS`, `SEARCH_PRESET_INFO`, `extinction._FORMS1` and `_FORMS2`,
-  `svd.CONTROL`, `order_parameter._SIMPLE`, `subgroups._GENERIC_METRIC` and `_PROBE_POINTS`,
-  `topas_tof._D_SAMPLES`, `refine._FLAT_AXIS_TEST_DIRECTIONS`.
-  `PARAMETER_FAMILY_ORDER` is a choice too, tiered inside the `Refinement.fit:plan` row. The generality judge found
-  it and the first three. It read about half of the list. No default or warning threshold came out of this.
+  `_TRIGONAL_POINTS`, `svd.CONTROL`, `order_parameter._SIMPLE`, `subgroups._GENERIC_METRIC` and `_PROBE_POINTS`.
+  A default run reads the first four today.
+  `PARAMETER_FAMILY_ORDER` is a choice too, tiered inside the `Refinement.fit:plan` row.
+  No default or warning threshold came out of this.
+  *The second reading (2026-12-25, on the stack).* The generality judge opened all 113 names, where the first reading took
+  about half. It moved six out of the last group: four were not choices of their own, and `extinction._FORMS2` and
+  `refine._FLAT_AXIS_TEST_DIRECTIONS` have rows on tests that existed. `extinction._AXES` and `_ZONES` were exempt and now have rows.
+  It also found a defect. `solve.cluster` looked for the nearest image in one shell of cells, and in a long oblique cell
+  missed it (11 % of pairs at 25 × 5 × 5 Å, β 130°, by up to 1.3 Å). It now searches as far as the first distance reaches.
+  `_audit.AWAITING_APPROVAL` is new: a tier-3 row nobody has approved stands there, without a date.
 
 - **2026-12-24 (2nd session)** — The last reader limits that had no source now have one, or a brief.
   Branch `wp2006-last-reader-limits`, with no PR of its own: it joins a batch.

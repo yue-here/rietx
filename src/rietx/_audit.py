@@ -118,7 +118,8 @@ _STATES_AMBIGUITY = ("code", "action", "default")
 @dataclasses.dataclass(frozen=True)
 class Row:
     """One heuristic.  ``grounds`` and ``approved`` are required on a tier-3
-    row and on a tier-2 action row, and ``approved_by`` says whose approval
+    row and on a tier-2 action row (bar the names in
+    :data:`AWAITING_APPROVAL`, which have no ``approved``), and ``approved_by`` says whose approval
     the date is: ``"checked"`` (the ``generality-review`` judge agreed) is
     allowed on a tier-3 constant or suggestion row, and on a tier-3 indexing
     or structure-solution default whose ``grounds`` open "Search heuristic",
@@ -145,6 +146,14 @@ class Row:
 
 
 _PACKAGE = pathlib.Path(__file__).resolve().parent
+
+#: The tier-3 rows whose owner has not approved them yet, and who that is.  Such
+#: a row has no ``approved``, so nothing reads as an approval nobody gave.  The
+#: row still says the case for its value.  It only shrinks.
+AWAITING_APPROVAL: dict[str, str] = {
+    "rietx.params.vector.CELL_SAFETY_PAD_A": "the maintainer",
+    "rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS": "Mike",
+}
 
 #: :data:`TABLES`' group of choices that still owe a row.  It only shrinks.
 UNPLACED = "a choice still without a row, listed for its area's owner (WP-2006)"
@@ -188,6 +197,8 @@ TABLES: dict[str, tuple[str, ...]] = {
         "crystallography.superspace.symbols._TETRA",
         "crystallography.superspace.symbols._VALUES",
         "indexing.engines.IDENTITY_CHANGE",
+        # the one form a single index has
+        "indexing.extinction._FORMS1",
         "indexing.qspace._AF_FACTOR",
         "indexing.quality._LAUE_ORBIT_FACTOR",
         "indexing.quality._MAX_CENTRING",
@@ -219,8 +230,6 @@ TABLES: dict[str, tuple[str, ...]] = {
         "crystallography.wyckoff._VOIGT",
         "indexing.dichotomy._FACE_LETTERS",
         "indexing.dichotomy._OFFDIAG_PARTNERS",
-        "indexing.extinction._AXES",
-        "indexing.extinction._ZONES",
         "indexing.qspace._AF_INDEX",
         "indexing.reduce._AF_COL",
         "indexing.reduce._AF_ROW",
@@ -249,7 +258,9 @@ TABLES: dict[str, tuple[str, ...]] = {
         "strategy.staged._U_ORDER",
     ),
     "built from numbers that have their own rows": (
-        "model.profiles.faddeeva._WEIDEMAN_A",          # _WEIDEMAN_N and _L
+        "indexing.engines.SEARCH_PRESETS",              # QUICK_TOTAL_BUDGET_SECONDS
+        "io.projects.topas_tof._D_SAMPLES",             # _D_SAMPLE_RANGE and _COUNT
+        "model.profiles.faddeeva._WEIDEMAN_A",          # WEIDEMAN_N, _WEIDEMAN_L
         "params.expression._GL_U",                      # _DEBYE_NODES
         "params.expression._GL_W",
         "params.vector.FLOOR_SEEDS",                    # FLOOR_SEED_DEG and _UM2
@@ -258,10 +269,12 @@ TABLES: dict[str, tuple[str, ...]] = {
         "schemas.instrument.TCHZ_BOUNDS",               # ProfileTCHZ:u, v, w, x, y
         "schemas.instrument.TCHZ_DEFAULTS",
         "schemas.instrument._TCHZ_CEILING",
-        "strategy.staged._EXTRA_COMPONENT_STAGE",
+        "strategy.staged._EXTRA_COMPONENT_STAGE",       # StageSpec's defaults only
         "strategy.staged._ROUGHNESS_STAGE",             # ROUGHNESS_SEED
     ),
     "values no answer reads": (
+        # what each preset is for and the times it was measured at, as printed
+        "indexing.engines.SEARCH_PRESET_INFO",
         # a placeholder inside every function's domain, where if() is dead
         "params.expression._SAFE",
         # {min, max, unit} an unbounded Parameter is spelled with
@@ -277,13 +290,7 @@ TABLES: dict[str, tuple[str, ...]] = {
         "crystallography.representation.subgroups._GENERIC_METRIC",
         "crystallography.representation.subgroups._PROBE_POINTS",
         "crystallography.satellites._TRIGONAL_POINTS",
-        "indexing.engines.SEARCH_PRESETS",
-        "indexing.engines.SEARCH_PRESET_INFO",
-        "indexing.extinction._FORMS1",
-        "indexing.extinction._FORMS2",
         "indexing.svd.CONTROL",
-        "io.projects.topas_tof._D_SAMPLES",
-        "refine._FLAT_AXIS_TEST_DIRECTIONS",
     ),
 }
 
@@ -458,6 +465,8 @@ def normal(value: object) -> object:
         return int(value)
     if isinstance(value, numbers.Real):
         return float(value)
+    if isinstance(value, np.ndarray):
+        return normal(value.tolist())
     if isinstance(value, (tuple, list)):
         return tuple(normal(v) for v in value)
     if isinstance(value, dict):
@@ -7235,7 +7244,8 @@ ROWS: tuple[Row, ...] = (
                   "Acta Cryst. C71, 3); neutron column: International Tables Vol. C (3rd ed.) "
                   "Table 9.5.1.1, the means over neutron structures. The module docstring names "
                   "the row behind each, and the one pairing that is not like for like (NH, "
-                  "SHELXL's planar N-H beside X2N-H)")),
+                  "SHELXL's planar N-H beside X2N-H). Rests on the citations: SHELXL is not one of the "
+                  "seven Rietveld programs, whose defaults were not checked")),
     Row("rietx.crystallography.riding.RIDING_MIN_SEPARATION", "constant", tier=1, value=1e-06,
         evidence=('degenerate-geometry floor: an H closer than 1e-6 A to its parent has no '
                   'direction to ride along and is refused by name (riding.py:49-50, 112-116); '
@@ -7905,6 +7915,48 @@ ROWS: tuple[Row, ...] = (
                   "development data."),
         grounds="Kept on both grounds, ruled 2026-10-21 (PR #939).",
         approved="2026-10-21"),
+    Row("rietx.indexing.extinction._AXES", "constant", tier=1,
+        value=(('h00', 3, ('h',), (0,)),
+               ('0k0', 4, ('k',), (1,)),
+               ('00l', 5, ('l',), (2,)),
+               ('hh0', 6, ('h',), (0,)),
+               ('hhh', 7, ('h',), (0,))),
+        evidence=("the axes a printed reflection condition can be stated on. Reports only: the "
+                  "screen reads the absence set, and a missing entry leaves conditions_complete "
+                  "False. The four lists are tested as one, which names the absences of 549 of "
+                  "the 550 settings, all but C 4 2 21 "
+                  "(tests/test_extinction_symbol.py::test_the_condition_derivation_is_measured_over_the_whole_table)")),
+    Row("rietx.indexing.extinction._FORMS2", "constant", tier=1,
+        value=(((1, 0), '{0}'),
+               ((0, 1), '{1}'),
+               ((1, 1), '{0}+{1}'),
+               ((1, -1), '{0}-{1}'),
+               ((2, 1), '2{0}+{1}'),
+               ((1, 2), '{0}+2{1}'),
+               ((2, -1), '2{0}-{1}'),
+               ((3, 1), '3{0}+{1}')),
+        evidence=("the linear forms a printed condition can take on a zone, simplest first. "
+                  "Reports only: the screen reads the absence set, and a missing entry leaves "
+                  "conditions_complete False. The four lists are tested as one, which names the "
+                  "absences of 549 of the 550 settings, all but C 4 2 21 "
+                  "(tests/test_extinction_symbol.py::test_the_condition_derivation_is_measured_over_the_whole_table)")),
+    Row("rietx.indexing.extinction._ZONES", "constant", tier=1,
+        value=(('0kl', 0, ('k', 'l'), (1, 2)),
+               ('h0l', 1, ('h', 'l'), (0, 2)),
+               ('hk0', 2, ('h', 'k'), (0, 1)),
+               ('hhl', -1, ('h', 'l'), (0, 2)),
+               ('h-hl', -2, ('h', 'l'), (0, 2)),
+               ('hkk', -3, ('h', 'k'), (0, 1)),
+               ('hkh', -4, ('h', 'k'), (0, 1)),
+               ('hk-k', -5, ('h', 'k'), (0, 1)),
+               ('hk-h', -6, ('h', 'k'), (0, 1)),
+               ('h-2hl', -7, ('h', 'l'), (0, 2)),
+               ('-2hhl', -8, ('k', 'l'), (1, 2))),
+        evidence=("the zones a printed reflection condition can be stated on. Reports only: the "
+                  "screen reads the absence set, and a missing entry leaves conditions_complete "
+                  "False. The four lists are tested as one, which names the absences of 549 of "
+                  "the 550 settings, all but C 4 2 21 "
+                  "(tests/test_extinction_symbol.py::test_the_condition_derivation_is_measured_over_the_whole_table)")),
     Row("rietx.indexing.extinction._MODULI", "constant", tier=1, value=(2, 3, 4, 6),
         evidence=("Physics: crystallographic translations (centring, glide and screw "
                   "components) are 1/2, 1/3, 1/4 or 1/6 of a lattice vector, so these are the "
@@ -10940,10 +10992,11 @@ ROWS: tuple[Row, ...] = (
                   "per-stage cell window, which WP-2017 group H removed; the trigger that puts a "
                   "runaway cell back keeps it, so a 10 A cell is reset past 1.55 A of movement and "
                   "a 4 A one past 0.65. The 1.5 A floor the two shared is gone: it "
-                  "could act only on a cell under 1.9 A"),
-        grounds=("Part of the reset's trigger, which no honest stage reaches (B8): the worst "
-                 "honest single-stage move is 2.8e-4 of the length. Tier 3 on 2026-10-20."),
-        approved="2026-10-20"),
+                  "could act only on a cell under 1.9 A. tests/test_cell_runaway_safety.py checks "
+                  "the formula with the constant imported, so no test pins the 0.05"),
+        grounds=("Part of the reset's trigger, which no honest stage reaches: the worst "
+                 "honest single-stage move is 2.8e-4 of the length. The brief ruled on 2026-10-19 "
+                 "(B8) gave the trigger as 15 % and 6 deg and did not name the pad.")),
     Row("rietx.params.vector.DISTORTION_DRIFT_TOL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the write-back stores what the affine rows compute, which a "
                   "numpy sum meets to ~1e-16 (docstring); refusing past it protects a "
@@ -11166,6 +11219,12 @@ ROWS: tuple[Row, ...] = (
                  "Claude 2026-12-24, checked blind (docs/wp/2005-batch/rulings.md)."),
         approved="2026-12-24",
         approved_by="checked"),
+    Row("rietx.refine._FLAT_AXIS_TEST_DIRECTIONS", "constant", tier="invariant",
+        value=((0.48, 0.36, 0.8), (-0.64, 0.6, 0.48)),
+        evidence=("answer-invariant: two generic directions a free rotation is tested at; other "
+                  "pairs leave the hold, the axis to 1e-3 deg and every row to 1e-12 "
+                  "(tests/test_hand_row_claims.py::"
+                  "test_the_flat_axis_test_directions_leave_the_hold_and_the_answer)")),
     Row("rietx.refine.MOMENT_PROBE_ANGLE_RAD", "constant", tier=3, value=0.1,
         evidence=("WP-1327, WP-1929: on Cr2WO6 4 K (HB-2A) a 1e-6 step reads 5e-7 of the modulus "
                   "response at a determined direction, the 0.1 rad turn ~1e0; both signs tried "
@@ -12074,15 +12133,15 @@ ROWS: tuple[Row, ...] = (
                   "CaF2, three width terms, two ranges): since the ends are solved, 0.3 and 0.7 "
                   "leave them within 0.003 esd on the nine fits with one basin. "
                   "Failing case: the two-basin fixture, whose second basin starts past 0.3 of "
-                  "the span, so at 0.3 the range ends at 1.4 wt % instead of 77 and at 0.7 at 90 "
+                  "the span, so at 0.3 the range ends under 3 wt % and at 0.5 past 50 "
                   "(tests/test_qpa_multimodal.py::"
-                  "test_the_reach_of_the_grid_decides_which_basins_are_seen). A basin past the "
-                  "limit goes unseen"),
+                  "test_the_reach_of_the_grid_decides_which_basins_are_seen; 1.4 and 77 as "
+                  "measured, and 90 at 0.7). A basin past the limit goes unseen"),
         grounds=("A limit on how broad a phase the profile asks about, so a test bounds its error "
                  "on one-basin fits alone; no fitted value moves. At half the span the windows a "
                  "stage froze still hold the peak; the measured margin runs to 0.7. Dissent: a "
                  "refiner who takes a line half as wide as the pattern for a background and not a "
-                 "phase, whom fwhm= serves. Tier 3 under B10 option 2 (ruled 2026-10-19)."),
+                 "phase, whom fwhm= serves. Tier 3 under B12 (ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.schemas.fraction.FRACTION_PROFILE_FWHM_MIN", "constant", tier=3, value=0.01,
         evidence=("the grid finds the basins, and refits "
@@ -12360,11 +12419,12 @@ ROWS: tuple[Row, ...] = (
                   "(the generality judge, 2026-10-23 and 2026-12-24)"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 option 2; "
                  "tier 3, since the test bounds its error over one-crossing profiles alone and the "
-                 "walk cannot tell that it met another (B10 option 2, ruled 2026-10-19)."),
-        approved="2026-10-19"),
+                 "walk cannot tell that it met another (the class reading of B10 option 2; B12 had it "
+                 "invariant, which WP-2017 disproved)."),
+        approved="2026-12-25", approved_by="checked"),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_CHI2_TOL", "constant", tier=1, value=0.01,
-        evidence=("numerical setting with a domain test (tests/test_parameter_interval.py, its last "
-                  "section): on closed-form profiles of five shapes (quadratic, a dead column's quartic, "
+        evidence=("numerical setting with a domain test in each of its three readers. The profile "
+                  "interval (tests/test_parameter_interval.py, its last section): on closed-form profiles of five shapes (quadratic, a dead column's quartic, "
                   "stiffening, a counting likelihood, a kink) at five scales from 1e-3 to 100 of the "
                   "walk's step, a refit called settled at 1 % of the cut leaves an end inside 0.1 "
                   "of the step where the end is within 1.96 steps and inside 5 % of its distance "
@@ -12372,7 +12432,13 @@ ROWS: tuple[Row, ...] = (
                   "minimum 1 % of the cut under the fit's chi2 moves an end by at most half a percent "
                   "of its distance on a quadratic, and inside the bar on all five; 0.003 and 0.03 hold "
                   "both rows of the LaB6 fixture. WP-2017 group O (2026-11-16): 0.003 and 0.03 moved no "
-                  "end more than 1.4e-4 plain esd on 14 rows of five fits")),
+                  "end more than 1.4e-4 plain esd on 14 rows of five fits. The fraction profile, where it is "
+                  "also the dip a search follows: 0.003 and 0.03 move no end by a tenth of an esd on "
+                  "four synthetic mixtures, the two-basin one among them (tests/test_qpa_multimodal.py::"
+                  "test_the_grid_only_finds_the_basins). The moment test of two atoms on one position: "
+                  "0.003 and 0.03 move neither its chi2 by 1 % of the cut nor its interval by 1 % "
+                  "(tests/test_magnetic_cosited_support.py::"
+                  "test_the_settle_tolerance_moves_no_position_interval)")),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_LEVEL", "constant", tier=2, value=0.95,
         evidence=("Venzon & Moolgavkar (1988) Appl. Statist. 37, 87 for the interval; 95 % is the "
                   "conventional level and the caller's argument (docstring)")),
@@ -12389,18 +12455,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("read by strategy.cosited_support alone since 2026-12-24, when the profile interval "
                   "lost its cap (it refits until chi2 stops falling, inside max_refits). Over the 93 "
                   "points tests/test_magnetic_cosited_support.py settles (2026-12-24, Windows "
-                  "x86_64, synthetic two-site fixtures), 82 take two refits and 11 take three, so 8 is "
-                  "bit-identical and the cap was not reached. Past it a point keeps the lowest chi2 it "
-                  "saw, though that may still be falling. On the profile interval WP-2017 group O "
-                  "(2026-11-16) saw two of 14 rows use all four and settle there"),
-        grounds=("A numerical setting, on the default path since B2 option 2 and since "
-                 "2026-12-24 of the co-sited moment test alone; tier 3 with a test bounding its "
-                 "error over the claimed domain owed, tier 1 once it passes (B10 option 2, ruled "
-                 "2026-10-19). "
-                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Rulings received, third round (2026-10-19), "
-                 "§ Rulings received, fourth round (2026-10-20)."),
-        approved="2026-10-19"),
+                  "x86_64, one family of synthetic two-site fixtures), 82 take two refits and 11 take "
+                  "three, so 8 is bit-identical and the cap was not reached. Failing case, not seen: "
+                  "a refit still falling after four keeps too high a chi2 at zero moment, so "
+                  "MOMENT_UNSUPPORTED can read a moment as supported that is not"),
+        grounds=("A numerical setting of the test for two magnetic atoms on one position. The "
+                 "approval of 2026-10-19 was for the profile walk, which reads it no more.")),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_XTOL", "constant", tier=1, value=0.001,
         evidence=("numerical setting with a domain test (tests/test_parameter_interval.py, its last "
                   "section): on closed-form profiles of five shapes (quadratic, a dead column's quartic, "

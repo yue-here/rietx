@@ -351,8 +351,6 @@ class _ClosedForm:
     a refit on last stage's peak windows has: a probe starts ``excess`` cuts
     above its settled χ²."""
 
-    _plan_settings: dict = {}
-
     def __init__(self, profile, *, left=0.0, excess=0.0):
         self.profile, self.left, self.excess = profile, left, excess
         self.value, self.above = 0.0, 0.0
@@ -367,7 +365,7 @@ class _ClosedForm:
         [self.value] = values.values()
         self.above = self.excess * CUT
 
-    def run_stage(self, data, stage, **_):
+    def _run_refit(self, data, name, **_):
         from types import SimpleNamespace
 
         self.above *= self.left

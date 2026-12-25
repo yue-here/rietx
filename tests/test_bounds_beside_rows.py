@@ -12,6 +12,8 @@ sign, so a bound that held the answer read ``at_bound=False``.  Checked here:
 * a site whose three occupancies are tied to fill it, with only one species in
   the data: the free species on its limit is reported whichever is tied, and
   its profile interval opens on the right side;
+* a step returned to in the history gives every interval the fit gave, a held
+  phase's among them;
 * an undetermined limit reads ``at_bound=None`` in a result, a joint one and a
   history step, and raises no finding.
 """
@@ -169,29 +171,44 @@ def _xray():
     return rx.Instrument.debye_scherrer(wavelength=0.7)
 
 
-@pytest.fixture(scope="module", params=["Zn", "Zr"], ids=lambda s: f"{s} tied")
-def site(request):
+def _counted():
+    """The pattern of Ca alone, with counting noise."""
     tt = np.arange(8, 90, 0.03)
     y0 = np.asarray(rx.Refinement(_site((0, 0, 1)), _xray(),
                                   history=False).predict(tt))
     k = 2e4 / y0.max()
     y = np.random.default_rng(0).poisson(y0 * k + 100) / k
-    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
+    return rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
                           sigma=(np.sqrt(np.maximum(y * k, 1)) / k).tolist())
-    tied = SPECIES.index(request.param)
+
+
+def _tied_to_fill(tied, *, beside=(), history=False):
+    """The refinement with species ``tied`` making up the site, its plan, and
+    the free species' occupancies, the one not in the data first."""
+    tied = SPECIES.index(tied)
     free = [j for j in range(3) if j != tied]
-    ref = rx.Refinement(_site((0.34, 0.33, 0.33)), _xray(), history=False)
+    structure = _site((0.34, 0.33, 0.33))
+    structure.phases.extend(beside)
+    ref = rx.Refinement(structure, _xray(), history=history)
     for j in range(3):
         ref.structure.phases[0].atoms[j].occ.min = 0.0
     ref.structure.phases[0].atoms[free[0]].occ.min = FLOOR
     ref.tie(OCC.format(tied), {OCC.format(j): -1.0 for j in free}, offset=1.0)
-    base = ["phases.0.scale", "instrument.background.c*"]
+    base = ["phases.*.scale", "instrument.background.c*",
+            *(f"phases.{i}.cell.*" for i in range(1, 1 + len(beside)))]
     plan = rx.RefinementPlan(stages=[
         rx.Stage("s", base), rx.Stage("o", base + [OCC.format(j) for j in free])])
+    return ref, plan, [OCC.format(j) for j in free]
+
+
+@pytest.fixture(scope="module", params=["Zn", "Zr"], ids=lambda s: f"{s} tied")
+def site(request):
+    data = _counted()
+    ref, plan, free = _tied_to_fill(request.param)
     result = ref.fit(data, plan=plan, telemetry=False)
     OUT.mkdir(exist_ok=True)
     result.plot(OUT / f"bounds_beside_rows_{request.param}_tied.png")
-    return ref, result, data, OCC.format(free[0])
+    return ref, result, data, free[0]
 
 
 def test_the_free_species_on_its_limit_is_reported_whichever_is_tied(site):
@@ -214,6 +231,38 @@ def test_its_profile_interval_opens_away_from_the_limit(site):
     # starts below its floor, the refit refuses it and no end is found
     assert interval.points and all(p.value > FLOOR for p in interval.points)
     assert interval.upper_stop != "bound"
+
+
+def test_a_step_returned_to_gives_the_intervals_the_fit_gave():
+    """A limit held beside a row, an absent phase's held cell and a return in
+    the history, together.  The step's own record says which side each limit is
+    on and what the fit held, so every end comes back to the bit."""
+    absent = rx.Phase(
+        name="absent", space_group="F m -3 m", cell=rx.Cell.cubic(5.0),
+        scale=rx.Parameter(value=1e-6),
+        atoms=[rx.Atom(label="Ni", species="Ni", x=rx.Parameter(value=0.0),
+                       y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0),
+                       occ=rx.Parameter(value=1.0), biso=rx.Parameter(value=0.4))])
+    data = _counted()
+    ref, plan, (limited, present) = _tied_to_fill("Zr", beside=[absent], history=True)
+    fit = ref.fit(data, plan=plan, telemetry=False)
+    assert fit.stages[-1].held == ["phases.1.cell.a"]
+    paths = [limited, present, "phases.1.scale"]
+
+    def intervals():
+        found = [ref.profile_interval(data, p) for p in paths]
+        return [(i.lower, i.lower_stop, i.upper, i.upper_stop, i.one_sided,
+                 [(p.value, p.chi2) for p in i.points]) for i in found]
+
+    live = intervals()
+    assert live[0][:2] == (FLOOR, "bound") and live[0][4]
+    assert live[1][1] == "threshold"
+    assert live[2][1] == "bound" and live[2][3] == "threshold"
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("later", ["phases.0.scale"])]), telemetry=False)
+    ref.checkout(fit.node_id)
+    ref.report()
+    assert intervals() == live
 
 
 # -- the third state
