@@ -1170,6 +1170,11 @@ waits on Yue's word on the stored key's name.**
   `profile_interval` runs as a stage, so it sets the flags aside and writes one more history step:
   57 steps for 28 refits where a caller's own flags gave 47. The interval, the parameter count and
   the Le Bail and Rietveld stages after it are the same in both.
+- *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite). Readers, recipe, audit and FAP: 3011 passed,
+  1 xfailed. Fits, series, joint fits, Pawley, Le Bail, history, the GUI server, manual, skill and
+  examples (85 files): 5615 passed, 10 skipped, 21 xfailed, and one failure, a manual page over its length
+  cap, since cut and green. Slow rows of 11 files: 67 passed. CI's lints and the manual with `-W` pass,
+  Vale has no error, and `tests.reader_output` is unchanged against the stack.
 - **Next:** Yue's answers, then part C. Mike's word on 3 and 4 can follow the merge.
 
 ### 2026-12-25 (ghostshift runner) — a group whose rows are all held wears the padlock
