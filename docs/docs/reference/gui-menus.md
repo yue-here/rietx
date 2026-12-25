@@ -341,6 +341,10 @@ Choosing it shows the same words under the plan's name, and the project's plan
 stays as it was. The built-in plan the project holds is never greyed, even after
 an edit.
 
+A built-in plan follows the instrument's geometry. Switch a capillary to
+Bragg-Brentano, and `Standard (profile only)` refines the displacement in
+place of the zero shift. A plan you edited stays as it is.
+
 | Plan | Greyed when |
 |---|---|
 | the three `Lab` plans | the source is neutrons |

@@ -133,6 +133,8 @@ export interface InstrumentEdit {
   held?: string[];
   /** each renumbered point's old path → its new one (WP-2382) */
   renamed?: Record<string, string>;
+  /** the preset a new geometry expanded again (WP-2369), else null */
+  plan?: string | null;
   ended: string[];
 }
 

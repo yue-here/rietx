@@ -2644,8 +2644,9 @@ class GuiSession:
                 p.refinement.instrument.geometry.kind)
 
     def _plan_follows(self, p: Project, was: tuple) -> str | None:
-        """Expand a stored preset again once the project's method has changed
-        from ``was``, :meth:`_method_now`'s answer before it (WP-2393).
+        """Expand a stored preset again once the project's method (WP-2393)
+        or geometry (WP-2369) has changed from ``was``, :meth:`_method_now`'s
+        answer before it.
 
         The plan is a setting, so no checkout restores it, and one expanded
         for Pawley never frees a Rietveld phase's scale.  Returns the preset it
@@ -2688,6 +2689,10 @@ class GuiSession:
         (WP-2212, WP-2229's finding 8). ``release_after`` says the release ran
         after the edit, as it must on an old model with no table, so the
         script repeats the two in that order.
+
+        A stored preset is expanded again where the edit changed the geometry,
+        and ``plan`` names it, as a method switch's answer does
+        (:meth:`_plan_follows`).
         """
         self._require_idle()
         p = self._need_project()
@@ -2699,6 +2704,7 @@ class GuiSession:
             # notes are about nothing in it
             files.add(INSTRUMENT_FILE_NOTE, "", [])
         label = body.get("label") or "instrument edited"
+        was = self._method_now(p)
         arms = _register_arms(p.refinement, instrument)
         #: what the two ``set_vary`` calls changed, on the last run of ``apply``
         changed: dict[str, list[str]] = {"freed": [], "fixed": []}
@@ -2733,11 +2739,12 @@ class GuiSession:
         if arms and (arms[0] or arms[1] or arms[2] or arms[5]):
             rehearse(p.refinement, apply)
         node = apply(p.refinement)
+        plan = self._plan_follows(p, was)
         release, _, _, ended, tableless, hold, renamed = (
             arms or ([], [], [], [], False, [], {}))
         return {"node_id": node, "released": release, "freed": changed["freed"],
                 "fixed": changed["fixed"], "release_after": tableless,
-                "held": hold, "renamed": renamed,
+                "held": hold, "renamed": renamed, "plan": plan,
                 "ended": ended, **self.instrument()}
 
     def structure_position(self, body: dict) -> dict:
