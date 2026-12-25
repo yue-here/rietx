@@ -658,8 +658,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                    "list of per-stage findings to merge"),
     "_lebail_stop_diagnostic": (
         (ABSENT,), "a joint fit refuses lebail, so it runs no alternation"),
-    "_lebail_at_cap": (
-        (ABSENT,), "a joint fit refuses lebail, so it runs no partition"),
 }
 
 #: The same rule one rank down, over :class:`~rietx.strategy.staged.GuardReport`'s
