@@ -264,6 +264,10 @@ Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
     node, and on a step older than `RefinementState.excluded_regions` whose channels differ now.
   - A bank has none in a joint fit, as alone: the record's fields are in degrees 2θ. A record in µs
     needs new field names, and time of flight is Mike's.
+  - *Gates* (Windows, Python 3.12, `[dev]`, other runners on the machine): joint, result, replay, history,
+    exporter, GUI server and tree-wide files, all rows: 5036 passed, 4 skipped, and one page over its size cap.
+    With the page cut, the manual, docs and new test files: 222 passed, 1 skipped, strict build included. On the base,
+    9 of the 10 new tests fail. `tests.reader_output` prints the same as the base. No full suite ran.
   *Next:* #1481 items 1 and 2, and task 5 only if ruled.
 - **2026-12-25** — The fit range now has one keyword per unit, as ruled on 2026-12-12 (#2174).
   A time-of-flight bank takes `tof_limits` in µs, any pattern takes `d_limits` in Å, and
