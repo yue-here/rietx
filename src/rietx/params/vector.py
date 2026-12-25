@@ -335,6 +335,11 @@ BANK_ABSENT_PATHS: tuple[str, ...] = (
     *(f"instrument.profile.{name}" for name in ("u", "v", "w", "x", "y")),
 )
 
+#: Where a bank keeps those roles, for each message that must say so.
+BANK_ROLES = ("widths in instrument.source.profile_tof.*, the zero in "
+              "instrument.source.tzero, the position calibration in "
+              "instrument.source.difc/difa")
+
 
 # ``BANK_SIZE_UNITS`` (imported above, defined beside the fields in
 # ``schemas.structure``) is the unit a ``neutron_tof`` table registers each
@@ -3512,9 +3517,7 @@ class ParameterTable:
             raise ValueError(
                 f"{path} cannot vary on a neutron_tof bank: it is a "
                 f"constant-wavelength parameter, and a bank carries its role "
-                f"under its own name (widths in instrument.source.profile_tof.*, "
-                f"the zero in instrument.source.tzero, the position "
-                f"calibration in instrument.source.difc/difa). A bank's table "
+                f"under its own name ({BANK_ROLES}). A bank's table "
                 f"has no {path} row (issue #442)")
 
     def _collect_cw_source(self, source) -> None:

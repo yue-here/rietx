@@ -186,6 +186,12 @@ _KEYWORDS = (TEXTDOC_MAGIC, "project", "pattern", "mode", "limits", "excluded", 
 _WORDS_TAKEN = {TEXTDOC_MAGIC: 1, "mode": 1, "plan": 1, "guard": 1, "tolerance": 1,
                 "peaks": 1, "instrument": 0}
 
+#: Keywords with one value for the whole document.  A second line would drop
+#: the first without a word, so it is refused.  ``plan`` is left out: a named
+#: plan is chosen by uncommenting its line, and the last one decides (WP-2389).
+_ONE_LINE = (TEXTDOC_MAGIC, "project", "pattern", "mode", "limits", "guard",
+             "tolerance", "passes", "support", "closing", "shift", "peaks")
+
 _FLAG_WORDS = ("locked", "mode-fixed", "held")
 _PAIR_WORDS = ("min", "max", "esd")
 
@@ -744,6 +750,7 @@ def parse(text: str) -> ParsedDocument:
     phase_index: int | None = None
     in_peaks = False
     skipping = False   # below a header that did not read: one cause, one message
+    row_lines: dict[str, int] = {}
 
     def fail(n: int, message: str, raw: str, where: str = "") -> None:
         doc.errors.append(TextError(line=n, message=message, where=where,
@@ -766,7 +773,11 @@ def parse(text: str) -> ParsedDocument:
                         "'instrument' block", raw)
                 continue
             row = _parse_row(n, body, prefix, raw, fail)
-            if row is not None:
+            if row is not None and row.path in row_lines:
+                fail(n, f"{row.path} already has a row on line "
+                        f"{row_lines[row.path]}; keep one of the two", raw, row.path)
+            elif row is not None:
+                row_lines[row.path] = n
                 doc.rows.append(row)
             continue
 
@@ -783,6 +794,12 @@ def parse(text: str) -> ParsedDocument:
                     f"{RESERVED_BLOCKS[keyword]}; this build does not read it yet",
                  raw, keyword)
             prefix = None
+            continue
+        if keyword in _ONE_LINE and keyword in doc.lines:
+            fail(n, f"{keyword} is already set on line {doc.lines[keyword]}; "
+                    "keep one of the two", raw, keyword)
+            # its rows are still read, each against its own check
+            in_peaks, prefix = keyword == "peaks", None
             continue
         if keyword == "peaks":
             doc.lines.setdefault("peaks", n)
@@ -832,10 +849,14 @@ def parse(text: str) -> ParsedDocument:
             else:
                 fail(n, "limits takes two numbers or 'none'", raw, "limits")
         elif keyword == "excluded":
+            # the lines add up, so a region goes on a line of its own, below the
+            # rendered ``excluded none`` too; 'none' after a region contradicts it
             doc.has_excluded = True
             if rest == ["none"]:
-                doc.excluded = []
-            elif len(rest) % 2 or any(_number(t) is None for t in rest):
+                if doc.excluded:
+                    fail(n, "'excluded none' contradicts the regions already "
+                            "excluded above it; keep one of the two", raw, "excluded")
+            elif not rest or len(rest) % 2 or any(_number(t) is None for t in rest):
                 fail(n, "excluded takes pairs of numbers (lo hi  lo hi …) "
                         "or 'none'", raw, "excluded")
             else:
@@ -847,7 +868,7 @@ def parse(text: str) -> ParsedDocument:
                 except ValueError as exc:
                     fail(n, str(exc), raw, "excluded")
                 else:
-                    doc.excluded = pairs
+                    doc.excluded += pairs
         elif keyword == "plan":
             # the last one decides: a plan uncommented under ``plan none``
             doc.plan_name = rest[0] if rest else ""
@@ -938,6 +959,12 @@ def parse(text: str) -> ParsedDocument:
                 prefix, skipping = None, True
                 continue
             phase_index = int(float(rest[0]))
+            if phase_index in doc.phases:
+                fail(n, f"phase {phase_index} already opens on line "
+                        f"{doc.phases[phase_index][0]}; keep one of the two", raw,
+                     "phase")
+                prefix, skipping = None, True
+                continue
             name, method, spare = _phase_header(body.partition(rest[0])[2])
             if spare:
                 message = (f"phase takes an index, a double-quoted name and "
@@ -967,6 +994,9 @@ def _parse_row(n: int, body: str, prefix: str, raw: str, fail) -> Row | None:
     legacy: list[str] = []
     while rest:
         word = rest.pop(0)
+        if word in annotations:
+            fail(n, f"{word!r} is on {local!r} twice; keep one of the two", raw, local)
+            return None
         if word in _PAIR_WORDS:
             if not rest:
                 fail(n, f"{word!r} needs a number after it", raw, local)
@@ -1057,6 +1087,10 @@ def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
                 fail(n, f"stage {name!r}: 'fix' takes '<glob>[, <glob>…]'", raw, name)
                 return None
             continue
+        if key in fields:
+            fail(n, f"stage {name!r}: {key!r} is on the line twice; keep one of "
+                    "the two", raw, name)
+            return None
         if key in STAGE_WORD_KEYS:
             words = STAGE_WORD_KEYS[key]
             if not tail or tail[0] not in words:

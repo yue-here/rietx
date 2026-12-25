@@ -176,6 +176,8 @@ from .params.expression import Expression, reading, variable_remedy
 from .params.multi import _unscoped
 from .params.vector import (
     _ROTATION_PATH,
+    BANK_ABSENT_PATHS,
+    BANK_ROLES,
     CELL_SAFETY_ANGLE_DEG,
     CELL_SAFETY_FRACTION,
     VAR_PREFIX,
@@ -4032,6 +4034,9 @@ class Refinement:
         self._auto_intervals = True
         #: a trial that evaluates and refines nothing (:meth:`_evaluated`)
         self._evaluating = False
+        #: what the fit behind such a trial's values refined, for a finding
+        #: that says whether a value was
+        self._evaluated_free: tuple[str, ...] = ()
         #: the rows a package trial holds fixed, each on its own (WP-2341,
         #: A9; :meth:`_pin`).  Empty on every tree a caller holds.
         self._pins: tuple[str, ...] = ()
@@ -9782,7 +9787,9 @@ class Refinement:
             # WP-1418: a moment no stage frees is decided by the plan before any
             # stage, and nothing after the answer can say it.  The plan is on no
             # step, so the fit's last one stores this (#1075)
-            unmoved = _held_moment_diagnostics(plan, table, self.structure, mode)
+            # An evaluation has no plan to read
+            unmoved = ([] if self._evaluating else
+                       _held_moment_diagnostics(plan, table, self.structure, mode))
             # a plan read too, and here for the same reason: a literal a
             # stage cannot free is decided by the model before any stage
             declined = _declined_path_diagnostics(plan.stages, table, self._ties)
@@ -9859,7 +9866,8 @@ class Refinement:
                 declared_wavelengths=declared_wavelengths,
                 cell_runaway=answer_runaway,
                 significance=answer_significance,
-                phase_support_sigma=plan.phase_support_sigma, curves=curves)
+                phase_support_sigma=plan.phase_support_sigma, curves=curves,
+                evaluated_free=self._evaluated_free)
             # both rungs of a width-holding plan, no verdict (#1075)
             self.result_.magnetic_width_rungs = width_rungs
             self.result_.fit_range = _fit_range(
@@ -10255,7 +10263,12 @@ class Refinement:
 
     def _plan_diagnostics(self, stage_results: list[StageResult],
                           table: ParameterTable, mode: Mode) -> list[Diagnostic]:
-        """What a fit says of its plan as a whole, on the result and the last step."""
+        """What a fit says of its plan as a whole, on the result and the last step.
+
+        Nothing where :meth:`evaluate` runs the empty stage: the plan is not the
+        caller's, and the fit behind the values may have freed what it leaves."""
+        if self._evaluating:
+            return []
         return ([] if self._wavelength_note is None else [self._wavelength_note]) + (
             _variable_not_freed_diagnostics(
                 stage_results, table, phase_modes(self.structure, mode)))
@@ -10920,6 +10933,9 @@ class Refinement:
         # the windows this tree itself is read on: its own values', or the
         # fit's where it is a trial of one
         trial._answer_windows = self._answer_windows
+        if cut:                     # else a set_vary made the free set, and no fit
+            trial._evaluated_free = tuple(
+                p for p in self._free_paths if p not in self._held)
         trial.fit(data, mode=mode or self._mode,
                   **window_kw(data.axis,
                               self._limits if limits is None else limits),
@@ -13821,7 +13837,20 @@ def _path_hint(path: str, known, instrument=None) -> str:
         # (a texture term, a Stephens or ADP DOF) need not hold this index
         return (f"it is a parameter of {row.name}, which {_owner_words(owner)} "
                 f"does not declare. Declare it with {row.declaration}.")
+    if _asked_of_a_bank(path):
+        return ("it is a constant-wavelength parameter, and a time-of-flight bank "
+                f"carries its role under its own name ({BANK_ROLES}).")
     return did_you_mean(path, known, n=1)
+
+
+def _asked_of_a_bank(unknown: str) -> bool:
+    """Whether an unknown path is a constant-wavelength row that only a bank lacks
+    (:data:`~rietx.params.vector.BANK_ABSENT_PATHS`), so the nearest spelling is
+    no answer: for each of five widths it was ``profile_tof.sig2``."""
+    parts = unknown.split(".")
+    if parts[0] == "pattern" and len(parts) > 2:
+        parts = parts[2:]
+    return ".".join(parts) in BANK_ABSENT_PATHS
 
 
 def _retired_words(current: str) -> str:
@@ -14379,12 +14408,31 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
     ``fixes`` holds the plan's ``turn_off`` globs (WP-2208): a path asked for
     there alone was meant to be fixed, so the message says nothing was fixed,
     since whatever the plan freed under that name still refines.
+
+    **The constant-wavelength rows a time-of-flight bank lacks are told once.**
+    Every structural preset names six of them, so they are one fact about the
+    preset and the bank.
     """
     by_path: dict[str, list[str]] = {}
     for sr in stage_results:
         for path in sr.unknown_paths or ():
             by_path.setdefault(path, []).append(sr.name)
     out = []
+    if bank := [p for p in by_path if _asked_of_a_bank(p)]:
+        which = _stage_list(list(dict.fromkeys(
+            name for p in bank for name in by_path.pop(p))))
+        one = len(bank) == 1
+        out.append(Diagnostic(
+            level="warning", code="STAGE_PATH_UNKNOWN",
+            message=(f"{which[:1].upper()}{which[1:]} asked for {', '.join(bank)}, "
+                     f"{'a ' if one else ''}constant-wavelength "
+                     f"parameter{'' if one else 's'} that a time-of-flight bank "
+                     f"does not have, so nothing was "
+                     f"{'fixed' if fixes.issuperset(bank) else 'freed'} for "
+                     f"{'it' if one else 'them'}. The bank has its own: {BANK_ROLES}."),
+            where=bank,
+            suggestion="Name the bank's own parameter in a stage that should refine it.",
+        ))
     for path, stages in by_path.items():
         which = _stage_list(stages)
         done = "fixed" if path in fixes else "freed"
@@ -15207,6 +15255,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                   with_geometry: bool = True,
                   curves: tuple[np.ndarray, np.ndarray] | None = None,
                   background_esd: np.ndarray | None = None,
+                  evaluated_free: Sequence[str] = (),
                   ) -> RefinementResult:
     values = table.decode(theta)
     stats, y_calc, y_bkg = _answer_statistics(model, table, values, curves,
@@ -15342,8 +15391,12 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # WP-2056: the lowest lines the data sees are magnetic-only, so no
     # nuclear line in this sample checks the low-angle asymmetry; reports
     # their position shifts and decides nothing (issue #1090)
+    # an evaluation refines nothing, so whether a value was refined is asked of
+    # the fit behind it
+    refined = {q for p in evaluated_free
+               for q in table.entry_reach().get(p, [p])} if evaluated_free else set()
     diagnostics = diagnostics + low_angle_asymmetry_findings(
-        model, values, y_calc=y_calc, moving=table.moving_paths)
+        model, values, y_calc=y_calc, moving=refined.union(table.moving_paths))
 
     # WP-1929: the moment angles the answer stage's covariance left out at a
     # stationary direction, read off its own record.  Their moduli carry no
@@ -15395,7 +15448,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # fundamental it refined to.  Empty unless the source declared one, so this
     # is silent on every model built before harmonics existed.
     diagnostics = diagnostics + _harmonic_diagnostics(
-        model, values, set(table.free_paths), stderr_phys)
+        model, values, refined.union(table.free_paths), stderr_phys)
 
     # A refined wavelength, reported in ppm against its declared value — the
     # single-pattern twin of the joint diagnostic in ``joint.py`` (WP-1134),
@@ -18058,7 +18111,12 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
             clauses.append("It has no weight fraction"
                            + (", and the other fractions are relative to the "
                               "phases seen in range." if n_phases > 1 else "."))
-        if unconstrained:
+        if unconstrained and not stage_results:
+            # a step drawn again: its free set names a column its stage held too
+            clauses.append(f"Its plan freed {len(unconstrained)} of its parameters, "
+                           "and the data do not measure "
+                           f"{'it' if len(unconstrained) == 1 else 'them'}.")
+        elif unconstrained:
             clauses.append(f"{len(unconstrained)} of its parameters "
                            f"{'was' if len(unconstrained) == 1 else 'were'} "
                            f"refined without signal.")

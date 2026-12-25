@@ -4967,8 +4967,9 @@ ROWS: tuple[Row, ...] = (
                   "short: correct the name, or declare the correction it belongs to, and refit"),
         scope=("all",),
         evidence=("arithmetic: a stage named a path the model's ParameterTable does not "
-                  "hold, so the stage did not refine or fix it; fires exactly then, at three sites "
-                  "(a retired spelling, an undeclared opt-in, anything else)")),
+                  "hold, so the stage did not refine or fix it; fires exactly then, at four sites "
+                  "(a retired spelling, a name a time-of-flight bank carries under another, an "
+                  "undeclared opt-in, anything else)")),
     Row("STAGE_SLOW_DESCENT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the stages whose StageResult.termination is "
                   "'slow_descent', the LM driver's stop under SLOW_DESCENT_ESD (WP-1334); "
@@ -9629,8 +9630,9 @@ ROWS: tuple[Row, ...] = (
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19).  Ruled on 2026-10-21 (the sixth "
                  "round's Q1 and Q2): it stays for the declared stages, which only steer, and the "
-                 "answer is computed in a closing stage at CLOSING_WINDOW_TOL, as is every "
-                 "evaluation outside a fit and a stage run by hand (the seventh round's Q1).  Its "
+                 "answer is computed in a closing stage at CLOSING_WINDOW_TOL, as is a model "
+                 "compiled by hand (the seventh round's Q1).  Since WP-2222 a default fit runs no "
+                 "closing stage, and a stage run by hand and evaluate() before a fit take this one.  Its "
                  "error still reaches a number a caller reads from a plan with "
                  "closing_window_tol=None, on purpose the magnetic default solve's ranking (every "
                  "ΔBIC, and the other trials' and the nuclear reference's Rwp, GoF and "
@@ -16093,9 +16095,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the paths that are free in place of the one asked for (the "
                   "tie's sources, the site's dof rows, the body's own rows, the parent's edges), or "
                   "the table that says why none is")),
-    Row("STAGE_PATH_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=1, value=3,
-        evidence=("arithmetic: names the current spelling, the declaration, or the table "
-                  "that lists every path")),
+    Row("STAGE_PATH_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=1, value=4,
+        evidence=("arithmetic: names the current spelling, the bank's own parameters, the "
+                  "declaration, or the table that lists every path")),
     Row("STAGE_SLOW_DESCENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the findings that name a shallow direction, "
                   "HIGH_CORRELATION and a bound hit; picks no lever and claims no outcome, as "

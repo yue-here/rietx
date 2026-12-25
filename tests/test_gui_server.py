@@ -354,6 +354,59 @@ def test_project_verbs_refuse_before_a_project_is_open(blank):
         assert payload["error"]["code"] == "NO_PROJECT"
 
 
+@pytest.mark.parametrize("method, path", sorted(k for k in ROUTES if k[0] != "GET"))
+def test_a_body_key_no_verb_reads_is_refused_by_name(keyed, method, path):
+    """A key that is dropped answers 200 for an edit that did not happen. Asked of
+    every route that takes a body, so a new one meets it too."""
+    status, payload = keyed(method, path, {"zzz": 1})
+    assert status == 400, payload
+    assert "zzz" in payload["error"]["message"]
+    assert payload["error"]["where"] == ["zzz"]
+
+
+@pytest.fixture(scope="module")
+def keyed(tmp_path_factory, pattern_file, state_dir):
+    """A project's window that a page asks, since a script may not ask them all."""
+    root = tmp_path_factory.mktemp("gui-keys")
+    session = GuiSession(_project(root / "keys.rex", pattern_file), state_dir=state_dir)
+    httpd = _start(session)
+    client = Client(httpd.server_address[1], httpd.key.value)
+    page = {"Origin": f"http://127.0.0.1:{httpd.server_address[1]}"}
+    try:
+        yield lambda method, path, body: client.request(method, path, body, headers=page)
+    finally:
+        session.close()
+        httpd.shutdown()
+        httpd.server_close()
+
+
+@pytest.mark.parametrize("path, body, stranger", [
+    ("/api/params", {"values": {}, "value": {"phases.0.cell.a": 4.2}}, "value"),
+    ("/api/params", {"variables": {"b": {"value": 1.0, "vary": True}}}, "b"),
+    ("/api/params", {"restraints": {"phases.0.cell.a": {
+        "target": 4.0, "sigma": 0.1, "weight": 9}}}, "phases.0.cell.a"),
+])
+def test_an_edit_misnamed_beside_a_read_one_changes_nothing(blank, tmp_path, pattern_file,
+                                                            path, body, stranger):
+    session, client = blank
+    project = _open(session, tmp_path / "s.rex", pattern_file)
+    before = len(project.history)
+    status, payload = client.patch(path, body)
+    assert status == 400, payload
+    assert stranger in json.dumps(payload["error"])
+    assert len(project.history) == before
+
+
+def test_a_run_and_a_plan_are_named_once(blank, tmp_path, pattern_file):
+    session, client = blank
+    _open(session, tmp_path / "s.rex", pattern_file)
+    status, payload = client.post("/api/run", {"kind": "stage", "plan": "profile_only",
+                                               "stage": {"name": "s", "turn_on": []}})
+    assert (status, payload["error"]["where"]) == (400, ["plan"])
+    status, payload = client.put("/api/plan", {"preset": "profile_only", "saved": "x"})
+    assert (status, payload["error"]["where"]) == (400, ["preset", "saved"])
+
+
 def test_host_header_is_checked(blank):
     """A page on another origin must not be able to drive this server."""
     _, client = blank
@@ -3953,7 +4006,7 @@ def test_two_text_writers_race_and_the_second_is_refused_whole(
         return " ".join(["  scale         @ 0.00123", *annotations])
 
     # both writers rendered the same document and both are editing a different row
-    first = edit(doc["text"], "cell.a", "  cell.a        @ 4.15678")
+    first = edit(doc["text"], "cell.a ", "  cell.a        @ 4.15678")
     second = edit(doc["text"], "scale", scale_row(doc["text"]))
 
     status, applied = client.put("/api/textdoc",

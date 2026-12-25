@@ -312,7 +312,7 @@ def test_reveal_runs_the_platforms_own_command_on_the_open_project(
         served, monkeypatch, platform, command):
     """The maintainer's note of 2026-12-17: "We should have show in Finder. Or
     show location, I guess, for Windows or Linux." The route takes no path
-    from the request: a path in the body is ignored, and the command names
+    from the request: a path in the body is refused, and the command names
     the open project's own folder."""
     import rietx.gui.session as gui_session
 
@@ -321,7 +321,8 @@ def test_reveal_runs_the_platforms_own_command_on_the_open_project(
     monkeypatch.setattr(gui_session.sys, "platform", platform)
     monkeypatch.setattr(gui_session.subprocess, "Popen",
                         lambda cmd, **kw: ran.append(cmd))
-    status, payload = client.post("/api/project/reveal", {"path": "/etc"})
+    assert client.post("/api/project/reveal", {"path": "/etc"})[0] == 400 and not ran
+    status, payload = client.post("/api/project/reveal")
     assert status == 200, payload
     project = root / "work" / "sample.rex"
     want = [part.format(p=project, parent=project.parent) for part in command]

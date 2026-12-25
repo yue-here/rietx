@@ -191,6 +191,39 @@ def test_what_the_tof_branch_cannot_read_is_force_fixed():
     assert not (set(BANK_ABSENT_PATHS) & set(by_path))
 
 
+def test_a_presets_constant_wavelength_names_are_one_finding_on_a_bank():
+    """``mccusker_structural`` names a zero and five widths a bank has under other
+    names.  Six findings said so, and five suggested ``sig2``."""
+    from rietx.params.vector import BANK_ABSENT_PATHS
+    from rietx.refine import _unknown_path_diagnostics
+    from rietx.schemas.results import StageResult
+    from rietx.strategy.staged import resolve_plan
+
+    ins = bank()
+    ref = rx.Refinement(silicon(), ins)
+    known = [r.path for r in ref.parameters()]
+    plan = resolve_plan("mccusker_structural", "rietveld", ins.geometry.kind)
+    records = [StageResult(name=s.name, status="converged", n_iterations=1,
+                           cost_initial=1.0, cost_final=1.0,
+                           unknown_paths=[g for g in s.turn_on
+                                          if "*" not in g and g not in known])
+               for s in plan.stages]
+    asked = {p for r in records for p in r.unknown_paths}
+    assert len(asked) == 6 and asked <= set(BANK_ABSENT_PATHS)
+    (found,) = _unknown_path_diagnostics(records, known, ins)
+    assert (found.code, found.level) == ("STAGE_PATH_UNKNOWN", "warning")
+    assert set(found.where) == asked
+    assert "Did you mean" not in found.message
+    assert "'zero', 'profile_w', 'profile'" in found.message
+    assert "instrument.source.profile_tof.*" in found.message
+    # a typing slip beside them keeps its own row and its nearest name
+    records[0].unknown_paths.append("instrument.source.tzer0")
+    _, slip = _unknown_path_diagnostics(records, known, ins)
+    assert slip.where == ["instrument.source.tzer0"] and "tzero'" in slip.message
+    with pytest.raises(ValueError, match="constant-wavelength parameter.*profile_tof"):
+        ref.set_values({"instrument.profile.w": 0.01})
+
+
 def test_the_sample_widths_are_no_longer_locked_on_a_bank():
     """T-3c: the specimen's size and strain broaden a bank's peaks, so the
     four phase widths are refinable there — the same glob that must not reach

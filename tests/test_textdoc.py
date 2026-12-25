@@ -482,6 +482,47 @@ def test_settings_round_trip_through_their_own_verbs(project):
     assert _changes(td.render(project), project)[0].is_empty()
 
 
+@pytest.mark.parametrize("lines, regions", [
+    ("excluded 40 41\nexcluded 60 61\nexcluded 70 71", [(40, 41), (60, 61), (70, 71)]),
+    ("excluded none\nexcluded 40 41", [(40, 41)]),
+])
+def test_excluded_lines_add_up(project, lines, regions):
+    """The manual calls the line repeatable; the last one used to win, and the
+    regions above it went back into the fit."""
+    edited = _edit(td.render(project), "excluded", lines)
+    delta, errors = _changes(edited, project)
+    assert not errors
+    assert delta.settings["excluded_regions"] == [list(map(float, r)) for r in regions]
+
+
+def test_a_line_written_twice_is_refused_naming_the_first(project):
+    """One value per keyword, block and row: a second line that replaced the
+    first in silence would drop an edit the reader can still see."""
+    text = td.render(project)
+    lines = text.splitlines()
+    for keyword, second in (
+            ("limits", "limits 30 80"), ("mode", "mode lebail"),
+            ("tolerance", "tolerance 1e-5"), ("closing", "closing none"),
+            ("guard 0.99", "guard 0.9"), ("passes 2", "passes 3"),
+            ("support 2", "support 4"), ("shift 0.1", "shift 0.2"),
+            ("phase 0", 'phase 0 "NAC"'), ("  cell.a ", "  cell.a @ 10.3")):
+        first = next((i for i, line in enumerate(lines) if line.startswith(keyword)),
+                     None)
+        base = lines if first is not None else [lines[0], keyword, *lines[1:]]
+        first = 1 if first is None else first
+        doc = td.parse("\n".join([*base[:first + 1], second, *base[first + 1:]]))
+        assert [e.line for e in doc.errors] == [first + 2], (second, doc.errors)
+        assert f"line {first + 1};" in doc.errors[0].message
+    # a region and 'none' below it contradict each other
+    text = f"{td.TEXTDOC_MAGIC} 1\nexcluded 40 41\nexcluded none"
+    assert "contradicts" in td.parse(text).errors[0].message
+    # and a word written twice on one line
+    row = f"{td.TEXTDOC_MAGIC} 1\nstage a  free phases.*.scale   max_iter 5   max_iter 9"
+    assert "twice" in td.parse(row).errors[0].message
+    row = f"{td.TEXTDOC_MAGIC} 1\ninstrument\n  zero_shift 0  min 1  min 0"
+    assert "twice" in td.parse(row).errors[0].message
+
+
 def test_the_plan_renders_as_its_preset_name_and_can_be_swapped(project):
     text = td.render(project)
     assert "plan mccusker_default" in text

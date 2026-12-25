@@ -6907,7 +6907,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
 
     ``window_area_tol`` is the area each window may drop from its peak, for the
     phase windows and the declared sharp peaks alike.  ``None`` is
-    ``schemas.plan.CLOSING_WINDOW_TOL``, so a model evaluated outside a fit
+    ``schemas.plan.CLOSING_WINDOW_TOL``, so a model compiled by hand
     carries near-complete tails (WP-2002, the seventh round's Q1).  A default
     fit's answer comes from ``WINDOW_AREA_TOL`` windows since the closing
     stage went off by default (WP-2222), so rebuilding a fit's own curve
