@@ -206,6 +206,7 @@ TABLES: dict[str, tuple[str, ...]] = {
         "indexing.quality._LAUE_ORBIT_FACTOR",
         "indexing.quality._MAX_CENTRING",
         "indexing.reduce._AF_TWO",
+        "indexing.reduce._C_PRIMITIVE",
         "indexing.reduce._SELLING_START",
         "indexing.reduce._SYSTEM_BY_NUMBER",
         "indexing.reduce._SYSTEM_BY_SYM_OPS",
