@@ -113,7 +113,7 @@ It gives every pattern one preferred orientation, which suits patterns taken fro
 `held` keeps a parameter at the value the models carry on every pattern.
 Keep the cell shared whenever a wavelength is free, because a cell of one pattern alone and a free wavelength cannot be told apart.
 
-A joint fit runs in Rietveld mode only.
+A joint fit runs in Rietveld or Pawley mode ([Modes](../reference/joint.md#modes)).
 
 The full script is `examples/guides/joint.py`.
 

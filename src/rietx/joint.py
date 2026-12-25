@@ -2150,8 +2150,8 @@ class JointRefinement:
         self._orbit_splits: list | None = None
         #: the fit window ``result_`` was fitted under, per pattern and on its
         #: own axis, which
-        #: :meth:`refit` restarts it under (WP-2103); a result keeps its
-        #: weights but not its limits
+        #: :meth:`refit` restarts it under (WP-2103); a restart from a saved
+        #: result takes its weights but not its limits
         self._fit_limits: list[tuple[float, float] | None] | None = None
         #: the plan and the patterns ``result_`` was fitted under, which a
         #: refit read against it runs under (:meth:`_run_refit`)
@@ -2657,9 +2657,10 @@ class JointRefinement:
 
         The restart runs under the fit's own ``weights`` (each
         ``PatternResult.weight``) and fit windows, unless they are passed.  A
-        result does not keep its windows, so under ``result=`` a pattern the
-        result fitted on fewer channels than this one has raises until
-        ``two_theta_limits``, ``tof_limits`` or ``d_limits`` is passed.
+        restart does not take the windows from the result, so under
+        ``result=`` a pattern the result fitted on fewer channels than this
+        one has raises until ``two_theta_limits``, ``tof_limits`` or
+        ``d_limits`` is passed.
 
         The stage solves as the fit's closing stage did: at its ``ftol``
         (``StageResult.ftol``) and at the restraint weight c_w the result
@@ -4979,8 +4980,9 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
     the shared rows after it (a two-pattern LaB6 fit refitted with a third:
     pattern 0's Rwp went from 0.04 to 0.75, under ``converged``).
 
-    **The fit window.**  The result keeps each pattern's weight but not the
-    window it was fitted under, only the channels it kept.  Without one of the
+    **The fit window.**  A restart takes each pattern's weight from the result
+    but not the window it was fitted under, which only a scan's result records
+    (``PatternResult.fit_range``).  Without one of the
     window keywords a pattern whose result holds fewer channels than
     this restart would fit was range-limited, and fitting its whole range
     would move the answer: refused, with the range it was fitted over.
@@ -5012,9 +5014,9 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
             raise ValueError(
                 f"result= fitted pattern {h} on {kept} channels, "
                 f"{x[0]:g}-{x[-1]:g} {unit}, and this "
-                "pattern has more: a result keeps its weights but not its "
-                f"fit window, so pass {WINDOW_KEYWORDS[d.axis]} as it was "
-                "fitted with")
+                "pattern has more: a restart takes the weights from the "
+                "result but not the fit window, so pass "
+                f"{WINDOW_KEYWORDS[d.axis]} as it was fitted with")
 
 
 def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:

@@ -200,7 +200,8 @@ A shared target cannot follow a per-pattern source, which would give it a value 
 That is TOPAS's restart from stored values: a hold or a tie declared after the fit is honoured by the restart, so it is how a 100-pattern fit is rerun after one edit without starting again.
 A row held since the fit is left out of the stage, so it stays put and no `HOLD_BLOCKED_PLAN` names the stage `restart`, which the caller did not write.
 The restart runs under the fit's own `weights` and fit ranges unless they are passed, and at the `ftol` and restraint weight c<sub>w</sub> its closing stage ran at.
-A result keeps each pattern's weight but not its range, so `refit(result=)` raises for a pattern the result fitted on fewer channels than the pattern holds, until the range is passed.
+`refit(result=)` takes each pattern's weight from the result but not its range, so it raises for a pattern the result fitted on fewer channels than the pattern holds, until the range is passed.
+`PatternResult.fit_range.limits_requested` holds the range a scan was given.
 It raises too for a result of another pattern count, since a pattern the result lacks would restart with none of its rows freed.
 
 ## Two radiations
@@ -312,7 +313,7 @@ A crossed pair is refused, naming its pattern.
 
 ### What a bank shares
 
-The default `SharingMap` keeps each bank's scale, background, calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile (`instrument.source.profile_tof.*`) per bank, and shares the structure, the extinction and the sample widths.
+The default `Declaration` keeps each bank's scale, background, calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile (`instrument.source.profile_tof.*`) per bank, and shares the structure, the extinction and the sample widths.
 One extinction column serves every bank: a bank's Sabine $x$ takes the neutron prefactor with no polarisation factor, so the extinction coefficient, D² in µm², is the same block size at every bank angle, and only the angular mixing of $E_B$ and $E_L$ differs between banks, as the physics says.
 A bank holds a crystallite size as K/L in Å⁻¹, and a scan holds (180/π)·K·λ/L in degrees, so a shared size column carries the factor (180/π)·λ between them (its square for `gauss_size`).
 With a bank in the list, the shared column is K/L in Å⁻¹ whatever the list order: state the start in `1/A`, and read `phases.0.lor_size` as K/L.
