@@ -2001,16 +2001,20 @@ def _solved_statistics(patterns: Sequence[tuple], weights: Sequence[float],
     data rows.
 
     Each pattern is ``(y_obs, y_calc, σ)``.  Its residual is √w_h·Δ/σ, as the
-    solve scales it (``least_squares._multi_closures``), so ``chi2`` and
-    ``esd_inflation`` are the two factors a joint esd carries.  At unit weights
-    these are ``result_.statistics``' own.
+    solve scales it (``least_squares._multi_closures``), so ``chi2`` is the
+    factor a joint esd carries.  ``esd_inflation``, its other factor, is read on
+    Δ/σ without the weight, as the solve reads it
+    (``least_squares._covariance_and_inflation``).  At unit weights these are
+    ``result_.statistics``' own.
     """
     y_obs, y_calc, sigma = (
         np.concatenate([np.asarray(p[k], dtype=np.float64) for p in patterns])
         for k in range(3))
     root = np.concatenate([np.full(len(p[0]), math.sqrt(w))
                            for p, w in zip(patterns, weights, strict=True)])
-    return compute_statistics(y_obs, y_calc, sigma / root, n_free=n_free)
+    weighted = compute_statistics(y_obs, y_calc, sigma / root, n_free=n_free)
+    return weighted.model_copy(update={"esd_inflation": compute_statistics(
+        y_obs, y_calc, sigma, n_free=n_free).esd_inflation})
 
 
 class JointRefinement:
@@ -4726,7 +4730,7 @@ class JointRefinement:
                 s0 = mt.column_scale(e.path)
                 sd = None if sd is None else sd / s0
                 # the single fit's rule (``refine._uncorrected``, WP-2002 B4):
-                # the joint solve's own factor, read off its weighted residual
+                # the joint solve's own factor, read off its last residual
                 params.append(RefinedParameter(
                     path=e.path, value=e.value / s0, vary=e.vary, stderr=sd,
                     stderr_uncorrected=_uncorrected(sd, esd_inflation),

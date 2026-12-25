@@ -221,8 +221,7 @@ class RefinedParameter(Base):
     one ratio and the identity is exact to rounding.  That f is measured on
     the solve's own last residual, and :attr:`Statistics.esd_inflation`
     re-measures it at the result's compile: on 11-BM NAC the two differ by
-    0.07 % (Rietveld) and 0.75 % (Le Bail), and by 4 % on a joint fit
-    weighted 1:4.  So ``stderr / Statistics.esd_inflation`` is close to this
+    0.07 % (Rietveld) and 0.75 % (Le Bail).  So ``stderr / Statistics.esd_inflation`` is close to this
     and not equal to it.  Two writers, each beside ``stderr``:
     ``refine._build_result`` and ``JointRefinement._parameters``; a
     series copies its fits' rows.  ``None`` wherever ``stderr`` is, and on a
@@ -283,8 +282,7 @@ class Statistics(Base):
     It is measured on the residual at the values this result reports, while
     the esds carry the factor the solve measured on its own last residual,
     so the two can differ slightly (WP-2002, B4, measured on 11-BM NAC:
-    0.07 % on a Rietveld fit, 0.75 % on a Le Bail fit, 4 % on a joint fit
-    weighted 1:4).  The raw χ²·(JᵀJ)⁻¹ esd of a row is
+    0.07 % on a Rietveld fit, 0.75 % on a Le Bail fit).  The raw χ²·(JᵀJ)⁻¹ esd of a row is
     :attr:`RefinedParameter.stderr_uncorrected`.
 
     ``max_shift_over_esd`` is McCusker et al. (1999) §7's convergence

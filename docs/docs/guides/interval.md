@@ -85,7 +85,8 @@ This is the oxygen B of the corundum pair from [the scan guide](scan.md), an X-r
 
 Name the row as the result prints it.
 A shared parameter has a bare path, and one pattern's own starts with `pattern.{h}.`, as in `pattern.1.instrument.zero_shift`.
-χ² here is the sum over the patterns, each one's own times its `weights` entry, and χ²<sub>red</sub> and f² are those of that sum.
+χ² here is the sum over the patterns, each one's own times its `weights` entry, and χ²<sub>red</sub> is that of the sum.
+The serial-correlation factor f is read over every pattern's Δ/σ, without the weights.
 
 We measured how often the 95 % interval holds the true value on simulated X-ray and neutron patterns of rutile, 100 noise draws a row.
 The first column is the mean over five parameters away from any bound: the cell a, the oxygen B and x, and each pattern's zero shift.

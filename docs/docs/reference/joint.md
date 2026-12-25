@@ -36,7 +36,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `plan` | `fit`, `refine_joint` | `None`: the parameters set to refine ([What refines](#what-refines)) | a preset name, a `RefinementPlan` or its `PlanSpec` |
 | `mode` | `fit`, `refine_joint` | `"rietveld"` | `"rietveld"` or `"pawley"` ([Modes](#modes)); `"lebail"` raises `NotImplementedError` |
 | `two_theta_limits`, `tof_limits`, `d_limits` | `fit`, `refine_joint` | `None` | the fit range in degrees 2θ (scans), µs (time-of-flight banks) or Å (either): one `(low, high)` for every pattern, or a list with one entry per pattern, `None` where the pattern takes another keyword or its whole range |
-| `weights` | `fit`, `refine_joint` | `None`, 1.0 each | one positive relative weight per pattern's residual block |
+| `weights` | `fit`, `refine_joint` | `None`, 1.0 each | one positive relative weight per pattern's residual block; only their ratios matter, and they move the esds ([Pattern weights](#pattern-weights)) |
 | `staged` | `fit`, `refine_joint` | `None` | `False` frees everything the fit refines at once, in one stage named `all_at_once`; `None` and `True` free it in stages |
 | `events`, `cancel`, `telemetry`, `label`, `progress` | `fit`, `refine_joint` | `None` | as on `Refinement.fit` ([Events and cancellation](#events-and-cancellation)) |
 
@@ -466,6 +466,16 @@ Among them are `LEBAIL_ALTERNATION_STOPPED` (Le Bail is refused) and `WARM_REFIT
 `DATA_SUPPORT_LOW` and `DATA_SUPPORT_BELOW_PREFERRED` are withheld on purpose.
 Its ratio of observations to parameters has no agreed definition across patterns, and one pattern's reflections counted against the shared columns would warn about a fit the other patterns support.
 Its two sibling checks, `PATTERN_UNDERSAMPLED` and `PATTERN_DEAD_CHANNELS`, are about one measurement, so each pattern gets them.
+
+### Pattern weights
+
+`weights=` multiplies each pattern's χ² in the sum the fit minimises.
+A common factor changes nothing: `[3, 3]` gives the values and the esds of unit weight.
+One χ²<sub>red</sub> and one serial-correlation factor scale every esd of the fit.
+So the esds hold where each pattern's own χ²<sub>red</sub> times its weight is about the same.
+Elsewhere they are off by a ratio that differs from parameter to parameter ([An interval from a joint fit](../theory/esds.md#an-interval-from-a-joint-fit)).
+A weight is right for a pattern whose σ is misstated by a known factor g, as 1/g², and it makes the products agree.
+A weight chosen to favour one pattern makes them disagree.
 
 ## Rigid bodies
 
