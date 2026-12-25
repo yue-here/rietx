@@ -169,9 +169,11 @@ NFEV_PER_ITERATION = 4
 #: anisotropy 3.64 against ``test_acceptance_stephens``'s < 2.0).
 #:
 #: ``ftol`` ends almost every solve.  This ends the one that starts at its
-#: minimum, where no step lowers the cost enough for ``ftol`` to be asked: three
-#: evaluations, and 240-264 without it, on the same answer
-#: (``tests/test_solver_seam.py``, WP-2017 group E).
+#: minimum, where ``ftol`` is asked only if the step happens to lower the cost.
+#: Over 25 starts a last digit apart, a scale stage and a background stage each
+#: took 2 evaluations with it.  Without it they took 3-246 and from 2 to the
+#: whole budget of 400, on the same answer (``tests/test_solver_seam.py``,
+#: WP-2017 group E).
 #:
 #: TRF's third test, ``gtol``, is switched off.  It compares the gradient's
 #: largest element with an absolute number, so it moves with the intensity's
