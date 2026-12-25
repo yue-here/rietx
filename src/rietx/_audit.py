@@ -12042,7 +12042,8 @@ ROWS: tuple[Row, ...] = (
                   "On the three that read False the fit missed the lowest basin and the setting "
                   "moves the range by up to tens of esd. A grid that steps over a lower basin reads "
                   "True as well, so the flag cannot vouch for the grid. The weighed cpd-1a mixture "
-                  "grades nothing here: its corundum profile finds chi2 1781 under the fit"),
+                  "grades nothing here: the profiles of its three phases find chi2 1876, 95 and 95 "
+                  "under the fit, past the cut of 79"),
         grounds=("A numerical setting of the width grid, on the default path since the skill sends "
                  "every agent to profile_fraction (B12's ruling); tier 3, since the test bounds its "
                  "error on one family of synthetic mixtures alone (B10 option 2, ruled "
@@ -12059,7 +12060,8 @@ ROWS: tuple[Row, ...] = (
                   "On the three that read False the fit missed the lowest basin and the setting "
                   "moves the range by up to tens of esd. A grid that steps over a lower basin reads "
                   "True as well, so the flag cannot vouch for the grid. The weighed cpd-1a mixture "
-                  "grades nothing here: its corundum profile finds chi2 1781 under the fit"),
+                  "grades nothing here: the profiles of its three phases find chi2 1876, 95 and 95 "
+                  "under the fit, past the cut of 79"),
         grounds=("A numerical setting of the width grid, on the default path since the skill sends "
                  "every agent to profile_fraction (B12's ruling); tier 3, since the test bounds its "
                  "error on one family of synthetic mixtures alone (B10 option 2, ruled "

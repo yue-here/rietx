@@ -922,6 +922,8 @@ Branch `constants-1224`, no PR.
   fits. The reach of the grid is still a choice: at 0.3 of the span the two-basin fixture's second basin is missed,
   and its range ends at 1.4 wt % instead of 77. On three more fits, whose reported basin is not the lowest, the grid
   settings do move the range. Those profiles already read `fit_admissible` False.
+- *Cost on a hard mixture.* cpd-1a's corundum profile takes 160 refits over its four width terms where the grid alone
+  took 48, and zincite's takes 133. Single refits past 5 degrees of width can take ten minutes there, on the base commit too.
 - *What it found on real data.* The guide's NAC + CaF₂ profile used to read "1.41 to 1.41 wt %", and the page called
   the fraction determined. The plan never frees the CaF₂ strain width. A strain of 0.002° lowers χ² by seven cuts and
   moves the fraction to 1.60 wt %, which the grid stepped over. The page now shows the finding, frees the width and
