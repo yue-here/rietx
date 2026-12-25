@@ -657,8 +657,12 @@ def test_an_edit_past_a_shared_limit_is_refused():
     assert ref.structure.phases[0].atoms[0].occ.value == 0.5
 
 
-@pytest.mark.parametrize("solver", ["lm", "trf"])
-def test_a_free_row_with_no_room_is_refused_by_name(solver):
+@pytest.mark.parametrize(("solver", "exact"), [("lm", None), ("lm", 1), ("trf", None)])
+def test_a_free_row_with_no_room_is_refused_by_name(solver, exact, monkeypatch):
+    """At every size: past ``BVLS_MAX_COLUMNS`` columns, here lowered to 1, the
+    step takes equal limits, and the row came back as a refined one."""
+    if exact is not None:
+        monkeypatch.setattr("rietx.optimize.lm.BVLS_MAX_COLUMNS", exact)
     data = _counted()
     # a full site of Zr, and the stage frees Ca without it
     ref, plan = _sum_to_one((1.0, 0.0, 0.0), solver, (2,))
