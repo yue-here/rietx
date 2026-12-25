@@ -679,7 +679,7 @@ def test_the_default_generator_is_the_set_the_wp_fixes():
     assert [c.vector for c in seven] == [
         "(0, 0, 1/2)", "(0, 1/2, 0)", "(0, 1/2, 1/2)", "(1/2, 0, 0)",
         "(1/2, 0, 1/2)", "(1/2, 1/2, 0)", "(1/2, 1/2, 1/2)"]
-    # the two third-order points join on a hexagonal or trigonal lattice
+    # the two third-order points join on a hexagonal P lattice
     hexagonal = {c.vector for c in zone_boundary_candidates("P 6_3 c m")}
     assert "(1/3, 1/3, 0)" in hexagonal and "(1/3, 1/3, 1/2)" in hexagonal
     assert "(1/3, 1/3, 0)" not in {c.vector
@@ -723,8 +723,11 @@ def _literal_candidates(symbol):
     """The generator as it was before it was derived from the lattice.
 
     {0, ½}³ minus the origin in conventional axes, plus the two third-order
-    points on a hexagonal or trigonal lattice, one per star in that order —
-    kept here as the reference the P-lattice identity is measured against.
+    points on a hexagonal P lattice, one per star in that order — kept here as
+    the reference the P-lattice identity is measured against.  Until WP-2221
+    the literal took the third-order points on every hexagonal or trigonal
+    setting, so on the ``:R`` settings too; Mike's ruling on #1688 keeps them
+    to the hexagonal P lattice, whose K and H they are.
     """
     from rietx.crystallography.satellites import _TRIGONAL_POINTS
 
@@ -732,7 +735,7 @@ def _literal_candidates(symbol):
     half = (Fraction(0), Fraction(1, 2))
     raw = [(h, k, ll) for h in half for k in half for ll in half
            if (h, k, ll) != (0, 0, 0)]
-    if sg.crystal_system_str() in ("hexagonal", "trigonal"):
+    if symbol[0] == "P" and sg.crystal_system_str() in ("hexagonal", "trigonal"):
         raw.extend(_TRIGONAL_POINTS)
     out, seen = [], set()
     for kk in raw:
@@ -762,7 +765,7 @@ def test_on_every_primitive_setting_the_set_is_bit_identical_to_the_literal():
     import gemmi
 
     # On a P lattice both sets depend only on the rotations (the star) and the
-    # crystal system (the third-order points), so one setting per distinct
+    # lattice (the third-order points), so one setting per distinct
     # rotation set covers every case the table holds, axis orders included.
     distinct: dict[tuple, str] = {}
     for entry in gemmi.spacegroup_table():
@@ -771,7 +774,8 @@ def test_on_every_primitive_setting_the_set_is_bit_identical_to_the_literal():
             continue
         sg = get_spacegroup(symbol)
         rot = np.rint(rotation_matrices(sg)).astype(int).reshape(-1, 9)
-        key = (sg.crystal_system_str(), tuple(sorted(map(tuple, rot.tolist()))))
+        key = (symbol[0], sg.crystal_system_str(),
+               tuple(sorted(map(tuple, rot.tolist()))))
         distinct.setdefault(key, symbol)
     for symbol in distinct.values():
         assert [c.k for c in zone_boundary_candidates(symbol)] == \
@@ -796,8 +800,9 @@ def test_on_every_primitive_setting_the_set_is_bit_identical_to_the_literal():
 #:   axes permuted.
 #: * R in hexagonal axes (-h + k + l = 3n): (0, 0, 3/2), the three L points
 #:   (½, 0, ½), (0, -½, ½), (-½, ½, ½) and the three F points (½, ½, 0),
-#:   (0, ½, 1), (3/2, 0, 0) — one star each under -3 m — and the two
-#:   third-order points the WP adds on a trigonal lattice.
+#:   (0, ½, 1), (3/2, 0, 0) — one star each under -3 m.  No third-order
+#:   point: (⅓, ⅓, 0) and (⅓, ⅓, ½) are K and H of the hexagonal P lattice
+#:   only (ruled by Mike on #1688, WP-2221).
 CENTRED_SETS = {
     "F m m m": ["(0, 0, 1)", "(0, 1, 0)", "(1/2, 1/2, 1/2)", "(1, 0, 0)"],
     "F m -3 m": ["(0, 0, 1)", "(1/2, 1/2, 1/2)"],
@@ -807,8 +812,7 @@ CENTRED_SETS = {
                 "(1/2, 1/2, 1/2)"],
     "A m m 2": ["(0, 0, 1)", "(0, 1/2, 1/2)", "(1/2, 0, 0)", "(1/2, 0, 1)",
                 "(1/2, 1/2, 1/2)"],
-    "R -3 m:H": ["(0, 0, 3/2)", "(1/2, 0, 1/2)", "(1/2, 1/2, 0)",
-                 "(1/3, 1/3, 0)", "(1/3, 1/3, 1/2)"],
+    "R -3 m:H": ["(0, 0, 3/2)", "(1/2, 0, 1/2)", "(1/2, 1/2, 0)"],
 }
 
 
@@ -823,9 +827,6 @@ def test_a_centred_lattice_gets_its_own_k_equals_minus_k_points(symbol):
     got = [c.vector for c in zone_boundary_candidates(symbol)]
     assert got == CENTRED_SETS[symbol]
     for c in zone_boundary_candidates(symbol):
-        if c.k in ((Fraction(1, 3), Fraction(1, 3), Fraction(0)),
-                   (Fraction(1, 3), Fraction(1, 3), Fraction(1, 2))):
-            continue
         assert _two_k_in_lattice(symbol, c.k), (symbol, c.vector)
         assert minus_k_is_k(symbol, c.k), (symbol, c.vector)
 
@@ -857,6 +858,123 @@ def test_the_seven_classes_and_their_stars_cover_the_lattice(symbol):
                for c in zone_boundary_candidates(symbol)
                for arm in star(symbol, c.k)}
     assert {canonical_kvector(symbol, k) for k in classes} <= covered
+
+
+
+# ------------------------------- K and H belong to the hexagonal P lattice (#1688)
+
+#: The seven R groups (146, 148, 155, 160, 161, 166, 167), by their H.M. root.
+R_GROUPS = ("R 3", "R -3", "R 3 2", "R 3 m", "R 3 c", "R -3 m", "R -3 c")
+
+#: :R axes in :H coordinates, obverse: the columns of P for :H → :R.
+HEX_TO_RHOMB = "2a/3+b/3+c/3,-a/3+b/3+c/3,-a/3-2b/3+c/3;0,0,0"
+
+
+def _stars(group, ks):
+    """The candidates as a set of stars, each star a set of canonical spellings."""
+    from rietx.crystallography.representation.irreps import canonical_kvector
+
+    return {frozenset(canonical_kvector(group, arm) for arm in star(group, k))
+            for k in ks}
+
+
+def _mapped(ks, transform):
+    """Each k carried through (P, p) into the new axes: k′ = k·P."""
+    from rietx.crystallography.magnetic.operators import parse_transform
+
+    p_matrix, _ = parse_transform(transform)
+    return [tuple(sum((Fraction(k[j]) * p_matrix[j][i] for j in range(3)),
+                      Fraction(0)) for i in range(3)) for k in ks]
+
+
+def test_an_r_group_gets_t_l_and_f_alone_in_both_settings():
+    """Mike's tests (b) 1: exactly these three on each setting of R -3 m."""
+    h, t = Fraction(1, 2), Fraction(3, 2)
+    z = Fraction(0)
+    assert [c.k for c in zone_boundary_candidates("R -3 m:H")] == [
+        (z, z, t), (h, z, h), (h, h, z)]
+    assert [c.k for c in zone_boundary_candidates("R -3 m:R")] == [
+        (z, z, h), (z, h, h), (h, h, h)]
+
+
+@pytest.mark.parametrize("root", R_GROUPS)
+def test_both_settings_of_an_r_group_list_the_same_stars(root):
+    """Mike's tests (b) 2: :H carried into :R axes equals :R, as sets of stars."""
+    hexagonal = [c.k for c in zone_boundary_candidates(f"{root}:H")]
+    rhombohedral = [c.k for c in zone_boundary_candidates(f"{root}:R")]
+    assert len(hexagonal) == len(rhombohedral) == 3
+    group = get_spacegroup(f"{root}:R")
+    assert _stars(group, _mapped(hexagonal, HEX_TO_RHOMB)) == \
+        _stars(group, rhombohedral)
+
+
+@pytest.mark.parametrize("symbol", ["P 6/m m m", "P -3 m 1", "P 6_3/m m c", "P 3"])
+def test_a_hexagonal_p_group_keeps_k_and_h(symbol):
+    """Mike's tests (b) 3, first half: K and H stay where they are points of symmetry."""
+    vectors = {c.vector for c in zone_boundary_candidates(symbol)}
+    assert {"(1/3, 1/3, 0)", "(1/3, 1/3, 1/2)"} <= vectors
+
+
+def _hexagonal_child(transform: str):
+    """A P 6/m m m phase restated in other axes, with its parent recorded."""
+    from rietx.crystallography.magnetic.operators import parse_transform
+    from rietx.crystallography.setting import change_basis
+
+    parent = _phase(None, symbol="P 6/m m m", cell=(3.0, 3.0, 5.0, 90, 90, 120))
+    p_matrix, _ = parse_transform(transform)
+    child = change_basis(parent, [[int(v) for v in row] for row in p_matrix])
+    from rietx.schemas.structure import ParentCell
+
+    return child.model_copy(update={"parent_cell": ParentCell(
+        space_group="P 6/m m m", transform=transform, cell=parent.cell)})
+
+
+def test_a_child_of_a_hexagonal_p_parent_gets_k_and_h_carried():
+    """Mike's tests (b) 3, second half: (a, b, a+c) takes K, H to (⅓ ⅓ ⅓), (⅓ ⅓ 5/6).
+
+    Its own axes are no tabulated setting's, so without the parent it gets
+    neither point; with it, both arrive mapped, and the report's arm passes the
+    parent through.
+    """
+    from rietx.crystallography.symmetry import resolve_group
+
+    transform = "a,b,a+c;0,0,0"
+    child = _hexagonal_child(transform)
+    group = resolve_group(child.space_group, child.symmetry_operations)
+    third = Fraction(1, 3)
+    own = [c.k for c in zone_boundary_candidates(group)]
+    assert not [k for k in own if k[:2] == (third, third)]
+    carried = [c.k for c in zone_boundary_candidates(
+        group, parent=("P 6/m m m", transform))]
+    assert (third, third, third) in carried
+    assert (third, third, Fraction(5, 6)) in carried
+    assert _stars(group, carried) == _stars(group, own + _mapped(
+        [(third, third, 0), (third, third, Fraction(1, 2))], transform))
+
+    structure = rx.Structure(phases=[child])
+    instrument = _neutron()
+    model = compile_model(structure, instrument, _pattern())
+    arm = analyse_satellites(model, _values(structure, instrument),
+                             residual_two_theta=[25.0], ticks=[],
+                             structure=structure)[0]
+    assert {"(1/3, 1/3, 1/3)", "(1/3, 1/3, 5/6)"} <= {c.vector
+                                                       for c in arm.candidates}
+
+
+@pytest.mark.parametrize("child", ["P -3 1 m", "P 3"])
+def test_a_carried_k_that_lands_on_the_childs_lattice_is_dropped(child):
+    """A √3 × √3 child that lost the parent's translations takes K to (1, 0, 0).
+
+    That is a vector of the child's own reciprocal lattice, k ≡ 0, which puts
+    every satellite on a nuclear line; ``check_candidate_denominators`` refuses
+    only the literal zero, so the generator must not emit it.
+    """
+    from rietx.crystallography.representation.irreps import equivalent_kvectors
+
+    candidates = zone_boundary_candidates(
+        child, parent=("P 6/m m m", "2a+b,-a+b,c;0,0,0"))
+    assert not [c.vector for c in candidates
+                if equivalent_kvectors(child, c.k, (0, 0, 0))]
 
 
 def test_arms_of_one_star_generate_the_same_satellite_list():
@@ -941,15 +1059,31 @@ def test_a_component_that_is_no_number_is_refused_by_name(value):
         as_propagation_vector((value, 0, 0))
 
 
-@pytest.mark.parametrize("call", [
-    lambda k: satellite_reflections("P m m m", _K_CELL, 1.54, 60.0, k),
-    lambda k: satellite_d_spacings("P m m m", _K_CELL, 1.54, 60.0, [k]),
+def _score_one(k):
+    from rietx.indexing.kvector import KParent, score_kvector
+
+    parent = KParent("P m m m", _K_CELL, 1.54, 5.0, 60.0)
+    return score_kvector([20.0, 33.0], parent, k, radius=0.1, band_deg=5.0)
+
+
+@pytest.mark.parametrize("name, call", [
+    ("satellite_reflections",
+     lambda k: satellite_reflections("P m m m", _K_CELL, 1.54, 60.0, k)),
+    ("satellite_d_spacings",
+     lambda k: satellite_d_spacings("P m m m", _K_CELL, 1.54, 60.0, [k])),
+    ("score_kvector", _score_one),
 ])
-def test_a_ratio_too_long_to_code_is_refused_by_name(call):
+def test_a_ratio_too_long_to_code_is_refused_by_name(name, call):
     """``Fraction(0.3354)`` is exact and has denominator 2**54, which reached
-    the int64 orbit codes as a raw ``OverflowError``."""
-    with pytest.raises(ValueError, match=r"\(0\.3354, 0, 0\).*too large to code"):
+    the int64 orbit codes as a raw ``OverflowError``.  The refusal names the
+    call made and its argument ``k``.  It spoke of ``q`` and told the caller to
+    declare a float λ, which none of these calls takes, and ``score_kvector``'s
+    named ``satellite_d_spacings``.  Its own advice, a shorter ratio, succeeds."""
+    with pytest.raises(ValueError, match=(
+            rf"^{name}: k = \(0\.3354, 0, 0\) has .*too large to code")) as info:
         call((Fraction(0.3354), 0, 0))
+    assert "Declare a float" not in str(info.value)
+    call((Fraction(3354, 10000), 0, 0))
 
 
 # ================================================================== the report arm

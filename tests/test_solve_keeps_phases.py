@@ -362,7 +362,7 @@ def test_a_kept_tie_whose_source_no_stage_frees_is_called_one(with_impurity):
         r.tie("instrument.profile.x", "vars.w")
     solution = rx.solve_magnetic(_tied(data, constrain), data, **KW)
     assert [c for c in solution.caveats
-            if "instrument.profile.x, which freed no parameter" in c]
+            if "names instrument.profile.x. Every parameter that matches is held, tied" in c]
 
 
 def test_a_tie_that_reaches_the_solved_phase_through_a_variable_is_dropped():

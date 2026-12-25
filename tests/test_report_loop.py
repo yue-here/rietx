@@ -119,15 +119,6 @@ class EpisodeResult:
         """Kinds passed over at the stopping round, report order."""
         return [k for k, _ in self.rounds[-1].blocked]
 
-    def top_blocked_nonstage(self) -> str | None:
-        """Highest-ranked action refused at the stopping round for not being
-        a stage (the advice/index kinds) — what the loop points a human at
-        when it stops itself."""
-        for kind, why in self.rounds[-1].blocked:
-            if why.startswith("how="):
-                return kind
-        return None
-
 
 def _select(report: FitReport, rejected: set[str]):
     """First surviving action in report order (= confidence desc), with the
@@ -135,8 +126,8 @@ def _select(report: FitReport, rejected: set[str]):
 
     The four rules, in order: (i) active — ``Refinement.report()`` passes the
     working free set, so every previously-accepted action is auto-vetoed
-    "already free", the built-in anti-thrash; (ii) a stage recipe — the index
-    and advice kinds inform, they are not one ``run_stage``; (iii) strictly
+    "already free", the built-in anti-thrash; (ii) a stage recipe — the advice
+    kinds inform, they are not one ``run_stage``; (iii) strictly
     above the collinearity cap; (iv) not already rejected this episode
     (loop-local memory; correct for single-cause episodes only).
     """
@@ -452,8 +443,8 @@ def test_e2_one_json_call_names_the_cause(truth):
       parameter that carries the error is not even in ``result.parameters``
       (the vary-or-tie filter: ``sample_displacement`` was never freed).  What
       it *does* say is WP-1056's: ``zero_shift`` stands ~128σ from zero and is
-      exchangeable with the held displacement — a stated ambiguity, not a
-      cause;
+      the held displacement's column lies inside the free span — two numbers,
+      not a cause;
     * the **first rung** of the same call's trajectory resolves it: over
       18–125° the cosθ template fits at R² ≈ 1.00 and ``refine_sample_``
       ``displacement`` comes back at ~0.997, because at that state the two are
@@ -487,7 +478,7 @@ def test_e2_one_json_call_names_the_cause(truth):
         p["path"] for p in out["result"]["parameters"]]
     exchange = next(e for e in out["report"]["identifiability"]["exchanges"]
                     if e["held"] == "instrument.geometry.sample_displacement")
-    assert exchange["exchangeable"] is True
+    assert exchange["r2"] > 0.99
     assert exchange["partner"] == "instrument.zero_shift"
     assert exchange["partner_significance"] > 100.0
 
@@ -619,12 +610,12 @@ def test_e4_scale_error_baseline(truth):
 
 
 # ----------------------------------------------------------------------
-# E5 — impurity spike: the loop must stop and point at the advice
+# E5 — impurity spike: the loop must stop and leave the peak in the report
 # ----------------------------------------------------------------------
 def test_e5_impurity_stops_the_loop(truth):
     """A Gaussian spike no reflection accounts for: nothing to refine, so the
-    loop keeps nothing and stops with ``add_impurity_phase`` as the top
-    refused non-stage kind — the hand-back to a caller who can name a phase.
+    loop keeps nothing and stops, and the peak stands in the report it hands
+    back, for a caller who can name a phase.
 
     Rejections are budgeted, not forbidden: measured here, the spike's
     intensity misfit reads as a March-Dollase texture false-positive
@@ -641,14 +632,8 @@ def test_e5_impurity_stops_the_loop(truth):
 
     episode = _run_report_loop(structure, ins, doped)
 
-    # pre-loop: the model-free evidence survives the bootstrap
-    report0 = episode.rounds[0].report
-    assert "add_impurity_phase" in _actions_in_order(report0)
-
     assert episode.accepted == [], (episode.accepted, episode.stop_reason)
     assert episode.stop_reason == "no_action", episode.stop_reason
-    assert episode.top_blocked_nonstage() == "add_impurity_phase", (
-        episode.rounds[-1].blocked)
     # the peak is still in the final report — stopping did not bury it
     assert any(u.kind == "unmatched_obs" and abs(u.two_theta - 29.35) < 0.15
                for u in episode.final_report.unmatched)
@@ -666,17 +651,10 @@ def test_e6_wrong_cell_applies_no_position_action(truth):
 
     Measured (2026-08-11): after the background bootstrap the whole report
     **abstains** (Rwp 0.716 > 0.35) — 11 of 15 regions trip the validity
-    radius, and abstention outranks per-region gating.  WP-1052 recorded a
-    finding here: ``reindex_or_recheck_cell`` was emitted only by the mature
-    branch (``far and rwp > 0.2``), so the abstained report surfaced
-    ``add_impurity_phase`` at 0.9 alone — the phantom-phase invitation a real
-    model consumed in WP-1053's pilot.  WP-1054 capped the
-    impurity call at 0.3, because every strong unmatched peak pairs with a
-    missing calculated line (32 displaced pairs measured at 0.12–0.82°), and
-    put re-indexing first among its ``alternatives``.  The separate re-index
-    suggestion it added fired on right cells too, and is gone (WP-2004,
-    #2456).  The impurity call is advice, so the loop selects nothing and
-    stops, and what it hands back names the cell as the rival.
+    radius, and abstention outranks per-region gating.  The report suggests
+    nothing, so the loop selects nothing and stops.  Until WP-2004 it offered
+    ``add_impurity_phase`` here, the phantom-phase invitation a real model
+    consumed in WP-1053's pilot.
 
     Baseline (recorded, not asserted — the contrast is the point): the blunt
     ``mccusker_default`` cell stage *rescues* this start — a → 4.156604
@@ -686,8 +664,6 @@ def test_e6_wrong_cell_applies_no_position_action(truth):
     statement about this start being inside the cell stage's basin, not about
     the refusal being wrong.
     """
-    from rietx.report.schemas import IMPURITY_SHIFT_CAP
-
     structure, ins, data = truth
     start = structure.model_copy(deep=True)
     start.phases[0].cell = rx.Cell.cubic(4.1568 * 1.004)
@@ -708,13 +684,7 @@ def test_e6_wrong_cell_applies_no_position_action(truth):
             "an abstained report emitted a position action")
     assert episode.stop_reason == "no_action", episode.stop_reason
 
-    # the hand-back is the capped impurity call, which names the cell first
-    final = episode.final_report
-    assert episode.top_blocked_nonstage() == "add_impurity_phase", (
-        episode.rounds[-1].blocked)
-    impurity = final.action("add_impurity_phase")
-    assert impurity.confidence <= IMPURITY_SHIFT_CAP, impurity
-    assert impurity.alternatives[0] == "reindex_or_recheck_cell", impurity
+    assert episode.final_report.suggested_actions == []
 
     _assert_dag_hygiene(episode)
     _plot(episode, "report_loop_e6")
@@ -815,11 +785,6 @@ def test_srm660c_degraded_zero_is_refused(srm660c_baseline):
     price, and the report hands the capped pair (with alternatives) to a
     caller who can hold one of the two — the skill's §6
     (`references/abstention.md`), closed-loop.
-
-    (``add_impurity_phase`` at 0.4 outranks the capped family — the shift's
-    derivative-shaped residuals read as unindexed lines — but it is advice,
-    so selection skips it; on synthetic starts the same false positive never
-    outranks the planted family.)
     """
     data, baseline_ref, _ = srm660c_baseline
     structure = baseline_ref.structure.model_copy(deep=True)

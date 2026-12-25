@@ -27,6 +27,7 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 ## Constraints and plans
 
 - [How to keep a parameter fixed whatever the plan frees](hold.md) uses `Refinement.set_vary`.
+- [How to set limits on a parameter](limit.md) sets its `min` and `max`, alone, in a series and under an equation.
 - [How to tie parameters together](tie.md) makes parameters equal, or one a linear function of others.
 - [How to restrain a bond length or an angle](restrain.md) adds chemistry as weighted observations.
 - [How to add a stage to a refinement plan](plan.md) edits a preset or builds a plan.
@@ -66,6 +67,7 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 ## Several radiations
 
 - [How to fit an X-ray and a neutron pattern together](joint.md) refines one structure against both with `JointRefinement`, and refines the neutron wavelength.
+- [How to scan one parameter of a joint fit](scan.md) reads χ² along a grid of values, and checks an esd against it.
 
 ```{toctree}
 :hidden:
@@ -79,6 +81,7 @@ Add a hump to the background <hump>
 Fit a peak from the sample holder <holder>
 Fit a sample holder's lines from its cell <holder_cell>
 Keep a parameter fixed whatever the plan frees <hold>
+Set limits on a parameter <limit>
 Tie parameters together <tie>
 Restrain a bond length or an angle <restrain>
 Add a stage to a refinement plan <plan>
@@ -98,6 +101,7 @@ Check a series for path dependence <path>
 Refine a cell edge as a function of temperature <equation>
 Refine cell edges as Einstein functions of temperature <formula>
 Fit an X-ray and a neutron pattern together <joint>
+Scan one parameter of a joint fit <scan>
 Refine a magnetic moment on a known magnetic structure <magnetic>
 Refit the nuclear model with the moment present <moment>
 ```

@@ -131,12 +131,15 @@ less precision than the project. That is safe, because a typed number is compare
 value rather than the stored one. Apply an untouched document and it emits no
 verbs at all. Only a row whose text you actually changed becomes a call.
 
-Three consequences:
+Four consequences:
 
 - A read-only field is an error only when it differs. Everything can be shown
   without a "look, don't touch" syntax, because leaving it alone is not an edit.
 - Every refusal is the verb's own words, with a line number attached. It is the
   same sentence the form would have given you.
+- A word rietx does not know is refused with the word it is close to. On a
+  `stage` line every word before the first key has to be a parameter path or a
+  glob, so a misspelled key there is refused too.
 - A glob line is bulk sugar. Writing `profile.* @` frees everything the glob
   matches; the next render expands it into one line per parameter.
 
@@ -395,7 +398,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |
 | `GET /api/result/whole` | the whole `RefinementResult` as one document, curves included, as a script reads it |
 | `POST /api/preview` | the calculated curve, the background, each phase, the three residuals and the ticks at values sent in the body and never applied; writes nothing, and says whether it evaluated the last compile, resized its windows or compiled afresh. Every compile cuts the peak tails where the last fit did, so at the head's values the curve and Rwp are the fit's |
-| `GET /api/background` | the background curve at the working state's values, the observed pattern, and the curve's esd at each fitted channel through the whole covariance of the free parameters; `?hold=` names paths held for that answer alone, so the band shows what a pending hold would give; writes nothing |
+| `GET /api/background` | the background curve at the working state's values, the observed pattern, and the curve's esd at each fitted channel through the whole covariance of the free parameters, or on a Pawley fit the last fit's own `y_background_esd`, which the header's `band_from` tells apart; where there is no band, `band_absent` says why; `?hold=` names paths held for that answer alone, so the band shows what a pending hold would give; writes nothing |
 | `GET /api/report` · `POST /api/report/apply` | the `FitReport`; run the stage one of its suggestions names |
 
 ### Peaks and indexing

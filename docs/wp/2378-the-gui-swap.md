@@ -138,6 +138,14 @@ No flag, threshold or automatic action. The inventory walk is a test.
   browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
   2026-12-23. The maintainer's word starts it.
 
+- **From WP-2221 (2026-12-19), the symmetry line the old Model panel drew.** The swap deleted
+  `panels/Model.svelte`, the only caller of `lib/symmetry.symmetryLine`, which with its vitest
+  now has no caller. The maintainer had ruled on 2026-11-21 (WP-2221 task (c)) what that line
+  says for a group no tabulated setting names; the server half landed in WP-2221, and the
+  route now serves the operators' facts with the reason in `setting_error`. Whether the new
+  page shows that line, and where, waits on the maintainer (WP-2221's handover entry has the
+  question). Delete or re-home `symmetryLine` once he answers.
+
 ## Non-goals
 
 - Named themes (Solarized and the rest): after the swap, by the milestone record.
@@ -1164,6 +1172,9 @@ npm --prefix gui test && npm --prefix gui run check
   in `PLAN_INFO`, so `capabilities()` and its meta-tests do not move. It sits in Python
   rather than TypeScript because the applicability tests read the model and the package's
   anode table, and one table then carries both facts.
+  *Amended 2026-12-24.* The order within a group was by internal name, so WP-2358's rename of
+  `lab_calibrate` moved the calibration above `lab_bragg_brentano`. `PLAN_GROUPS` now lists the
+  presets in the menu's order, and the menu is back as it was.
 
   *What decides each preset.*
 
@@ -1529,7 +1540,8 @@ npm --prefix gui test && npm --prefix gui run check
   question. The `.prm`'s `ZERO` in centidegrees is the PR's open question 3.
   *Questions for Yue*: none new. The open ones on this PR stand (`strict`, the two code
   names, the writers' default). The TOPAS absorption and the GSAS refusals above join
-  the default question.
+  the default question. *(The TOPAS half was answered on 2026-12-24 in WP-1911, PR #2628: a typed
+  radius or thickness is refused at the default, and so is every transmission plate.)*
   Next: Yue reads the list on the review page.
 
 - **2026-12-17, export dialog words** — The export dialog's two lists now name each

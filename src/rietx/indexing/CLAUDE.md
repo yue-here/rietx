@@ -27,8 +27,8 @@ measures the *profile* (WP-1077; `_model_is_quiet` and the sham-probe measuremen
 `extinction.py`'s docstring; `n_testable` is `None` until the class's own fit runs). Its reference
 fit is gated on the picker's envelope (`REFERENCE_NET_RWP_MAX`).
 **A raised fit is no evidence**: its class stays unscored (WP-2076). **A k is a position hypothesis
-too** (WP-1418 M-8): `kvector.py` scores k against a known parent, its null is per pattern, no call in
-it picks a k, and a grid record claims nothing about a k off its grid.
+too** (WP-1418 M-8): `kvector.py` scores k against a parent, its null is per pattern, no call picks a k
+(`best_or_none` is `None`), a grid record claims nothing off it.
 
 ## The pipeline
 
@@ -298,8 +298,8 @@ roughly the shift.
   new surface showing an engine's cell goes through it too, or one search speaks two.
 - **A metric direction no line constrains is refused, never marked** (WP-1915): a dead
   cross term enters every length.
-- **An assumed precision may never refuse to index** (`from_positions` lists get no
-  `MAX_RELATIVE_SIGMA_Q` vote; the shift-allowance half is above).
+- **Coarse or few lines cap; only under four is refused** (#1059; four: cubic, all
+  must fit). An assumed σ has no `MAX_RELATIVE_SIGMA_Q` vote.
 - **This package is not slow at indexing, it is silent** (WP-1037). Buy
   responsiveness with ordering and reporting, never by shrinking
   the box. **`budget_seconds` is per (engine × system)**, split under a ceiling; the whole-run bound is `total_budget_seconds`, a `Deadline` (the
