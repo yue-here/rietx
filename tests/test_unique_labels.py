@@ -111,6 +111,20 @@ def test_every_geometric_kind_names_an_atom_at_construction(kind):
         rx.Phase.model_validate(data)
 
 
+def test_the_label_cap_shortens_the_refusal_and_nothing_else(monkeypatch):
+    from rietx.schemas import structure
+
+    data = _phase_dict(restraints=[GEOMETRIC["bond"]("Zz9").model_dump(mode="json")])
+    said = {}
+    for cap in (1, 8):
+        monkeypatch.setattr(structure, "_LABELS_LISTED", cap)
+        with pytest.raises(ValueError, match="names atom 'Zz9' as atom_j") as e:
+            rx.Phase.model_validate(data)
+        said[cap] = str(e.value)
+    assert "its atoms are 'La' and 1 more" in said[1]
+    assert "its atoms are 'La', 'B'" in said[8] and "more" not in said[8]
+
+
 def test_a_restraint_on_a_place_is_refused_naming_the_label():
     """The likeliest misuse, an old script's index: refused where the restraint is
     built, before a phase is there to say which atom it counts."""

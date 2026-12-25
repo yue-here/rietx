@@ -34,7 +34,7 @@ structure.phases[0].restraints = [
 
 The atom fields are site labels, `Atom.label`, so a restraint stays on its atoms when the atom list changes.
 A label the phase does not have is refused, and the message names the closest one.
-A parameter's name still counts the atom from 0: `phases.0.atoms.3` is the fourth atom of the list.
+A parameter's name still counts the atom from 0: `phases.0.atoms.3.biso` belongs to the fourth atom of the list.
 A file saved while restraints numbered their atoms opens with the labels in place.
 
 ## Choose sigma
@@ -69,10 +69,10 @@ It refines the GSAS-II tutorial pattern that ships with rietx.
 
 <!-- output of examples/guides/restrain.py -->
 ```text
-bond [2, 4] 1.552 +1.2
-bond [2, 5] 1.573 +3.3
-bond [2, 6] 1.526 -1.4
-angle [4, 2, 5] 110.834 +1.4
+bond ['P3', 'O5'] 1.552 +1.2
+bond ['P3', 'O6'] 1.573 +3.3
+bond ['P3', 'O7'] 1.526 -1.4
+angle ['O5', 'P3', 'O6'] 110.834 +1.4
 ```
 
 `RefinementResult.restraints.rows` holds one row per restraint, with the computed value and its deviation from the target in units of sigma.

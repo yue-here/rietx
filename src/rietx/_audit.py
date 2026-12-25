@@ -13050,6 +13050,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.structure.RIGID_BODY_ROTATION_BOUND", "constant", tier=1, value=3.141592653589793,
         evidence=("arithmetic: the increment's Jacobian is singular only at |d omega| = 2 pi; +-pi "
                   "per component keeps |d omega| <= pi*sqrt(3) < 2 pi (docstring, WP-1803 review)")),
+    Row("rietx.schemas.structure._LABELS_LISTED", "constant", tier="invariant", value=8,
+        evidence=("answer-invariant: shortens the labels a refusal spells out and counts the "
+                  "rest; the restraint is refused at any cap; tests/test_unique_labels.py::"
+                  "test_the_label_cap_shortens_the_refusal_and_nothing_else")),
     Row("rietx.schemas.structure._ZERO_BOUND", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: 1e-12 is the value under which a stored min meant no bound "
                   "before schema 0.46 (docstring)")),
