@@ -3104,7 +3104,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "FULLPROF_OVERALL_B_NOT_ADDED": HelpEntry(
-        title="A FullProf overall B is missing from the atoms' B",
+        title="A FullProf overall B is missing from each atom's B",
         description=(
             "A FullProf phase can state one overall B (`Bov`) besides each atom's own "
             "Biso, and FullProf adds the two. This phase carries magnetic moments, and "

@@ -548,6 +548,13 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (FIT,), "joint-only (WP-1325): one declaration spans its subset, so a "
                 "dependent leaving its bounds is told once per declaration, "
                 "naming every pattern"),
+    "_joint_past_limit_diagnostics": (
+        (FIT,), "joint-only (WP-2156): the single fit's finding for a tie or a "
+                "formula past its target's limit, a row the patterns share told "
+                "once and bare, any other by pattern"),
+    "_past_limit_diagnostics": (
+        (FIT,), "reached through _joint_past_limit_diagnostics, which collects "
+                "the rows of every pattern's table first (WP-2156)"),
     "_parametric_form_diagnostics": (
         (FIT,), "joint-only (WP-1325): a declaration's form is tested against "
                 "every pattern of its subset at once"),
