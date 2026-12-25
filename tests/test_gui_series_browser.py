@@ -1110,7 +1110,7 @@ def test_a_failed_pattern_says_so_and_why(browser, failed_gui):
 
 
 #: The pixels of a canvas's plot area in the ink its points are drawn in.
-INKED = """(cv) => {
+PANEL_INK = """(cv) => {
   const probe = document.createElement('canvas').getContext('2d');
   probe.fillStyle = getComputedStyle(cv).getPropertyValue('--plot-obs').trim();
   probe.fillRect(0, 0, 1, 1);
@@ -1141,10 +1141,10 @@ def test_trends_rings_the_second_walk_on_every_panel(browser, failed_gui):
     page.get_by_role("button", name="First walk", exact=True).click()
     _frames(page)
     for want, k in shown.items():
-        assert figures.nth(k).locator("canvas").evaluate(INKED) > 0, want
+        assert figures.nth(k).locator("canvas").evaluate(PANEL_INK) > 0, want
     page.get_by_role("button", name="Second walk", exact=True).click()
     _frames(page)
-    assert figures.nth(shown["Rwp"]).locator("canvas").evaluate(INKED) == 0
+    assert figures.nth(shown["Rwp"]).locator("canvas").evaluate(PANEL_INK) == 0
     # no size in esds where the values have none; one phase alone is 100 %, with
     # no esd either
     captions = figures.locator("figcaption").all_inner_texts()

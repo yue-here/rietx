@@ -4640,7 +4640,8 @@ ROWS: tuple[Row, ...] = (
                   "searched 2026-10-24). It reports that the requested comparison ran on less "
                   "than the series: the patterns one chain has no entry for, or the paths some "
                   "chain measured that no pattern could judge (sequential.py "
-                  "_path_check_coverage), and moves no value. Its 'did not run' half is "
+                  "_path_check_coverage), and moves no value. A weight fraction is not named; "
+                  "the scales it comes from are (WP-2243). Its 'did not run' half is "
                   "SEQUENTIAL_PATH_CHECK_NOT_RUN since the split (2003-batch/batch.md, C5 q2, "
                   "ruled by the maintainer 2026-11-03)")),
     Row("SEQUENTIAL_PATH_CHECK_NOT_RUN", "code", tier="caller", ambiguity=1,
@@ -6022,17 +6023,19 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.sequential.SeriesResult.direction_gaps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: under direction='both', every path's forward-minus-backward value "
                   "at every pattern both chains fitted, over the combined esd sqrt(sf^2 + sb^2), "
-                  "None where either chain measured no esd, largest first and no threshold, a "
-                  "weight fraction's included in percent and None where the two fits left "
-                  "different phases out of the sum (2026-12-25, WP-2243, settled by Claude with a "
-                  "blind check: one authority per number), with "
+                  "None where either chain measured no esd, largest first and no threshold, with "
                   "each walk's kept rung beside each gap (sequential.py _direction_gaps; X15: a "
                   "pattern kept cold in one walk and warm in the other measures the ladder). It "
                   "replaces SEQUENTIAL_PATH_DEPENDENT and PATH_DEPENDENCE_SIGMA, a 3-sigma bar with "
                   "no provenance met by chance over n paths x m patterns; the suggestion's three "
                   "alternatives live in the field's help entry. The summary prints one line naming "
                   "the largest gaps and the field (2003-batch/batch.md, C5 q1, ruled by the "
-                  "maintainer 2026-11-03)")),
+                  "maintainer 2026-11-03). A weight fraction's gap is a row too (qpa.<phase>, "
+                  "percent) where both walks have a fraction, with no size where the two fits "
+                  "left different phases out of the sum; an agreement index has no esd and no "
+                  "row. The fractions of a two-phase fit sum to 1, so both have one size and take "
+                  "two places of the summary's three (WP-2243, settled by Claude 2026-12-25 with "
+                  "a blind check: one authority per number)")),
     Row("rietx.schemas.sequential.SeriesResult.direction_costs", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: under direction='both', every pattern both chains fitted, paired "
                   "by label, with each chain's S_y = chi2*max(N-P,1) read back from its "
