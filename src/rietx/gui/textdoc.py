@@ -548,10 +548,11 @@ def _render_plan(doc: ProjectDoc, geometry: str | None = None,
         lines.append(f"shift {shift}".ljust(34)
                      + "# shift_over_esd_tol: the last stage stops under this "
                        "shift/esd ('none' = at its ftol)")
-    width = max((len(s.name) for s in spec.stages), default=4)
+    names = [_stage_name(s.name) for s in spec.stages]
+    width = max(map(len, names), default=4)
     default = StageSpec(name="_")
-    for stage in spec.stages:
-        parts = [f"stage {stage.name.ljust(width)}  free "
+    for name, stage in zip(names, spec.stages, strict=True):
+        parts = [f"stage {name.ljust(width)}  free "
                  + ", ".join(stage.turn_on)]
         if stage.turn_off:
             parts.append(f"{STAGE_FIX_WORD} " + ", ".join(stage.turn_off))
@@ -561,6 +562,14 @@ def _render_plan(doc: ProjectDoc, geometry: str | None = None,
                 parts.append(f"{key} {_fmt(value) if isinstance(value, float) else value}")
         lines.append("   ".join(parts))
     return lines
+
+
+def _stage_name(name: str) -> str:
+    """A stage's name as its line writes it: double-quoted, as a project's and
+    a phase's are, where it is not one plain word (the Plan tab's own
+    ``stage 6``)."""
+    plain = len(name.split()) == 1 and name == name.strip() and name[0] != '"'
+    return name if plain and "#" not in name else f'"{name}"'
 
 
 def _render_block(header: str, prefix: str, all_rows, phase) -> list[str]:
@@ -915,7 +924,9 @@ def parse(text: str) -> ParsedDocument:
             else:
                 doc.shift_set = True
         elif keyword == "stage":
-            stage = _parse_stage(n, rest, raw, fail)
+            named = _QUOTED_STAGE.match(body)
+            stage = _parse_stage(n, rest if named is None else
+                                 [named[1], *body[named.end():].split()], raw, fail)
             if stage is not None:
                 doc.stages.append(stage)
                 doc.stage_lines.append(n)
@@ -1009,7 +1020,14 @@ def _parse_peak_row(n: int, body: str, raw: str, fail) -> PeakRow | None:
                    flags=tokens[5:], text=raw.rstrip())
 
 
+#: A stage line's opening where its name is quoted.  The name runs to the last
+#: quote on the line, since nothing after it takes one.
+_QUOTED_STAGE = re.compile(r'stage\s+"(.*)"(?=\s|$)')
+
+
 def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
+    """One stage line.  ``free`` with nothing after it is a stage that frees
+    nothing, as the Plan tab adds one."""
     if not rest:
         fail(n, "stage takes a name, then 'free <globs>'", raw, "stage")
         return None
@@ -1053,9 +1071,6 @@ def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
             fail(n, message if key in keys else _hinted(message, key, stops), raw, name)
             return None
         fields[key] = float(tail.pop(0))
-    if not globs and not fixes:
-        fail(n, f"stage {name!r} frees nothing", raw, name)
-        return None
     for key in STAGE_INT_KEYS:
         if key in fields:
             fields[key] = int(fields[key])

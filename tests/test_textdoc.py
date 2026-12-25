@@ -621,6 +621,34 @@ def test_a_stage_line_carries_its_fixes(project):
     assert stage_lines[1].split()[3:6] == ["phases.*.cell.*", "fix", "instrument.zero_shift"]
 
 
+@pytest.mark.parametrize("name", ["empty", "stage 6", "a#b", "free", 'a"b', 'say "x" now', '"q"', ""])
+@pytest.mark.parametrize("globs", [[], ["phases.*.scale", "instrument.background.*"]])
+def test_any_stage_the_plan_tab_can_hold_reads_back(project, name, globs):
+    """The Plan tab's "+ Stage" adds ``stage 6``, which frees nothing yet.  Its line
+    was refused, so no edit anywhere in the text could apply (WP-2378)."""
+    from rietx.schemas.plan import PlanSpec, StageSpec
+
+    project.doc.plan = PlanSpec(stages=[StageSpec(name="cell", turn_on=["phases.*.cell.*"]),
+                                        StageSpec(name=name, turn_on=globs, max_iter=40)])
+    text = td.render(project)
+    assert [(s.name, s.turn_on) for s in td.parse(text).stages][1] == (name, globs)
+    assert _changes(text, project)[1] == [] and _changes(text, project)[0].plan is None
+    # an editor that strips line ends changes nothing
+    stripped = "\n".join(line.rstrip() for line in text.splitlines())
+    assert _changes(stripped, project)[1] == [] and _changes(stripped, project)[0].plan is None
+    edited, errors = _changes(_edit(text, "limits", "limits 5 50"), project)
+    assert errors == [] and edited.settings
+
+
+def test_a_plain_stage_name_renders_as_it_always_did(project):
+    from rietx.schemas.plan import PlanSpec, StageSpec
+
+    project.doc.plan = PlanSpec(stages=[StageSpec(name="cell", turn_on=["phases.*.cell.*"])])
+    assert "\nstage cell  free phases.*.cell.*\n" in td.render(project)
+    # a name typed with an odd quote in it is still one bare word
+    assert [s.name for s in td.parse('rxt 1\nstage a"b  free x.y\n').stages] == ['a"b']
+
+
 def test_the_tolerance_line_is_always_shown_and_switches_the_schedule(project):
     """The plan-level ``tolerance`` line (WP-1123) is the exact-mode switch.
 
