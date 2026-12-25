@@ -508,6 +508,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                 "matching rule, below"),
     "_lebail_cap_diagnostics": (
         (ABSENT,), "a joint fit refuses lebail, so it runs no partition"),
+    "_lebail_at_cap": (
+        (ABSENT,), "_lebail_cap_diagnostics' one finding, which the single "
+                   "fit's answer partition words too (#2648)"),
     "_strain_face_diagnostics": (
         (ABSENT,), "not built for the joint solve (WP-2317 R11): its S esds on "
                    "the cone's face keep the floor's number, unmarked, since "
