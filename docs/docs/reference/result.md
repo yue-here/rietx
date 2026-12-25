@@ -127,7 +127,7 @@ They are on `RefinementResult.phase_agreement`, one `PhaseAgreement` row per pha
 |---|---|---|
 | `PhaseAgreement.r_bragg` | R<sub>B</sub>, the Bragg-intensity R-factor | how well the model reproduces the integrated intensities I = m·F², with m the multiplicity; written to a CIF as `_refine_ls_R_I_factor` |
 | `PhaseAgreement.r_f` | R<sub>F</sub>, the structure-factor R-factor | the same comparison on the amplitude, so it is the number a single-crystal R compares with directly; written as `_refine_ls_R_factor_all` |
-| `PhaseAgreement.n_reflections` | how many reflections were summed | smaller than the phase's reflection list whenever one falls off the Ewald sphere |
+| `PhaseAgreement.n_reflections` | how many reflections were summed | smaller than the phase's reflection list where a reflection is centred outside the fitted range or in an excluded region: only a tail of it is on the data, and it is left out |
 
 `PhaseAgreement.r_bragg` and `PhaseAgreement.r_f` are `None` for a phase with no scattering power to partition at all.
 A joint fit reports the indices per pattern, on `PatternResult.phase_agreement`.

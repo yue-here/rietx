@@ -975,8 +975,8 @@ def _write_phase_agreement(block, row: PhaseAgreement | None) -> None:
     least-squares refinement" — is the count that entered the sums: unique
     (one per hkl orbit; GSAS's ``NFOBS`` counts (line, reflection) pairs
     instead, measured 654 against our 329 orbits on the same FAP pattern) and
-    short of the phase's list only by reflections off the Ewald sphere, which
-    the refinement did not use either.
+    short of the phase's list by the reflections the fitted channels hold no
+    top of (:func:`~rietx.optimize.statistics.primary_line_measured`).
 
     Nothing is written outside Rietveld mode, where the row is absent for
     cause — an omitted tag says "not measured", a zero would be a claim.

@@ -1570,15 +1570,17 @@ def structure_r_factors(i_obs: np.ndarray, i_calc: np.ndarray,
     weighted fit barely constrains counts as much as one that dominates it, and
     a minor phase's windows sit under the major phase's peaks, so the counts the
     major phase failed to describe are handed out too.  Measured on 11-BM NAC
-    with its 1.34 wt % CaF₂ (WP-1069, re-measured on the 1.7.0 tree): 0.048
-    against 0.377, the whole of the impurity's misfit in four reflections at
+    with its 1.34 wt % CaF₂ (WP-1069, re-measured 2026-12-25): 0.036
+    against 0.388, the whole of the impurity's misfit in four reflections at
     I(obs)/I(calc) of 2.2 to 2.3, every
     one of them under a strong NAC peak.  The weighted variant that answers this
     (Cox & Papoular, 1996, *Mater. Sci. Forum* **228-231**, 233) is not computed
     here.
 
     Reflections whose intensity could not be partitioned arrive as NaN and are
-    dropped; ``n`` reports how many were summed.  Both values are ``None`` when
+    dropped, and so are those :func:`primary_line_measured` leaves out: a
+    reflection the fitted channels hold only a tail of.  ``n`` reports how many
+    were summed.  Both values are ``None`` when
     no reflection survives or the denominator is zero — a fit with no
     scattering power to compare, not a perfect one.
     """
@@ -1633,6 +1635,28 @@ def measured_mask(tt: np.ndarray, position: np.ndarray, fwhm: np.ndarray
     right = tt[np.clip(j, 0, len(tt) - 1)]
     nearest = np.minimum(np.abs(probe - left), np.abs(probe - right))
     return valid & (nearest <= 0.5 * width)
+
+
+def primary_line_measured(model: "CompiledModel", values: dict[str, float],
+                          ip: int) -> np.ndarray:
+    """Which reflections of phase ``ip`` the fitted channels hold the top of, (N,) bool.
+
+    :func:`measured_mask` asked of the **primary** emission line alone, which is
+    the rule for an *intensity* read back off the pattern: a Fourier map's
+    coefficients, and the sums of R_Bragg and R_F.  Past the end of the range or
+    inside an excluded region only a tail is left, and its share is the counts
+    under the tail over the tail's calculated ones, noise over almost nothing.
+    :func:`count_unique_reflections` asks it of any line, since a reflection seen
+    by one line is an observation; here the counts have to weigh the reflection,
+    and a harmonic at 1 % of the primary puts reflections to half its d_min on
+    the data with nothing but noise to weigh them by.  A monochromator box widens
+    the line's top by its own width.
+    """
+    peaks = model.phase_peaks(ip, values)
+    pos, gamma, eta, _ = peaks[0]
+    boxes = model.box_widths(values, peaks)
+    return measured_mask(model.tt, pos, np.asarray(model.peak_fwhm(gamma, eta))
+                         + (0.0 if boxes is None else np.asarray(boxes[0])))
 
 
 def count_unique_reflections(model: "CompiledModel",

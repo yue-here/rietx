@@ -66,7 +66,7 @@ from .._display import fourier_maps_text, summarise
 from ..crystallography.lattice import cell_volume, d_spacings, direct_metric_tensor
 from ..crystallography.structure_factor import structure_factors_ab
 from ..crystallography.symmetry import expand_positions, reflection_orbits, resolve_group
-from ..optimize.statistics import measured_mask
+from ..optimize.statistics import primary_line_measured
 from ..schemas.pattern import is_tof_model
 
 if TYPE_CHECKING:
@@ -146,7 +146,7 @@ class FourierMaps:
     the step asked for; ``n_reflections`` counts the unique reflections with
     an observed share, ``n_unobserved`` those the partition could give none,
     left out of both maps.  ``n_off_data`` counts those left out because no
-    fitted channel lies near the top of their primary line (:func:`_on_data`):
+    fitted channel lies near the top of their primary line (:func:`~rietx.optimize.statistics.primary_line_measured`):
     a reflection past an end of the range or in an excluded region, or one only
     a harmonic puts on the data.  Its share would be the counts under a tail
     over that tail's calculated ones, noise over almost nothing.
@@ -265,7 +265,7 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
     shared = np.isfinite(i_obs) & np.isfinite(i_calc)
     if not np.any(shared):
         raise ValueError("no reflection of this phase has an observed share")
-    live = shared & _on_data(model, values, phase)
+    live = shared & primary_line_measured(model, values, phase)
     n_off_data = int((shared & ~live).sum())
     if not np.any(live):
         raise ValueError(
@@ -350,24 +350,6 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
             if dispersive else "phase of F = A: no f'' declared, so exact"),
         caveats=caveats,
     )
-
-
-def _on_data(model: CompiledModel, values: dict[str, float], ip: int) -> np.ndarray:
-    """Which reflections the fitted channels hold the top of, (N,) bool.
-
-    :func:`~rietx.optimize.statistics.measured_mask`, the package's rule for a
-    peak the grid measured, on the **primary** emission line alone.  The count
-    of observations asks it of any line, since a reflection seen by one line is
-    an observation; here the counts have to weigh the reflection, and a harmonic
-    at 1 % of the primary puts reflections to half its d_min on the data with
-    nothing but noise to weigh them by.  A monochromator box widens the line's
-    top by its own width.
-    """
-    peaks = model.phase_peaks(ip, values)
-    pos, gamma, eta, _ = peaks[0]
-    boxes = model.box_widths(values, peaks)
-    return measured_mask(model.tt, pos, np.asarray(model.peak_fwhm(gamma, eta))
-                         + (0.0 if boxes is None else np.asarray(boxes[0])))
 
 
 def _phase_index(phase: int | None, n: int, structure: Structure) -> int:

@@ -169,6 +169,7 @@ from .optimize.statistics import (
     count_free_parameters,
     data_support,
     marginal_rows,
+    primary_line_measured,
     residual_is_noise,
     structure_r_factors,
 )
@@ -14912,8 +14913,12 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
         if (model.phases[ip].mode != "rietveld"
                 or needs_atoms(structure.phases[ip])):
             continue          # a Pawley phase has no structure (WP-2321)
+        # a tail of a line past the range end or in an excluded region
+        # measures no intensity
+        measured = primary_line_measured(model, values, ip)
         r_b, r_f, n = structure_r_factors(
-            i_obs, i_calc, model.phases[ip].reflections.multiplicity)
+            np.where(measured, i_obs, np.nan), i_calc,
+            model.phases[ip].reflections.multiplicity)
         rows.append(PhaseAgreement(name=structure.phases[ip].name,
                                    r_bragg=r_b, r_f=r_f, n_reflections=n))
     return rows

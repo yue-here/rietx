@@ -977,8 +977,10 @@ class PhaseAgreement(Base):
 
     ``r_bragg`` and ``r_f`` are ``None`` only for a phase with no partitionable
     scattering power at all (see the function above); ``n_reflections`` is how
-    many reflections entered the sums, which is smaller than the phase's
-    reflection list whenever one falls off the Ewald sphere.
+    many reflections entered the sums.  A reflection enters where a fitted
+    channel lies within half its FWHM of the centre of its primary line
+    (:func:`~rietx.optimize.statistics.primary_line_measured`), so one centred
+    past the end of the range or inside an excluded region is left out.
     """
 
     name: str                          # matches Phase.name / the ticks key
