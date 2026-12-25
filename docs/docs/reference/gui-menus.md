@@ -320,7 +320,7 @@ down.
 | `Nothing is ticked, so nothing was refined. Tick parameters, or press Run plan.` | nothing is ticked, in a Rietveld fit |
 | `Refined ticked, all at once: …` | the same, with `In stages` cleared |
 | `Ran plan, 6 stages: …` | the plan ran, with the same numbers |
-| `Stopped after 12.3 s. The model keeps the first 2 stages of 6.` | you stopped the run, and the stages that had finished stand |
+| `Stopped after 12.3 s. The model keeps the first 2 stages of 6.` | you stopped the run, and the stages that had finished stand. The graph draws the last of them |
 | `Refine ticked failed after 0.20 s: …` | the run raised an error, and its message follows |
 
 A Le Bail or Pawley run refines intensities that no parameter lists, so its

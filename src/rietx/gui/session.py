@@ -3519,6 +3519,7 @@ class GuiSession:
         """
         started = time.monotonic()
         token = self._cancel
+        before = None if self.project is None else self.project.refinement._head_id
         try:
             result = call(stream, token)
             finish = summarize(result, token)
@@ -3534,6 +3535,14 @@ class GuiSession:
                                 "message": f"{type(exc).__name__}: {exc}"}}
         finally:
             stream.close()
+        if (finish["status"] in ("cancelled", "failed") and before is not None
+                and self._run["kind"] in ("fit", "stage")):
+            # the stages it finished are steps, and the answer on hand is an
+            # earlier step's or none: draw the head, as going to it does.  Still
+            # on this thread, before the run reads as over and the page asks
+            ref = self.project.refinement
+            if ref._head_id != before or ref.result_ is None:
+                self._draw_head()
         with self._cond:
             self._run.update(finish)
             self._run["finished_utc"] = _utcnow()
@@ -6645,8 +6654,8 @@ class GuiSession:
         if node.metrics.statistics is None:
             return "no fit has been run up to this step. Run one first"
         if node is head:
-            return (f"step {node.id} was fitted before this project was opened, and a "
-                    "step keeps no curve. Run a fit first")
+            return (f"the curve of step {node.id}'s fit is not on hand, since a step "
+                    "keeps none. Run a fit first")
         return (f"the model was edited after the last fit, step {node.id}. Run a fit, "
                 f"or go back to step {node.id} in the history")
 

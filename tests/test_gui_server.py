@@ -5037,6 +5037,44 @@ def test_every_route_that_edits_the_model_answers_with_what_it_warned(
             assert payload.get("warnings") == ["a sentence of the library's"], path
 
 
+@pytest.mark.parametrize("ends", ["stopped", "failed"])
+def test_a_run_that_ended_early_draws_the_stages_it_kept(blank, tmp_path, pattern_file,
+                                                         monkeypatch, ends):
+    """The head stands at a finished stage and the answer stayed the one before
+    the run: none, or an older step's curve."""
+    session, client = blank
+    project = _open(session, tmp_path / "early.rex", pattern_file)
+    ref = project.refinement
+    record = type(ref)._record
+
+    def record_then_end(self, *args, **kw):
+        out = record(self, *args, **kw)
+        if len(self.history.nodes) == nodes + 2:
+            if ends == "failed":
+                raise RuntimeError("the third stage broke")
+            session._cancel.cancel()
+        return out
+
+    monkeypatch.setattr(type(ref), "_record", record_then_end)
+    for earlier in (False, True):
+        # once with no answer on hand, once with an older step's
+        root = project.history.root.id
+        if earlier:
+            assert client.post("/api/history/checkout", {"node_id": root})[0] == 200
+            assert client.get("/api/result")[1]["result"]["node_id"] == root
+        nodes = len(project.history.nodes)
+        client.post("/api/run", {"kind": "fit", "restart": True})
+        state = _wait_idle(client)
+        assert state["run"]["status"] == {"stopped": "cancelled"}.get(ends, ends)
+        head = ref._head_id
+        assert head != root and len(project.history.nodes) > nodes
+        status, payload = client.get("/api/result")
+        assert status == 200, payload
+        assert (payload["result"]["node_id"], payload["result"]["fitted"]) == (head, True)
+        assert payload["result"]["statistics"]["rwp"] == pytest.approx(
+            project.history[head].metrics.statistics.rwp, abs=1e-6)
+
+
 def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_file):
     """It said that no fit had been run in this session, right after one."""
     session, client = blank
@@ -5060,7 +5098,7 @@ def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_
     assert client.post("/api/history/checkout", {"node_id": fit})[0] == 200
     assert client.post("/api/project/open", {"path": str(project.path)})[0] == 200
     said = client.get("/api/result")[1]["error"]["message"]
-    assert said.startswith(f"step {fit} was fitted before this project was opened")
+    assert said.startswith(f"the curve of step {fit}'s fit is not on hand")
 
 
 def test_a_glob_that_matches_nothing_reaches_the_console_once(blank, tmp_path,
