@@ -96,6 +96,20 @@ def test_a_phase_the_data_cannot_see_is_named_after_a_move(absent, covariance):
     assert ref._answer["held"] == fit.stages[-1].held
 
 
+def test_a_fraction_conditional_on_a_bound_says_so_after_a_move():
+    """A step has no guard, so the paths at a bound come off its recorded
+    ``BOUND_HIT`` rows (WP-2073)."""
+    structure, ins = perturbed_models()
+    cell = structure.phases[0].cell.a
+    cell.min, cell.max = cell.value - 1e-4, cell.value + 1e-4
+    data = synthesize()
+    ref = rx.Refinement(structure, ins)
+    fit = ref.fit(data, plan=_plan(STAGES[:3]))
+    assert fit.qpa.phases[0].conditional_on == ["phases.0.cell.a"]
+    assert _redrawn(ref, data, ref._head_id).qpa.phases[0].conditional_on == [
+        "phases.0.cell.a"]
+
+
 def test_what_the_step_answers_and_what_it_does_not(absent):
     ref, data, fit = absent
     again = _redrawn(ref, data, ref._head_id)

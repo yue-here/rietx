@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold Yue approved on 2026-12-24 (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-25 — a Le Bail or Pawley stage no longer counts the scale and Biso an earlier stage left free (19th session); a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold Yue approved on 2026-12-24 (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -834,7 +834,7 @@ ruling.
 - [x] The two missing overlap-group tests of WP-2374 (`PawleyBlock.overlap_groups`, the two
       suggestion texts). *(2026-12-22, 15th session: four assertions and one hand-built
       block; each planted error now fails two tests.)*
-- [ ] After PR #2464 merges: `Refinement._run_stage` force-fixes only the paths the stage
+- [x] After PR #2464 merges: `Refinement._run_stage` force-fixes only the paths the stage
       itself frees, so a column left free by an earlier Rietveld stage stays in θ as a dead
       column under Pawley and Le Bail. A lifted hold (`refine.py`, the `set_vary(self._held,
       True)` above it) can bring back structural paths the same way (read, not run). The joint
@@ -842,6 +842,7 @@ ruling.
       free path, in its own change, since `n_free_parameters` and so χ²_red move on earlier
       `run_stage` fits (2.4e-4 relative on the synthetic pair). #2464 edits this block and
       keeps the caller's setting apart from the plan's, which is what makes the change safe.
+      *(2026-12-25, 19th session: fixed, and the working free set keeps the rows.)*
 
 ## Acceptance
 
@@ -863,6 +864,43 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-25 (19th session) — a Le Bail or Pawley stage no longer counts what an earlier stage left free
+
+A Rietveld `run_stage` that freed the scale and Biso left them free for a Le Bail or Pawley stage
+after it. They moved nothing and had no esd, and they were counted, so χ²_red and every esd read
+slightly high. The stage now fixes every free row its mode cannot refine, as the joint runner
+does. The next Rietveld stage refines them again, as before. `fit()` never had this.
+
+*Measured* (Windows, `[dev]`; each standard's own protocol, then one stage on the cell, old tree
+against new):
+
+| pattern | mode | parameters | χ²_red | every esd | largest shift |
+|---|---|---|---|---|---|
+| SRM 660c | Le Bail / Pawley | 18 → 15 / 42 → 39 | −0.056 / −0.057 % | −0.028 % | 3e-8 esd |
+| fluorapatite | Le Bail / Pawley | 20 → 12 / 226 → 218 | −0.14 / −0.15 % | −0.070 / −0.072 % | 0 |
+| 11-BM NAC | Le Bail / Pawley | 24 → 14 / 86 → 76 | −0.046 % | −0.023 % | 2e-8 esd |
+
+Rwp and the diagnostics are the same. No row that left the result had an esd.
+
+*Settled by Claude* (blind `decision-check`; its picks matched the author's on all four).
+1. The working free set keeps the rows, as it keeps a phase the data could not see
+   (`_record_free_paths`). Dropping them, as a staged Pawley `fit()` does, left a Rietveld, Le Bail,
+   Rietveld sequence on SRM 660c with 15 free rows where it had 18, and no message.
+2. A history step stores that set, so drawing it again fixes the rows too. A step from release 1.14
+   or earlier keeps them free, and its count is the one its fit reported. The node's own schema
+   stamp tells the two apart, with the step's count of parameters for a development version's step.
+3. A row that was free and that the stage's own glob names stays in the set too. It left it before.
+4. `StageResult.fixed_by_mode` keeps its meaning: rows the caller set to refine.
+
+The check found two gaps in the draft, both fixed. The count alone misread an old step holding as
+many rows as the mode fixed. `result.parameter()` gave no reason for a missing row of a Pawley phase
+beside Rietveld ones.
+
+*Tests.* Five cases, three functions, all failing on the old source: `tests/test_refine_setting.py` and
+`tests/test_pawley_beside_rietveld.py`. Release note `wp2062-earlier-stage.numbers-that-move.md`.
+
+*Next.* The pseudo-symmetric cell field waits on Yue. Branch `small-fixes-b-1225`, no PR of its own.
 
 ### 2026-12-24 (18th session) — the widened hold measured on more structure types, on real data and on phases in the clear
 

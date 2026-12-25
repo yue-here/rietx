@@ -1,9 +1,9 @@
 # WP-1910 — the extinction screen at a small cell error, and the other centring
 
-Milestone: unscheduled · Status: 🔄 2026-11-01 — the default flip and the gate (PR #939), the margin scan's rows and the PNGs (PR #1178) and the gate's texts and real-family assertions (PR #1170, `3defa3b6`, #939's follow-ups) merged; open: the second screen ruled for the default's confident misses, the contract's prose, point 2, the skill recipe
+Milestone: unscheduled · Status: 🔄 2026-12-25 — the default flip and the gate (PR #939), the margin scan's rows and the PNGs (PR #1178) and the gate's texts and real-family assertions (PR #1170, `3defa3b6`, #939's follow-ups) merged; the default's confident misses cured by WP-2076; open: point 2 (Mike's), the contract's prose, the skill recipe
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-10-26 — a silent wrong answer on a path few fits run: with the default cell refinement, certified corundum's class hangs on one forbidden position read at 2.8-3.1 σ against a 3 σ bar (#1172), and the margin scan, point 2 and the skill recipe remain
+Priority: P3 2026-12-25 — was P2 for the default's confident wrong class, which WP-2076 cured; point 2 waits on Mike, and the rest is prose
 
 ## Goal
 
@@ -350,7 +350,8 @@ and is not proposed here. No code is ported.
       Le Bail-refined cell (or states the contract), inside
       `tests/skill_caps.py`'s budget; a diagnostic code adds its row.
 - [x] Tests, with obs/calc/diff PNGs to `tests/output/`. *PR #1178.*
-- [ ] The default's confident misses (PR #1178's four strict xfails). *Ruled
+- [x] The default's confident misses (PR #1178's four strict xfails). *Out of date
+      2026-12-25, not built: WP-2076 cured all four.* *Ruled
       2026-10-26: (c).* Screen again at the prefit's cell, held, from the
       declared instrument, and report a finding when the two return different
       decisive classes; a held screen with no decisive class is recorded, not
@@ -386,6 +387,17 @@ are out of its reach.
 
 ## Handover log
 
+- **2026-12-25** — The last code task here is out of date, and nothing was built for it. It asked for a
+  second screen at a held cell, because the default screen named a wrong class with confidence on
+  four rows of the margin scan. WP-2076 (closed 2026-11-29) cured the cause. Its compared fits are
+  Pawley, and a class is scored on its testable forbidden lines only. All four rows now return the
+  true class or abstain, and they run as plain rows
+  (`tests/test_extinction_margin.py::test_the_default_never_returns_a_wrong_class_confidently`). No
+  `xfail` is left in that file. This entry read the tests and did not re-run the scan.
+  - *Next:* point 2, the centring twin, waits on Mike. The task was ruled for on 2026-10-26, so he may
+    also reopen it. The contract's margin per pattern and the skill recipe are prose. The skill's
+    `EXTINCTION_FORBIDDEN_INTENSITY` row already says that a held cell can refute the true class and that the
+    default refines it first.
 - **2026-10-05** — created, from the 2026-10-05 issue triage (issue #726).
   Checked against the tree at 32ef5a6: on the suite's corundum fixture the
   certified class survives to ×1.0004 and is refuted from ×1.0006, and a P

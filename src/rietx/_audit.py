@@ -7679,15 +7679,16 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_robustness_external.py::test_the_grid_limit_clears_every_"
                   "physical_cell (a 100 A cell at d_min 1 A needs 201^3 = 8.1e6 points, "
                   "under it) and ::test_a_collapsed_cell_is_refused_before_the_grid_is_"
-                  "allocated. No dataset family reaches it. A competent caller who meets "
-                  "it: a 200 A cell (a protein or a large zeolite) at d_min 1 A needs "
-                  "6.4e7 points and is refused"),
+                  "allocated. No pattern in the suite reaches it. Competent callers who "
+                  "meet it: a 200 A cell (a protein or a large zeolite) at d_min 1 A needs "
+                  "6.5e7 points, and a 30 A cell at d_min 0.19 A, which a backscattering "
+                  "time-of-flight bank reaches, 3.2e7 (issue #2173). Both are refused"),
         grounds=("A memory bound whose failing side is a named refusal before "
                  "allocation, the shape of the approved caps "
                  "indexing.dichotomy.MAX_GRID_BYTES and "
                  "crystallography.site_classes.MAX_SITE_ASSIGNMENTS; it ranks and moves "
-                 "nothing. The refusal names both ways past it, a larger d_min and a "
-                 "smaller cell. The 30M figure is rietx's own. Approved at its value by the "
+                 "nothing. The refusal names both ways past it, a larger d_min (a "
+                 "narrower range) and a smaller cell. The 30M figure is rietx's own. Approved at its value by the "
                  "maintainer (WP-2006 § Rulings 16)."),
         approved="2026-12-22"),
     Row("rietx.crystallography.symmetry.SITE_TOL", "constant", tier=2, value=0.0001,

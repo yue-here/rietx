@@ -18,6 +18,7 @@ import pytest
 
 import rietx as rx
 from rietx.params.vector import ParameterTable
+from rietx.refine import replay
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import Instrument
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
@@ -241,6 +242,71 @@ def test_a_row_set_to_refine_that_the_mode_fixes_is_recorded(data):
     result = ref.run_stage(data, plan.stages[0], mode="lebail", telemetry=False)
     assert result.stages[-1].fixed_by_mode == ["phases.0.atoms.0.biso"]
     assert "phases.0.atoms.0.biso" not in {p.path for p in result.parameters}
+
+
+_STRUCTURE = ["phases.*.scale", "phases.*.atoms.*.biso"]
+_PROFILE = ["instrument.background.*", "phases.*.cell.*"]
+
+
+def _is_structural(path):
+    return path.endswith((".scale", ".biso"))
+
+
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_a_row_an_earlier_stage_left_free_is_not_counted_under_a_mode_that_fixes_it(
+        data, mode):
+    """WP-2062: a Rietveld stage's scale and Biso stayed columns of a Le Bail or
+    Pawley stage after it.  They moved nothing, had no esd and were counted, so
+    chi2_red and every esd read high."""
+    ref = rx.Refinement(*perturbed_models())
+    ref.run_stage(data, rx.Stage("one", [*_STRUCTURE, *_PROFILE]), telemetry=False)
+    was_free = {r.path for r in ref.parameters() if r.free}
+    # the same stage from the same values, with nothing left free before it
+    fresh = rx.Refinement(ref.structure.model_copy(deep=True),
+                          ref.instrument.model_copy(deep=True), history=False)
+    alone = fresh.run_stage(data, rx.Stage("two", _PROFILE), mode=mode, telemetry=False)
+
+    # naming one of them asks for nothing more: it was free, and it stays so
+    after = ref.run_stage(data, rx.Stage("two", ["phases.*.scale", *_PROFILE]),
+                          mode=mode, telemetry=False)
+    assert after.statistics.n_free_parameters == alone.statistics.n_free_parameters
+    assert after.statistics.chi2 == pytest.approx(alone.statistics.chi2, rel=1e-9)
+    assert not [p.path for p in after.parameters if _is_structural(p.path)]
+    for row in alone.parameters:
+        assert after.parameter(row.path).stderr == pytest.approx(row.stderr, rel=1e-6)
+    after.plot(OUT / f"refine_setting_after_rietveld_{mode}.png")
+
+    # the settings and the working free set are the caller's, and stand
+    rows = {r.path: r for r in ref.parameters()}
+    assert {p for p, r in rows.items() if r.free} == was_free
+    assert all(rows[p].mode_fixed and rows[p].vary is None
+               for p in was_free if _is_structural(p))
+    # the step drawn again is the fit's
+    ref.checkout(after.node_id)
+    ref.report()
+    assert ref.result_ is not after
+    assert ref.result_.statistics.n_free_parameters == after.statistics.n_free_parameters
+    assert ref.result_.statistics.chi2 == pytest.approx(after.statistics.chi2, rel=1e-9)
+    back = ref.run_stage(data, rx.Stage("three", ["instrument.zero_shift"]),
+                         mode="rietveld", telemetry=False)
+    assert {p.path for p in back.parameters if p.vary} == {
+        *was_free, "instrument.zero_shift"}
+
+
+@pytest.mark.parametrize("schema", ["0.63", "0.64"])
+def test_a_step_from_before_the_mode_fixed_every_row_is_drawn_as_its_fit_was(
+        data, schema):
+    """A release up to 1.14 counted the structural rows (0.63), and so did a
+    development version (0.64), whose own count of parameters says so."""
+    ref = rx.Refinement(*perturbed_models())
+    ref.run_stage(data, rx.Stage("one", [*_STRUCTURE, *_PROFILE]), telemetry=False)
+    after = ref.run_stage(data, rx.Stage("two", _PROFILE), mode="lebail", telemetry=False)
+    node = ref.history[after.node_id]
+    counted = after.statistics.n_free_parameters + 3     # the scale and two Biso
+    node.schema_version = schema
+    node.metrics.statistics.n_free_parameters = counted
+    drawn = replay(ref.history, node.id, data)
+    assert drawn.statistics.n_free_parameters == counted
 
 
 def test_the_warm_refit_gate_counts_a_row_set_to_refine():

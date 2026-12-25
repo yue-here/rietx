@@ -107,6 +107,16 @@ def test_the_pawley_phase_alone_is_force_fixed(mixed_fit):
     assert not rows["phases.0.cell.a"].mode_fixed
 
 
+def test_a_missing_row_of_the_pawley_phase_names_its_setting(mixed_fit):
+    """The fit's mode is Rietveld, so the phase's own method is the reason."""
+    _, result = mixed_fit
+    for path in ("phases.0.scale", "phases.0.atoms.0.biso"):
+        with pytest.raises(KeyError, match="its phase's intensities setting keeps it fixed"):
+            result.parameter(path)
+    with pytest.raises(KeyError, match="no such parameter"):
+        result.parameter("phases.1.atoms.0.occ")
+
+
 def test_a_pawley_phases_atoms_can_be_tied_before_and_after_a_fit():
     """#2484's per-phase case.  A phase fitted by Pawley refused a tie on its
     atoms before any fit had run, since its mode is the phase's own.  The tie

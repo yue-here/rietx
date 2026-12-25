@@ -224,6 +224,7 @@ from .schemas.instrument import (
     Instrument,
 )
 from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_REFITS
+from .schemas.migrate import schema_key
 from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
     PatternData,
@@ -596,6 +597,16 @@ def mode_fixed_column(reached: list[str], mode: "Mode | Sequence[Mode]") -> bool
     """
     moved = [p for p in reached if not is_variable_path(p)]
     return bool(moved) and all(mode_fixed_path(p, mode) for p in moved)
+
+
+def _fixed_for_the_mode(table: ParameterTable, paths: Iterable[str],
+                        mode: "Mode | Sequence[Mode]") -> list[str]:
+    """The ``paths`` that ``mode`` fixes and ``table`` has fixed (WP-2062)."""
+    if not _force_fixes(mode):
+        return []
+    reach, free = table.entry_reach(), set(table.free_paths)
+    return [p for p in paths
+            if p not in free and mode_fixed_column(reach.get(p, [p]), mode)]
 
 
 #: the instrument's Lorentzian tanθ width, the one a report's strain reading
@@ -7642,8 +7653,12 @@ class Refinement:
             table.set_vary(wanted, True)
         return table
 
-    def _write_back_stage(self, table: ParameterTable) -> None:
+    def _write_back_stage(self, table: ParameterTable,
+                          kept: Iterable[str] = ()) -> None:
         """Write a solved stage's values back, and carry its free set forward.
+
+        ``kept`` are the rows the stage's mode fixed that were free before it
+        (:func:`_fixed_for_the_mode`), which stay in the free set.
 
         ``_held`` keeps ``table``'s names through both.  :meth:`_write_back`
         carries it with the other registers, which is right for a table built
@@ -7655,9 +7670,10 @@ class Refinement:
         held = list(self._held)
         self._write_back(table)
         self._held = held
-        self._record_free_paths(table)
+        self._record_free_paths(table, kept)
 
-    def _record_free_paths(self, table: ParameterTable) -> None:
+    def _record_free_paths(self, table: ParameterTable,
+                           kept: Iterable[str] = ()) -> None:
         """Carry the **declared** free set forward — the current hold included.
 
         A hold (WP-1301) is one stage's answer to what the data can see, not a
@@ -7665,6 +7681,8 @@ class Refinement:
         the state a checkout or a later ``run_stage`` restores: that would turn
         one stage's measurement into a permanently fixed parameter, and the
         phase would then stay unrefined in the very pattern where it appears.
+        So must a row the stage's mode fixed (``kept``, WP-2062): a scale free
+        before a Le Bail stage is free again in the Rietveld stage after it.
 
         Entry order, as the table lists them.  The restore in
         :meth:`_prepare_table` frees the whole list in one ``set_vary`` call
@@ -7674,7 +7692,7 @@ class Refinement:
         site that landed on a special position no longer shares with ``table``
         (:meth:`_in_model_numbering`).
         """
-        held = set(self._held)
+        held = {*self._held, *kept}
         self._free_paths = self._in_model_numbering(
             table, [e.path for e in table.entries if e.vary or e.path in held])
 
@@ -8071,13 +8089,11 @@ class Refinement:
             reach = table.column_reach()
             # its own name: ``fixed`` is the turn_off record ``StageResult``
             # carries, and a force-fix is not part of it
-            # and a row set to refine that is free without this stage's glob
-            # (``run_stage`` frees one from the working state), which the
-            # mode outranks as it outranks a glob (WP-2341, clause 9)
-            asked = set(freed)
-            candidates = [*freed, *(p for p in table.free_paths
-                                    if p not in asked and table.setting(p) is True)]
-            forced = {p for p in candidates
+            # Every free row and not only this stage's own, as the joint
+            # runner reads it: one an earlier stage left free, one the lift
+            # above freed again, or one set to refine (WP-2341, clause 9) is
+            # as dead a column, and counted in χ²_red's P (WP-2062)
+            forced = {p for p in {*freed, *table.free_paths}
                       if mode_fixed_column(reach.get(p, [p]), pmodes)}
             if forced:
                 table.set_vary(sorted(forced), False)
@@ -10437,6 +10453,7 @@ class Refinement:
             # construction fact whatever a reader does with the list it is handed.
             declared_wavelengths = list(self._declared_wavelengths)
             order = _declined_path_diagnostics([stage], table, self._ties)
+            was_free = list(table.free_paths)
             try:
                 with self._abandon_on_cancel(cancel, stage.name, [], stream):
                     model, outcome, guard, freed, hold = self._run_stage(
@@ -10474,7 +10491,9 @@ class Refinement:
                 diagnostics.append(stop_diag)
 
             self._model = model
-            self._write_back_stage(table)
+            self._write_back_stage(table, _fixed_for_the_mode(
+                table, [p for p in was_free if p not in hold.fixed],
+                phase_modes(self.structure, mode)))
             self._held = self._in_model_numbering(table, self._held)
 
             stage_result = StageResult(
@@ -18629,6 +18648,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     # other kind of node carries the defaults.
     model = _compile_step(node, structure, instrument, data, table,
                           orbit_split=sites.split)
+    _fix_uncounted_rows(tree, node, model, table)
     if state.reflections:
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)
@@ -18903,6 +18923,37 @@ def _in_fit_numbering(node: HistoryNode, state: RefinementState, structure: Stru
             if any(q in moves and moves[q].path is None
                    for q in (path, *(source for source, _ in spec.terms)))]
     return state.model_copy(update={"ties": ties, "free_paths": free}), lost
+
+
+#: The first schema whose Le Bail and Pawley stages leave no row they fix free.
+_MODE_FIXES_EVERY_ROW_SINCE = "0.64"
+
+
+def _fix_uncounted_rows(tree: RefinementTree, node: HistoryNode,
+                        model: CompiledModel, table: ParameterTable) -> None:
+    """Fix on ``table`` the free rows the step's mode fixed for its stage.
+
+    A step's free set keeps them (:meth:`Refinement._record_free_paths`), and
+    its solve did not have them.  A step from before WP-2062 did, and they stay
+    free there, so that it is drawn as its fit was.  Every release up to 1.14
+    stamps a schema under :data:`_MODE_FIXES_EVERY_ROW_SINCE`.  A step a
+    development version wrote since may be of either kind, and is an old one
+    where its own count of parameters is more than the other rows make.
+    """
+    pmodes = phase_modes(node.state.structure, node.state.mode)
+    if not _force_fixes(pmodes):
+        return
+    reach = table.column_reach()
+    fixed = [p for p in table.free_paths
+             if mode_fixed_column(reach.get(p, [p]), pmodes)]
+    written = node.schema_version or tree.header.schema_version
+    if not fixed or schema_key(written) < schema_key(_MODE_FIXES_EVERY_ROW_SINCE):
+        return
+    table.set_vary(fixed, False)
+    then = node.metrics.statistics
+    if then is not None and count_free_parameters(model, table) < (
+            then.n_free_parameters or 0):
+        table.set_vary(fixed, True)
 
 
 def _solved_model(tree: RefinementTree, node: HistoryNode, data: PatternData,

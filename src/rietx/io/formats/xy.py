@@ -276,6 +276,13 @@ def _two_numbers(s: str) -> bool:
         return False
 
 
+def _powder_cif_tag(lines: list[tuple[int, str]]) -> tuple[int, str] | None:
+    """The first powder item (``_pd_…``) of a file that opens as a CIF, else ``None``."""
+    if not lines[0][1].lower().startswith("data_"):
+        return None
+    return next(((n, s.split()[0]) for n, s in lines if s.lower().startswith("_pd_")), None)
+
+
 def _no_data(p: Path, skipped: list[tuple[int, str]], n_comments: int,
              heading: bool = False) -> str:
     """The refusal for a file with no row of two numbers, naming what it saw."""
@@ -291,6 +298,12 @@ def _no_data(p: Path, skipped: list[tuple[int, str]], n_comments: int,
         cause = (f"its fields are quoted (line {n}: {s!r}). This reader reads "
                  f"plain columns and does not unquote. Re-export the file "
                  f"without quotes")
+    elif (tag := _powder_cif_tag(skipped)) is not None:
+        n, s = tag
+        cause = (f"it is a powder CIF (line {n}: {s!r}), not columns. If one loop "
+                 f"in it holds both 2θ and the intensity, rename the file to .cif. "
+                 f"rietx reads no fixed-step or time-of-flight powder CIF, so "
+                 f"export one of those as columns")
     else:
         n, s = skipped[0]
         cause = (f"no line reads as a row of numbers; the first line that is "

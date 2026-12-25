@@ -560,15 +560,44 @@ def test_every_hkl_grid_refusal_names_the_way_past_it():
             lambda: _parent_grid(get_spacegroup("P 1"), cell, lam, hi)):
         with pytest.raises(ValueError, match="or a smaller cell") as err:
             refused()
-        assert "Use a larger d_min (a smaller 2θ_max or a longer wavelength)" in str(err.value)
+        said = str(err.value)
+        assert "Use a larger d_min (a smaller 2θ_max or a longer wavelength)" in said
+        # the input can be right (#2173): a large cell, cut to a narrower range
+        assert "a large cell is being fitted to a high resolution" in said
+        assert "PatternData.crop or excluded_regions" in said
+        assert "λ=1.5406 Å, 2θ_max=100°" in said
+
+
+def test_a_bank_past_the_grid_limit_is_refused_in_flight_times():
+    """The bank's compile lists reflections with a stand-in λ and 2θ_max = 180°,
+    which no user set, so its refusal names the flight times (#2173)."""
+    import rietx as rx
+    from rietx.model.forward_tof import compile_tof_model
+
+    bank = rx.Instrument.tof_neutron_bank(difc=10000.0, two_theta_bank_deg=150.0)
+    bank.source.profile_tof.alpha0.value = bank.source.profile_tof.beta0.value = 0.1
+    tof = np.arange(2000.0, 20000.0, 5.0)
+    data = rx.PatternData(tof=tof.tolist(), intensity=np.ones_like(tof).tolist(),
+                          intensity_basis="density")
+    P = rx.Parameter
+    atom = rx.Atom(label="Si", species="Si", x=P(value=0.0), y=P(value=0.0), z=P(value=0.0))
+    structure = rx.Structure(phases=[rx.Phase(
+        name="large", space_group="P m -3 m", cell=rx.Cell.cubic(40.0), atoms=[atom])])
+    with pytest.raises(ValueError, match="refusing to enumerate reflections") as err:
+        compile_tof_model(structure, bank, data)
+    said = str(err.value)
+    assert "λ" not in said and "2θ" not in said and "wavelength" not in said
+    assert "flight times 2000-19995 µs" in said and "d_min=" in said
+    assert "starts at a longer flight time (PatternData.crop or excluded_regions)" in said
+    # and the way on works
+    assert compile_tof_model(structure, bank, data.crop(4000.0, 20000.0)) is not None
 
 
 def test_the_grid_limit_clears_every_physical_cell():
     from rietx.crystallography.symmetry import MAX_HKL_GRID_POINTS, generate_reflections
 
-    # a 100 Å protein-scale cell at d_min ≈ 1 Å implies a 201³ grid — the
-    # refusal must sit far above any physical powder problem, so pin the
-    # limit against that arithmetic, and enumerate a small P1 cell for real
+    # a 100 Å protein-scale cell at d_min ≈ 1 Å implies a 201³ grid.  The
+    # refusal must sit above that.  A small P1 cell is enumerated for real
     assert 201 ** 3 < MAX_HKL_GRID_POINTS
     refl = generate_reflections("P 1", (25.0, 25.0, 25.0, 90.0, 90.0, 90.0),
                                 wavelength=1.5406, two_theta_max=40.0)

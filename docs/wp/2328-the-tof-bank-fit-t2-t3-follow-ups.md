@@ -131,8 +131,8 @@ pull `alpha1` down.
   (`_audit.py`), while the issue's case is a 30 Å cell at d_min 0.19 Å, which a
   backscattering bank reaches. The session adds that case to the row's competent-caller
   line, and the edit goes to the `generality-review` agent. Folded here because the bank half is this WP's
-  surface and one session writes both halves of one message. A task, so the item is ticked
-  or declined at handover.
+  surface and one session writes both halves of one message. *(Built 2026-12-25: the
+  handover entry of that date.)*
 - **2026-12-11, from the issue triage: #2140, analytic Jacobian columns on a bank, in Mike's
   draft PR #2141.** The proposal answers the 2026-12-08 WP-2347 line below (a bank's Jacobian
   is a whole-model finite difference per column). It gives a bank the constant-wavelength
@@ -389,6 +389,19 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-25** — A time-of-flight fit refused for too many reflections now says so in flight
+  times. The message printed a wavelength and a 2θ the user never set, and advised changing them.
+  Every such refusal also says now that a large cell fitted to a high resolution can be the cause,
+  and names `PatternData.crop` and `excluded_regions` as the way on. That is #2173, words only: the
+  limit and what is refused are the same.
+  - `symmetry._refuse_large_grid` holds the one message for the reflection list, the reciprocal
+    lattice and the satellites. `compile_tof_model` asks it first, in the bank's words.
+    `solve/workflow.py` also passes a stand-in λ, after a fit at the same cell and range has
+    already listed its reflections, so it cannot be the first to refuse. It is left alone.
+  - The audit row's evidence said that no data reach the limit. It now names #2173's 30 Å cell.
+  - Tests in `tests/test_robustness_external.py`: a refused bank with no λ, 2θ or "wavelength" in
+    the message, which compiles once cropped, and the new cause and fix on the three other lists.
+  - *Next:* the unticked tasks above. Branch `small-fixes-b-1225`, no PR of its own.
 - **2026-12-23** — A time-of-flight bank's report now says where the fit is wrong. It lists the
   peaks no reflection explains and the regions that hold the misfit, in µs. Before, it declined
   to. That closes the Layer 0 task. Four more follow-ups of the bank fit merged from outside the
