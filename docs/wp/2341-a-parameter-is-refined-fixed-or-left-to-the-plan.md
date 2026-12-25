@@ -1139,6 +1139,21 @@ measured number.
 
 ## Handover log
 
+### 2026-12-25 (fourth, ghostshift runner) — a profile interval writes no step for a file's flags
+
+Branch `flags-interval-steps-1225`, on `refine-flags-b2-on-16`. A profile interval after a fit that followed a
+file's flags now writes the same history steps as one after a fit that followed the caller's own.
+
+- *Which step, and why.* Each side of the interval starts on a new branch of the history. The first refit there runs as a stage, and a stage
+  replaces a file's flags and records that as a `set_vary` step (D2). D2 is about a stage the caller runs.
+- *The fix.* `Refinement._run_refit`, the one call every such refit goes through, leaves the flags as the fit left them.
+  A verify trial and a rival comparison wrote the same extra step and are cured with it. A row the file fixed is refused before
+  those trials start, so none needed its flag cleared.
+- *Measured* on synthetic LaB6: 36 steps for 24 refits with either kind of flag, where a file's gave 44. The interval is equal to the last digit.
+- *Seen, not changed.* `suggest` offers a row the file left unrefined, and `predict_then_verify` then refuses it as
+  fixed. Its message names the fix, `set_vary(path, None)`.
+
+
 ### 2026-12-25 (third, ghostshift runner) — part B on the day's stack, its open calls checked
 
 Branch `refine-flags-b2-on-15`: `refine-flags-b2` merged on `stack/2026-12-25-c4aacd-15`, no PR. **Still

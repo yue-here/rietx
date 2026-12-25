@@ -18,6 +18,8 @@ from rietx.io.projects.topas import from_structure as to_inp
 from rietx.io.projects.topas import read_topas_inp
 from rietx.io.projects.topas import to_structure as from_inp
 from rietx.io.projects.topas_ties import TopasConstraints
+from rietx.report import predict_then_verify
+from rietx.report.schemas import SuggestedAction
 from rietx.schemas.common import file_setting, file_settings, mark_file_settings
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
@@ -147,6 +149,30 @@ def test_a_stage_and_a_preset_replace_the_files_flags_too():
     ref = rx.Refinement(*_imported())
     assert B1 in ref.use_preset("mccusker_structural")
     assert not file_settings(ref.structure)
+
+
+def test_the_packages_own_refits_write_the_same_steps_for_a_files_flags():
+    """A profile interval and a verify trial refit on branches of the history.
+
+    Each branch once opened with a ``set_vary`` step clearing the file's flags."""
+    data = synthesize()
+    seen = []
+    for from_file in (True, False):
+        ref = rx.Refinement(*_imported())
+        if not from_file:
+            for p in file_settings(ref.structure):
+                p.vary_from_file = False
+        ref.fit(data, telemetry=False)
+        n = len(ref.history.nodes)
+        interval = ref.profile_interval(data, A, max_refits=4)
+        verdict = predict_then_verify(ref, data, SuggestedAction(
+            kind="refine_zero_shift", confidence=1.0, parameter_paths=[ZERO], rationale=""))
+        steps = list(ref.history.nodes.values())[n:]
+        assert len(file_settings(ref.structure)) == (4 if from_file else 0)
+        seen.append(([s.action.kind for s in steps],
+                     interval.lower, interval.upper, verdict.observed_delta_chi2))
+    assert seen[0] == seen[1]
+    assert "set_vary" not in seen[0][0] and seen[0][0].count("stage") > 1
 
 
 def test_suggest_offers_a_row_the_file_left_unrefined():

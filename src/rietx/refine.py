@@ -4049,7 +4049,8 @@ class Refinement:
         #: a file's refine flags a plan has just cleared, until
         #: :meth:`_ensure_history` records it (WP-2341, D2)
         self._replaced_settings: list[tuple[Parameter, bool | None]] = []
-        #: a series sets it where the plan it names was built from the flags
+        #: the plan or stage about to run follows the flags, so it replaces
+        #: none: set by a series, and by :meth:`_run_refit`
         self._plan_is_flags = False
         #: ``(result, {group dof0 paths: PositionNull})``: those refits, keyed
         #: to the result they were measured against.  Never serialized, and
@@ -4922,14 +4923,23 @@ class Refinement:
         fit's own stop, or on χ² where the trial carries a ``_profile_stop``
         (WP-2017).  ``telemetry=False``: the package discards the result,
         and a recorder would write a run directory per refit (WP-1403).
+
+        A file's refine flags stay as the fit left them.  A caller's own
+        stage replaces them and records that as a step (WP-2341, D2).  This
+        one follows the fit, and a row the flags fix was refused before the
+        trial (:meth:`_refuse_fixed_scan`).
         """
         settings = dict(self._plan_settings)
         if to_minimum:
             settings["shift_over_esd_tol"] = None
-        return self.run_stage(
-            data, refit_stage(self._answer_stage, name, turn_on,
-                              to_minimum=to_minimum, **own),
-            cancel=cancel, telemetry=False, **settings)
+        self._plan_is_flags = True
+        try:
+            return self.run_stage(
+                data, refit_stage(self._answer_stage, name, turn_on,
+                                  to_minimum=to_minimum, **own),
+                cancel=cancel, telemetry=False, **settings)
+        finally:
+            self._plan_is_flags = False
 
     def _fitted_sigma(self) -> tuple | None:
         """``(y_obs, σ, the pattern's own esds)`` of the fit on hand, a
@@ -10578,7 +10588,8 @@ class Refinement:
         self.stage_reports_ = []
         # a stage is a plan's unit, so stages run one at a time land where the
         # plan holding them does (WP-2341, D2)
-        self._clear_file_settings()
+        if not self._plan_is_flags:
+            self._clear_file_settings()
         tree = self._ensure_history(data)
         stream = as_event_stream(events)
         recorder = runs.attach(stream, events, telemetry=telemetry,
