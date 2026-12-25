@@ -384,7 +384,7 @@ It refuses a pattern the nuclear fit did not use, and names `data.excluded_regio
 It refuses a Le Bail or Pawley fit of several phases; in a Rietveld fit, an impurity of unknown atoms can take `Phase.intensities = "pawley"`.
 At k ≠ 0 it refuses an anisotropic displacement block on the magnetic phase.
 Every trial and its reference keep every tie of the nuclear refinement.
-At k ≠ 0 a tie binds every atom its parent atom becomes; one the magnetic cell cannot state is refused by name before any fit.
+At k ≠ 0 a tie binds every atom its parent atom becomes; one that cell cannot state is refused by name.
 Everything else, such as no unexplained intensity or a tie at the top, is reported.
 
 The nuclear model it starts from is the one in the refinement you hand it, fitted without a moment.

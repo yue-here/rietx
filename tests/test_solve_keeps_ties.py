@@ -120,11 +120,10 @@ def moved(parent, row: str, by: float) -> Phase:
     return structure.phases[0]
 
 
-CELL_ROWS = tuple(f"cell.{n}" for n in ("a", "b", "c", "alpha", "beta", "gamma"))
-
 
 def model_numbers(phase) -> np.ndarray:
     return np.array([phase.scale.value, *phase.cell.lengths_angles(),
+                     phase.lor_size.value, phase.lor_strain.value,
                      *(v for a in phase.atoms for v in (
                          a.x.value, a.y.value, a.z.value, a.occ.value, a.biso.value))])
 
