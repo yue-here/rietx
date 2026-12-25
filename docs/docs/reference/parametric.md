@@ -159,9 +159,9 @@ These kinds are accepted:
 |---|---|---|
 | a lattice parameter | `phases.0.cell.a`, `phases.0.cell.beta` | only one the space group leaves free; a cubic `b` follows `a` |
 | a phase scale | `phases.0.scale` | |
-| an atomic coordinate | `phases.0.atoms.1.dof.0` | the site-symmetry degree of freedom, never `x`, `y` or `z` ([Site-symmetry degrees of freedom](../theory/parameterisation.md#site-symmetry-degrees-of-freedom)) |
-| a displacement parameter | `phases.0.atoms.0.biso` | |
-| an occupancy | `phases.0.atoms.1.occ` | |
+| an atomic coordinate | `phases.0.atoms.B.dof.0` | the site-symmetry degree of freedom, never `x`, `y` or `z` ([Site-symmetry degrees of freedom](../theory/parameterisation.md#site-symmetry-degrees-of-freedom)) |
+| a displacement parameter | `phases.0.atoms.La.biso` | |
+| an occupancy | `phases.0.atoms.B.occ` | |
 | a size or strain term | `phases.0.lor_size`, `phases.0.gauss_strain` | a size term only over patterns at one wavelength |
 | the zero shift | `instrument.zero_shift` | |
 | the specimen displacement | `instrument.geometry.sample_displacement` | not on a capillary, whose geometry locks it |
@@ -207,13 +207,13 @@ def accepted(target):
 
 
 assert all(accepted(path) for path in [
-    "phases.0.cell.a", "phases.0.scale", "phases.0.atoms.1.dof.0", "phases.0.atoms.0.biso",
-    "phases.0.atoms.1.occ", "phases.0.lor_size", "phases.0.gauss_strain",
+    "phases.0.cell.a", "phases.0.scale", "phases.0.atoms.B.dof.0", "phases.0.atoms.La.biso",
+    "phases.0.atoms.B.occ", "phases.0.lor_size", "phases.0.gauss_strain",
     "instrument.zero_shift", "instrument.geometry.sample_displacement",
     "instrument.geometry.axial_sl", "instrument.profile.w", "instrument.profile.y",
     "instrument.background.c1", "instrument.source.lines.0.wavelength"])
 assert not any(accepted(path) for path in [
-    "phases.0.cell.b", "phases.0.cell.alpha", "phases.0.atoms.1.x", "phases.0.atoms.0.x",
+    "phases.0.cell.b", "phases.0.cell.alpha", "phases.0.atoms.B.x", "phases.0.atoms.La.x",
     "instrument.source.lines.0.weight"])
 ```
 

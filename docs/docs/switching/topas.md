@@ -70,7 +70,7 @@ In rietx it is one call:
 
 <!-- api-doc: no-exec — a fragment of a refinement that examples/switching.py runs and checks against the file it writes -->
 ```python
-ref.tie_equal(["phases.0.atoms.4.biso", "phases.0.atoms.5.biso", "phases.0.atoms.6.biso"])
+ref.tie_equal(["phases.0.atoms.O5.biso", "phases.0.atoms.O6.biso", "phases.0.atoms.O7.biso"])
 ```
 
 The space group ties the lattice parameters in both programs.
@@ -100,11 +100,11 @@ Each line of a TOPAS parametric input has its rietx spelling:
 | a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `Declaration.per_pattern` names them, except its scale and preferred orientation, which `Declaration.shared` shares |
 | `TCHZ_Peak_Type` on a phase | the phase's `gauss_strain` for the Gaussian tan²θ term U, `gauss_size` for the Gaussian 1/cos²θ term Z, `lor_strain` for the Lorentzian tanθ term X and `lor_size` for the Lorentzian 1/cosθ term Y. A phase's own V and W have no spelling, because rietx's V and W belong to the instrument. |
 | `local height` and `th2_offset = -2 57.2957795 (height) Cos(Th) / Rs;` | `instrument.geometry.sample_displacement`, in mm with the same sign, one per pattern. This is TOPAS's `Specimen_Displacement` written out, and the instrument's `goniometer_radius_mm` takes the place of `Rs`. |
-| `local` on a phase's parameter, such as each temperature's `beq` | `declare=rx.Declaration(per_pattern=["phases.0.atoms.0.biso"])` |
+| `local` on a phase's parameter, such as each temperature's `beq` | `declare=rx.Declaration(per_pattern=["phases.0.atoms.La.biso"])` |
 | `local` on a scale, a `bkg` term, `th2_offset` or a specimen height | nothing: each phase scale, and every parameter under `instrument.`, is one per pattern already |
 | an instrument term under one name in every `xdd` | `declare=rx.Declaration(shared=["instrument.zero_shift"])` |
 | `Specimen_Displacement(h_si, =h_zrp2o7;)`, one height for every phase of a pattern | nothing: every phase of a pattern reads its `instrument.geometry.sample_displacement` |
-| `!` on a coordinate the site symmetry leaves free, such as `x !x_O1 0.3064` | a `PlanSpec` stage with `turn_off=["phases.2.atoms.1.dof.*"]` (below) |
+| `!` on a coordinate the site symmetry leaves free, such as `x !x_O1 0.3064` | a `PlanSpec` stage with `turn_off=["phases.2.atoms.O1.dof.*"]` (below) |
 | one B per pattern for every site: `local b` and `scale_pks = Exp(-2*b/(2 D_spacing)^2);` | a formula on each site's `biso` adding a per-pattern variable `b` (below) |
 | `be = b0*(1 + b1*1e-6*te + b2*1e-9*te^2);` on a monoclinic cell | a formula on `phases.0.cell.beta`, in degrees |
 | `a0 (1 + ax1 (T - 273))`, a product written with a space | `a0*(1 + ax1*(T - 273))`: a name before a parenthesis reads as a function call, and the formula is refused as an unknown function |
@@ -138,9 +138,9 @@ temperatures = [300.0, 450.0, 600.0, 750.0, 900.0]
 instruments = [rx.Instrument.debye_scherrer(wavelength=0.4139) for _ in temperatures]
 
 overall_b = [
-    rx.ParametricEquation(name="b_la", target="phases.0.atoms.0.biso", basis="expression",
+    rx.ParametricEquation(name="b_la", target="phases.0.atoms.La.biso", basis="expression",
                           expression="0.25 + b"),
-    rx.ParametricEquation(name="b_b", target="phases.0.atoms.1.biso", basis="expression",
+    rx.ParametricEquation(name="b_b", target="phases.0.atoms.B.biso", basis="expression",
                           expression="0.40 + b"),
 ]
 joint = rx.JointRefinement(
@@ -151,7 +151,7 @@ plan = PlanSpec(stages=[
     StageSpec(name="scale_bkg", turn_on=["phases.*.scale", "instrument.background.*"]),
     StageSpec(name="cell", turn_on=["phases.*.cell.*", "instrument.zero_shift"]),
     StageSpec(name="atoms", turn_on=["phases.*.atoms.*.dof.*", "phases.*.atoms.*.biso"],
-              turn_off=["phases.0.atoms.1.dof.*"]),
+              turn_off=["phases.0.atoms.B.dof.*"]),
 ])
 print([row.path for row in joint.parameters() if row.path.endswith("vars.b")])
 ```
@@ -224,7 +224,7 @@ rietx's harmonics are the texture's symmetrised ones, normalised as in {eq}`corr
 
 TOPAS flags each of `x`, `y` and `z`.
 rietx refines one `dof` for each direction the site symmetry allows, and the coordinates follow from them.
-Fluorapatite's O7 is on a general position, so it has three, as `phases.0.atoms.6.dof.0` to `phases.0.atoms.6.dof.2`.
+Fluorapatite's O7 is on a general position, so it has three, as `phases.0.atoms.O7.dof.0` to `phases.0.atoms.O7.dof.2`.
 Flagging `z` on its own frees all three.
 An atom on a mirror plane has two directions, and one on a three-fold axis has one.
 The [parameterisation chapter](../theory/parameterisation.md#site-symmetry-degrees-of-freedom) derives the directions.
@@ -311,7 +311,7 @@ apply_ties(ref, cons)
 >>> model.stated.phases[0].vary
 {'a': True, 'b': True, 'c': True, 'al': False, 'be': False, 'ga': False, 'scale': True}
 >>> [r.path for r in ref.parameters() if r.free][:4]
-['phases.0.cell.a', 'phases.0.cell.c', 'phases.0.scale', 'phases.0.atoms.0.dof.0']
+['phases.0.cell.a', 'phases.0.cell.c', 'phases.0.scale', 'phases.0.atoms.Ca1.dof.0']
 ```
 
 The reader builds a `Structure` alone.

@@ -24,7 +24,7 @@ import rietx as rx
 from rietx.examples import examples_dir
 from rietx.io.projects.topas_ties import TopasConstraints, apply_ties
 
-OXYGENS = ["phases.0.atoms.4.biso", "phases.0.atoms.5.biso", "phases.0.atoms.6.biso"]
+OXYGENS = ["phases.0.atoms.O5.biso", "phases.0.atoms.O6.biso", "phases.0.atoms.O7.biso"]
 LIMITS = (15, 130)
 
 # The lines each page quotes, as the page prints them.
@@ -198,7 +198,7 @@ def topas_page(out: Path) -> None:
     assert [row.path for row in back.parameters() if row.vary is not None] == TUBE
     apply_ties(back, cons)
     assert free_paths(back)[:4] == [
-        "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale", "phases.0.atoms.0.dof.0"]
+        "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale", "phases.0.atoms.Ca1.dof.0"]
     # The oxygens' shared name came back as a tie on the second and third.
     rows = {row.path: row for row in back.parameters()}
     assert rows[OXYGENS[0]].tie is None

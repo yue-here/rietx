@@ -81,7 +81,7 @@ compare the two fits:
 
 ```python
 trial = ref.branch()
-trial.run_stage(data, rx.Stage("occupancy", ["phases.0.atoms.2.occ"]))
+trial.run_stage(data, rx.Stage("occupancy", ["phases.0.atoms.O1.occ"]))
 c = rx.report.compare_freed(ref, trial)
 [(p.path, p.t_ratio) for p in c.freed], c.delta_bic, c.delta_bic_raw_n
 ```

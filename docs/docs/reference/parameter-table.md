@@ -14,7 +14,12 @@ The table is rebuilt from the models at every stage boundary, so a row is never 
 ## Names
 
 A name is a dot-path that starts at `phases`, `instrument` or `vars`, the last for a variable you declared with `Refinement.add_variable`.
-A number in the middle is a list index, counted from 0 in the order the model stores the list.
+An atom goes by its label: `phases.0.atoms.O1.biso` is the Biso of the atom whose `Atom.label` is `O1`, wherever it stands in the list.
+A number in the middle is a list index, counted from 0 in the order the model stores the list, so `phases.0.scale` is the first phase's scale.
+An atom's place, as in `phases.0.atoms.3.biso`, was its name up to release 1.14.
+A call or a plan that gives one is refused before any work, and the message gives the name with the label.
+A stored project, history or `.rxt` file that holds one is read onto labels.
+A `result.json` saved then keeps the names it was written with.
 The same names, with `*` and `?` as wildcards, are what `Refinement.set_vary`, `Refinement.untie` and a stage's `turn_on` list take.
 
 A name never contains square brackets.
@@ -22,7 +27,7 @@ The matching reads `[0]` as a set of characters, so `phases[0].cell.a` matches n
 A stage raises no error for it, and `set_vary` only warns.
 
 Some names exist only when the model declares the block they belong to.
-`phases.0.microstrain.dof.*` appears once the phase carries a `StephensStrain`, `phases.0.atoms.2.adp.*` once that atom carries an `AnisoU`, and `instrument.geometry.capillary_offset_along_beam` only on a capillary geometry.
+`phases.0.microstrain.dof.*` appears once the phase carries a `StephensStrain`, `phases.0.atoms.O1.adp.*` once that atom carries an `AnisoU`, and `instrument.geometry.capillary_offset_along_beam` only on a capillary geometry.
 A wildcard over an absent block matches nothing, so the built-in plans' broad names are safe on any model.
 
 ## Rows
@@ -150,13 +155,13 @@ Symmetry outranks a tie of your own, so a coordinate refuses one.
 [How to tie parameters together](../guides/tie.md) gives the calls, what they refuse and how a dependent's bounds carry onto its source.
 
 A cell tie is an identity, `1·phases.0.cell.a`.
-A coordinate tie carries the starting position in its constant: on the LaB6 table above, `phases.0.atoms.1.x` describes itself as `0.19964 + 1·phases.0.atoms.1.dof.0`.
+A coordinate tie carries the starting position in its constant: on the LaB6 table above, `phases.0.atoms.B.x` describes itself as `0.19964 + 1·phases.0.atoms.B.dof.0`.
 A coordinate's degree of freedom is a displacement from the stored coordinate {eq}`par-coord`.
 Anisotropic displacement and Stephens degrees of freedom are absolute instead, which holds their site symmetry exactly.
 
 Tying a coordinate's degree of freedom to another is how two atoms are made to move together.
 The anchor is the coordinate as it stood when the tie was declared.
-`phases.0.atoms.1.dof.0` then reads the displacement its tie implies, and `phases.0.atoms.1.x` reads the sum of the two.
+`phases.0.atoms.B.dof.0` then reads the displacement its tie implies, and `phases.0.atoms.B.x` reads the sum of the two.
 That holds at every rebuild for as long as the tie is declared, so a second `Refinement.fit` reports the amplitude the first one did.
 
 A dependent's bounds carry onto its source exactly where the tie has one source, which is every tie rietx derives and most that anyone writes.
@@ -381,7 +386,7 @@ ref = rx.Refinement(lab6, rx.Instrument.debye_scherrer(wavelength=0.4139),
 assert ref.set_vary("phases.*.cell.*") == ["phases.0.cell.a"]   # five of six are held
 assert ref.set_vary("phases.*.cell.alpha") == []                # locked by symmetry
 # B's x takes the setting and its site direction follows; La's x is fixed by symmetry
-assert ref.set_vary("phases.*.atoms.*.x") == ["phases.0.atoms.1.x", "phases.0.atoms.1.dof.0"]
+assert ref.set_vary("phases.*.atoms.*.x") == ["phases.0.atoms.B.x", "phases.0.atoms.B.dof.0"]
 assert ref.set_vary("instrument.profile.u", vary=False) == ["instrument.profile.u"]
 ```
 
@@ -403,7 +408,7 @@ A stage's pattern that matches nothing also stays silent, since plans reach comp
 `set_vary` warns with a `UserWarning` when it frees nothing for a row that exists.
 It also warns when a pattern under a spelling a release retired matches nothing, and names the current spelling.
 When freeing, a phase path, or a pattern naming one atom site or one phase's cell, gets the reason a stage gives under `STAGE_PATH_NOT_FREE`.
-On LaB6, `set_vary("phases.0.atoms.0.dof.*")` returns `[]` and warns that every coordinate of La on 1a is fixed by its site symmetry.
+On LaB6, `set_vary("phases.0.atoms.La.dof.*")` returns `[]` and warns that every coordinate of La on 1a is fixed by its site symmetry.
 A wildcard pattern such as `phases.*.atoms.*.x` declines rows without a warning, since a sweep declining rows is how plans work.
 
 `set_vary` writes the setting onto the models, the same `vary` a model file carries.

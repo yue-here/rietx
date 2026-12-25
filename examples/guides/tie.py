@@ -24,7 +24,7 @@ def refinement() -> rx.Refinement:
     return rx.Refinement(structure, instrument)
 
 
-OXYGENS = ["phases.0.atoms.4.biso", "phases.0.atoms.5.biso", "phases.0.atoms.6.biso"]
+OXYGENS = ["phases.0.atoms.O5.biso", "phases.0.atoms.O6.biso", "phases.0.atoms.O7.biso"]
 
 free = refinement()
 free_result = free.fit(data, plan="mccusker_structural", two_theta_limits=(15, 130))

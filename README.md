@@ -41,7 +41,7 @@ Output of the full script (trimmed at the `…`):
 Pawley:   status=converged  Rwp=0.1348  GoF=5.12  a=10.251213 A
 Rietveld: status=converged  Rwp=0.0933  GoF=3.54
           a = 10.251216 +/- 0.000040 A (COD reference 10.257(1); high-accuracy powder ~10.2497-10.2506)
-          warning[FLOOR_HIT]: phases.1.atoms.0.biso refined to its floor (ρ=+0.187).
+          warning[FLOOR_HIT]: phases.1.atoms.Ca.biso refined to its floor (ρ=+0.187).
           info[CAPILLARY_OFFSET_UNAVAILABLE]: This capillary geometry declares no goniometer radius, …
 
 FitReport: 53 misfit regions. The top 15 carry 74% of χ² and the other 38 carry 15%.

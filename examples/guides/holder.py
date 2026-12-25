@@ -111,8 +111,8 @@ assert not [p for p in rx.build_report(results["declared"]).residual_peaks
 # steel line, 8.4(97) -> 7.7(96).
 moves = {name: largest_move(r) for name, r in results.items()}
 assert {name: (round(m, 2), path) for name, (m, path) in moves.items()} == {  # ignored 1.91 before the chi2_red cap of WP-2317 R6 (2026-11-28)
-    "ignored": (1.90, "phases.0.atoms.6.x"), "excluded": (0.25, "phases.0.atoms.6.x"),
-    "declared": (0.22, "phases.0.atoms.6.x")}
+    "ignored": (1.90, "phases.0.atoms.O7.x"), "excluded": (0.25, "phases.0.atoms.O7.x"),
+    "declared": (0.22, "phases.0.atoms.O7.x")}
 assert declared.fitted_structure.phases[0].atoms[6].label == "O7"
 line = {n: result.parameter(f"instrument.extra_components.0.{n}") for n in ("center", "area", "fwhm")}
 assert [rx.format_su(p.value, p.stderr) for p in line.values()] == ["44.6507(76)", "67.5(61)", "0.122(25)"]

@@ -176,7 +176,7 @@ No `carry` glob reaches them, and `prepare` runs before that `Refinement` exists
 ```python
 def constrain(index, ref):
     ref.add_variable("B_site", 0.5, min=0.0, max=5.0)
-    ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"],
+    ref.tie_equal(["phases.0.atoms.La.biso", "phases.0.atoms.B.biso"],
                   source="vars.B_site")
     ref.hold("phases.0.cell.*")
 

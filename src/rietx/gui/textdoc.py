@@ -7,7 +7,7 @@ and its purpose is the edit that a form cannot express: change forty vary flags
 with a rectangular selection, read the whole model in one screen, diff two
 protocols by eye.
 
-    rxt 1
+    rxt 2
     project "nac"
     pattern "11BM_NAC.fxye"          # fxye, sha256 9f3ac2…, 45001 pts, 3–155°, σ from file
     mode rietveld

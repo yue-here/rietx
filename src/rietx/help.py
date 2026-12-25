@@ -2225,7 +2225,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "that cannot be a segment has each other character replaced by _ "
             "(O(1) becomes O_1_; a space or a non-ASCII letter becomes _ too), "
             "and a digits-only label takes its element in front (3 on an iron "
-            "site becomes Fe3). No position, occupancy or displacement changes."
+            "site becomes Fe3). A history saved by an earlier release is read the same "
+            "way. No position, occupancy or displacement changes."
         ),
     ),
     "BACKGROUND_ORDER_AT_CAP": HelpEntry(
@@ -3784,15 +3785,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
-        title="Stored structure breaks an atom-naming rule",
+        title="Stored reference names no atom",
         description=(
-            "A new structure must give each atom of a phase its own label, and "
-            "each restraint must name an atom the phase has. A history written "
-            "by an earlier release can hold a structure that breaks one of these "
-            "rules. Loading reads it as stored. A restraint that numbered an atom "
+            "Each restraint of a structure must name an atom the phase has. A "
+            "history written by an earlier release can hold a restraint that "
+            "names none. Loading reads it as stored. A restraint that numbered an atom "
             "the phase lacks is kept under the name 'index 7', where 7 is that "
             "number, and a Rietveld fit from it is refused. The next edit refuses the "
-            "structure until the label or the restraint is put right."
+            "structure until the restraint is put right. A stored parameter name or "
+            "stage pattern may number such an atom too, since a name held the "
+            "atom's place in the list up to release 1.14. It reached nothing then "
+            "and reaches nothing now, and it stops no fit."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(

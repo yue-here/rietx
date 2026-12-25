@@ -613,7 +613,13 @@ Release 1.2 renamed the instrument field `background_peaks` to `extra_components
 A stage glob under the old name would otherwise load cleanly and free nothing.
 The rename raises no diagnostic.
 
-The second restores declared ranges.
+The second reads an atom's name.
+Up to release 1.14 a parameter's name held the atom's place in the list, `phases.0.atoms.3.biso`, and it now holds the atom's label, `phases.0.atoms.O4.biso`.
+Each node's fixed rows, ties and restraints are read against that node's own atoms, and each step's globs against the atoms of the node it started from.
+The log keeps what it held, and every value and fit is unchanged.
+A stored name that numbers an atom past the end of the list is kept, and [`HISTORY_ATOM_REFERENCES_KEPT`](diagnostics-files.md#history_atom_references_kept) names it.
+
+The third restores declared ranges.
 Each field holding a `Parameter` declares a range and a unit, and a `Parameter` you supply inherits the parts you left out ([Patterns and structures](data.md#parameter)).
 A release before a class inherited wrote such a parameter with the bounds it then carried, (−inf, inf) and no unit.
 A log like that would reopen unbounded, because every key is present and nothing is inherited from a key that is there.

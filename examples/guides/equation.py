@@ -61,7 +61,7 @@ print([d.code for d in held.diagnostics if d.code in WATCHED])
 # guide: held end
 
 # guide: reach start
-b_line = rx.ParametricEquation(name="b", target="phases.0.atoms.0.biso",
+b_line = rx.ParametricEquation(name="b", target="phases.0.atoms.La1.biso",
                                basis="polynomial", terms=[[], ["T"]])
 unreached = rx.refine_joint(patterns, starting_model()[0],
                             [starting_model()[1] for _ in patterns], plan="mccusker_default",

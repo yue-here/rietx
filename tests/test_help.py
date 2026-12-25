@@ -873,7 +873,7 @@ _SPECTRUM = re.compile(
 #: A manual background's heights are a list on the schema and ``h<n>`` in the
 #: table (WP-2382).
 _HEIGHT = re.compile(r"^instrument\.background\.heights\.(\d+)$")
-_ANISO = re.compile(r"^(phases\.\d+\.atoms\.\d+)\.aniso\.(u\d\d)$")
+_ANISO = re.compile(r"^(phases\.\d+\.atoms\.\w+)\.aniso\.(u\d\d)$")
 
 
 def _schema_parameters() -> dict[str, Parameter]:
@@ -893,7 +893,8 @@ def _schema_parameters() -> dict[str, Parameter]:
                     if isinstance(item, Parameter):
                         walked[f"{path}.{i}"] = item
                     elif isinstance(item, BaseModel):
-                        walk(item, f"{path}.{i}")
+                        # an atom goes by its label, every other list by its place
+                        walk(item, f"{path}.{item.label if isinstance(item, rx.Atom) else i}")
 
     for structure, instrument in _all_models():
         walk(instrument, "instrument")

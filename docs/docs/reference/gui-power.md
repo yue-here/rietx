@@ -27,7 +27,7 @@ many things at once, and it is a format you can read.
 ### The shape of it
 
 ```text
-rxt 1
+rxt 2
 project "fap"
 pattern "FAP.XRA"                 # gsas, sha256 b567c0…, 5753 pts, 15–130.04°
 mode rietveld
@@ -45,7 +45,7 @@ phase 0 "fluorapatite"            # P 63/m (No. 176), hexagonal, Laue 6/m
   cell.b                  9.3717  min 1  = 1·phases.0.cell.a
   cell.alpha                  90  locked
   scale                    0.001  min 0
-  atoms.0.z             0.001913  = 0.001913 + 1·phases.0.atoms.0.dof.0   # Ca1 Ca
+  atoms.Ca1.z           0.001913  = 0.001913 + 1·phases.0.atoms.Ca1.dof.0   # Ca1 Ca
 
 instrument
   profile.u                                0.0002  min -0.05  max 1
@@ -77,7 +77,7 @@ Document-level keywords:
 
 | Keyword | Takes |
 |---|---|
-| `rxt` | the format version, first line |
+| `rxt` | the format version, first line; a document that starts `rxt 1` numbers its atoms, and is read against the model's own list |
 | `project` | the project name, quoted |
 | `pattern` | the data file name, quoted; the comment beside it carries the reader, digest, point count and range |
 | `mode` | `rietveld`, `lebail` or `pawley` |
@@ -255,7 +255,7 @@ own window and type no number. With the Pattern graph zoomed and an atom selecte
 `print(live)` has the line:
 
 ```text
-  on the person's screen: the pattern graph at 31.60 to 32.20 degrees 2theta; selected phases.0.atoms.4
+  on the person's screen: the pattern graph at 31.60 to 32.20 degrees 2theta; selected phases.0.atoms.O5
 ```
 
 | Field | Holds |

@@ -76,7 +76,7 @@ It returns five groups, all resolved, led by the impurity's `phases.1.lor_strain
 Sixteen more groups are past `top_n`.
 Six candidates are refused as non-separable.
 Four are the major phase's sample widths, at absorption values of 0.986 to 0.991, which the free instrument widths already reproduce.
-`phases.1.atoms.0.occ` is refused at 0.973 with a gain of 7840, and `instrument.polarization` at exactly 1.000.
+`phases.1.atoms.Ca.occ` is refused at 0.973 with a gain of 7840, and `instrument.polarization` at exactly 1.000.
 Nothing is skipped.
 
 ## Measuring a freed parameter
@@ -92,7 +92,7 @@ It takes refinements and not results because a result lists only what varied, an
 from rietx.report import compare_freed
 
 trial = ref.branch()
-trial.run_stage(data, rx.Stage("occupancy", ["phases.0.atoms.2.occ"]))
+trial.run_stage(data, rx.Stage("occupancy", ["phases.0.atoms.O1.occ"]))
 c = compare_freed(ref, trial)
 for p in c.freed:
     print(p.path, p.t_ratio)

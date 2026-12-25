@@ -44,7 +44,7 @@ A minor phase has few strong peaks, so read its diagnostics before you quote its
 
 <!-- output of examples/guides/qpa.py -->
 ```text
-FLOOR_HIT | phases.1.atoms.0.biso refined to its floor (ρ=+0.197).
+FLOOR_HIT | phases.1.atoms.Ca.biso refined to its floor (ρ=+0.197).
 ```
 
 The Ca Biso of CaF₂ went to 0, which no real crystal has.

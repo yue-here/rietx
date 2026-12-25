@@ -30,7 +30,7 @@ print(f"one-sided {interval.one_sided}: {interval.lower:.3f} to {interval.upper:
 # guide: interval end
 
 # guide: biso start
-biso = ref.profile_interval(data, "phases.0.atoms.0.biso")
+biso = ref.profile_interval(data, "phases.0.atoms.Ca1.biso")
 print(f"{biso.value:.3f} ± {biso.stderr:.3f}  "
       f"one-sided {biso.one_sided}: {biso.lower:.3f} to {biso.upper:.3f}")
 # guide: biso end

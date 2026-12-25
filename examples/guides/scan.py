@@ -21,7 +21,7 @@ plan.stages.append(rx.Stage("wavelength", ["pattern.1.instrument.source.lines.0.
 joint = rx.JointRefinement(corundum(), instruments)
 first = joint.fit(patterns, plan=plan)
 best = joint.refit(patterns)
-row = best.parameter("phases.0.atoms.1.biso")
+row = best.parameter("phases.0.atoms.O.biso")
 print(f"B(O) = {rx.format_su(row.value, row.stderr)} Å²")
 # guide: end
 
