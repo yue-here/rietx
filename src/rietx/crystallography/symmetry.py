@@ -39,7 +39,8 @@ MAX_HKL_GRID_POINTS = 30_000_000
 
 #: How a caller gets past that ceiling, closing each refusal that quotes it.
 HKL_GRID_FIX = ("Use a larger d_min (a smaller 2θ_max or a longer wavelength) "
-                "or a smaller cell.")
+                "or a smaller cell. PatternData.crop or excluded_regions cuts "
+                "the high-angle end of a pattern.")
 
 #: relative slack on the enumerated d range: :func:`generate_reflections`
 #: keeps d ≥ d_min·(1 − D_RANGE_SLACK) and, with a low cutoff,
@@ -1994,6 +1995,30 @@ def _order_by_d(d: np.ndarray) -> np.ndarray:
     return out
 
 
+def _refuse_large_grid(cell: tuple[float, ...], d_min: float, where: str,
+                       wrong: str = "the wavelength or 2θ range",
+                       fix: str = HKL_GRID_FIX, *, what: str = "reflections",
+                       margin: int = 1) -> None:
+    """Refuse a cell and d_min whose hkl grid passes :data:`MAX_HKL_GRID_POINTS`.
+
+    ``where`` is the range as the caller gave it, ``wrong`` what else in that
+    range could imply too high a resolution, and ``fix`` the way past.  Each
+    index runs ``margin`` past ⌊a_i / d_min⌋.  A time-of-flight compile asks first in its own words, since it gives
+    :func:`generate_reflections` a λ and 2θ no user set (issue #2173).
+    """
+    a, b, c = cell[:3]
+    hmax, kmax, lmax = (int(np.floor(x / d_min)) + margin for x in (a, b, c))
+    n_grid = (2 * hmax + 1) * (2 * kmax + 1) * (2 * lmax + 1)
+    if n_grid > MAX_HKL_GRID_POINTS:
+        raise ValueError(
+            f"refusing to enumerate {what} for cell a={a:g}, b={b:g}, "
+            f"c={c:g} Å at d_min={d_min:.4g} Å ({where}): index ranges ±{hmax}, "
+            f"±{kmax}, ±{lmax} span {n_grid:.2e} grid points "
+            f"(limit {MAX_HKL_GRID_POINTS:.0e}). Either the cell is collapsed or "
+            f"mis-scaled, or {wrong} implies an unphysical resolution, or a "
+            f"large cell is being fitted to a high resolution. {fix}")
+
+
 def generate_reflections(sg_symbol: str,
                          cell: tuple[float, float, float, float, float, float],
                          wavelength: float,
@@ -2034,16 +2059,7 @@ def generate_reflections(sg_symbol: str,
     # would be petabytes — measured 63747 × 63747 × 81527 = 2.35 PiB on a
     # real external CIF (WP-1028 §(b)), which killed the process instead of
     # naming the cause
-    n_grid = (2 * hmax + 1) * (2 * kmax + 1) * (2 * lmax + 1)
-    if n_grid > MAX_HKL_GRID_POINTS:
-        raise ValueError(
-            f"refusing to enumerate reflections for cell a={a:g}, b={b:g}, "
-            f"c={c:g} Å at d_min={d_min:.4g} Å (λ={wavelength:g} Å, "
-            f"2θ_max={two_theta_max:g}°): index ranges ±{hmax}, ±{kmax}, "
-            f"±{lmax} span {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}). A cell this large relative "
-            f"to d_min usually means a collapsed or mis-scaled cell, or a "
-            f"wavelength/2θ range implying an unphysical resolution. {HKL_GRID_FIX}")
+    _refuse_large_grid(cell, d_min, f"λ={wavelength:g} Å, 2θ_max={two_theta_max:g}°")
 
     rng_h = np.arange(-hmax, hmax + 1)
     rng_k = np.arange(-kmax, kmax + 1)

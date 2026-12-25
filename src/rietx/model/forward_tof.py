@@ -117,7 +117,11 @@ from ..crystallography.structure_factor import (
     compile_phase_sites,
     structure_factors_squared,
 )
-from ..crystallography.symmetry import generate_reflections, resolve_group
+from ..crystallography.symmetry import (
+    _refuse_large_grid,
+    generate_reflections,
+    resolve_group,
+)
 from ..schemas.instrument import HUMP_FIELDS, Instrument, TOFSource
 from ..schemas.pattern import (
     IntensityBasis,
@@ -1507,6 +1511,12 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     flat_windows: list[tuple[np.ndarray, np.ndarray]] = []
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
+        # in the bank's words: the λ and 2θ passed below are stand-ins (#2173)
+        _refuse_large_grid(
+            cell, d_lo, f"flight times {tof_min:.5g}-{tof_max:.5g} µs",
+            "the bank's DIFC, DIFA or TZERO",
+            "Fit a range that starts at a longer flight time (PatternData.crop "
+            "or excluded_regions), which makes d_min larger, or use a smaller cell.")
         # The phase's own operation list when it carries one, through the one
         # place the choice is made (``resolve_group``): a child cell whose
         # bracketed label no symbol generates has its absences and
