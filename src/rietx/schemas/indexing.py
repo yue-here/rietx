@@ -1718,9 +1718,10 @@ class SearchSpecSpec(Base):
         "stop"))
     centrings: dict[str, list[str]] | None = Field(None, description=(
         "Bravais centrings to try, per system (e.g. {'cubic': ['P', 'I']}); "
-        "None or an absent system = every centring that system admits. An "
+        "None or an absent system = the centrings searched by default. "
+        "Monoclinic also takes 'I', which only a caller who asks gets. An "
         "empty list is refused — omitting the key is how a system keeps its "
-        "full set, and skipping a system entirely is `systems`' job"))
+        "default set, and skipping a system entirely is `systems`' job"))
     min_d_axis: float = Field(2.0, gt=0.0, description=(
         "shortest principal d-spacing (Å) to consider — a bound on d(100), which "
         "for an oblique cell is slightly stronger than a bound on a"))

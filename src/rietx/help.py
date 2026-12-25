@@ -6945,7 +6945,8 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Which lattice centrings to try within each system. Clearing one tick "
             "narrows the search, and the result records it. At least one must stay "
-            "ticked in every system you search."
+            "ticked in every system you search. Monoclinic I is searched only when a "
+            "python call or a project file asks for it."
         ),
         typical="all of them; a wrongly excluded centring costs the true cell",
         anchor="reference/indexing.html#the-search-specification",
@@ -8971,7 +8972,7 @@ SOLVE_FIELD_HELP: dict[str, HelpEntry] = {
     "checkpoint_every_s": HelpEntry(
         title="Checkpoint interval",
         description=("The shortest time between two checkpoint writes at the engine's "
-                     "boundaries; 0 writes at every one. A finished unit always writes. "
+                     "boundaries; 0 writes at every one. A finished unit and a stop always write. "
                      "Read only with a checkpoint path, and changes nothing the run "
                      "computes."),
         unit="s",
