@@ -310,7 +310,8 @@ def test_a_kept_tie_whose_source_is_fixed_is_called_one(with_impurity):
         r.tie("instrument.profile.x", "vars.w")
     solution = rx.solve_magnetic(_tied(data, constrain), data, **KW)
     assert [c for c in solution.caveats
-            if "names instrument.profile.x. Every parameter that matches is held, tied" in c]
+            if "names instrument.profile.x, vars.w. Every parameter that matches is "
+               "held, tied" in c]
 
 
 def test_a_carried_magnetic_phase_the_fit_has_moved_is_not_judged_again():
