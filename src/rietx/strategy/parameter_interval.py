@@ -81,11 +81,13 @@ import re
 from .._writer import ProjectInUseError
 from ..crystallography.twins import carry_constraints, numbering_moves
 from ..optimize.cancel import RefinementCancelled
+from ..optimize.lm import ProfileStop
 from ..schemas.interval import (
     PARAMETER_INTERVAL_BRACKET_GROWTH,
     PARAMETER_INTERVAL_CHI2_TOL,
     PARAMETER_INTERVAL_LEVEL,
     PARAMETER_INTERVAL_MAX_REFITS,
+    PARAMETER_INTERVAL_STOP_TOL,
     PARAMETER_INTERVAL_XTOL,
     IntervalStop,
     ParameterInterval,
@@ -368,6 +370,7 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
         # which a moment's modulus shares with its angles and one turn
         # direction of a rigid body with the other two (WP-2341, A9).
         t._pin([path, *frozen])
+        t._profile_stop = ProfileStop(tol=PARAMETER_INTERVAL_STOP_TOL * cut)
         return t
 
     trial = fresh()
@@ -412,7 +415,7 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             runs += 1
             try:
                 # under the settings the caller's fit ended on, but stopped
-                # on the solver's 1e-9 rather than the shift test (WP-2317):
+                # on χ² itself rather than the shift test (WP-2317, WP-2017):
                 # the settle test reads χ² to a hundredth of the threshold,
                 # finer than a stop at a tenth of each esd promises
                 r = trial._run_refit(data, f"interval:{path}",

@@ -10781,7 +10781,9 @@ ROWS: tuple[Row, ...] = (
                   "stage's 400, and the first point the rule is read, so no stage converging "
                   "inside test_budget_and_tolerance_invariance's asserted 4x margin (largest "
                   "measured use 49 of 400 on the shipped schedule) can reach it; such fits "
-                  "are bit-identical with the rule on"),
+                  "are bit-identical with the rule on. Since 2026-12-25, after the approval, "
+                  "lm.ProfileStop.out_of_reach reads it too, inside a fraction profile's "
+                  "refits and in no fit"),
         grounds=("Sets where the slow-descent rule can act; rietx's own, tier 3 with "
                  "SLOW_DESCENT_ESD."),
         approved="2026-11-03"),
@@ -12439,8 +12441,9 @@ ROWS: tuple[Row, ...] = (
                   "On the three that read False the fit missed the lowest basin and the setting "
                   "moves the range by up to tens of esd. A grid that steps over a lower basin reads "
                   "True as well, so the flag cannot vouch for the grid. The weighed cpd-1a mixture "
-                  "grades nothing here: the profiles of its three phases find chi2 1876, 95 and 95 "
-                  "under the fit, past the cut of 79"),
+                  "has not graded it: corundum's profile finds chi2 1863 under the fit, past the "
+                  "cut of 79, and zincite's and fluorite's, which read True since their refits "
+                  "hold what the fit held (2026-12-25), were run at the shipped grid alone"),
         grounds=("A numerical setting of the width grid, on the default path since the skill sends "
                  "every agent to profile_fraction (B12's ruling); tier 3, since the test bounds its "
                  "error on one family of synthetic mixtures alone (B10 option 2, ruled "
@@ -12457,13 +12460,32 @@ ROWS: tuple[Row, ...] = (
                   "On the three that read False the fit missed the lowest basin and the setting "
                   "moves the range by up to tens of esd. A grid that steps over a lower basin reads "
                   "True as well, so the flag cannot vouch for the grid. The weighed cpd-1a mixture "
-                  "grades nothing here: the profiles of its three phases find chi2 1876, 95 and 95 "
-                  "under the fit, past the cut of 79"),
+                  "has not graded it: corundum's profile finds chi2 1863 under the fit, past the "
+                  "cut of 79, and zincite's and fluorite's, which read True since their refits "
+                  "hold what the fit held (2026-12-25), were run at the shipped grid alone"),
         grounds=("A numerical setting of the width grid, on the default path since the skill sends "
                  "every agent to profile_fraction (B12's ruling); tier 3, since the test bounds its "
                  "error on one family of synthetic mixtures alone (B10 option 2, ruled "
                  "2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.schemas.fraction.FRACTION_PROFILE_STOP_ESD", "constant", tier=3, value=0.01,
+        evidence=("inside one basin at fixed windows, chi2 still t above its minimum moves no "
+                  "linear function of the parameters, and a weight fraction to first order, by "
+                  "more than sqrt(t/(chi2_red f2)) of its esd (Cauchy-Schwarz), and t is estimated "
+                  "from the Gauss-Newton step as MINUIT's stop estimates it (James & Roos, 1975, "
+                  "Comput. Phys. Commun. 10, 343). 1e-4 leaves both ends of "
+                  "the range within 0.02 esd on four synthetic LaB6 + CaF2 fits "
+                  "(tests/test_qpa_multimodal.py::test_where_a_refit_stops_moves_no_end), "
+                  "and, together with a wider give-up window, within 0.001 and 0.004 esd on cpd-1a's zincite "
+                  "and fluorite"),
+        grounds=("Where a refit stops, rietx's own number, settled by Claude under Rule 5 "
+                 "(Direction, arithmetic accuracy: an error is read in the quantity's esd, and a "
+                 "hundredth of one is below what a quoted fraction shows). It gates no warning and "
+                 "no action a fit takes. Tier 3, since the proof covers one basin. "
+                 "Failing case: cpd-1a's corundum, whose chi2 has several basins at one width, so "
+                 "the stop can decide which a refit ends in, and a finer one is not reliably "
+                 "lower. Its profile reads fit_admissible False either way."),
+        approved="2026-12-25", approved_by="checked"),
     Row("rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION", "constant", value=0.9),
     Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", value=0.001,
         evidence=("unaudited by ruling: Mike on #1059 (2026-12-25) keeps 1e-3 and leaves the row "
@@ -12756,6 +12778,15 @@ ROWS: tuple[Row, ...] = (
                   "MOMENT_UNSUPPORTED can read a moment as supported that is not"),
         grounds=("A numerical setting of the test for two magnetic atoms on one position. The "
                  "approval of 2026-10-19 was for the profile walk, which reads it no more.")),
+    Row("rietx.schemas.interval.PARAMETER_INTERVAL_STOP_TOL", "constant", tier=1, value=0.001,
+        evidence=("numerical setting with a proved bound: a refit left 1e-3 of the cut above its "
+                  "minimum moves an end by 5e-4 of its distance on a quadratic profile, a tenth of "
+                  "what PARAMETER_INTERVAL_CHI2_TOL allows, and the end's parameter is the pinned "
+                  "one. The height is read off the Gauss-Newton step as MINUIT's stop reads it "
+                  "(James & Roos, 1975, Comput. Phys. Commun. 10, 343). A stop a hundred times "
+                  "finer moves no end by 0.1 esd on two rows of a LaB6 fit or on a moment angle at "
+                  "a direction symmetry fixes (tests/test_parameter_interval.py). "
+                  "strategy.cosited_support's refits stop on it too")),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_XTOL", "constant", tier=1, value=0.001,
         evidence=("numerical setting with a domain test (tests/test_parameter_interval.py, its last "
                   "section): on closed-form profiles of five shapes (quadratic, a dead column's quartic, "

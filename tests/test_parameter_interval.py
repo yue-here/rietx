@@ -472,7 +472,7 @@ def test_a_flat_side_stops_on_the_budget():
 
 @pytest.mark.parametrize("name, value", [
     ("XTOL", 1e-2), ("XTOL", 1e-5), ("BRACKET_GROWTH", 1.5), ("BRACKET_GROWTH", 3.0),
-    ("CHI2_TOL", 0.003), ("CHI2_TOL", 0.03)])
+    ("CHI2_TOL", 0.003), ("CHI2_TOL", 0.03), ("STOP_TOL", 1e-5)])
 def test_no_setting_moves_an_end_of_a_real_profile(fitted, intervals, monkeypatch,
                                                    name, value):
     """Each setting to either side on this module's fit, both rows, both ends."""
@@ -489,7 +489,8 @@ def test_no_setting_moves_an_end_of_a_real_profile(fitted, intervals, monkeypatc
 
 @pytest.mark.slow          # 27 s: one magnetic fit and four sides of refits
 def test_the_profile_does_not_depend_on_its_far_probe(monkeypatch):
-    """A bracket three times wider gives the same ends (WP-2017 group O).
+    """A bracket three times wider gives the same ends (WP-2017 group O), and so
+    does a refit stopped a hundred times finer.
 
     On the two-site Pnma fixture at seed 0 both atoms' tilts are left out of the
     covariance.  Refits started from the last probe read the upper ends 0.52
@@ -522,3 +523,8 @@ def test_the_profile_does_not_depend_on_its_far_probe(monkeypatch):
         assert (got.lower_stop, got.upper_stop) == ("threshold", "threshold")
         ends[growth] = np.array([got.lower, got.upper])
     assert np.all(np.abs(ends[3.0] - ends[2.0]) <= BAR * unit)
+    # the angle's own column vanishes at the fit, where a stop on the predicted
+    # fall would have least to go on
+    monkeypatch.setattr(pi, "PARAMETER_INTERVAL_STOP_TOL", 1e-5)
+    got = pi.profile_interval(ref, data, path, record=False)
+    assert np.all(np.abs([got.lower, got.upper] - ends[3.0]) <= BAR * unit)

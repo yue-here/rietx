@@ -58,12 +58,14 @@ import dataclasses
 import numpy as np
 
 from ..optimize.cancel import RefinementCancelled
+from ..optimize.lm import ProfileStop
 from ..schemas.interval import (
     PARAMETER_INTERVAL_BRACKET_GROWTH,
     PARAMETER_INTERVAL_CHI2_TOL,
     PARAMETER_INTERVAL_LEVEL,
     PARAMETER_INTERVAL_MAX_REFITS,
     PARAMETER_INTERVAL_SETTLE_RUNS,
+    PARAMETER_INTERVAL_STOP_TOL,
     PARAMETER_INTERVAL_XTOL,
     ParameterInterval,
     ParameterIntervalPoint,
@@ -142,6 +144,8 @@ def _not_pinnable(g: _Group, free: set[str], moving: set[str], values) -> str | 
 def _settle(trial, data, label: str, cancel, settled: float):
     """Refit ``trial`` until its data χ² stops falling; (χ², result, runs, error)."""
     best, last, runs, error = None, None, 0, None
+    trial._profile_stop = ProfileStop(
+        tol=settled * PARAMETER_INTERVAL_STOP_TOL / PARAMETER_INTERVAL_CHI2_TOL)
     while runs < PARAMETER_INTERVAL_SETTLE_RUNS:
         runs += 1
         try:

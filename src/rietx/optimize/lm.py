@@ -456,6 +456,62 @@ class LinearInequality:
         return min(1.0, float(np.min(tau)))
 
 
+@dataclass(frozen=True)
+class ProfileStop:
+    """When a profile's refit knows its χ² well enough (WP-2017).
+
+    A profile pins one parameter, refits the rest and asks one question of the
+    χ²: is it under a cut.  So its refits stop on χ² itself, in the cut's
+    units, where a fit stops on its parameters.  Two tests.
+
+    **The fall still to come is under** ``tol``.  At each accepted point the
+    undamped Gauss-Newton step, over the box and the rows, predicts how far S
+    falls to the model's minimum, 2Δᵀb − ΔᵀAΔ.  This is MINUIT's test: MIGRAD
+    stops on the estimated distance to the minimum, in units of the Δχ² that
+    defines an error (James, F. & Roos, M. (1975). *Comput. Phys. Commun.*
+    **10**, 343-367).  Termination ``chi2_fall``, status ``converged``.
+
+    **The cut is out of reach** (:meth:`out_of_reach`).  A width pinned far
+    from anything the pattern supports leaves the other parameters crawling at
+    a χ² thousands of cuts up, for as long as the budget lasts.  Termination
+    ``chi2_out_of_reach``, status ``max_iter``: the χ² is an upper bound.
+    """
+
+    tol: float
+    #: the data χ² a refit has to come under to matter
+    ceiling: float = float("inf")
+    #: how many of the leading residual rows are the data's, whose χ² the
+    #: ceiling is on; ``None`` is every row
+    n_data: int | None = None
+
+    def out_of_reach(self, r: np.ndarray, accepted_at: list[int],
+                     accepted_s: list[float], n_fev: int, max_nfev: int) -> bool:
+        """Whether the rest of the budget, at the rate S fell over the last
+        :data:`_SLOW_DESCENT_WINDOW` evaluations, would leave the data's χ²
+        above :attr:`ceiling`.  The window is the slow-descent rule's, which
+        reads the same rate.  A refit that falls faster later is the case it
+        misses, as that rule does: pinned at a ``gauss_strain`` width of 29.8°,
+        cpd-1a's corundum is given up and would have come under the cut.
+
+        Forms without a window of their own were measured on cpd-1a's profiles
+        and left (WP-2017, 2026-12-25).  The Gauss-Newton model's minimum over
+        the box, read against the ceiling, ended refits that went on to come
+        under the cut: a model at one point does not see the next basin.  The
+        later half of the evaluations so far read the rate while λ was still
+        settling, and ended ``tests/test_slow_descent.py``'s rescue at its
+        fifth.  A window of 20 took 0.55 to 0.7 of the time on zincite and
+        fluorite, with the same ends, and no less on corundum, where it gave up
+        more refits that come under the cut.
+        """
+        start = n_fev - _SLOW_DESCENT_WINDOW
+        if start < 1 or not np.isfinite(self.ceiling):
+            return False
+        i = bisect.bisect_right(accepted_at, start) - 1
+        rate = (accepted_s[i] - accepted_s[-1]) / _SLOW_DESCENT_WINDOW
+        data = r[:self.n_data]
+        return float(data @ data) - rate * (max_nfev - n_fev) > self.ceiling
+
+
 @dataclass
 class LMOutcome:
     """What :func:`minimize` returns — deliberately scipy-``OptimizeResult``-shaped
@@ -498,7 +554,8 @@ class LMOutcome:
     #: inner loop found nothing downhill even at large λ), ``slow_descent``
     #: (the rest of the budget would buy less than :data:`SLOW_DESCENT_ESD`
     #: esd of travel, WP-1334), ``shift_over_esd`` (every shift of the
-    #: undamped step under ``shift_tol`` of its esd, WP-2317), ``max_nfev``
+    #: undamped step under ``shift_tol`` of its esd, WP-2317), ``chi2_fall``
+    #: and ``chi2_out_of_reach`` (:class:`ProfileStop`'s two), ``max_nfev``
     #: (the evaluation budget, TRF's token for the same stop).
     termination: str = "max_nfev"
     #: the largest shift over its esd in the undamped step at the last point
@@ -583,6 +640,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                                         tuple] | None = None,
              check: Callable[[], None] | None = None,
              shift_tol: float | None = None,
+             profile_stop: ProfileStop | None = None,
              ) -> LMOutcome:
     """Minimise ``S(θ) = r(θ)ᵀr(θ)`` subject to ``lo ≤ θ ≤ hi`` (and ``T·θ+c ≥ 0``).
 
@@ -614,6 +672,9 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     The point is not moved by the step it tested, so the answer lies within
     ``shift_tol`` esd of the model's minimum along every parameter, and the
     Jacobian already formed there is the one returned.
+
+    ``profile_stop`` is a profile refit's stop on χ² (:class:`ProfileStop`),
+    read off the same undamped step.
 
     **Each column keeps the largest norm it has had this stage** as its
     scale (Moré, J. J. (1978). *Lecture Notes in Mathematics* **630**,
@@ -746,7 +807,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
         # the shift test (WP-2317 R6, :func:`_max_shift_over_esd`): the
         # undamped step from where we stand, read before any trial
         pending = None
-        if shift_tol is not None:
+        if shift_tol is not None or profile_stop is not None:
             if check is not None:
                 check()
             undamped = _trial_step(A, b, 0.0, x, lo, hi, ineqs, n_rows=len(r),
@@ -754,9 +815,16 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                                    start=undamped_side if lam > 0.0 else None)
             undamped_side = undamped[1]
             tested = _landed(undamped[0], undamped[1], x, lo, hi) - x
-            gauss_newton_shift = _max_shift_over_esd(A, tested, s,
-                                                     n_dof=len(r) - len(x))
-            if gauss_newton_shift < shift_tol:
+            stop = None
+            if shift_tol is not None:
+                gauss_newton_shift = _max_shift_over_esd(A, tested, s,
+                                                         n_dof=len(r) - len(x))
+                if gauss_newton_shift < shift_tol:
+                    stop = "shift_over_esd"
+            if (stop is None and profile_stop is not None
+                    and _predicted_fall(A, b, tested) < profile_stop.tol):
+                stop = "chi2_fall"
+            if stop is not None:
                 # a would-be stop, so a held curvature is read again first,
                 # as at the other stops below
                 turned = _turned_curvatures(curvature, residual, x, s, lo, hi, ineqs)
@@ -772,7 +840,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                     for label in undamped[2]:
                         truncated_by[label] = truncated_by.get(label, 0) + 1
                 status = 1
-                termination = "shift_over_esd"
+                termination = stop
                 gauss_newton_step = tested
                 break
             if lam == 0.0:
@@ -902,14 +970,18 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
             status = 1
             termination = "slow_descent"
             break
+        if profile_stop is not None and profile_stop.out_of_reach(
+                r, accepted_at, accepted_s, n_fev, max_nfev):
+            termination = "chi2_out_of_reach"
+            break
 
     # J must be the Jacobian *at the returned point* — covariance_estimates
     # reads it together with ``fun``, and a stale one silently mis-scales
     # every esd.  Re-evaluating at an already-visited θ is nearly free: the
     # FCJ node memo (WP-0605) keys on exact input equality.
-    if termination != "shift_over_esd":
-        # the shift test stops before stepping, at the point whose Jacobian
-        # it has just formed
+    if termination not in ("shift_over_esd", "chi2_fall"):
+        # those two stop before stepping, at the point whose Jacobian they
+        # have just formed
         J = jacobian(x)
         n_jev += 1
     at_bounds = (np.isclose(x, lo) & np.isfinite(lo)) | (np.isclose(x, hi) & np.isfinite(hi))
@@ -1147,6 +1219,12 @@ def _descent_too_slow(accepted_at: list[int], accepted_s: list[float],
     s_now = accepted_s[-1]
     projected = (accepted_s[i] - s_now) * _SLOW_DESCENT_HORIZON / window
     return projected < SLOW_DESCENT_ESD ** 2 * s_now / n_dof
+
+
+def _predicted_fall(A, b: np.ndarray, step: np.ndarray) -> float:
+    """How far the linear model says S falls along ``step``: 2Δᵀb − ΔᵀAΔ, S
+    being rᵀr (:class:`ProfileStop`)."""
+    return float(2.0 * (step @ b) - step @ (A @ step))
 
 
 def _max_shift_over_esd(A, step: np.ndarray, s: float, *, n_dof: int) -> float:
