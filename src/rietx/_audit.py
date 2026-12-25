@@ -3401,14 +3401,15 @@ ROWS: tuple[Row, ...] = (
     Row("PARAMETRIC_OUT_OF_RANGE", "code", tier="caller", ambiguity=1,
         response="warning",
         responds=("quote no value of the dependent (a cell, a width, a scale) at the named "
-                  "patterns, where the equation put it outside the target's own min/max; "
-                  "narrow the subset or lower the order and refit"),
-        evidence=("opt-in twice: no Declaration.parametric by default, inside refine_joint / "
-                  "JointRefinement, which no default path calls (searched 2026-10-24: "
-                  "no call in src/rietx outside joint.py, the GUI included); it reads the "
-                  "caller's own declaration against each target entry's min/max, the schema's "
-                  "default where the caller set none (joint.py:2316-2322), and applies no "
-                  "threshold of its own (WP-1325)")),
+                  "rows, where a tie, a formula or an equation put it outside its own "
+                  "min/max; limit a variable, narrow the subset or lower the order, and refit"),
+        evidence=("opt-in: only a row a caller's tie, formula or Declaration.parametric sets, "
+                  "and what follows it alone, is read (ParameterTable.past_limits); a row the "
+                  "package places is refused at the write-back instead. It compares the value "
+                  "with the entry's own min/max, the schema's default where the caller set "
+                  "none, and applies no threshold. The model gets the limit in its place, "
+                  "with no esd (ParameterTable.model_values), and the result keeps the value "
+                  "(WP-1325, WP-2156)")),
     Row("PARAMETRIC_GLOB_SKIPPED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic of the tie map: a path the table ties to another, locks or holds "
                   "has no column of its own, so a second tie onto it cannot be wired and a bare "
@@ -5780,8 +5781,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: a strain variance and a pole density are non-negative (Stephens 1999; "
                   "WP-1960 D4); the Gamma_G^2 floor's value is tiered on "
                   "caglioti._MIN_GAMMA_G2's row; a tied parameter's own min/max are the "
-                  "caller's or the schema's declaration, which the write-back enforces "
-                  "exactly (WP-1325)")),
+                  "caller's or the schema's declaration, held for a tie and for a "
+                  "linear formula (WP-1325, WP-2156)")),
     Row("rietx.schemas.results.StageResult.n_degenerate_cell_probes", "action", tier=1, ambiguity=1,
         evidence=("arithmetic: a cell of zero or negative volume has no metric, so the residual is "
                   "undefined there and the step must be rejected (issue #283)")),
@@ -10677,7 +10678,8 @@ ROWS: tuple[Row, ...] = (
                   "moves is 1e-9 of the row's scale, far under any esd; measured on the "
                   "single-fit and five-pattern held fits of test_tied_bound_rows, the second "
                   "through the later stages of mccusker_structural that start from the held "
-                  "value; a miss raises the write-back error every fit raised before WP-1325"),
+                  "value; a miss is reported as past the limit "
+                  "(PARAMETRIC_OUT_OF_RANGE, WP-2156)"),
         grounds=("A numerical setting whose tier-1 evidence the generality review rated weak "
                  "(a margin measured once against the row's starting scale, a free factor "
                  "of 10); tier 3, ruled by Yue 2026-11-09 (WP-1325)."),
@@ -15641,9 +15643,11 @@ ROWS: tuple[Row, ...] = (
                   "where no equation's own reading rejects, the data cannot say which form is "
                   "wrong, so it names one equation at a time, the order that attributes the "
                   "misfit (joint.py _parametric_form_diagnostics)")),
-    Row("PARAMETRIC_OUT_OF_RANGE.suggestion", "suggestion", tier="caller", ambiguity=1, value=1,
-        evidence=("opt-in, as its code: names three changes to the caller's own declaration "
-                  "(subset, order, basis) and picks none (joint.py:2334-2336)")),
+    Row("PARAMETRIC_OUT_OF_RANGE.suggestion", "suggestion", tier="caller", ambiguity=1, value=2,
+        evidence=("opt-in, as its code: names changes to the caller's own declaration "
+                  "(subset, order, basis) or, for a tie or a formula, the way "
+                  "its limit can be held, read off whether the solver holds such a row "
+                  "(ParameterTable.linear_row); it makes none of them")),
     Row("PARAMETRIC_TARGET_UNSEEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: at a blind pattern the target is the equation's, so it names "
                   "the coefficients as the quantity to quote, and a narrower subset only on "

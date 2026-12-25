@@ -1940,7 +1940,12 @@ def _describe(path: str, structure: Structure):
 
 def _write_unit_cell(result, phase: Phase, ip: int, key: str,
                      out: Path) -> Path:
-    esds = {row.path: row.stderr for row in result.parameters}
+    # an esd belongs to the refined value, so a cell the model holds at a limit
+    # instead has none (WP-2156)
+    esds = {row.path: row.stderr if math.isclose(
+                row.value, getattr(phase.cell, row.path.rsplit(".", 1)[1]).value,
+                rel_tol=1e-12) else None
+            for row in result.parameters if row.path.startswith(f"phases.{ip}.cell.")}
     path = out / f"{key}_unit_cell_report.csv"
     with path.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, lineterminator="\n")
@@ -1950,10 +1955,10 @@ def _write_unit_cell(result, phase: Phase, ip: int, key: str,
             # cell parameter is *in* the model, so no row means held — by the
             # recipe or by symmetry — and 0 is what both reference engines
             # write for exactly that.  The volume below is the different case.
-            esd = esds.get(f"phases.{ip}.cell.{axis}")
+            # A row with no esd refined and has none, so it is empty.
             w.writerow([f"cell_{axis}",
                         _num(getattr(phase.cell, axis).value),
-                        _num(0.0 if esd is None else esd)])
+                        _num(esds.get(f"phases.{ip}.cell.{axis}", 0.0))])
         # The volume's esd needs the free cell block's covariance through
         # dV/d(a,b,c,alpha,beta,gamma), which nothing here propagates yet. Left
         # empty rather than written as 0: a 0 in this column means *held*, and

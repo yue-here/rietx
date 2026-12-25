@@ -48,11 +48,12 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 import numpy as np
 
 from ..backend import get_backend
+from .expression import affine_in
 
 #: degrees → radians, the factor every angle derivative below carries
 _DEG = math.pi / 180.0
@@ -172,6 +173,16 @@ class DerivedBlock(ABC):
         """Declared dependence, bool (n_out, n_in): True where an output can
         move with an input anywhere in the map's domain."""
 
+    def affine_in(self, paths: Collection[str]) -> bool:
+        """Whether the outputs are affine in the inputs ``paths``, the others
+        fixed.  ``False`` where a map does not know."""
+        return False
+
+    def follows_text(self, path: str) -> str:
+        """The formula output ``path`` is written from, as its caller wrote
+        it, or ``""`` for a map nobody wrote as text."""
+        return ""
+
 
 class ExpressionBlock(DerivedBlock):
     """A target set by an expression the user wrote (WP-1964).
@@ -209,6 +220,14 @@ class ExpressionBlock(DerivedBlock):
         self._names = tuple(self.variables)
         self._coeffs = np.array([1.0, *(c for _, c, _ in self.followers)])
         self._consts = np.array([0.0, *(k for _, _, k in self.followers)])
+
+    def affine_in(self, paths: Collection[str]) -> bool:
+        return affine_in(self.expression.tree,
+                         [n for n, p in self.variables.items() if p in paths])
+
+    def follows_text(self, path: str) -> str:
+        return (self.expression.text if path == self.target
+                else f"{self.target} = {self.expression.text}")
 
     def _bindings(self, x) -> dict:
         return {**self.constants, **dict(zip(self._names, x, strict=True))}

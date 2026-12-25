@@ -1261,7 +1261,9 @@ def _carry_variables(ref: Refinement, previous: dict[str, float],
                 and any(fnmatch.fnmatchcase(path, g) for g in carry)):
             values[path] = value
     if values:
-        ref.set_values(values)
+        # an answer that left a formula's row past its limit is still where
+        # the next pattern starts, and that pattern's own result says so
+        ref._set_values(values, past_limits=True)
 
 
 def _keep_held_values(ref: Refinement, source: tuple[Structure, Instrument] | None,

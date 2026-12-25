@@ -30,7 +30,7 @@ from __future__ import annotations
 import fnmatch
 import math
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import Literal
@@ -1476,6 +1476,9 @@ class ParameterTable:
         #: table's arithmetic is untouched: the rebuild writes the literal 1.0
         #: it always wrote, and ``x0``/``bounds`` skip the lookup's branch.
         self._value_scale: dict[str, float] = {}
+        #: rows a caller tied (:meth:`set_tie`), beside the ones the symmetry,
+        #: a body or a mode ties when the table is built
+        self._caller_tied: set[str] = set()
         #: path → the unit its :class:`Parameter` declared, for every entry
         #: :meth:`_add` built.  Read by ``optimize.least_squares._fd_typicals``,
         #: which sizes a column's step by unit (WP-1936); kept
@@ -4026,6 +4029,9 @@ class ParameterTable:
         e.tie = tie
         if tie is not None:
             e.vary = False
+            self._caller_tied.add(path)
+        else:
+            self._caller_tied.discard(path)
         if self._origin:
             # a tie can fix the origin itself, or tie away the entry holding
             # it; the fix ends in the rebuild, so one is enough
@@ -4991,6 +4997,177 @@ class ParameterTable:
         table holds, a rounding past one counting as on it (:func:`landed`)."""
         e = self.entries[self._paths[path]]
         return e.lo <= self._implied(e.tie, path) <= e.hi
+
+    def linear_row(self, path: str, moving: Collection[int]
+                   ) -> tuple[dict[int, float], float] | None:
+        """``path`` as Σ c·entry + const over the entries ``moving``, the
+        others at the values the table holds, or ``None`` where it is not
+        linear in them.
+
+        A tie always is.  A formula is where its text says so
+        (:func:`~rietx.params.expression.affine_in`), and then the row is
+        exact wherever the solver goes, so the default driver can hold the
+        formula's own limits as it holds a tie's (WP-2156).
+        """
+        i = self._paths[path]
+        e = self.entries[i]
+        block = next((b for b in self.derived if path in b.outputs), None)
+        if e.tie is None and block is None:
+            return ({i: 1.0}, 0.0) if i in moving else ({}, e.value)
+        out: dict[int, float] = {}
+        if e.tie is not None:
+            const, parts = e.tie.const, e.tie.terms
+        else:
+            x = np.array([self.entries[self._paths[q]].value for q in block.inputs])
+            k = block.outputs.index(path)
+            const = float(block.evaluate(x)[k])
+            slopes = block.jacobian(x)[k]
+            parts, live = [], set()
+            for q, slope, at in zip(block.inputs, slopes, x, strict=True):
+                row = self.linear_row(q, moving)
+                if row is None:
+                    return None
+                if row[0]:
+                    live.add(q)
+                    parts.append((q, float(slope)))
+                    const -= float(slope) * float(at)
+            if not (block.affine_in(live) and math.isfinite(const)):
+                return None
+        for q, coeff in parts:
+            row = self.linear_row(q, moving)
+            if row is None:
+                return None
+            const += coeff * row[1]
+            for j, c in row[0].items():
+                out[j] = out.get(j, 0.0) + coeff * c
+        return out, const
+
+    def past_limits(self) -> list[Entry]:
+        """The rows a caller's tie or formula puts outside their own limits,
+        and the rows that follow one of those alone.
+
+        The solver's box holds a free row and the window of a one-source tie,
+        and the default driver holds every limit that is linear in the free
+        columns (:func:`~rietx.optimize.least_squares.tied_bound_inequalities`).
+        What is left is a formula that is not linear, a tie to several sources
+        under ``solver="trf"``, and a row that started outside.  A row the
+        package itself computes from several parameters (a coordinate, a rigid
+        body's atom, a child's cell) is none of these: the model states what
+        places it, so it cannot hold a limit instead, and
+        :meth:`apply_to_models` refuses it, as it refuses a value that is not
+        a number.
+        """
+        out = [e for e in self.entries if e.value < e.lo or e.value > e.hi]
+        if not out:
+            return out
+        alone = self._follow_alone()
+        return [e for e in out if self._head(e.path, alone)[0] in self._declared()]
+
+    def _declared(self) -> set[str]:
+        """The rows a caller's tie or formula sets."""
+        return self._caller_tied | {
+            t for b in self.derived if (t := getattr(b, "target", None)) is not None}
+
+    def _follow_alone(self) -> dict[str, tuple[str, float, float]]:
+        """row → (the one computed row it follows, coefficient, constant)."""
+        derived = self.derived_paths()
+        alone = {p: (b.target, c, k) for b in self.derived
+                 for p, c, k in getattr(b, "followers", ())}
+        for e in self.entries:
+            if e.tie is not None and len(e.tie.terms) == 1:
+                (source, coeff), = e.tie.terms
+                if (coeff != 0.0 and (source in derived or
+                                      self.entries[self._paths[source]].tie is not None)):
+                    alone[e.path] = (source, coeff, e.tie.const)
+        return alone
+
+    @staticmethod
+    def _head(path: str, alone: dict) -> tuple[str, float, float]:
+        """The row at the top of ``path``'s chain, and ``path`` = c·head + k."""
+        c, k = 1.0, 0.0
+        while path in alone:
+            path, c1, k1 = alone[path]
+            c, k = c * c1, c * k1 + k
+        return path, c, k
+
+    def model_values(self) -> dict[str, float]:
+        """Every row's value as a model can hold it: the table's own, but a
+        row a caller's tie or formula put past a limit (:meth:`past_limits`)
+        at that limit.
+
+        What follows it moves with it.  A cubic ``b`` follows ``a``, and a
+        cell whose ``a`` stopped at a limit ``b`` passed is one the space group
+        refuses.  So the clamp is made on the row the others follow alone,
+        inside the limits of all of them, and any other row that reads one of
+        them is computed again from what the model holds.
+        """
+        values = {e.path: e.value for e in self.entries}
+        past = self.past_limits()
+        if not past:
+            return values
+        alone = self._follow_alone()
+        at = [(e, *self._head(e.path, alone)) for e in self.entries]
+        done: set[str] = set()
+        for top in {self._head(e.path, alone)[0] for e in past}:
+            rows = [(e, c, k) for e, head, c, k in at if head == top]
+            ends = [sorted(((e.lo - k) / c, (e.hi - k) / c)) for e, c, k in rows]
+            value = min(max(values[top], max(lo for lo, _ in ends)),
+                        min(hi for _, hi in ends))
+            for e, c, k in rows:
+                values[e.path] = min(max(c * value + k, e.lo), e.hi)
+                done.add(e.path)
+
+        blocks = {p: (b, k) for b in self.derived for k, p in enumerate(b.outputs)}
+        seen: set[str] = set()
+
+        def follow(path: str) -> None:
+            if path in done or path in seen:
+                return
+            seen.add(path)
+            e = self.entries[self._paths[path]]
+            sources = ([p for p, _ in e.tie.terms] if e.tie is not None
+                       else blocks[path][0].inputs if path in blocks else ())
+            for p in sources:
+                follow(p)
+            if all(values[p] == self.entries[self._paths[p]].value for p in sources):
+                return
+            if e.tie is not None:
+                values[path] = self._landed(e, e.tie.const + sum(
+                    c * values[p] for p, c in e.tie.terms), values)
+            else:
+                block, k = blocks[path]
+                values[path] = float(block.evaluate(
+                    np.array([values[p] for p in sources]))[k])
+
+        for e in self.entries:
+            follow(e.path)
+        return values
+
+    def refuse_past_limits(self, before: Mapping[str, float]) -> None:
+        """Refuse an edit that leaves a computed row it moved outside its limits.
+
+        ``before`` holds each row's value before the edit.  A row an earlier
+        fit left past a limit, which this edit did not move, is no reason to
+        refuse it (WP-2156).
+        """
+        for e in self.past_limits():
+            if e.value != before[e.path]:
+                raise ValueError(self._breaks_its_bounds(e))
+
+    def follows_text(self, path: str) -> str:
+        """What a computed row is written from, as its caller wrote it: the
+        tie or the formula, and ``""`` for any other row."""
+        tie = self.entries[self._paths[path]].tie
+        if tie is not None:
+            return _tie_text(tie)
+        return next((b.follows_text(path) for b in self.derived
+                     if path in b.outputs), "")
+
+    def _breaks_its_bounds(self, e: Entry) -> str:
+        follows = self.follows_text(e.path)
+        tie = f"; it follows {follows}" if follows else ""
+        return (f"writing {e.path}={e.value:g} back to the model breaks "
+                f"its own bounds [{e.lo:g}, {e.hi:g}]{tie}")
 
     def no_room(self, path: str) -> str:
         """Why the free row ``path``, whose solver bounds meet, cannot move.
@@ -6623,8 +6800,7 @@ class ParameterTable:
         return c_rows @ cov_free @ c_rows.T
 
     def apply_to_models(self, structure: Structure, instrument: Instrument,
-                        stderr: dict[str, float] | None = None, *,
-                        clamp: Iterable[str] = (), solver: str | None = None) -> None:
+                        stderr: dict[str, float] | None = None) -> None:
         """Write current table values back into (copies of) the pydantic models.
 
         With ``stderr`` (a path → esd map, e.g. from
@@ -6633,23 +6809,19 @@ class ParameterTable:
         esd from an earlier stage can never survive.  That is what lets the
         CIF exporter write standard uncertainties.
 
-        ``clamp`` names paths whose value past its own bounds is written at the
-        bound it crossed instead of refused.  A ``Parameter`` validates its
-        bounds, so the model cannot hold such a value at all.  The one caller is
-        a joint fit's parametric targets
-        (:meth:`~rietx.params.multi.MultiParameterTable.apply_to_models`):
-        there the value is the equation's, it stays in this table and on the
-        result's rows, and ``PARAMETRIC_OUT_OF_RANGE`` names it (WP-1325,
-        settled by Claude 2026-11-09 under the Stephens-cone precedent).
-        Every other path is refused as before.
-
-        ``solver`` names the driver whose answer this is, where it is one, so a
-        refusal under ``"trf"`` can say which driver would have held the limit.
+        **A computed row past its own limits is written at the limit it crossed**
+        (:meth:`model_values`).  A ``Parameter`` validates its bounds, so the
+        model cannot hold the value a tie or a formula gives there.  This table
+        and the result's rows keep it, and ``PARAMETRIC_OUT_OF_RANGE`` names
+        it, so a fit that ends there finishes (WP-1325 for a joint fit's
+        equations, WP-2156 for every computed row).  An edit that would put a
+        row there is refused by its verb, before this is called
+        (:meth:`refuse_past_limits`).  A row the table does not compute is
+        refused here.
         """
-        clamped = frozenset(clamp)
         self._refresh_moment_components()
         self._refresh_derived()
-        values = {e.path: e.value for e in self.entries}
+        values = self.model_values()
         #: Every (parameter, path) the walk below reaches, written only once the
         #: walk is complete.  **The write is all-or-nothing**: the bound refusal
         #: under ``_write`` raises part-way through a tree of hundreds of
@@ -6668,46 +6840,24 @@ class ParameterTable:
             if not _bank_absent(instrument, path):
                 put(p, path)
 
-        def _refuse(path: str, value: float, exc: Exception | None = None):
-            # A bound broken *here* is one the solver did not hold: the box
-            # covers free columns, and :func:`tie_window` closes the
-            # single-source case exactly.  LM holds a multi-source tie's
-            # bounds in the step (WP-1325), so what survives is that tie's
-            # infeasible corner under TRF, and an expression's target.  It
-            # used to arrive as a bare pydantic error naming no path, no phase
-            # and no tie, *after* the solve.  Naming all three is the least a
-            # caller needs to know which of their declarations to widen.
-            # ``ValueError`` rather than re-raising: pydantic's own
-            # ValidationError *is* a ValueError, so nothing catching the
-            # broad type notices, and nothing in the package catches the
-            # narrow one around this call.
-            entry = self.entries[self._paths[path]]
-            tie = (f"; it follows {_tie_text(entry.tie)}"
-                   if entry.tie is not None else "")
-            # the rows LM holds in the step and TRF cannot
-            # (``least_squares.tied_bound_inequalities``).  A row with one free
-            # source is held by the box in both, and an expression's by neither
-            free = [] if entry.tie is None else [
-                j for j, c in self._flatten(entry.tie, (path,))[0]
-                if c and self.entries[j].vary]
-            if (solver == "trf" and len(set(free)) > 1
-                    and path not in self.derived_paths()):
-                tie += (". solver='trf' cannot hold the limits of a row that "
-                        "follows several free ones, and the default solver "
-                        "does. Refit with solver='lm'")
+        def _refuse(path: str, exc: Exception | None = None):
+            # A row the solver's box holds, so none is expected here.  Named,
+            # where pydantic's own error names no path (``ValueError``, which
+            # a ``ValidationError`` is too).
             raise ValueError(
-                f"writing {path}={value:g} back to the model breaks "
-                f"its own bounds [{entry.lo:g}, {entry.hi:g}]{tie}"
-            ) from exc
+                self._breaks_its_bounds(self.entries[self._paths[path]])) from exc
 
         def _write(p: Parameter, path: str) -> None:
             before = p.value
             try:
                 p.value = values[path]
             except ValidationError as exc:
-                _refuse(path, values[path], exc)
+                _refuse(path, exc)
             if stderr is not None:
-                p.stderr = stderr.get(path)
+                # an esd belongs to the value the table holds, so a model
+                # that holds a limit instead gets none
+                p.stderr = (stderr.get(path) if values[path]
+                            == self.entries[self._paths[path]].value else None)
             # A size refined on a bank is K/L, and the parameter says so: the
             # unit the table registered it in goes back with the value, so the
             # model a bank fit returns is refused on a scan rather than read
@@ -6730,11 +6880,8 @@ class ParameterTable:
         # as it found them; the assignment pass keeps the guard as a backstop
         # for anything the check does not model.
         for p, path in pending:
-            v = values[path]
-            if path in clamped:
-                v = values[path] = min(max(v, p.min), p.max)
-            if not (p.min <= v <= p.max):
-                _refuse(path, v)
+            if not (p.min <= values[path] <= p.max):
+                _refuse(path)
         for p, path in pending:
             _write(p, path)
         # a Z body's template is the record of its internals, Z(ζ) − c₀

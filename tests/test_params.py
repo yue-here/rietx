@@ -451,21 +451,23 @@ def test_two_bounds_that_cannot_both_hold_are_refused_not_clipped():
                       AffineTie(terms=(("synthetic.big", 2.0),)))
 
 
-def test_a_bound_broken_on_write_back_names_the_path_and_the_tie():
-    """The multi-source corner the outer box cannot close, made attributable.
-
-    Before this it arrived as a bare pydantic ``ValidationError`` naming no
-    path, no phase and no tie, from inside ``apply_to_models`` after the solve.
-    """
+def test_a_tied_row_past_its_bound_is_written_at_the_bound():
+    """The multi-source corner the outer box cannot close: a fit that ends
+    there finishes, its table keeps the value, and an edit that goes there is
+    refused by name (WP-2156)."""
     table = make_bounded_table()
     table.set_vary(["phases.0.atoms.0.biso"], True)
     table.set_tie("phases.0.atoms.1.biso",
                   AffineTie(terms=(("phases.0.atoms.0.biso", 2.0),)))
     table.entries[table._paths["phases.0.atoms.1.biso"]].value = 40.0
     structure, instrument = bounded_lab6(), Instrument.debye_scherrer(wavelength=0.4139)
+    table.apply_to_models(structure, instrument)
+    assert structure.phases[0].atoms[1].biso.value == 25.0
+    assert table.entries[table._paths["phases.0.atoms.1.biso"]].value == 40.0
+    before = {e.path: e.value for e in table.entries} | {"phases.0.atoms.1.biso": 0.5}
     with pytest.raises(ValueError, match=r"phases\.0\.atoms\.1\.biso=40.*"
                                          r"\[0, 25\].*2·phases\.0\.atoms\.0\.biso"):
-        table.apply_to_models(structure, instrument)
+        table.refuse_past_limits(before)
 
 
 def test_the_tie_window_narrows_after_the_strain_cap_not_before_it():

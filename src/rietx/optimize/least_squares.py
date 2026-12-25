@@ -4338,9 +4338,11 @@ def tied_bound_inequalities(table: ParameterTable, x0: np.ndarray,
 
         C_i·θ + d_i − lo_i ≥ 0        hi_i − C_i·θ − d_i ≥ 0
 
-    for every entry that is neither a free column nor a derived row (an
-    expression is not affine, and is written after the matmul), whose C row
-    reaches a free column.  Two cases need it.  A parametric equation's target
+    for every entry that is no free column and whose row reaches one.  A
+    formula's row is not in C.  Where its text is linear in the free columns
+    the row is its gradient there, which is exact wherever the step goes
+    (:meth:`~rietx.params.vector.ParameterTable.linear_row`, WP-2156), and
+    any other derived row gets none.  Two cases need it.  A parametric equation's target
     in each pattern is Σ_j Φ_kj·c_j over unbounded coefficients, so a
     polynomial could step it through its floor mid-solve.  A user's tie with
     several sources gets only :func:`~rietx.params.vector.tie_window`'s outer
@@ -4357,12 +4359,12 @@ def tied_bound_inequalities(table: ParameterTable, x0: np.ndarray,
 
     **Each face sits a margin inside the bound** (:data:`TIED_BOUND_MARGIN`
     of the row's own scale at the start, ``|T|·|θ₀| + |c|``), because the
-    write-back after the solve (``ParameterTable.apply_to_models``) checks the
-    schema's bounds exactly and refuses a value an ulp outside.  The driver
+    table compares the answer with the bounds exactly, and a value an ulp
+    outside reads as past its limit (``ParameterTable.past_limits``).  The driver
     accepts a step that crosses a row by its rounding (``lm._ROW_ROUNDING``)
     and keeps a polished step that holds the rows to ``lm._POLISH_FEASIBLE``
-    of their scale, so a face on the bound itself could hand the write-back
-    a value just past it.  A start inside the margin keeps the face on the
+    of their scale, so a face on the bound itself could end
+    just past it.  A start inside the margin keeps the face on the
     bound, since a margin there would read the start as violating the row.
     Its answer can end a rounding past the bound, and the table stores that
     value on the bound (:func:`~rietx.params.vector.landed`).
@@ -4375,21 +4377,30 @@ def tied_bound_inequalities(table: ParameterTable, x0: np.ndarray,
     C = sparse.csr_matrix(C)
     free = set(table._free_idx)
     derived = table.derived_paths()
+    column = {i: k for k, i in enumerate(table._free_idx)}
     lo = np.asarray(lo, dtype=np.float64)
     hi = np.asarray(hi, dtype=np.float64)
     out: list[lm_mod.LinearInequality] = []
     for i, e in enumerate(table.entries):
-        if i in free or e.path in derived:
+        if i in free:
             continue
         if not (math.isfinite(e.lo) or math.isfinite(e.hi)):
             continue
-        if not np.any(C.data[C.indptr[i]:C.indptr[i + 1]] != 0.0):
+        if e.path in derived:
+            row = table.linear_row(e.path, free)
+            if row is None or not any(row[0].values()):
+                continue
+            t, d_i = np.zeros(len(column)), row[1]
+            for j, coeff in row[0].items():
+                t[column[j]] = coeff        # a scaled path is no formula's input
+        elif np.any(C.data[C.indptr[i]:C.indptr[i + 1]] != 0.0):
+            t, d_i = C.getrow(i).toarray().ravel(), float(d[i])
+        else:
             continue
-        t = C.getrow(i).toarray().ravel()
         nz = t != 0.0
         # the entry's lowest and highest value anywhere in the box
-        low = float(d[i] + np.sum(np.where(t[nz] > 0, t[nz] * lo[nz], t[nz] * hi[nz])))
-        high = float(d[i] + np.sum(np.where(t[nz] > 0, t[nz] * hi[nz], t[nz] * lo[nz])))
+        low = float(d_i + np.sum(np.where(t[nz] > 0, t[nz] * lo[nz], t[nz] * hi[nz])))
+        high = float(d_i + np.sum(np.where(t[nz] > 0, t[nz] * hi[nz], t[nz] * lo[nz])))
         T_rows, c_rows = [], []
         for bound, sign, reach in ((e.lo, 1.0, low), (e.hi, -1.0, high)):
             if not math.isfinite(bound):
@@ -4397,7 +4408,7 @@ def tied_bound_inequalities(table: ParameterTable, x0: np.ndarray,
             tol = lm_mod._ON_FACE * max(1.0, abs(bound))
             if sign * (reach - bound) >= -tol:       # the box already holds it
                 continue
-            c_row = sign * (float(d[i]) - bound)
+            c_row = sign * (d_i - bound)
             margin = TIED_BOUND_MARGIN * float(np.abs(t) @ np.abs(x0) + abs(c_row))
             if sign * float(t @ x0) + c_row >= margin:      # the start's slack
                 c_row -= margin
@@ -4421,7 +4432,7 @@ def _joint_tied_bound_inequalities(mtable, x0: np.ndarray, lo: np.ndarray,
     joint columns (``mtable.col_map``), as :func:`_joint_width_inequalities`
     lays the width rows.
 
-    A linear parametric equation's target rows, one per subset pattern, are
+    A parametric equation's target rows, one per subset pattern, are
     gathered into one block per equation, labelled by the equation, so a
     library of hundreds of patterns names one constraint rather than hundreds.
     Any other tied entry keeps its own block, prefixed ``pattern.{h}``, once: a
@@ -4431,7 +4442,8 @@ def _joint_tied_bound_inequalities(mtable, x0: np.ndarray, lo: np.ndarray,
     from . import lm as lm_mod
 
     n = len(x0)
-    owner = {(h, r.target): r.name for r in mtable.parametric for h in r.patterns}
+    owner = {(h, r.target): r.name for r in (*mtable.parametric, *mtable.expressions)
+             for h in r.patterns}
     by_equation: dict[str, list[lm_mod.LinearInequality]] = {}
     out: list[lm_mod.LinearInequality] = []
     seen: set[tuple[str, bytes, bytes]] = set()

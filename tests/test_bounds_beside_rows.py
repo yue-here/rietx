@@ -627,42 +627,34 @@ def _stages(ref):
             if n.action.kind == "stage"]
 
 
-def test_trf_refuses_past_a_shared_limit_and_names_the_solver_that_holds_it():
+def test_trf_finishes_past_a_shared_limit_and_says_which_solver_holds_it():
     data, start = _half_and_half(), (0.34, 0.33, 0.33)
     ref, plan = _sum_to_one(start, "trf", (0, 2))
-    with pytest.raises(ValueError, match="its own bounds.*Refit with solver='lm'"):
-        ref.fit(data, plan=plan, telemetry=False)
-    # the stage before it is kept, in the model and in the history
-    assert _stages(ref) == ["s"]
-    assert ref.structure.phases[0].scale.value != 1.0
-    assert ref.structure.phases[0].atoms[0].occ.value == 0.34
+    single = ref.fit(data, plan=plan, telemetry=False)
+    assert _stages(ref) == ["s", "o"]
+    # the model holds the floor and the result the value (WP-2156)
+    assert ref.structure.phases[0].atoms[1].occ.value == 0.0
 
     joint, plan = _joint(start, "trf", (0, 2))
-    with pytest.raises(ValueError, match="Refit with solver='lm'"):
-        joint.fit([data, data], plan=plan)
+    for result in (single, joint.fit([data, data], plan=plan)):
+        zn = result.parameter(OCC.format(1))
+        assert zn.value < -0.01 and zn.stderr > 0
+        (said,) = [d for d in result.diagnostics if d.code == "PARAMETRIC_OUT_OF_RANGE"]
+        assert said.where == [OCC.format(1)] and "solver='lm'" in said.suggestion
+        assert "variable of its own" not in said.suggestion
 
     ref, plan = _sum_to_one(start, "lm", (0, 2))        # what it says to do
     zn = ref.fit(data, plan=plan, telemetry=False).parameter(OCC.format(1))
     assert 0.0 <= zn.value < 1e-8 and zn.at_bound is True
 
 
-def test_a_refusal_the_other_solver_would_not_avoid_names_none():
-    # an edit is no solver's answer
+def test_an_edit_past_a_shared_limit_is_refused():
     ref, _ = _sum_to_one((0.5, 0.0, 0.5), "trf", (0, 2))
     ref.set_vary([OCC.format(0), OCC.format(2)], True)
     with pytest.raises(ValueError, match="its own bounds") as said:
         ref.set_values({OCC.format(0): 0.6})
-    assert "solver" not in str(said.value)
-
-    # a tie with one free source is held by the box in both
-    structure = _site((0.1, 0.0, 0.1))
-    table = ParameterTable(structure, _xray())
-    table.set_vary([OCC.format(2)], True)
-    table.set_tie(OCC.format(0), AffineTie(terms=((OCC.format(2), -1.0),), const=0.2))
-    table.entries[table._paths[OCC.format(0)]].value = -0.1
-    with pytest.raises(ValueError, match="its own bounds") as said:
-        table.apply_to_models(structure, _xray(), solver="trf")
-    assert "solver" not in str(said.value)
+    assert OCC.format(1) in str(said.value)
+    assert ref.structure.phases[0].atoms[0].occ.value == 0.5
 
 
 @pytest.mark.parametrize("solver", ["lm", "trf"])

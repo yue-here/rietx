@@ -4754,15 +4754,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PARAMETRIC_OUT_OF_RANGE": HelpEntry(
         title="An equation put a parameter outside its bounds",
         description=(
-            "A parametric equation sets a parameter, in some patterns, to a value "
-            "outside that parameter's own limits. The equation's coefficients are "
-            "unbounded. The default LM driver holds a linear equation's target inside "
-            "its limits, but TRF and an expression equation do not. The fit finishes. "
-            "The result keeps the equation's value, and that pattern's model holds the "
-            "limit the value crossed. Do not quote the "
-            "parameter there as a measurement. Narrow the subset to where the form "
-            "holds, lower the order of the polynomial, or use a basis that stays inside "
-            "the range."
+            "A tie, a formula or a parametric equation gives a parameter a value "
+            "outside that parameter's own limits. The default solver holds such a "
+            "limit when the equation is linear in what the fit frees and starts "
+            "inside it. TRF holds none, and no solver holds the limit of any other "
+            "formula. The fit finishes. The result keeps the equation's value and "
+            "its esd, and the model holds the limit the value crossed. Do not quote "
+            "the parameter as a measurement. Refit from values inside the limit with "
+            "the default solver, or write a formula with the limited value as a "
+            "variable of its own and set the limit there. For a parametric equation, "
+            "narrow the subset to where the form holds, lower the order of the "
+            "polynomial, or use a basis that stays inside the range."
         ),
     ),
     "PARAMETRIC_TARGET_UNSEEN": HelpEntry(

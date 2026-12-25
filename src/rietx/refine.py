@@ -177,6 +177,7 @@ from .params.vector import (
     CELL_SAFETY_FRACTION,
     VAR_PREFIX,
     AffineTie,
+    Entry,
     ParameterTable,
     _cell_parameter_name,
     _follows_not_held,
@@ -266,6 +267,7 @@ from .schemas.results import (
     _check_deliverable,
     _check_levels,
     _diagnostic_lines,
+    _past_limit_rows,
     _provenance_line,
     _stage_lines,
 )
@@ -5839,12 +5841,22 @@ class Refinement:
         coordinate after its Wyckoff DOF).  Like :meth:`set_vary`, the node is
         recorded only once the history tree exists.
         """
+        self._set_values(values)
+
+    def _set_values(self, values: dict[str, float], *,
+                    past_limits: bool = False) -> None:
+        """:meth:`set_values`' body.  ``past_limits`` takes values that put a
+        computed row outside its limits: a warm start from an answer that
+        ended there (``sequential._carry_variables``) goes on from it."""
         self._before_write()
         table = self._working_table()
         by_path = self._refuse_value_edits(table, values)
+        before = {p: e.value for p, e in by_path.items()}
         for path, value in values.items():
             by_path[path].value = float(value)
         table.refresh_ties()  # dependents follow their sources (b←a, x←dof)
+        if not past_limits:
+            table.refuse_past_limits(before)
         self._write_back(table)
         if any(_is_wavelength(p) for p in values):
             self.structure = with_own_width(self.structure, self.instrument.source)
@@ -5924,7 +5936,7 @@ class Refinement:
             table.add_parameter(f"{VAR_PREFIX}{name}", prm.value, vary=prm.vary,
                                 lo=prm.min, hi=prm.max, unit=prm.unit)
 
-    def _write_back(self, table: ParameterTable, solver: str | None = None) -> None:
+    def _write_back(self, table: ParameterTable) -> None:
         """``apply_to_models``, plus the one thing it structurally cannot do.
 
         ``ParameterTable.apply_to_models`` writes values back by walking the
@@ -5947,11 +5959,11 @@ class Refinement:
         parameter nothing writes is the shape WP-1076 removes, and one added
         here would fail no test.
 
-        ``solver`` is the driver whose answer ``table`` holds, for a refusal's
-        message.
+        The value is ``ParameterTable.model_values``', since a variable may
+        follow others past its own limit too.
         """
         before = coordinate_snapshot(self.structure)
-        table.apply_to_models(self.structure, self.instrument, solver=solver)
+        table.apply_to_models(self.structure, self.instrument)
         # a coordinate written within reach of a special position renumbers
         # its DOFs, and the constraints must follow wherever it was written
         # (#1014, round 5)
@@ -5959,7 +5971,7 @@ class Refinement:
                                self._twin_findings)
         if not self._variables:
             return
-        values = {e.path: e.value for e in table.entries}
+        values = table.model_values()
         for name, prm in self._variables.items():
             value = values.get(f"{VAR_PREFIX}{name}")
             if value is not None:
@@ -6549,6 +6561,9 @@ class Refinement:
                 # value the block last gave it, and the next build, without
                 # the register entry, holds it there (WP-2118)
                 table.set_tie(path, None)
+                # what the tie left past a limit stays where the model has it
+                e = table.entries[table._paths[path]]
+                e.value = min(max(e.value, e.lo), e.hi)
         try:
             self._commit_tie_edit(table, ties={}, untied=hits)
         except BaseException:
@@ -7691,7 +7706,7 @@ class Refinement:
         here too, a held z read as y and was dropped (WP-2418).
         """
         held = list(self._held)
-        self._write_back(table, self._solver)
+        self._write_back(table)
         self._held = held
         self._record_free_paths(table, kept)
 
@@ -8195,7 +8210,7 @@ class Refinement:
         strain_moved: dict[str, float] = {}
         while True:
             # the last stage's answer too, where no history step wrote it back
-            self._write_back(table, self._solver)
+            self._write_back(table)
             # the moment frames are frozen per stage like the rest, and from the
             # cell this stage starts at: a β the last stage moved leaves the table
             # reading the moment DOFs in the old frame and the compile building a
@@ -12171,6 +12186,7 @@ def _cell_lines(result: RefinementResult) -> list[str]:
         return ["    cell: no cell parameter refined on this fit; the cell is "
                 "the model's as given"]
     volumes = {v.phase_index: v for v in result.cell_volumes or []}
+    past = {p.path for p in _past_limit_rows(result)}
     lines = []
     for i, ps in sorted(rows.items()):
         name = {p.path: p.path.rsplit(".", 1)[1] for p in ps}
@@ -12185,6 +12201,9 @@ def _cell_lines(result: RefinementResult) -> list[str]:
         if i in volumes:
             v = volumes[i]
             text += f"; V = {_number(v.volume, v.stderr)} Å³"
+        if beyond := [name[p.path] for p in ps if p.path in past]:
+            text += (f"; {', '.join(beyond)} past a limit set on it, so not a "
+                     "measurement")
         lines.append(f"    phases.{i}.cell: {text.lstrip()}")
     return lines
 
@@ -15461,6 +15480,7 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     if model.pawley is not None:
         out += _pawley_off_data_diagnostics(model, structure)
     out += standard_width_diagnostics(structure)
+    out += _past_limit_diagnostics([(e.path, e, table) for e in table.past_limits()])
     out += _parent_strain_held_diagnostics(stages, table.free_paths, structure)
     out += _instrument_width_held_diagnostics(stages)
     out += _origin_diagnostics(table, stages, origins=origins)
@@ -15471,6 +15491,47 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     out += _restraints_not_applied_diagnostics(
         structure, model.mode, _moved_paths(table, (p for s in stages for p in s.freed)))
     return out
+
+
+def _past_limit_diagnostics(
+        rows: list[tuple[str, Entry, ParameterTable]]) -> list[Diagnostic]:
+    """``PARAMETRIC_OUT_OF_RANGE`` for a row a tie or a formula put outside its
+    own limits (WP-2156): one finding for the answer, naming every such row.
+
+    ``rows`` are ``(name, entry, its table)``, read off
+    :meth:`~rietx.params.vector.ParameterTable.past_limits`, so a step drawn
+    again from the history says it too.  The limit is the caller's and the
+    reading is a comparison, so no threshold enters.  Which advice a row gets
+    is the solver's own test of whether it can hold it
+    (:meth:`~rietx.params.vector.ParameterTable.linear_row`).
+    """
+    if not rows:
+        return []
+    shown = "; ".join(
+        f"{name} = {e.value:.6g}, outside [{e.lo:g}, {e.hi:g}]"
+        f"{', set by ' + text if (text := table.follows_text(e.path)) else ''}"
+        for name, e, table in rows[:5])
+    held = {table.linear_row(e.path, set(table._free_idx)) is not None
+            for _, e, table in rows}
+    more = f" (and {len(rows) - 5} more)" if len(rows) > 5 else ""
+    return [Diagnostic(
+        level="warning", code="PARAMETRIC_OUT_OF_RANGE",
+        where=[name for name, _, _ in rows], value=float(len(rows)),
+        message=(f"{len(rows)} parameter{'s are' if len(rows) > 1 else ' is'} "
+                 f"past a limit set on {'them' if len(rows) > 1 else 'it'}: "
+                 f"{shown}{more}. Rwp and the calculated curve belong to "
+                 f"{'these values' if len(rows) > 1 else 'this value'}. The model "
+                 "holds the limit instead."),
+        suggestion=" ".join([
+            "Do not quote the value as a measurement.",
+            *(["The default solver holds the limit of a tie or a linear "
+               "formula when the fit starts inside it. Set the parameters it "
+               "follows so that it starts inside, then refit with "
+               "solver='lm'."] if True in held else []),
+            *(["No solver holds a limit on a formula that is not linear in what "
+               "the fit frees. If you can, rewrite it with the limited value as "
+               "a variable of its own, and set the limit on that variable."]
+              if False in held else [])]))]
 
 
 def _moved_paths(table: ParameterTable, freed: Iterable[str]) -> set[str]:
@@ -18762,12 +18823,14 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     if sites.split is not None:
         # the finding the fit gave of these sites, which its step does not hold
         twins = twins + _multiplicity_kept_diagnostics(structure, orbit_split_of(model))
-    again: list[Diagnostic] = []
+    # A code the node carries is the fit's reading, taken on the model it solved
+    said = {d.code for d in node.diagnostics}
+    # read off the values alone, so a replay without esds says it too (WP-2156)
+    again = [d for d in _past_limit_diagnostics(
+        [(e.path, e, table) for e in table.past_limits()]) if d.code not in said]
     absorption: dict = {}
     if record is not None:
-        # what the runners add beside a stage's own findings.  A code the node
-        # carries is the fit's reading, taken on the model it solved
-        said = {d.code for d in node.diagnostics}
+        # what the runners add beside a stage's own findings
         # an absorption no table could estimate, which the runner was told of
         # when the refinement was built (``_resolve_specimen_absorption``)
         source, skipped = _resolve_specimen_absorption(

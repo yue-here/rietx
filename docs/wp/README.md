@@ -523,7 +523,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2153](2153-a-peak-equations-width-held-inside-the-step.md) | A peak equation's width held inside the step | ✅ 2026-11-22 | — | — |
 | [2154](2154-a-holder-offset-shared-across-a-joint-fit.md) | A holder offset shared across a joint fit | ✅ 2026-11-22 | — | — ([2103](2103-a-joint-fit-has-the-verbs-a-single-fit-has.md) soft) |
 | [2155](2155-a-peak-equation-reads-a-table.md) | A peak equation reads a table the user supplied | ✅ 2026-12-22 | — | — |
-| [2156](2156-an-expression-targets-bound-held-in-the-step.md) | An expression target's bound, held inside the step or not | ⬜ | P3 | — ([1995](1995-soft-restraints-in-a-joint-fit.md) soft) |
+| [2156](2156-an-expression-targets-bound-held-in-the-step.md) | An expression target's bound, held inside the step or not | ✅ 2026-12-25 | — | — ([1995](1995-soft-restraints-in-a-joint-fit.md) soft) |
 
 ## <a id="gui-overhaul"></a>gui-overhaul — the GUI redesigned around the pattern and the model
 

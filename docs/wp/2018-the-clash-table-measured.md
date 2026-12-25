@@ -1133,6 +1133,7 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     a box, and a change of variables would move the numbers it is kept to reproduce. (2) Refuse by name.
     The alternative was to hold the row and record it. The likeliest way in is a forgotten partner, and a
     held row would hide that. Refusing before the first stage saves little, since earlier stages are kept.
+    *Replaced the same day by WP-2156:* (1) now finishes with `PARAMETRIC_OUT_OF_RANGE`, whose suggestion says it.
   - *Differs from the check:* it would also refuse the one LM fit in nine that finishes because its two
     limits round 5.6e-17 apart. That fit is left alone.
   - *Open:* past 128 free columns the default solver takes a row with equal limits and finishes, and a tied one

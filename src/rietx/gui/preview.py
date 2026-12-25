@@ -222,6 +222,11 @@ def _edited(project, base: _Base, edits: dict[str, float]) -> Iterator[None]:
         for path, value in edits.items():
             by_path[path].value = value
         table.refresh_ties()
+        try:
+            table.refuse_past_limits({e.path: old for e, old in
+                                      zip(table.entries, base.stored)})
+        except ValueError as exc:
+            raise GuiError(str(exc), where=sorted(edits)) from None
         yield
     finally:
         for e, old in zip(table.entries, base.stored):
@@ -327,8 +332,7 @@ def evaluate(project, body: Any) -> Packed:
                 try:
                     model = _recompile(project, base)
                 except ValueError as exc:
-                    # a multi-source tie pushed past its bounds, which
-                    # ``set_values`` refuses at its write-back in this sentence
+                    # values the model does not compile at
                     raise GuiError(str(exc), where=sorted(edits)) from None
         if evaluated == "rewindowed":
             model = forward.rewindow(base.model, values)

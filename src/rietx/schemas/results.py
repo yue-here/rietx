@@ -2936,6 +2936,16 @@ FINDINGS_IN_EVERY_VIEW = frozenset({
     "PARAMETRIC_FORM_REJECTED", "STAGE_PATH_UNKNOWN", "VARIABLE_NOT_FREED"})
 
 
+def _past_limit_rows(result: RefinementResult) -> list[RefinedParameter]:
+    """The rows ``PARAMETRIC_OUT_OF_RANGE`` names: values a tie or a formula put
+    past a limit of their own, which the model holds at that limit (WP-2156).
+    The rows keep the value the equation gave, and its esd.
+    """
+    named = {w for d in result.diagnostics
+             if d.code == "PARAMETRIC_OUT_OF_RANGE" for w in d.where}
+    return [p for p in result.parameters if p.path in named]
+
+
 class ReflectionOutside(Base):
     """One reflection the fitted model put at or past a cut (WP-2075).
 
