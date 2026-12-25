@@ -482,9 +482,9 @@ npm --prefix gui test
   *Measured:* ([dev], Windows 11, cpython 3.12, worktree `.venv`, five workers.)
   A project written by the code at `3ebc46309a` (PbSO₄, 47 rows, an anisotropic site, a tie, a hold, a
   value restraint and a bond) refits here to the same result document, times and ids left out. So
-  does the same model built and fitted by each tree. Fast rows: 41 files gave 9 failures and 3100
-  passes, 80 more 29 and 2985, and 81 more (goldens, docs, manual, skill, API and GUI files) 2 and
-  4206. The 38 were one broken FullProf call, now fixed, tests that call a helper whose arguments
+  does the same model built and fitted by each tree. Fast rows: 37 files gave 4 failures and 2272 passes, 41 gave 9 and 3100
+  passes, 82 more 29 and 2985, and 81 more (goldens, docs, manual, skill, API and GUI files) 2 and
+  4206. The 44 were a CIF rename and a FullProf call, both fixed, tests that call a helper whose arguments
   changed, a missing audit entry, and the two rows of `test_gui_dist.py`. Those two ask for a
   rebuilt page; this branch changes no file under `gui/`. The files that failed pass now, those two
   apart. Slow rows of the restraint, history, series, plan, joint, solve, displacive, NAC and
