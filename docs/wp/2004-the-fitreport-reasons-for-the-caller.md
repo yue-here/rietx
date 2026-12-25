@@ -624,7 +624,12 @@ same review found that `STAGE_MAX_ITER` went silent where a plan's `turn_off` ke
 **A question for Mike.** A declared hump or extra peak now bears on fractions and structures. Should it bear on magnetic moments too
 (`purposes.PURPOSES["magnetic"]`)? The list was left alone. A distortion's `parent_cell.strain` belongs to no purpose either.
 
-**Gates** (Windows, `[dev]`, six processes): GATES
+**Gates** (Windows, `[dev]`, at most six processes): the fast files that name a changed code or the diagnostics list,
+3 968 passed and 6 failed. The six pinned the old text or the old firing, were rewritten, and pass (807 with the rows the review's
+corrections touch). The docs, tree-wide, GUI-server and compare files pass (1 810 and 993). The acceptance suites except indexing and
+the acridine row pass (165), and the slow report, absent-phase, planted-series and alarm rows pass (26). Ruff is clean, the audit
+delta lists the rows, Vale has no error and the printout is within its budget. The full suite did not run. On the final tree the 3 968 were
+not run again as a set.
 
 ### 2026-12-24 (seventh) — four calls that were never the package's to make (ghostshift runner, branch `wp2004-our-call`)
 
