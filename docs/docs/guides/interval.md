@@ -67,6 +67,45 @@ The ends are 1.8 esd below the value and 1.9 esd above it.
 Where χ² is a parabola in the parameter they would both be 1.96 esd, so here the esd is a fair summary and the interval adds little.
 Profile a row away from its bounds when it is strongly correlated with a row that is on one: the bound can stop it on one side.
 
+## Profile a joint fit
+
+`JointRefinement.profile_interval` takes the list of patterns the fit had and refits all of them at each pinned value.
+This is the oxygen B of the corundum pair from [the scan guide](scan.md), an X-ray and a neutron pattern of one structure:
+
+```{literalinclude} ../../../examples/guides/scan.py
+:language: python
+:start-after: "# guide: interval start"
+:end-before: "# guide: interval end"
+```
+
+<!-- output of examples/guides/scan.py -->
+```text
+0.299 to 0.367 Å², 20 refits
+```
+
+Name the row as the result prints it.
+A shared parameter has a bare path, and one pattern's own starts with `pattern.{h}.`, as in `pattern.1.instrument.zero_shift`.
+χ² here is the sum over the patterns, each one's own times its `weights` entry, and χ²<sub>red</sub> and f² are those of that sum.
+
+We measured how often the 95 % interval holds the true value on simulated X-ray and neutron patterns of rutile, 100 noise draws a row.
+The first number is over five parameters away from any bound: the cell a, the oxygen B and x, and each pattern's zero shift.
+The second is for a Lorentzian size width whose true value is its floor of 0.
+
+| Case | Away from a bound | On its floor |
+|---|---|---|
+| σ right, unit weights | 97 % | 100 % |
+| X-ray σ stated at half its size | 99 % | 100 % |
+| The same, with `weights=[0.25, 1]` | 97 % | 100 % |
+| σ right, `weights=[1, 4]` | 94 % | 99 % |
+
+The first row is above 95 % because f was 1.12 here, which widens every esd and interval.
+One χ²<sub>red</sub> × f² scales the whole sum, so the interval is off where one pattern's σ is misstated and the other's is not, or where `weights` upsets a right balance.
+In the last row the oxygen x fell to 87 %.
+The joint esd is off by the same ratio ([An interval from a joint fit](../theory/esds.md#an-interval-from-a-joint-fit)).
+Compare each pattern's own χ²<sub>red</sub> in `RefinementResult.patterns` before you quote either one.
+
+A two-sided interval took 20 refits and about 1 s for that pair, with 2,500 and 1,500 points and 14 free parameters on a Windows desktop.
+
 ## Choose the level and the effort
 
 `level` sets the confidence level, 0.95 by default, and moves both thresholds.
@@ -77,8 +116,9 @@ A moment's modulus on its dead column at m = 0 is the usual case: an esd of 1e4 
 Every refit keeps the fit's own free set, so a parameter the fit held is not freed by a pinned value.
 It also runs on the fit's own peak windows and with the settings of its last stage, such as the restraint weight, so its χ² can be compared with the fit's.
 `interval.n_refits` counts the refits, and `interval.points` holds each pinned value with its χ².
+To stop a long search from another thread, pass a `CancelToken` as `cancel`: the search raises `RefinementCancelled` and the fit stays as it was.
 
-Every refit runs on a branch of the history.
+Every refit runs on a branch of the history, or on a copy of the tables for a joint fit, which keeps no history.
 The working models, `Refinement.result_` and the history's head are left as the fit left them.
 
 The path must have been free in the last fit.

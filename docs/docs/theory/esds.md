@@ -377,6 +377,43 @@ one-sided end lies inside $\sqrt{c}$ esd. On the BT-1 neutron fit in the test
 suite the Lorentzian $Y$ refines to 0 ± 0.0181. Its 95 % end lies at 0.0166,
 0.56 of the $\sqrt{2.71}$ esd a stationary bound would give.
 
+### An interval from a joint fit
+
+A joint fit minimises $S = \sum_h w_h S_h$ over its patterns $h$, with $w_h$ the
+pattern's weight and $S_h$ its own $\chi^2$. The profile is read on $S$, and
+$\chi^2_{\mathrm{red}}$ and $S''/S$ in {eq}`est-interval` are those of $S$ too.
+They are the two factors the joint esd carries, so a two-sided interval on a
+quadratic profile is again the value ± 1.96 esd.
+
+One scale is exact for every parameter only where every pattern's points
+scatter by the same factor against the weight they carry. With $J_h$ the rows of
+pattern $h$ in the Jacobian of its unweighted residual, and $g_h^2$ the true
+variance of its points over their stated one, the rise of $S$ at the true value
+of parameter $p$ has the mean
+
+```{math}
+:label: est-joint-interval
+
+\frac{[A^{-1} B A^{-1}]_{pp}}{[A^{-1}]_{pp}},
+\qquad
+A = \sum_h w_h J_h^{\mathsf T} J_h,
+\quad
+B = \sum_h w_h^2 g_h^2 J_h^{\mathsf T} J_h .
+```
+
+{source}`rietx.joint.JointRefinement.profile_interval`
+
+The variance is the information sandwich of {cite}`white1982`, and
+{cite}`kent1982` gives the statistic. Where $w_h g_h^2 = q$ in every pattern,
+$B = qA$ and the mean is $q$, which $\chi^2_{\mathrm{red}}$ of $S$ estimates.
+Elsewhere the ratio differs from parameter to parameter, and the
+esd and the interval are off together. Where a
+pattern's $\sigma$ is misstated by a known factor, the weight $w_h = 1/g_h^2$ restores the
+condition. A $\chi^2_{\mathrm{red},h}$ above 1 measures $g_h^2$ only if the
+model is right, because model error raises it too. The guide
+[How to quote a parameter that ended on its bound](../guides/interval.md#profile-a-joint-fit)
+gives the measured coverage of both cases.
+
 ## A moment angle at a direction the symmetry fixes
 
 A moment refines as a modulus and one or two angles. At a direction the site

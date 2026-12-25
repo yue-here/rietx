@@ -101,6 +101,8 @@ goes red with the filter removed.
 - [x] Rewrite the joint scan recipe around the verb that keeps a row fixed, and run it.
   The recipe is `guides/scan.md`, run by `examples/guides/scan.py`, and
   `reference/joint.md` § Profile scan links it. (Split from the task above, 2026-12-21.)
+- [x] Issue #1649 item 1: `profile_interval` on a joint fit, behind the single fit's
+  search. (Added and done 2026-12-25.)
 - [x] Issue #2562: `refine_joint` takes `staged=` and drops it. Pass it on, find any other
   public argument that is dropped, and add the test that sees one. (Added 2026-12-23.)
 
@@ -130,7 +132,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
   answer's window fraction) and a plan stage covers the rest (Non-goals).
 - A history (`checkout`, nodes): a Non-goal; `parameters()` carries `held` and `user`
   ties, and the stages carry `blocked_by_hold`, in its place.
-- `profile_interval`: the Goal names it, but no task does, and a joint profile refits the
+- `profile_interval` (*superseded 2026-12-25: built, #1649 item 1*): the Goal names it, but no task does, and a joint profile refits the
   whole stack per point. Filed as a follow-up issue.
 - `remove_variable` (*superseded 2026-12-25: built, with `untie` of a formula, #1649
   item 2*): a variable lives in every pattern's table, which cannot drop a row
@@ -151,6 +153,29 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 - WP-1325 (the joint path), WP-1435 (the hold), WP-1070 (user ties), WP-2081.
 
 ## Handover log
+
+- **2026-12-25 (the interval)** — A joint fit can now give the refined range of one parameter,
+  shared or a pattern's own. Issue #1649 item 1, by a ghostshift runner, on branch
+  `joint-interval-1225`, stacked on `joint-untie-1225` with `refit-scatter-1225` merged in.
+  - *Done.* One search serves both fits. `strategy/parameter_interval.py` asks the fit for its
+    tables, a trial, a refit and the statistics its threshold is scaled from, and
+    `JointRefinement` answers. A refit runs on the fit's own peak windows, σ and weights.
+    `profile_interval` takes `cancel=` on both fits.
+  - *Settled by Claude, with a blind check agreeing on all six.* The threshold is scaled by
+    χ²_red·f² of the weighted sum the solve minimises, as the joint esd is (Rule 5,
+    Convention). The esd keeps its one scale. No diagnostic for unequal patterns, since each
+    pattern's χ²_red is on the result. A refit holds what the fit held (WP-2018 Q8). `node_id`
+    is `None`.
+  - *Measured* (Windows, Python 3.12, `[dev]`; `2103-measure/interval_coverage.py`, 100 seeds a
+    case). The 95 % interval held the truth for 97 % of interior rows with right σ, 99 % with the
+    X-ray σ halved, 97 % with that balanced by weights, and 94 % at weights (1, 4), where the
+    oxygen x fell to 87 %. A width with its truth on the floor of 0: 99-100 %, and 99 % with
+    the truth one esd above it. Predicted by the sandwich and found, sd of (value − truth)/esd
+    for the oxygen x: 0.60 and 0.55 with the X-ray σ halved, 1.17 and 1.24 at weights (1, 4).
+    20 refits and 1.0-1.1 s for a two-sided interval, 14 parameters and 4000 points. A single
+    fit's two intervals are bit-identical to the base's.
+  - *Not built.* A joint fit computes no interval unasked beside a moment angle. That is Mike's.
+  - *Gates.* @GATES
 
 - **2026-12-25** — A joint fit can now take back a formula tie and a named variable, as a
   single fit can. Before, the caller had to build the fit again. Issue #1649 item 2, by a

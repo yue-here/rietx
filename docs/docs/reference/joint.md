@@ -51,7 +51,8 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `JointRefinement.result_` | after a fit, the result; `None` again once a verb edits the table, as on `Refinement`, while `refit` still restarts from that fit |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
 | `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
-| `JointRefinement.run_stage`, `JointRefinement.profile_interval`, `JointRefinement.checkout` | three more single-fit verbs that a joint fit does not have: each raises `NotImplementedError` naming what to do instead |
+| `JointRefinement.profile_interval` | the refined range of one parameter ([Profile interval](#profile-interval)) |
+| `JointRefinement.run_stage`, `JointRefinement.checkout` | two more single-fit verbs that a joint fit does not have: each raises `NotImplementedError` naming what to do instead |
 
 ## What refines
 
@@ -358,14 +359,12 @@ Two banks hold more information about the displacement parameters than one, and 
 The esd a fit reports also scales with its own reduced χ², so a joint esd need not come out smaller when one bank fits worse.
 On HRPD the 90° bank, not the 168.6° one, carries most of the intensity weight.
 
-## Profile scan
+## Profile interval
 
-A profile scan holds one parameter on a grid, refines everything else at each point, and reads the value off the minimum of χ² and the interval off its width.
-It suits a parameter that is poorly determined for a physical reason: an antisite fraction between two elements whose scattering lengths barely differ, a site occupancy, a small strain.
-Freed with everything else, such a parameter can land in a local minimum, and its esd comes from a linearised curvature the data does not have.
-
-No verb scans a joint fit.
-`JointRefinement.set_vary`, `JointRefinement.set_values` and `JointRefinement.refit` compose one, on one object and from one kept answer: [How to scan one parameter of a joint fit](../guides/scan.md) runs it and reads the curve.
+`JointRefinement.profile_interval` gives one parameter's range as [the single fit's verb](parameter-table.md#profile-interval) does, refitting every pattern at each pinned value.
+Name the row as the result prints it: a shared one bare, a pattern's own as `pattern.{h}.…`.
+χ² is each pattern's own times its weight, summed.
+[Profile a joint fit](../guides/interval.md#profile-a-joint-fit) gives its measured coverage, and [How to scan one parameter of a joint fit](../guides/scan.md) draws the whole curve.
 
 ## Joint result
 
