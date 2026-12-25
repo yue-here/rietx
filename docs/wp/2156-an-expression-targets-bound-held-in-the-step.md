@@ -121,7 +121,12 @@ polynomial spelling already holds. C and D need a measurement.
     The distortion and magnetic choices are Mike's, listed in the runner's note.
   - *Beside PR #2627* (rigid bodies): both edit `params/vector.py`. That PR changes `_collect_body` and
     `_refuse_body_off_its_sites`. This branch touches neither, and reads `_bodies` for the body's name.
-  - *Gates:* GATES
+  - *Gates* (Windows, Python 3.12, `[dev]`, other runners on the machine): bounds, ties, rigid-body, parent-cell,
+    mode, joint, series, history, exporter, GUI server and tree-wide files, all rows: 9761 passed, 8 skipped, 8 expected
+    failures and 2 failures, a page over its size cap and three helpers with no scope row (two of them from the entry
+    below). With both fixed, those files and the new tests: 763 passed, 1 skipped, strict
+    manual build included. `tests.reader_output` prints the
+    same as the base. No full suite ran.
 - **2026-12-25 (a ghostshift runner)** — A limit on a parameter now means the same thing however the
   equation is written, and no fit is lost to one. Branch `equation-limit-1225`, on stack 16. The decisions are B, and
   finish with the warning.

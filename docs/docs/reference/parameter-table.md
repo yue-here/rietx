@@ -162,7 +162,7 @@ That holds at every rebuild for as long as the tie is declared, so a second `Ref
 A dependent's bounds carry onto its source exactly where the tie has one source, which is every tie rietx derives and most that anyone writes.
 With several sources the default solver holds the dependent's bounds inside each step, and so it does for a formula that is linear in what the stage frees.
 A fit that ends past a bound it could not hold, as under `solver="trf"`, reports [`PARAMETRIC_OUT_OF_RANGE`](diagnostics-series.md#parametric_out_of_range).
-The result keeps the value and the fitted models hold the bound, or lose it where a rigid body, a parent cell or a distortion mode places the value ([How to set limits](../guides/limit.md#guide-limit-equation)).
+[How to set limits](../guides/limit.md#guide-limit-equation) says what the result and the models then hold.
 A stage that frees a row whose limits leave it one value is refused before its solve: free the row it trades with too, widen a bound, or fix it.
 The default solver keeps such a row at that value instead when the stage frees more than 128 columns.
 

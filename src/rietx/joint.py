@@ -544,6 +544,15 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_unreached_pattern_diagnostics": (
         (FIT,), "joint-only, and the plan's (WP-1414): a stage's reach is "
                 "decided before any pattern is compiled"),
+    "_joint_past_limit_diagnostics": (
+        (FIT,), "joint-only (WP-2156): the two below over every pattern's table, "
+                "one finding each, a shared row bare and a pattern's own scoped"),
+    "_past_limit_diagnostics": (
+        (FIT,), "a caller's tie or formula is written once and may reach every "
+                "pattern (WP-2156)"),
+    "_crossed_limit_diagnostics": (
+        (FIT,), "a body, a parent cell or a mode is the one specimen's, and one "
+                "finding names each pattern's row (WP-2156)"),
     "_parametric_range_diagnostics": (
         (FIT,), "joint-only (WP-1325): one declaration spans its subset, so a "
                 "dependent leaving its bounds is told once per declaration, "
