@@ -514,6 +514,45 @@ def test_the_profile_refuses_what_it_cannot_answer(control):
         tied.profile_fraction(data, "CaF2", axes=["phases.1.lor_size"])
 
 
+@pytest.mark.parametrize("how", ["hold", "vary", "plan"])
+def test_the_profile_refuses_a_scale_the_fit_did_not_refine(control, how):
+    """At a fixed scale each refit returns the fraction that value gives.
+
+    Measured on anatase in rutile, 5 wt% true and held at 2 wt% (WP-2073): the
+    range was 2.067-2.068 % with an excess of 0.013, which reads as a confirmed
+    esd.  The refusal comes before any refit, with ``axes=`` given too.
+    """
+    _, _, data = control
+    ref = rx.Refinement(*_models(CONTROL_SCALE / 2, FITTED_BACKGROUND_TERMS))
+    stages = [Stage("bkg", ["phases.0.scale", "instrument.background.*", AXIS])]
+    if how == "hold":
+        stages[0].turn_on.append("phases.1.scale")
+        ref.hold("phases.1.scale")
+    elif how == "vary":
+        stages[0].turn_on.append("phases.1.scale")
+        ref.set_vary(["phases.1.scale"], False)
+    ref.fit(data, plan=RefinementPlan(stages=stages), telemetry=False)
+    head = ref.history.head
+    for axes in (None, [AXIS]):
+        with pytest.raises(ValueError, match=r"did not refine phases\.1\.scale"):
+            ref.profile_fraction(data, "CaF2", axes=axes)
+    assert ref.history.head == head
+    # the other phase's scale was refined, so it still has its ridge
+    profile = ref.profile_fraction(data, "LaB6", axes=["phases.0.lor_strain"],
+                                   fwhm=[0.02])
+    assert profile.points[0].weight_fraction is not None
+
+
+def test_the_profile_takes_a_scale_tied_to_a_refined_one(control):
+    """The fit moved it, so the refusal above does not reach it."""
+    _, _, data = control
+    ref = rx.Refinement(*_models(CONTROL_SCALE, FITTED_BACKGROUND_TERMS))
+    ref.tie("phases.1.scale", "phases.0.scale", scale=CONTROL_SCALE / 1e-3)
+    ref.fit(data, plan=RefinementPlan(stages=[PLAN.stages[0]]), telemetry=False)
+    profile = ref.profile_fraction(data, "CaF2", axes=[AXIS], fwhm=[0.02])
+    assert profile.points[0].weight_fraction is not None
+
+
 @pytest.mark.parametrize("term", WIDTH_TERMS)
 def test_a_grid_width_is_the_phases_own_fwhm_at_the_mid_angle(term):
     """``width_value`` inverts the width laws the forward model evaluates."""

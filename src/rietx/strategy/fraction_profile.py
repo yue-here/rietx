@@ -317,6 +317,16 @@ def profile_fraction(refinement, data, phase: int | str, *,
         raise ValueError(f"phase {index} ({result.qpa.phases[index].name}) has no "
                          "reflection in the fitted range, so it has no weight "
                          "fraction to profile")
+    # the rows are the fit's moving paths, so a scale tied to a refined one is
+    # here and passes: the fit moved it
+    scale = f"phases.{index}.scale"
+    if scale not in {p.path for p in result.parameters}:
+        raise ValueError(
+            f"the last fit did not refine {scale}, so there is no scale-width "
+            "ridge to profile: each refit would return the fraction that fixed "
+            "scale gives.  Refine it and fit again (Refinement.unhold if you held "
+            f"it, set_vary({scale!r}, True) if you fixed it, or a plan with a "
+            "stage that frees 'phases.*.scale')")
     if axes is None:
         axes = _default_axes(refinement, index)
     else:
