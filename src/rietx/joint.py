@@ -2468,7 +2468,7 @@ class JointRefinement:
             raise ValueError(
                 f"{preset!r} solves to a tighter tolerance than a flag can carry. "
                 f"Run it as a plan: ref.fit(data, plan={preset!r}).")
-        plan = resolve_plan(preset, "rietveld", self._shared_geometry())
+        plan = _resolve_joint_plan(preset, "rietveld", self.mtable)
         paths = self.mtable.would_free([g for s in plan.stages for g in s.turn_on])
         changed = (self.mtable.write_settings(paths, True, undecided_only=True)
                    if paths else [])
@@ -2733,10 +2733,9 @@ class JointRefinement:
         _refuse_joint_mode(self.mtable, mode)
         # the one crossing of the plan mirror (WP-1110, WP-2102): a preset
         # name, a ``PlanSpec`` or a plan, read as ``Refinement.fit`` reads it
-        # the geometry the patterns share; none where they differ, which
-        # claims nothing and swaps nothing (WP-2015)
+        # each pattern's position correction from its own geometry (WP-2369)
         plan = (self._plan_from_flags(mode) if plan is None
-                else resolve_plan(plan, mode, self._shared_geometry()))
+                else _resolve_joint_plan(plan, mode, self.mtable))
         plan, self._wavelength_note, self._tube_wavelength = (
             settle_joint_wavelengths(plan, self.mtable))
         for stage in plan.stages:
@@ -2848,10 +2847,6 @@ class JointRefinement:
                 stream.close()        # built here from a path or a callable
             if recorder is not None:
                 recorder.close()
-
-    def _shared_geometry(self) -> str | None:
-        kinds = {ins.geometry.kind for ins in self.mtable.instruments}
-        return kinds.pop() if len(kinds) == 1 else None
 
     def _plan_from_flags(self, mode: str) -> RefinementPlan:
         """``Refinement._plan_from_flags`` across the patterns, as one plan.
@@ -3054,10 +3049,10 @@ class JointRefinement:
         if not 0 <= pattern < n:
             raise IndexError(f"pattern {pattern} of a {n}-pattern fit")
         if plan is not None:
-            # read as the fit that made the result read it (WP-2102)
-            kinds = {m.geometry_kind for m in self._models}
-            plan = resolve_plan(plan, self.result_.mode,
-                                kinds.pop() if len(kinds) == 1 else None)
+            # read as the fit that made the result read it (WP-2102), for
+            # this pattern alone: a report names its own rows bare
+            plan = resolve_plan(plan, self.result_.mode, _claimed_geometries(
+                [m.geometry_kind for m in self._models], self.mtable)[pattern])
         answer = self._answer[pattern]
         return build_report(
             self.result_.for_pattern(pattern),
@@ -4807,6 +4802,59 @@ def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:
             "for; build the object from the inputs (patterns and declaration) "
             "the result was fitted with")
     return out
+
+def _claimed_geometries(kinds: Sequence[str],
+                        mtable: MultiParameterTable) -> list[str | None]:
+    """The geometry each pattern hands :func:`resolve_plan`: its own.
+
+    ``None`` for all where they differ and the caller joined the patterns'
+    zero shifts, by ``Declaration(shared=["instrument.zero_shift"])`` or by a
+    tie onto one variable.  The pattern that is not Bragg-Brentano refines that zero, so it
+    moves in the Bragg-Brentano pattern too, and freeing the displacement
+    beside it would free both, which the maintainer's ruling of 2026-11-16
+    excludes.
+    """
+    zero = "instrument.zero_shift"
+    if len(set(kinds)) > 1 and (mtable.sharing.is_shared(zero) or any(
+            target.endswith(zero) for target in mtable.user_ties)):
+        return [None] * len(kinds)
+    return list(kinds)
+
+
+def _resolve_joint_plan(plan: RefinementPlan | PlanSpec | str, mode: str,
+                        mtable: MultiParameterTable) -> RefinementPlan:
+    """:func:`resolve_plan` for a joint fit: each pattern's own geometry picks.
+
+    The displacement and the zero are per-pattern rows, so a preset that frees
+    the displacement in place of the zero on Bragg-Brentano does it for those
+    patterns and frees the zero for the others (WP-2369, issue #1409 item 1).
+    Where every pattern resolves the name alike, that plan runs as it stands.
+    Where they differ, the globs all of them free stay bare and each other one
+    is written on its own pattern's row.  A plan object or a ``PlanSpec`` runs
+    as given, as in a single fit.
+    """
+    if isinstance(plan, str):
+        plan = current_preset(plan)     # an old name warns once, not per geometry
+    kinds = _claimed_geometries([i.geometry.kind for i in mtable.instruments],
+                                mtable)
+    built = {k: resolve_plan(plan, mode, k) for k in dict.fromkeys(kinds)}
+    plans = [built[k] for k in kinds]
+    if all(p == plans[0] for p in plans):
+        return plans[0]
+    stages = []
+    for each in zip(*(p.stages for p in plans), strict=True):
+        common = [g for g in each[0].turn_on if all(g in s.turn_on for s in each)]
+        # a row the pattern lacks (a time-of-flight bank has no zero in
+        # degrees) is left out: written on that pattern it would be reported
+        # as an unknown path, where the bare glob had found another's row
+        own = [mtable._canonical(h, g) for h, s in enumerate(each)
+               for g in s.turn_on if g not in common and g in mtable._names(h)]
+        stages.append(dataclasses.replace(
+            each[0], turn_on=[*common, *dict.fromkeys(own)],
+            # ``lab_bragg_brentano``'s name for the stage freeing these two
+            name=each[0].name if not own else "zero_disp"))
+    return dataclasses.replace(plans[0], stages=stages)
+
 
 def _refuse_joint_mode(mtable, mode: str) -> None:
     """The modes a joint fit runs, and the one Pawley fit it refuses (WP-2104).

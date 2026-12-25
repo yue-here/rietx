@@ -87,6 +87,7 @@ The name `mccusker_default` follows the geometry the instrument states.
 On a `bragg_brentano` instrument it frees the specimen displacement in place of the zero shift, and the zero stays at the instrument's stated value. On a flat plate the displacement is the largest peak-position error, and the two correlate almost exactly when both are free, so the plan never frees both.
 It frees nothing else of `lab_bragg_brentano`: the Kα2 ratio and the axial-divergence ratios stay where you set them, which on a calibrated instrument is its calibration.
 On a capillary, a transmission plate or an unstated geometry it frees nothing geometry-specific.
+In a joint fit each pattern follows its own geometry ([What refines](../reference/joint.md#what-refines)).
 A plan you build yourself, or a preset you call as `RefinementPlan.mccusker_default()`, runs as written.
 
 An instrument built without `Geometry(kind=...)` has an `unstated` geometry, and a fit on it warns with `GEOMETRY_UNSTATED`.

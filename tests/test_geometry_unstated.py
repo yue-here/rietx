@@ -141,53 +141,148 @@ def test_a_stored_zero_only_expansion_is_no_longer_named_by_the_resolved_preset(
     assert bare.preset_name(mode) is not None
 
 
-class _Resolved(Exception):
-    """Raised by the spy once the joint fit has resolved its plan."""
+def _joint_plan(kinds, plan="mccusker_default", mode="rietveld", **kw):
+    """The plan a joint fit of these instruments runs ``plan`` as, and the
+    rows it frees, read off the table without fitting."""
+    from rietx.joint import _resolve_joint_plan
 
-    def __init__(self, geometry, plan):
-        super().__init__(geometry)
-        self.geometry, self.plan = geometry, plan
-
-
-def _joint_plan_resolved(monkeypatch, instruments):
-    """The geometry ``JointRefinement.fit`` hands ``resolve_plan``, and the
-    plan that came back, read without running the fit."""
-    import rietx.joint as joint
-
-    real = joint.resolve_plan
-
-    def spy(plan, mode, geometry=None):
-        raise _Resolved(geometry, real(plan, mode, geometry))
-
-    monkeypatch.setattr(joint, "resolve_plan", spy)
-    structure, _, data = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
-    ref = rx.JointRefinement(structure, instruments)
-    with pytest.raises(_Resolved) as caught:
-        ref.fit([data, data], plan="mccusker_default")
-    return caught.value
+    made = {"bb": Instrument.bragg_brentano,
+            "capillary": lambda: Instrument.debye_scherrer(1.5406),
+            "plate": Instrument.flat_plate_transmission,
+            "unstated": _hand_built}
+    structure, _, _ = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
+    ref = rx.JointRefinement(structure, [made[k]() for k in kinds], **kw)
+    built = _resolve_joint_plan(plan, mode, ref.mtable)
+    freed = ref.mtable.would_free([g for st in built.stages for g in st.turn_on])
+    return built, {p for p in freed if p.endswith((_DISPLACEMENT, _ZERO))}
 
 
-def test_a_joint_fit_of_bragg_brentano_patterns_frees_displacement_not_zero(
-        monkeypatch):
-    """Every pattern states Bragg-Brentano, so the pair shares a geometry and
-    the default name swaps as a single fit's does."""
-    seen = _joint_plan_resolved(
-        monkeypatch, [Instrument.bragg_brentano(), Instrument.bragg_brentano()])
-    assert seen.geometry == "bragg_brentano"
-    on = _turn_on(seen.plan)
-    assert _DISPLACEMENT in on and _ZERO not in on
+@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
+def test_a_joint_fit_of_one_geometry_runs_the_single_fits_plan(mode):
+    """Where every pattern resolves the name alike there is nothing to route:
+    the plan is the single fit's, stage for stage."""
+    built, freed = _joint_plan(["bb", "bb"], mode=mode)
+    assert built == resolve_plan("mccusker_default", mode, "bragg_brentano")
+    assert freed == {f"pattern.0.{_DISPLACEMENT}", f"pattern.1.{_DISPLACEMENT}"}
+    built, freed = _joint_plan(["capillary", "unstated"], mode=mode)
+    assert built == resolve_plan("mccusker_default", mode)
+    assert freed == {f"pattern.0.{_ZERO}", f"pattern.1.{_ZERO}"}
 
 
-def test_a_joint_fit_of_mixed_geometries_runs_the_name_unchanged(monkeypatch):
-    """A Bragg-Brentano pattern beside a capillary one shares no geometry, so
-    no claim is made and the name runs stage for stage as the bare preset."""
-    seen = _joint_plan_resolved(
-        monkeypatch,
-        [Instrument.bragg_brentano(), Instrument.debye_scherrer(1.5406)])
-    assert seen.geometry is None
-    assert seen.plan == resolve_plan("mccusker_default", "rietveld")
-    on = _turn_on(seen.plan)
-    assert _ZERO in on and _DISPLACEMENT not in on
+@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
+@pytest.mark.parametrize("other", ["capillary", "plate", "unstated"])
+def test_a_mixed_joint_fit_routes_the_correction_by_each_patterns_geometry(
+        other, mode):
+    """WP-2369 (#1409 item 1): the Bragg-Brentano patterns free their
+    displacement and hold their zero, and the other pattern the reverse.
+    Nothing else of the plan moves."""
+    built, freed = _joint_plan(["bb", other, "bb"], mode=mode)
+    assert freed == {f"pattern.0.{_DISPLACEMENT}", f"pattern.1.{_ZERO}",
+                     f"pattern.2.{_DISPLACEMENT}"}
+    bare = resolve_plan("mccusker_default", mode)
+    changed = [(was, now) for was, now in zip(bare.stages, built.stages, strict=True)
+               if was != now]
+    assert [(was.name, now.name) for was, now in changed] == [("zero", "zero_disp")]
+
+
+@pytest.mark.parametrize("plan", ["mccusker_structural", "profile_only"])
+def test_a_preset_with_no_swap_is_unchanged_in_a_mixed_joint_fit(plan):
+    """Only the ruled name swaps, in a joint fit as in a single one."""
+    built, _ = _joint_plan(["bb", "capillary"], plan=plan)
+    assert built == resolve_plan(plan, "rietveld")
+
+
+def test_a_joint_fit_runs_a_stored_plan_as_it_was_stored():
+    """A ``PlanSpec`` read back from a file is the caller's statement, for a
+    mixed pair as for a single fit."""
+    spec = rx.PlanSpec.from_plan(PLAN_PRESETS["mccusker_default"]())
+    built, freed = _joint_plan(["bb", "capillary"], plan=spec)
+    assert built == spec.to_plan()
+    assert freed == {f"pattern.0.{_ZERO}", f"pattern.1.{_ZERO}"}
+
+
+@pytest.mark.parametrize("joined", ["shared", "tied"])
+def test_a_zero_joined_across_geometries_leaves_the_displacement_held(joined):
+    """The capillary's zero is the Bragg-Brentano pattern's too, so freeing
+    the displacement beside it would free both, which the ruling excludes."""
+    from rietx.joint import _claimed_geometries
+
+    kinds = ["bb", "capillary"]
+    if joined == "shared":
+        built, freed = _joint_plan(kinds, declare=rx.Declaration(shared=[_ZERO]))
+        assert built == resolve_plan("mccusker_default", "rietveld")
+        assert freed == {_ZERO}
+        # one geometry has nothing to disagree about, so it still swaps
+        _, freed = _joint_plan(["bb", "bb"], declare=rx.Declaration(shared=[_ZERO]))
+        assert freed == {f"pattern.0.{_DISPLACEMENT}", f"pattern.1.{_DISPLACEMENT}"}
+        return
+    structure, _, _ = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
+    ref = rx.JointRefinement(structure, [Instrument.bragg_brentano(),
+                                         Instrument.debye_scherrer(1.5406)])
+    stated = ["bragg_brentano", "debye_scherrer"]
+    assert _claimed_geometries(stated, ref.mtable) == stated
+    ref.add_variable("zero", 0.0)
+    ref.tie(_ZERO, "vars.zero")         # one variable drives both patterns' rows
+    assert _claimed_geometries(stated, ref.mtable) == [None, None]
+
+
+def test_a_mixed_joint_fits_preset_flags_and_report_read_the_same_routing():
+    """``use_preset`` sets what the named plan frees, and the fit lands the
+    planted displacement and zero, each in its own pattern."""
+    from rietx.viz.plots import plot_result
+
+    structure, instruments, _ = _joint_pair(("doublet", "capillary"))
+    instruments[0].geometry.sample_displacement.value = 0.10
+    instruments[1].zero_shift.value = 0.02
+    grid = np.arange(20.0, 120.0, 0.04)
+    patterns = [rx.PatternData(
+        two_theta=grid.tolist(),
+        intensity=np.asarray(rx.Refinement(structure, i).predict(grid)).tolist())
+        for i in instruments]
+    truth = structure.phases[0].cell.a.value
+    instruments[0].geometry.sample_displacement.value = 0.0
+    instruments[1].zero_shift.value = 0.0
+
+    def build():
+        return rx.JointRefinement(structure.model_copy(deep=True),
+                                  [i.model_copy(deep=True) for i in instruments])
+
+    flagged = build().use_preset("mccusker_default")
+    ref = build()
+    result = ref.fit(patterns, plan="mccusker_default")
+    _OUT.mkdir(exist_ok=True)
+    for h in range(2):
+        plot_result(result.for_pattern(h),
+                    path=str(_OUT / f"wp2369_mixed_joint_h{h}.png"))
+    rows = {p.path: p.value for p in result.parameters}
+    displacement, zero = f"pattern.0.{_DISPLACEMENT}", f"pattern.1.{_ZERO}"
+    for name in (displacement, zero):
+        assert name in flagged and name in rows
+    for name in (f"pattern.0.{_ZERO}", f"pattern.1.{_DISPLACEMENT}"):
+        assert name not in flagged and name not in rows
+    # noiseless data from the model fitted: the planted values come back to
+    # the solver's own stop
+    assert rows[displacement] == pytest.approx(0.10, abs=1e-4)
+    assert rows[zero] == pytest.approx(0.02, abs=1e-5)
+    assert rows["phases.0.cell.a"] == pytest.approx(truth, rel=1e-6)
+    assert "STAGE_PATH_UNKNOWN" not in {d.code for d in result.diagnostics}
+    # each pattern's report resolves the name on that pattern's geometry
+    for h in range(2):
+        ref.report(h, plan="mccusker_default")
+
+
+def test_a_pattern_with_no_zero_row_is_not_written_into_the_routed_stage(monkeypatch):
+    """A row a pattern lacks (a time-of-flight bank has no zero in degrees)
+    would come back as ``STAGE_PATH_UNKNOWN`` if the routing named it."""
+    from rietx.params.multi import MultiParameterTable
+
+    real = MultiParameterTable._names
+    monkeypatch.setattr(MultiParameterTable, "_names", lambda self, h: {
+        n for n in real(self, h) if h == 0 or not n.endswith(_ZERO)})
+    built, _ = _joint_plan(["bb", "capillary"])
+    on = _turn_on(built)
+    assert f"pattern.0.{_DISPLACEMENT}" in on
+    assert not any(g.endswith(_ZERO) for g in on)
 
 
 def test_a_plan_object_is_run_as_given():

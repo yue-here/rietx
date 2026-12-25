@@ -126,6 +126,42 @@ GSAS-II 5.8.4 sources: the floor at `GSASIIstrMath.py:3980` (profile) and `:4309
 (`GSASIIpwd.py:811-832`) widens its low-angle side by 50·SH/L·|cos 2θ|; the zero branch and its
 stand-in derivative in `sources/powsubs/psvfcjo.for:139` and `:288-299`.
 
+## Whether a sample fit refines the axial-divergence term
+
+Surveyed 2026-12-25 for WP-2369 (issue #1555): does a program refine the axial-divergence
+asymmetry of a sample fit unless the user asks?
+
+| Source | What it does or says |
+|---|---|
+| GSAS-II 5.8.4 | SH/L is always in the model, 0.002 in the shipped lab Cu Kα and 11-BM sets (`defaultIparms.py:36, 39-45`, checked (source)). A file from a GSAS instrument file arrives with every refine flag off (`GSASIIfiles.py:258-259`, checked (source)). The CW calibration tutorial refines U, V, W and SH/L on the standard, meets a false minimum near 0.003, and restarts from 0.03 (checked (manual)) |
+| GSAS, B. Toby's "Refinement Recipes" slides, APS | The Finger-Cox-Jephcoat model is "excellent". On S/L and H/L: "refine with care, if at all (I never do)" and "never refine both together" (checked (manual)) |
+| APS 11-BM | Its GSAS instrument files state S/L = H/L = 0.0011 (`tests/data/11bm_gsas.prm`, checked). The user wiki advises refining the term near the end for the most accurate cells, and a newer draft page says most users need not (a search summary only; the site refused the fetch) |
+| TOPAS 5 Technical Reference | The two-phase example types `Full_Axial_Model(12, 15, 12, 2.3, 2.3)`, the instrument's dimensions, with no refine mark (checked (manual)) |
+| NIST, SRM 1976a certificate | One Soller-slit value of TOPAS's full axial model is among the parameters it refined, after calibrating the diffractometer on SRM 660a (checked (manual)) |
+| FullProf | `S_L` and `D_L` are the user's values with codewords. The manual's sequence adds peak shape and asymmetry as step 4 (checked (manual)) |
+| rietx | S/L and H/L are 0 until declared. `lab_bragg_brentano` and `instrument_calibrate` refine S/L, with H/L tied to it where no slit height is declared. No other preset does. A value read from an instrument file is fixed (checked (source)) |
+
+No source read refines the term on a sample without being asked. Practice holds the instrument's
+value, usually found on a standard. A named refiner declines to refine it at all.
+
+## Which offset a fit refines on Bragg-Brentano, the zero or the displacement
+
+Surveyed 2026-12-25 for WP-2369 (issue #1409 item 8): on a laboratory flat plate, which of the
+zero shift and the specimen displacement does a sample fit refine?
+
+| Source | What it does or says |
+|---|---|
+| GSAS-II, "Laboratory X-ray" tutorial | Refines the sample displacement with the cell. Sample position "is the most likely reason for peaks displacement errors in laboratory data, not the zero point" (checked (manual)) |
+| GSAS, the fluorapatite experiment file `tests/data/FAP.EXP` | Refines `shft`, the displacement, with the zero held at 0 (checked) |
+| FullProf manual | The general sequence refines the detector's zero point at step 2 and the `Sycos` displacement term at step 9 (p. 14). For Bragg-Brentano it calls displacement "by far the largest systematic aberration in this geometry" (p. 56) (checked (manual)) |
+| TOPAS 5 Technical Reference | Ships a `Zero_Error` and a `Specimen_Displacement` macro. The user picks, and no advice on the choice was found (checked (manual)) |
+| McCusker et al. (1999), *J. Appl. Cryst.* 32, 36-50 | Refine the cell and the 2θ correction first, "the zero offset and the deviations in 2θ caused by displacement of the sample" (p. 42). Check that the function suits the geometry (§ 12). No preference between the two (checked) |
+| Rowles (2021), arXiv:2008.11046 § 3.4.1 | "an exact correlation between the two parameters". The two "should not be refined together", with the zero "fixed at a previously determined value" (checked, preprint) |
+| rietx | `mccusker_default`, `sample_refine` and `series_sample_refine` refine the displacement. `mccusker_structural`, `profile_only` and `pawley_default` refine the zero. `lab_bragg_brentano` and `instrument_calibrate` refine both (checked (source)) |
+
+The sources that choose for a laboratory plate choose the displacement. FullProf's sequence is
+written for every geometry, and it adds the displacement beside the zero late.
+
 ## A one-sided tail on a constant-wavelength line
 
 Surveyed 2026-12-09 for WP-2351. The question is how a program draws the low-angle tail that a

@@ -65,6 +65,11 @@ A setting on a parameter that an equation drives refines the equation's coeffici
 The message names each such row.
 With a named plan, a parameter set to refine that no stage frees is refused too.
 
+`mccusker_default` corrects the peak positions of each pattern by that pattern's own geometry.
+A Bragg-Brentano pattern refines its specimen displacement and holds its zero shift, and a pattern of any other geometry refines its zero shift.
+Where the geometries differ and the patterns share one zero shift, every pattern refines that zero and no displacement refines, because the two correlate almost exactly.
+A `RefinementPlan` or `PlanSpec` you pass runs as written.
+
 ## Modes
 
 A joint fit runs in Rietveld or Pawley mode.
