@@ -188,6 +188,28 @@ def test_a_variables_limits_are_read_together(page, served):
     assert (row["lo"], row["hi"]) == (0.25, 4.0), row
 
 
+def test_a_formula_reads_a_name_that_waits_for_apply(page, served):
+    _, client = served
+    _value(page, "phases.0.atoms.La.label")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("La9")
+    page.keyboard.press("Enter")
+    _frames(page, 20)
+    _value(page)
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("= 2*La9.biso")
+    page.keyboard.press("Enter")
+    page.locator("#value-popover").wait_for(state="detached", timeout=10_000)
+    _apply(page)
+    try:
+        tie = _row(client)["tie"]
+        assert [list(term) for term in tie["terms"]] == [["phases.0.atoms.La9.biso", 2.0]], tie
+    finally:
+        assert client.patch("/api/params", {"ties": {BISO: None}})[0] == 200
+        assert client.patch("/api/params",
+                            {"atoms": {"phases.0.atoms.La9": {"label": "La"}}})[0] == 200
+
+
 def test_a_sliders_typed_number_is_kept_by_a_click_elsewhere(page):
     _model(page, "Interactive")
     number = page.locator("button[aria-label^='Type a value for']").first

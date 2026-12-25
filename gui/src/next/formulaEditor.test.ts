@@ -160,6 +160,27 @@ describe("the formula editor (WP-2378 row 94)", () => {
     expect((app as any).draft().variables).toEqual({ Bnew: { value: 1.2 } });
   });
 
+  it("takes a formula by a name waiting for Apply, and sends the name the server has", async () => {
+    await panel();
+    await open("phases.0.atoms.La.label");
+    await type("La9");
+    await key("Enter");
+    await open("phases.0.scale");
+    await type("= 2*La9.biso");
+    expect(ink("phases.0.atoms.La.biso").classList.contains("ref")).toBe(true);
+    await key("Enter");
+    expect(checkFormula).toHaveBeenLastCalledWith("phases.0.scale", "= 2*La.biso", {});
+    expect(editor()).toBeNull();
+    // a click elsewhere commits without the check, by the same names
+    await open("phases.0.atoms.B.occ");
+    await type("= La9.biso");
+    editor().blur();
+    await settle();
+    expect((app as any).draft()).toMatchObject({
+      atoms: { "phases.0.atoms.La": { label: "La9" } },
+      ties: { "phases.0.scale": "= 2*La.biso", "phases.0.atoms.B.occ": "= La.biso" } });
+  });
+
   it("offers to make a refused parameter a user variable, tied, and the formula reading it", async () => {
     const lines: string[] = [];
     await panel(lines);

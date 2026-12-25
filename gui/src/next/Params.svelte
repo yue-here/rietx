@@ -77,7 +77,7 @@
   import SymbolText from "../SpaceGroup.svelte";
   import { shortTitle, unitText } from "./words";
   import { put, unsent, unsentFields } from "../lib/pending";
-  import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
+  import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath, storedNames,
            tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
            type NameContext, type ResolveContext } from "./formula";
   import { tip } from "../lib/keys";
@@ -1730,6 +1730,7 @@
       return false;
     }
     const key = editor.keys[0];
+    text = inStoredNames(text);
     // a value made equal in this Apply and now typed over leaves its group
     dropEqual([key]);
     const ties = new Map(tieEdits);
@@ -1821,7 +1822,8 @@
   async function enterFormula() {
     if (!editor) return;
     const key = editor.keys[0];
-    const text = editorText.trim();
+    // the text too, since an offer below rewrites the names in it
+    const text = editorText = inStoredNames(editorText.trim());
     let answer: any;
     try {
       answer = await api.checkFormula(key, text, declaredVariables());
@@ -2128,6 +2130,13 @@
   /** what a formula's names resolve to here, as the server's reader does */
   const resolveCtx = $derived<ResolveContext>({ ...names, known: names.known! });
 
+  /** A typed formula in the names the server has. An atom's typed label waits
+   *  for Apply, and a formula may use it meanwhile. */
+  function inStoredNames(text: string): string {
+    return storedNames(text, new Map([...nameEdits].flatMap(([atom, { label }]) =>
+      label ? [[atom, label] as const] : [])), resolveCtx);
+  }
+
   /** The paths `path` follows once the pending edits land: a value made
    *  equal follows its source, a typed formula the paths it names, a
    *  stored user tie its own, and a released one nothing. */
@@ -2184,7 +2193,7 @@
     ? nameList(editorText, caret, allNames) : []);
   /** the values the formula being typed names, outlined (Excel colours the
    *  cells a formula refers to) */
-  const refs = $derived(editor && formulaOn ? namedPaths(editorText, resolveCtx) : new Set<string>());
+  const refs = $derived(editor && formulaOn ? namedPaths(inStoredNames(editorText), resolveCtx) : new Set<string>());
 
   const NOT_A_LIMIT = "A limit is a number, or empty for none.";
   const LIMITS_CROSSED = "The lower limit is above the upper one.";

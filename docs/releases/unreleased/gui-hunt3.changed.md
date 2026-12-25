@@ -6,3 +6,5 @@
   **Esc** now drops the text typed in a region's bound, a search setting or a series
   value.
 - In the GUI a click on the word **Restrain** ticks its box. It closed the editor.
+- In the GUI a formula may use an atom's new name before **Apply**. Only the old one was
+  known until then.

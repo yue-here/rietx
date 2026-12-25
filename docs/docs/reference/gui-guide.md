@@ -483,7 +483,8 @@ linear formula ties the value to the parameters it names, such as `= 2*La.biso`,
 `= (La.biso + B.biso)/2` or `= 1 - La.occ`. Any other formula may name user variables
 only, such as `= B0 * exp(B0)`. A parameter is named by its atom's label and field
 (`La.biso`), by its path inside the only phase (`cell.a`) or the instrument
-(`geometry.sample_displacement`), or by its full path. A tied value opens as its formula, and `Untie` beside the `=` releases
+(`geometry.sample_displacement`), or by its full path. While an atom's new name
+waits for `Apply`, a formula may use the old name or the new one. A tied value opens as its formula, and `Untie` beside the `=` releases
 it. The value then stays where the tie left it, fixed until you free it.
 
 While you type a formula, a list under it shows the names you can use: the
