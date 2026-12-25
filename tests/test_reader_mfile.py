@@ -210,8 +210,6 @@ def test_the_structure_carries_occupancy_and_symmetry(tmp_path):
         == [8.11, 9.21, 4.31, 90.0, 90.0, 90.0]
     (fixed,) = [d for d in diags if d.code == "JANA_COORDINATES_SYMMETRY_FIXED"]
     assert "Ba1" in fixed.message and fixed.where == ["phases.0.atoms.0.x"]
-    (scale,) = [d for d in diags if d.code == "JANA_SCALE_NOT_COMPARABLE"]
-    assert scale.where == ["phases.0.scale"] and scale.suggestion
 
 
 def test_the_cubic_phase_reads_its_setting_from_the_operators(tmp_path):
@@ -665,10 +663,10 @@ def test_a_zero_cell_length_is_refused_naming_the_file(tmp_path):
 
 
 def test_a_build_says_each_kind_under_its_own_code(tmp_path):
-    """Fixed keys, repairs and the seeded scale are infos of their own; JANA_NOT_CARRIED holds only what is left."""
+    """Fixed keys and repairs are infos of their own; JANA_NOT_CARRIED holds only what is left."""
     diags: list[Diagnostic] = []
     jana.to_structure(jana.read_jana(write_set(tmp_path)), phase=1, diagnostics=diags)
-    assert _codes(diags) == ["JANA_PRINTED_DIGIT_REPAIRED", "JANA_SCALE_NOT_COMPARABLE"]
+    assert _codes(diags) == ["JANA_PRINTED_DIGIT_REPAIRED"]
     repaired = _info(diags, "JANA_PRINTED_DIGIT_REPAIRED")
     assert "ai of Na1, Cl1 read as fully occupied" in repaired.message
     assert repaired.where == ["phases.0.atoms.0.occ", "phases.0.atoms.1.occ"]

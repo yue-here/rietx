@@ -334,7 +334,7 @@ def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
     version = str(doc.get("schema_version", ""))
     if version not in KNOWN_SCHEMA_VERSIONS:
         diags.append(Diagnostic(
-            level="warning", code="RECIPE_SCHEMA_UNTESTED",
+            level="info", code="RECIPE_SCHEMA_UNTESTED",
             message=(
                 f"The recipe declares schema_version {version!r}, and this "
                 f"reader was checked against "

@@ -1309,14 +1309,22 @@ ROWS: tuple[Row, ...] = (
                   "restraint rows, so a well restrained molecular fit still gets it (the judge's "
                   "case, WP-2004); gates nothing")),
     Row("DECLARED_RANGE_NOT_RESTORED", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: an older file's hand-set parameter has no limits and "
-                  "migration found no declared range for its path (schemas/migrate.py "
-                  "_not_restored_note); fires exactly then; a record of what migration did")),
+        evidence=("arithmetic: a stored value of an older file's hand-set parameter lies outside "
+                  "the range the schema now declares for it (schemas/migrate.py "
+                  "restore_declared_ranges), so the parameter is left as stored and refines "
+                  "without limits "
+                  "(tests/test_project.py::test_a_stored_value_outside_the_declared_range_is_left_and_reported)"),
+        response="warning",
+        responds=("correct the value, or give the parameter a range that holds it, before "
+                  "refitting or quoting the cell, Biso, width or occupancy it is")),
     Row("DECLARED_RANGE_RESTORED", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: migration restored the declared range of an older file's "
-                  "hand-set parameter (schemas/migrate.py _restored_note), a warning where "
-                  "the value sits on the restored limit; its level is computed, so it keeps "
-                  "no response until split")),
+        evidence=("arithmetic: migration gives an older file's hand-set parameter the range and "
+                  "unit the schema now declares (schemas/migrate.py _restored_note) and no stored "
+                  "value moves; a value outside that range takes DECLARED_RANGE_NOT_RESTORED "
+                  "instead (tests/test_project.py)"),
+        response="info",
+        responds=("nothing; no value moved, and a range of the caller's own set on the parameter "
+                  "wins")),
     Row("DISPERSION_NEGLECTED", "code", tier=1, ambiguity=1,
         evidence=("a record of the caller's act: fires exactly when an X-ray source sets "
                   "dispersion = None; states each element's change in |f|^2 at "
@@ -1585,7 +1593,10 @@ ROWS: tuple[Row, ...] = (
                   '(:1 or :2 resolved from a bare symbol), so F m -3 m raises nothing '
                   '(tests/test_projects_fullprof.py::test_a_single_site_phase_with_one_origin_setting_raises_nothing)'),
         grounds=('The arithmetic fact is exact, and it is raised only where a chosen origin '
-                 'went untested.')),
+                 'went untested.'),
+        response="warning",
+        responds=("check the setting against the published structure before quoting a coordinate, "
+                  "ADP or fraction")),
     Row("FULLPROF_OCCUPANCY_UNEQUAL", "code", tier=1, ambiguity=3,
         evidence=("arithmetic: fires where a site's Occ x M_general/M_site lies below "
                   "another site's by more than the two half units of the last printed digits "
@@ -1687,7 +1698,10 @@ ROWS: tuple[Row, ...] = (
                   'tie is refused, never dropped '
                   '(tests/test_projects_fullprof.py::test_an_ambiguous_cross_atom_tie_still_refuses)'),
         grounds=('The Structure has no tie field, so a loss is forced by the model and each arm '
-                 'names the restoring call.')),
+                 'names the restoring call.'),
+        response="warning",
+        responds=("re-declare the tie before quoting the cell, coordinate, Biso or occupancy it "
+                  "held")),
     Row("GEOMETRY_UNSTATED", "code", tier=3, ambiguity=3,
         evidence=("warning; fires on every fit whose Geometry.kind is 'unstated', the default "
                   "of a hand-built Geometry (WP-2015) and what a .prm, or a .instprm with no "
@@ -1777,7 +1791,10 @@ ROWS: tuple[Row, ...] = (
                   'none is applied, all stay on model.constraints, the equivalences are counted. '
                   'The built model has more free parameters than the refinement the file records '
                   '(tests/test_projects_gsas2.py::test_the_constraints_are_resolved_into_names)'),
-        grounds='The Structure carries no constraint field, so the loss is forced and named.'),
+        grounds='The Structure carries no constraint field, so the loss is forced and named.',
+        response="warning",
+        responds=("restore each constraint on model.constraints before quoting a coordinate, Biso,"
+                  " occupancy or other number it names")),
     Row("GSAS2_GPX_COORDINATES_SYMMETRY_FIXED", "code", tier=1, ambiguity=1,
         evidence=("read the site at gsas2.py:1852: fires when sites carry GSAS-II's X refine "
                   'flag but sit on fully fixed special positions, where a coordinate cannot move '
@@ -1787,10 +1804,16 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='nothing, the flag cannot refine anything on a fixed position'),
     Row("GSAS2_GPX_ITEM_NOT_READ", "code", tier=1, ambiguity=1,
-        evidence=('read the site at gsas2.py:1398: one warning per entry of model.unsupported, '
-                  "the reader's own list of .gpx constructs it did not build (with the reason); "
-                  'a record of a capability limit, naming each item'),
-        grounds='A capability limit of the reader, reported item by item.'),
+        evidence=("read gsas2._report: one info per file, listing the entries of model.unsupported"
+                  " (tree items the reader has no stance on or declines, and histograms whose "
+                  "coefficients keep the file's own names); restraints, which do change a "
+                  "refinement, have GSAS2_GPX_RESTRAINT_NOT_CARRIED"),
+        grounds=("A capability limit of the reader. A detector image or a second histogram's "
+                 "profile terms are no part of the structure built, so no number of it changes."),
+        response="info",
+        responds=("nothing; the listed items are not part of the model built, and are named so "
+                  "nobody looks for them on it"),
+        scope=('all',)),
     Row("GSAS2_GPX_PHASE_MAGNETIC", "code", tier=1, ambiguity=1,
         evidence=('read the two sites at gsas2.py:1423 (a magnetic phase is not built; level '
                   'warning) and :1449 (a nuclear phase carries a magPhases partner: warning '
@@ -1798,16 +1821,15 @@ ROWS: tuple[Row, ...] = (
                   'is chosen at run time). Both record a phase type the reader does not build as '
                   'magnetic'),
         grounds='A capability limit, with the level depending on a project fact.'),
-    Row("GSAS2_GPX_SCALE_NOT_COMPARABLE", "code", tier="invariant", ambiguity=1,
-        evidence=('the phase scale is seeded at 1e-3 (inline literal) and the file\'s own scale is '
-                  'quoted, never carried, since every code normalises it differently. The start '
-                  'is answer-invariant (WP-2006 Ruling 20, measured 2026-12-12 on FAP, GSAS\'s '
-                  'LabData tutorial read through to_structure): from 1e-6, 1e-3, '
-                  'seed_phase_scales\' 1.5e-3 and 1.0, under the GSAS protocol plan and under '
-                  'the default plan, every answer agrees with the 1e-3 one to 4e-8 esd and Rwp '
-                  'to six figures (scale, a, c, Biso, displacement, lor_size); '
-                  'tests/test_acceptance_fap.py::test_the_readers_scale_start_is_answer_invariant'),
-        grounds='A start every measured start reaches the same answer from.'),
+    Row("GSAS2_GPX_RESTRAINT_NOT_CARRIED", "code", tier=1, ambiguity=1,
+        evidence=("read gsas2._restraint_counts: fires where a kind of restraint that is switched "
+                  "on holds a non-empty list; GSAS-II writes empty lists for a phase whose "
+                  "restraint page was only opened, and those raise nothing "
+                  "(tests/test_projects_gsas2.py::test_only_a_restraint_that_held_something_is_reported)"),
+        grounds="Arithmetic: the file states targets, and the Structure built has none of them.",
+        response="warning",
+        responds=("declare the project's restraints before quoting a coordinate, bond length or "
+                  "ADP they held")),
     Row("GSAS2_GPX_SETTING_FROM_OPERATORS", "code", tier=1, ambiguity=1,
         evidence=("read the site at gsas2.py:1374: fires when the project's operators settle a "
                   'two-setting symbol; the setting is read from the operators, and the message '
@@ -1846,16 +1868,18 @@ ROWS: tuple[Row, ...] = (
         responds=("note that the texture coefficients are GSAS-II's rescaled, and refine them "
                   'from these starts')),
     Row("GSAS2_GPX_TEXTURE_NOT_CARRIED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at gsas2.py:1578 (note() inside _gsas2_texture): fires, at '
-                  "warning where the texture is dropped for a reason and info where GSAS-II's P "
-                  'is 1 at every reflection, when the histograms state different coefficients, a '
-                  "histogram's sample angle follows theta (Debye-Scherrer), the order is odd, a "
-                  "term is outside the Laue class, or GSAS-II 5.8.4's function is not invariant "
-                  'in the group '
-                  '(tests/test_projects_gsas2.py::test_a_texture_no_constant_converts_is_reported; '
-                  'defects measured by noninvariant in gsas2_sh_texture.json)'),
+        evidence=("read _gsas2_texture: fires where some entry's P differs from 1 and the texture "
+                  "was dropped, because the histograms state different coefficients, a sample "
+                  "angle follows theta (Debye-Scherrer), the order is odd, a term is outside the "
+                  "Laue class, or GSAS-II 5.8.4's function is not invariant in the group "
+                  "(tests/test_projects_gsas2.py::test_a_texture_no_constant_converts_is_reported;"
+                  " defects measured by noninvariant in gsas2_sh_texture.json). Every coefficient "
+                  "zero, or a cubic order below 4, is P = 1 and raises nothing"),
         grounds=("Each reason is measured against the program's functions or follows from the "
-                 'geometry.')),
+                 'geometry.'),
+        response="warning",
+        responds=("declare a texture and refine it before quoting a scale, fraction, ADP or "
+                  "occupancy")),
     Row("GSAS2_INSTPRM_CONVENTION_ASSUMED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1596 and the reader at :1536-1541: '
                   "SH/L, GSAS-II's combined (S+H)/L, is split evenly into axial_sl = axial_hl = "
@@ -2005,10 +2029,15 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='nothing, the flag cannot refine anything on a fixed position'),
     Row("GSAS_EXP_HISTOGRAM_NOT_READ", "code", tier=1, ambiguity=1,
-        evidence=('read the site at gsas.py:1316: one warning per entry of model.unsupported, '
-                  "the reader's own list of histogram constructs it did not read, each with its "
-                  'reason; no where (the item is a histogram of the file, not a model path)'),
-        grounds='A capability limit of the reader, named item by item.'),
+        evidence=("read gsas._report: one info per entry of model.unsupported, a histogram whose "
+                  "profile coefficients are left unnamed (single-crystal, TOF, energy-dispersive "
+                  "or no HTYP), with the reason; its wavelengths, ranges and pairs are on the "
+                  "model, and the structure built does not read it"),
+        grounds='A capability limit of the reader, named item by item.',
+        response="info",
+        responds=("nothing; a profile coefficient of such a histogram is read from GSAS's own "
+                  "listing"),
+        scope=('all',)),
     Row("GSAS_EXP_PHASE_MAGNETIC", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas.py:1337: fires per phase whose GSAS type is magnetic; '
                   'the cell and sites are on model.phases and no magnetism is built; a '
@@ -2038,16 +2067,6 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-22", response="warning",
         responds=("before running GSAS on the file, hold or free each named group whole, "
                   "since the file frees a cell or coordinate the structure holds")),
-    Row("GSAS_EXP_SCALE_NOT_COMPARABLE", "code", tier="invariant", ambiguity=1,
-        evidence=('the phase scale is seeded at 1e-3 (inline literal) and the file\'s own scale is '
-                  'quoted, never carried, since every code normalises it differently. The start '
-                  'is answer-invariant (WP-2006 Ruling 20, measured 2026-12-12 on FAP, GSAS\'s '
-                  'LabData tutorial read through to_structure): from 1e-6, 1e-3, '
-                  'seed_phase_scales\' 1.5e-3 and 1.0, under the GSAS protocol plan and under '
-                  'the default plan, every answer agrees with the 1e-3 one to 4e-8 esd and Rwp '
-                  'to six figures (scale, a, c, Biso, displacement, lor_size); '
-                  'tests/test_acceptance_fap.py::test_the_readers_scale_start_is_answer_invariant'),
-        grounds='A start every measured start reaches the same answer from.'),
     Row("GSAS_EXP_SPECIES_NORMALISED", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas.py:1632: a record of a respelling the format fixes: the '
                   "file's species token is one this program spells its own way, and the reader "
@@ -2079,7 +2098,10 @@ ROWS: tuple[Row, ...] = (
                   'asterisks, a Fortran overflow; the field is optional and is read as absent '
                   '(tests/test_gsas_prm.py::test_an_overflowed_prcf_cutoff_is_reported_once); '
                   'the format defines asterisks as an overflow, so the field carries no value'),
-        grounds="The format's overflow convention leaves no number to read."),
+        grounds="The format's overflow convention leaves no number to read.",
+        response="warning",
+        responds=("take the named field from GSAS's listing before quoting a Uiso, ADP or other "
+                  "number that uses it")),
     Row("GSAS_IPARM_FIELD_DROPPED", "code", tier=1, ambiguity=1,
         evidence=('info; fires when a GSAS-I TOF .iparm holds a record or field the schema has '
                   'no slot for, listing them (instrument_tof.py:994-996). The fields it names '
@@ -2594,14 +2616,6 @@ ROWS: tuple[Row, ...] = (
         responds=("note which sites' ai or U^ij were read within their last printed digit; "
                   "where ai is printed to few digits, check that the site is meant to be "
                   "full")),
-    Row("JANA_SCALE_NOT_COMPARABLE", "code", tier=1, ambiguity=1,
-        evidence=("info; the phase scale is seeded at 1e-3, as the .EXP and .gpx "
-                  "conversions seed theirs (GSAS_EXP_SCALE_NOT_COMPARABLE), since Jana's "
-                  "scale is not a rietx scale; fires on every build with diagnostics= "
-                  "and names the .m40's scale line"),
-        grounds="Arithmetic: two programs' scales differ by their normalisations.",
-        response="info",
-        responds="refine the scale before reading any scale-derived number"),
     Row("K_SEARCH_AT_CHANCE", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when no row of search_kvector clears Boole's bound "
                   "(indexing.kvector.kgrid_bound over the k scored, flat weighting) at alpha, "
@@ -3927,7 +3941,10 @@ ROWS: tuple[Row, ...] = (
                   'the reference engine '
                   '(tests/test_recipe.py::test_an_off_state_half_is_held_and_said)'),
         grounds=("No parameter exists to receive the flag, and upstream's rule 4 forbids "
-                 'ignoring one silently.')),
+                 'ignoring one silently.'),
+        response="warning",
+        responds=("allow for one fewer free parameter before comparing a width, size or strain "
+                  "with the reference engine's")),
     Row("RECIPE_FLAG_TRANSLATED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:1230: fires when LG_eta is flagged and both halves '
                   "are on, so the recipe's (magnitude, eta) pair becomes two free coefficients "
@@ -3944,7 +3961,10 @@ ROWS: tuple[Row, ...] = (
         evidence=('read the site at recipe.py:1358: fires exactly when _flagged_paths returns '
                   'nothing, so the plan is one stage that frees nothing '
                   '(tests/test_recipe.py::test_a_recipe_that_flags_nothing_is_a_simulation)'),
-        grounds='Deterministic from the flags.'),
+        grounds='Deterministic from the flags.',
+        response="warning",
+        responds=("flag parameters and run again before quoting any cell, scale or fraction as "
+                  "refined; every value is the start")),
     Row("RECIPE_PLAN_STAGED", "code", tier=3, ambiguity=3,
         evidence=("info; io.recipe._read_plan and _RECIPE_STAGE_ORDER: the flagged "
                   "parameters are freed over several stages in McCusker et al. (1999, J. "
@@ -3982,7 +4002,11 @@ ROWS: tuple[Row, ...] = (
         evidence=('read the site at recipe.py:320: fires exactly when schema_version is not in '
                   'KNOWN_SCHEMA_VERSIONS, the versions the reader was checked against; nothing '
                   'is changed'),
-        grounds='A membership test on a list of versions the reader was checked on.'),
+        grounds=("A membership test on the versions the reader was checked on. The format allows "
+                 "extra fields and nothing in the read changed, so no number is in doubt on this "
+                 "evidence alone."),
+        response="info",
+        responds="nothing; compare the version's change notes if a value looks wrong"),
     Row("RECIPE_ZERO_WEIGHT_EXCLUDED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:403: channels with weight <= 0 become excluded '
                   'regions (their run edges), with sigma set to 1 only as a placeholder under '
@@ -14818,10 +14842,9 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS2_GPX_PHASE_MAGNETIC.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('read gsas2.py:1423: points to a magCIF read with Structure.from_cif; the only '
                   'site that has a suggestion is the magnetic-phase warning')),
-    Row("GSAS2_GPX_SCALE_NOT_COMPARABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("read gsas2.py:1861: 'Refine the scale before you trust it' is the arithmetic "
-                  "fact that the seed is a start, not a measurement; independent of the seed's "
-                  'value (batch row)')),
+    Row("GSAS2_GPX_RESTRAINT_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("read gsas2._report: names Phase.restraints, which takes the targets and "
+                  "weights the file states")),
     Row("GSAS2_GPX_TEXTURE_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read gsas2.py:1578: for the warning level only, 'declare a texture yourself "
                   "and refine it from zero'; zero is no texture, the neutral start")),
@@ -14836,9 +14859,6 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS_EXP_REFINE_FLAG_MERGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read gsas.py:2037: 'Hold or free the whole group before you write' tells the "
                   'caller how to avoid the merge; it ranks neither direction')),
-    Row("GSAS_EXP_SCALE_NOT_COMPARABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("read gsas.py:1647: 'Refine the scale before you trust it', the same "
-                  'arithmetic fact as the gpx row; independent of the seed value')),
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read instrument_profile.py:690: 'Name the set with read_gsas_prm(..., "
                   "profile_set=N)', the argument that overrides the default")),
@@ -14975,8 +14995,6 @@ ROWS: tuple[Row, ...] = (
                   "ranking them, and names the argument that forbids the retry")),
     Row("JANA_KEYS_MAY_BE_IGNORED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1, evidence="arithmetic: names the record the reader cannot see"),
-    Row("JANA_SCALE_NOT_COMPARABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence="arithmetic: names the parameter the reader seeded"),
     Row("K_SEARCH_AT_CHANCE.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: no row clears Boole's bound at alpha, so the suggestion names "
                   "what would move it (more peaks, a paired pattern, a temperature series, k "
@@ -15806,8 +15824,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "COVARIANCE_DIRECTION_DISCARDED",
     "COVARIANCE_UNAVAILABLE",
     "DATA_SUPPORT_LOW",
-    "DECLARED_RANGE_NOT_RESTORED",
-    "DECLARED_RANGE_RESTORED",
     "EXTINCTION_CONDITIONS_PARTIAL",
     "EXTINCTION_FORBIDDEN_INTENSITY",
     "EXTINCTION_GROUPS_NOT_SEPARABLE",
@@ -15818,17 +15834,8 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "FLAT_DIRECTION",
     "FLAT_DIRECTION_OMITTED",
     "FULLPROF_MAGNETIC_PHASE_OMITTED",
-    "FULLPROF_OCCUPANCY_UNCHECKED",
-    "FULLPROF_TIE_DROPPED",
-    "GSAS2_GPX_CONSTRAINT_NOT_CARRIED",
-    "GSAS2_GPX_ITEM_NOT_READ",
     "GSAS2_GPX_PHASE_MAGNETIC",
-    "GSAS2_GPX_SCALE_NOT_COMPARABLE",
-    "GSAS2_GPX_TEXTURE_NOT_CARRIED",
-    "GSAS_EXP_HISTOGRAM_NOT_READ",
     "GSAS_EXP_PHASE_MAGNETIC",
-    "GSAS_EXP_SCALE_NOT_COMPARABLE",
-    "GSAS_FIELD_OVERFLOW",
     "GSAS_IPARM_PROFILE_DECLINED",
     "HIGH_CORRELATION_OMITTED",
     "HUMP_TOO_NARROW",
@@ -15884,9 +15891,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "QPA_ESD_UNAVAILABLE",
     "QPA_FRACTION_RANGE",
     "QPA_UNAVAILABLE",
-    "RECIPE_FLAG_DROPPED",
-    "RECIPE_NOTHING_REFINED",
-    "RECIPE_SCHEMA_UNTESTED",
     "RESOLUTION_NOT_POSITIVE",
     "RIGID_BODY_UNSUPPORTED",
     "ROUGHNESS_OUTSIDE_REGIME",

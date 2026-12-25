@@ -1340,6 +1340,7 @@ def read_gsas2_gpx(path: str | Path, *,
     hap: dict[tuple[str, str], Gsas2Hap] = {}
     hap_source: list[tuple[str, dict]] = []
     reported: list[str] = []
+    restraints: list[str] = []
     constraints_payload: Any = None
     covariance: dict = {}
     controls: dict = {}
@@ -1372,11 +1373,11 @@ def read_gsas2_gpx(path: str | Path, *,
         elif kind == "Controls":
             controls = payload if isinstance(payload, dict) else {}
         elif kind == "Restraints":
-            if isinstance(payload, dict) and any(
-                    bool(v) for v in payload.values() if isinstance(v, dict)):
+            restraints = _restraint_counts(payload)
+            if restraints:
                 reported.append(
-                    "the project states restraints. This reader does not "
-                    "carry their targets and weights.")
+                    f"the project states restraints ({'; '.join(restraints)}). "
+                    f"This reader does not carry their targets and weights.")
         elif stance is Stance.REPORTED:
             reported.append(f"{label!r} is {what}. This reader does not carry it.")
         elif stance is None:
@@ -1454,7 +1455,7 @@ def read_gsas2_gpx(path: str | Path, *,
         unsupported=tuple(reported))
 
     if diagnostics is not None:
-        _report(model, diagnostics)
+        _report(model, diagnostics, restraints)
     return model
 
 
@@ -1508,13 +1509,50 @@ def _report_setting(named: str, phase: Gsas2Phase,
         return
 
 
-def _report(model: Gsas2Model, diagnostics: list[Diagnostic]) -> None:
-    """Append one diagnostic per thing the read could not carry across."""
+def _restraint_counts(payload: Any) -> list[str]:
+    """``"phase 'X': 12 Bonds, 3 Angles"`` for each phase that is restrained.
+
+    GSAS-II keeps one dict per phase and one per kind of restraint in it, each
+    ``{'wtFactor': 1.0, 'Use': True, 'Bonds': []}`` from the moment the
+    restraint page is opened.  So a filled dict is no restraint: only a kind
+    with a non-empty list, and not switched off, held anything.
+    """
+    out = []
+    for phase, kinds in (payload.items() if isinstance(payload, dict) else ()):
+        held = [f"{len(rows)} {name}"
+                for kind in (kinds.values() if isinstance(kinds, dict) else ())
+                if isinstance(kind, dict) and kind.get("Use", True)
+                for name, rows in kind.items()
+                if isinstance(rows, (list, tuple)) and rows]
+        if held:
+            out.append(f"phase {str(phase)!r}: {', '.join(held)}")
+    return out
+
+
+def _report(model: Gsas2Model, diagnostics: list[Diagnostic],
+            restraints: list[str]) -> None:
+    """Append one diagnostic per kind of thing the read could not carry across.
+
+    ``restraints`` is :func:`_restraint_counts`' answer.  Its line is on
+    ``model.unsupported`` too, and has a code of its own here because a lost
+    restraint changes the refinement and an unread image does not.
+    """
     named = model.path or "<model>"
-    for text in model.unsupported:
+    items = [text for text in model.unsupported
+             if not text.startswith("the project states restraints")]
+    if items:
         diagnostics.append(Diagnostic(
-            level="warning", code="GSAS2_GPX_ITEM_NOT_READ",
-            message=f"{named}: {text}"))
+            level="info", code="GSAS2_GPX_ITEM_NOT_READ",
+            message=f"{named}: {' '.join(items)}"))
+    if restraints:
+        diagnostics.append(Diagnostic(
+            level="warning", code="GSAS2_GPX_RESTRAINT_NOT_CARRIED",
+            message=(
+                f"{named}: the project states restraints "
+                f"({'; '.join(restraints)}). None is applied."),
+            suggestion="Take each target and weight from GSAS-II and declare "
+                       "it on Phase.restraints.",
+            where=["restraints"]))
     for hist in model.histograms:
         if hist.background is None:
             continue
@@ -1691,16 +1729,24 @@ def _gsas2_texture(model: Gsas2Model, chosen: Gsas2Phase, sg,
     texture = entries[0][1]
     hists = ", ".join(repr(h) for h, _ in entries)
 
-    def note(why: str, level: str = "warning"):
+    # GSAS-II's P is 1 at every reflection in every histogram, since each
+    # entry's coefficients are zero or its order is below a cubic class's first
+    # term.  Leaving such a texture out changes nothing, whatever kept it out.
+    floor = lowest_order(sg)
+    flat = all(t.order < floor or not any(t.coefficients.values())
+               for _, t in entries)
+
+    def note(why: str):
+        if flat:
+            return None, []
         return None, [Diagnostic(
-            level=level, code="GSAS2_GPX_TEXTURE_NOT_CARRIED",
+            level="warning", code="GSAS2_GPX_TEXTURE_NOT_CARRIED",
             message=(
                 f"{named}: phase {chosen.name!r} carries a spherical-harmonics "
                 f"texture of order {texture.order} in histogram(s) {hists}. "
                 f"It was not carried because {why}. The file's numbers are "
                 f"on model.hap[...].texture."),
-            suggestion=("Declare a texture yourself and refine it from zero."
-                        if level == "warning" else None),
+            suggestion="Declare a texture yourself and refine it from zero.",
             where=["phases.0"])]
 
     # The one flag is a protocol, not a texture: histograms that agree on the
@@ -1722,10 +1768,8 @@ def _gsas2_texture(model: Gsas2Model, chosen: Gsas2Phase, sg,
     if texture.order % 2:
         return note(f"order {texture.order} is odd and GSAS-II generates "
                     f"even orders only")
-    if texture.order < lowest_order(sg):
-        return note(f"a cubic class has no term below order {lowest_order(sg)}, "
-                    f"so GSAS-II's P is 1 at every reflection",
-                    level="info")
+    if texture.order < floor:
+        return None, []
     allowed = set(texture_names(sg, texture.order, chosen.cell))
     laue = sg.laue_str()
     values: dict[str, float] = {}
@@ -1787,6 +1831,11 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     ``General['Isotope']`` gives a mass number is built as that isotope
     (:func:`_isotope_species`: ``H`` with ``2`` is ``2H``), both reported as
     ``GSAS2_GPX_SPECIES_NORMALISED`` where ``diagnostics=`` is passed.
+
+    **The phase scale is a start value**, 1e-3 on every build.  GSAS-II splits
+    its scale between ``model.histograms[...].sample['Scale']`` and
+    ``model.hap[...].scale`` on a normalisation of its own, so neither is
+    copied.
 
     ``phase`` picks one of a multi-phase file by name or by GSAS-II's own phase
     number; with several phases and none named this raises rather than taking
@@ -1987,15 +2036,6 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                     f"flag but sit on fully fixed special positions "
                     f"({', '.join(sites[i]['label'] for i in frozen)})."),
                 where=[f"phases.0.atoms.{i}.x" for i in frozen]))
-        diagnostics.append(Diagnostic(
-            level="info", code="GSAS2_GPX_SCALE_NOT_COMPARABLE",
-            message=(
-                f"{named}: phase {chosen.name!r}'s scale is seeded at 1e-3. "
-                f"The file's own scales are on "
-                f"model.histograms[...].sample['Scale'] and "
-                f"model.hap[...].scale."),
-            suggestion="Refine the scale before you trust it.",
-            where=["phases.0.scale"]))
         diagnostics.extend(texture_notes)
     return structure
 

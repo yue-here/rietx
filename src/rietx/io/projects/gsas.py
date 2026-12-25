@@ -1313,7 +1313,7 @@ def _report(model: GsasModel, diagnostics: list[Diagnostic]) -> None:
     named = model.path or "<model>"
     for text in model.unsupported:
         diagnostics.append(Diagnostic(
-            level="warning", code="GSAS_EXP_HISTOGRAM_NOT_READ",
+            level="info", code="GSAS_EXP_HISTOGRAM_NOT_READ",
             message=f"{named}: {text}"))
     for hist in model.histograms:
         bkg = hist.background
@@ -1454,6 +1454,10 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
     title-cased to IUCr spelling (``CA`` → ``Ca``), reported as
     ``GSAS_EXP_SPECIES_NORMALISED`` where ``diagnostics=`` is passed — the channel
     and code shape ``structure_from_cif`` uses.
+
+    **The phase scale is a start value**, 1e-3 on every build.  GSAS's
+    ``model.histograms[...].scale`` and ``model.hap[...].phase_fraction`` are
+    on its own normalisation, so neither is copied.
 
     ``phase`` picks one of a multi-phase file; with several phases and none
     named this raises rather than taking the first, following ``read_pattern``'s
@@ -1658,14 +1662,6 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                     f"flag but sit on fully fixed special positions "
                     f"({', '.join(sites[i]['label'] for i in frozen)})."),
                 where=[f"phases.0.atoms.{i}.x" for i in frozen]))
-        diagnostics.append(Diagnostic(
-            level="info", code="GSAS_EXP_SCALE_NOT_COMPARABLE",
-            message=(
-                f"{named}: phase {chosen.number}'s scale is seeded at 1e-3. "
-                f"The file's GSAS histogram scale is "
-                f"{model.histograms[0].scale if model.histograms else '?'}."),
-            suggestion="Refine the scale before you trust it.",
-            where=["phases.0.scale"]))
     return structure
 
 
@@ -1958,9 +1954,9 @@ def from_structure(structure: Structure, *, title: str = "",
     figures of merit.  The file states ``EXPR NHST`` of zero, which is the
     honest shape rather than an omission: it is exactly what a ``.EXP`` written
     before any data was loaded looks like, and this reader already has a
-    sentence for one.  The phase scale does not carry either — the read drops
-    it in the other direction for the reason ``GSAS_EXP_SCALE_NOT_COMPARABLE``
-    gives.  Those are absent from every file written here, so no diagnostic
+    sentence for one.  The phase scale does not carry either: the read seeds
+    it in the other direction, since GSAS's is on its own normalisation
+    (:func:`to_structure`).  Those are absent from every file written here, so no diagnostic
     names them.  A phase's sample broadening, preferred orientation, texture
     and extinction are left out too, and each one that is away from its off
     state is named, ``EXPORT_FIELD_NOT_WRITTEN`` (:func:`_unwritten_terms` has

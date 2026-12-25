@@ -35,11 +35,12 @@ print([note.code for note in notes])
 gsas_exp 0.1005
 ['GSAS_EXP_BACKGROUND_NOT_CARRIED']
 fap P 63/m 7
-['GSAS_EXP_SPECIES_NORMALISED', 'GSAS_EXP_COORDINATES_SYMMETRY_FIXED', 'GSAS_EXP_SCALE_NOT_COMPARABLE']
+['GSAS_EXP_SPECIES_NORMALISED', 'GSAS_EXP_COORDINATES_SYMMETRY_FIXED']
 ```
 
 `FAP.EXP` is GSAS's own refinement of the bundled fluorapatite pattern.
-The read reported the background function rietx does not carry, and the build reported three repairs of its own.
+The read reported the background function rietx does not carry, and the build reported two repairs of its own.
+The phase scale is a start value of 1e-3, since every program normalises its scale its own way. The file's own scales stay on the parsed model.
 
 Dispatch is on the content of the file and never on its extension.
 Several unrelated programs write `.inp` files, and a reader that claimed one by its suffix would return a plausible wrong model for a finite-element input deck.

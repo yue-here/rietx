@@ -3356,11 +3356,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Part of the GSAS-II project was not read",
         description=(
             "A project file holds a whole GSAS-II session, and this reader takes the "
-            "powder part. Images, single-crystal histograms, sequential-fit results, "
-            "restraints and tree items it has no rule for are named in the message and "
-            "carried nowhere. A time-of-flight histogram is kept with its numbers, but "
-            "its profile coefficients belong to a different function from the one fitted "
-            "here."
+            "powder part. Images, single-crystal histograms, sequential-fit results "
+            "and tree items it has no rule for are named in the message and carried "
+            "nowhere. A time-of-flight histogram is kept, with its profile coefficients "
+            "under the file's own names. The built structure uses none of these, so "
+            "there is nothing to do."
         ),
     ),
     "GSAS2_GPX_PHASE_MAGNETIC": HelpEntry(
@@ -3374,13 +3374,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the structure carries the moments."
         ),
     ),
-    "GSAS2_GPX_SCALE_NOT_COMPARABLE": HelpEntry(
-        title="A GSAS-II scale was not converted",
+    "GSAS2_GPX_RESTRAINT_NOT_CARRIED": HelpEntry(
+        title="GSAS-II restraints were not applied",
         description=(
-            "GSAS-II keeps a histogram scale and a phase scale, and each folds its own "
-            "normalisation into one number. Neither is a rietx scale, so the reader "
-            "seeds the scale at a small starting value. Refine it before you trust it. "
-            "Phase fractions from the two programs agree only after both have refined."
+            "The project restrains bonds, angles or other quantities, and the built "
+            "structure has none of those restraints. A refinement from it can move atoms "
+            "the GSAS-II refinement held near a target. Declare each one on "
+            "Phase.restraints before you quote a coordinate. A phase whose restraint "
+            "lists are empty or switched off raises nothing."
         ),
     ),
     "GSAS2_GPX_SETTING_FROM_OPERATORS": HelpEntry(
@@ -3420,7 +3421,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "exactly. The cause is named in the message, such as a different geometry, "
             "histograms that disagree, or terms GSAS-II itself evaluates inconsistently. "
             "The built phase has no texture, so intensities the texture explained are "
-            "left unexplained. Declare a texture yourself and refine it from zero."
+            "left unexplained. Declare a texture yourself and refine it from zero. A "
+            "texture with every coefficient at zero changes nothing and is not reported."
         ),
     ),
     "GSAS2_INSTPRM_CONVENTION_ASSUMED": HelpEntry(
@@ -3540,7 +3542,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "coefficients differently from the constant-wavelength ones rietx names. The "
             "histogram stays on the parsed model with its ranges, but its profile "
             "coefficients are left unnamed. Naming them under the wrong order would put "
-            "every width on the wrong term."
+            "every width on the wrong term. The built structure does not use them, so "
+            "there is nothing to do."
         ),
     ),
     "GSAS_EXP_PHASE_MAGNETIC": HelpEntry(
@@ -3561,15 +3564,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "flag free where any member varies, so the file frees a parameter you held. "
             "Reading the file back gives every member the same flag. Hold or free the "
             "whole group first."
-        ),
-    ),
-    "GSAS_EXP_SCALE_NOT_COMPARABLE": HelpEntry(
-        title="A GSAS scale was not converted",
-        description=(
-            "The GSAS histogram scale folds its own normalisation and the phase fraction "
-            "into one number. It is not a rietx scale, so the reader seeds the scale at "
-            "a small starting value. Refine it before you trust it. Phase fractions from "
-            "the two programs agree only after both have refined."
         ),
     ),
     "GSAS_EXP_SPECIES_NORMALISED": HelpEntry(
@@ -3608,7 +3602,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Fortran prints asterisks when a number is too wide for its field. GSAS had "
             "a value here and could not write it. The field is optional, so the reader "
             "treats it as absent. A missing value on the model does not mean the file "
-            "left it out. Take the value from GSAS's own listing if you need it."
+            "left it out, and an overflowed U is read as 0. Take the value from GSAS's "
+            "own listing before you quote a number that uses it."
         ),
     ),
     "GSAS_IPARM_FIELD_DROPPED": HelpEntry(
@@ -4217,14 +4212,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "occupancy below full is read as a partial site. The message names the "
             "sites; where an occupancy is printed to few digits, check that the site is "
             "meant to be full."
-        ),
-    ),
-    "JANA_SCALE_NOT_COMPARABLE": HelpEntry(
-        title="The Jana scale was not carried",
-        description=(
-            "Jana's scale is not a rietx scale, so the phase scale is seeded at a small "
-            "value and the message quotes the .m40's scale line. Refine the scale before "
-            "you trust anything derived from it."
         ),
     ),
     "K_SEARCH_AT_CHANCE": HelpEntry(
@@ -5584,9 +5571,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The recipe version has not been tested",
         description=(
             "The recipe declares a schema version that this reader was not checked "
-            "against. It was read anyway, because the format allows extra fields. A "
-            "field whose meaning changed between versions is read with its old meaning. "
-            "Check the values that matter against the program that wrote the recipe."
+            "against. It was read anyway, because the format allows extra fields. There "
+            "is nothing to do unless a value looks wrong. A field whose meaning changed "
+            "between versions is read with its old meaning, and the version's change "
+            "notes would say so."
         ),
     ),
     "RECIPE_ZERO_WEIGHT_EXCLUDED": HelpEntry(

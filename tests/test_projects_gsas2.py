@@ -243,12 +243,13 @@ def test_the_x_flag_is_read_through_the_site_symmetry(pbso4):
     assert any(p.startswith("phases.0.atoms.0.dof") for p in free)
 
 
-def test_the_build_reports_what_it_did_not_take(pbso4):
-    """The phase scale is seeded, not converted, and the row says so."""
+def test_the_phase_scale_is_a_start_value_and_the_file_s_stays_on_the_model(pbso4):
+    """True of every build, so the docstring says it and no diagnostic does."""
     found: list = []
-    to_structure(pbso4, diagnostics=found)
-    codes = {d.code for d in found}
-    assert "GSAS2_GPX_SCALE_NOT_COMPARABLE" in codes
+    structure = to_structure(pbso4, diagnostics=found)
+    assert structure.phases[0].scale.value == 1e-3
+    assert not [d for d in found if "scale" in d.message]
+    assert all(h.scale is not None for h in pbso4.hap.values())
 
 
 # ------------------------------------------------------------- the second file
@@ -589,6 +590,37 @@ def test_an_unclassified_tree_item_is_reported_not_dropped(tmp_path):
     tree.append([["Wombat data", {"nothing": True}]])
     model = read_gsas2_gpx(_write_gpx(tmp_path / "wombat.gpx", tree))
     assert any("Wombat data" in line for line in model.unsupported)
+
+
+def _restrained(**kinds) -> list:
+    tree = _minimal_project()
+    tree.append([["Restraints", {"widget": kinds}]])
+    return tree
+
+
+def test_only_a_restraint_that_held_something_is_reported(tmp_path):
+    """GSAS-II fills a phase's kinds with empty lists as the page is opened."""
+    opened = {"Bond": {"wtFactor": 1.0, "Range": 1.1, "Bonds": [], "Use": True},
+              "Angle": {"wtFactor": 1.0, "Range": 0.85, "Angles": [], "Use": True}}
+    off = {"Bond": {"wtFactor": 1.0, "Bonds": [["a", "b", 1.9, 0.01]], "Use": False}}
+    for name, kinds in (("opened", opened), ("off", off)):
+        notes: list = []
+        model = read_gsas2_gpx(_write_gpx(tmp_path / f"{name}.gpx", _restrained(**kinds)),
+                               diagnostics=notes)
+        assert notes == [] and model.unsupported == ()
+
+    held = {**opened, "Bond": {**opened["Bond"], "Bonds": [["a", "b", 1.9, 0.01]] * 3}}
+    tree = _restrained(**held)
+    tree.append([["Wombat data", {"nothing": True}]])
+    tree.append([["IMG a.tif", {}]])
+    notes = []
+    model = read_gsas2_gpx(_write_gpx(tmp_path / "held.gpx", tree), diagnostics=notes)
+    assert [(d.level, d.code) for d in notes] == [
+        ("info", "GSAS2_GPX_ITEM_NOT_READ"), ("warning", "GSAS2_GPX_RESTRAINT_NOT_CARRIED")]
+    assert "Wombat data" in notes[0].message and "IMG a.tif" in notes[0].message
+    assert "states restraints" not in notes[0].message
+    assert "phase 'widget': 3 Bonds" in notes[1].message
+    assert len(model.unsupported) == 3
 
 
 def test_an_item_with_no_label_is_reported_by_every_pass(tmp_path):
@@ -1284,15 +1316,27 @@ def test_a_numpy_integer_order_is_read(tmp_path):
     assert model.hap[("widget", "PWDR a.xye")].texture.order == 4
 
 
-def test_a_cubic_order_2_entry_loses_nothing_and_says_so(tmp_path):
+@pytest.mark.parametrize("geometry", ["Bragg-Brentano", "Debye-Scherrer"])
+@pytest.mark.parametrize("coefficients", [{}, {"C(2,0)": 0.0}], ids=["empty", "zero"])
+def test_a_texture_that_is_one_everywhere_raises_nothing(tmp_path, geometry, coefficients):
+    """Order 5 and a θ-following sample angle are both reasons to drop a real texture."""
+    tree = _textured_project("P 4/m m m", (4.0, 4.0, 6.0, 90.0, 90.0, 90.0), {
+        "PWDR a.xye": (geometry, _sh(5, coefficients))})
+    notes: list = []
+    structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "f.gpx", tree)),
+                             diagnostics=notes)
+    assert structure.phases[0].texture is None
+    assert not [d for d in notes if d.code.startswith("GSAS2_GPX_TEXTURE")]
+
+
+def test_a_cubic_order_2_entry_loses_nothing_and_raises_nothing(tmp_path):
     tree = _textured_project("P m -3 m", (4.0, 4.0, 4.0, 90.0, 90.0, 90.0), {
         "PWDR c.xye": ("Bragg-Brentano", _sh(2, {}))})
     notes: list = []
     structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "c.gpx", tree)),
                              diagnostics=notes)
     assert structure.phases[0].texture is None
-    (note,) = [d for d in notes if d.code == "GSAS2_GPX_TEXTURE_NOT_CARRIED"]
-    assert note.level == "info"
+    assert not [d for d in notes if d.code.startswith("GSAS2_GPX_TEXTURE")]
 
 
 # ------------------------------------------- a .gpx histogram as a pattern (WP-1943)

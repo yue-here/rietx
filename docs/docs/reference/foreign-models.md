@@ -207,7 +207,7 @@ It carries two things the older format has no room for: the constraints the refi
 | `Gsas2Model.constraints` | the equivalences, holds and constraint equations, with their variables resolved into names |
 | `Gsas2Model.rwp`, `Gsas2Model.gof`, `Gsas2Model.chi2` | the run's own agreement indices. `gof` is the square root of reduced χ². `chi2` is GSAS-II's `chisq`, which is Σw(I<sub>o</sub> − I<sub>c</sub>)² and not reduced |
 | `Gsas2Model.n_observations`, `Gsas2Model.n_variables`, `Gsas2Model.converged` | how many channels, how many parameters, and whether GSAS-II called the run converged. `n_variables` is `None` where the file's `Rvals` does not state it, which happens |
-| `Gsas2Model.unsupported` | one line per thing the read could not carry, kept whether or not you passed a list |
+| `Gsas2Model.unsupported` | one line per thing the read could not carry, kept whether or not you passed a list. Restraints are counted here by phase and kind, and [`GSAS2_GPX_RESTRAINT_NOT_CARRIED`](diagnostics-projects.md#gsas2_gpx_restraint_not_carried) warns of them |
 | `Gsas2Model.histogram`, `Gsas2Model.phase` | pick one by name or by number. Both refuse to choose when the file carries several and you named none |
 
 A phase is a `Gsas2Phase`.
@@ -371,5 +371,5 @@ The phase builds without the texture in four cases, and [`GSAS2_GPX_TEXTURE_NOT_
 - a term GSAS-II 5.8.4 evaluates wrongly. Its function takes two values on one set of equivalent reflections, so its coefficient matches no invariant function. This happens for every n ≠ 0 term in −1 and 2/m, for every term on rhombohedral axes, and for the n = 3 terms of −31m. A zero coefficient there is dropped, since nothing is lost;
 - a name no term of the class matches.
 
-A cubic phase at order 2 has no term, so nothing is lost, and the report says so at `info`.
+A texture that is 1 at every reflection loses nothing and raises nothing: every coefficient zero, or a cubic phase at order 2, which has no term.
 A March-Dollase entry stays on `Gsas2Hap.preferred_orientation` and is not carried.

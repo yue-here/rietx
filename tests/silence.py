@@ -2708,6 +2708,134 @@ def _topas_written(extinction: float) -> list:
     return out
 
 
+def _pcr_built(**phase) -> list:
+    """What building a one-phase ``.pcr`` says, ``phase`` going to ``_phase``."""
+    from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
+    from tests.test_projects_fullprof import _pcr, _phase
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = _pcr(pathlib.Path(tmp), "p.pcr", _phase(**phase))
+        to_structure(read_fullprof_pcr(path), diagnostics=found)
+    return found
+
+
+def _pcr_one_site(sg: str, x: float, occ: float) -> list:
+    """One site, under a symbol with two origin settings or with one."""
+    line = (f"Cu1    CU      {x:.5f}  {x:.5f}  {x:.5f}  0.35000   {occ:.5f}"
+            "   0   0   0    1\n"
+            "                  0.00     0.00     0.00     0.00      0.00")
+    cell = "   8.068200   8.068200   8.068200  90.000000  90.000000  90.000000"
+    return _pcr_built(nat=1, sg=sg, atoms=line, cell=cell)
+
+
+def _pcr_shared_biso() -> list:
+    from tests.test_projects_fullprof import _SHARED_BISO_SITES
+
+    return _pcr_built(atoms=_SHARED_BISO_SITES)
+
+
+def _gpx(*trees) -> list:
+    """What reading and building each ``.gpx`` tree says, read and build in one list."""
+    from rietx.io.projects.gsas2 import read_gsas2_gpx, to_structure
+    from tests.test_projects_gsas2 import _write_gpx
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, tree in enumerate(trees):
+            path = _write_gpx(pathlib.Path(tmp) / f"t{i}.gpx", tree)
+            to_structure(read_gsas2_gpx(path, diagnostics=found), diagnostics=found)
+    return found
+
+
+def _gpx_restrained(rows: int, use: bool = True) -> list:
+    from tests.test_projects_gsas2 import _restrained
+
+    return _restrained(Bond={"wtFactor": 1.0, "Bonds": [["a", "b", 1.9, 0.01]] * rows,
+                             "Use": use})
+
+
+def _gpx_textured(symbol: str, order: int, value: float) -> list:
+    from tests.test_projects_gsas2 import _sh, _textured_project
+
+    return _textured_project(symbol, (4.0, 4.0, 4.0, 90.0, 90.0, 90.0), {
+        "PWDR a.xye": ("Bragg-Brentano", _sh(order, {"C(2,0)": value}))})
+
+
+def _gpx_file(name: str) -> list:
+    from rietx.io.projects.gsas2 import read_gsas2_gpx
+
+    found: list = []
+    read_gsas2_gpx(ROOT / "tests" / "data" / name, diagnostics=found)
+    return found
+
+
+def _exp_overflow() -> list:
+    """``FAP.EXP`` with the cell's esd of b too wide for its field, and as it is."""
+    from rietx.io.projects.gsas import read_gsas_exp
+    from tests.test_projects_gsas import _fap_with
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        read_gsas_exp(_fap_with(pathlib.Path(tmp), "o.EXP", "CRS1  ABCSIG", 10, 10),
+                      diagnostics=found)
+    return found
+
+
+def _exp_whole() -> list:
+    from rietx.io.projects.gsas import read_gsas_exp
+
+    found: list = []
+    read_gsas_exp(ROOT / "tests" / "data" / "FAP.EXP", diagnostics=found)
+    return found
+
+
+def _recipe_doc(example: str, *held: str) -> list:
+    """A bundled recipe's diagnostics, every refine flag under ``held`` cleared
+    (``"*"`` for all of them)."""
+    import json
+
+    from rietx.io.recipe import read_recipe
+
+    path = ROOT / "tests" / "data" / "powderline" / example / "input.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+
+    def walk(node, off: bool) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "refine_flag" and off:
+                    node[key] = False
+                else:
+                    walk(value, off or key in held)
+        elif isinstance(node, list):
+            if off and len(node) in (2, 3, 4):
+                node[:] = [False if v is True else v for v in node]
+            for value in node:
+                walk(value, off)
+
+    walk(doc["payload"], "*" in held)
+    return list(read_recipe(doc).diagnostics)
+
+
+def _old_profile(x: float) -> list:
+    """An instrument file whose Lorentzian X was stored with no range."""
+    import json
+
+    import rietx as rx
+    from tests.test_project import _BARE
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "cal.json"
+        rx.save_instrument_profile(rx.Instrument.bragg_brentano(radiation="CuKa"), path)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc.pop("schema_version")
+        doc["instrument"]["profile"]["x"].update({**_BARE, "value": x})
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        rx.load_instrument_profile(path, diagnostics=found)
+    return found
+
+
 SILENCE: dict[str, Pair] = {
     "BACKGROUND_POINT_ABOVE_DATA": Pair(
         _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
@@ -2739,6 +2867,9 @@ SILENCE: dict[str, Pair] = {
     "COMPARISON_UNCONVERGED": Pair(
         _comparison_fires, _comparison_silent,
         "tests/test_compare_freed.py (stub fits: the #1685 pair's fits take seconds)"),
+    "DECLARED_RANGE_NOT_RESTORED": Pair(
+        functools.partial(_old_profile, -0.1), functools.partial(_old_profile, 0.1),
+        "tests/test_project.py::test_a_stored_value_outside_the_declared_range_is_left_and_reported"),
     "DISTORTION_READING_UNDECIDED": Pair(
         _reading_undecided_fires, _reading_undecided_silent,
         "tests/test_mode_pairing.py::test_the_totals_carry_the_warning_and_the_suggestions_vector_settles_it"),
@@ -2752,11 +2883,16 @@ SILENCE: dict[str, Pair] = {
         "tests/test_extinction_gate.py (stub screens: the gate's fits are 20 s each)"),
     "FLOOR_HIT": Pair(
         _floor_fires, _floor_silent, "tests/test_bound_hit_at_convergence.py"),
+    "FULLPROF_OCCUPANCY_UNCHECKED": Pair(
+        functools.partial(_pcr_one_site, "F D -3 M", 0.125, 0.125), functools.partial(_pcr_one_site, "F M -3 M", 0.0, 0.02083),
+        "tests/test_projects_fullprof.py::test_a_single_site_phase_says_its_occupancy_check_did_not_discriminate"),
     "FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED": Pair(
         _rhombohedral_axes_fires, _rhombohedral_axes_silent,
         "tests/test_projects_fullprof.py"),
     "FULLPROF_RHOMBOHEDRAL_RESTATED": Pair(_pcr_rhombohedral_fires, _pcr_rhombohedral_silent,
         "tests/test_projects_fullprof.py::test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes"),
+    "FULLPROF_TIE_DROPPED": Pair(_pcr_shared_biso, _pcr_built,
+        "tests/test_projects_fullprof.py::test_a_recoverable_cross_atom_tie_reports_rather_than_refusing"),
     "GEOMETRY_UNSTATED": Pair(
         _geometry_unstated_fires, _geometry_unstated_silent,
         "tests/test_geometry_unstated.py"),
@@ -2766,12 +2902,24 @@ SILENCE: dict[str, Pair] = {
         _binding_limit_fires, _binding_limit_silent, "tests/test_projects_fullprof_flags.py"),
     "GSAS2_CIF_FIELD_NOT_WRITTEN": Pair(_phase_cif_fires, _phase_cif_silent,
         "tests/test_projects_gsas2.py::test_a_term_at_its_off_state_is_no_loss_to_the_phase_cif"),
+    "GSAS2_GPX_CONSTRAINT_NOT_CARRIED": Pair(
+        functools.partial(_gpx_file, "gsas2_lacamno3_magnetic.gpx"), functools.partial(_gpx_file, "gsas2_pbso4.gpx"),
+        "tests/test_projects_gsas2.py::test_the_constraints_are_resolved_into_names"),
+    "GSAS2_GPX_RESTRAINT_NOT_CARRIED": Pair(
+        lambda: _gpx(_gpx_restrained(3)), lambda: _gpx(_gpx_restrained(0), _gpx_restrained(3, use=False)),
+        "tests/test_projects_gsas2.py::test_only_a_restraint_that_held_something_is_reported"),
+    "GSAS2_GPX_TEXTURE_NOT_CARRIED": Pair(
+        lambda: _gpx(_gpx_textured("P 4/m m m", 5, 0.3)), lambda: _gpx(_gpx_textured("P 4/m m m", 5, 0.0), _gpx_textured("P 4/m m m", 4, 0.3),
+                     _gpx_textured("P m -3 m", 2, 0.3)),
+        "tests/test_projects_gsas2.py::test_a_texture_no_constant_converts_is_reported"),
     "GSAS2_INSTPRM_FIELD_NOT_WRITTEN": Pair(_instprm_lost_fires, _instprm_lost_silent,
         "tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state"),
     "GSAS2_INSTPRM_VALUE_DEFAULTED": Pair(_instprm_omits_fires, _instprm_omits_silent,
         "tests/test_gsas2_instprm.py::test_an_item_the_format_declares_and_a_file_omits_is_named"),
     "GSAS2_INSTPRM_VALUE_MERGED": Pair(_instprm_axial_fires, _instprm_axial_silent,
         "tests/test_gsas2_instprm.py::test_an_uneven_axial_pair_is_merged_and_the_merge_is_named"),
+    "GSAS_FIELD_OVERFLOW": Pair(_exp_overflow, _exp_whole,
+        "tests/test_projects_gsas.py::test_an_overflowed_optional_field_is_absent_and_reported"),
     "GSAS_PRM_FIELD_NOT_WRITTEN": Pair(_prm_lost_fires, _prm_lost_silent,
         "tests/test_gsas_prm.py::test_the_written_file_says_what_it_could_not_state"),
     "GSAS_PRM_PROFILE_SET_DEFAULTED": Pair(
@@ -2812,6 +2960,12 @@ SILENCE: dict[str, Pair] = {
     "RAS_ATTENUATOR_PRESENT": Pair(
         functools.partial(_rasx_attenuator, 1.0, 10.0, 1.0), _rasx_attenuator_silent,
         "tests/test_readers.py::test_the_attenuator_column_is_reported_here_exactly_as_in_ras"),
+    "RECIPE_FLAG_DROPPED": Pair(
+        functools.partial(_recipe_doc, "example_LaB6"), functools.partial(_recipe_doc, "example_LaB6", "instrument", "background"),
+        "tests/test_recipe.py::test_a_non_zero_z_is_refused_and_a_zero_one_is_dropped"),
+    "RECIPE_NOTHING_REFINED": Pair(
+        functools.partial(_recipe_doc, "example_DRX_33", "*"), functools.partial(_recipe_doc, "example_DRX_33"),
+        "tests/test_recipe.py::test_a_recipe_that_flags_nothing_is_a_simulation"),
     "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": Pair(
         functools.partial(_restraint_dropped, "lebail", "phases.0.cell.a"),
         functools.partial(_restraint_dropped, "rietveld", "phases.0.cell.a"),

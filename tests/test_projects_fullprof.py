@@ -2251,6 +2251,9 @@ def test_a_single_site_phase_says_its_occupancy_check_did_not_discriminate(
     assert blind[0].level == "warning"
     assert "single site" in blind[0].message
     assert blind[0].where == ["phases.0.atoms.0.occ"]
+    # the two codes agree: the origin note does not quote the check as support
+    (origin,) = [d for d in diagnostics if d.code == "FULLPROF_ORIGIN_CHOICE"]
+    assert "accepted" not in origin.message
 
 
 def test_a_single_site_phase_with_one_origin_setting_raises_nothing(tmp_path):

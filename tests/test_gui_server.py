@@ -738,7 +738,7 @@ def test_open_says_what_the_readers_repaired(blank, tmp_path, pattern_file):
     assert set(by_code) == {"DECLARED_RANGE_RESTORED", "DECLARED_RANGE_NOT_RESTORED"}
     restored = by_code["DECLARED_RANGE_RESTORED"]
     left = by_code["DECLARED_RANGE_NOT_RESTORED"]
-    assert (restored["level"], restored["where"]) == ("warning", ["phases.0.scale"])
+    assert (restored["level"], restored["where"]) == ("info", ["phases.0.scale"])
     assert (left["level"], left["where"], left["value"]) == (
         "warning", ["phases.0.atoms.1.occ"], -2.0)
     assert "-2.0 in n0000" in left["message"]
@@ -753,7 +753,8 @@ def test_open_says_what_the_readers_repaired(blank, tmp_path, pattern_file):
     for row in rows:
         item = sent[row.diagnostic.code]
         assert (item["full"], item["warning_under"]) == (row.full, list(row.warning_under))
-    assert restored["warning_under"] and not restored["full"]
+    assert left["warning_under"] and not left["full"]
+    assert not restored["warning_under"]
 
     # the session's own read, so a reload's GET says the same, item for item
     status, again = client.get("/api/project")
