@@ -1086,6 +1086,18 @@ measured number.
 
 ## Handover log
 
+- **2026-12-25 (a trial that can free nothing says so, #1649)** — `predict_then_verify` applies one
+  suggested step in a trial fit. Where the caller had fixed every parameter the step names, the trial
+  freed nothing and answered "+0.00%; rolled back", which reads as a step that did not help. It now runs
+  no trial, and `reason` names each pattern and what holds it. Where only some patterns are fixed, the
+  trial runs and `reason` adds the fixed ones. By a ghostshift runner, on branch `joint-untie-1225`.
+  - *Settled by Claude* under Rule 5 *Convention*: `accepted=False` with a reason is what an action with
+    no paths already returned, and the words are `apply.unreachable`'s, which the window shows. The blind
+    check picked the same, over a raise (a loop would stop on a step the package wrote) and over a
+    warning (a refit that learns nothing). A step that names one fixed parameter in full still raises.
+  - *Limit.* A pattern over rows held for different reasons quotes the first one's reason, as the window
+    does.
+
 ### 2026-12-25 (ghostshift runner) — a group whose rows are all held wears the padlock
 
 Branch `small-defects-1225`. After a calibration is loaded, every Peak shape row in the window is held.
