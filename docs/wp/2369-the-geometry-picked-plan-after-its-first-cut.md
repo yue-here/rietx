@@ -130,6 +130,50 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 
 ## Handover log
 
+- **2026-12-25** — Issue #1555 measured against certificates, on a request to test its premise
+  (ghostshift runner, branch `axial-1555`, docs only). No default changed. The brief is with the
+  shift lead for the maintainer. Recommendation: the general presets do not free the axial term.
+  - *The premise has aged.* No plan is a default now: `fit()` refines the rows set `True`
+    (WP-2341). `lab_bragg_brentano` and `instrument_calibrate` free S/L with H/L tied to it
+    (WP-2012). No other preset frees it on any geometry. A read-in calibration holds it.
+  - *Measured* (tree `cc0fda2fb`, Windows, `[dev]`, compiled tier on; every dataset is
+    development data). `mccusker_structural`, then the same with a last stage freeing the tied
+    pair. Cell in ppm from the reference, with its esd:
+
+    | Data | Offset freed | Without | With |
+    |---|---|---|---|
+    | SRM 660c | displacement | -88.6(4.8) | +16.0(3.1) |
+    | SRM 660c | zero | -40.0(6.1) | +104.6(4.8) |
+    | SRM 1976a, a | displacement | +147(20) | +307(19) |
+    | SRM 1976a, a | zero | +208(22) | +443(22) |
+    | FAP, a (GSAS's cell) | displacement | -2(7) | +103(7) |
+    | FAP, a (GSAS's cell) | zero | -147(7) | +4(8) |
+    | 11-BM Si 640c | zero | -58.5(0.9) | -30.4(1.1) |
+    | 11-BM LaB6 660a | zero | -16.1(0.7) | +7.1(1.0) |
+    | simulated capillary, S/L 0.0024 | zero | -24.5(0.7) | -0.7(1.3) |
+    | simulated flat plate, S/L 0.03 | displacement | -159(5) | -3.8(1.7) |
+    | simulated flat plate, no asymmetry | displacement | -1.0(1.5) | -0.1(2.5) |
+
+  - *What it shows.* S/L returns 0.030 to 0.031 on the two NIST lab standards and 0.0022 to 0.0024
+    on three 11-BM files, whose instrument file states 0.0011 (the factor of two is not
+    explained). The lab cells do not land reliably nearer their references: the offset freed
+    beside the term decides. The Si 640c header wavelength is 30 to 41 ppm off with the cell
+    held (`test_acceptance_si640c.py`), so its certificate cannot rank the two arms. NAC moves
+    +41 ppm. Round-robin fractions (cpd-1a to 1h) move by at most 0.12 wt %, Biso within about
+    1.5 esd.
+  - *Failure cases.* S/L falls to 0 on cpd-1b (the same goniometer gives about 0.03 on the other
+    seven), on HB-2A neutrons and on some patterns cut to start at 45 to 60°. The cell stays put,
+    its esd grows 3 to 5 times and `FLOOR_HIT` names the row. Si 640c cut to 15° and above
+    returns 0.0034(1) with only `HIGH_CORRELATION`. Counts thinned to 1 % leave S/L at 0.026 to
+    0.033 on SRM 660c.
+  - *Grounds.* Rule 1's unanimity gate: a competent refiner who never frees the pair is on record
+    (`docs/practice.md` § Whether a sample fit refines the axial-divergence term). The blind
+    `decision-check` picked the same: presets unchanged, and one skill clause saying to take the
+    term from a calibration or instrument file first.
+  - *For item 8.* `mccusker_structural` frees the zero on Bragg-Brentano, and the skill's worked
+    example uses it. On SRM 660c that choice decides whether the axial term helps the cell.
+  - Next: the maintainer's answer, then the skill clause and closing #1555.
+
 - **2026-12-24** — Items 3, 9 and 10 of issue #1409 are closed (ghostshift runner, branch
   `messages-1224`). Each choice was settled by Claude with a blind check.
   - *Item 3, built.* `instrument_at_defaults` lists `instrument.geometry.goniometer_radius_mm` at
