@@ -16,6 +16,7 @@ import pytest
 import rietx as rx
 from rietx.joint import JointRefinement
 from rietx.params.vector import ParameterTable
+from rietx.refine import _crossed_limit_diagnostics
 from tests import test_distortion_wrapped_readout as modes
 from tests import test_magnetic_moment_frame as magnetic
 from tests import test_parent_cell as child
@@ -135,7 +136,7 @@ def test_a_child_cell_past_its_limit_finishes():
         stages=[rx.Stage("cell", ["phases.*.scale", "instrument.background.*",
                                   "phases.*.cell.*"])]))
     said = _finding(result)
-    assert said.where == ["phases.0.cell.a"] and "placed by the parent's cell" in said.message
+    assert said.where == ["phases.0.cell.a"] and "placed by its parent's cell" in said.message
     assert "phases.0.parent_cell.cell" in said.suggestion
     a = ref.structure.phases[0].cell.a
     assert a.value == result.parameter("phases.0.cell.a").value > limit
@@ -235,6 +236,69 @@ def test_every_pattern_of_a_series_reads_the_declared_limit():
     assert [entry.value(ORIGIN) for entry in series] == pytest.approx(at, abs=5e-4)
 
 
+def test_an_edit_after_a_joint_fit_is_refused_past_the_limit(data):
+    """The joint tables live on after the fit, and an edit is still no answer."""
+    joint = JointRefinement(_body(limited=False), [INS, INS.model_copy(deep=True)])
+    result = joint.fit([data, data], plan=PLAN, telemetry=False)
+    x = [_x(s) for s in joint.mtable.structures]
+    limit = x[0].value - 1e-3
+    for p, table in zip(x, joint.mtable.tables, strict=True):
+        p.min = table.entries[table._paths[X]].lo = limit
+    with pytest.raises(ValueError, match=r"atoms\.6\.x=.*its own bounds"):
+        joint.set_values({"phases.0.rigid_bodies.0.origin.dof.0": -0.01})
+    assert [(p.min, p.value) for p in x] == [(limit, result.parameter(X).value)] * 2
+
+
+def test_a_joint_refit_starts_from_an_answer_past_the_limit(data):
+    instruments = [INS, INS.model_copy(deep=True)]
+    result = JointRefinement(_body(), instruments).fit(
+        [data, data], plan=PLAN, telemetry=False)
+    again = JointRefinement(_body(), instruments).refit(
+        [data, data], result=result, telemetry=False)
+    _says_past(again)
+
+
+def test_every_pass_of_a_le_bail_fit_reads_the_declared_limit():
+    """The first pass opens the limit on the models; the pass the call keeps
+    says so whichever it is."""
+    phase = child._child((0.5, 0.5, 0), "S1", "(rank 2)#3").phase
+    ref = rx.Refinement(rx.Structure(phases=[phase.model_copy(deep=True)]),
+                        child.INSTRUMENT.model_copy(deep=True), history=False)
+    limit = ref.structure.phases[0].cell.a.value * 0.9998
+    ref.set_values({"phases.0.parent_cell.cell.a":
+                    phase.parent_cell.cell.a.value * 0.9995})
+    structure = ref.structure.model_copy(deep=True)
+    structure.phases[0].cell.a.max = limit
+    ref.edit(structure=structure)
+    seen = []
+    one_pass = ref._fit_pass
+
+    def recorded(*args, **kw):
+        seen.append(one_pass(*args, **kw))
+        return seen[-1]
+
+    ref._fit_pass = recorded
+    result = ref.fit(child._small_pattern(), mode="lebail", telemetry=False,
+                     plan=rx.RefinementPlan(lebail_passes=3, stages=[
+                         rx.Stage("cell", ["instrument.background.*", "phases.*.cell.*"])]))
+    assert len(seen) > 1
+    assert all(_finding(r) for r in seen) and _finding(result)
+
+
+def test_a_limit_the_series_hook_sets_is_the_hooks():
+    hooked = _limit() - 0.05
+
+    def prepare(index, data, structure, instrument):
+        if index == 1:
+            _x(structure).min = hooked
+
+    patterns = [synthesize(body_structure(Q_TRUE, (TRUE_X, 0.42, 0.27)), seed=k)
+                for k in range(3)]
+    series = rx.refine_sequential(patterns, _body(), INS, plan=PLAN, prepare=prepare)
+    assert [any(d.code == CODE for d in entry.diagnostics) for entry in series] == [
+        True, False, True]
+
+
 def test_a_moment_component_past_its_limit_finishes():
     """A moment's directions place its components by a map that is not linear."""
     phase = magnetic._phase(100.0)
@@ -254,3 +318,7 @@ def test_a_moment_component_past_its_limit_finishes():
     table.apply_to_models(structure, instrument)
     assert [e.path for e in table.crossed_limits()] == [f"phases.0.atoms.{j}.moment.{name}"]
     assert abs(p.value) > abs(limit) and math.isinf(getattr(p, side))
+    (said,) = _crossed_limit_diagnostics(
+        [(e.path, e, table) for e in table.crossed_limits()])
+    assert "placed by the moment's size and direction" in said.message
+    assert said.suggestion.endswith("No solver holds a limit on a moment component.")

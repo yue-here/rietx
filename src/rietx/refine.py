@@ -4156,8 +4156,9 @@ class Refinement:
         #: axial pair, or ``None``.  Such a value declares no slit height
         #: (:func:`~rietx.model.forward.axial_tie_fits`).
         self._carried_axial_hl: float | None = None
-        #: limits the series' warm start opened on this pattern's models
-        #: (:meth:`ParameterTable.reopen_limits`), which its fit still reads
+        #: limits a series' warm start, or an earlier pass of the same call,
+        #: opened on these models, which this fit still reads
+        #: (:meth:`ParameterTable.reopen_limits`)
         self._opened_limits: dict[str, tuple[float, float]] = {}
         #: named variables (WP-1119), bare name → its ``Parameter``.  The one
         #: authority, and one step beyond ``_ties``: a tie is not a property of
@@ -9084,6 +9085,7 @@ class Refinement:
             self._note_refit_key(result, data, mode, limits, plan)
             return result
         finally:
+            self._opened_limits = {}
             if owns_split:
                 self._orbit_split = None
             if claim is not None:
@@ -9755,6 +9757,8 @@ class Refinement:
 
             assert model is not None and outcome is not None
             self._write_back_stage(table)
+            # for a further pass of this same call (:meth:`fit` clears it)
+            self._opened_limits = table.opened_limits()
             # after the last stage alone: between stages the hold is lifted on
             # this same table, by its own names
             self._held = self._in_model_numbering(table, self._held)
@@ -15536,8 +15540,11 @@ def _crossed_limit_diagnostics(
         for (name, e, _), (by, _) in list(zip(rows, placed, strict=True))[:5])
     more = f" (and {len(rows) - 5} more)" if len(rows) > 5 else ""
     instead = list(dict.fromkeys(on for _, on in placed if on))
-    held = any(row is not None and row[0] for _, e, table in rows
-               for row in (table.linear_row(e.path, set(table._free_idx)),))
+    linear = [bool((table.linear_row(e.path, set(table._free_idx)) or ({},))[0])
+              for _, e, table in rows]
+    held = any(linear)
+    no_lever = any(not on and not line
+                   for (_, on), line in zip(placed, linear, strict=True))
     return [Diagnostic(
         level="warning", code="PARAMETRIC_OUT_OF_RANGE",
         where=[name for name, _, _ in rows], value=float(len(rows)),
@@ -15552,7 +15559,9 @@ def _crossed_limit_diagnostics(
               if instead else []),
             *(["The default solver holds this limit when the fit starts inside "
                "it. Start inside, set the limit again, and refit with "
-               "solver='lm'."] if held else [])]))]
+               "solver='lm'."] if held else []),
+            *(["No solver holds a limit on a moment component."]
+              if no_lever else [])]))]
 
 
 def _moved_paths(table: ParameterTable, freed: Iterable[str]) -> set[str]:

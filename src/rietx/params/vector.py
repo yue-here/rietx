@@ -5078,8 +5078,10 @@ class ParameterTable:
         limit it crossed.  Empty until a solve has answered: an edit that
         moves such a row past its limit is refused.
         """
-        if not self.holds_answer:
-            return []
+        return self._placed_past() if self.holds_answer else []
+
+    def _placed_past(self) -> list[Entry]:
+        """The rows the package places that are outside their limits."""
         out = [e for e in self.entries
                if (e.value < e.lo or e.value > e.hi) and math.isfinite(e.value)]
         if not out:
@@ -5102,11 +5104,15 @@ class ParameterTable:
 
         The models hold an answer past them (a series' warm start), so the
         table reads as that answer's: a fit that ends past one says so, and
-        one that ends inside writes the limit back.
+        one that ends inside writes the limit back.  A row whose own limits
+        are no longer as :meth:`apply_to_models` left them (a hook set one, a
+        restore brought one back) keeps what it has.
         """
         for path, (lo, hi) in limits.items():
-            if path in self._paths:
-                e = self.entries[self._paths[path]]
+            if path not in self._paths:
+                continue
+            e = self.entries[self._paths[path]]
+            if e.lo in (lo, -math.inf) and e.hi in (hi, math.inf):
                 e.lo, e.hi = lo, hi
                 self._opened.add(path)
                 self.holds_answer = True
@@ -5124,12 +5130,14 @@ class ParameterTable:
             if path in block.outputs:
                 return f"rigid body {name!r}", f"{base}.origin.x, y and z"
         if path in self.derived_paths():
-            return "the parent's cell", (f"{phase}.parent_cell.cell and "
+            return "its parent's cell", (f"{phase}.parent_cell.cell and "
                                          f"{phase}.parent_cell.strain")
         tie = self.entries[self._paths[path]].tie
         if tie is not None and any(".distortion_modes." in q for q, _ in tie.terms):
             return ("the distortion modes",
                     f"{phase}.distortion_modes.modes.*.amplitude")
+        if ".moment." in path:
+            return "the moment's size and direction", ""
         return "its site's directions", ""
 
     def _declared(self) -> set[str]:
@@ -5219,7 +5227,7 @@ class ParameterTable:
         fit left past a limit, which this edit did not move, is no reason to
         refuse it (WP-2156).
         """
-        for e in self.past_limits():
+        for e in [*self.past_limits(), *self._placed_past()]:
             if e.value != before[e.path]:
                 raise ValueError(self._breaks_its_bounds(e))
 
