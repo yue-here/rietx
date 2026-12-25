@@ -744,7 +744,15 @@ npm --prefix gui test && npm --prefix gui run check
      titles. A title longer than its pane runs on past it in both. The Map's colour key was cut on
      screen and in its picture, and moves left where its label is long.
 
-  *Measured* (Windows 11, Python 3.12, `[dev]` with playwright 1.66.1). @@
+  *Measured* (Windows 11, Python 3.12, `[dev]` with playwright 1.66.1).
+  `tests/test_gui_typed_boxes_browser.py` holds six of the seven as real clicks and keys, and
+  `gui/src/next/heldrows.test.ts` the filter's count. All pass, and each failed without its fix. Every `test_gui_*_browser.py` on a scratch
+  build: 267 passed, 10 skipped (no Firefox here), 2 failed. The two are
+  `test_gui_agent_browser.py`'s zoom-and-row and removed-atom tests, and both also fail on the page
+  as it was before this branch. Vitest: 1354 passed. svelte-check: 0 errors. The other GUI, manual and
+  tree-wide files: 1282 passed, 1 skipped, and 3 failed. Two are the stale dist, which CI rebuilds. The
+  third was the guide's 50,000-character cap. The page was cut to fit and that test passes now. The
+  guide has almost no room left for the next change. The fast and full suites were not run.
 
   *Settled by Claude.* Esc drops the text being typed and keeps an earlier box that Tab left, as
   `tests/test_gui_inventory_browser.py` row 94 already expected. Dropping everything since the
