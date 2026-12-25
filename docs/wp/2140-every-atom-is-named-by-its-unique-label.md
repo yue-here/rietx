@@ -497,6 +497,9 @@ npm --prefix gui test
   raised in `src` was read by its line. One was a reader the scan had missed
   (`refine._held_moment_diagnostics`), now fixed, and the scan sees its form. The others refuse an
   index that a test writes. The failures that are plain assertions were sampled, not all read.
+  *Merged into stack 17, 2026-12-25:* the FullProf reader's overall-B findings and limits take their paths
+  from the module. The scan missed digits that stand in the text (`{path}.atoms.0.occ`,
+  `phases.{}.atoms.0.biso`), in three places. They are routed, and the scan sees that form.
   *Not done:* the GUI's own 40 lines in 11 source files keep their spelling and move in leg 2, since
   a rebuilt page for no visible change buys nothing. The scan reads `src` alone.
   *Next:* leg 2, the switch. Change `segment` and `place`, then take § Design's six calls in order.
