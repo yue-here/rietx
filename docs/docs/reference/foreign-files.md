@@ -95,13 +95,15 @@ A parameter the file says nothing about stays `None`, left to the plan.
 
 | Format | Refined (`True`) | Not refined (`False`) | Left to the plan (`None`) |
 |---|---|---|---|
-| TOPAS | a value with a name or an `@` | a value with `!`, or a plain number, which TOPAS keeps constant | an equation's value, and anything not written |
-| FullProf | a non-zero codeword | a codeword of 0 | anything the reader does not take from the file |
+| TOPAS | a value with a name or an `@` | a value with `!`, or a plain number, which TOPAS keeps constant | an equation's value, a scale that is not refined (`False` under `scale="rietx"`), and anything not written |
+| FullProf | a non-zero codeword | a codeword of 0 | a scale with a codeword of 0, and anything the reader does not take from the file |
 | GSAS and GSAS-II | a flag that is set | a flag that is clear | the scale of a phase whose histogram scale and phase fraction are both unrefined |
 | PowderLine recipe | `refine_flag` true | `refine_flag` false | an entry the recipe omits or leaves `null` |
 
-A magnetic moment is left to the plan in every format, and so is everything read from a Jana file.
-A flag on a coordinate its site symmetry fixes does nothing in the other program, so the reader leaves that coordinate unrefined and says so in `diagnostics`.
+A magnetic moment and a magnetic peak width are left to the plan in every format, and so is everything read from a Jana file.
+An unrefined scale is left to the plan because its number follows the other program's convention: held there, it would put every intensity off, so a fit with no plan asks about it.
+rietx cannot refine a coordinate its site symmetry fixes, so the reader leaves a flagged one unrefined and says so in `diagnostics`.
+On a site that symmetry fixes in part, a flag on a fixed coordinate does nothing, and coordinates that move together are held where the file holds one of them.
 
 The flags last until you choose otherwise:
 

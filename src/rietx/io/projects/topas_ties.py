@@ -313,6 +313,9 @@ def derive_ties(model, phases_in, structure) -> TopasConstraints:
     """
     out = TopasConstraints()
     symbols = model.symbols
+    # a scale on TOPAS's convention is not held (``topas._scale_setting``)
+    own_scales = {f"phases.{ip}.scale" for ip, phase in enumerate(structure.phases)
+                  if phase.scale.vary is None}
     stated: list[_Stated] = []
     moments: dict[str, tuple[str, dict]] = {}   # atom path → (phase base, comps)
     for ip, (tp, phase) in enumerate(zip(phases_in, structure.phases)):
@@ -392,7 +395,8 @@ def derive_ties(model, phases_in, structure) -> TopasConstraints:
         if len(st.terms) == 1 and carrier[next(iter(st.terms))] is st:
             name = next(iter(st.terms))
             read = symbols.get(name)
-            if read is not None and read.vary is not None:
+            if read is not None and read.vary is not None and not (
+                    st.path in own_scales and not read.vary):
                 out.free[st.path] = bool(read.vary)
             continue
         terms, const = [], st.const

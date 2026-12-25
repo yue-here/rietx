@@ -7,7 +7,8 @@ bank angle, the profile coefficients and the incident spectrum.  Each arrives
 ``vary=False``, as :func:`~rietx.io.instrument_profile.load_instrument_profile`
 returns its terms: a value read from an instrument file was refined against a
 standard, and no plan frees it (WP-2341, Q3).  To refine one on a standard of
-your own, set it with ``set_vary(path, True)``.  No writer exists for either format.
+your own, set it with ``set_vary(path, True)``.  A profile the file does not
+state arrives at zero and left to the plan (``vary=None``).  No writer exists for either format.
 
 GSAS-I ``.iparm`` / ``.prm`` / ``.inst`` — :func:`read_gsas_tof_iparm`
 ---------------------------------------------------------------------
@@ -312,8 +313,11 @@ def _bank(source: TOFSource) -> Instrument:
     on it would ask for a geometry the file format has no field for.
     """
     bank = Instrument(source=source, geometry=Geometry(kind="debye_scherrer"))
+    profile = [getattr(source.profile_tof, k) for k in ProfileTOF.model_fields]
+    # all zero is a profile the file did not state: no number to hold
+    unstated = {id(p) for p in profile} if not any(p.value for p in profile) else set()
     for param in _calibration_parameters(bank):
-        param.vary = False
+        param.vary = None if id(param) in unstated else False
     return bank
 
 

@@ -1778,13 +1778,15 @@ ROWS: tuple[Row, ...] = (
         responds="nothing in the other program; keep the rietx project as the record"),
     Row("FULLPROF_COORDINATES_SYMMETRY_FIXED", "code", tier=1, ambiguity=1,
         evidence=("read the site at io/projects/fixed_sites.py: fires when a site carries a refine flag "
-                  "on x, y or z in a .pcr and its site symmetry allows no direction to "
-                  "refine, asked of params.vector.fixed_sites_asking_to_vary; the same reading as "
-                  "GSAS_EXP_COORDINATES_SYMMETRY_FIXED "
-                  "(tests/test_file_refine_flags.py)"),
-        grounds='Site symmetry fixes it.',
+                  "on x, y or z in a .pcr and its site symmetry, within SITE_TOL (its own row), "
+                  "allows no direction to refine, asked of "
+                  "params.vector.fixed_sites_asking_to_vary; "
+                  "fires only where diagnostics= is passed; "
+                  "FullProf's manual describes no such test (docs/practice.md), so the program may count the coordinate; "
+                  "tests/test_file_refine_flags.py"),
+        grounds='Site symmetry leaves rietx no direction to refine there.',
         response='info',
-        responds='nothing, the flag cannot refine anything on a fixed position'),
+        responds='nothing, rietx has no direction to refine there'),
     Row("FULLPROF_LIMITS_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=("info; a record of what a write did not carry: from_structure writes "
                   "each cell edge's and Biso's finite two-sided bound as a LINE-47 hard "
@@ -4226,13 +4228,13 @@ ROWS: tuple[Row, ...] = (
                   'Rwp')),
     Row("RECIPE_COORDINATES_SYMMETRY_FIXED", "code", tier=1, ambiguity=1,
         evidence=("read the site at io/projects/fixed_sites.py: fires when a site carries a refine flag "
-                  "on x, y or z in a recipe and its site symmetry allows no direction to "
-                  "refine, asked of params.vector.fixed_sites_asking_to_vary; the same reading as "
-                  "GSAS_EXP_COORDINATES_SYMMETRY_FIXED "
-                  "(tests/test_file_refine_flags.py)"),
-        grounds='Site symmetry fixes it.',
+                  "on x, y or z in a recipe and its site symmetry, within SITE_TOL (its own row), "
+                  "allows no direction to refine, asked of "
+                  "params.vector.fixed_sites_asking_to_vary; "
+                  "tests/test_file_refine_flags.py"),
+        grounds='Site symmetry leaves rietx no direction to refine there.',
         response='info',
-        responds='nothing, the flag cannot refine anything on a fixed position'),
+        responds='nothing, rietx has no direction to refine there'),
     Row("RECIPE_FLAG_DROPPED", "code", tier=1, ambiguity=1,
         evidence=('read the three sites in recipe.py: Z flagged at zero, a background-peak '
                   'gamma flag, and a size or strain effect whose magnitude and LG_eta are both '
@@ -5014,13 +5016,15 @@ ROWS: tuple[Row, ...] = (
         scope=('all',)),
     Row("TOPAS_COORDINATES_SYMMETRY_FIXED", "code", tier=1, ambiguity=1,
         evidence=("read the site at io/projects/fixed_sites.py: fires when a site carries a refine flag "
-                  "on x, y or z in an .inp and its site symmetry allows no direction to "
-                  "refine, asked of params.vector.fixed_sites_asking_to_vary; the same reading as "
-                  "GSAS_EXP_COORDINATES_SYMMETRY_FIXED "
-                  "(tests/test_file_refine_flags.py)"),
-        grounds='Site symmetry fixes it.',
+                  "on x, y or z in an .inp and its site symmetry, within SITE_TOL (its own row), "
+                  "allows no direction to refine, asked of "
+                  "params.vector.fixed_sites_asking_to_vary; "
+                  "fires only where diagnostics= is passed; "
+                  "TOPAS calls a site special to 1e-15 (docs/practice.md), so it may have refined one a little off; "
+                  "tests/test_file_refine_flags.py"),
+        grounds='Site symmetry leaves rietx no direction to refine there.',
         response='info',
-        responds='nothing, the flag cannot refine anything on a fixed position'),
+        responds='nothing, rietx has no direction to refine there'),
     Row("TOPAS_CELL_COUPLING_DROPPED", "code", tier=1, ambiguity=1,
         evidence=('read topas.read_topas_inp: fires when a cell tie (b = Get(a), or one '
                   'named parameter on both edges) is copied '

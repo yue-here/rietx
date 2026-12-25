@@ -1086,7 +1086,8 @@ def test_a_stated_zero_scale_is_not_replaced_by_the_default(tmp_path):
     assert model.phases[0].scale == 0.0
     scale = to_structure(model).phases[0].scale
     assert scale.value == 0.0
-    assert scale.vary is False
+    # held in the file, and undecided here: the number is on TOPAS's convention
+    assert model.phases[0].vary["scale"] is False and scale.vary is None
 
 
 def test_a_phase_stating_no_scale_still_gets_the_seed(tmp_path):

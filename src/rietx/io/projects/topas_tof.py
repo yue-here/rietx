@@ -1350,11 +1350,17 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
             coefficients=list(bank.background))})
     factor = BARN_PER_FM2 / math.sin(math.radians(two_theta_bank_deg / 2.0))
     flat = replace(model, time_of_flight={})
-    structure = _topas.to_structure(flat, dataset=dataset)
+    structure = _topas.to_structure(flat, dataset=dataset, diagnostics=diagnostics)
+    # the factor puts the scale on rietx's convention, so one the file holds is
+    # held (``_topas._scale_setting`` left it to the plan)
+    held = {ph.name for ph in model.phases if ph.dataset == dataset
+            and _topas._refined(ph, "scale") is False}
     phases = []
     for ph in structure.phases:
         s = ph.scale
+        flag = file_setting(False) if ph.name in held else {}
         phases.append(ph.model_copy(update={"scale": s.model_copy(update={
+            **flag,
             "value": s.value * factor,
             "min": s.min * factor if math.isfinite(s.min) else s.min,
             "max": s.max * factor if math.isfinite(s.max) else s.max})}))

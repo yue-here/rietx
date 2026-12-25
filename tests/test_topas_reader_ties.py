@@ -128,8 +128,9 @@ def test_the_magnetic_part_is_merged_back_into_its_phase(tmp_path):
     assert fe2.moment.values() == pytest.approx((0.0, -3.0, 0.0))
     assert o1.moment is None and fe1.moment.ion == "Fe3+"
     assert ph.magnetic_lor_strain.value == 0.2
-    assert ph.magnetic_lor_strain.vary is True
-    assert ph.magnetic_lor_size.vary is False
+    # left to the plan with the moments, whatever the file flags (WP-2341)
+    assert ph.magnetic_lor_strain.vary is None
+    assert ph.magnetic_lor_size.vary is None
 
 
 def test_a_part_that_is_not_all_mag_only_stays_refused(tmp_path):

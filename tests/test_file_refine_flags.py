@@ -17,6 +17,7 @@ from rietx.io.projects.fullprof import to_structure as from_pcr
 from rietx.io.projects.topas import from_structure as to_inp
 from rietx.io.projects.topas import read_topas_inp
 from rietx.io.projects.topas import to_structure as from_inp
+from rietx.io.projects.topas_ties import TopasConstraints
 from rietx.schemas.common import file_setting, file_settings, mark_file_settings
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
@@ -242,7 +243,7 @@ def test_a_topas_number_with_no_name_is_a_constant(tmp_path):
     diags = []
     phase = from_inp(read_topas_inp(path), diagnostics=diags).phases[0]
     na, cl = phase.atoms
-    assert phase.scale.vary is False and phase.scale.vary_from_file
+    assert phase.scale.vary is None
     assert phase.cell.a.vary is True and phase.cell.b.vary is None    # b is not stated
     assert na.biso.vary is False and cl.biso.vary is None
     assert (cl.x.vary, na.occ.vary) == (False, False)
@@ -260,6 +261,66 @@ def test_a_flag_on_a_fixed_site_is_held_and_said(tmp_path):
     x = structure.phases[0].atoms[0].x
     assert (x.vary, x.vary_from_file) == (False, True)
     rx.Refinement(structure, rx.Instrument.bragg_brentano()).parameters()
+
+
+@pytest.mark.parametrize("stated", ["0.5", "!s 0.5", "@ 0.5"])
+def test_a_held_scale_is_held_only_on_rietxs_own_convention(tmp_path, stated):
+    """TOPAS's neutron scale is 100 of rietx's.  Held there, every intensity would
+    be off by that, and a fit with no plan would say nothing."""
+    path = tmp_path / "a.inp"
+    path.write_text(INP.replace("scale 0.5", f"scale {stated}").replace(
+        "str\n", "xdd\n neutron_data\n str\n", 1), encoding="utf-8")
+    model = read_topas_inp(path)
+    as_stated = from_inp(model).phases[0].scale
+    converted = from_inp(model, scale="rietx").phases[0].scale
+    assert (as_stated.value, converted.value) == (0.5, 0.005)
+    flag = "@" in stated
+    assert (as_stated.vary, converted.vary) == (True if flag else None, flag)
+    cons = TopasConstraints()
+    structure = from_inp(model, constraints=cons)
+    assert cons.free.get(SCALE) is not False
+    if not flag:
+        ref = rx.Refinement(structure, rx.Instrument.constant_wavelength_neutron(1.5))
+        with pytest.raises(ValueError, match=SCALE.replace(".", "[.]")):
+            ref.fit(synthesize())
+
+
+def test_a_held_fullprof_scale_is_left_undecided(tmp_path):
+    structure = _flagged_nacl()
+    structure.phases[0].scale.vary = False
+    path = tmp_path / "a.pcr"
+    path.write_text(to_pcr(structure), encoding="utf-8")
+    scale = from_pcr(read_fullprof_pcr(path)).phases[0].scale
+    assert (scale.vary, scale.vary_from_file) == (None, False)
+
+
+def test_only_a_histogram_the_phase_is_in_frees_its_scale():
+    """A ``.EXP`` may hold a histogram another phase was fitted to."""
+    import dataclasses
+
+    from rietx.io.projects.gsas import read_gsas_exp, to_structure
+    from tests.test_projects_gsas import FAP
+
+    model = read_gsas_exp(FAP)
+    (own,) = model.histograms
+    assert own.refine_scale and to_structure(model).phases[0].scale.vary is True
+    elsewhere = dataclasses.replace(own, number=own.number + 1)
+    held = dataclasses.replace(own, refine_scale=False)
+    other = dataclasses.replace(model, histograms=(held, elsewhere))
+    assert to_structure(other).phases[0].scale.vary is None
+
+
+def test_a_recipe_flag_on_a_fixed_site_is_held_and_said():
+    import json
+
+    from tests.test_recipe import LAB6
+
+    doc = json.loads((LAB6 / "input.json").read_text(encoding="utf-8"))
+    doc["payload"]["phases"]["LaB6"]["parameterization"]["atoms"]["La"]["x"][1] = True
+    recipe = rx.read_recipe(doc)
+    (said,) = [d for d in recipe.diagnostics if d.code == "RECIPE_COORDINATES_SYMMETRY_FIXED"]
+    assert "(La)" in said.message
+    assert recipe.structure.phases[0].atoms[0].x.vary is False
 
 
 def _flagged_nacl():

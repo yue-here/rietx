@@ -16,14 +16,6 @@ from rietx.io.instrument_tof import read_gsas_tof_iparm
 from rietx.schemas.instrument import ProfileTOF
 
 
-def fixed_default_profile() -> ProfileTOF:
-    """An all-zero profile as a reader returns it, every term fixed (WP-2341, Q3)."""
-    profile = ProfileTOF()
-    for name in ProfileTOF.model_fields:
-        getattr(profile, name).vary = False
-    return profile
-
-
 def rec(key: str, *fields: tuple[int, str]) -> str:
     """An 80-column record: the 12-character key, then (start column, text)."""
     line = list(key.ljust(12)[:12].ljust(80))
@@ -312,7 +304,7 @@ def test_a_default_set_of_a_function_not_evaluated_is_declined_in_both_spellings
                               diagnostics=notes)
     src = got[1].source
     assert (src.difc.value, src.difa.value, src.tzero.value) == (5123.45, -1.23, -12.34)
-    assert src.profile_tof == fixed_default_profile()
+    assert src.profile_tof == ProfileTOF()
     (declined,) = [n for n in notes if n.code == "GSAS_IPARM_PROFILE_DECLINED"]
     assert declined.level == "warning"
     assert declined.where == ["bank 1", "PRCF1" if numbered else "PRCF"]
@@ -465,7 +457,7 @@ def test_a_lone_set_of_a_function_not_evaluated_is_declined_and_the_bank_read(
     src = got[1].source
     assert (src.difc.value, src.difa.value, src.tzero.value) == (500.0, -0.1, -1.0)
     assert src.two_theta_bank_deg == 9.0
-    assert src.profile_tof == fixed_default_profile()
+    assert src.profile_tof == ProfileTOF()
     (declined,) = [n for n in notes if n.code == "GSAS_IPARM_PROFILE_DECLINED"]
     assert declined.level == "warning"
     assert "profile function 2" in declined.message
@@ -484,7 +476,7 @@ def test_a_lone_legacy_type1_block_is_declined_not_sent_to_the_legacy_reader(tmp
     p = write(tmp_path, iparm(bank(1, profile=lone8)))
     for reader in (read_gsas_tof_iparm, read_lansce_iparm):
         notes = []
-        assert reader(p, diagnostics=notes)[1].source.profile_tof == fixed_default_profile()
+        assert reader(p, diagnostics=notes)[1].source.profile_tof == ProfileTOF()
         (declined,) = [n for n in notes if n.code == "GSAS_IPARM_PROFILE_DECLINED"]
         assert "legacy LANSCE layout" in declined.message
 
@@ -504,7 +496,7 @@ def test_an_unnumbered_set_beside_a_numbered_one_is_declined(tmp_path):
     two = iparm(bank(1, profile=LONE_TYPE3 + LONE_TYPE3[:1]))
     notes = []
     got = read_gsas_tof_iparm(write(tmp_path, two, "two.iparm"), diagnostics=notes)
-    assert got[1].source.profile_tof == fixed_default_profile()
+    assert got[1].source.profile_tof == ProfileTOF()
     assert [n.level for n in notes if n.code == "GSAS_IPARM_PROFILE_DECLINED"] == [
         "warning"]
 
@@ -523,7 +515,7 @@ def test_the_whole_older_isis_shape_reads_through_the_legacy_reader(tmp_path):
     notes = []
     got = read_lansce_iparm(write(tmp_path, text), diagnostics=notes)
     assert got[1].source.two_theta_bank_deg == 99.0
-    assert got[1].source.profile_tof == fixed_default_profile()
+    assert got[1].source.profile_tof == ProfileTOF()
     assert {n.code for n in notes} >= {"GSAS_IPARM_LEGACY_LAYOUT",
                                        "GSAS_IPARM_PROFILE_DECLINED"}
 

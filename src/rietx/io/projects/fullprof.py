@@ -4340,7 +4340,9 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     conversion. **The refine flags are the file's** (WP-2341): a codeword on
     the cell, a coordinate, Biso or the scale sets ``vary=True``, a codeword of
     0 sets ``False``, and each is marked ``vary_from_file``.  A fit that names
-    no plan follows them; a named plan replaces them.  The occupancy's codeword
+    no plan follows them; a named plan replaces them.  A scale with codeword 0
+    is left undecided (``None``), since its value is on FullProf's normalisation
+    and holding it there would put every intensity off.  The occupancy's codeword
     is not carried, since rietx's occupancy is not the file's number, and a
     moment's is not either: both stay ``None``.
 
@@ -4661,6 +4663,11 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         # claims every one of them is converted here. Built above the try they
         # escaped as a raw ValidationError naming a field but not the file.
         scale = ph.profile.get("scale")
+        if scale is not None:
+            scale_parameter = _p(scale, "the phase scale", min=0.0)
+            if scale_parameter.vary is False:
+                # FullProf's normalisation: held at it, every intensity is off
+                scale_parameter.vary = None
         try:
             cell = rx.Cell(**{
                 name: _p(ph.cell[key], f"the cell's {key}")
@@ -4706,7 +4713,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                                        operations=reading.operations)),
                 scale=(rx.Parameter(value=1e-4, min=0.0)
                        if scale is None else
-                       _p(scale, "the phase scale", min=0.0))))
+                       scale_parameter)))
             from ...crystallography.magnetic.scattering import check_group_is_structure_symmetry
             from ...crystallography.symmetry import check_phase_cell_ties
             check_group_is_structure_symmetry(phases[-1])

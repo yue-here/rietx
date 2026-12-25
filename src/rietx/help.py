@@ -3123,9 +3123,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "FULLPROF_COORDINATES_SYMMETRY_FIXED": HelpEntry(
         title="A codeword sits on a fixed site",
         description=(
-            "Symmetry fixes these sites, so nothing of them could move in the file's own "
-            "refinement either. The reader holds the coordinates. The parameter count matches "
-            "the file's."
+            "Symmetry fixes these sites, so the reader leaves their coordinates unrefined. "
+            "The other program may count such a coordinate as a parameter, so its count can "
+            "be higher. Nothing to do."
         ),
     ),
     "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
@@ -5517,9 +5517,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "RECIPE_COORDINATES_SYMMETRY_FIXED": HelpEntry(
         title="A recipe flag sits on a fixed site",
         description=(
-            "Symmetry fixes these sites, so nothing of them could move in the file's own "
-            "refinement either. The reader holds the coordinates. The parameter count matches "
-            "the file's."
+            "Symmetry fixes these sites, so the reader leaves their coordinates unrefined. "
+            "The other program may count such a coordinate as a parameter, so its count can "
+            "be higher. Nothing to do."
         ),
     ),
     "RECIPE_FLAG_DROPPED": HelpEntry(
@@ -6233,9 +6233,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_COORDINATES_SYMMETRY_FIXED": HelpEntry(
         title="A TOPAS flag sits on a fixed site",
         description=(
-            "Symmetry fixes these sites, so nothing of them could move in the file's own "
-            "refinement either. The reader holds the coordinates. The parameter count matches "
-            "the file's."
+            "Symmetry fixes these sites, so the reader leaves their coordinates unrefined. "
+            "The other program may count such a coordinate as a parameter, so its count can "
+            "be higher. Nothing to do."
         ),
     ),
     "TOPAS_FEATURES_NOT_IMPORTED": HelpEntry(

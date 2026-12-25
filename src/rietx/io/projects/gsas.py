@@ -1611,9 +1611,10 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
     # GSAS splits the phase's scale into the histogram's and the fraction, and
     # either one refined refines it.  Neither value is carried, so a scale the
     # file holds is left to the plan and never held at the start value.
-    refines_scale = any(h.refine_scale for h in model.histograms) or any(
-        hap.refine_phase_fraction for (ip, _), hap in model.hap.items()
-        if ip == chosen.number)
+    pairs = {hap.histogram: hap for hap in model.hap.values()
+             if hap.phase == chosen.number}
+    refines_scale = any(hap.refine_phase_fraction for hap in pairs.values()) or any(
+        h.refine_scale for h in model.histograms if h.number in pairs)
     try:
         structure = rx.Structure(phases=[rx.Phase(
             name=chosen.name or f"phase {chosen.number}",

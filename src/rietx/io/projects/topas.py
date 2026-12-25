@@ -1941,6 +1941,18 @@ def _refined(stated: "TopasPhase | TopasSite", key: str) -> bool | None:
     return stated.vary.get(key, False if key in stated.constant else None)
 
 
+def _scale_setting(ph: "TopasPhase", scale: str) -> bool | None:
+    """The refine setting a phase scale arrives with (WP-2341).
+
+    A scale the file holds stays held only where ``scale="rietx"`` converted it.
+    The file's own number is on TOPAS's convention, so held at it every
+    calculated intensity is off by a constant and the fit still converges.
+    ``None`` has a fit with no plan ask about the scale instead.
+    """
+    flag = _refined(ph, "scale")
+    return flag if flag or scale == "rietx" else None
+
+
 def _is_request(written: str | None) -> bool:
     """Whether the number after ``;:`` is the ``0`` that asks TOPAS for a value,
     and not one TOPAS wrote. TOPAS writes five decimals, so a value of zero
@@ -5082,7 +5094,8 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     force.
 
     ``scale="file"`` (the default) reads ``scale`` as the file states it.
-    ``scale="rietx"`` converts it to rietx's convention from what the file says
+    A scale the file holds then arrives left to the plan, since it is not on
+    rietx's convention. ``scale="rietx"`` converts it from what the file says
     about its own radiation: ÷ 100 under ``neutron_data`` (TOPAS's |F|² is in
     barn, rietx's in fm²), ÷ K under ``LP_Factor(c)`` for X-rays with
     K = 1/(1 + cos² c); a file stating neither is refused, since the constant
@@ -5389,7 +5402,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 # (`weight_percent cBN_wtpct 0.000`). None is the only absence.
                 scale=rx.Parameter(value=(1e-4 if ph.scale is None
                                           else ph.scale / scale_divisor),
-                                   min=0.0, **file_setting(_refined(ph, "scale"))),
+                                   min=0.0, **file_setting(_scale_setting(ph, scale))),
                 **_reserved_phase_terms(model, len(phases), RESERVED_PHASE_TERMS,
                                         reserved_read)))
             from ...crystallography.magnetic.scattering import check_group_is_structure_symmetry
@@ -5925,7 +5938,11 @@ def _reserved_phase_terms(model: TopasModel, ip: int, terms, reported=None) -> d
             continue
         if reported is not None:
             reported.append((ip, term))
-        out[term] = rx.Parameter(value=read.value, min=0.0, **file_setting(False if read.constant else read.vary))
+        # a magnetic width is left to the plan, as the moment it belongs to is
+        # (WP-2341): the flags of the magnetic path arrive together
+        flag = (None if term.startswith("magnetic_")
+                else False if read.constant else read.vary)
+        out[term] = rx.Parameter(value=read.value, min=0.0, **file_setting(flag))
     return out
 
 

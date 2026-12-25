@@ -1,9 +1,10 @@
 """A file's refine flag on a coordinate its site symmetry fixes (WP-2341).
 
-Every program that writes one refines nothing there: the coordinate has no
-direction to move in.  A rietx table refuses such a flag, because a caller's
-request it cannot honour is never dropped in silence.  So a reader holds the
-coordinate and says which sites it did that to.  ``gsas`` and ``gsas2`` read one
+rietx has no direction to refine there, and its table refuses such a flag,
+because a caller's request it cannot honour is never dropped in silence.  So a
+reader holds the coordinate and says which sites it did that to.  The other
+program may have refined one: TOPAS calls a site special to 1e-15 and rietx to
+``SITE_TOL``, and FullProf's manual describes no such test.  ``gsas`` and ``gsas2`` read one
 flag for x, y and z together and ask before they build; this is for the formats
 that flag each coordinate.
 """
@@ -28,8 +29,9 @@ def hold_fixed_sites(structure: Structure) -> tuple[str, list[str]]:
     for _, site in found:
         for axis in ("x", "y", "z"):
             p = getattr(site, axis)
-            p.vary = False
-            p.vary_from_file = True
+            if p.vary:
+                p.vary = False
+                p.vary_from_file = True
     if not found:
         return "", []
     return (f"{len(found)} site(s) carry a refine flag on x, y or z but sit on "

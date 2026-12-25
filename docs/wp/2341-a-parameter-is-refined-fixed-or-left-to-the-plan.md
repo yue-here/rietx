@@ -302,9 +302,11 @@ Two consequences.
 - **Only TOPAS's `!` and FullProf's typed 0 can be a choice, and neither can be told from a
   default** (TOPAS's own output keeps `!`, and a template writes it). So a `False` from any file
   means "that program did not refine it", and never "its author fixed it".
-- **A scale is the one flag whose value stays behind in GSAS and GSAS-II.** Both split it between the
-  histogram and the phase, on a normalisation of their own, and rietx starts at 1e-3. `True` where
-  either is refined. `None` where both are held: `False` would hold the start value.
+- **A held scale arrives `None`, except from TOPAS under `scale="rietx"`** *(widened 2026-12-25 by the
+  blind check)*. GSAS and GSAS-II split the scale between the histogram and the phase, neither number
+  is copied, and rietx starts at 1e-3. `True` where either is refined, read from the histograms the
+  phase is in. FullProf's number and TOPAS's own are copied and sit on their programs' conventions.
+  `False` would hold a number that puts every intensity off, and a fit with no plan would not ask.
 
 ### What the flags change in a fit (task B2, 2026-12-25)
 
@@ -1137,6 +1139,39 @@ measured number.
 
 ## Handover log
 
+### 2026-12-25 (third, ghostshift runner) — part B on the day's stack, its open calls checked
+
+Branch `refine-flags-b2-on-15`: `refine-flags-b2` merged on `stack/2026-12-25-c4aacd-15`, no PR. **Still
+waits on Yue's word on the stored key's name.**
+
+- **The merge.** `tests/silence.py` and this log conflicted. One skill reference file stood 40 characters
+  over its budget with both sides' rows, and one sentence of it is shorter.
+- **The four calls nobody had checked**, given to a fresh `decision-check` without the picks:
+  1. *A GSAS scale is refined where either flag is set, undecided where both are held.* Agreed, clear.
+     It found that the GSAS reader asked every histogram in the file. It now asks those the phase is in.
+  2. *A plain TOPAS number is fixed.* Agreed, except for a scale. TOPAS's own number is 100 times
+     rietx's for neutrons, so a held one fits every intensity wrong with no message. It arrives `None`
+     now, and so does FullProf's, the sibling. Under `scale="rietx"`, and for a time-of-flight bank, whose
+     scale is converted, it stays held.
+  3. *Magnetic widths carry their flags.* It disagreed, a lean: `None`, as the moments they belong to,
+     until task A8. The magnetic path is Mike's (docs/rulings.md). Taken, since it is what `main` does.
+  4. *A time-of-flight profile the file does not state arrives fixed.* It disagreed, near clear: the
+     zeros are no number of the file's, and a caller who enters a profile and names it in a stage would
+     have it skipped. `None` now. What a file states stays fixed (Q3). Mike's to confirm.
+- **`generality-review` on the three new audit rows.** Tier 1 stands and none needs an approval. Fixed:
+  the help and the rows said that the other program refines nothing there, and TOPAS's own test is 1e-15
+  against rietx's `SITE_TOL`; the time-of-flight route passed on none of `to_structure`'s messages; the
+  recipe row cited a TOPAS test. *Left as it is, and now in the manual:* a flag on the fixed coordinate of
+  a partly fixed site is dropped without a message, and coordinates that move together are held where
+  the file holds one.
+- **Seen, not changed.** A TOPAS value written as an equation over a refined name (`scale = s;`) arrives
+  `None`, apart from a cell edge. `to_structure(constraints=...)` with `apply_ties` sets it.
+- **Seen, not changed.** After a fit that followed a file's flags, each refit of a recorded
+  `profile_interval` runs as a stage, so it sets the flags aside and writes one more history step:
+  57 steps for 28 refits where a caller's own flags gave 47. The interval, the parameter count and
+  the Le Bail and Rietveld stages after it are the same in both.
+- **Next:** Yue's answers, then part C. Mike's word on 3 and 4 can follow the merge.
+
 ### 2026-12-25 (ghostshift runner) — a group whose rows are all held wears the padlock
 
 Branch `small-defects-1225`. After a calibration is loaded, every Peak shape row in the window is held.
@@ -1179,7 +1214,8 @@ Branch `refine-flags-b2`, no PR. **The key's name and the stored format wait on 
      since D2's text says only "a plan". It also offered to list the cleared rows in what
      `use_preset` returns; kept as "the paths it set to refine", which the docstring promises.
   4. *`suggest` offers what the file left unrefined*, over treating it as the caller's fix.
-- **Settled by Claude, not checked blind:**
+- **Settled by Claude, not checked blind here.** The entry above has the check of these four:
+  5 and 6 stand, 7 and 8 are reversed.
   5. A GSAS or GSAS-II scale is `True` where either of its two scales is refined, and `None` where
      both are held, because the held value is not carried. The alternative is `False`.
   6. A plain TOPAS number is `False` (*Technical Reference* § 2.1 makes it a constant), over `None`.

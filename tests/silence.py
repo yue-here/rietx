@@ -3442,7 +3442,7 @@ SILENCE: dict[str, Pair] = {
         "tests/test_file_refine_flags.py::test_a_flag_on_a_fixed_site_is_held_and_said"),
     "RECIPE_COORDINATES_SYMMETRY_FIXED": Pair(
         functools.partial(_recipe_flagged_site, True), functools.partial(_recipe_flagged_site, False),
-        "tests/test_file_refine_flags.py::test_a_flag_on_a_fixed_site_is_held_and_said"),
+        "tests/test_file_refine_flags.py::test_a_recipe_flag_on_a_fixed_site_is_held_and_said"),
     "RECIPE_FLAG_DROPPED": Pair(
         functools.partial(_recipe_doc, "example_LaB6"), functools.partial(_recipe_doc, "example_LaB6", "instrument", "background"),
         "tests/test_recipe.py::test_a_non_zero_z_is_refused_and_a_zero_one_is_dropped"),
