@@ -4361,7 +4361,7 @@ class Refinement:
             return
         self._model = model
         self._answer_covariance = (None if measured is None else (
-            result, table, measured.theta, measured.stderr,
+            result, table, measured.theta, measured.stderr_internal,
             measured.correlation, measured.subspace))
         self._answer = self._freeze_answer() | {
             "from_node": True,
@@ -17864,7 +17864,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     result = _build_result(
         model, table, theta, mode=state.mode,
         **({} if measured is None else
-           {"stderr_internal": measured.stderr, "correlation": measured.correlation,
+           {"stderr_internal": measured.stderr_internal,
+            "correlation": measured.correlation,
             "discarded": measured.subspace, "esd_inflation": measured.esd_inflation,
             "background_esd": measured.background_esd}),
         status=node.metrics.status or "converged",

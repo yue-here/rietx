@@ -292,3 +292,29 @@ def test_a_parameter_the_data_never_see_is_undetermined_not_uncorrelated():
     assert all(c.rho(a, b) is not None for a in others for b in others)
     assert all(dead not in (q.path_a, q.path_b)
                for q in result.identifiability.top_correlations)
+
+
+def test_a_history_step_leaves_the_same_pairs_undetermined_as_its_fit():
+    """A step's matrix is formed again off one Jacobian (WP-1990).  Its dead
+    column's pairs read 0.0 where the fit's read ``None``: the step's esds had
+    another field name, so nothing was blanked."""
+    import rietx as rx
+    from rietx.schemas.instrument import Instrument
+    from rietx.strategy.staged import RefinementPlan, Stage
+    from tests.test_high_correlation_dedup import _lab6_pattern
+    from tests.test_schemas import make_lab6
+
+    structure = make_lab6()
+    structure.phases[0].atoms[1].occ.value = 0.0
+    dead = "phases.0.atoms.1.biso"
+    ref = rx.Refinement(structure, Instrument.debye_scherrer(wavelength=1.5406))
+    fitted = ref.fit(_lab6_pattern(), plan=RefinementPlan([Stage("all", [
+        "phases.*.scale", "phases.*.cell.*", "phases.*.atoms.*.biso",
+        "instrument.background.*"])]))
+    ref.checkout(fitted.node_id)
+    ref.report()  # forms the step's answer again
+    fit, step = (r.identifiability.correlation for r in (fitted, ref.result_))
+    assert step.paths == fit.paths
+    assert [step.rho(dead, p) for p in step.paths if p != dead] == [None] * (len(step.paths) - 1)
+    assert [v is None for v in step.lower] == [v is None for v in fit.lower]
+    np.testing.assert_allclose(step.matrix(), fit.matrix(), atol=1e-6)
