@@ -404,6 +404,7 @@ unit, and each other task is ticked or declined with its reason.
   Gates (Windows x86-64, py3.12 `[dev]`, no full suite): the time-of-flight files, the files that read an
   evaluation, a table, a report or a suggestion, slow rows included, and the tree-wide checks: 4352 passed,
   11 skipped. CI's lints pass and the manual builds.
+
 - **2026-12-25** — A time-of-flight fit refused for too many reflections now says so in flight
   times. The message printed a wavelength and a 2θ the user never set, and advised changing them.
   Every such refusal also says now that a large cell fitted to a high resolution can be the cause,
