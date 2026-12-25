@@ -1368,6 +1368,21 @@ def solved_lines_of(model, structure: Structure, instrument: Instrument
     return SolvedLines(tof_range=(model.tof_min, model.tof_max), hkl=far)
 
 
+def lists_past_margin(lines: SolvedLines, structure: Structure,
+                      instrument: Instrument) -> bool:
+    """Whether a line of ``lines``, or one the values held now list, is past
+    the margin: False where a bank's list is the margin's alone."""
+    d_lo, d_hi = _margin_d_range(instrument.source, *lines.tof_range)
+    for phase, had in zip(structure.phases, lines.hkl, strict=True):
+        if had:
+            d = d_spacings(np.asarray(had), *phase.cell.lengths_angles())
+            if np.any((d < d_lo * (1.0 - D_RANGE_SLACK))
+                      | (d > d_hi * (1.0 + D_RANGE_SLACK))):
+                return True
+    none = lines.model_copy(update={"hkl": [[] for _ in lines.hkl]})
+    return any(with_lines_now(none, structure, instrument).hkl)
+
+
 def with_lines_now(lines: SolvedLines, structure: Structure,
                    instrument: Instrument) -> SolvedLines:
     """``lines`` and every line the values held now list from past the margin.

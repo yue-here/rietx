@@ -7216,8 +7216,8 @@ ROWS: tuple[Row, ...] = (
                   "stops there, with no message, when it lists the lines past a "
                   "bank's margin, and forward_tof.listed_extent, read by the TOPAS "
                   "export, passes over a phase whose fitted range alone is past it. A "
-                  "pulse that decays about as slowly as the flight time reaches it, and "
-                  "so does a cell whose fitted range is already near it "
+                  "decay a tenth as long as the first flight time reaches it from a cell of "
+                  "about 45 A, a longer one from a smaller cell "
                   "(tests/test_tof_list_reach.py::test_a_list_the_grid_limit_"
                   "stops_still_reaches_the_answer)"),
         grounds=("A memory bound whose failing side is a named refusal before "

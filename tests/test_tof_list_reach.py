@@ -605,9 +605,22 @@ def test_a_saved_joint_result_finds_its_lines_by_phase_not_by_name():
     saved = fresh("T", "T").fit([data, data], plan=plan)
     ref = fresh("T", "T")
     ref.set_values({"phases.0.cell.a": A0 * 1.001})
-    with pytest.raises(ValueError, match="Phases that share a name"):
+    with pytest.raises(ValueError, match="more than one phase named 'T'"):
         ref.refit([data, data], result=saved)
     assert ref.mtable.structures[0].phases[0].cell.a.value == A0 * 1.001
+
+    # no line past the margin, nothing to lose: a shared name restarts, and so
+    # does an object that has gained a phase
+    def sharp(*names):
+        return rx.JointRefinement(fresh(*names).mtable.structures[0],
+                                  [bank(NARROW), bank(NARROW)])
+
+    saved = sharp("T", "T").fit([data, data], plan=plan)
+    sharp("T", "T").refit([data, data], result=saved)
+    saved = fresh("T", "U", width=1.1).fit([data, data], plan=plan)
+    ref = fresh("T", "U", "V")
+    ref.refit([data, data], result=saved)
+    assert all((1, 0, 0) in listed(m) for m in ref._models)
 
 
 @pytest.mark.parametrize("path", ["phases.0.cell.a",
@@ -638,7 +651,8 @@ def test_a_joint_scan_of_what_lists_the_lines_is_one_curve(path, saved):
 @pytest.mark.parametrize("saved", [False, True])
 def test_a_joint_restart_on_wider_peaks_lets_a_line_join(saved):
     """The restart keeps the answer's lines and adds the ones that now reach,
-    here through a variable the widths of bank 0 follow."""
+    here through a variable the widths of bank 0 follow.  A saved result never
+    refined the variable and does not hold it, so there it counts as the fit's."""
     data, scale = cropped_truth(EDGE)
     path = "pattern.0.instrument.source.profile_tof."
 
@@ -656,7 +670,38 @@ def test_a_joint_restart_on_wider_peaks_lets_a_line_join(saved):
     ref = fresh() if saved else ref
     ref.set_values({"vars.w": 1.5})
     ref.refit([data, data], **({"result": first} if saved else {}))
-    assert [(1, 0, 0) in listed(m) for m in ref._models] == [True, False]
+    assert [(1, 0, 0) in listed(m) for m in ref._models] == [not saved, False]
+
+
+@pytest.mark.parametrize("path", ["pattern.0.instrument.source.tzero",
+                                  "phases.0.lor_strain"])
+def test_a_saved_restart_with_a_value_set_and_held_moves_nothing(path):
+    """The fit solved without (1 0 0) and its answer would list it.  Setting the
+    same held value on the new object read as a change, and moved 4.5 esds."""
+    truth, scale = cropped_truth(T100 / 1.036)
+    data = []
+    for seed in (1, 2):
+        y = np.random.default_rng(seed).poisson(truth.intensity).astype(float)
+        data.append(truth.model_copy(update={
+            "intensity": y.tolist(), "sigma": np.sqrt(np.maximum(y, 1.0)).tolist()}))
+    start = bank(dict(WIDE, sig1=0.8 * WIDE["sig1"], gam1=0.8 * WIDE["gam1"]))
+
+    def fresh():
+        ref = rx.JointRefinement(cubic(1.03 * scale, A0 * 1.0001, 0.6),
+                                 [start.model_copy(deep=True) for _ in data])
+        ref.set_values({path: 0.0})
+        ref.set_vary(path, False)
+        return ref
+
+    ref = fresh()
+    first = ref.fit(data, plan=JOINT)
+    assert not any((1, 0, 0) in listed(m) for m in ref._models)
+    assert any((1, 0, 0) in listed(compile_tof_model(s, i, d)) for s, i, d in zip(
+        ref.mtable.structures, ref.mtable.instruments, data, strict=True))
+    again = fresh().refit(data, result=first)
+    for p in first.parameters:
+        if p.vary:
+            assert abs(again.parameter(p.path).value - p.value) < 0.01 * p.stderr
 
 
 def test_a_saved_restart_sees_a_width_a_new_tie_moved():
