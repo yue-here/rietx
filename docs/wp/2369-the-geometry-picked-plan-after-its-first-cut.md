@@ -195,6 +195,11 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
     Pawley fit; `PLAN_INFO`; and `indexing/extinction.py`, which resolves `pawley_default` with no
     geometry (Mike's area).
   - *Practice* surveyed into `docs/practice.md` § Which offset a fit refines on Bragg-Brentano.
+  - *Gates* (Windows, `[dev]`): joint, plan and skill files with their slow rows, 1635 passed;
+    audit, tree-wide and docs files, fast rows, 2468 passed, 2 skipped; geometry, preset, GUI plan
+    and report files with their slow rows, 337 passed, 21 xfailed, 178 warnings. The full suite was not run. Ruff, Vale
+    (0 errors), Sphinx `-W` and CI's lint reports pass. `tests.reader_output` prints the same text
+    as the stack this branch sits on (`7e761aa05`).
   - Next: the maintainer's answer on item 8, then item 2's brief, items 4, 5, 7 and K = 0.99.
 
 - **2026-12-25** — Issue #1555 measured against certificates, on a request to test its premise
