@@ -36,7 +36,8 @@ its switch stays off the default paths (the record's § The rule, ruled
   dataclass that holds one at any depth, in a file under :data:`WALKED`, named
   ``module.NAME``.  A container that chooses nothing is listed in
   :data:`TABLES` under its reason instead, so a new one must land in one or
-  the other.
+  the other.  One written empty (``_CACHE = {}``) is filled as the package runs
+  and is not walked; a table built by a loop is therefore built in a function.
 - ``default``: a default at a seat in :data:`DEFAULT_SEATS`, named
   ``seat:parameter``, ``None`` included: a ``None`` often means the package
   picks (``telemetry=None`` records the run, ``preset=None`` runs ``quick``).
@@ -531,6 +532,18 @@ def _assigned(node: ast.stmt) -> list[str]:
     return names
 
 
+def _starts_empty(node: ast.stmt) -> bool:
+    """Whether a module-level statement binds an empty ``{}``, ``[]`` or ``set()``."""
+    value = getattr(node, "value", None)
+    if isinstance(value, ast.Dict):
+        return not value.keys
+    if isinstance(value, ast.List):
+        return not value.elts
+    return (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+            and value.func.id in ("dict", "list", "set")
+            and not value.args and not value.keywords)
+
+
 def constants() -> dict[str, object]:
     """Every module-level value holding a number under :data:`WALKED`, less
     :data:`TABLES`."""
@@ -539,10 +552,12 @@ def constants() -> dict[str, object]:
     for path in _walked_files():
         tree = ast.parse(path.read_text(encoding="utf-8"))
         # a name a function rebinds through ``global`` is state, and its live
-        # value is whatever ran before (``compiled._POOL_WORKERS``)
+        # value is whatever ran before (``compiled._POOL_WORKERS``); so is a
+        # container that starts empty (``stephens._BASIS_CACHE``)
         rebound = {n for node in ast.walk(tree) if isinstance(node, ast.Global)
                    for n in node.names}
-        names = [n for node in tree.body for n in _assigned(node)
+        names = [n for node in tree.body if not _starts_empty(node)
+                 for n in _assigned(node)
                  if not n.startswith("__") and n not in rebound]
         if not names:
             continue

@@ -145,6 +145,16 @@ def test_a_table_of_numbers_is_found_or_declared(monkeypatch):
         "a choice gets a row; this group holds what 2026-12-24 found and only shrinks")
 
 
+def test_a_cache_an_earlier_test_filled_is_no_table_of_numbers(monkeypatch):
+    """The walk reads live values, so a cache filled before it would fail the
+    table test in a long run and pass alone."""
+    from rietx.crystallography import stephens
+
+    before = _audit.constants().keys()
+    monkeypatch.setitem(stephens._BASIS_CACHE, ((1, 0), (0, 1)), (1.0, 2.0))
+    assert _audit.constants().keys() == before
+
+
 def test_every_record_field_is_an_action_row_or_declared_other():
     """A new field on a record schema (StageResult, SeriesEntry, RefinementResult,
     Statistics) fails until placed."""
