@@ -102,7 +102,7 @@ The first row is above 95 % because f was 1.12 here, which widens every esd and 
 One χ²<sub>red</sub> × f² scales the whole sum, so the interval is off where one pattern's σ is misstated and the other's is not, or where `weights` upsets a right balance.
 In the last row the oxygen x fell to 87 %.
 The joint esd is off by the same ratio ([An interval from a joint fit](../theory/esds.md#an-interval-from-a-joint-fit)).
-Compare each pattern's own χ²<sub>red</sub> in `RefinementResult.patterns` before you quote either one.
+Before you quote either one, multiply each pattern's own χ²<sub>red</sub>, in `RefinementResult.patterns`, by its weight: the two hold where the products agree.
 
 A two-sided interval took 20 refits and about 1 s for that pair, with 2,500 and 1,500 points and 14 free parameters on a Windows desktop.
 

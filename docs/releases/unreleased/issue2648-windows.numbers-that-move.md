@@ -6,5 +6,5 @@
 - `profile_interval` runs its refits on the fit's own windows. The ends for a peak width moved by 0.4 to 0.7 esd
   (rms) on simulated patterns, towards the value ± 1.96 esd that a well-determined width should give. It takes about a third
   fewer refits there, and `fit_is_minimum` no longer reads `False` on a converged fit for this reason.
-- A fit's own χ², Rwp, values and esds do not change, and a fit with a magnetic phase is compared as
-  before. To compare two fits by hand, give both plans `closing_window_tol=1e-3`.
+- A fit's own χ², Rwp, values and esds do not change, and a fit with a magnetic phase is read on
+  its own windows, as before. To compare two fits by hand, give both plans `closing_window_tol=1e-3`.

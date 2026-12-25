@@ -96,8 +96,8 @@ f moved between the two fits. `predict_then_verify` carries the same record on
 By hand, for a pair `compare_freed` refuses as not nested, remember that
 `result.statistics.chi2` is reduced. Multiply each by its own N − P before
 `rx.report.delta_bic`, and pass `n_effective=`. The reduced pair costs about
-one unit of raw-N ΔBIC per added parameter. Fit both with
-`closing_window_tol=1e-3`: the default peak cut moves the gap by up to 4.
+one unit of raw-N ΔBIC per added parameter. Give both plans
+`closing_window_tol=1e-3`, or each cuts its peaks at its own widths.
 
 ## §4b — A missing line shows in Rietveld mode only
 

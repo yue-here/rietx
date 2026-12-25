@@ -1037,6 +1037,12 @@ what it costs here.
 - Item 3 keeps the form, since the shifts are a tenth of the bar. The alternative was a closing stage of 1e-3 on every
   refit, at 1.3 to 1.6 times each fit's time.
 
+*Second review* (`generality-review` on the merged batch, stack 19). The action, the margin and the joint interval's scale
+hold. What it found was wording, fixed there: the audit rows and docstrings now say which windows each χ² is read on, and
+name the fits whose stopping noise passes the margin. A fit with a magnetic phase keeps its own windows, but its ordering check
+moved with the margin. Not built: a field on `FreedComparison` that says whether the pair shared one window set. Without it, a
+pair that could not share them reads like one that did. Its name would be Yue's.
+
 ### 2026-12-25 — two fits rietx compares are read on one set of peak windows (#2648, ghostshift runner)
 
 A refit from a fit's own answer lands on another χ². WP-2062's 20th session measured 1.5 rms and left it

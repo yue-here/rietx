@@ -170,7 +170,7 @@ A refinement that has not been fitted raises `RuntimeError`.
 
 `rietx.report.predict_then_verify(ref, data, action)` frees a `SuggestedAction`'s paths in one stage and measures the result.
 It runs on a branch of the history, so a rejected action leaves the working state where it was.
-With the history disabled it runs on the refinement itself.
+With the history disabled it runs on a copy.
 It accepts the action when the reduced χ² falls by more than `min_improvement` of its value, 1 % by default.
 
 | Field | Is |
@@ -183,7 +183,7 @@ It accepts the action when the reduced χ² falls by more than `min_improvement`
 | `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, or when every parameter the action freed was already free or held in your fit |
 
 An action with no parameter paths, and a trial whose fit fails, come back rejected with the reason.
-So does an action that can free nothing here, because you fixed every parameter its patterns match or the model has none, and no trial runs.
+So does an action that can free nothing here, because every parameter its patterns match is fixed or locked or the model has none, and no trial runs.
 Where some of its patterns can free a parameter the trial runs, and the reason also names each pattern whose every match you fixed.
 A path that names one fixed parameter outright raises `ValueError`.
 A trial that stopped on its iteration budget and fell short of the rule comes back with `accepted` `None`, since more iterations could only lower its χ².
