@@ -34,7 +34,7 @@ import pytest
 
 import rietx as rx
 from rietx.optimize import lm
-from rietx.params.vector import ParameterTable, landed
+from rietx.params.vector import AffineTie, ParameterTable, landed
 from rietx.strategy.pinned_start import pinned_start, tied_reach
 
 OUT = Path(__file__).parent / "output"
@@ -488,6 +488,25 @@ def test_a_fit_that_rounds_past_a_tied_limit_ends_on_it(rounded_past):
                 assert 0.0 <= zn.value < 1e-8
     # if this fails the platform rounds these starts the other way: pick others
     assert n_past
+
+
+def test_a_source_on_the_end_of_its_window_puts_the_tied_value_on_its_limit():
+    """With one source the box holds the tied value, and the default driver
+    stops on its end exactly.  c·(d/c) is not d, so Zr = d - c·Ca is under 0
+    there for one tie in 17, and each such fit was refused."""
+    past = 0
+    for c in np.arange(301, 401) / 1000:
+        structure = _site((0.1, 0.0, 0.1))
+        structure.phases[0].atoms[0].occ.min = 0.0
+        table = ParameterTable(structure, _xray())
+        table.set_vary([OCC.format(2)], True)
+        table.set_tie(OCC.format(0), AffineTie(terms=((OCC.format(2), -c),), const=0.2))
+        theta = table.bounds()[1]
+        past += table.decode(theta)[OCC.format(0)] < 0.0
+        table.commit(theta)
+        table.apply_to_models(structure, _xray())
+        assert 0.0 <= structure.phases[0].atoms[0].occ.value < 1e-15
+    assert past > 0
 
 
 def test_a_joint_fit_and_a_series_end_on_it_too(rounded_past):

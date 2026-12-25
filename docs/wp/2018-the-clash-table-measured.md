@@ -1115,15 +1115,20 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 - **2026-12-25 (a tied value a rounding past its limit, a ghostshift runner)** — A fit no longer dies on its
   own rounding where a tied parameter ends on its limit. Branch `tied-bound-1225`, on `small-defects-1225`.
-  - *An ordinary `fit()` hits it.* Three occupancies tied to fill one site, started full: 10 of 35 first fits
-    ended about one rounding past the tied one's floor (-5.6e-17 on 0), and each would have been refused. So
-    were 2 of 12 joint fits, and a two-phase fit with a size tied to two strains that started 0.05 inside. A
-    series raised at its first pattern, from the declaration in its `constrain` hook. The declaration had
-    the defect itself: `tie()` refused 40 of 199 splits of a full site, and a formula 20 of 99.
-  - *Not reachable:* a tie with one source, in 72 fits under each solver, and a size shared across wavelengths.
+  - *The point that showed it.* `profile_fraction`'s fourth point in the two-phase fit of the entry below now
+    has a fraction, 0.0306, and the points beside it are the same to the last digit.
+  - *An ordinary `fit()` hits it.* Three occupancies tied to fill one site, started full: of 35 cases, 5 lost
+    the fit at the write-back, about one rounding past the tied one's floor (-5.6e-17 on 0), and 5 were
+    refused at `tie()`. Of 12 joint cases 2 were lost. A two-phase fit with a size tied to two strains was
+    lost too, though it started 0.05 inside. A tie with one source is lost where the source stops on the end
+    of its window, for one coefficient in 17 (5 of 5 fits that got there). A series raised at its first
+    pattern, from the declaration in its `constrain` hook.
+  - *The declaration had it too.* `tie()` refused 40 of 199 splits of a full site, and a formula 20 of 99.
+  - *Not reachable:* a size shared across wavelengths, since both patterns' limits bound the one column.
   - *Fix.* `params.vector.landed`. The table stores a value it computes from a tie on the limit it crossed,
     where the crossing is rounding. The write-back and its refusal are untouched, and so is the solver's
-    arithmetic, so a fit that finished before keeps its numbers. `tie()` and the joint table's two checks read it too.
+    arithmetic. A fit that finished before keeps its numbers: the other 25 of the 35 print the same values,
+    flags and findings to the last digit. `tie()` and the joint table's two checks read the function too.
   - *Settled by Claude, blind check agreed:* rounding is `lm._ROW_ROUNDING`, 1e-12 of the summed sizes of the
     tie's terms, which the driver already counts as a row's rounding. The largest crossing in 48000
     synthetic problems was 1.2e-14 of it. The alternatives were a few machine epsilons, which misses that tail,
@@ -1139,7 +1144,11 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     held at 0.6 and the site full.
   - *A limit on a formula's row still ends a profile's side on `"error"`.* The reach of a pin is a linear
     program, a formula is not linear, and following one needs a nonlinear solver.
-  - *Gates:* GATES
+  - *Gates* (Windows, Python 3.12, `[dev]`): params, ties, solver, interval and profile files with their slow
+    rows, 891 passed; the goldens, both solvers' files, series, joint and the validation matrix with slow
+    rows, 2685 passed, 312 skipped, 5 xfailed; tree-wide and docs files, fast rows, 3466 passed, 7 skipped.
+    No golden moved, and `python -m tests.reader_output` is unchanged. CI's lints pass; Vale was not run,
+    since no manual page changed. jax and torch are not installed here, so their rows are among the skips.
 
 - **2026-12-25 (the interval of a parameter in a three-way tie, a ghostshift runner)** — Three occupancies
   tied to fill one site now each get both ends from `profile_interval`. Branch `small-defects-1225`.
