@@ -909,7 +909,12 @@ read at that answer on both trees.
 
 *Tests.* `tests/test_structure_free_answer.py`, 30 rows. Of the 29 run on the old source 22 failed.
 The Rietveld rows, the cap row and the two stored-step rows passed there. Release note
-`issue2648.numbers-that-move.md`. Branch `pawley-chi2-1225`, no PR of its own.
+`issue2648.numbers-that-move.md`.
+*Gates* (Windows, `[dev]`, no jax or torch, so their rows skipped): the 194 test files the change can
+reach, 11254 passed and one failed. That one, in `test_api_choices.py`, read `refine.py` while its
+docstring was being edited, and the file passes on the final tree. Slow rows 231 passed, tree-wide
+files 2180 passed. Three Rietveld standards are bit-identical to the old source in curve, values
+and esds. The full suite did not run. Branch `pawley-chi2-1225`, no PR of its own.
 
 ### 2026-12-25 (19th session) — a Le Bail or Pawley stage no longer counts what an earlier stage left free
 
