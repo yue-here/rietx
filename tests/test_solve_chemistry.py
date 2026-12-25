@@ -29,6 +29,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
+from rietx import _atom_paths
 from rietx.crystallography.structure_factor import compile_phase_sites
 from rietx.indexing.extinction import DECISIVE_DELTA_BIC
 from rietx.model.forward import compile_model, d_spacings
@@ -105,8 +106,9 @@ def test_contact_set_is_the_geometry_tables(row):
         assert np.allclose(pos[chem.first[i]], xyz[i] - np.floor(xyz[i]))
         oracle = sorted(
             (j, *np.round(rot @ xyz[j] + tran + n - xyz[i], 7))
-            for j, rot, tran, n, _d in _neighbours(sites, values, 0, i, g, shifts,
-                                                    CONTACT_MAX_ANG))
+            for j, rot, tran, n, _d in _neighbours(
+                    sites, values, _atom_paths.bases(0, phase.atoms), i, g, shifts,
+                    CONTACT_MAX_ANG))
         sel = found.a == chem.first[i]
         mine = sorted((int(chem.site_of[b]), *np.round(pos[b] + s - pos[chem.first[i]], 7))
                       for b, s in zip(found.b[sel], found.shift[sel]))
