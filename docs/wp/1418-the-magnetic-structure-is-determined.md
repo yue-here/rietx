@@ -1270,10 +1270,10 @@ descent audit's refit takes the winner's variables and coordinates the same way.
 the magnetic phase's cell by its index reaches the parent's cell of a tied child. A trial continued
 after a budget stop keeps fixed what the plan's `turn_off` fixed by its end; it freed that again.
 
-*Four choices, settled by Claude on Mike's behalf, 2026-12-25: yes to all four* (magnetic path,
-#1075). The 2026-12-05 ruling (`docs/rulings.md`) is that a parameter a person or an agent fixed is
-never freed later by the package. It says nothing about ties. That a solve keeps the ties a caller
-declared is our extension of it, and these four go with it:
+*Four choices, settled by Claude on Mike's behalf, 2026-12-25: yes to all four.* They are on the
+magnetic path (#1075). The 2026-12-05 ruling (`docs/rulings.md`) is that a parameter a person or an
+agent fixed is never freed later by the package. It says nothing about ties. That a solve keeps the
+ties a caller declared is our extension of it, and these four go with it:
 
 1. A tie that could break refuses the whole solve, where one could drop it with a caveat.
 2. A tie the magnetic cell cannot state is kept, with a caveat, where nothing moves its rows. The
