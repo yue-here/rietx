@@ -105,7 +105,7 @@ import math
 import re
 from collections.abc import Collection, Sequence
 
-from .._atom_paths import SEGMENT, refuse_numbered
+from .._atom_paths import SEGMENT
 from .._writer import ProjectInUseError
 from ..crystallography.twins import carry_constraints
 from ..optimize.cancel import RefinementCancelled
@@ -256,7 +256,6 @@ def _refined_row(refinement, result, path: str):
     rows = refinement.parameters()
     current = next((r for r in rows if r.path == path), None)
     if current is None:
-        refuse_numbered([path], refinement.structure.phases)
         from ..refine import _path_hint  # lazy: refine imports strategy
         hint = _path_hint(path, [r.path for r in rows])
         raise ValueError(f"unknown parameter path {path!r}" + (f"; {hint}" if hint else ""))

@@ -2744,9 +2744,10 @@ class JointRefinement:
         """
         from .strategy.parameter_interval import profile_interval
 
+        refuse_retired_scope([path], "JointRefinement.profile_interval")
+        self.mtable.refuse_numbered([path], past_end=True)
         if self.result_ is None:
             raise RuntimeError("run a fit before profiling a parameter")
-        refuse_retired_scope([path], "JointRefinement.profile_interval")
         data = list(data)
         if len(data) != self.n_patterns:
             raise ValueError(f"{len(data)} patterns for {self.n_patterns} instruments")

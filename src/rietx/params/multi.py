@@ -2329,6 +2329,7 @@ class MultiParameterTable:
         value its tie last gave it.
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
+        self.refuse_numbered(globs, past_end=True)
 
         # a declared name matches as ``unhold`` matches one: by its joint name
         # or its bare path, so a tie declared per pattern is released by the

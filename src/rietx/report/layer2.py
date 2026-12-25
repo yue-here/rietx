@@ -38,6 +38,7 @@ from typing import get_args
 
 import numpy as np
 
+from .._atom_paths import refuse_numbered
 from .._nearmiss import check_choice
 from .._writer import ProjectInUseError
 from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coefficient
@@ -1122,7 +1123,8 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     ``reason`` says why for each: every match is fixed or locked, or the model
     has none.  Beside a path the trial did free, ``reason`` names the pattern
     whose every match the caller fixed, as a plan's ``HOLD_BLOCKED_PLAN`` does.
-    A path naming one fixed parameter outright raises.
+    A path naming one fixed parameter outright raises, and so does one naming
+    an atom by its place.
     """
     from ..refine import require_refinement
     from .apply import tie_axial_ratios_for, unreachable
@@ -1137,6 +1139,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
             observed_delta_chi2=0.0, accepted=False,
             reason="action carries no refinable parameter paths")
 
+    refuse_numbered(action.parameter_paths, refinement.structure.phases, past_end=False)
     # a row the caller fixed is not freed by the trial, which honours the
     # settings it copies: a literal naming one is refused (WP-2341, A9)
     refinement._refuse_fixed_scan(action.parameter_paths, "a verify trial")

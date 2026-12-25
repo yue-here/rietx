@@ -13,6 +13,7 @@ import pytest
 import rietx as rx
 from rietx import _atom_paths
 from rietx.io.projects.gsas2 import read_gsas2_gpx, to_structure
+from rietx.report import predict_then_verify
 from rietx.schemas.structure import ExpressionRestraint, LinearRestraint, ValueRestraint
 
 DATA = Path(__file__).parent / "data"
@@ -188,11 +189,12 @@ REFUSED = r"phases\.0\.atoms\.O5\."
     lambda ref, data: ref.untie("phases.0.atoms.4.biso"),
     lambda ref, data: ref.hold("phases.0.atoms.4.biso"),
     lambda ref, data: ref.unhold("phases.0.atoms.4.biso"),
+    lambda ref, data: ref.profile_interval(data, "phases.0.atoms.4.biso"),
     lambda ref, data: ref.set_vary("phases.0.atoms.4.dof.*"),
     lambda ref, data: ref.run_stage(data, rx.Stage("s", ["phases.0.atoms.4.dof.*"])),
     lambda ref, data: ref.fit(data, plan=rx.RefinementPlan(stages=[
         rx.Stage("a", ["phases.*.scale"]), rx.Stage("b", ["phases.0.atoms.4.biso"])])),
-], ids=["set_vary", "set_values", "tie", "tie source", "tie_equal", "untie", "hold", "unhold", "glob",
+], ids=["set_vary", "set_values", "tie", "tie source", "tie_equal", "untie", "hold", "unhold", "interval", "glob",
         "run_stage", "plan"])
 def test_a_counted_atom_is_refused_with_its_label(call):
     """The likeliest misuse: a script written for 1.14.0.  Nothing moves first."""
@@ -201,6 +203,27 @@ def test_a_counted_atom_is_refused_with_its_label(call):
     with pytest.raises(ValueError, match=REFUSED):
         call(ref, data)
     assert [(r.path, r.value, r.vary) for r in ref.parameters()] == before
+
+
+@pytest.mark.parametrize("call", [
+    lambda joint: joint.untie("phases.0.atoms.4.*"),
+    lambda joint: joint.untie("phases.*.atoms.4.*"),
+    lambda joint: joint.profile_interval([], "pattern.1.phases.0.atoms.4.biso"),
+], ids=["untie", "untie glob", "interval"])
+def test_a_counted_atom_is_refused_by_a_joint_fit(call):
+    ref, _ = _refinement()
+    joint = rx.JointRefinement(ref.structure, [ref.instrument, ref.instrument])
+    with pytest.raises(ValueError, match=REFUSED):
+        call(joint)
+
+
+def test_a_counted_atom_in_a_suggested_step_is_refused():
+    """A suggestion kept from before 0.64 said that the model has no such parameter."""
+    ref, data = _refinement()
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("s", ["phases.*.scale"], max_iter=3)]))
+    with pytest.raises(ValueError, match=REFUSED):
+        predict_then_verify(ref, data, rx.SuggestedAction(
+            kind="refine_biso", confidence=0.9, rationale="", parameter_paths=["phases.0.atoms.4.biso"]))
 
 
 def test_a_counted_atom_in_a_restraint_is_refused_with_its_label():

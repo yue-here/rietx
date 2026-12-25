@@ -7585,6 +7585,7 @@ class Refinement:
         """
         from .strategy.parameter_interval import profile_interval
 
+        _atom_paths.refuse_numbered([path], self.structure.phases)
         return profile_interval(self, data, path, level=level,
                                 max_refits=max_refits, cancel=cancel)
 
