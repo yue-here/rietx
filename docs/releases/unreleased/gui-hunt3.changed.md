@@ -12,3 +12,6 @@
   range. A region drawn after a fit was counted twice.
 - In the GUI the count beside the Parameters filter counts the rows shown. It gave the
   whole project's.
+- In the GUI's Background graph the **Terms** and **Stiffness** sliders take one arrow key
+  after another. They lost the focus after the first. Keys pressed while an edit is on its
+  way go as one edit.

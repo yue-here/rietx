@@ -18,6 +18,8 @@ playwright = pytest.importorskip("playwright")
 from tests.test_gui_inventory_browser import (  # noqa: E402
     _btn,
     _frames,
+    _graph,
+    _item,
     _model,
     _open,
     _revert,
@@ -264,6 +266,63 @@ def test_escape_in_a_bound_drops_it_and_a_click_elsewhere_keeps_it(page, served)
         assert regions() == [[15.25, 16.0]]
     finally:
         assert client.post("/api/project", {"excluded_regions": []})[0] == 200
+
+
+def _presses(page, slider, key: str = "ArrowRight", n: int = 3) -> list[str]:
+    """Focus a slider and press ``key`` ``n`` times, half a second apart, reading
+    its value after each. Nothing puts the focus back between them."""
+    slider.evaluate("e => { e.scrollIntoView({block: 'center'}); e.focus(); }")
+    seen = [slider.input_value()]
+    for _ in range(n):
+        page.keyboard.press(key)
+        page.wait_for_timeout(500)
+        seen.append(slider.input_value())
+    return seen
+
+
+def test_every_slider_takes_one_arrow_press_after_another(page, served):
+    _, client = served
+    background = lambda: client.get("/api/instrument")[1]["instrument"]["background"]  # noqa: E731
+    before = client.get("/api/instrument")[1]["instrument"]
+    try:
+        _graph(page, "Background")
+        terms = page.get_by_role("slider", name="Terms", exact=True)
+        _see(terms)
+        n = len(background()["coefficients"])
+        assert _presses(page, terms) == [str(n + k) for k in range(4)]
+        assert len(background()["coefficients"]) == n + 3
+        # faster than an edit lands: the last value is the one kept
+        for _ in range(3):
+            page.keyboard.press("ArrowLeft")
+        page.wait_for_timeout(1500)
+        assert (terms.input_value(), len(background()["coefficients"])) == (str(n), n)
+
+        # a Type chosen by key keeps its button for the next key
+        spline = _btn(page.get_by_role("group", name="Type"), "P-spline")
+        spline.focus()
+        page.keyboard.press("Enter")
+        stiffness = page.get_by_role("slider", name="Stiffness", exact=True)
+        _see(stiffness)
+        assert page.evaluate("document.activeElement.textContent") == "P-spline"
+        stops = [int(v) for v in _presses(page, stiffness)]
+        assert stops == [stops[0] + k for k in range(4)]
+
+        _graph(page, "Structure")
+        view = page.locator("[data-structview]").first
+        _see(view)
+        page.wait_for_timeout(1500)  # the atoms arrive, and enable the menu's items
+        view.click()
+        _item(page, "Drawing").first.click()
+        for slider in page.locator('.structpop input[type="range"]').all():
+            assert len(set(_presses(page, slider))) == 4
+        page.keyboard.press("Escape")
+
+        _model(page, "Interactive")
+        value = page.locator('.interactive input[type="range"]').first
+        assert len(set(_presses(page, value))) == 4
+        _revert(page)
+    finally:
+        assert client.patch("/api/instrument", {"instrument": before})[0] == 200
 
 
 def _select(page, two_theta: float, name: str):
