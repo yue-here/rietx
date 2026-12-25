@@ -413,7 +413,8 @@ def test_where_a_refit_stops_moves_no_end(scale, hump, monkeypatch):
     ref, result, data = _fitted(scale, hump)
     esd = result.qpa.phases[1].weight_fraction_stderr
     shipped = _range_at(monkeypatch, ref, data)
-    assert _range_at(monkeypatch, ref, data, STOP_ESD=1e-4) == pytest.approx(
+    assert _range_at(monkeypatch, ref, data,
+                     FRACTION_PROFILE_STOP_ESD=1e-4) == pytest.approx(
         shipped, abs=0.02 * esd)
 
 
