@@ -955,8 +955,12 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded(tmp_path):
     state, = type(node).model_validate_json(node.model_dump_json()).state.reflections
     assert np.isfinite(state.intensity).all()
     # the solve's own, which the result extracts once more on the answer's
-    # windows (#2648): 1.6e-3 relative at most here, on an off-data line
-    np.testing.assert_allclose(state.intensity, cp.hkl_intensity, rtol=5e-3)
+    # windows (#2648): 1.6e-3 relative at most here, on an off-data line.  Four
+    # lines past the data end at nothing: 0.0 on one platform, and 5e-13 against
+    # 2e-13 on another.  So 1e-9 of the largest line, 3e-6 here, counts as equal.
+    # The smallest line with an intensity of its own is 0.36.
+    np.testing.assert_allclose(state.intensity, cp.hkl_intensity, rtol=5e-3,
+                               atol=1e-9 * float(cp.hkl_intensity.max()))
     merged = {tuple(h) for g in state.merged_groups for h in g.hkl}
     assert {tuple(h) for h, sd in zip(state.hkl, state.stderr, strict=True)
             if np.isinf(sd)} == blank | merged
