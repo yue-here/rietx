@@ -5,3 +5,4 @@
   one can be typed. In the Interactive tab a click elsewhere now takes a typed number.
   **Esc** now drops the text typed in a region's bound, a search setting or a series
   value.
+- In the GUI a click on the word **Restrain** ticks its box. It closed the editor.

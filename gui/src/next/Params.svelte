@@ -2303,12 +2303,11 @@
   }
 
   /** Mouse-down inside the popover keeps focus in the editor, so pressing a
-   *  button or the Restrain word never commits first; its own fields still
-   *  take focus. */
+   *  button, or Restrain by its box or its word, never commits first; its own
+   *  fields still take focus. The click that follows still ticks the box. */
   function popoverDown(event: MouseEvent) {
     const target = event.target as HTMLElement;
     if (target instanceof HTMLInputElement && target.type !== "checkbox") return;
-    if (target.closest("label")) return;
     event.preventDefault();
   }
 
@@ -3687,6 +3686,9 @@
   }
 
   label.pl {
+    /* Chromium drops a click on a label that can be selected while text is
+       selected, as the value in the editor is */
+    user-select: none;
     cursor: pointer;
   }
 

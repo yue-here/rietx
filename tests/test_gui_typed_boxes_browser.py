@@ -150,6 +150,20 @@ def test_a_restraint_typed_and_entered_is_applied(page, served):
     assert _restraint(client)["target"] == 0.4
 
 
+def test_a_click_on_the_word_restrain_ticks_its_box(page):
+    popover = _value(page, "phases.0.atoms.La.biso")
+    box = popover.get_by_role("checkbox")
+    assert not box.is_checked()
+    word = popover.locator("label.pl").bounding_box()
+    for ticked in (True, False):
+        page.mouse.click(word["x"] + word["width"] - 6, word["y"] + word["height"] / 2)
+        _frames(page)
+        assert _open_popover(page) and box.is_checked() is ticked
+    page.keyboard.press("Escape")
+    _frames(page)
+    assert not _open_popover(page)
+
+
 def test_a_variables_limits_are_read_together(page, served):
     _, client = served
     panel = page.locator("section.model")
