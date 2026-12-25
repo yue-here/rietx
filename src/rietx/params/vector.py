@@ -616,20 +616,6 @@ PARENT_CELL_DRIFT_TOL = 1e-9
 #: tighter).  #1224 moved this from a tier-3 fraction of ½.
 PARENT_STRAIN_PD_MARGIN = 1e-9
 
-#: Fraction of the value a stage *starts from* that a cell length may travel
-#: within that stage, and an additive pad in Å so a small cell is not held
-#: tighter than a large one in absolute terms.
-CELL_WINDOW_FRACTION = 0.05
-CELL_WINDOW_PAD_A = 0.05
-
-#: The same window for a cell angle, in degrees.
-CELL_WINDOW_ANGLE_DEG = 2.0
-
-#: Absolute floor on a cell length (Å).  TOPAS's number; no crystal has a
-#: lattice repeat this short, so it is a floor on nonsense rather than a
-#: refinement bound.
-CELL_MIN_LENGTH_A = 1.5
-
 #: Unconditional post-solve safety window (fraction, degrees): the
 #: **trigger** for a runaway, never a value anything is moved to.  See
 #: ``refine.reset_cell_runaway``, which tests every cell parameter that is
@@ -645,64 +631,54 @@ CELL_MIN_LENGTH_A = 1.5
 #: driver would move every other value it also reaches, which is not this
 #: function's decision to make.  Such an escape is named instead, never
 #: silently passed through: see ``refine._vars_driven_cell_escapes`` and the
-#: review of #385 finding 1.  ``phase_support`` (the screen behind
-#: ``cell_window``'s own
-#: window above, and ``refine._hold_unsupported_phases``, WP-1301) is a
+#: review of #385 finding 1.  The hold on a phase the data cannot see
+#: (``refine._hold_unsupported_phases``, WP-1301) is a
 #: per-phase test and cannot see a *joint* degeneracy: two free
 #: phases sharing a near-identical cell trade scale against each other along
 #: an axis that is exactly as flat as an absent phase's, and the phase that
 #: ends up walking it can be the one with the real, undiminished scale — its
 #: own modelled contribution never drops below
-#: :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, so neither the window
-#: nor the hold ever applies to it.  Measured (a multi-phase in-situ
+#: :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, so the hold never
+#: applies to it.  Measured (a multi-phase in-situ
 #: series, 2026-09-17): a synthetic two-phase LaB6 pattern, one copy at full scale
 #: and a second at a 2 % trace with the *same* starting cell, freeing scale
 #: and cell together in one stage — the fully-supported phase's own cell
 #: (not the trace phase's) ran 4.1566 -> 3803 Å in twenty TRF iterations of
-#: that one stage, unwindowed the whole time, and crashed the next stage's
-#: ``generate_reflections`` with the WP-1110 refusal before
-#: ``freeze_cell_windows`` for that next stage ever ran.
+#: that one stage and crashed the next stage's
+#: ``generate_reflections`` with the WP-1110 refusal.
 #:
 #: Applied to the *outcome*, never as a live solver bound: a bound scipy's
 #: TRF actually sees changes its trust-region step scaling even when never
-#: hit (measured, WP-1110: windowing an honest phase's cell alone took the
+#: hit (measured, WP-1110: bounding an honest phase's cell alone took the
 #: IUCr ``cpd-1c`` collapsed refit from 82 to its 400-iteration budget and
-#: left it at a worse Rwp) — which is exactly why the support-based window
-#: is restricted to phases judged invisible rather than applied to every free
-#: cell, and why this fallback cannot be a second live bound without costing
-#: every other test's iteration count and pinned digits.  A stage that never
+#: left it at a worse Rwp).  A stage that never
 #: leaves this window (every one WP-1110's own 51-transition survey measured:
 #: worst honest single-stage move 2.8e-4 relative, five orders inside it) is
 #: therefore bit-identical whether or not this check exists at all.
-#: ±15 % is three times :data:`CELL_WINDOW_FRACTION` — wide enough that no
+#: ±15 % is wide enough that no
 #: real measurement needs it (thermal expansion and a composition swing are
 #: each a few percent at most) and narrow enough that an escaping cell is
 #: caught in Å rather than left to reach the thousands.  It fired in none of
 #: WP-1523's 104 fits.
+#:
+#: Until 1.15 a stage also bounded an unseen phase's cell at a third of this.
+#: The hold (WP-1301) holds such a column first, so that window bounded a free
+#: cell in none of the 3 060 solves counted and was removed (WP-2017 group H).
 CELL_SAFETY_FRACTION = 0.15
-CELL_SAFETY_ANGLE_DEG = 3.0 * CELL_WINDOW_ANGLE_DEG
+CELL_SAFETY_ANGLE_DEG = 6.0
 
-#: A cell angle is degenerate at 0° and 180° — the metric tensor is singular
-#: there — so the window is clipped inside them.
-_ANGLE_MIN_DEG = 1.0
-_ANGLE_MAX_DEG = 179.0
+#: Added to a length's side of that window, Å: TOPAS's own pad (Technical
+#: Reference Version 9 § 2.17, Table 2-1).  On a 10 Å cell the check fires at
+#: 1.55 Å and not at 1.50.
+CELL_SAFETY_PAD_A = 0.05
 
 
-def _cell_parameter_name(path: str, *, phases: set[int] | None) -> str | None:
-    """``"phases.0.cell.a"`` → ``"a"`` when phase 0 is in ``phases``, else None.
+def _cell_parameter_name(path: str) -> str | None:
+    """``"phases.0.cell.a"`` → ``"a"``, and ``None`` for any other path.
 
-    ``phases=None`` means *any* phase — asked only by ``refine``'s
-    unconditional post-solve safety net (``reset_cell_runaway`` and the
-    helpers that name, word and withhold around it), which reads every cell
-    path regardless of which phase it belongs to.
-    (:meth:`ParameterTable.bounds` never passes ``None`` here: it calls this
-    with ``phases=windowed``, the support-based window's own set from
-    ``freeze_cell_windows``, which asks only of the phases that declared.)
-
-    Read off the path rather than recorded on the :class:`Entry`, because the
-    window is applied at the optimiser interface and the entries there arrive
-    from :meth:`ParameterTable.bounds` (or the safety net above) with nothing
-    but their paths to go on.
+    Asked by ``refine``'s post-solve safety net (``reset_cell_runaway`` and the
+    helpers that name, word and withhold around it), of every phase's cell.
+    Read off the path rather than recorded on the :class:`Entry`.
     """
     parts = path.split(".")
     # a phase's own cell, or the parent's cell a ``Phase.parent_cell`` child
@@ -712,155 +688,21 @@ def _cell_parameter_name(path: str, *, phases: set[int] | None) -> str | None:
             len(parts) == 5 and parts[0] == "phases" and parts[2] == "parent_cell"
             and parts[3] == "cell"):
         name = parts[-1]
-        if name not in _CELL_NAMES:
-            return None
-        try:
-            ip = int(parts[1])
-        except ValueError:
-            return None
-        return name if phases is None or ip in phases else None
+        return name if name in _CELL_NAMES and parts[1].isdigit() else None
     return None
 
 
-def cell_window(name: str, value: float, lo: float, hi: float,
-                *, path: str | None = None,
-                fraction: float = CELL_WINDOW_FRACTION,
-                angle_deg: float = CELL_WINDOW_ANGLE_DEG) -> tuple[float, float]:
-    """The default bounds on one cell parameter, anchored at ``value``.
+def cell_ran_away(name: str, start: float, value: float) -> bool:
+    """Whether cell parameter ``name`` left its window about ``start``.
 
-    ``fraction``/``angle_deg`` default to the per-phase-support window's own
-    constants; ``refine.reset_cell_runaway`` passes
-    :data:`CELL_SAFETY_FRACTION`/:data:`CELL_SAFETY_ANGLE_DEG` instead, three
-    times as wide, to find a cell that escaped during a stage regardless of
-    which phase it belonged to — see that constant's docstring.  Every
-    existing caller of this function keeps the old numbers.
-
-    **Why a cell needs a default bound at all.**  Every structural parameter of
-    a phase reaches the pattern only through ``scale × |F|² × profile``, so a
-    phase whose scale has fallen to its floor contributes a *flat direction*:
-    moving its cell changes the calculated pattern by nothing, the Jacobian
-    column is zero to within noise, and the trust region wanders along it.  The
-    fit still reports ``converged`` — the runaway parameter genuinely does not
-    affect Rwp — while the reflection count grows with the cell volume until
-    :func:`~rietx.crystallography.symmetry.generate_reflections` refuses
-    outright, hundreds of stages downstream of the cause.  Measured in WP-1110:
-    an absent phase went 5.2 → 25.6 Å in one synthetic fit (Rwp 0.0415,
-    ``converged``), and two independent agents drove real phases to a ≈ 39 293 Å
-    and a ≈ 40 000 Å on a 68-pattern series.
-
-    **The shape is TOPAS's** (TOPAS-Academic v8 Technical Reference § 2.17,
-    Table 2-1), which bounds ``a, b, c`` by ``Max(1.5, 0.995·Val − 0.05)`` to
-    ``1.005·Val + 0.05`` and the angles by ``Val ± 0.2``, re-evaluating ``Val``
-    every iteration — *"hard limits are avoided where possible; instead,
-    parameter values move within a range during an iteration."*  A moving
-    window is not available here: a stage hands ``scipy.optimize.least_squares``
-    one fixed ``bounds`` pair.  So the window is re-anchored at every **stage**
-    compile instead — this table is rebuilt there, and ``apply_to_models``
-    writes back only ``Parameter.value``, so the window never enters the stored
-    structure and a cell that legitimately drifts across a series re-anchors on
-    every stage of every pattern.
-
-    That makes the fraction a stage's worth of TOPAS travel rather than an
-    iteration's, and 0.5 % per iteration compounds to 5.1 % over ten.  WP-1110
-    measured the other side of it: across 51 stage transitions of the 11-BM NAC
-    and SRM 660c protocols the widest honest single-stage move was 2.8e-4
-    (median 9.2e-8), a synthetic LaB₆ started 1 % wrong closed the whole gap in
-    one stage at 9.9e-3, and started 3 % wrong the fit failed on its own (Rwp
-    0.96) with the basin, not any bound, as the obstacle.  So
-    :data:`CELL_WINDOW_FRACTION` clears the widest legitimate single-stage move
-    by 5× and the real-protocol one by 180×.
-
-    **A finite stored bound is the caller's claim and is kept**, per side —
-    TOPAS's *"user defined min/max limits override the defaults"*.  Only an
-    infinite side is a side on which nobody made a claim, and ±inf is what a
-    :class:`~rietx.schemas.common.Parameter` carries when its bounds were never
-    set.  That test is used rather than ``model_fields_set`` because it has to
-    survive a JSON round trip, where every field arrives "set".
-
-    **It is applied only to phases the data cannot see** — the set
-    ``run_least_squares`` freezes through
-    :meth:`ParameterTable.freeze_cell_windows`, off the screen
-    :meth:`~rietx.model.forward.CompiledModel.phase_support` at the stage
-    start, where there is no Jacobian for the scale's significance — and that
-    restriction is measured, not conservatism.  A window is not free: scipy's
-    TRF derives its per-coordinate trust-region scale from the distance to the
-    bounds, so bounding a cell changes the *step* the solver takes in it even
-    when the bound is never reached.  Measured on the IUCr round robin's
-    chained ``cpd-1c``, whose cell finishes 0.24 Å inside a ±5 % window and
-    never touches it: windowing every phase took the collapsed warm refit from
-    82 iterations to its 400-iteration budget, and it stopped at Rwp 0.1501
-    against 0.1079 — just good enough to clear ``sequential``'s reseed fence, so
-    the pattern was accepted rather than rescued and its corundum fraction came
-    back 9.04 wt % against 6.30. A bound that silently degrades a fit nothing
-    reports is the failure this WP exists to remove, not a cost worth paying on
-    phases that were never going to run away.
-
-    (The same sweep found ±10 % and wider *beating* unbounded on that pattern —
-    82 iterations against 641, same answer — because finite bounds precondition
-    a badly-scaled problem.  That is a speed lead for the v1.1 harness WPs, not
-    something to take here: a correction does not ship on an Rwp comparison, and
-    this one's evidence is a diagnostic.)
-    **A value no cell can take is refused here, by name.**  The clamp below
-    keeps the window from excluding where the parameter already is, and a
-    *positive* length under :data:`CELL_MIN_LENGTH_A` therefore keeps its
-    window and travels — a cell below the floor is a model to refuse where
-    there is a diagnostics channel (the rule in ``crystallography.cif`` one
-    rank up), not a bound to raise on here.  But a length ``≤ 0`` or an angle
-    outside ``(0°, 180°)`` is not a short cell, it is not a cell: the metric
-    tensor is singular or indefinite there, and the clamp turns it into a
-    *degenerate* window, because ``value·(1 + f) + pad < value`` once
-    ``value ≤ −pad/f`` snaps both ends onto ``value``.  ``least_squares``
-    then raises ``Each lower bound must be strictly less than each upper
-    bound``, which names no parameter, nothing about cells and nothing about
-    the phase — measured in WP-1130, where a trigonal ``a`` ran to −42.7 Å
-    during a cumulative stage and the traceback said none of that.  So the
-    raise is made here instead, carrying ``path``.  The postcondition is the
-    point and is asserted at the end: this function never returns
-    ``lo >= hi``.
+    :data:`CELL_SAFETY_FRACTION` of a length plus :data:`CELL_SAFETY_PAD_A`, and
+    :data:`CELL_SAFETY_ANGLE_DEG` of an angle, either
+    way.  A value that is not a number has left it.
     """
-    where = repr(path) if path is not None else f"cell parameter {name!r}"
     if name in ("alpha", "beta", "gamma"):
-        if not 0.0 < value < 180.0:
-            raise ValueError(
-                f"{where} is {value}°, which is not a cell angle: the metric "
-                "tensor is singular at 0° and 180° and indefinite outside "
-                "them.  Refuse the model rather than bounding it — a cell "
-                "this far out is a transcription or a diverged stage, not a "
-                "parameter to window.")
-        window_lo = max(_ANGLE_MIN_DEG, value - angle_deg)
-        window_hi = min(_ANGLE_MAX_DEG, value + angle_deg)
-    else:
-        if not value > 0.0:
-            raise ValueError(
-                f"{where} is {value} Å, which is not a cell length.  Refuse "
-                "the model rather than bounding it — a cell this far out is a "
-                "transcription or a diverged stage, not a parameter to "
-                f"window.  (A positive length below the {CELL_MIN_LENGTH_A} Å "
-                "floor is left alone here and reported where there is a "
-                "diagnostics channel.)")
-        window_lo = max(CELL_MIN_LENGTH_A,
-                        value * (1.0 - fraction) - CELL_WINDOW_PAD_A)
-        window_hi = value * (1.0 + fraction) + CELL_WINDOW_PAD_A
-    # never propose a window that excludes where the parameter already is: a
-    # cell below the floor is a model to refuse elsewhere, not a bound to raise
-    # on here (ParameterTable has no diagnostics channel — the rule in
-    # crystallography.cif one rank up)
-    window_lo, window_hi = min(window_lo, value), max(window_hi, value)
-    out_lo = window_lo if lo == -np.inf else lo
-    out_hi = window_hi if hi == np.inf else hi
-    if not out_lo < out_hi:
-        # The window branches above cannot produce this (both clamp around
-        # ``value``), so it is always a *stored* bound pair that has no
-        # interior: ``min == max`` passes the schema's ``min <= value <= max``
-        # and reaches here whenever such an entry is also free.  Kept because
-        # the caller hands scipy this pair directly and a degenerate one is
-        # what WP-1130 came here for.
-        raise ValueError(
-            f"{where}: the window for value {value} is degenerate, "
-            f"[{out_lo}, {out_hi}].  A stored bound pair with no interior "
-            "(min == max) on a free parameter is the way to reach this; "
-            "fix the model rather than refining against it.")
-    return out_lo, out_hi
+        return not abs(value - start) <= CELL_SAFETY_ANGLE_DEG
+    return not abs(value - start) <= (
+        CELL_SAFETY_FRACTION * abs(start) + CELL_SAFETY_PAD_A)
 
 
 #: The sample strain terms this cap covers, in the units each one is stored in:
@@ -976,8 +818,7 @@ def strain_cap(tt_min: float, tt_max: float) -> float:
     the sample that only a reader can settle, off
     ``RefinementResult.microstructure``.
 
-    **Enforced at stage granularity**, exactly like :func:`cell_window`, and
-    with the same consequence: a single stage that starts below the cap is
+    **Enforced at stage granularity**: a single stage that starts below the cap is
     unbounded and can cross it, and the *next* stage — plans are cumulative,
     so a strain term freed once stays free — pulls it back and reports
     ``BOUND_HIT``.  A fence to be pulled back behind, not one it is forbidden
@@ -1011,7 +852,7 @@ def strain_cap_hi(name: str, value: float, hi: float, cap: float) -> float:
     * **A finite stored bound is the caller's claim and is kept.**  ``±inf`` is
       what a :class:`~rietx.schemas.common.Parameter` carries when nobody set
       its bounds, so an infinite side is the only side on which no claim was
-      made — :func:`cell_window`'s rule, and TOPAS's *"user defined min/max
+      made — TOPAS's rule, *"user defined min/max
       limits override the defaults"*.  Setting ``max`` on the parameter is
       therefore also the one-line way to switch this cap off: any finite value,
       including a deliberately enormous one, outranks it.
@@ -1273,16 +1114,15 @@ def tie_window(lo: float, hi: float, coeff: float,
     not, whereas the inner box would quietly delete solutions the caller asked
     for.  An unbounded co-source gives ±inf here, which is the honest answer.
 
-    Applied in :meth:`ParameterTable.bounds` beside :func:`cell_window`,
+    Applied in :meth:`ParameterTable.bounds` beside
     :func:`strain_cap_hi` and :func:`size_cap_hi`, and for the same reason they
     live there: it is a **solver** bound for the stage about to run, derived
     from two declarations the caller already made, never a fact about the
     stored parameter — so it must not surface through ``ParameterRow`` or the
-    ``.rxt`` document as a claim nobody wrote.  **Last of the four, and that is
-    load-bearing**: :func:`cell_window` reads an infinite side as the side
-    nobody claimed, so a window applied ahead of it would pass as a claim the
-    caller never made and switch the runaway guard off (measured: the cell comes
-    back at the dependent's own [0, 100] instead of [3.89877, 4.41443]).
+    ``.rxt`` document as a claim nobody wrote.  **Last of the three, and that is
+    load-bearing**: the two caps read an infinite side as the side
+    nobody claimed, so a window applied ahead of them would pass as a claim the
+    caller never made and switch the cap off.
 
     **Prior art.**  TOPAS honours bounds inside the matrix solve and lets a
     limit itself be an expression of other parameters (Coelho, 2018,
@@ -1566,9 +1406,6 @@ class ParameterTable:
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
         #: on the isotropic ray without rebuilding the symmetry basis
         self._strain_unit: dict[str, np.ndarray] = {}
-        #: phases whose cells take the default window this stage, or None for
-        #: "no claim made" — see :meth:`freeze_cell_windows`
-        self._cell_window_phases: set[int] | None = None
         #: the stage's strain cap, or ``None`` for "no claim made" —
         #: see :meth:`freeze_strain_cap`
         self._strain_cap: float | None = None
@@ -5536,28 +5373,15 @@ class ParameterTable:
         s = self._value_scale.get(e.path)
         return e.value if s is None else e.value / s
 
-    def freeze_cell_windows(self, phases: set[int] | None) -> None:
-        """Declare which phases' cells get the default window this stage.
-
-        Frozen at stage compile like every other per-stage decision, and
-        ``None`` means **no claim made** and windows nothing — the
-        ``moving_paths`` convention, where an empty set is the claim that
-        nothing needs one.  Held on the table rather than passed to
-        :meth:`bounds` so that every reader agrees: ``run_least_squares`` solves
-        against these bounds and ``staged.check_guards`` calls ``bounds()``
-        again afterwards to decide ``at_bounds``, and a window the solver used
-        but the guard did not see would be a bound hit nothing could report.
-        """
-        self._cell_window_phases = phases
-
     def freeze_strain_cap(self, cap: float | None) -> None:
         """Declare the sample-strain cap (a width, deg 2θ) for this stage.
 
         ``None`` means **no claim made** and caps nothing — the
-        ``freeze_cell_windows`` convention.  The number comes from the fitted
+        ``moving_paths`` convention.  The number comes from the fitted
         2θ range (:func:`strain_cap`), which is a property of the *data*, so it
         is frozen where every other per-stage decision is and held on the table
-        for the same reason cell windows are: ``run_least_squares`` solves
+        rather than passed to :meth:`bounds`, so that every reader agrees:
+        ``run_least_squares`` solves
         against these bounds and ``staged.check_guards`` calls ``bounds()``
         again afterwards to decide ``at_bounds``, and a cap the solver used but
         the guard did not see would be a bound hit nothing could report.
@@ -5568,7 +5392,7 @@ class ParameterTable:
         """Declare the sample-size cap (a width, deg 2θ) for this stage.
 
         ``None`` means **no claim made** and caps nothing — the
-        ``freeze_cell_windows``/``freeze_strain_cap`` convention.  The width
+        ``freeze_strain_cap`` convention.  The width
         comes from :func:`size_cap` (the fitted 2θ range, a property of the
         *data*), and is held on the table
         for the same reason the strain cap is: the solver used it and
@@ -5642,39 +5466,31 @@ class ParameterTable:
     def bounds(self) -> tuple[np.ndarray, np.ndarray]:
         """Internal-space bounds for the free vector, in ``free_paths`` order.
 
-        This is where :func:`cell_window`, :func:`strain_cap_hi`,
+        This is where :func:`strain_cap_hi`,
         :func:`size_cap_hi` and :func:`tie_window` are applied, rather than on
-        the :class:`Entry`, and the distinction is the point: all four are
+        the :class:`Entry`, and the distinction is the point: all three are
         **solver** bounds for the stage about to run, not facts about the
         stored parameter.  Putting any of them on the entry would surface it
         through ``ParameterRow`` and the ``.rxt`` document, both of which tell a
         reader that bounds come from the schema — and there it would read as a
         claim the caller never made.
-        ``bound_findings`` is fed from here, so a cell that reaches its window,
-        a strain/size term held at its cap, or a tie source held where its
+        ``bound_findings`` is fed from here, so a strain/size term held at its cap, or a tie source held where its
         dependent's own limits put it (:func:`tie_window`) is still reported.
 
-        **They do not commute, and a new one goes last.**  :func:`cell_window`
+        **They do not commute, and a new one goes last.**  Each cap
         reads an *infinite* side as the side nobody claimed and applies its
-        runaway default only there, so anything that makes a side finite ahead
-        of it passes as a claim the caller never made and disarms the guard —
-        measured, an unsupported phase's cell came back at a tied dependent's
-        [0, 100] instead of [3.89877, 4.41443].  Each of the four only ever
-        narrows, so appending a fifth is always safe and inserting one is not
+        default only there, so anything that makes a side finite ahead
+        of it passes as a claim the caller never made and disarms it.
+        Each of the three only ever
+        narrows, so appending a fourth is always safe and inserting one is not
         (WP-1119).
         """
-        windowed = getattr(self, "_cell_window_phases", None)
         cap = getattr(self, "_strain_cap", None)
         size_cap_width = getattr(self, "_size_cap", None)
         lo, hi = [], []
         for i in self._free_idx:
             e = self.entries[i]
             e_lo, e_hi = e.lo, e.hi
-            if windowed:
-                cell_name = _cell_parameter_name(e.path, phases=windowed)
-                if cell_name is not None:
-                    e_lo, e_hi = cell_window(cell_name, e.value, e_lo, e_hi,
-                                             path=e.path)
             if cap is not None:
                 strain_name = _strain_parameter_name(e.path)
                 if strain_name is not None:
@@ -5685,14 +5501,11 @@ class ParameterTable:
                     e_hi = size_cap_hi(size_name, e.value, e_hi, size_cap_width)
             tied_window = self._tie_windows.get(i)
             if tied_window is not None:
-                # **last of the four, and the order is load-bearing.**
-                # ``cell_window`` branches on whether a side is infinite — an
-                # infinite one being the side nobody claimed — so a tie window
-                # applied ahead of it would hand it a finite bound the caller
-                # never wrote and suppress the runaway guard it exists to be.
-                # Narrowing afterwards cannot: every one of the three only ever
-                # narrows, so intersecting last is the tightest of all four and
-                # leaves each of their decisions reading the stored bounds.
+                # **last of the three, and the order is load-bearing.**  Each
+                # cap branches on whether a side is infinite — an infinite one
+                # being the side nobody claimed — so a tie window applied ahead
+                # of it would hand it a finite bound the caller never wrote and
+                # switch it off.  Narrowing afterwards cannot.
                 e_lo, e_hi = max(e_lo, tied_window[0]), min(e_hi, tied_window[1])
             domain = self._strain_domain.get(e.path)
             if domain is not None:

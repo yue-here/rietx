@@ -75,9 +75,14 @@ from .schemas import (
 )
 from .strain import _Drawn, drawn_phases
 
-#: r grid (log-spaced) searched per candidate axis.  Wide enough for severe
-#: platy/needle habits; it brackets the minimum, which is then solved for.
-_R_GRID = np.geomspace(0.25, 4.0, 121)
+#: The widest March r searched per candidate axis, and its inverse the
+#: narrowest: a plate or needle habit severe enough that a texture past it is
+#: reported as "no r inside" the range rather than given a number.
+_R_GRID_LIMIT = 4.0
+#: How many r the search is read at, log-spaced.  They bracket the minimum,
+#: which is then solved for.
+_R_GRID_N = 121
+_R_GRID = np.geomspace(1.0 / _R_GRID_LIMIT, _R_GRID_LIMIT, _R_GRID_N)
 
 #: orbit members × r values evaluated in one block by :func:`_best_r`:
 #: 2²¹ elements, 16 MB per array of that shape (a block holds a few), which

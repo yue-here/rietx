@@ -39,6 +39,17 @@ point's fraction lies in the 95 % profile set for W, so the range is an inner
 bound on it.  The χ² is the data's own Σ w·Δ², the quantity that calibration
 is about; penalty rows (a P-spline's, restraints) are not in it.
 
+**The default grid finds the basins; refits between its points measure them.**
+A width the pattern fixes well is admissible over a few percent of itself, and
+the grid steps by a factor of 2.3.  On nine synthetic fits of 3.4-58 wt% the
+grid alone put the ends up to 1.4 esd inside the profile's own, and on four its
+only admissible width was the fit's (WP-2017 group O).  So a width lower in χ²
+than both its neighbours is followed to the bottom of its basin (Brent, 1973),
+and wherever admissibility changes between two neighbours, the fit's own width
+among them, :func:`_solve_end` refits until Δχ² sits on the cut.  Both start
+from the refit they narrow in on, so they stay in its basin.  A caller's
+own ``fwhm`` grid is run as given.
+
 **Read-only by construction**: every refit runs on a branch (or on a copy of
 the models where the caller disabled history), with ``telemetry=False``
 because the package discards these fits and a caller reads only the profile
@@ -48,10 +59,11 @@ because the package discards these fits and a caller reads only the profile
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Sequence
+from contextlib import contextmanager, suppress
 
 import numpy as np
+from scipy.optimize import minimize_scalar
 
 from .. import _writer
 from ..schemas.common import Diagnostic
@@ -63,6 +75,7 @@ from ..schemas.fraction import (
     FractionProfile,
     FractionProfilePoint,
 )
+from ..schemas.interval import PARAMETER_INTERVAL_CHI2_TOL
 
 #: The phase's isotropic width terms, in the order a default profile scans
 #: them.  A Stephens block (``microstrain.dof.*``) is not an axis: it locks
@@ -92,6 +105,56 @@ def width_value(term: str, fwhm: float, theta_deg: float) -> float:
     if term == "gauss_size":
         return (fwhm * math.cos(th)) ** 2
     raise ValueError(f"{term!r} is not a width term; axes are {WIDTH_TERMS}")
+
+
+def width_fwhm(term: str, value: float, theta_deg: float) -> float:
+    """The FWHM (deg 2θ) that ``value`` of ``term`` contributes at θ, the
+    inverse of :func:`width_value`."""
+    ratio = max(value, 0.0) / width_value(term, 1.0, theta_deg)
+    return ratio if term.startswith("lor_") else math.sqrt(ratio)
+
+
+class _Unmeasured(Exception):
+    """A refit gave no fraction, so the search it belongs to stops there."""
+
+
+def _solve_end(chi2: Callable[[float], float],
+               inside: tuple[float, float], outside: tuple[float, float],
+               best: float, cut: float) -> None:
+    """Refit between an admissible width and an inadmissible one until Δχ² is
+    on the cut.
+
+    ``inside`` and ``outside`` are (FWHM, χ²) and ``chi2`` refits at one FWHM.
+    It stops at an admissible width whose Δχ² is within
+    :data:`~rietx.schemas.interval.PARAMETER_INTERVAL_CHI2_TOL` of the cut, so
+    the range stays an inner bound.  The root is √Δχ²'s, linear in the width on
+    a quadratic basin, by false position with the Illinois step (Dowell &
+    Jarratt, 1971, BIT 11, 168).  Where χ² jumps across the cut, no width is on
+    it, and the search ends with the jump pinned to 1e-9 of the width.
+    """
+    goal = math.sqrt(1.0 - 0.5 * PARAMETER_INTERVAL_CHI2_TOL)
+
+    def height(delta: float) -> float:
+        return math.sqrt(max(delta, 0.0) / cut) - goal
+
+    x_in, x_out = inside[0], outside[0]
+    d_in = inside[1] - best
+    h_in, h_out = height(d_in), height(outside[1] - best)
+    side = 0
+    while (d_in < (1.0 - PARAMETER_INTERVAL_CHI2_TOL) * cut
+           and not math.isclose(x_in, x_out)):
+        x = x_in - h_in * (x_out - x_in) / (h_out - h_in)
+        delta = chi2(x) - best
+        if delta <= cut:
+            x_in, d_in, h_in = x, delta, height(delta)
+            if side == 1:
+                h_out *= 0.5
+            side = 1
+        else:
+            x_out, h_out = x, height(delta)
+            if side == -1:
+                h_in *= 0.5
+            side = -1
 
 
 def default_fwhm_grid(span_deg: float) -> list[float]:
@@ -228,35 +291,115 @@ def profile_fraction(refinement, data, phase: int | str, *,
     cut = FRACTION_PROFILE_DCHI2 * stats.chi2 * inflation ** 2
     chi2_fit = data_chi2(stats)
 
+    def refit(trial, axis: str, f: float) -> FractionProfilePoint:
+        term = axis.rsplit(".", 1)[1]
+        value = width_value(term, f, theta_mid)
+        point = dict(axis=axis, value=value, fwhm=f, admissible=False)
+        try:
+            trial.set_values({axis: value})
+            # under the settings the caller's fit ended on, stopped on the
+            # solver's 1e-9 as an interval refit is (WP-2317): a profile
+            # compares χ² between refits
+            r = trial._run_refit(data, f"profile:{axis}", to_minimum=True)
+        except _writer.ProjectInUseError:
+            raise             # says nothing about this point
+        except Exception as exc:  # an unmeasurable point, not a crash
+            return FractionProfilePoint(**point, error=str(exc))
+        w = r.qpa.phases[index].weight_fraction if r.qpa is not None else None
+        return FractionProfilePoint(
+            **point, weight_fraction=w, chi2=data_chi2(r.statistics),
+            rwp=r.statistics.rwp,
+            error=None if w is not None else "no QPA at this point: the "
+            "refit left the scales unable to form fractions",
+            status=r.stages[-1].status if r.stages else r.status,
+            node_id=r.node_id)
+
+    def pinned(axis: str, parent=refinement):
+        trial = parent._trial()
+        trial._pin([axis])      # this row only (``Refinement._pin``)
+        return trial
+
     points: list[FractionProfilePoint] = []
+    #: (axis, FWHM) → a branch standing at that refit, or at the fit itself
+    states: dict[tuple[str, float], object] = {}
+
+    def nodes(axis: str) -> list[tuple[float, float]]:
+        """(FWHM, χ²) of every width measured on ``axis``, the fit's among them."""
+        fitted = width_fwhm(axis.rsplit(".", 1)[1], entries[axis].value, theta_mid)
+        states.setdefault((axis, fitted), refinement)
+        return sorted([(fitted, chi2_fit), *(
+            (p.fwhm, p.chi2) for p in points
+            if p.axis == axis and p.weight_fraction is not None)])
+
+    def measure(axis: str, start: float) -> Callable[[float], float]:
+        """χ² at a width, each refit warm from the last and the first from
+        the one at ``start``."""
+        trial = pinned(axis, states[axis, start])
+
+        def chi2(f: float) -> float:
+            points.append(p := refit(trial, axis, float(f)))
+            if p.weight_fraction is None:
+                raise _Unmeasured
+            states[axis, p.fwhm] = pinned(axis, trial)
+            return p.chi2
+        return chi2
+
+    def search(cut: float) -> None:
+        """Follow every dip in χ² to its bottom and solve every end, until
+        neither turns up a dip not yet followed."""
+        followed: list[tuple[str, float, float]] = []   # (axis, low, high)
+        solved: list[tuple[str, float, float]] = []     # the same, at ``best``
+        best = math.inf
+
+        def within(done, axis, f) -> bool:
+            return any(axis == ax and lo <= f <= hi for ax, lo, hi in done)
+
+        while True:
+            count = len(points)
+            for axis in axes:
+                known = nodes(axis)
+                for a, b, c in zip(known, known[1:], known[2:]):
+                    # the fit is at its own basin's bottom where it refined the width
+                    at_bottom = b[1] == chi2_fit and axis in refinement._free_paths
+                    # a shallower dip is refits that stopped short of each other,
+                    # on an axis the data do not see
+                    dip = min(a[1], c[1]) - b[1] > PARAMETER_INTERVAL_CHI2_TOL * cut
+                    if dip and not at_bottom and not within(followed, axis, b[0]):
+                        followed.append((axis, a[0], c[0]))
+                        with suppress(_Unmeasured):
+                            minimize_scalar(
+                                measure(axis, b[0]), bounds=(a[0], c[0]), method="bounded",
+                                options={"xatol": PARAMETER_INTERVAL_CHI2_TOL * b[0]})
+            lowest = min([chi2_fit, *(p.chi2 for p in points
+                                      if p.weight_fraction is not None)])
+            if lowest < best:
+                best = lowest
+                solved.clear()
+            for axis in axes:
+                known = nodes(axis)
+                for a, b in zip(known, known[1:]):
+                    if ((a[1] - best <= cut) != (b[1] - best <= cut)
+                            and not (within(solved, axis, a[0])
+                                     and within(solved, axis, b[0]))):
+                        solved.append((axis, a[0], b[0]))
+                        inside, outside = (a, b) if a[1] < b[1] else (b, a)
+                        with suppress(_Unmeasured):
+                            _solve_end(measure(axis, inside[0]), inside, outside,
+                                       best, cut)
+            if len(points) == count:
+                return
+
     with head_restored(refinement):
         for axis in axes:
-            term = axis.rsplit(".", 1)[1]
-            trial = refinement._trial()
-            trial._pin([axis])      # this row only (``Refinement._pin``)
+            trial = pinned(axis)
             for f in grid:
-                value = width_value(term, f, theta_mid)
-                point = dict(axis=axis, value=value, fwhm=f, admissible=False)
-                try:
-                    trial.set_values({axis: value})
-                    # under the settings the caller's fit ended on, stopped
-                    # on the solver's 1e-9 as an interval refit is (WP-2317):
-                    # a profile compares χ² between refits
-                    r = trial._run_refit(data, f"profile:{axis}",
-                                         to_minimum=True)
-                except _writer.ProjectInUseError:
-                    raise             # says nothing about this point
-                except Exception as exc:  # an unmeasurable point, not a crash
-                    points.append(FractionProfilePoint(**point, error=str(exc)))
-                    continue
-                w = r.qpa.phases[index].weight_fraction if r.qpa is not None else None
-                points.append(FractionProfilePoint(
-                    **point, weight_fraction=w, chi2=data_chi2(r.statistics),
-                    rwp=r.statistics.rwp,
-                    error=None if w is not None else "no QPA at this point: the "
-                    "refit left the scales unable to form fractions",
-                    status=r.stages[-1].status if r.stages else r.status,
-                    node_id=r.node_id))
+                points.append(refit(trial, axis, f))
+                if fwhm is None:
+                    states[axis, f] = pinned(axis, trial)
+        if fwhm is None:
+            search(cut)
+    order = {axis: k for k, axis in enumerate(axes)}
+    points.sort(key=lambda p: (order[p.axis], p.fwhm))
 
     measured = [p for p in points if p.chi2 is not None and p.weight_fraction is not None]
     if not measured:

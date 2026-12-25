@@ -727,26 +727,12 @@ def _cm_table(**edits) -> ParameterTable:
 def test_the_cell_parser_reads_the_parents_five_part_path():
     from rietx.params.vector import _cell_parameter_name
 
-    assert _cell_parameter_name(PARENT_A, phases=None) == "a"
-    assert _cell_parameter_name("phases.0.parent_cell.cell.gamma", phases={0}) == "gamma"
-    assert _cell_parameter_name(PARENT_A, phases={1}) is None
+    assert _cell_parameter_name(PARENT_A) == "a"
+    assert _cell_parameter_name("phases.0.parent_cell.cell.gamma") == "gamma"
     # neither the strain nor a made-up cell name is a cell parameter
-    assert _cell_parameter_name(STRAIN_0, phases=None) is None
-    assert _cell_parameter_name("phases.0.parent_cell.cell.z", phases=None) is None
-    assert _cell_parameter_name("phases.0.cell.b", phases=None) == "b"
-
-
-def test_an_unseen_phases_parent_cell_gets_the_stage_window():
-    """WP-1301's window reached the child's six locked outputs and none of the
-    parent's edges, so a floored-scale child could walk its cell unbounded."""
-    table = _cm_table()
-    table.set_vary(["phases.*.cell.*"], True)
-    table.freeze_cell_windows({0})
-    lo, hi = table.bounds()
-    i = table.free_paths.index(PARENT_A)
-    a = table.entries[table._paths[PARENT_A]].value
-    assert np.isfinite(lo[i]) and np.isfinite(hi[i])
-    assert lo[i] < a < hi[i] and hi[i] < 1.1 * a
+    assert _cell_parameter_name(STRAIN_0) is None
+    assert _cell_parameter_name("phases.0.parent_cell.cell.z") is None
+    assert _cell_parameter_name("phases.0.cell.b") == "b"
 
 
 def test_a_parent_cell_runaway_is_reset_and_named():

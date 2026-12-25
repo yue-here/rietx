@@ -7937,7 +7937,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "have `status` `converged`, and `STAGE_SLOW_DESCENT` names "
             "a stage stopped the slow way. It writes `max_nfev`, with `status` "
             "`max_iter`, when the budget ran out. `solver=\"trf\"` writes "
-            "scipy's `ftol`, `xtol`, `gtol`, `ftol+xtol` and `max_nfev`. A model "
+            "scipy's `ftol`, `xtol`, `ftol+xtol` and `max_nfev`. A model "
             "that stopped being finite writes `non_finite_residual` or "
             "`non_finite_jacobian`, with `status` `diverged`. `None` means "
             "a result stored before the field, or a stage with nothing free."

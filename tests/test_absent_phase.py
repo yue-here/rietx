@@ -1,17 +1,15 @@
 """WP-1110 item 13 — a phase the data cannot see, and what it does to a fit.
 
-Two mechanisms for one failure, and neither substitutes for the other:
+A phase at zero scale contributes a flat direction.  The solver wanders along
+it and the cell leaves the physical range, silently, because a parameter that
+does not affect the calculated pattern does not affect Rwp either.  A stage
+holds such a phase's columns (``refine._hold_unsupported_phases``, WP-1301),
+and ``refine._phase_support_diagnostics`` names the phase; without that the
+caller is left inferring an absent phase from a ρ≈1 correlation between its
+cell and its scale.  Until 1.15 a per-stage window also bounded the cell; the
+hold came first in every solve counted, and it was removed (WP-2017 group H).
 
-* ``params.vector.cell_window`` bounds the **symptom**.  A phase at zero scale
-  contributes a flat direction, the trust region wanders along it, and the cell
-  leaves the physical range entirely — silently, because a parameter that does
-  not affect the calculated pattern does not affect Rwp either.
-* ``refine._phase_support_diagnostics`` names the **cause**.  A windowed cell
-  re-anchors at every stage, so it walks quietly rather than loudly and
-  ``BOUND_HIT`` need never fire; without this the caller is left inferring an
-  absent phase from a ρ≈1 correlation between its cell and its scale.
-
-The episode behind both: two agents independently drove a real phase's cell to
+The episode behind it: two agents independently drove a real phase's cell to
 a ≈ 39 293 Å and a ≈ 40 000 Å on a 68-pattern in-situ series, and the run died
 hundreds of stages later inside ``generate_reflections``.
 """
@@ -22,14 +20,7 @@ import numpy as np
 import pytest
 
 from rietx import Instrument, Refinement
-from rietx.params.vector import (
-    CELL_MIN_LENGTH_A,
-    CELL_WINDOW_ANGLE_DEG,
-    CELL_WINDOW_FRACTION,
-    CELL_WINDOW_PAD_A,
-    ParameterTable,
-    cell_window,
-)
+from rietx.params.vector import ParameterTable
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.schemas.structure import Structure
 from tests.test_refine_synthetic import TRUE_A, synthesize
@@ -39,197 +30,6 @@ from tests.test_schemas import make_lab6
 pytestmark = pytest.mark.xdist_group("absent-phase")
 
 OUT = __import__("pathlib").Path(__file__).parent / "output"
-
-
-# ----------------------------------------------------------------------
-# the window itself
-# ----------------------------------------------------------------------
-def test_the_window_is_relative_to_the_value_it_is_anchored_on():
-    """±5 % + 0.05 Å either side of where the stage starts."""
-    lo, hi = cell_window("a", 10.0, -np.inf, np.inf)
-    assert (lo, hi) == pytest.approx((10.0 * 0.95 - 0.05, 10.0 * 1.05 + 0.05))
-    # the fractional part scales with the cell; the pad does not, which is what
-    # keeps a short cell from being held tighter than a long one in absolute Å
-    lo2, hi2 = cell_window("a", 20.0, -np.inf, np.inf)
-    assert (hi - lo) == pytest.approx(2 * (CELL_WINDOW_FRACTION * 10.0
-                                           + CELL_WINDOW_PAD_A))
-    assert (hi2 - lo2) == pytest.approx(2 * (CELL_WINDOW_FRACTION * 20.0
-                                             + CELL_WINDOW_PAD_A))
-
-
-def test_a_finite_stored_bound_is_the_callers_claim_and_is_kept_per_side():
-    """TOPAS's rule: user limits override the defaults.
-
-    Per **side**, because the two sides are separate claims — the failure this
-    exists for is unbounded-above, and a caller who set only a floor has said
-    nothing about a ceiling.
-    """
-    lo, hi = cell_window("a", 10.0, 0.1, np.inf)
-    assert lo == 0.1                      # kept: the caller said so
-    assert hi == pytest.approx(10.55)     # filled: nobody said anything
-
-    lo, hi = cell_window("a", 10.0, -np.inf, 12.0)
-    assert lo == pytest.approx(9.45)
-    assert hi == 12.0
-
-    # both claimed → wholly untouched
-    assert cell_window("a", 10.0, 1.0, 99.0) == (1.0, 99.0)
-
-
-def test_the_floor_is_absolute_and_never_excludes_where_the_cell_already_is():
-    """A short cell gets the floor; an impossibly short one is not raised on.
-
-    ``ParameterTable`` has no diagnostics channel, so a cell below the floor is
-    a model to refuse where a message can be attached — not a bound to raise on
-    here.  Proposing ``lo > value`` would make ``least_squares`` reject x0.
-    """
-    # 0.95·2.0 − 0.05 = 1.85 clears the floor, so the fraction still governs
-    assert cell_window("a", 2.0, -np.inf, np.inf)[0] == pytest.approx(1.85)
-    # 0.95·1.6 − 0.05 = 1.47 does not, so the floor takes over
-    lo, _ = cell_window("a", 1.6, -np.inf, np.inf)
-    assert lo == CELL_MIN_LENGTH_A
-    lo, hi = cell_window("a", 0.8, -np.inf, np.inf)
-    assert lo <= 0.8 <= hi, "the window must always contain the current value"
-
-
-def test_angles_get_a_degree_window_clipped_inside_the_degenerate_ends():
-    lo, hi = cell_window("beta", 93.2, -np.inf, np.inf)
-    assert (lo, hi) == pytest.approx((93.2 - CELL_WINDOW_ANGLE_DEG,
-                                      93.2 + CELL_WINDOW_ANGLE_DEG))
-    # the metric tensor is singular at 0° and 180°, so the window stops short
-    lo, hi = cell_window("gamma", 179.5, -np.inf, np.inf)
-    assert hi < 180.0 and lo <= 179.5 <= hi
-
-
-def test_a_value_no_cell_can_take_is_refused_by_name():
-    """Not a short cell — not a cell.  WP-1130's bug.
-
-    The clamp above keeps a *positive* short length (it is a model to refuse
-    where there is a diagnostics channel).  At ``value <= -pad/f`` it instead
-    snaps both ends of the window onto ``value``, and the degenerate pair goes
-    to ``least_squares``, which raises "Each lower bound must be strictly less
-    than each upper bound" — naming no parameter and nothing about cells.  A
-    trigonal ``a`` reached −42.7 Å that way.
-    """
-    for name, value in [("a", -5.0), ("b", -42.7), ("c", 0.0)]:
-        with pytest.raises(ValueError, match=r"phases\.1\.cell\." + name):
-            cell_window(name, value, -np.inf, np.inf,
-                        path=f"phases.1.cell.{name}")
-    for name, value in [("alpha", 0.0), ("beta", 180.0), ("gamma", -1.0)]:
-        with pytest.raises(ValueError, match="not a cell angle"):
-            cell_window(name, value, -np.inf, np.inf,
-                        path=f"phases.1.cell.{name}")
-
-    # without a path it still says which parameter, since that is all it has
-    with pytest.raises(ValueError, match="cell parameter 'a'"):
-        cell_window("a", -5.0, -np.inf, np.inf)
-
-
-def test_the_window_is_never_degenerate():
-    """The postcondition, over every value the function accepts.
-
-    ``lo == hi`` is the shape the caller cannot handle: it is passed straight
-    to the solver's ``bounds``.  Sweeping both branches is cheap and is what
-    would have caught this, since the failing value was outside the range
-    anyone thought to write a case for.
-    """
-    for value in [1e-12, 1e-6, 0.8, 1.5, 2.0, 5.4312, 10.0, 42.7, 1e3, 1e6]:
-        lo, hi = cell_window("a", value, -np.inf, np.inf)
-        assert lo < hi and lo <= value <= hi
-    for value in [1e-9, 0.5, 1.0, 60.0, 90.0, 120.0, 179.0, 179.999]:
-        lo, hi = cell_window("beta", value, -np.inf, np.inf)
-        assert lo < hi and lo <= value <= hi
-
-
-def _lab6_table():
-    s = make_lab6()
-    s.phases[0].cell.a.vary = True
-    return s, ParameterTable(s, Instrument.debye_scherrer(wavelength=1.5406))
-
-
-def test_the_window_reaches_the_solver_and_not_the_parameter_surface():
-    """The distinction the placement rests on.
-
-    A window is a bound for the stage about to run, not a fact about the stored
-    parameter — ``ParameterRow`` and the ``.rxt`` document both tell a reader
-    that bounds come from the schema, so a window surfaced there would read as
-    a claim the caller never made.
-    """
-    _, table = _lab6_table()
-    table.freeze_cell_windows({0})
-
-    entry = next(e for e in table.entries if e.path == "phases.0.cell.a")
-    assert (entry.lo, entry.hi) == (-np.inf, np.inf), "the entry keeps the schema's bounds"
-
-    lo, hi = table.bounds()
-    i = table.free_paths.index("phases.0.cell.a")
-    v = entry.value
-    assert lo[i] == pytest.approx(v * (1 - CELL_WINDOW_FRACTION) - CELL_WINDOW_PAD_A)
-    assert hi[i] == pytest.approx(v * (1 + CELL_WINDOW_FRACTION) + CELL_WINDOW_PAD_A)
-
-
-def test_a_table_that_was_asked_nothing_windows_nothing():
-    """``None`` is *no claim made*, and an empty set is the claim that no phase
-    needs one — the ``moving_paths`` convention, one rank over."""
-    _, table = _lab6_table()
-    i = table.free_paths.index("phases.0.cell.a")
-
-    for claim in (None, set()):
-        table.freeze_cell_windows(claim)
-        lo, hi = table.bounds()
-        assert (lo[i], hi[i]) == (-np.inf, np.inf), f"claim={claim!r}"
-
-
-def test_the_window_is_spent_only_on_the_phases_named():
-    """Not free, so not universal.
-
-    TRF derives its per-coordinate trust-region scale from the distance to the
-    bounds, so a window changes the *step* taken in a cell even where the bound
-    is never reached. Measured on the chained IUCr ``cpd-1c``, whose cell
-    finishes 0.24 Å inside a ±5 % window and never touches it: windowing every
-    phase took the collapsed warm refit from 82 iterations to its 400-iteration
-    budget and left it at Rwp 0.1501 against 0.1079 — just inside the reseed
-    fence, so the pattern was accepted rather than rescued. That is why the
-    window is restricted rather than applied to everything.
-    """
-    s = make_lab6()
-    s2 = make_lab6()
-    s2.phases[0].name = "second"
-    for n in "abc":
-        getattr(s2.phases[0].cell, n).value = 5.2
-    both = Structure(phases=[s.phases[0], s2.phases[0]])
-    for ph in both.phases:
-        ph.cell.a.vary = True
-    table = ParameterTable(both, Instrument.debye_scherrer(wavelength=1.5406))
-    table.freeze_cell_windows({1})
-
-    lo, hi = table.bounds()
-    healthy = table.free_paths.index("phases.0.cell.a")
-    absent = table.free_paths.index("phases.1.cell.a")
-    assert (lo[healthy], hi[healthy]) == (-np.inf, np.inf)
-    assert np.isfinite(lo[absent]) and np.isfinite(hi[absent])
-
-
-def test_the_bound_and_the_diagnostic_read_one_measurement():
-    """One authority projected twice, never two opinions (WP-1076's rule).
-
-    A second measurement here would pass its own test and still let the solver
-    bound a phase the report calls visible.
-    """
-    from rietx.model.forward import PHASE_SUPPORT_SIGMA, compile_model
-    from rietx.optimize.least_squares import _freeze_cell_windows
-
-    structure, ins = _absent_phase_inputs()
-    pattern = synthesize()
-    model = compile_model(structure, ins, pattern, mode="rietveld")
-    table = ParameterTable(structure, ins)
-    table.set_vary(["phases.*.cell.a"], True)
-
-    support = model.phase_support(table.decode(table.x0()))
-    _freeze_cell_windows(model, table)
-    assert table._cell_window_phases == {
-        ip for ip, v in enumerate(support) if v < PHASE_SUPPORT_SIGMA}
-    assert table._cell_window_phases == {1}, "only the absent phase"
 
 
 # ----------------------------------------------------------------------
@@ -273,14 +73,8 @@ def test_the_absent_phases_cell_stays_in_the_physical_range(absent_phase_fit):
     assert 4.0 < a < 7.0, f"absent phase cell ran to a = {a:.4g} Å"
 
 
-def test_the_phase_that_is_really_there_is_untouched_by_the_window(absent_phase_fit):
-    """The window must cost an honest phase nothing.
-
-    Measured across 51 stage transitions of the 11-BM NAC and SRM 660c
-    protocols the widest honest single-stage cell move was 2.8e-4 relative —
-    two orders inside the window — so it is never reached by a fit that is
-    working.
-    """
+def test_the_phase_that_is_really_there_is_untouched_by_the_hold(absent_phase_fit):
+    """The hold must cost an honest phase nothing."""
     ref, result = absent_phase_fit
     assert result.statistics.rwp < 0.05
     a = ref.structure.phases[0].cell.a.value
@@ -932,30 +726,41 @@ def test_a_tied_source_that_moves_a_seen_phase_is_not_called_unmeasured():
                                   if d.code in ("FLOOR_HIT", "PHASE_UNCONSTRAINED")]
 
 
-def test_a_support_window_that_binds_is_reported(monkeypatch):
+def test_a_bound_anchored_at_the_value_is_reported_where_it_binds(monkeypatch):
     """The bound test reads the box the solver held (WP-2018 Q13b).
 
-    C3a's positive arm: the window narrowed to ±0.01 % with no pad binds on
-    the tied source in stage after stage, and the visible cell stops
-    millångströms short of the truth.  The stage commits its answer before
-    the guard runs, and the window is anchored at the value, so asked again
-    the table answered for a window centred on the answer: ``at_bound``
-    read False and no ``BOUND_HIT`` fired.
+    A ±0.01 % box re-centred on the value binds on the tied source in stage
+    after stage, and the visible cell stops millångströms short of the truth.
+    The stage commits its answer before the guard runs, so asked again the
+    table answers for a box centred on the answer: ``at_bound`` read False and
+    no ``BOUND_HIT`` fired.
     """
-    import functools
-    import importlib
+    plain = ParameterTable.bounds
 
-    vector = importlib.import_module("rietx.params.vector")
-    monkeypatch.setattr(vector, "cell_window",
-                        functools.partial(cell_window, fraction=1e-4))
-    monkeypatch.setattr(vector, "CELL_WINDOW_PAD_A", 0.0)
+    def anchored(table):
+        lo, hi = (np.array(b) for b in plain(table))
+        for k, path in enumerate(table.free_paths):
+            if path == "phases.1.cell.a":
+                a = next(e.value for e in table.entries if e.path == path)
+                lo[k], hi[k] = a * (1.0 - 1e-4), a * (1.0 + 1e-4)
+        return lo, hi
+
+    monkeypatch.setattr(ParameterTable, "bounds", anchored)
     ref = _tied_to_the_absent_cell()
     result = ref.fit(synthesize(), plan="mccusker_default")
-    # the positive arm's premise: the window held the visible cell off
+    # the premise: the box held the visible cell off
     assert abs(ref.structure.phases[0].cell.a.value - TRUE_A) > 1e-3
     assert _row(result, "phases.1.cell.a").at_bound is True
     assert ["phases.1.cell.a"] in [d.where for d in result.diagnostics
                                    if d.code == "BOUND_HIT"]
+
+
+def test_a_visible_cell_tied_to_an_absent_ones_refines():
+    """The one column the hold leaves free although an unseen phase owns it:
+    the data measure it, through the visible cell (WP-2017 group H)."""
+    ref = _tied_to_the_absent_cell()
+    ref.fit(synthesize(), plan="mccusker_default")
+    assert ref.structure.phases[0].cell.a.value == pytest.approx(TRUE_A, abs=2e-4)
 
 
 def _joint_inputs(*, empty: bool, seed: int = 1):

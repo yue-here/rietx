@@ -1,7 +1,7 @@
 """Bounds and flags for the walking parameters the width caps do not cover.
 
 WP-1311. The width caps (PR #144) own strain and size, and
-``PHASE_UNCONSTRAINED`` plus ``cell_window`` own a walking cell. What is left
+``PHASE_UNCONSTRAINED`` plus ``reset_cell_runaway`` own a walking cell. What is left
 gets at most a bound from physics or a flag, never a tuned cap, and each
 signal has to fire on its own motivating configuration while staying silent on
 a healthy fit.

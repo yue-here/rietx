@@ -24,7 +24,7 @@ Event kinds (closed set, versioned with the schema):
   directly), ``n_stages``, and since WP-1113 ``free_paths`` — the stage's full
   ordered free list, which is the alignment key for ``eval.values`` below.
   ``stage_end`` carries ``termination`` (also WP-1113): *which* criterion
-  ended the solve (``ftol``/``xtol``/``gtol``… — ``LSQOutcome.termination``'s
+  ended the solve (``ftol``/``xtol``… — ``LSQOutcome.termination``'s
   vocabulary), where ``status`` says only whether it converged.  Since WP-1301
   both carry ``held`` — the paths the stage held because the data could not see
   their phase — and ``stage_end`` also ``released``, the ones it let go again.

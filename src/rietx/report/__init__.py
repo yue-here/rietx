@@ -214,7 +214,7 @@ def _attach_separability(report: FitReport) -> None:
     is why the field is a caveat rather than a per-phase measurement.
 
     Leaves ``separable`` at ``None`` when there is no width trend to read: no
-    claim made, the ``freeze_cell_windows`` convention.  A trend fitted on
+    claim made, the ``freeze_strain_cap`` convention.  A trend fitted on
     fewer than three regions is one with no templates, whose ``separable`` and
     collinearity are the schema's defaults (True, 0.0), so it is no trend to
     read either; copied, they told a fit that left no misfit to read

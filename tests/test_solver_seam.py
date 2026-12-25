@@ -475,22 +475,59 @@ def test_a_converging_fit_never_feels_the_budget(pattern, monkeypatch, solver):
 
 
 def test_the_trf_tolerances_are_the_module_constants(pattern, monkeypatch):
-    """xtol/gtol were hardcoded literals at 1e-12 and are now named constants
-    at the same value — named so the number has one home and the measurement
-    that keeps it has somewhere to live, pinned so it cannot drift back into a
-    literal *or* be tidied up to scipy's 1e-8 default.
+    """``xtol`` is the module's constant, pinned so it cannot be tidied up to
+    scipy's 1e-8 default (WP-1109 tried that and put it back), and ``gtol``, an
+    absolute test on a gradient in the intensity's units, is off."""
+    from rietx.optimize.least_squares import XTOL
 
-    WP-1109 tried that tidy-up and put it back: it is a wash on speed (1.25x
-    on one shipped protocol, 1.04x slower on another) and it takes the
-    Stephens isotropic control past a shipped bar.  The constant's docstring
-    carries the numbers."""
-    from rietx.optimize.least_squares import GTOL, XTOL
-
-    assert XTOL == GTOL == 1e-12
+    assert XTOL == 1e-12
     calls = _spy_least_squares(monkeypatch)
     structure, instrument = perturbed_models()
     # xtol and gtol are TRF's alone: the LM driver takes neither
     refine(pattern, structure, instrument, solver="trf", plan="mccusker_default")
     assert calls and {c["driver"] for c in calls} == {"trf"}
     for c in calls:
-        assert c["xtol"] == XTOL and c["gtol"] == GTOL
+        assert c["xtol"] == XTOL and c["gtol"] is None
+
+
+@pytest.mark.parametrize("free, ended_by", [
+    # the scale column alone at its own minimum: no step lowers the cost
+    (["phases.0.scale"], "xtol"),
+    # a linear stage, solved in one step: the cost and the step stop together
+    (["instrument.background.*"], "xtol"),
+])
+def test_a_trf_stage_at_its_minimum_stops_on_the_step(pattern, monkeypatch, free,
+                                                      ended_by):
+    """The case that reaches ``XTOL`` (WP-2017 group E).
+
+    ``ftol`` is asked only of a step that lowered the cost, so a stage that
+    starts where it ends has no other stop.  Without ``XTOL`` the scale case
+    spends hundreds of evaluations shrinking its trust region to the same
+    answer.  Two decades either side of the value change nothing."""
+    import rietx.optimize.least_squares as ls
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    from tests.test_refine_synthetic import truth
+
+    def solve(xtol):
+        structure, ins = truth()
+        model = compile_model(structure, ins, pattern, mode="rietveld")
+        table = ParameterTable(structure, ins)
+        table.set_vary(free, True)
+        first = ls.run_least_squares(model, table, solver="trf")
+        table.commit(first.theta)
+        monkeypatch.setattr(ls, "XTOL", xtol)
+        return ls.run_least_squares(model, table, solver="trf")
+
+    shipped = solve(ls.XTOL)
+    assert shipped.status == "converged"
+    assert shipped.termination == ended_by
+    assert shipped.n_iterations <= 5
+    for xtol in (1e-10, 1e-14):
+        out = solve(xtol)
+        assert np.all(np.abs(out.theta - shipped.theta)
+                      <= 1e-6 * shipped.stderr_internal), xtol
+    unstopped = solve(None)
+    assert unstopped.n_iterations > 100
+    assert np.all(np.abs(unstopped.theta - shipped.theta)
+                  <= 1e-6 * shipped.stderr_internal)

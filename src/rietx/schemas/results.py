@@ -1803,8 +1803,8 @@ class StageResult(Base):
     #: one esd's worth), ``shift_over_esd`` (no free parameter's undamped
     #: shift reached :attr:`shift_over_esd_tol` of its esd, WP-2317) and
     #: ``max_nfev`` (the budget ran out).  ``solver="trf"``
-    #: writes scipy's ``ftol``, ``xtol``, ``gtol``, ``ftol+xtol`` and
-    #: ``max_nfev``.  A model that stopped being finite writes
+    #: writes scipy's ``ftol``, ``xtol``, ``ftol+xtol`` and ``max_nfev``, and
+    #: until 1.15 ``gtol``.  A model that stopped being finite writes
     #: ``non_finite_residual`` or ``non_finite_jacobian`` (WP-2048).  The
     #: status follows from it: ``max_nfev`` is ``"max_iter"``, a non-finite
     #: stop ``"diverged"``, the rest ``"converged"``, ``slow_descent`` included

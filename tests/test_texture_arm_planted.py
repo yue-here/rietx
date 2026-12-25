@@ -122,6 +122,45 @@ def test_the_planted_axis_is_named_or_listed(key, axis, r, named):
 
 
 @pytest.mark.xdist_group("texture_arm")
+@pytest.mark.parametrize(("key", "axis", "r"), [
+    ("corundum", (0, 0, 1), 0.7), ("fluorite", (1, 1, 1), 1.6),
+    ("zincite", (1, 0, 1), 0.7), ("zincite", (0, 0, 1), 0.85)])
+def test_the_r_grid_only_brackets_the_minimum(key, axis, r, monkeypatch):
+    """``_R_GRID_N``: r is solved inside the bracket, so a quarter of the points
+    and four times as many list the same axes with the same r."""
+    seen = []
+    keep = texture_mod.analyse_texture
+
+    def spy(model, values, **kw):
+        seen.append((model, values))
+        return keep(model, values, **kw)
+
+    monkeypatch.setattr("rietx.report.analyse_texture", spy)
+    p = _Planted(key, axis, r)
+    base = {tuple(c.axis): c for c in p.row.candidates}
+    limit, n = texture_mod._R_GRID_LIMIT, texture_mod._R_GRID_N
+    for points in ((n - 1) // 4 + 1, 4 * (n - 1) + 1):
+        monkeypatch.setattr(texture_mod, "_R_GRID",
+                            np.geomspace(1.0 / limit, limit, points))
+        row = keep(*seen[-1])[0]
+        assert row.best_axis == p.row.best_axis, points
+        assert {tuple(c.axis) for c in row.candidates} == set(base), points
+        for c in row.candidates:
+            was = base[tuple(c.axis)]
+            assert c.march_coefficient == pytest.approx(was.march_coefficient, rel=1e-5)
+            assert c.delta_bic == pytest.approx(was.delta_bic, abs=1e-3)
+
+
+@pytest.mark.xdist_group("texture_arm")
+def test_a_texture_past_the_r_range_is_seen_and_given_no_number():
+    """``_R_GRID_LIMIT``: corundum platy at r = 0.2, past the range's 0.25, is
+    called textured with no axis and no r."""
+    p = _Planted("corundum", (0, 0, 1), 0.2)
+    assert p.row.detected and p.row.best_axis is None, p.row
+    assert p.row.march_coefficient is None
+
+
+@pytest.mark.xdist_group("texture_arm")
 @pytest.mark.parametrize("key", ["corundum", "srm660c", "fluorite"])
 def test_a_standard_with_no_planted_texture_is_silent(key):
     """r = 1 plants nothing: the standard as it was measured."""

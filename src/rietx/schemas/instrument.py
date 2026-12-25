@@ -2193,7 +2193,7 @@ class HumpComponent(_InheritsDeclaredDefaults):
       bound one would want — the fitted range — is not a fact this schema can
       see, since it depends on the pattern and on the excluded regions.  That
       makes it the solver's per-stage window rather than a property of the
-      stored parameter, which is the ``cell_window`` rule
+      stored parameter, which is the ``strain_cap`` rule
       (:mod:`rietx.params.vector`), and a window is worth building only where
       the failure it prevents is fatal.  Here it is merely uninformative: a
       position that walks off the measured range stops moving Rwp, and comes

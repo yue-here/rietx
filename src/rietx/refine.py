@@ -178,7 +178,7 @@ from .params.vector import (
     _follows_not_held,
     _is_wavelength,
     _tie_text,
-    cell_window,
+    cell_ran_away,
     is_literal_path,
     is_variable_path,
     retired_spelling,
@@ -1132,8 +1132,8 @@ def _unsupported_phase_paths(model: AnyCompiledModel, table: ParameterTable,
     "Cannot see" is a phase's significance below
     :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA` (WP-1523).  At the values
     the stage *starts* from, like every other per-stage freeze, there is no
-    Jacobian, so it is ``CompiledModel.phase_support``, the screen the default
-    cell window also reads.  The screen bounds the full test from above, so a
+    Jacobian, so it is ``CompiledModel.phase_support``, a screen.
+    It bounds the full test from above, so a
     phase it holds is one :func:`_answer_significance` would call unseen too.
     A plan's later stage reads the previous answer's significance beside it
     (:func:`_hold_unsupported_phases`).  At the answer the caller passes
@@ -2721,16 +2721,13 @@ def _escaped_cell_paths(table: ParameterTable, start_values: dict[str, float]
     for e in table.entries:
         if e.path not in free:
             continue
-        cell_name = _cell_parameter_name(e.path, phases=None)
+        cell_name = _cell_parameter_name(e.path)
         if cell_name is None:
             continue
         start = start_values.get(e.path)
         if start is None or not math.isfinite(start):
             continue
-        lo, hi = cell_window(cell_name, start, -math.inf, math.inf,
-                             path=e.path, fraction=CELL_SAFETY_FRACTION,
-                             angle_deg=CELL_SAFETY_ANGLE_DEG)
-        if not (lo <= e.value <= hi):
+        if cell_ran_away(cell_name, start, e.value):
             escaped.append(e.path)
     return escaped
 
@@ -2751,7 +2748,7 @@ def _restore_phase_cells(table: ParameterTable, start_values: dict[str, float],
     out: list[CellReset] = []
     for path in table.free_paths:
         parts = path.split(".")
-        if (_cell_parameter_name(path, phases=None) is None
+        if (_cell_parameter_name(path) is None
                 or parts[1] not in phases
                 or not math.isfinite(start_values.get(path, math.nan))):
             continue
@@ -2788,14 +2785,13 @@ def reset_cell_runaway(table: ParameterTable, start_values: dict[str, float]
     Call this **after** ``table.commit(outcome.theta)``, on the committed
     ``Entry.value``\\ s, never as a bound the solver sees, which is the whole
     design (:data:`~rietx.params.vector.CELL_SAFETY_FRACTION`'s docstring):
-    ``cell_window``'s own support-based window is deliberately restricted to
-    phases ``phase_support`` judges invisible, because a live bound changes
+    a live bound changes
     scipy TRF's trust-region step scaling even where it is never hit,
     measurably costing iterations and pinned digits on a phase that was never
     going to run away.  A phase judged **visible** the whole time (the trigger
     case: two free phases sharing a near-identical cell, one at full scale)
-    is exactly what that window cannot reach, so this checks the *outcome*
-    unconditionally instead.  A fit whose cell never leaves the window is
+    is exactly what the hold on an unseen phase cannot reach, so this checks
+    the *outcome* unconditionally.  A fit whose cell never leaves the window is
     bit-identical (every one measured in WP-1110's own 51-transition survey,
     and none of WP-1523's 104 fits fired it).
 
@@ -2892,17 +2888,14 @@ def _vars_driven_cell_escapes(table: ParameterTable,
         for dependent in reach.get(column, []):
             if dependent == column:
                 continue
-            cell_name = _cell_parameter_name(dependent, phases=None)
+            cell_name = _cell_parameter_name(dependent)
             if cell_name is None:
                 continue
             e = by_path[dependent]
             start = start_values.get(dependent)
             if start is None or not math.isfinite(start):
                 continue
-            lo, hi = cell_window(cell_name, start, -math.inf, math.inf,
-                                 path=dependent, fraction=CELL_SAFETY_FRACTION,
-                                 angle_deg=CELL_SAFETY_ANGLE_DEG)
-            if not (lo <= e.value <= hi):
+            if cell_ran_away(cell_name, start, e.value):
                 escaped.append(dependent)
         if escaped:
             out.append((column, escaped))
@@ -2940,7 +2933,7 @@ def _cell_runaway_withheld(table: ParameterTable,
     and keeps its esd; the cells it drives are named themselves.  Which
     stage's finding is the caller's to decide (:func:`_build_result`).
     """
-    withheld = {p for p in named if _cell_parameter_name(p, phases=None) is not None}
+    withheld = {p for p in named if _cell_parameter_name(p) is not None}
     grew = bool(withheld)
     while grew:
         grew = False
@@ -2958,7 +2951,7 @@ def _cell_runaway_withheld(table: ParameterTable,
 
 
 #: An angle path's name (``_cell_parameter_name``'s output), the same test
-#: :func:`~rietx.params.vector.cell_window` branches on -- ``alpha``/``beta``/
+#: :func:`~rietx.params.vector.cell_ran_away` branches on -- ``alpha``/``beta``/
 #: ``gamma`` are windowed by ``CELL_SAFETY_ANGLE_DEG`` (degrees, absolute),
 #: never ``CELL_SAFETY_FRACTION`` (a fraction of Å), so a message built for
 #: one and printed for the other names the wrong unit and the wrong window.
@@ -7130,7 +7123,6 @@ class Refinement:
             table.set_vary([p for p in cand_paths if p not in lam], True)
 
         from .optimize.least_squares import (
-            _freeze_cell_windows,
             _freeze_size_cap,
             _freeze_strain_cap,
         )
@@ -7193,8 +7185,6 @@ class Refinement:
         # ``run_least_squares`` freezes them, or a sample width already on its
         # strain/size cap (armed only once reached) scores its full gain
         # against a box the stage would never give it
-        _freeze_cell_windows(compiled[0], table,
-                             self._plan_settings["phase_support_sigma"])
         _freeze_strain_cap(compiled[0], table)
         _freeze_size_cap(compiled[0], table)
         x_at = table.x0()
@@ -7371,7 +7361,9 @@ class Refinement:
         ``fwhm`` is the grid as the phase's own FWHM contribution in degrees 2θ
         at the middle of the fitted range; the default is 0 and then
         :data:`~rietx.schemas.fraction.FRACTION_PROFILE_N_FWHM` log-spaced
-        values up to half the fitted span.  A point is admissible within
+        values up to half the fitted span.  On the default grid, refits between
+        its points then follow each dip in χ² to its bottom and solve each end
+        of an admissible stretch; a grid of your own is run as given.  A point is admissible within
         Δχ² = 3.84 × χ²_red × f² of the lowest χ² found, f the fit's
         ``esd_inflation`` — the calibration every esd carries, so on one
         quadratic basin the range reproduces W ± 1.96 esd.  The answer
@@ -7380,8 +7372,8 @@ class Refinement:
         stating it and how far its farthest fraction lies from the fit's, in
         the esd's 95 % half-widths.
 
-        Opt-in and read-only: it costs one refit per grid point per axis (12
-        each by default), all on a branch with ``telemetry=False``, so the
+        Opt-in and read-only: 16-20 refits an axis as measured on one basin and
+        more on several, all on a branch with ``telemetry=False``, so the
         working state and ``result_`` are untouched and the history's HEAD is
         put back where it stood.  Rietveld mode only, and
         a fit must have run.  Why the axis is the width and not the scale is
@@ -7985,7 +7977,7 @@ class Refinement:
 
         ``phase_support_sigma`` is the plan's (WP-2002 B1), or
         :meth:`run_stage`'s own keyword: the threshold of the support hold, its
-        release, its collapse and the default cell window.  ``None`` switches all four off, and the answer's
+        release and its collapse.  ``None`` switches all three off, and the answer's
         significance is then read against the default for
         ``PHASE_UNCONSTRAINED`` alone.
 
@@ -8334,7 +8326,6 @@ class Refinement:
                                     events=events, stage=stage.name,
                                     backend=self._backend, solver=self._solver,
                                     cancel=cancel,
-                                    phase_support_sigma=phase_support_sigma,
                                     background_esd=stage_index == n_stages,
                                     **stage_ftol)
         # the table commits a moment in its principal chart (#604), and the
@@ -8596,7 +8587,6 @@ class Refinement:
                 model, table, max_iter=stage.max_iter, events=events,
                 stage=stage.name, backend=self._backend,
                 solver=self._solver, cancel=cancel,
-                phase_support_sigma=phase_support_sigma,
                 background_esd=stage_index == n_stages, **stage_ftol)
             if second.non_finite is not None:
                 # The second solve starts from the first one's answer with
@@ -17395,11 +17385,6 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     claims only what is true of the number.  A hold taken at a stage start
     read min(screen, prior) instead (WP-1523), and the message quotes the
     answer's reading because the answer is what kept it.
-
-    ``params.vector.cell_window`` bounds the *symptom* — it stops the cell
-    running away — but a windowed cell re-anchors on every stage, so it walks
-    quietly instead of loudly and ``BOUND_HIT`` need never fire.  This names
-    the cause, which is the half a caller can act on.
 
     Since WP-1301 the flat direction is **held** rather than walked, so this
     also reports what the run did about it: which parameters were held and in

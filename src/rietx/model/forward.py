@@ -4174,8 +4174,7 @@ class CompiledModel:
         bounds the full test, ``refine._answer_significance``, from above.
         That makes it the cheap screen against :data:`PHASE_SUPPORT_SIGMA`
         (WP-1523): a phase under it is unseen, with no Jacobian needed.  The
-        stage-start hold and the default cell window
-        (``params.vector.cell_window``) read it.
+        stage-start hold reads it.
 
         **It cannot decide alone, because a pass can be noise.**  When the phase
         is absent, where its peaks sit and how wide they are is unidentified,
