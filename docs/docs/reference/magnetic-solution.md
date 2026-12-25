@@ -85,7 +85,7 @@ Its fields come first, then those of a `MagneticTrial`, one per class of models 
 | `ReflectionDifference.hkl`, `ReflectionDifference.line`, `ReflectionDifference.two_theta` | the leading class's strongest reflection of that line, the emission line (0 the primary) and where it is drawn, ° 2θ | |
 | `ReflectionDifference.left_out` | its part of the sum | a line on which the two classes agree gets almost none |
 | `ReflectionDifference.cell_of` | the `class_index` whose cell `hkl` is stated in | the leading class, or this one for a line the leading class does not list |
-| `ReflectionDifference.phase` | the name of the phase the line belongs to | another phase than the solved one where the two models refined that phase differently |
+| `ReflectionDifference.phase` | the phase the line belongs to, by its name in the nuclear fit | equal to `MagneticSolution.phase` for the solved phase; another phase where the two models refined it differently, with its index where two share a name |
 | `MomentMinimum.starts` | the starts that ended in this minimum, lowest χ² first | |
 | `MomentMinimum.chi2` | the weighted residual sum of squares at the ranking's windows | two entries' ΔBIC is N/f² × ln of their χ² ratio, with f from the class's own best fit in `MOMENT_MINIMA_TIED`; the raw difference is not a ΔBIC |
 | `MomentMinimum.moduli` | each moment-carrying site's \|m\| in μ<sub>B</sub>, at the best of the starts | a minimum differing only in directions or relative signs is the same entry |

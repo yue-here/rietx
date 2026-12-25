@@ -156,6 +156,7 @@ from ..schemas.plan import CLOSING_WINDOW_TOL
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
     MOMENT_FLOOR_MU_B,
+    Cell,
     MagneticSymmetry,
     Moment,
     Structure,
@@ -169,8 +170,10 @@ from .tie_carry import (
     declared_ties,
     freed_drivers,
     on_parent_cell,
+    refuse_idle_variables,
     refuse_uncarried,
     refuse_unkept,
+    strain_a_tied_cell_holds,
     ties_on_child,
     with_drivers,
     with_plan_drivers,
@@ -3206,7 +3209,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     fallback child.  The way to rank such a child with its own nuclear freedom
     is ``nuclear_group="magnetic"`` without ``tie_to_parent=True``: it states the
     identical child and does not tie it, and at a k the parent's group can state
-    it also lowers the nuclear group of those classes.  A k = 0 trial is not
+    it also lowers the nuclear group of those classes.  A tie of the nuclear fit
+    on the phase's cell still holds there: the child's cell is the parent's
+    carried over, and the lattice strain that its own symmetry allows stays at
+    zero unless a ``plan`` names ``phases.N.parent_cell.strain.*``; a caveat says
+    so.  A k = 0 trial is not
     touched, and neither is a displacive child (:func:`~.crystallography.representation.distortion.
     displacive_statement`).  Reported as ``SOLVE_B_TIED_PER_PARENT_SITE``
     (info) on the solution.  Proposed in #724.
@@ -3224,8 +3231,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     in :attr:`MagneticSolution.k_trials`, whether it won or not.
 
     Refuses by name on a non-neutron pattern, on a pattern the nuclear fit did
-    not use, on a phase the trials cannot carry and on a ``plan`` that fits no
-    moment in some class.  Everything else — no unexplained intensity, no
+    not use, on a phase the trials cannot carry, on a ``plan`` that fits no
+    moment in some class and on a variable set to refine that no stage frees.  Everything else — no unexplained intensity, no
     candidate k, a tie at the top — is *reported*, which is the 1043/1301 rule this workflow inherits: a determination stage
     returns a ranked list with a stated criterion and an abstention reason,
     never a confident wrong singleton.
@@ -3234,6 +3241,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     from ..crystallography.satellites import zone_boundary_candidates
     from ..joint import JointRefinement
     from ..params.vector import ParameterTable
+    from ..refine import Refinement
     from ..report.layer2 import delta_bic
     from ..schemas.pattern import require_two_theta
 
@@ -3243,6 +3251,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             "trials are fits of one pattern. Fit the nuclear model on the "
             "neutron pattern alone with rietx.Refinement, then pass that and "
             "its pattern.")
+    if not isinstance(refinement, Refinement):
+        raise TypeError(
+            f"solve_magnetic got {type(refinement).__name__}: pass the Refinement "
+            "that ran the fit (ref, not the result ref.fit() returned)")
     require_two_theta(data, "solve_magnetic()")
 
     if refinement.result_ is None or refinement._model is None:
@@ -3431,12 +3443,21 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                             if i != phase])), declared)
         refuse_uncarried(declared, parent, phase,
                          refinement._table_for(structure), early.stages)
+    refuse_idle_variables(declared, refinement, plan, package_plan)
     #: whether a k ≠ 0 child's cell can follow a tie, through its parent's
     cell_tied = declared.names_cell(phase) and cell_can_follow(parent)
     #: ties a k ≠ 0 child does not state, which hold because nothing moves them
     standing: set[str] = set()
     #: every row a stage of a trial freed
     plan_freed: set[str] = set()
+    #: (k, class index) → the strain rows of a child that takes its own nuclear
+    #: freedom and whose cell a tie states through the parent's
+    own_strain: dict[tuple, list[str]] = {}
+    #: the classes whose trial left those at zero, where the plan refines the cell
+    unstrained: list[str] = []
+    plan_names_cell = any(
+        fnmatch.fnmatchcase(f"phases.{phase}.cell.{name}", g)
+        for name in Cell.model_fields for stage in plan.stages for g in stage.turn_on)
     # A stage that differed from its predecessor only by moment paths repeats
     # it here, and is dropped: the default's moduli and moment stages would
     # otherwise refit the reference twice under one free set, and move it.
@@ -3650,6 +3671,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     "them" + (" or a tie of the nuclear fit moves them"
                               if carried.names_coordinates(phase) else ""))
             child_structure = _with_phase(structure, phase, statement.phase)
+            if cell_tied and not (tie_to_parent or fallback):
+                own_strain[(kk, index)] = strain_a_tied_cell_holds(statement, phase)
             # A fallback child always takes the parent's nuclear freedom: its
             # class is a magnetic hypothesis on one nuclear model, the
             # parent's, and a child whose free cell and per-copy Biso buy χ²
@@ -3846,7 +3869,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     status="refused", refusal=f"{type(exc).__name__}: {exc}"))
                 continue
             n_free = int(result.statistics.n_free_parameters)
-            plan_freed.update(p for s in result.stages for p in s.freed)
+            freed = {p for s in result.stages for p in s.freed}
+            plan_freed.update(freed)
+            strain = own_strain.get((kk, index), ())
+            if plan_names_cell and strain and freed.isdisjoint(strain):
+                unstrained.append(_class_name(index, kk))
             apart = _held_apart(_held_at_the_end(result),
                                 reference_of[(kk, index)][8], phase)
             if apart:
@@ -4003,6 +4030,16 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     kk, trials, k_trial_rows, k_diagnostics, k_caveats = _score_k_trials(
         k_runs, satellite_score, k_tie_width, parent.name)
     caveats.extend(k_caveats)
+    if unstrained:
+        tied_cell = [t for t, spec in declared.ties.items() if fnmatch.filter(
+            (t, *spec.sources), f"phases.{phase}.cell.*")]
+        caveats.append(
+            f"nuclear_group='magnetic' lets a class refine the cell its own "
+            f"symmetry allows, and {', '.join(unstrained)} did not: the nuclear "
+            f"fit's tie on {', '.join(tied_cell)} states the magnetic cell as the "
+            f"parent's carried over, and the class's own lattice strain stays at "
+            f"zero. To refine it, untie the cell, fit again, then solve; or pass a "
+            f"plan= with a stage that names phases.{phase}.parent_cell.strain.*")
     if package_plan:
         for variable, rows in freed_drivers(declared, sorted(plan_freed)).items():
             caveats.append(
@@ -4052,7 +4089,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     if eligible:
         leader = max(eligible, key=lambda t: t.delta_bic)
         try:
-            apart = rival_differences(ordered, leader, data, limits)
+            apart = rival_differences(ordered, leader, data, limits, [
+                # by index: the solved phase under the name ``self.phase``
+                # gives, and another that shares a name with its index
+                n if i == phase or names.count(n) == 1 else f"{n} (phases.{i})"
+                for i, n in enumerate(names)])
         except Exception as exc:      # noqa: BLE001 - reported, never swallowed
             caveats.append(
                 f"how far the classes differ in the channels left out of the "

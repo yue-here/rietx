@@ -470,6 +470,39 @@ def test_the_printed_line_says_whose_cell_and_which_emission_line():
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize("beside", [None, "Al", "tetragonal"])
+def test_a_supercell_solve_never_names_the_solved_phase_as_another(beside):
+    """At k ≠ 0 a trial's phase is a supercell with a name of its own.  The
+    printed line compared that name with the parent's, so every line of the
+    solved phase read "of phase tetragonal (a,b,2c;0,0,0)"."""
+    from tests import test_magnetic_k_trials as K
+    from tests import test_solve_keeps_phases as P
+
+    truth = K.candidates("P 4/m m m", (0.0, 0.0, 0.0), (0, 0, "1/2"))[0]
+    child = K.magnetic_supercell(K.tetragonal(), truth, magnetic_species=["Mn1"],
+                                 ion={"Mn1": "Mn3+"}, magnitude=3.0).phase
+    # beside it, aluminium, under the solved phase's own name once
+    other = [] if beside is None else [
+        P.aluminium(0.3).model_copy(update={"name": beside})]
+    data = P.pattern([child, *other]).model_copy(
+        update={"excluded_regions": [(37.5, 40.0), (61.0, 64.0)]})
+    ref = P.fitted([K.tetragonal(), *other], data)
+    solution = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+",
+                                 k=(0, 0, "1/2"))
+    lines = [r for t in solution.trials if t.from_leader is not None
+             for r in t.from_leader.reflections]
+    assert lines
+    named = {r.phase for r in lines}
+    assert solution.phase == "tetragonal"
+    assert solution.phase in named
+    assert named - {solution.phase} <= {
+        None: set(), "Al": {"Al"}, "tetragonal": {"tetragonal (phases.1)"}}[beside]
+    text = str(solution)
+    assert "largest left out: (1 0 1) at 38.8" in text
+    assert "of phase tetragonal at" not in text and "2c;0,0,0" not in text
+
+
+@pytest.mark.slow
 @pytest.mark.xdist_group("magnetic-lamno3")
 def test_lamno3_a_cut_over_the_tutorials_pair_hides_what_decides():
     """BT-1, 50 K.  Cutting the pair the tutorial tells Pn′ma′ from Pnma by puts

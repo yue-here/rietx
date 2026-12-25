@@ -946,3 +946,127 @@ def test_a_joint_refinement_is_refused_by_name():
         rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"])]))
     with pytest.raises(TypeError, match="is a JointRefinement.*rietx.Refinement"):
         rx.solve_magnetic(joint, data, **KW)
+
+
+def test_a_result_in_place_of_the_refinement_is_refused_by_name():
+    data = pattern([S.perovskite()])
+    ref = rx.Refinement(rx.Structure(phases=[S.perovskite()]), S.neutron())
+    result = ref.fit(data, plan=PLAN)
+    with pytest.raises(TypeError, match="solve_magnetic got RefinementResult: "
+                                        "pass the Refinement that ran the fit"):
+        rx.solve_magnetic(result, data, **KW)
+
+
+# ---------------------------------------------------------------------------
+# a variable set to refine that no stage frees
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("plan", [None, "names the row"])
+def test_a_variable_set_to_refine_that_no_stage_frees_is_one_error(plan, no_fit):
+    """Every class would refuse it in turn, and the verdict read "none of the 2
+    candidate classes could be stated".  A stage that names the tied row does
+    not free the variable, as in any fit."""
+    ref = rx.Refinement(rx.Structure(phases=[S.perovskite()]), S.neutron())
+    ref.add_variable("w", 0.05, vary=True, min=0.0)
+    ref.tie("phases.0.lor_size", "vars.w")
+    data = pattern([S.perovskite()])
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        *PLAN.stages, rx.Stage("size", ["vars.w"])], closing_window_tol=None))
+    stages = None if plan is None else rx.RefinementPlan(stages=[
+        rx.Stage("all", ["phases.*.atoms.*.moment.dof*", "phases.*.scale",
+                         "phases.*.lor_size"])])
+    no_fit(classes=True)
+    with pytest.raises(ValueError, match="vars.w is set to refine") as said:
+        rx.solve_magnetic(ref, data, plan=stages, **KW)
+    text = str(said.value)
+    assert "phases.0.lor_size" in text
+    assert "set_vary('vars.w', None)" in text and "plan=" in text
+    assert ("built-in" in text) is (plan is None)
+
+
+@pytest.mark.parametrize("fix", ["plan", "undecided"])
+def test_what_that_error_advises_lets_the_solve_run(fix):
+    ref = rx.Refinement(rx.Structure(phases=[S.perovskite()]), S.neutron())
+    ref.add_variable("w", 0.05, vary=True, min=0.0)
+    ref.add_variable("unused", 1.0, vary=True)     # nothing follows it
+    ref.tie("phases.0.lor_size", "vars.w")
+    data = pattern([magnetic_perovskite(3.0)])
+    plan = rx.RefinementPlan(stages=[*PLAN.stages, rx.Stage(
+        "size", ["vars.*"])], closing_window_tol=None)
+    ref.fit(data, plan=plan)
+    kw = {}
+    if fix == "plan":
+        kw["plan"] = rx.RefinementPlan(stages=[rx.Stage(
+            "all", ["phases.*.atoms.*.moment.dof*", "phases.*.scale",
+                    "instrument.background.c*", "vars.w"])], closing_window_tol=None)
+    else:
+        ref.set_vary("vars.w", None)
+    solution = rx.solve_magnetic(ref, data, **kw, **KW)
+    assert solution.verdict == "solved", solution.reason
+    held = ref.fitted_structure.phases[0].lor_size.value
+    for trial in solution.trials:
+        now = trial._structure.phases[0].lor_size.value
+        assert (now == held) is (fix == "undecided")
+
+
+# ---------------------------------------------------------------------------
+# a tie on the cell under nuclear_group="magnetic"
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("case", ["tied", "untied", "tied, parent", "tied, held",
+                                  "tied, a plan that frees it"])
+def test_a_tied_cell_keeps_the_parents_shape_and_the_solve_says_so(case):
+    """Class 51.298's P m m m refines a and b apart under
+    ``nuclear_group="magnetic"``.  With a and c tied the child's cell is the
+    parent's carried over, whose a and b are one number."""
+    truth = candidates("P 4/m m m", (0.0, 0.0, 0.0), HALF)[0]
+    child = magnetic_supercell(K.tetragonal(), truth, magnetic_species=["Mn1"],
+                               ion={"Mn1": "Mn3+"}, magnitude=3.0).phase
+    data = pattern([child])
+    ref = rx.Refinement(rx.Structure(phases=[K.tetragonal()]), S.neutron())
+    if case != "untied":
+        ref.add_variable("v", 4.0)
+        ref.tie("phases.0.cell.a", "vars.v")
+        ref.tie("phases.0.cell.c", "vars.v", scale=1.05)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("cell", [
+        "phases.*.scale", "instrument.background.c*", "phases.*.cell.*",
+        "vars.*"])], closing_window_tol=None))
+    kw = {}
+    if case == "tied, a plan that frees it":
+        kw["plan"] = rx.RefinementPlan(stages=[rx.Stage("all", [
+            "phases.*.atoms.*.moment.dof*", "phases.*.scale",
+            "instrument.background.c*", "vars.*",
+            "phases.*.parent_cell.strain.*"])], closing_window_tol=None)
+    solution = rx.solve_magnetic(
+        ref, data, sites=["Mn1"], ion="Mn3+", k=HALF,
+        nuclear_group="parent" if case == "tied, parent" else "magnetic",
+        tie_to_parent=case == "tied, held", **kw)
+    assert solution.trials
+    apart = {t.class_index: abs(t._structure.phases[0].cell.a.value
+                                - t._structure.phases[0].cell.b.value) > 1e-9
+             for t in solution.trials}
+    said = [c for c in solution.caveats if "own lattice strain" in c]
+    if case == "tied":
+        assert not any(apart.values())
+        assert len(said) == 1 and "phases.0.cell.a, phases.0.cell.c" in said[0]
+        assert "untie" in said[0]
+    else:
+        assert not said
+        assert any(apart.values()) is (case in ("untied", "tied, a plan that frees it"))
+
+
+@pytest.mark.parametrize("k, bns, tied_alone", [
+    (HALF, "51.298", True), ((0, "1/2", "1/2"), "67.509", False)])
+def test_only_a_strain_the_tie_takes_away_is_named(k, bns, tied_alone):
+    """A child whose axes are not conventional for its group has no cell of its
+    own: the parent's states it with no tie either."""
+    candidate = next(c for c in candidates("P 4/m m m", (0.0, 0.0, 0.0), k)
+                     if c.bns_number == bns)
+
+    def state(parent_cell):
+        return magnetic_supercell(K.tetragonal(), candidate, magnetic_species=["Mn1"],
+                                  ion={"Mn1": "Mn3+"}, nuclear_group="magnetic",
+                                  parent_cell=parent_cell)
+    assert (state(None).phase.parent_cell is None) is tied_alone
+    assert len(state(True).phase.parent_cell.strain) == 1
+    assert T.strain_a_tied_cell_holds(state(True), 2) == (
+        ["phases.2.parent_cell.strain.0"] if tied_alone else [])
+    assert T.strain_a_tied_cell_holds(state(None), 2) == []

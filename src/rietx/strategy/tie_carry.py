@@ -249,6 +249,38 @@ def freed_drivers(carried: CarriedTies, freed) -> dict[str, list[str]]:
     return out
 
 
+def refuse_idle_variables(carried: CarriedTies, refinement, plan,
+                          built_in: bool) -> None:
+    """Raise for a variable the trials carry that is set to refine and that no
+    stage of ``plan`` frees, before any class is built.
+
+    Every trial would refuse it (``Refinement._refuse_unhonoured_settings``),
+    and the solve then read "none of the classes could be stated".  A variable
+    nothing follows is in no trial, and is not asked about.
+    """
+    from ..params.vector import VAR_PREFIX
+
+    try:
+        # Rietveld, as every trial is, whatever the nuclear fit's own mode
+        idle = refinement._unfreed_settings(plan, "rietveld")
+    except ValueError:
+        return      # a wavelength beside a free cell: each trial says so
+    idle = [p for p in idle if p.startswith(VAR_PREFIX)
+            and p.removeprefix(VAR_PREFIX) in carried.variables]
+    if not idle:
+        return
+    reach = refinement._table_for(refinement.structure).entry_reach()
+    named = "; ".join(f"{p} is set to refine (vary=True) and sets "
+                      f"{', '.join(q for q in reach[p] if q != p)}" for p in idle)
+    which = "the built-in plan" if built_in else "plan="
+    raise ValueError(
+        f"solve_magnetic(): {named}, and no stage of {which} frees "
+        f"{'it' if len(idle) == 1 else 'them'}, so every trial would refuse. Either "
+        f"pass a plan= with a stage whose turn_on names {', '.join(idle)}, or keep "
+        f"the nuclear fit's value: "
+        f"{'; '.join(f'set_vary({p!r}, None)' for p in idle)}, then solve.")
+
+
 def on_parent_cell(plan, ip: int):
     """``plan`` with the cell rows it names of phase ``ip`` named in the
     parent's cell, which a tied child's cell follows.  ``phases.*.cell.*``
@@ -287,6 +319,27 @@ def cell_can_follow(parent) -> bool:
     """Whether a k ≠ 0 child's cell can be stated through ``parent``'s, so that
     a tie on it carries."""
     return parent.parent_cell is None and parent.symmetry_operations is None
+
+
+def strain_a_tied_cell_holds(statement, ip: int) -> list[str]:
+    """The rows of a child stated through its parent's cell that its own cell
+    would have refined: the strains its group allows and the parent's does not.
+
+    Empty where the child has no cell of its own to refine, tie or no tie: its
+    axes are not conventional for its group, so the parent's cell states it
+    either way (``ChildGroup.parent_metric``).
+    """
+    from ..crystallography.symmetry import cell_constraints, resolve_group
+
+    phase = statement.phase
+    if phase.parent_cell is None:
+        return []
+    try:
+        cell_constraints(resolve_group(phase.space_group, phase.symmetry_operations))
+    except ValueError:
+        return []
+    return [f"phases.{ip}.parent_cell.strain.{n}"
+            for n in range(len(phase.parent_cell.strain))]
 
 
 def _row_refusal(row: str, parent) -> str | None:

@@ -26,6 +26,7 @@ Dead channels read zero counts, whose Poisson σ is a floor and not a weight.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -60,9 +61,11 @@ class ReflectionDifference:
     #: model whose cell ``hkl`` is stated in: the leader's, or the rival's for
     #: a line the leader does not list
     cell_of: int
-    #: the name of the phase the line belongs to and whose cell ``hkl`` is in,
-    #: with its index where two phases share the name: the solved phase, or
-    #: another one the fit holds, which two models can also refine differently
+    #: the phase the line belongs to, by its name in the nuclear fit.  It equals
+    #: :attr:`~rietx.strategy.magnetic.MagneticSolution.phase` for a line of
+    #: the solved phase alone, whose supercell carries a longer name at k ≠ 0.
+    #: Another phase the fit holds, which two models can also refine
+    #: differently, takes its index too where a second one has its name
     phase: str
 
 
@@ -187,10 +190,6 @@ class _Curves:
         self.index = trial.class_index
         #: each phase's cell before any fit, the parent's exactly
         self.stated = [p.cell.lengths_angles() for p in trial._stated.phases]
-        names = [p.name for p in structure.phases]
-        #: with its index where two phases share a name
-        self.names = [n if names.count(n) == 1 else f"{n} (phases.{i})"
-                      for i, n in enumerate(names)]
 
     def reflections(self, wanted: np.ndarray) -> list[tuple]:
         """``(phase, emission line, d, hkl, 2θ, first channel, profile)`` of
@@ -234,7 +233,8 @@ class _Curves:
 
 def _by_line(rival: _Curves, leader: _Curves, rival_lines: list[tuple],
              leader_lines: list[tuple], left_out: np.ndarray,
-             weighted: np.ndarray) -> tuple[ReflectionDifference, ...]:
+             weighted: np.ndarray, names: Sequence[str]
+             ) -> tuple[ReflectionDifference, ...]:
     """``weighted`` (((y_rival − y_leader)/σ)² per channel) shared out over the
     left-out channels as :class:`ReflectionDifference` says."""
     drawn = sorted([(*r[:3], 0, r) for r in leader_lines]
@@ -272,17 +272,21 @@ def _by_line(rival: _Curves, leader: _Curves, rival_lines: list[tuple],
         found.append(ReflectionDifference(
             hkl=r[3], line=il, two_theta=r[4], left_out=part,
             cell_of=rival.index if of_rival else leader.index,
-            phase=leader.names[ip]))
+            phase=names[ip]))
     return tuple(sorted(found, key=lambda r: (-r.left_out, r.two_theta)))
 
 
 def rival_differences(trials, leader, data: PatternData,
-                      limits: tuple[float, float] | None
+                      limits: tuple[float, float] | None,
+                      names: Sequence[str] | None = None
                       ) -> dict[int, RivalDifference]:
     """``class_index → RivalDifference`` for every refined trial but ``leader``.
 
     ``trials`` are fits of ``data`` under ``limits``, each still holding its
-    refinement.  Empty when the fit left no channel out.
+    refinement.  ``names`` are the phases' names in the nuclear fit, in order,
+    for :attr:`ReflectionDifference.phase`; without them the leader's own
+    stand, which at k ≠ 0 name the solved phase as its supercell.  Empty when
+    the fit left no channel out.
     """
     from ..project import fitted_mask
 
@@ -295,6 +299,7 @@ def rival_differences(trials, leader, data: PatternData,
     # the channels alone: no count and no σ of the pattern reaches the models
     grid = PatternData(two_theta=x.tolist(), intensity=[0.0] * x.size)
     lead = _Curves(leader, grid)
+    names = names or [p.name for p in leader._stated.phases]
     lead_reflections = lead.reflections(left_out)
 
     result = leader._result
@@ -320,5 +325,5 @@ def rival_differences(trials, leader, data: PatternData,
             fitted=float(weighted[fitted].sum()),
             n_left_out=int(left_out.sum()), n_fitted=int(fitted.sum()),
             reflections=_by_line(curves, lead, curves.reflections(left_out),
-                                 lead_reflections, left_out, weighted))
+                                 lead_reflections, left_out, weighted, names))
     return out
