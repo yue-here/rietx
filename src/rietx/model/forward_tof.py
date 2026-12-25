@@ -226,19 +226,19 @@ TOF_WINDOW_AREA_TOL = 1e-4
 
 #: How far a bank reads a Lorentzian line to reach when it lists the lines
 #: centred past its margin (:func:`_line_reach`, #2531): to where this fraction
-#: of the area lies outside, both sides together, so 1 % on the side facing the
-#: data.  It sets which lines exist, and no window.
+#: of the area lies outside, both sides together, so about 0.25 % on the side
+#: facing the data.  It sets which lines exist, and no window.
 #: :data:`TOF_WINDOW_AREA_TOL` here would make a Lorentzian about 1600 FWHM
-#: long: 2.2 to 2.8 times the lines on two POWGEN banks, and an estimated 25
-#: times on the widest peaks of one facility's instrument files.
+#: long, and list 2.0 to 2.4 times the lines on two POWGEN banks.
 #:
-#: The number is ours.  On real banks the lines it leaves off move no parameter
-#: by more than 0.46 esd.  On a simulated bank of wide peaks, a strong line
-#: just past the reach leaves the scale 2.0 to 2.7 esd (about 0.5 %) off when
-#: the background has two free terms, and 0.1 esd with three; 1 % does no
-#: better.  ``docs/practice.md`` § Reflections past the fitted range has the
-#: other values tried.
-TOF_LIST_AREA_TOL = 2e-2
+#: The number is ours, ruled 2026-12-25 (2 % and 1 % were tried).  On six real
+#: banks, cut just past strong lines as well as whole, the lines it leaves off
+#: move no parameter by more than 0.06 esd.  The worst case found is simulated:
+#: wide peaks, 30 000 counts and a strong line just past the reach move the
+#: scale by 1.3 esd (0.23 %) with two background terms, and by 0.6 esd with
+#: three.  ``docs/practice.md`` § Reflections past the fitted range has
+#: the other values.
+TOF_LIST_AREA_TOL = 5e-3
 
 #: How many e-foldings of each exponential wing a frozen window must hold —
 #: **derived** from the tolerance above rather than chosen beside it, so the
@@ -1412,9 +1412,9 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     χ² would be of a list its parameters were never fitted to.
 
     **The Lorentzian reach is** :data:`TOF_LIST_AREA_TOL`, not this arm's
-    window tolerance.  At that one a bank with a 0.3 % strain would list up to
-    200 times as many lines, and lines that far out entered what other code
-    reads as the fitted range.
+    window tolerance.  That one would list two to three times the lines on real
+    banks, and lines that far out entered what other code reads as the fitted
+    range.
 
     **At the short end a line counts for its share.**  The number of
     reflections grows as 1/d³ there, and each line's intensity falls with the

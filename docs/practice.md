@@ -146,7 +146,7 @@ fundamental-parameters route. GSAS-II models only the shift that transparency ca
 
 | Program | Margin |
 |---|---|
-| rietx | `REFLECTION_MARGIN_DEG` 0.5° each side; on a time-of-flight bank 4 × (3 µs or 0.2 % of the last flight time, the larger) each side, and past it any line whose own width and tail reach the data, a Lorentzian read out to where 2 % of its area is left (`TOF_LIST_AREA_TOL`) |
+| rietx | `REFLECTION_MARGIN_DEG` 0.5° each side; on a time-of-flight bank 4 × (3 µs or 0.2 % of the last flight time, the larger) each side, and past it any line whose own width and tail reach the data, a Lorentzian read out to where 0.5 % of its area is left (`TOF_LIST_AREA_TOL`) |
 | TOPAS | `extra_X_left`, `extra_X_right` 0.5° each side (checked (manual)) |
 | GSAS-II | none: a reflection must lie strictly inside the limits (checked (source)) |
 | RIETAN-FP | none: a reflection centred outside is dropped with its tails (ran) |
@@ -155,10 +155,18 @@ fundamental-parameters route. GSAS-II models only the shift that transparency ca
 | EasyDiffraction | 4° in 2θ each side of the included points (checked (source)) |
 | BGMN | about the Kα₁-Kα₂ split, 0.05° at 30° to 0.6° at 150° (ran) |
 
-On a bank the 2 % is the scan windows' number, taken for #2531 (2026-12-24) because it lists the fewest lines of the values tried.
-The bank windows' own 1e-4 lists 2.2 to 2.8 times as many on two POWGEN banks, and 0.5 % up to 1.25 times as many.
-On six real banks the lines left off move a parameter by at most 0.46 esd at 2 %, 0.25 at 1 % and 0.06 at 0.5 %.
-At the worst place found on simulated banks, 1 % does no better than 2 %.
+The bank's 0.5 % is rietx's own number (#2531, ruled 2026-12-25), read on both sides of the peak together.
+The table gives what the lines left off move, in esds, at the three values tried.
+
+| Case | 2 % | 1 % | 0.5 % |
+|---|---|---|---|
+| six real banks as measured, any parameter but the background | 0.04 | 0.04 | 0.04 |
+| the same banks cut just past a strong line | 0.46 | 0.25 | 0.06 |
+| worst simulated case, the scale, two background terms | 4.8 | 2.8 | 1.3 |
+| the same, three background terms | 2.1 | 1.1 | 0.6 |
+
+In the simulated case the peaks are wide, the strongest has 30 000 counts, and the data end just past the reach of a strong line at the value in question.
+Against 2 %, 0.5 % lists up to 1.25 times the lines on two POWGEN banks, and the bank windows' own 1e-4 lists 2.2 to 2.8 times.
 
 The two cuts agree only for a pure Lorentzian. For a mixed peak, the height cut keeps more
 tail than rietx's area cut. At 0.001 of the peak's height the window is ±1.6 FWHM at η = 0,

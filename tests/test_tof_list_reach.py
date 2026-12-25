@@ -371,8 +371,8 @@ def test_a_result_is_measured_on_the_lines_its_solve_had(joint):
     """The bank ends where (1 0 0) is just short of its reach at the true
     widths, and the fit starts 10 % above them, so the stage solves with the
     line and refines its widths back across that edge.  Listed again at the
-    answer, the line left the result: Rwp 9e-5 solved, 0.030 reported."""
-    data, scale = cropped_truth(T100 / 1.0389)
+    answer, the line left the result: Rwp 9e-5 solved, 0.012 reported."""
+    data, scale = cropped_truth(T100 / 1.0912)
     every = ["*phases.0.scale", "phases.0.cell.a", "phases.0.atoms.*.biso",
              "*instrument.background.c*", "*profile_tof.sig1", "*profile_tof.gam1"]
     start = bank(dict(WIDE, sig1=1.1 * WIDE["sig1"], gam1=1.1 * WIDE["gam1"]))
@@ -392,8 +392,15 @@ def test_a_result_is_measured_on_the_lines_its_solve_had(joint):
 
 # ------------------------------------------ the solved list after the solve
 
-#: beyond this end of the data (1 0 0) stops reaching at the true widths
-EDGE = T100 / 1.0389
+#: where (1 0 0) stops reaching the data: 1.0902 at the true widths, 1.0973 at
+#: widths 10 % above them and 1.0762 at 20 % below (:func:`ftof._line_reach`).
+#: A bank ending at ``EDGE`` lists it from the wide start and not at the truth;
+#: one ending at ``NARROW_EDGE`` not from the narrow start, and at the truth
+EDGE = T100 / 1.0912
+NARROW_EDGE = T100 / 1.0785
+#: a curve on the other list is 2.75 σ (wide start) or 3.14 σ (narrow start)
+#: from the fit's: what shows that a test here can fail
+OFF_LIST = 2.0
 EVERY = ["phases.0.scale", "phases.0.cell.a", "phases.0.atoms.*.biso",
          "instrument.background.c*", "instrument.source.profile_tof.sig1",
          "instrument.source.profile_tof.gam1"]
@@ -425,16 +432,20 @@ def own_list(ref, data) -> list[tuple[int, int, int]]:
 
 @pytest.mark.parametrize(("width", "history"), [(1.1, None), (1.1, False), (0.8, None)])
 def test_predict_on_the_fitted_data_draws_the_fit(width, history):
-    """A grid used to list the bank's lines again at the answer: 8.3 σ from
-    ``y_calc``.  Started 20 % narrow the solve has no (1 0 0) and the answer's
-    widths list it, the same fault the other way round."""
+    """And ``replay`` of the fit's own step does.  Both used to list the bank's
+    lines again at the answer: 2.75 σ from ``y_calc``.  Started 20 % narrow the
+    solve has no (1 0 0) and the answer's widths list it, the same fault the
+    other way round."""
     ref, result, data = solved_past_its_reach(
-        history, width=width, hi=EDGE if width > 1.0 else T100 / 1.036)
+        history, width=width, hi=EDGE if width > 1.0 else NARROW_EDGE)
     solve_had_it = (1, 0, 0) in listed(ref._model)
     assert solve_had_it is (width > 1.0)
     assert ((1, 0, 0) in own_list(ref, data)) is not solve_had_it
     assert off(result, ref.predict(data)) == 0.0
     assert off(result, ref.predict(data.x())) == 0.0
+    if history is None:         # the step the GUI draws
+        tree = ref.history
+        assert off(result, rx.replay(tree, tree.head, data).y_calc) == 0.0
 
     # no width moved: freeing, holding, or writing another kind of value
     ref.set_vary("phases.0.atoms.0.biso", False)
@@ -445,7 +456,7 @@ def test_predict_on_the_fitted_data_draws_the_fit(width, history):
     # a width did, so the list is made from the widths, as before any fit
     gam1 = ref.instrument.source.profile_tof.gam1.value
     ref.set_values({"instrument.source.profile_tof.gam1": gam1 * (1.0 + 1e-9)})
-    assert off(result, ref.predict(data)) > 5.0
+    assert off(result, ref.predict(data)) > OFF_LIST
 
 
 def test_a_grid_of_another_range_lists_its_own_lines():
@@ -487,13 +498,13 @@ def test_a_reopened_history_keeps_the_solved_list(tmp_path):
     old.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     tree = rx.RefinementTree.load(old)
     assert tree[tree.head].state.solved_lines is None
-    assert off(result, rx.replay(tree, tree.head, data).y_calc) > 5.0
+    assert off(result, rx.replay(tree, tree.head, data).y_calc) > OFF_LIST
 
 
 def test_what_reads_a_fit_reads_it_on_its_own_lines():
     """A profile interval's refits and ``suggest``'s probe are measured against
     the fit, so they keep its far lines.  Each refit used to drop (1 0 0) and
-    land 740 above the fit's χ², so the interval had no ends."""
+    land about 60 above the fit's χ², so the interval had no ends."""
     ref, result, data = solved_past_its_reach()
     table = ref._probe_table("rietveld")
     _, resid, n_data, _, _ = ref._probe_state(table, data, "rietveld", None)
@@ -561,13 +572,13 @@ JOINT = rx.RefinementPlan(stages=[rx.Stage("all", [
 
 def test_a_joint_restart_and_leave_one_out_keep_the_answers_lines():
     """``refit`` promises to move a converged answer by no more than 0.01 esd.
-    It dropped (1 0 0) and took the reduced χ² from 1.01 to 1.67.  Leave-one-out
-    dropped it too, and blamed the left-out bank for a shift of 4 to 5 esds."""
+    It dropped (1 0 0) and took the reduced χ² from 1.03 to 1.08.  Leave-one-out
+    dropped it too, and its shifts were 1.4 to 2.0 esds in place of 0.2 to 0.4."""
     fresh, data = three_banks()
     ref = fresh()
     first = ref.fit(data, plan=JOINT, leave_one_out=True)
     pulls = [d.value for d in first.diagnostics if d.code == "BANK_LEAVE_ONE_OUT"]
-    assert len(pulls) == 3 and max(pulls) < 1.5
+    assert len(pulls) == 3 and max(pulls) < 1.0
 
     def moved(result):
         return max(abs(result.parameter(p.path).value - p.value) / p.stderr
@@ -586,9 +597,9 @@ def test_a_joint_restart_and_leave_one_out_keep_the_answers_lines():
 @pytest.mark.parametrize("width", [1.1, 0.8])
 def test_a_saved_restart_keeps_each_phases_lines(before, after, width):
     """Read off the ticks, which are keyed by name, a phase renamed, added,
-    removed or named like another lost or gained lines, by up to 17 esds.  They
+    removed or named like another lost or gained lines.  They
     are kept by phase number, as the refined rows are."""
-    data, scale = cropped_truth(EDGE if width > 1.0 else T100 / 1.036)
+    data, scale = cropped_truth(EDGE if width > 1.0 else NARROW_EDGE)
     start = bank(dict(WIDE, sig1=width * WIDE["sig1"], gam1=width * WIDE["gam1"]))
 
     def fresh(names, instrument):
@@ -620,7 +631,7 @@ def test_a_joint_scan_of_what_lists_the_lines_is_one_curve(path, saved):
     """The guide's scan: hold a row, move it, ``refit``.  Each point keeps the
     answer's lines, so χ² rises by about the square of the shift in esds (1.2
     more at two esds: the curve is not quite a parabola).  The bar is ten times
-    that; without the lines each point stood 740 to 1 580 too high."""
+    that; without the lines each point stood 130 to 190 too high."""
     fresh, data = three_banks()
     ref = fresh()
     best = ref.fit(data, plan=JOINT)
@@ -667,8 +678,8 @@ def test_a_joint_restart_on_wider_peaks_lets_a_line_join(saved):
                                   "phases.0.lor_strain"])
 def test_a_saved_restart_with_a_value_set_and_held_moves_nothing(path):
     """The fit solved without (1 0 0) and its answer would list it.  Setting the
-    same held value on the new object read as a change, and moved 4.5 esds."""
-    truth, scale = cropped_truth(T100 / 1.036)
+    same held value on the new object read as a change, and the answer moved."""
+    truth, scale = cropped_truth(NARROW_EDGE)
     data = []
     for seed in (1, 2):
         y = np.random.default_rng(seed).poisson(truth.intensity).astype(float)
