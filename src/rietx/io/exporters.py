@@ -30,6 +30,7 @@ import csv
 import math
 import re
 from dataclasses import dataclass, replace
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import gemmi
@@ -39,12 +40,16 @@ import numpy as np
 from .. import _atom_paths
 from ..crystallography.cif import format_su  # noqa: F401
 from ..crystallography.lattice import d_spacings
+from ..crystallography.stephens import S_NAMES
 from ..model.components import COMPONENT_AGGREGATE
 from ..model.forward import CompiledModel
 from ..optimize.qpa import unmeasured_reason
 from ..params.vector import BANK_SIZE_UNITS
+from ..schemas.common import Parameter
 from ..schemas.instrument import (
+    CAPILLARY_OFFSETS,
     NEUTRON_SOURCE_KINDS,
+    TOF_CONSTANTS,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
     BackgroundManual,
@@ -537,6 +542,29 @@ def write_qpa_table(qpa: QuantitativePhaseAnalysis, path: str | Path, *,
 _SAMPLE_BROADENING = (("gauss_size", "Gaussian size"), ("gauss_strain", "Gaussian strain"),
                       ("lor_size", "Lorentzian size"), ("lor_strain", "Lorentzian strain"))
 
+#: Refined rows an item of :func:`refinement_cif_doc` states with its su, as
+#: path globs.  :func:`_special_details` lists every other refined row by path,
+#: so a new parameter is in the file from the day it can refine.  A row goes
+#: here with the code that writes it, and ``tests/test_exporters.py`` looks for
+#: the value.  A ``.dof.`` or ``.adp.`` row is stated by the coordinate, tensor
+#: or S_HKL it moves.
+_STATED_BY_AN_ITEM = (
+    "phases.*.cell.*", "phases.*.extinction",
+    *(f"phases.*.atoms.*.{x}" for x in ("x", "y", "z", "occ", "biso", "u[1-3][1-3]",
+                                        "dof.*", "adp.*", "moment.crystalaxis_*",
+                                        "moment.dof0")),
+    *(f"phases.*.{name}" for name, _ in _SAMPLE_BROADENING),
+    "phases.*.microstrain.*", "phases.*.preferred_orientation.r", "phases.*.texture.*",
+    "*.peak_equations.*", "*.rigid_bodies.*.origin.dof.*",
+    "instrument.zero_shift", "instrument.source.lines.*",
+    "instrument.source.wavelength",
+    *(f"instrument.source.{name}" for name in TOF_CONSTANTS),
+    "instrument.source.profile_tof.*", "instrument.profile.[uvwxy]",
+    "instrument.geometry.axial_*", "instrument.geometry.sample_*",
+    "instrument.geometry.capillary_offset_*", "instrument.geometry.surface_roughness.*",
+    "instrument.background.*", "instrument.extra_components.*",
+)
+
 
 def _wrapped(paragraphs: list[str]) -> str:
     """CIF text lines no longer than 80 characters with the field's ";" (PLAT802)."""
@@ -621,6 +649,17 @@ def _profile_description(instrument: Instrument, structure: Structure | None = N
         if terms:
             lines.append(f"Phase {phase.name}, sample broadening: "
                          + ", ".join(terms) + ".")
+        if phase.microstrain is not None:
+            shkl = [f"{name.upper()}={v(c, f'phases.{ip}.microstrain.{name}')}"
+                    for name in S_NAMES
+                    for c in (getattr(phase.microstrain, name),)
+                    if c.vary or c.value != 0.0]
+            if shkl:
+                lines.append(
+                    f"Phase {phase.name}, anisotropic strain broadening (Stephens 1999): "
+                    "Lorentzian FWHM in deg = (180/pi) 10^-6 d^2 "
+                    "sqrt(sum S_HKL h^H k^K l^L) tan(theta), S_HKL in 10^-12 "
+                    f"Angstrom^-4 on the bare monomials: {', '.join(shkl)}.")
         # peak equations (WP-2107) state their own term, as written
         for eq in phase.peak_equations:
             lines.append(f"Phase {phase.name}, peak equation {_peak_equation_text(eq)}.")
@@ -648,6 +687,102 @@ def _manual_refined(instrument: Instrument, result) -> frozenset[str] | None:
             for p in d.where}
     return frozenset(f"instrument.background.h{k}" for k in range(len(bkg.heights))
                      if f"instrument.background.h{k}" not in held)
+
+
+def _peak_position_details(instrument: Instrument, no_su: frozenset[str]) -> str | None:
+    """The zero shift and the specimen's offsets, as the equation the fit drew.
+
+    Text, in the item the time-of-flight calibration uses: the dictionary's
+    ``_pd_calib.2theta_offset`` is deprecated, and what replaces it is a value
+    per channel.  A term is written where it was refined or is not zero.
+    """
+    geom = instrument.geometry
+    tag = "_pd_calibration_special_details"
+
+    def used(p) -> bool:
+        return bool(p.vary) or p.value != 0.0
+
+    def v(p, path: str) -> str:
+        return _value(p, tag, unknown=path in no_su)
+
+    terms, where = [], []
+    if used(instrument.zero_shift):
+        terms.append("zero")
+        where.append(f"zero={v(instrument.zero_shift, 'instrument.zero_shift')} deg")
+    s, t = geom.sample_displacement, geom.sample_transparency
+    a, b = (getattr(geom, name) for name in CAPILLARY_OFFSETS)
+    if used(s):
+        terms.append("- (180/pi) (2 s/R) cos(theta)")
+        where.append("specimen displacement s="
+                     f"{v(s, 'instrument.geometry.sample_displacement')} mm")
+    if used(t):
+        terms.append("- (180/pi) t sin(2theta)")
+        where.append("specimen transparency t="
+                     f"{v(t, 'instrument.geometry.sample_transparency')}")
+    if used(a) or used(b):
+        terms.append("+ (180/pi) (b cos(2theta) - a sin(2theta))/R")
+        for name, p, letter in zip(CAPILLARY_OFFSETS, (a, b), "ab", strict=True):
+            where.append(f"capillary offset {letter}={v(p, f'instrument.geometry.{name}')}"
+                         f" mm {'along' if letter == 'a' else 'across'} the beam")
+    if not terms:
+        return None
+    if geom.goniometer_radius_mm and len(where) > ("zero" in terms):
+        where.append(f"R={geom.goniometer_radius_mm:.6g} mm")
+    return (f"2theta(observed) = 2theta(Bragg) {'+ ' if terms[0] == 'zero' else ''}"
+            f"{' '.join(terms)}, in deg: {', '.join(where)}.")
+
+
+def _background_values(instrument: Instrument, no_su: frozenset[str]) -> list[str]:
+    """The background's coefficients and its explicit peaks, with their su.
+
+    ``cif_pd.dic`` asks for the coefficients in this item.  A P-spline's are
+    counted and not listed: they mean nothing without the knots, and the curve
+    itself is in the pattern loop.
+    """
+    def v(p, path: str) -> str:
+        return _value(p, "_pd_proc_ls_background_function", unknown=path in no_su)
+
+    bkg, out = instrument.background, []
+    root = "instrument.background."
+    cheb = (bkg if isinstance(bkg, BackgroundChebyshev)
+            else getattr(bkg, "chebyshev", None))
+    if cheb is not None and cheb.coefficients:
+        out.append("Coefficients from order 0, on x from -1 to 1 over the fitted range: "
+                   + ", ".join(v(c, f"{root}c{k}")
+                               for k, c in enumerate(cheb.coefficients)) + ".")
+    if isinstance(bkg, BackgroundFixedPlusChebyshev) and bkg.scale.vary:
+        out.append(f"Scale of the curve: {v(bkg.scale, root + 'scale')}.")
+    if isinstance(bkg, BackgroundManual):
+        out.append("Points as position: height, " + ", ".join(
+            f"{x:.6g}: {v(h, f'{root}h{k}')}"
+            for k, (x, h) in enumerate(zip(bkg.two_theta, bkg.heights, strict=True)))
+            + ".")
+    if isinstance(bkg, BackgroundPSpline):
+        out.append(f"The {len(bkg.coefficients)} spline coefficients are not listed.")
+        if bkg.air_scatter is not None:
+            out.append(f"Air scatter, a/(2theta): a={v(bkg.air_scatter, root + 'air')}.")
+    return out
+
+
+def _component_details(instrument: Instrument, aggregate: str,
+                       no_su: frozenset[str]) -> list[str]:
+    """One sentence per declared component landing in ``aggregate``."""
+    names = {"hump": "Gaussian background peak",
+             "peak": "Peak of no phase, a pseudo-Voigt"}
+    out = []
+    for k, c in enumerate(instrument.extra_components):
+        if COMPONENT_AGGREGATE[c.kind] != aggregate:
+            continue
+        tag = ("_pd_proc_ls_background_function" if aggregate == "background"
+               else "_pd_proc_ls_special_details")
+        values = ", ".join(
+            f"{name}=" + _value(p, tag, unknown=(
+                f"instrument.extra_components.{k}.{name}" in no_su))
+            + (f" {p.unit}" if p.unit else "")
+            for name in type(c).model_fields
+            for p in (getattr(c, name),) if isinstance(p, Parameter))
+        out.append(f"{names[c.kind]}: {values}.")
+    return out
 
 
 def _background_description(instrument: Instrument,
@@ -770,6 +905,7 @@ def _not_held(result: RefinementResult, structure: Structure,
 
 
 def _special_details(result: RefinementResult, structure: Structure,
+                     instrument: Instrument,
                      not_held: dict[str, float]) -> list[str]:
     """``_pd_proc_ls_special_details``: what no item states, one sentence each.
 
@@ -780,8 +916,9 @@ def _special_details(result: RefinementResult, structure: Structure,
     a method nothing used is a claim.  A March-Dollase correction, whose items
     ``cif_pd.dic`` 2.5 defines only in dotted form (``_pd_pref_orient_March_
     Dollase.*``) and whose flat ``_pd_proc_ls_pref_orient_corr`` it deprecates
-    (issue #756 § 3).  And the Rwp with the background removed, which no item
-    holds.
+    (issue #756 § 3).  A surface-roughness correction and a declared peak of no
+    phase.  The Rwp with the background removed, which no item holds.  Last,
+    every refined row no item states (:data:`_STATED_BY_AN_ITEM`), by its path.
     """
     st = result.statistics
     out = []
@@ -844,9 +981,27 @@ def _special_details(result: RefinementResult, structure: Structure,
             out.append(f"Preferred orientation of {phase.name}: spherical "
                        f"harmonics (Von Dreele 1997) to order {tex.order}, "
                        f"cylindrical sample symmetry, {', '.join(terms)}.")
+    rough = instrument.geometry.surface_roughness
+    if rough is not None:
+        law, names = (
+            ("Suortti 1972): the intensity times [a + (1-a) exp(-b/sin(theta))]/"
+             "[a + (1-a) exp(-b)]", "ab") if rough.kind == "suortti" else
+            ("Pitschke, Hermann & Mattern 1993): the intensity times "
+             "1 - c u (1-u), u = tau/sin(theta)", ("c", "tau")))
+        out.append(f"Surface roughness ({law}, " + ", ".join(
+            f"{n}=" + _value(getattr(rough, n), tag, unknown=(
+                f"instrument.geometry.surface_roughness.{n}" in no_su))
+            for n in names) + ".")
+    out += _component_details(instrument, "ticks", no_su)
     if st.rwp_background_subtracted is not None:
         out.append("Rwp with the background subtracted: "
                    f"{st.rwp_background_subtracted:.4f}.")
+    rest = [p for p in result.parameters if p.path not in not_held
+            and not any(fnmatchcase(p.path, g) for g in _STATED_BY_AN_ITEM)]
+    if rest:
+        out.append("Refined parameters that no item of this file states, by their "
+                   "names in the program: " + ", ".join(
+                       f"{p.path}={_value(p, tag, unknown=True)}" for p in rest) + ".")
     return out
 
 
@@ -900,20 +1055,26 @@ def _write_refinement_metadata(block, result: RefinementResult,
     else:
         pairs.append(("_exptl_absorpt_correction_type", "none"))
     details = _special_details(
-        result, structure, _not_held(result, structure, instrument))
+        result, structure, instrument, _not_held(result, structure, instrument))
+    no_su = frozenset(p.path for p in result.parameters if p.stderr is None)
     if details:
         pairs.append(("_pd_proc_ls_special_details",
                       text("_pd_proc_ls_special_details", _wrapped(details))))
     pairs += [
         ("_pd_proc_ls_profile_function",
          text("_pd_proc_ls_profile_function",
-              _profile_description(instrument, structure, frozenset(
-                  p.path for p in result.parameters if p.stderr is None)))),
+              _profile_description(instrument, structure, no_su))),
         ("_pd_proc_ls_background_function",
          text("_pd_proc_ls_background_function",
               _wrapped([_background_description(
-                  instrument, _manual_refined(instrument, result))]))),
+                            instrument, _manual_refined(instrument, result)),
+                        *_background_values(instrument, no_su),
+                        *_component_details(instrument, "background", no_su)]))),
     ]
+    positions = _peak_position_details(instrument, no_su)
+    if positions and instrument.source.kind != "neutron_tof":
+        pairs.append(("_pd_calibration_special_details",
+                      text("_pd_calibration_special_details", _wrapped([positions]))))
     lines = _wavelengths(instrument)
     for tag, value in pairs:
         block.set_pair(tag, value)
