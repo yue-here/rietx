@@ -791,10 +791,8 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
     # The caller's own box still binds: ``_keep`` holds a seeded candidate to
     # the same ``vol_max`` and the same acceptance bar as every other one, so
     # a prior can spend calls, never widen what is searchable.
-    prior_afs = prior_seed_afs(spec, system)
-
     for centring in spec.search_centrings(system):
-        for af_p in prior_afs:
+        for af_p in prior_seed_afs(spec, system, centring):
             if budget.expired():
                 return found, _stats(calls, budget, zes), False
             out = svd_trial(_project(af_p, basis), q_search, tt_search,

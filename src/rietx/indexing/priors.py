@@ -43,7 +43,6 @@ from .engines import (
     EngineCandidate,
     SearchSpec,
     assign_lines,
-    conventional_candidate,
     effective_shift_allowance,
     indexes_the_search_lines,
     refine_with_shift,
@@ -53,7 +52,7 @@ from .engines import (
     trial_hkl,
 )
 from .qspace import af_from_cell, refine_candidate, sigma_effective
-from .reduce import conventional_centring
+from .reduce import af_map, conventional_centring, conventional_setting
 
 # The finder name a prior-confirmed candidate carries in ``found_by`` —
 # imported for this module's own use; the one public spelling is
@@ -162,10 +161,28 @@ def prior_systems(spec: SearchSpec) -> list[str]:
     return [s for s in SYSTEM_ORDER if s in named and s in spec.systems]
 
 
-def prior_seed_afs(spec: SearchSpec, system: str) -> list[np.ndarray]:
-    """The A..F metrics to seed a stochastic search of ``system`` with."""
-    return [af_from_cell(tuple(cell)) for cell in spec.prior_cells
-            if system in cell_systems(cell)]
+def prior_seed_afs(spec: SearchSpec, system: str, centring: str
+                   ) -> list[np.ndarray]:
+    """The A..F metrics to seed a stochastic search of ``system`` with, in the
+    axes ``centring`` is searched in.
+
+    A prior is stated in the axes of a letter the caller asked for.  Where that
+    letter is searched as another (``SearchSpec.search_centrings``: A as C) the
+    metric is re-set with it, or the start pairs one setting's axes with the
+    other's reflections (#2635).
+    """
+    out = []
+    for cell in spec.prior_cells:
+        if system not in cell_systems(cell):
+            continue
+        for letter in spec.centrings_for(system):
+            if conventional_centring(system, letter) != centring:
+                continue
+            af = af_from_cell(tuple(cell))
+            change = (None if letter == centring
+                      else conventional_setting(af, system, letter))
+            out.append(af if change is None else af_map(change) @ af)
+    return out
 
 
 @dataclass
@@ -320,15 +337,10 @@ def _check_one(cell, system: str, centring: str, spec: SearchSpec,
         return None
     fit = refine_with_shift(fit, spec, system, q_all, sigma, tt_all,
                             peaks.wavelength, line_index, hkl)
-    cand = EngineCandidate(fit=fit, system=system, centring=centring,
+    return EngineCandidate(fit=fit, system=system, centring=centring,
                            engine=PRIOR_FINDER, hkl=hkl,
                            line_index=line_index,
                            n_lines=len(peaks.usable()))
-    if conventional_centring(system, centring) != centring:
-        # an engine finds this lattice as C, and the consensus merges a prior
-        # with an engine's candidate only under one letter
-        cand, _change = conventional_candidate(cand)
-    return cand
 
 
 def prior_used_diagnostic(reports: list[PriorReport], jumped: list[str],

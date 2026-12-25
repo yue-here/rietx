@@ -1921,7 +1921,9 @@ def dedup_groups(cands: Sequence[EngineCandidate], *, cancel=None,
     — but keyed within a centring, because the
     same metric with two different centrings is two different *lattices* (one
     predicts half the lines of the other) and merging them would silently drop a
-    hypothesis the figures of merit are there to choose between.
+    hypothesis the figures of merit are there to choose between.  The centring is
+    the conventional setting's (``reduce.conventional_centring``): a prior stated
+    in an A setting is the lattice an engine found as C (#2635).
 
     The *groups*, not just the survivors, because WP-1024's consensus needs to
     know **which engines** produced one lattice: agreement is the confidence, so
@@ -1978,6 +1980,7 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
 
     from .reduce import (
         _gate_inputs,
+        conventional_centring,
         equal_reduced,
         reduced_covariance,
         reduction,
@@ -2007,7 +2010,9 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
                    else np.asarray(cov, dtype=np.float64).tobytes())
         red_cov = reduced_covariance(cov, t)
         prepared.append((cand, red, volume,
-                         (af_key, cov_key, cand.system, cand.centring), red_cov,
+                         (af_key, cov_key, cand.system,
+                          conventional_centring(cand.system, cand.centring)),
+                         red_cov,
                          _gate_inputs(red, red_cov) if fast and red_cov is not None
                          else None))
 
@@ -2029,7 +2034,8 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
             break
         if fast:
             vols, ids, unbounded = by_volume.setdefault(
-                (cand.system, cand.centring), ([], [], []))
+                (cand.system, conventional_centring(cand.system, cand.centring)),
+                ([], [], []))
             if np.isfinite(volume) and rtol < 1.0:
                 # |v − o| ≤ rtol·max(v, o) ⇔ v(1 − rtol) ≤ o ≤ v/(1 − rtol),
                 # widened so rounding at either edge is left to the gate
@@ -2077,6 +2083,8 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
 
 def _dedup_admits(cand: EngineCandidate, volume: float, entry: tuple) -> bool:
     """Whether dedup's walk asks the χ² test of ``cand`` against a kept group."""
+    from .reduce import conventional_centring
+
     group, _red, other_volume, _cov = entry
     # volume gate first: two lattices whose reduced volumes differ by more
     # than a per-cent cannot pass a χ² test on their metrics, and this is
@@ -2084,7 +2092,10 @@ def _dedup_admits(cand: EngineCandidate, volume: float, entry: tuple) -> bool:
     if abs(volume - other_volume) > DEDUP_VOLUME_RTOL * max(volume, other_volume):
         return False
     other = group[0]
-    return other.centring == cand.centring and other.system == cand.system
+    return other.system == cand.system and (
+        other.centring == cand.centring
+        or conventional_centring(other.system, other.centring)
+        == conventional_centring(cand.system, cand.centring))
 
 
 def _ask_stacked(cand: EngineCandidate, red: np.ndarray, volume: float,

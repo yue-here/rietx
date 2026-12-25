@@ -28,7 +28,6 @@ from rietx.indexing.engines import (
 )
 from rietx.indexing.fom import lattice_group, predicted_lines
 from rietx.indexing.qspace import refine_candidate
-from rietx.indexing.reduce import conventional_centring
 from rietx.schemas.indexing import PeakList
 
 LAM = 1.5406
@@ -159,25 +158,59 @@ def test_letters_that_name_the_same_lattices_are_searched_once():
     assert spec.search_centrings("orthorhombic") == ("C", "P")
     assert spec.search_centrings("monoclinic") == ("C",)
     # a triclinic cell is reported as found, so its letters stay its own
+    from rietx.indexing.reduce import conventional_centring
     assert conventional_centring("triclinic", "A") == "A"
     default = SearchSpec()
     assert all(default.search_centrings(s) == default.centrings_for(s)
                for s in SYSTEM_ORDER)
 
 
-def test_a_prior_cell_in_an_a_setting_joins_the_engines_lattice():
-    """A prior's letter belongs to the axes it was stated with, so it is checked
-    there, then re-set, or the consensus lists its lattice a second time."""
+@pytest.mark.parametrize(("system", "letter"), [
+    ("orthorhombic", "A"), ("orthorhombic", "B"), ("monoclinic", "A")])
+def test_a_prior_in_an_a_setting_joins_the_lattice_an_engine_found_as_c(system,
+                                                                       letter):
+    """A prior is checked in the axes it was stated with.  It is still the
+    lattice an engine found as C, so the two are one row, and the row keeps the
+    stated cell with the change of basis that takes it to the reported one."""
+    from rietx.indexing.engines import conventional_candidate, dedup_groups
     from rietx.indexing.priors import build_prior_candidates
+    from rietx.indexing.qspace import af_from_cell
     from rietx.indexing.quality import assess_peak_list
+    from rietx.indexing.reduce import af_map
 
-    cell = METRICS["orthorhombic"]
-    _hkl, q = _lines("orthorhombic", "A", cell)
+    cell = METRICS[system]
+    _hkl, q = _lines(system, letter, cell)
     peaks = _peaks(q[:30])
-    spec = SearchSpec(systems=("orthorhombic",),
-                      centrings={"orthorhombic": ("A",)}, prior_cells=(cell,))
-    found, _reports = build_prior_candidates(peaks, spec, assess_peak_list(peaks))
-    assert len(found) == 1
-    assert found[0].centring == "C"
-    _assert_one_lattice(found[0].cell, "orthorhombic", found[0].centring, q[:30],
+    spec = SearchSpec(systems=(system,), centrings={system: (letter,)},
+                      prior_cells=(cell,))
+    (prior,), _reports = build_prior_candidates(peaks, spec,
+                                                assess_peak_list(peaks))
+    found, _change = conventional_candidate(prior)
+    assert found.centring != prior.centring
+    assert len(dedup_groups([found, prior])) == 1
+
+    out = to_cell_candidate(prior, peaks)
+    _assert_one_lattice(out.cell, system, out.centring, q[:30],
                         cell_volume(*cell) / 2.0, 1e-5)
+    assert out.engine_cell == pytest.approx(cell, abs=1e-3)
+    assert np.allclose(af_map(out.change_of_basis) @ af_from_cell(out.engine_cell),
+                       out.af, rtol=1e-9, atol=1e-12)
+
+
+@pytest.mark.parametrize(("system", "letter", "cell"), [
+    case for case in CASES
+    if case[:2] in {("orthorhombic", "A"), ("orthorhombic", "B"),
+                    ("monoclinic", "A")}])
+def test_a_prior_in_an_a_setting_still_seeds_the_random_search(
+        system, letter, cell, monkeypatch):
+    """The ladder is switched off, so only the seeded start runs.  A seed left
+    in A axes and started against C's reflections found none of these."""
+    from rietx.indexing import svd
+
+    monkeypatch.setattr(svd, "volume_window", lambda *a, **k: (1.0, 0.0))
+    _hkl, q = _lines(system, letter, cell)
+    result = get_engine("svd")(_peaks(q[:30]), spec=SearchSpec(
+        systems=(system,), centrings={system: (letter,)}, prior_cells=(cell,),
+        max_volume=2000.0))
+    assert any(abs(c.volume / cell_volume(*cell) - 1.0) < 2e-3
+               for c in result.candidates)
