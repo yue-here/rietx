@@ -2199,7 +2199,8 @@ class JointRefinement:
                 rows.append(_parameter_row(
                     e, tie=tie, esd=esd.get(path), mode=mode,
                     blocked=blocked, reach=reach, owned=owned, origin=origin,
-                    carried=carried, setting=table.setting(e.path), path=path,
+                    carried=carried, setting=table.setting(e.path),
+                    from_file=table.setting_from_file(e.path), path=path,
                     lo=lo, hi=hi,
                     value=e.value / mt._scale(h, e.path) if path == e.path else None))
         return rows
@@ -2392,7 +2393,9 @@ class JointRefinement:
         return tied
 
     def untie(self, paths: list[str] | str) -> list[str]:
-        """Release the caller's linear ties; the rows come back fixed.
+        """Release the caller's linear ties; each row keeps its value and refine setting.
+
+        One not set ``True`` stays at that value until a plan frees it.
 
         Globs match the declared ties only, by joint name or bare path, as
         :meth:`unhold` matches holds: ``untie("pattern.0.<path>")`` releases

@@ -1469,3 +1469,11 @@ Also in 0.64 (WP-2003, #1556): ``SeriesStep.size_esd`` divides the step by the t
 patterns' combined esd, √(σ₁² + σ₂²), where it divided by the later pattern's alone.  It is
 ``None`` where either esd is missing.  The field and its type do not change, and a stored
 series keeps the sizes it was written with.
+
+Also in 0.64 (WP-2341, task B2): ``Parameter.vary_from_file`` is new, a ``bool`` that is
+``True`` where a reader copied ``vary`` from another program's file and nobody has set it
+since.  The key is written only where it is ``True``, so a model nobody imported is stored
+as before, and a document without the key reads ``False``.  Writing ``vary`` clears it.  A
+fit that names a plan returns every marked parameter to ``None`` and records a ``set_vary``
+history node whose ``unset`` lists the paths.  ``ParameterRow.vary_from_file`` is the same
+fact on a table row.  An older build refuses a model holding the key.

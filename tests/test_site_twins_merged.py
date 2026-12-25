@@ -42,6 +42,7 @@ from rietx.io.projects.gsas2 import read_gsas2_gpx, to_structure
 from rietx.optimize.qpa import phase_zmv
 from rietx.refine import Stage, replay
 from rietx.schemas import Atom, Cell, Parameter, PatternData, Phase, Structure
+from rietx.schemas.common import file_settings
 
 DATA = Path(__file__).parent / "data"
 INSTRUMENT = rx.Instrument.constant_wavelength_neutron(1.5)
@@ -49,7 +50,11 @@ INSTRUMENT = rx.Instrument.constant_wavelength_neutron(1.5)
 
 @pytest.fixture(scope="module")
 def pbso4() -> Phase:
-    return to_structure(read_gsas2_gpx(DATA / "gsas2_pbso4.gpx")).phases[0]
+    """The file's phase, its refine flags set aside: these tests make their own."""
+    structure = to_structure(read_gsas2_gpx(DATA / "gsas2_pbso4.gpx"))
+    for p in file_settings(structure):
+        p.vary = None
+    return structure.phases[0]
 
 
 def _fixed(ref) -> set[str]:
@@ -394,9 +399,7 @@ def test_a_fullprof_file_with_the_site_off_the_mirror_reads_four_sulfur(pbso4, t
 def test_a_topas_file_with_the_site_off_the_mirror_reads_four_sulfur(pbso4, tmp_path):
     from rietx.io.projects import topas
 
-    # WP-2341 B2: the reader carries the file's flag again.  Until then S2's
-    # coordinates arrive left to the plan, so state the flags the .gpx sets.
-    flagged = pbso4.model_copy(deep=True)
+    flagged = pbso4.model_copy(deep=True)       # with the flags the .gpx sets on S2
     (s2,) = [a for a in flagged.atoms if a.label == "S2"]
     for axis in (s2.x, s2.y, s2.z):
         axis.vary = True

@@ -179,6 +179,7 @@ from ...schemas.common import Diagnostic, Parameter, file_setting
 from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
 from . import coverage as _coverage
+from .fixed_sites import hold_fixed_sites
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -5459,6 +5460,11 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     # (#1007), said here because this is the channel the schema lacks
     structure = merge_site_twins(structure, diagnostics=diagnostics,
                                  source=model.path or "<model>")
+    said, where = hold_fixed_sites(structure)
+    if said and diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="info", code="TOPAS_COORDINATES_SYMMETRY_FIXED",
+            message=f"{model.path or '<model>'}: {said}", where=where))
     if diagnostics is not None:
         for ip, ph in enumerate(phases_in):
             part = magnetic_parts.get(ph.name)
@@ -6307,7 +6313,8 @@ def from_structure(structure: Structure, *,
     the file back
     needs no symbol table to recover it (WP-1118's own finding: a *name* also
     means "free" in TOPAS's primary spelling, but that form ties the flag to
-    a fresh symbol per parameter for no gain here).
+    a fresh symbol per parameter for no gain here). ``None``, left to the plan,
+    is written ``!``: the format cannot say it.
 
     **A magnetic phase** (WP-1328) is written the way TOPAS's own magnetic
     examples state one: ``mag_space_group`` with the BNS number and no

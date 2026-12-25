@@ -44,8 +44,6 @@ def fap(tmp_path_factory):
 
 def _unfitted(tmp_path_factory, name="fap"):
     project = build_example(name, tmp_path_factory.mktemp(f"background-{name}"))
-    # The GSAS reader wrote the file's background flags onto the model until
-    # WP-2341 left a reader's flags to the plan (task B2 brings them back).
     # These tests ask about a free background before any fit, so the model
     # sets the terms to refine, as the file did.
     for term in project.refinement.instrument.background.coefficients:

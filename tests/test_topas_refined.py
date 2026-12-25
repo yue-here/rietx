@@ -323,15 +323,11 @@ def test_the_refined_file_is_read_back_by_this_packages_own_reader(tmp_path):
         for key in ("x", "y", "z", "biso"):
             assert getattr(g, key).value == pytest.approx(getattr(w, key).value, abs=1e-12)
     # the general site refines x, y, z; the mirror sites hold y
-    # WP-2341 B2: the reader carries the file's flag again
-    assert [getattr(got.atoms[0], k).vary for k in "xyz"] == [None, None, None]
+    assert [getattr(got.atoms[0], k).vary for k in "xyz"] == [True, True, True]
     for atom in got.atoms[1:]:
-        # WP-2341 B2: the reader carries the file's flag again
-        assert [getattr(atom, k).vary for k in "xyz"] == [None, None, None]
-    # WP-2341 B2: the reader carries the file's flag again
+        assert [getattr(atom, k).vary for k in "xyz"] == [True, False, True]
     assert got.atoms[0].biso.vary is None                 # an equation, not a parameter
-    # WP-2341 B2: the reader carries the file's flag again
-    assert got.atoms[1].biso.vary is None and got.atoms[2].biso.vary is None
+    assert got.atoms[1].biso.vary is True and got.atoms[2].biso.vary is True
     for key in ("a", "b", "c"):
         assert getattr(got.cell, key).value == pytest.approx(getattr(want.cell, key).value)
     assert got.scale.value == pytest.approx(want.scale.value)

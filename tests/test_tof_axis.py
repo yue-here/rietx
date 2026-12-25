@@ -38,6 +38,7 @@ from rietx.io.instrument_tof import read_gsas_tof_iparm
 from rietx.model.profiles.tof import tof_gamma
 from rietx.schemas.instrument import ProfileTOF, TOFSource
 from rietx.schemas.pattern import PatternData, require_two_theta
+from tests.test_instrument_tof import fixed_default_profile
 
 #: A bank of ten channels, spelled once.  Small on purpose: every arithmetic
 #: below is checkable by hand from these numbers, which is what a synthetic
@@ -1052,7 +1053,7 @@ def test_a_declined_profile_is_refused_or_reported_never_read_past(tmp_path):
     instrument = read_gsas_tof_iparm(str(p), diagnostics=notes)[1]
     assert [n.code for n in notes if "PROFILE" in n.code] == [
         "GSAS_IPARM_PROFILE_DECLINED"]
-    assert instrument.source.profile_tof == ProfileTOF()
+    assert instrument.source.profile_tof == fixed_default_profile()
 
     bare = "".join(ln + "\n" for ln in PRCF1_IPARM.splitlines()
                    if "PRCF" not in ln)
@@ -1061,7 +1062,7 @@ def test_a_declined_profile_is_refused_or_reported_never_read_past(tmp_path):
     instrument = read_gsas_tof_iparm(str(p), diagnostics=notes)[1]
     assert [n.code for n in notes if "PROFILE" in n.code] == [
         "GSAS_IPARM_PROFILE_DECLINED"]
-    assert instrument.source.profile_tof == ProfileTOF()
+    assert instrument.source.profile_tof == fixed_default_profile()
 
 
 def test_the_iparm_reader_refuses_a_spectrum_block_that_disagrees_with_its_type(

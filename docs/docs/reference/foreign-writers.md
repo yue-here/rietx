@@ -10,6 +10,8 @@ The writers are declared provisional with the readers ({ref}`provisional-by-decl
 
 Each writer is the inverse of its format's reader followed by `ProjectModel.to_structure`.
 It writes the same phases, cells and atoms, plus the part a CIF cannot carry: each `Parameter.vary` as a refine flag in the format's own grammar.
+No format can say that a parameter is left to a plan, so `vary=None` is written as not refined.
+To write what a fit refined, give the TOPAS writer `free=`.
 The TOPAS and FullProf writers read the flags through the space group first, as a fit does.
 TOPAS ties no cell or site from the space group, and whether FullProf ties a site is not measured, so the file states the ties.
 A tetragonal `b` follows `a`, and a symmetry-fixed angle is held whatever its flag says.

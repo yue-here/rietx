@@ -1947,7 +1947,8 @@ def from_structure(structure: Structure, *, title: str = "",
     flag and a site's coordinates under one letter, so writing back the six and
     the three ``vary`` values is a merge (:func:`_merged_flag`): the flag is
     set where any member varies, and a group whose members disagree is named,
-    ``GSAS_EXP_REFINE_FLAG_MERGED``.
+    ``GSAS_EXP_REFINE_FLAG_MERGED``.  A parameter left to the plan
+    (``vary=None``) is written unflagged.
 
     Space groups are written ``get_spacegroup(phase.space_group).xhm()``, never
     the phase's stored spelling, so a setting a reader *resolved* is not

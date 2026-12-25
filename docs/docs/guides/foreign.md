@@ -25,7 +25,9 @@ GSAS_EXP_BACKGROUND_NOT_CARRIED
 ```
 
 `model.stated` holds what the file says about its own run: the wavelengths, the data file it fitted, its R factors and which parameters it refined.
-The structure `to_structure` builds leaves every parameter to the plan (`vary=None`), so the file's refine flags do not reach the fit.
+The structure `to_structure` builds carries the file's refine flags, so a fit that names no plan refines the parameters the file refined.
+A fit that names a plan, as the one below does, sets those flags aside and frees what the plan frees.
+[A file's refine flags](../reference/foreign-files.md#a-files-refine-flags) has the rules.
 The `diagnostics=` list gets one entry for each thing the reader read but could not carry over.
 Here GSAS fitted a background function rietx does not have, so you choose a rietx background instead.
 

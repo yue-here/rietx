@@ -208,6 +208,7 @@ from ...crystallography.twins import (
 )
 from ...schemas.common import Diagnostic, Parameter, file_setting
 from ..formats.base import decode
+from .fixed_sites import hold_fixed_sites
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -4970,6 +4971,11 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             d = d.model_copy(update={"message": _merged_message(d, structure, model.path)})
         if diagnostics is not None:
             diagnostics.append(d)
+    said, where = hold_fixed_sites(merged)
+    if said and diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="info", code="FULLPROF_COORDINATES_SYMMETRY_FIXED",
+            message=f"{model.path or '<model>'}: {said}", where=where))
     return merged
 
 
@@ -5698,6 +5704,7 @@ def from_structure(structure: Structure, *,
     and not named: :func:`to_structure` rebuilds those entries with the
     schema's own floors and never bounds them from a limit.
 
+    A parameter left to the plan (``vary=None``) is written with codeword 0.
     The codewords state the stored ``vary`` flags as one ``ParameterTable``
     reads them (:func:`~.topas_refined.stored_rows`, #1853), as the TOPAS
     writer does. FullProf 8.20 applies the Laue class's cell constraints

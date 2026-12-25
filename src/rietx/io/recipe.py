@@ -141,6 +141,7 @@ from ..schemas.structure import (
     label_segment_fault,
 )
 from ..strategy.staged import RefinementPlan, Stage
+from .projects.fixed_sites import hold_fixed_sites
 
 __all__ = ["Recipe", "RecipeError", "read_recipe", "write_recipe_tables"]
 
@@ -1230,6 +1231,12 @@ def _read_phases(payload: dict, instrument: Instrument,
         built.append(phase)
         names.append(name)
     structure = Structure(phases=built)
+    # before the scale is seeded, whose table refuses such a flag
+    said, where = hold_fixed_sites(structure)
+    if said:
+        diags.append(Diagnostic(
+            level="info", code="RECIPE_COORDINATES_SYMMETRY_FIXED",
+            message=f"payload.phases: {said}", where=where))
     return structure, names
 
 

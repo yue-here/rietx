@@ -534,6 +534,7 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
 def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
                    mode: "Mode | Sequence[Mode]",
                    blocked, reach, owned, origin, carried, setting: bool | None,
+                   from_file: bool,
                    path: str | None = None,
                    lo: float | None = None, hi: float | None = None,
                    value: float | None = None) -> ParameterRow:
@@ -555,7 +556,7 @@ def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
     """
     kw = {f.name: getattr(e, f.name) for f in dataclasses.fields(e)}
     kw.update(
-        vary=setting, free=e.vary,
+        vary=setting, vary_from_file=from_file, free=e.vary,
         path=e.path if path is None else path,
         lo=e.lo if lo is None else lo, hi=e.hi if hi is None else hi,
         value=e.value if value is None else value,
@@ -5459,7 +5460,8 @@ class Refinement:
             esd=esd.get(e.path), mode=phase_modes(self.structure, mode),
             blocked=blocked, reach=reach,
             owned=owned, origin=origin, carried=carried,
-            setting=table.setting(e.path)) for e in table.entries]
+            setting=table.setting(e.path),
+            from_file=table.setting_from_file(e.path)) for e in table.entries]
         return self._formula_rows(table, rows)
 
     def _formula_rows(self, table: ParameterTable,
@@ -6512,8 +6514,8 @@ class Refinement:
         is a user tie stays silent, so a repeated sweep says nothing.
 
         An untied parameter keeps the value its tie last gave it and its own
-        refine setting.  One not set ``True`` comes back fixed at that value,
-        even where a plan had freed it before the tie.
+        refine setting.  One not set ``True`` stays at that value until a plan
+        frees it, even where a plan had freed it before the tie.
         """
         self._before_write()
         globs = [paths] if isinstance(paths, str) else list(paths)

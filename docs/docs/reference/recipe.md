@@ -50,6 +50,7 @@ A recipe rietx cannot represent raises `RecipeError`, naming the field ([Refusal
 | `Recipe.phase_names` | each phase's `phase_name` in the recipe, in order, or its key where it has none |
 
 `Recipe.plan` and `Recipe.limits` are the recipe's own refinement intent, so pass both to the fit.
+`Recipe.structure` and `Recipe.instrument` carry the recipe's refine flags as well ([a file's refine flags](foreign-files.md#a-files-refine-flags)), so a fit that names no plan refines the same parameters in rietx's own order.
 Each `Phase.name` in `Recipe.structure` is the matching entry of `Recipe.phase_names`.
 
 The reader was checked against `schema_version` 0.26.0.

@@ -284,9 +284,9 @@ The [report](../concepts/report.md) says where the pattern is misfit and what th
 ### Reading an `.inp`
 
 `read_project_model` opens a TOPAS `.inp` by its content, whatever its extension.
-The reader parses the file's refine flags and keeps them on `model.stated`, each phase's and each site's under `vary`.
-The structure it builds leaves every parameter to the plan (`vary=None`).
-`apply_ties` then sets each parameter the file refines to refine, and declares the file's ties:
+The structure it builds carries the file's refine flags.
+A value with a name or an `@` is set to refine, and a value with `!` or with neither is a constant in TOPAS (Technical Reference § 2.1) and is left unrefined.
+`apply_ties` then declares the file's ties, and sets to refine what the file refines through a name declared elsewhere:
 
 <!-- api-doc: no-exec — needs a refined.inp on disk; examples/switching.py writes one, runs this and asserts the output -->
 ```python
