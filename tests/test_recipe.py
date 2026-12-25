@@ -464,6 +464,26 @@ def test_a_pxc_recipe_is_unchanged_by_the_pnc_arm(lab6):
     assert source.polarization.value == 0.99
 
 
+def test_an_absent_polarization_is_reported(lab6, lab6_doc):
+    """K = 0.99 stands in where the recipe states none, and the read says so
+    (WP-2369).  A K stated in either place is the file's, and draws nothing."""
+    def read(entry=None, kind="PXC"):
+        doc = _as_type(lab6_doc, kind)
+        inst = doc["payload"]["instrument"]
+        del inst["initialization"][0]["Polariz."]
+        inst["parameterization"]["polarization"] = entry
+        recipe = read_recipe(doc)
+        return recipe.instrument.source.polarization.value, [
+            d for d in recipe.diagnostics if d.code == "RECIPE_VALUE_DEFAULTED"]
+
+    k, (said,) = read()
+    assert k == said.value == 0.99
+    assert (said.level, said.where) == ("warning", ["instrument.polarization"])
+    assert read([0.5, False, None, None]) == (0.5, [])
+    assert read(kind="PNC") == (1.0, [])
+    assert "RECIPE_VALUE_DEFAULTED" not in _codes(lab6)
+
+
 @pytest.mark.parametrize("kind", ["PNT", "PXE"])
 def test_a_non_2theta_type_is_refused_with_its_own_reason(lab6_doc, kind):
     """The refusal names what is true of that type alone (issue #271)."""

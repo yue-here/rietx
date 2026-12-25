@@ -121,6 +121,7 @@ from ..model.profiles.caglioti import (
 from ..params.vector import background_parameters, extra_component_parameters
 from ..schemas.common import Diagnostic, Parameter, leave_to_plan
 from ..schemas.instrument import (
+    DEBYE_SCHERRER_POLARIZATION,
     TCHZ_BOUNDS,
     BackgroundChebyshev,
     EmissionLine,
@@ -697,12 +698,25 @@ def _read_instrument(payload: dict, pattern: PatternData,
         pol = _iparm(iparm, "Polariz.")
         source = Source(lines=[line],
                         polarization=Parameter(
-                            value=0.99 if pol is None else float(pol),
+                            value=(DEBYE_SCHERRER_POLARIZATION if pol is None
+                                   else float(pol)),
                             min=0.0, max=1.0))
-        if not _is_off(par.get("polarization")):
-            _apply(source.polarization, par["polarization"],
+        entry = par.get("polarization")
+        if not _is_off(entry):
+            _apply(source.polarization, entry,
                    "payload.instrument.parameterization.polarization",
                    diagnostics=diags)
+        if (pol is None and not source.polarization.vary
+                and _spec(entry, "<probe>")[0] is None):
+            diags.append(Diagnostic(
+                level="warning", code="RECIPE_VALUE_DEFAULTED",
+                message=(
+                    "The recipe states no Polariz., so the polarisation "
+                    f"fraction K came back at {source.polarization.value:g}, "
+                    "a synchrotron's. Every Biso rests on it. A laboratory "
+                    "tube with no monochromator has K = 0.5."),
+                where=["instrument.polarization"],
+                value=source.polarization.value))
 
     profile = ProfileTCHZ()
     broadening = (par.get("broadening") or {})

@@ -1240,17 +1240,18 @@ def test_a_real_trailing_comment_is_still_cut(tmp_path):
     ("Cylindrical_2Th_Correction(@, 0.91181`)", "debye_scherrer"),
     ("Cylindrical_I_Correction(2.64)", "debye_scherrer"),
     # and what does not: a name, a path and a parameter are not declarations
-    ('phase_name "Debye_test_material"', "bragg_brentano"),
-    ('xdd "C:/data/debye_run3.xy"', "bragg_brentano"),
-    ("prm capillary_diam 0.7", "bragg_brentano"),
-    ('phase_name "MgO_cylindrical_ref"', "bragg_brentano"),
+    ('phase_name "Debye_test_material"', None),
+    ('xdd "C:/data/debye_run3.xy"', None),
+    ("prm capillary_diam 0.7", None),
+    ('phase_name "MgO_cylindrical_ref"', None),
 ])
 def test_the_geometry_is_decided_by_a_declaration_not_by_a_name(
         tmp_path, line, geometry):
     """The sniff matched `Cylindrical_|capillary|Debye` case-insensitively over
     the whole file, so a phase called `Debye_test_material` flipped a file
-    carrying `Radius(217.5)` and `LP_Factor(26.4)` — unambiguously
-    Bragg-Brentano — to `debye_scherrer`.
+    carrying `Radius(217.5)` and `LP_Factor(26.4)` to `debye_scherrer`.  A
+    file that declares no capillary states no geometry, so the field is `None`
+    and never the reader's own guess (WP-2369).
 
     A geometry is declared by a *statement*, so the token has to open a line.
     Incidence in the archive is 0, so this is latent; what the archive does
@@ -3362,7 +3363,7 @@ def test_neutron_data_alone_is_not_time_of_flight(tmp_path):
                                 '  scale_pks = D_spacing^2;\n' + _BANK_PHASE),
                            diagnostics=found)
     assert model.time_of_flight == {}
-    assert model.geometry == "bragg_brentano"
+    assert model.geometry is None       # the file states none (WP-2369)
     assert not [d for d in found if d.code == "TOPAS_FEATURE_REFUSED"]
     assert len(to_structure(model).phases) == 1
 
@@ -3380,7 +3381,7 @@ def test_a_mixed_file_builds_its_constant_wavelength_dataset(tmp_path):
     assert [ph.dataset for ph in model.phases] == [0, 1]
     assert model.n_datasets == 2
     assert model.time_of_flight == {1: ("TOF_XYE",)}
-    assert model.geometry == "bragg_brentano"       # the X-ray dataset's
+    assert model.geometry is None
     assert not any("scale_pks" in h.keywords for h in model.coverage.reported)
     assert len(to_structure(model, dataset=0).phases) == 1
     with pytest.raises(TopasInpError, match="to_tof_refinement"):

@@ -5460,9 +5460,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A combined divergence value was halved",
         description=(
             "The recipe states axial divergence as one combined number, and this package "
-            "holds two. The number was halved between them, the symmetric reading. No "
-            "recipe available can tell that apart from an uneven split, so treat the two "
-            "values as assumed and not measured. Where the recipe flags the number for "
+            "holds two. The number was halved between them. No recipe available can tell "
+            "that apart from an uneven split, so the two values are assumed. Where the recipe flags the number for "
             "refinement, only `axial_sl` is freed and `axial_hl` holds its half: swapping "
             "the two gives the same pattern, so a fit freeing both could return either."
         ),
@@ -5568,6 +5567,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "is nothing to do unless a value looks wrong. A field whose meaning changed "
             "between versions is read with its old meaning, and the version's change "
             "notes would say so."
+        ),
+    ),
+    "RECIPE_VALUE_DEFAULTED": HelpEntry(
+        title="The recipe states no polarisation",
+        description=(
+            "The recipe leaves out `Polariz.`, so the polarisation factor K is 0.99, a "
+            "synchrotron's. A wrong K moves every Biso. For a laboratory tube with no "
+            "monochromator, set `instrument.polarization` to 0.5 before the fit."
         ),
     ),
     "RECIPE_ZERO_WEIGHT_EXCLUDED": HelpEntry(
@@ -6796,8 +6803,10 @@ INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The factor K of the Lorentz-polarisation correction "
             "(`lorentz_polarization`). Only the Debye-Scherrer preset takes it. Left "
-            "empty there, it is 0.99, the APS 11-BM instrument-parameter value, and not "
-            "the 0.5 of an unpolarised laboratory beam. Neither flat-plate preset has "
+            "empty beside a typed wavelength, it is 0.99, the APS 11-BM "
+            "instrument-parameter value. A laboratory tube's beam is unpolarised, so "
+            "type 0.5 there. In Python, `debye_scherrer(radiation=\"CuKa1\")` names the "
+            "anode and sets 0.5. Neither flat-plate preset has "
             "the field. Bragg-Brentano derives K from `monochromator_two_theta`, and "
             "transmission is unpolarised with K = 0.5."
         ),
