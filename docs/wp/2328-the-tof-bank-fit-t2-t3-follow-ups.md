@@ -402,7 +402,10 @@ unit, and each other task is ticked or declined with its reason.
   It read the whole pattern, so a phase with no line in the fitted range got a fraction from its
   untouched scale, where the fit gave `None`. *Settled by Claude* under Rule 5, *Convention*
   (`evaluate`, `reflection_table` and `suggest` do this). The alternative was to keep the whole
-  pattern as the default. `background(data)` keeps it, since it evaluates the grid it is given, as
+  pattern as the default. Checked by a second reader when the branches met (stack 18), who
+  agreed and named no trigger. The check was partly blind: a search had shown the reader one line of
+  the code. Its reasons: `evaluate(data).qpa` already leaves the phase out, and the fit's own
+  `scale_cov` block has no row for it, so the whole pattern refuses that block. Two tests hold both. `background(data)` keeps it, since it evaluates the grid it is given, as
   `predict` does; the manual says to pass the range.
   *The regions.* `TOF_REGION_REACH_FWHM = 2.0`, Mike's ruling on PR #2253. A residual peak has no
   drawn width, so it takes that of the line nearest it, as its distance to that line is counted

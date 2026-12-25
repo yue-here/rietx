@@ -1746,8 +1746,34 @@ def test_refinement_qpa_reads_the_last_fits_range():
     assert q.unmeasured_phases == ["CaF2"]
     assert [p.weight_fraction for p in q.phases] == [
         p.weight_fraction for p in fitted.qpa.phases]
+    # the same quantity by the other route
+    shown = ref.evaluate(data).qpa
+    assert shown.unmeasured_phases == ["CaF2"]
+    assert [p.weight_fraction for p in shown.phases] == [
+        p.weight_fraction for p in q.phases]
     whole = (data.two_theta[0], data.two_theta[-1])
     assert ref.qpa(data, two_theta_limits=whole).unmeasured_phases == []
+
+
+def test_a_fits_scale_covariance_fits_refinement_qpa_with_a_phase_out_of_range():
+    """The fit's block holds the measured phases' scales alone, so ``qpa(data)``
+    has to leave out the phase the fit left out (WP-2328)."""
+    from rietx import RefinementPlan, Stage
+
+    data, s, ins = _i1213_case("real weak")
+    small = s.phases[0].model_copy(deep=True)
+    small.name = "small cell"
+    for edge in ("a", "b", "c"):  # first line at 45 degrees
+        getattr(small.cell, edge).value = 2.0
+    s = Structure(phases=[*s.phases, small])
+    ref = Refinement(s, ins)
+    fitted = ref.fit(data, two_theta_limits=(20.5, 40.0), telemetry=False,
+                     plan=RefinementPlan(stages=[Stage("s", ["phases.*.scale"])]))
+    assert fitted.qpa.unmeasured_phases == ["small cell"]
+    assert np.shape(fitted.qpa.scale_cov) == (2, 2)
+    q = ref.qpa(data, scale_cov=fitted.qpa.scale_cov)
+    assert [p.weight_fraction_stderr for p in q.phases] == [
+        p.weight_fraction_stderr for p in fitted.qpa.phases]
 
 
 def test_refinement_qpa_raises_naming_the_case_when_there_is_no_fraction():
