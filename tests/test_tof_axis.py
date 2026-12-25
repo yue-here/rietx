@@ -1446,6 +1446,8 @@ def _two_arm_entries(tof_pattern, structure, instrument):
         ("Refinement.suggest()", lambda: ref.suggest(tof_pattern)),
         ("Refinement.evaluate()", lambda: ref.evaluate(tof_pattern)),
         ("Refinement.reflection_table()", lambda: ref.reflection_table(tof_pattern)),
+        ("Refinement.background()", lambda: ref.background(tof_pattern)),
+        ("Refinement.qpa()", lambda: ref.qpa(tof_pattern)),
         ("Refinement.cherry_pick()", lambda: ref.cherry_pick("n0001", tof_pattern)),
         ("write_refinement_cif()",
          lambda: rx.write_refinement_cif(None, structure, instrument, "never.cif",
