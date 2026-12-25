@@ -383,9 +383,8 @@ def test_every_engine_finds_a_monoclinic_i_lattice_asked_for_as_i(engine):
     pytest.param("monoclinic", "A 1 2/m 1", I_CELL, marks=pytest.mark.slow),
 ])
 def test_asking_for_c_finds_an_a_or_b_lattice(system, group, cell):
-    """What the refusal of A and B tells a caller to do instead
-    (``engines.check_search_words``): C finds the lattice, first, and the cell
-    and letter it reports give every input line."""
+    """The default letters hold every A and B lattice: C finds it, first, and
+    the cell and letter it reports give every input line."""
     peaks = _exact_list(group, cell, 45.0)
     result = search_dichotomy(peaks, spec=SearchSpec(
         systems=(system,), centrings={system: ("C",)}, min_d_axis=4.0,
