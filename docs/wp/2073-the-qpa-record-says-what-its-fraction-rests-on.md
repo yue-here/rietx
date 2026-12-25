@@ -306,8 +306,8 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   `COLUMN_SEPARATION_FLOOR` (6.3e-8). It also decides the holds during the fit, through `_answer_significance`.
   | form | present phase, one line in range | the absent LaB6 of `### Inherited` |
   |---|---|---|
-  | all the phase's own columns (as specified) | body-centred iron with March-Dollase r free: 66σ (scale held) and 34σ (refined) become 0σ, named and held in 6 of 6; anatase with a free oxygen coordinate, scale refined: 88 to 96σ become 0σ in 3 of 3, fraction 0.21732 to 0.21722 | 9.3e9σ becomes 0σ, named; Rwp and 20.07 wt% unchanged |
-  | cell and width columns only | the same 18 fits (12 iron or anatase of these kinds, 6 iron without r) unchanged | the same |
+  | all the phase's own columns (as specified) | body-centred iron with March-Dollase r free: 66σ (scale held) and 34σ (refined) become 0σ, named and held in 6 of 6; tetragonal TiO2 with a free oxygen coordinate, scale refined: 88 to 96σ become 0σ in 3 of 3, fraction 0.21732 to 0.21722 | 9.3e9σ becomes 0σ, named; Rwp and 20.07 wt% unchanged |
+  | cell and width columns only | the same 18 fits (12 iron or TiO2 of these kinds, 6 iron without r) unchanged | the same |
 
   One line's height is reproduced exactly by r or by a coordinate, so the first form cannot tell "the data
   cannot fix the amount" from "the data cannot see the phase". The brief for this work ruled it out on that.
@@ -316,7 +316,7 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   named. None was among the 70 fits with a present phase, and no other reading came nearer than 6.5e-4. So the narrow form looks
   sound, but it was applied to 19 fits only, and it changes what a default fit holds. It misses the other unnamed
   run (Al2O3 at 3 times, 89σ) and the near-cell phases of the second `### Inherited` entry.
-  *Seen on the way, on main, not touched:* anatase that is present, with one line in range and its scale held
+  *Seen on the way, on main, not touched:* TiO2 that is present, with one line in range and its scale held
   at the true value, already reads 0σ and is named and held. At 0.7 and 0.1 of the true value its fit
   ends at Rwp 0.373.
 
