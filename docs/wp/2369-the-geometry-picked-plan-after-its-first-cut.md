@@ -169,6 +169,12 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
     files, 20809 passed, 631 skipped, 33 xfailed. Slow rows of the joint, parametric, report, solve,
     indexing, history and time-of-flight files, 115 passed, 1 skipped, 1 xfailed. The manual builds
     under `-W`, and `tests.reader_output` reads no change against `f7620a5e8`. No full suite.
+  - *Gates after `geometry-2369` and `main` at 4b5beef1d joined*, at `701cf22ea` on the same machine: 456
+    fast files, 21737 passed, 631 skipped, 34 xfailed, 1 failed. The failure was the page of
+    file-reading codes, 6 characters over its cap. It is shorter now, and the manual, help, audit,
+    recipe and skill files pass on that text (977 passed, 1 skipped). Slow rows of 188 files, the
+    interval, Pawley, Le Bail, joint, magnetic and window files among them: 269 passed, 1 skipped,
+    3 xfailed. `tests.reader_output` reads no change against `1e55ce7ad`. No full suite.
 
 - **2026-12-25 (third entry)** — In the GUI, a preset plan now follows the geometry: switching a
   capillary to Bragg-Brentano makes the plan refine the specimen displacement and no longer the zero.
