@@ -248,9 +248,7 @@ rests on these limits. A peak's own width (`pv_fwhm`, `h1`, `h2`, `spv_h1`, `spv
 between 1e-6 and 2·Val + 20 calculation steps. A width of many more than 20 steps at most about
 doubles, and one of 10 steps may reach 40. The floor is the only lower limit. A z-matrix distance
 moves between 0.5·Val and 2·Val, and `scale` has only its floor of 1e-11 (Table 2-1, re-read
-2026-12-23). rietx's report also bounds each step of its own per-reflection width extraction, at
-double and half the width and a 50 % change of intensity (`report/strain.py`, WP-2348). The
-values are rietx's own. rietx's fit, GSAS-II and FullProf take the damped
+2026-12-23). rietx's fit, GSAS-II and FullProf take the damped
 Gauss-Newton step with no limit per type (checked (source) for rietx and GSAS-II, (manual) for
 FullProf's relaxation factors, which scale a shift rather than bound it).
 
@@ -260,7 +258,7 @@ Surveyed 2026-10-26 for WP-2052 (issue #1088); the GSAS-II lines re-read 2026-11
 
 | Program | When a site's multiplicity is decided | Status |
 |---|---|---|
-| rietx | once per `fit()` or `run_stage()`, from the coordinates the call starts at; every stage compile and the closing compile reuse it, and `SITE_MULTIPLICITY_KEPT` names a site the returned coordinates would recount | checked (source) |
+| rietx | at the first `fit()` or `run_stage()`, from the coordinates the call starts at; every stage compile and the closing compile reuse it, later calls on the same `Refinement` keep it until an edit, a checkout or a change to the atom's coordinates or occupancy (WP-2418), and `SITE_MULTIPLICITY_KEPT` names a site the returned coordinates would recount | checked (source) |
 | GSAS-II | once, at setup: `Amul` is read from the stored atom record (`GSASIIstrIO.py:1762`) and the structure factor weights every operation by `Mult·frac/nOps` (`GSASIIstrMath.py:1279`); it is rewritten only when the user edits or transforms the atom. Because every operation is summed at that weight, a site that leaves a special position keeps `Mult·frac` atoms per cell; rietx gives such a site its full orbit at its occupancy, as it did before WP-2052, and only a rigid body's pose reaches that case | checked (source), 5.8.4 |
 | TOPAS, FullProf, RIETAN-FP, BGMN, MAUD, EasyDiffraction | | not checked |
 
@@ -477,6 +475,47 @@ SRM 660c fixture, ignoring two holder lines moves the cell 0.4 ppm and reports a
 the clean fit's. Rwp rises 4.4× in the same arm, and an esd scales with √χ², so the larger
 esd reports the worse fit; it does not measure the bias.
 
+## Which axis a March-Dollase texture has
+
+Surveyed 2026-12-24 for WP-2004, on when the report may name an axis.
+
+- International Tables C, § 2.3.3 (read in the library copy). "The preferred-orientation plane is selected
+  by trial and error." The route it gives refines each of the first dozen allowed hkl and takes the lowest
+  R(Bragg). It warns that specimens of one material may show different planes, and that the plane found may never
+  have occurred in the crystal morphology.
+- GSAS-II and EXPGUI (manual pages). The user states the axis, and r refines along it.
+- O'Connor & Li (abstract only, the paper is behind a paywall) urge caution with the March formula.
+- Dollase (1986) is the model's source. It is not held on this machine, so its text on choosing the
+  axis was not read.
+
+So practice tries axes and keeps the best scorer, or takes the axis from the user's knowledge of the
+habit. No source found says when two axes score too close to choose. rietx keeps the trial over
+axes and adds that test: an axis is named when the next trails by more than 10 in ΔBIC (Kass & Raftery
+1995, "very strong"), and the axes are ranked otherwise.
+
+## A background peak that narrows onto a line
+
+Surveyed 2026-12-24 for WP-2005, on `HUMP_TOO_NARROW` (a background peak narrower than four
+instrument widths). The question: does a program let the user add a broad background peak, does the
+user set its limits, and does anything warn when its width falls to a sharp line's?
+
+| Program | Broad background peak | Limits | A warning about its width |
+|---|---|---|---|
+| TOPAS (Technical Reference v9), checked (manual) | a peak phase `xo_Is`, or a `fit_obj` | the user's `min` and `max`, or the built-in ones of Table 2-1: a pseudo-Voigt width runs from 1e-6 to 2 × value + 20 steps | not found: the 14 lines that mention a warning were read, and none is about a peak's width. A parameter that ends on a limit is flagged, "independent parameters that refined close to their limits are flagged with "_LIMIT_MIN_#" or "_LIMIT_MAX_#"" (§ 2.18) |
+| GSAS-II (`ecf29b9f`, 2026-12-18), checked (source) | up to 29 "Background Peaks" (`help/powderbkg.html`) | the user's; none is set by default. The code floors the widths it uses, `max(BkPksig, 0.01)` and `max(BkPkgam, 0.1)` (`GSASIIpwd.py:1095-1096`) | none: all 11 uses of `BkPksig` were read, and none compares it with the instrument's. A value past a user's limit is reset and frozen, with "Warning: {} variable(s) refined outside limits and were frozen" (`GSASIIstrMain.py:593`) |
+| FullProf (manual, the July 2001 text its site serves), checked (manual) | none. `Nba=-1` is "Debye-like + polynomial function" (PDF p. 69), with six terms sin(Qr)/(Qr) and refinable r (eq. 3.4, p. 45) | `LowLIMIT` and `HighLIMIT` on any numbered parameter, "Hard limits for parameters" (p. 126) | not found; the terms added since 2001 could not be read |
+
+GSAS-II's caution is in its help page: "The default values for sig & gam (=0.10) generate very sharp
+peak, so for typical background use, values of 100 to 10,000 for sig are more typical". It then
+advises: "manually adjust pos and sig to generate the kind of broad peak needed before trying to
+refine them" (`help/powderbkg.html`). Its sucrose tutorial starts a Kapton peak at sig = 10 000,
+frees the intensity first, and frees sig and pos later. The TOPAS wiki's `Insert_Peak` macro holds
+the position within 0.9 to 1.1 of the start and the width to at most 1°.
+
+So practice is a broad starting width chosen by eye, a staged release and a limit the user sets. No
+program surveyed has a counterpart of `HUMP_TOO_NARROW`. TOPAS and GSAS-II do report a limit that
+was reached. Not read: the TOPAS book, `Topas.inc`, FullProf's source.
+
 ## When a peak counts as explained by a reflection
 
 Surveyed 2026-11-01 for WP-1977, on when Layer 0 should call a residual peak unindexed.
@@ -505,10 +544,10 @@ So the programs match an *observed* peak list to calculated lines, inside indexi
 fixed angular or sin²θ window. None scales the window with the peak width, and none flags a
 difference-curve peak after a Rietveld fit. rietx's `unmatched_obs` has no direct precedent.
 The programs leave the difference curve to the person reading it. So rietx lists every
-residual peak and records what that reader looks at: whether a valley separates the peak
+residual peak that stands 5σ above zero and above the residual on both its sides, and records what that reader looks at: whether a valley separates the peak
 from the calculated peak beside it, how far out it sits in that peak's FWHM, and whether the
-other strong lines carry the same lobe. It names no cause for an unresolved shoulder, and
-suggests no impurity phase for one (WP-1977, ruled 2026-11-01).
+other strong lines carry the same lobe. It names no cause for an unresolved shoulder
+(WP-1977, ruled 2026-11-01), and suggests no added phase for any peak (WP-2004, ruled 2026-12-24).
 
 ## Sequential refinement
 
@@ -902,6 +941,61 @@ the absence of a data name does not always mean that the default value is intend
 | cctbx, master at 07a668314 | Fills what the space group ties or fixes (`uctbx.infer_unit_cell_from_symmetry`), and refuses a cell with a free length or angle missing (`iotbx/cif/builders.py:227-265`). An angle written `?` reads as 90°. Checked by reading |
 | gemmi 0.7.5 | Keeps its default cell and says nothing (`smcif.hpp:36-45`). Run and read |
 | TOPAS, FullProf, VESTA | Not checked |
+
+## An ion missing from the X-ray table
+
+Surveyed 2026-12-24 for WP-2005, on `SPECIES_FALLBACK_NEUTRAL`. The question: a structure names an ion
+the program's X-ray form-factor table does not hold, such as Fe⁵⁺. Does the program refuse, take
+the neutral atom or take the nearest ion, and does it say so?
+
+| Program | What it does with the ion | What it says | Mark |
+|---|---|---|---|
+| rietx | takes the neutral atom | `SPECIES_FALLBACK_NEUTRAL`, with both electron counts and the nearest tabulated ion | |
+| GSAS-II (`ecf29b9f`, 2026-12-18) | takes the neutral atom (`GetAtomInfo`, `GSASIIElem.py:276-294`). An ion in its magnetic table but not its X-ray table, such as Co⁴⁺, is not caught there | prints "Atom type Fe+5 not found, using Fe" | its functions run on Fe⁵⁺, Mn⁷⁺ and N³⁻ |
+| MAUD 3.07 | takes the neutral atom: `checkAtomSymbol` drops characters from the end of the symbol until its table holds the rest (`AtomSite.java:486-521`) | nothing | checked (source) |
+| SHELXL | uses neutral atoms for every element: "The program uses the neutral atom scattering factors … from International Tables for Crystallography, Volume C (1992)". An ion needs its coefficients typed on `SFAC` | documented, no message | checked (manual) |
+| FullProf 8.20 | stops: "Scattering coefficients NOT FOUND". La³⁺ and Fe³⁺ run. The user may type coefficients (`Nsc`, manual PDF pp. 79-80) | the error | ran 2026-12 (WP-2005) |
+| CrysFML | returns an error, "X-ray scattering form factor coefficients not found for" the species (`CFML_Structure_Factors.f90:2664-2667`) | the error | checked (source) |
+| TOPAS | stops, on one user's report: "Atom H+1 not found in atmscat.cpp" (TOPAS forum, thread 75), where the cure was the neutral atom. The Technical Reference v9 says a site's atom must be in `ATMSCAT.TXT` and not what follows if it is missing. `f0_f1_f11_atom` takes a user's own f₀ | the error | checked (forum), manual silent |
+| cctbx | leaves a stated species unassigned, and the calculation raises "gaussian not defined for scattering_type". A species guessed from a site label takes the nearest entry (`xray/structure.py:1222`, `scattering_type_registry.h:140-147`) | the error | checked (source) |
+| EasyDiffraction, through cryspy (`48f73fb`) | leaves the whole X-ray table out of the calculation's input (`cl_1_crystal_dictionary.py:325-349`), which `structure_factor.py:880` then asks for by name | a `KeyError` that does not name the ion (inferred) | checked (source) |
+| BGMN (manual, 2005) | not stated; the table `afaparm.dat` "contains atomic form amplitudes for neutral atoms and ions" (p. 115) | not stated | checked (manual) |
+| Jana2000 and Jana2020 | not found. Jana2000's form factors may be "defined independently of the formula" (manual PDF p. 25) | not found | checked (manual) |
+| RIETAN-FP | not read | | |
+
+The programs split. FullProf, TOPAS, CrysFML and cctbx refuse. GSAS-II, MAUD and SHELXL use the neutral
+atom. None takes the nearest ion for a species the user stated. Refiners differ on whether an ion is the
+better model at all. In one thread on the Rietveld list (21 February 2023), B. H. Toby wrote "I
+personally use only neutral atom form factors", since an ion makes "a small change in the first
+reflection or two". P. Khalifah wrote that X-ray and neutron structures differed by "an error in the
+O2- form factor of 2 – 3 %". Yin *et al.* (2018), *Rev. Sci. Instrum.* **89**, 093002 (abstract read)
+traced such an error to neutral oxygen, and removed it with O²⁻ beside neutral cations.
+
+Measured on ions the table does hold, with the neutral atom put in for each (WP-2005, CPD round-robin
+patterns, Cu Kα, 26 to 67 lines):
+
+| Pattern | Neutral for | \|F\|² of a line after one scale, intensity-weighted mean and largest | Biso, ion → neutral | Scale | Rwp |
+|---|---|---|---|---|---|
+| zincite | O²⁻ | 1.1 %, 3.1 % | O 0.49(12) → 0.44(12); Zn 0.60(3) → 0.62(3) | +0.1 % | 10.29 → 10.37 % |
+| zincite | Zn²⁺ | 0.6 %, 1.1 % | Zn 0.62(3) → 0.62(3) | +0.1 % | 10.45 → 10.37 % |
+| zircon | O²⁻ | 1.3 %, 12.5 % | O 0.51(27) → 0.38(27); Zr 0.26(8) → 0.26(8) | −0.3 % | 19.56 → 19.92 % |
+| zircon | Zr⁴⁺ | 2.2 %, 11.8 % | Zr 0.34(8) → 0.26(8); O 0.55(27) → 0.38(27) | −3.6 % | 19.63 → 19.92 % |
+
+Every Biso stayed within 1.1 esd. On the 11-BM pattern of Na₂Ca₃Al₂F₁₄, a neutral Ca for Ca²⁺ moved
+every Biso by at most 0.4 esd, and a refined Ca occupancy from 0.992(8) to 0.978(8). In the mixture
+CPD-1h, neutral atoms for all five ions moved the corundum fraction from 36.6 to 35.9 wt %. The ions
+that do fall back can differ more: S⁶⁺ is 60 % off at zero angle and C⁴⁺ 200 %. The table holds no ion
+of either element, so their effect was not measured. Rwp fell for some swaps and rose for others, so it does not
+choose between them. Over the 111 ions the table holds bar H⁻, the neutral atom's f₀ is off by 6.3 %
+at zero angle in the median. Past sinθ/λ = 0.25 Å⁻¹ it is off by 0.5 % in the median and 5.8 % at
+most (V⁵⁺).
+
+rietx takes the neutral atom, as GSAS-II does, and warns. Whether it should refuse instead waits for
+the maintainer (WP-2005). Its suggestion names a tabulated ion only where one
+lies between the neutral atom and the ion asked for. Left out in turn, each of the 38 tabulated ions
+with such a neighbour was nearer the neighbour's f₀ than the neutral atom's, over sinθ/λ = 0.1 to
+0.6 Å⁻¹. The next ion *past* it was farther than the neutral atom for 33 ions of 38: Mn²⁺ is nearer
+neutral Mn than Mn³⁺.
 
 ## A magCIF in a non-standard orientation
 
@@ -1607,6 +1701,14 @@ first at ζ = 0 raised Rwp from 8.22 % to 10.81 % (his Table 2).
 | GSAS-II 5.8.4 | `Mustrain;mx`, Stephens' form: γ += Mγ·mx, σ² += (Mγ·(1−mx))² (`GSASIIstrMath.py:3330-3331`; checked (source)) | no clamp at the width: `np.sqrt(Sum)` (`GSASIIstrMath.py:3265`; checked (source)); what follows a negative sum was not traced |
 | TOPAS (shipped macros) | `eta`: `gauss_fwhm = 1.8/π·pp·(1−eta)·Tan(Th)`, `lor_fwhm = 1.8/π·pp·eta·Tan(Th)` | `Sqrt(Max(mhkl, 0))`, the same clamp, reported nowhere; `Stephens_tetragonal` takes `Abs()` first, folding a negative σ² back into a positive width (TOPAS wiki, read 2026-09-25 by the review) |
 
+How directional broadening is recognised (added 2026-12-24 for WP-2004): Stephens fits
+single peaks one at a time and plots their widths against 2θ, where families of directions separate
+(his Fig. 1; p. 1 recommends the Williamson-Hall plot for it), then refines the block and compares its
+widths with the single-peak ones (his Fig. 2). He starts the coefficients from those single peaks
+(p. 4). A width per peak needs peaks that stand alone, and he had them on a synchrotron pattern. rietx reads whole patterns
+of overlapped peaks, so its report compares fits of the pattern and not a list of widths. No program
+that screens for directional strain by itself was found; the other programs were not searched for one.
+
 So no program reports a fit that leaned on the clamp, and a TOPAS Stephens fit carries no
 evidence that σ²(M) stayed positive. A protocol that refines ζ cannot be mirrored in rietx
 (WP-0503's fence).
@@ -1919,6 +2021,14 @@ reports. It is general and needs no argument naming a per-pattern variable.
 - **Errors.** Stan gives line and column, Python and muParser a position, and the rest a message.
 - **Units.** Only the model-exchange formats (CellML mandatory, SBML and Modelica optional) check
   them. No fitting program surveyed does.
+
+**A penalty written as a formula** (WP-1995, 2026-12-24, from the rows above). GSAS-II's general
+restraint is a formula with a target and an esd, and its term is ((calc − obs)/esd)², the form of
+its bond restraints. TOPAS's `penalty` is added to χ² as written, so the user writes the square,
+and TOPAS rescales it unless `pen_weight` is given. FullProf has soft distance and angle
+restraints and none on a formula (recall). The literature's term is "restraint" (Waser 1963;
+McCusker et al. 1999 § 8), and "penalty" is TOPAS's keyword and the statistician's word for the
+same term. rietx takes GSAS-II's form and its name table, since both match the restraints it had.
 
 Not reached: the SBML and CellML specification pages, Mantid's error output, and TOPAS's lexing of
 a signed literal.
@@ -2751,8 +2861,15 @@ programs' own scripting interfaces draw a figure was not checked.
 | pymatgen `get_plot` (a calculated powder pattern) | `ax=None`: a new figure | fixed, 16 × 10 | `annotate_peaks="compact"`; `None` drops the hkl labels | the axes | checked (source), [`core.py`](https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/src/pymatgen/analysis/diffraction/core.py) |
 
 Resolution: matplotlib 3.11.2 draws and saves at 100 dots per inch unless told (checked (source),
-`rcParamsDefault`). The notes for authors of the IUCr journals ask at least 600 for a bitmap, and
-a figure width under 8.8 cm for one column (from a search summary; the notes were not read).
+`rcParamsDefault`), on a 6.4 × 4.8 in page with 10 pt type. What journals ask of a figure, read
+2026-12-23:
+
+| Publisher | One column, two columns | Type | Dots per inch in a bitmap | Read |
+|---|---|---|---|---|
+| IUCr | 8.85 cm, not found | about 8 pt | 400 in colour, 600 in monochrome or grey | search summary of [the artwork guide](https://journals.iucr.org/j/services/help/artwork/guide.html), which refuses an automatic reader |
+| ACS | up to 3.33 in, up to 7 in | at least 4.5 pt | 300 in colour, 600 in grey, 1200 in black and white | page summary, [author guidelines](https://researcher-resources.acs.org/publish/author_guidelines?coden=jacsat), appendix 2 |
+| Elsevier | 90 mm, 190 mm | 7 pt | 300 for halftones, 500 for combinations, 1000 for line art | page summary, [sizing](https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-sizing) and [types](https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-types) |
+| Nature | 89 mm, 183 mm | 5 to 7 pt | 300 for photographs; PDF, EPS or AI preferred | page summary, [specifications](https://research-figure-guide.nature.com/figures/preparing-figures-our-specifications/) and [export](https://research-figure-guide.nature.com/figures/building-and-exporting-figure-panels/) |
 
 **What it adds up to.** One axis divides the functions: whether the figure belongs to the caller
 or to the function. A function of the first sort takes `ax=` as a keyword and touches nothing

@@ -41,6 +41,8 @@ bragg_brentano False
 
 `instrument_profile` is the format tag, and a file without it is refused.
 `schema_version` is the package schema the file was written under.
+A misspelled field raises a `ValueError` that names the file and the field it is close to.
+Any other key at the top level, such as a note you add, is left alone.
 
 The file leaves out what belongs to one specimen rather than to the diffractometer:
 
@@ -160,7 +162,7 @@ The file is written in latin-1, the encoding the reader decodes.
 The refine flags are not written, and the `PRCF` header's flag columns are left blank, as a real calibration file leaves them.
 No `.prm` states the geometry beyond `S/L` and `H/L`, and reading one back gives an unstated geometry.
 GSAS-II's importer picks Bragg-Brentano for two wavelengths and Debye-Scherrer for one, and the notice below names the geometry where that pick is wrong for your instrument.
-[`GSAS_PRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas_prm_field_not_written) names what this instrument loses by that: a specimen displacement, transparency, offset or absorption, a true-Voigt peak shape, an extra component or a refine flag.
+[`GSAS_PRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas_prm_field_not_written) names what this instrument loses by that: a specimen displacement, transparency, offset or absorption, a true-Voigt peak shape, an extra component, a peak equation or a refine flag.
 [`GSAS_PRM_VALUE_NARROWED`](diagnostics-files.md#gsas_prm_value_narrowed) names values cut to fit their column, since a `.prm` is read by column.
 
 Refused by name:
@@ -266,7 +268,7 @@ GSAS-II floors `SH/L` at 0.002 when it evaluates a profile.
 A smaller sum is written as it stands, still modelled as 0.002 by GSAS-II, and reported as [`GSAS2_INSTPRM_VALUE_FLOORED`](diagnostics-files.md#gsas2_instprm_value_floored).
 No round trip through this package can show that floor.
 An `.instprm` has no items for the background, the absorption, the displacement or the transparency.
-[`GSAS2_INSTPRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas2_instprm_field_not_written) names what this instrument loses by that: an absorption, displacement or transparency away from what reading back gives, a peak shape or extra components the format cannot state, or a refine flag.
+[`GSAS2_INSTPRM_FIELD_NOT_WRITTEN`](diagnostics-files.md#gsas2_instprm_field_not_written) names what this instrument loses by that: an absorption, displacement or transparency away from what reading back gives, a peak shape, extra components or a peak equation the format cannot state, or a refine flag.
 
 Refused by name: a `flat_plate_transmission` geometry, which `Diff-type` cannot name; an unstated geometry, which GSAS-II would fill in by its wavelength rule; more than two emission lines; a harmonic on a neutron source; a time-of-flight bank; and a non-finite value.
 A value `read_gsas2_instprm` refuses is refused too, so that every file written reads back: a negative `profile.w` or `profile.x`, an `x` and `y` whose Lorentzian width is negative anywhere below 2θ = 180° (as [for a `.prm`](#writing-a-prm)), an X-ray polarisation outside 0 to 1, a negative weight on the second line, and a negative `axial_sl + axial_hl`.

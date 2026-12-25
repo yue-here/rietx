@@ -442,6 +442,15 @@ def test_a_reduced_panel_caps_confidence_on_its_own():
     assert "fom_panel_reduced" not in INDEX_REFUTING_CAVEATS
 
 
+def test_coarse_positions_cap_confidence_on_their_own():
+    """Mike's answer 4 on #1059: imprecise lines are a limit of the list, so
+    they cap the grade and refute no cell."""
+    caveats, verdict = _gate(_candidate(TRUE_A), precision_low=True)
+    assert caveats == ["position_precision_low"]
+    assert verdict == "medium"
+    assert "position_precision_low" not in INDEX_REFUTING_CAVEATS
+
+
 def test_an_unchecked_candidate_cannot_reach_high():
     """Not enumerating the ambiguity is not the same as finding none.
 
@@ -1070,6 +1079,19 @@ def test_le_bail_validation_separates_the_failure_modes(lab6_pattern, factor,
         validation.predicted_but_absent
 
 
+def test_the_validation_counts_unmatched_peaks_by_height_alone(lab6_pattern, monkeypatch):
+    """The report also asks a residual peak to stand clear of the residual
+    beside it (WP-2004); the validation's count does not."""
+    from rietx.report import layer0
+
+    seen = []
+    real = layer0.build_layer0
+    monkeypatch.setattr(layer0, "build_layer0",
+                        lambda result, **k: seen.append(k) or real(result, **k))
+    validate_by_pawley(_candidate(TRUE_A), lab6_pattern, _instrument())
+    assert seen == [{"stands_clear": False}]
+
+
 def test_the_validation_fits_a_supercell_as_well_as_its_parent(lab6_pattern):
     """Why ``rwp`` is silent on an oversized cell, pinned (WP-2011).
 
@@ -1412,6 +1434,117 @@ def test_a_short_clean_list_is_searched_ranked_and_capped():
                for cand in ev.candidates)
 
 
+def test_a_lowered_min_volume_does_not_silence_the_small_cell_caveat():
+    """Mike's answer 9 on #1059: the caveat tests 15 Å³ whatever floor the
+    caller set, since a lower floor is what lets a small wrong cell in, and its
+    text calls no small cell a fraction of the true one."""
+    a = 2.35                                      # 13.0 Å³, a real answer here
+    result = index_pattern(
+        _peak_list((a,) * 3 + (90.0,) * 3),
+        spec=SearchSpec(systems=("cubic",), min_volume=5.0,
+                        shift_allowance_deg=1e-9))
+    small = [c for c in result.candidates if c.volume < 15.0]
+    assert any(c.cell[0] == pytest.approx(a, abs=1e-3) for c in small)
+    for cand in small:
+        assert "volume_too_small" in cand.confidence_caveats
+        said = next(d for d in cand.diagnostics
+                    if d.code == "INDEX_VOLUME_TOO_SMALL")
+        assert "min_volume" in said.suggestion
+        for text in (said.message, said.suggestion):
+            assert "fraction of" not in text and "sub-cell" not in text
+
+
+def test_a_coarse_list_is_searched_and_every_cell_says_so():
+    """Mike's answer 4 on #1059.  A fitted list whose median σ(Q)/Q is over the
+    bar was refused before any engine ran; it is searched, the true cell is
+    listed, and every candidate carries the capping caveat."""
+    exact = _peak_list((TRUE_A,) * 3 + (90.0,) * 3)
+    tt = exact.two_theta()
+    tt = tt + np.random.default_rng(3).normal(0.0, 0.05, tt.size)
+    coarse = PeakList.from_positions(np.sort(tt), LAM, two_theta_esd=0.08)
+    coarse = coarse.model_copy(update={"source": "fitted"})
+    spec = SearchSpec(systems=("cubic",), min_d_axis=2.0, max_d_axis=12.0,
+                      max_volume=1500.0, shift_allowance_deg=1e-9)
+    result = index_pattern(coarse, spec=spec)
+    assert result.engines_run and result.systems_searched == ["cubic"]
+    codes = {d.code: d for d in result.diagnostics}
+    assert "INDEX_DATA_INSUFFICIENT" not in codes
+    assert (f"{result.quality.relative_sigma_q_median:.2e}"
+            in codes["PEAK_POSITION_PRECISION"].message)
+    assert any(c.centring == "P" and c.cell[0] == pytest.approx(TRUE_A, abs=0.01)
+               for c in result.candidates)
+    for cand in result.candidates:
+        assert "position_precision_low" in cand.confidence_caveats
+        assert cand.confidence != "high"
+
+
+def _four_lines(shift_third_by: float = 0.0) -> PeakList:
+    tt = _peak_list((TRUE_A,) * 3 + (90.0,) * 3).two_theta()[:4].copy()
+    tt[2] += shift_third_by
+    return PeakList.from_positions(tt, LAM, two_theta_esd=0.005)
+
+
+def test_four_lines_are_searched_in_cubic_and_all_four_must_fit():
+    """Mike's answer 4 on #1059, the short arm.  The default request is all
+    seven systems; four lines search cubic alone, the true cell is listed and
+    capped, and a declared count of two misses does not loosen the rule."""
+    result = index_pattern(_four_lines())
+    assert result.systems_searched == ["cubic"]
+    assert any(c.centring == "P" and c.cell[0] == pytest.approx(TRUE_A, abs=2e-3)
+               for c in result.candidates)
+    for cand in result.candidates:
+        assert cand.n_search_unindexed == 0
+        assert "fom_panel_reduced" in cand.confidence_caveats
+        assert cand.confidence != "high"
+
+    # one line moved off the lattice: a cell that leaves it out is not listed
+    moved = index_pattern(_four_lines(1.3), spec=SearchSpec(n_unindexed=2))
+    assert not any(c.volume == pytest.approx(TRUE_A ** 3, rel=0.01)
+                   for c in moved.candidates)
+    assert all(c.n_search_unindexed == 0 for c in moved.candidates)
+
+
+def test_four_lines_search_no_system_but_cubic():
+    """A request without cubic is not honoured on four lines, where one of five
+    to nineteen lines is: nothing is searched and the missing systems are
+    named."""
+    result = index_pattern(_four_lines(), spec=SearchSpec(systems=("tetragonal",)))
+    assert result.systems_searched == [] and result.candidates == []
+    missing = next(d for d in result.diagnostics
+                   if d.code == "INDEX_SYSTEMS_NOT_COVERED")
+    assert missing.suggestion.startswith("Search cubic before")
+
+
+def test_three_lines_are_refused():
+    peaks = _four_lines()
+    peaks = peaks.model_copy(update={"peaks": peaks.peaks[:3]})
+    result = index_pattern(peaks)
+    assert result.engines_run == []
+    assert "INDEX_DATA_INSUFFICIENT" in {d.code for d in result.diagnostics}
+
+
+def test_the_weak_line_retry_never_runs_on_four_lines(monkeypatch):
+    """The four-line rule is for a list that has four lines.  The weak-line
+    retry leaving four of a longer list would search them with every line
+    fitting by construction and replace the full list's answer, so it still
+    asks for the five lines it asked for before the rule."""
+    from tests.test_indexing_scheduler import _patch_registry, _stub
+
+    log: list = []
+    _patch_registry(monkeypatch, {"e1": _stub("e1", log), "e2": _stub("e2", log)})
+    tt = _peak_list((TRUE_A,) * 3 + (90.0,) * 3).two_theta()[:12]
+
+    def codes(n_strong):
+        inten = np.where(np.arange(12) < n_strong, 100.0, 1.0)
+        peaks = PeakList.from_positions(tt, LAM, two_theta_esd=0.005,
+                                        intensity=inten)
+        return {d.code for d in index_pattern(
+            peaks, spec=SearchSpec(systems=("cubic",))).diagnostics}
+
+    assert "INDEX_WEAK_LINE_RETRY" in codes(5)
+    assert "INDEX_WEAK_LINE_RETRY" not in codes(4)
+
+
 def test_restriction_honors_an_explicit_unsupported_request():
     """Two edges of :func:`_restrict_to_supported`, asserted on the function.
 
@@ -1423,6 +1556,7 @@ def test_restriction_honors_an_explicit_unsupported_request():
     from types import SimpleNamespace
 
     below_bar = SimpleNamespace(fom_undefined={"m20": "…", "f_n": "…"},
+                                supports_indexing=True, n_usable=12,
                                 systems_supported=["cubic", "tetragonal"])
     no_overlap = SearchSpec(systems=("monoclinic",))
     assert _restrict_to_supported(no_overlap, below_bar) is no_overlap

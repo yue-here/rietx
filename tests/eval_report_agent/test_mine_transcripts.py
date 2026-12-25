@@ -49,7 +49,8 @@ def test_every_field_token_names_a_live_field():
     derived-flag rot of WP-1037, one directory over."""
     for token, (model, name) in mt.FIELD_TOKENS.items():
         assert token == name
-        assert name in model.model_fields, f"{model.__name__}.{name} is gone"
+        live = token not in mt.RETIRED_FIELD_TOKENS
+        assert (name in model.model_fields) is live, f"{model.__name__}.{name}"
 
 
 def test_action_vocabulary_is_the_live_one():
@@ -99,11 +100,11 @@ def test_rung_markers_are_rung_only_and_non_empty():
 # surfaces
 # ----------------------------------------------------------------------
 def test_prompt_prose_is_not_a_delivery(mined):
-    """Both fixture cells read a prompt naming ``add_impurity_phase`` and
+    """Both fixture cells read a prompt naming ``refine_biso`` and
     ``n_actions_vetoed`` in backticks; neither counts as the package having
     sent anything."""
     for cell in ("both__sonnet/E2", "report__haiku/E2"):
-        counts = _row(mined, cell)["citations"]["add_impurity_phase"]
+        counts = _row(mined, cell)["citations"]["refine_biso"]
         assert counts["delivered"] == 0, cell
 
 
@@ -250,25 +251,12 @@ def test_a_windows_workspace_path_names_its_cell():
     assert mt.cell_of(json.dumps({"text": path})) == ("python", "sonnet", "N1")
 
 
-def test_license_phrase_quotes_the_live_clause():
-    """The 2.2 in-context anchor must match the sentence the round's package
-    delivers (PROTOCOL.md 2.2 read-out (a)).  A later WP that rewords the
-    license breaks this pin loudly, and the successor freezes the phrase for
-    the archived records before quoting the new sentence — the
-    :data:`~tests.eval_report_agent.mine_transcripts.CLAUSE_PHRASE`
-    life cycle, one round on."""
-    from rietx.report import identifiability_clause
-    from rietx.report.schemas import ExchangeFinding, IdentifiabilityEvidence
-
-    clause = identifiability_clause(IdentifiabilityEvidence(
-        chi2_reduced=3.5, exchanges=[ExchangeFinding(
-            held="instrument.geometry.sample_displacement", r2=0.9977,
-            partner="instrument.zero_shift", partner_null=0.0,
-            partner_value=0.03, partner_esd=0.001,
-            partner_significance=30.0, exchangeable=True)]))
-    assert clause is not None
-    assert mt.LICENSE_PHRASE in clause
-    assert mt._LICENSE_RE.search(clause)
+def test_license_phrase_is_the_one_the_protocol_registered():
+    """PROTOCOL.md 2.2 read-out (a) names the literal an in-context cell must
+    carry.  The package no longer writes the sentence, so the registration is
+    what holds the phrase."""
+    protocol = (Path(mt.__file__).parent / "PROTOCOL.md").read_text(encoding="utf-8")
+    assert f'literal "{mt.LICENSE_PHRASE}"' in protocol
 
 
 def test_license_row_reports_never_on_the_fixture(mined):

@@ -2041,7 +2041,8 @@ def from_structure(structure, *,
     **What no phase CIF states**, for any model: the refine flags, the phase
     scale and the sample broadening, so a GSAS-II project built from this file
     starts with its own.  What this model carries beyond that and loses (Stephens
-    strain, preferred orientation, texture, extinction, restraints) is named in
+    strain, preferred orientation, texture, extinction, restraints, a rigid
+    body, a peak equation, intensities rietx does not take from the atoms) is named in
     ``GSAS2_CIF_FIELD_NOT_WRITTEN``, which is silent for a model carrying none
     (WP-2006 Ruling 9).
     An isotope other than deuterium is refused by name
@@ -2069,7 +2070,9 @@ def from_structure(structure, *,
     )
     from ..cif.blocks import block_name, cell_pairs, site_rows, write_sites
     from ..cif.numbers import text
+    from .export_loss import refuse_without_atoms
 
+    refuse_without_atoms(structure, "write_gsas2_phase_cif()")
     doc = gemmi.cif.Document()
     rhombohedral: list[str] = []
     ambiguous: list[str] = []
@@ -2292,6 +2295,8 @@ def _report_cif(structure, ambiguous: list[str],
         "texture": "the spherical-harmonics texture",
         "extinction": "the primary-extinction coefficient",
         "restraints": "the soft restraints",
+        "rigid_bodies": "the rigid bodies",
+        "peak_equations": "the peak equations",
     }
     for name, what in extras.items():
         # a restraint across phases is the structure's, not a phase's (WP-1942)
@@ -2299,11 +2304,15 @@ def _report_cif(structure, ambiguous: list[str],
                 name == "restraints" and structure.restraints):
             clauses.append(what)
     # the export dialog's lines (WP-2378), per phase
-    from .export_loss import record
+    from .export_loss import PEAK_EQUATION, intensities_not_written, record
+
+    intensities_not_written(diagnostics, structure, file="phase CIF",
+                            program="GSAS-II", code="GSAS2_CIF_FIELD_NOT_WRITTEN")
     words = {"microstrain": "Anisotropic strain",
              "preferred_orientation": "Preferred orientation",
              "texture": "Spherical-harmonics texture",
-             "extinction": "Extinction", "restraints": "Restraints"}
+             "extinction": "Extinction", "restraints": "Restraints",
+             "rigid_bodies": "Rigid body", "peak_equations": PEAK_EQUATION}
     for i, phase in enumerate(structure.phases):
         record(f"phases.{i}", "Refine flags")
         record(f"phases.{i}.scale", "Phase scale")
@@ -2314,10 +2323,16 @@ def _report_cif(structure, ambiguous: list[str],
     if structure.restraints:
         record("restraints", words["restraints"])
     if clauses:
+        advice = []
+        if clauses != [extras["peak_equations"]]:
+            advice.append("Set these in GSAS-II before you compare results.")
+        if extras["peak_equations"] in clauses:
+            advice.append("rietx does not translate a peak equation into GSAS-II's "
+                          "terms, so refine without one before you compare.")
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS2_CIF_FIELD_NOT_WRITTEN",
             message="The phase CIF does not state " + ", ".join(clauses) + ".",
-            suggestion="Set these in GSAS-II before you compare results.",
+            suggestion=" ".join(advice),
             where=["phases"]))
 
 

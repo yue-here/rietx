@@ -41,12 +41,13 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 
 from .._about import PROFILE_FORMAT_KEY
+from .._nearmiss import near_misses
 from ..model.profiles.caglioti import (
     _MIN_GAMMA_G2,
     GAUSSIAN_VARIANCE_TO_FWHM_SQUARED,
     lorentzian_negative_above,
 )
-from ..schemas.common import SCHEMA_VERSION, STORED_DOCUMENT, Diagnostic
+from ..schemas.common import SCHEMA_VERSION, STORED_DOCUMENT, Diagnostic, complaint
 from ..schemas.instrument import (
     DEBYE_SCHERRER_POLARIZATION,
     TCHZ_BOUNDS,
@@ -185,9 +186,17 @@ def load_instrument_profile(path: str | Path, *,
         raise ValueError(
             f"{path}: not a rietx instrument-profile file "
             f"(missing/unknown {FORMAT_KEY!r} tag)")
-    ins = Instrument.model_validate({**doc["instrument"],
-                                     "background": BackgroundChebyshev().model_dump(mode="json")},
-                                    context=STORED_DOCUMENT)
+    if "instrument" not in doc:
+        near = near_misses("instrument", [k for k in doc if k != FORMAT_KEY], n=1)
+        raise ValueError(f"{path}: holds no 'instrument' block"
+                         + (f"; it has {near[0]!r}" if near else ""))
+    try:
+        ins = Instrument.model_validate(
+            {**doc["instrument"],
+             "background": BackgroundChebyshev().model_dump(mode="json")},
+            context=STORED_DOCUMENT)
+    except ValidationError as exc:
+        raise ValueError(f"{path}: {complaint(exc)}") from exc
     written = doc.get("schema_version", UNSTAMPED_SCHEMA)
     if schema_key(written) < newest_declared_since():
         where = f"the profile {Path(path).name}"
@@ -1485,6 +1494,7 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             clauses.append(
                 "The peak tail has no PRCF type 3 term, so it was not "
                 "written.")
+        clauses += _peak_equation_clauses(instrument)
         if instrument.extra_components:
             clauses.append(
                 f"{len(instrument.extra_components)} extra component(s) were "
@@ -1876,7 +1886,7 @@ def _instprm_reports(items: dict[str, str], read: list[str],
 #: A ``Type`` line stating a time-of-flight histogram — the whole of
 #: :func:`read_gsas2_instprm`'s dispatch.  ``Type`` is the file's own
 #: statement of which quantity it holds, so it is read rather than inferred.
-_TOF_TYPE_LINE = re.compile(r"^\s*Type\s*:\s*PNT", re.M)
+_TOF_TYPE_LINE = re.compile(r"^[^\S\n]*Type\s*:\s*PNT", re.M)
 
 
 def read_gsas2_instprm(path: str | Path, *, bank: int | None = None,
@@ -2129,6 +2139,14 @@ def from_instrument_gsas2(instrument: Instrument, *,
     return write_instprm(items)
 
 
+def _peak_equation_clauses(instrument: Instrument) -> list[str]:
+    """What a ``.prm`` or an ``.instprm`` says of each equation it leaves out."""
+    from .projects.export_loss import peak_equations
+
+    return [f"The {words} was not written, since the file has no term for one."
+            for _, words in peak_equations(instrument=instrument)]
+
+
 def _record_not_written(instrument: Instrument, *, background: bool = False) -> None:
     """The export dialog's lines for what a ``.prm`` or an ``.instprm`` does
     not state (WP-2378): each setting in use, one line each, in the order the
@@ -2136,7 +2154,7 @@ def _record_not_written(instrument: Instrument, *, background: bool = False) -> 
     item (an ``.instprm``; a ``.prm`` has none to lose, as it never holds one).
     """
     from ..help import _setting_words
-    from .projects.export_loss import record
+    from .projects.export_loss import PEAK_EQUATION, peak_equations, record
     geometry, profile = instrument.geometry, instrument.profile
     if background and instrument.background is not None:
         record("instrument.background", "Background")
@@ -2159,6 +2177,8 @@ def _record_not_written(instrument: Instrument, *, background: bool = False) -> 
         record("instrument.profile.box_a", "Monochromator box")
     if tail_in_use(instrument):
         record("instrument.profile.tail_extent", "Peak tail")
+    for path, _ in peak_equations(instrument=instrument):
+        record(path, PEAK_EQUATION)
     if instrument.extra_components:
         record("instrument.extra_components", "Extra background peaks")
     if any(p.vary for p in _iter_parameters(instrument)):
@@ -2211,6 +2231,7 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
     if tail_in_use(instrument):
         clauses.append(
             "The peak tail has no .instprm item, so it was not written.")
+    clauses += _peak_equation_clauses(instrument)
     if instrument.extra_components:
         clauses.append(
             f"{len(instrument.extra_components)} extra component(s) were not "
