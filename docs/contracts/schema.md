@@ -1513,3 +1513,12 @@ what it held.  A ``Structure`` dump's restraint paths are read the same way.  A 
 ``RefinementResult``, ``SeriesResult`` and ``events.jsonl`` keep the spelling they were
 written with.  A place written by a caller is refused, and the message gives the path with
 the label.  An older build opens a newer history and finds no atom by its labels.
+
+Also in 0.64 (WP-2243): ``SeriesFailure.x`` is new, the series coordinate of a pattern on
+which every attempt raised.  It is ``None`` where the series was given none, and in a
+document stored before the field.  ``SeriesResult.to_table`` gives such a pattern a row of
+status ``failed``.  An older build refuses a series holding the key.
+
+Also in 0.64 (WP-2243): ``SeriesResult.direction_gaps`` has rows for each phase's weight
+fraction, ``DirectionGap.path`` being ``qpa.<phase>`` and the values percent, where it held
+refined parameters alone.  No field changes.

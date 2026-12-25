@@ -516,6 +516,38 @@ npm --prefix gui test
   *Listed, not fixed:* `*` crosses a dot, so a preset's `phases.*.cell.*` also reaches the rows of an atom labelled `cell`.
   A plan written in code with `atoms.[0-3].biso` matches nothing and nothing says so; the release note does.
 
+- **2026-12-25, five faults the third hunt found in the window** — by a ghostshift runner on branch
+  `gui-server-1225`, off `label-cleanup-1225` (`b48253feea`). No PR.
+  *Done, one commit each:*
+  (1) Restore from a step before an atom was renamed was refused, since it compared the step with now by path. It is a
+  `checkout` now, and compares nothing. A round trip is tested over a rename, an atom added, removed and
+  replaced, a phase and a space group, through the API and the window. `RefinementState.settings` stores the
+  mode and plan of a project's step, so the plan comes back with it (`Project._put_back`).
+  (2) Deleting an atom dropped its ties and restraints, and only the server's stderr said so. Each route that edits
+  the model answers with `warnings`, and `api.ts` tells the window what any answer warned.
+  (3) After an applied edit the server said that no fit had been run. `_why_no_answer` names the last fit's
+  step. The File menu and the Report tab say that sentence. An edit from the Text tab keeps the curve, by
+  WP-2406's rule.
+  (4) A stopped or failed run left the curve from before it. `GuiSession._work` draws the head where it moved.
+  (5) Not every call the Console prints was Python: Windows paths, and a plan written as prose.
+  `test_gui_console_python.py` reads the calls off the page's source and compiles each.
+  *Settled by Claude under the ruling of 2026-12-24, asked of Yue:* that Restore moves the project there, and that the
+  plan comes back. **Built and not approved: it waits for Yue.** The maintainer answered "both verbs" on 2026-11-21
+  ([WP-2211](2211-the-history-table.md), question 2): Restore loads values as pending edits, and Checkout moves the
+  head at once. `48e453927b` changes what that answer settled. The two buttons stay until Yue answers.
+  *Settled by Claude:* Compare values lists a renamed atom as gone and new, since no record says that it was a rename and
+  a guess could join two atoms. Pending edits stay pending through a Restore, as through Make current. `...` stands for a
+  plan or model in a printed call, and Copy writes the runnable form there.
+  *Not covered:* a fit's own `UserWarning`s still reach stderr alone. They are raised on the worker thread, and
+  catching them would hold Python's one filter list through the whole fit.
+  *Gates* ([dev], Windows 11, cpython 3.12, worktree `.venv`, three workers. No full suite.) GUI server, history, project,
+  manual and tree-wide files, slow rows in: 3987 passed. Its failures were one test that expected a warning on stderr, now
+  changed, five that need a git checkout and pass in the tree, and the two of `test_gui_dist.py` on the committed page.
+  44 more files that edit a model or go to a step, fast rows, with the server's again: 2646 passed, those two failed.
+  The 27 browser files on a page built outside the tree: 260 passed, 10 skipped, 2 failed. Both, in
+  `test_gui_agent_browser.py`, wait for the browser to lose focus, which headless Chromium here never reports.
+  vitest: 1346 passed. `svelte-check`, CI's lint steps and Vale's errors are clean. The reader's output is unchanged.
+
 - **2026-12-25** — the last of the three legs of label paths, by a ghostshift runner on branch
   `label-cleanup-1225`, off `727f9ed85a` (leg 2 without its last commit). No PR.
   *Done:* `twins.atom_moves` lists the atoms an edit renamed or removed and the phases it moved,

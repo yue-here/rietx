@@ -256,6 +256,32 @@ export function variableFor(name: string, taken: ReadonlySet<string>,
   return out;
 }
 
+/** `text` with each atom named by the label it is about to take, `labels`
+ *  (atom path to typed label), written in the name it has now. A rename
+ *  waits for Apply, and the server reads a formula in the stored names. A
+ *  word that already means something here keeps that meaning. */
+export function storedNames(text: string, labels: ReadonlyMap<string, string>,
+                            ctx: ResolveContext): string {
+  if (!labels.size || !isFormula(text)) return text;
+  const was = new Map<string, string>();
+  for (const path of ctx.known) {
+    const at = splitAtom(path);
+    const label = at && labels.get(at.base);
+    if (label) was.set(`${atomBase(at.phase, label)}.${at.rest}`, path);
+  }
+  const next: ResolveContext = {
+    labels: ctx.labels.map((phase, i) => phase.map((l) => labels.get(atomBase(i, l)) ?? l)),
+    variables: ctx.variables,
+    known: new Set([...ctx.known, ...was.keys()]),
+  };
+  return text.replace(WORD, (word, offset: number) => {
+    if (text.slice(offset + word.length).trimStart().startsWith("(")) return word;
+    if (resolveName(word, ctx)) return word;
+    const path = was.get(resolveName(word, next) ?? "");
+    return path ? formulaName(path, ctx) : word;
+  });
+}
+
 /** Every name in a formula that means `path` here, however it was typed
  *  (the full path, a label without case, the instrument's short name),
  *  written as `other`. A name followed by `(` is a function's. */

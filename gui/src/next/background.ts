@@ -265,7 +265,7 @@ export function deleteEcho(k: number): string {
 }
 
 export function curveEcho(curve: Curve): string {
-  return `instrument.background.curve = "${curve}"`;
+  return `instrument.background.curve = ${JSON.stringify(curve)}`;
 }
 
 /** The pending holds an edit's renumbering carries to the points' new paths

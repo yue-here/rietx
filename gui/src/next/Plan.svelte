@@ -334,12 +334,17 @@
     savedRefused = payload?.refused ?? null;
   }
 
+  /** A stored plan's call. `...` stands for its stages, which the runnable form holds. */
+  function planEcho(n: number, guarding: unknown): string {
+    return `rx.PlanSpec(stages=[...], correlation_guard=${py(guarding)})  # ${n} stage${n === 1 ? "" : "s"}`;
+  }
+
   /** Load a saved plan into the project, as a preset pick does: one undo step. */
   async function pickSaved(name: string): Promise<boolean> {
     const held = await put({ saved: name }, true);
     if (held) {
       const plan = { ...extra, stages: $state.snapshot(saved), correlation_guard: savedGuard };
-      say("call", `p.doc.plan = rx.PlanSpec(stages=[${saved.length}], correlation_guard=${savedGuard})  # ${JSON.stringify(name)}`,
+      say("call", `p.doc.plan = ${planEcho(saved.length, savedGuard)}, ${JSON.stringify(name)}`,
           `p.doc.plan = rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))})`);
     }
     return held;
@@ -381,8 +386,7 @@
   async function pick(name: string): Promise<boolean> {
     const held = await put({ preset: name }, true);
     if (held) {
-      say("call", `p.doc.plan = rx.PlanSpec.from_plan(resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`,
-          `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`);
+      say("call", `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`);
     }
     return held;
   }
@@ -392,7 +396,7 @@
   export async function save(): Promise<boolean> {
     if (!edited) return true;
     const plan = { ...extra, stages: $state.snapshot(stages), correlation_guard: guard };
-    const echo = `p.doc.plan = rx.PlanSpec(stages=[${stages.length}], correlation_guard=${guard})`;
+    const echo = `p.doc.plan = ${planEcho(stages.length, guard)}`;
     if (!(await put({ plan }))) return false;
     // echoed once stored: a refused plan ran nothing the script could repeat
     say("call", echo, `p.doc.plan = rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))})`);

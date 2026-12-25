@@ -8623,11 +8623,14 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Under `direction=\"both\"`, every parameter's forward minus backward value "
             "at every pattern both chains fitted, in combined esds, largest first, with "
-            "the attempt each chain kept beside each gap. The size is `None` where "
-            "either chain measured no esd. rietx sets no threshold on it. Where a gap is "
+            "the attempt each chain kept beside each gap. A phase's weight fraction is "
+            "listed too, as `qpa.<phase>` in percent. The size is `None` where "
+            "either chain measured no esd, and for a fraction whose two fits left "
+            "different phases out of the sum. rietx sets no threshold on it. Where a gap is "
             "large against its esds, the data alone do not fix that parameter, and the "
             "chain's order decides it. Hold the parameter, restrain it, or quote the "
-            "spread between the two directions as its uncertainty. A gap whose two "
+            "spread between the two directions as its uncertainty; a weight fraction "
+            "can only be quoted with its spread. A gap whose two "
             "chains kept different attempts measures the restart ladder as well as the "
             "order. A parameter near zero with an esd near zero can show thousands of "
             "esds with no physical size, so read the two values too. `None` when the "
@@ -8712,8 +8715,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Patterns that failed",
         description=(
             "Every pattern on which every rung of the ladder raised an exception, so "
-            "the chain has no entry for it: its index, its label and the last "
-            "exception. An empty list means every pattern returned a fit."
+            "the chain has no entry for it: its index, its label, its coordinate and the "
+            "last exception. An empty list means every pattern returned a fit."
         ),
     ),
     "SeriesResult.n_failed": HelpEntry(

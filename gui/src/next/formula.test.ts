@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { numberFormat } from "../lib/prefs.svelte";
 import { formulaExamples, formulaName, fragmentAt, hintValue, insertName, isFormula, nameList, namedPaths,
-         renamePath, resolveName, tieFormula, tieSources, variableFor,
+         renamePath, resolveName, storedNames, tieFormula, tieSources, variableFor,
          variableNameProblem } from "./formula";
 
 const one = { labels: [["La", "B"]], variables: new Set(["Bm"]) };
@@ -183,6 +183,23 @@ describe("the formula editor's names (WP-2378, the prototype's round 10b)", () =
     expect(renamePath("= exp(Bm)", "vars.Bm", "x", ctx)).toBe("= exp(x)");
     expect(hintValue(0.312345)).toBe("0.3123");
     expect(hintValue(null)).toBe("");
+  });
+
+  it("reads an atom by the label it is about to take, in the name it has now", () => {
+    const at = { labels: [["La", "B", "O1"]], variables: new Set(["Bm"]),
+      known: new Set(["phases.0.scale", "phases.0.atoms.La.biso", "phases.0.atoms.B.biso",
+                      "phases.0.atoms.O1.biso", "vars.Bm"]) };
+    const to = (pairs: [string, string][]) => new Map(pairs.map(([l, n]) => [`phases.0.atoms.${l}`, n]));
+    expect(storedNames("= 2*La9.biso + La.biso + Bm", to([["La", "La9"]]), at))
+      .toBe("= 2*La.biso + La.biso + Bm");
+    expect(storedNames("= phases.0.atoms.La9.biso - la9.biso", to([["La", "La9"]]), at))
+      .toBe("= La.biso - La.biso");
+    // a name an atom still has is that atom, so a pending swap is never guessed
+    expect(storedNames("= B.biso", to([["La", "B"], ["B", "La"]]), at)).toBe("= B.biso");
+    // nothing else is touched: a function, an unknown name, no rename, a number
+    expect(storedNames("= exp(Bm) + La8.biso", to([["La", "exp"]]), at)).toBe("= exp(Bm) + La8.biso");
+    expect(storedNames("= La9.biso", new Map(), at)).toBe("= La9.biso");
+    expect(storedNames("0.5", to([["La", "La9"]]), at)).toBe("0.5");
   });
 
   it("writes a value in the list by the person's Numbers choice", () => {

@@ -133,3 +133,30 @@ describe("the atom table's column boxes", () => {
     expect(Object.keys(app.draft().vary).length).toBe(4);
   });
 });
+
+describe("the count beside the filter", () => {
+  it("counts the rows shown, the free ones as the server counts them", async () => {
+    await show([row(PROFILE[0], false, { vary: true }), row(PROFILE[1]),
+                row("phases.0.scale", false, { vary: true }),
+                row("phases.0.atoms.Zn1.biso", false, { vary: true, mode_fixed: true }),
+                row("phases.0.atoms.O1.biso", false, { vary: true })]);
+    const said = () => document.querySelector(".params .count")!.textContent;
+    const filter = async (text: string) => {
+      const input = document.querySelector<HTMLInputElement>("#param-filter")!;
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await tick();
+      flushSync();
+    };
+    // the fixture's route says none is free, which is what no filter shows
+    expect(said()).toBe("0 free of 5");
+    await filter("profile");
+    expect(said()).toBe("1 free of 2");
+    await filter("biso");
+    expect(said()).toBe("1 free of 2");
+    await filter("zzz");
+    expect(said()).toBe("0 free of 0");
+    await filter("");
+    expect(said()).toBe("0 free of 5");
+  });
+});

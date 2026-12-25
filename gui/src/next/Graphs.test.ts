@@ -204,6 +204,40 @@ describe("the Background graph (rows 63-68)", () => {
     expect(["instrument.background.c2", "instrument.background.c3"].map(ended)).toEqual([true, false]);
   });
 
+  it("keeps the slider for the next arrow key, and sends the keys in between as one edit", async () => {
+    // it was disabled while its own edit was on its way, which dropped the focus
+    const before = patchInstrument.mock.calls.length;
+    const lines: string[] = [];
+    let land = () => {};
+    patchInstrument.mockImplementationOnce(async () => {
+      await new Promise<void>((r) => (land = r));
+      return { node_id: "n2", instrument: {}, released: [], freed: [], ended: [] };
+    });
+    app = mount(Background, { target: document.body, props: {
+      head: "n1", say: (_kind: string, line: string) => lines.push(line) } });
+    await settle(() => document.querySelectorAll(".chips .term").length === 3);
+    const slider = document.querySelector<HTMLInputElement>('input[aria-label="Terms"]')!;
+    const press = (n: number) => {
+      slider.value = String(n);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      slider.dispatchEvent(new Event("change", { bubbles: true }));
+      flushSync();
+    };
+    const calls = () => patchInstrument.mock.calls.slice(before);
+    press(4);
+    await settle(() => calls().length === 1);
+    expect([slider.disabled, slider.value]).toEqual([false, "4"]);
+    press(5);
+    press(6);
+    expect([slider.disabled, slider.value]).toEqual([false, "6"]);
+    expect(calls()).toHaveLength(1);
+    land();
+    await settle(() => calls().length === 2);
+    expect(calls().map(([sent, label]) => [sent.background.coefficients.length, label]))
+      .toEqual([[4, "background: 4 terms"], [6, "background: 6 terms"]]);
+    await settle(() => lines.some((l) => l.includes("range(3)")));
+  });
+
   it("names the current values at rest, and waits for a run", async () => {
     app = mount(Background, { target: document.body, props: { head: "n1" } });
     await settle(() => document.querySelectorAll(".chips .term").length === 3);

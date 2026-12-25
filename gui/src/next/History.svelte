@@ -9,8 +9,8 @@
    *   `GET /api/history/curves`, which replays the node. One node at a time;
    *   a second press clears it. It changes nothing, so it echoes nothing.
    * - **Restore** goes back to the node whole, as undo does in any program
-   *   (Claude's reading of the ruling of 2026-12-24): the menu's Make current, one
-   *   press away. Nothing is compared, since a checkout replaces the model.
+   *   (settled by Claude under the ruling of 2026-12-24, asked of Yue): the
+   *   menu's Make current, one press away. Nothing is compared, since a checkout replaces the model.
    * - **The node's menu** (right-click, or the context-menu key on a focused
    *   row) holds the verbs that act at once, in plain words (question 5):
    *   Make current, Name…, Note… and Branch from here. Each tooltip says what

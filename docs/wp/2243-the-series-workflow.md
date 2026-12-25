@@ -587,6 +587,36 @@ the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
 
+### 2026-12-25 — after the close: a failed pattern, the saved table and the second walk
+
+A series run both ways, or holding a file that will not fit, now says so everywhere it is
+shown. A pattern that failed reads `failed` and gives its reason. The saved table holds the
+weight fractions and a row for every pattern tried. `Trends` rings the second walk on every
+panel, so a fraction of 11 % in one walk and 0 % in the other can be seen.
+
+*Done, on branch `series-tab-1225`.* Three faults that a session driving the GUI had found.
+(1) `seriesresults.ts:failureLines` gives the stored exception where the row's warnings are;
+the summary, the Run table, the graph's title and the Map take the same word. (2)
+`gui/series.py:shown_paths` is the one list of what the Results step plots, and
+`Save table…` passes it to `write_csv`. `to_table` gives a failed pattern a row, placed by the
+new `SeriesFailure.x`. (3) `trajectories` pairs the walks by pattern, for derived curves too,
+where it dropped a walk whose length differed; Rwp and GoF come from the second walk's entries.
+
+*Settled by Claude, each on the pick of a blind check.*
+- Every recorded second walk is ringed (round 12, call 4, which makes no exception). The old
+  reason, that a residual has no σ, bears on the gap's size and never on the value.
+- A panel whose values have no esd takes no caption (`gui/CLAUDE.md` § Series: the
+  disagreement is the record's number). The other choice was the largest difference in the panel's unit.
+- `direction_gaps` has rows for the weight fractions, so the page and an agent read one number.
+  Where the two fits left different phases out of the sum the gap has no size. The other choice
+  was to compute it in the GUI's server.
+- `to_table` itself gives the failed row, for every caller (Rule 5, *Convention*: a silent
+  omission is a convention found wrong). The other choices were a keyword, or the GUI alone.
+
+*Left.* A pattern that a stopped run never reached is in no list of `SeriesResult`, so the table
+has no row for it. A moment's curve (`magnetic.<site>`) is not plotted by the Results step, so
+it is in neither the table nor the gaps.
+
 ### 2026-12-16 (3rd session) — closed: Yue calls the screens finished (PR #2294)
 
 A person can now load a series, fit its first pattern, run it both ways and read its trends at

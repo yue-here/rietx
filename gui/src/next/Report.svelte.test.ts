@@ -281,6 +281,17 @@ describe("what reading the project repaired (WP-1522)", () => {
     expect(text(document.querySelector(".report"))).toContain("No fit to report on");
   });
 
+  it("says why where the model was edited after the fit still drawn (WP-2140)", async () => {
+    const { ApiError } = await import("../api");
+    report.mockImplementationOnce(async () => {
+      throw Object.defineProperty(new (ApiError as any)("none"), "empty", { value: true });
+    });
+    open({ outdated: "The model was edited after the last fit, step n0005." });
+    await settle();
+    expect(text(document.querySelector(".report"))).toContain("after the last fit, step n0005");
+    expect(text(document.querySelector(".report"))).not.toContain("No fit to report on");
+  });
+
   it("draws nothing for a project that needed no repair", async () => {
     open({ read: [] });
     await settle();

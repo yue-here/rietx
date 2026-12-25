@@ -523,9 +523,9 @@ def trace(series: SeriesResult,
     Every pattern the chain was given is a point, a failed one included, in
     index order — the order the chain is numbered in, which is the scrubber's
     axis.  ``x`` is the pattern's series coordinate, the entry's own
-    (``SeriesEntry.x``), and for a failed pattern, which has no entry, the
-    one ``coordinates`` (the staged members' ``x``) gives at its index, or
-    ``None``.  ``marks`` are the codes of the series verdicts naming the
+    (``SeriesEntry.x``, or ``SeriesFailure.x`` for one that failed).  A failure
+    stored before it had that field takes the one ``coordinates`` (the staged
+    members' ``x``) gives at its index, or ``None``.  ``marks`` are the codes of the series verdicts naming the
     pattern, and ``findings`` its own fit's codes with their worst level,
     both as :data:`TRACE_VOCABULARY` says.
 
@@ -549,9 +549,9 @@ def trace(series: SeriesResult,
             "findings": [{"code": c, "level": v} for c, v in sorted(levels.items())]}
         names[_pattern_name(entry.index, entry.label)] = entry.index
     for failure in series.failures:
-        at = (coordinates[failure.index]
-              if coordinates is not None and failure.index < len(coordinates)
-              else None)
+        at = failure.x
+        if at is None and coordinates is not None and failure.index < len(coordinates):
+            at = coordinates[failure.index]
         points.setdefault(failure.index, {
             "index": failure.index, "label": failure.label, "x": at,
             "status": "failed", "rwp": None, "marks": [], "findings": []})
@@ -588,6 +588,20 @@ _LEVEL_RANK = {"info": 0, "warning": 1, "error": 2}
 # ----------------------------------------------------------------------
 # the answer
 # ----------------------------------------------------------------------
+def shown_paths(series: SeriesResult) -> list[str]:
+    """Every path the Results step plots, as :meth:`SeriesResult.to_table` takes
+    them: the refined ones, then each phase's weight fraction, then its R_Bragg.
+
+    One list, so the saved table holds what the step shows.  A derived curve
+    with no point on any pattern is left out, since ``to_table`` refuses it.
+    """
+    # R_Bragg is gathered apart from the fractions: QPA needs Z and a molar
+    # mass, a structure R does not, so a phase can carry one without the other
+    derived = [f"qpa.{name}" for name in series._qpa_phases()]
+    derived += [f"r_bragg.{name}" for name in series.agreement_phases()]
+    return series.paths() + [p for p in derived if len(series.resolve_trajectory(p))]
+
+
 def trajectories(series: SeriesResult,
                  backward: SeriesResult | None = None,
                  relative: frozenset[str] = frozenset(),
@@ -602,7 +616,12 @@ def trajectories(series: SeriesResult,
     pattern that gap sits at and the rung each chain kept there, so a panel
     can say when the two chains kept different attempts and the gap measures
     the ladder as well as the order.  It is ``None`` exactly where
-    ``n_sigma`` is.  The steps between neighbouring patterns are not repeated
+    ``n_sigma`` is.  ``backward`` is the second walk's value at each of the
+    curve's patterns, ``None`` where that walk has none, and
+    ``backward_only`` its points on the patterns the first walk has no value
+    for.  Both are served for every curve: an agreement index has no esd, which
+    leaves its gap without a size and says nothing against its values.  The
+    steps between neighbouring patterns are not repeated
     here: they are ``SeriesResult.steps``, served whole in ``result``.
 
     ``relative`` paths keep their backward values and get no ``n_sigma``,
@@ -616,37 +635,28 @@ def trajectories(series: SeriesResult,
     for g in series.direction_gaps or []:
         if g.gap_esd is not None:
             largest.setdefault(g.path, g)
-    names = list(series.paths(varied_only=False))
-    phases = []
-    for entry in series.entries:
-        for row in (entry.qpa.phases if entry.qpa is not None else []):
-            if row.name not in phases:
-                phases.append(row.name)
-
-    # R_Bragg per phase, beside the QPA rows.  A phase can carry one without
-    # carrying a QPA — QPA needs Z and a molar mass, a structure R does not —
-    # so this is gathered separately rather than reusing ``phases`` above.
-    agreement = [f"r_bragg.{name}" for name in series.agreement_phases()]
-
     out = []
-    for path in names + [f"qpa.{name}" for name in phases] + agreement:
+    for path in shown_paths(series):
         traj = series.resolve_trajectory(path)
         if not len(traj):
             continue
         row = {"path": path, "x": list(traj.x), "x_label": traj.x_label,
                "value": list(traj.value), "stderr": list(traj.stderr),
                "labels": list(traj.labels),
-               "backward": None, "n_sigma": None, "gap_at": None}
-        # Only an ordinary parameter path gets a forward/backward comparison.
-        # A prefixed one is derived, not refined: a QPA's esd is a propagated
-        # one while an agreement index has none at all, so a gap would be a
-        # different question wearing the same answer's shape.
-        if backward is not None and not series.is_derived_path(path):
-            other = backward._points(path)
-            # the drawn curve needs the two walks point for point; the gap
-            # does not, the record having paired them by label
-            if len(other) == len(traj):
-                row["backward"] = list(other.value)
+               "backward": None, "backward_only": [], "n_sigma": None,
+               "gap_at": None}
+        if backward is not None:
+            other = (backward.resolve_trajectory(path) if series.is_derived_path(path)
+                     else backward._points(path))
+            # paired by the pattern, never by position: a walk skips a pattern
+            # on which the value was held or the fit failed
+            second = {backward.entries[p].index: v
+                      for p, v in zip(other.positions, other.value, strict=True)}
+            if second:
+                first = [series.entries[p].index for p in traj.positions]
+                row["backward"] = [second.pop(i, None) for i in first]
+                row["backward_only"] = [{"index": i, "value": second[i]}
+                                        for i in sorted(second)]
             top = largest.get(path)
             if path not in relative and top is not None:
                 row["n_sigma"] = abs(top.gap_esd)
@@ -770,7 +780,8 @@ def binned(tt: np.ndarray, values: np.ndarray, edges: np.ndarray) -> np.ndarray:
 
 def map_payload(setup: SeriesSetup, data: list[PatternData],
                 fits: dict[int, Any], *, running: bool,
-                rwp: dict[int, float | None], pending: int = 0) -> Packed:
+                rwp: dict[int, float | None], pending: int = 0,
+                failed: frozenset[int] = frozenset()) -> Packed:
     """Every staged member's counts, and each fitted one's difference, on one grid.
 
     The Map graph draws each pattern as a row (WP-2243 task 7), and before a
@@ -788,7 +799,9 @@ def map_payload(setup: SeriesSetup, data: list[PatternData],
     ``fits`` maps a member's position to its result. ``rwp`` maps it to the
     Rwp its entry records, for the hover readout. ``pending`` counts the
     fitted rows whose fit a saved series has not yet recomputed (WP-2376),
-    so the page asks again while it is above zero.
+    so the page asks again while it is above zero.  ``failed`` holds the
+    members on which every attempt raised, so the page never calls one
+    unfitted "yet".
     """
     tts = [d.tt() for d in data]
     grid, edges = map_grid(tts, len(data))
@@ -807,6 +820,7 @@ def map_payload(setup: SeriesSetup, data: list[PatternData],
         "labels": setup.labels, "x": [m.x for m in setup.members],
         "axis": setup.axis_label,
         "fitted": [i in fits for i in range(len(data))],
+        "failed": [i in failed for i in range(len(data))],
         "rwp": [rwp.get(i) for i in range(len(data))],
         "channels": [len(tt) for tt in tts],
         "running": running,
