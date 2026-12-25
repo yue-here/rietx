@@ -4407,7 +4407,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Each of Brown's magnetic form-factor rows is a fit over a stated "
             "range of s = sinθ/λ: 0–1.5 Å⁻¹ for his 3d, 4d and actinide rows, "
-            "0–1.2 Å⁻¹ for his rare-earth rows. Past it a row is blended over "
+            "0–1.2 Å⁻¹ for his rare-earth rows; the 5d rows (Kobayashi, Nagao & "
+            "Ito 2011) are fits over 0–1.5 Å⁻¹. Past it a row is blended over "
             "0.2 Å⁻¹ onto a free-ion curve computed for rietx on the row's own "
             "footing (labelled computed, not peer-reviewed), which runs to "
             "s = 6 Å⁻¹. The fit's reflection list reaches past the range for "
@@ -4417,6 +4418,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Little rests on it: past Brown's ranges f² is 6 × 10⁻⁵ (Mn²⁺) "
             "to 7 × 10⁻³ (Nd³⁺) of its low-angle value, so this is a record "
             "and nothing is owed."
+        ),
+    ),
+    "MAGNETIC_CONFIGURATION_ASSUMED": HelpEntry(
+        title="5d configuration chosen by the package",
+        description=(
+            "A moment's ion is a neutral or singly charged W, Re, Os or Ir ('Re0', "
+            "'Ir1+'), which Kobayashi, Nagao & Ito (2011) tabulate in two or three "
+            "electron configurations (W0 as 5d4 6s2, 5d5 6s and 5d6). A label names "
+            "only the atom and its charge, so the package serves the free atom's or "
+            "ion's ground configuration (Cowan 1981, Table 4-3; the NIST Atomic "
+            "Spectra Database for Ir+). The message names each other configuration "
+            "and its largest ⟨j0⟩ difference from the served row on s = 0–1.5 Å⁻¹, "
+            "0.02 to 0.07 at s = 0.14 to 0.19 Å⁻¹, and what percentage of the served "
+            "⟨j0⟩ that is, 5 to 14 %. Which configuration a site holds depends on "
+            "its chemistry, and no other can be chosen. Check that the label is the "
+            "oxidation state meant. If it is, a moment goes as 1/⟨j0⟩, so the "
+            "percentage is the size of the systematic to quote with it where the "
+            "magnetic reflections lie near that s. The percentage grows to 10 to "
+            "39 % at s = 0.3 Å⁻¹. Past that ⟨j0⟩ nears zero (it crosses it at 0.33 to "
+            "0.38) and the percentage sizes nothing."
         ),
     ),
     "MAGNETIC_SITE_CHARGE_NOT_STATED": HelpEntry(

@@ -9,7 +9,10 @@ rather than transcribed from a publication:
   and Pu³⁺);
 * **tails**: ⟨j₀⟩ and ⟨j₂⟩ from the end of the range Brown fitted a row over
   (s_end = 1.5 Å⁻¹ for 3d, 4d and actinide rows, 1.2 for rare earths) to
-  s = 6, for every other row rietx carries in Brown's analytic form.
+  s = 6, for every other row rietx carries in Brown's analytic form; and from
+  s_end = 1.5 Å⁻¹ for the 44 5d rows rietx carries in Kobayashi, Nagao &
+  Ito's (2011) analytic form, on their footing (HFR, CORRF = 1,
+  configuration average), written after every other block.
 
 Usage::
 
@@ -17,7 +20,7 @@ Usage::
 
 ``--curves`` holds the long-format CSVs that ``regenerate.py`` writes
 (``tails_3d.csv``, ``tails_4d.csv``, ``tails_4f.csv``, ``tails_5f.csv``,
-``neutral_4d.csv``, ``bare_rows.csv``); ``--d32`` holds the ten
+``tails_5d.csv``, ``neutral_4d.csv``, ``bare_rows.csv``); ``--d32`` holds the ten
 ``<ion>_HFR.csv`` tables it writes on a 0.005 Å⁻¹ grid (its ``d32/``), of
 which every second point is taken.
 
@@ -39,8 +42,10 @@ STEP = 0.01
 S_LAST = 6.0
 N_FULL = 601
 
-#: Where Brown's fitted range ends, per family (ITC Vol. C § 4.4.5, p. 461).
-S_END = {"3d": 1.5, "4d": 1.5, "4f": 1.2, "5f": 1.5}
+#: Where the analytic row's fitted range ends, per family: Brown's (ITC Vol. C
+#: § 4.4.5, p. 461) and, for 5d, Kobayashi, Nagao & Ito's (2011, p. 475).
+#: 5d is last, so its blocks follow every older block unchanged.
+S_END = {"3d": 1.5, "4d": 1.5, "4f": 1.2, "5f": 1.5, "5d": 1.5}
 
 #: The ten high-charge 4d ions proposed in https://github.com/yue-here/rietx/issues/1691 (2026-11-18).
 D32_IONS = ("Ru3+", "Ru4+", "Ru5+", "Ru6+", "Rh4+", "Tc4+", "Mo3+", "Mo4+",
@@ -114,7 +119,9 @@ HEADER = """\
 # RCN (Hartree-Fock or Hartree-Fock-relativistic) or with GRASP2018
 # (Dirac-Fock). None is transcribed from a publication, and no publication has
 # reviewed them. Each block's header names its code, its footing and its
-# configuration. The input decks and the scripts that regenerate and check
+# configuration. (The 5d tails continue rows printed by Kobayashi, Nagao &
+# Ito 2011; the tails themselves are computed here, not transcribed.) The
+# input decks and the scripts that regenerate and check
 # every number are in the rietx repository under tools/magnetic_form_factors/
 # (not shipped in the wheel); the codes themselves are not part of rietx.
 #
@@ -133,6 +140,10 @@ HEADER = """\
 #     cells within 0.6e-4, and the 5f curves Desclaux & Freeman (1978)
 #     Table 6, U3+/U4+ 167 of 168 cells within 1.23e-4 and Pu3+ 84 of 84
 #     within 5.3e-5;
+#   - the 5d curves reproduce Kobayashi, Nagao & Ito (2011), Acta Cryst. A
+#     67, 473-480, doi:10.1107/S010876731102633X, Tables 2-5: 100 x rms
+#     over their s = 0-1.5 grid is 0.98 to 1.01 times each row's printed
+#     fit error e, all 88 curves;
 #   - every curve is converged to about 1e-8.
 #
 # A FREE-ION CURVE. Beyond about s = 1.2 A^-1 a crystal's form factor departs
@@ -152,11 +163,13 @@ HEADER = """\
 #   tail  -- s = s_end-6, the computed curve past the range Brown fitted the
 #            row over (s_end = 1.5 for 3d, 4d and actinide rows, 1.2 for rare
 #            earths); rietx blends Brown's row onto it over s_end to
-#            s_end + 0.2.
+#            s_end + 0.2. The 5d tails (the blocks after the 5f ones) are
+#            the same past Kobayashi, Nagao & Ito's rows (s_end = 1.5).
 # A key ending in 0 (Mo0, Tc0, Ru0, Rh0, Pd0) is the neutral atom in the
 # configuration its block names: the ground configuration, except Pd0, the
 # excited 4d9 5s 3D (ground 4d10 1S has no open shell). rietx serves it under
-# the bare symbol. Values are %.7f.
+# the bare symbol. The 5d tails W, Re, Os and Ir are neutral atoms in their
+# ground configurations, served as W0, Re0, Os0 and Ir0. Values are %.7f.
 """
 
 
@@ -205,6 +218,11 @@ def _footing_rcn(config: str, label: str) -> str:
     if label == "Ti":
         return f"{RCN}, Hartree-Fock (IREL=0, CORRF=0), LS term 1G (non-Hund)"
     return f"{RCN}, Hartree-Fock (IREL=0, CORRF=0), Hund's-rule LS term"
+
+
+def _footing_hfr() -> str:
+    return (f"{RCN}, Hartree-Fock-relativistic (HFR), configuration average "
+            f"(IREL=1, CORRF=1)")
 
 
 def _footing_grasp() -> str:
@@ -258,10 +276,8 @@ def main(argv=None) -> None:
     # whole tables: D32 ions, neutral 4d, Pr3+, Pu3+
     for ion in D32_IONS:
         cols = _d32(args.d32 / f"{ion}_HFR.csv", ion)
-        out += [""] + _block(
-            ion, "table", ("j0", "j2", "j4"), 0.0, cols,
-            f"{RCN}, Hartree-Fock-relativistic (HFR), configuration average "
-            f"(IREL=1, CORRF=1)", f"{ion} {D32_CONFIG[ion]}")
+        out += [""] + _block(ion, "table", ("j0", "j2", "j4"), 0.0, cols,
+                             _footing_hfr(), f"{ion} {D32_CONFIG[ion]}")
     neutral = _long(args.curves / "neutral_4d.csv")
     for key in NEUTRAL:
         rec = neutral[key]
@@ -285,7 +301,7 @@ def main(argv=None) -> None:
                 continue
             cols = [_check_curve(label, o, rec[o])[k0:] for o in ("j0", "j2")]
             footing = (_footing_rcn(rec["config"], label) if fam in ("3d", "4d")
-                       else _footing_grasp())
+                       else _footing_hfr() if fam == "5d" else _footing_grasp())
             out += [""] + _block(label, "tail", ("j0", "j2"), S_END[fam], cols,
                                  footing, rec["config"], BARE_NOTE.get(label))
     args.out.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")

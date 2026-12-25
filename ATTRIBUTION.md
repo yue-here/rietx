@@ -553,6 +553,18 @@ each with its licence text beside it.
   verified the same day against the print and against P. J. Brown's own data
   file (the McPhase manual's mirror, read for verification only; nothing
   copied).
+- The 5d magnetic **form-factor coefficients** in
+  `src/rietx/crystallography/magnetic/form_factor.py` (`_J0_KOBAYASHI`,
+  `_J2_KOBAYASHI`, and the unserved configurations in `_KOBAYASHI_OTHER`;
+  rietx #1824) — the ⟨j₀⟩ and ⟨j₂⟩ fits of Kobayashi, K., Nagao, T. & Ito, M.
+  (2011), *Acta Cryst.* A **67**, 473-480, doi:10.1107/S010876731102633X,
+  Tables 2-5, transcribed digit for digit from the page images (facts from a
+  published table; no code or file copied). Which configuration a neutral or
+  singly charged W, Re, Os or Ir is served on is the free atom's or ion's
+  ground configuration from Cowan (1981), Table 4-3 (after Moore, NSRDS-NBS
+  **34**, 1970), and for Ir⁺, which that table leaves blank, the NIST Atomic
+  Spectra Database (Kramida, Ralchenko, Reader & NIST ASD Team, ver. 5.12, 2024,
+  doi:10.18434/T4W30F). Cite Kobayashi, Nagao & Ito (2011).
 - Magnetic **form factors computed for rietx** in `src/rietx/data/mff_computed.dat`
   (read by `src/rietx/crystallography/magnetic/form_factor.py`; rietx #1689, #1691,
   #1796, #1804). **Computed for rietx, not peer-reviewed**, and the file says so in
@@ -567,7 +579,8 @@ each with its licence text beside it.
     method Kobayashi, Nagao & Ito used for the 5d ions, *Acta Cryst.* A **67**,
     473-480, 2011, doi:10.1107/S010876731102633X), configuration average (IREL = 1,
     CORRF = 1), for the ten
-    high-charge 4d tables Ru³⁺-Ru⁶⁺, Rh⁴⁺, Tc⁴⁺, Mo³⁺-Mo⁵⁺, Nb⁴⁺;
+    high-charge 4d tables Ru³⁺-Ru⁶⁺, Rh⁴⁺, Tc⁴⁺, Mo³⁺-Mo⁵⁺, Nb⁴⁺ and the 44 5d
+    tails past s = 1.5 Å⁻¹ (#1824);
   - **GRASP2018** (MIT licence; Froese Fischer, Gaigalas, Jönsson & Bieroń, *Comput.
     Phys. Commun.* **237**, 184-187, 2019, doi:10.1016/j.cpc.2018.10.032), Dirac-Fock,
     average level, for the rare-earth and actinide tails and the Pr³⁺ and Pu³⁺ tables.

@@ -78,8 +78,8 @@ def test_the_xray_info_row_fires_on_a_moment_site_with_a_bare_species_only():
 
 
 def test_every_census_count_is_the_sources_and_every_covered_element_has_a_row():
-    """The census table the refusal quotes covers exactly the elements the form-factor table carries a row of; the
-    Fe, Mn and U rows are pinned to the source's SI Table 1 numbers."""
+    """The census table the refusal quotes covers exactly the elements with a Brown row or a computed table (no 5d
+    element); the Fe, Mn and U rows are pinned to the source's SI Table 1 numbers."""
     rows = {ff._element(k)[0] for k in set(ff._J0) | set(ff._TABLE_KEY)}
     assert set(ff._ICSD_REPORTS) == rows
     assert ff._ICSD_REPORTS["Fe"] == {1: 119, 2: 10580, 3: 14439, 4: 222, 5: 6, 6: 8}

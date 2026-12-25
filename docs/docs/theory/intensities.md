@@ -632,6 +632,38 @@ $4\times10^{-6}$ between the points. They are computed for rietx and not
 peer-reviewed, and `approximation_name` says so wherever one is in force.
 Past $s =$ {{ TABLE_S_MAX }} Å$^{-1}$ every row is refused.
 
+The 5d ions, Hf to Au, are Kobayashi, Nagao and Ito's own fits
+{cite}`kobayashi2011`, stored and evaluated in their form, which has a fourth
+exponential:
+
+```{math}
+:label: int-ff-kobayashi
+
+\langle j_0\rangle(s) = A e^{-a s^2} + B e^{-b s^2} + C e^{-c s^2} + D e^{-d s^2} + E,
+\qquad
+\langle j_2\rangle(s) = s^2\left(A' e^{-a' s^2} + \dots + E'\right).
+```
+
+{source}`rietx.crystallography.magnetic.form_factor.S_MAX_KOBAYASHI`
+
+They fitted it over $s \le$ {{ S_MAX_KOBAYASHI }} Å$^{-1}$ to radial integrals
+from Cowan's relativistic Hartree-Fock program {cite}`cowan1981`. Past that each
+row is blended by {eq}`int-ff-tail` onto a curve computed for rietx with the same
+program, on the configuration average, with the 5d fit in place of
+$f_\text{Brown}$. The computed curves reproduce every row to its printed fit
+error.
+
+The paper prints the neutral and singly charged W, Re, Os and Ir in two or three
+configurations. A label names only the charge, so those rows are served on the
+free atom's or ion's ground configuration (Cowan's Table 4-3; for Ir$^+$, the
+NIST Atomic Spectra Database {cite}`kramida2024`). A fit using one carries the warning
+[`MAGNETIC_CONFIGURATION_ASSUMED`](../reference/diagnostics-refinement.md#magnetic_configuration_assumed),
+which gives the largest $\langle j_0\rangle$ difference from each other
+configuration (0.02-0.07, or 5-14 % of the served value there and 10-39 % at $s = 0.3$ Å$^{-1}$, past which $\langle j_0\rangle$ crosses zero). Au$^+$ is printed only in the excited 5d$^9$6s, as
+for Pd. No 5d ion is given a free-ion $g$, since spin-orbit coupling in a
+crystal field makes it wrong (Ir$^{4+}$ is $J_\text{eff} = 1/2$): $g$ is 2
+unless stated.
+
 A free-ion curve is not a crystal's form factor at high $s$. Beyond about
 $s = 1.2$ Å$^{-1}$ the two part company, for every row, published or computed:
 
@@ -649,6 +681,7 @@ $s = 1.2$ Å$^{-1}$ the two part company, for every row, published or computed:
 So the curves are numerically right to $s =$ {{ TABLE_S_MAX }} Å$^{-1}$, though out there they are a
 free-ion model. Little rests on it: past Brown's ranges $f^2$ is
 $6 \times 10^{-5}$ (Mn$^{2+}$) to $7 \times 10^{-3}$ (Nd$^{3+}$) of its
-low-angle value. A fit whose reflections pass a Brown row's range records it
-once per pattern, as the `info` row
+low-angle value. Past the 5d fits' range it is under $3 \times 10^{-5}$ for
+every 5d row at $g = 2$. A fit whose reflections pass a published row's range
+records it once per pattern, as the `info` row
 [`MAGNETIC_FORM_FACTOR_COMPUTED_TAIL`](../reference/diagnostics-refinement.md#magnetic_form_factor_computed_tail).

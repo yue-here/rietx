@@ -16,6 +16,11 @@ configuration, term or code is not the one behind the row).  The distance of
 the fit from the curve at s_end alone is not a gate: a 7-parameter fit can
 end 2-4 e off a curve it matches everywhere else.
 
+The 5d rows (``_J0_KOBAYASHI``/``_J2_KOBAYASHI``; Kobayashi, Nagao & Ito
+2011, Acta Cryst. A 67, 473-480, Tables 2-5) are scored the same way, over
+their own fitting grid (0-1.5 at 0.01, p. 475) with their printed e
+(``_KOBAYASHI_ROW``).
+
 The gate needs the whole computed curve on 0-s_end, which the data file does
 not carry for a tail; ``--curves`` names a directory of the long CSVs that
 ``regenerate.py`` writes (or the original ``tails_*.csv``).
@@ -47,23 +52,43 @@ def brown_rows():
     return ff._J0, ff._J2
 
 
+def kobayashi_rows():
+    """rietx's Kobayashi rows: ({ion: j0 coef}, {ion: j2 coef}, {(ion, order): e})."""
+    from rietx.crystallography.magnetic import form_factor as ff
+    errors = {}
+    for ion, (_, e0, e2) in ff._KOBAYASHI_ROW.items():
+        errors[(ion, "j0")], errors[(ion, "j2")] = e0, e2
+    return ff._J0_KOBAYASHI, ff._J2_KOBAYASHI, errors
+
+
+def _score(ion, fam, j0, j2, curves, errors, grid, form, threshold):
+    idx = np.rint(grid * 100).astype(int)
+    rec = dict(ion=ion, family=fam)
+    for order, coef in (("j0", j0[ion]), ("j2", j2[ion])):
+        fit = form(coef, grid, int(order[1]))
+        comp = curves[ion][order][idx]
+        rec[order] = 100.0 * float(np.sqrt(np.mean((fit - comp) ** 2))) / errors[(ion, order)]
+    rec["flag"] = "FOOTING?" if max(rec["j0"], rec["j2"]) > threshold else ""
+    return rec
+
+
 def gate(curves: dict, errors: dict, threshold: float):
     j0, j2 = brown_rows()
+    k0, k2, k_err = kobayashi_rows()
     rows, missing = [], []
+    for ion in k0:
+        if ion not in curves:
+            missing.append(ion)
+            continue
+        rows.append(_score(ion, "5d", k0, k2, curves, k_err, L.KOBAYASHI_GRID,
+                           L.kobayashi9, threshold))
     for ion in j0:
         fam = L.family_of(ion)
         if ion not in curves:
             missing.append(ion)
             continue
-        idx = np.rint(L.BROWN_GRID[fam] * 100).astype(int)
-        rec = dict(ion=ion, family=fam)
-        for order, coef in (("j0", j0[ion]), ("j2", j2[ion])):
-            fit = L.brown7(coef, L.BROWN_GRID[fam], int(order[1]))
-            comp = curves[ion][order][idx]
-            e = errors[(ion, order)]
-            rec[order] = 100.0 * float(np.sqrt(np.mean((fit - comp) ** 2))) / e
-        rec["flag"] = "FOOTING?" if max(rec["j0"], rec["j2"]) > threshold else ""
-        rows.append(rec)
+        rows.append(_score(ion, fam, j0, j2, curves, errors, L.BROWN_GRID[fam],
+                           L.brown7, threshold))
     return rows, missing
 
 
@@ -81,10 +106,15 @@ def main(argv=None) -> int:
         errors = {(r["key"], r["order"]): float(r["e"]) for r in csv.DictReader(fh)}
     rows, missing = gate(curves, errors, args.threshold)
     flagged = [r for r in rows if r["flag"]]
-    ratios = [r[o] for r in rows for o in ("j0", "j2")]
-    print(f"\nfooting gate: 100 rms(fit - computed) / e on Brown's grid, flag > {args.threshold}")
-    print(f"  {len(rows)} Brown rows, median ratio {np.median(ratios):.2f}; "
-          f"{len(flagged)} flagged" + (f"; {len(missing)} without a curve" if missing else ""))
+    print(f"\nfooting gate: 100 rms(fit - computed) / e on each row's own grid, "
+          f"flag > {args.threshold}")
+    for name, sel in (("Brown", lambda r: r["family"] != "5d"),
+                      ("Kobayashi 5d", lambda r: r["family"] == "5d")):
+        ratios = [r[o] for r in rows if sel(r) for o in ("j0", "j2")]
+        if ratios:
+            print(f"  {len(ratios) // 2} {name} rows, ratio median {np.median(ratios):.2f}, "
+                  f"range {min(ratios):.2f}-{max(ratios):.2f}")
+    print(f"  {len(flagged)} flagged" + (f"; {len(missing)} without a curve" if missing else ""))
     for r in sorted(flagged, key=lambda r: -max(r["j0"], r["j2"])):
         print(f"  {r['ion']:6s} {r['family']}  j0 {r['j0']:5.2f}  j2 {r['j2']:5.2f}  {r['flag']}")
     if args.csv:

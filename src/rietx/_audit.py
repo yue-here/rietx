@@ -2772,10 +2772,36 @@ ROWS: tuple[Row, ...] = (
                   "free-ion tails, which approximation_name also names; nothing is owed"),
         evidence=("arithmetic: fires exactly when the stage's reflection list reaches an s past "
                   "the end of a Brown row's fitted range, the source's own number (Brown ITC "
-                  "Vol. C p. 461), where the row's value is its computed tail (rietx #1691). "
+                  "Vol. C p. 461), or of a 5d row's (Kobayashi, Nagao & Ito 2011, p. 475: "
+                  "s = 1.5), where the row's value is its computed tail (rietx #1691, #1824). "
                   "Level by the #1806 ruling (2026-11-24, reversing the 2026-11-23 warning): past Brown's "
                   "range f^2 is 6e-5 (Mn2+) to 7e-3 (Nd3+) of its low-angle value, so the "
-                  "record is info and the advice to cut the data is dropped")),
+                  "record is info and the advice to cut the data is dropped; past s = 1.5 "
+                  "every 5d row has |<j0>| <= 0.005 and |<j2>| <= 0.016 "
+                  "(tests/test_magnetic_form_factor_5d.py)")),
+    Row("MAGNETIC_CONFIGURATION_ASSUMED", "code", tier=1, ambiguity=3, response="warning",
+        responds=("check that the site's ion is the oxidation state meant; if it is, quote "
+                  "the moment with a systematic of the stated percentage, the <j0> difference "
+                  "between configurations over the served <j0>, or more where the magnetic "
+                  "reflections lie between the s it is stated at and 0.3"),
+        evidence=("arithmetic: fires exactly when a moment's ion is an explicit neutral or "
+                  "singly charged W, Re, Os or Ir, which Kobayashi, Nagao & Ito (2011, Acta "
+                  "Cryst. A 67, 473, Tables 2-5) tabulate in two or three configurations; the "
+                  "row served is the ground configuration (Cowan 1981 Table 4-3; NIST ASD for "
+                  "Ir+), and the message names each other configuration with its largest "
+                  "<j0> difference over s = 0-1.5 (0.021 to 0.071) and that difference over "
+                  "the served <j0> there (5 to 14 %; 10 to 39 % at s = 0.3, past which <j0> "
+                  "crosses zero, at 0.33 to 0.38, and the ratio sizes nothing), since a moment "
+                  "goes as 1/<j0>. It states no "
+                  "<j2> difference, which adds to it at g != 2. Which configuration a "
+                  "site holds depends on its chemistry, a fact outside the pattern. Explicit "
+                  "labels are served as stated, with a warning (the magnetic-path owner's "
+                  "ruling on #1824, 2026-12-01; neutral Nb and Sc are the precedent for serving "
+                  "and naming one configuration). Said by a fit, a single stage, a redrawn "
+                  "history step, a joint fit and a series, for a phase fitted from its "
+                  "structure on a neutron pattern; solve_magnetic and replay do not say it "
+                  "(refine._configuration_assumed_diagnostics; "
+                  "tests/test_magnetic_form_factor_5d.py)")),
     Row("MAGNETIC_SITE_CHARGE_NOT_STATED", "code", tier=1, ambiguity=1, response="info",
         responds=("note that the moment site's X-ray scattering factor is the neutral atom "
                   "its bare species names; nothing is owed"),
@@ -6481,6 +6507,11 @@ ROWS: tuple[Row, ...] = (
         value=1.2,
         evidence=("source: Brown, ITC Vol. C sec. 4.4.5 (2004), p. 461, rare-earth rows fitted "
                   "over 0-0.5 and 0.5-1.2")),
+    Row("rietx.crystallography.magnetic.form_factor.S_MAX_KOBAYASHI", "constant", tier=1,
+        value=1.5,
+        evidence=("source: the upper end of the range Kobayashi, Nagao & Ito fitted the 5d "
+                  "rows over, Acta Cryst. A 67 (2011) p. 475: s = 0 to 1.5 at 0.01; decides "
+                  "only where a row's values stop being a fit")),
     Row("rietx.crystallography.magnetic.form_factor.TABLE_S_MAX", "constant", tier=3,
         value=6.0,
         evidence=("ours, ruled by the magnetic-path owner on 2026-11-23 (https://github.com/yue-here/rietx/issues/1691#issuecomment-7095775367, (c)): "
@@ -14906,7 +14937,14 @@ ROWS: tuple[Row, ...] = (
     Row("MAGNETIC_FORM_FACTOR_COMPUTED_TAIL.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: says nothing is owed, since past Brown's ranges f^2 is under "
-                  "1 % of its low-angle value (6e-5 Mn2+ to 7e-3 Nd3+; the #1806 ruling)")),
+                  "1 % of its low-angle value (6e-5 Mn2+ to 7e-3 Nd3+; the #1806 ruling), "
+                  "and past Kobayashi's s = 1.5 under 5e-4 at g >= 1 "
+                  "(tests/test_magnetic_form_factor_5d.py)")),
+    Row("MAGNETIC_CONFIGURATION_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=3,
+        value=1,
+        evidence=("arithmetic: names the field that states the ion and the percentage that "
+                  "sizes the moment's systematic (m goes as 1/<j0>), leaving the configuration, a fact about the sample, to "
+                  "the caller")),
     Row("MAGNETIC_SITE_CHARGE_NOT_STATED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence="arithmetic: names the species spelling that states the charge"),

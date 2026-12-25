@@ -528,7 +528,7 @@ class Moment(_InheritsDeclaredDefaults):
     element (``"Fe"``) is refused too, naming the ions to choose from, since
     the moment depends on the oxidation state; ``"Fe0"`` is the neutral
     atom.  ``g`` is
-    the Landé factor; ``None`` means the spin-only 2 for a 3d/4d ion and is
+    the Landé factor; ``None`` means the spin-only 2 for a 3d/4d/5d ion and is
     **refused** for a 4f/5f one, where the ⟨j₂⟩ term does not vanish
     (``crystallography.magnetic.form_factor``).
     """
@@ -2544,7 +2544,12 @@ class Phase(_InheritsDeclaredDefaults):
                 f"is the operator list that says which directions the site "
                 f"allows and how the moment propagates over the orbit. State "
                 f"it as the magCIF operator loop, or as a UNI/BNS/OG number")
-        from ..crystallography.magnetic.form_factor import is_stored_bare, j0, resolve_g
+        from ..crystallography.magnetic.form_factor import (
+            is_stored_bare,
+            is_unstated_ion,
+            j0,
+            resolve_g,
+        )
         from ..crystallography.magnetic.operators import in_span
 
         group = self.magnetic_symmetry.group()
@@ -2589,7 +2594,7 @@ class Phase(_InheritsDeclaredDefaults):
                 # KeyError through raw, which would reach a caller as an
                 # unhandled exception with no path in it
                 hint = (" Set it in `Atom.moment.ion` (not `Atom.species`)."
-                        if is_stored_bare(atom.moment.ion) else "")
+                        if is_unstated_ion(atom.moment.ion) else "")
                 raise ValueError(f"{where}: {exc.args[0]}{hint}") from exc
             try:
                 resolve_g(atom.moment.ion, atom.moment.g)
@@ -2866,12 +2871,12 @@ class Structure(Base):
         1.14.0).  A stored document written by 1.14.0 can hold one: it opens
         (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this lists it.
         """
-        from ..crystallography.magnetic.form_factor import is_stored_bare
+        from ..crystallography.magnetic.form_factor import is_unstated_ion
 
         return [(ip, j, a.label, a.moment.ion)
                 for ip, phase in enumerate(self.phases)
                 for j, a in enumerate(phase.atoms)
-                if a.moment is not None and is_stored_bare(a.moment.ion)]
+                if a.moment is not None and is_unstated_ion(a.moment.ion)]
 
     def _refuse_unstated_moment_ions(self) -> None:
         """Raise ``ValueError`` naming each moment site whose ion is a bare element.

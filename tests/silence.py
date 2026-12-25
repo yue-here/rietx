@@ -1495,6 +1495,30 @@ def _ff_range_silent() -> list:
     return _form_factor_range(0.7) + _form_factor_range(2.4)
 
 
+def _configuration(ion: str) -> list:
+    """``MAGNETIC_CONFIGURATION_ASSUMED`` from
+    ``refine._configuration_assumed_diagnostics`` on the rutile cell of
+    ``tests/test_magnetic_form_factor_5d.py``, an Ir site whose moment's ion
+    is ``ion``."""
+    import rietx as rx
+    from rietx.refine import _configuration_assumed_diagnostics
+    from tests.test_magnetic_form_factor_range import FEF2_CELL, _rutile
+
+    return _configuration_assumed_diagnostics(
+        rx.Structure(phases=[_rutile("Ir", ion, FEF2_CELL)]),
+        [rx.Instrument.constant_wavelength_neutron(2.4)], "rietveld")
+
+
+def _configuration_fires() -> list:
+    """``Ir1+``, which Kobayashi et al. print in two configurations."""
+    return _configuration("Ir1+")
+
+
+def _configuration_silent() -> list:
+    """``Ir4+``, printed once."""
+    return _configuration("Ir4+")
+
+
 # ------------------------------------------------------------ the restraint compile
 
 
@@ -2535,6 +2559,9 @@ SILENCE: dict[str, Pair] = {
         _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
     "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": Pair(
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
+    "MAGNETIC_CONFIGURATION_ASSUMED": Pair(
+        _configuration_fires, _configuration_silent,
+        "tests/test_magnetic_form_factor_5d.py"),
     "MOMENT_ANGLE_FLAT_ROTATION": Pair(
         _flat_rotation_fires, _flat_rotation_silent, "tests/test_magnetic.py"),
     "MOMENT_MINIMA_TIED": Pair(

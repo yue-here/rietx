@@ -5,7 +5,7 @@ Take the nuclear model from a pattern that has no moment in it, or refit every n
 A nuclear model fitted to the ordered pattern with no moment in it can absorb some of the magnetic intensity, and the moment that follows can come out low.
 On the one specimen below it did, by about two esds.
 
-[`solve_magnetic`](../reference/magnetic.md#solve_magnetic) does neither for you.
+[`solve_magnetic`](../reference/solve-magnetic.md) does neither for you.
 It refits its own nuclear reference under the stages you give it, so the nuclear model it starts from is the one you hand it, and it never goes back to refit that model with the moment present.
 Both routes below do that by hand with the calls rietx already has.
 
@@ -116,6 +116,6 @@ The full script is `examples/guides/moment.py`.
 
 ## See also
 
-- [`solve_magnetic`](../reference/magnetic.md#solve_magnetic) refits its own nuclear reference under the stages you give it, which is the step both routes here build on.
+- [`solve_magnetic`](../reference/solve-magnetic.md) refits its own nuclear reference under the stages you give it, which is the step both routes here build on.
 - `plan="magnetic_structural"` stages route 2's refit: the moment moduli, then every moment degree of freedom, then the nuclear terms in the standard order, with the moments free to the end ([Plans](../concepts/plans.md)). A plan that frees no moment says so with [`PLAN_FREES_NO_MOMENT`](../reference/diagnostics-stages.md#plan_frees_no_moment).
 - [How to keep a parameter fixed whatever the plan frees](hold.md) is the other way to keep a nuclear term at its reference value: `Refinement.set_vary(path, False)` fixes it against every stage of every plan, where route 1 leaves it out of the stages.

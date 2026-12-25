@@ -4951,6 +4951,21 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
     return out
 
 
+def _charge_example(refusal: str) -> str:
+    """The ``occ`` spelling a refused bare moment site is shown, read from
+    ``bare_label_error``'s text: the first ion it offers where a census ranks
+    them, never a fixed charge (Eu3+ would be the J = 0 ion it refuses).
+    With no share stated the order says nothing about which ion is meant, so
+    the pattern is shown and no charge is picked.
+    """
+    first = re.search(r"'([A-Z][a-z]?)(\d)\+'", refusal)
+    if first is None:
+        return ""
+    if "%" not in refusal:
+        return f" (occ {first[1]}+n for the ion of charge n+)"
+    return f" (occ {first[1]}+{first[2]} for {first[1]}{first[2]}+)"
+
+
 def to_structure(model: TopasModel, *, cell_limits: bool = True,
                  aniso: bool = False, dataset: int | None = None,
                  magnetic_symmetry=None,
@@ -5300,11 +5315,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                     need_g = (" A 4f/5f ion also needs its Landé g on that line: mg."
                               if needs_explicit_g(s.species) and s.moment.get("mg") is None
                               else "")
-                    # the example is the first ion the refusal offers, never a
-                    # fixed charge (Eu3+ would be the J = 0 ion it refuses)
-                    first = re.search(r"'([A-Z][a-z]?)(\d)\+'", refusal)
-                    example = (f" (occ {first[1]}+{first[2]} for "
-                               f"{first[1]}{first[2]}+)" if first else "")
+                    example = _charge_example(refusal)
                     raise TopasInpError(
                         f"{head} Write the charge on the site line, TOPAS's own "
                         f"spelling{example}.{need_g}")

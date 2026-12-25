@@ -9,7 +9,8 @@ package offers, and the one every powder Rietveld code uses —
 
 with g the Landé factor of the ion and ⟨jₙ⟩ the radial integrals of the 4f/3d
 wavefunction, for most ions fitted to the analytic form (Brown, P. J.,
-*International Tables for Crystallography* Vol. C, § 4.4.5)
+*International Tables for Crystallography* Vol. C, § 4.4.5; the 5d rows have a
+fourth exponential, below)
 
     ⟨j₀⟩(s) = A·e^(−a·s²) + B·e^(−b·s²) + C·e^(−c·s²) + D
     ⟨jₙ⟩(s) = s²·[A·e^(−a·s²) + B·e^(−b·s²) + C·e^(−c·s²) + D]   (n ≥ 2)
@@ -132,6 +133,32 @@ list), ``V0``, ``Mn0``, ``Fe0``, ``Co0``, ``Cu0`` and ``Y0`` configuration
 averages, and ``Cr0`` and ``Ni0`` match no configuration tried (footing not
 identified).
 
+**The 5d rows are Kobayashi, Nagao & Ito's (2011), a third stored form**
+(rietx #1824, WP-1918 I-e).  ITC Vol. C carries no 5d row.  Their Tables 2-5
+give ⟨j₀⟩ and ⟨j₂⟩ for 44 atoms and ions, Hf²⁺ to Au⁵⁺, computed with the
+HFR version of Cowan's program for each printed configuration and fitted
+over s = 0-1.5 Å⁻¹ with four exponentials and a constant (their eqs 8 and
+9, p. 475)
+
+    ⟨j₀⟩(s) = A·e^(−a·s²) + B·e^(−b·s²) + C·e^(−c·s²) + D·e^(−d·s²) + E
+    ⟨j₂⟩(s) = s²·[the same form]
+
+so a 5d row is stored and evaluated in its own nine-parameter form
+(:data:`_J0_KOBAYASHI`, :func:`_jn_kobayashi`), never pressed into Brown's
+seven (:func:`coefficients` refuses it).  For the neutral and singly charged
+W, Re, Os and Ir they print two or three configurations.  An explicit label
+(``"Re0"``, ``"Re1+"``) is served on the ground configuration (Cowan 1981
+Table 4-3; NIST ASD for Ir⁺), and :func:`configuration_assumed` is the
+warning that says so and how far the other configurations lie (the
+magnetic-path owner's ruling on #1824, 2026-12-01).  Au⁺'s only row is the
+excited 5d⁹6s, since the 5d¹⁰ ¹S ground state has no open shell, as for
+``Pd0``.  A bare 5d label (``"Ir"``) is refused as every bare label is,
+naming the ions to state (:func:`bare_label_error`); :data:`_ICSD_REPORTS`
+has no 5d row, so no share is quoted beside them.  g defaults to 2 for a 5d
+ion, as for 3d and 4d: no free-ion Hund's-rule g is offered, because
+spin-orbit coupling in a crystal field makes it wrong (Ir⁴⁺ is J_eff = ½),
+so a caller who knows g states it.
+
 Computed curves
 ---------------
 :data:`COMPUTED_FILE` (``rietx/data/mff_computed.dat``) holds every curve
@@ -150,10 +177,14 @@ and check it.  Two kinds of block, both ⟨jₙ⟩ on s = 0.01 Å⁻¹ steps to
   the neutral Mo, Tc, Ru, Rh and Pd atoms; Pr³⁺ and Pu³⁺ (GRASP2018
   Dirac-Fock).
   They carry ⟨j₄⟩ too, which nothing here evaluates.
-* **tails**, from the end of Brown's fitted range to s = 6, one per Brown
-  row, on that row's own footing: Hartree-Fock for the 3d and 4d rows
-  (Brown's own, Clementi & Roetti's), Dirac-Fock for the rare earths and
-  actinides (Freeman & Desclaux 1979; Desclaux & Freeman 1978).
+* **tails**, from the end of a row's fitted range to s = 6, one per Brown
+  or Kobayashi row, on that row's own footing: Hartree-Fock for the 3d and
+  4d rows (Brown's own, Clementi & Roetti's), Dirac-Fock for the rare earths
+  and actinides (Freeman & Desclaux 1979; Desclaux & Freeman 1978), Cowan
+  HFR configuration averages for the 5d rows (Kobayashi, Nagao & Ito name
+  the program and the configuration, not the average; the averaged curves
+  reproduce each of their 88 rows to its printed fit error, 100 × rms/e =
+  0.98-1.01).
 
 Fitted ranges and tails
 -----------------------
@@ -162,7 +193,9 @@ that range it is not a form factor** (Mn²⁺ ⟨j₀⟩ carries e^(+0.609·s²)
 reached 1.01 at s = 3 Å⁻¹ and 1.4 × 10⁷ at s = 6, rietx #1796).  Brown
 fitted the 3d and 4d rows over s = 0-1.5 Å⁻¹, the rare-earth rows over
 0-1.2 Å⁻¹ and the actinide rows out to 1.5 Å⁻¹ (ITC Vol. C § 4.4.5,
-p. 461).  So a Brown row is his analytic form exactly up to that end
+p. 461); Kobayashi, Nagao & Ito fitted the 5d rows over 0-1.5 Å⁻¹ (p. 475),
+and everything said here of a Brown row holds for theirs.  So a Brown row
+is his analytic form exactly up to that end
 (:func:`fitted_range`), then blended onto its computed tail over
 :data:`TAIL_BLEND_WIDTH` = 0.2 Å⁻¹ by the C² quintic 10t³ − 15t⁴ + 6t⁵, and
 the tail beyond.  A fit whose reflections pass a Brown row's range carries
@@ -200,12 +233,18 @@ References
 * Clementi, E. & Roetti, C. (1974). *At. Data Nucl. Data Tables* **14**,
   177-478 — the Hartree-Fock wavefunctions Brown fitted the 3d/4d rows to.
 * Cowan, R. D. (1981). *The Theory of Atomic Structure and Spectra*
-  (University of California Press) — RCN, the code of the 3d/4d curves.
+  (University of California Press) — RCN, the code of the 3d/4d/5d curves;
+  Table 4-3 (p. 119, after Moore 1970, NSRDS-NBS 34), the ground
+  configurations of the neutral and singly charged 5d atoms served.
 * Froese Fischer, C., Gaigalas, G., Jönsson, P. & Bieroń, J. (2019).
   *Comput. Phys. Commun.* **237**, 184-187 — GRASP2018, the code of the
   4f/5f curves.
-* Kobayashi, K., Nagao, T. & Ito, M. (2011). *Acta Cryst.* A **67**, 473-480
-  — HFR, the method of the high-charge 4d tables.
+* Kobayashi, K., Nagao, T. & Ito, M. (2011). *Acta Cryst.* A **67**, 473-480,
+  https://doi.org/10.1107/S010876731102633X — the 5d rows (Tables 2-5) and
+  their form (eqs 8 and 9); HFR, the method of the high-charge 4d tables.
+* Kramida, A., Ralchenko, Yu., Reader, J. & NIST ASD Team (2024). *NIST
+  Atomic Spectra Database* (ver. 5.12), https://doi.org/10.18434/T4W30F —
+  the Ir⁺ ground level (⁵F₅, 5d⁷6s), which Cowan's Table 4-3 leaves blank.
 * Ding, Y., Kumagai, Y., Oba, F. & Burton, L. A. (2020). *J. Phys. Chem.
   Lett.* **11**, 8264-8267, https://doi.org/10.1021/acs.jpclett.0c02072 —
   the ICSD census of oxidation states (SI Table 1) a bare label is read
@@ -432,6 +471,229 @@ _J2: dict[str, Coefficients] = {
     "Am7+": (1.8845, 9.161, 2.0746, 4.042, -0.1318, 1.723, 0.002),
 }
 
+#: (A, a, B, b, C, c, D, d, E) of one Kobayashi-shaped ⟨jₙ⟩ fit: four
+#: exponentials and a constant, not Brown's three (:data:`Coefficients`).
+KobayashiCoefficients = tuple[float, float, float, float, float, float, float,
+                              float, float]
+
+#: ⟨j₀⟩ coefficients of the 5d rows, keyed as :data:`_J0` is (a neutral atom
+#: by its bare symbol, ``"W"``; the public label is ``"W0"``).  44 rows:
+#: Kobayashi, Nagao & Ito (2011), *Acta Cryst.* A **67**, 473-480,
+#: doi:10.1107/S010876731102633X, Tables 2 (Hf-Re) and 3 (Os-Au), p. 477,
+#: transcribed digit for digit from the page images (every one of the 1704
+#: cells of Tables 2-7 checked against the render, none disagreeing).  Their
+#: form, eq. (8), p. 475:
+#: A e^(−a s²) + B e^(−b s²) + C e^(−c s²) + D e^(−d s²) + E, fitted over
+#: s = 0-1.5 Å⁻¹ at 0.01 to radial integrals from Cowan's program (HFR).
+#: Where they print several configurations of one label (W, Re, Os, Ir neutral
+#: and singly charged) the row here is the ground configuration
+#: (:data:`_KOBAYASHI_GROUND_SOURCE`) and the others are in
+#: :data:`_KOBAYASHI_OTHER`.  Their only Au⁺ row is the excited 6s¹5d⁹: the
+#: 5d¹⁰ ¹S ground state has no open shell to carry a moment (as for ``Pd0``).
+_J0_KOBAYASHI: dict[str, KobayashiCoefficients] = {
+    "Hf2+": (0.4229, 50.465, 0.7333, 23.865, -0.3798, 4.051, 0.2252, 2.497, -0.0018),
+    "Hf3+": (0.3555, 40.954, 0.8483, 21.726, -0.4116, 4.305, 0.2101, 2.349, -0.0023),
+    "Ta2+": (0.3976, 45.095, 0.7746, 21.028, -0.6098, 3.471, 0.4395, 2.570, -0.0020),
+    "Ta3+": (0.3611, 36.921, 0.8579, 19.195, -0.4945, 3.857, 0.2781, 2.303, -0.0026),
+    "Ta4+": (0.3065, 31.817, 0.9611, 17.749, -0.5463, 3.979, 0.2816, 2.232, -0.0030),
+    "W": (0.3653, 53.965, 0.7926, 20.078, -0.8142, 3.030, 0.6581, 2.476, -0.0023),
+    "W1+": (0.3834, 46.233, 0.7890, 19.278, -1.4650, 2.947, 1.2945, 2.628, -0.0022),
+    "W2+": (0.3876, 40.340, 0.8008, 18.621, -1.3911, 2.995, 1.2048, 2.627, -0.0023),
+    "W3+": (0.3610, 33.519, 0.8717, 17.176, -0.6183, 3.445, 0.3883, 2.276, -0.0028),
+    "W4+": (0.3221, 29.047, 0.9574, 15.979, -0.6287, 3.597, 0.3525, 2.174, -0.0033),
+    "W5+": (0.2725, 25.966, 1.0558, 14.954, -0.6990, 3.643, 0.3745, 2.145, -0.0037),
+    "Re": (0.3548, 47.108, 0.8210, 17.769, -9.8674, 2.599, 9.6938, 2.556, -0.0027),
+    "Re1+": (0.3736, 41.151, 0.8160, 17.158, -7.0396, 2.642, 6.8523, 2.577, -0.0026),
+    "Re2+": (0.3825, 36.336, 0.8218, 16.636, -8.7220, 2.657, 8.5201, 2.601, -0.0026),
+    "Re3+": (0.3585, 30.671, 0.8863, 15.527, -0.8682, 3.047, 0.6263, 2.280, -0.0030),
+    "Re4+": (0.2974, 27.372, 0.9826, 14.807, -1.8869, 2.840, 1.6100, 2.476, -0.0031),
+    "Re5+": (0.3143, 23.522, 1.0276, 13.505, -0.7438, 3.393, 0.4059, 2.030, -0.0041),
+    "Re6+": (0.2146, 22.496, 1.1616, 13.064, -1.0455, 3.162, 0.6734, 2.196, -0.0041),
+    "Os": (0.3467, 41.778, 0.8458, 15.918, -5.6370, 2.459, 5.4472, 2.381, -0.0032),
+    "Os1+": (0.3666, 36.997, 0.8390, 15.425, -2.6944, 2.537, 2.4916, 2.360, -0.0031),
+    "Os2+": (0.3786, 33.005, 0.8412, 14.990, -7.0632, 2.503, 6.8462, 2.433, -0.0030),
+    "Os3+": (0.3557, 28.222, 0.9002, 14.140, -2.5972, 2.601, 2.3444, 2.376, -0.0032),
+    "Os4+": (0.3337, 24.723, 0.9655, 13.288, -0.9653, 2.906, 0.6698, 2.117, -0.0037),
+    "Os5+": (0.3055, 22.152, 1.0395, 12.529, -0.9158, 3.016, 0.5750, 2.032, -0.0042),
+    "Os6+": (0.2714, 20.218, 1.1211, 11.851, -0.9773, 3.050, 0.5894, 2.005, -0.0046),
+    "Os7+": (0.2101, 19.108, 1.2240, 11.347, -1.2543, 2.933, 0.8250, 2.088, -0.0048),
+    "Ir": (0.3400, 37.499, 0.8675, 14.402, -2.3703, 2.370, 2.1661, 2.177, -0.0037),
+    "Ir1+": (0.3604, 33.570, 0.8597, 13.993, -2.1686, 2.412, 1.9518, 2.188, -0.0036),
+    "Ir2+": (0.3802, 30.032, 0.8550, 13.567, -1.6185, 2.488, 1.3866, 2.162, -0.0035),
+    "Ir3+": (0.3678, 25.828, 0.9065, 12.788, -0.8587, 2.745, 0.5883, 1.960, -0.0040),
+    "Ir4+": (0.3969, 22.050, 0.9310, 11.768, -0.7090, 3.017, 0.3857, 1.778, -0.0047),
+    "Ir5+": (0.3059, 20.759, 1.0432, 11.622, -1.3457, 2.655, 1.0008, 2.066, -0.0043),
+    "Ir6+": (0.2854, 18.867, 1.1123, 10.982, -1.1403, 2.782, 0.7475, 1.959, -0.0049),
+    "Pt1+": (0.3664, 33.503, 0.8449, 13.303, -2.6192, 2.227, 2.4116, 2.059, -0.0041),
+    "Pt2+": (0.3701, 27.799, 0.8761, 12.480, -3.2959, 2.258, 3.0535, 2.106, -0.0040),
+    "Pt3+": (0.3606, 24.052, 0.9205, 11.833, -4.0612, 2.271, 3.7841, 2.133, -0.0041),
+    "Pt4+": (0.3429, 21.358, 0.9753, 11.261, -2.2859, 2.357, 1.9719, 2.074, -0.0043),
+    "Pt5+": (0.3649, 18.762, 1.0102, 10.456, -0.8785, 2.765, 0.5087, 1.737, -0.0053),
+    "Pt6+": (0.2877, 17.780, 1.1111, 10.263, -1.9416, 2.432, 1.5477, 2.015, -0.0049),
+    "Au1+": (0.3475, 28.294, 0.8964, 11.794, -4.5383, 2.086, 4.2988, 1.983, -0.0047),
+    "Au2+": (0.3664, 25.714, 0.8919, 11.488, -1.7302, 2.207, 1.4763, 1.908, -0.0046),
+    "Au3+": (0.3639, 22.330, 0.9313, 10.883, -1.1359, 2.355, 0.8455, 1.809, -0.0048),
+    "Au4+": (0.3472, 19.944, 0.9807, 10.424, -3.8228, 2.169, 3.4995, 2.009, -0.0047),
+    "Au5+": (0.3292, 18.073, 1.0376, 9.957, -2.2028, 2.257, 1.8410, 1.938, -0.0050),
+}
+
+#: ⟨j₂⟩ coefficients, same keys: Kobayashi, Nagao & Ito (2011) Tables 4 and
+#: 5, p. 478; eq. (9) puts s² in front of the same form.
+_J2_KOBAYASHI: dict[str, KobayashiCoefficients] = {
+    "Hf2+": (9.6670, 33.435, 5.2429, 13.529, -0.5533, 1.402, 0.4934, 1.254, -0.0033),
+    "Hf3+": (7.5646, 27.367, 5.0743, 12.402, -0.4133, 1.742, 0.3163, 1.437, -0.0012),
+    "Ta2+": (8.1746, 29.871, 4.9405, 12.188, -1.1294, 1.254, 1.0658, 1.181, -0.0046),
+    "Ta3+": (6.5998, 25.026, 4.7913, 11.303, -0.7801, 1.529, 0.6820, 1.382, -0.0019),
+    "Ta4+": (5.5048, 21.620, 4.6734, 10.556, -0.2181, 2.100, 0.0810, 1.049, -0.0016),
+    "W": (5.4017, 47.110, 6.9113, 18.760, 7.0586, 6.363, -5.4525, 5.802, 0.0040),
+    "W1+": (4.5118, 41.281, 6.7136, 17.964, 7.6331, 6.269, -6.0365, 5.758, 0.0042),
+    "W2+": (7.0301, 26.990, 4.6604, 11.083, -0.8220, 1.145, 0.7581, 1.042, -0.0068),
+    "W3+": (5.8036, 22.969, 4.5243, 10.361, -0.7897, 1.388, 0.6927, 1.248, -0.0031),
+    "W4+": (4.9006, 20.117, 4.4360, 9.765, -2.0009, 1.497, 1.8714, 1.431, -0.0014),
+    "W5+": (4.1973, 17.967, 4.3791, 9.255, -1.8830, 1.603, 1.7205, 1.518, -0.0004),
+    "Re": (4.4322, 41.798, 6.2063, 16.844, 9.8763, 5.751, -8.3294, 5.406, 0.0043),
+    "Re1+": (3.7875, 37.254, 6.0587, 16.264, 6.9896, 5.786, -5.4457, 5.279, 0.0045),
+    "Re2+": (3.0708, 33.896, 5.9941, 15.817, 6.7816, 5.768, -5.2056, 5.231, 0.0047),
+    "Re3+": (1.7870, 31.248, 5.9068, 15.160, 17.4262, 5.551, -15.6856, 5.339, 0.0053),
+    "Re4+": (4.4033, 18.733, 4.1971, 9.047, -2.3106, 1.352, 2.1866, 1.299, -0.0025),
+    "Re5+": (3.8162, 16.843, 4.1400, 8.605, -4.0882, 1.443, 3.9333, 1.408, -0.0012),
+    "Re6+": (3.3349, 15.341, 4.1015, 8.213, -2.3511, 1.531, 2.1651, 1.459, -0.0003),
+    "Os": (3.7421, 37.491, 5.6137, 15.256, 10.0488, 5.293, -8.5683, 4.991, 0.0046),
+    "Os1+": (3.2611, 33.818, 5.4945, 14.808, 5.7610, 5.391, -4.2811, 4.827, 0.0048),
+    "Os2+": (2.7289, 30.900, 5.4357, 14.396, 18.6546, 5.151, -17.1708, 4.993, 0.0050),
+    "Os3+": (4.5913, 19.692, 4.0615, 8.862, -0.9950, 1.086, 0.9081, 0.986, -0.0077),
+    "Os4+": (3.9724, 17.514, 3.9817, 8.421, -0.7719, 1.264, 0.6552, 1.107, -0.0042),
+    "Os5+": (3.4764, 15.826, 3.9241, 8.032, -0.6854, 1.397, 0.5394, 1.184, -0.0024),
+    "Os6+": (3.0642, 14.479, 3.8847, 7.686, -4.7235, 1.384, 4.5485, 1.352, -0.0012),
+    "Os7+": (2.7164, 13.366, 3.8554, 7.370, -5.0211, 1.439, 4.8166, 1.405, -0.0004),
+    "Ir": (3.2263, 33.922, 5.1086, 13.921, 6.5993, 4.978, -5.1841, 4.549, 0.0048),
+    "Ir1+": (2.8732, 30.809, 5.0094, 13.522, 6.8656, 4.933, -5.4669, 4.526, 0.0050),
+    "Ir2+": (2.4419, 28.356, 4.9470, 13.222, 4.7478, 5.029, -3.3259, 4.393, 0.0052),
+    "Ir3+": (1.5883, 25.969, 4.8472, 12.711, 5.6507, 4.949, -4.1190, 4.388, 0.0056),
+    "Ir4+": (3.5964, 16.439, 3.7872, 7.873, -1.2303, 1.092, 1.1232, 1.003, -0.0068),
+    "Ir5+": (3.1710, 14.923, 3.7320, 7.529, -1.5400, 1.200, 1.4048, 1.119, -0.0040),
+    "Ir6+": (2.8163, 13.697, 3.6906, 7.219, -5.2957, 1.254, 5.1328, 1.228, -0.0024),
+    "Pt1+": (3.0783, 30.198, 4.7065, 12.857, 5.7270, 4.650, -4.4425, 4.222, 0.0048),
+    "Pt2+": (2.2407, 26.003, 4.5300, 12.118, 6.7189, 4.557, -5.3954, 4.187, 0.0053),
+    "Pt3+": (1.5391, 23.689, 4.4263, 11.645, 8.5673, 4.482, -7.1591, 4.181, 0.0057),
+    "Pt4+": (0.9477, 22.775, 4.3337, 11.319, 7.2374, 4.500, -5.7086, 4.106, 0.0062),
+    "Pt5+": (0.5132, 23.124, 4.1835, 11.009, 7.4312, 4.478, -5.7759, 4.065, 0.0066),
+    "Pt6+": (2.5907, 12.991, 3.5155, 6.801, -0.7511, 1.206, 0.6014, 1.022, -0.0043),
+    "Au1+": (2.3189, 25.954, 4.2267, 11.444, 9.0997, 4.215, -7.8523, 3.981, 0.0052),
+    "Au2+": (2.0676, 23.960, 4.1678, 11.164, 13.3827, 4.151, -12.1447, 3.996, 0.0054),
+    "Au3+": (1.4776, 21.784, 4.0585, 10.746, 5.9059, 4.242, -4.5905, 3.842, 0.0058),
+    "Au4+": (2.9775, 14.632, 3.4472, 6.956, -1.9784, 0.794, 1.8980, 0.745, -0.0182),
+    "Au5+": (0.5763, 20.517, 3.8572, 10.171, 6.0222, 4.213, -4.5020, 3.760, 0.0067),
+}
+
+#: ``{ion: (configuration as printed, e of ⟨j₀⟩, e of ⟨j₂⟩)}`` for every row
+#: above: e is the paper's printed fit error, 100 × the rms of the fit's
+#: departure from the computed values over its grid (eq. 7, p. 475).
+_KOBAYASHI_ROW: dict[str, tuple[str, float, float]] = {
+    "Hf2+": ("6s0 5d2", 0.0080, 0.0448),
+    "Hf3+": ("6s0 5d1", 0.0051, 0.0251),
+    "Ta2+": ("6s0 5d3", 0.0077, 0.0411),
+    "Ta3+": ("6s0 5d2", 0.0057, 0.0239),
+    "Ta4+": ("6s0 5d1", 0.0050, 0.0154),
+    "W": ("6s2 5d4", 0.0247, 0.0400),
+    "W1+": ("6s1 5d4", 0.0138, 0.0405),
+    "W2+": ("6s0 5d4", 0.0081, 0.0381),
+    "W3+": ("6s0 5d3", 0.0041, 0.0229),
+    "W4+": ("6s0 5d2", 0.0034, 0.0145),
+    "W5+": ("6s0 5d1", 0.0045, 0.0088),
+    "Re": ("6s2 5d5", 0.0248, 0.0327),
+    "Re1+": ("6s1 5d5", 0.0139, 0.0329),
+    "Re2+": ("6s0 5d5", 0.0083, 0.0343),
+    "Re3+": ("6s0 5d4", 0.0052, 0.0374),
+    "Re4+": ("6s0 5d3", 0.0036, 0.0158),
+    "Re5+": ("6s0 5d2", 0.0037, 0.0132),
+    "Re6+": ("6s0 5d1", 0.0035, 0.0067),
+    "Os": ("6s2 5d6", 0.0222, 0.0259),
+    "Os1+": ("6s1 5d6", 0.0140, 0.0261),
+    "Os2+": ("6s0 5d6", 0.0098, 0.0268),
+    "Os3+": ("6s0 5d5", 0.0041, 0.0206),
+    "Os4+": ("6s0 5d4", 0.0050, 0.0131),
+    "Os5+": ("6s0 5d3", 0.0022, 0.0098),
+    "Os6+": ("6s0 5d2", 0.0021, 0.0063),
+    "Os7+": ("6s0 5d1", 0.0022, 0.0064),
+    "Ir": ("6s2 5d7", 0.0214, 0.0203),
+    "Ir1+": ("6s1 5d7", 0.0142, 0.0199),
+    "Ir2+": ("6s0 5d7", 0.0094, 0.0208),
+    "Ir3+": ("6s0 5d6", 0.0049, 0.0218),
+    "Ir4+": ("6s0 5d5", 0.0045, 0.0127),
+    "Ir5+": ("6s0 5d4", 0.0043, 0.0091),
+    "Ir6+": ("6s0 5d3", 0.0035, 0.0109),
+    "Pt1+": ("6s0 5d9", 0.0189, 0.0156),
+    "Pt2+": ("6s0 5d8", 0.0098, 0.0147),
+    "Pt3+": ("6s0 5d7", 0.0049, 0.0160),
+    "Pt4+": ("6s0 5d6", 0.0033, 0.0166),
+    "Pt5+": ("6s0 5d5", 0.0033, 0.0176),
+    "Pt6+": ("6s0 5d4", 0.0026, 0.0070),
+    "Au1+": ("6s1 5d9", 0.0143, 0.0120),
+    "Au2+": ("6s0 5d9", 0.0102, 0.0130),
+    "Au3+": ("6s0 5d8", 0.0068, 0.0116),
+    "Au4+": ("6s0 5d7", 0.0040, 0.0123),
+    "Au5+": ("6s0 5d6", 0.0035, 0.0129),
+}
+
+#: Where a label has several configurations in the paper, the source of the
+#: ground configuration served: Cowan (1981), Table 4-3, p. 119 (after Moore,
+#: NSRDS-NBS 34, 1970), for W, Re, Os, Ir and W⁺, Re⁺, Os⁺; NIST ASD (Kramida,
+#: Ralchenko, Reader & NIST ASD Team 2024, ver. 5.12, doi:10.18434/T4W30F;
+#: Ir II ground level ⁵F₅ of 5d⁷6s) for Ir⁺, which Cowan's table leaves blank.
+_KOBAYASHI_GROUND_SOURCE: dict[str, str] = {
+    **{k: "Cowan 1981, Table 4-3" for k in ("W", "Re", "Os", "Ir",
+                                            "W1+", "Re1+", "Os1+")},
+    "Ir1+": "NIST ASD, Ir II ground level 5F5",
+}
+
+#: The configurations the paper also prints for a multi-configuration label,
+#: not served: ``{ion: ((configuration, e of ⟨j₀⟩, ⟨j₀⟩ coefficients), ...)}``
+#: from Tables 2 and 3, kept so :func:`configuration_assumed` can say how far
+#: the served row is from each.
+_KOBAYASHI_OTHER: dict[str, tuple[tuple[str, float, KobayashiCoefficients], ...]] = {
+    "W": (
+        ("6s0 5d6", 0.0524,
+         (0.3990, 73.810, 0.7138, 22.815, -2.0436, 2.710, 1.9319, 2.559, -0.0023)),
+        ("6s1 5d5", 0.0365,
+         (0.3811, 62.707, 0.7523, 21.434, -12.5449, 2.702, 12.4130, 2.674, -0.0023)),
+    ),
+    "W1+": (
+        ("6s0 5d5", 0.0198,
+         (0.4077, 51.367, 0.7436, 20.256, -9.8283, 2.780, 9.6788, 2.740, -0.0021)),
+    ),
+    "Re": (
+        ("6s0 5d7", 0.0480,
+         (0.3807, 63.042, 0.7497, 19.967, -6.5300, 2.501, 6.4013, 2.451, -0.0028)),
+        ("6s1 5d6", 0.0333,
+         (0.3691, 53.934, 0.7837, 18.790, -9.1491, 2.558, 8.9983, 2.517, -0.0027)),
+    ),
+    "Re1+": (
+        ("6s0 5d6", 0.0192,
+         (0.3944, 45.427, 0.7742, 17.948, -3.1692, 2.653, 3.0028, 2.521, -0.0026)),
+    ),
+    "Os": (
+        ("6s0 5d8", 0.0446,
+         (0.3676, 54.835, 0.7793, 17.716, -2.0669, 2.418, 1.9224, 2.247, -0.0034)),
+        ("6s1 5d7", 0.0314,
+         (0.3571, 47.458, 0.8123, 16.770, -1.2072, 2.556, 1.0404, 2.211, -0.0033)),
+    ),
+    "Os1+": (
+        ("6s0 5d7", 0.0190,
+         (0.3837, 40.665, 0.8006, 16.096, -3.5305, 2.487, 3.3488, 2.366, -0.0030)),
+    ),
+    "Ir": (
+        ("6s0 5d9", 0.0420,
+         (0.3564, 48.464, 0.8049, 15.923, -2.5258, 2.265, 2.3675, 2.121, -0.0040)),
+        ("6s1 5d8", 0.0296,
+         (0.3492, 42.195, 0.8350, 15.113, -5.1496, 2.279, 4.9686, 2.201, -0.0038)),
+    ),
+    "Ir1+": (
+        ("6s0 5d8", 0.0191,
+         (0.3744, 36.764, 0.8240, 14.576, -8.8616, 2.303, 8.6664, 2.255, -0.0035)),
+    ),
+}
+
 #: Keys this table refuses with a reason rather than the generic "no row".
 _RETIRED: dict[str, str] = {
     "Ce2+": ("ITC Vol. C prints a row labelled Ce2+, but it is a Ce3+ "
@@ -466,18 +728,25 @@ def is_bare(label: str) -> bool:
     return m is not None and m.group(2) is None and m.group(4) is None
 
 
-def is_stored_bare(label: str) -> bool:
-    """Whether ``label`` is a bare element 1.14.0 could have saved as a moment's ion.
-
-    That release read a bare label as its census ion, so only an element the
-    table carries a row of (:func:`bare_label_error` a ``ValueError``, not the
-    ``KeyError`` of an element with none) was ever stored.  The stored read
-    opens such a label; any other bare string was never valid and stays refused.
-    """
+def is_unstated_ion(label: str) -> bool:
+    """Whether ``label`` is a bare element the table has a row for, so stating
+    the ion mends it: :func:`bare_label_error` is a ``ValueError`` naming the
+    ions, not the ``KeyError`` of an element with no row."""
     try:
         return is_bare(label) and isinstance(bare_label_error(label), ValueError)
     except (KeyError, ValueError):
         return False
+
+
+def is_stored_bare(label: str) -> bool:
+    """Whether ``label`` is a bare element 1.14.0 could have saved as a moment's ion.
+
+    That release read a bare label as its census ion, so only an element its
+    table carried a row of was ever stored: those of :data:`_ICSD_REPORTS`,
+    which has no 5d row, as that release had none.  The stored read opens such
+    a label; any other bare string was never valid and stays refused.
+    """
+    return is_unstated_ion(label) and _element(label)[0] in _ICSD_REPORTS
 
 
 def stored_bare_ion(label: str) -> str | None:
@@ -501,13 +770,20 @@ def _public(key: str) -> str:
 
 
 def magnetic_ions() -> tuple[str, ...]:
-    """Every ion the table serves, Brown's rows and the computed tables,
-    sorted, as a caller spells it (a neutral atom as ``"Fe0"``)."""
-    return tuple(sorted({_public(k) for k in set(_J0) | set(_TABLE_KEY)}))
+    """Every ion the table serves, Brown's rows, the computed tables and
+    Kobayashi's 5d rows, sorted, as a caller spells it (a neutral atom as
+    ``"Fe0"``)."""
+    return tuple(sorted({_public(k) for k in set(_J0) | set(_TABLE_KEY)
+                         | set(_J0_KOBAYASHI)}))
 
 
-#: Reports per positive oxidation state in the ICSD, for every element this
-#: table carries a row of: Ding, Kumagai, Oba & Burton (2020), Supporting
+def _served(key: str) -> bool:
+    """Whether an internal key has a row of any of the three stored forms."""
+    return key in _J0 or key in _TABLE_KEY or key in _J0_KOBAYASHI
+
+
+#: Reports per positive oxidation state in the ICSD, for every element with a
+#: Brown row or a computed table: Ding, Kumagai, Oba & Burton (2020), Supporting
 #: Information Table 1 ("number of matches returned from ICSD repository",
 #: 169 800 entries scanned, charges −4 to +8; read from the arXiv:2007.02085
 #: v1 SI; the published SI was not compared).  The most common state is the
@@ -517,7 +793,8 @@ def magnetic_ions() -> tuple[str, ...]:
 #: offers, so the caller choosing one sees how often each is reported
 #: (:func:`bare_label_error`).  Nothing is read from it: a bare label is never
 #: given an ion (the magnetic-path owner's ruling of 2026-12-20, reversing
-#: #1806).  Zero counts are omitted.
+#: #1806).  Zero counts are omitted.  No 5d element is here, so the refusal of
+#: a bare 5d label offers its ions without shares.
 _ICSD_REPORTS: dict[str, dict[int, int]] = {
     "Sc": {1: 36, 2: 38, 3: 1795},
     "Ti": {1: 5, 2: 220, 3: 789, 4: 12191},
@@ -562,13 +839,14 @@ CENSUS = ("Ding, Kumagai, Oba & Burton (2020), J. Phys. Chem. Lett. 11, "
 def _open_shell(sym: str, charge: int) -> tuple[str, int] | None:
     """``("d", n)`` or ``("f", n)``: the open shell of the ion ``sym``
     ``charge``+ and its electron count, from the atomic number alone (the
-    group count less the charge); ``None`` outside the 3d, 4d, 4f and 5f
+    group count less the charge); ``None`` outside the 3d, 4d, 5d, 4f and 5f
     rows this table carries."""
     import gemmi
 
     z = gemmi.Element(sym).atomic_number
     for lo, hi, base, shell in ((21, 30, 18, "d"), (39, 48, 36, "d"),
-                                (58, 71, 54, "f"), (90, 103, 86, "f")):
+                                (72, 80, 68, "d"), (58, 71, 54, "f"),
+                                (90, 103, 86, "f")):
         if lo <= z <= hi:
             return shell, z - base - charge
     return None
@@ -595,7 +873,7 @@ def _pct(share: float) -> str:
 
 def has_moment_ion(label: str) -> bool:
     """Whether the table carries an ion with a moment of ``label``'s element.
-    ``False`` for an element it has no row of (Ga, Re) and for one it carries
+    ``False`` for an element it has no row of (Ga, Hg) and for one it carries
     as the neutral atom alone (Y: Y³⁺ is d⁰)."""
     return bool(_ions_of(_element(label)[0]))
 
@@ -664,12 +942,12 @@ def has_ion(ion: str) -> bool:
 
     ``"Fe0"`` is the neutral atom and ``"Fe3+"`` the ion; a bare ``"Fe"`` is
     not an ion string (it is refused: :func:`bare_label_error`), so it is
-    ``False`` here.  A Brown row and a computed table both count.
+    ``False`` here.  A Brown row, a computed table and a Kobayashi row all
+    count.
     """
     if is_bare(ion) or _ION.match(ion.strip()) is None:
         return False
-    k = _key(ion)
-    return k in _J0 or k in _TABLE_KEY
+    return _served(_key(ion))
 
 
 def lande_g(S: float, L: float, J: float) -> float:
@@ -784,6 +1062,10 @@ TAIL_BLEND_WIDTH = 0.2
 S_MAX_BROWN_3D_4D = 1.5
 S_MAX_BROWN_RARE_EARTH = 1.2
 S_MAX_BROWN_ACTINIDE = 1.5
+#: Upper end, Å⁻¹, of the range Kobayashi, Nagao & Ito fitted their 5d rows
+#: over: their radial integrals run from s = 0 to 1.5 Å⁻¹ at 0.01 Å⁻¹ (2011,
+#: *Acta Cryst.* A **67**, p. 475).
+S_MAX_KOBAYASHI = 1.5
 
 #: Element symbols of Brown's rare-earth tables (4.4.5.3/.7) and actinide
 #: tables (4.4.5.4/.8), so a row's range is read off its element without
@@ -804,15 +1086,18 @@ def _range_of(ion: str) -> float:
     return S_MAX_BROWN_3D_4D
 
 
-#: ``{ion: s_end}`` for every Brown row: where his fit ends and its computed
-#: tail begins.
-_FITTED_RANGE: dict[str, float] = {ion: _range_of(ion) for ion in sorted(_J0)}
+#: ``{ion: s_end}`` for every Brown and Kobayashi row: where the fit ends and
+#: its computed tail begins.
+_FITTED_RANGE: dict[str, float] = {
+    **{ion: _range_of(ion) for ion in sorted(_J0)},
+    **{ion: S_MAX_KOBAYASHI for ion in sorted(_J0_KOBAYASHI)},
+}
 
 
 def has_j2(ion: str) -> bool:
     """Whether the table carries ⟨j₂⟩ for this ion (every row it serves does)."""
     k = _key(ion)
-    return k in _J2 or k in _TABLE_KEY
+    return k in _J2 or k in _TABLE_KEY or k in _J2_KOBAYASHI
 
 
 def needs_explicit_g(ion: str) -> bool:
@@ -853,8 +1138,7 @@ def _no_row_error(ion: str) -> KeyError:
 def _require_row(ion: str) -> None:
     """Refuse an ion the table does not serve, before any work is done: a
     bare label is refused here too (:func:`bare_label_error`)."""
-    k = _key(ion)
-    if k not in _J0 and k not in _TABLE_KEY:
+    if not _served(_key(ion)):
         raise _no_row_error(ion)
 
 
@@ -866,11 +1150,19 @@ def coefficients(ion: str) -> tuple[Coefficients, Coefficients]:
     the same element that are carried — the useful reply when someone typed
     ``Fe4+`` for a table that stops at Fe⁴⁺, or ``Mn3`` for ``Mn3+``.  An ion
     served from a computed table (:data:`_TABLE_KEY`) is refused too: it has
-    no coefficients, and :func:`j0`/:func:`j2` evaluate it.
+    no coefficients, and :func:`j0`/:func:`j2` evaluate it.  So is a 5d ion,
+    whose Kobayashi row has nine coefficients, not seven: read as Brown's, it
+    would be a wrong curve, not a refusal.
     """
     _require_row(ion)
     ion = _key(ion)
     if ion not in _J0:
+        if ion in _J0_KOBAYASHI:
+            raise KeyError(
+                f"{_public(ion)!r} is a Kobayashi, Nagao & Ito (2011) row: four "
+                f"exponentials and a constant, nine coefficients, not Brown's "
+                f"7-parameter form, so it has no Brown coefficients: use j0/j2 "
+                f"to evaluate it")
         if ion in _TABLE_KEY:
             raise KeyError(
                 f"{ion!r} is served from a computed table ({COMPUTED_FILE}), "
@@ -881,8 +1173,9 @@ def coefficients(ion: str) -> tuple[Coefficients, Coefficients]:
 
 
 def fitted_range(ion: str) -> float | None:
-    """The upper end, s = sinθ/λ in Å⁻¹, of the range Brown fitted ``ion``'s
-    rows over, where its computed tail begins; ``None`` for an ion served from
+    """The upper end, s = sinθ/λ in Å⁻¹, of the range Brown (or, for a 5d
+    ion, Kobayashi, Nagao & Ito) fitted ``ion``'s rows over, where its
+    computed tail begins; ``None`` for an ion served from
     a computed table, which nothing was fitted to (module docstring,
     "Computed curves").  Both orders of one ion share it."""
     _require_row(ion)
@@ -898,7 +1191,8 @@ class ComputedCurve:
     ``stol`` is its grid (s = sinθ/λ, Å⁻¹), ``values`` maps ``"j0"``,
     ``"j2"`` (and ``"j4"`` on a table) to the ⟨jₙ⟩ on it, and the three
     strings are the block's own provenance lines; ``row`` is empty except on
-    a bare (neutral-labelled) Brown row.
+    a bare (neutral-labelled) Brown row (a neutral 5d tail's configuration
+    line names its state).
     """
 
     key: str
@@ -989,11 +1283,12 @@ def _smoothstep(t):
     return t * t * t * (t * (6.0 * t - 15.0) + 10.0)
 
 
-def _blend_onto_tail(ion: str, order: int, stol: np.ndarray, brown) -> np.ndarray:
-    """Brown's value where s ≤ s_end, his row blended onto its computed tail
-    over [s_end, s_end + :data:`TAIL_BLEND_WIDTH`], the tail beyond."""
+def _blend_onto_tail(ion: str, order: int, stol: np.ndarray, fit) -> np.ndarray:
+    """The fitted row's value where s ≤ s_end, the row blended onto its
+    computed tail over [s_end, s_end + :data:`TAIL_BLEND_WIDTH`], the tail
+    beyond."""
     s_end = _FITTED_RANGE[ion]
-    out = np.array(brown, dtype=np.float64)
+    out = np.array(fit, dtype=np.float64)
     shape = out.shape
     out = np.atleast_1d(out)
     s = np.atleast_1d(stol)
@@ -1010,25 +1305,30 @@ def _value(ion: str, order: int, stol):
     key = _TABLE_KEY.get(ion)
     if key is not None:
         return _spline(key, f"j{order}")(np.asarray(stol, dtype=np.float64))
-    coef = (_J0 if order == 0 else _J2).get(ion)
+    coef, form = (_J0 if order == 0 else _J2).get(ion), _jn
+    if coef is None:
+        coef = (_J0_KOBAYASHI if order == 0 else _J2_KOBAYASHI).get(ion)
+        form = _jn_kobayashi
     if coef is None:
         raise _no_row_error(ion)
     xp = get_backend()
     s = xp.asarray(stol, dtype=np.float64)
-    brown = _jn(coef, s * s, stol2_factor=order > 0)
+    fit = form(coef, s * s, stol2_factor=order > 0)
     s_np = np.asarray(stol, dtype=np.float64)
     if not np.any(s_np > _FITTED_RANGE[ion]):
-        return brown
-    return _blend_onto_tail(ion, order, s_np, brown)
+        return fit
+    return _blend_onto_tail(ion, order, s_np, fit)
 
 
 @dataclass(frozen=True)
 class PastFittedRange:
-    """One Brown row asked for past the range he fitted it over, where its
-    value is the blend onto (then) its computed tail.
+    """One fitted row (Brown's, or Kobayashi, Nagao & Ito's for a 5d ion)
+    asked for past the range it was fitted over, where its value is the
+    blend onto (then) its computed tail.
 
-    ``stol`` is the largest s = sinθ/λ requested, ``s_max`` where Brown's fit
-    ends, ``footing`` the tail's code and footing.
+    ``stol`` is the largest s = sinθ/λ requested, ``s_max`` where the fit
+    ends, ``footing`` the tail's code and footing, ``fitted_by`` whose fit
+    the row is (``"Brown"`` or ``"Kobayashi, Nagao & Ito"``).
     """
 
     ion: str
@@ -1036,18 +1336,19 @@ class PastFittedRange:
     s_max: float
     stol: float
     footing: str
+    fitted_by: str
 
     @property
     def d_min(self) -> float:
-        """The smallest d spacing, Å, inside Brown's fitted range."""
+        """The smallest d spacing, Å, inside the row's fitted range."""
         return 1.0 / (2.0 * self.s_max)
 
 
 def past_fitted_range(ion: str, stol, g: float | None = None,
                       *, orders: tuple[int, ...] | None = None,
                       ) -> tuple[PastFittedRange, ...]:
-    """Every Brown row ``ion`` uses that ``stol`` (a scalar or an array, Å⁻¹)
-    reaches past his fitted range, so onto its computed tail.
+    """Every fitted row ``ion`` uses that ``stol`` (a scalar or an array,
+    Å⁻¹) reaches past its fitted range, so onto its computed tail.
 
     The one comparison of an s with a row's range.  ``orders`` defaults to the
     rows :func:`magnetic_form_factor` evaluates at this ``g``: ⟨j₀⟩ always,
@@ -1063,8 +1364,9 @@ def past_fitted_range(ion: str, stol, g: float | None = None,
     if orders is None:
         orders = (0,) if resolve_g(ion, g) == 2.0 else (0, 2)
     footing = computed_curves()[k].footing
+    fitted_by = "Kobayashi, Nagao & Ito" if k in _J0_KOBAYASHI else "Brown"
     return tuple(PastFittedRange(ion=_public(k), order=order, s_max=s_max,
-                                 stol=s_hi, footing=footing)
+                                 stol=s_hi, footing=footing, fitted_by=fitted_by)
                  for order in orders)
 
 
@@ -1101,11 +1403,22 @@ def _jn(coef: Coefficients, stol2, *, stol2_factor: bool):
     return stol2 * out if stol2_factor else out
 
 
+def _jn_kobayashi(coef: KobayashiCoefficients, stol2, *, stol2_factor: bool):
+    """Kobayashi, Nagao & Ito's form: four exponentials and a constant
+    (2011, *Acta Cryst.* A **67**, 473-480, eqs 8 and 9, p. 475)."""
+    xp = get_backend()
+    a0, a1, b0, b1, c0, c1, d0, d1, e = coef
+    out = (a0 * xp.exp(-a1 * stol2) + b0 * xp.exp(-b1 * stol2)
+           + c0 * xp.exp(-c1 * stol2) + d0 * xp.exp(-d1 * stol2) + e)
+    return stol2 * out if stol2_factor else out
+
+
 def j0(ion: str, stol):
     """⟨j₀⟩(s) for ``ion``; ``stol`` = s = sinθ/λ in Å⁻¹.  ⟨j₀⟩(0) = 1.
 
-    A Brown row is his analytic form up to the end of his fitted range, then
-    blended onto its computed tail; a computed-table ion is the table's cubic
+    A Brown or Kobayashi row is its analytic form up to the end of its
+    fitted range, then blended onto its computed tail; a computed-table ion
+    is the table's cubic
     spline (module docstring, "Computed curves").  Past s = 6 Å⁻¹, where
     every curve ends, it raises before computing anything.
     """
@@ -1120,7 +1433,7 @@ def _j0_value(ion: str, stol):
 
 
 def j2(ion: str, stol):
-    """⟨j₂⟩(s), **including its s² factor** on a Brown row, so ⟨j₂⟩(0) = 0
+    """⟨j₂⟩(s), **including its s² factor** on a fitted row, so ⟨j₂⟩(0) = 0
     exactly.  Evaluated and range-checked as :func:`j0` is."""
     _checked(ion, stol)
     return _value(ion, 2, stol)
@@ -1149,9 +1462,10 @@ def _short_footing(footing: str) -> str:
 
 def footing_name(ion: str, *, stol_max: float | None = None) -> str:
     """What the row ``ion`` is, as :func:`approximation_name` names it: a
-    computed table's code and footing, or Brown's row with its computed tail's
-    footing, plus, for a bare (neutral-labelled) row, which configuration it
-    is.  Reads the data file's own provenance lines.
+    computed table's code and footing, or Brown's or Kobayashi's row with its
+    computed tail's footing, plus, for a bare (neutral-labelled) Brown row or
+    a 5d row that is one configuration of several or an excited one, which
+    configuration it is.  Reads the data file's own provenance lines.
 
     ``stol_max`` (s = sinθ/λ, Å⁻¹) is the largest s an evaluation reaches.
     Given, a Brown row names its computed tail only when ``stol_max`` passes
@@ -1168,13 +1482,69 @@ def footing_name(ion: str, *, stol_max: float | None = None) -> str:
         return (f"computed table ({_short_footing(c.footing)}, "
                 f"{c.configuration}; {COMPUTED_LABEL})")
     c = computed_curves()[k]
-    out = f"Brown ITC Vol. C § 4.4.5 to s = {_FITTED_RANGE[k]:g} Å⁻¹"
+    kob = _KOBAYASHI_ROW.get(k)
+    out = ("Brown ITC Vol. C § 4.4.5" if kob is None else
+           f"Kobayashi, Nagao & Ito 2011 ({kob[0]})")
+    out += f" to s = {_FITTED_RANGE[k]:g} Å⁻¹"
     # the caller's spelling, never the internal key: a neutral row is keyed by
     # the bare symbol here, which the public lookups refuse as a bare label
     if stol_max is None or past_fitted_range(ion, stol_max, orders=(0,)):
         out += (f", computed tail beyond ({_short_footing(c.footing)}; "
                 f"{COMPUTED_LABEL})")
-    return out + (f"; row: {c.row}" if c.row else "")
+    row = c.row or _kobayashi_note(k)
+    return out + (f"; row: {row}" if row else "")
+
+
+def _kobayashi_note(key: str) -> str:
+    """What a 5d row is when that needs saying: the ground configuration of
+    a label printed in several, or Au⁺'s excited one; empty otherwise."""
+    others = _KOBAYASHI_OTHER.get(key)
+    if others is not None:
+        return (f"ground configuration ({_KOBAYASHI_GROUND_SOURCE[key]}); "
+                f"also tabulated, not served: "
+                f"{', '.join(cfg for cfg, _, _ in others)}")
+    if key == "Au1+":
+        return ("excited configuration 6s1 5d9; the ground 5d10 1S has no open "
+                "shell to carry a moment")
+    return ""
+
+
+def configuration_assumed(label: str) -> str | None:
+    """The fact behind ``MAGNETIC_CONFIGURATION_ASSUMED``, or ``None``.
+
+    Kobayashi, Nagao & Ito (2011) print the neutral and singly charged W,
+    Re, Os and Ir in two or three configurations, and a label names only
+    the atom and its charge.  An explicit label (``"Re0"``, ``"Ir1+"``) is
+    served on the free atom's or ion's ground configuration (Cowan 1981
+    Table 4-3; NIST ASD for Ir⁺), and this says so, naming each other
+    configuration with the largest ⟨j₀⟩ difference from the served row over
+    their fitted range, s = 0-1.5 Å⁻¹, where it falls, and what part of the
+    served ⟨j₀⟩ it is there, since a moment goes as 1/⟨j₀⟩ (the
+    magnetic-path owner's ruling on #1824, 2026-12-01).  ``None`` for every
+    other label, including a bare one, which is refused
+    (:func:`bare_label_error`).
+    """
+    if is_bare(label) or _ION.match(label.strip()) is None:
+        return None
+    key = _key(label)
+    others = _KOBAYASHI_OTHER.get(key)
+    if others is None:
+        return None
+    stol = np.round(np.arange(151) * 0.01, 2)
+    s2 = stol * stol
+    served = np.asarray(_jn_kobayashi(_J0_KOBAYASHI[key], s2, stol2_factor=False))
+    parts = []
+    for cfg, _, coef in others:
+        gap = np.abs(np.asarray(_jn_kobayashi(coef, s2, stol2_factor=False)) - served)
+        i = int(np.argmax(gap))
+        parts.append(f"{cfg} (⟨j0⟩ differs by up to {gap[i]:.3f}, "
+                     f"{100 * gap[i] / served[i]:.0f} % of the served ⟨j0⟩, at "
+                     f"s = {stol[i]:.2f} Å⁻¹)")
+    name = _public(key)
+    return (f"{label!r} is served on {name}'s ground configuration, "
+            f"{_KOBAYASHI_ROW[key][0]} ({_KOBAYASHI_GROUND_SOURCE[key]}); "
+            f"Kobayashi, Nagao & Ito (2011) also tabulate {name} in "
+            + "; ".join(parts))
 
 
 def approximation_name(ion: str, g: float | None, *,

@@ -2761,12 +2761,13 @@ def _bare_site_fixture(tmp_path, element):
 
 
 @pytest.mark.parametrize("element, offered", [
-    ("Dy", "'Dy3+'"), ("Ce", "'Ce3+'"), ("Ti", "'Ti3+'"), ("Eu", "'Eu2+'"),
+    ("Dy", "'Dy3+'"), ("Ce", "'Ce3+'"), ("Ti", "'Ti3+'"), ("Eu", "'Eu2+'"), ("Ir", "'Ir4+'"),
 ])
 def test_every_bare_type_symbol_on_a_moment_is_refused(tmp_path, element, offered):
     """No element is read by default any more: a lanthanide whose census ion
     carries a moment (Dy, Ce: #1806 read them as Dy3+, Ce3+ and assumed a
-    Landé g too) is refused like a d0 one (Ti4+) or a J = 0 one (Eu3+).  A
+    Landé g too) is refused like a d0 one (Ti4+), a J = 0 one (Eu3+) or a 5d
+    one the census has no row of (Ir).  A
     4f/5f refusal also names ``moment_g=``, since that ion's g must be stated
     as well (issue #257 A5)."""
     path = _bare_site_fixture(tmp_path, element)
@@ -2799,27 +2800,28 @@ def test_every_bare_moment_site_of_a_file_is_named_in_one_refusal():
 
 def test_an_element_the_table_has_no_row_of_is_refused_by_the_table(tmp_path):
     """Negative control (element axis): a bare symbol this table has no row
-    of at all (a 5d element) is refused by the table's own message."""
-    path = _bare_site_fixture(tmp_path, "Re")
+    of at all (Hg, a 5d element past Kobayashi, Nagao & Ito's rows) is
+    refused by the table's own message."""
+    path = _bare_site_fixture(tmp_path, "Hg")
     with pytest.raises(magcif.MagCifError,
-                       match=r"no magnetic form factor for 'Re'") as err:
+                       match=r"no magnetic form factor for 'Hg'") as err:
         structure_from_cif(str(path))
     # no ion of it can be stated, so none is asked for
-    assert "No moment_ions= entry reads 'Re1'" in str(err.value)
+    assert "No moment_ions= entry reads 'Hg1'" in str(err.value)
     assert "Pass moment_ions=" not in str(err.value)
 
 
 def test_a_file_mixing_a_stateable_site_and_one_with_no_row_asks_for_the_first_only():
     from rietx.crystallography.cif import _bare_moment_sites_refusal
 
-    text = _bare_moment_sites_refusal("x.mcif", {"Mn1": "Mn", "Re1": "Re"},
-                                      {"Mn1": None, "Re1": None})
+    text = _bare_moment_sites_refusal("x.mcif", {"Mn1": "Mn", "Hg1": "Hg"},
+                                      {"Mn1": None, "Hg1": None})
     assert "Pass moment_ions={'Mn1': '<ion>'} to" in text, text
-    assert "No moment_ions= entry reads 'Re1'" in text, text
+    assert "No moment_ions= entry reads 'Hg1'" in text, text
 
 
 @pytest.mark.parametrize("occ, says, never", [
-    ("Re", "No charge on the site line changes that", "Write the charge"),
+    ("Hg", "No charge on the site line changes that", "Write the charge"),
     ("Y", "No charge on the site line changes that", "Write the charge"),
     ("Dy", "needs its Landé g on that line: mg", "No charge on the site line"),
 ])

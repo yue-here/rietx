@@ -1,6 +1,6 @@
 # Magnetic form factors computed for rietx: inputs, driver and checks
 
-Every curve in `src/rietx/data/mff_computed.dat` (106 blocks) was computed for rietx from free-ion radial
+Every curve in `src/rietx/data/mff_computed.dat` (150 blocks) was computed for rietx from free-ion radial
 wavefunctions. This folder holds what anyone with the two codes needs to regenerate each curve and check it. It is
 not part of the wheel. The codes themselves are not in rietx.
 
@@ -11,12 +11,12 @@ not part of the wheel. The codes themselves are not in rietx.
 | `curves.csv` | one row per curve in the data file, in its block order: key, family, kind (table/tail), code, Z, charge, and the code's inputs (RCN: orbitals, open shell, term, IREL, CORRF; GRASP: mass number, J-block CSF counts, start). `config` is the block's configuration line and `verdict` the bare-row note. |
 | `mff_lib.py` | deck generator (RCN `in36`, GRASP2018 stdin), readers (RCN `tape2n`, GRASP `rwfn.out`), the radial transform, Brown's form and the blend |
 | `regenerate.py` | the driver: write decks, run the codes, transform, write the long CSVs `write_data_file.py` reads; `--compare` a data file; `--gate` |
-| `footing_gate.py` | the footing gate (rms/e over Brown's fitting grid), run on rietx's Brown rows |
+| `footing_gate.py` | the footing gate (rms/e over the published row's fitting grid), run on rietx's Brown rows and Kobayashi's 5d rows |
 | `brown_fit_errors.csv` | Brown's printed fit error e per row, ⟨j₀⟩ (ITC Vol. C Tables 4.4.5.1–4) and ⟨j₂⟩ (4.4.5.5–8) |
 | `write_data_file.py` | formats the long CSVs into `mff_computed.dat` (selects, checks, rounds to `%.7f`; computes nothing) |
 
-The generator reproduces the inputs of every curve **byte for byte**: 67 RCN `in36` decks and 39 × 5 GRASP2018
-stdin files, 262 of 262 identical to the runs that produced the shipped data. So no deck is copied here.
+The generator reproduces the inputs of every curve **byte for byte**: 111 RCN `in36` decks and 39 × 5 GRASP2018
+stdin files, 306 of 306 identical to the runs that produced the shipped data. So no deck is copied here.
 
 ## The codes
 
@@ -62,10 +62,11 @@ needed any more:
    on them. **Replaced by the compiler flag `-fdec-char-conversions`**, which accepts the original statements.
 
 **Proof:** the unmodified source, built as above, run from the decks in `curves.csv` through `regenerate.py`, gives
-back all 106 curves, and `write_data_file.py` turns them into a file **byte-identical** to the shipped
-`mff_computed.dat` (SHA-256 `b500a4784c6f7610b965a1a9bdcf0a3d594d21f997715af9196930b8daf917ab`). The per-order
+back all 150 curves, and `write_data_file.py` turns them into a file **byte-identical** to the shipped
+`mff_computed.dat` (SHA-256 `c45b04dadd92785f373efc0446f47635e07a3356a7226a8d6eb10f0d65851b18`). The per-order
 match against the shipped values is in "Checks" below. (The neutral Pd table joined on 2026-11-23; its deck is
-byte-identical to the data job's, and its curve matches the data job's to 5 × 10⁻⁹, the `%.8f` print.)
+byte-identical to the data job's, and its curve matches the data job's to 5 × 10⁻⁹, the `%.8f` print. The 44 5d
+tails joined on 2026-12-18, #1824; the 106 earlier blocks are byte-identical to the file before them.)
 
 ## Footing of each family
 
@@ -76,6 +77,7 @@ byte-identical to the data job's, and its curve matches the data job's to 5 × 1
 | ten high-charge 4d ions (tables) | ⟨j₀⟩, ⟨j₂⟩, ⟨j₄⟩, s = 0–6 | RCN Hartree–Fock-relativistic (IREL = 1, CORRF = 1), configuration average |
 | 4f (21 tails + Pr³⁺ table) | from s_end = 1.2 | GRASP2018 Dirac–Fock, single configuration [Kr]4d¹⁰5s²5p⁶4fⁿ, average level: EOL over every level of every J block with standard weights, the generalised average energy of Freeman & Desclaux (1979); finite nucleus, mass number A |
 | 5f (16 tails + Pu³⁺ table) | from s_end = 1.5 | as 4f, [Xe]4f¹⁴5d¹⁰6s²6p⁶5fⁿ (Desclaux & Freeman 1978) |
+| 5d (44 tails) | ⟨j₀⟩, ⟨j₂⟩ from s_end = 1.5 | RCN Hartree–Fock-relativistic (IREL = 1, CORRF = 1), configuration average, [Xe]4f¹⁴ core: the configuration Kobayashi, Nagao & Ito (2011) print for each row. Where they print several (neutral and singly charged W, Re, Os, Ir) the tail is the served one, the ground configuration (Cowan 1981 Table 4-3; NIST ASD for Ir⁺, whose Table 4-3 entry is blank); Au⁺ is their only Au⁺ row, the excited 5d⁹6s. The bare-symbol keys W, Re, Os, Ir are the neutral atoms (served as W0, Re0, Os0, Ir0) |
 
 An LS-term card gives the term energy relative to the configuration average in Slater integrals (RCN write-up
 § II-G): for dⁿ the Hund term from the Racah forms, for dⁿs the high-spin coupling adds −(S_core/5)G²(d, s), and
@@ -107,7 +109,7 @@ t = (s − s_end)/0.2 (`mff_lib.blend`; rietx's own copy is `_blend_onto_tail` i
 export RCN_EXE=<rcn executable> GRASP_BIN=<dir with the GRASP programs>
 python regenerate.py --work <scratch> --out <curves dir> --keys Mn2+ Ru4+ Gd3+ \
     --compare ../../src/rietx/data/mff_computed.dat --gate      # a few curves
-python regenerate.py --work <scratch> --out <curves dir> --code RCN    # all 67 RCN curves, ~4 min
+python regenerate.py --work <scratch> --out <curves dir> --code RCN    # all 111 RCN curves, ~5 min
 python regenerate.py --work <scratch> --out <curves dir> --code GRASP  # all 39 GRASP curves, ~2 min
 python write_data_file.py --curves <curves dir> --d32 <curves dir>/d32 --out mff_computed.dat
 python footing_gate.py --curves <curves dir>                           # needs rietx importable
@@ -123,6 +125,7 @@ python regenerate.py --decks-only --work <dir>                         # the inp
 | Mn²⁺ (RCN HF, 3d⁵ ⁶S) | tail, s = 1.5–6 | 5.5e-8 | 5.5e-8 | — |
 | Ti (RCN HF, 3d²4s² ¹G) | tail, s = 1.5–6 | 5.5e-8 | 5.5e-8 | — |
 | Ru⁴⁺ (RCN HFR, 4d⁴ average) | table, s = 0–6 | 5.0e-8 | 5.0e-8 | 5.0e-8 |
+| Ir⁴⁺, Re, W⁺, Au⁺ (RCN HFR, 5d average) | tail, s = 1.5–6 | 5.5e-8 | 5.5e-8 | — |
 | Gd³⁺ (GRASP DF, Thomas–Fermi start) | tail, s = 1.2–6 | 5.5e-8 | 5.5e-8 | — |
 | Ho³⁺ (GRASP DF, started from Dy³⁺, from Dy²⁺) | tail, s = 1.2–6 | 5.5e-8 | 5.5e-8 | — |
 
@@ -139,6 +142,10 @@ byte-identical.
 - 5f: Desclaux & Freeman (1978) Table 6, U³⁺ and U⁴⁺ 167 of 168 cells within 1.23 × 10⁻⁴ (U⁴⁺ ⟨j₀⟩(0.25) is
   misprinted 0.3000), Pu³⁺ 84 of 84 within 5.3 × 10⁻⁵. Brown's printed Pu³⁺ rows fit the Pu⁵⁺ curve, which is why
   Pu³⁺ ships as a whole table.
+- 5d: Kobayashi, Nagao & Ito (2011) Tables 2-5, all 44 served rows in both orders (88 row-orders): over their grid,
+  s = 0–1.5 at 0.01, 100·rms(fit − computed)/e is 0.98–1.01 (median 1.00) against their printed fit error e, so
+  every tail is on the footing of the row it continues. Where the fit ends, at s = 1.5, it is 0.01–5.6 e from the
+  computed curve (median 1.8 e; largest Au⁵⁺ ⟨j₂⟩), which the blend absorbs.
 
 **Convergence:** the transform against an exact Slater-orbital answer ≤ 4.5 × 10⁻⁹; RCN TOLEND 5 × 10⁻⁸ against
 5 × 10⁻¹¹ ≤ 1.7 × 10⁻⁸; GRASP's default radial grid against a second grid ≤ 5.9 × 10⁻⁸ beyond s = 1.5. Physics,
@@ -159,7 +166,9 @@ matches everywhere else. On the shipped curves and rietx's `_J0`/`_J2` (89 rows,
 | Zr⁺ | 1.01 | 1.78 | marginal; the tail is on the identified configuration 4d³ ⁴F |
 | Co²⁺ | 1.72 | 1.27 | marginal; the tail is on 3d⁷ ⁴F (its ⟨j₄⟩ row, not carried by rietx, scores 1.84) |
 
-Pu³⁺ and Pr³⁺ are not scored: they ship as computed tables, not Brown rows.
+Pu³⁺ and Pr³⁺ are not scored: they ship as computed tables, not Brown rows. The 44 Kobayashi 5d rows are scored
+the same way on their own grid (0–1.5 at 0.01, Kobayashi et al. 2011 p. 475) against their printed e: median 1.00,
+range 0.98–1.01, none flagged.
 
 ## References
 
@@ -174,5 +183,9 @@ Pu³⁺ and Pr³⁺ are not scored: they ship as computed tables, not Brown rows
   [doi:10.1016/S0092-640X(74)80016-1](https://doi.org/10.1016/S0092-640X(74)80016-1).
 - R. D. Cowan, *The Theory of Atomic Structure and Spectra* (University of California Press, 1981),
   [doi:10.1525/9780520906150](https://doi.org/10.1525/9780520906150).
+- K. Kobayashi, T. Nagao & M. Ito, *Acta Cryst.* A **67**, 473–480 (2011),
+  [doi:10.1107/S010876731102633X](https://doi.org/10.1107/S010876731102633X).
+- A. Kramida, Yu. Ralchenko, J. Reader & NIST ASD Team, *NIST Atomic Spectra Database* (ver. 5.12, 2024),
+  [doi:10.18434/T4W30F](https://doi.org/10.18434/T4W30F).
 - C. Froese Fischer, G. Gaigalas, P. Jönsson & J. Bieroń, *Comput. Phys. Commun.* **237**, 184–187 (2019),
   [doi:10.1016/j.cpc.2018.10.032](https://doi.org/10.1016/j.cpc.2018.10.032).
