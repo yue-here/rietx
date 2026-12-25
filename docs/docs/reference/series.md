@@ -336,7 +336,7 @@ It rings a point refitted from the starting models, crosses a `SEQUENTIAL_UNRECO
 ### Phases and atoms added or removed
 
 `prepare` may add or remove a phase or an atom.
-Every path reads the numbering of the structure you gave, so a trajectory follows one atom by name.
+Every path reads the phase numbers of the structure you gave and names an atom by its label, so a trajectory follows one atom.
 A repeated phase name, or atom label within a phase, raises `ValueError`.
 
 ### Paths to plot

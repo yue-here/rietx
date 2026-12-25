@@ -2303,8 +2303,7 @@ def test_atom_moves_matches_phases_by_name():
     both = _two_phases()
     only_b = Structure(phases=[both.phases[1]])
     moves = atom_moves(both, only_b)
-    assert moves == {"phases.0": None, "phases.1": "phases.0",
-                     "phases.1.atoms.X": "phases.0.atoms.X"}
+    assert moves == {"phases.0": None, "phases.1": "phases.0"}
     assert renumber_path("phases.1.cell.a", moves) == "phases.0.cell.a"
     assert renumber_path("phases.1.atoms.X.biso", moves) == "phases.0.atoms.X.biso"
     assert renumber_path("phases.0.scale", moves) is None
@@ -2313,9 +2312,8 @@ def test_atom_moves_matches_phases_by_name():
                                 both.phases[1]])
     assert atom_moves(both, renamed) == {}
     swapped = Structure(phases=[both.phases[1], both.phases[0]])
-    assert atom_moves(both, swapped) == {
-        "phases.0": "phases.1", "phases.1": "phases.0",
-        "phases.0.atoms.X": "phases.1.atoms.X", "phases.1.atoms.X": "phases.0.atoms.X"}
+    assert atom_moves(both, swapped) == {"phases.0": "phases.1", "phases.1": "phases.0"}
+    assert renumber_path("phases.0.atoms.X.occ", atom_moves(both, swapped)) == "phases.1.atoms.X.occ"
     # one name twice (a CIF loaded twice): by position, as before, so renaming the
     # second leaves the first's constraints where they were (/code-review)
     twice = Structure(phases=[both.phases[0], both.phases[0]])
@@ -2369,6 +2367,16 @@ def _series_biso(structure: Structure, prepare,
 def _biso_of(structure: Structure, label: str) -> float:
     (a,) = [a for a in structure.phases[0].atoms if a.label == label]
     return a.biso.value
+
+
+def test_a_finding_on_an_atom_with_no_reported_row_follows_its_phase():
+    """The phase's number is all that moves, so any row of the phase gives it (WP-2140)."""
+    from types import SimpleNamespace
+
+    from rietx.sequential import _where_in_series_numbering
+    entry = SimpleNamespace(pattern_paths={"phases.1.scale": "phases.0.scale"})
+    assert _where_in_series_numbering(entry, "phases.0.atoms.O1.biso") == "phases.1.atoms.O1.biso"
+    assert _where_in_series_numbering(entry, "instrument.zero_shift") == "instrument.zero_shift"
 
 
 def test_a_trajectory_follows_its_atom_by_label_when_prepare_removes_one_ahead(pbso4):
