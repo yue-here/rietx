@@ -20,8 +20,8 @@ from rietx.schemas.structure import AngleRestraint, BondRestraint, ValueRestrain
 
 structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 structure.phases[0].restraints = [
-    BondRestraint(atom_i=2, atom_j=4, target=1.54, sigma=0.01),
-    AngleRestraint(atom_i=4, atom_j=2, atom_k=5, target_deg=109.47, sigma=1.0),
+    BondRestraint(atom_i="P3", atom_j="O5", target=1.54, sigma=0.01),
+    AngleRestraint(atom_i="O5", atom_j="P3", atom_k="O6", target_deg=109.47, sigma=1.0),
     ValueRestraint(path="phases.0.atoms.3.biso", target=1.0, sigma=0.2),
 ]
 ```
@@ -32,8 +32,10 @@ structure.phases[0].restraints = [
 | `AngleRestraint` | `atom_i`, `atom_j` (the vertex) and `atom_k` | `target_deg`, in degrees |
 | `ValueRestraint` | `path`, a parameter's name | `target`, in that parameter's unit |
 
-The atom fields are positions in `Phase.atoms`, counted from 0, as in parameter names.
-In fluorapatite atom 2 is P3 and atoms 4 to 6 are the oxygens O5, O6 and O7.
+The atom fields are site labels, `Atom.label`, so a restraint stays on its atoms when the atom list changes.
+A label the phase does not have is refused, and the message names the closest one.
+A parameter's name still counts the atom from 0: `phases.0.atoms.3` is the fourth atom of the list.
+A file saved while restraints numbered their atoms opens with the labels in place.
 
 ## Choose sigma
 
@@ -93,7 +95,7 @@ The full script is `examples/guides/restrain.py`.
 ## Hold a ring or a group planar
 
 A fourth kind, `PlanarityRestraint`, holds four or more atoms to their least-squares plane.
-`PlanarityRestraint.atoms` lists their positional indices, `PlanarityRestraint.sigma` is the uncertainty in ångströms and `PlanarityRestraint.weight` multiplies the rows.
+`PlanarityRestraint.atoms` lists their site labels, `PlanarityRestraint.sigma` is the uncertainty in ångströms and `PlanarityRestraint.weight` multiplies the rows.
 It adds one row per atom, √weight × d / σ, where d is that atom's signed distance from the plane, so it is order-free and has no target {eq}`par-planarity`.
 `PlanarityRestraint.op_indices` and `PlanarityRestraint.translations` give each listed atom's symmetry image, one entry per atom or none, for a ring that crosses a symmetry element.
 Leave them out and each atom takes the image nearest the centroid of the atoms listed before it, so a large plane stays inside one molecule.
@@ -101,7 +103,7 @@ Leave them out and each atom takes the image nearest the centroid of the atoms l
 ## Hold a torsion angle
 
 A fifth kind, `TorsionRestraint`, holds the torsion angle of a chain of four atoms near a target.
-`TorsionRestraint.atoms` lists the four positional indices in chain order, `TorsionRestraint.target_deg` is the target in degrees, `TorsionRestraint.sigma` the uncertainty in degrees and `TorsionRestraint.weight` multiplies the row.
+`TorsionRestraint.atoms` lists the four site labels in chain order, `TorsionRestraint.target_deg` is the target in degrees, `TorsionRestraint.sigma` the uncertainty in degrees and `TorsionRestraint.weight` multiplies the row.
 The row is √weight × Δ / σ, where Δ is the angle's circular difference from the target, wrapped into (−180°, 180°] {eq}`par-torsion-restraint`.
 So a target of 180° is as smooth as any other, and an angle of −179.9° is 0.1° from it.
 The sign is Klyne and Prelog's, the one `GeometryTorsion` reports, so a value read off the geometry table is a valid target.

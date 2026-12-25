@@ -1284,6 +1284,19 @@ refused). Every structure reader renames such a label
 (each other character becomes ``_``) and reports it as
 ``ATOM_LABELS_RENAMED``, so a file from another program still reads.
 
+Also in 0.64 (WP-2140, Yue's rulings of 2026-11-09 and 2026-12-11): a geometric
+restraint names its atoms by site label. ``BondRestraint``,
+``TetherRestraint``, ``AntiBumpRestraint`` and ``AngleRestraint`` hold text in
+``atom_i``, ``atom_j`` and ``atom_k``, and ``PlanarityRestraint`` and
+``TorsionRestraint`` in ``atoms``; each held a place in ``Phase.atoms``.
+Constructing one with an integer raises ``ValidationError`` naming the label
+to look up. **An already-written document still opens**: ``Phase`` reads an
+integer there against its own atom list, and no compiled row changes. Two
+atoms sharing a label, one of them restrained, are renamed at that read
+(``ATOM_LABELS_RENAMED``). An older release refuses a document written now.
+``RestraintRow.atoms`` holds labels in a new result, and the integers of a
+saved one as they were written. ``ValueRestraint.path`` is unchanged.
+
 Also in 0.64 (#1850 and #1854, the closing stage on a fit that frees a magnetic
 width): ``PlanSpec.closing_window_tol`` takes ``"auto"`` besides a number and
 ``null``, and ``"auto"`` is its default (it was ``null``), so the JSON schema's
