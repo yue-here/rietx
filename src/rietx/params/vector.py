@@ -1561,6 +1561,9 @@ class ParameterTable:
         #: fields; a named variable takes its declaration.  Read through
         #: :meth:`setting` and :meth:`paths_with_setting`.
         self._settings: dict[str, bool | None] = {}
+        #: the rows whose own ``Parameter`` says its flag came from a file
+        #: (``Parameter.vary_from_file``); read by :meth:`setting_from_file`
+        self._file_rows: set[str] = set()
         #: derived row → the model paths its setting is computed from and
         #: written through to (WP-2341): a coordinate DOF's x, y, z, an ADP
         #: pattern's U^ij, a Stephens DOF's S_HKL (each where the basis moves
@@ -1623,6 +1626,8 @@ class ParameterTable:
             locked=force_fixed,
         ))
         self._settings[path] = p.vary
+        if p.vary_from_file:
+            self._file_rows.add(path)
         self._units[path] = p.unit if unit is None else unit
 
     def _hold_fixed_settings(self) -> None:
@@ -1654,6 +1659,16 @@ class ParameterTable:
     def paths_with_setting(self, value: bool) -> list[str]:
         """Every row whose setting is ``value`` (``True`` or ``False``), in entry order."""
         return [e.path for e in self.entries if self._settings.get(e.path) is value]
+
+    def setting_from_file(self, path: str) -> bool:
+        """Did ``path``'s setting arrive in another program's file (WP-2341, D2)?
+
+        A derived row's did where every source that decides it did.
+        """
+        setting = self._settings.get(path)
+        deciding = [q for q in self._setting_sources.get(path, (path,))
+                    if self._settings.get(q) is setting]
+        return setting is not None and bool(deciding) and self._file_rows.issuperset(deciding)
 
     def held_by_setting(self, path: str) -> bool:
         """Is ``path`` held because its setting is ``False`` (WP-2341)?"""
@@ -1781,6 +1796,7 @@ class ParameterTable:
                 (q for q in self._settings if q.startswith(path.rsplit(".", 1)[0] + "."))
                 if m else self._setting_sources.get(path) or (path,))
         self._settings.update(dict.fromkeys(written, vary))
+        self._file_rows -= written
         for row, sources in self._setting_sources.items():
             if written.intersection(sources):
                 self._settings[row] = combined_setting(

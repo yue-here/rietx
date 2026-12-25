@@ -175,7 +175,7 @@ from ...crystallography.symmetry import (
     site_orbit,
 )
 from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
-from ...schemas.common import Diagnostic, Parameter
+from ...schemas.common import Diagnostic, Parameter, file_setting
 from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
 from . import coverage as _coverage
@@ -5239,13 +5239,13 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 kw["min"] = lo
             if hi is not None and value <= hi:
                 kw["max"] = hi
-            # the file's flag is parsed and not carried until a setting can
-            # record that it came from a file (WP-2341 B2): left to the plan
-            return rx.Parameter(value=value, **kw)
+            # a value the file states no flag for (an equation, a default)
+            # is left to the plan (WP-2341)
+            return rx.Parameter(value=value, **file_setting(ph.vary.get(key)), **kw)
 
         def _sp(site, field_: str, value: float, **kw):
-            """A site parameter; the file's own refine flag is left to B2 (WP-2341)."""
-            return rx.Parameter(value=value, **kw)
+            """A site parameter with the refine flag the file states for it."""
+            return rx.Parameter(value=value, **file_setting(site.vary.get(field_)), **kw)
 
         def _atom(s):
             """One atom; a tensor site builds its `AnisoU` (guarded above)."""
@@ -5259,7 +5259,8 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                             8.0 * math.pi ** 2
                             * (s.adps["u11"] + s.adps["u22"] + s.adps["u33"]) / 3.0)
                 block = rx.AnisoU(**{
-                    u: rx.Parameter(value=s.adps.get(u, 0.0), unit="A^2")
+                    u: rx.Parameter(value=s.adps.get(u, 0.0), unit="A^2",
+                                    **file_setting(s.vary.get(u)))
                     for u in _ADP_KEYS})
                 displacement = {
                     "biso": rx.Parameter(value=b_record, vary=False),
@@ -5368,7 +5369,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 # (`weight_percent cBN_wtpct 0.000`). None is the only absence.
                 scale=rx.Parameter(value=(1e-4 if ph.scale is None
                                           else ph.scale / scale_divisor),
-                                   min=0.0),
+                                   min=0.0, **file_setting(ph.vary.get("scale"))),
                 **_reserved_phase_terms(model, len(phases), RESERVED_PHASE_TERMS,
                                         reserved_read)))
             from ...crystallography.magnetic.scattering import check_group_is_structure_symmetry
@@ -5899,7 +5900,7 @@ def _reserved_phase_terms(model: TopasModel, ip: int, terms, reported=None) -> d
             continue
         if reported is not None:
             reported.append((ip, term))
-        out[term] = rx.Parameter(value=read.value, min=0.0)
+        out[term] = rx.Parameter(value=read.value, min=0.0, **file_setting(read.vary))
     return out
 
 

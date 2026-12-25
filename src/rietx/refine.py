@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import fnmatch
 import functools
@@ -205,7 +206,14 @@ from .report.tof import (
     _tof_absorption_diagnostics,
     _tof_intensity_basis_diagnostics,
 )
-from .schemas.common import Diagnostic, Parameter, Provenance, check_mode, phase_modes
+from .schemas.common import (
+    Diagnostic,
+    Parameter,
+    Provenance,
+    check_mode,
+    file_settings,
+    phase_modes,
+)
 from .schemas.history import (
     HistoryNode,
     MergedGroup,
@@ -4022,6 +4030,11 @@ class Refinement:
         #: :meth:`_trial` turns it off, which also keeps the refits from
         #: starting refits of their own.
         self._auto_support = True
+        #: a file's refine flags a plan has just cleared, until
+        #: :meth:`_ensure_history` records it (WP-2341, D2)
+        self._replaced_settings: list[tuple[Parameter, bool | None]] = []
+        #: a series sets it where the plan it names was built from the flags
+        self._plan_is_flags = False
         #: ``(result, {group dof0 paths: PositionNull})``: those refits, keyed
         #: to the result they were measured against.  Never serialized, and
         #: dropped with ``result_``.
@@ -4204,15 +4217,21 @@ class Refinement:
         spec = self._history_spec
         if self.history is None:
             if not spec:
+                self._replaced_settings = []    # the plan's from here, unrecorded
                 return None
             path = None if spec is True else spec
             self.history = RefinementTree.for_data(
                 data, path=path, plan=plan, package_version=_VERSION)
+        if self._replaced_settings:
+            self._record_replaced_settings()
         if len(self.history) == 0:
-            root = self.history.add(
-                parents=[], action=NodeAction(kind="root"), state=self._edit_state())
-            self._head_id = root.id
+            self._add_root()
         return self.history
+
+    def _add_root(self) -> None:
+        root = self.history.add(
+            parents=[], action=NodeAction(kind="root"), state=self._edit_state())
+        self._head_id = root.id
 
     def _before_write(self) -> None:
         """Refuse a verb that commits a step, while nothing has moved yet.
@@ -5533,6 +5552,11 @@ class Refinement:
         the free state is the plan's: ``True`` frees the row now and ``False``
         fixes it now, while ``None`` leaves the row as the last stage left it.
 
+        A flag a project reader took from another program's file is in force
+        until a plan is named: ``fit(plan=...)``, :meth:`run_stage` and
+        :meth:`use_preset` set it back to ``None`` first and record that.  One
+        written by this call holds through any plan.
+
         The node is recorded only once the history tree exists — it is created
         on the first ``fit``/``run_stage``, because a tree is pinned to its
         pattern by a fingerprint and no pattern has been seen before then.  The
@@ -5677,7 +5701,9 @@ class Refinement:
         A parameter fixed with ``set_vary(path, False)`` stays fixed.  Flags
         already set stay set, so a second preset adds to the first;
         ``ref.set_vary("*", None)`` clears every flag, the fixes included.
-        Returns the paths it changed.  :data:`rietx.PLAN_INFO` says what each
+        Flags read from another program's file are the exception: a preset
+        replaces them, as a named plan does.
+        Returns the paths it set to refine.  :data:`rietx.PLAN_INFO` says what each
         preset is for.
 
         ``lab_bragg_brentano`` refines the two axial ratios as one number where
@@ -5697,6 +5723,10 @@ class Refinement:
             raise ValueError(
                 f"{preset!r} solves to a tighter tolerance than a flag can carry. "
                 f"Run it as a plan: ref.fit(data, plan={preset!r}).")
+        self._clear_file_settings()
+        if self._replaced_settings and self.history is not None:
+            self._record_replaced_settings()
+        self._replaced_settings = []
         table = self._table_for(self.structure)
         paths = [p for p in dict.fromkeys(
                      p for s in plan.stages for p in table.would_free(s.turn_on))
@@ -7114,10 +7144,15 @@ class Refinement:
 
         # a row the caller fixed (its setting ``False``) is no candidate: a
         # trial honours the settings it copied (WP-2341, A9), and its probe
-        # table would skip the held row without ever freeing it
+        # table would skip the held row without ever freeing it.  One another
+        # program's file left unrefined is: its author may never have chosen
+        from_file = {p for p in table.paths_with_setting(False)
+                     if table.setting_from_file(p)}
+        table._lift_holds(from_file)
         cand_paths = [
             row.path for row in rows
-            if row.refinable and not row.free and row.vary is not False
+            if row.refinable and not row.free
+            and (row.vary is not False or row.path in from_file)
             and any(fnmatch.fnmatchcase(row.path, g) for g in includes)
             and not any(fnmatch.fnmatchcase(row.path, g) for g in excludes)]
         if cand_paths:
@@ -7320,8 +7355,10 @@ class Refinement:
         # the caller's, so it is left out, as ``sequential._held_values`` leaves
         # it out.  A tied source (a coordinate on its DOFs) stays, and reads
         # ``None`` below, since no fit frees it directly
+        # nor is a row another program's file left unrefined
         paths = [p for p in table.paths_with_setting(False)
-                 if table.held_by_setting(p) or table.takes_setting(p)]
+                 if (table.held_by_setting(p) or table.takes_setting(p))
+                 and not table.setting_from_file(p)]
         if not paths:
             return None
         free_before = set(table.free_paths)
@@ -8946,6 +8983,18 @@ class Refinement:
             _refuse_without_atoms(self.structure, mode, "fit()")
             _refuse_unstated_texture(self.structure, self.instrument, mode, "fit()")
         self._retry_specimen_absorption()
+        with self._replacing_file_settings(
+                plan is not None and not self._evaluating and not self._plan_is_flags):
+            return self._fit_checked(data, mode=mode, plan=plan, staged=staged,
+                                     two_theta_limits=two_theta_limits, events=events,
+                                     cancel=cancel, telemetry=telemetry, label=label,
+                                     stage_reports=stage_reports, progress=progress)
+
+    def _fit_checked(self, data: PatternData, *, mode: Mode,
+                     plan: RefinementPlan | PlanSpec | str | None, staged: bool | None,
+                     two_theta_limits, events, cancel, telemetry, label,
+                     stage_reports, progress) -> RefinementResult:
+        """:meth:`fit` past its argument checks, a file's flags settled."""
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
         plan, self._wavelength_note, self._tube_wavelength = settle_wavelength(
@@ -9007,6 +9056,56 @@ class Refinement:
                 self._orbit_split = None
             if claim is not None:
                 _writer.release(claim)
+
+    @contextlib.contextmanager
+    def _replacing_file_settings(self, replaces: bool = True):
+        """Return a file's refine flags to the plan for the call inside (WP-2341, D2).
+
+        Yue, 2026-12-07: a plan resets the flags that arrived from a file, and a
+        setting made in rietx holds through any plan.  They are cleared on the
+        models before the call's checks read them.  :meth:`_ensure_history`
+        records it, after a root that still holds them.  A call refused before
+        that puts them back.
+        """
+        if replaces:
+            self._clear_file_settings()
+        try:
+            yield
+        finally:
+            took, self._replaced_settings = self._replaced_settings, []
+            _restore_file_settings(took)
+
+    def _clear_file_settings(self) -> None:
+        """Set every flag a file stated to ``None``, for the history to record."""
+        took = [(p, p.vary) for p in file_settings(
+            [self.structure, self.instrument, self._variables])]
+        for p, _ in took:
+            p.vary = None
+        self._replaced_settings = took
+
+    def _record_replaced_settings(self) -> None:
+        """Record what :meth:`_replacing_file_settings` cleared, as one step.
+
+        A ``set_vary`` node whose ``unset`` lists the rows, which is what
+        ``set_vary(paths, None)`` records.  The root is made here first where
+        the tree has none, so a checkout of it gives the file's flags back.
+        """
+        took, self._replaced_settings = self._replaced_settings, []
+        _restore_file_settings(took)
+        if len(self.history) == 0:
+            self._add_root()
+        was = self._working_table()
+        for p, _ in took:
+            p.vary = None
+        now = self._working_table()
+        node = self.history.add(
+            parents=[self._head_id] if self._head_id else [],
+            action=NodeAction(kind="set_vary", unset=[
+                e.path for e in was.entries
+                if was.setting(e.path) != now.setting(e.path)
+                and e.tie is None and not e.locked]),
+            state=self._edit_state())
+        self._head_id = node.id
 
     def _plan_frees(self, plan: RefinementPlan) -> frozenset[str]:
         """The paths ``plan`` leaves free at its end, asked of the table.
@@ -10404,6 +10503,9 @@ class Refinement:
         # the trajectory belongs to the last *fit*: one stage on top of it
         # leaves rungs that describe states this one no longer stands on
         self.stage_reports_ = []
+        # a stage is a plan's unit, so stages run one at a time land where the
+        # plan holding them does (WP-2341, D2)
+        self._clear_file_settings()
         tree = self._ensure_history(data)
         stream = as_event_stream(events)
         recorder = runs.attach(stream, events, telemetry=telemetry,
@@ -19307,6 +19409,13 @@ def _flag_reach(table: ParameterTable, structure: Structure,
                for name in eq.coefficients}
     return {p: [*rows, *(acts_as[r] for r in rows if r in acts_as)]
             for p, rows in table.entry_reach().items()}
+
+
+def _restore_file_settings(took: "Iterable[tuple[Parameter, bool | None]]") -> None:
+    """Give each parameter back the flag a file stated for it (WP-2341)."""
+    for p, vary in took:
+        p.vary = vary
+        p.vary_from_file = True
 
 
 def _read_flags(table: ParameterTable, structure: Structure,

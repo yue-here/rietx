@@ -248,16 +248,17 @@ def _refuse_frame_dependent(phase) -> None:
             f"moments, whose components are in the old axes")
 
 
-def _moved(parameter, value: float, vary: bool | None, bounds=(-math.inf, math.inf)):
+def _moved(parameter, value: float, setting, bounds=(-math.inf, math.inf)):
     """A transformed number, with no esd, since that was the old axis's.
 
-    ``bounds`` are the new axis's.  The value is kept inside them, since the
-    round trip through the metric can put one that sat on its bound 1e-15 past.
+    ``setting`` is :func:`_carried_settings`'s: the flag, and whether a file
+    stated it.  ``bounds`` are the new axis's.  The value is kept inside them,
+    since the round trip through the metric can put one that sat on its bound 1e-15 past.
     """
     lo, hi = bounds
     return parameter.model_copy(update={
-        "value": min(max(float(value), lo), hi), "vary": vary, "expr": None, "stderr": None,
-        "min": lo, "max": hi})
+        "value": min(max(float(value), lo), hi), "vary": setting[0], "vary_from_file": setting[1],
+        "expr": None, "stderr": None, "min": lo, "max": hi})
 
 
 #: The two axes each cell angle and each U^ij lies between.
@@ -336,15 +337,24 @@ def _carried_settings(owner, old_groups: dict, new_groups: dict, moves: set, tie
     free.  A parameter symmetry fixes (not in ``moves``) never moves, so its
     flag is not read unless its group holds nothing else, and a tied one
     (``ties``) is read as the parameter it follows, as ``ParameterTable`` does.
+    Each comes with whether another program's file stated it.
     """
-    from ..schemas.common import combined_setting
-
     out = {}
     for name, group in new_groups.items():
         sources = [n for n, g in old_groups.items() if g == group]
         sources = [n for n in sources if n in moves] or sources
-        out[name] = combined_setting(getattr(owner, (ties or {}).get(n, n)).vary for n in sources)
+        old = [getattr(owner, (ties or {}).get(n, n)) for n in sources]
+        out[name] = _one_setting((p.vary, p.vary_from_file) for p in old)
     return out
+
+
+def _one_setting(settings) -> tuple[bool | None, bool]:
+    """One flag from several, a file's where every flag that decides it was one."""
+    from ..schemas.common import combined_setting
+
+    settings = list(settings)
+    vary = combined_setting(v for v, _ in settings)
+    return vary, vary is not None and all(f for v, f in settings if v is vary)
 
 
 def _cell_ties(sg) -> tuple[dict, dict]:
@@ -371,11 +381,9 @@ def _shared_by_ties(settings: dict, bounds: dict, ties: dict) -> None:
     disjoint only by the values' rounding, or where the old cell broke its own
     symmetry.  The gap between them is then the box.
     """
-    from ..schemas.common import combined_setting
-
     for source in set(ties.values()):
         members = [source, *(n for n, s in ties.items() if s == source)]
-        setting = combined_setting(settings[n] for n in members)
+        setting = _one_setting(settings[n] for n in members)
         boxes = [bounds[n] for n in members if n in bounds]
         settings.update(dict.fromkeys(members, setting))
         if boxes:

@@ -28,6 +28,7 @@ unchanged, while a scoped glob (``pattern.1.*``) targets one.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import fnmatch
 import math
@@ -2475,6 +2476,37 @@ class MultiParameterTable:
                         and before[h].get(e.path) != table.setting(e.path)):
                     changed[self._canonical(h, e.path)] = None
         return list(changed)
+
+    @contextlib.contextmanager
+    def replacing_file_settings(self, replaces: bool = True):
+        """``Refinement._replacing_file_settings`` on every pattern's models.
+
+        Each flag a file stated goes back to the plan, and an exception inside
+        puts them back: the fit was refused before any work.
+        """
+        took = []
+        for h, table in enumerate(self.tables if replaces else ()):
+            own = table.model_parameters(self.structures[h], self.instruments[h])
+            rows = {p: q.vary for p, q in own.items() if q.vary_from_file}
+            if rows:
+                took.append((table, own, rows))
+                table.change_setting(rows, None)
+                for p in rows:
+                    own[p].vary = None
+        if took:
+            self._rebuild_columns()
+        try:
+            yield
+        except BaseException:
+            for table, own, rows in took:
+                for p, vary in rows.items():
+                    own[p].vary, own[p].vary_from_file = vary, True
+                for value in (True, False):
+                    table.change_setting([p for p in rows if rows[p] is value], value)
+                table._file_rows.update(rows)
+            if took:
+                self._rebuild_columns()
+            raise
 
     def would_free(self, path_globs: list[str]) -> list[str]:
         """The joint rows :meth:`set_vary` would free, with nothing touched.

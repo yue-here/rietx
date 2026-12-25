@@ -402,6 +402,11 @@ class Parameter(Base):
         fixes it: no stage frees it.  ``None``, the default, leaves it to
         the plan.  Whether a row is free in the working table now is a
         different fact, ``ParameterRow.free``.
+    vary_from_file:
+        Whether ``vary`` was read from another program's file (WP-2341).  A
+        fit that names a plan sets such a row back to ``None`` first; a
+        setting made in rietx holds through any plan.  Assigning ``vary``
+        makes it ``False``.
     min, max:
         Inclusive bounds passed to the bounded minimiser, which refines the
         value in these units (WP-1938).  A ``transform`` written before
@@ -413,10 +418,23 @@ class Parameter(Base):
 
     value: float
     vary: bool | None = None
+    vary_from_file: bool = False
     min: float = -math.inf
     max: float = math.inf
     unit: str | None = None
     stderr: float | None = None
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        super().__setattr__(name, value)
+        if name == "vary" and self.vary_from_file:
+            super().__setattr__("vary_from_file", False)
+
+    def model_copy(self, *, update: Mapping[str, Any] | None = None,
+                   deep: bool = False) -> "Parameter":
+        """Pydantic's; an ``update`` of ``vary`` alone is the caller's setting."""
+        if update and "vary" in update and "vary_from_file" not in update:
+            update = {**update, "vary_from_file": False}
+        return super().model_copy(update=update, deep=deep)
 
     @model_validator(mode="before")
     @classmethod
@@ -486,6 +504,32 @@ class Parameter(Base):
                  max: float = math.inf) -> "Parameter":
         """A parameter bounded below at zero."""
         return cls(value=value, vary=vary, min=0.0, max=max, unit=unit)
+
+
+def file_setting(vary: bool | None) -> dict[str, bool | None]:
+    """The ``Parameter`` keywords of a refine flag another program's file states.
+
+    ``None`` is a parameter the file says nothing about: it is left to the
+    plan and carries no mark (WP-2341, D2).
+    """
+    return {"vary": vary, "vary_from_file": vary is not None}
+
+
+def file_settings(model: object) -> list["Parameter"]:
+    """Every ``Parameter`` in ``model`` whose setting came from a file (WP-2341).
+
+    Walks nested schemas, lists and dict values, as :func:`leave_to_plan` does.
+    """
+    if isinstance(model, Parameter):
+        return [model] if model.vary_from_file else []
+    if isinstance(model, BaseModel):
+        return [p for name in type(model).model_fields
+                for p in file_settings(getattr(model, name))]
+    if isinstance(model, (list, tuple)):
+        return [p for item in model for p in file_settings(item)]
+    if isinstance(model, dict):
+        return [p for item in model.values() for p in file_settings(item)]
+    return []
 
 
 def combined_setting(settings) -> bool | None:

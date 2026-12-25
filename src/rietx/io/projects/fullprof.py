@@ -206,7 +206,7 @@ from ...crystallography.twins import (
     message_notes,
     renamed_labels,
 )
-from ...schemas.common import Diagnostic, Parameter
+from ...schemas.common import Diagnostic, Parameter, file_setting
 from ..formats.base import decode
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -4336,13 +4336,12 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     concatenated*). A file with one pattern needs none.
 
     ``Biso`` is FullProf's B and rietx's ``biso`` is also B — no 8π²
-    conversion. The codewords' refine flags on the cell, the coordinates, the
-    displacement parameters, the scale and the moments are decoded and not yet
-    carried (WP-2341): every parameter arrives left to the plan
-    (``vary=None``).  ``vary`` is now the caller's setting, and a flag from a
-    file needs a record that it came from one before a plan can replace it,
-    as ruled 2026-12-07 (WP-2341 task B2).  Until then the file's flags would
-    read as the caller's own fixes.
+    conversion. **The refine flags are the file's** (WP-2341): a codeword on
+    the cell, a coordinate, Biso or the scale sets ``vary=True``, a codeword of
+    0 sets ``False``, and each is marked ``vary_from_file``.  A fit that names
+    no plan follows them; a named plan replaces them.  The occupancy's codeword
+    is not carried, since rietx's occupancy is not the file's number, and a
+    moment's is not either: both stay ``None``.
 
     The one repair this reader makes on a value it hands to the ``Structure`` is
     the species spelling: :func:`normalize_species` reads FullProf's ``CR`` as
@@ -4635,7 +4634,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             dropped_cell_ties.append((f"phases.{structure_index}.cell", group))
 
         def _p(value: Value, what: str, **kw):
-            """One rietx Parameter, its file flag checked and left to the plan.
+            """One rietx Parameter with the refine flag its codeword states.
 
             The tri-state is **not** collapsed here. ``vary is None`` means the
             codeword column was absent from the line, so the file states no
@@ -4653,8 +4652,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                     f"slot, so an absent column is a damaged line rather than a "
                     f"held parameter, and reading it as vary=False would make it "
                     f"indistinguishable from one the file genuinely fixed.")
-            del free    # decoded, carried from WP-2341 task B2
-            return rx.Parameter(value=value.value, **kw)
+            return rx.Parameter(value=value.value, **file_setting(free), **kw)
 
         # `rx.Cell` and the atoms are built *inside* the try with the phase: a
         # pydantic refusal on a degenerate cell length or an out-of-bound

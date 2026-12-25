@@ -2458,7 +2458,8 @@ class JointRefinement:
         """Set to refine every parameter ``preset`` refines, in every pattern.
 
         :meth:`Refinement.use_preset <rietx.refine.Refinement.use_preset>` on
-        the joint table: a parameter already set keeps its setting, and
+        the joint table: a parameter already set keeps its setting, a flag
+        read from another program's file is replaced, and
         ``instrument_calibrate`` is refused.  ``lab_bragg_brentano`` also ties
         H/L to S/L in every pattern that declares no slit height, and
         :meth:`untie` releases it.  Returns the rows it changed, the tied ones included.
@@ -2470,6 +2471,8 @@ class JointRefinement:
                 f"{preset!r} solves to a tighter tolerance than a flag can carry. "
                 f"Run it as a plan: ref.fit(data, plan={preset!r}).")
         plan = _resolve_joint_plan(preset, "rietveld", self.mtable)
+        with self.mtable.replacing_file_settings():
+            pass
         paths = self.mtable.would_free([g for s in plan.stages for g in s.turn_on])
         changed = (self.mtable.write_settings(paths, True, undecided_only=True)
                    if paths else [])
@@ -2735,44 +2738,47 @@ class JointRefinement:
         # the one crossing of the plan mirror (WP-1110, WP-2102): a preset
         # name, a ``PlanSpec`` or a plan, read as ``Refinement.fit`` reads it
         # each pattern's position correction from its own geometry (WP-2369)
-        plan = (self._plan_from_flags(mode) if plan is None
-                else _resolve_joint_plan(plan, mode, self.mtable))
-        plan, self._wavelength_note, self._tube_wavelength = (
-            settle_joint_wavelengths(plan, self.mtable))
-        for stage in plan.stages:
-            refuse_retired_scope([*stage.turn_on, *stage.turn_off],
-                                 f"JointRefinement.fit(), stage {stage.name!r}")
-        # a restraint this fit cannot evaluate, as ``Refinement.fit`` asks it,
-        # of every pattern's table (WP-1995)
-        if mode == "rietveld":
-            for h, (s, t) in enumerate(zip(self.mtable.structures,
-                                           self.mtable.tables, strict=True)):
-                if _names_entries(s):
-                    _refuse_unreadable_rows(s, t, phase_modes(s, mode), h)
-        # an "auto" closing window is settled from the joint table's rows, as
-        # ``Refinement.fit`` settles it from its table (#1854)
-        plan = plan._settled_for(self.mtable.would_free(plan._stage_globs()))
-        if not plan.stages:
-            # refused before an event is emitted or a run recorded, as
-            # ``Refinement.fit`` refuses it (WP-1110 item 6)
-            raise ValueError("a plan with no stages refines nothing: every "
-                             "stage is a group of parameters to free, so an "
-                             "empty list frees none")
-        check_staged(staged, plan)
-        self._refuse_unhonoured_settings(plan, mode)
-        if staged is False:
-            plan = _all_at_once(plan)
-        _refuse_one_window_across_axes(two_theta_limits, data)
-        limits = _normalize_limits(two_theta_limits, n)
-        # every pattern, since each has its own Rwp beside the pooled one
-        for i, (d, lim) in enumerate(zip(data, limits, strict=True)):
-            require_counts(d, f"JointRefinement.fit(), pattern "
-                              f"{i} of {n}", two_theta_limits=lim)
-        weights = [1.0] * n if weights is None else list(weights)
-        if len(weights) != n or any(w <= 0 for w in weights):
-            raise ValueError("weights must be one positive number per pattern")
-        # before a run is recorded or an event emitted (WP-1949)
-        _refuse_joint_preview(events)
+        # a plan replaces the flags a file stated, unless the fit is refused
+        # before any work (WP-2341, D2)
+        with self.mtable.replacing_file_settings(plan is not None):
+            plan = (self._plan_from_flags(mode) if plan is None
+                    else _resolve_joint_plan(plan, mode, self.mtable))
+            plan, self._wavelength_note, self._tube_wavelength = (
+                settle_joint_wavelengths(plan, self.mtable))
+            for stage in plan.stages:
+                refuse_retired_scope([*stage.turn_on, *stage.turn_off],
+                                     f"JointRefinement.fit(), stage {stage.name!r}")
+            # a restraint this fit cannot evaluate, as ``Refinement.fit`` asks it,
+            # of every pattern's table (WP-1995)
+            if mode == "rietveld":
+                for h, (s, t) in enumerate(zip(self.mtable.structures,
+                                               self.mtable.tables, strict=True)):
+                    if _names_entries(s):
+                        _refuse_unreadable_rows(s, t, phase_modes(s, mode), h)
+            # an "auto" closing window is settled from the joint table's rows, as
+            # ``Refinement.fit`` settles it from its table (#1854)
+            plan = plan._settled_for(self.mtable.would_free(plan._stage_globs()))
+            if not plan.stages:
+                # refused before an event is emitted or a run recorded, as
+                # ``Refinement.fit`` refuses it (WP-1110 item 6)
+                raise ValueError("a plan with no stages refines nothing: every "
+                                 "stage is a group of parameters to free, so an "
+                                 "empty list frees none")
+            check_staged(staged, plan)
+            self._refuse_unhonoured_settings(plan, mode)
+            if staged is False:
+                plan = _all_at_once(plan)
+            _refuse_one_window_across_axes(two_theta_limits, data)
+            limits = _normalize_limits(two_theta_limits, n)
+            # every pattern, since each has its own Rwp beside the pooled one
+            for i, (d, lim) in enumerate(zip(data, limits, strict=True)):
+                require_counts(d, f"JointRefinement.fit(), pattern "
+                                  f"{i} of {n}", two_theta_limits=lim)
+            weights = [1.0] * n if weights is None else list(weights)
+            if len(weights) != n or any(w <= 0 for w in weights):
+                raise ValueError("weights must be one positive number per pattern")
+            # before a run is recorded or an event emitted (WP-1949)
+            _refuse_joint_preview(events)
 
         stream = _attach_progress(as_event_stream(events), progress)
         # beside the caller's stream, never inside it, and once per job
