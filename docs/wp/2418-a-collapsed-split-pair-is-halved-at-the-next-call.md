@@ -1,6 +1,6 @@
 # WP-2418 — a collapsed split pair is halved again at the next call
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a call after a fit now keeps the fit's settings, site counts and free directions; one leave-one-out fault is open, and recording the count on the history node waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-25 — a call after a fit now keeps the fit's settings, site counts and free directions, and a joint fit's leave-one-out shifts are right; recording the count on the history node waits on Yue
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-24 — what is left is `replay`, a checkout and a series' next pattern on the few fits where a split pair collapses, and `SITE_MULTIPLICITY_KEPT` reports it
@@ -38,11 +38,14 @@ the end of every call. The split-site test reads the fit's own split
       On the toy's mirror `dof.1` changes from y to z, and `_record_free_paths` writes the fit's old
       names after `_write_back` has carried them. So the next stage frees a z the caller had held.
       Older than the 2026-12-24 work, and it needs a DOF freed by name, not by `dof.*`.
-- [ ] A joint fit's leave-one-out refits (`JointRefinement._leave_one_out`, opt-in) start from the
+- [x] A joint fit's leave-one-out refits (`JointRefinement._leave_one_out`, opt-in) start from the
       answer, where a coordinate's step is zero again, and the shift is read against the fit's
       whole step. A coordinate three patterns agree on reads 26 to 28 joint esds. The same call
       passes the fit's DOF names to refits that number a collapsed site afresh. Read an anchored
       row's shift from zero, and its name through `numbering_moves`.
+- [ ] `JointRefinement.refit(result=)` on a fresh object starts a rigid body from the orientation and
+      torsion angles it was built with, and not from the result's: those rows read 0 after every
+      commit, and the result carries no orientation. Found by reading on 2026-12-24, not measured.
 - [ ] Yue's: record it on the history node, so that `replay` keeps it. This is a stored-format
       change.
 
@@ -55,6 +58,76 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 - WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
+
+### 2026-12-25 — ghostshift runner, PR #2642.
+
+A joint fit can be repeated without each pattern in turn, to see which pattern pulls the shared
+answer. For an atom's position the reported pull was wrong: three patterns that agreed were each
+reported as pulling a boron atom by some 27 standard deviations. For a rigid body's rotation or
+a torsion the reported pull was always zero, so a pattern that did disagree went unseen. Both now
+equal the difference between the fitted structures. The same zero stood in the comparison of two
+nested fits, where a clearly needed torsion was given no significance, and that is fixed too.
+
+*Done.*
+- `joint._shift_from_answer` reads each kind of row from the joint answer. A site DOF or a body
+  origin's is already the shift, since a refit begins at the answer. A body's turn and a torsion's
+  twist come from the body's record, through the new `ParameterTable.turns_since`. A dihedral and a
+  moment angle are compared modulo a turn. Any other row is a difference, as before.
+- The refits take the free set in the numbering they use (`numbering_moves`). A direction the landed
+  site no longer has is named in the row, with no shift.
+- `compare_freed` and `predict_then_verify` read a freed turn or twist the same way.
+
+*Measured* (Windows, `[dev]`, Python 3.12, simulated patterns, shifts in joint esds).
+- Three patterns of one specimen, B's x started 0.0057 off:
+
+  | left out | before | after |
+  |---|---|---|
+  | 0 | +27.1 | under 0.18 |
+  | 1 | +27.8 | +0.78 |
+  | 2 | +26.1 | −0.91 |
+
+- Two patterns whose models differ, against a plain fit of the kept pattern from the first start,
+  compared by coordinate, orientation and angle:
+
+  | row | before | after | independent fit |
+  |---|---|---|---|
+  | B's x | +19, +14 | +2.7, −2.6 | +2.66, −2.61 |
+  | cell edge | +24.4, −24.5 | +24.4, −24.5 | +24.37, −24.49 |
+  | body origin, x | −103, −143 | +20.0, −20.3 | +20.00, −20.34 |
+  | body turn, 2nd axis | 0, 0 | +15.9, −17.0 | +15.87, −16.96 |
+  | torsion | 0, 0 | +26.9, −27.0 | +26.95, −26.98 |
+
+- An oxygen that lands on a mirror, x and y freed by name: x read −70 with y's old name freeing z.
+  It now reads ±0.5, and z stays put.
+- `compare_freed` on a torsion freed at 27° that landed at 30°: t read 0.0 beside a ΔBIC of +635, and
+  reads 75 now.
+- Final code, before main at 5d53abe52 was merged in: fast suite 24164 passed, 643 skipped, 44
+  expected failures, 11 of them this session's new cases and no new skip. Slow rows of 23 gate files:
+  25 passed. No acceptance value moved. `tests.reader_output`: no change. The new cases cost 11 s of
+  the fast run, and every one fails on main or on the first draft.
+- After the merge: the new file, `test_compare_freed.py` and `test_docs_consistency.py` pass.
+- Vale did not run here (its Microsoft style is not installed). No page it reads changed.
+
+- `/code-review high --fix` found three, all fixed: a refit's constructor merges a site stopped just
+  beside a mirror onto it, so the numbering is now read off the refit's own tables; a linear body's
+  turn included the turn about its own axis, which moves no atom; and a direction coupled with
+  another was called fixed.
+
+*Siblings checked, already right.* A named variable driving a coordinate, or any tie of the caller's:
+`leave_one_out=True` refuses both before any work. A series' `direction="both"`, its steps and its
+discontinuity test skip relative rows and turns and read the coordinates. `compare_rivals` compares
+χ² alone. `compare_freed` already read a coordinate through its x, y, z. A warm refit is judged on
+the fit's statistics. The GUI's disagreement column and run summary skip relative rows.
+
+*Left on purpose.*
+- The GUI's run summary quotes the largest shift, and a Z-matrix dihedral that crosses ±180° would
+  read there as a whole turn. Read, not measured.
+- A refit reads a coordinate's shift at two figures in its message, as before. `value` has it whole.
+- Where the special position couples two directions, such as (x, x, z), the refit frees the pair and
+  the row says no shift is read for either. Their one shift would need an esd for the pair.
+
+*Next.* Yue's decision on the stored field. The `refit(result=)` task needs a place for a body's
+orientation in a result, so it belongs with that decision.
 
 ### 2026-12-24 (2nd session) — ghostshift runner, PR #2637.
 
