@@ -265,7 +265,8 @@ def test_a_formula_tie_holds(two_phases):
     assert solution.verdict == "solved", solution.reason
     for trial in solution.trials:
         a, b = (at.biso.value for at in trial._structure.phases[0].atoms[:2])
-        assert b != 0.3               # the variable refined
+        # the variable refined here too, and took both atoms along
+        assert b != ref.fitted_structure.phases[0].atoms[1].biso.value
         assert b == pytest.approx(a / 2 + 0.1, abs=1e-12)
 
 
