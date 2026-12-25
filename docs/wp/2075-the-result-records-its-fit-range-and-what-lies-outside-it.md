@@ -136,8 +136,10 @@ as before.
 
 - `d_limits` on a scan is Bragg's law at the primary wavelength, with no zero shift: it is how the
   package already writes the d of a measured channel (`_pd_proc_d_spacing`), and with the zero in
-  it a repeated fit would cut other channels once the zero had refined. On a bank it is the
-  calibration, TZERO included. GSAS-II's scan conversion takes the zero off.
+  it a repeated fit would cut other channels once the zero had refined. GSAS-II's conversion
+  (`G2lattice.Pos2dsp`) takes the zero off, so a competent refiner can disagree. The difference is
+  each edge moved by the zero shift. On a bank it is the calibration, TZERO included, so there a
+  repeated fit does convert again at the refined values.
 - What is stored after `d_limits` is the window it became. The Å typed are not stored.
 - A figure's window changes too (Rule 5, *Convention*): it read µs under `two_theta_limits`.
 - A lower limit under λ/2 leaves the scan's high-angle end open. d ≤ 0 is refused.
@@ -256,6 +258,8 @@ Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
     the same channels to the bit (`tests/test_fit_window.py`). `project.json` is unchanged, since a
     project holds no bank. The key is under schema 0.64, which no release carries yet.
   - A fit by `d_limits` equals the fit by the degrees they become, bit for bit.
+  - The generality reviewer read the audit rows: the seven defaults hold. Its text fixes, and a
+    refusal of `d_limits` wholly under λ/2, are in.
   - A range outside the pattern is now refused at the call on a scan too, with the pattern's range.
   - Open for Mike: whether a joint fit of a scan and a bank should take one pair of each keyword.
     It is refused today, and a list with `None` does the job.

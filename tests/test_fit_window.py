@@ -77,6 +77,7 @@ def test_a_d_under_half_the_wavelength_leaves_the_scan_open(scan):
     ({"d_limits": (2.0, 2.0)}, "d_limits must run low to high.*empty"),
     ({"d_limits": (0.0, 2.0)}, "^here: d_limits are d-spacings in Å and must be positive"),
     ({"d_limits": 2.0}, r"^here: d_limits takes a \(low, high\) pair, not 2\.0$"),
+    ({"d_limits": (0.01, 0.02)}, "lies at or under half the wavelength"),
     ({"d_limits": (200.0, 300.0)},
      r"^here: d_limits=\(200, 300\) Å, .* degrees here, lies outside the pattern, "
      r"whose channels run from .* degrees \(.* Å\)\.$"),

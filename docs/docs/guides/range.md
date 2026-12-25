@@ -50,8 +50,10 @@ To see where a pattern's signal stops, plot it before the fit with `data.plot()`
 ## Give the range in d-spacing
 
 `d_limits=(1.0, 3.0)` keeps the channels between 1 Å and 3 Å.
-rietx turns the two spacings into degrees or µs once, when the fit starts.
-The range does not move as the calibration refines, and the history and `RefinementResult.fit_range` record the degrees or µs it became.
+rietx turns the two limits into degrees or µs once, when the fit starts.
+The range does not move as that fit refines the calibration.
+A second `fit` with the same `d_limits` turns them again, with the calibration the first one reached.
+The history and `RefinementResult.fit_range` record the degrees or µs it became.
 
 On a scan, the angle is Bragg's law at the primary wavelength, with no zero shift.
 On a bank, the flight time is the bank's calibration, `tzero` included.

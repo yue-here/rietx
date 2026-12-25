@@ -6154,6 +6154,8 @@ ROWS: tuple[Row, ...] = (
                   "sigma <= 0 channels, but the outside spans are built from the limits and "
                   "regions alone, so a package default is never reported as the caller's "
                   "cut (sigma_rule.n_nonpositive_excluded counts those channels); "
+                  "for d_limits it holds the degrees schemas.pattern.fit_window made of them, "
+                  "and the Å are not kept; a time-of-flight bank has no such record; "
                   "the record moves no value and gates nothing. The file's range, the limits "
                   "and regions as asked and as applied, and each unfitted span's share of "
                   "the file's counts are arithmetic on the pattern")),

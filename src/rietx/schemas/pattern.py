@@ -587,14 +587,16 @@ def fit_window(pattern, where: str, *, instrument: object = None,
       misses a pattern is that pattern's failure, not the series'.
 
     ``d_limits`` is converted here, once, at the instrument's values as they
-    stand.  On a scan 2θ = 2·arcsin(λ/2d) at the primary wavelength, the
-    d-spacing ``_pd_proc_d_spacing`` gives a measured 2θ (IUCr powder
-    dictionary): **no zero shift is applied**.  On a bank it is the calibration
+    stand.  On a scan 2θ = 2·arcsin(λ/2d) at the primary wavelength, and **no
+    zero shift is applied**: it is the d-spacing rietx's own CIF writer gives a
+    measured 2θ (``_pd_proc_d_spacing``, whose dictionary entry says Bragg's law
+    and names no correction).  On a bank it is the calibration
     itself, TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d
     (:meth:`~rietx.schemas.instrument.TOFSource.tof_from_d`).  The window that
-    comes back is fixed: a calibration refined later does not move it.  A lower
+    comes back is fixed for that call: a calibration it refines does not move it,
+    and a second call converts at the values the first one reached.  A lower
     limit under λ/2 leaves the high-angle end of a scan open, since no
-    reflection of that line lies there.
+    reflection of that line lies there; both limits under it are refused.
     """
     from .project import check_interval
 
@@ -651,6 +653,10 @@ def _window_from_d(pattern: PatternData, where: str, instrument,
     source = instrument.source
     if pattern.axis == "two_theta":
         lam = source.primary_wavelength
+        if d_hi <= 0.5 * lam:
+            raise ValueError(
+                f"{where}: d_limits=({d_lo:g}, {d_hi:g}) Å lies at or under half the "
+                f"wavelength ({0.5 * lam:.4g} Å), the shortest d-spacing a scan reaches")
         hi, lo = (math.degrees(2.0 * math.asin(min(1.0, lam / (2.0 * d))))
                   for d in (d_lo, d_hi))
         return lo, hi
