@@ -97,5 +97,5 @@ such difference is a row below. What this package cannot represent at all raises
 | `RECIPE_ZERO_WEIGHT_EXCLUDED` | (info) Assume the pattern's channel count is the fitted count. The excluded points are in `excluded_regions` |
 | `RECIPE_BOUND_HONOURED` | (info) Read a `BOUND_HIT` on this path as a bug. PowderLine documents the 4-tuple's `min`/`max` as *not implemented in GSAS-II*; honouring it is the conservative reading and a **recorded difference** from the reference engine, not an accident |
 | `RECIPE_SCHEMA_UNTESTED` | (info) Nothing to act on. PowderLine's models allow extra fields, so the recipe is read anyway, and a field that changed meaning is read with its old one. If a value looks wrong, read that version's change notes |
-| `RECIPE_VALUE_DEFAULTED` | (warning) Quote a Biso or a weight fraction. The recipe states no polarisation, so K is APS 11-BM's 0.99 |
+| `RECIPE_VALUE_DEFAULTED` | (warning) Quote a Biso or a weight fraction. No polarisation is stated, so K is APS 11-BM's 0.99 |
 | `RECIPE_NOTHING_REFINED` | (warning) Read the answer as a refinement. The plan has one stage that frees nothing, so the model is evaluated at its declared values: a simulation |
