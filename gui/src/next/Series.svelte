@@ -77,6 +77,7 @@
   import { cutShort, type Watch } from "./watch";
   import { fileText, scanMembers, sigmaText, type ScanFacts } from "./seriesscans";
   import { defaultPlotted, type TrendsView } from "./seriestrends";
+  import { escapeDrops } from "../lib/typedbox";
   import {
     fittingLine, modelText, planText, rangeText, seeds, startedFromAt, walkStart, warningsText,
   } from "./seriesfirst";
@@ -884,7 +885,7 @@
                 <td class="fname" title={fileText(p)}>{fileText(p)}</td>
                 <td class="r" class:num={!!watch}>{#if watch}{xText(p.x)}{:else}<input class="num coord" inputmode="decimal" value={xText(p.x)}
                   aria-label="{axis} of {p.label}" disabled={!editable}
-                  onchange={(ev) => setX(i, ev.currentTarget)}
+                  onchange={(ev) => setX(i, ev.currentTarget)} use:escapeDrops
                   onpaste={(ev) => pasteX(i, ev)}
                   title="Type this pattern's value. Paste a column to fill the rows below." />{/if}</td>
                 <td class="r num">{p.n_points.toLocaleString("en")}</td>
@@ -927,7 +928,7 @@
       <div class="field">
         <span class="label">Axis</span>
         <input class="axis" value={axis} disabled={!editable} aria-label="What the series coordinate is called"
-          onchange={(ev) => setAxis(ev.currentTarget)} title="Name the coordinate, for example Temperature" />
+          onchange={(ev) => setAxis(ev.currentTarget)} use:escapeDrops title="Name the coordinate, for example Temperature" />
       </div>
       <div class="field">
         <span class="label">Order</span>
@@ -967,7 +968,7 @@
           <span class="label">Carried over</span>
           <input class="carry" value={carryText} disabled={!editable}
             aria-label="Parameters carried from one pattern to the next"
-            onchange={(ev) => setCarry(ev.currentTarget)}
+            onchange={(ev) => setCarry(ev.currentTarget)} use:escapeDrops
             title="List the parameters each pattern takes from the one before" />
         </div>
         <!-- the project's protocol, quoted and never offered here

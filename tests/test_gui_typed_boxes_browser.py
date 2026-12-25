@@ -1,0 +1,242 @@
+"""What is typed in a box is kept or dropped as the person asked (GUI hunt 3).
+
+Enter keeps it, Escape drops it, a click elsewhere keeps it, in every box that is
+taken as it is left. Enter in the value popover used to close it before the box's
+`change`, so a typed limit, target or σ was lost and nothing said so. The presses
+here are a person's: mouse clicks, and keys one at a time.
+
+Driven through playwright, so the module skips where it or a chromium is missing.
+That includes CI, where `gui/src/next/popoverBoxes.test.ts` holds the popover.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+playwright = pytest.importorskip("playwright")
+
+from tests.test_gui_inventory_browser import (  # noqa: E402
+    _btn,
+    _frames,
+    _model,
+    _open,
+    _revert,
+    _see,
+    _serve,
+    browser,  # noqa: F401 - the shared fixture
+)
+
+pytestmark = pytest.mark.xdist_group("gui-typed-boxes")
+
+BISO = "phases.0.atoms.B.biso"
+#: the synthetic pattern's ends, in degrees 2θ
+LO, HI = 3.0, 24.0
+
+
+@pytest.fixture(scope="module")
+def served(tmp_path_factory):
+    httpd, client = _serve(tmp_path_factory, "typed-boxes", phases=1, region=False,
+                           fit={"kind": "fit"})
+    try:
+        yield httpd.link, client
+    finally:
+        httpd.shutdown()
+
+
+@pytest.fixture
+def page(browser, served):  # noqa: F811
+    page = _open(browser, served[0])
+    yield page
+    errors = page.errors
+    page.close()
+    assert not errors, errors
+
+
+def _value(page, path: str = BISO):
+    """Open the editor on a value, and give its popover."""
+    ink = page.locator(f'.params button.ink[data-path="{path}"]').first
+    ink.evaluate("e => e.scrollIntoView({block: 'center'})")
+    ink.click()
+    page.locator("input.editor").wait_for()
+    return page.locator("#value-popover")
+
+
+def _box(page, name: str):
+    return page.locator("#value-popover").get_by_role("textbox", name=name, exact=True)
+
+
+def _type(page, name: str, text: str, key: str | None = None) -> None:
+    """Click a box of the popover, type over it, and press ``key``."""
+    _box(page, name).click()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.press("Delete")
+    page.keyboard.type(text)
+    if key:
+        page.keyboard.press(key)
+    _frames(page)
+
+
+def _apply(page) -> None:
+    _btn(page.locator(".actions"), "Apply").click()
+    page.wait_for_function("() => !document.querySelector('.actions').textContent.includes('pending')",
+                           timeout=15_000)
+    _frames(page)
+
+
+def _row(client, path: str = BISO) -> dict:
+    return next(r for r in client.get("/api/params")[1]["parameters"] if r["path"] == path)
+
+
+def _restraint(client) -> dict | None:
+    phase = client.get("/api/structure")[1]["structure"]["phases"][0]
+    return next((r for r in phase.get("restraints") or [] if r.get("path") == BISO), None)
+
+
+def _open_popover(page) -> bool:
+    return page.locator("#value-popover").count() > 0
+
+
+def test_a_limit_typed_and_entered_is_applied(page, served):
+    _, client = served
+    _value(page)
+    _type(page, "lower limit", "0.01", "Enter")
+    assert not _open_popover(page)
+    _apply(page)
+    assert float(_row(client)["lo"]) == 0.01
+
+    # Escape drops the box it is pressed in, and what Tab left before it stays
+    _value(page)
+    _type(page, "lower limit", "0.02", "Tab")
+    page.keyboard.type("7")
+    page.keyboard.press("Escape")
+    _frames(page)
+    assert not _open_popover(page)
+    _apply(page)
+    row = _row(client)
+    assert (float(row["lo"]), row["hi"]) == (0.02, "Infinity"), row
+
+    # a click on empty ground keeps the limit and closes the popover
+    _value(page)
+    _type(page, "upper limit", "9")
+    page.locator(".topbar").click(position={"x": 700, "y": 4})
+    _frames(page)
+    assert not _open_popover(page)
+    _apply(page)
+    assert float(_row(client)["hi"]) == 9.0
+
+
+def test_a_restraint_typed_and_entered_is_applied(page, served):
+    _, client = served
+    popover = _value(page)
+    popover.get_by_role("checkbox").click()
+    _type(page, "restraint target", "0.4")
+    _type(page, "restraint sigma", "0.05", "Enter")
+    assert not _open_popover(page)
+    _apply(page)
+    kept = _restraint(client)
+    assert (kept["target"], kept["sigma"]) == (0.4, 0.05), kept
+
+    # an emptied target is refused where it stands, and never a target of 0
+    popover = _value(page)
+    _type(page, "restraint target", "", "Enter")
+    _see(popover.get_by_text("A target is a number."))
+    page.locator(".topbar").click(position={"x": 700, "y": 4})
+    _frames(page)
+    assert _open_popover(page)
+    page.keyboard.press("Escape")
+    _frames(page)
+    assert not _open_popover(page)
+    assert "pending" not in page.locator(".actions").text_content()
+    assert _restraint(client)["target"] == 0.4
+
+
+def test_a_variables_limits_are_read_together(page, served):
+    _, client = served
+    panel = page.locator("section.model")
+    add = _btn(panel, "Add user variable")
+    add.evaluate("e => e.scrollIntoView({block: 'center'})")
+    add.click()
+    page.keyboard.type("Bm")
+    page.keyboard.press("Tab")
+    page.keyboard.type("0.5")
+    page.keyboard.press("Enter")
+    _apply(page)
+    _value(page, "vars.Bm")
+    _type(page, "upper limit", "1", "Enter")
+    _apply(page)
+    # a new range above the old one: the lower limit waits for the upper
+    _value(page, "vars.Bm")
+    _type(page, "upper limit", "4")
+    _type(page, "lower limit", "0.25", "Enter")
+    assert not _open_popover(page)
+    _apply(page)
+    row = _row(client, "vars.Bm")
+    assert (row["lo"], row["hi"]) == (0.25, 4.0), row
+
+
+def test_a_sliders_typed_number_is_kept_by_a_click_elsewhere(page):
+    _model(page, "Interactive")
+    number = page.locator("button[aria-label^='Type a value for']").first
+    _see(number)
+    was = number.inner_text()
+    number.click()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("1.25e-4")
+    page.locator(".interactive h3").first.click()
+    _frames(page)
+    now = number.inner_text()
+    assert now != was and now.replace("\n", "").startswith("12.5"), (was, now)
+    _revert(page)
+    number.click()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("1.5e-4")
+    page.keyboard.press("Escape")
+    _frames(page)
+    assert number.inner_text() == was
+
+
+def test_escape_in_a_bound_drops_it_and_a_click_elsewhere_keeps_it(page, served):
+    _, client = served
+    assert client.post("/api/project", {"excluded_regions": [[15.0, 16.0]]})[0] == 200
+    page.reload()
+    page.locator(".pattern .host .u-over").first.wait_for()
+    regions = lambda: client.get("/api/project")[1]["doc"]["excluded_regions"]  # noqa: E731
+    try:
+        bar = _select(page, 15.6, "Excluded region")
+        box = bar.get_by_role("textbox", name="From")
+        box.click()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("9")
+        page.keyboard.press("Escape")
+        _frames(page)
+        assert box.input_value() == "15.000"
+        _btn(bar, "Close").click()
+        _frames(page, 20)
+        assert regions() == [[15.0, 16.0]]
+
+        bar = _select(page, 15.6, "Excluded region")
+        bar.get_by_role("textbox", name="From").click()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("15.25")
+        page.locator(".topbar").click(position={"x": 700, "y": 4})
+        for _ in range(60):
+            if regions() == [[15.25, 16.0]]:
+                break
+            _frames(page)
+        assert regions() == [[15.25, 16.0]]
+    finally:
+        assert client.post("/api/project", {"excluded_regions": []})[0] == 200
+
+
+def _select(page, two_theta: float, name: str):
+    """Click the plot at ``two_theta`` until the object there shows its bar."""
+    over = page.locator(".pattern .host .u-over").first
+    bar = page.get_by_role("toolbar", name=name)
+    for _ in range(60):
+        box = over.bounding_box()
+        page.mouse.click(box["x"] + box["width"] * (two_theta - LO) / (HI - LO),
+                         box["y"] + box["height"] * 0.5)
+        _frames(page)
+        if bar.count():
+            return bar
+    raise AssertionError(f"no {name} bar after a click at {two_theta}")

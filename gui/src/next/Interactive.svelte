@@ -258,13 +258,27 @@
     if (event.key === "Escape") {
       typing = null;
       event.stopPropagation();
-    } else if (event.key === "Enter" && typed.trim() === opened) {
-      // the text as it opened is no edit, whatever the value's digits (WP-2223)
-      typing = null;
-    } else if (event.key === "Enter" && typedCheck && "value" in typedCheck) {
-      set(s, typedCheck.value);
-      typing = null;
+    } else if (event.key === "Enter") {
+      takeTyped(s);
     }
+  }
+
+  /** Take the typed number, or leave the box open on a refused one. */
+  function takeTyped(s: Slider) {
+    // the text as it opened is no edit, whatever the value's digits (WP-2223)
+    if (typed.trim() !== opened) {
+      if (!typedCheck || !("value" in typedCheck)) return;
+      set(s, typedCheck.value);
+    }
+    typing = null;
+  }
+
+  /** Leaving the box takes what it says, or drops a refused text, as an end's
+   *  field does. */
+  function typeBlur(s: Slider) {
+    if (typing !== s.path) return;
+    takeTyped(s);
+    typing = null;
   }
 
   function focusInput(node: HTMLInputElement) {
@@ -471,7 +485,7 @@
               <input class="typed mono" class:bad={typedCheck && "why" in typedCheck}
                 title={typedCheck && "why" in typedCheck ? typedCheck.why : tip("Type a value", "enter")}
                 aria-label={s.name} bind:value={typed} use:focusInput
-                onkeydown={(e) => typeKey(s, e)} onblur={() => (typing = null)} />
+                onkeydown={(e) => typeKey(s, e)} onblur={() => typeBlur(s)} />
             {/if}
             <button class="num mono tabular" class:ghosted={typing === s.path}
               aria-label={`Type a value for ${s.name}`} title="Click to type a value"

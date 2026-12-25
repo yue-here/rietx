@@ -78,6 +78,7 @@
   import { statusReadout, type StatusReadout } from "./readout";
   import { CURVE_WORDS, UNFITTED, midline } from "./words";
   import { tip as withKey } from "../lib/keys";
+  import { escapeDrops } from "../lib/typedbox";
 
   let {
     result,
@@ -1751,11 +1752,11 @@
       {#if chosen && selection}
         <div class="selbar" style:left="{barLeft}px" bind:clientWidth={barWidth} role="toolbar"
           aria-label={selection.kind === "range" ? "Fitted range" : "Excluded region"}>
-          <input class="num" aria-label="From" bind:value={loText} disabled={busy}
+          <input class="num" aria-label="From" bind:value={loText} disabled={busy} use:escapeDrops
             onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
             title={withKey("Move the lower edge", "enter")} />
           <span>–</span>
-          <input class="num" aria-label="To" bind:value={hiText} disabled={busy}
+          <input class="num" aria-label="To" bind:value={hiText} disabled={busy} use:escapeDrops
             onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
             title={withKey("Move the upper edge", "enter")} />
           <span class="unit">° 2θ</span>

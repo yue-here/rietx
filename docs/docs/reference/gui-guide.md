@@ -161,7 +161,8 @@ what the next drag does, and `Esc` cancels. One drag sets it and disarms.
 
 The range and each region are then objects on the plot. Click the shading to
 select one. A bar over it holds its bounds as two boxes you can type in, the
-channel count (`N of M channels` for the range), and a bin to delete it. `Delete`
+channel count (`N of M channels` for the range), and a bin to delete it. `Enter`
+or a click elsewhere takes a typed bound, and `Esc` drops it. `Delete`
 or `Option`-click removes the object under the pointer. A refused range or
 region says why in a note beside the bar.
 
@@ -466,10 +467,13 @@ plain row shows its padlock in the box's place while held.
 Where every row wears a padlock, the heading's padlock releases them all.
 
 Press a number to edit it. The editor opens over the number, wide enough for
-the whole value, so nothing else moves. `Enter` keeps the value, and `Esc` drops
-it. It opens in full, so `4.1568(2)` opens as `4.15678`. Unchanged text is no
-edit. Below the editor, `Limits` sets the value's lower and upper limit, and
-`Restrain` adds a restraint toward a target with a σ. A value at or near one
+the whole value, so nothing else moves. It opens in full, so `4.1568(2)` opens as
+`4.15678`. Unchanged text is no edit. Below the editor, `Limits` sets the value's
+lower and upper limit, and `Restrain` adds a restraint toward a target with a σ.
+`Enter` keeps what you typed, in the value or in a box below it, and so does a
+click elsewhere. `Tab` keeps it and moves to the next box. `Esc` drops the text
+you are typing. Text that cannot be kept, such as an empty target, leaves the
+editor open on the reason. A value at or near one
 of its limits is drawn in another colour, with a mark on that side.
 
 A value can follow a formula, as a spreadsheet cell can. Press `=` on the
@@ -620,14 +624,14 @@ and a laboratory source's range open on a linear track. Without a fit, another
 source's scale and nonzero width terms open on a logarithmic track.
 
 The range's ends sit in the fields at either end of the track. Type in one to
-move that end, and `Enter` takes it. An end that would pass the other end, or
+move that end, and `Enter` or a click elsewhere takes it. An end that would pass the other end, or
 the parameter's bound, is refused in red, and `Esc` puts it back. A range you
 set is kept when a fit moves the values. Click the parameter's name for its
 unit, the `Scale` (`Linear` or `Logarithmic`) and `Default`, which gives the
 default range back.
 
-Click the number to type a value, which opens in full. `Enter` takes a change
-and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter's
+Click the number to type a value, which opens in full. `Enter` or a click
+elsewhere takes a change, and `Esc` leaves it. It reads `1.5×10⁻³` too. A value outside the parameter's
 bounds is refused with the bound it crossed. `↺` puts one slider back at the
 last fit, which the mark on the track shows.
 

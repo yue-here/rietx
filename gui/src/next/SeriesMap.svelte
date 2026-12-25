@@ -51,6 +51,7 @@
   import { axisParts, coordText } from "./seriesrun";
   import type { Against } from "./seriestrends";
   import { CURVE_WORDS } from "./words";
+  import { escapeDrops } from "../lib/typedbox";
 
   interface MapHeader {
     n_rows: number;
@@ -865,7 +866,7 @@
       {#if fieldAt && cuts && cut != null}
         <label class="width" style:left="{fieldAt.x}px" style:top="{fieldAt.y}px">mean over
           <input class="num" inputmode="decimal" aria-label="Cut width in degrees 2θ"
-            value={String(roundWidth(width, step))} onchange={typed}
+            value={String(roundWidth(width, step))} onchange={typed} use:escapeDrops
             title="Set how wide a strip of 2θ the cut averages" />°</label>
       {/if}
     </div>
