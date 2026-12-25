@@ -729,6 +729,11 @@ def test_refit_names_the_excluded_regions_a_pattern_lacks(pair):
                                          "this pattern does not"):
         ref.refit(pair, result=saved, telemetry=False)
     assert {p: r.value for p, r in _rows(ref).items()} == before
+    # the regions are there and the channels are not the fit's: another file
+    hist = saved.patterns[0]
+    hist.two_theta = hist.two_theta[::2]
+    with pytest.raises(ValueError, match="not the pattern the result was fitted to"):
+        ref.refit(cut, result=saved, telemetry=False)
 
 
 # --- the retired scope (WP-2305) --------------------------------------------

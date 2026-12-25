@@ -5047,7 +5047,9 @@ def _saved_windows(result: RefinementResult, data: list[PatternData],
             raise ValueError(
                 f"{fitted}more: the result does not record the fit window, "
                 f"so pass {keyword} as it was fitted with")
-        left_out = ", ".join(f"({lo:g}, {hi:g})" for lo, hi in record.excluded_declared)
+        has = {tuple(r) for r in d.excluded_regions}
+        left_out = ", ".join(f"({lo:g}, {hi:g})" for lo, hi in record.excluded_declared
+                             if (lo, hi) not in has)
         raise ValueError(
             f"{fitted}{now} in the same window: "
             + (f"the fit left out excluded_regions=[{left_out}], which this "
