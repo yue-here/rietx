@@ -529,7 +529,7 @@ def test_the_refusal_names_both_ranges():
                           np.full_like(curve_tt, 100.0))
     message = str(excinfo.value)
     assert "10.0000-49.9900" in message and "10.0000-69.9800" in message
-    assert "two_theta_max" in message
+    assert "two_theta_limits" in message     # the argument fit() takes
 
 
 # ----------------------------------------------------------------------

@@ -462,8 +462,8 @@ def test_the_directory_argument_is_optional(monkeypatch, tmp_path):
     # both verbs ship on, and `--read-only` is how a reader declines them
     # (WP-1405 for stop, WP-1428 for the GUI launch)
     assert seen["allow_cancel"] is True and seen["allow_gui"] is True
-    main(["somewhere", "--port", "1234"])
-    assert seen["directory"] == "somewhere" and seen["port"] == 1234
+    main([str(tmp_path), "--port", "1234"])
+    assert seen["directory"] == str(tmp_path) and seen["port"] == 1234
     main(["--read-only"])
     assert seen["allow_cancel"] is False and seen["allow_gui"] is False
 

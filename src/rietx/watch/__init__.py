@@ -956,5 +956,7 @@ def main(argv: list[str] | None = None) -> None:
                              "way to cancel a running fit and no way to open "
                              "one in the GUI, and both routes refuse")
     args = parser.parse_args(argv)
+    if args.directory is not None and not Path(args.directory).is_dir():
+        parser.error(f"{args.directory} is not a directory")
     serve(args.directory, port=args.port, open_browser=args.open,
           allow_cancel=not args.read_only, allow_gui=not args.read_only)

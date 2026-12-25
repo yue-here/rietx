@@ -512,3 +512,39 @@ def test_every_recipe_field_that_is_read_is_missed_when_misspelt():
             silent.append(".".join(map(str, path)))
     assert tried > 40
     assert silent == [], silent
+
+
+@pytest.mark.parametrize("argv, said", [
+    (["html", "missing.json", "o.html"], "cannot read missing.json"),
+    (["html", "text.txt", "o.html"], "not a RefinementResult saved as JSON"),
+    (["html", "empty.json", "o.html"], "not a RefinementResult saved as JSON"),
+    (["watch", "missing"], "missing is not a directory"),
+    (["watch", "text.txt"], "text.txt is not a directory"),
+    (["compare", "--data", "missing"], "missing is not a directory"),
+    (["skill", "--install", "text.txt"], "cannot install into text.txt"),
+])
+def test_a_command_given_a_wrong_path_says_so_and_exits_2(
+        argv, said, tmp_path, monkeypatch, capsys):
+    """``events``, ``runs`` and ``gui`` refused in a line; these printed a
+    traceback, and ``compare`` started its server."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "text.txt").write_text("x y z\n", encoding="utf-8")
+    (tmp_path / "empty.json").write_text("", encoding="utf-8")
+    try:
+        code = cli.main(argv)
+    except SystemExit as exc:
+        code = exc.code
+    assert code == 2
+    assert said in capsys.readouterr().err
+
+
+def test_a_page_that_cannot_be_written_says_so(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("rietx.schemas.results.RefinementResult.model_validate_json",
+                        lambda text: type("R", (), {"patterns": []})())
+    monkeypatch.setattr("rietx.viz.html.write_html",
+                        lambda result, out: open(out, "w", encoding="utf-8"))
+    (tmp_path / "r.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["html", "r.json", "nodir/x.html"])
+    assert stop.value.code == 2 and "cannot write nodir/x.html" in capsys.readouterr().err

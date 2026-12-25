@@ -1457,6 +1457,9 @@ class ParameterTable:
         #: position leaves the models numbered differently from these rows
         #: (``Refinement._in_model_numbering``, WP-2418)
         self.numbered_from = coordinate_snapshot(structure, self._site_positions)
+        #: each phase's name, in order, for a reader that holds no ``Structure``
+        #: (``viz.snapshot``)
+        self.phase_names = [p.name for p in structure.phases]
         self.entries: list[Entry] = []
         #: phase base path → the Stephens DOF vector of the *unit* isotropic
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
