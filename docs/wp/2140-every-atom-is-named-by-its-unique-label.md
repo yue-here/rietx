@@ -414,7 +414,18 @@ npm --prefix gui test
   checker's pick over the author's, which dropped the restraint with a warning.
   (7) `anti_bump_restraints(atoms=…)` and the pairs of `stale_anti_bump_pairs` are labels.
   Alternative: leave the helpers on indices.
-  *Measured:* @@MEASURED@@
+  *Measured:* ([dev], Windows 11, cpython 3.12, worktree `.venv`, five workers.) A project written by the
+  code at `7e9694f90f`, with one restraint of each of the six kinds, opens here and refits to the
+  same bits: every value, esd and the Rwp, and all nine compiled rows. The fast rows of 146 files (GUI server, project,
+  history, `.rxt`, geometry, restraint, audit and docs files): 8656 passed, 308 skipped, 6 xfailed, 3
+  failed. The three were a constant with no audit row and two lines of `restrain.md`. After the fixes
+  the eight files holding or near them gave 546 passed, 1 skipped, and 54 further files with the
+  history and restraint files 3458 passed, 14 skipped, 4 xfailed. The slow rows of 11 files with a
+  restraint: 39 passed, 13 skipped, 3 xfailed. The full suite was not run, by the brief.
+  `tests.reader_output` against `7e9694f90f`: unchanged. The manual builds with `-W -E`. Vale gives no
+  error, and no warning on a changed line. CI lint steps pass. `gui/` did not move.
+  A `generality-review` agent read the two changed audit rows. It found a rename outside a
+  stored document that nothing reported, and texts wider than the code. Both are fixed.
   *Next:* label paths. `ValueRestraint.path`, `Structure.restraints` paths, ties, holds, plan globs
   and every `phases.*.atoms.<n>.*` path. An edit that takes a label a tie or a
   value restraint names away beside an arrival should take call (6)'s refusal. `carry_restraints`, `renumber_path` and `atom_moves` go
