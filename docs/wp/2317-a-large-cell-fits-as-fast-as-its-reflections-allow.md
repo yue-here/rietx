@@ -1072,6 +1072,9 @@ window at 0.1 %, as before.
 `examples/guides/interval.py` (fluorapatite): the upper end of the extinction interval 0.752 → 0.736 µm², against 0.749 at 0.1 %. That one
 moved away from the reference. The cut itself sets that end: at cuts from 3 % to 0.5 % it runs from 0.79 to 0.74
 on either rule, so 0.752 at 2 % was a chance match. The Ca1 Biso interval went from 0.367-0.594 to 0.368-0.593.
+`test_acceptance_wavelength.py`, the one-sided end of Y on its floor: 0.01630 → 0.01612, against 0.01631 at 0.1 %. This one is a
+bias and holds at every cut. The fit sized its windows at Y = 0, and a pinned Y adds a tail they cut. It is 0.01 esd. The
+scatter it replaces was 0.4 to 0.7 esd on the simulated widths.
 
 *Settled by Claude* (blind `decision-check`, whose picks matched).
 1. A default fit's χ² stays as it is, and the manual says how to compare two by hand. A closing stage for

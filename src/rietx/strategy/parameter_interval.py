@@ -63,7 +63,8 @@ the fit's own windows (``Refinement._on_fitted_windows``) until its peaks
 outgrow them.  Sized at each refit's start they made the profile a function
 with steps in it, and on six simulated patterns at 10⁴ counts the ends of a
 Lorentzian width landed 0.36 esd (rms) from ±1.96, against 0.06 now and 0.06
-with every window at 0.1 %.
+with every window at 0.1 %.  The price is a small bias where the pinned value
+adds a tail the fit's windows cut: 0.01 esd on a neutron pattern's Y at its floor.
 
 **Read-only by construction**, as ``fraction_profile`` is: every refit runs on
 a branch (or on a copy of the models where the caller disabled history), with
