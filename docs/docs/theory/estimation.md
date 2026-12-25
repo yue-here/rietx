@@ -104,7 +104,7 @@ one that dominates it. No weighted variant is computed here, and a trace phase's
 $R_B$ does not compare with the major phase's.
 
 A reflection enters both sums where a fitted point lies within half its FWHM of
-its centre. A reflection centred past the end of the range, or inside an excluded
+the centre of its primary line. A reflection centred past the end of the range, or inside an excluded
 region, leaves only a tail on the data. Its $I_o$ would be the counts under the
 tail over the tail's calculated share, which is mostly noise.
 

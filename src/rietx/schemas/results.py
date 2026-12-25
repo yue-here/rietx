@@ -976,7 +976,7 @@ class PhaseAgreement(Base):
     empty there — the ``lebail_gap`` precedent, one rank down.
 
     ``r_bragg`` and ``r_f`` are ``None`` only for a phase with no partitionable
-    scattering power at all (see the function above); ``n_reflections`` is how
+    scattering power at all (see the function above) or no reflection that enters; ``n_reflections`` is how
     many reflections entered the sums.  A reflection enters where a fitted
     channel lies within half its FWHM of the centre of its primary line
     (:func:`~rietx.optimize.statistics.primary_line_measured`), so one centred

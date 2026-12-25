@@ -352,7 +352,8 @@ split) and the version bump's diff.
 `preferred_orientation` block (Rwp 0.34, 0.06 with one) was told its texture was already refined, and the
 skill's worked default passes the plan. `layer2._veto_by_rows` now asks the fit's own rows: every row the
 suggestion can move has to exist and have been free, or tied to a free one. `apply_strategy_veto` keeps
-its behaviour for a caller with no models. A joint report counts the shared rows too.
+its behaviour for a caller with no models. A joint report counts the shared rows too. Where the fit refined some
+rows and held others itself, the reason says it held them (the generality review found that case).
 
 **Waits on Yue: a row a person fixed.** The suggestion stays active, and its rationale names the row and
 `set_vary(path, None)`, as the shift lead asked. The ruling of 2026-11-10 (WP-2208 decision 5) says "only a hold

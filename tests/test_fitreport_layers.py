@@ -890,6 +890,10 @@ def test_a_report_reads_the_fits_rows_and_not_the_plans_globs(truth):
     held = _by_rows(["phases.*.cell.*"], plan, structure, ins, ["phases.0.cell.a"],
                     held=["phases.0.cell.a"])
     assert "held it, because the data do not determine it" in held.vetoed_by
+    # some rows refined and the rest held by the fit: "already refined" is false
+    mixed = _by_rows(widths, plan, structure, ins, widths, held=widths[2:])
+    assert "held it, because the data do not determine it" in mixed.vetoed_by
+    assert widths[2] in mixed.vetoed_by
 
 
 def test_a_zero_is_vetoed_beside_a_displacement_the_fit_refined(truth):

@@ -277,9 +277,12 @@ its tier.
   *Measured, before → after (reflections):* 11-BM NAC 0.0569 (129) → 0.0359 (121), 11-BM LaB6 0.0417 (148) → 0.0343 (146), fluorapatite
   0.0512 (329) → 0.0492 (325), round-robin corundum 0.0443 (64) → 0.0440 (63); SRM 660c, zincite, fluorite, brucite and NAC's
   CaF2 do not move. No test pinned a value that moved.
-  *Settled by Claude* under Rule 5 *Convention* and the 2026-11-22 delegation, blind-checked. The alternatives: the centre inside a
-  fitted channel, or one or three FWHM clear, agree within 0.01 on NaCl, but the last two halve SRM 660c's list, which is
-  measured in segments. GSAS-II keeps a reflection with one fitted point, RIETAN-FP drops one whose profile passes the end, and FullProf's
+  *The cut-off, R_B at half, one and three FWHM:* NAC 0.036 at each, fluorapatite 0.049 at each, corundum 0.044, 0.043, 0.042, SRM 660c
+  0.034, 0.029, 0.029. One and three halve SRM 660c's list, which is measured in segments. That shows the half matters little. It does
+  not validate it.
+  *Provisionally settled by Claude* under Rule 5 *Convention* and the 2026-11-22 delegation. The blind check settled it too. The
+  generality review found the action sound and **sends it to Yue**, since a default moves a quoted number and the half FWHM carries no
+  approval of his. Alternatives: the centre inside a fitted channel (no number of ours), or a count of the reflections left out. GSAS-II keeps a reflection with one fitted point, RIETAN-FP drops one whose profile passes the end, and FullProf's
   is opt-in (`docs/practice.md`). The entry below declined the same half for a Le Bail table's row: a blank there takes a
   number from its reader, and here it takes a noise term from a sum.
 

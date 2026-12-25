@@ -14467,12 +14467,10 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_termination_view.py asserts the result unchanged by a summary")),
     Row("rietx.refine.Refinement.summary:plan", "default", tier="invariant", ambiguity=1,
         value=None,
-        evidence=("answer-invariant: the plan the report's Layer-2 veto reads; None skips the "
-                  "plan's part of the veto while the rows the fit refined still veto (a glob "
-                  "alone no longer does), and ignores the plan the "
-                  "last fit() ran (_last_plan, which run_stage and a checkout leave stale); "
-                  "tests/test_termination_view.py asserts the result unchanged, not the "
-                  "printed suggestions (WP-2004 inherits the question)")),
+        evidence=("answer-invariant: the plan only words a veto's reason. Which suggestions are "
+                  "inactive comes from the rows the fit refined (layer2._veto_by_rows), so None "
+                  "changes the wording of vetoed_by alone; "
+                  "tests/test_termination_view.py asserts the result unchanged by a summary")),
     Row("rietx.refine.Refinement.summary:report", "default", tier="invariant", ambiguity=1,
         value=None,
         evidence=("answer-invariant: None builds the report a caller would have passed in; "

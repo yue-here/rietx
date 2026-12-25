@@ -1169,7 +1169,7 @@ def _veto_by_rows(actions: list[SuggestedAction], plan, table, *,
         partner = next((q for p in action.parameter_paths
                         if (q := _NOT_FREED_BESIDE.get(p)) is not None and refined(q)),
                        None)
-        if not left and not fixed and done:
+        if not left and not fixed and done and not kept:
             said = _BY_PLAN if _planned(plan, done[0]) else _ALREADY_FREE
             action.vetoed_by = said.format(done[0])
         elif partner is not None:
