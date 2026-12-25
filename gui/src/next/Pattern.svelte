@@ -60,9 +60,8 @@
   import { isShortcutTarget } from "../lib/palette";
   import { phasesNamed } from "../lib/paramtree";
   import {
-    curveColors, curveToggles, dataOnlyHidden, isDataOnly, LENS_HEIGHT, LENS_WIDTH, mergeRegions,
-    normalizeRegion,
-    residual, shows, toggleCurve,
+    channelsIn, curveColors, curveToggles, dataOnlyHidden, isDataOnly, LENS_HEIGHT, LENS_WIDTH,
+    mergeRegions, normalizeRegion, residual, shows, toggleCurve,
     type CandidateOverlay, type Protocol, type ResidualKind, type Scale, type Window,
   } from "../lib/plot";
   import type { PreviewAnswer } from "../lib/interactive";
@@ -1390,21 +1389,10 @@
     hiText = hiShown;
   });
 
-  /** The channels in [lo, hi], fitted and excluded together. */
-  function count(lo: number, hi: number): number {
-    let n = 0;
-    for (const xs of [held?.two_theta, held?.excluded?.two_theta]) {
-      if (!xs) continue;
-      for (let i = 0; i < xs.length; i++) if (xs[i] >= lo && xs[i] <= hi) n++;
-    }
-    return n;
-  }
-
   const counted = $derived.by(() => {
     if (!chosen || !selection) return "";
-    const total = (held?.two_theta?.length ?? 0) + (held?.excluded?.two_theta?.length ?? 0);
-    const n = count(chosen.lo, chosen.hi);
-    return selection.kind === "range" ? `${n} of ${total} channels` : `${n} channels`;
+    const n = channelsIn(held, chosen.lo, chosen.hi);
+    return selection.kind === "range" ? `${n} of ${held?.channels?.length ?? 0} channels` : `${n} channels`;
   });
 
   /** Send the typed bounds. Enter and the box's change both land here, so

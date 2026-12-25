@@ -223,3 +223,20 @@ describe("a hovered candidate (row 56)", () => {
     expect(updates.at(-1).hovered).toBeNull();
   });
 });
+
+describe("the channels a bar counts", () => {
+  it("counts each once, whatever the last fit kept and the next one leaves out", async () => {
+    const { windowOf } = await import("./pattern");
+    const { channelsIn } = await import("../lib/plot");
+    const after = (kept: number[]) => windowOf({ header: CURVES.header,
+      arrays: { ...CURVES.arrays, kept: Int32Array.from(kept) } } as any);
+    // 20 left out since the fit: on the fitted arm and on the masked one
+    expect(channelsIn(after([0, 2]), 20, 30)).toBe(2);
+    expect(after([0, 2]).channels).toHaveLength(3);
+    // a region deleted since a fit without 20: on neither arm
+    const back = windowOf({ header: CURVES.header, arrays: { ...CURVES.arrays,
+      fitted: Int32Array.from([0, 2]) } } as any);
+    expect(channelsIn(back, 10, 30)).toBe(3);
+    expect(channelsIn(null, 10, 30)).toBe(0);
+  });
+});

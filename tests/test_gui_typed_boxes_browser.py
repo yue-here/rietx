@@ -239,6 +239,8 @@ def test_escape_in_a_bound_drops_it_and_a_click_elsewhere_keeps_it(page, served)
     regions = lambda: client.get("/api/project")[1]["doc"]["excluded_regions"]  # noqa: E731
     try:
         bar = _select(page, 15.6, "Excluded region")
+        # 1° of 0.005° steps. Drawn after a fit, each channel was counted twice
+        assert "\n200 channels" in bar.inner_text()
         box = bar.get_by_role("textbox", name="From")
         box.click()
         page.keyboard.press("ControlOrMeta+a")

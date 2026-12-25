@@ -8,3 +8,5 @@
 - In the GUI a click on the word **Restrain** ticks its box. It closed the editor.
 - In the GUI a formula may use an atom's new name before **Apply**. Only the old one was
   known until then.
+- The GUI counts each channel once in the bar over an excluded region or the fitted
+  range. A region drawn after a fit was counted twice.
