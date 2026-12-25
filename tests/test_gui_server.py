@@ -5101,6 +5101,21 @@ def test_every_call_the_text_tab_answers_with_is_python(blank, tmp_path, pattern
         assert given == project.doc.plan
 
 
+def test_a_run_whose_curve_cannot_be_drawn_still_ends(blank, tmp_path, pattern_file, monkeypatch):
+    """What broke the run can break the redraw after it, and a worker that died
+    there would leave the window running for good."""
+    session, client = blank
+    project = _open(session, tmp_path / "broken.rex", pattern_file)
+
+    def broken(*args, **kw):
+        raise ZeroDivisionError("both")
+
+    monkeypatch.setattr(type(project.refinement), "fit", broken)
+    monkeypatch.setattr(type(project.refinement), "_recompute_answer", broken)
+    client.post("/api/run", {"kind": "fit"})
+    assert _wait_idle(client, timeout=20)["run"]["status"] == "failed"
+
+
 def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_file):
     """It said that no fit had been run in this session, right after one."""
     session, client = blank

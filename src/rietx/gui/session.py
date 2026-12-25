@@ -3542,7 +3542,10 @@ class GuiSession:
             # on this thread, before the run reads as over and the page asks
             ref = self.project.refinement
             if ref._head_id != before or ref.result_ is None:
-                self._draw_head()
+                try:
+                    self._draw_head()
+                except Exception:  # noqa: BLE001 - what broke the run may break
+                    pass           # this too, and the run must still end
         with self._cond:
             self._run.update(finish)
             self._run["finished_utc"] = _utcnow()
