@@ -143,6 +143,7 @@ from .refine import (
     _composed_phases,
     _constraint_diagnostics,
     _covariance_diagnostics,
+    _crossed_limit_diagnostics,
     _data_support_diagnostics,
     _declared_wavelengths,
     _degenerate_cell_diagnostics,
@@ -549,17 +550,19 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_unreached_pattern_diagnostics": (
         (FIT,), "joint-only, and the plan's (WP-1414): a stage's reach is "
                 "decided before any pattern is compiled"),
+    "_joint_past_limit_diagnostics": (
+        (FIT,), "joint-only (WP-2156): the two below over every pattern's table, "
+                "one finding each, a shared row bare and a pattern's own scoped"),
+    "_past_limit_diagnostics": (
+        (FIT,), "a caller's tie or formula is written once and may reach every "
+                "pattern (WP-2156)"),
+    "_crossed_limit_diagnostics": (
+        (FIT,), "a body, a parent cell or a mode is the one specimen's, and one "
+                "finding names each pattern's row (WP-2156)"),
     "_parametric_range_diagnostics": (
         (FIT,), "joint-only (WP-1325): one declaration spans its subset, so a "
                 "dependent leaving its bounds is told once per declaration, "
                 "naming every pattern"),
-    "_joint_past_limit_diagnostics": (
-        (FIT,), "joint-only (WP-2156): the single fit's finding for a tie or a "
-                "formula past its target's limit, a row the patterns share told "
-                "once and bare, any other by pattern"),
-    "_past_limit_diagnostics": (
-        (FIT,), "reached through _joint_past_limit_diagnostics, which collects "
-                "the rows of every pattern's table first (WP-2156)"),
     "_parametric_form_diagnostics": (
         (FIT,), "joint-only (WP-1325): a declaration's form is tested against "
                 "every pattern of its subset at once"),
@@ -5478,13 +5481,17 @@ def _joint_past_limit_diagnostics(mtable) -> list[Diagnostic]:
     patterns share once and bare (:func:`rietx.refine._past_limit_diagnostics`).
     What a declared equation sets is :func:`_parametric_range_diagnostics`'."""
     rows: dict[str, tuple] = {}
+    crossed: dict[str, tuple] = {}
     for h, table in enumerate(mtable.tables):
         targets = mtable.equation_targets(h)
-        for e in table.past_limits():
-            if e.path not in targets:
-                name = e.path if _row_shared(mtable, e) else f"pattern.{h}.{e.path}"
-                rows.setdefault(name, (name, e, table))
-    return _past_limit_diagnostics(list(rows.values()))
+        for e in (e for e in table.past_limits() if e.path not in targets):
+            name = e.path if _row_shared(mtable, e) else f"pattern.{h}.{e.path}"
+            rows.setdefault(name, (name, e, table))
+        for e in table.crossed_limits():
+            name = e.path if _row_shared(mtable, e) else f"pattern.{h}.{e.path}"
+            crossed.setdefault(name, (name, e, table))
+    return (_past_limit_diagnostics(list(rows.values()))
+            + _crossed_limit_diagnostics(list(crossed.values())))
 
 
 def _equation_rows(mtable) -> dict[str, list[str]]:

@@ -3403,13 +3403,20 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("quote no value of the dependent (a cell, a width, a scale) at the named "
                   "rows, where a tie, a formula or an equation put it outside its own "
-                  "min/max; limit a variable, narrow the subset or lower the order, and refit"),
+                  "min/max, and set again, on what places it, a limit the message says is "
+                  "gone; limit a variable, narrow the subset or lower the order, and refit"),
         evidence=("opt-in: only a row a caller's tie, formula or Declaration.parametric sets, "
-                  "and what follows it alone, is read (ParameterTable.past_limits); a row the "
-                  "package places is refused at the write-back instead. It compares the value "
+                  "and what follows it alone (ParameterTable.past_limits), and a row the package "
+                  "places from several parameters, as a rigid body places its atoms "
+                  "(ParameterTable.crossed_limits). It compares the value "
                   "with the entry's own min/max, the schema's default where the caller set "
-                  "none, and applies no threshold. The model gets the limit in its place, "
-                  "with no esd (ParameterTable.model_values), and the result keeps the value "
+                  "none, and applies no threshold. No placed row has a finite default (cells, "
+                  "coordinates, U^ij, S_HKL, moment components). For a tie or a formula the model gets the limit in its "
+                  "place, with no esd (ParameterTable.model_values). For a placed row it gets "
+                  "the value and the crossed side of the limit opens: a model holding the "
+                  "limit there contradicts what places the row, which a body, a parent cell "
+                  "or a mode refuses at the next build and a site direction or a moment "
+                  "would read back as another answer. The result keeps the value "
                   "(WP-1325, WP-2156)")),
     Row("PARAMETRIC_GLOB_SKIPPED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic of the tie map: a path the table ties to another, locks or holds "
@@ -15699,11 +15706,14 @@ ROWS: tuple[Row, ...] = (
                   "where no equation's own reading rejects, the data cannot say which form is "
                   "wrong, so it names one equation at a time, the order that attributes the "
                   "misfit (joint.py _parametric_form_diagnostics)")),
-    Row("PARAMETRIC_OUT_OF_RANGE.suggestion", "suggestion", tier="caller", ambiguity=1, value=2,
+    Row("PARAMETRIC_OUT_OF_RANGE.suggestion", "suggestion", tier="caller", ambiguity=1, value=3,
         evidence=("opt-in, as its code: names changes to the caller's own declaration "
                   "(subset, order, basis) or, for a tie or a formula, the way "
                   "its limit can be held, read off whether the solver holds such a row "
-                  "(ParameterTable.linear_row); it makes none of them")),
+                  "(ParameterTable.linear_row); for a placed row it names the parameters "
+                  "that place it and take a limit (ParameterTable.what_places): a body's "
+                  "origin, a parent's cell, the amplitudes, and for a moment component it "
+                  "says none is held; it makes none of them")),
     Row("PARAMETRIC_TARGET_UNSEEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: at a blind pattern the target is the equation's, so it names "
                   "the coefficients as the quantity to quote, and a narrower subset only on "

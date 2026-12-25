@@ -2944,8 +2944,9 @@ FINDINGS_IN_EVERY_VIEW = frozenset({
 
 def _past_limit_rows(result: RefinementResult) -> list[RefinedParameter]:
     """The rows ``PARAMETRIC_OUT_OF_RANGE`` names: values a tie or a formula put
-    past a limit of their own, which the model holds at that limit (WP-2156).
-    The rows keep the value the equation gave, and its esd.
+    past a limit of their own, which the model holds at that limit, and values
+    the package places, which the model holds as they are (WP-2156).
+    The rows keep the fitted value, and its esd.
     """
     named = {w for d in result.diagnostics
              if d.code == "PARAMETRIC_OUT_OF_RANGE" for w in d.where}

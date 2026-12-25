@@ -1954,6 +1954,9 @@ class MultiParameterTable:
                     self.tables[h].refresh_ties()
                 raise
             self.user_set.update((h, path) for h, path, _ in writes)
+        else:
+            for h in touched:
+                self.tables[h].holds_answer = True
         self.apply_to_models()
         self._rebuild_columns()
 

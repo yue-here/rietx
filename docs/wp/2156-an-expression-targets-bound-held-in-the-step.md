@@ -97,6 +97,36 @@ polynomial spelling already holds. C and D need a measurement.
 
 ## Handover log
 
+- **2026-12-25 (a ghostshift runner, follow-up)** — No fit is lost to a limit on a value the model itself
+  places. Branch `placed-limits-1225`, on `equation-limit-1225`. It closes the "still lost work" item of the entry below.
+  - *Reproduced on synthetic data.* A limit half-way between start and answer raised after the stage for a rigid
+    body's atom and a child's cell, under both solvers, and for a coordinate a distortion mode moves under
+    `trf`. The default solver holds the last one already.
+  - *Now.* The fit finishes with the value, esd and Rwp of the fit without the limit, bit for bit on the
+    body. The model keeps the answer, and the crossed side of the limit opens. `PARAMETRIC_OUT_OF_RANGE` names the
+    value, the old limit, what places it and the parameters to limit instead. The history step stores the
+    finding, since a replay cannot read it back off a model without the limit. A later stage that ends inside
+    gives the limit back. Each pattern of a series, and each Le Bail pass, reads the declared limit again.
+    A further `fit` or `run_stage` call starts without it. An edit past the limit is refused as before, single, joint and preview.
+  - *Settled by Claude under Rule 5 Convention and Rule 1 (work done is protected); a blind check picked the same,
+    as a lean.* The alternatives: refuse the limit before the fit, which would stop fits it never touches (the GSAS
+    readers set `min=1.0` on every edge); leave the body where the stage found it, so the model is not the answer;
+    or open every such limit at the start. The body cannot be kept with its atom at the limit, because the
+    next table build refuses an atom off its body. What would flip it: a record of who set a limit, so that
+    only a caller's own were refused.
+  - *`generality-review`* rated both audit rows' evidence weak, and found four routes that lost the limit
+    silently or still raised: an edit after a joint fit, a second Le Bail pass, a series hook's own limit, and
+    `JointRefinement.refit(result=)`. Each has a test now, and the evidence is rewritten.
+  - *Not built.* No solver holds a limit on a body's atom, a child's cell or a moment component inside the step.
+    The distortion and magnetic choices are Mike's, listed in the runner's note.
+  - *Beside PR #2627* (rigid bodies): both edit `params/vector.py`. That PR changes `_collect_body` and
+    `_refuse_body_off_its_sites`. This branch touches neither, and reads `_bodies` for the body's name.
+  - *Gates* (Windows, Python 3.12, `[dev]`, other runners on the machine): bounds, ties, rigid-body, parent-cell,
+    mode, joint, series, history, exporter, GUI server and tree-wide files, all rows: 9761 passed, 8 skipped, 8 expected
+    failures and 2 failures, a page over its size cap and three helpers with no scope row (two of them from the entry
+    below). With both fixed, those files and the new tests: 763 passed, 1 skipped, strict
+    manual build included. `tests.reader_output` prints the
+    same as the base. No full suite ran.
 - **2026-12-25 (a ghostshift runner)** — A limit on a parameter now means the same thing however the
   equation is written, and no fit is lost to one. Branch `equation-limit-1225`, on stack 16. The decisions are B, and
   finish with the warning.
