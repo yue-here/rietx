@@ -247,7 +247,8 @@ its reader does. Of the 71 codes with none, 35 are raised by a fit. `HUMP_TOO_NA
 since 2026-12-24 and `PATTERN_DEAD_CHANNELS` waits for its row, so this batch is 33. The grounds
 are Rule 1, § The rule's "Attention is a cost" and the 2026-11-16 entry of
 [rulings.md](../../rulings.md). Two blind checks read the evidence and the options without the
-author's picks, and agreed with each pick listed here except `PAWLEY_OFF_DATA_RIDGED`. `generality-review`
+author's picks, and agreed with each pick listed here. On `PAWLEY_OFF_DATA_RIDGED` they first chose a warning, and a second
+blind check the same day settled the row below. `generality-review`
 then read the rows and the code. It found that row's missing fact, seven sentences to correct, and a stage
 stop that went silent under a plan with `turn_off`. All were fixed. All data is development data.
 
@@ -258,7 +259,7 @@ stop that went silent under a plan with `turn_off`. All were fixed. All data is 
 | `COVARIANCE_UNAVAILABLE` | on the result for the last stage alone; an earlier one stays on its node and stage report | none seen | every stage |
 | `EXTRA_PEAK_NO_INTENSITY` | gone; `FLOOR_HIT` on the peak's area says its centre is not measured either | fired once in 225 fits, beside `FLOOR_HIT` on the same path | keep both |
 | `HIGH_CORRELATION_OMITTED`, `FLAT_DIRECTION_OMITTED` | gone; the printed list closes with one plain line | written by the printout, about the printout | info codes |
-| `PAWLEY_OFF_DATA_RIDGED` | stays info | 8 of 225 fits, 6 of them example scripts. `extracted_phase` and the Fourier maps already leave these intensities out, so only a list copied by hand from the history carries them | a warning for a structure caller. Both checkers chose it, from a brief that lacked that fact |
+| `PAWLEY_OFF_DATA_RIDGED` | the intensity is blank and the code stays info, so that a blank says why. The reflection table's `intensity` and `relative_intensity` are `None`; the history keeps the number, which seeds a restore, under an infinite esd. A Le Bail fit's table is blank by the same test, with no code. Settled by Claude after a blind check | 8 of 225 fits, 6 of them example scripts. On a synthetic fluorapatite the (6 0 2), 0.45° past the data, read 0 under Pawley and 214 under Le Bail, its flat start, against a median near 65 | a warning for a structure caller, with the restraint's number left in the rows |
 | `PHASE_UNCONSTRAINED` | stays a warning; its advice says to look near the phase's own tick marks for unexplained peaks | none; an absent phase has no peaks to compare | the old text |
 | `ROUGHNESS_UNCONSTRAINED` | fires only where the fit moved a or b | a block nobody freed has no column in the covariance | every block that is off |
 | `ORIGIN_NOT_FIXED`, `STEPHENS_STRAIN_NOT_POSITIVE` | `where` names the coordinates that slide, and the phase's scale | a purpose reads its level off these paths | the phase, the strain block |
