@@ -1,6 +1,6 @@
 # WP-1997 — the direct-space solver on main: site classes, kernels, chemistry, engine and entry point
 
-Milestone: structure-solution · Status: 🔄 2026-12-22 — the four solver defects #2081, #2077, #2075, #2076 fixed in PR #2108; the site classes (PR #1013), the solve kernels' crate source (PR #1015), the chemistry terms (PR #1016), the engine (PR #1153) and the entry point's machinery (PR #1262) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the grade, the defaults, racing and the engine's attribution rows remain
+Milestone: structure-solution · Status: 🔄 2026-12-25 — the four solver defects #2081, #2077, #2075, #2076 fixed in PR #2108, and the entry point's follow-ups merged in PR #2230; the site classes (PR #1013), the solve kernels' crate source (PR #1015), the chemistry terms (PR #1016), the engine (PR #1153) and the entry point's machinery (PR #1262) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the grade, the defaults, racing and the engine's attribution rows remain
 Depends on: 1902 (shipped, the cost); 1901 soft (the map, needed only by completion); 1940 (shipped, the kernel crate)
 Priority: P2 2026-10-17 — a feature the open milestone was opened for, and three outside PRs (#1013, #1015, #1016) wait on this number
 
@@ -305,6 +305,19 @@ cancelled run returns what it has.
 
 ## Handover log
 
+- **2026-12-25** — PR #2230 merged (`a2b616a85`), Mike's follow-ups to the entry point's PR #1262. No code of ours.
+  - *What is on `main` now.* A stop writes the in-flight unit's checkpoint. `rietx events` reads a solve log as a solve and
+    names each unit, the `score` unit of PR #2108 included. A group's phase is compared by its setting and not by its spelling.
+    `tests/test_solve_entry.py` has its row in the shard record.
+  - *The second review*, posted on the PR, found both items of the first one done and nothing more to change. On the merged
+    tree (Windows, Python 3.12, `[dev]`) 295 tests passed in the solver, events and manual files, slow rows included, and 2564
+    in the engine and the files that check the whole tree. The control seed of the acridine search, stopped twice and resumed,
+    gave the uninterrupted answer.
+  - *Left out by agreement:* the indexing log's own line in `rietx events` is a separate PR, and the other shard rows wait for WP-2019.
+  - *The WP stays open.* The engine's attribution rows, the entry point's grade and defaults, racing, the public ladder
+    measurement and the skill row are unchecked in § Tasks.
+  - Next: the grade and the defaults, then racing.
+
 - **2026-12-22** — PR #2108 taken over by a second ghostshift runner and brought up to main.
   The four solver defects of 12-07 and 12-08 all still occurred on main, so all four fixes
   stay. They now also hold for a search over several patterns, which main gained in PR #2460
@@ -366,8 +379,7 @@ cancelled run returns what it has.
     and docs-consistency, slow rows included, again on `4b132fb21`: 288 passed, 9 skipped.
     The branch's 17 added tests cost 21.0 s in that fast run, 11.4 s of it the
     mixed-composition solve and its resume, which needs a whole search to have a race to resume.
-  - Next: merge #2108, then #2230 on top of it. After that the open tasks above, the grade
-    and the defaults first.
+  - Next: the open tasks above, the grade and the defaults first. *(#2108 merged 2026-12-23, #2230 2026-12-25.)*
 
 - **2026-12-10** — the decision funnel's pass over PR #2108 (a ghostshift runner, no code).
   The three reader-visible additions stand as written: `ExtractionRefused("empty_column")`,
