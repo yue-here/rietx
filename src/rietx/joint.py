@@ -2547,13 +2547,17 @@ class JointRefinement:
             _refuse_restart_shape(result, self.n_patterns, data, kw)
             lines = [_lines_of_pattern(h, p, s.phases) for h, (p, s) in enumerate(zip(
                 start.patterns, self.mtable.structures, strict=True))]
-            written = _restart_values(self.mtable, result)
-            self.mtable.write_values(written, record=False)
-            # a width the caller set and the result did not write, or a
-            # variable that may drive one, can differ from the fit's
-            placed = {at for name in written for at in self.mtable.places(name)}
-            moved = {h for h, p in self.mtable.user_set - placed
-                     if _lists_lines(p) or is_variable_path(p)}
+            self.mtable.write_values(_restart_values(self.mtable, result), record=False)
+            # a width, a cell or a variable that may drive one, not where the
+            # result has it, or set here and in no row of the result
+            saved, moved = {p.path: p.value for p in result.parameters}, set()
+            for row in self.parameters():
+                where = self.mtable.places(row.path)
+                if not any(_lists_lines(p) or is_variable_path(p) for _, p in where):
+                    continue
+                if (not _same_list_values(saved[row.path], row.value) if row.path in saved
+                        else any(at in self.mtable.user_set for at in where)):
+                    moved.update(h for h, _ in where)
         else:
             kw.setdefault("two_theta_limits", self._fit_limits)
             lines = [kept for kept, _ in self._answer_lines]

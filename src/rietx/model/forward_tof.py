@@ -1328,7 +1328,10 @@ def listed_extent(structure: Structure, src: TOFSource, tof_min: float,
     and on a range no bank here could be compiled on: the calibration gives it
     no positive d, or its list is past the enumerator's grid."""
     before = after = 0.0
-    d_lo, d_hi = _margin_d_range(src, tof_min, tof_max)
+    try:
+        d_lo, d_hi = _margin_d_range(src, tof_min, tof_max)
+    except ValueError:      # the calibration cannot be inverted that far out
+        return before, after
     if not d_hi > d_lo > 0.0:
         return before, after
     for ip, phase in enumerate(structure.phases):
@@ -1403,7 +1406,8 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
 
     ``solved`` is the hkl of the lines past the margin a solve ran on, given by
     every compile at its answer.  The lines past the margin are then those and
-    no others.  Judged again at the refined widths, a line near the edge of its
+    no others, a line whose width law the solve left negative there included:
+    the solve drew it at zero width (:meth:`CompiledTOFModel.phase_peaks`).  Judged again at the refined widths, a line near the edge of its
     reach could enter or leave after the last solve, and the result's curve and
     χ² would be of a list its parameters were never fitted to.
 
@@ -1461,8 +1465,10 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
         keep = np.where(above, ok & (pos - lo <= tof_max),
                         np.where(below, reaches_from_below(d), True))
     else:
+        # a line whose rates have vanished is the one a solve draws nothing for
         ran = {tuple(h) for h in solved}
-        keep = ~(above | below) | (ok & np.array(
+        _pos, alpha, beta, _var, _gam = _stored_laws(src, d)
+        keep = ~(above | below) | ((alpha > _MIN_RATE) & (beta > _MIN_RATE) & np.array(
             [tuple(h) in ran for h in refl.hkl.tolist()], dtype=bool))
     past = (above | below)[keep]
     if keep.all():
@@ -1850,6 +1856,10 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         # (``optimize.least_squares.tof_sigma_sq_inequalities``, WP-2146)
         # hands back a rounding either side of it
         from ..optimize.lm import _ON_FACE
+        # a far line carries no row of its own (:attr:`past_margin`), so a solve
+        # can leave either law below zero there and draws the line at zero width
+        var = np.where(past, np.maximum(var, 0.0), var)
+        gam = np.where(past, np.maximum(gam, 0.0), gam)
         var_floor = -_ON_FACE * max(1.0, float(np.max(np.abs(var))) if n else 0.0)
         _require(n == 0 or np.all(var >= var_floor),
                  f"compile_tof_model(): σ²(d) = sig0 + sig1·d² + sig2·d⁴ is "

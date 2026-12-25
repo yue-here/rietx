@@ -64,10 +64,11 @@ def pattern(lo: float, hi: float, y=None, step: float = 1e-3) -> PatternData:
                        sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
 
 
-def compiled(structure, instrument, data):
+def compiled(structure, instrument, data, solved_lines=None):
     table = ParameterTable(structure, instrument)
     model = compile_tof_model(structure, instrument, data,
-                              moving_paths=set(table.moving_paths))
+                              moving_paths=set(table.moving_paths),
+                              solved_lines=solved_lines)
     return model, table.decode(table.x0())
 
 
@@ -213,6 +214,25 @@ def test_a_law_resting_on_zero_keeps_its_far_line():
     assert (1, 0, 0) in listed(model)
 
 
+@pytest.mark.parametrize("law", ["gam", "sig"])
+def test_a_width_law_the_solve_left_negative_keeps_its_far_line(law):
+    """No row holds a law ≥ 0 past the margin, and the solve draws such a line
+    at zero width.  The compile at the answer dropped it."""
+    model, _ = compiled(cubic(), bank(WIDE), pattern(6000.0, T100 / 1.0095))
+    assert (1, 0, 0) in listed(model)
+    d0 = 0.9995 * A0                        # past the margin, short of (1 0 0)
+    prof = (dict(WIDE, gam2=-WIDE["gam1"] / d0) if law == "gam"
+            else dict(WIDE, sig2=0.0))
+    answer = bank(prof)
+    if law == "sig":        # the field's own floor is 0: a caller's wider one
+        answer.source.profile_tof.sig2 = P(value=-WIDE["sig1"] / d0 ** 2, min=-np.inf)
+    lines = ftof.solved_lines_of(model, cubic(), answer)
+    again, v = compiled(cubic(), answer, pattern(6000.0, T100 / 1.0095), lines)
+    assert listed(again) == listed(model)
+    at_answer = np.asarray(model.evaluate(v))
+    assert np.max(np.abs(np.asarray(again.evaluate(v)) - at_answer)) < 1e-3 * at_answer.max()
+
+
 def test_a_wider_window_slack_does_not_change_the_list():
     s, i, data = cubic(), bank(WIDE), pattern(6000.0, T100 / 1.0095)
     lists = [listed(compile_tof_model(s, i, data, window_slack_us=us))
@@ -255,11 +275,13 @@ def test_the_topas_export_generates_as_far_as_the_list():
 
 def test_an_export_range_no_bank_could_fit_keeps_the_plain_extra():
     """Listing for ``extra_X`` refused a range the writer used to write: one
-    the calibration reads as d ≤ 0, and one whose list is past the grid."""
+    whose list is past the grid, and two the calibration gives no d for."""
     from rietx.io.projects.topas_tof import _extra_x
 
     for source, x in ((bank(WIDE).source, (20.0, 20000.0)),
-                      (bank(WIDE, tzero=50.0).source, (0.0, 20000.0))):
+                      (bank(WIDE, tzero=50.0).source, (0.0, 20000.0)),
+                      # a calibration that can be inverted to the end and not past it
+                      (bank(WIDE, difa=-300.0).source, (6000.0, 18800.0))):
         assert _extra_x(source, x, cubic()) == _extra_x(source, x)
 
 
@@ -634,6 +656,23 @@ def test_a_joint_restart_on_wider_peaks_lets_a_line_join(saved):
     ref = fresh() if saved else ref
     ref.set_values({"vars.w": 1.5})
     ref.refit([data, data], **({"result": first} if saved else {}))
+    assert [(1, 0, 0) in listed(m) for m in ref._models] == [True, False]
+
+
+def test_a_saved_restart_sees_a_width_a_new_tie_moved():
+    """The tie writes no value of its own, so it was not seen as a change and
+    the wider bank kept the narrow one's lines."""
+    data, scale = cropped_truth(EDGE)
+    path = "pattern.0.instrument.source.profile_tof."
+
+    def fresh():
+        return rx.JointRefinement(cubic(scale), [bank(WIDE), bank(WIDE)])
+
+    saved = fresh().fit([data, data], plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", ["*instrument.background.c*", "*profile_tof.gam1", "*profile_tof.sig1"])]))
+    ref = fresh()
+    ref.tie(path + "gam1", path + "sig1", scale=2.0 * WIDE["gam1"] / WIDE["sig1"])
+    ref.refit([data, data], result=saved)
     assert [(1, 0, 0) in listed(m) for m in ref._models] == [True, False]
 
 
