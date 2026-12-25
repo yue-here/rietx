@@ -146,6 +146,7 @@ from .optimize.least_squares import (
     model_inequalities,
     rechart_outcome,
     run_least_squares,
+    solve_pawley_intensities,
     stationary_columns,
     strain_cone_outside,
 )
@@ -9736,7 +9737,7 @@ class Refinement:
             try:
                 (model, outcome, guard, stage_results, diagnostics,
                  answer_runaway, answer_significance, origins,
-                 answer_curves, width_rungs) = self._run_plan(
+                 width_rungs) = self._run_plan(
                     plan, data, mode, table, limits, tree, stream, cancel,
                     stage_results, diagnostics, sinks=sinks,
                     stage_reports=stage_reports,
@@ -9760,7 +9761,7 @@ class Refinement:
             model, recompiled, curves = self._final_compile(
                 model, table, outcome, data, mode, limits,
                 plan.run_stages()[-1], plan.stage_window_tols()[-1],
-                frozen=answer_curves)
+                settled=stage_results[-1].lebail_settled)
             diagnostics.extend(recompiled)
             self._model = model
             self._fit_cut = _compile_cut(model)
@@ -9871,7 +9872,7 @@ class Refinement:
         """The stage loop of :meth:`fit`, split out so cancellation has one exit.
 
         Returns ``(model, outcome, guard, stage_results, diagnostics,
-        answer_runaway, answer_significance, origins, answer_curves,
+        answer_runaway, answer_significance, origins,
         width_rungs)``; raises
         :class:`RefinementCancelled` with the completed stages attached.  The guard returned is the **last** stage's,
         for the same reason :func:`_constraint_diagnostics` reads only that
@@ -9886,9 +9887,6 @@ class Refinement:
         ``(stage name, origin)`` per solve (``_StageHold.origins``), the
         origin restraint each ran with (WP-1912), which
         ``ORIGIN_FIXED_ON_POLAR_AXIS`` words.
-        ``answer_curves`` is that stage's ``_StageHold.curves``, its frozen
-        model at the answer, which :meth:`_final_compile` reads rather than
-        evaluates again (WP-2354, C2).
 
         ``stage_reports`` appends one :class:`~rietx.report.StageReport` per
         completed stage to :attr:`stage_reports_`.  A cancelled run keeps the
@@ -9971,8 +9969,6 @@ class Refinement:
         #: the last stage's ``_StageHold.significance`` (WP-1523), which the
         #: result's ``PHASE_UNCONSTRAINED`` quotes
         answer_significance = None
-        #: the last stage's ``_StageHold.curves`` (WP-2354, C2)
-        answer_curves = None
         #: per moment path, the first stage that refined it with no magnetic
         #: width moving: (stage index and name, |m|, esd) (WP-1343)
         moment_held: dict[str, tuple] = {}
@@ -10074,7 +10070,6 @@ class Refinement:
             # reset is re-measured by every later one (staging is cumulative)
             answer_runaway = [] if runaway_diag is None else [runaway_diag]
             answer_significance = hold.significance
-            answer_curves = hold.curves
             origins.extend((stage.name, o) for o in hold.origins)
             if runaway_diag is not None:
                 diagnostics.append(runaway_diag)
@@ -10186,7 +10181,7 @@ class Refinement:
         width_rungs = _magnetic_width_rungs(moment_held, moment_released,
                                             stage_free, stage_drivers)
         return (model, outcome, guard, stage_results, diagnostics,
-                answer_runaway, answer_significance, origins, answer_curves,
+                answer_runaway, answer_significance, origins,
                 width_rungs or None)
 
     def _plan_diagnostics(self, stage_results: list[StageResult],
@@ -10200,9 +10195,9 @@ class Refinement:
                        outcome, data: PatternData, mode: Mode,
                        limits, stage: Stage,
                        window_area_tol: float | None = None, *,
-                       frozen: tuple[np.ndarray, np.ndarray] | None = None,
+                       settled: bool | None = None,
                        ) -> tuple[CompiledModel, list[Diagnostic],
-                                  tuple[np.ndarray, np.ndarray] | None]:
+                                  tuple[np.ndarray, np.ndarray]]:
         """A compile at the values a result returns, for the result (#272).
 
         A stage's compile froze its windows and FCJ node counts at the values
@@ -10229,26 +10224,23 @@ class Refinement:
         so (WP-2005): the result is the fresh figure, and
         ``StageResult.rwp`` keeps the frozen one.
 
-        Le Bail intensities are carried by hkl, never re-partitioned.  A Pawley
-        model is returned as it is: its intensity block and their esds belong
-        to the solve and a compile does not carry them, so a Pawley result is
-        still the frozen compile's.
+        Le Bail and Pawley intensities are carried by hkl and extracted once
+        more on this compile's windows, so :meth:`evaluate` at the answer reads
+        the same χ² (#2648, :func:`_on_answer_windows`).  A Pawley block's esds
+        stay the solve's, like every other esd.
 
         Returns the model to report from and a
         ``SITE_MULTIPLICITY_KEPT`` finding for each site whose returned
         coordinates a fresh compile would count at another multiplicity: this
         compile keeps the solve's orbit split, so the gap is never one of
-        composition (WP-2052).
+        composition (WP-2052).  A Le Bail partition that stopped on its cap
+        here is reported too, unless ``settled``, the stage's own
+        ``lebail_settled``, is ``False`` and it is reported already.
 
         The third element returned is the reported model's
         ``(y_calc, y_bkg)`` at the answer, which :func:`_build_result` reads
-        (WP-2354, C2).  A Pawley model is the frozen one, so its curves are
-        ``frozen``, the last stage's own (``_StageHold.curves``).
+        (WP-2354, C2).
         """
-        if model.pawley is not None:
-            # the block's esds live on the solved model, and a fresh compile
-            # would reseed it: a Pawley phase beside Rietveld ones too (WP-2321)
-            return model, [], frozen
         fresh = _compile_for(
             self.structure, self.instrument, data, mode=mode,
             limits=limits,
@@ -10278,14 +10270,19 @@ class Refinement:
         # reported covariance was read with them, so the model reported from
         # carries the block it was read with
         fresh.origin = model.origin
-        if mode == "lebail":
-            _carry_lebail(model, fresh)
         values = table.decode(outcome.theta)
+        fresh, capped = _on_answer_windows(
+            model, fresh, values, lebail_cycles=stage.lebail_cycles,
+            lebail_tol=stage.lebail_tol,
+            # a stopped stage changed nothing, its intensities included (WP-2048)
+            extract=outcome.non_finite is None)
         curves = fresh.evaluate_with_background(values)
         # read off the compile the result is measured on (WP-2052)
         kept = (_multiplicity_kept_diagnostics(self.structure,
                                                orbit_split_of(fresh))
                 if mode == "rietveld" else [])
+        if capped is not None and settled is not False:
+            kept = kept + [_lebail_at_cap(stage.name, capped)]
         return fresh, kept, curves
 
     def _stage_report(self, name, plan, data, mode, table, model, outcome,
@@ -10647,7 +10644,7 @@ class Refinement:
             # is measured on a compile at the values it returns (#272)
             model, recompiled, curves = self._final_compile(
                 model, table, outcome, data, mode, limits, stage, window_area_tol,
-                frozen=hold.curves)
+                settled=stage_result.lebail_settled)
             diagnostics = diagnostics + recompiled
             self._model = model
             self._fit_cut = _compile_cut(model)
@@ -10810,8 +10807,9 @@ class Refinement:
         **Under Le Bail and Pawley the intensities are still extracted**, at
         the current cell and profile, because they are not computed from a
         structure: the result is the extraction at the start values, which is
-        what a statistic in those modes is measured against.  Under Pawley the
-        intensity block is therefore free and ``n_free_parameters`` counts it.
+        what a statistic in those modes is measured against.  A fit's result
+        extracts them at its answer too, so the two have one χ² (#2648).
+        Under Pawley the intensity block is therefore free and ``n_free_parameters`` counts it.
 
         In Rietveld mode a phase that states a cell and no atoms is refused, as
         a fit refuses it; :meth:`reflection_table` lists its positions.
@@ -15839,6 +15837,51 @@ def _carry_lebail(old: CompiledModel, new: CompiledModel) -> None:
         _scatter_lebail(lookup, cp_new)
 
 
+def _on_answer_windows(solved: CompiledModel, fresh: CompiledModel,
+                       values: dict[str, float], *, lebail_cycles: int = 0,
+                       lebail_tol: float = 0.0,
+                       extract: bool = True) -> tuple[CompiledModel, int | None]:
+    """``fresh``, a compile at a fit's answer ``values``, with every
+    structure-free phase's intensities extracted on its own windows (#2648).
+
+    The stage extracted them on windows sized where it started.  Carried over
+    alone they are not the intensities the reported windows give, so a result
+    and :meth:`Refinement.evaluate` at the same values had two χ².  Le Bail
+    partitions once more, at the stage's own cycles and tolerance; Pawley
+    solves its linear block (:func:`~rietx.optimize.least_squares.
+    solve_pawley_intensities`).  Both start from the solve's intensities.
+
+    A Pawley block stays the solve's: its columns, its overlap groups and
+    every esd were read off that Jacobian.  Where ``fresh`` lists other
+    reflections for a Pawley phase, a line at the end of the range having
+    moved in or out, those esds have no column to sit on, and the solved model
+    is returned on windows sized at ``values`` instead (:func:`rewindow`).
+
+    The second item is the cycles a Le Bail partition ran when it stopped on
+    its cap, ``None`` where it settled or nothing was asked of it.
+    """
+    if solved.pawley is None:
+        capped = None
+        if solved.mode == "lebail":
+            _carry_lebail(solved, fresh)
+            if extract:
+                run, settled = fresh.lebail_update(values, n_cycles=lebail_cycles,
+                                                   tol=lebail_tol)
+                capped = run if settled is False else None
+        return fresh, capped
+    if not all(a.mode != "pawley" or (
+            np.array_equal(a.reflections.hklm, b.reflections.hklm)
+            and a.lattice_groups == b.lattice_groups)
+            for a, b in zip(solved.phases, fresh.phases, strict=True)):
+        fresh = rewindow(solved, values)
+    _carry_lebail(solved, fresh)
+    fresh.pawley = dataclasses.replace(solved.pawley)
+    if extract:
+        fresh.build_pawley_restraint()
+        solve_pawley_intensities(fresh, values)
+    return fresh, None
+
+
 def _restore_lebail(states: list[ReflectionState], model: CompiledModel) -> None:
     """Re-seed per-hkl intensities from a checkpoint (match by (hkl, m))."""
     for state in states:
@@ -17388,13 +17431,17 @@ def _lebail_cap_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic
     last = stage_results[-1] if stage_results else None
     if last is None or last.lebail_settled is not False:
         return []
-    return [Diagnostic(
+    return [_lebail_at_cap(last.name, max(last.lebail_cycles_run))]
+
+
+def _lebail_at_cap(stage: str, cycles: int) -> Diagnostic:
+    return Diagnostic(
         level="warning", code="LEBAIL_CYCLES_AT_CAP",
-        message=(f"A Le Bail partition of stage {last.name!r} stopped at its cap of "
-                 f"{max(last.lebail_cycles_run)} cycles, before the intensities settled."),
+        message=(f"A Le Bail partition of stage {stage!r} stopped at its cap of "
+                 f"{cycles} cycles, before the intensities settled."),
         where=[],
         suggestion="Raise lebail_cycles on the stage.",
-    )]
+    )
 
 
 def _slow_descent_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
@@ -18699,9 +18746,11 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     ``node.metrics.statistics``, which the optimiser measured on a model
     frozen at the values its stage *started* from.  See :class:`NodeMetrics`.
 
-    Strictly evaluate-only: it never calls ``lebail_update``, which mutates
-    the extracted intensities in place — inspecting a checkpoint must not
-    change it.
+    No parameter is refined and the node is never changed.  A Le Bail or
+    Pawley step holds the intensities its stage's solve ended on, extracted on
+    the windows that stage started from.  They are extracted once more on this
+    compile, as the fit's result had them, so the curve drawn is that
+    result's (#2648).
 
     A node whose Rietveld model holds a phase that states a cell and no atoms
     is refused, as :meth:`Refinement.evaluate` refuses it.
@@ -18866,14 +18915,12 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
 
     measured = record = significance = None
     # the model the step's solve ran on, where it can be compiled again: what
-    # its esds and σ were read off, and a Pawley result's own curve
+    # its esds, its σ and a Pawley block's groups were read off
     solved = model
     if (esds == "all" or model.pawley is not None
             or getattr(instrument.background, "fixed_sigma", None) is not None):
         solved = _solved_model(tree, node, data, table,
                                orbit_split=sites.split) or model
-        if model.pawley is not None:
-            model = solved
         # as _final_compile: a result divides by its solve's σ
         model.sigma = solved.sigma
     if esds:
@@ -18881,6 +18928,15 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
             node, solved, table, covariance=esds == "all")
         model.origin = solved.origin
         earlier, began = _earlier_records(tree, node)
+    if node.action.kind == "stage" and state.reflections:
+        # the intensities the fit's result had, extracted on these windows and
+        # not on the solve's.  A Le Bail ``solved`` holds the stage's first
+        # partition, so that mode starts from the step's own
+        model, _ = _on_answer_windows(
+            solved if model.pawley is not None else model, model,
+            table.decode(table.x0()), lebail_cycles=node.action.lebail_cycles,
+            lebail_tol=node.action.lebail_tol,
+            extract=all(d.code != "STAGE_NOT_FINITE" for d in node.diagnostics))
     if esds and model.pawley is not None:
         # each intensity's esd is on the step already
         model.pawley.stderr = _recorded_pawley_stderr(state.reflections, model)

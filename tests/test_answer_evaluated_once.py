@@ -140,10 +140,8 @@ def test_the_answer_is_evaluated_once(pattern, monkeypatch, mode, path):
     assert by_reader["_record"] == 0
     assert by_reader["_build_result"] == 0
     assert by_reader["_stage_report"] == 0
-    # a Pawley answer is reported on the frozen compile, which is not rebuilt
-    fresh = 0 if mode == "pawley" else 1
     fits = 1 if path == "fit" else 2
-    assert calls[("_final_compile", "evaluate_with_background")] == fresh * fits
+    assert calls[("_final_compile", "evaluate_with_background")] == fits
     assert calls[("_final_compile", "evaluate")] == 0
     # the re-windowed model's Bragg sum, never the frozen one's again
     assert calls[("window_loss", "bragg_component")] == solves["n"]
@@ -172,11 +170,11 @@ def test_handed_on_curves_are_a_fresh_evaluations_bits(pattern, monkeypatch,
         return record(self, tree, action, model, table, outcome, diagnostics,
                       stages, **kw)
 
-    def spy_final(self, model, table, outcome, *a, frozen=None, **kw):
-        values = table.decode(outcome.theta)
-        assert same(frozen[0], model.evaluate(values))
+    def spy_final(self, model, table, outcome, *a, **kw):
         checked["_final_compile"] += 1
-        return final(self, model, table, outcome, *a, frozen=frozen, **kw)
+        fresh, kept, curves = final(self, model, table, outcome, *a, **kw)
+        assert same(curves[0], fresh.evaluate(table.decode(outcome.theta)))
+        return fresh, kept, curves
 
     def spy_build(model, table, theta, *, curves=None, **kw):
         values = table.decode(theta)
@@ -205,12 +203,9 @@ def test_joint_answer_is_evaluated_once_and_the_same(pattern, monkeypatch):
     final, build = J._final_compiles, J._build_result
     checked: Counter = Counter()
 
-    def spy_final(self, models, outcome, *a, frozen=None, **kw):
-        for h, (m, v) in enumerate(zip(models, self.mtable.decode(outcome.theta),
-                                       strict=True)):
-            assert np.array_equal(frozen[h][0], m.evaluate(v))
+    def spy_final(self, models, outcome, *a, **kw):
         checked["final"] += 1
-        return final(self, models, outcome, *a, frozen=frozen, **kw)
+        return final(self, models, outcome, *a, **kw)
 
     def spy_build(self, models, outcome, *a, curves=None, **kw):
         for h, (m, v) in enumerate(zip(models, self.mtable.decode(outcome.theta),
