@@ -346,6 +346,32 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-25 (zero area) — a declared peak can end at zero area with no diagnostic (ghostshift runner, branch `zero-area-1225`, on stack 16)
+
+A declared peak over empty background can end a fit with an area of exactly 0 and no `FLOOR_HIT`. No code
+changed. The records that said `FLOOR_HIT` always fires there are corrected. WP-2369's holder guide found the case.
+
+- *Why.* A step lands the area on 0 while the peak's shape also moves. At the new shape the data would raise
+  the area by 0.003 to 0.09 of its esd. That is under the 0.1 esd at which the solver stops, so the fit ends there.
+  The bound test asks whether the limit held the value down (WP-1434). It did not, so `at_bound` False is right.
+- *What the user sees.* The area reads 0 with an esd, and the centre, width and shape have none.
+- *How often.* Synthetic LaB6, one peak, 800 fits: 324 ended at exactly 0, and 22 of those had no diagnostic.
+  Another 399 ended above 0 by less than one esd, and those have never had a code on the area.
+- *Siblings.* Two overlapping peaks: 14 silent of 206 at zero. An atom that is not there, with its occupancy, B and
+  coordinate free: 2 of 29. A hump: 0 of 57. An absent phase is never silent at zero (0 of 47), since `PHASE_UNCONSTRAINED` reads
+  its support and not its floor.
+- *Settled by Claude, checked blind: no new diagnostic.* The rows already carry the fact (Rule 4, and the ruling of 2026-10-23
+  that a diagnostic fires only where it tells one fit from another). A code would reach 22 of those 421 fits
+  and split them by where the last step landed.
+  *Alternatives.* The old code's rule back, for the zeros `FLOOR_HIT` misses. A wider `FLOOR_HIT`, whose help says that the data
+  push the value lower. Both are the maintainer's to make. The solver not stopping there was measured and dropped: the 22 fits took 3 to 49 evaluations in
+  their last stage instead of 2 or 3, and fitted noise (one area 0.24 ± 9.6e5). Six lab standards did not move.
+- *Seen, not changed.* `profile_interval` on such an area takes the two-sided threshold, so its upper limit is a
+  little larger than on a floor that `at_bound` reports.
+- *Data.* Synthetic, and one start of nine on GSAS-II's fluorapatite. The guide's start moves to 60.1° on `ahead-offset-presets`.
+- *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite): docs, audit, manual, skill, extra-peak and bound files, 1167 passed, 2 skipped. CI's lints pass and `tests.reader_output` is unchanged against stack 16.
+
+
 ### 2026-12-25 (strain stop) — the strain check stops later, for about the same wait (ghostshift runner, branch `partly-covered-1225`, on stack 14)
 
 The strain check fits three width models and compares their χ². Two private stops end those fits. Both are tighter now, and forming
@@ -493,7 +519,7 @@ importers' codes are another branch's (`responses-io-1225`).
 
 | Code | Before | After |
 |---|---|---|
-| `EXTRA_PEAK_NO_INTENSITY` | 1 | gone; `FLOOR_HIT` fires there |
+| `EXTRA_PEAK_NO_INTENSITY` | 1 | gone; `FLOOR_HIT` fires there (not on every zero area: § Handover log, zero area) |
 | `FLAT_DIRECTION` | 48 | 43 |
 | `STAGE_MAX_ITER`, `COVARIANCE_UNAVAILABLE`, `ROUGHNESS_UNCONSTRAINED` | 0 | 0 |
 | every other code of the batch | | the same |

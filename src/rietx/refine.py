@@ -12351,8 +12351,9 @@ _ZERO_FLOOR_SUGGESTION = (
 
 #: ``FLOOR_HIT``'s advice for a declared peak or hump whose area or height is
 #: on zero.  It reaches the pattern only through that number, so nothing
-#: measured its centre either.  ``EXTRA_PEAK_NO_INTENSITY`` said so beside this finding until
-#: WP-2004 (2026-12-25), one cause told twice.
+#: measured its centre either.  ``EXTRA_PEAK_NO_INTENSITY`` said so too until WP-2004.
+#: An area that ends on 0 with no load on the floor has no finding (22 of 324
+#: synthetic fits): its rows say it, 0 with an esd beside a centre with none.
 _EMPTY_PEAK_SUGGESTION = (
     "The data show no peak there, so its centre and width are not measured "
     "either. Remove the component, or check that its centre limits cover the "
@@ -16433,8 +16434,8 @@ def _extra_peak_diagnostics(model: CompiledModel, values: dict,
     a shoulder or a stacking-fault peak at a Bragg position quotes the fit
     anyway (WP-2005, settled 2026-11-22).
 
-    A peak whose area refined onto its zero floor is ``FLOOR_HIT``'s, whose
-    advice there names the centre too.  Such a peak draws nothing, so no
+    A peak whose area the data push onto its zero floor is ``FLOOR_HIT``'s,
+    whose advice there names the centre too.  Such a peak draws nothing, so no
     reflection competes with it and this says nothing of it: ``floors`` holds
     the paths whose ``FLOOR_HIT`` fired in the answer-producing stage, closed
     over ties by :func:`~rietx.model.microstructure.floored_paths` (WP-2141).
