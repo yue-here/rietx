@@ -155,8 +155,8 @@ fundamental-parameters route. GSAS-II models only the shift that transparency ca
 | EasyDiffraction | 4° in 2θ each side of the included points (checked (source)) |
 | BGMN | about the Kα₁-Kα₂ split, 0.05° at 30° to 0.6° at 150° (ran) |
 
-On a bank the 2 % was chosen on 2026-12-24 (#2531) over 1e-4, the bank windows' own number, and over 0.5 % and 1 %.
-1e-4 lists an estimated 6 to 25 times the reflections on one facility's instrument files.
+On a bank the 2 % is the scan windows' number, taken for #2531 (2026-12-24) because it lists the fewest lines of the values tried.
+The bank windows' own 1e-4 lists 2.2 to 2.8 times as many on two POWGEN banks, and 0.5 % up to 1.25 times as many.
 On six real banks the lines left off move a parameter by at most 0.46 esd at 2 %, 0.25 at 1 % and 0.06 at 0.5 %.
 At the worst place found on simulated banks, 1 % does no better than 2 %.
 

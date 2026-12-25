@@ -7214,8 +7214,10 @@ ROWS: tuple[Row, ...] = (
                   "6.4e7 points and is refused. "
                   "Second use (#2531): model.forward_tof._generate_bank_reflections "
                   "stops there, with no message, when it lists the lines past a "
-                  "bank's margin; only a pulse that decays about as slowly as the "
-                  "flight time reaches it "
+                  "bank's margin, and forward_tof.listed_extent, read by the TOPAS "
+                  "export, passes over a phase whose fitted range alone is past it. A "
+                  "pulse that decays about as slowly as the flight time reaches it, and "
+                  "so does a cell whose fitted range is already near it "
                   "(tests/test_tof_list_reach.py::test_a_list_the_grid_limit_"
                   "stops_still_reaches_the_answer)"),
         grounds=("A memory bound whose failing side is a named refusal before "
@@ -7224,7 +7226,8 @@ ROWS: tuple[Row, ...] = (
                  "crystallography.site_classes.MAX_SITE_ASSIGNMENTS; it ranks and moves "
                  "nothing. The refusal names both ways past it, a larger d_min and a "
                  "smaller cell. The 30M figure is rietx's own. Approved at its value by the "
-                 "maintainer (WP-2006 § Rulings 16)."),
+                 "maintainer (WP-2006 § Rulings 16), for the first use: the second refuses "
+                 "nothing."),
         approved="2026-12-22"),
     Row("rietx.crystallography.symmetry.SITE_TOL", "constant", tier=2, value=0.0001,
         evidence=("inside the range of program defaults, the same measure (fractional, per "
@@ -9089,12 +9092,13 @@ ROWS: tuple[Row, ...] = (
                   "(test_the_discarded_area_is_the_stated_bound_on_each_side_separately); "
                   "inherits TOF_WINDOW_AREA_TOL's tier.  Second use (#2531): "
                   "forward_tof._line_reach reads how far a line past a bank's margin "
-                  "reaches from it, so it also decides which such lines are listed: a "
-                  "simulated pulse whose decay lasts as long as the flight lists "
-                  "11 434 lines for 1 105"),
+                  "reaches from it, a short-d line's count reduced by its d^4 share, so it also "
+                  "decides which such lines are listed: a simulated pulse whose decay lasts "
+                  "as long as the flight lists 11 434 lines instead of 1 105"),
         grounds=("Derived from TOF_WINDOW_AREA_TOL with no free factor, so it inherits that "
                  "row's tier and grounds (the rule's derivation clause); kept so the two "
-                 "halves of one window state one bar. "
+                 "halves of one window state one bar.  The second use came after the approval "
+                 "below. "
                  "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
                  "(issuecomment-6963317985)."),
         approved="2026-11-17"),
@@ -9110,7 +9114,9 @@ ROWS: tuple[Row, ...] = (
                   "stated discard bound is pinned (tests/test_tof_windows.py); measured on "
                   "one bank, untested beyond it.  Against: TOPAS v6, run as a black box "
                   "(2026-09-25), cuts each exponential where it falls to 1e-3 and "
-                  "renormalises it to unit area; GSAS-II not measured here"),
+                  "renormalises it to unit area; GSAS-II not measured here.  Second use "
+                  "(#2531): the Gaussian part of how far a line past a bank's margin reaches "
+                  "(forward_tof._line_reach)"),
         grounds=("A numerical setting whose bar was measured on one real bank: the 2 % rule "
                  "it replaced moved the frozen window's truncated area between candidate "
                  "states enough to score an uphill step as downhill, 1e-3 (TOPAS's cut) "
@@ -9128,7 +9134,7 @@ ROWS: tuple[Row, ...] = (
                   "(#2531), so about 1 % lies beyond the side facing the data; a short-d line is "
                   "weighted by its d^4 Lorentz factor (tests/test_tof_list_reach.py).  "
                   "Measured 2026-12-24 as the shift of each parameter but the background against "
-                  "a list reaching to 1e-4 a side, to first order, all parameters free: six banks "
+                  "a list reaching to 1e-4 a side, to first order, with the fit's own parameters free: six banks "
                   "of two instruments (four of SNS NOMAD silicon, two of SNS POWGEN Mn3O4), whole "
                   "and cut on purpose near a strong line.  At most 0.46 esd, on one coordinate at "
                   "the short end of POWGEN 60 Hz bank 2.  Simulated banks do worse: wide peaks, "
@@ -9143,12 +9149,12 @@ ROWS: tuple[Row, ...] = (
                   "can drop a line that answer had.  Untested beyond these banks"),
         grounds=("A numerical setting with no source of its own, in a default whose ambiguity is "
                  "of the first kind: the pattern is the sum of every line that puts intensity on "
-                 "the data.  Dissenting: GSAS-II and RIETAN-FP drop a line centred outside the "
-                 "limits (docs/practice.md); no refiner is known to defend that where the tail "
-                 "shows.  2 % is the scan windows' number (forward.WINDOW_AREA_TOL), whose "
+                 "the data.  Dissenting: on an angle scan GSAS-II and RIETAN-FP drop a line "
+                 "centred outside the limits (docs/practice.md); no refiner was found who "
+                 "defends that where the tail shows.  2 % is the scan windows' number (forward.WINDOW_AREA_TOL), whose "
                  "approval does not cover how far a list reaches.  The bank windows' own 1e-4 "
-                 "would list an estimated 6 to 25 times the reflections on one facility's "
-                 "instrument files.")),
+                 "lists 2.2 to 2.8 times the lines on the POWGEN banks, and an estimated 25 "
+                 "times on the widest peaks of one facility's instrument files.")),
     Row("rietx.model.forward_tof.WINDOW_MIN_US", "constant", tier=3, value=3.0,
         evidence=("absolute window half-width slack, movement headroom beside "
                   "WINDOW_SLACK_FRAC: windows are frozen per stage while TZERO moves inside "

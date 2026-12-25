@@ -229,15 +229,15 @@ TOF_WINDOW_AREA_TOL = 1e-4
 #: of the area lies outside, both sides together, so 1 % on the side facing the
 #: data.  It sets which lines exist, and no window.
 #: :data:`TOF_WINDOW_AREA_TOL` here would make a Lorentzian about 1600 FWHM
-#: long and list an estimated 6 to 25 times the reflections on real banks'
-#: instrument files.
+#: long: 2.2 to 2.8 times the lines on two POWGEN banks, and an estimated 25
+#: times on the widest peaks of one facility's instrument files.
 #:
 #: The number is ours.  On real banks the lines it leaves off move no parameter
 #: by more than 0.46 esd.  On a simulated bank of wide peaks, a strong line
 #: just past the reach leaves the scale 2.0 to 2.7 esd (about 0.5 %) off when
 #: the background has two free terms, and 0.1 esd with three; 1 % does no
-#: better.  *(Chosen: docs/practice.md § Reflections past the fitted range,
-#: 2026-12-24 — 2 % over 1e-4, 0.5 % and 1 %)*
+#: better.  ``docs/practice.md`` § Reflections past the fitted range has the
+#: other values tried.
 TOF_LIST_AREA_TOL = 2e-2
 
 #: How many e-foldings of each exponential wing a frozen window must hold —
