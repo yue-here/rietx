@@ -6,5 +6,5 @@
   A refit also stops once the fraction is within 0.01 of its esd, or once its χ² cannot come under the cut, and the point's `status` is then `max_iter`.
   On cpd-1a zincite's profile takes 9 minutes where it took 43.
   On two synthetic mixtures and the manual's NAC + CaF₂ example the range's ends move by at most 0.01 esd.
-  cpd-1a's corundum has several minima at one width, so its range depends on where each refit stops. It is no faster, and it still reads `fit_admissible=False`.
+  cpd-1a's corundum has several minima at one width, so its range depends on where each refit stops. Its profile takes at least half as long again as before, and it still reads `fit_admissible=False`.
   `Refinement.profile_interval` refits stop on the same test, and an end moves by about a thousandth of an esd.

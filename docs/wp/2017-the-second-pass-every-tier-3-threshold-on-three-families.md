@@ -901,6 +901,55 @@ No row this WP lists still names the second pass as owed.
 
 ## Handover log
 
+### 2026-12-25 — a fraction profile's slow refits (ghostshift runner)
+
+`profile_fraction` spent most of its time on refits that could not change its answer.
+Those refits now stop, and zincite's profile on cpd-1a takes 9 minutes where it took 43. Corundum's got slower, by at least half.
+Branch `slow-refit-1225`, off `constants-1224`, no PR.
+Two audit rows wait for the maintainer's approval, so `tests/test_audit_table.py` is red on them.
+
+- *Where the time went on cpd-1a.* Thread contention was not it: one BLAS thread gives the same picture. Four causes:
+  - A refit ran to the solver's 1e-9 of χ², against a cut of 79. An ordinary refit had its χ² within 0.5 after 3 of about 17 evaluations.
+  - A width far too broad left χ² 10⁴ to 3·10⁵ above the cut and still falling, so the refit used its whole budget of 400.
+  - In such a refit S/L walked to 6.09. The axial quadrature then takes 624 nodes a reflection and one evaluation takes 6 s.
+    The next width started from that state. The base commit spent 1701 s on one fluorite refit.
+  - Dips in χ² thousands above the cut were followed to their bottoms.
+- *Q30, built.* The refits hold what the fit held. The fit holds the instrument's Y when every phase's strain is free.
+  Pinning one strain released Y, which went negative and cancelled the pin, so fluorite read one χ² at every strain up to 57°.
+  Zincite's and fluorite's "lower minimum", 94 below the fit, was this. Both profiles now read `fit_admissible` True.
+- *The stop* (`optimize.lm.ProfileStop`). A refit ends when the χ² still to fall could move the fraction by 0.01 of its esd,
+  read off the Gauss-Newton step as MINUIT reads it. It also ends when its last 20 evaluations say the rest of its budget cannot reach the cut.
+  `profile_interval` and the co-sited moment test pass the first test alone, at a thousandth of their cut. No fit uses either.
+  The other callers that refit in a loop use the shift test already, so they never had the 1e-9 tail.
+- *Starts.* Each grid width starts from the last refit that finished or came under the cut. Each refit of an end starts from an
+  admissible neighbour, never from a probe past the cut, for the reason Q28 gives. The two-basin fixture keeps both basins.
+- *Before and after* (one BLAS thread, machine shared; process seconds in brackets where both were timed):
+
+  | Profile | Refits | Time, s | Ends moved, esd |
+  |---|---|---|---|
+  | cpd-1a zincite | 133 → 60 | 2594 → 541 | see below |
+  | cpd-1a fluorite | not finished → 63 | 2399 for its first 33 refits → 534 | see below |
+  | cpd-1a corundum | 160 → 142 when stopped by hand | 2354 [2023] → 3610 [2996], unfinished | not evidence |
+  | NAC + CaF₂ guide, first profile | 31 → 26 | 45-59 [43-46] → 19-26 [19-23] | 0.003 |
+  | the same, width freed | 20 → 19 | 32-43 [29-31] → 13-18 [16-17] | 0.004 |
+  | two-basin fixture | 17 → 17 | 10-18 [8-10] → 5-9 [4-6] | 0.009 |
+  | control fixture | 18 → 18 | 11-14 [8-11] → 5-6 [4-5] | 0.0001 |
+
+  Zincite's old total is the previous runner's. Its and fluorite's old ends belong to profiles with Y loose, so the comparison
+  there is with this code at a stop 100 times finer and a window of 40: 0.001 and 0.004 esd.
+
+  An interval on the small LaB₆ fixture is no faster, and none of its 16 ends moves by 0.001 esd.
+- *Corundum is slower and its range is not evidence.* Its lowest minimum lies about 1900 in χ² below the fit, at 55-90 wt %
+  where the weighed value is 1.15, and it is rough. Refits there take 35-176 s, many of them two long solves because the
+  first ends on peak windows the second has to recompile. Its longest was 140 s before. Nothing isolates
+  which change costs it the time: the search now keeps every end refit inside that basin, and the old one had Y loose. The profile found χ² 1907 below the
+  fit, and 1934 at the finer stop. It reads `fit_admissible` False either way. Ending a profile there is a question for the maintainer.
+- *The generality judge* read the branch. It agreed with tier 3 for `_REACH_WINDOW`, and found the evidence of all three new rows short. It found that the proof behind the
+  0.01 covers one basin, so that row is tier 3 with corundum as its failing case. It also found the start rule refusing a good
+  refit that had only run out of budget, which is fixed. Three of its points are left open: `_dip_can_reach` estimates a slope the
+  cited bound assumes known, a skipped dip is not reported, and a point's `status` does not tell an abandoned refit from one
+  whose budget ran out.
+
 ### 2026-12-24 (2nd session) — the owed constants, and a fraction range that is solved (ghostshift runner)
 
 `profile_fraction` now finds the ends of its range, where before it read them off a coarse grid.
