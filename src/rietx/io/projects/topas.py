@@ -6176,6 +6176,10 @@ def _snapped_xyz(sg, atom) -> list[float]:
     return (xyz + delta - np.rint(delta)).tolist()
 
 
+#: A site's displacement, ADP or moment DOF.
+_SITE_DOF = re.compile(r"\.atoms\.\d+\.(dof\.|adp\.|moment\.)")
+
+
 def _flags_misstate_the_table(structure: Structure) -> bool:
     """True when the ``@``/``!`` form would misstate what the stored flags refine.
 
@@ -6187,9 +6191,12 @@ def _flags_misstate_the_table(structure: Structure) -> bool:
     following one site DOF that no other row follows (a general position's
     ``x``). A tetragonal ``b`` following ``a``, a flagged symmetry-fixed angle
     and a special position's ``y`` following its ``x`` each fail it (#1853).
+    So does a free parameter outside those rows, such as a sample width, which
+    that form writes as a held number (WP-1911).
     """
     from collections import Counter
 
+    from ..instrument_profile import _parameters_in
     from .topas_refined import stored_rows
 
     plain: dict[str, Parameter] = {}
@@ -6207,10 +6214,13 @@ def _flags_misstate_the_table(structure: Structure) -> bool:
             else:
                 for name in _ADP_KEYS:
                     plain[f"{site}.{name}"] = getattr(atom.aniso, name)
-    if not any(p.vary for p in plain.values()):
+    if not any(p.vary for p in _parameters_in(structure)):
         return False
     rows = {r.path: r for r in stored_rows(structure)}
     free = {path for path, r in rows.items() if r.vary}
+    # a site's own DOFs are behind its rows, and `_moment_tail` states a moment's
+    if any(path not in plain and not _SITE_DOF.search(path) for path in free):
+        return True
     followers = Counter(src for r in rows.values() if r.tie is not None
                         for src, _ in r.tie.terms)
     for path, param in plain.items():
@@ -6282,9 +6292,13 @@ def from_structure(structure: Structure, *,
     magnetic-only widths, extinction and preferred orientation have no
     ``str``-level statement here, so a phase carrying a non-default value
     there is written without it, and TOPAS computes narrower magnetic lines
-    or untextured, unextinguished intensities than rietx does. Pass
+    or untextured, unextinguished intensities than rietx does. A peak equation
+    is not translated either. Pass
     ``diagnostics=`` a list to have each such term named,
-    ``TOPAS_FIELD_NOT_WRITTEN``. None of these keywords is read back by
+    ``TOPAS_FIELD_NOT_WRITTEN``, and with them a phase whose intensities rietx
+    does not take from its atoms, the restraints, the rigid bodies
+    (whose atoms are written where the body puts them) and any stored refine
+    flag the file cannot state, such as a March r's (WP-1911). None of these keywords is read back by
     :func:`to_structure`; the reader reports them under ``coverage``.
 
     Space groups are written ``get_spacegroup(phase.space_group).xhm()``
@@ -6343,8 +6357,8 @@ def from_structure(structure: Structure, *,
     written as ``a``'s name, a symmetry-fixed angle is held whatever its flag
     says, and a fully fixed site asking to vary is refused, as the table
     refuses it. A ``@`` flag cannot state a tie, so where the ``@``/``!`` form
-    above would refine something other than the table does, the file is
-    written this way even with nothing else given
+    above would refine something other than the table does, a freed sample
+    width included, the file is written this way even with nothing else given
     (:func:`_flags_misstate_the_table`). The file's header says which. ``names=`` a dict to collect ``{TOPAS name: (path, a, b)}``, the
     named value being ``a·path + b``. Without ``free``, ``scale``,
     ``instrument``, and with flags the ``@`` form states, nothing below changes.
@@ -6364,7 +6378,17 @@ def from_structure(structure: Structure, *,
     ``str``-level lines without it (a free width written over its name). A
     whole input names only a preferred orientation with r ≠ 1 under
     ``TOPAS_FIELD_NOT_WRITTEN``, the one phase term it neither writes nor
-    refuses.
+    refuses.  The refusals include a peak equation and an absorption correction:
+    one you state, one rietx works out from a capillary radius or a thickness,
+    and the sec(theta) factor of a transmission plate, which that geometry
+    cannot switch off (WP-1911).
+
+    With ``instrument=`` and no ``pattern=`` the file is the ``str`` blocks
+    with their peak shape.  It never states the data, the wavelengths, the
+    background, the polarisation or the calculation step, and its header says
+    so.  ``TOPAS_FIELD_NOT_WRITTEN`` names each other instrument term that is
+    away from its off state (:func:`~.topas_input.no_pattern_terms`); nothing
+    is refused for it.
 
     **P1 with ties** (#721): beside ``free=``, ``scale=``, ``instrument=`` or
     ``pattern=``, ``p1_expand=True`` writes every phase the same way but each
@@ -6402,6 +6426,7 @@ def from_structure(structure: Structure, *,
                     or _flags_misstate_the_table(structure))
     if p1_expand == "auto" and not refined_path and not any_phase_needs_p1(structure):
         p1_expand = False    # nothing to restate: the plain form, as False writes it
+    stated = structure
     if p1_expand is True and not refined_path:
         from ...crystallography.magnetic.p1 import restate_in_p1
 
@@ -6413,9 +6438,8 @@ def from_structure(structure: Structure, *,
                                          instrument=instrument, pattern=pattern,
                                          data_name=data_name, p1_expand=p1_expand,
                                          diagnostics=diagnostics, names=names)
-        if diagnostics is not None:
-            diagnostics.extend(_refined_diagnostics(structure, instrument))
         return text
+    start = len(diagnostics) if diagnostics is not None else 0
     lines: list[str] = [f"' Written by {DIST_NAME}.io.projects.topas.write_topas_inp"]
     for phase in structure.phases:
         if '"' in phase.name:
@@ -6506,7 +6530,18 @@ def from_structure(structure: Structure, *,
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
             structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS"))
-        diagnostics.extend(_not_written_diagnostics(structure))
+        diagnostics.extend(_not_written_diagnostics(stated))
+        if stated is not structure:
+            # the restated copies are written held (WP-1911)
+            from .export_loss import flags_left_out
+            from .topas_refined import stored_rows
+
+            flags_left_out(diagnostics, stated,
+                           [r.path for r in stored_rows(stated) if r.vary],
+                           {w for d in diagnostics[start:] if d.level == "warning"
+                            for w in d.where},
+                           code="TOPAS_FIELD_NOT_WRITTEN", file=".inp",
+                           program="TOPAS")
     return "\n".join(lines) + "\n"
 
 
@@ -6651,8 +6686,19 @@ def _not_written_diagnostics(structure: Structure, *,
     per file; ``where`` names each term by its parameter-table path
     (``…preferred_orientation.r``, not the block).
     """
-    from .export_loss import record
+    from .export_loss import (
+        PEAK_EQUATION,
+        constraints_left_out,
+        intensities_not_written,
+        peak_equations,
+        record,
+    )
 
+    out: list[Diagnostic] = []
+    intensities_not_written(out, structure, code="TOPAS_FIELD_NOT_WRITTEN",
+                            file=".inp", program="TOPAS")
+    constraints_left_out(out, structure, code="TOPAS_FIELD_NOT_WRITTEN",
+                         file=".inp", program="TOPAS")
     where, named = [], []
     for i, phase in enumerate(structure.phases):
         here = []
@@ -6677,27 +6723,57 @@ def _not_written_diagnostics(structure: Structure, *,
             # one texture names several paths and one term
             named.append(f"{phase.name!r}: "
                          + ", ".join(dict.fromkeys(w for _, w in here)))
-    if not named:
-        return []
-    return [Diagnostic(
-        level="warning", code="TOPAS_FIELD_NOT_WRITTEN",
-        message=("The file states no "
-                 + ("texture" if whole else
-                    "magnetic-only width, extinction or texture")
-                 + ", so TOPAS computes each phase without what it "
-                 "carries here (" + "; ".join(named) + ")."),
-        suggestion="State them in TOPAS before you compare results.",
-        where=where)]
+    # with instrument= an equation is refused, or named as left out
+    # (topas_input.whole_input)
+    for path, words in () if whole else peak_equations(structure):
+        record(path, PEAK_EQUATION)
+        where.append(path)
+        named.append(words)
+    if named:
+        out.insert(0, Diagnostic(
+            level="warning", code="TOPAS_FIELD_NOT_WRITTEN",
+            message=("The file states no "
+                     + ("texture" if whole else
+                        "magnetic-only width, extinction, texture or peak equation")
+                     + ", so TOPAS computes each phase without what it "
+                     "carries here (" + "; ".join(named) + ")."),
+            suggestion="State them in TOPAS before you compare results.",
+            where=where))
+    return out
 
 
-def _refined_diagnostics(structure: Structure, instrument) -> list[Diagnostic]:
+def _refined_diagnostics(structure: Structure, instrument,
+                         pattern=None) -> list[Diagnostic]:
     """What the refined writer (:mod:`.topas_input`) reports: the neutral
-    species, and the phase terms its file does not state."""
+    species, and the terms its file does not state."""
     from ...crystallography.scattering import written_neutral_diagnostics
 
-    return (written_neutral_diagnostics(
-                structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS")
-            + _not_written_diagnostics(structure, whole=instrument is not None))
+    out = written_neutral_diagnostics(
+        structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS")
+    out += _not_written_diagnostics(structure, whole=instrument is not None)
+    if instrument is not None and pattern is None:
+        out += _no_pattern_diagnostics(instrument)
+    return out
+
+
+def _no_pattern_diagnostics(instrument) -> list[Diagnostic]:
+    """One ``TOPAS_FIELD_NOT_WRITTEN`` per instrument term a file written
+    without ``pattern=`` leaves out (:func:`~.topas_input.no_pattern_terms`)."""
+    from .export_loss import record
+    from .topas_input import no_pattern_terms
+
+    out = []
+    for path, words, setting, written in no_pattern_terms(instrument):
+        record(path, setting)
+        out.append(Diagnostic(
+            level="warning", code="TOPAS_FIELD_NOT_WRITTEN", where=[path],
+            message=(f"{words}. The file states none"
+                     + (", because it was written without pattern=." if written
+                        else ".")),
+            suggestion=("Pass pattern= to write it, or set it in TOPAS before you "
+                        "compare results." if written else
+                        "Set it in TOPAS before you compare results.")))
+    return out
 
 
 def _allowed_components(phase, atom) -> tuple[bool, bool, bool]:
@@ -6790,7 +6866,5 @@ def _write_topas_inp(structure, path, *, diagnostics, p1_expand, free, scale,
     text, columns = from_structure_refined(
         structure, free=free, scale=scale, instrument=instrument, pattern=pattern,
         data_name=data_name, p1_expand=p1_expand, diagnostics=diagnostics)
-    if diagnostics is not None:
-        diagnostics.extend(_refined_diagnostics(structure, instrument))
     write_data_file(path.with_name(data_name), columns)
     path.write_text(text, encoding="utf-8")

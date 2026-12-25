@@ -65,6 +65,7 @@ from .. import _about, _writer, runs
 from ..capabilities import capabilities as _capabilities
 from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
+from ..crystallography.twins import carry_constraints, numbering_moves
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
 from ..history.tree import INSTRUMENT_FILE_NOTE, STRUCTURE_FILE_NOTE, FilesRead, model_read_from
@@ -2152,12 +2153,33 @@ class GuiSession:
                 break
             node = run[k]
             if (node.action.name != stage.name
-                    or list(node.action.turn_on) != list(stage.turn_on)
-                    or list(node.action.turn_off) != list(stage.turn_off)):
+                    or not cls._same_globs(tree, run[0], node, stage)):
                 break
             stats = node.metrics.statistics
             out[k] = None if stats is None else float(stats.rwp)
         return out
+
+    @staticmethod
+    def _same_globs(tree, first, node, stage) -> bool:
+        """Whether ``node`` records ``stage``'s frees and fixes.
+
+        A node names a site's coordinate freedoms as the state it acted on
+        numbers them, and the plan as the state the run began from does.  So a
+        site an earlier stage moved onto a special position is read through
+        that renumbering before the two are called different (WP-2418).
+        """
+        recorded = list(node.action.turn_on), list(node.action.turn_off)
+        if recorded == (list(stage.turn_on), list(stage.turn_off)):
+            return True
+        if not (first.parents and node.parents):
+            return False
+        began, acted_on = (tree[n.parents[0]].state for n in (first, node))
+        moves = numbering_moves(began.structure, acted_on.structure)
+        if not moves:
+            return False
+        fixes, _, frees, _ = carry_constraints(
+            moves, holds=stage.turn_off, free_paths=stage.turn_on)
+        return recorded == (frees, fixes)
 
     # ------------------------------------------------------------------
     # the text document (WP-1009)
@@ -3037,8 +3059,7 @@ class GuiSession:
             # library did not have.
             from ..sequential import (
                 SequentialRefinement,
-                _angle_paths,
-                _relative_paths,
+                _series_paths,
             )
 
             setup = self._series
@@ -3132,6 +3153,11 @@ class GuiSession:
                     # one block, so a member is served from the live fits or
                     # from the record and never from neither
                     self._series_live = None
+                    # the paths the fences skipped, and those they compare
+                    # modulo a turn (#604): one table build from the models
+                    # the run was handed, rather than one per set or per GET
+                    relative, angles, _ = _series_paths(runner.structure,
+                                                        runner.instrument)
                     self._series_note = note
                     self._series_run = {"runner": runner, "result": result,
                                         "walk": series_mod.walk_key(setup),
@@ -3144,15 +3170,7 @@ class GuiSession:
                                         # the whole answer, so its masked band
                                         # must not move when a setting does
                                         "limits": limits,
-                                        # the paths the fences skipped, taken
-                                        # once from the models the run was
-                                        # handed rather than rebuilt per GET
-                                        "relative": _relative_paths(
-                                            runner.structure, runner.instrument),
-                                        # and the paths they compare modulo
-                                        # a turn (#604), taken the same way
-                                        "angles": _angle_paths(
-                                            runner.structure, runner.instrument)}
+                                        "relative": relative, "angles": angles}
                 return result
 
             summarize = _summarize_series
@@ -4505,7 +4523,7 @@ class GuiSession:
         member.  Nothing is parsed here: a member is read on first use, and
         its fingerprint checked then (:meth:`_series_read`).
         """
-        from ..sequential import _angle_paths, _relative_paths
+        from ..sequential import _series_paths
 
         tokens: dict[Path, Any] = {}
         prints: dict[tuple, str] = {}
@@ -4578,8 +4596,8 @@ class GuiSession:
                 tree = self._series_tree(run, k)
                 if tree is not None:
                     state = tree[row.node_id].state
-                    run["relative"] = _relative_paths(state.structure, state.instrument)
-                    run["angles"] = _angle_paths(state.structure, state.instrument)
+                    run["relative"], run["angles"], _ = _series_paths(
+                        state.structure, state.instrument)
                     break
         with self._cond:
             self._series = setup

@@ -57,7 +57,7 @@ from .crystallography.standards import (
     with_own_width,
 )
 from .crystallography.structure_factor import phase_orbit_split
-from .crystallography.twins import merge_site_twins
+from .crystallography.twins import carry_constraints, merge_site_twins, numbering_moves
 from .history.events import _attach_progress, as_event_stream
 from .model.forward import (
     PHASE_SUPPORT_SIGMA,
@@ -139,6 +139,7 @@ from .refine import (
     _check_declaration,
     _column_separation,
     _compile_for,
+    _composed_phases,
     _constraint_diagnostics,
     _covariance_diagnostics,
     _data_support_diagnostics,
@@ -1882,6 +1883,28 @@ def _column_starts(mt, keep: list[int]) -> list[Structure]:
     return starts
 
 
+def _shift_from_answer(answer, turns: dict[str, float], path: str,
+                       now: float, was: float) -> float:
+    """How far a refit that started at the joint answer moved the shared ``path``.
+
+    ``answer`` is the joint fit's table, ``turns`` the refit's
+    ``ParameterTable.turns_since`` it, ``now`` and ``was`` the row's value in
+    the refit and in the joint fit.  A site DOF or a body origin's is the step
+    from where its own fit began, so in the refit it is already the shift: less
+    the joint fit's whole step, a coordinate three patterns agree on read 27
+    joint esds (WP-2418).  A body's turn is zeroed at every commit and read off
+    its record.  An angle is compared modulo its whole turn (#604, WP-1814).
+    Anything else is a value, and the shift is the difference.
+    """
+    if path in turns:
+        return turns[path]
+    if path in answer.anchored_dof_paths:
+        return now
+    turn = (360.0 if path in answer.dihedral_paths
+            else 2.0 * math.pi if path in answer.angle_dof_paths else None)
+    return now - was if turn is None else math.remainder(now - was, turn)
+
+
 class JointRefinement:
     """Joint Rietveld refinement of a shared structure against several patterns.
 
@@ -3259,9 +3282,13 @@ class JointRefinement:
                         freed = [p for p in freed if p not in gone]
                 # the single runner's refusal (``_run_stage``, WP-1805): a body
                 # turn free in two directions of three, in any pattern's table
-                for tab in self.mtable.tables:
+                named = self.mtable._canonical
+                live = {named(h, p) for h, tab in enumerate(self.mtable.tables)
+                        for p in tab.columns_that_move()}
+                for h, tab in enumerate(self.mtable.tables):
                     tab.refuse_partial_turns(joint=True)
-                    tab.refuse_free_internals(joint=True)
+                    tab.refuse_free_internals(joint=True, live=live,
+                                              scoped=lambda p, h=h: named(h, p))
                 # the axial pair as one number, pattern by pattern, before the
                 # lift (``Refinement._tie_axial_ratios``, WP-2012)
                 tied = self.mtable.tie_axial_ratios() if stage.tie_axial_ratios else {}
@@ -3876,7 +3903,8 @@ class JointRefinement:
             # What each fraction rests on in this pattern (WP-2073): the
             # support of the phase's scale **in pattern h**, the reading a
             # per-pattern hold of h's copy is decided on (``_unseen``), and
-            # the answer stage's holds and the bound test's paths, scoped to h.
+            # the answer stage's holds, the bound test's paths and a scale no
+            # column moves, scoped to h.
             # It is not the number PHASE_UNCONSTRAINED's joint statement
             # decides on, which is the largest reading over the patterns
             # (``per_support.max(axis=0)`` below): a row quotes the scale its
@@ -3896,7 +3924,10 @@ class JointRefinement:
                 conditional_on=_phase_conditions(
                     stage_results, [q for f in at_bounds if f.code == "BOUND_HIT"
                                     for q in f.paths],
-                    len(struct.phases), hist=h,
+                    len(struct.phases),
+                    composed=_composed_phases(len(struct.phases), joint_unmeasured[h]),
+                    moving=set(table.moving_paths),
+                    reach=_joint_column_reach(mt), hist=h,
                     where_of=lambda p, h=h: mt._canonical(h, p)))
                 if model.mode == "rietveld" else (None, []))
 
@@ -4448,7 +4479,8 @@ class JointRefinement:
         table holds it), freeing the answer's free set with each per-pattern
         row re-addressed to its pattern's new index; ``telemetry=False``, an
         internal trial.  A shared parameter's shift is read in units of its
-        joint esd.  Each refit is one stage, capped at
+        joint esd, and from the answer whatever the row counts from
+        (:func:`_shift_from_answer`).  Each refit is one stage, capped at
         ``tof_banks.LEAVE_ONE_OUT_MAX_ITER``, under the settings ``plan`` (the
         fit's) ended on: on other windows each shift would carry the peak
         tails between the two (about 5 joint esds on three patterns of one
@@ -4467,19 +4499,28 @@ class JointRefinement:
         esd = {p.path: p.stderr for p in res.parameters}
         value = {p.path: p.value for p in res.parameters}
         n = mt.n_patterns
+        per_pattern: list[list[str]] = [[] for _ in range(n)]
+        for p in mt.free_paths[mt.n_shared:]:
+            _, h, rest = p.split(".", 2)
+            per_pattern[int(h)].append(rest)
         out: list[Diagnostic] = []
         for drop in range(n):
             keep = [h for h in range(n) if h != drop]
             index = {h: i for i, h in enumerate(keep)}
-            turn_on = list(shared)
-            for p in mt.free_paths[mt.n_shared:]:
-                _, h, rest = p.split(".", 2)
-                if int(h) != drop:
-                    turn_on.append(f"pattern.{index[int(h)]}.{rest}")
             sub = JointRefinement(
                 _column_starts(mt, keep),
                 [copy.deepcopy(mt.instruments[h]) for h in keep],
                 declare=_declaration_of(mt.sharing), backend=self._backend, solver=self._solver)
+            # the refit numbers a site's DOFs from where it starts: the answer,
+            # which may have landed the site on a special position, or the
+            # position its constructor merged a site beside one onto
+            # (``merge_site_twins``), so read off the refit's own tables (WP-2418)
+            moves = [numbering_moves(mt.tables[h].numbered_from, t.numbered_from)
+                     for h, t in zip(keep, sub.mtable.tables, strict=True)]
+            turn_on = carry_constraints(moves[0], free_paths=shared)[2]
+            for i, h in enumerate(keep):
+                turn_on += [f"pattern.{i}.{rest}" for rest in
+                            carry_constraints(moves[i], free_paths=per_pattern[h])[2]]
             # a trial on copies: it frees the answer's free set and nothing
             # else, so a row set to refine that the answer held (an unseen
             # phase's) does not refuse the refit (WP-2341)
@@ -4534,12 +4575,21 @@ class JointRefinement:
                 continue
             shifts = []
             refined = {q.path for q in r.parameters}
-            held = []
+            held, landed = [], []
+            turns = sub.mtable.tables[0].turns_since(mt.tables[0])
             for p in shared:
                 e = esd.get(p)
                 if not e:
                     continue
-                if p not in refined:
+                move = moves[0].get(p)
+                here, per_ours = (p, 1.0) if move is None else (move.path, move.scale)
+                if here is None:
+                    # the special position fixes this direction, or couples it
+                    # with another: the refit has no such row, though it frees
+                    # the coupled one where every direction in it was free
+                    landed.append(p)
+                    continue
+                if here not in refined:
                     # the refit held it: a phase seen only in the dropped
                     # pattern is unseen there, and its rows are left out of
                     # the result (WP-1301, WP-1999).  No shift to read.
@@ -4549,11 +4599,17 @@ class JointRefinement:
                 # its bank, or a scan list with a new first λ): read both at
                 # the first kept pattern's coefficient, then in this column
                 to_ours = sub.mtable.column_scale(p) / mt._scale(keep[0], p)
-                shifts.append(((r.parameter(p).value * to_ours - value[p]) / e, p))
+                now = r.parameter(here).value * to_ours / per_ours
+                shifts.append((_shift_from_answer(mt.tables[0], turns, p, now,
+                                                  value[p]) / e, p))
             shifts.sort(key=lambda t: -abs(t[0]))
             read = ", ".join(f"{p} {z:+.2g}σ" for z, p in shifts[:4])
             unread = (f" Held without pattern {drop}, so no shift is read: "
                       f"{', '.join(held)}." if held else "")
+            if landed:
+                unread += (f" Fixed, or coupled with another direction, by the "
+                           f"special position the refit starts its site on, so "
+                           f"no shift is read: {', '.join(landed)}.")
             n_eval = sum(s.n_iterations for s in r.stages)
             cap = tof_banks.refit_cap()
             ran = (f"joint esds; refit {r.status}, "
