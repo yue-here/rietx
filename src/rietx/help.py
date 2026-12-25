@@ -5570,6 +5570,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "notes would say so."
         ),
     ),
+    "RECIPE_VALUE_DEFAULTED": HelpEntry(
+        title="The recipe states no polarisation",
+        description=(
+            "The recipe leaves out `Polariz.`, so the polarisation factor K is this "
+            "package's 0.99, a synchrotron's value. A wrong K moves every Biso and "
+            "leaves the cell alone, and a short scan's fit does not show it. For a "
+            "laboratory tube with no monochromator, set `instrument.polarization` to "
+            "0.5 before the fit."
+        ),
+    ),
     "RECIPE_ZERO_WEIGHT_EXCLUDED": HelpEntry(
         title="Zero-weight channels became excluded regions",
         description=(
@@ -6796,8 +6806,10 @@ INSTRUMENT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The factor K of the Lorentz-polarisation correction "
             "(`lorentz_polarization`). Only the Debye-Scherrer preset takes it. Left "
-            "empty there, it is 0.99, the APS 11-BM instrument-parameter value, and not "
-            "the 0.5 of an unpolarised laboratory beam. Neither flat-plate preset has "
+            "empty beside a typed wavelength, it is 0.99, the APS 11-BM "
+            "instrument-parameter value. A laboratory tube's beam is unpolarised, so "
+            "type 0.5 there. In Python, `debye_scherrer(radiation=\"CuKa1\")` names the "
+            "anode and sets 0.5. Neither flat-plate preset has "
             "the field. Bragg-Brentano derives K from `monochromator_two_theta`, and "
             "transmission is unpolarised with K = 0.5."
         ),
