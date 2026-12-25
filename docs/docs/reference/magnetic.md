@@ -382,7 +382,7 @@ A `plan` you pass keeps its own `closing_window_tol` for every fit, the winner's
 `solve_magnetic` refuses a pattern that is not constant-wavelength neutron, a refinement that has not fitted, a `JointRefinement`, and a phase that already declares a magnetic space group or a propagation vector.
 It refuses a pattern the nuclear fit did not use, and names `data.excluded_regions` where only the channels left out differ.
 It refuses a Le Bail or Pawley fit of several phases; in a Rietveld fit, an impurity of unknown atoms can take `Phase.intensities = "pawley"`.
-At k ≠ 0 it refuses an anisotropic displacement block on the magnetic phase.
+At k ≠ 0 it refuses an anisotropic B on the magnetic phase.
 Every trial and its reference keep every tie of the nuclear refinement.
 At k ≠ 0 a tie binds every atom its parent atom becomes; one that cell cannot state is refused by name.
 Everything else, such as no unexplained intensity or a tie at the top, is reported.

@@ -120,7 +120,6 @@ def moved(parent, row: str, by: float) -> Phase:
     return structure.phases[0]
 
 
-
 def model_numbers(phase) -> np.ndarray:
     return np.array([phase.scale.value, *phase.cell.lengths_angles(),
                      phase.lor_size.value, phase.lor_strain.value,
