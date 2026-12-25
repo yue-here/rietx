@@ -389,7 +389,7 @@ class SolvedLines(Base):
     #: the first and last flight time fitted, µs: the list is of this range
     tof_range: tuple[float, float]
     #: per phase, the hkl of its lines past the margin, ``[]`` for none
-    hkl: list[list[list[int]]] = Field(default_factory=list)
+    hkl: list[list[list[int]]]
 
 
 class RefinementState(Base):

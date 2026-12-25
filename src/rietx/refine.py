@@ -3692,7 +3692,8 @@ _SAMPLE_WIDTHS = (".lor_size", ".gauss_size", ".lor_strain", ".gauss_strain")
 
 def _lists_lines(path: str) -> bool:
     """Whether a bank's far lines are listed from the value at ``path``."""
-    return (path.startswith("instrument.source.")
+    return ((path.startswith("instrument.source.")
+             and not path.startswith("instrument.source.incident_spectrum."))
             or path.split(".")[2:3] == ["cell"] or path.endswith(_SAMPLE_WIDTHS))
 
 
@@ -3707,13 +3708,27 @@ def _list_values(structure: Structure, instrument: Instrument) -> dict[str, obje
     if instrument.source.kind != "neutron_tof":
         return {}
     out: dict[str, object] = {
-        name: p.value for name, p in tof_source_parameters(instrument.source)}
+        name: p.value for name, p in tof_source_parameters(instrument.source)
+        if _lists_lines(f"instrument.source.{name}")}
     for ip, phase in enumerate(structure.phases):
         out[f"phases.{ip}"] = (
             phase.cell.lengths_angles(),
             tuple(getattr(phase, name[1:]).value for name in _SAMPLE_WIDTHS),
             phase.space_group, tuple(phase.symmetry_operations or ()))
     return out
+
+
+def _same_list_values(was, now) -> bool:
+    """Whether two :func:`_list_values` are one state.  A value written back
+    through a tie's scale can return a rounding away, which moves no line."""
+    if isinstance(was, float) and isinstance(now, float):
+        return math.isclose(was, now, rel_tol=1e-12)
+    if isinstance(was, dict) and isinstance(now, dict):
+        return was.keys() == now.keys() and all(
+            _same_list_values(v, now[k]) for k, v in was.items())
+    if isinstance(was, tuple) and isinstance(now, tuple):
+        return len(was) == len(now) and all(map(_same_list_values, was, now))
+    return was == now
 
 
 def _compile_cut(model: CompiledModel) -> dict[str, float]:
@@ -8980,8 +8995,8 @@ class Refinement:
         if self._answer_lines is None:
             return None
         lines, values = self._answer_lines
-        return lines if values == _list_values(
-            self.structure, self.instrument) else None
+        return lines if _same_list_values(values, _list_values(
+            self.structure, self.instrument)) else None
 
     def _fit_lebail_alternation(self, data: PatternData, *,
                                 plan: RefinementPlan, **kw) -> RefinementResult:

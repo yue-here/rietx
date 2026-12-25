@@ -22,6 +22,7 @@ from rietx.crystallography.symmetry import generate_reflections
 from rietx.model import forward_tof as ftof
 from rietx.model.forward_tof import compile_tof_model
 from rietx.params.vector import ParameterTable
+from rietx.refine import _list_values, _lists_lines
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
@@ -252,6 +253,36 @@ def test_the_topas_export_generates_as_far_as_the_list():
     assert _extra_x(sharp, ends, cubic()) == _extra_x(sharp, ends)
 
 
+def test_an_export_range_no_bank_could_fit_keeps_the_plain_extra():
+    """Listing for ``extra_X`` refused a range the writer used to write: one
+    the calibration reads as d ≤ 0, and one whose list is past the grid."""
+    from rietx.io.projects.topas_tof import _extra_x
+
+    for source, x in ((bank(WIDE).source, (20.0, 20000.0)),
+                      (bank(WIDE, tzero=50.0).source, (0.0, 20000.0))):
+        assert _extra_x(source, x, cubic()) == _extra_x(source, x)
+
+
+@pytest.mark.parametrize("moved", [1.0, 1.0 + 1e-6, 1.0005, 0.997])
+def test_a_list_the_grid_limit_stops_still_reaches_the_answer(monkeypatch, moved):
+    """A decay slow enough to list down to the enumerator's limit.  The compile
+    at the answer asked for the slack below its last line again, crossed an
+    index step and raised, after the solve."""
+    from rietx.crystallography import symmetry
+
+    for module in (ftof, symmetry):
+        monkeypatch.setattr(module, "MAX_HKL_GRID_POINTS", 400_000)
+    inst = bank(dict(alpha1=0.08866, beta0=0.0008, sig1=4.0))
+    data = pattern(3000.0, 9000.0, step=4e-3)
+    model, _ = compiled(cubic(), inst, data)
+    d_min = float(model.phases[0].reflections.d.min())
+    assert (2 * int(A0 / (0.98 * d_min)) + 3) ** 3 > 400_000    # it stopped there
+    answer = cubic(1.0, A0 * moved)
+    lines = ftof.solved_lines_of(model, answer, inst)
+    again = compile_tof_model(answer, inst, data, solved_lines=lines)
+    assert listed(again) == listed(model)
+
+
 # ------------------------------------------------------------------- the fit
 
 def cropped_truth(hi: float, peak: float = 3e4, lo: float = 6000.0):
@@ -465,6 +496,28 @@ def test_an_edit_that_moves_no_width_keeps_the_solved_list():
     assert ref._lines_now() is None
 
 
+def test_a_value_that_moves_no_line_keeps_the_solved_list():
+    """A width tied to a variable at its own value comes back a rounding away,
+    and the incident spectrum lists nothing.  Each used to drop (1 0 0)."""
+    ref, result, data = solved_past_its_reach()
+    path = "instrument.source.profile_tof.gam1"
+    fitted = ref.instrument.source.profile_tof.gam1.value
+    rounded = []
+    for scale in (3.3, 1.7, 0.9, 10.0):
+        name = f"w{len(rounded)}"
+        ref.add_variable(name, fitted / scale, vary=False)
+        ref.tie(path, f"vars.{name}", scale=scale)
+        rounded.append(ref.instrument.source.profile_tof.gam1.value != fitted)
+        assert off(result, ref.predict(data)) < 1e-6
+        ref.untie(path)
+    assert any(rounded)
+
+    values = _list_values(ref.structure, ref.instrument)
+    assert not any("incident" in name for name in values)
+    assert not _lists_lines("instrument.source.incident_spectrum.p1")
+    assert _lists_lines(path)
+
+
 def three_banks():
     """``(ref, data)``: three banks of one specimen that differ only in noise,
     each solved with (1 0 0) and refined to where a fresh list drops it."""
@@ -508,12 +561,41 @@ def test_a_joint_restart_and_leave_one_out_keep_the_answers_lines():
 
 
 
+def test_a_saved_joint_result_finds_its_lines_by_phase_not_by_name():
+    """A phase renamed since keeps its lines.  Two phases of one name left one
+    row of ticks between them: refused, before any value is written."""
+    data, scale = cropped_truth(EDGE)
+    plan = rx.RefinementPlan(stages=[rx.Stage("s", ["*instrument.background.c*"])])
+
+    def fresh(*names, width=1.0):
+        start = bank(dict(WIDE, sig1=width * WIDE["sig1"], gam1=width * WIDE["gam1"]))
+        phases = [cubic(scale if i == 0 else 1e-9 * scale).phases[0].model_copy(
+            update={"name": n}) for i, n in enumerate(names)]
+        return rx.JointRefinement(Structure(phases=phases),
+                                  [start, start.model_copy(deep=True)])
+
+    # solved at widths that list (1 0 0), restarted at ones that do not
+    saved = fresh("T", "U", width=1.1).fit([data, data], plan=plan)
+    ref = fresh("V", "W")
+    ref.refit([data, data], result=saved)
+    assert all((1, 0, 0) in listed(m) for m in ref._models)
+
+    saved = fresh("T", "T").fit([data, data], plan=plan)
+    ref = fresh("T", "T")
+    ref.set_values({"phases.0.cell.a": A0 * 1.001})
+    with pytest.raises(ValueError, match="Phases that share a name"):
+        ref.refit([data, data], result=saved)
+    assert ref.mtable.structures[0].phases[0].cell.a.value == A0 * 1.001
+
+
 @pytest.mark.parametrize("path", ["phases.0.cell.a",
                                   "pattern.0.instrument.source.profile_tof.gam1"])
 @pytest.mark.parametrize("saved", [False, True])
 def test_a_joint_scan_of_what_lists_the_lines_is_one_curve(path, saved):
     """The guide's scan: hold a row, move it, ``refit``.  Each point keeps the
-    answer's lines, so χ² rises by the square of the shift in esds."""
+    answer's lines, so χ² rises by about the square of the shift in esds (1.2
+    more at two esds: the curve is not quite a parabola).  The bar is ten times
+    that; without the lines each point stood 740 to 1 580 too high."""
     fresh, data = three_banks()
     ref = fresh()
     best = ref.fit(data, plan=JOINT)
@@ -528,7 +610,7 @@ def test_a_joint_scan_of_what_lists_the_lines_is_one_curve(path, saved):
         ref.set_values({path: row.value + shift * row.stderr})
         at = ref.refit(data, **start)
         assert all((1, 0, 0) in listed(m) for m in ref._models)
-        assert chi2(at) - chi2(best) == pytest.approx(shift ** 2, abs=1.5)
+        assert chi2(at) - chi2(best) == pytest.approx(shift ** 2, abs=15.0)
 
 
 @pytest.mark.parametrize("saved", [False, True])
@@ -571,10 +653,10 @@ def test_a_formula_past_a_cell_limit_still_ends_a_joint_bank_fit():
     plan = rx.RefinementPlan(stages=[
         rx.Stage("all", [*JOINT.stages[0].turn_on[:4], "vars.a_0"])])
     first = ref.fit([truth, truth], plan=plan)
-    edge = first.parameter("pattern.0.phases.0.cell.a").value
-    assert edge == pytest.approx(A0, rel=1e-5)
-    assert ref.refit([truth, truth]).parameter(
-        "pattern.0.phases.0.cell.a").value == pytest.approx(edge, rel=1e-7)
+    assert first.parameter("pattern.0.phases.0.cell.a").value == pytest.approx(A0, rel=1e-5)
+    edge = first.parameter("vars.a_0")
+    again = ref.refit([truth, truth]).parameter("vars.a_0")
+    assert abs(again.value - edge.value) < 0.01 * edge.stderr
 
 
 def test_a_far_tail_does_not_free_a_scale_and_a_b_one_line_cannot_separate():

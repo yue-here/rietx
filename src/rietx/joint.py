@@ -213,6 +213,7 @@ from .refine import (
     _rigid_body_unsupported,
     _roughness_intensity_decrease,
     _roughness_regime_diagnostics,
+    _same_list_values,
     _scale_b_ridge_diagnostics,
     _scales_read_at_the_data,
     _significance_columns,
@@ -2517,7 +2518,9 @@ class JointRefinement:
         On a time-of-flight bank the stage solves with the lines the fit
         listed from past the end of its data (each ``PatternResult.tick_hkl``).
         Where you changed a width, a cell or the calibration since, a line
-        that now reaches the data joins them.
+        that now reaches the data joins them.  A result whose phases share a
+        name cannot say which of them listed a line, so ``result=`` raises
+        there; a restart from this object's own fit does not need it.
 
         A restart of a converged fit stops in that one stage and moves nothing
         by more than 0.01 esd.  Holds and ties declared since are honoured,
@@ -2542,10 +2545,10 @@ class JointRefinement:
         data = list(data)
         if result is not None:
             _refuse_restart_shape(result, self.n_patterns, data, kw)
+            lines = [_lines_of_pattern(h, p, s.phases) for h, (p, s) in enumerate(zip(
+                start.patterns, self.mtable.structures, strict=True))]
             written = _restart_values(self.mtable, result)
             self.mtable.write_values(written, record=False)
-            lines = [_lines_of_pattern(p, s.phases) for p, s in zip(
-                start.patterns, self.mtable.structures, strict=True)]
             # a width the caller set and the result did not write, or a
             # variable that may drive one, can differ from the fit's
             placed = {at for name in written for at in self.mtable.places(name)}
@@ -2556,7 +2559,7 @@ class JointRefinement:
             lines = [kept for kept, _ in self._answer_lines]
             moved = {h for h, ((_, was), s, i) in enumerate(zip(
                 self._answer_lines, self.mtable.structures, self.mtable.instruments,
-                strict=True)) if was != _list_values(s, i)}
+                strict=True)) if not _same_list_values(was, _list_values(s, i))}
         # a row the caller holds stays out of the stage the caller did not
         # write, rather than being freed there and reported as blocked
         free = [p.path for p in start.parameters
@@ -4733,18 +4736,26 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
                 "two_theta_limits, so pass the ones it was fitted with")
 
 
-def _lines_of_pattern(pattern: PatternResult, phases) -> SolvedLines | None:
+def _lines_of_pattern(h: int, pattern: PatternResult, phases) -> SolvedLines | None:
     """The lines a bank's result was measured on, read off its ticks (#2549).
 
-    ``None`` on an angle scan, and where two phases share a name, since the
-    ticks are keyed by it."""
-    names = [p.name for p in phases]
-    if not pattern.tof or len(set(names)) < len(names):
+    A bank has one tick row per phase, in the phases' order, so a phase renamed
+    since still finds its own.  Rows are keyed by name, so phases that shared
+    one left a single row: refused.  ``None`` on an angle scan, and for a
+    result without the rows."""
+    if not pattern.tof or not pattern.tick_hkl:
         return None
-    return SolvedLines(
-        tof_range=(pattern.tof[0], pattern.tof[-1]),
-        hkl=[[*pattern.tick_hkl.get(n, []), *pattern.tick_hkl.get(f"{n} (magnetic)", [])]
-             for n in names])
+    if len(pattern.tick_hkl) != len(phases):
+        raise ValueError(
+            f"refit(result=): pattern {h} has {len(phases)} phases here "
+            f"({', '.join(repr(p.name) for p in phases)}) and the result lists the "
+            f"lines of {len(pattern.tick_hkl)} "
+            f"({', '.join(map(repr, pattern.tick_hkl))}). Phases that share a name "
+            f"share one row there, so the lines each was solved with cannot be read "
+            f"back. Give the phases different names and fit again, or call refit() "
+            f"on the object that made the fit.")
+    return SolvedLines(tof_range=(pattern.tof[0], pattern.tof[-1]),
+                       hkl=list(pattern.tick_hkl.values()))
 
 
 def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:

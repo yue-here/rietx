@@ -234,8 +234,10 @@ TOF_WINDOW_AREA_TOL = 1e-4
 #:
 #: The number is ours.  On real banks the lines it leaves off move no parameter
 #: by more than 0.46 esd.  On a simulated bank of wide peaks, a strong line
-#: just past the reach leaves the scale about 2 esd (0.5 %) off when the
-#: background has two free terms, and 0.1 esd with three; 1 % does no better.
+#: just past the reach leaves the scale 2.0 to 2.7 esd (about 0.5 %) off when
+#: the background has two free terms, and 0.1 esd with three; 1 % does no
+#: better.  *(Chosen: docs/practice.md § Reflections past the fitted range,
+#: 2026-12-24 — 2 % over 1e-4, 0.5 % and 1 %)*
 TOF_LIST_AREA_TOL = 2e-2
 
 #: How many e-foldings of each exponential wing a frozen window must hold —
@@ -1322,10 +1324,16 @@ def listed_extent(structure: Structure, src: TOFSource, tof_min: float,
                   tof_max: float) -> tuple[float, float]:
     """How far, in µs, the outermost listed lines lie before ``tof_min`` and
     past ``tof_max``: what a program told how far to generate must be told
-    (``io.projects.topas_tof``).  0 where no line lies past the fixed margin."""
+    (``io.projects.topas_tof``).  0 where no line lies past the fixed margin,
+    and on a range no bank here could be compiled on: the calibration gives it
+    no positive d, or its list is past the enumerator's grid."""
     before = after = 0.0
     d_lo, d_hi = _margin_d_range(src, tof_min, tof_max)
+    if not d_hi > d_lo > 0.0:
+        return before, after
     for ip, phase in enumerate(structure.phases):
+        if _grid_points(phase.cell.lengths_angles(), d_lo) > MAX_HKL_GRID_POINTS:
+            continue
         refl, past = _generate_bank_reflections(
             src, phase, ip, phase.cell.lengths_angles(), d_lo, d_hi,
             tof_min, tof_max)
@@ -1373,6 +1381,11 @@ def with_lines_now(lines: SolvedLines, structure: Structure,
     return SolvedLines(tof_range=lines.tof_range, hkl=hkl)
 
 
+def _grid_points(cell: tuple, d: float) -> int:
+    """The index grid ``generate_reflections`` spans down to ``d``."""
+    return math.prod(2 * (math.floor(x / d) + 1) + 1 for x in cell[:3])
+
+
 def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
                                d_lo: float, d_hi: float,
                                tof_min: float, tof_max: float,
@@ -1410,22 +1423,24 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
         ok, pos, _lo, hi = _line_reach(src, phase, ip, d, share)
         return ok & (pos + hi >= tof_min)
 
-    def grid_points(d):
-        return math.prod(2 * (math.floor(x / d) + 1) + 1 for x in cell[:3])
-
     # the first d below the margin whose line falls short: halve until one
     # does, then bisect.  A grid the enumerator would refuse is never asked for.
     near, far = d_lo, 0.5 * d_lo
     if solved is not None:
         if len(solved):
-            near = min(near, float(d_spacings(np.asarray(solved), *cell).min())
-                       * (1.0 - D_RANGE_SLACK))
+            # the generator keeps the slack below what it is asked for, so ask
+            # that much above the last solved line: a list that stopped at the
+            # grid's limit is not asked past it here
+            last = float(d_spacings(np.asarray(solved), *cell).min())
+            near = min(near, last / (1.0 - D_RANGE_SLACK) * (1.0 - 1e-9))
+            while near < d_lo and _grid_points(cell, near) > MAX_HKL_GRID_POINTS:
+                near *= 1.0 + 1e-4      # the cell moved across an index step
     elif reaches_from_below(d_lo):
-        while reaches_from_below(far) and grid_points(far) <= MAX_HKL_GRID_POINTS:
+        while reaches_from_below(far) and _grid_points(cell, far) <= MAX_HKL_GRID_POINTS:
             near, far = far, 0.5 * far
         while near - far > D_RANGE_SLACK * near:
             mid = 0.5 * (near + far)
-            if reaches_from_below(mid) and grid_points(mid) <= MAX_HKL_GRID_POINTS:
+            if reaches_from_below(mid) and _grid_points(cell, mid) <= MAX_HKL_GRID_POINTS:
                 near = mid
             else:
                 far = mid

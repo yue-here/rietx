@@ -155,6 +155,11 @@ fundamental-parameters route. GSAS-II models only the shift that transparency ca
 | EasyDiffraction | 4° in 2θ each side of the included points (checked (source)) |
 | BGMN | about the Kα₁-Kα₂ split, 0.05° at 30° to 0.6° at 150° (ran) |
 
+On a bank the 2 % was chosen on 2026-12-24 (#2531) over 1e-4, the bank windows' own number, and over 0.5 % and 1 %.
+1e-4 lists an estimated 6 to 25 times the reflections on one facility's instrument files.
+On six real banks the lines left off move a parameter by at most 0.46 esd at 2 %, 0.25 at 1 % and 0.06 at 0.5 %.
+At the worst place found on simulated banks, 1 % does no better than 2 %.
+
 The two cuts agree only for a pure Lorentzian. For a mixed peak, the height cut keeps more
 tail than rietx's area cut. At 0.001 of the peak's height the window is ±1.6 FWHM at η = 0,
 ±4.2 at η = 0.1 and ±11.2 at η = 0.6. rietx's 2 % of the area gives ±1.0, ±1.6 and ±9.5,
