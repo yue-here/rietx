@@ -6155,7 +6155,9 @@ class ParameterTable:
                 + " and ".join(f"{who}.tie_equal('{b}.rotation.*')" for b in group)
                 + ".")
 
-    def refuse_free_internals(self, *, joint: bool = False) -> None:
+    def refuse_free_internals(self, *, joint: bool = False,
+                              live: set[str] | None = None,
+                              scoped: Callable[[str], str] = str) -> None:
         """The refusals of a free Z-matrix internal, at stage start (WP-1814).
 
         Read where :meth:`refuse_partial_turns` is, once the stage's globs, the
@@ -6186,10 +6188,33 @@ class ParameterTable:
           together is not refused.
         * ``RIGID_BODY_COLLINEAR_ANGLE``: a free angle over a collinear
           reference triple (above).
-        * ``RIGID_BODY_INERT_INTERNAL``: an internal that moves no atom (only
-          dummies): its column is zero.
+        * ``RIGID_BODY_INERT_INTERNAL``: an internal that moves no atom: its
+          exact tangent on the body's atoms is zero at the anchor.  Either
+          every line it reaches is a dummy, or the atoms it reaches take a
+          dummy it moves only as a direction it does not turn (a dummy's ``r``
+          along the ray from its ``b``, when later lines use the dummy only as
+          a ``c`` or a ``d`` from that same ``b``; #1665's round 3; or, in a
+          flat group, any in-plane move of a dummy used only as a ``d``).  The
+          reach pattern sees the second kind as reached, so the test reads the
+          tangent.  Judged once per free column that drives an internal (the
+          internal's own, or a variable it is tied to): refused where the
+          column moves no atom of any body and nothing else.  An internal tied
+          to a column that moves something is not inert; a column that moves
+          nothing is refused whatever else drives the internal.
+
+        ``live`` is the columns that move something
+        (:meth:`columns_that_move`, this table's by default) and ``scoped``
+        spells a path of this table as ``live`` and the messages name it.  A
+        joint fit passes the union over its patterns' tables, under the joint
+        names: a column is shared or one pattern's own, and may move something
+        in one pattern only.
         """
+        if not self._zmatrix_bodies:
+            return
         moving = set(self.moving_paths)
+        if live is None:
+            live = {scoped(p) for p in self.columns_that_move()}
+        verb = "JointRefinement" if joint else "Refinement"
         for bbase, (body, on_site) in self._zmatrix_bodies.items():
             free = [q for q in self._zmatrix_paths[bbase] if q in moving]
             if not free:
@@ -6198,6 +6223,9 @@ class ParameterTable:
             values = {q: self.entries[self._paths[q]].value
                       for q in self._zmatrix_paths[bbase]}
             pattern = block.reach_pattern()
+            tan = self._zmatrix_tangents(bbase, body, values)
+            columns = self._zmatrix_columns(bbase)
+            zpaths = self._zmatrix_paths[bbase]
 
             def reach(path):
                 col = block.inputs.index(path)
@@ -6207,9 +6235,17 @@ class ParameterTable:
                 k, name = int(q.split(".")[-2]), q.rsplit(".", 1)[1]
                 line = body.zmatrix[k]
                 who = (f"rigid body {body.name!r}: Z-matrix line {k} "
-                       f"({line.atom or 'dummy'})'s {name} ({q}) is free")
-                fix = ("drop it from the stage's turn_on: a joint fit has no hold verb"
-                       if joint else f"hold it (Refinement.hold({q!r}))")
+                       f"({line.atom or 'dummy'})'s {name} ({scoped(q)}) is free")
+                if q in self.free_paths:
+                    fix = f"hold it ({verb}.hold({scoped(q)!r}))"
+                else:
+                    # hold() on a tied row leaves its variable free where a
+                    # stage names the variable, so name what drives it
+                    driving = [path for path, terms in columns.items()
+                               if any(c == zpaths.index(q) for c, _ in terms)]
+                    fix = ("hold what drives it ("
+                           + ", ".join(f"{verb}.hold({scoped(path)!r})" for path in driving)
+                           + f"), or untie it ({verb}.untie({scoped(q)!r}))")
                 if line.atom in body.riding:
                     raise ValueError(
                         f"RIGID_BODY_RIDING_INTERNAL: {who}, and line {k} places "
@@ -6262,13 +6298,111 @@ class ParameterTable:
                         "position; the internal takes it off the site. An internal "
                         "of a site body may move only atoms in general positions; "
                         f"{fix}")
+            for path, terms in columns.items():
+                if scoped(path) in live:
+                    continue
+                driven = [zpaths[c] for c, _ in sorted(terms)]
+                q = driven[0]
+                k, name = int(q.split(".")[-2]), q.rsplit(".", 1)[1]
+                through = "" if path == q else f", and {scoped(path)}, which drives it,"
+                who = (f"rigid body {body.name!r}: Z-matrix line {k} "
+                       f"({body.zmatrix[k].atom or 'dummy'})'s {name} ({scoped(q)}) is free"
+                       f"{through or ', and it'} moves nothing")
+                fix = f"hold it ({verb}.hold({scoped(path)!r}))"
+                # the reach is a pattern: a dummy the atoms take only as a
+                # direction is reached and still moves none of them
+                reached = set().union(*(reach(p) for p in driven))
                 if not reached:
                     raise ValueError(
-                        f"RIGID_BODY_INERT_INTERNAL: {who}, and it moves nothing: every line it places is a "
+                        f"RIGID_BODY_INERT_INTERNAL: {who}: every line it places is a "
                         f"dummy, so its column is zero; {fix}")
-            self._refuse_standin_drift(bbase, body, values, joint=joint)
+                if len(driven) > 1:
+                    # several internals on one column may also cancel
+                    raise ValueError(
+                        f"RIGID_BODY_INERT_INTERNAL: {who}: the internals it drives "
+                        f"move none of {', '.join(sorted(reached))} at this geometry, "
+                        f"so its column is zero; {fix}")
+                raise ValueError(
+                    f"RIGID_BODY_INERT_INTERNAL: {who}: the atoms it reaches "
+                    f"({', '.join(sorted(reached))}) take the dummy it moves only as a direction, "
+                    f"which it does not turn at this geometry, so its column is zero; {fix}")
+            self._refuse_standin_drift(bbase, body, tan, joint=joint, scoped=scoped)
 
-    def _refuse_standin_drift(self, bbase, body, values, *, joint) -> None:
+    def columns_that_move(self) -> set[str]:
+        """Free columns that move something: an atom of a Z-matrix body, or
+        anything besides Z-matrix internals.  Answered by a table with no
+        Z-matrix body too: in a joint fit its pattern may be what a column
+        moves."""
+        return self._columns_moving_elsewhere() | self._columns_moving_atoms()
+
+    def _columns_moving_elsewhere(self) -> set[str]:
+        """Free columns that move something besides Z-matrix internals.
+
+        A variable's own row is not something: the forward model never reads it
+        (:func:`is_variable_path`).  A row another derived block reads is, since
+        that block's outputs are not in **C** (an expression tie, WP-1334)."""
+        internals = {q for base in self._zmatrix_bodies for q in self._zmatrix_paths[base]}
+        bodies = {id(b) for _, _, b in self._bodies}
+        read = {q for b in self.derived if id(b) not in bodies for q in b.inputs}
+        csc = self._C.tocsc()
+        out = set()
+        for t, path in enumerate(self.free_paths):
+            sl = slice(csc.indptr[t], csc.indptr[t + 1])
+            rows = (self.entries[i].path for i, v in
+                    zip(csc.indices[sl], csc.data[sl], strict=True) if v != 0.0)
+            if any(p in read or not (p in internals or is_variable_path(p)) for p in rows):
+                out.add(path)
+        return out
+
+    def _columns_moving_atoms(self) -> set[str]:
+        """Free columns whose exact tangent through the internals moves an atom
+        of some Z-matrix body."""
+        out = set()
+        for bbase, (body, _) in self._zmatrix_bodies.items():
+            values = {q: self.entries[self._paths[q]].value
+                      for q in self._zmatrix_paths[bbase]}
+            tan = self._zmatrix_tangents(bbase, body, values)
+            member = [i for i, z in enumerate(body.zmatrix) if z.atom is not None]
+            for path, terms in self._zmatrix_columns(bbase).items():
+                d = sum(v * tan[c] for c, v in terms)
+                scale = max(1.0, float(np.linalg.norm(d)))
+                if float(np.linalg.norm(d[member])) > 1e-9 * scale:
+                    out.add(path)
+        return out
+
+    def _zmatrix_columns(self, bbase) -> dict[str, list[tuple[int, float]]]:
+        """Each free column that drives an internal of the body: its path → the
+        internals it moves, as (index in ``_zmatrix_paths``, coefficient of
+        **C**)."""
+        col = {q: c for c, q in enumerate(self._zmatrix_paths[bbase])}
+        # **C**'s coefficients, not ``_reach``'s 0/1 pattern: a tie of slope 2 moves the
+        # stand-in twice as far as the image, which a pattern reads as the same
+        csc = self._C.tocsc()
+        out = {}
+        for t, path in enumerate(self.free_paths):
+            sl = slice(csc.indptr[t], csc.indptr[t + 1])
+            terms = [(col[p], float(v)) for i, v in zip(csc.indices[sl], csc.data[sl], strict=True)
+                     if v != 0.0 and (p := self.entries[i].path) in col]
+            if terms:
+                out[path] = terms
+        return out
+
+    def _zmatrix_tangents(self, bbase, body, values) -> np.ndarray:
+        """The body's Z-matrix tangent at the anchor, (m, n, 3) over every line,
+        dummies included (``fragments.zmatrix_points``; per Å for r, per degree
+        for an angle or a dihedral), its columns in ``_zmatrix_paths`` order."""
+        from ..crystallography.fragments import zmatrix_points
+
+        zpaths = self._zmatrix_paths[bbase]
+        refs = [z.refs() for z in body.zmatrix]
+        vals, c = [], 0
+        for i in range(len(refs)):
+            w = min(i, 3)
+            vals.append(tuple(values[q] for q in zpaths[c:c + w]))
+            c += w
+        return zmatrix_points(refs, vals, tangents=True)[1]
+
+    def _refuse_standin_drift(self, bbase, body, tan, *, joint, scoped) -> None:
         """``RIGID_BODY_NOT_INVARIANT`` for a free column that parts a stand-in
         from its site image (:meth:`refuse_free_internals`, #1665).
 
@@ -6278,30 +6412,10 @@ class ParameterTable:
         direction it is.  The stand-in j stays on the image of member line k
         under the body-frame operation W exactly when ∂z_j = W·∂z_k.
         """
-        from ..crystallography.fragments import zmatrix_points
-
         standins = self._zmatrix_standins.get(bbase)
         if not standins:
             return
-        zpaths = self._zmatrix_paths[bbase]
-        col = {q: c for c, q in enumerate(zpaths)}
-        refs = [z.refs() for z in body.zmatrix]
-        vals, c = [], 0
-        for i in range(len(refs)):
-            w = min(i, 3)
-            vals.append(tuple(values[q] for q in zpaths[c:c + w]))
-            c += w
-        _, tan = zmatrix_points(refs, vals, tangents=True)
-        # **C**'s coefficients, not ``_reach``'s 0/1 pattern: a tie of slope 2 moves the
-        # stand-in twice as far as the image, which a pattern reads as the same
-        csc = self._C.tocsc()
-        for t, path in enumerate(self.free_paths):
-            sl = slice(csc.indptr[t], csc.indptr[t + 1])
-            terms = [(col[self.entries[i].path], float(v))
-                     for i, v in zip(csc.indices[sl], csc.data[sl], strict=True)
-                     if v != 0.0 and self.entries[i].path in col]
-            if not terms:
-                continue
+        for path, terms in self._zmatrix_columns(bbase).items():
             d = sum(v * tan[k] for k, v in terms)
             for j, k, m, w in standins:
                 miss = float(np.linalg.norm(d[j] - w @ d[k]))
@@ -6309,10 +6423,10 @@ class ParameterTable:
                 if miss <= 1e-9 * scale:
                     continue
                 kept = body.zmatrix[k].atom
-                fix = ("drop it from the stage's turn_on: a joint fit has no hold verb"
-                       if joint else f"hold it (Refinement.hold({path!r}))")
+                verb = "JointRefinement.hold" if joint else "Refinement.hold"
+                fix = f"hold it ({verb}({scoped(path)!r}))"
                 raise ValueError(
-                    f"RIGID_BODY_NOT_INVARIANT: rigid body {body.name!r}: {path} is "
+                    f"RIGID_BODY_NOT_INVARIANT: rigid body {body.name!r}: {scoped(path)} is "
                     f"free, and it parts Z-matrix line {j} (dummy), which stands in "
                     f"for the site image of line {k} ({kept}), from that image. Line "
                     f"{m} ({body.zmatrix[m].atom}) is placed from line {j}, so it "

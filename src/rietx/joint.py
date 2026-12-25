@@ -3292,9 +3292,13 @@ class JointRefinement:
                         freed = [p for p in freed if p not in gone]
                 # the single runner's refusal (``_run_stage``, WP-1805): a body
                 # turn free in two directions of three, in any pattern's table
-                for tab in self.mtable.tables:
+                named = self.mtable._canonical
+                live = {named(h, p) for h, tab in enumerate(self.mtable.tables)
+                        for p in tab.columns_that_move()}
+                for h, tab in enumerate(self.mtable.tables):
                     tab.refuse_partial_turns(joint=True)
-                    tab.refuse_free_internals(joint=True)
+                    tab.refuse_free_internals(joint=True, live=live,
+                                              scoped=lambda p, h=h: named(h, p))
                 # the axial pair as one number, pattern by pattern, before the
                 # lift (``Refinement._tie_axial_ratios``, WP-2012)
                 tied = self.mtable.tie_axial_ratios() if stage.tie_axial_ratios else {}

@@ -3069,8 +3069,7 @@ class GuiSession:
             # library did not have.
             from ..sequential import (
                 SequentialRefinement,
-                _angle_paths,
-                _relative_paths,
+                _series_paths,
             )
 
             setup = self._series
@@ -3164,6 +3163,11 @@ class GuiSession:
                     # one block, so a member is served from the live fits or
                     # from the record and never from neither
                     self._series_live = None
+                    # the paths the fences skipped, and those they compare
+                    # modulo a turn (#604): one table build from the models
+                    # the run was handed, rather than one per set or per GET
+                    relative, angles, _ = _series_paths(runner.structure,
+                                                        runner.instrument)
                     self._series_note = note
                     self._series_run = {"runner": runner, "result": result,
                                         "walk": series_mod.walk_key(setup),
@@ -3176,15 +3180,7 @@ class GuiSession:
                                         # the whole answer, so its masked band
                                         # must not move when a setting does
                                         "limits": limits,
-                                        # the paths the fences skipped, taken
-                                        # once from the models the run was
-                                        # handed rather than rebuilt per GET
-                                        "relative": _relative_paths(
-                                            runner.structure, runner.instrument),
-                                        # and the paths they compare modulo
-                                        # a turn (#604), taken the same way
-                                        "angles": _angle_paths(
-                                            runner.structure, runner.instrument)}
+                                        "relative": relative, "angles": angles}
                 return result
 
             summarize = _summarize_series
@@ -4538,7 +4534,7 @@ class GuiSession:
         member.  Nothing is parsed here: a member is read on first use, and
         its fingerprint checked then (:meth:`_series_read`).
         """
-        from ..sequential import _angle_paths, _relative_paths
+        from ..sequential import _series_paths
 
         tokens: dict[Path, Any] = {}
         prints: dict[tuple, str] = {}
@@ -4611,8 +4607,8 @@ class GuiSession:
                 tree = self._series_tree(run, k)
                 if tree is not None:
                     state = tree[row.node_id].state
-                    run["relative"] = _relative_paths(state.structure, state.instrument)
-                    run["angles"] = _angle_paths(state.structure, state.instrument)
+                    run["relative"], run["angles"], _ = _series_paths(
+                        state.structure, state.instrument)
                     break
         with self._cond:
             self._series = setup
