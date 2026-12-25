@@ -31,8 +31,9 @@ Kramers-Kronig integral, subtracted once at 70 keV::
 
 The constant is the last Cromer-Liberman row, so f′ has no step at 70 keV and
 carries the same Kissel-Pratt limit on both sides.  Kissel's S-matrix factors,
-an independent calculation, agree to 1.0 % in f″ and, away from an edge, to
-0.12 e in f′ over Z = 3-92 (``tests/test_dispersion_high_energy.py``).  No
+an independent calculation, agree to 1.1 % in f″.  In f′ they agree to 0.17 e
+up to uranium, more than 5 % in energy from a K edge
+(``tests/test_dispersion_high_energy.py`` holds a sample).  No
 measured f′ or f″ above 70 keV has been compared.
 
 Cromer-Liberman is chosen for two reasons, neither of which is "best
@@ -111,6 +112,7 @@ OUT_OF_BAND_ESCAPE = (
     "through the source's dispersion overrides")
 
 
+@lru_cache(maxsize=None)
 def _read_blocks(name: str) -> dict[str, np.ndarray]:
     """Parse one DABAX-layout file into {element: (n, 3) [E_eV, f′, f″]}."""
     text = (resources.files(_DATA_PACKAGE) / name).read_text(encoding="utf-8")
@@ -179,7 +181,7 @@ def edges(element: str) -> tuple[float, ...]:
     """Absorption-edge energies (eV) inside the tabulated band.
 
     Each is the geometric midpoint of the grid interval the jump falls in, so
-    it is only located to the ~0.4 % grid spacing — enough to say "the
+    it is only located to that interval's ~0.4 % width — enough to say "the
     wavelength is near an edge", not enough to quote as an edge energy.
     """
     return tuple(float(np.sqrt(lo * hi)) for lo, hi in edge_intervals(element))
@@ -190,8 +192,17 @@ def _table_for(sym: str) -> np.ndarray:
     if sym not in table:
         raise KeyError(
             f"no tabulated f'/f'' for element {sym!r} "
-            f"(the Cromer-Liberman tabulation and its continuation above 70 keV cover Z = 3-98)")
+            "(the Cromer-Liberman tabulation and its continuation above "
+            "70 keV cover Z = 3-98)")
     return table[sym]
+
+
+def table_source(element: str, wavelength: float) -> str:
+    """The table :func:`dispersion` reads there, in the words a CIF states."""
+    low = _read_blocks(_DATA_FILES[0]).get(normalize_element(element))
+    if low is None or _HC_EV_ANGSTROM / wavelength <= low[-1, 0]:
+        return "Cromer & Liberman (1981)"
+    return "rietx, from EPDL2025"
 
 
 def near_edge(element: str, wavelength: float, window_ev: float) -> float | None:
@@ -215,8 +226,9 @@ def dispersion(element: str, wavelength: float) -> tuple[float, float]:
     f′ is interpolated linearly in log E and f″ log-log, matching how each
     behaves: f″ is a near-power-law between edges (as the photoelectric cross
     section it is proportional to is), while f′ changes sign and cannot be
-    logged.  On the 0.4 %-spaced grid the choice is worth < 1e-4 e either way;
-    it is stated because a coarser table would make it matter.
+    logged.  To 70 keV, on the 0.4 %-spaced grid, the choice is worth < 1e-4 e
+    either way.  Above, the grid is 2 % apart and closes up around a K edge, and
+    interpolating costs at most 0.005 e in f′ and 0.1 % of f″.
 
     Raises ``KeyError`` for an untabulated element and ``ValueError`` outside
     the tabulated band or inside a grid interval containing an edge.

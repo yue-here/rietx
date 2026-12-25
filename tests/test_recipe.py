@@ -614,21 +614,31 @@ def test_the_engine_default_is_declined_and_named(lab6):
     assert {d.value for d in declined} == {1.0, 1000.0}
 
 
-def test_dispersion_is_declined_off_the_table_and_said(lab6):
-    assert lab6.instrument.source.dispersion is None
-    (d,) = [x for x in lab6.diagnostics
+def _at_wavelength(doc, lam):
+    doc = _edit(doc)
+    doc["payload"]["instrument"]["initialization"][0]["Lam"] = [lam, lam, False]
+    doc["payload"]["instrument"]["parameterization"]["wavelength"] = [
+        lam, False, None, None]
+    return read_recipe(doc)
+
+
+def test_dispersion_stays_on_at_a_pdf_beamline(lab6):
+    """0.1665 Å is 74.5 keV, off the table until WP-1925."""
+    assert lab6.instrument.source.dispersion is not None
+    assert "RECIPE_DISPERSION_DECLINED" not in _codes(lab6)
+
+
+def test_dispersion_is_declined_off_the_table_and_said(lab6_doc):
+    recipe = _at_wavelength(lab6_doc, 0.05)
+    assert recipe.instrument.source.dispersion is None
+    (d,) = [x for x in recipe.diagnostics
             if x.code == "RECIPE_DISPERSION_DECLINED"]
-    assert "74.4" in d.message                        # E = 74.465 keV
+    assert "247.9" in d.message                       # E = 247.97 keV
     assert "dispersion = None" not in d.message      # already taken: not advised
 
 
 def test_dispersion_stays_on_inside_the_table(lab6_doc):
-    doc = _edit(lab6_doc)
-    doc["payload"]["instrument"]["initialization"][0]["Lam"] = [1.5406, 1.5406,
-                                                                False]
-    doc["payload"]["instrument"]["parameterization"]["wavelength"] = [
-        1.5406, False, None, None]
-    recipe = read_recipe(doc)
+    recipe = _at_wavelength(lab6_doc, 1.5406)
     assert recipe.instrument.source.dispersion is not None
     assert "RECIPE_DISPERSION_DECLINED" not in _codes(recipe)
 

@@ -803,16 +803,11 @@ def _decline_dispersion_off_table(instrument: Instrument, structure: Structure,
     """Anomalous scattering, where the bundled table does not reach.
 
     ``Source.dispersion`` is on by default since v1.0 because species and λ are
-    all it needs — but the bundled Cromer-Liberman tabulation covers the 3-70
-    keV powder band, and a PDF-beamline recipe is outside it: λ = 0.1665 Å is
-    74.5 keV.  f′ and f″ are edge effects.  For a light element every edge sits
-    more than an order of magnitude below 74 keV (a K edge reaches 7.4 keV only
-    past Fe), so f → f₀ is the correct limit there.  The closer an element's K
-    edge climbs towards the beam, the worse the approximation: La's is 38.9
-    keV, and W's is 69.5 keV, 5 keV below the beam, where f′ and f″ are not
-    small.
-    Extrapolating the table past its band would still be wrong, so the reader
-    declines and says so.
+    all it needs.  The bundled table covers 3-200 keV and holds no value inside
+    the narrow interval around an absorption edge, so a recipe outside the one
+    or inside the other declines, and the message quotes which.  Beside an edge
+    f′ and f″ are at their largest, and that decline is a poor approximation:
+    a measured pair belongs there (``Dispersion.overrides``).
 
     Declined **only** on the exception the table itself raises, and only for the
     species this structure actually has — a recipe inside the band keeps

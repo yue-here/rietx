@@ -4149,10 +4149,10 @@ ROWS: tuple[Row, ...] = (
         responds='note the axial apertures are the even split, as GSAS-II evaluates them'),
     Row("RECIPE_DISPERSION_DECLINED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:702: fires only when dispersion(sym, lam) raises '
-                  'ValueError for a species of the structure (the bundled Cromer-Liberman table '
-                  'spans 3-70 keV; lambda 0.1665 A is 74.5 keV) and sets Source.dispersion = '
-                  'None, so f = f0; the table has no value past its band and extrapolating would '
-                  'be wrong '
+                  'ValueError for a species of the structure (the bundled table spans 3-200 keV, '
+                  'WP-1925, and holds no value inside an absorption-edge interval) and sets '
+                  'Source.dispersion = None, so f = f0; extrapolating past the band or across an '
+                  'edge would be wrong '
                   '(tests/test_recipe.py::test_dispersion_is_declined_off_the_table_and_said, '
                   '::test_dispersion_stays_on_inside_the_table)'),
         grounds=("No tabulated value exists there; the decline is exactly the table's own "

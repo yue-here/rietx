@@ -162,7 +162,7 @@ A `Harmonic` declared on a neutron source is derived from the fundamental and fo
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `Dispersion.table` | `"cromer_liberman"` | `"cromer_liberman"` | the tabulation f′ and f″ come from |
+| `Dispersion.table` | `"cromer_liberman"` | `"cromer_liberman"` | where f′ and f″ come from: the Cromer-Liberman tabulation to 70 keV, and its continuation computed from EPDL2025 cross-sections to 200 keV |
 | `Dispersion.overrides` | `dict[str, tuple[float, float]]` | `{}` | measured (f′, f″) per element, such as `{"Zn": (-3.1, 0.5)}` |
 
 f′ and f″ are constants of the element and the wavelength, looked up once when a stage compiles, and never refined.

@@ -1160,7 +1160,7 @@ def _dispersion_disagreement(element: str, fp: float, fpp: float,
     The one test the reader applies to a file's pair and the writer applies to
     the pair it is about to write (a writer refuses what its reader refuses,
     ``io/CLAUDE.md`` § Project writers): within :data:`_DISPERSION_ATOL_E` of
-    plain Cromer-Liberman at ``lam``, and rietx has a value there.
+    the bundled table at ``lam``, and rietx has a value there.
     """
     from ...crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
     try:
@@ -1181,7 +1181,7 @@ def _check_stated_dispersion(line: _Line, tokens: list, path: Path,
 
     FullProf computes the structure factor with the f′/f″ the file states
     here, and a :class:`~rietx.schemas.Structure` carries none: the fit rietx
-    builds from it takes Cromer-Liberman values at the instrument's
+    builds from it takes the bundled table's values at the instrument's
     wavelength. So a stated pair is *read* — into :attr:`FullProfModel.dispersion`,
     keyed by element, in electrons — and **refused** where it differs from
     rietx's by more than :data:`_DISPERSION_ATOL_E` at the file's primary
