@@ -498,6 +498,15 @@ def test_the_profile_refuses_what_it_cannot_answer(control):
     narrow.fit(data, plan=RefinementPlan(stages=[PLAN.stages[0]]), telemetry=False)
     with pytest.raises(ValueError, match="no width term of 'CaF2' is free"):
         narrow.profile_fraction(data, "CaF2")
+    structure, instrument = _models(CONTROL_SCALE, FITTED_BACKGROUND_TERMS)
+    pawley = structure.phases[1].model_copy(update={"name": "host",
+                                                    "intensities": "pawley"})
+    beside = rx.Refinement(Structure(phases=[structure.phases[0], pawley]), instrument)
+    beside.fit(data, plan=RefinementPlan(stages=[Stage(
+        "bkg", ["phases.0.scale", "instrument.background.*"])]), telemetry=False)
+    # the reason is the phase's own, never "no reflection" for every cause
+    with pytest.raises(ValueError, match="host.*fitted by Pawley"):
+        beside.profile_fraction(data, "host")
     lebail = rx.Refinement(*_models(CONTROL_SCALE, FITTED_BACKGROUND_TERMS))
     lebail.fit(data, mode="lebail", telemetry=False, plan=RefinementPlan(
         stages=[Stage("bkg", ["instrument.background.*"])]))

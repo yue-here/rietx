@@ -87,7 +87,7 @@ Refining the scale need not settle it either, so fit once without the phase and 
 
 The same happens where a phase's peaks have broadened into a flat line, because the width then reproduces the scale.
 An absent LaB₆ with its scale held, on the 11-BM NAC pattern, reads 20 wt% with a `PhaseQuantity.support_sigma` of about 10¹⁰.
-Its `ExchangeFinding.r2` is 1.0, and its size in [`RefinementResult.microstructure`](derived.md#size-and-strain) is 0.0003 Å, far shorter than a cell edge.
+Its `ExchangeFinding.r2` is 1.0, and its size in [`RefinementResult.microstructure`](derived.md#size-and-strain) is 0.0003 Å, far shorter than the lattice parameter.
 A refined scale has no such row, so read `Identifiability.background_absorption` at its path beside the size.
 On simulated mixtures with a broad hump the model lacked, 36 fits gave a phase of 0 to 30 wt% a fraction of 43 to 86 wt%, 15 to 31σ from zero.
 The background reproduced at least 0.93 of the scale's effect in each, and the size was under 10 Å.
@@ -197,7 +197,7 @@ A grid you give in `fwhm=` is run as it stands.
 Every refit runs on a branch, so the working state and `Refinement.result_` are left as they were.
 The call runs in Rietveld mode only, after a fit.
 It refuses a phase name it does not know, a path that is not one of the phase's width terms, a tied width, an empty or non-finite grid, a phase none of whose width terms was free, and a phase whose scale the last fit did not refine.
-At a fixed scale every refit returns the fraction that value gives, which would read as a confirmed esd.
+At a fixed scale every refit reads the fraction off the value you gave, which would pass for a confirmed esd.
 
 A refit at a pinned scale could reach the hump basin only by broadening the phase until the data cannot see it.
 At that point the stage holds the phase's structure ([Held parameters](refinement.md#held-parameters)), so a scan along the scale would stop short of the basin it is looking for.
