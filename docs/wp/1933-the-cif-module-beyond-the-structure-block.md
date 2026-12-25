@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -31,6 +31,8 @@ practice: two statements of one fact contradict each other, the rule this packag
 already follows for a cell angle past `CIF_ANGLE_CORRECT_MAX_DEG`; the type is read
 by spglib, so no threshold is chosen. The occupancy null's 1.0 is the dictionary's
 default (core 2.4.5, DDL1), not a new judgement.
+Refusing two H-M symbols that contradict each other (#2548) is Yue's ruling of 2026-12-24.
+It sets no threshold: the two are compared by the tabulated settings each can name.
 
 - **C-d, the pdCIF pattern block** (C-W2). The raw `_pd_meas_*` loop of every
   measured point, su in parentheses, weights with 0 on excluded points, d-spacing,
@@ -172,28 +174,10 @@ and alert lists are in 1319's Context.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage in PR #2595 (#2548, a bug): a CIF whose two H-M tags name different
-  settings is read from `_space_group_name_H-M_alt`, and nothing says so.** Checked at `0b6208092` (Windows, `[dev]`)
-  on a minimal diamond block with no operator loop and no Hall symbol. `_alt` `F d -3 m:1` beside the
-  older `_symmetry_space_group_name_H-M` `F d -3 m:2` reads as `:1`, and the swap reads as `:2`.
-  `P n m a` beside `P b n m`, `R -3 m:H` beside `R -3 m:R`, and `P n n n:1` beside `F d -3 m` each
-  read as `_alt` says, with no diagnostic. A bare `F d -3 m` beside `:2` takes the `:2`, as it should.
-  Where the file lists its operators, they decide the setting (run on diamond), so that file reads right.
-  *What is in flight:* PR #2474 (Mike's) already refuses this disagreement where the file spells
-  `_alt` with a dot, and only where no operators and no Hall symbol state the setting
-  (`_compare_symbols`). PR #2499, merged, refuses it where a missing cell value needs the group
-  (`_HM_TAGS`). The case left is the two undotted tags. Mike says a small PR follows; it extends
-  `_compare_symbols` and needs #2474 first.
-  *The fence it needs:* the issue proposes refusing any such file. A file with operators reads right
-  today, so the refusal keeps #2474's condition.
-  *Waits on Yue:* a refusal of a non-magnetic file `main` reads today is his (`docs/rulings.md`
-  § Triggers, 2026-12-22). Asked in the 2026-12-24 triage. The other form is a warning that names
-  both tags and keeps `_alt`.
-  *Practice, read 2026-12-24:* GSAS-II's CIF importer takes the older tag first and cctbx takes
-  `_alt` first. Neither compares the two, so they can read one such file in two different groups.
-
-- **2026-12-23, on PR #2474 (Mike's, open), which fixes the entry below: a file that states one item
+- **2026-12-23, on PR #2474 (Mike's, merged 2026-12-24), which fixes the entry below: a file that states one item
   under both its names, with values that really differ, is refused, and the error names both.**
+  *Two H-M symbols are the exception since 2026-12-24:* operators or a Hall symbol settle them (that day's
+  handover entry).
   *Settled by Claude, and not ruled by Yue,* who had said that day "resolve anything you're sure of,
   and bring any real decisions to me as full briefs". *Grounds:* the dictionary lists the old name as
   an alias, so the file states one item twice, and CIF does not allow that. rietx has nothing to pick
@@ -203,7 +187,7 @@ and alert lists are in 1319's Context.
   Mike holds uses the new names for these items. *Asked of Mike in the review:* two statements that
   mean the same thing are not refused. Examples are operations in another order, `x+1/2` against
   `1/2+x`, letter case, and a `:1` suffix.
-- **2026-12-19, from the issue triage (#2324): the reader drops every tag gemmi's small-structure builder reads when the file spells it in DDLm, and the symmetry rows give a converged wrong structure.** `structure_from_cif` builds the cell, the sites and the group with `gemmi.make_small_structure_from_block`, which on gemmi 0.7.5 reads the DDL1 names only. The core dictionary (3.3.0, vendored in `tests/data/cif_dictionaries/cif_core.dic`) defines the dotted names and lists the DDL1 ones as their aliases. Dotted names in a CIF 1.1 file are not CIF 2.0, so this WP's non-goal does not fence them (#2240's body files the dotted cell "with CIF 2.0 and C-e"; this entry corrects that to C-e). Checked against the tree at `8b088c85d` on gemmi 0.7.5, with origin-1 diamond (`_space_group_name_H-M_alt 'F d -3 m'`, C at 0,0,0); every row of the issue's table reproduces, and three siblings were found:
+- **2026-12-19, from the issue triage (#2324, closed 2026-12-24 by PR #2474): the reader drops every tag gemmi's small-structure builder reads when the file spells it in DDLm, and the symmetry rows give a converged wrong structure.** `structure_from_cif` builds the cell, the sites and the group with `gemmi.make_small_structure_from_block`, which on gemmi 0.7.5 reads the DDL1 names only. The core dictionary (3.3.0, vendored in `tests/data/cif_dictionaries/cif_core.dic`) defines the dotted names and lists the DDL1 ones as their aliases. Dotted names in a CIF 1.1 file are not CIF 2.0, so this WP's non-goal does not fence them (#2240's body files the dotted cell "with CIF 2.0 and C-e"; this entry corrects that to C-e). Checked against the tree at `8b088c85d` on gemmi 0.7.5, with origin-1 diamond (`_space_group_name_H-M_alt 'F d -3 m'`, C at 0,0,0); every row of the issue's table reproduces, and three siblings were found:
   - an origin-1 operator loop under `_space_group_symop.operation_xyz` → `F d -3 m:2`, 16 C a cell where the file means 8, no diagnostic (the DDL1 tag gives `F d -3 m:1`, 8 C);
   - `_space_group.name_Hall 'F 4d 2 3 -1d'` → `F d -3 m:2`, 16 C, no diagnostic (the DDL1 tag gives `:1`);
   - a dotted loop holding `x,y,z` alone → reads as `F d -3 m:2`, no diagnostic, where the DDL1 tag is refused by `_refuse_operators_against_symbol`;
@@ -304,6 +288,16 @@ no group, the setting information, a multiplicity tie-break, a
 `symmetry_source` keyword, and one shared reconciling function in
 `symmetry.py`. Revisit if #813 comes to read database CIFs in bulk.
 
+- *Evidence for the day #813 is built, 2026-12-24.* A loop that is no group often has one small fault, such as
+  a missing `x,y,z` or a repeated row, and its other operators still generate the group. PR #2614 first
+  completed such a list for every file, with a warning. That was taken out under the ruling above, and
+  only the case of two contradicting symbols kept it (#2548). The code is at commit `d9e7cff41`
+  (`cif._complete_operators`). Measured there with Python 3.12 and gemmi 0.7.5:
+  - 1496 made-up faulty lists, whose list and lone symbol disagree on the setting. `main` reads 806 of them in
+    another setting than the whole list would give. Completion brought that to 22.
+  - 144 000 lists of 3000 pairs of settings, with one fault each. None was completed to a wrong group.
+  - How often a real file has such a fault was not measured.
+
 ## Acceptance
 
 ```sh
@@ -322,6 +316,148 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-12-24 — two faults that PR #2614 brought to the CIF symbol refusal are fixed (PR #2636, ghostshift runner)
+
+**PR #2614 introduced both, and it was on `main` for a few hours.** No release holds them. An independent
+review of the merged change found them the same evening. The shift lead reproduced them, and this PR fixes them.
+
+- *The chosen symbol could be lost, or Python could crash.* Two symbols of different groups over a faulty list
+  of operators are settled by completing the list, which can add a loop to gemmi's block. At some item counts
+  (12, 18, 27, 41 and further) that moves the block's items in memory. The symbol was then written
+  through a column taken before the move. The file was refused as if nothing had been settled, or the
+  process ended with an access violation. `_compare_symbols` and `_read_ddlm_names` now look the columns up
+  again after `_symbol_settled`, whose docstring says why.
+- *An ICSD letter named nothing beside another group.* `F d -3 m S` beside `F m -3 m`, over the operators of
+  `F d -3 m:1`, read as `F d -3 m:1` before #2614 and was refused after it. gemmi's table holds no such letter, so the
+  match now reads the letter as the rest of the comparison does. It holds for `S` and `Z`, in both orders, for
+  operators and for a Hall symbol. The order with `F m -3 m` first was refused before #2614 too. It reads now.
+- *The class.* Every gemmi column, loop and block handle in `src/rietx` was read for one kept across a call that adds an item or a
+  block. Only those two were unsafe. Safe: `_fill_cell` (a lookup for each number), `_join_split_loops` (it adds
+  columns to a loop and no item), `_rename_labels`, `magcif.py`'s reader (it writes nothing), and the writers in
+  `magcif.py`, `io/cif/blocks.py`, `io/cif/powder.py`, `io/exporters.py` and `io/projects/gsas2.py`, which fill
+  each loop and block before they add the next. Erasing a column moves no item.
+- *Measured* (Windows, Python 3.12, gemmi 0.7.5):
+  - The lost write, 1620 files a pair of groups: `P n n m` beside `P 42/m n m` had 90 wrong and now has none, and
+    `P b c a` beside `I m m a` the same. With the tags of one item swapped, which reaches the second place, 135
+    and none. `P n m a` beside `P b n m` never failed, since one group number hides the loss.
+  - Files with one symbol or two that agree, 20 424 over every setting gemmi holds, whole and faulty lists: none reads
+    differently from `main` before #2614 (`6499e8f8a`), in the structure, the diagnostics or the refusal's text.
+  - A symbol with a letter beside one it contradicts, 8544 files, against the same commit: no file with the
+    operators or the Hall symbol of the lettered symbol, in either origin, stops reading. 1456 more read. 1120 with
+    nothing to settle them are refused, as ruled. 140 over the operators of a third group are refused, as the entry
+    below says in kind 4. `main` with #2614 did not finish this run: it crashed at the lost write, twice of two.
+- *Tests.* `test_the_symbol_the_operators_settle_is_kept_at_any_number_of_tags` and
+  `test_a_lettered_symbol_the_file_bears_out_beside_another_group`. All eleven cases fail on #2614's code.
+- *Left as it is.* `P 3 2` can mean P 3 2 1, and gemmi reads P 32. Beside `F m -3 m`, over the operators of
+  P 3 2 1, it is refused, as it was before #2614 and as `P 3 2` alone is.
+- *Verification.* The CIF, magCIF, symmetry, GUI-read, docs-consistency, audit-table and portability test
+  files, not slow: 1392 passed, 1 skipped. Ruff is clean and `tests.reader_output` shows no change. No diagnostic, field or
+  default changes, and the unreleased note for #2548 is still true. The full suite was not run here.
+
+**Next.** C-e, once WP-1918's I-c lands, or C-g.
+
+### 2026-12-24 — a CIF whose two space-group symbols contradict each other is refused (#2548, PR #2614, ghostshift runner)
+
+A CIF can state its space group's symbol twice, under a newer and an older tag. Where the two named
+different groups or settings, rietx read the newer one and said nothing. It now refuses the file and names
+both symbols, unless the file's symmetry operators or a Hall symbol settle which is right. A file with one
+symbol, or with two that agree, reads exactly as before.
+
+- *Ruled by Yue, 2026-12-24.* The options were "A. Refuse, but only when no operators or Hall symbol
+  settle it. The message names both symbols, and you delete the wrong one. Some files that open today
+  would stop. B. Warn and keep the newer symbol. C. Do nothing." Yue answered **"2A"** (2 is the
+  question's number). The same answer covers PR #2474's refusal where the newer tag is dotted.
+- *Narrowed the same day.* An earlier state of the PR also completed faulty operator lists in every file and
+  added a warning, `CIF_OPERATORS_COMPLETED`. The ruling of 2026-11-02 on #913 had declined a diagnostic for such
+  a list. Both are gone, and what was measured is kept beside that ruling, in § Tasks.
+- *How a contradiction is decided.* `cif._symbol_settled` is the one function. A whole list of operators decides
+  first, then a Hall symbol, then a list with a small fault. `cif._mend_operators` completes that list where
+  its operators generate a setting that one of the two symbols names. It does not where the list could also be
+  the other symbol's list cut short or mistyped, or where a named setting fits the stated cell better,
+  by any amount, or where the file holds another list that differs. The refusal then says why the list settles nothing.
+- *What counts as a contradiction.* Two symbols that can share a setting agree. So `C2` agrees with `C 1 1 2`,
+  `P 3 2` with `P 3 2 1`, and `C m m e` with `C m m b`. ICSD's letters `S` and `Z` are read as origins 1 and 2 for this
+  comparison only. A test writes each of gemmi's settings six ways and finds no contradiction.
+- *Every kind of file that reads differently from `main`:*
+  1. Two contradicting symbols with nothing to settle them, or only a space-group number: refused. `P n m a`
+     beside `P b n m` read as `P n m a`. This is the ruling.
+  2. Two contradicting symbols over a faulty list: read by the list. `P n m a` beside `P b n m`, over the operators
+     of `P b n m` less `x,y,z`, is `P b n m`, and `main` read `P n m a`. Where the list settles nothing, refused.
+  3. Two contradicting symbols over a list that lost its centring translation, with a Hall symbol: read by the
+     Hall symbol. `main` read the primitive group.
+  4. A symbol with an ICSD letter beside one it contradicts: refused by kind 1. `F d -3 m S` beside
+     `F d -3 m:2` read in origin 2. Over the operators of a third group it is refused too, as `main` does for every
+     symbol gemmi can name (#913).
+  5. Dotted files that `main` refused already get the new wording.
+- *Measured* (Windows, Python 3.12, gemmi 0.7.5), against `main` `c78c7f386`:
+  - Files with one symbol: 28 147, of which 24 985 hold a faulty list of operators. None reads differently, in the
+    structure, the diagnostics or the message of a refusal.
+  - Files with two symbols that agree: 18 987. None reads differently. `main` refuses 43 of them (dotted tags, two
+    names of one setting), and so does this, in the new wording.
+  - The 1204 files of the grid (43 symbol pairs, four tag spellings, seven cases): 67 that read before are
+    refused, 22 with nothing else, 44 with a number alone and one by the end of kind 4. No file with the whole
+    operators or a Hall symbol of either symbol reads differently, that one apart.
+  - 144 000 faulty lists beside two symbols: none was completed to the other symbol's group. 74 363 were
+    completed to their own, and 53 003 are refused. The rest are whole groups as they stand and are taken at
+    their word, as on `main`: 10 403 the right one, 6521 a smaller or another group.
+  - The 23 CIFs in the repository read as before. How often real files contradict themselves is not known.
+- *Settled by Claude.* (1) A space-group number does not settle it. Grounds: the ruling names operators and
+  the Hall symbol alone, and the core dictionary says those define a setting. The alternative reads the
+  symbol whose group has that number. (2) `P n m a` beside `P b n m` is refused, although the dictionary lets the
+  newer tag hold an unconventional setting. Grounds: the ruling, since nothing says which setting the atoms
+  are in. A #2474 test that read such a file is removed. (3) A list that fits both symbols' groups is
+  refused, on "refuse rather than guess". The alternative reads the group it generates. `decision-check` picked
+  the same on (1) and (2), having seen the code. It was not run on (3).
+- *Not changed.* A magnetic CIF's ordinary symbols are not compared. That path is Mike's.
+- *Left as on `main`.* Operators and a Hall symbol that name two settings read by the operators, with no message.
+  With a dotted tag and nothing to settle it, `C 1 1 21` beside `C 21` is refused although the two can agree.
+- *Practice, read 2026-12-24:* GSAS-II's CIF importer takes the older tag first and cctbx takes `_alt`
+  first. Neither compares the two, so they can read one such file in two different groups.
+- *Reviews.* Two independent reviews read the wider version. Their cases were run again on this one.
+  `/code-review` was not run on it.
+  A third independent review read this version. It found two files that raised gemmi's or Python's own error, where
+  every refusal is a `ValueError` that names the file: an operator written in `h,k,l`, and a `?` quoted twice as the only
+  operator. Both files are now refused that way. One faulty list typed two ways
+  counts as one list, and a second list that is whole is no longer called unusable.
+- *Verification* (Windows, Python 3.12, `[dev]`, `main` `6499e8f8a` merged in). The CIF, magCIF, symmetry, GSAS-II, GUI-read, help
+  and silence test files, slow rows included, gave 2299 passed, 2 skipped and 1 xfailed. The documentation, skill,
+  audit-table, help, API-manual and portability files gave 444 passed and 1 skipped. The manual's files passed one code
+  edit earlier. In that run one test of `test_portability.py` failed, when a `rietx skill --print` process crashed under load. It
+  passed on each of four later runs. Ruff and Vale report no error, and `tests.reader_output` and
+  `tests.audit_delta` no change. The fast suite and the full
+  suite were not run here. No diagnostic code is added, so there is no skill row, help entry or audit row.
+
+**Next.** Merge PR #2614. Then C-e, once WP-1918's I-c lands, or C-g.
+
+### 2026-12-24 — a CIF that spells its items with a dot is read (PR #2474, by Mike, merged in PR #2615)
+
+Some CIFs write `_cell.length_a` where most write `_cell_length_a`. The dotted form is the core
+dictionary's own name for the item. The reader used to lose such an item and say nothing. Diamond with
+its origin stated that way came out with 16 carbon atoms a cell where the file means 8. The items are
+now read under either name. Issue #2324 is closed.
+
+*How.* `cif._read_ddlm_names` renames each dotted item on the parsed block, before gemmi's builder
+runs. The list is `cif._DDLM_NAMES`. One test holds it to the vendored dictionary's aliases, and one
+holds it to what gemmi's builder reads. A file that states one item under both names with values that
+really differ is refused, and the message names both. A magCIF's dotted symbols and operators stay unread, since
+its group comes from its magnetic operators.
+
+*Two symbols that contradict each other.* Yue's ruling of 2026-12-24 is in the first entry of
+§ Inherited. It is built for a file that spells either symbol with a dot. Our commits on the sync branch
+bring Mike's head `6ab686da7` to it. That head refused a file whose operators or Hall symbol settle the
+symbols, in two cases, and read one that nothing usable settles.
+
+*Settled by Claude under the ruling's words, "refuse only where nothing settles the setting":* two
+undotted symbols whose operators bear out the older one now read. `main` refused them as operators
+against `_alt`. The alternative keeps that refusal until the undotted case is built.
+
+*Checked.* Mike compared `main` with `6ab686da7` on 4732 CIFs and 2447 magCIFs. Every file gave the same structure
+or the same refusal. No file needed a dotted name, so the reading rests on files written for the tests.
+The gates are in PR #2615.
+
+*Next*: refuse two undotted symbols that disagree with nothing to settle them (#2548). It is the
+`not dotted[0]` return in `_compare_symbols`, and Mike has said a small PR follows.
 
 ### 2026-12-23 — a weight column that looks like esds is read and reported (PR #2558, ghostshift runner)
 
@@ -532,7 +668,9 @@ second makes `test_a_dotted_cell_is_not_called_absent_only` assert the cell read
 drops the `dotted` clause of `_fill_cell`, and gives `_left_out` and `_impossible_cell` #2474's
 `spelled` map, so that a message names the file's own tag.
 
-*Next*, in order: Mike's answer; the update to #2474 above; then the 2026-11-29 entry's list.
+*2026-12-24:* PR #2474 merged second and carries the update above.
+
+*Next*, in order: Mike's answer; then the 2026-11-29 entry's list.
 
 - **2026-12-20** — Yue ruled which origin a CIF's bare two-origin symbol names when the
   file has no operator loop and no Hall symbol: origin 1 with a warning, as Rule 1 says for a

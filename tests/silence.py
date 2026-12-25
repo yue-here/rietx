@@ -111,6 +111,50 @@ def _snap_silent() -> list:
                         .read_text(encoding="utf-8")))
 
 
+def _setting_assumed(symbol: str) -> list:
+    """What a read says of diamond under ``symbol``."""
+    from rietx.crystallography.symmetry import setting_diagnostics
+
+    return setting_diagnostics(symbol, source="phase 'diamond'",
+                               where=["phases.0.space_group"],
+                               cell=(3.567, 3.567, 3.567, 90.0, 90.0, 90.0),
+                               sites=[("C", 0.125, 0.125, 0.125, 1.0)])
+
+
+def _setting_assumed_fires() -> list:
+    return _setting_assumed("F d -3 m")
+
+
+def _setting_assumed_silent() -> list:
+    """The origin written into the symbol, and a group with one setting."""
+    return [*_setting_assumed("F d -3 m:1"), *_setting_assumed("F m -3 m")]
+
+
+def _pks(rows) -> list:
+    """What the reader says of two bare columns under a peak list's suffix."""
+    import rietx as rx
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "rows.pks"
+        path.write_text("".join(f"{t:.2f} {y}\n" for t, y in rows), encoding="utf-8",
+                        newline="\n")
+        rx.read_pattern(path, diagnostics=found)
+    return found
+
+
+def _may_be_peak_list_fires() -> list:
+    """Nine reflections of a cubic cell, no header and no hkl."""
+    from tests.test_readers import _CUBIC_LINES
+
+    return _pks([(t, 100 + i) for i, t in enumerate(_CUBIC_LINES)])
+
+
+def _may_be_peak_list_silent() -> list:
+    """Nine rows of a scan, its 0.013° step printed to two decimals."""
+    return _pks([(10.0 + 0.013 * i, 500 + i % 7) for i in range(9)])
+
+
 def _multiplicity_fires() -> list:
     """A file stating multiplicity 6 for a site nowhere near a 6e position."""
     from tests.test_cif_stated_columns import FE, MULT, O_FAR, _cif
@@ -1730,6 +1774,23 @@ def _topas_tof_flags(flag: str) -> list:
     return found
 
 
+def _topas_edit(edit: str) -> list:
+    """``read_topas_inp``'s diagnostics for the synthetic file of
+    ``tests/test_projects_topas.py``, a B factor resting on a parameter that
+    ``edit`` changes."""
+    from rietx.io.projects.topas import read_topas_inp
+    from tests.test_projects_topas import _EQ_PHASE
+
+    text = f"prm !w 0.5\n{edit}\n" + _EQ_PHASE.format(
+        cell="a 3.9", a="beq 0.45", b="beq = w;: 0", ox="0", occ="1")
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "edit.inp"
+        path.write_text(text, encoding="utf-8", newline="\n")
+        read_topas_inp(path, diagnostics=found)
+    return found
+
+
 # ------------------------------------------------------------ peak equations
 
 
@@ -1905,6 +1966,38 @@ def _volume_diagnostics(volume: float, volume_max: float | None) -> list:
         search_complete={"cubic": True}, shift_allowance_assumed=False,
         volume_max=volume_max)
     return candidate_diagnostics(cand)
+
+
+def _short_list(n: int) -> list:
+    """``assess_peak_list``'s diagnostics for a list of ``n`` usable lines."""
+    import numpy as np
+
+    from rietx.indexing.quality import assess_peak_list
+    from rietx.schemas.indexing import PeakList
+
+    return assess_peak_list(PeakList.from_positions(
+        np.linspace(20.0, 60.0, n), 1.5405929)).diagnostics
+
+
+def _coarse_list(esd: float) -> list:
+    """``assess_peak_list``'s diagnostics for forty lines of measured σ ``esd``."""
+    import numpy as np
+
+    from rietx.indexing.quality import assess_peak_list
+    from rietx.schemas.indexing import PeakList
+
+    peaks = PeakList.from_positions(np.linspace(15.0, 130.0, 40), 1.5405929,
+                                    two_theta_esd=esd)
+    return assess_peak_list(peaks.model_copy(update={"source": "fitted"})).diagnostics
+
+
+def _assumed_sigma(source: str) -> list:
+    """``assumed_sigma_diagnostics`` for one list under each ``source``."""
+    from rietx.indexing.diagnostics import assumed_sigma_diagnostics
+    from rietx.schemas.indexing import PeakList
+
+    peaks = PeakList.from_positions([21.4, 30.4, 37.4], 1.5405929)
+    return assumed_sigma_diagnostics(peaks.model_copy(update={"source": source}))
 
 
 def _volume_small_fires() -> list:
@@ -2239,6 +2332,33 @@ def _export_changed_silent() -> list:
     return out
 
 
+def _export_not_written_fires() -> list:
+    """A default (Chebyshev) background, which the .pcr replaces by a flat one."""
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _cubic, _xray
+
+    out: list = []
+    from_structure(_cubic("Mn"), instrument=_xray(1.54), diagnostics=out)
+    return out
+
+
+def _export_not_written_silent() -> list:
+    """Points the user placed, which the .pcr states, and a phase with every
+    histogram term at its off state, which the .EXP loses nothing of."""
+    import rietx as rx
+    from rietx.io.projects import fullprof, gsas
+    from tests.test_projects_fullprof import _cubic, _xray
+
+    inst = _xray(1.54)
+    inst.background = rx.BackgroundManual(
+        two_theta=[10.0, 100.0], curve="linear",
+        heights=[rx.Parameter(value=9.0), rx.Parameter(value=8.0)])
+    out: list = []
+    fullprof.from_structure(_cubic("Mn"), instrument=inst, diagnostics=out)
+    gsas.from_structure(_cubic("Mn"), diagnostics=out)
+    return out
+
+
 # ------------------------------------------------- the manual background (WP-2382)
 
 
@@ -2349,6 +2469,9 @@ SILENCE: dict[str, Pair] = {
     "DISTORTION_READING_UNDECIDED": Pair(
         _reading_undecided_fires, _reading_undecided_silent,
         "tests/test_mode_pairing.py::test_the_totals_carry_the_warning_and_the_suggestions_vector_settles_it"),
+    "EXPORT_FIELD_NOT_WRITTEN": Pair(
+        _export_not_written_fires, _export_not_written_silent,
+        "tests/test_export_loss.py"),
     "EXPORT_SETTING_CHANGED": Pair(
         _export_changed_fires, _export_changed_silent, "tests/test_export_loss.py"),
     "EXTINCTION_SCREEN_UNRELIABLE": Pair(
@@ -2386,6 +2509,9 @@ SILENCE: dict[str, Pair] = {
     "LINEAR_RESTRAINT_STALE": Pair(
         functools.partial(_linear_stale, 0.9), functools.partial(_linear_stale, 1.0),
         "tests/test_linear_restraint.py"),
+    "INDEX_DATA_INSUFFICIENT": Pair(
+        functools.partial(_short_list, 3), functools.partial(_short_list, 4),
+        "tests/test_indexing_quality.py"),
     "INDEX_VOLUME_TOO_LARGE": Pair(
         _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "INDEX_VOLUME_TOO_SMALL": Pair(
@@ -2418,6 +2544,12 @@ SILENCE: dict[str, Pair] = {
         _unsupported_fires, _unsupported_silent, "tests/test_modulus_interval.py"),
     "PARAMETRIC_OUT_OF_RANGE": Pair(
         _parametric_range_fires, _parametric_range_silent, "tests/test_parametric_series.py"),
+    "PEAK_POSITION_PRECISION": Pair(
+        functools.partial(_coarse_list, 0.5), functools.partial(_coarse_list, 0.005),
+        "tests/test_indexing_quality.py"),
+    "PEAK_SIGMA_ASSUMED": Pair(
+        functools.partial(_assumed_sigma, "positions"),
+        functools.partial(_assumed_sigma, "fitted"), "tests/test_indexing_quality.py"),
     "PATTERN_INTENSITY_NOT_COUNTS": Pair(
         _not_counts_fires, _not_counts_silent, "tests/test_readers_robust.py"),
     "PATTERN_SUB_POISSON": Pair(
@@ -2433,6 +2565,8 @@ SILENCE: dict[str, Pair] = {
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
     "PATTERN_COLUMNS_IGNORED": Pair(
         _columns_ignored_fires, _columns_ignored_silent, "tests/test_readers.py"),
+    "PATTERN_MAY_BE_PEAK_LIST": Pair(
+        _may_be_peak_list_fires, _may_be_peak_list_silent, "tests/test_readers.py"),
     "PATTERN_NET_HAS_BACKGROUND": Pair(
         _net_background_fires, _net_background_silent, "tests/test_readers.py"),
     "PATTERN_SIGMA_NONPOSITIVE": Pair(
@@ -2495,6 +2629,8 @@ SILENCE: dict[str, Pair] = {
         _site_kept_fires, _site_kept_silent, "tests/test_site_twins_merged.py"),
     "SITE_TWINS_MERGED": Pair(
         _site_merged_fires, _site_merged_silent, "tests/test_site_twins_merged.py"),
+    "SPACE_GROUP_SETTING_ASSUMED": Pair(
+        _setting_assumed_fires, _setting_assumed_silent, "tests/test_symmetry_orbits.py"),
     "SPECIES_FALLBACK_NEUTRAL": Pair(
         functools.partial(_species_fallback, "Fe4+", "S2-"),
         functools.partial(_species_fallback, "Fe3+", "O2-", "Na+", "57Fe3+", "Fe"),
@@ -2533,6 +2669,10 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_topas_tof_flags, "@"),
         functools.partial(_topas_tof_flags, "!"),
         "tests/test_projects_topas_tof.py::test_a_refined_macro_argument_the_bank_cannot_carry_is_named"),
+    "TOPAS_VALUE_UNSETTLED": Pair(
+        functools.partial(_topas_edit, "if 1 { existing_prm w = 0.25; }"),
+        functools.partial(_topas_edit, "existing_prm w = 0.25;"),
+        "tests/test_projects_topas.py::test_an_edit_the_reader_cannot_follow_is_said"),
 }
 
 

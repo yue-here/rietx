@@ -1315,7 +1315,7 @@ def test_no_code_is_listed_twice_in_one_reference(path: Path):
 #: out lowers its number, or the slack would let new rows in unseen.  A file not
 #: listed is held to zero.
 UNSOURCED_CLAIMS: dict[str, int] = {
-    "SKILL.md": 15, "abstention.md": 14, "batch-operating.md": 3, "batch.md": 2,
+    "SKILL.md": 14, "abstention.md": 14, "batch-operating.md": 3, "batch.md": 2,
     "diagnostics-gsas.md": 3, "diagnostics-indexing.md": 20,
     "diagnostics-projects.md": 4, "diagnostics-reading.md": 10,
     "diagnostics.md": 23, "history.md": 2, "judging.md": 7,

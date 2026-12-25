@@ -48,9 +48,9 @@ print(result)
 `index_pattern` raises `ValueError` when it gets neither a peak list nor a `data` and `instrument` pair, for a preset it does not know, for a formula Hofmann's table cannot read (before any peak is picked), for an engine name the registry does not hold, and for a time-of-flight pattern.
 It also refuses `flag_contamination=False` beside `peaks`, which carries its own flags.
 
-A list that cannot be searched in any crystal system is not an error.
+A list too short to search, with fewer than four usable lines, is not an error.
 The answer comes back with no candidates, an empty `IndexingResult.engines_run`, and [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient) from the quality report, before any budget is spent.
-A list that can be searched but is short of the twenty lines the classical figures of merit need is searched over the systems it supports, ranked on the reduced panel, and capped ([Enough lines, and precise enough](peaks.md#enough-lines-and-precise-enough)).
+A longer list that is short of the twenty lines the classical figures of merit need is searched over the systems it supports, ranked on the reduced panel, and capped ([Enough lines, and precise enough](peaks.md#enough-lines-and-precise-enough)).
 
 The run goes in this order: the quality report, which may end it; a shift template adopted from the screen when it is safe to name ([The systematic shift](peaks.md#the-systematic-shift-and-the-window-it-opens)); the engines, one crystal system at a time; a second pass under the inlier rule when no lattice has two engines behind it; the declared prior cells; the merge, the ranking, the supercell checks and the lattice-symmetry screen; the Pawley validation; the geometrical-ambiguity walk on what the clock leaves; and the confidence gate.
 
@@ -119,7 +119,7 @@ Measured on the round-robin corundum scan with every default (2026-10-22, Linux,
 
 `SearchSpecSpec` is the whole control surface.
 It is flat and complete, because the engines' agreement only means something when they were given identical bounds.
-The same model is the GUI's search form and the project document's `ProjectDoc.indexing.search`, and [Indexing search settings](settings.md#indexing-search-settings) gives each field's help entry.
+The same model is the GUI's search form and the project document's `ProjectDoc.indexing.search` ([The indexing controls](project.md#the-indexing-controls)), and [Indexing search settings](settings.md#indexing-search-settings) gives each field's help entry.
 
 | Field | Default | Does |
 |---|---|---|
@@ -203,21 +203,6 @@ No system is dropped and no range changes, so a wrong prior costs time rather th
 A prior cell outside the declared axis range is reported as unusable rather than widening the box, and the check refutes a cell it would have to move more than 10 % in volume to fit.
 [`INDEX_PRIOR_USED`](diagnostics-indexing.md#index_prior_used) records what was supplied and what it changed.
 Two settings of one lattice, such as an acute and an obtuse monoclinic angle, come back as one candidate, because the merge compares reduced cells.
-
-#### The controls a project stores
-
-`IndexingControls` is what `ProjectDoc.indexing` persists: everything a run is asked with but the data.
-
-| Field | Default | Holds |
-|---|---|---|
-| `IndexingControls.search` | every default | the `SearchSpecSpec` |
-| `IndexingControls.engines` | `None`, every engine | which engines to run; an unknown name raises `ValidationError` |
-| `IndexingControls.validate_candidates` | `True` | whether to run the Pawley validation |
-| `IndexingControls.check_top` | `None`, three | how many top candidates get the expensive checks, at least 1 |
-| `IndexingControls.formula` | `None` | the specimen's formula, for `formula_units` |
-| `IndexingControls.temperature` | `None`, 298 K | its temperature in K |
-
-`two_theta_limits` is not a field: the project document owns it.
 
 ### A volume window from the formula
 
@@ -314,6 +299,7 @@ Printing a result gives the run line, one block per candidate with its grade and
 | `CellCandidate.shift_template`, `CellCandidate.shift_coefficient`, `CellCandidate.shift_esd` | the shift column refitted with the cell, its amplitude in ° 2θ and its esd; `None`, 0 and 0 when none was |
 | `CellCandidate.fom` | the figure-of-merit panel, one `FigureOfMerit` per member |
 | `CellCandidate.found_by` | the engines that reached this lattice, sorted, with `"prior"` for a checked prior |
+| `CellCandidate.engines_unfinished` | the engines that never finished searching this cell's crystal system, so their absence from `found_by` says nothing; `None` when not recorded |
 | `CellCandidate.ambiguity` | the lattices this data cannot tell from this one, as `AmbiguityPartner` entries |
 | `CellCandidate.supercell_checks` | one `SupercellCheck` per reported candidate this one is a superlattice of; `[]` when there is none, `None` when never asked |
 | `CellCandidate.bravais` | the two opinions on the lattice symmetry, a `BravaisOpinion`, or `None` when gemmi or spglib refused the cell |
@@ -473,7 +459,7 @@ The middle one is the classic doubled-cell false positive, which is why validati
 | `PawleyValidation.predicted_but_absent_uncancellable_in_window` | of those, the lines inside the first twenty observed lines; the caveat reads this one |
 | `PawleyValidation.n_lines_screened` | the lines the screen asked about, merged at the resolution; the share `predicted_but_absent` is of |
 | `PawleyValidation.absent_source` | `"line_screen"`, or `"fitted_background"` when no peak list was supplied |
-| `PawleyValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, as the fit report's Layer 0 counts them. Compare it between candidates only: a correct cell reads anything from 0 to tens |
+| `PawleyValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, each {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve. The fit report's own list also asks them to stand clear of the residual beside them, so it can be shorter. Compare it between candidates only: a correct cell reads anything from 0 to tens |
 | `PawleyValidation.predicted_but_absent_two_theta`, `PawleyValidation.unmatched_observed_two_theta` | where each of those is, ° 2θ |
 | `PawleyValidation.status` | the fit's status; `"failed"` when the fit raised, which is evidence about the cell and not a crash |
 | `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |
@@ -516,8 +502,8 @@ A nonzero count raises [`INDEX_PREDICTED_BUT_ABSENT`](diagnostics-indexing.md#in
 - `medium` otherwise: at least two engines, and only capping caveats.
 
 Every reason a candidate falls short is a member of a closed vocabulary in `CellCandidate.confidence_caveats`.
-Five of the fifteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
-The other ten cap it.
+Five of the sixteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
+The other eleven cap it.
 The count of caveats decides nothing.
 
 | Caveat | Written when | Effect |
@@ -528,7 +514,7 @@ The count of caveats decides nothing.
 | `validation_failed` | the validation fit's status is `"failed"` or `"diverged"` | refutes |
 | `supercell_refuted` | a `SupercellCheck` on this candidate reads `"refuted"` | refutes |
 | `indexed_lines_low` | the intensity share passes 0.9 but the `indexed_fraction` line count is below 0.9, as a sub-cell missing a superstructure would be | caps |
-| `volume_too_small` | the volume is below 15 Å³ | caps |
+| `volume_too_small` | the volume is below 15 Å³, whatever `min_volume` you set | caps |
 | `volume_too_large` | the volume is above 1.5 times Smith's envelope | caps |
 | `predicted_but_absent` | the line screen found lines this lattice predicts, that no extinction could remove, inside the first twenty lines, where the pattern has nothing | caps |
 | `engines_disagree` | some engine that ran did not find this lattice | caps |
@@ -536,6 +522,7 @@ The count of caveats decides nothing.
 | `search_incomplete` | the candidate's own crystal system was not searched to completion | caps |
 | `shift_allowance_assumed` | the matching window was widened by an assumed allowance | caps |
 | `fom_panel_reduced` | the list is too short for `m20` and `f_n` | caps |
+| `position_precision_low` | a fitted list's median σ(Q)/Q is above 1e-3, the number in [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) | caps |
 | `bravais_ambiguous` | `BravaisOpinion.ambiguous` or `BravaisOpinion.methods_disagree`, or no opinion could be formed | caps |
 
 A candidate the ambiguity walk never reached reads `geometric_ambiguity` with an empty `CellCandidate.ambiguity`.
@@ -545,7 +532,7 @@ On a run whose clock ran out before the walk, every candidate carries this cavea
 The volume caveats raise [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#index_volume_too_small) and [`INDEX_VOLUME_TOO_LARGE`](diagnostics-indexing.md#index_volume_too_large).
 
 `not_validated` and `validation_failed` are separate on purpose: the absence of a test and a failed test are different statements, and only the second is evidence about the cell.
-`not_validated` has two causes, and they are not the same news.
+`not_validated` has two causes.
 Either no pattern was supplied, so no candidate could be validated, and `IndexingResult.validated` is false with [`INDEX_NOT_VALIDATED`](diagnostics-indexing.md#index_not_validated) on the run.
 Or a pattern was supplied and this candidate's fit did not run, because it was outside the checked set or the ceiling expired partway down it, which `INDEX_BUDGET_EXHAUSTED` counts.
 So `IndexingResult.validated` true does not mean any one candidate was validated: on the bundled fluorapatite pattern a default run reports it true while none of its twelve candidates carries a fit.

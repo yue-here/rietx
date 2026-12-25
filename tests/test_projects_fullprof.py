@@ -2739,6 +2739,45 @@ def _with_line12(tmp_path, line, job="1"):
     return path
 
 
+def _line12_isotopes():
+    """Every Sears isotope whose ``NAM`` fits FullProf's four characters."""
+    from rietx.crystallography.neutron import _load_table
+
+    for name in _load_table():
+        if m := re.fullmatch(r"(\d+)([A-Z][a-z]?)", name):
+            nam = f"{m.group(2).upper()}{m.group(1)}"
+            if len(nam) <= 4:
+                yield name, nam, m.group(2)
+
+
+def test_the_user_b_bar_reads_a_printed_isotope_and_no_other_b(tmp_path):
+    """``_USER_B_ATOL_FM``, both sides.  FullProf writes ``DFP`` to five decimals of
+    10⁻¹² cm, and a file at five or at four is within 4e-4 fm of Sears's table.  The natural element's b, where the isotope's differs,
+    is never closer than 1.6e-3 fm."""
+    from rietx.crystallography.neutron import b_coh
+    from rietx.io.projects.fullprof import _USER_B_ATOL_FM
+
+    printed, natural, n = [], [], 0
+    for name, _, element in _line12_isotopes():
+        try:
+            b, n = b_coh(name), n + 1
+        except KeyError:              # Sears tabulates no b for it
+            continue
+        printed += [abs(10 * float(f"{b / 10:.{d}f}") - b) for d in (4, 5)]
+        try:
+            gap = abs(b_coh(element) - b)
+        except KeyError:
+            continue
+        if gap > 0:
+            natural.append(gap)
+    assert n > 100
+    assert max(printed) < 4.1e-4 < _USER_B_ATOL_FM < 1.55e-3 < min(natural)
+
+    # the layout FullProf 8.40 writes back, five decimals and its own columns
+    model = read_fullprof_pcr(_with_line12(tmp_path, "LI7    -0.22200    0.00000   0"))
+    assert model.user_scatterers == {"LI7": (pytest.approx(-2.22), "7Li")}
+
+
 @pytest.mark.parametrize("line, job, match", [
     ("LI7 -0.19 0.0 0", "1", "neither"),            # natural Li's b under an isotope name
     ("DEU 0.6671 0.0 0", "1", "neither"),           # a user name rietx cannot map
@@ -2994,8 +3033,8 @@ def test_a_partly_occupied_site_is_refused():
     ("zero_shift.value", 0.01, "instrument.zero_shift is 0.01"),
     ("geometry.capillary_offset_along_beam.value", 0.1, "capillary_offset_along_beam"),
     ("geometry.capillary_offset_across_beam.value", 0.1, "capillary_offset_across_beam"),
-    ("geometry.mu_t", 0.4, "mu_t or thickness_mm is declared"),
-    ("geometry.thickness_mm", 0.2, "mu_t or thickness_mm is declared"),
+    ("geometry.mu_t", 0.4, "mu_t is declared"),
+    ("geometry.thickness_mm", 0.2, "thickness_mm is declared"),
     ("geometry.kind", "flat_plate_transmission", "flat_plate_transmission"),
 ])
 def test_an_instrument_term_away_from_its_identity_is_refused(path, value, match):

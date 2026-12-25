@@ -208,6 +208,7 @@ def fourier_maps(refinement: Refinement, phase: int | None = None, *,
             f"fourier_maps got {type(refinement).__name__}: pass the Refinement "
             "that ran the fit (ref, not the result ref.fit() returned); a joint "
             "or a sequential fit's maps are not built")
+    refinement._have_answer()   # a step moved to since its fit is computed again
     model, answer = refinement._model, refinement._answer
     if model is None or answer is None:
         raise RuntimeError("fourier_maps needs a fitted Refinement: call fit() first")

@@ -65,6 +65,7 @@ from .. import _about, _writer, runs
 from ..capabilities import capabilities as _capabilities
 from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
+from ..crystallography.twins import carry_constraints, numbering_moves
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
 from ..history.tree import INSTRUMENT_FILE_NOTE, STRUCTURE_FILE_NOTE, FilesRead, model_read_from
@@ -256,13 +257,18 @@ _EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"}) | _EXPORT_FOREI
 #: Exports that hold nothing but what the model at a step gives, so a curve
 #: calculated there is enough (WP-2406): the reflection table has no esd, no Rwp
 #: and no status, and is the same file at a fit and at that fit drawn again from
-#: the history.  Every other export of a fit needs the fit itself.
+#: the history.  Every other export of a fit asks ``Refinement._cannot_write``.
 _EXPORT_AT_A_STEP = frozenset({"reflections"})
 
 #: Exports of the last **series** answer rather than of a fit (WP-2243 task 12).
 #: A series runs beside the project's own fit, so its gate is a completed
 #: series.  The project's result plays no part in it.
 _EXPORT_SERIES = frozenset({"series_table"})
+
+#: Every other kind states a fit's numbers, and one gate serves them all
+#: (:meth:`GuiSession._unwritable`).
+_EXPORT_OF_A_FIT = (frozenset(EXPORT_DEFAULTS) - _EXPORT_MODEL_ONLY
+                    - _EXPORT_AT_A_STEP - _EXPORT_SERIES)
 
 #: The series coordinates a file's header can supply: each
 #: ``PatternData.metadata`` key a reader records
@@ -982,6 +988,10 @@ class GuiSession:
         p.doc.two_theta_limits = draft.two_theta_limits
         if "excluded_regions" in body:
             p.set_excluded_regions(list(draft.excluded_regions))
+            answer = p.refinement._answer or {}
+            if answer.get("from_node") and answer["fitted"] and not answer["fits_step"]:
+                # drawn on other channels than the step's: these may be its own
+                self._draw_head()
         p.doc.ui = draft.ui
         p.save()
         return self.project_doc()
@@ -2143,12 +2153,33 @@ class GuiSession:
                 break
             node = run[k]
             if (node.action.name != stage.name
-                    or list(node.action.turn_on) != list(stage.turn_on)
-                    or list(node.action.turn_off) != list(stage.turn_off)):
+                    or not cls._same_globs(tree, run[0], node, stage)):
                 break
             stats = node.metrics.statistics
             out[k] = None if stats is None else float(stats.rwp)
         return out
+
+    @staticmethod
+    def _same_globs(tree, first, node, stage) -> bool:
+        """Whether ``node`` records ``stage``'s frees and fixes.
+
+        A node names a site's coordinate freedoms as the state it acted on
+        numbers them, and the plan as the state the run began from does.  So a
+        site an earlier stage moved onto a special position is read through
+        that renumbering before the two are called different (WP-2418).
+        """
+        recorded = list(node.action.turn_on), list(node.action.turn_off)
+        if recorded == (list(stage.turn_on), list(stage.turn_off)):
+            return True
+        if not (first.parents and node.parents):
+            return False
+        began, acted_on = (tree[n.parents[0]].state for n in (first, node))
+        moves = numbering_moves(began.structure, acted_on.structure)
+        if not moves:
+            return False
+        fixes, _, frees, _ = carry_constraints(
+            moves, holds=stage.turn_off, free_paths=stage.turn_on)
+        return recorded == (frees, fixes)
 
     # ------------------------------------------------------------------
     # the text document (WP-1009)
@@ -3028,8 +3059,7 @@ class GuiSession:
             # library did not have.
             from ..sequential import (
                 SequentialRefinement,
-                _angle_paths,
-                _relative_paths,
+                _series_paths,
             )
 
             setup = self._series
@@ -3123,6 +3153,11 @@ class GuiSession:
                     # one block, so a member is served from the live fits or
                     # from the record and never from neither
                     self._series_live = None
+                    # the paths the fences skipped, and those they compare
+                    # modulo a turn (#604): one table build from the models
+                    # the run was handed, rather than one per set or per GET
+                    relative, angles, _ = _series_paths(runner.structure,
+                                                        runner.instrument)
                     self._series_note = note
                     self._series_run = {"runner": runner, "result": result,
                                         "walk": series_mod.walk_key(setup),
@@ -3135,15 +3170,7 @@ class GuiSession:
                                         # the whole answer, so its masked band
                                         # must not move when a setting does
                                         "limits": limits,
-                                        # the paths the fences skipped, taken
-                                        # once from the models the run was
-                                        # handed rather than rebuilt per GET
-                                        "relative": _relative_paths(
-                                            runner.structure, runner.instrument),
-                                        # and the paths they compare modulo
-                                        # a turn (#604), taken the same way
-                                        "angles": _angle_paths(
-                                            runner.structure, runner.instrument)}
+                                        "relative": relative, "angles": angles}
                 return result
 
             summarize = _summarize_series
@@ -4496,7 +4523,7 @@ class GuiSession:
         member.  Nothing is parsed here: a member is read on first use, and
         its fingerprint checked then (:meth:`_series_read`).
         """
-        from ..sequential import _angle_paths, _relative_paths
+        from ..sequential import _series_paths
 
         tokens: dict[Path, Any] = {}
         prints: dict[tuple, str] = {}
@@ -4569,8 +4596,8 @@ class GuiSession:
                 tree = self._series_tree(run, k)
                 if tree is not None:
                     state = tree[row.node_id].state
-                    run["relative"] = _relative_paths(state.structure, state.instrument)
-                    run["angles"] = _angle_paths(state.structure, state.instrument)
+                    run["relative"], run["angles"], _ = _series_paths(
+                        state.structure, state.instrument)
                     break
         with self._cond:
             self._series = setup
@@ -5064,11 +5091,12 @@ class GuiSession:
 
         ``fitted`` is false where these numbers are no fit's: the window moved
         to a step whose values were edited, and its curve was calculated at
-        them (WP-2406).  ``redrawn`` is true where the result was computed
-        again from a node, a fit's own included, so no file that states its
-        Rwp is written.  ``esds_due`` is true while its esds of several
-        parameters are not computed: the first export, report or
-        :meth:`result_whole` that states them does it (:meth:`_find_esds`).
+        them (WP-2406).  ``unwritable`` gives, by export kind, why a file
+        of this result is refused (:meth:`_unwritable`), so the File menu
+        states the server's reason and keeps no rule of its own.  ``esds_due``
+        is true while its esds of several parameters are not computed: the
+        first export, report or :meth:`result_whole` that states them does it
+        (:meth:`_find_esds`).
         """
         from ..report.schemas import MATURITY_MAX_RWP
 
@@ -5082,11 +5110,11 @@ class GuiSession:
         how = self._how
         payload["how"] = how[1] if how is not None and how[0] is res else None
         payload["fitted"] = self._is_fit(res)
-        payload["redrawn"] = self._redrawn(res)
-        due = bool((self._need_project().refinement._answer or {}).get("esds_due"))
-        payload["esds_due"] = due
-        # an export computes them itself, so a due one is offered
-        payload["covariance"] = due or self._has_covariance(res)
+        why = self._unwritable(res)
+        payload["unwritable"] = ({} if why is None else
+                                 dict.fromkeys(sorted(_EXPORT_OF_A_FIT), why))
+        payload["esds_due"] = bool(
+            (self._need_project().refinement._answer or {}).get("esds_due"))
         # read through x(): a result with no curve, or a bank's, holds None
         # here, and len(None) raised (#1548 review, item 13); the range is a
         # 2θ range, so a bank's flight times are never quoted under it
@@ -5115,18 +5143,14 @@ class GuiSession:
         tree = self._need_project().history
         return res.node_id is None or tree._fit_behind(res.node_id) is not None
 
-    def _redrawn(self, res) -> bool:
-        """Whether ``res`` was computed again from its node, by no fit here."""
+    def _unwritable(self, res) -> str | None:
+        """Why no file may state ``res`` as a fit's, or ``None``: the package's
+        own gate (``Refinement._cannot_write``)."""
         ref = self._need_project().refinement
-        return ref.result_ is not res or bool((ref._answer or {}).get("from_node"))
-
-    def _has_covariance(self, res) -> bool:
-        """Whether every esd of ``res`` is a fit's own: one ran here, or the
-        step's covariance was computed again and gave each of them (WP-1990)."""
-        ref = self._need_project().refinement
-        live = ref._answer_covariance
-        return (live is not None and live[0] is res
-                and (ref._answer or {}).get("esds_whole", True))
+        if ref.result_ is not res:
+            return "the step on screen has changed. Try again"
+        why = ref._cannot_write()
+        return None if why is None else why[0].upper() + why[1:]
 
     def result_whole(self, query: dict) -> dict:
         """The last result as ``RefinementResult`` dumps it, curves included.
@@ -5138,7 +5162,8 @@ class GuiSession:
         """
         self.agents_project(query.get("project", [None])[0])
         self._find_esds()
-        return self.agents_fit().model_dump(mode="json")
+        self.agents_fit()
+        return self._need_project().refinement._file_result().model_dump(mode="json")
 
     def result_curves(self) -> Packed:
         """Every channel of the pattern, and the last fit's curves on the ones it kept.
@@ -5229,14 +5254,13 @@ class GuiSession:
         must not be two answers.
         """
         report = self._report_object(plan)
-        # both hoisted: ``_held`` rebuilds a ParameterTable and ``_indexing`` probes
-        # every optional dependency's import, and a report carries a dozen actions
-        held, indexing = self._held(), _indexing()
+        # hoisted: ``_held`` rebuilds a ParameterTable, and a report carries a
+        # dozen actions
+        held = self._held()
         # the stored plan, whose two settings an applied stage runs at
         stored = self._need_project().doc.plan
         return {"report": report.model_dump(mode="json"),
-                "apply": [describe_action(a, held=held, indexing=indexing,
-                                          plan=stored)
+                "apply": [describe_action(a, held=held, plan=stored)
                           for a in report.suggested_actions]}
 
     def _held(self) -> dict[str, str]:
@@ -5280,7 +5304,7 @@ class GuiSession:
         kind = _need(body, "kind")
         report = self._report_object(body.get("plan"))
         action = _pick_action(report, kind, body.get("paths"))
-        why = refusal(action, held=self._held(), indexing=_indexing())
+        why = refusal(action, held=self._held())
         if why:
             raise GuiError(
                 f"{kind} cannot be applied here: {why}", code="ACTION_NOT_APPLICABLE",
@@ -5471,7 +5495,9 @@ class GuiSession:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 try:
-                    drawn = ref._drawn_answer(self._need_project().data)
+                    # the channels the curve was drawn on, whatever has been
+                    # excluded since
+                    drawn = ref._drawn_answer(ref._answer["drawn_on"])
                 except (ValueError, RuntimeError):
                     return
             with self._cond:
@@ -6208,8 +6234,8 @@ class GuiSession:
         Idle-only, and not because it writes: ``write_cif`` and the reflection
         table read the *compiled model*, which a running stage owns.
 
-        Four gates.  A kind no set names describes a fit and needs one that ran
-        in this window (:meth:`_need_own_fit`).  ``_EXPORT_AT_A_STEP`` names the
+        Four gates.  A kind no set names describes a fit and needs one, or a
+        fitted step that can vouch for it (:meth:`_need_own_fit`).  ``_EXPORT_AT_A_STEP`` names the
         kinds that need only a calculated curve.  ``_EXPORT_MODEL_ONLY`` names the kinds that describe the model instead
         and are answered from the project alone.  ``_EXPORT_SERIES`` names the
         kinds that describe the last series answer and need one (WP-2243 task
@@ -6232,9 +6258,10 @@ class GuiSession:
         series = self._need_series_answer() if kind in _EXPORT_SERIES else None
         if kind not in _EXPORT_MODEL_ONLY and kind not in _EXPORT_SERIES:
             self._find_esds()
-        res = (None if kind in _EXPORT_MODEL_ONLY or kind in _EXPORT_SERIES
-               else self._need_result() if kind in _EXPORT_AT_A_STEP
-               else self._need_own_fit(kind))
+        if kind in _EXPORT_AT_A_STEP:
+            self._need_result()
+        elif kind in _EXPORT_OF_A_FIT:
+            self._need_own_fit()
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
@@ -6293,9 +6320,9 @@ class GuiSession:
             elif kind == "html":
                 from ..viz.html import write_html
 
-                write_html(res, str(target))  # type: ignore[arg-type]
+                write_html(ref._file_result(), str(target))
             else:
-                target.write_text(res.model_dump_json(indent=2),  # type: ignore[union-attr]
+                target.write_text(ref._file_result().model_dump_json(indent=2),
                                   encoding="utf-8")
         except RuntimeError as exc:
             # "no QPA on this result (Rietveld fits only)" is the interesting
@@ -6491,24 +6518,13 @@ class GuiSession:
                            code="NO_RESULT", status=409)
         return result
 
-    def _need_own_fit(self, kind: str):
-        """:meth:`_need_fit`, refused where a node cannot vouch for the file.
-
-        A node does not say which channels its Rwp counted, which the HTML
-        report would print over today's (WP-2406).  It keeps no covariance
-        either.  A move computes it again (WP-1990), and where that did not
-        give the fit's own esds, a CIF, the fractions' table and the result
-        would leave out the esds of volumes, distances and fractions.
-        """
+    def _need_own_fit(self):
+        """:meth:`_need_fit`, refused where the step cannot vouch for the file
+        (:meth:`_unwritable`)."""
         result = self._need_fit()
-        if self._redrawn(result) and (kind == "html" or not self._has_covariance(result)):
-            lacks = ("does not keep which points its Rwp counted" if kind == "html" else
-                     "keeps no covariance, so the esds of volumes, distances and "
-                     "weight fractions cannot be written")
-            raise GuiError(f"step {result.node_id} is drawn from the history, which "
-                           f"{lacks}. Refine from it to write this file. That adds a "
-                           "step, and values may move slightly",
-                           code="NO_RESULT", status=409)
+        why = self._unwritable(result)
+        if why is not None:
+            raise GuiError(why, code="NO_RESULT", status=409)
         return result
 
     def _require_idle(self, *, writes: bool = True) -> None:
@@ -6978,16 +6994,6 @@ def _locate(message: str, text: str) -> dict:
                 return {"line": n, "message": message, "where": path,
                         "text": line.rstrip()}
     return {"line": 0, "message": message, "where": "", "text": ""}
-
-
-def _indexing() -> bool:
-    """Whether this build has an indexing engine — a *derived* predicate.
-
-    Read through ``capabilities()`` rather than by importing ``index``, so the one
-    action whose availability is a build feature turns on by itself when WP-1024
-    lands and nothing here has to be edited (WP-1007's rule).
-    """
-    return bool(_capabilities().features.get("indexing"))
 
 
 def _pick_action(report, kind: str, paths: Any = None):

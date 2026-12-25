@@ -1844,6 +1844,72 @@ def _write_label(text: str, *, what: str) -> str:
     return f"{text:<{_WRITE_LABEL}}"
 
 
+def _unwritten_terms(phase) -> list[tuple[str, str, str, str, list[str]]]:
+    """The phase terms away from their off state that this writer leaves out.
+
+    GSAS keeps the widths, March-Dollase and extinction with a histogram
+    (``HAPp h PRCF``, ``PREFO``, ``EXTPOW``), and the file has none.  It keeps
+    a spherical-harmonics texture on the phase, in ``CRSp  OD`` records
+    (EXPGUI's ``readexp.tcl``, ``ODF*-get``/``-set``, revision 1.2 at
+    https://github.com/ccdc-opensource/dash/blob/5f72b6f6e078/expcli/readexp.tcl),
+    which this writer does not write.
+
+    One row per term: its words in a message, its value there (empty where it
+    is not a number or two), its line in the export dialog and that line's
+    path under the phase, and its parameters' paths there.  A Stephens block
+    replaces ``lor_strain``, whose stored value rietx then ignores
+    (``CompiledModel.lor_strain_term``).
+    """
+    from ...help import UNIT_DISPLAY
+
+    def unit(param) -> str:
+        return f" {UNIT_DISPLAY.get(param.unit, param.unit)}" if param.unit else ""
+
+    block = phase.microstrain
+    broadening: list[str] = []
+    values: list[str] = []
+    for shape, prefix in (("Lorentzian", "lor"), ("Gaussian", "gauss")):
+        widths = {word: getattr(phase, f"{prefix}_{word}")
+                  for word in ("size", "strain")
+                  if getattr(phase, f"{prefix}_{word}").value != 0.0
+                  and not (f"{prefix}_{word}" == "lor_strain" and block is not None)}
+        if not widths:
+            continue
+        broadening += [f"{prefix}_{word}" for word in widths]
+        # the pair shares a unit on a 2θ axis, said once; on a flight-time one not
+        units = [unit(p) for p in widths.values()]
+        tail = units[0] if len(set(units)) == 1 else ""
+        said = [f"{word} {p.value:.3g}{'' if tail else u}"
+                for (word, p), u in zip(widths.items(), units, strict=True)]
+        values.append(f"{shape} {', '.join(said)}{tail}")
+    if block is not None:
+        strain = [f"microstrain.{name}" for name in type(block).model_fields
+                  if getattr(block, name).value != 0.0]
+        broadening += strain
+        values += ["anisotropic strain"] if strain else []
+    po, texture, extinction = (phase.preferred_orientation, phase.texture,
+                               phase.extinction)
+    r = f"{po.r.value:.6g}" if po is not None else ""
+    if r == "1":  # six digits rounded it onto its off state
+        r = repr(po.r.value)
+    rows = [
+        ("sample broadening", "; ".join(values), "Sample broadening", "",
+         broadening),
+        ("preferred orientation", f"r = {r}",
+         "Preferred orientation", "preferred_orientation.r",
+         ["preferred_orientation.r"] if po is not None and po.r.value != 1.0
+         else []),
+        ("texture", "", "Spherical-harmonics texture", "texture",
+         [f"texture.{name}" for name, c in texture.coefficients.items()
+          if c.value != 0.0] if texture is not None else []),
+        ("extinction", (f"{extinction.value:.3g}{unit(extinction)}"
+                        if extinction is not None else ""), "Extinction", "extinction",
+         ["extinction"] if extinction is not None and extinction.value != 0.0
+         else []),
+    ]
+    return [row for row in rows if row[-1]]
+
+
 def from_structure(structure: Structure, *, title: str = "",
                    diagnostics: list[Diagnostic] | None = None) -> str:
     """Serialise ``structure`` as GSAS-I ``.EXP`` text — the inverse of
@@ -1894,7 +1960,14 @@ def from_structure(structure: Structure, *, title: str = "",
     before any data was loaded looks like, and this reader already has a
     sentence for one.  The phase scale does not carry either — the read drops
     it in the other direction for the reason ``GSAS_EXP_SCALE_NOT_COMPARABLE``
-    gives.
+    gives.  Those are absent from every file written here, so no diagnostic
+    names them.  A phase's sample broadening, preferred orientation, texture
+    and extinction are left out too, and each one that is away from its off
+    state is named, ``EXPORT_FIELD_NOT_WRITTEN`` (:func:`_unwritten_terms` has
+    where GSAS keeps each, #2582).  The same code names a phase whose
+    intensities rietx does not take from its atoms
+    (:func:`~.export_loss.intensities_not_written`), a peak equation, which is
+    not translated, and the restraints and rigid bodies (WP-1911).
 
     A species is written as the atom rietx computes, in the manual's type
     grammar (:func:`gsas_species`).  Where rietx computes the neutral atom for
@@ -2041,22 +2114,63 @@ def from_structure(structure: Structure, *, title: str = "",
 
     # a .EXP with no histogram holds no histogram-phase record, so the phase
     # scale and every term GSAS keeps there (the sample broadening, preferred
-    # orientation, extinction) are left out; the export dialog lists each in
-    # use (WP-2378)
-    from .export_loss import record
+    # orientation, extinction) are left out, as are the phase's texture
+    # records; the export dialog lists each in use (WP-2378), and a Python
+    # caller is told of each but the scale, which no file written here holds
+    # (#2582)
+    from .export_loss import (
+        CODE_NOT_WRITTEN,
+        PEAK_EQUATION,
+        and_list,
+        constraints_left_out,
+        intensities_not_written,
+        not_written,
+        peak_equations,
+        record,
+    )
+    left_out: list[str] = []
+    named: list[str] = []
+    terms: list[str] = []
     for i, phase in enumerate(structure.phases):
-        record(f"phases.{i}.scale", "Phase scale")
-        if any(getattr(phase, name).value for name in (
-                "lor_size", "lor_strain", "gauss_size", "gauss_strain")) \
-                or phase.microstrain is not None:
-            record(f"phases.{i}", "Sample broadening")
-        po = phase.preferred_orientation
-        if po is not None and po.r.value != 1.0:
-            record(f"phases.{i}.preferred_orientation.r", "Preferred orientation")
-        if phase.texture is not None:
-            record(f"phases.{i}.texture", "Spherical-harmonics texture")
-        if phase.extinction is not None and phase.extinction.value != 0.0:
-            record(f"phases.{i}.extinction", "Extinction")
+        at = f"phases.{i}"
+        record(f"{at}.scale", "Phase scale")
+        here: list[str] = []
+        for what, value, line, line_at, paths in _unwritten_terms(phase):
+            record(f"{at}.{line_at}" if line_at else at, line)
+            left_out += [f"{at}.{path}" for path in paths]
+            here.append(f"{what} ({value})" if value else what)
+            if what not in terms:
+                terms.append(what)
+        if here:
+            named.append(f"the {and_list(here)} of {phase.name!r}")
+    if left_out:
+        with_histogram = [t for t in terms if t != "texture"]
+        why = []
+        if with_histogram:
+            kept = ("such terms" if with_histogram == terms
+                    else f"the {and_list(with_histogram)}")
+            why.append(f"GSAS keeps {kept} with a histogram, and this file has none.")
+        if "texture" in terms:
+            why.append("rietx does not write GSAS's texture records.")
+        not_written(
+            diagnostics, where=left_out, file=".EXP",
+            what="; ".join(named),
+            instead=" ".join([*why, "The file holds nothing instead."]),
+            suggestion=("In GSAS, set what is missing after you add the data and "
+                        "before you compare results."))
+    equations = peak_equations(structure)
+    if equations:
+        for path, _ in equations:
+            record(path, PEAK_EQUATION)
+        not_written(
+            diagnostics, where=[path for path, _ in equations], file=".EXP",
+            what="; ".join(f"the {words}" for _, words in equations),
+            instead="rietx does not translate a peak equation into GSAS's terms.",
+            suggestion=("Refine without the equation in rietx before you compare "
+                        "results with GSAS."))
+    intensities_not_written(diagnostics, structure, file=".EXP", program="GSAS")
+    constraints_left_out(diagnostics, structure, code=CODE_NOT_WRITTEN,
+                         file=".EXP", program="GSAS")
     if diagnostics is not None:
         from ...help import _setting_words
 

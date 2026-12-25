@@ -25,7 +25,7 @@ Three keywords set Layer 0, through either call:
 |---|---|---|
 | `top_n` | 15 | how many misfit regions the report keeps, worst first |
 | `match_tol_deg` | {{ LAYER0_MATCH_TOL_DEG }} | how near a calculated position, in degrees 2θ, a residual peak must sit to count as matched; refused on a time-of-flight bank, whose radius is its own |
-| `min_peak_sigma` | {{ LAYER0_PEAK_SIGMA }} | how many esds a residual peak must stand from the calculated curve to be listed |
+| `min_peak_sigma` | {{ LAYER0_PEAK_SIGMA }} | how many esds a residual peak must stand above the calculated curve to be listed and, on a scan, above the residual on both its sides |
 
 Every report stamps `FitReport.thresholds_version`, the version of the gate thresholds it was built under ({{ THRESHOLDS_VERSION }} at this release).
 Store it with any report you store.
@@ -41,7 +41,7 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.thresholds_version` | the version of the gate thresholds | always |
 | `FitReport.rwp`, `FitReport.gof` | the result's Rwp and goodness of fit | always |
 | `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always; `regions` is empty on a time-of-flight bank |
-| `FitReport.unmatched` | residual peaks no calculated reflection explains, and calculated reflections with too little intensity under them | always; empty on a time-of-flight bank |
+| `FitReport.unmatched` | residual peaks no calculated reflection explains, and calculated reflections the observed curve falls below | always; empty on a time-of-flight bank |
 | `FitReport.tof_regions`, `FitReport.tof_unmatched` | the same two lists on a time-of-flight bank, in µs ([On a time-of-flight bank](#on-a-time-of-flight-bank)) | empty on a scan, and on a bank report built without the compiled model |
 | `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always; empty on a time-of-flight bank |
 | `FitReport.summary` | the report as prose, one sentence a line | always |
@@ -59,7 +59,6 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.trends` | one `TrendAnalysis` per observable | when Layer 1 is available |
 | `FitReport.abstained_reason`, `FitReport.abstained_kind` | why Layer 1 abstained, and which kind of abstention | when the global gate refused |
 | `FitReport.suggested_actions` | the `SuggestedAction` list, highest confidence first | with the model |
-| `FitReport.unidentified_phase` | an `UnidentifiedPhase`, the impurity evidence behind `add_impurity_phase` as numbers | with the model |
 
 `FitReport.action(kind)` returns the first suggestion of that kind and raises `KeyError` when there is none.
 `FitReport.for_stage` puts the report into the shape of one stage's rung ([Reports at every stage](#reports-at-every-stage)).
@@ -73,7 +72,8 @@ It needs no compiled model and makes no linear approximation.
 ### Misfit regions
 
 The report cuts the pattern into regions around clusters of peak positions.
-The positions are every calculated tick, of every emission line, and every positive residual peak, so an unindexed impurity peak still gets a region.
+The positions are every calculated tick, of every emission line, and every local maximum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} high, so an unindexed impurity peak still gets a region.
+That holds for a maximum on the shoulder of a stronger misfit too, which the [unmatched peaks](#unmatched-peaks) leave out.
 Positions closer than twenty channel steps, or 0.15° when that is wider, join one region.
 The region then extends half that gap beyond its outermost positions.
 
@@ -92,22 +92,22 @@ On the NAC Rietveld fit 15 of 53 regions are kept, and they carry 74 % of χ².
 ### Unmatched peaks
 
 `FitReport.unmatched` holds `UnmatchedPeak` entries of two kinds.
-An `unmatched_obs` entry is a local maximum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} high, with no calculated tick within {{ LAYER0_MATCH_TOL_DEG }}°.
-An `unmatched_calc` entry is a local minimum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} deep within {{ LAYER0_MATCH_TOL_DEG }}° of a tick: a predicted reflection with too little intensity under it.
+An `unmatched_obs` entry is a local maximum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} high and at least {{ LAYER0_PEAK_SIGMA }} above the residual on each side of it, with no calculated tick within {{ LAYER0_MATCH_TOL_DEG }}°.
+An `unmatched_calc` entry is a local minimum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} deep within {{ LAYER0_MATCH_TOL_DEG }}° of a tick: a predicted reflection the observed curve falls below.
+A reflection drawn at a wrong position or width leaves one with its whole intensity there, so an entry is no sign by itself that the reflection is weak or absent.
 
 | Field | Is | Reads as |
 |---|---|---|
 | `UnmatchedPeak.two_theta` | its position, in degrees | where to look |
 | `UnmatchedPeak.height_over_sigma` | its height in units of the local esd | how strong the evidence is |
-| `UnmatchedPeak.kind` | `"unmatched_obs"` or `"unmatched_calc"` | which side is missing: an observed peak the model lacks, or a predicted line with no intensity under it |
+| `UnmatchedPeak.kind` | `"unmatched_obs"` or `"unmatched_calc"` | which curve is higher: the observed one, away from any line, or the calculated one, at a line |
 | `UnmatchedPeak.flank` | a `FlankEvidence` on every `unmatched_obs` entry; `None` on an `unmatched_calc` one | where the peak sits against the peaks the model draws |
 
 Each entry is one local peak or trough of the residual, at least five channels from the next.
-A broad feature therefore gives a run of entries, and the length of the list measures extent, not the number of missing peaks or phases.
-On the NAC Rietveld fit the list holds 138 entries: 85 `unmatched_calc` and 53 `unmatched_obs`.
-Forty-eight of the 53 lie between 4.87° and 5.30°.
-The other five sit near 12.03°, 12.2° and 12.45°.
-Cluster the positions before counting anything.
+A broad feature can still give several entries, so the length of the list is not a count of missing peaks or phases.
+On the NAC Rietveld fit the list holds 86 entries: 85 `unmatched_calc` and one `unmatched_obs`, at 5.18°.
+That one is the top of a broad hump of the residual.
+Between 4.87° and 5.30° the hump carries 47 more noise maxima above {{ LAYER0_PEAK_SIGMA }} esds, and none of them stands clear of it.
 
 `unmatched_calc` is a Rietveld reading.
 Le Bail and Pawley extraction set each reflection's intensity from the observed counts above the background.
@@ -117,7 +117,7 @@ The indexing validation counts absent reflections directly instead, as `PawleyVa
 The blind direction is the one de Wolff's M₂₀ has, and Oishi-Tomiyasu's reversed figure of merit exists to close it {cite}`oishitomiyasu2013`.
 
 `FlankEvidence.on_flank` is `True` when the observed curve rises from the residual peak into a calculated peak without falling {{ LAYER0_PEAK_SIGMA }} esds below its running maximum.
-The data then do not resolve the two, and Layer 2 suggests no impurity phase for the entry.
+The data then do not resolve the two.
 A shape or asymmetry misfit, an unmodelled Kα2 line, a symmetry lower than the model's, a class of lines drawn narrower than it is and a foreign line all leave such a shoulder.
 `rietx.help.explain("UnmatchedPeak.flank")` says what separates them, and [Result fields](result-fields.md) describes each field.
 When any entry sits on a flank, the summary's line for the unmatched peaks says how many, and names the field.
@@ -214,7 +214,7 @@ On the NAC Rietveld fit 14 of the 15 kept regions are attributed.
 | `RegionAttribution.gram_condition` | the condition number of the columns' Gram matrix, each column scaled to unit length | the resolvability gate's statistic: how collinear the columns are in this region |
 | `RegionAttribution.chi2_reduced` | the mean (Δ/σ)² over the region's channels | the significance gate's statistic |
 | `RegionAttribution.has_significant_misfit` | whether `chi2_reduced` exceeds {{ MIN_REGION_CHI2_RED }} | false is a legitimate answer: the region is already fitted to the noise |
-| `RegionAttribution.gates_passed` | true when no gate refused | the field to branch on |
+| `RegionAttribution.gates_passed` | true when no gate refused | the field to branch on, once `FitReport.abstained_reason` is `None`: on an abstained report a region can pass and still be wrong |
 | `RegionAttribution.gate_failures` | one `GateFailure` per refusal | which gate refused, with the numbers |
 
 ### Basis coefficients
@@ -267,7 +267,7 @@ Most regions failing the validity radius go with a wrong cell, or with a gross z
 Most regions failing only the Gram condition, at a high local R², go with peaks too broad to tell the corrections apart.
 That is no evidence against the model, and the misfit stays readable in aggregate through Rwp and the Le Bail gap.
 The abstention is information, and is not to be turned into a number.
-The texture, strain, satellite and moment sections, the evidence sections and the model-free suggestions still report when Layer 1 abstains.
+The texture, strain, satellite and moment sections, the evidence sections and the texture suggestion still report when Layer 1 abstains.
 
 Abstention does not fall steadily as Rwp falls.
 The gate asks what share of the misfitting χ² sits in regions it can read, and that share can fall while the fit improves.
@@ -345,7 +345,6 @@ It runs in Rietveld mode with the compiled model, before the global gate, becaus
 | `TextureCandidate.delta_bic` | how far it trails the leader in the Bayesian information criterion | 0 for the leader; above 10 is very strong evidence against it |
 | `TextureAnalysis.r2` | the share of what the peak heights get wrong that the leading axis explains | 1 is all of it |
 | `TextureAnalysis.n_reflections_used` | peak heights the pattern holds, reflections at one position counting once | a phase with a handful of lines cannot support a texture reading |
-| `TextureAnalysis.caveat` | set on a detection when strong unmatched observed peaks and an impurity suggestion are present | un-modelled intensity raises the fitted heights it overlaps, so an impurity can read as texture; a detection with a caveat measures the residual and not the specimen |
 
 On the NAC Rietveld fit both phases report `detected=False` and name no axis.
 The major phase's leading axis, (2 1 0), scores r² 0.35, and seven axes trail it by less than 10.
@@ -370,8 +369,7 @@ It fits three descriptions of the phase's strain width to the pattern, each with
 | `StrainAnalysis.settled` | whether the three width fits reached their minima | false: the numbers are where a fit ran out of steps, and `detected` is false whatever they say; `None` where nothing was read |
 | `StrainAnalysis.n_reflections_used` | reflections the model draws with some intensity | under the floor (six, or one more than `n_patterns`) nothing is read, and `r2` and `gram_condition` are `None` |
 | `StrainAnalysis.n_patterns` | the number of independent Stephens coefficients in the phase's Laue class | what a declared block would refine |
-| `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | |
-| `StrainAnalysis.separable` | whether the patterns are individually resolved | false leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
+| `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | a large value leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
 
 `StrainAnalysis.detected` measures the specimen, not the residual.
 Refining a `Phase.microstrain` block does not turn it false.
@@ -410,17 +408,15 @@ The package does not apply them on its own.
 | `SuggestedAction.confidence` | 0 to 1 | the list's order; each emitter weighs the share of χ² at stake with the strength of its evidence, and caps the value where the evidence is ambiguous |
 | `SuggestedAction.alternatives` | other kinds the same evidence supports | empty when the evidence names one cause |
 | `SuggestedAction.expected_delta_chi2` | the linear model's predicted fall in the reduced χ², or `None` | one number per report; read the paragraph below the table |
-| `SuggestedAction.two_theta_range` | where the evidence is, in degrees | a single position for an impurity peak (both ends equal), and the span of the low-angle regions for axial asymmetry; `None` for the other kinds, whose evidence is a trend or the whole pattern |
+| `SuggestedAction.two_theta_range` | where the evidence is, in degrees | the span of the low-angle regions for axial asymmetry; `None` for the other kinds, whose evidence is a trend or the whole pattern |
 | `SuggestedAction.vetoed_by` | why the suggestion is inactive, or `None` | "already refined by the staged plan" when a stage of `plan=` frees one of its paths, "already free in this refinement" when the fit already frees one |
-| `SuggestedAction.execution` | how the kind is carried out: `"stage"`, `"index"` or `"advice"` | `"advice"` is what says an empty `parameter_paths` is by design; `None` only on an action built by hand |
+| `SuggestedAction.execution` | how the kind is carried out: `"stage"` or `"advice"` | `"advice"` is what says an empty `parameter_paths` is by design; `None` only on an action built by hand |
 | `SuggestedAction.active` | true when `vetoed_by` is `None` | the predicate a trajectory filters on |
 
-The vocabulary is closed, with 16 kinds.
-Two of them, `reindex_or_recheck_cell` and `increase_background_flexibility`, appear only among another action's `alternatives`.
+The vocabulary is closed, with 14 kinds.
+One of them, `increase_background_flexibility`, appears only among another action's `alternatives`.
 Thirteen free parameters in one stage and carry `execution="stage"`: `refine_zero_shift`, `refine_sample_displacement`, `refine_sample_transparency`, `refine_capillary_offset_along_beam`, `refine_capillary_offset_across_beam`, `refine_cell`, `refine_profile_widths`, `refine_sample_size_broadening`, `refine_sample_strain_broadening`, `refine_axial_asymmetry`, `refine_biso`, `refine_preferred_orientation` and `refine_scale`.
-`reindex_or_recheck_cell` carries `"index"`.
-Its paths name the cell, `phases.*.cell.*`, and the move it asks for is an indexing search.
-Two are advice: `add_impurity_phase` and `increase_background_flexibility`.
+One is advice: `increase_background_flexibility`.
 
 `SuggestedAction.expected_delta_chi2` is one number for the whole report.
 It is the χ² share of each region that passed its gates times that region's local R², summed, times the fit's reduced χ².
@@ -433,23 +429,13 @@ On a synthetic LaB₆ fit with the cell 0.0005 Å off, it predicted 16.16 and fr
 The action a position trend maps to is chosen by geometry, as the templates are.
 `refine_sample_displacement` and `refine_sample_transparency` belong to `bragg_brentano`, and the two capillary offsets to `debye_scherrer`.
 A suggestion naming a parameter the geometry force-fixes would be one nobody can act on.
+For the same reason a trend that asks for narrower lines does not suggest a sample size or strain width that is at its lower bound in every phase.
 `flat_plate_transmission` models neither displacement nor transparency.
 On that geometry a `cos_theta` or `sin_2theta` trend is reported as a shape with no action.
 The diagnosis, a flat specimen off the axis, is right, and there is no parameter a suggestion could free.
-The `alternatives` of an impurity suggestion capped because a shift explains its peaks list `reindex_or_recheck_cell` and then the same geometry's position errors.
 A capillary with no `goniometer_radius_mm` holds both offsets, and the rationale of a suggested offset says so.
 
-When Layer 1 abstains, the model-free suggestions still stand: an impurity phase for strong unmatched peaks, and the texture and background suggestions.
-An impurity is suggested only for an unmatched observed peak above {{ IMPURITY_SIGMA }} esds.
-
-`FitReport.unidentified_phase` gives the counts that suggestion states, read from the same computation, so a program need not parse its rationale.
-
-| Field | Is | Reads as |
-|---|---|---|
-| `UnidentifiedPhase.present` | whether `add_impurity_phase` was suggested | some strong unmatched observed peak lies outside every region with a significant position shift |
-| `UnidentifiedPhase.n_foreign` | how many of those peaks the position-error evidence does not account for | the count the impurity call rests on |
-| `UnidentifiedPhase.n_shift_matched` | how many it does: near a calculated position, or paired with a missing calculated line | `present` with `n_foreign` at 0 is the capped call, where a wrong cell or zero error is the likelier reading |
-| `UnidentifiedPhase.strongest_two_theta` | the strongest counted peak, in degrees, foreign ones first; `None` when nothing counted | where the suggestion points |
+When Layer 1 abstains, the texture suggestion still stands, because it rests on no linearisation.
 
 ## Reports at every stage
 

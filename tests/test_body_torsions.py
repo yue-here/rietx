@@ -439,6 +439,20 @@ def test_a_collapsed_phase_restore_puts_the_torsion_anchor_back():
     assert max(abs(restored[p] - first[p]) for p in table.derived_paths()) < 1e-12
 
 
+def test_a_twist_has_the_interval_its_covariance_gives():
+    """The increment restarts at zero at every commit, so each probe of a
+    profile interval writes the step from the last one (WP-2418).  Written as
+    an absolute value, the ends read -1.00 and +1.00 esd."""
+    pattern = _synthesize(_structure(30.0))
+    ref = Refinement(_structure(28.0), INS, history=False)
+    row = ref.fit(pattern, plan=RefinementPlan(
+        stages=[Stage("twist", [*POSE_GLOBS, TWIST])])).parameter(TWIST)
+    interval = ref.profile_interval(pattern, TWIST)
+    assert interval.lower_stop == interval.upper_stop == "threshold"
+    assert (interval.lower - row.value) / row.stderr == pytest.approx(-1.96, rel=0.03)
+    assert (interval.upper - row.value) / row.stderr == pytest.approx(1.96, rel=0.03)
+
+
 def test_a_twist_set_by_hand_is_written_as_the_angle_it_describes():
     """A value set and not committed (``set_values``, a textdoc edit) is the
     pose φ₀ + δφ, written into (−180, 180] — and an angle already inside is

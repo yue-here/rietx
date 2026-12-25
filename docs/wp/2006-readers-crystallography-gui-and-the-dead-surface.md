@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-23 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads in linear time, Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; the magnetic and symmetry-mode tolerances: seven closed with tests, eight stay unaudited, ruled by Mike (PR #2554); `peaklist._MIN_ROWS` and `LINE_DISPERSION_TOL` are open
+Milestone: generality · Status: 🔄 2026-12-24 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads in linear time, Ruling 15 is settled, and Yue approved its two open constants as they stand (2026-12-24); PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; the magnetic and symmetry-mode tolerances: seven closed with tests, eight stay unaudited, ruled by Mike (PR #2554); the last reader limits are closed (branch `wp2006-last-reader-limits`)
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -211,9 +211,13 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       (2026-12-22, PR #2524.)
 - [x] The tests that close the gui, io, fullprof, topas and first crystallography rows of
       `2006-batch/tiers.md` § Left at `unaudited` (2026-12-22, PR #2524).
-- [ ] `fullprof._USER_B_ATOL_FM`: its named test needs a FullProf 8.20 run.
-- [ ] `peaklist._MIN_ROWS`: say so when a `.pks` or `.udi` opens as a scan, then its tier
-      (2026-12-23: `MAX_UPLOAD_BYTES` and `dif._MIN_ROWS` hold at tier 3).
+- [x] `fullprof._USER_B_ATOL_FM`: its named test needs a FullProf 8.20 run. (2026-12-24: tier 1.
+      A public `.pcr` that FullProf 8.40 rewrote shows its five decimals, so no run was needed.)
+- [x] `peaklist._MIN_ROWS`: say so when a `.pks` or `.udi` opens as a scan, then its tier
+      (2026-12-23: `MAX_UPLOAD_BYTES` and `dif._MIN_ROWS` hold at tier 3). (2026-12-24:
+      `PATTERN_MAY_BE_PEAK_LIST`; the 8 at tier 3, `checked`.)
+- [x] Yue's date on `CIF_STATED_MULTIPLICITY_SNAP_TOL` and `DUPLICATE_U_TOLERANCE` as they stand
+      (§ Rulings 15). "Approve", 2026-12-24.
 - [x] `LINE_DISPERSION_TOL` is replaced by one |F|² per line past 0.5 % of Z (settled by Claude
       2026-12-23 in WP-2416 § The calls, PR #2535).
 
@@ -295,7 +299,7 @@ maintainer, who answered "All as recommended".
     deletion, staged in the release notes. **Ruled by Yue 2026-11-22:** retire it, as proposed. `capabilities()` also exposes it as `ProjectFormatCapability.refuses` (`capabilities.py:248`), so the release note names that output change too. **Built 2026-12-12**: both fields gone, with a release note.
 15. `CIF_STATED_MULTIPLICITY_SNAP_TOL`, `DUPLICATE_U_TOLERANCE`, `OCCUPANCY_TOLERANCE`: take
     `CIF_PRINTED_ROUNDING`'s per-file printed-digit rule and become tier 1 (Rule 5,
-    convention). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`). **Not built 2026-12-12: the premise fails for the snap.** The motivating case for `CIF_STATED_MULTIPLICITY_SNAP_TOL` is a site printed to four decimals sitting 2e-4 off its position (hematite's 6e on rhombohedral axes, x + y = 1.5002). That is four times the printed half-digit (5e-5), so the literal rule would stop moving that site and report it instead. The other two constants need each occupancy's and each U's printed token carried to the duplicate test, which `_site_statements` does not yet hold. Next session: re-settle the snap (half a printed digit, a stated multiple of it, or tier 3 as written) under the funnel with a blind check, since it changes reader output; then build all three. **Not built 2026-12-13**: with Ruling 18 reversed, hematite's four-decimal row still reaches its special position only through this snap, so the 2026-12-12 objection stands as it was; the occupancy and U tokens also still need carrying through `_site_statements` (handover entry, 2026-12-13).
+    convention). **Settled by Claude 2026-11-22, checked blind:** proposal as written. Grounds: the printed-digit convention (`CIF_PRINTED_ROUNDING`). **Not built 2026-12-12: the premise fails for the snap.** The motivating case for `CIF_STATED_MULTIPLICITY_SNAP_TOL` is a site printed to four decimals sitting 2e-4 off its position (hematite's 6e on rhombohedral axes, x + y = 1.5002). That is four times the printed half-digit (5e-5), so the literal rule would stop moving that site and report it instead. The other two constants need each occupancy's and each U's printed token carried to the duplicate test, which `_site_statements` does not yet hold. Next session: re-settle the snap (half a printed digit, a stated multiple of it, or tier 3 as written) under the funnel with a blind check, since it changes reader output; then build all three. **Not built 2026-12-13**: with Ruling 18 reversed, hematite's four-decimal row still reaches its special position only through this snap, so the 2026-12-12 objection stands as it was; the occupancy and U tokens also still need carrying through `_site_statements` (handover entry, 2026-12-13). **Re-settled by Claude 2026-12-24, checked blind:** no printed-digit rule for any of the three, and no value moves. It would stop hematite's move, and it would refuse 0.523(1) + 0.481(1) = 1.004, which reads today. `OCCUPANCY_TOLERANCE` is tier 1, two roundings to the second decimal. The other two are not arithmetic all the way (the snap in files printed finer than three decimals, the U bar past 1.3e-4), and each sets an automatic action, so they went to Yue. **Ruled 2026-12-24:** "Approve". Both stand, tier 3.
 16. Keep at tier 3 as written: `TWIN_DISTANCE`, `CIF_ANGLE_CORRECT_MAX_DEG` (the WP-1028 band
     in the root CLAUDE.md), `SYMMETRY_ANGLE_TOL_DEG`, `MAX_HKL_GRID_POINTS` (the shape of the
     approved memory caps), `LINE_DISPERSION_TOL`, `NEAR_EDGE_EV` (an XAFS citation would move
@@ -352,9 +356,77 @@ reading defaults.
 
 ## Handover log
 
+### 2026-12-24 (while batching, ghostshift runner) — a space-group warning is a warning for every purpose
+
+The audit row for `SPACE_GROUP_SETTING_ASSUMED` turned the warning into `info` for seven of the
+eight purposes a caller can name (`summary("qpa")` and the rest). The row itself says to act before
+quoting a weight fraction. `schemas.results.level_under` reads a purpose's parameter patterns once a
+code is audited, and a space group is a field that no pattern names. Such a path is now read as its
+phase, and a species as its site. `CIF_PARENT_CONTRADICTED` and
+`FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED` had the same fault on main. Found by `test_suite_alarms.py` on
+corundum: every warning still fired, but the count per purpose fell by one. The pin is unchanged.
+
+**Yue approved the two open limits on the same day** (relayed by the shift lead; the word was "Approve"): 0.001 in
+fractional coordinates for moving an atom onto the multiplicity its row states, and 0.0002 Å² in U for two copies of
+one atom. Both rows are tier 3 with his date, and `UNAUDITED_BASELINE` is two shorter.
+
+- **2026-12-24 (2nd session)** — The last reader limits that had no source now have one, or a brief.
+  Branch `wp2006-last-reader-limits`, with no PR of its own: it joins a batch.
+  *What a user sees change*, each in the release note `wp2006-reader-limits.changed.md`:
+  - A `.pks` or `.udi` file that opens as a scan warns `PATTERN_MAY_BE_PEAK_LIST` where its steps are
+    uneven, inside a zip too. The bound is the printing's own error, so no number is chosen.
+  - `CIF_SITE_MULTIPLICITY_DISAGREES` is silent on a column that holds the order of the site
+    symmetry, as SHELXL-97 wrote it.
+  - Two copies of a site at occupancies 1.00 and 0.99 read as one. They were refused on the last bits
+    of the difference.
+  - `split_site_tests` counts one rounding per image, so six images at 0.17 are one atom.
+  *Rows*: `_USER_B_ATOL_FM` and `OCCUPANCY_TOLERANCE` to tier 1; `peaklist._MIN_ROWS` to tier 3,
+  `checked`; `SPACE_GROUP_SETTING_ASSUMED` to tier 3 on Yue's rulings of 2026-11-21 and 2026-12-20.
+  `UNAUDITED_BASELINE` goes from 183 to 179, `RESPONSE_BASELINE` from 132 to 131.
+  *Measured* on 1 789 files drawn at random from the Crystallography Open Database (seed 2006;
+  development data from today):
+  - 578 state a multiplicity, and no site needed a move between 2e-4 and 0.05.
+  - The multiplicity warning fired on 361 files and now fires on 21. In 340 every stated number times the
+    computed multiplicity is the general one, and a general site states 1. In 13 more only special
+    sites are stated, so the numbers could be either and the warning stays. Eight disagree otherwise.
+  - 98 same-species pairs share a position: 97 sum to at most 1, one to 2.0, none in between.
+  - 6 006 random special positions over the 564 tabulated settings, printed to three decimals: the
+    worst is moved by exactly 1.000e-3.
+  - No other code changed on any file, and every file still reads.
+  *Not measured*: no `.pks` or `.udi` sample could be found, and this machine has no local data root.
+  *Checked blind* (`decision-check`, seven calls): it agreed on every value. It found the occupancy float
+  noise, the k-fold rounding in `split_site`, and a wrong derivation of the snap's 1e-3. It
+  also put the order test before the snap and kept Wyckoff numbers out of it.
+  *Judged* (`generality-review`, eight items):
+  - `_USER_B_ATOL_FM`, `OCCUPANCY_TOLERANCE`, `PATTERN_MAY_BE_PEAK_LIST` with its suggestion,
+    `CIF_SITE_MULTIPLICITY_DISAGREES` and `SPACE_GROUP_SETTING_ASSUMED` hold.
+  - `_MIN_ROWS` was weak on one point: a member of a zip opened in silence. It said it would hold once
+    that was closed with a test, which `test_reader_zip.py` now does. It was not asked again.
+  - `CIF_STATED_MULTIPLICITY_SNAP_TOL` was weak at tier 1, where the blind check called it arithmetic.
+    The judge is right for files printed finer than three decimals, so the row is unaudited again.
+  - `DUPLICATE_U_TOLERANCE` is tier 3 and Yue's.
+  Its wording points are taken in the rows.
+  *Caught by the census, not by a test*: a first build of the occupancy fix took the size of the sum's
+  distance from 1, so two half-empty sites read as a double listing and ten files were refused. The
+  sum is signed now, and a pair at 0.30 + 0.45 is a test case.
+  *Settled by Claude* (checked blind), most important first:
+  (1) An uneven `.pks` opens with a warning. Refusing it would need no count, and `total_scattering` is
+  a precedent, but it closes files and saved projects that open today, which is Yue's.
+  (2) The multiplicity warning goes silent only where a general site states 1. Alternative: silence on
+  all 353 files.
+  (3) `SPACE_GROUP_SETTING_ASSUMED` takes Yue's date now. Whether a reader's default with a dissenting
+  program is tier 2 or 3 in general stays his open question. Alternative: wait for it.
+  (4) The k-fold rounding in `split_site` is fixed here, as the sibling of the reader's bar.
+  *Tests* (win32, Python 3.12, `[dev]`, other runners on the machine): the touched and tree-wide fast
+  files, 4 478 passed, 2 skipped, 3 xfailed. The delta lints ran against the branch point
+  `c297c443c`. No fast or full suite was run whole. No file under `tests/data` reads differently.
+  *What the WP's close still needs*: Mike's fifteen numbers in `io/` and
+  `crystallography/`, which stay unaudited on his word; the general tier question above; and a full
+  suite.
+
 - **2026-12-24** — A CIF that carries its reflection list now opens in under a second.
   It took 6 s at 8 000 reflections, and four times as long for twice the list. No file is read
-  differently. Branch `wp2006-cif-text-speed`, with no PR of its own: it joins a batch.
+  differently. Branch `wp2006-cif-text-speed`, merged 2026-12-24 in PR #2612.
   *Done*: the five patterns take `magcif._INDENT`, `^[^\S\n]*`, which stays on its line. Two
   siblings of the same shape changed with them: `zip_collection._PDCIF_TAG` and
   `instrument_profile._TOF_TYPE_LINE`. The sweep below found one more that a real file can meet:

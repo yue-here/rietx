@@ -2000,6 +2000,16 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         ),
         anchor=_CONFIDENCE_GATE,
     ),
+    "position_precision_low": HelpEntry(
+        title="Line positions too coarse",
+        label="line positions too coarse",
+        description=(
+            "The fitted line positions are too imprecise to tell close cells apart. The "
+            "run's PEAK_POSITION_PRECISION message gives the number. It caps the grade, "
+            "since coarse lines are not evidence against a cell."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
     "not_validated": HelpEntry(
         title="Not checked by a whole-pattern fit",
         label="not checked by a whole-pattern fit",
@@ -2084,7 +2094,7 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         description=(
             "The cell volume is below 15 Å³, the floor every search keeps unless the "
             "caller lowers it. Check the wavelength, which scales every volume by its "
-            "cube, then the `min_volume` you declared. It caps the grade at medium."
+            "cube. A lower `min_volume` does not remove it. It caps the grade at medium."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -2418,7 +2428,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "stage and held while the stage solved again, so the value is not a "
             "measurement. When this happens in the final stage, that cell and the "
             "parameters tied to it carry no esd. Fix one phase's cell, hold the other "
-            "phase, or free the cell in a stage of its own."
+            "phase, or free the cell in a stage of its own. For a phase the data cannot "
+            "see, PHASE_UNCONSTRAINED reports this instead."
         ),
     ),
     "CHILD_GROUP_UNNAMED": HelpEntry(
@@ -2687,7 +2698,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The file states a site multiplicity that differs from the one its "
             "coordinates give under the stated space group. Rounding in the coordinates "
-            "does not explain the gap. The atom count follows the coordinates, and so do "
+            "does not explain the gap, and the column does not hold the order of the site "
+            "symmetry, which some files write there. The atom count follows the coordinates, and so do "
             "the cell contents, the density and every weight fraction. Check the space "
             "group setting and the site against the source."
         ),
@@ -2739,7 +2751,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the positive Gaussian instrument width, and the bounds of a tied parameter or "
             "of a parametric equation's target. The optimum therefore sits on "
             "or near the edge of the allowed region. The values are admissible but not "
-            "measured: the constraint set them. A tied parameter held on its own limit "
+            "measured: the constraint set them. When the final values sit on the "
+            "constraint, the message names the parameters it holds there, and the "
+            "result marks them as on a bound. A tied parameter held on its own limit "
             "also gets a BOUND_HIT or FLOOR_HIT warning that names it."
         ),
     ),
@@ -3029,7 +3043,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "because the data push it lower than it can go. The value is a floor and not "
             "a measurement of zero. The other esds are marginal over it. Quote an upper "
             "limit for the parameter. If it belongs to a phase or term the data do not "
-            "support, remove it."
+            "support, remove it. For a phase the data cannot see, PHASE_UNCONSTRAINED "
+            "reports this instead."
         ),
     ),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": HelpEntry(
@@ -3085,6 +3100,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "compute a slightly different pattern from this file until you set it "
             "there. A writer does this only when called with strict=False, as the "
             "GUI's export does."
+        ),
+    ),
+    "EXPORT_FIELD_NOT_WRITTEN": HelpEntry(
+        title="Part of the model is not in the other program's file",
+        description=(
+            "The file for FullProf or GSAS leaves out part of this model. The "
+            "message names what is missing and says what the file holds in its "
+            "place, if anything. The suggestion says what to do in the other "
+            "program. Restraints, rigid bodies and refine flags do not move the "
+            "calculated pattern, but the other program refines without them. For "
+            "anything else named, it computes a different pattern from the file. "
+            "FullProf has "
+            "backgrounds of its own, but rietx does not translate a fitted "
+            "background into one. It writes only a background of points you placed, "
+            "and any other kind becomes two held points at height 10. GSAS keeps a phase's sample "
+            "broadening, preferred orientation and extinction with its data, and the "
+            "experiment file is written before any data are added. GSAS keeps a "
+            "texture with the phase, in records rietx does not write. A peak equation "
+            "is rietx's own, and is not translated. A phase whose "
+            "peak intensities are refined one by one, or held at extracted values, "
+            "is written with the atoms the model holds and without those intensities."
         ),
     ),
     "EXPORT_NOT_READ_BACK": HelpEntry(
@@ -3249,8 +3285,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A phase CIF cannot state the whole model",
         description=(
             "A phase CIF has no tags for several optional phase corrections that this "
-            "model carries: Stephens strain, preferred orientation, texture, extinction "
-            "or restraints. The message names those present. GSAS-II builds its project "
+            "model carries: Stephens strain, preferred orientation, texture, extinction, "
+            "restraints, a rigid body or a peak equation. Nor can it state peak intensities that "
+            "rietx refined or held without the atoms. The message names those present. GSAS-II builds its project "
             "without them, so the refinement you start there is not the protocol this "
             "model carries. Set them in GSAS-II before you compare results. No phase "
             "CIF states refine flags, the phase scale or sample broadening, so those "
@@ -3431,7 +3468,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "This instrument carries something a GSAS-II instrument-parameter file "
             "cannot state: a geometry value away from what reading the file back gives "
             "(specimen absorption, displacement, transparency), a Voigt peak shape, an "
-            "extra component or a refine flag. The message names each. Reading the file "
+            "extra component, a peak equation or a refine flag. The message names each. Reading the file "
             "back gives a frozen instrument without them, so keep your own copy of the "
             "full one. No such file holds the background, so that is never named."
         ),
@@ -3648,7 +3685,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "This instrument carries something a GSAS .prm file cannot state: a geometry "
             "value away from what reading the file back gives (the kind, the specimen "
             "displacement, transparency or absorption), a Voigt peak shape, an extra "
-            "component or a refine flag. The message names each. It names the geometry "
+            "component, a peak equation or a refine flag. The message names each. It names the geometry "
             "only where GSAS-II, which picks one from the number of wavelengths, would "
             "pick the wrong one. Reading any such file back into rietx gives an "
             "instrument that states no geometry, with every refine flag off. "
@@ -3849,11 +3886,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_DATA_INSUFFICIENT": HelpEntry(
         title="Data cannot support an indexing search",
         description=(
-            "The peak list cannot constrain a lattice. It has fewer than two usable "
-            "lines, too few lines for the free cell parameters of any crystal system, or "
-            "line positions too imprecise to tell cells apart. A search would return a "
-            "ranking with nothing behind it. Extend the 2θ range or count for "
-            "longer."
+            "The peak list has fewer than four usable lines, too few to test even a "
+            "cubic cell, so no search ran. Extend the 2θ range or count for longer."
         ),
     ),
     "INDEX_DOMINANT_ZONE": HelpEntry(
@@ -3920,8 +3954,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The peak list has fewer usable lines than the classical figures of merit "
             "are defined on, so some are left out of the ranking. The message names the "
             "crystal systems with enough lines to determine a cell. A search narrows the "
-            "requested systems to those, unless that would leave none. Every candidate is "
-            "ranked "
+            "requested systems to those. If that would leave none, it searches the "
+            "request as given, except on four lines, which are searched in cubic only. "
+            "Every candidate is ranked "
             "on the same remaining figures, so the order stays meaningful. Confidence is "
             "capped, and a longer peak list restores the full panel."
         ),
@@ -4080,12 +4115,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The cell is under 15 Å³",
         description=(
             "The cell volume is below 15 Å³, so the grade is capped at medium. The "
-            "search keeps that floor unless the caller lowers `min_volume`. A wrong "
-            "wavelength scales every volume by its cube, so check it first. The cell "
-            "may be a fraction of the true one, which a larger candidate indexing the "
-            "same lines, or `formula_units` under a declared formula, shows. A real "
-            "cell can be this small too: the primitive cell of copper or iron holds "
-            "one atom in about 11.8 Å³, and a high-pressure phase can be this small."
+            "search keeps that floor unless you lower `min_volume`, and lowering it does "
+            "not remove this caveat. A wrong "
+            "wavelength scales every volume by its cube, so check it first. Then compare "
+            "the cell with each larger candidate that indexes the same lines, or read "
+            "`formula_units` under a declared formula. A few real cells are this small: "
+            "the primitive cell of copper or iron holds one atom in about 11.8 Å³, and "
+            "some high-pressure phases are as small."
         ),
     ),
     "INDEX_WEAK_LINE_RETRY": HelpEntry(
@@ -4810,6 +4846,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "supply the esds."
         ),
     ),
+    "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(
+        title="A peak list may have been read as a scan",
+        description=(
+            "The file has a peak list's suffix, `.pks` or `.udi`, and holds plain columns "
+            "of numbers, so it was read as a measured scan. Its positions are not evenly "
+            "spaced, as a scan's normally are. A peak list has one row for each reflection, "
+            "and a refinement against it means nothing even where Rwp looks reasonable. Open "
+            "the file and see which it is. The positions of a peak list go to "
+            "`rietx.index_pattern`. A scan measured with a changing step can be used as it is."
+        ),
+    ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
         title="A net intensity column still carries background",
         description=(
@@ -5176,12 +5223,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "PEAK_POSITION_PRECISION": HelpEntry(
-        title="Every position's σ was assumed",
+        title="Line positions too coarse",
         description=(
-            "The list came as positions without a pattern, so σ(2θ) is the assumed one "
-            "and every esd the search reports rests on it. Pick the peaks from the "
-            "pattern to measure σ. A cell search matches within a systematic allowance "
-            "wider than this σ, so nothing is refused for it."
+            "The fitted positions are too coarse to tell close cells apart, and the "
+            "message gives the median σ(Q)/Q. The search runs and every candidate is "
+            "capped at medium. A coarse position comes from a wide or weak peak, or from "
+            "an instrument left undeclared at the pick."
         ),
         anchor="reference/peaks.html#enough-lines-and-precise-enough",
     ),
@@ -5196,9 +5243,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PEAK_SIGMA_ASSUMED": HelpEntry(
         title="Position uncertainties were assumed",
         description=(
-            "Some or all lines carry an assumed σ(2θ) rather than a fitted one, which is "
-            "what a list of bare positions produces. Downstream gates treat the "
-            "precision as unmeasured."
+            "The list came as positions without a pattern, so rietx did not measure "
+            "σ(2θ). The message gives the σ the list carries, which is 0.02° unless you passed your "
+            "own. The esds of every cell the search reports rest on it and on the shift "
+            "allowance added to it. Pick the peaks from the pattern to measure it."
         ),
     ),
     "PEAK_UNRESOLVED_SHOULDER": HelpEntry(
@@ -5308,7 +5356,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "zero shift, the specimen displacement and the profile widths. With no line "
             "of any phase in range they are held whatever d reads. The message names "
             "every one. A low d says the residual has structure, so they stay free: "
-            "either the model missed the peaks or the background cannot follow the data."
+            "either the model missed the peaks or the background cannot follow the data. "
+            "A scale on its floor or a cell that ran away on the same phase is the same "
+            "cause, so this warning says so itself."
         ),
     ),
     "PLAN_FREES_NO_MOMENT": HelpEntry(
@@ -5857,7 +5907,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "full orbit at the next compile and is not reported. The usual case is a half-occupied general atom, written as "
             "a split pair across a mirror, that the data do not resolve: the fit stops "
             "on the mirror. The result, its statistics and its weight fractions use the "
-            "fitted count. Later compiles, the next fit among them, use the fresh one. "
+            "fitted count, and so do later calls on the same `Refinement` until an "
+            "edit, a checkout or a change to its coordinates or occupancy. A new "
+            "`Refinement`, a replay, a written CIF and a later joint fit use the fresh one. "
             "The message gives the atoms per cell both ways. The suggestion gives the "
             "occupancy that keeps the fitted content on the special position, and the "
             "distance that keeps the site counted as split."
@@ -6186,13 +6238,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "TOPAS_FIELD_NOT_WRITTEN": HelpEntry(
-        title="A phase term was left out of TOPAS",
+        title="Part of the model was left out of the TOPAS file",
         description=(
-            "Some phase terms away from their neutral values have no statement in the "
-            "TOPAS file. Examples are extinction, magnetic-only widths, texture and a "
-            "preferred orientation. TOPAS computes those phases without them, so its "
-            "pattern and its fit differ from rietx's. State the terms in TOPAS before "
-            "you compare."
+            "The TOPAS file does not state part of this model, and the message names "
+            "it. A phase term, such as extinction, texture or a preferred orientation, "
+            "changes the pattern TOPAS computes, so state it in TOPAS before you "
+            "compare. So do peak intensities that rietx refined or held without the atoms, and so does an instrument term, such as the zero shift, which is "
+            "named when the file was written without the measured pattern. Restraints, "
+            "rigid bodies and refine flags do not move the calculated pattern, but "
+            "TOPAS refines without them."
         ),
     ),
     "TOPAS_FIRST_RUN_READ": HelpEntry(
@@ -6319,6 +6373,21 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Freeing the named coefficients is not the file's refinement either: where "
             "one name feeds several coefficients, it frees a larger space than the "
             "file's. Compare a fit with the file's with that in mind."
+        ),
+    ),
+    "TOPAS_VALUE_UNSETTLED": HelpEntry(
+        title="A TOPAS value was read that may not be the one TOPAS uses",
+        description=(
+            "The message quotes the statement in the file and the number the reader "
+            "used. There are three causes. An `existing_prm` changes a parameter in a way "
+            "the reader does not follow, such as inside a loop, so the change was left "
+            "out. Or the file gives one parameter several values, as a `local` may have "
+            "one for each phase, and the reader used the first. Or a `weight_percent` has a "
+            "bare `: 0` after an equation the reader cannot evaluate, and it was read as no "
+            "value. Run the file in TOPAS with a `: 0` after the equation of each value the "
+            "warning lists, and read the output file, where the value stands in place of the "
+            "`0`. You can also write the value as a number in place of its equation or name, "
+            "which drops any tie it states."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(
@@ -7189,7 +7258,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "One record per stage the fit ran, in order, ending with the closing stage "
             "where the plan has one. Each says what the stage freed, what it held and "
-            "why, and what it cost."
+            "why, and what it cost. `None` after you return to a step in the History, "
+            "which keeps no record of its stage."
         ),
         anchor="theory/estimation.html#staged-strategy-and-series",
     ),
@@ -7323,7 +7393,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "The weight fraction of each modelled phase from the refined scales (Hill "
             "and Howard, 1987), with esds from the correlated scale block. The "
             "fractions are of the crystalline phases in the model, so they sum to one "
-            "whatever else the specimen holds. `None` in Le Bail and Pawley fits, and "
+            "whatever else the specimen holds. Where the answer did not refine a phase's "
+            "scale, its row names that scale in `conditional_on`. "
+            "`None` in Le Bail and Pawley fits, and "
             "where the fractions could not be formed, which `QPA_UNAVAILABLE` reports. "
             "A phase fitted by Pawley inside a Rietveld fit has no structure to give "
             "its Z·M·V. Its fraction is `None`, `structure_free_phases` lists it, and "
@@ -7440,7 +7512,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each soft restraint's deviation from its target in units of its σ, and "
             "the pooled restraint χ². A large deviation is a restraint fighting the "
-            "data, however good Rwp looks. `None` when no phase declared restraints."
+            "data, however good Rwp looks. `None` when the model declared none."
         ),
     ),
     "RefinementResult.geometry": HelpEntry(
@@ -8531,11 +8603,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "UnmatchedPeak.kind": HelpEntry(
-        title="Which side is missing",
+        title="Above or below the calculated curve",
         description=(
             "`unmatched_obs`: an observed peak with no calculated tick within 0.08°. "
-            "`unmatched_calc`: a calculated line with too little observed intensity "
-            "under it."
+            "`unmatched_calc`: a place at a calculated line where the observed curve "
+            "falls below the calculated one. A line drawn at a wrong position or "
+            "width leaves one with its whole intensity there, so it is no sign by "
+            "itself that the line is weak or absent."
         ),
         anchor="reference/report.html#unmatched-peaks",
     ),
@@ -8560,8 +8634,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "correlation length are the published physical case (Rodríguez-Carvajal 1993); "
             "one hkl class under anisotropic size broadening does the same on "
             "nuclear lines. A foreign line is a lone shoulder that "
-            "fits none of these. The report suggests no impurity phase for a row on "
-            "a flank. A row the data resolve keeps the suggestion. `None` means not "
+            "fits none of these. `None` means not "
             "measured: every `unmatched_calc` row."
         ),
         anchor="reference/report.html#unmatched-peaks",
@@ -8740,16 +8813,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Pattern conditioning",
         description=(
             "The condition number of those coefficients' patterns over the reflections "
-            "read. Large means the patterns resemble one another. `None` where too few "
+            "read. Large means the patterns resemble one another, so the ratio and the "
+            "directions stand and the single coefficients do not. `None` where too few "
             "reflections had leverage to read."
-        ),
-    ),
-    "StrainAnalysis.separable": HelpEntry(
-        title="Patterns resolved",
-        description=(
-            "Whether the reflections tell the individual coefficients apart. False leaves "
-            "the ratio and the directions standing, and the single coefficients not worth "
-            "quoting."
         ),
     ),
     "StrainAnalysis.detected": HelpEntry(

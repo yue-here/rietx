@@ -1,6 +1,6 @@
 # WP-2421 — A misspelt word in a file or a command is answered with the right one
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — in the c4aacd stack of 2026-12-24; `SearchSpec` waits for Mike
+Milestone: unscheduled · Status: 🔄 2026-12-24 — merged in PR #2612, all but `SearchSpec`, which PR #2616 puts to Mike
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -147,3 +147,4 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
     member its `kind` names (1 error where `Instrument.background` gave 11 to 14). A note at the
     top level of an instrument profile still loads.
   - *Next.* Mike answers item 3 on that pull request. This WP then closes.
+  - *2026-12-24, later.* The rest merged in PR #2612. Mike is asked in PR #2616.

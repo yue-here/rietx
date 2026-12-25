@@ -202,5 +202,5 @@ Once a lattice is established, which reflections are systematically absent is th
 ### The way back from a refinement
 
 A refinement's report can send you here.
-An `add_impurity_phase` suggestion names `reindex_or_recheck_cell` among its alternatives, because a wrong cell also leaves peaks that no reflection explains.
+A wrong cell leaves observed peaks that no reflection explains, and `FitReport.unmatched` lists them.
 To test that reading, pick the peaks and index the same pattern ([The fit report](report.md#layer-2)).

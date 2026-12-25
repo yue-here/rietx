@@ -844,3 +844,176 @@ def test_the_held_flag_counts_the_files_refined_names_not_the_coefficients(
     (d,) = [d for d in diagnostics if d.code == "TOPAS_TOF_FLAG_HELD"]
     assert "sig1, gam1 from fw; alpha0, alpha1, beta0, beta1 from a0" in d.message
     assert d.message.count(" fw") == 1 and d.message.count(" a0") == 1
+
+
+# ------------------------------- the number after `;:`, and `existing_prm`
+
+_LAW_SHAPE = ('    peak_type pv pv_lor 0 pv_fwhm = {width};\n'
+              '    TOF_Exponential(!a0, 20, !a1, 4, 1, t1, -)\n'
+              '    TOF_Exponential(!b0, 2, !b1, 0.5, 4, t1, +)\n')
+
+
+@pytest.mark.parametrize("head, width", [
+    ("", "3 D_spacing"),
+    ("local w = 3 D_spacing;: 0\n", "w"),
+    ("prm k 3\nlocal w = k D_spacing;: 0.00000\n", "w"),
+    ("prm !k 1.5\nexisting_prm k *= 2;\n", "k D_spacing"),
+    ("prm w = 1.5 D_spacing;\nexisting_prm w *= 2;\n", "w"),
+    ("local w = 1.5 D_spacing;: 0.00000\nlocal u = 2 w;\n", "u"),
+    ("local w = 1.5 D_spacing;\nlocal u = 2 w;: 0\n", "u"),
+])
+def test_a_law_reads_its_equation_and_its_edits(tmp_path, head, width):
+    """A `: 0` after an equation asks TOPAS for its value (Technical Reference
+    version 9, § 2.9), and `existing_prm` edits a parameter (§ 2.11). The law is
+    then read whole, so nothing is said of it."""
+    diags: list = []
+    read_topas_inp(_inp(tmp_path, head + _HEAD + _PHASE + _LAW_SHAPE.format(width=width)),
+                   diagnostics=diags)
+    assert "TOPAS_VALUE_UNSETTLED" not in [d.code for d in diags]
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="3 D_spacing"))
+    _, bank = _bank(tmp_path, head=head + _HEAD,
+                    phase=_PHASE + _LAW_SHAPE.format(width=width))
+    assert {k: v.value for k, v in bank.profile.items()} == pytest.approx(
+        {k: v.value for k, v in plain.profile.items()}, rel=1e-12)
+    assert plain.profile["sig1"].value > 0 and bank.refused == plain.refused
+
+
+@pytest.mark.parametrize("prm, shape", [
+    ("prm !k 3\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _LAW_SHAPE.format(width="k D_spacing")),
+    ("prm !k 20\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _SHAPE.replace("!a0, 20", "!a0, = k;")),
+    # a macro argument that names the parameter, with no equation to read
+    ("prm !k 10000\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _SHAPE.replace("1, t1, -", "1, k, -")),
+    ("prm !k 1\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _SHAPE.replace("1, t1, -", "k, t1, -")),
+    ("prm !k 5000\nif Prm_There(k) { existing_prm k = 4; }\n",
+     "    start_X = k;\n" + _SHAPE),
+])
+def test_a_law_over_an_edit_not_applied_says_so(tmp_path, prm, shape):
+    diags: list = []
+    read_topas_inp(_inp(tmp_path, prm + _HEAD + _PHASE + shape), diagnostics=diags)
+    (one,) = [d for d in diags if d.code == "TOPAS_VALUE_UNSETTLED"]
+    assert "existing_prm k = 4;" in one.message and "was read as" in one.message
+
+
+def _two_banks(tmp_path, head, first, second):
+    """``alpha0`` of two datasets whose leading exponential takes ``= q;``, and
+    what the reader could not settle."""
+    shape = _LAW_SHAPE.format(width="3 D_spacing").replace("!a0, 20", "!a0, = q;")
+    diags: list = []
+    model = read_topas_inp(_inp(tmp_path, head + "".join(
+        _HEAD + f"\n{prms}\n" + _PHASE + shape for prms in (first, second))),
+        diagnostics=diags)
+    return ([bank.profile["alpha0"].value for bank in model.tof_banks.values()],
+            [d for d in diags if d.code == "TOPAS_VALUE_UNSETTLED"])
+
+
+@pytest.mark.parametrize("head, first, second, values", [
+    # each dataset's own `local`, over a parameter of the file
+    ("prm !k 2\n", "local !q = 10 k;: 0", "local !q = 5 k;: 0", (20, 10)),
+    ("prm !k 2\n", "local !q = 10 k;", "local !q = 5 k;\nexisting_prm q += k;", (20, 12)),
+    # one parameter of the file, edited in the dataset after its own
+    ("", "prm !q 20", "existing_prm q = 10;", (10, 10)),
+])
+def test_a_dataset_reads_the_files_parameters_and_edits(
+        tmp_path, head, first, second, values):
+    got, said = _two_banks(tmp_path, head, first, second)
+    want, _ = _two_banks(tmp_path, "", *(f"local !q {v}" for v in values))
+    assert got == pytest.approx(want, rel=1e-12) and want[0] > 0
+    assert said == []
+
+
+def test_a_request_is_not_answered_with_another_datasets_number(tmp_path):
+    """The second dataset's own `local` has no value, so its bank is refused and
+    is not read with the first dataset's 20."""
+    shape = _LAW_SHAPE.format(width="3 D_spacing").replace("!a0, 20", "!a0, = q;")
+    model = read_topas_inp(_inp(tmp_path, "prm k 2\n" + "".join(
+        _HEAD + f"\nlocal !q {q}\n" + _PHASE + shape
+        for q in ("20", "= If(k > 1, 3, 2);: 0"))))
+    first, second = model.tof_banks.values()
+    assert first.refused == [] and first.profile["alpha0"].value > 0
+    assert "it calls If, " in dict(second.refused)["TOF_Exponential"]
+
+
+@pytest.mark.parametrize("written", ["", ": 0"])
+def test_a_datasets_own_law_is_not_in_doubt(tmp_path, written):
+    """`w` is a number in one dataset and a law in the next, and each dataset
+    reads its own, so nothing is said of it."""
+    diags: list = []
+    model = read_topas_inp(_inp(tmp_path, "".join(
+        _HEAD + f"\nlocal !w {w}\n" + _PHASE + _LAW_SHAPE.format(width="w")
+        for w in ("5", f"= 3 D_spacing;{written}"))), diagnostics=diags)
+    assert "TOPAS_VALUE_UNSETTLED" not in [d.code for d in diags]
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="3 D_spacing"))
+    second = list(model.tof_banks.values())[1]
+    assert second.refused == []
+    assert second.profile["sig1"].value == plain.profile["sig1"].value
+
+
+_ZERO_IS_NO_VALUE = "The 0 after an equation asks TOPAS to write the value there, so it is no value."
+
+
+@pytest.mark.parametrize("construct, edit", [
+    ("TOF_x_axis_calibration", lambda s, eq: s.replace("!t0, 7.5", f"!t0, = {eq}")),
+    ("TOF_PV", lambda s, eq: s.replace("@, 50", f"@, = {eq}")),
+    ("TOF_Exponential", lambda s, eq: s.replace("!a1, 4", f"!a1, = {eq}")),
+    ("TOF_Exponential", lambda s, eq: "prm q = " + eq + "\n" + s.replace(
+        "1, t1, -", "q, t1, -")),
+    ("TOF_Exponential", lambda s, eq: "prm q = " + eq + "\n" + s.replace(
+        "1, t1, -", "1, q, -")),
+    ("TOF_PV", lambda s, eq: "prm q = " + eq + "\n" + s.replace("0.3, t1", "0.3, q")),
+])
+def test_a_request_the_reader_cannot_answer_refuses_the_bank(tmp_path, construct, edit):
+    """Yue, 2026-12-24: "Topas: refuse. Let the user remove/refactor it
+    themselves". It read as 0 with a warning, and the bank is now refused with
+    the text it has where nothing stands after the equation."""
+    refused = {}
+    for written in ("", ": 0"):
+        diags: list = []
+        text = "prm k 2\n" + edit(_HEAD + _PHASE + _SHAPE, f"If(k > 1, 3, 2);{written}")
+        model = read_topas_inp(_inp(tmp_path, text), diagnostics=diags)
+        assert "TOPAS_VALUE_UNSETTLED" not in [d.code for d in diags]
+        assert model.phases[0].cell["a"] == 4.0
+        with pytest.raises(TopasInpError) as err:
+            TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
+        refused[written] = str(err.value)
+        why = dict(model.tof_banks[0].refused)[construct]
+        assert f"= If(k > 1, 3, 2);{written}" in why and "it calls If, " in why
+        assert why.endswith("Write the value as a number in place of the "
+                            "equation, or remove the equation.")
+    assert _ZERO_IS_NO_VALUE in refused[": 0"]
+    assert refused[""] == refused[": 0"].replace(
+        " " + _ZERO_IS_NO_VALUE, "").replace(";: 0", ";")
+
+
+@pytest.mark.parametrize("written", ["", ": 0"])
+def test_a_law_over_a_parameter_with_no_value_refuses_the_bank(tmp_path, written):
+    """The refusal quotes the law, and the declaration that stopped it whether
+    the dataset or the file holds it."""
+    prms = f"prm k 2\nprm q = If(k > 1, 3, 2);{written}\n"
+    shape = _PHASE + _LAW_SHAPE.format(width="q D_spacing")
+    for head, phase in ((prms + _HEAD, shape), (_HEAD + prms, shape)):
+        _, bank = _bank(tmp_path, head=head, phase=phase)
+        why = dict(bank.refused)["pv_fwhm / pv_lor"]
+        assert why.startswith(f"`= q D_spacing;` does not read. 'q' does not resolve: q "
+                              f"is declared as 'q = If(k > 1, 3, 2);{written}', and it calls If, ")
+        assert why.endswith("or remove the equation.")
+        assert (_ZERO_IS_NO_VALUE in why) is bool(written)
+
+
+def test_a_law_this_reader_does_not_evaluate_is_quoted(tmp_path):
+    _, bank = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(
+        width="If(D_spacing > 1, 3, 2)"))
+    why = dict(bank.refused)["pv_fwhm / pv_lor"]
+    assert "`= If(D_spacing > 1, 3, 2);` does not read: " in why
+    assert why.endswith("Write a number, or an equation this reader evaluates, in its place")
+
+
+@pytest.mark.parametrize("written", ["", ": 0"])
+def test_a_range_end_with_no_value_is_not_known(tmp_path, written):
+    """`start_X` only bounds where a law is judged, so it refuses nothing."""
+    model, bank = _bank(tmp_path, head=f"prm k 2\nprm q = If(k > 1, 3, 2);{written}\n"
+                        + _HEAD.replace("start_X 5000", "start_X = q;"))
+    assert bank.start_x is None and bank.finish_x == 30000 and bank.refused == []

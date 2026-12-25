@@ -2043,13 +2043,15 @@ class SequentialRefinement:
         # what a window in another process draws a series from (WP-2391)
         record = runs.recorder_of(stream)
         if record is not None:
+            header_relative, header_angles, _ = _series_paths(self.structure,
+                                                              self.instrument)
             record.write_series(
                 "header", patterns=patterns, labels=names, xs=xs, x_label=x_label,
                 direction=direction, mode=mode, carry=self.carry,
                 n_stages=(base_plan.n_stages if isinstance(base_plan, _FlagPlan)
                           else len(base_plan.stages)), limits=two_theta_limits,
-                relative=_relative_paths(self.structure, self.instrument),
-                angles=_angle_paths(self.structure, self.instrument),
+                relative=header_relative,
+                angles=header_angles,
                 **self._numbering.stamp())
         entries, results, trees, models, failures, _ = self._chain(
             order, patterns, names, xs, mode, base_plan, ladder,
@@ -2091,9 +2093,7 @@ class SequentialRefinement:
                                   backend=self._backend, solver=self._solver,
                                   dtype=backend_dtype_note(self._backend),
                                   report_thresholds_version=THRESHOLDS_VERSION))
-        relative = _relative_paths(self.structure, self.instrument)
-        angles = _angle_paths(self.structure, self.instrument)
-        dihedrals = _dihedral_paths(self.structure, self.instrument)
+        relative, angles, dihedrals = _series_paths(self.structure, self.instrument)
         # recorded, so a judgement across patterns made outside this run
         # (``SeriesResult.moved_paths``) skips and wraps what the fences do
         series.relative_paths = sorted(relative)
@@ -2826,8 +2826,7 @@ class SequentialRefinement:
                                    for q in result.parameters}
             return series_paths[k].get(path)
 
-        angles = _angle_paths(self.structure, self.instrument)
-        dihedrals = _dihedral_paths(self.structure, self.instrument)
+        _, angles, dihedrals = _series_paths(self.structure, self.instrument)
         for s in steps:
             if cancel is not None and bool(cancel):
                 return
@@ -3512,6 +3511,17 @@ def _dihedral_paths(structure: Structure, instrument: Instrument) -> frozenset[s
     the dihedral barely moves, and its differences are taken modulo 360°.
     """
     return ParameterTable(structure, instrument).dihedral_paths
+
+
+def _series_paths(structure: Structure, instrument: Instrument
+                  ) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    """(:func:`_relative_paths`, :func:`_angle_paths`, :func:`_dihedral_paths`)
+    from one :class:`ParameterTable` build, for a caller that needs more than
+    one of them: each alone builds its own table from the same models (#1665).
+    """
+    table = ParameterTable(structure, instrument)
+    return (table.anchored_dof_paths | table.anchored_rotation_paths,
+            table.angle_dof_paths, table.dihedral_paths)
 
 
 def _angle_difference(delta: np.ndarray, turn: float = 2.0 * np.pi) -> np.ndarray:
@@ -4235,7 +4245,7 @@ def _direction_gaps(forward: SeriesResult,
     for path in forward.paths(varied_only=False):
         if path in relative:
             continue
-        f, b = forward.trajectory(path), backward.trajectory(path)
+        f, b = forward._points(path), backward._points(path)
         first_in_b: dict[str, int] = {}
         for j, label in enumerate(b.labels):
             first_in_b.setdefault(label, j)

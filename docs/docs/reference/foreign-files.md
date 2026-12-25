@@ -180,6 +180,30 @@ The constructs this build refuses are a rigid body, merged occupancies (`occ_mer
 The one magnetic-only form that does build is the merged magnetic part described below.
 Without a `diagnostics=` list the read is silent and returns the same model.
 
+### Equations and `existing_prm`
+
+An equation's value is computed from the parameters the file declares, wherever in the file they stand.
+The number after an equation, as in `occ Ni = 1 - 0.25;: 0.75`, is what TOPAS wrote there at its last run (Technical Reference version 9, § 2.9).
+The reader uses that number only in two cases:
+
+- It cannot evaluate the equation, for example one with an `If`.
+- The equation names a parameter the file gives several values, as a `local` may have one for each phase, or one whose edits the reader left out.
+
+The edits `existing_prm a = …;`, `+=`, `-=`, `*=`, `/=` and `^=` are applied in the order of the file (§ 2.11).
+An edit inside a loop, a condition or a macro is not applied.
+Neither is one that names a parameter edited further down.
+
+A `: 0` after an equation is no value.
+It asks TOPAS to write one there, and TOPAS replaces it at the next run (§ 2.9).
+Where the reader cannot evaluate the equation, it refuses the file and names the line, the equation and what stopped it.
+`TopasInpError` is raised at the read for an occupancy, B, a coordinate, an anisotropic displacement, a moment, a cell, a scale or an emission line.
+A profile, a radius or a time-of-flight term is refused by `to_instrument` or `to_tof_refinement`, and the structure still reads.
+A `weight_percent` is read as no value, because no rietx model is built from it.
+Run the file in TOPAS and read the output file, or write the value in place of the equation.
+
+A value resting on an edit left out, or on a parameter with several values, is still read.
+In both cases, and for that `weight_percent`, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
+
 ## TOPAS constraints as ties
 
 A TOPAS file states constraints that its numbers alone do not carry: one parameter name written at several values, and equations over names (TOPAS Technical Reference § 2.3).

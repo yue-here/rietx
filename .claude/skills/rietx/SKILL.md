@@ -102,7 +102,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 
 5. **Free a group's second member only when something outside the fit pins the first.**
 6. **`HIGH_CORRELATION` (info) lists each pair above |ρ| = 0.98.** The data fix the pair better than either value, and each esd already carries it. Widening bounds does not help.
-7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within their combined esds in the free fit, never judged by Rwp (judging.md § rule 7).
+7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within combined esds in a free fit, never by Rwp (judging.md § rule 7). Restrain an outside value: `rx.ExpressionRestraint`.
 
 `ref.set_vary(globs, False)` fixes a row in every fit (§8.25). It can refuse: read its return.
 
@@ -114,7 +114,7 @@ Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints i
 
 8. **Status and guards first.** `result.usable` is false when the fit did not converge or carries an `"error"` diagnostic: read no value from it. Then `result.diagnostics`, then `result.statistics.max_shift_over_esd`. Above 0.1 under `converged`, a direction is still walking: bound it, or find its correlated partner (rule 6).
 9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cumulative_chi2_breakpoints`; TOF: `tof_regions` alone.
-10. **Read `report.unmatched`** (TOF: `tof_unmatched`). `unmatched_obs` is a missing phase, unless `flank.on_flank` (abstention.md). `unmatched_calc` is an absent modelled phase or an absence error; read it in Rietveld mode only. `result.tick_hkl` names `result.ticks` by index.
+10. **Read `report.unmatched`** (TOF: `tof_unmatched`). `unmatched_obs` is a missing phase, a wrong cell or a shift, unless `flank.on_flank` (abstention.md). `unmatched_calc` is a shift, a wrong width, or an absent phase or reflection; read it in Rietveld mode only. `result.tick_hkl` names `result.ticks` by index.
 11. **Check that the values are possible**: no negative Biso, no occupancy above 1, no cell moved further than its start could have been off, no non-ellipsoid ADP. Read the bonds and angles in `result.geometry` too, which nothing scores. A `None` esd means no covariance or fixed by symmetry, never zero.
 12. **Quote each esd with its trio.** Every esd already carries `statistics.esd_inflation`. Pass on `report.identifiability`'s raw χ²_red, the inflation and Durbin-Watson beside it.
 13. **Settle an exchange by a swap.** In `report.identifiability.exchanges`, a high `r2` beside a `partner_significance` of many esds says a held parameter may carry the same signal as a free one. `rx.report.compare_rivals(ref, data, finding)` fits each member alone, the other at its null. Its `chi2_ratio` is held over partner, so below 1 the held one fits better. Quote it with both values, and reject an unphysical one (§2). At about equal χ² the data have not chosen: say so, or settle it by protocol. Never free both in one fit: that rides §3's ridge to a better Rwp.
@@ -147,7 +147,7 @@ Before you execute one of `report.suggested_actions`, verify it with `rx.report.
 
 ## 6. Abstention
 
-17. **Propagate an abstention.** With `report.abstained_reason` set, branch on `report.abstained_kind` and do not read `report.attribution`.
+17. **Propagate an abstention.** With `report.abstained_reason` set, branch on `report.abstained_kind`; read no region as a cause then, `gates_passed` or not.
 18. **Adopt a cell from `IndexingResult.best_or_none()`, not from a rank.** `None` is the usual first outcome: act on each candidate's refuting `confidence_caveats` first (§7c). Adopting an ungated cell is your stated decision, and a refinement checks it (§7d).
 19. **A failed gate names no cause.** With `region.gates_passed` false, read `region.gate_failures`; its coefficients are display only.
 20. **Report collinear answers as unresolved.** A non-separable trend, `PAWLEY_OVERLAP_UNRESOLVED`, `INDEX_GEOMETRIC_AMBIGUITY`, `EXTINCTION_GROUPS_NOT_SEPARABLE`: extend the range, report both, or carry the list forward. A group's sum is the datum.
