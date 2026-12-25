@@ -1,6 +1,6 @@
 # WP-2115 — what the bounded suggestion gain still leaves open
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-25 — items 1, 3 and 5 are done; item 2 needs reading, item 4 a name
 Track: What fires, and what stays silent
 Depends on: 1998 (closed 2026-12-22; its PR #1383 landed the bounded gain these questions are about)
 Priority: P3 2026-12-22 — WP-1998 closed, so nothing blocks it; no wrong suggestion in any case tested; each item is a way the score can differ from what a stage would do
@@ -62,11 +62,11 @@ families. Items 1, 3 and 4 are arithmetic. Item 5 is a count.
 
 ## Tasks
 
-- [ ] A test for item 1: a floored partner collinear with a helpful parameter, showing whether the group's gain is short of a real stage's.
+- [x] A test for item 1: a floored partner collinear with a helpful parameter, showing whether the group's gain is short of a real stage's.
 - [ ] Item 2: read what practice charges a parameter at a bound, and rule whether a pinned member counts toward k.
-- [ ] Item 3: one set of columns for the shortcut and the gain.
+- [x] Item 3: one set of columns for the shortcut and the gain.
 - [ ] Item 4: construct the sign disagreement, then decide on a projected-gradient field.
-- [ ] Item 5: `SuggestionResult.summary` counts the groups `top_n` cut.
+- [x] Item 5: `SuggestionResult.summary` counts the groups `top_n` cut.
 - [ ] The two efficiency points, each with a timing, and the `summary` sentence.
 - [ ] Skill: the `references/` row for `suggest` if `gradient`'s neighbour lands, or "none" and why.
 
@@ -83,4 +83,27 @@ families. Items 1, 3 and 4 are arithmetic. Item 5 is a count.
 
 ## Handover log
 
+- **2026-12-25** — `suggest` now says how many groups it cut, and the gain of a tie no longer depends on
+  the units of its members. The question about a parameter left out of a tie because it sits on its bound
+  is answered: leaving it out is right. By a ghostshift runner, branch `fractions-1225`.
+
+  *Item 1, no change to the code.* `q` wants to grow. `p` is on its floor with nearly the opposite column,
+  so alone it could only help by going below the floor. A group is a list of alternatives ("free one"), and
+  freeing `p` alone gains nothing, so it is no alternative. `q`'s gain equals a stage freeing `q` to 1e-8.
+  A stage freeing both gains more, 0.1 to 30 % in six synthetic mixes, and the next call with `q` free scores
+  exactly that difference for `p`. `p` is listed in `bound_limited` meanwhile, and the manual's row says to ask
+  again. Where every member sits on its bound and faces out, the joint gain is zero too, since that point is
+  the bounded problem's minimum.
+
+  *Item 3, a defect.* The unbounded joint gain solved least squares on the columns in their own units, and
+  the bounded one on unit-norm columns. Least squares cuts its rank relative to the largest column, so on
+  400 rows a pair 1e13 apart in size was read as one parameter: the pair gained 726 where one member alone
+  gained 892 and the pair 1683. The cut grows with the rows, so about 1e11 on a long pattern. Both
+  now read one set of unit-norm columns (`statistics._group_columns`). On five states of the test fixture,
+  43 groups, no membership changed and no gain moved by more than 4e-15 of itself.
+
+  *Item 5.* The summary's tail reads "16 lower group(s) past top_n", only where some were cut. No field.
+
+  *Next:* item 2 (read what practice charges a parameter at its bound), item 4 (a field name, the
+  maintainer's), the two timings.
 - **2026-11-05** — created, from the 2026-11-05 issue triage (issue #1392). Checked against PR #1383's WP file and `strategy/suggest.py` at `541f0daf7`: the issue's four questions are about code that lands with that PR, so they were read, not run; no open WP owns it: WP-1998 closes in #1383, and WP-2004 owns the report's thresholds and not `suggest`. Next: item 1's test, since it is the only one that could show a short gain.

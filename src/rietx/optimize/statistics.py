@@ -1215,6 +1215,34 @@ def one_parameter_shifts(jac: np.ndarray, resid: np.ndarray, block: list[int],
     return out
 
 
+def _group_columns(jac: np.ndarray, cols: list[int], q: np.ndarray | None,
+                   noise2: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``(b, kept, unit)``: a group's columns with span(F) projected out.
+
+    ``b`` holds the unit-norm projected columns, ``kept`` the position in
+    ``cols`` of each, and ``unit`` how far one unit of ``b``'s coordinate moves
+    the parameter.  A member span(F) absorbs to within projection rounding, or
+    with no gradient, has no column in ``b``.  Unit norm, because least squares
+    cuts its rank relative to the largest column: two members 1e13 apart in
+    their units were read as one, and the pair's gain came out below a
+    member's own (WP-2115).  The joint gain and the bounded one
+    (``strategy.suggest``) both read their columns here.
+    """
+    jg = jac[:, list(cols)]
+    # a tiny member squares to zero and would be dropped below as dead (WP-1463)
+    s = column_rescale(jg)
+    if s is not None:
+        jg = jg * s
+    raw = np.einsum("ij,ij->j", jg, jg)
+    if q is not None:
+        jg = _off_span(q, jg)
+    proj = np.einsum("ij,ij->j", jg, jg)
+    kept = np.flatnonzero(proj > noise2 * raw)
+    norms = np.sqrt(proj[kept])
+    unit = (np.ones(len(kept)) if s is None else np.asarray(s)[kept]) / norms
+    return jg[:, kept] / norms, kept, unit
+
+
 def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
                         targets: list[tuple[int | list[int], str]],
                         ) -> dict[str, float]:
@@ -1273,18 +1301,8 @@ def one_parameter_gains(jac: np.ndarray, resid: np.ndarray, block: list[int],
             num, denom = pair
             out[key] = num * num / denom if denom > 0.0 else 0.0
         else:
-            jg = jac[:, list(cols)]
-            # scale-free too: a tiny member squares to zero and would be
-            # dropped below as dead (WP-1463)
-            s = column_rescale(jg)
-            if s is not None:
-                jg = jg * s
-            raw = np.einsum("ij,ij->j", jg, jg)
-            if q is not None:
-                jg = _off_span(q, jg)
-            proj = np.einsum("ij,ij->j", jg, jg)
-            jg = jg[:, proj > noise2 * raw]  # drop absorbed/dead members
-            if jg.shape[1] == 0:
+            jg, kept, _ = _group_columns(jac, list(cols), q, noise2)
+            if not len(kept):
                 out[key] = 0.0
                 continue
             beta, *_ = lapack.lstsq(jg, r, rcond=None)

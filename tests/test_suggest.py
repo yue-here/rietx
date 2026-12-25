@@ -418,6 +418,11 @@ def test_build_top_n_truncates_groups():
                  top_n=2)
     assert len(res.groups) == 2
     assert res.n_evaluated == 6
+    # and the sentence says how many it cut, whose members are in no list
+    assert ", 4 lower group(s) past top_n;" in res.summary
+    whole = _build(jac, r, [0, 1], [(f"c{i}", 2 + i, {}) for i in range(6)],
+                   top_n=6)
+    assert len(whole.groups) == 6 and "past top_n" not in whole.summary
 
 
 # ----------------------------------------------------------------------
@@ -524,6 +529,61 @@ def test_build_a_groups_joint_gain_is_bounded_by_its_members_boxes():
     assert res.groups[0].gain == pytest.approx(
         _bounded_oracle(jac, r, [0, 1, 2], [3, 4], lo, hi), rel=1e-8)
     assert res.groups[0].delta_bic < ref.groups[0].delta_bic
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e-12, 1e-14, 1e-20])
+@pytest.mark.parametrize("boxed", [False, True])
+def test_build_a_groups_gain_does_not_depend_on_its_members_units(scale, boxed):
+    """The joint gain, the box check and the bounded solve read one set of
+    unit-norm columns (WP-2115).  Least squares on the raw ones cut a member
+    1e13 smaller than its twin, and the pair's gain came out below a member's
+    own."""
+    rng = np.random.default_rng(3)
+    m = 400
+    f, p, d = rng.standard_normal((3, m))
+    r = rng.standard_normal(m) - 30 * p / np.linalg.norm(p) - 30 * d / np.linalg.norm(d)
+    jac = np.column_stack([f, p, p + 0.1 * d])
+    box = {"value": 0.0, "lo": -0.1, "hi": 0.1} if boxed else {}
+    one = _build(jac, r, [0], [("p", 1, box), ("q", 2, {})])
+    jac = jac * [1.0, 1.0, scale]
+    res = _build(jac, r, [0], [("p", 1, box), ("q", 2, {})])
+    [g] = res.groups
+    assert len(g.members) == 2
+    assert g.gain == pytest.approx(one.groups[0].gain, rel=1e-9)
+    assert g.gain >= max(pc.gain for pc in g.members)
+    if scale == 1.0:
+        assert g.gain == pytest.approx(_bounded_oracle(
+            jac, r, [0], [1, 2], [-0.1 if boxed else -np.inf, -np.inf],
+            [0.1 if boxed else np.inf, np.inf]), rel=1e-8)
+
+
+def test_build_a_partner_on_its_floor_is_no_alternative_to_the_one_that_moves():
+    """``q`` wants to grow and ``p``, on its floor with the opposite column,
+    could only help by going below it.  Freeing ``p`` alone gains nothing, so
+    the two are no tie: ``q`` is resolved at exactly what a stage freeing ``q``
+    reaches, and ``p`` is in ``bound_limited``.  A stage freeing both gains
+    more, since ``p`` can then grow against ``q``; that is what the next call
+    scores, with ``q`` free (WP-2115 item 1)."""
+    rng = np.random.default_rng(3)
+    m = 400
+    p, d = rng.standard_normal((2, m))
+    p, d = p / np.linalg.norm(p), d / np.linalg.norm(d)
+    q = p + 0.3 * d
+    r = -(120.0 * q - 90.0 * p) + rng.standard_normal(m)
+    jac = np.column_stack([q, -p])
+    floored = {"value": 0.0, "lo": 0.0}
+    res = _build(jac, r, [], [("q", 0, {}), ("p", 1, floored)])
+    [g] = res.groups
+    assert [pc.path for pc in g.members] == ["q"] and g.resolved
+    assert [(pc.path, pc.gain) for pc in res.bound_limited] == [("p", 0.0)]
+    alone = _bounded_oracle(jac, r, [], [0], [-np.inf], [np.inf])
+    both = _bounded_oracle(jac, r, [], [0, 1], [-np.inf, 0.0], [np.inf, np.inf])
+    assert g.gain == pytest.approx(alone, rel=1e-8)
+    assert both > alone + 50 * res.noise_floor
+    then = _build(jac, r, [0], [("p", 1, floored)])
+    scored = [pc for grp in then.groups for pc in grp.members] or then.non_separable
+    assert [pc.path for pc in scored] == ["p"]
+    assert scored[0].gain == pytest.approx(both - alone, rel=1e-8)
 
 
 def test_build_a_groups_box_that_holds_the_joint_step_changes_no_bit():

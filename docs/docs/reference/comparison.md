@@ -31,14 +31,14 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 |---|---|---|
 | `SuggestionResult.groups` | the ranked answer, at most `top_n` `CandidateGroup` entries; the members of a group past `top_n` are in no list | descending gain, and only candidates above the noise floor; a converged fit has an empty list, which is the right suggestion |
 | `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped; one that is a listed candidate's twin is a member of that group instead |
-| `SuggestionResult.bound_limited` | the separable candidates whose gain clears the floor only with their bounds ignored | a parameter on its bound with the data pushing it through: the data would move it and its box will not; `ParameterCandidate.gain_unbounded` says how far |
+| `SuggestionResult.bound_limited` | the separable candidates whose gain clears the floor only with their bounds ignored | a parameter on its bound with the data pushing it through: the data would move it and its box will not; `ParameterCandidate.gain_unbounded` says how far; its gain is for freeing it alone, so call `suggest` again once a parameter like it is free |
 | `SuggestionResult.below_floor` | the other separable candidates, at or below the noise floor, largest gain first | one can still have a positive `delta_bic` where the logarithm of `n_effective` is under 9 or `chi2_red` is under 1; `None` in a result stored before the field |
 | `SuggestionResult.skipped` | dot-paths whose columns are zero at this state | no leverage either way |
 | `SuggestionResult.n_evaluated` | how many candidates were scored | what tells "no suggestion" from "nothing was looked at" |
 | `SuggestionResult.chi2_red` | the current state's reduced χ², seeded candidates excluded | the scale the floor is set from |
 | `SuggestionResult.noise_floor` | the gain a group must exceed to be listed | {{ SUGGEST_MIN_GAIN }} × the larger of `chi2_red` and 1, stored so a serialised result explains its own gate |
 | `SuggestionResult.n_effective` | the observation count every `CandidateGroup.delta_bic` was charged at | the probe's residual rows over the square of their Bérar-Lelann factor (`rietx.optimize.statistics.effective_sample_size`); `None` where no factor was measured, and the ΔBIC is then at the raw count |
-| `SuggestionResult.summary` | one sentence | the whole answer for a reader |
+| `SuggestionResult.summary` | one sentence | the whole answer for a reader; it counts the groups `top_n` cut |
 | `SuggestionResult.best_or_none` | the top group's parameter, or `None` | `None` when no group clears the floor, the top group is a tie, or the top group's `delta_bic` is not positive; a lower group ΔBIC admits is not promoted |
 
 | Field | Is | Reads as |
