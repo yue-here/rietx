@@ -131,6 +131,9 @@ EXCLUSIONS: dict[str, str] = {
         "pydantic's own method, overridden to name a misspelt field (WP-2421); "
         "same arguments, same result and same exception type."
     ),
+    "Parameter.model_copy": (
+        "pydantic's own verb with the same call; the override only makes an "
+        "updated vary the caller's setting"),
     "Base.model_validate_json": (
         "pydantic's own method, overridden to name a misspelt field (WP-2421); "
         "same arguments, same result and same exception type."

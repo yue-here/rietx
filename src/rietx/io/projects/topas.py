@@ -1923,8 +1923,8 @@ def _flag(*tokens: str | None, named: str | None = None) -> bool | None:
     A bare number with no name and no flag stays ``None`` rather than becoming
     ``False``. The reference calls it a constant, but the tri-state's caution is
     worth keeping at the one boundary where nothing was written: a caller can
-    tell "the file did not flag this" from "the file held this", and
-    ``rx.Parameter`` defaults it to fixed either way.
+    tell "the file did not flag this" from "the file held this" on the parsed
+    model. ``to_structure`` writes both as not refined (WP-2341).
     """
     joined = "".join(t or "" for t in tokens)
     if "!" in joined:
