@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import itertools
 import re
+import warnings
 from fractions import Fraction
 
 import numpy as np
@@ -513,6 +514,56 @@ def test_an_orbit_named_whole_or_modulo_centring_gives_one_answer():
     by_pos = {tuple(np.round(m.position % 1, 6)): m.basis for m in whole.orbit}
     for m in half.orbit:
         np.testing.assert_allclose(m.basis, by_pos[tuple(np.round(m.position % 1, 6))])
+
+
+def test_the_whole_orbit_the_function_returns_can_be_named_back():
+    g = group("(0,0,γ)", FIG4)
+    kw = dict(space_group="A 21 2 2", harmonic=1, kind="magnetic")
+    whole = allowed_waves(g, (0, 0.21, 0), **kw)
+    named = [m.position for m in reversed(whole.orbit)]
+    again = allowed_waves(g, (0, 0.21, 0), orbit=named, **kw)
+    assert len(again.orbit) == 4
+    for m, w in zip(again.orbit, reversed(whole.orbit), strict=True):
+        np.testing.assert_allclose(m.position, w.position)
+        np.testing.assert_allclose(m.basis, w.basis)
+
+
+def test_an_orbit_named_partly_whole_or_twice_is_refused():
+    g = group("(0,0,γ)", FIG4)
+    kw = dict(space_group="A 21 2 2", harmonic=1, kind="magnetic")
+    half = [(0, 0.21, 0), (0.5, -0.21, 0)]
+    with pytest.raises(ValueError, match="centring image of an earlier one"):
+        allowed_waves(g, half[0], orbit=[*half, (0, 0.71, 0.5)], **kw)
+    with pytest.raises(ValueError, match="same member as an earlier one"):
+        allowed_waves(g, half[0], orbit=[*half, (1, 0.21, 0)], **kw)
+
+
+#: A ZrCuSiAs-type compound's 2a, 2b and 2c sites, written in origin choice 2.
+ORIGIN_2 = {"O": (0.75, 0.25, 0), "Fe": (0.75, 0.25, 0.5), "La": (0.25, 0.25, 0.14)}
+
+
+def _p4nmm(symbol):
+    return candidate_groups(symbol, "(0,0,γ)", lambdas=[Fraction(1, 7)],
+                            kind="magnetic", sites=ORIGIN_2)
+
+
+def test_a_bare_symbol_with_two_origins_warns_with_what_each_implies():
+    with pytest.warns(UserWarning, match=r"resolved to P 4/n m m:1.*"
+                      r"P 4/n m m:1 → 4, 4, 8; P 4/n m m:2 → 2, 2, 2"):
+        bare = _p4nmm("P 4/n m m")
+    with pytest.warns(UserWarning, match="allowed_waves names space group"):
+        allowed_waves(bare[0].group, ORIGIN_2["Fe"], space_group="P 4/n m m",
+                      harmonic=1, kind="magnetic")
+
+
+def test_a_symbol_that_names_its_setting_or_has_one_does_not_warn():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        named = _p4nmm("P 4/n m m:2")
+        allowed_waves(named[0].group, ORIGIN_2["Fe"], space_group="P 4/n m m:2",
+                      harmonic=1, kind="magnetic")
+        candidate_groups("C m c m", "(0,β,0)", lambdas=[Fraction(696, 1000)],
+                         kind="magnetic", sites=[COLIN_HO])
 
 
 @pytest.mark.parametrize("n, error", [(0, ValueError), (-1, ValueError), (True, TypeError),

@@ -84,6 +84,7 @@ structure factors, and any ranking of the candidates.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
@@ -98,7 +99,10 @@ from ..symmetry import (
     _group_arrays,
     _snapped_stabilizer,
     as_group,
+    expand_positions,
     group_key,
+    setting_alternatives,
+    setting_diagnostics,
 )
 from .operators import SuperspaceGroup, SuperspaceOperator, SuperspaceTransform
 
@@ -349,6 +353,30 @@ def _check_setting(group: SuperspaceGroup, space_group) -> None:
                 f"coordinates are written in")
 
 
+def _warn_bare_symbol(space_group, sites, *, caller: str) -> None:
+    """Warn that a symbol with several settings was read in its first one.
+
+    The counts are right for the setting read, so a site written in another one
+    gets a wrong count and no error (DESIGN-RULES rule 1: keep the first
+    setting and warn, naming what each implies).  Origin choices share their
+    axes, so the size of each site's orbit under each is quoted.
+    """
+    if not isinstance(space_group, str):
+        return
+    found = setting_diagnostics(space_group, source=caller, where=["space_group"])
+    if not found:
+        return
+    taken, others = setting_alternatives(space_group)
+    sites = [np.asarray(s, dtype=float).reshape(3) for s in sites]
+    sizes = ""
+    if sites and not any(s.endswith((":H", ":R")) for s in (taken, *others)):
+        sizes = " Images each site has in the cell: " + "; ".join(
+            f"{s} → {', '.join(str(len(expand_positions(as_group(s), x))) for x in sites)}"
+            for s in (taken, *others)) + "."
+    warnings.warn(f"{found[0].message}{sizes} {found[0].suggestion}",
+                  UserWarning, stacklevel=3)
+
+
 def _orbit_arrays(ops: tuple[SuperspaceOperator, ...]) -> tuple[np.ndarray, np.ndarray]:
     rot = np.array([np.asarray(o.rotation, dtype=float) for o in ops])
     tran = np.array([[float(t) for t in o.translation] for o in ops])
@@ -367,12 +395,14 @@ def _match_orbit(images: np.ndarray, named, centring: np.ndarray, tol: float) ->
     A published table lists an orbit either whole or modulo the centring
     translations (Stokes & Campbell 2022 Fig. 4 prints two of 4b's four
     members of an A-centred group); both are accepted.  Every named position
-    must be a member, no two may be centring-equivalent, and the named ones
-    and their centring images must cover the orbit.
+    must be a member and be named once, and the named ones and their centring
+    images must cover the orbit.  A list that names some centring images and not
+    others is neither form, and is refused.
     """
     named = [np.asarray(p, dtype=float).reshape(3) for p in named]
     taken: list[int] = []
     covered: set[int] = set()
+    image_of_earlier = None
     for p in named:
         hit = _hits(images, p, tol)
         if not hit:
@@ -381,10 +411,12 @@ def _match_orbit(images: np.ndarray, named, centring: np.ndarray, tol: float) ->
                 f"not on the orbit of this site, whose {len(images)} members are "
                 f"{[tuple(round(float(x), 6) for x in im) for im in images]}: the site "
                 f"and the named orbit are different orbits, or in different settings")
-        if hit[0] in covered:
+        if hit[0] in taken:
             raise ValueError(
                 f"position {tuple(round(float(x), 6) for x in p)} named in orbit is "
-                f"the same member as an earlier one, or a centring image of it")
+                f"the same member as an earlier one")
+        if hit[0] in covered and image_of_earlier is None:
+            image_of_earlier = tuple(round(float(x), 6) for x in p)
         taken.append(hit[0])
         for c in centring:
             covered.update(_hits(images, p + c, tol))
@@ -395,6 +427,11 @@ def _match_orbit(images: np.ndarray, named, centring: np.ndarray, tol: float) ->
             f"orbit names {len(named)} positions, which with their centring images "
             f"cover {len(covered)} of the site's {len(images)} members; not named: "
             f"{missing}")
+    if image_of_earlier is not None and len(taken) != len(images):
+        raise ValueError(
+            f"position {image_of_earlier} named in orbit is a centring image of an "
+            f"earlier one, and orbit names {len(taken)} of the site's {len(images)} "
+            f"members: name all of them, or one of each set of centring images")
     return taken
 
 
@@ -449,6 +486,8 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
     likeliest misuse is a site written in another setting of its space
     group than the group's (Colin et al. 2025, *Acta Cryst.* B**81**, 37,
     print one compound in Cmcm and in Amma); that is refused by name unless ``transform`` is given.
+    A ``space_group`` symbol that names no setting where the tables hold several
+    (``"P 4/n m m"``) is read in the first, with a warning that names the others.
     """
     g = _require_group(group)
     n = _require_harmonic(harmonic)
@@ -459,6 +498,7 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
                             f"{type(transform).__name__}")
         g = g.transformed(transform)
     _check_setting(g, space_group)
+    _warn_bare_symbol(space_group, [site], caller="allowed_waves")
 
     ops, r_nu, stab, images, keep = _site_frame(g, site, tol)
     basis = _fixed_basis([_action(ops[i], n, r_nu, kind) for i in stab])
