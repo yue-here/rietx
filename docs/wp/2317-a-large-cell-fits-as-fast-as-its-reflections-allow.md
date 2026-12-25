@@ -1048,11 +1048,17 @@ Values move by under 0.15 esd in most cases, and by 0.48 at 10⁶ counts. Esds m
 The bar is a likelihood-ratio 3.84 and BIC's ln N of 8 to 10 for each parameter, so 0.1 to 0.5 is enough.
 The third row is worst because the answer is not the minimum of the model it is read on.
 
-*Built.* `model.forward.share_windows` puts one compile on another's windows, reflection by reflection.
-`Refinement._trial` hands a trial its fit's windows, so `profile_interval`, `profile_fraction`,
-`compare_rivals`, `predict_then_verify` and `distortion_block_tests` compile on them. A trial whose peaks
-outgrow them sizes its own. `compare_freed` reads the restricted answer on the fuller fit's windows, and
-`chi2_ordered` reads both costs there. No fit's own number moves.
+*Built.* A pair is read on the fuller fit's windows. `model.forward.share_windows` puts one compile on
+another's, reflection by reflection. `compare_freed` reads the restricted answer there, and `chi2_ordered`
+both costs. `predict_then_verify`, `distortion_block_tests` and `rigid_body_misfit` go through the same reading.
+`profile_interval` pins what the fit freed, so its refits compile on the fit's windows
+(`_trial(on_fit_windows=True)`). A refit whose peaks outgrow them sizes its own. No fit's own number moves.
+
+A first version gave every trial its fit's windows and quadrature counts, and two rows caught it.
+A trial that freed S/L drew no asymmetry, because the fit had no FCJ nodes. A cubic and a tetragonal model
+were paired by index, although (200) is another line in each. So node counts are never shared, a trial that
+frees more sizes its own windows, and two space groups are read each on its own.
+`profile_fraction` keeps its own windows. It walks a width out to half the pattern, and it was not measured.
 
 `profile_interval` on a Lorentzian width, distance of the ends from ±1.96 esd, 6 seeds at each of 10⁴, 10⁵ and
 10⁶ counts: 0.36, 0.67 and 0.47 esd rms before, 0.06, 0.06 and 0.09 now. Ten of the 18 converged fits
@@ -1068,7 +1074,8 @@ window at 0.1 %, as before.
 
 *Waits on Mike.* A fit with a magnetic phase is compared as before. `share_windows` returns its model
 unchanged, and one condition there turns it on. The extinction screen's class fits also keep their
-own windows. `distortion_block_tests` does share, and on 8 seeds with all blocks truly zero its rows were the same either way.
+own windows. The ΔBIC of `distortion_block_tests` moves with `compare_freed`'s reading. Its refits do not. On 8
+seeds with all blocks truly zero, refits on one window set gave the same rows as before.
 
 *Found beside it.*
 - `StageResult.cost_final` is half the sum of squares. So `NESTED_COST_MARGIN` = 2 lets a fuller fit end

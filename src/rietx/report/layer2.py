@@ -356,16 +356,21 @@ def _chi2_read_beside(refinement, other) -> float:
     evaluation, no fit.  Structure-free intensities are extracted again there,
     as a result's own are.
 
-    The result's own χ² where the windows already agree, and where either fit
-    has no compiled model on hand.
+    The result's own χ² where the windows already agree, where either fit has
+    no compiled model on hand, where a phase changed its space group (an index
+    then names another reflection), and where the peaks do not fit ``other``'s
+    windows: past the share of a peak its own compile may drop.
     """
-    from ..model.forward import share_windows
+    from ..model.forward import share_windows, window_loss
     from ..optimize.statistics import _chi2_absolute
     from ..refine import _on_answer_windows
 
     own = _chi2_absolute(refinement.result_.statistics)
     model, answer = refinement._model, refinement._answer
     if model is None or answer is None or other._model is None:
+        return own
+    if ([p.space_group for p in refinement.structure.phases]
+            != [p.space_group for p in other.structure.phases]):
         return own
     shared = share_windows(model, other._model)
     if shared is model:
@@ -376,6 +381,9 @@ def _chi2_read_beside(refinement, other) -> float:
         lebail_cycles=0 if stage is None else stage.lebail_cycles,
         lebail_tol=0.0 if stage is None else stage.lebail_tol,
         extract=stage is not None)
+    loss = window_loss(shared, values)
+    if loss is None or loss > shared.window_area_tol:
+        return own
     wd = (shared.y_obs - np.asarray(shared.evaluate(values), dtype=np.float64)) / shared.sigma
     return float(wd @ wd)
 

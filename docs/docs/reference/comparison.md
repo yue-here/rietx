@@ -99,9 +99,10 @@ Two ways give a difference you can read to about 0.1:
 - For nested models, call `rietx.report.compare_freed`. It reads both answers on one fit's windows.
 - For any pair, give both plans a closing stage with `closing_window_tol=1e-3`. The error was then under 0.02 on the same pairs.
 
-The refits rietx runs itself (`profile_interval`, `compare_rivals`, `predict_then_verify`, `distortion_block_tests`) take the windows of the fit they are read against.
+The pinned refits of `profile_interval` run on the windows of the fit they are read against.
 A refit whose peaks outgrow those windows sizes its own.
-Every fit with a magnetic phase, the class fits of the extinction screen, and the runs `rietx compare` draws each size their own.
+Where the two fits can't share windows, `compare_freed` reads each on its own, as it did before 1.15.
+That is so for a phase whose space group differs, a fit with a magnetic phase, and peaks too broad for the other fit's windows.
 
 ## Measuring a freed parameter
 

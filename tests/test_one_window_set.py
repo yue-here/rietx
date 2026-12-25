@@ -3,7 +3,7 @@
 A stage cuts each peak where 2 % of its area is left and freezes the cut at
 the widths it starts from.  A refit moves a width by a tenth of its esd, an
 edge crosses a channel, and χ² moves by a unit or more with no parameter
-added.  A trial therefore takes the windows of the fit it is read against, and
+added.  A profile's pinned refits therefore take the windows of their fit, and
 ``compare_freed`` reads the restricted answer on the fuller fit's.
 
 The patterns are simulated, two cubic phases with half-Lorentzian peaks, so the
@@ -137,7 +137,7 @@ def test_a_trial_is_solved_and_read_on_the_windows_of_its_fit():
     ref, data = _pair(1)
     _fit(ref, data, FREE)
     own = _windows(ref)
-    trial = ref._trial(record=False)
+    trial = ref._trial(record=False, on_fit_windows=True)
     trial.set_values({"instrument.profile.x": ref.instrument.profile.x.value * 1.05})
     trial._run_refit(data, "refit")
     assert all(np.array_equal(a, b) for a, b in zip(_windows(trial), own, strict=True))
@@ -148,11 +148,57 @@ def test_a_trial_is_solved_and_read_on_the_windows_of_its_fit():
     assert not all(np.array_equal(a, b) for a, b in zip(_windows(again), own, strict=True))
 
 
+def test_a_trial_that_frees_more_sizes_its_own_windows():
+    """Its peaks may gain a tail the fit's windows cut off, so ``_trial``
+    shares nothing unless asked."""
+    ref, data = _pair(1)
+    _fit(ref, data, FREE)
+    assert ref._trial(record=False)._answer_windows is None
+
+
+def test_share_windows_keeps_the_quadrature_of_its_own_compile():
+    """A fit at S/L = 0 has no FCJ nodes.  On its counts a trial that freed
+    S/L drew no asymmetry, and ``predict_then_verify`` read no gain."""
+    ref, data = _pair(1)
+    plain = compile_model(ref.structure, ref.instrument, data, window_area_tol=1e-3)
+    ref.instrument.geometry.axial_sl.value = 0.02
+    ref.instrument.geometry.axial_hl.value = 0.02
+    skewed = compile_model(ref.structure, ref.instrument, data, window_area_tol=2e-2)
+    shared = share_windows(skewed, plain)
+    assert shared is not skewed
+    for got, own in zip(shared.phases, skewed.phases, strict=True):
+        assert own.fcj_n.any() and np.array_equal(got.fcj_n, own.fcj_n)
+
+
+def test_a_pair_in_two_space_groups_is_read_each_on_its_own_windows():
+    """(200) of an F lattice and (200) of its tetragonal child are two lines."""
+    from rietx.report.layer2 import _chi2_read_beside
+
+    less, data = _pair(1)
+    more, _ = _pair(1)
+    _fit(less, data, FREE)
+    _fit(more, data, [*FREE, Y])
+    assert _chi2_read_beside(less, more) != pytest.approx(_sum(less.result_), abs=1e-6)
+    more.structure.phases[0].space_group = "F m 3 m"
+    assert _chi2_read_beside(less, more) == pytest.approx(_sum(less.result_), rel=1e-12)
+
+
+def test_a_fit_too_broad_for_the_others_windows_keeps_its_own():
+    from rietx.report.layer2 import _chi2_read_beside
+
+    broad, data = _pair(1)
+    _fit(broad, data, FREE)
+    narrow, _ = _pair(1)
+    narrow.instrument.profile.x.value = 0.005
+    _fit(narrow, data, ["phases.*.scale"])
+    assert _chi2_read_beside(broad, narrow) == pytest.approx(_sum(broad.result_), rel=1e-12)
+
+
 def test_a_trial_that_outgrows_the_windows_sizes_its_own():
     ref, data = _pair(1)
     _fit(ref, data, FREE)
     own = _windows(ref)
-    trial = ref._trial(record=False)
+    trial = ref._trial(record=False, on_fit_windows=True)
     trial._pin(["instrument.profile.x"])
     trial.set_values({"instrument.profile.x": ref.instrument.profile.x.value * 12.0})
     r = trial._run_refit(data, "refit")

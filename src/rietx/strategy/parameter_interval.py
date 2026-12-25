@@ -376,7 +376,7 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
         # statistics alone, since χ², the status and the node are all a
         # point reads (WP-2354, C1a).
         t = refinement._trial(record=record, statistics_only=True,
-                              fit_holds_only=True)
+                              fit_holds_only=True, on_fit_windows=True)
         # Pinned row by row (``Refinement._pin``), never by the setting,
         # which a moment's modulus shares with its angles and one turn
         # direction of a rigid body with the other two (WP-2341, A9).

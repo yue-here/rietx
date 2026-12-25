@@ -7901,7 +7901,7 @@ def rewindow(model: CompiledModel, values: dict[str, float]) -> CompiledModel:
 
 
 def share_windows(model: CompiledModel, other: CompiledModel) -> CompiledModel:
-    """``model`` on ``other``'s windows and FCJ node counts, reflection by reflection.
+    """``model`` on ``other``'s peak windows, reflection by reflection.
 
     Two fits are read on one set of channels per peak only where their windows
     are the same.  Sized each at its own answer, a window edge that moves by one
@@ -7913,7 +7913,12 @@ def share_windows(model: CompiledModel, other: CompiledModel) -> CompiledModel:
     count, or a time-of-flight bank, whose windows are sized by another rule.
     A reflection ``other`` does not list keeps the window ``model`` sized, and
     one ``model`` draws nowhere stays undrawn.  The declared extra peaks keep
-    theirs.
+    theirs.  Indices pair only within one space-group setting, which is the
+    caller's to know.
+
+    The FCJ node counts stay ``model``'s own.  They size a quadrature and
+    select no channel, and a fit with no axial divergence has none: on its
+    counts a trial that freed S/L drew no asymmetry at all.
 
     A model with a magnetic phase comes back as it is too, so a magnetic fit
     and its trials size their own windows as before #2648.  That is a choice
@@ -7938,22 +7943,21 @@ def share_windows(model: CompiledModel, other: CompiledModel) -> CompiledModel:
         at = {key: k for k, key in enumerate(keys(ref.reflections))}
         pairs = [(k, at[key]) for k, key in enumerate(keys(cp.reflections)) if key in at]
         mine, theirs = np.array(pairs, dtype=np.intp).reshape(-1, 2).T
-        win, fcj_n = cp.win.copy(), cp.fcj_n.copy()
+        win = cp.win.copy()
         # a line this compile drew nowhere has no finite width or position
         # here, and a window would put it into the pattern as nan
         drawn = win[:, mine, 1] > win[:, mine, 0]
         win[:, mine] = np.where(drawn[..., None], ref.win[:, theirs], win[:, mine])
-        fcj_n[:, mine] = np.where(drawn, ref.fcj_n[:, theirs], fcj_n[:, mine])
-        if np.array_equal(win, cp.win) and np.array_equal(fcj_n, cp.fcj_n):
+        if np.array_equal(win, cp.win):
             phases.append(cp)
             continue
         moved = True
         phases.append(replace(
-            cp, win=win, fcj_n=fcj_n, batch=_batch_layout(win, fcj_n, tt), scalar_cache={},
+            cp, win=win, batch=_batch_layout(win, cp.fcj_n, tt), scalar_cache={},
             # its own copy: a partition on these windows writes to it
             hkl_intensity=(None if cp.hkl_intensity is None
                            else np.array(cp.hkl_intensity)),
-            fcj_cache={} if (fcj_n.any() or cp.fcj_cache is not None) else None))
+            fcj_cache=None if cp.fcj_cache is None else {}))
     return replace(model, phases=phases) if moved else model
 
 

@@ -520,6 +520,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
     from ..params.derived import cartesian_frame
     from .layer2 import (
         _chi2_ordered,
+        _chi2_read_beside,
         _comparison_unconverged,
         _hamilton_f,
         _stage_held,
@@ -549,7 +550,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             twists = ([f"{bb}.torsions.{t}.twist"
                        for t, tor in enumerate(body.torsions) if tor.vary]
                       if body.zmatrix else [f"{bb}.torsions.*.twist"])
-            _, res_a, _ = _fit(ref, base.model_copy(deep=True), data,
+            ref_a, res_a, _ = _fit(ref, base.model_copy(deep=True), data,
                                [*free, f"{bb}.origin.dof.*", f"{bb}.rotation.*",
                                 *twists, *internals], max_iter)
             if on_arm is not None:
@@ -565,7 +566,8 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             if on_arm is not None:
                 on_arm(body.name, "released", res_b)
             sa, sb = res_a.statistics, res_b.statistics
-            chi_a, chi_b = _chi2_absolute(sa), _chi2_absolute(sb)
+            # both on the released arm's windows, as compare_freed reads a pair
+            chi_a, chi_b = _chi2_read_beside(ref_a, ref_b), _chi2_absolute(sb)
             n = int(sa.n_points)
             n_eff = effective_sample_size(n, sa.esd_inflation)
             k_a = int(sa.n_free_parameters)
@@ -582,7 +584,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             dbic = delta_bic(chi_a, chi_b, n, charged, n_effective=n_eff)
             # the comparison is between two optima: an arm short of its own
             # biases it (WP-2220)
-            ordered = _chi2_ordered(res_a, res_b)
+            ordered = _chi2_ordered(res_a, res_b, (chi_a, chi_b))
             members = [index[lab] for lab in body.atoms]
             short = _comparison_unconverged(
                 res_a.status, res_b.status, chi_a, chi_b, ordered,
