@@ -4501,8 +4501,11 @@ class JointRefinement:
                 declare=_declaration_of(mt.sharing), backend=self._backend, solver=self._solver)
             # a trial on copies: it frees the answer's free set and nothing
             # else, so a row set to refine that the answer held (an unseen
-            # phase's) does not refuse the refit (WP-2341)
-            sub.mtable.write_settings(["*"], None)
+            # phase's) does not refuse the refit (WP-2341).  What the caller
+            # fixed stays fixed: a standard's cell is what a free wavelength is
+            # measured against (WP-2148)
+            sub.mtable.write_settings(
+                sorted(sub.mtable.rows_with_setting(True)), None)
             # the answer's one-number axial pair, or H/L would stay put while
             # its S/L moved (WP-2012); the dropped pattern's goes with it
             ties = {}

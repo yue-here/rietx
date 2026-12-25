@@ -134,6 +134,11 @@ def _recorded(path: str, result: RefinementResult) -> str | None:
             # the λ–cell fence's refusal is recorded there too (WP-2148)
             if declined := _quote(blocked, result, ("WAVELENGTH_NOT_FREED",)):
                 return f"the fit did not measure it.{declined}"
+            # and one another stage freed has no finding: an earlier stage's
+            # record, or none, says more than a hold nobody made
+            if (_bare(blocked).endswith(".wavelength")
+                    and not _quote(blocked, result, ("HOLD_BLOCKED_PLAN",))):
+                continue
             return (f"{it(blocked)} was set to stay fixed (vary=False, or a hold), so "
                     f"stage {sr.name!r} did not refine it.")
     if result.mode != "rietveld":

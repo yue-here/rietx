@@ -1016,6 +1016,39 @@ def test_a_stage_that_frees_every_cell_says_it_declined_lambda(cu_mixture):
     assert "set to stay fixed" not in str(no_row.value)
 
 
+@pytest.mark.xdist_group("wavelength-mixture")
+def test_a_wavelength_freed_and_later_declined_is_not_called_the_callers_hold(
+        cu_mixture):
+    """A stage freed λ, so no ``WAVELENGTH_NOT_FREED``; a later one declined it.
+
+    The missing row still may not be put down to a hold nobody made: what kept
+    λ out is the ``turn_off`` between the two.  A λ the caller did hold keeps
+    that reason.
+    """
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    plan = RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("lam", [WL]),
+        Stage("cells", ["phases.*.cell.*"], turn_off=[WL]),
+        Stage("again", ["instrument.source.*"])])
+
+    def reason(hold):
+        ref = Refinement(_start(si_free=None, ceo2_free=None), _ds(1.5406),
+                         history=False)
+        if hold:
+            ref.hold(WL)
+        result = ref.fit(cu_mixture, plan=plan)
+        assert WL in result.stages[-1].blocked_by_hold
+        assert "WAVELENGTH_NOT_FREED" not in _codes(result)
+        with pytest.raises(KeyError) as no_row:
+            result.parameter(WL)
+        return str(no_row.value)
+
+    assert "stage 'cells' fixed it, through its turn_off" in reason(hold=False)
+    assert "set to stay fixed" in reason(hold=True)
+
+
 def test_a_held_but_unseen_standard_is_flagged_not_trusted():
     """A held cell of a phase the data cannot see pins nothing in practice.
 
@@ -1125,6 +1158,40 @@ def test_arm_b_refines_both_wavelengths_against_a_held_standard(cu_mixture,
     assert len(cal) == 2
     assert all("taken against the held cell of phase 0" in d.message for d in cal)
     _plot_patterns(result, "wp2148_arm_b")
+
+
+@pytest.mark.xdist_group("wavelength-mixture")
+@pytest.mark.parametrize("fixed", ["vary", "hold", None])
+def test_a_leave_one_out_refit_keeps_the_standard_the_caller_fixed(
+        cu_mixture, mo_mixture, fixed):
+    """Each refit of arm B is measured against the cell the fit was.
+
+    The refit cleared every setting, the caller's ``vary=False`` on Si with
+    them, so nothing pinned either wavelength and it was refused with "no
+    phase's cell held".  With Si's cell undecided and one λ held, the refit
+    that loses the held λ is still refused, and for that reason.
+    """
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    free = [WL] if fixed else [f"pattern.1.{WL}"]
+    joint = JointRefinement(_start(si_free=False if fixed == "vary" else None),
+                            [_ds(1.5406), _ds(0.7107)])
+    if fixed == "hold":
+        joint.hold("phases.0.cell.*")
+    result = joint.fit(
+        [cu_mixture, mo_mixture], leave_one_out=True, telemetry=False,
+        plan=RefinementPlan(stages=[
+            Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+            Stage("lam_cell", [CEO2_A, *free])]))
+    said = {d.where[0]: d.message for d in result.diagnostics
+            if d.code == "BANK_LEAVE_ONE_OUT"}
+    assert set(said) == {"pattern.0", "pattern.1"}
+    if fixed:
+        for message in said.values():
+            assert "did not run" not in message and CEO2_A in message, message
+    else:
+        assert "no phase's cell held" in said["pattern.0"]
+        assert "did not run" not in said["pattern.1"]
 
 
 @pytest.mark.xdist_group("wavelength-mixture")
