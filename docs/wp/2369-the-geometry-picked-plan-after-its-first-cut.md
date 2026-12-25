@@ -1,6 +1,6 @@
 # WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
 
-Milestone: generality · Status: 🔄 2026-12-25 — a joint fit of mixed geometries routes each pattern's position correction, issue #1555 is settled, and item 8 is measured and waits on the maintainer; 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); 2026-12-24 — items 3, 9 and 10 closed; the rulings on items 2 and 8, and items 4, 5, 7 and K = 0.99 left
+Milestone: generality · Status: 🔄 2026-12-25 — items 4, 5, 7 and K = 0.99 are closed and item 2 is down to one question for the maintainer; a joint fit of mixed geometries routes each pattern's position correction, issue #1555 is settled, and item 8 is measured and waits on the maintainer; 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); 2026-12-24 — items 3, 9 and 10 closed; left: the rulings on item 8, on the recipe reader's geometry and on the import form's anode
 Track: The audits
 Depends on: —
 Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
@@ -100,18 +100,20 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 
 ## Tasks
 
-- [ ] Bring items 2 and 8 to the maintainer, each with its measurement. Item 8 is measured and its
-      brief written (2026-12-25). Item 2 has neither.
+- [ ] Bring items 2 and 8 to the maintainer, each with its measurement. Both are measured and
+      their briefs written (2026-12-25). Of item 2 only the recipe reader is left.
 - [x] Issue #1555: settled, the presets do not free the axial term (2026-12-25).
 - [x] Joint fits: `instrument_at_defaults` (item 6). Every pattern's held defaults on the
       joint result, a pattern's own keyed `pattern.<h>.` as `parameters` keys its rows, and
       `for_pattern` unscoping them (PR #2258).
 - [x] Joint fits: the per-histogram geometry addition (item 1), 2026-12-25.
 - [x] Items 3, 9 and 10 (2026-12-24, the handover log has each).
-- [ ] Items 4, 5 and 7 and the K = 0.99 case: each built, ruled, or recorded as declined with
-      its reason.
+- [x] Items 4, 5 and 7 and the K = 0.99 case: each built, ruled, or recorded as declined with
+      its reason (2026-12-25, the third entry).
+- [ ] The import form's anode for a capillary, if the maintainer wants it (waits on a look).
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
-- [ ] Skill: the row an agent driving rietx needs from whatever lands, or "none" and why.
+- [x] Skill: the `lab_bragg_brentano` clause (#1555) and the `RECIPE_VALUE_DEFAULTED` row. The
+      GUI plan and `TopasModel.geometry` need none: neither is a call an agent makes to fit.
 
 ## Acceptance
 
@@ -129,6 +131,76 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - McCusker, L. B. et al. (1999). J. Appl. Cryst. 32, 36-50, § 5 and p. 41.
 
 ## Handover log
+
+- **2026-12-25 (third entry)** — In the GUI, a preset plan now follows the geometry: switching a
+  capillary to Bragg-Brentano makes the plan refine the specimen displacement and no longer the zero.
+  Items 4, 5, 7 and K = 0.99 of issue #1409 are closed, and item 2 is down to one question
+  (ghostshift runner, branch `geometry-2369`). No default of a fit changed.
+  - *Item 7, built.* The premise held, and further than written: undo and checkout ignored a
+    geometry-only change too, since `gui/method.follow_plan` returned early when the method was the
+    same. `instrument_patch` now expands a stored preset again. An edited plan, and a plan object in
+    the Python API, stay as given. Settled by Claude under the ruling that the declared geometry
+    picks the plan (B7, 2026-10-19) and WP-2393's design. The alternative was to tell the user.
+    One limit: `mccusker_default` stored under Pawley or Le Bail on a capillary is the same plan as
+    `pawley_default` or `profile_only`, so it takes that name and keeps the zero. Item 8 closes it.
+  - *Item 4, stale.* The loaders return every calibration term `False` (WP-2365), and a `False` holds
+    through any plan (WP-2341). Checked with a saved profile, a `.prm` and a `.instprm`, and with
+    the saved profile under eight presets: no width moved, and `HOLD_BLOCKED_PLAN` names the rows.
+  - *Item 5, declined.* The premise was stale in part: `mccusker_default` frees no structure, so
+    only a structural plan the caller names does. On round-robin sample 1, holding the phases under
+    10 % moves a fraction by at most 0.09 wt %, cuts its esd by a third to a half, and lands no
+    nearer the weighed value. An automatic hold needs a tuned threshold, which the ruling of
+    2026-11-16 fences (`docs/rulings.md` § Triggers). `guides/qpa.md` teaches the manual one.
+  - *K = 0.99, a ruling answers it.* "0.99 stays the preset's held value" (B9, 2026-10-19), and
+    `instrument_at_defaults` lists it. `debye_scherrer(radiation="CuKa1")` gives 0.5 (WP-2358 R3).
+    Simulated Cu Kα1 capillary, K and Biso both 0.5, fitted at 0.99: corundum Biso 1.15 to 140°,
+    2.52 to 80°, 2.72 to 60°, with GoF 1.76, 1.025 and 1.014, so a short scan does not show it. The
+    help entry now tells a tube user to type 0.5. The GUI's import form offers no anode for a
+    capillary; that layout call is the maintainer's.
+  - *Item 2, measured.* Cell a in ppm from the reference, with its esd (`mccusker_structural` with
+    the geometry's own offset freed). "Capillary" and "not stated" give the same fit to the last
+    digit, so a wrong capillary costs what "not stated" costs, less the warning:
+
+    | Data | As it is | As the other |
+    |---|---|---|
+    | FAP, flat plate | -1.7(6.6) | -146.8(7.3) |
+    | SRM 660c, flat plate, S/L 0.025 | -12.0(3.0) | +70.6(4.1) |
+    | SRM 1976a, flat plate | +146.8(19.7) | +207.9(22.0) |
+    | 11-BM LaB6 660a, capillary | -16.1(0.7) | -15.8(0.7) |
+    | 11-BM Si 640c, capillary | -58.5(0.9) | -57.0(0.9) |
+
+    Round-robin fractions move by at most 0.01 wt %, Biso by at most 0.03 Å². A wrong K on top
+    moves a fraction by up to 2.2 wt % and Biso by 0.4 to 1.6 Å².
+
+    | Importer | Outcome |
+    |---|---|
+    | `.prm`, `.instprm` without `Diff-type` | done: "a file that states no geometry reads as 'not stated'" (2026-12-22) |
+    | `io/recipe.py`, geometry | the maintainer's: that ruling names two files, and widening it is his. Pick: "not stated" |
+    | `io/recipe.py`, K with no `Polariz.` | built: `RECIPE_VALUE_DEFAULTED` warns, the value stays (Rule 1, "surfaced"). PowderLine's present schema requires the field |
+    | `TopasModel.geometry` | built, a sibling the issue did not list: `None` where it answered `bragg_brentano` for a file stating none (root `CLAUDE.md`, WP-1076). No code read it |
+    | `gui/imports.suggest_instrument` | surfaced already: "The geometry is assumed.", and the row is tagged |
+    | the neutron presets | the caller names a constructor documented as Debye-Scherrer |
+    | GSAS TOF readers | Mike's area; the TOF model refuses any other geometry, so nothing to pick |
+    | `rietx index --geometry` | Mike's area; the same four candidates to every digit as capillary, plate or not stated, on FAP and SRM 660c |
+
+  - *For item 8, a sharper case.* With a loaded calibration the zero is held, so on Bragg-Brentano
+    `mccusker_structural`, `pawley_default` and `profile_only` refine no offset at all. FAP's a goes
+    731(24) ppm off with Rwp 0.284, against -2(6) and 0.091 under `mccusker_default`. SRM 660c goes
+    -157(7), against -12(3). `HOLD_BLOCKED_PLAN` fires and names the zero, not the displacement.
+  - *Blind `decision-check`* over seven calls: its picks are the ones built or recorded above. It sent the recipe geometry and
+    the import form to the maintainer, and found that checkout ignored the geometry.
+  - *`generality-review`* of the `RECIPE_VALUE_DEFAULTED` row read "weak" until it had a silence
+    pair, this file's K measurement and a named constant. All three are in. The row states its one
+    gap: a recipe that flags K with no value refines it from 0.99 unreported.
+  - *Gates* (Windows, `[dev]`): reader, recipe, preset, plan, geometry, joint and GUI files with
+    their slow rows, 2480 passed, 1 skipped, 6 xfailed. Audit, tree-wide, docs and skill files,
+    with the recipe reader, the silence pairs and the text document,
+    fast rows, on the final code: 1290 passed, 9 skipped. The first run came before the
+    named constant and two help texts. Ruff, Vale (0 errors), Sphinx `-W` and CI's lint reports pass.
+    `tests.reader_output` prints the same text as the base (`e9bcab243`). The full suite was not
+    run. The committed GUI build is older than its sources, as on the base, so its two freshness
+    tests are skipped here as CI skips them. No fit's answer moves, so there is no new plot.
+  - *Next.* The maintainer's answers on item 8, the recipe and the import form.
 
 - **2026-12-25 (second entry)** — A joint fit that mixes a Bragg-Brentano pattern with another
   geometry now corrects each pattern's peak positions by that pattern's own geometry. Issue #1555
