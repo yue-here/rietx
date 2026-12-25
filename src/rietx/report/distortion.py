@@ -588,18 +588,29 @@ def _free_paths(result) -> list[str]:
     return [p.path for p in result.parameters if p.vary]
 
 
-def _fit_one_stage(trial, data, free: Iterable[str], name: str):
-    """Refit ``trial`` in one stage freeing ``free`` and nothing else.
+def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
+    """Refit the trial ``ref`` in one stage freeing ``free``, measured as its fit was.
 
-    Run by :meth:`~rietx.refine.Refinement._run_refit`, under the settings the
-    fit ``trial`` was made from ended on, since each χ² here is read against
-    that fit's.  On the default windows a refit of a fit at
-    ``window_slack_deg=0.5`` counted the peak tails between the two as the
-    held block's.  The free set is ``free`` literally: a row the fit held stays
-    held here, and is not counted on one side alone.
+    Each χ² here is read against that fit's, so the refit takes the fit's
+    windows, restraint weight and plan settings, by the route
+    :meth:`~rietx.refine.Refinement.evaluate` takes.  On the default windows a
+    refit of a fit at ``window_slack_deg=0.5`` counted the peak tails between
+    the two as the held block's.  A stage's own ``ftol`` is not taken: a
+    restart has to finish what a fit stopped early did not.
     """
-    trial._free_paths = []
-    return trial._run_refit(data, name, free)
+    from ..strategy.refit import _RestartPlan
+    from ..strategy.staged import refit_stage
+
+    # the settings of the caller's fit's last stage (``Refinement._plan_settings``,
+    # WP-2317 R6), its stop included
+    settings = ref._plan_settings
+    plan = _RestartPlan(
+        stages=[refit_stage(ref._answer_stage, name, free, to_minimum=True)],
+        window_tol=settings["window_area_tol"],
+        correlation_guard=settings["correlation_guard"],
+        phase_support_sigma=settings["phase_support_sigma"],
+        shift_over_esd_tol=settings["shift_over_esd_tol"])
+    return ref.fit(data, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
 
 
 def _amplitudes(phase) -> np.ndarray:
@@ -660,7 +671,8 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
     restricted._pin(paths)
     restricted.set_values({p: 0.0 for p in paths})
     t0 = time.perf_counter()
-    _fit_one_stage(restricted, data, [p for p in free if p not in set(paths)], "restricted")
+    _fit_one_stage(restricted, data, [p for p in free if p not in set(paths)],
+                   mode=result.mode, limits=full._two_theta_limits, name="restricted")
     wall = time.perf_counter() - t0
     cmp = compare_freed(restricted, full)
     fs = result.statistics
@@ -700,7 +712,8 @@ def _restart(full, restricted, data, phase: int, keys: list[BlockKey]):
         seed.update({_AMP.format(phase, i): float(v) for i, v in zip(modes, direction)})
     new = restricted._trial(record=False)
     new.set_values(seed)
-    _fit_one_stage(new, data, _free_paths(full.result_), "restart")
+    _fit_one_stage(new, data, _free_paths(full.result_), mode=full.result_.mode,
+                   limits=full._two_theta_limits, name="restart")
     return new
 
 
@@ -759,7 +772,8 @@ def _reduce(full, data, phase: int, members: list[BlockKey]):
     child = full._trial(record=False)
     child._pin(sorted(paths))
     child.set_values(dict.fromkeys(sorted(paths), 0.0))
-    _fit_one_stage(child, data, [p for p in _free_paths(full.result_) if p not in paths], "reduced")
+    _fit_one_stage(child, data, [p for p in _free_paths(full.result_) if p not in paths],
+                   mode=full.result_.mode, limits=full._two_theta_limits, name="reduced")
     return child
 
 
@@ -830,9 +844,8 @@ def distortion_block_tests(refinement, data, *, hold=None,
     ``refinement`` has been fitted on ``data`` with the blocks' amplitudes
     free.  Each held set gets one restricted refit: its amplitudes set to 0,
     everything else the full fit freed free again, from the full optimum, one
-    stage, under the settings of the last stage that fit ran (its window slack
-    and closing windows among them), so both χ² are read on the same windows.
-    The row reads it against the full fit through
+    stage, on the peak windows and restraint weight that fit ended on, so both
+    χ² are measured alike.  The row reads it against the full fit through
     :func:`~rietx.report.compare_freed` (:func:`block_comparison` for the
     numbers), and carries both fits' statuses and last shifts,
     ``chi2_ordered``, and the held set's collinearity with the rest of the fit

@@ -870,12 +870,14 @@ every shipped fixture are bit-identical.
 `distortion_block_tests` no longer reports a tilt that is not there after a fit with its own
 `window_slack_deg` or with `closing_window_tol`. It holds a block at 0, refits, and reads that χ²
 against the fit's. The refit ran on the default peak windows whatever the fit had used, and ΔBIC
-counted the difference between the two sets of windows as the tilt's. The package's own plans, which
-set neither, give the numbers they gave before.
+counted the difference between the two sets of windows as the tilt's. A plan that frees a magnetic
+width was affected too, since it runs a closing stage unasked. The default settings of a nuclear fit,
+`mccusker_structural` included, give the numbers they gave before.
 
-- *Done.* The three refits of the test (block held, restart, reduced child) run through
-  `Refinement._run_refit`, the route WP-2418 built for the package's other refits (PR #2629, which
-  left this file to us). They free what the fit left free and nothing else.
+- *Done.* The test's three refits (block held, restart, reduced child) take the stage WP-2418's
+  `refit_stage` builds, in the one-stage `_RestartPlan` that `Refinement.evaluate` runs. They keep
+  the solver's own stop where the fit's last stage set a coarse `ftol`, since a restart has to
+  finish what such a fit did not. PR #2629 left this file to us.
 - *Measured* (simulated neutron patterns of SrTiO₃'s I 4/m c m child with no tilt, three seeds, macOS,
   Python 3.12, on `main` `89a9936e1`). ΔBIC of the tilt, which should be about −ln N_eff:
 
@@ -888,7 +890,12 @@ set neither, give the numbers they gave before.
 
   A real block stays found: LaMnO₃'s Γ child with planted modes and the closing stage read 115.8 to
   118.4 before and 106.5 to 114.7 after. A refit that frees nothing now has the fit's own χ² to
-  1e-12 (`tests/test_distortion_block_machinery.py`).
+  1e-12 (`tests/test_distortion_block_machinery.py`). Ten default calls on four children give the
+  same numbers as before.
+- *Found, not changed.* With a Pawley phase fitted beside the child, a refit that frees nothing misses
+  the fit's χ² by up to 14, before and after this change, and `evaluate` misses it in the same way.
+  On two of four simulated patterns with no tilt, ΔBIC then read +0.4 and +2.0. The cause is not
+  known.
 - *Left.* `solve_magnetic` builds its reference fit with a bare stage too. That fix is a pull request
   of its own, since the magnetic solver is being changed elsewhere. Task 2 is unchanged.
 

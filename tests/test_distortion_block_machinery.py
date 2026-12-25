@@ -256,13 +256,13 @@ def test_each_row_copies_compare_freeds_statuses_and_each_results_last_shift(
 
     original = RD._fit_one_stage
 
-    def capped(ref_, data_, free, name):
+    def capped(ref_, data_, free, *, mode, limits, name):
         if name != "restricted":
-            return original(ref_, data_, free, name)
+            return original(ref_, data_, free, mode=mode, limits=limits, name=name)
         # from a start one iteration cannot repair: the zero 0.05° off
         ref_.instrument.zero_shift.value += 0.05
         plan = rx.RefinementPlan(stages=[rx.Stage(name=name, turn_on=list(free), max_iter=1)])
-        return ref_.fit(data_, plan=plan, telemetry=False)
+        return ref_.fit(data_, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
 
     monkeypatch.setattr(RD, "_fit_one_stage", capped)
     short = ref.distortion_block_tests(data, hold=[key], reduced_retest=False).tests[0]
@@ -342,20 +342,30 @@ def test_a_refit_that_frees_nothing_reads_the_fits_own_chi2(last, plan, limits):
     stage = rx.Stage("all", FREE, **last)
     fit = ref.fit(data, plan=rx.RefinementPlan(stages=[stage], **plan),
                   two_theta_limits=limits, telemetry=False).statistics
-    at = RD._fit_one_stage(ref._trial(record=False), data, [], "still").statistics
+    at = RD._fit_one_stage(ref._trial(record=False), data, [], mode="rietveld", limits=limits,
+                           name="still").statistics
     assert at.n_points == fit.n_points
     # nothing is free, so the reduced value has another denominator
     assert data_chi2(at) == pytest.approx(data_chi2(fit), rel=1e-12)
 
 
 @SYN
-def test_a_capped_fit_does_not_cap_its_refits(monkeypatch):
-    """A fit stopped at two iterations is what a restart exists to finish."""
+@pytest.mark.parametrize("early", [{"max_iter": 2}, {"ftol": 1e-2}], ids=["capped", "coarse"])
+def test_a_fit_stopped_early_does_not_stop_its_refits_there(early):
+    """A fit stopped at two iterations or on a coarse ``ftol`` is what a restart exists
+    to finish, so neither stop is the refit's.
+
+    Revert: with the fit's ``ftol`` in the refits, this file's C3_c2 child took 23
+    restarts for 1 and ended 14 higher in χ².
+    """
     ref, data = _null_ref()
-    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", FREE, max_iter=2)]),
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", FREE, **early)]),
             telemetry=False)
+    refit = RD._fit_one_stage(ref._trial(record=False), data, FREE, mode="rietveld",
+                              limits=None, name="again")
+    assert (refit.status, refit.stages[-1].ftol) == ("converged", None)
     row = ref.distortion_block_tests(data, reduced_retest=False).tests[0]
-    assert row.status_restricted == "converged"
+    assert (row.status_restricted, row.chi2_ordered) == ("converged", True)
 
 
 # --------------------------------------------------------------------------
