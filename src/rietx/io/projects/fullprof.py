@@ -216,6 +216,7 @@ from ...crystallography.twins import (
 )
 from ...schemas.common import Diagnostic, Parameter
 from ..formats.base import decode
+from ._held_widths import gaussian_negative_above, hold_at
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -2334,13 +2335,17 @@ def _read_npatt(cur: _Cursor, path: Path, model: FullProfModel,
 
     for index in range(1, model.control["nph"] + 1):
         _read_npatt_phase(cur, path, index, views)
+    # The atoms are the file's, so an isotope one neutron pattern's LINE 12
+    # names is that isotope in the X-ray patterns too, whose LINE 12 cannot.
+    isotopes = {nam: user for view in views
+                for nam, user in view.user_scatterers.items()}
     for view in views:
         # The view is the single-pattern file this pattern would be, which
         # declares the phases it holds: those whose JCONTR names it.
         view.control["nph"] = len(view.phases)
         for ph in view.nuclear_phases:
             for atom in ph.atoms:
-                if (user := view.user_scatterers.get(atom.species_raw.upper())):
+                if (user := isotopes.get(atom.species_raw.upper())):
                     atom.species = user[1]
 
     # One R_Bragg comment per phase per pattern, each naming its pattern; they
@@ -5324,6 +5329,544 @@ def _select_pattern(model: FullProfModel, dataset: int | None) -> FullProfModel:
             f"contributing to it (every phase's JCONTR is 0 there), so it "
             f"states no model to build: {named}.")
     return view
+
+
+#: What FullProf's ``Npr = 7`` states about one phase's peak shape, and so what
+#: must agree before an instrument can stand for several phases.
+_SHAPE_COLUMNS = ("u", "v", "w", "x", "y", "gausiz", "asy1", "asy2", "asy3",
+                  "asy4", "s_l", "d_l")
+
+
+def _stated(phase: FullProfPhase, key: str) -> float:
+    value = phase.profile.get(key)
+    return 0.0 if value is None else float(value.value)
+
+
+def _added_widths(phase: FullProfPhase) -> dict[str, float]:
+    """The non-zero size and strain parameters (``LorSiz``, ``Str1`` to
+    ``Str3``, ``S_HKL``) that broaden ``phase`` beyond U to GauSiz."""
+    strain = [name for lines in _STRAIN_QUARTIC_LINES.values()
+              for line in lines for name in line]
+    return {_column_label(key): _stated(phase, key)
+            for key in dict.fromkeys(("lorsiz", "str1", "str2", "str3", *strain))
+            if _stated(phase, key)}
+
+
+def _shape(phase: FullProfPhase) -> dict:
+    """What decides ``phase``'s peak shape, by the file's own column names."""
+    return {
+        "Npr": int(phase.control["npr"]),
+        **{_column_label(key): _stated(phase, key) for key in _SHAPE_COLUMNS},
+        **_added_widths(phase),
+        "Size-Model": phase.size_model or 0,
+        "Strain-Model": phase.strain_model or 0}
+
+
+def _the_phase(view: FullProfModel, phase: str | None, where: str
+               ) -> FullProfPhase:
+    """The phase whose peak shape :func:`to_instrument` reads."""
+    names = ", ".join(repr(ph.name) for ph in view.phases)
+    chosen = [ph for ph in view.phases if phase is None or ph.name == phase]
+    if not chosen:
+        raise FullProfPcrError(
+            f"{where}: phase={phase!r} names no phase of this pattern (its "
+            f"phases: {names})")
+    shapes = [_shape(ph) for ph in chosen]
+    differ = [key for key in dict.fromkeys(k for s in shapes for k in s)
+              if len({s.get(key, 0.0) for s in shapes}) > 1]
+    if differ:
+        raise FullProfPcrError(
+            f"{where}: the {len(chosen)} phases "
+            f"{'of this pattern' if phase is None else f'named {phase!r}'} state "
+            f"different {', '.join(differ)}, and an instrument has one peak "
+            f"shape. "
+            + (f"Pass phase= to choose the phase whose shape to read (its "
+               f"phases: {names})" if phase is None else
+               "Give each phase its own name in the file, then pass phase="))
+    return chosen[0]
+
+
+def _total_widths(ph: FullProfPhase, where: str) -> dict[str, float]:
+    """rietx's U, V, W, X, Y for ``ph``'s ``Npr = 7`` total widths, or a
+    refusal naming what they leave out (:func:`to_instrument`)."""
+    from ...model.profiles.caglioti import lorentzian_negative_above
+
+    of = f"{where}: phase {ph.name!r}"
+    npr = int(ph.control["npr"])
+    if npr != 7:
+        raise FullProfPcrError(
+            f"{of} has Npr = {npr}, "
+            + ("which takes the pattern's default shape and states no S_L, D_L "
+               "of its own" if npr == 0 else
+               "a peak shape whose widths and mixing rietx's profile does not "
+               "share")
+            + ". Only Npr = 7, the Thompson-Cox-Hastings pseudo-Voigt, is read "
+            "onto an instrument. Refine the file with Npr = 7 in FullProf, or "
+            "calibrate the instrument in rietx")
+    if broad := _added_widths(ph):
+        raise FullProfPcrError(
+            f"{of} adds width of its own through a size or strain model "
+            f"(Size-Model {ph.size_model or 0}, Strain-Model "
+            f"{ph.strain_model or 0}): "
+            f"{', '.join(f'{k} = {v:g}' for k, v in broad.items())}. An "
+            f"instrument has no such term. Pass phase= to read a phase without "
+            f"one, or set these to 0 in the file and refine the broadening in "
+            f"rietx")
+    asymmetry = {_column_label(key): _stated(ph, key)
+                 for key in ("asy1", "asy2", "asy3", "asy4") if _stated(ph, key)}
+    if asymmetry:
+        raise FullProfPcrError(
+            f"{of} has {', '.join(f'{k} = {v:g}' for k, v in asymmetry.items())}, "
+            f"FullProf's empirical asymmetry (manual eq. 3.29), which rietx does "
+            f"not have. Set Asy1 to Asy4 to 0 in the file to read the widths "
+            f"without it, then refine instrument.geometry.axial_sl and axial_hl")
+    # HG² = U tan² + V tan + W + IG/cos² and 1/cos² = 1 + tan², so IG folds
+    # into both U and W. HL = X tan + Y/cos, whose letters rietx swaps.
+    u, v, w, x, y, ig = (_stated(ph, key)
+                         for key in ("u", "v", "w", "x", "y", "gausiz"))
+    widths = {"u": u + ig, "v": v, "w": w + ig, "x": y, "y": x}
+    if not all(math.isfinite(value) for value in widths.values()):
+        raise FullProfPcrError(f"{of} states a width that is not a finite number")
+    stated = (f"U = {u:g}, V = {v:g}, W = {w:g}, GauSiz = {ig:g}, X = {x:g}, "
+              f"Y = {y:g}")
+    if widths["w"] < 0.0 or (
+            edge := gaussian_negative_above(widths["u"], v, widths["w"])) < 180.0:
+        at = "at 2θ = 0°" if widths["w"] < 0.0 else f"above 2θ = {edge:.3f}°"
+        raise FullProfPcrError(
+            f"{of} states {stated}, whose Gaussian FWHM² is negative {at}, and "
+            f"a negative variance is not a shape. Refine the instrument profile "
+            f"from rietx's own start instead")
+    if y < 0.0 or (edge := lorentzian_negative_above(widths["x"],
+                                                     widths["y"])) < 180.0:
+        at = "at 2θ = 0°" if y < 0.0 else f"above 2θ = {edge:.3f}°"
+        raise FullProfPcrError(
+            f"{of} states {stated}, whose Lorentzian FWHM is negative {at}, "
+            f"and a negative width is not a shape. Refine the instrument "
+            f"profile from rietx's own start instead")
+    return widths
+
+
+def _the_wavelengths(view: FullProfModel, where: str) -> tuple[float, float, float]:
+    """``(Lambda1, Lambda2, Ratio)``, with ``Ratio`` 0 where one line is all
+    the file computes, or a refusal."""
+    lam1, lam2, ratio = (float(view.pattern[key])
+                         for key in ("lambda1", "lambda2", "ratio"))
+    if not all(map(math.isfinite, (lam1, lam2, ratio))) or lam1 <= 0.0:
+        raise FullProfPcrError(
+            f"{where}: Lambda1 = {lam1!r}, Lambda2 = {lam2!r}, Ratio = "
+            f"{ratio!r} state no wavelength")
+    slot = view.zero_shift.get("lambda_slot")
+    if slot is not None and slot.codeword and slot.value != lam1:
+        raise FullProfPcrError(
+            f"{where}: Lambda1 is {lam1:g} and the refined Lambda on the "
+            f"zero-shift line is {slot.value:g}, so the file states two "
+            f"wavelengths. Make them equal in the file")
+    if ratio == 0.0 or lam2 == lam1:
+        return lam1, lam1, 0.0
+    if lam2 <= 0.0:
+        raise FullProfPcrError(
+            f"{where}: Ratio = {ratio:g} gives weight to a second wavelength, "
+            f"and Lambda2 is {lam2:g}")
+    if view.job == 1:
+        raise FullProfPcrError(
+            f"{where}: a neutron pattern with a second wavelength (Lambda2 = "
+            f"{lam2:g}, Ratio = {ratio:g}), and rietx's neutron source has one. "
+            f"Set Ratio to 0 in the file, and declare a λ/n contamination on "
+            f"instrument.source.harmonics")
+    return lam1, lam2, ratio
+
+
+def to_instrument(model: FullProfModel, instrument, *,
+                  phase: str | None = None, dataset: int | None = None,
+                  diagnostics: list[Diagnostic] | None = None):
+    """The ``Instrument`` a ``.pcr``'s wavelength, zero and widths state.
+
+    Parameters
+    ----------
+    model
+        The file as :func:`read_fullprof_pcr` read it.
+    instrument
+        What supplies everything the file does not, such as the geometry and
+        the background. A changed copy is returned, and the one passed in
+        never changes.
+    phase
+        The phase whose peak shape to read, where the pattern's phases state
+        different ones. ``None`` is refused where they differ.
+    dataset
+        The pattern of a multi-pattern (``NPATT``) file, counted from 0, as
+        :func:`to_structure` takes it.
+    diagnostics
+        A list that gets one ``FULLPROF_PROFILE_ADJUSTED`` (``info``) per
+        value the read raised or widened a bound for, and
+        one ``FULLPROF_INSTRUMENT_DIFFERS`` (``warning``) per term of the
+        file's calculated pattern that the returned instrument computes
+        differently. ``None`` reads silently and returns the same instrument.
+
+    Notes
+    -----
+    **The widths are totals.** A ``.pcr`` states each phase's instrument and
+    sample broadening in one number, and does not say how to divide them. This
+    call puts the whole on the instrument, as the TOPAS reader's does. The
+    calculated pattern is the file's, and a crystallite size or strain refined
+    from there measures only what the phase adds to the file's total, so it
+    means nothing as a size. For a size, calibrate the instrument on a
+    standard.
+
+    The file gives these, and each comes back held (``vary=False``):
+
+    - the wavelength, or the two of an X-ray doublet with ``Ratio`` as the
+      second line's weight;
+    - ``zero_shift``, FullProf's ``Zero`` in degrees with the same sign;
+    - U, V, W, X, Y, from ``Npr = 7`` (manual eqs 3.24 and 3.25; Thompson, Cox
+      & Hastings 1987, J. Appl. Cryst. 20, 79-83), whose FWHMs in degrees 2θ
+      are H_G² = U·tan²θ + V·tanθ + W + GauSiz/cos²θ and H_L = X·tanθ +
+      Y/cosθ. So ``u`` = U + GauSiz, ``v`` = V, ``w`` = W + GauSiz (1/cos²θ is
+      1 + tan²θ), and the Lorentzian letters swap: ``x`` = Y and ``y`` = X;
+    - ``axial_sl`` and ``axial_hl``, FullProf's ``S_L`` and ``D_L`` (Finger,
+      Cox & Jephcoat 1994, J. Appl. Cryst. 27, 892-900);
+    - on a Bragg-Brentano instrument, a non-zero ``SyCos`` as
+      ``sample_displacement`` and ``SySin`` as ``sample_transparency``, the
+      inverse of what :func:`write_fullprof_pcr` writes (manual eqs 3.37 and
+      3.38).
+
+    Refused, each naming the file and what to change: phases whose shapes
+    differ with no ``phase=``; a peak shape other than ``Npr = 7``; a size or
+    strain model that adds width; ``Asy1`` to ``Asy4`` other than 0; an
+    instrument of the other radiation; ``SyCos`` or ``SySin`` on another
+    geometry; an ``Ilo`` other than 0 or 3; and a width that goes negative
+    below 2θ = 180°.
+    """
+    from ...model.profiles.caglioti import _MIN_GAMMA_G2
+    from ...schemas.instrument import EmissionLine, Instrument, ProfileTCHZ
+
+    if not isinstance(instrument, Instrument):
+        raise TypeError(
+            f"instrument must be a rietx.Instrument, which gives the geometry "
+            f"the file does not state, not {type(instrument).__name__}")
+    view = _select_pattern(model, dataset)
+    where = view.path or "<model>"
+    if model.patterns:
+        where += f": pattern {(dataset or 0) + 1}"
+    kind, words, make = (
+        ("neutron_cw", "neutron", "rx.Instrument.constant_wavelength_neutron")
+        if view.job == 1 else
+        ("xray_cw", "X-ray", "rx.Instrument.bragg_brentano"))
+    if instrument.source.kind != kind:
+        raise FullProfPcrError(
+            f"{where}: Job = {view.job} is constant-wavelength {words} data, and "
+            f"the instrument passed has a {instrument.source.kind!r} source. "
+            f"Pass a constant-wavelength {words} instrument, such as {make}(…)")
+    if not isinstance(instrument.profile, ProfileTCHZ):
+        raise FullProfPcrError(
+            f"{where}: the instrument passed has a "
+            f"{type(instrument.profile).__name__} profile, and Npr = 7 reads "
+            f"into a ProfileTCHZ")
+    ilo = int(view.control["ilo"])
+    if ilo not in (0, 3):
+        raise FullProfPcrError(
+            f"{where}: Ilo = {ilo} asks for a Lorentz-polarisation correction "
+            f"rietx does not compute (manual p. 70), so the intensities would "
+            f"differ at every angle. Ilo 0 and 3 are read")
+    ph = _the_phase(view, phase, where)
+    widths = _total_widths(ph, where)
+    s_l, d_l = _stated(ph, "s_l"), _stated(ph, "d_l")
+    if s_l < 0.0 or d_l < 0.0:
+        raise FullProfPcrError(
+            f"{where}: phase {ph.name!r} has S_L = {s_l:g} and D_L = {d_l:g}, "
+            f"and a length over the detector distance is not negative")
+    lam1, lam2, ratio = _the_wavelengths(view, where)
+    zero, sycos, sysin = (float(view.zero_shift[key].value)
+                          if key in view.zero_shift else 0.0
+                          for key in ("zero", "sycos", "sysin"))
+    geometry = instrument.geometry
+    if sycos or sysin:
+        if geometry.kind != "bragg_brentano":
+            raise FullProfPcrError(
+                f"{where}: SyCos = {sycos:g} and SySin = {sysin:g} shift every "
+                f"peak by an amount that depends on the angle, and only a "
+                f"bragg_brentano geometry has both terms (sample_displacement, "
+                f"sample_transparency). The instrument passed is "
+                f"{geometry.kind!r}. Set both to 0 in the file to read it "
+                f"without them")
+        if sysin > 0.0:
+            raise FullProfPcrError(
+                f"{where}: SySin = {sysin:g} is a negative sample transparency, "
+                f"which rietx's bound at 0 does not take. Set it to 0 in the "
+                f"file to read it without the term")
+
+    out = instrument.model_copy(deep=True)
+
+    def hold(path: str, column: str, value: float, *, floored: bool = False,
+             floor: float = -math.inf) -> None:
+        param = out
+        for part in path.split("."):
+            param = getattr(param, part)
+        moved = []
+        stated = value
+        if value < floor:
+            value = floor
+            moved.append(f"raised to {value:g}, the floor this package holds "
+                         f"the Gaussian variance Γ_G² at, as a stored W is")
+        moved += hold_at(param, value, floored=floored)
+        if moved and diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="FULLPROF_PROFILE_ADJUSTED",
+                where=[f"instrument.{path}"],
+                message=(f"{where}: {column} gives {stated:g}, "
+                         + "; and ".join(moved)
+                         + ". The value is held (vary=False).")))
+
+    if view.job == 1:
+        hold("source.wavelength", "Lambda1", lam1, floored=True)
+    else:
+        out.source.lines = [EmissionLine(wavelength=lam1)] + ([EmissionLine(
+            wavelength=lam2, weight=Parameter(value=ratio, min=0.0))]
+            if ratio else [])
+        for line in out.source.lines:
+            line.wavelength.vary = line.weight.vary = False
+    hold("zero_shift", "Zero", zero)
+    hold("profile.u", "U + GauSiz", widths["u"])
+    hold("profile.v", "V", widths["v"])
+    hold("profile.w", "W + GauSiz", widths["w"], floored=True,
+         floor=_MIN_GAMMA_G2)
+    hold("profile.x", "Y", widths["x"], floored=True)
+    hold("profile.y", "X", widths["y"])
+    hold("geometry.axial_sl", "S_L", s_l)
+    hold("geometry.axial_hl", "D_L", d_l)
+    if sycos:
+        hold("geometry.sample_displacement", "SyCos", -sycos * math.pi / 180.0
+             * float(geometry.goniometer_radius_mm) / 2.0)
+    if sysin:
+        hold("geometry.sample_transparency", "SySin", -sysin * math.pi / 180.0)
+    if diagnostics is not None:
+        diagnostics.extend(_differs(view, out, s_l, d_l, where))
+    return out
+
+
+def _differs(view: FullProfModel, out, s_l: float, d_l: float,
+             where: str) -> list[Diagnostic]:
+    """One report per term of the file's pattern ``out`` computes differently."""
+    found: list[tuple[str, str, float]] = []
+    if s_l or d_l:
+        limit = float(view.pattern["asylim"])
+        found.append(("instrument.geometry.axial_sl", (
+            f"S_L = {s_l:g} and D_L = {d_l:g} are set, and FullProf computes "
+            f"the same Finger-Cox-Jephcoat asymmetry its own way, below 2θ = "
+            f"AsyLim = {limit:g}° only, where rietx applies it at every angle. "
+            f"Peak heights differ: by up to 3.6 % of the largest peak on "
+            f"FullProf's fluorapatite example"), s_l))
+    if view.job == 0:
+        # manual eq. 3.26: Lp ~ 1 - K + K·Cthm·cos²2θ, K = 0.5 unless Ilo = 3
+        k = float(view.pattern["rpolarz"]) if int(view.control["ilo"]) == 3 else 0.5
+        cthm = float(view.pattern["cthm"])
+        total = 1.0 - k + k * cthm
+        fraction = (1.0 - k) / total if total else math.inf
+        have = float(out.source.polarization.value)
+        if abs(fraction - have) > 1e-3:
+            found.append(("instrument.source.polarization", (
+                f"Cthm = {cthm:g}"
+                + (f" and Rpolarz = {k:g}" if k != 0.5 else "")
+                + f" is a polarisation fraction of {fraction:.4g} (manual eq. "
+                f"3.26), and the instrument passed has {have:.4g}, which is "
+                f"kept"), fraction))
+    mur = float(view.pattern["mur"])
+    if mur and mur != (out.geometry.mu_r or 0.0):
+        found.append(("instrument.geometry.mu_r", (
+            f"muR = {mur:g} is the file's absorption correction, and the "
+            f"instrument passed has mu_r = {out.geometry.mu_r}, which is kept"),
+            mur))
+    return [Diagnostic(level="warning", code="FULLPROF_INSTRUMENT_DIFFERS",
+                       where=[path], value=value, message=f"{where}: {message}.")
+            for path, message, value in found]
+
+
+@dataclass(frozen=True)
+class FullProfJoint:
+    """What a multi-pattern ``.pcr`` states, as :func:`rietx.refine_joint`
+    takes it. Each field is named as the argument it goes to::
+
+        rx.refine_joint(data, joint.structure, joint.instruments,
+                        declare=joint.declare, weights=joint.weights)
+    """
+
+    #: one :class:`~rietx.schemas.Structure` per pattern, the same phases and
+    #: atoms in each
+    structure: list
+    #: one :class:`~rietx.schemas.Instrument` per pattern
+    instruments: list
+    #: the :class:`~rietx.schemas.Declaration`: each phase's cell per pattern
+    #: where the file refines or states it per pattern, and the call's own
+    #: defaults for the rest
+    declare: object
+    #: ``W_PAT`` over its mean, or ``None`` where the file weighs its patterns
+    #: alike
+    weights: list | None
+
+
+def _one_per_pattern(value, n: int, name: str, where: str) -> list:
+    if isinstance(value, (list, tuple)) and len(value) == n:
+        return list(value)
+    given = (f"{len(value)}" if isinstance(value, (list, tuple))
+             else type(value).__name__)
+    raise FullProfPcrError(
+        f"{where}: {name}= takes a list with one entry per pattern, {n} here "
+        f"in the file's order, not {given}")
+
+
+def to_joint(model: FullProfModel, instruments, *,
+             phase=None, drop_parameter_ties: bool = False,
+             cell_limits: bool = True,
+             diagnostics: list[Diagnostic] | None = None) -> FullProfJoint:
+    """The joint refinement a multi-pattern (``NPATT``) ``.pcr`` states.
+
+    Parameters
+    ----------
+    model
+        The file as :func:`read_fullprof_pcr` read it.
+    instruments
+        One :class:`~rietx.schemas.Instrument` per pattern, in the file's
+        order. Each gives what the file does not, as in :func:`to_instrument`.
+    phase
+        The phase whose peak shape :func:`to_instrument` reads: one name for
+        every pattern, or a list with one name or ``None`` per pattern.
+    drop_parameter_ties, cell_limits
+        As :func:`to_structure` takes them.
+    diagnostics
+        A list that gets what :func:`to_structure` and :func:`to_instrument`
+        report on each pattern, and one ``FULLPROF_PHASE_NOT_IN_PATTERN``
+        (``info``) per phase and pattern with ``JCONTR = 0``.
+
+    Notes
+    -----
+    Every pattern gets every phase, since a joint refinement has one list. A
+    phase the file leaves out of a pattern (``JCONTR = 0``) is there with
+    ``scale`` 0, and that pattern's own parameters of it are held
+    (``vary=False``), so no plan frees them.
+
+    The atoms are shared, as in the file. A phase's cell is shared where every
+    pattern it contributes to states the same values and codewords. Otherwise
+    ``declare`` refines it per pattern, and ``FULLPROF_TIE_DROPPED`` reports a
+    codeword that tied part of it across patterns. Scale, preferred
+    orientation and every instrument term are per pattern, the joint call's own
+    default.
+
+    ``W_PAT`` weighs each pattern's χ² in FullProf's sum (manual eq. 3.4), and
+    FullProf normalises the weights to sum to 1, so only their ratios matter.
+    :func:`rietx.refine_joint` multiplies the same χ² by ``weights``, which come
+    back with a mean of 1.
+
+    The patterns, their fitted ranges and their excluded regions stay on
+    ``model.patterns[N]``.
+
+    Refused before anything is built: a single-pattern file, a list of the
+    wrong length, and a non-zero ``Bov``, the overall displacement factor each
+    pattern adds to every atom's B.
+    """
+    from ...schemas.declaration import Declaration
+
+    where = model.path or "<model>"
+    n = len(model.patterns)
+    if n < 2:
+        raise FullProfPcrError(
+            f"{where}: this file refines one pattern, so there is no joint "
+            f"refinement to build. Call to_structure(model) and "
+            f"to_instrument(model, instrument)")
+    instruments = _one_per_pattern(instruments, n, "instruments", where)
+    named = ([phase] * n if phase is None or isinstance(phase, str)
+             else _one_per_pattern(phase, n, "phase", where))
+    for k, view in enumerate(model.patterns):
+        for ph in view.phases:
+            if _stated(ph, "bov"):
+                raise FullProfPcrError(
+                    f"{where}: phase {ph.name!r} has Bov = "
+                    f"{_stated(ph, 'bov'):g} in pattern {k + 1}, an overall B "
+                    f"FullProf adds to every atom's Biso. Add it to each Biso "
+                    f"in the file and set Bov to 0")
+
+    built, optics = [], []
+    for k, view in enumerate(model.patterns):
+        found: list[Diagnostic] = []
+        built.append(to_structure(
+            model, dataset=k, drop_parameter_ties=drop_parameter_ties,
+            cell_limits=cell_limits, diagnostics=found))
+        # a phase is counted within its pattern there and within the file here
+        order = [ph.index - 1 for ph in view.phases]
+        in_file = partial(re.sub, r"\bphases\.(\d+)",
+                          lambda m, order=order: f"phases.{order[int(m[1])]}")
+        reports = [d.model_copy(update={
+            "where": [in_file(p) for p in d.where],
+            "message": in_file(d.message),
+            "suggestion": d.suggestion and in_file(d.suggestion)})
+            for d in found]
+        found = []
+        optics.append(to_instrument(model, instruments[k], phase=named[k],
+                                    dataset=k, diagnostics=found))
+        reports += [d.model_copy(update={
+            "where": [f"pattern.{k}.{p}" for p in d.where]}) for d in found]
+        for d in reports:
+            # the atoms are shared, so each pattern's build reports them again
+            if diagnostics is not None and d not in diagnostics:
+                diagnostics.append(d)
+
+    phases: list[list] = [[] for _ in range(n)]
+    per_pattern: list[str] = []
+    for i in range(int(model.control["nph"])):
+        mine = {k: (ph, built[k].phases[at])
+                for k, view in enumerate(model.patterns)
+                for at, ph in enumerate(view.phases) if ph.index == i + 1}
+        cells = [{key: (v.value, v.code) for key, v in ph.cell.items()}
+                 for ph, _ in mine.values()]
+        split = any(cell != cells[0] for cell in cells[1:])
+        if split:
+            per_pattern.append(f"phases.{i}.cell.*")
+            tied = []
+            for key in cells[0]:
+                numbers = [cell[key][1].number for cell in cells if cell[key][1]]
+                if len(set(numbers)) < len(numbers):
+                    tied.append(key)
+            if tied and diagnostics is not None:
+                diagnostics.append(Diagnostic(
+                    level="warning", code="FULLPROF_TIE_DROPPED",
+                    where=[f"phases.{i}.cell.{key}" for key in tied],
+                    message=(f"{where}: one codeword ties cell "
+                             f"{', '.join(tied)} of phase "
+                             f"{next(iter(mine.values()))[0].name!r} across "
+                             f"patterns, and other cell values or codewords "
+                             f"differ between them, so the whole cell is "
+                             f"refined per pattern without that tie."),
+                    suggestion="Leave the cell out of declare.per_pattern to "
+                               "share it, after giving every structure the "
+                               "same cell."))
+        stand_in = next(iter(mine.values()))
+        for k in range(n):
+            if k in mine:
+                phases[k].append(mine[k][1])
+                continue
+            absent = stand_in[1].model_copy(deep=True)
+            absent.scale.value, absent.scale.vary = 0.0, False
+            if absent.preferred_orientation is not None:
+                absent.preferred_orientation.r.vary = False
+            if split:
+                for key in _CELL_COLUMNS:
+                    getattr(absent.cell, key).vary = False
+            phases[k].append(absent)
+            if diagnostics is not None:
+                diagnostics.append(Diagnostic(
+                    level="info", code="FULLPROF_PHASE_NOT_IN_PATTERN",
+                    where=[f"pattern.{k}.phases.{i}.scale"], value=0.0,
+                    message=(f"{where}: phase {stand_in[0].name!r} does not "
+                             f"contribute to pattern {k + 1} (JCONTR = 0), so "
+                             f"its scale there is held at 0.")))
+
+    weights = None
+    stated = model.pattern_weights
+    if stated is not None and len(set(stated)) > 1:
+        weights = [w * n / sum(stated) for w in stated]
+    return FullProfJoint(
+        structure=[s.model_copy(update={"phases": ps})
+                   for s, ps in zip(built, phases, strict=True)],
+        instruments=optics, declare=Declaration(per_pattern=per_pattern),
+        weights=weights)
 
 
 def _fmt(v: float) -> str:
