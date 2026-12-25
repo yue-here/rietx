@@ -4083,7 +4083,8 @@ def exports_at(tmp_path_factory, pattern_file):
     project = _open(session, tmp_path_factory.mktemp("exports") / "exports.rex", pattern_file)
     # the series export's own gate, which the drawn curve plays no part in
     session._need_series_answer = lambda: SimpleNamespace(
-        write_csv=lambda path: Path(path).write_text("a series\n", encoding="utf-8"))
+        write_csv=lambda path, paths: Path(path).write_text("a series\n", encoding="utf-8"),
+        paths=lambda: [], entries=[], agreement_phases=lambda: [])
 
     def write() -> dict:
         out = {}
@@ -5564,11 +5565,14 @@ def test_the_series_table_export_refuses_before_a_series(blank, tmp_path, patter
 
 
 def test_the_series_table_export_is_the_series_results_table(series):
-    """The export writes ``SeriesResult.to_table`` and nothing of its own (WP-2243 task 12).
+    """The export writes ``SeriesResult.to_table`` and nothing of its own (WP-2243 task 12),
+    over every curve the Results step plots: it held the refined parameters alone.
 
     The header and the row count are the library's own.
     """
     import csv
+
+    from rietx.gui.series import shown_paths
 
     session, client, _ = series
     status, out = client.post("/api/export/series_table", {})
@@ -5576,8 +5580,16 @@ def test_the_series_table_export_is_the_series_results_table(series):
     assert out["name"] == "series.csv"
     with open(out["path"], newline="", encoding="utf-8") as fh:
         rows = list(csv.reader(fh))
-    header, table = session._series_run["result"].to_table()
+    result = session._series_run["result"]
+    shown = [t["path"] for t in client.get("/api/series/result")[1]["trajectories"]]
+    assert shown == shown_paths(result)
+    header, table = result.to_table(paths=shown)
     assert rows[0] == header
+    # what the default table held keeps its place, and the rest follows it
+    default = result.to_table()[0]
+    assert header[:len(default)] == default
+    assert header[len(default):] == ["qpa.LaB6", "qpa.LaB6_esd", "r_bragg.LaB6"]
+    assert float(rows[1][header.index("qpa.LaB6")]) == 100.0
     assert len(rows) - 1 == len(table) == 3
     assert [r[1] for r in rows[1:]] == ["T300", "T400", "T500"]
 

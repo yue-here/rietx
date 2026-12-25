@@ -2446,7 +2446,7 @@ class SequentialRefinement:
                 # Every rung the chain tried raised: the pattern never returned
                 # a fit at all — a different failure from a rejected one, which
                 # is a *result*, handled by the quarantine below with no policy.
-                failure = SeriesFailure(index=k, label=names[k],
+                failure = SeriesFailure(index=k, label=names[k], x=xs[k],
                                         exception=raised[tried[-1]])
                 if on_error == "raise":
                     last_raise.series_failed = failure

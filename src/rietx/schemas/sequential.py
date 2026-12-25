@@ -845,8 +845,9 @@ class SeriesFailure(Base):
     never finishing — ``LinAlgError: SVD did not converge``, and anything
     else a solver can raise on a genuinely near-singular Jacobian.
 
-    ``index``/``label`` place it in the series exactly as
-    :class:`SeriesEntry` does; ``exception`` is ``repr(exc)`` (the type and
+    ``index``/``label``/``x`` place it in the series exactly as
+    :class:`SeriesEntry` does, ``x`` being ``None`` where the series was given
+    no coordinate and in a document stored before the field; ``exception`` is ``repr(exc)`` (the type and
     message, never the traceback — this is a summary field like the rest of
     this module, not a debugging dump) of the **last** rung's exception,
     captured where ``SequentialRefinement`` caught it.
@@ -855,6 +856,7 @@ class SeriesFailure(Base):
     index: int
     label: str
     exception: str
+    x: float | None = None
 
 
 class MagneticOnset(Base):
@@ -1742,8 +1744,8 @@ class SeriesResult(Base):
     # -- tabular export ------------------------------------------------
     def to_table(self, *, paths: list[str] | None = None
                  ) -> tuple[list[str], list[list]]:
-        """``(header, rows)``: one row per pattern, a column per path (+ esd
-        where that kind of path has one).
+        """``(header, rows)``: one row per pattern attempted, a column per path
+        (+ esd where that kind of path has one).
 
         The wide form is what gets plotted or pasted into a paper; the columns
         are ``index, label, x, status, rung, rwp, gof, <path>, <path>_esd, …``.
@@ -1751,6 +1753,13 @@ class SeriesResult(Base):
         much should I trust this point": a rescued point is a good fit whose
         starting values did not come from its neighbour, and a table that hides
         that reads as a continuous trajectory.
+
+        **A pattern on which every attempt raised is a row too**, in index
+        order, from :attr:`failures`: its status is ``failed`` and every number
+        but its place is blank.  Without it the pattern would read as one never
+        measured.  So a series with failures has more rows than
+        :attr:`entries`: key a row by its ``index``.  A pattern a cancelled run
+        never reached is in no list here and has no row.
 
         **A path is resolved by** :meth:`resolve_trajectory`, **the same one
         authority the plots and the GUI use** (WP-1310, issue #162), so a
@@ -1809,6 +1818,14 @@ class SeriesResult(Base):
                 value, stderr = resolved[p].get(i, (None, None))
                 row += [value, stderr] if esd else [value]
             rows.append(row)
+        # the axis falls back to the index as ``x`` does, and only where the
+        # series has no coordinate: an older document's failure lost its own
+        no_axis = all(e.x is None for e in self.entries)
+        for f in self.failures:
+            xv = float(f.index) if f.x is None and no_axis else f.x
+            row = [f.index, f.label, xv, "failed"]
+            rows.append(row + [None] * (len(header) - len(row)))
+        rows.sort(key=lambda row: row[0])
         return header, rows
 
     def write_csv(self, path: str | Path, *, delimiter: str | None = None,

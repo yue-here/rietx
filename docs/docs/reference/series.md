@@ -367,7 +367,7 @@ Both are `None` in a document written before they existed, and `moved_paths` the
 
 ### Tables and CSV files
 
-`SeriesResult.to_table` returns `(header, rows)` in wide form, one row per pattern with a value and an esd per parameter.
+`SeriesResult.to_table` returns `(header, rows)` in wide form, one row per pattern attempted with a value and an esd per parameter.
 `SeriesResult.write_csv` writes it, with a tab delimiter for a `.tsv` or `.tab` suffix and a comma otherwise.
 The columns are `index`, `label`, the axis, `status`, `rung`, `rwp` and `gof`, then each path followed by its `_esd` column.
 `rung` travels beside `status`, because a point refitted from the starting models is a good fit whose start did not come from its neighbour.
@@ -383,6 +383,10 @@ Where a trajectory skips a pattern, the table still has a row for it and leaves 
 
 The axis column takes `SeriesResult.x_label`, unless that name is already one of the fixed columns, in which case it is `x`.
 A series with no coordinate has the `x_label` `"index"`, which is such a name.
+
+A pattern on which every attempt raised has a row whose `status` is `failed`.
+It holds the pattern's place, `SeriesFailure.x` being its coordinate, and no other number.
+A row is therefore found by its `index`, and never by its place among `SeriesResult.entries`.
 
 ## Magnetic moment across a transition
 

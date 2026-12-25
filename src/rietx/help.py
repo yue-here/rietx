@@ -8710,8 +8710,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Patterns that failed",
         description=(
             "Every pattern on which every rung of the ladder raised an exception, so "
-            "the chain has no entry for it: its index, its label and the last "
-            "exception. An empty list means every pattern returned a fit."
+            "the chain has no entry for it: its index, its label, its coordinate and the "
+            "last exception. An empty list means every pattern returned a fit."
         ),
     ),
     "SeriesResult.n_failed": HelpEntry(

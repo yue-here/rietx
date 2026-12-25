@@ -6451,7 +6451,8 @@ class GuiSession:
             elif kind == "script":
                 target.write_text(body["script"], encoding="utf-8")
             elif kind == "series_table":
-                series.write_csv(target)  # type: ignore[union-attr]
+                # every curve the Results step plots, the fractions included
+                series.write_csv(target, paths=series_mod.shown_paths(series))  # type: ignore
             elif kind == "instrument_profile":
                 from ..io.instrument_profile import save_instrument_profile
 

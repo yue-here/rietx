@@ -523,9 +523,9 @@ def trace(series: SeriesResult,
     Every pattern the chain was given is a point, a failed one included, in
     index order — the order the chain is numbered in, which is the scrubber's
     axis.  ``x`` is the pattern's series coordinate, the entry's own
-    (``SeriesEntry.x``), and for a failed pattern, which has no entry, the
-    one ``coordinates`` (the staged members' ``x``) gives at its index, or
-    ``None``.  ``marks`` are the codes of the series verdicts naming the
+    (``SeriesEntry.x``, or ``SeriesFailure.x`` for one that failed).  A failure
+    stored before it had that field takes the one ``coordinates`` (the staged
+    members' ``x``) gives at its index, or ``None``.  ``marks`` are the codes of the series verdicts naming the
     pattern, and ``findings`` its own fit's codes with their worst level,
     both as :data:`TRACE_VOCABULARY` says.
 
@@ -549,9 +549,9 @@ def trace(series: SeriesResult,
             "findings": [{"code": c, "level": v} for c, v in sorted(levels.items())]}
         names[_pattern_name(entry.index, entry.label)] = entry.index
     for failure in series.failures:
-        at = (coordinates[failure.index]
-              if coordinates is not None and failure.index < len(coordinates)
-              else None)
+        at = failure.x
+        if at is None and coordinates is not None and failure.index < len(coordinates):
+            at = coordinates[failure.index]
         points.setdefault(failure.index, {
             "index": failure.index, "label": failure.label, "x": at,
             "status": "failed", "rwp": None, "marks": [], "findings": []})
@@ -588,6 +588,26 @@ _LEVEL_RANK = {"info": 0, "warning": 1, "error": 2}
 # ----------------------------------------------------------------------
 # the answer
 # ----------------------------------------------------------------------
+def shown_paths(series: SeriesResult) -> list[str]:
+    """Every path the Results step plots, as :meth:`SeriesResult.to_table` takes
+    them: the refined ones, then each phase's weight fraction, then its R_Bragg.
+
+    One list, so the saved table holds what the step shows.  A derived curve
+    with no point on any pattern is left out, since ``to_table`` refuses it.
+    """
+    names = series.paths()
+    phases: list[str] = []
+    for entry in series.entries:
+        for row in (entry.qpa.phases if entry.qpa is not None else []):
+            if row.name not in phases:
+                phases.append(row.name)
+    # R_Bragg is gathered apart from the fractions: QPA needs Z and a molar
+    # mass, a structure R does not, so a phase can carry one without the other
+    derived = [f"qpa.{name}" for name in phases]
+    derived += [f"r_bragg.{name}" for name in series.agreement_phases()]
+    return names + [p for p in derived if len(series.resolve_trajectory(p))]
+
+
 def trajectories(series: SeriesResult,
                  backward: SeriesResult | None = None,
                  relative: frozenset[str] = frozenset(),
@@ -616,20 +636,8 @@ def trajectories(series: SeriesResult,
     for g in series.direction_gaps or []:
         if g.gap_esd is not None:
             largest.setdefault(g.path, g)
-    names = list(series.paths(varied_only=False))
-    phases = []
-    for entry in series.entries:
-        for row in (entry.qpa.phases if entry.qpa is not None else []):
-            if row.name not in phases:
-                phases.append(row.name)
-
-    # R_Bragg per phase, beside the QPA rows.  A phase can carry one without
-    # carrying a QPA — QPA needs Z and a molar mass, a structure R does not —
-    # so this is gathered separately rather than reusing ``phases`` above.
-    agreement = [f"r_bragg.{name}" for name in series.agreement_phases()]
-
     out = []
-    for path in names + [f"qpa.{name}" for name in phases] + agreement:
+    for path in shown_paths(series):
         traj = series.resolve_trajectory(path)
         if not len(traj):
             continue
