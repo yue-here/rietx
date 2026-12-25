@@ -3,8 +3,8 @@
 Before, a tie on the solved phase was dropped: two ions on one position each
 refined a B, and in a wrong class one ran to 325 Å² under a moment of 1098 μ_B
 per position, marked supported.  Now each trial and its nuclear reference state
-the tie on their own rows, and a tie they cannot state is refused by name
-before anything is fitted.
+the tie on their own rows.  A tie they cannot state is refused by name before
+anything is fitted where one of its rows can move, and stands where none can.
 
 The rows a k ≠ 0 child takes are checked against the builder: a parent whose
 tie source is moved is restated by ``magnetic_supercell``, and the child table
@@ -14,6 +14,7 @@ Synthetic throughout.
 
 from __future__ import annotations
 
+import gemmi
 import numpy as np
 import pytest
 
@@ -159,7 +160,7 @@ def test_a_carried_tie_moves_the_child_as_the_moved_parent_restates_it(
     carried = T.ties_on_child(declared, parent, statement, 0)
     trial = M._trial_refinement(rx.Structure(phases=[statement.phase]), S.neutron(),
                                 carried=carried)
-    T.refuse_unapplied(declared, carried, trial)
+    T.refuse_unkept(declared, carried, trial, ())
 
     # the child's own source, moved by what the parent's moves by
     first, factor = T._images(source, parent, statement)[0]
@@ -238,7 +239,7 @@ def test_a_coordinate_tie_is_carried_into_every_class(factory, k, target, source
         carried = T.ties_on_child(declared, parent, statement, 0)
         trial = M._trial_refinement(rx.Structure(phases=[statement.phase]),
                                     S.neutron(), carried=carried)
-        T.refuse_unapplied(declared, carried, trial)
+        T.refuse_unkept(declared, carried, trial, ())
         first, factor = T._images(source, parent, statement)[0]
         structure = rx.Structure(phases=[statement.phase.model_copy(deep=True)])
         table = trial._table_for(trial.structure)
@@ -514,39 +515,170 @@ def nothing_is_built(monkeypatch):
     monkeypatch.setattr(M, "_fit", reached)
 
 
-def test_a_tie_no_child_row_can_state_is_refused_by_name(nothing_is_built):
+def strained() -> Phase:
     parent = K.tetragonal()
-    parent = parent.model_copy(update={
+    return parent.model_copy(update={
         "microstrain": rx.StephensStrain.isotropic(500.0, parent.cell)})
-    data = pattern([parent])
-    ref = rx.Refinement(rx.Structure(phases=[parent]), S.neutron())
-    ref.tie("phases.0.microstrain.dof.1", "phases.0.microstrain.dof.0")
-    ref.fit(data, plan=PLAN)
-    with pytest.raises(ValueError) as refusal:
-        rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+", k=HALF)
-    said = str(refusal.value)
-    assert "ties phases.0.microstrain.dof.1 = 1·phases.0.microstrain.dof.0" in said
-    assert "one coefficient becomes several" in said
-    assert "untie('phases.0.microstrain.dof.1')" in said
 
 
-def test_a_displacement_that_mixes_the_childs_own_is_refused(monkeypatch):
+def two_on_the_diagonal() -> Phase:
     """In a tetragonal parent (x, x, z) moves along [1 1 0]; the child of a k
     that lowers the class gives the atom x and y of its own."""
     parent = K.tetragonal()
-    parent = parent.model_copy(update={"atoms": [
+    return parent.model_copy(update={"atoms": [
         *parent.atoms, S._atom("O2", "O", (0.2, 0.2, 0.0)),
         S._atom("F2", "F", (0.3, 0.3, 0.5))]})
-    data = pattern([parent])
-    ref = tied_fit(data, lambda r: r.tie_equal(
-        ["phases.0.atoms.2.dof.0", "phases.0.atoms.3.dof.0"]), [parent])
 
+
+#: parent, k, tie, what moves its rows, why the child cannot state it
+UNSTATED = {
+    "microstrain": (strained, HALF, "phases.0.microstrain.dof.1",
+                    "phases.0.microstrain.dof.0", "phases.0.microstrain.dof.*",
+                    "one coefficient becomes several"),
+    "mixed": (two_on_the_diagonal, (0, "1/2", 0), "phases.0.atoms.3.dof.0",
+              "phases.0.atoms.2.dof.0", "phases.0.atoms.*.dof.*",
+              "mixes several of F2")}
+
+
+def unstated(case):
+    """A nuclear fit with a tie a k ≠ 0 child cannot state, and its pattern."""
+    factory, k, target, source, _glob, _why = UNSTATED[case]
+    parent = factory()
+    child = next(c for c in (built(parent, k, c) for c in
+                             candidates("P 4/m m m", (0.0, 0.0, 0.0), k)) if c is not None)
+    data = pattern([child])
+
+    def fitted(tie=lambda ref: ref.tie(target, source)):
+        return tied_fit(data, tie, [factory()])
+    return fitted, data, dict(sites=["Mn1"], ion="Mn3+", k=k)
+
+
+def built(parent, k, candidate):
+    try:
+        return M._supercell(parent, candidate, species=["Mn1"], ions={"Mn1": "Mn3+"},
+                            magnitude=3.0, nuclear_group="parent")[0].phase
+    except ValueError:
+        return None
+
+
+@pytest.fixture
+def no_fit(monkeypatch):
     def reached(*_a, **_k):
         raise AssertionError("a fit ran before the refusal")
-    monkeypatch.setattr(M, "_fit", reached)
-    with pytest.raises(T.TieNotCarried, match=r"phases\.0\.atoms\.3\.dof\.0 = .*mixes "
-                                              r"several of F2.*own directions"):
-        rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+", k=(0, "1/2", 0))
+    return lambda: monkeypatch.setattr(M, "_fit", reached)
+
+
+@pytest.mark.parametrize("case", UNSTATED)
+@pytest.mark.parametrize("plan", [None, "another atom"])
+def test_an_unstated_tie_no_stage_moves_holds_as_it_stands(
+        case, plan, references, monkeypatch):
+    """The answer is that of the same solve told of no tie, and the tied rows
+    keep the nuclear fit's values in every trial and reference."""
+    fitted, data, kw = unstated(case)
+    if plan is not None:
+        kw["plan"] = rx.RefinementPlan(closing_window_tol=None, stages=[rx.Stage("all", [
+            "phases.*.scale", "instrument.background.c*",
+            "phases.*.atoms.*.moment.dof*", "phases.0.atoms.2.dof.0"])])
+    target = UNSTATED[case][2]
+    ref = fitted()
+    solution = rx.solve_magnetic(ref, data, **kw)
+    seen = list(references)
+    assert solution.verdict == "solved", solution.reason
+    assert [c for c in solution.caveats if f"tie {target} = " in c
+            and "holds at the nuclear fit's values" in c]
+    monkeypatch.setattr(M, "declared_ties", lambda _refinement: T.CarriedTies())
+    free = rx.solve_magnetic(ref, data, **kw)
+    assert [(t.class_index, t.delta_bic, t.rwp, [m.magnitude for m in t.moments])
+            for t in solution.trials] == [
+           (t.class_index, t.delta_bic, t.rwp, [m.magnitude for m in t.moments])
+            for t in free.trials]
+
+    # the rows the tie is about, where the parent as the nuclear fit left it
+    # has them in the magnetic cell: so the tie holds in every fitted model
+    def rows(phase):
+        strain = phase.microstrain
+        return [v for a in phase.atoms[3:] for v in (a.x.value, a.y.value, a.z.value)] + (
+            [] if strain is None else [getattr(strain, n).value for n in type(strain).model_fields
+                                       if n.startswith("s")])
+    fits = [t._structure for t in solution.trials if t.status == "refined"]
+    assert fits and seen
+    want = [rows(p) for p in (built(ref.fitted_structure.phases[0], kw["k"], c) for c in
+                              candidates("P 4/m m m", (0.0, 0.0, 0.0), kw["k"])) if p]
+    for model in fits + [r.fitted_structure for r in seen]:
+        assert any(rows(model.phases[0]) == pytest.approx(w, rel=1e-12) for w in want)
+
+
+@pytest.mark.parametrize("case", UNSTATED)
+@pytest.mark.parametrize("how", ["plan", "vary target", "vary source", "one child row"])
+def test_an_unstated_tie_a_row_of_which_moves_is_refused_by_name(case, how, no_fit):
+    """Before any fit, with the tie, the reason and what moves it."""
+    _factory, _k, target, source, glob, why = UNSTATED[case]
+    fitted, data, kw = unstated(case)
+    ref = fitted()
+    if how.startswith("vary"):
+        if how == "vary target":
+            # a tied row takes no setting of its own, and its source moves both
+            source = UNSTATED[case][3]
+        ref.set_vary(source, True)
+        said_moves = "is set to refine (vary=True)"
+    else:
+        # on the magnetic cell alone: the parent has no atom 6
+        named = {"plan": glob, "one child row": {
+            "microstrain": "phases.0.microstrain.dof.2",
+            "mixed": "phases.0.atoms.6.dof.0"}[case]}[how]
+        kw["plan"] = rx.RefinementPlan(closing_window_tol=None, stages=[
+            rx.Stage("scale", ["phases.*.scale", "phases.*.atoms.*.moment.dof*"]),
+            rx.Stage("mine", ["phases.*.scale", "phases.*.atoms.*.moment.dof*", named])])
+        said_moves = "stage 'mine' moves phases.0."
+    no_fit()
+    with pytest.raises(T.TieNotCarried) as refusal:
+        rx.solve_magnetic(ref, data, **kw)
+    said = str(refusal.value)
+    assert f"ties {target} = 1·{UNSTATED[case][3]}" in said
+    assert why in said and said_moves in said
+    assert f"untie({target!r})" in said
+
+
+@pytest.mark.parametrize("drives_b", [False, True])
+def test_an_unstated_tie_to_a_variable_is_read_through_what_else_it_drives(
+        drives_b, no_fit):
+    """The package plan frees a variable with a row it names, here a B."""
+    fitted, data, kw = unstated("microstrain")
+
+    def tie(ref):
+        value = ref.structure.phases[0].microstrain.s400.value
+        ref.add_variable("s", value)
+        ref.tie("phases.0.microstrain.dof.0", "vars.s")
+        if drives_b:
+            ref.tie("phases.0.atoms.1.biso", "vars.s", scale=0.4 / value)
+    ref = fitted(tie)
+    if not drives_b:
+        assert rx.solve_magnetic(ref, data, **kw).verdict == "solved"
+        return
+    no_fit()
+    with pytest.raises(T.TieNotCarried, match=r"stage 'all' moves vars\.s"):
+        rx.solve_magnetic(ref, data, **kw)
+
+
+def test_a_tied_cell_of_an_unnamed_group_stands_where_the_cell_is_held(no_fit):
+    """``tie_to_parent`` holds the cell the package plan would refine."""
+    parent = K.tetragonal()
+    child = built(parent, HALF, candidates("P 4/m m m", (0.0, 0.0, 0.0), HALF)[0])
+    data = pattern([child])
+    unnamed = parent.model_copy(update={"symmetry_operations": [
+        op.triplet() for op in gemmi.SpaceGroup("P 4/m m m").operations()]})
+    ref = tied_fit(data, lambda r: r.tie("phases.0.cell.c", "phases.0.cell.a", scale=1.05),
+                   [unnamed])
+    kw = dict(sites=["Mn1"], ion="Mn3+", k=HALF)
+    solution = rx.solve_magnetic(ref, data, tie_to_parent=True, **kw)
+    assert solution.verdict == "solved", solution.reason
+    for trial in solution.trials:
+        cell = trial._structure.phases[0].cell
+        assert cell.c.value == pytest.approx(2 * 1.05 * cell.a.value, abs=1e-9)
+    no_fit()
+    with pytest.raises(T.TieNotCarried, match=r"by name, and stage 'all' moves "
+                                              r"phases\.0\.cell\.a"):
+        rx.solve_magnetic(ref, data, **kw)
 
 
 def test_a_joint_refinement_is_refused_by_name():

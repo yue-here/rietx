@@ -1253,9 +1253,13 @@ dropped, so two ions sharing one position and one B each refined their own.
 *Done.* `strategy/tie_carry.py` restates each tie on the child's rows. At k = 0 the rows are the
 parent's. At k ≠ 0 a tie binds every child atom its parent atom becomes, a displacement goes
 through P⁻¹·R into the child's own directions, the scale takes 1/|det P|², and a tied cell is
-stated through the parent's (`parent_cell`). A tie on a microstrain or displacement-tensor
-coefficient, or on a displacement that becomes a mixture of the child's directions, is refused by
-name before any fit (`TieNotCarried`, a `ValueError`). A `JointRefinement` is refused by name.
+stated through the parent's (`parent_cell`). A tie the child cannot state (on a microstrain
+or displacement-tensor coefficient, on a displacement that becomes a mixture of the child's
+directions, on the cell of a parent whose group has no name) is refused by name before any fit
+(`TieNotCarried`, a `ValueError`) where one of its rows can move. `why_it_moves` answers that for
+the check and for the message: a stage that names the row, or a variable or row it follows, or a
+`vary=True`. Where nothing moves them the rows keep the nuclear fit's values, so the tie holds; the
+solve goes on and a caveat names the tie. A `JointRefinement` is refused by name.
 
 Without a caller's plan, a stage also frees the named variables that drive the rows it names: held,
 a tied scale kept the nuclear fit's value and 3.0 μ_B read 2.942(7). The left-out comparison names
@@ -1271,10 +1275,11 @@ variables and freed one gets both freed, and neither has an esd; the row and the
 unaffected. The stages' `freed` lists record it.
 
 *Checked.* The carried rows against the builder: a parent whose tied rows are moved together, then
-restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes.
+restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes. A tie left unstated gives the numbers of the same solve told of no
+tie, and its rows equal the nuclear fit's in every trial and reference, to 1e-12.
 
 *Proposed, for Yue.* The 2026-12-05 rule says a solve keeps what the caller tied; that a tie which
-cannot be kept refuses the whole solve, and that it binds every atom of a split site, extend it.
+could break refuses the whole solve, and that it binds every atom of a split site, extend it.
 
 *Open.* Two atoms on one position cannot be stated at k ≠ 0 at all (#1832), so a tie between them
 is reached at k = 0 only. A variable set `vary=True` that drives only a row no package stage names refuses

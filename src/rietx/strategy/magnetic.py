@@ -167,8 +167,8 @@ from .tie_carry import (
     TieNotCarried,
     declared_ties,
     on_parent_cell,
-    refuse_unapplied,
     refuse_uncarried,
+    refuse_unkept,
     ties_on_child,
     with_drivers,
 )
@@ -3399,8 +3399,6 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     if not ks:
         return _empty("nothing to solve" if route == "nothing to solve"
                       else "abstained", reason)
-    if any(c != 0 for k_try in ks for c in k_try):
-        refuse_uncarried(declared, parent, phase)
     skipped: list[str] = []
 
     # --- the candidates, per site, merged into classes -----------------------
@@ -3414,6 +3412,15 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         Stage(name, with_drivers(list(paths), declared))
         for name, paths in zip(SOLVE_STAGE_NAMES, SOLVE_STAGE_PATHS, strict=True)],
         closing_window_tol=None)
+    if any(c != 0 for k_try in ks for c in k_try):
+        refuse_uncarried(declared, parent, phase,
+                         refinement._table_for(structure), plan.stages,
+                         _cell_hold(phase) if tie_to_parent else ())
+    #: whether a k ≠ 0 child's cell can follow a tie, through its parent's
+    cell_tied = (declared.names_cell(phase) and parent.symmetry_operations is None
+                 and parent.parent_cell is None)
+    #: ties a k ≠ 0 child does not state, which hold because nothing moves them
+    standing: set[str] = set()
     # A stage that differed from its predecessor only by moment paths repeats
     # it here, and is dropped: the default's moduli and moment stages would
     # otherwise refit the reference twice under one free set, and move it.
@@ -3596,7 +3603,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                    for j, label, _i in magnetic},
                 magnitude=magnitude, nuclear_group=nuclear_group,
                 # a tied cell keeps its parameters, the parent's
-                parent_cell=True if declared.names_cell(phase) else None)
+                parent_cell=True if cell_tied else None)
             carried = ties_on_child(declared, parent, statement, phase)
             fallback = used != nuclear_group
             if fallback:
@@ -3615,12 +3622,12 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     f"less constrained than the parent's group does. Here the "
                     f"cell is held at the parent-derived cell"
                     + (", except where a tie of the nuclear fit moves it,"
-                       if declared.names_cell(phase) else "") +
+                       if cell_tied else "") +
                     " and the child "
                     "takes one Biso per parent atom, in the trial and in its "
                     "nuclear reference. Coordinates move only if plan= frees "
                     "them" + (" or a tie of the nuclear fit moves them"
-                              if declared.names_coordinates(phase) else ""))
+                              if carried.names_coordinates(phase) else ""))
             child_structure = _with_phase(structure, phase, statement.phase)
             # A fallback child always takes the parent's nuclear freedom: its
             # class is a magnetic hypothesis on one nuclear model, the
@@ -3658,7 +3665,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                             "nuclear reference. Coordinates move only if "
                             "plan= frees them"
                             + (" or a tie of the nuclear fit moves them"
-                               if declared.names_coordinates(phase) else "")
+                               if carried.names_coordinates(phase) else "")
                             + "."
                             + ("" if tie_to_parent else
                                " tie_to_parent=False does not undo "
@@ -3670,8 +3677,20 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                                "parent's group can state, that also lowers "
                                "the nuclear group of those classes."))))
         if carried is not declared:
-            refuse_unapplied(declared, carried, _trial_refinement(
-                child_structure, instrument, carried=carried, ip=phase))
+            carried = refuse_unkept(declared, carried, _trial_refinement(
+                child_structure, instrument,
+                _class_ties(child_structure, False, extra, phase),
+                () if extra is None else _cell_hold(phase), carried, phase),
+                plan_for(plan, child_structure, extra).stages)
+            for target, (why, _rows) in carried.unstated.items():
+                if target not in standing:
+                    standing.add(target)
+                    caveats.append(
+                        f"the nuclear refinement's tie {target} = "
+                        f"{declared.ties[target].describe()} is not stated in "
+                        f"the magnetic cell: {why}. Nothing in this solve moves "
+                        f"its rows, so it holds at the nuclear fit's values. A "
+                        f"later fit that frees one of them does not keep it")
         return child_structure, extra, carried
 
     fits_moment: dict[tuple, bool] = {}

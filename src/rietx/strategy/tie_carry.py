@@ -3,8 +3,9 @@
 ``solve_magnetic`` restates one phase of a nuclear fit in a magnetic group.  A
 tie the caller declared (:meth:`~rietx.refine.Refinement.tie`) is part of the
 model the pattern was fitted with, so every trial and its nuclear reference
-keep it, and one that cannot be stated there is refused, never dropped
-(:class:`TieNotCarried`).
+keep it.  One that cannot be stated there is refused (:class:`TieNotCarried`)
+where a row of it can move in the solve (:func:`why_it_moves`).  Where none
+can, its rows keep the nuclear fit's values and the tie holds as it stands.
 
 At k = 0 the phase keeps its atoms and its cell, so a tie is carried as it was
 written.  At k ≠ 0 the child has its own cell and its own atoms, and each
@@ -52,7 +53,7 @@ _ROUNDING = 1e-9
 
 
 class TieNotCarried(ValueError):
-    """A tie the caller declared that a magnetic trial cannot state."""
+    """A tie the caller declared that a magnetic trial cannot keep."""
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,12 @@ class CarriedTies:
     variables: dict = field(default_factory=dict)
     #: on a child: a target there → the declared target it was carried from
     declared: dict[str, str] = field(default_factory=dict)
+    #: the declared rows that are set to refine (``vary=True``), or that move
+    #: with a row that is
+    refining: frozenset[str] = frozenset()
+    #: on a child: a declared target whose tie its rows cannot state →
+    #: (why, the globs of the rows the tie is about there)
+    unstated: dict[str, tuple[str, tuple[str, ...]]] = field(default_factory=dict)
 
     def reach(self, ip: int) -> list[str]:
         """The targets of the ties that name a row of phase ``ip``."""
@@ -110,8 +117,61 @@ def declared_ties(refinement) -> CarriedTies:
         named.update((target, *(p for p, _c in spec.terms)))
         if spec.expression is not None:
             named.update(f"{VAR_PREFIX}{n}" for n in Expression(spec.expression).names)
+    table = refinement._table_for(refinement.structure)
+    table.set_vary(["*"], False)
+    table.set_vary(table.paths_with_setting(True), True)
     return CarriedTies(ties, {n: v for n, v in refinement._variables.items()
-                              if f"{VAR_PREFIX}{n}" in named})
+                              if f"{VAR_PREFIX}{n}" in named},
+                       refining=frozenset(table.moving_paths))
+
+
+def _sources(spec: TieSpec) -> list[str]:
+    """The rows and variables ``spec`` reads."""
+    from ..params.expression import Expression
+    from ..params.vector import VAR_PREFIX
+
+    return ([p for p, _c in spec.terms] if spec.expression is None else
+            [f"{VAR_PREFIX}{n}" for n in Expression(spec.expression).names])
+
+
+def why_it_moves(table, stages, globs, hold=()) -> str | None:
+    """What can move a row that ``globs`` match in a solve that runs
+    ``stages`` on ``table``, or ``None`` where every one of them stands still.
+
+    The one answer to "can this tie break?", for the check and for its message.
+    A row moves where a stage frees it or a row it follows, a variable
+    included, or where it or such a row is set to refine.  ``hold`` is what the
+    trials pin.  Read stage by stage and over all of them, so a row that a later
+    stage fixes again counts as moving.  The other fits of a solve (the released
+    starts, the continuations, the closing stage, the audit's refits) free what
+    these stages free and nothing more.  ``table`` is the caller's to
+    lose: its free rows are changed here.
+    """
+    from ..model.forward import AXIAL_PATHS
+    from ..refine import _left_free
+
+    def matched(paths, wanted) -> str | None:
+        return next((p for p in paths
+                     if any(fnmatch.fnmatchcase(p, g) for g in wanted)), None)
+
+    def moving(paths) -> list[str]:
+        free = [p for p in paths if matched([p], hold) is None]
+        table.set_vary(["*"], False)
+        table.set_vary(free, True)
+        # ``free`` too: a wavelength steps aside for a cell freed beside it
+        return list(dict.fromkeys([*free, *table.moving_paths]))
+
+    row = matched(moving(table.would_free(table.paths_with_setting(True))), globs)
+    if row is not None:
+        return f"{row} is set to refine (vary=True)"
+    for stage in stages:
+        moved = moving(_left_free(table.would_free(stage.turn_on), stage))
+        if stage.tie_axial_ratios and AXIAL_PATHS[0] in moved:
+            moved.append(AXIAL_PATHS[1])      # the stage ties H/L to S/L
+        row = matched(moved, globs)
+        if row is not None:
+            return f"stage {stage.name!r} moves {row}"
+    return None
 
 
 def with_drivers(paths: list[str], carried: CarriedTies) -> list[str]:
@@ -122,17 +182,13 @@ def with_drivers(paths: list[str], carried: CarriedTies) -> list[str]:
     a tied row it means to refine would stand still.  A variable that drives
     only rows the stage does not name stays out.
     """
-    from ..params.expression import Expression
-    from ..params.vector import VAR_PREFIX, is_variable_path
+    from ..params.vector import is_variable_path
 
     out = list(paths)
     todo = [t for t in carried.ties
             if any(fnmatch.fnmatchcase(t, glob) for glob in paths)]
     while todo:
-        spec = carried.ties[todo.pop()]
-        sources = ([p for p, _c in spec.terms] if spec.expression is None else
-                   [f"{VAR_PREFIX}{n}" for n in Expression(spec.expression).names])
-        for path in sources:
+        for path in _sources(carried.ties[todo.pop()]):
             if path in carried.ties:
                 todo.append(path)
             elif is_variable_path(path) and path not in out:
@@ -154,12 +210,13 @@ def on_parent_cell(plan, ip: int):
         for s in plan.stages])
 
 
-def _refusal(target: str, spec: TieSpec, why: str) -> TieNotCarried:
+def _refusal(target: str, spec: TieSpec, why: str, moves: str) -> TieNotCarried:
     return TieNotCarried(
         f"solve_magnetic(): the nuclear refinement ties {target} = "
-        f"{spec.describe()}, and a trial cannot keep that tie: {why}. No tie is "
-        f"dropped. To solve without it, untie({target!r}), fit again, then "
-        f"solve.")
+        f"{spec.describe()}, and a trial cannot keep that tie: {why}, and {moves}. "
+        f"No tie is dropped. Either let nothing in the solve move the rows of "
+        f"this tie, which then holds at the nuclear fit's values, or "
+        f"untie({target!r}), fit again, then solve.")
 
 
 def _row_refusal(row: str, parent) -> str | None:
@@ -178,16 +235,24 @@ def _row_refusal(row: str, parent) -> str | None:
     return f"the magnetic cell of a k ≠ 0 states no counterpart of {row}"
 
 
-def refuse_uncarried(carried: CarriedTies, parent, ip: int) -> None:
+def refuse_uncarried(carried: CarriedTies, parent, ip: int, table, stages,
+                     hold=()) -> None:
     """Raise :class:`TieNotCarried` for the first tie that names a row of phase
-    ``ip`` no k ≠ 0 child has, before any class is built."""
+    ``ip`` no k ≠ 0 child has and a row that moves, before any class is built.
+
+    ``table`` is the nuclear refinement's own, so this reads the plan in the
+    parent's rows.  :func:`refuse_unkept` reads each class's.
+    """
     own = f"phases.{ip}."
     for target, spec in carried.ties.items():
-        for path in (target, *(p for p, _c in spec.terms)):
-            if path.startswith(own):
-                why = _row_refusal(path[len(own):], parent)
-                if why is not None:
-                    raise _refusal(target, spec, why)
+        rows = (target, *_sources(spec))
+        why = next((w for p in rows if p.startswith(own)
+                    and (w := _row_refusal(p[len(own):], parent)) is not None), None)
+        if why is None:
+            continue
+        moves = why_it_moves(table, stages, rows, hold)
+        if moves is not None:
+            raise _refusal(target, spec, why, moves)
 
 
 def _child_dof_map(parent, j: int, statement, i: int) -> np.ndarray:
@@ -237,10 +302,34 @@ def _child_dof_map(parent, j: int, statement, i: int) -> np.ndarray:
     return found
 
 
+def _copies(j: int, statement) -> list[int]:
+    """The child atoms parent atom ``j`` becomes."""
+    return [i for i, (source, _coset) in enumerate(statement.site_map) if source == j]
+
+
+def _about(row: str, parent, statement) -> list[str]:
+    """Globs of the child rows that move what parent row ``row`` moves: its
+    images where it has them, else every row of the block it belongs to, on each
+    copy of its atom.  More than the row's own is matched, never less."""
+    try:
+        return [path for path, _factor in _images(row, parent, statement)]
+    except ValueError:
+        pass
+    block, _dot, rest = row.partition(".")
+    if block == "atoms":
+        j, _dot, what = rest.partition(".")
+        return [f"atoms.{i}.{what.partition('.')[0]}*"
+                for i in _copies(int(j), statement)]
+    return [f"{block}*", *(["parent_cell*"] if block == "cell" else [])]
+
+
 def _images(row: str, parent, statement) -> list[tuple[str, float]]:
     """The child rows parent row ``row`` becomes, each with the factor it takes:
     child value = factor × parent value.  Raises ``ValueError`` with the reason
-    where a child row is no plain multiple of it."""
+    where it has none, or one that is no plain multiple of it."""
+    why = _row_refusal(row, parent)
+    if why is not None:
+        raise ValueError(why)
     if row == "scale":
         return [("scale", 1.0 / float(statement.index) ** 2)]
     if row in _UNCHANGED:
@@ -248,8 +337,7 @@ def _images(row: str, parent, statement) -> list[tuple[str, float]]:
     if _CELL_ROW.fullmatch(row):
         return [(f"parent_cell.{row}", 1.0)]
     _atoms, j, what = row.split(".", 2)
-    copies = [i for i, (source, _coset) in enumerate(statement.site_map)
-              if source == int(j)]
+    copies = _copies(int(j), statement)
     if not what.startswith("dof."):
         return [(f"atoms.{i}.{what}", 1.0) for i in copies]
     n = int(what[4:])
@@ -271,6 +359,7 @@ def ties_on_child(carried: CarriedTies, parent, statement, ip: int) -> CarriedTi
     """``carried`` on the rows of ``statement``'s phase, placed at index ``ip``.
 
     A row of another phase, of the instrument or of a variable keeps its name.
+    A tie those rows cannot state goes to ``unstated``, for :func:`refuse_unkept`.
     """
     own = f"phases.{ip}."
     if not carried.reach(ip):
@@ -287,12 +376,17 @@ def ties_on_child(carried: CarriedTies, parent, statement, ip: int) -> CarriedTi
 
     ties: dict[str, TieSpec] = {}
     declared: dict[str, str] = {}
+    unstated: dict[str, tuple[str, tuple[str, ...]]] = {}
     for target, spec in carried.ties.items():
         try:
             targets = images(target)
             sources = [(images(p), c) for p, c in spec.terms]
         except ValueError as exc:
-            raise _refusal(target, spec, str(exc)) from exc
+            unstated[target] = (str(exc), tuple(
+                glob for path in (target, *_sources(spec)) for glob in (
+                    [own + g for g in _about(path[len(own):], parent, statement)]
+                    if path.startswith(own) else [path])))
+            continue
         for path, factor in targets:
             declared[path] = target
             if spec.expression is not None:
@@ -307,25 +401,54 @@ def ties_on_child(carried: CarriedTies, parent, statement, ip: int) -> CarriedTi
             for path, factor in rows[1:]:
                 declared.setdefault(path, target)
                 ties.setdefault(path, TieSpec(terms=[(first, factor / f0)], user=True))
-    return CarriedTies(ties, carried.variables, declared)
+    return CarriedTies(ties, carried.variables, declared, carried.refining, unstated)
 
 
-def refuse_unapplied(carried: CarriedTies, stated: CarriedTies, trial) -> None:
-    """Raise :class:`TieNotCarried` where a trial's own table takes fewer ties
-    than ``stated``: symmetry of the child may own a row the parent left free.
+def refuse_unkept(carried: CarriedTies, stated: CarriedTies, trial,
+                  stages) -> CarriedTies:
+    """Raise :class:`TieNotCarried` for a tie that ``trial`` does not state and
+    that one of its fits could break.  Returns ``stated`` with the ties it
+    states alone; those left in ``unstated`` hold as they stand.
 
-    ``trial`` is the refinement the class would run.  ``Refinement`` drops such
-    a tie with a warning, which is right for an edited model and not here.
+    ``trial`` is the refinement the class would run, its holds included, and
+    ``stages`` its plan.
+    Two ways lead here: the child's rows cannot state the tie
+    (``stated.unstated``), or symmetry of the child owns a row the parent left
+    free.  ``Refinement`` drops the second with a warning, which is right for
+    an edited model and not here.
     """
     import warnings
 
     with warnings.catch_warnings(record=True) as said:
         warnings.simplefilter("always")
         trial._working_table()
+        table = trial._table_for(trial.structure)
+    loose = dict(stated.unstated)
     lost = [t for t in stated.ties if t not in trial._applied_ties]
     if lost:
-        target = stated.declared[lost[0]]
-        why = "; ".join(str(w.message) for w in said
-                        if "no longer apply" in str(w.message))
-        raise _refusal(target, carried.ties[target],
-                       f"its row in the trial, {lost[0]}, takes no tie ({why})")
+        dropped = "; ".join(str(w.message) for w in said
+                            if "no longer apply" in str(w.message))
+        for path in lost:
+            why, globs = loose.get(stated.declared[path], (
+                f"its row in the trial, {path}, takes no tie ({dropped})", ()))
+            loose[stated.declared[path]] = (
+                why, (*globs, path, *_sources(stated.ties[path])))
+    paths = [e.path for e in table.entries]
+    for target, (why, globs) in loose.items():
+        spec = carried.ties[target]
+        asked = next((p for p in (target, *_sources(spec)) if p in carried.refining),
+                     None)
+        if asked is not None:
+            moves = f"{asked} is set to refine (vary=True)"
+        else:
+            # a block the child has no row of may be moved by some other row
+            gone = next((g for g in globs if ".atoms." not in g
+                         and not fnmatch.filter(paths, g)
+                         and not g.endswith("parent_cell*")), None)
+            moves = (f"whether the solve moves it cannot be told, since the "
+                     f"trial has no row {gone}" if gone is not None else
+                     why_it_moves(table, stages, globs))
+        if moves is not None:
+            raise _refusal(target, spec, why, moves)
+    return replace(stated, ties={t: v for t, v in stated.ties.items() if t not in lost},
+                   unstated=loose)
