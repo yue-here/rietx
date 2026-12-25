@@ -3,7 +3,6 @@
 Milestone: unscheduled · Status: ✅ 2026-12-25 — f′ and f″ reach 200 keV, computed from EPDL2025 cross sections; not yet validated
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: — (1532 soft: it words the `dispersion = None` workaround in the skill, and this WP removes the need for it above 70 keV)
-Priority: P3 2026-10-08 — a workaround covers it: `Source.dispersion = None` declines the correction; the refusal is loud and the named user (a high-energy synchrotron beamline) has one line to type. The workaround is itself unflagged above 70 keV (see Context), which is why the first task is a measurement and the row is not P4
 
 ## Goal
 
@@ -54,11 +53,13 @@ and WP-0504's optical-theorem cross-check ties f″ to it
 That gives f″ to 120 keV from a file already shipped. It gives no f′ and stops
 short of 130 keV, so it is a partial answer.
 
-### Inherited
-
-- **2026-12-23, from [2005](2005-refine-py-codes-and-literals.md) (PR #2136): the workaround is no longer silent above 70 keV.** `DISPERSION_NEGLECTED` names every element the table holds no value for, with `value = None`, and `OUT_OF_BAND_ESCAPE` says so. This closes task 4 and supersedes § Context's "silent above 70 keV" and the 2026-11-16 note's silence. The table itself is still this WP's.
-- **2026-11-16, from [1532](1532-the-skill-passages-a-driving-agent-needed.md): the refusal now names the workaround.** `dispersion.dispersion`'s out-of-band `ValueError` ends on `OUT_OF_BAND_ESCAPE`, which names `instrument.source.dispersion = None` and the overrides, and says that no `DISPERSION_NEGLECTED` then sizes the neglect (the silence above; `test_the_out_of_band_refusal_names_the_way_out` pins it, so the clause changes when this WP makes the diagnostic speak). The "If declining, the `ValueError` also names `Source.dispersion = None`" clause of the task above is therefore done whichever way this WP decides; a table extended past 70 keV moves only the band the message quotes. `io/recipe.py` and `io/projects/fullprof.py` strip the suffix with `str.removesuffix`, the recipe because it has already declined and FullProf because its writer refuses `dispersion = None`: a new caller that re-quotes the error decides the same. The skill carries no separate row (1532's placement table, row 3).
-- **2026-11-03, from [2013](2013-stale-text-in-the-code-the-manual-move-found.md) (its owed question 5) and the maintainer's ruling of 2026-11-02.** The ruling is in § Tasks (task 2). The case that raised it is the PowderLine recipe reader at 74.5 keV (λ 0.16642 Å). There the table refuses every element, and `io/recipe.py` (`_decline_dispersion_off_table`) declines dispersion for the whole model with `RECIPE_DISPERSION_DECLINED` at `info`. For W, whose K edge is 69.5 keV, that drops an f″ of about 3 e at 5 keV above the edge. That figure is the lead's estimate from W's photoabsorption cross-section, not a measurement; this tree's table gives W f′ −4.06 e and f″ 0.64 e at 69 keV, below the edge. Many high-energy beamlines run at 60-100 keV, so the band matters well below #792's 130 keV. Two facts measured 2026-11-03 (macOS arm64, worktree venv `[dev]`, tree `27a58e102`), by a probe outside the tree. (1) **`Dispersion.overrides` already carries a fit above the band, but only when every element is overridden.** On LaB6 at 74.5 keV, `compile_model` refuses with no overrides (naming La), refuses with La alone overridden (naming B, whose f′ and f″ are near zero there), and compiles and fits with both. An override skips the lookup per element in `dispersion.resolve`, and one element left to the table refuses the whole model. (2) **Licences, checked 2026-11-03.** NIST's FFAST page states SRD 66 is "© 1995, 1996, 2001 copyright by the U.S. Secretary of Commerce … All rights reserved", so the Chantler tables are not a public-domain US-government work. xraydb's LICENSE places "the database files, data sources, and documentation files" under CC0 "unless otherwise stated", and also says "some of the datasets here do not have clear statements of copyright or license". So xraydb's CC0 does not clear the Chantler data it repackages. Not checked: xraylib (BSD-3) and the provenance of its anomalous factors, and the Elam, Ravel and Sieber (2002) tables. Until this WP lands, the recipe reader's decline and its message stay as they are (the ruling).
+**Since the filing.** The decline is no longer silent: WP-2005 (PR #2136) made `DISPERSION_NEGLECTED` name every
+element the table holds no value for, and WP-1532 made the refusal name `dispersion = None` and the overrides.
+`io/recipe.py` and `io/projects/fullprof.py` strip that suffix. The maintainer's ruling of 2026-11-02 came from the
+PowderLine recipe at 74.5 keV, where the reader switched the correction off for a phase that holds tungsten. An override
+lifts the refusal one element at a time, so before this WP every element of a model needed one. NIST's FFAST page
+states "© 1995, 1996, 2001 copyright by the U.S. Secretary of Commerce … All rights reserved", so XrayDB's CC0 does not
+clear the Chantler tables it repackages (read 2026-11-03).
 
 ## Non-goals
 
@@ -83,8 +84,7 @@ short of 130 keV, so it is a partial answer.
       left is which source, recorded with task 1's numbers and a licence
       checked per file: the optical-theorem f″ from McMaster (to 120 keV)
       plus an analytic f′, xraylib, the Elam tables, or another. xraydb's
-      Chantler extract is out unless NIST's terms are cleared (Inherited,
-      2026-11-03). *Done 2026-12-25*: § The source.
+      Chantler extract is out unless NIST's terms are cleared (§ Context). *Done 2026-12-25*: § The source.
 - [x] If a table is added: bundle it with an ATTRIBUTION.md entry and a header
       stating its status (the wheel rule in root CLAUDE.md § Licensing), extend
       the band, keep the 3-70 keV rows bit-identical, and keep the edge guard.
@@ -198,6 +198,11 @@ names the workaround, and the 3-70 keV tests are unchanged.
   *Open, for the maintainer.* A recipe whose wavelength falls on one element's absorption edge loses the correction for every
   element, at `info`, where a direct fit refuses. The behaviour is older than this WP, and the ruling of 2026-11-02 held it
   until now. It covers 0.4 % of energy around each edge. The choices are to refuse as a direct fit does, or to keep it.
+
+  *Gates* (Windows, `[dev]`, Python 3.12, three processes): 30 files with their slow rows, 3160 passed and 1
+  skipped, with two docs-consistency failures since fixed; the manual and tree-wide files, green after three more fixes.
+  Sphinx `-W`, ruff and Vale are clean, and `tests.reader_output` is unchanged against `7581252f30`. The full suite was
+  not run, as the brief asked.
 
   *Next.* A measured pattern above 80 keV of a weighed mixture with a heavy element would validate the range.
 
