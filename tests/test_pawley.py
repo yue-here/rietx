@@ -991,7 +991,8 @@ def test_an_intensity_inside_an_excluded_region_is_blank(mode, tmp_path):
     (4 -2 2), at 46.6° and 46.9°, once 46 to 48° is excluded.  Both modes held
     them at the flat start, 215, where the whole pattern gives 14 and 1262.
     Excluding 39 to 41° takes the points of (4 -1 0) at 40.0° and leaves the
-    flank of (4 -2 1) at 40.6°, which keeps its number."""
+    flank of (4 -2 1) at 40.6°, which keeps its number under Pawley, with an
+    esd, and is blank under Le Bail, which has none."""
     from rietx import Structure
 
     data = fap_series(1)[0].model_copy(deep=True)
@@ -1006,11 +1007,16 @@ def test_an_intensity_inside_an_excluded_region_is_blank(mode, tmp_path):
     hidden = {(4, -1, 0), (4, -3, 0), (4, 0, 1), (4, -2, 2)}
     assert past and all(39.0 < first[h].two_theta < 41.0
                         or 46.0 < first[h].two_theta < 48.0 for h in hidden)
+    assert 40.5 < first[4, -2, 1].two_theta < 41.0
+    if mode == "lebail":        # the four a flank alone reaches
+        hidden |= {(4, -2, 1), (1, 0, 3), (3, -1, 2), (3, -2, 2)}
+        assert all(39.0 < first[h].two_theta < 41.0 for h in hidden
+                   if first[h].two_theta < 45.0)
+    else:
+        assert first[4, -2, 1].intensity is not None
     rows = ref.reflection_table()
     assert {(r.h, r.k, r.l) for r in rows if r.intensity is None} == past | hidden
     assert all((r.relative_intensity is None) == (r.intensity is None) for r in rows)
-    assert 40.5 < first[4, -2, 1].two_theta < 41.0
-    assert first[4, -2, 1].intensity is not None
     ref.write_reflection_table(tmp_path / "r.csv")
     with (tmp_path / "r.csv").open(newline="", encoding="utf-8") as fh:
         assert {(int(w["h"]), int(w["k"]), int(w["l"])) for w in csv.DictReader(fh)
@@ -1034,6 +1040,72 @@ def test_an_intensity_inside_an_excluded_region_is_blank(mode, tmp_path):
     pb.stderr = np.ones(pb.n)
     own = dict(zip(map(tuple, state.hkl), pb.member_stderr(0), strict=True))
     assert {h for h, sd in own.items() if np.isinf(sd)} == past | hidden | merged
+
+
+def _fap_rows(mode: str, regions, name: str | None = None):
+    """The primary-line rows by hkl, and the stored numbers, of one fit."""
+    from rietx import Structure
+
+    data = fap_series(1)[0].model_copy(deep=True)
+    data.excluded_regions = regions
+    ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False))
+    result = ref.fit(data, mode=mode, plan="profile_only")
+    if name:
+        _save(result, name)
+    rows = {(r.h, r.k, r.l): r for r in ref.reflection_table() if r.line == 0}
+    state, = ref.history[ref._head_id].state.reflections
+    return rows, dict(zip(map(tuple, state.hkl), state.intensity, strict=True))
+
+
+def test_a_le_bail_intensity_read_off_a_flank_is_blank():
+    """Excluding 31.5 to 34.5° leaves seven points of the fluorapatite (2 0 2),
+    1e-4 of its peak.  The partition divides their noise by that share and
+    read 5943 where the whole pattern gives 1065, the largest number of the
+    phase, so every relative intensity was read against it.  The table leaves
+    it blank and the strongest measured line is the 100 again; the history
+    keeps the number.  Pawley keeps it in the table, having an esd for it."""
+    whole, _ = _fap_rows("lebail", [])
+    cut, stored = _fap_rows("lebail", [(31.5, 34.5)], "wp2005_lebail_flank")
+    flank = (2, 0, 2)
+    assert stored[flank] > 3 * whole[flank].intensity
+    assert stored[flank] > max(r.intensity for r in cut.values()
+                               if r.intensity is not None)
+    assert cut[flank].intensity is None and cut[flank].relative_intensity is None
+    top = max((r for r in cut.values() if r.intensity is not None),
+              key=lambda r: r.intensity)
+    key = (top.h, top.k, top.l)
+    assert top.relative_intensity == 100.0
+    assert top.intensity == pytest.approx(whole[key].intensity, rel=0.02)
+
+    pawley, _ = _fap_rows("pawley", [(31.5, 34.5)])
+    assert pawley[flank].intensity is not None
+
+
+@pytest.mark.parametrize("side", ["below", "above"])
+@pytest.mark.parametrize("inside, blank", [(-0.25, False), (0.25, False),
+                                           (0.75, True), (2.0, True)])
+def test_a_le_bail_intensity_needs_a_point_within_half_a_fwhm_of_a_line(
+        inside, blank, side):
+    """The edge of the region moved across the isolated (0 0 2) at 25.9°, with
+    the data on either side of it.  ``inside`` counts from the last line of
+    the doublet to go in, in FWHM: one line's top on the data is enough."""
+    from rietx import Structure
+
+    s, ins = Structure.from_cif(str(FAP_CIF)), _fap_instrument(True)
+    data = fap_series(1)[0].model_copy(deep=True)
+    m, t = compile_model(s, ins, data), ParameterTable(s, ins)
+    k = [tuple(h) for h in m.phases[0].reflections.hkl.tolist()].index((0, 0, 2))
+    peaks = m.phase_peaks(0, t.decode(t.x0()))
+    first, last = float(peaks[0][0][k]), float(peaks[1][0][k])
+    fwhm = float(peaks[0][1][k])
+    assert last - first > 0.5 * fwhm        # the two lines are told apart
+    data.excluded_regions = [(first - inside * fwhm, last + 1.0) if side == "below"
+                             else (first - 1.0, last + inside * fwhm)]
+    cp = {mode: compile_model(s, ins, data, mode=mode).phases[0]
+          for mode in ("lebail", "pawley")}
+    k = [tuple(h) for h in cp["lebail"].reflections.hkl.tolist()].index((0, 0, 2))
+    assert bool(cp["lebail"].unmeasured[k]) is blank
+    assert not cp["pawley"].unmeasured[k]
 
 
 @pytest.mark.parametrize("floor", ["binds", "off"])

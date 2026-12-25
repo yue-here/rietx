@@ -69,6 +69,7 @@ Filter on `line == 0` for one row per reflection.
 `intensity` is the reflection's whole modelled integrated intensity: the scale, multiplicity, |F|², preferred orientation, line weight, Lorentz-polarisation factor and the specimen corrections multiplied together.
 `relative_intensity` is that number with the strongest row of the same phase at 100.
 After a Le Bail or Pawley fit both are empty for a reflection whose peak is centred beyond the ends of the data, or lies wholly inside an excluded region.
+A Le Bail fit also leaves them empty where the region hides the top of the peak ([the reflection table](../reference/exports.md)).
 `f_squared` is |F|² alone, averaged over the reflection and its Friedel mate, and empty after a Le Bail or Pawley fit, where no structure computes it.
 
 `Refinement.reflection_table` returns the same rows as `ReflectionRow` objects, without writing a file.

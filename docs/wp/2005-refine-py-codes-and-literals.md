@@ -269,6 +269,22 @@ its tier.
 
 ## Handover log
 
+- **2026-12-25 (second entry)** — After a Le Bail fit the reflection table leaves a cell empty where an excluded region hides the top of
+  a peak. **Built ahead of the maintainer's answer, not ruled**, on branch `ahead-lebail-blank` off stack 15, which waits for a yes and
+  is in no stack (ghostshift runner). Option 2 of the brief that the entry below left open.
+  *The rule:* no emission line has a fitted point within half a FWHM of its centre (`measured_mask`, as the observation count and
+  the Fourier maps use it), read at the last compile. One line in `compile_model`; Pawley's rule is unchanged.
+  *Who meets the empty cell:* `ReflectionRow.intensity` and `relative_intensity`, and the CSV. The refinement CIF writes no
+  Le Bail intensity, the recipe's peak list and the two indexing readers take positions only, and no figure draws these numbers. All of
+  them met empty cells before.
+  *Measured* on simulated fluorapatite. Excluding 31.5 to 34.5° empties (2 0 2), stored 5943 against 1067 on the whole pattern, and
+  the strongest measured line is the 100 again. Excluding 39 to 41° empties four more cells than before: stored 2924, 2924, 0 and 408 against
+  129, 129, 159 and 12. On the GSAS-II tutorial's fluorapatite with nothing excluded, no cell changes (4 of 329 are empty, all centred past the end).
+  *Against it:* of the 1028 the sweep empties, 212 were within 10 %. A region a little wider than a peak and centred on it
+  empties the cell though both flanks measure the peak. Pawley's number on the same flank is no better (1051 against 129), and
+  only the history shows its esd. A pattern whose step is wider than its peaks would lose cells with nothing excluded.
+  *Owed at a yes:* the `generality-review` of the half a FWHM in this use, which has no name for the audit table to hold.
+
 - **2026-12-25** — A Le Bail line the data cover in part (ghostshift runner, branch `partly-covered-1225`, on stack 14). Settled by
   Claude: the number stays, and the export page and `ReflectionRow` say how poor it can be. The record, with the sweep, is in
   `2005-batch/rulings.md`.

@@ -97,11 +97,12 @@ class ReflectionRow:
     the ends of its data, or no fitted point under any of its lines, as inside
     an excluded region (:attr:`CompiledPhase.unmeasured`): what the fit holds
     there is its start, a tail's share or the restraint's pull, and no
-    measurement.  A reflection an excluded region covers in part keeps its
-    number.  The share of the peak left on the data is divided out, and its
-    noise with it: with every line centred over about one FWHM inside the
-    region it can be many times the true intensity, and a Le Bail fit gives no
-    esd that says so.  On a phase holding an extracted |F|² table both are
+    measurement.  Where an excluded region covers a reflection in part, a Le
+    Bail ``intensity`` is ``None`` unless a fitted point lies within half a
+    FWHM of the centre of one of its lines: the share of the peak left on the
+    data is divided out and its noise with it, so the number could be many
+    times the true intensity, with no esd to say so.  A Pawley one keeps its
+    number, whose esd is in the history.  On a phase holding an extracted |F|² table both are
     ``None`` for a reflection the table lacks.
 
     **On a phase carrying moments, ``f_squared`` is not that |F|²** (issue

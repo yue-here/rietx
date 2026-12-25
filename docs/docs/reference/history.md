@@ -251,7 +251,7 @@ Each member's row in `ReflectionState.intensity` is its share of the sum by mult
 A Pawley reflection with no emission line centred between the ends of the data has an infinite `ReflectionState.stderr` too.
 So has one with no fitted point under any of its lines, as inside an excluded region.
 The intensity of the first came from a restraint and that of the second is the fit's start, and both are kept because a restored fit starts from them.
-A Le Bail fit has no esds, so nothing on the step marks such a reflection: read `Refinement.reflection_table`, which leaves it blank.
+A Le Bail fit has no esds, so nothing on the step marks such a reflection, or one whose peak top an excluded region hides: read `Refinement.reflection_table`, which leaves both blank.
 
 In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Pawley node carries 129 refined intensities, among them 37 merged groups, and the Rietveld nodes carry none.
 

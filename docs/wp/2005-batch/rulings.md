@@ -286,6 +286,11 @@ structure solver and the Fourier maps read the pattern, so none of them meets it
 - An esd or a covered share as a column of the table. It would be a new public field, which is the maintainer's to name.
 - Count values below the background as they are. It would move every Le Bail fit away from what the programs do, and the noise would stay.
 
+*Built ahead of the maintainer's answer, not ruled (branch `ahead-lebail-blank`, 2026-12-25).* The first alternative, as it was
+put to the maintainer: `CompiledPhase.unmeasured` is `~on_top` under Le Bail. The table is the only reader of it that changes. The history,
+the partition and every fit are as before, and Pawley keeps its rule. If the answer is no, the branch is dropped and the
+outcome above stands. What the build measured is in the WP file's entry of the same date.
+
 ## The fit codes' responses, settled by Claude, 2026-12-25
 
 WP-2004's row in [generality.md](../../milestones/generality.md) asks every code to declare what

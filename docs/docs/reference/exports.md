@@ -242,12 +242,13 @@ A wider fitted range measures them.
 The same holds for a reflection inside an excluded region, where no fitted point lies under any of its lines.
 No code names it in either mode, since the region is yours.
 
-A reflection whose peak the region covers in part keeps its number, which rests on the points that are left.
+Where the region covers a peak in part, the number rests on the points that are left.
 Both methods divide by the share of the peak those points hold, and the counting noise is divided by it too.
-In simulated Le Bail fits the number was typically 2 % off with the peak's centre at the region's edge, half off with it one FWHM inside, and several times too large from 1.5 FWHM on.
-Where that number is the largest of its phase, every `ReflectionRow.relative_intensity` of the phase is read against it.
-After a Pawley fit, read the esd in the history.
-A Le Bail fit gives no esd, so leave such a reflection out, or fit the phase by Pawley.
+A Le Bail fit gives no esd to show that.
+So after a Le Bail fit both fields are also `None` where no emission line of the reflection has a fitted point within half a peak width (FWHM) of its centre, and the strongest reflection left is the 100 of `ReflectionRow.relative_intensity`.
+In 2760 simulated Le Bail intensities the 1732 this rule keeps were at most 13 % off. Of the 1028 it empties, 450 were more than three times too large and 212 were within 10 %.
+The history keeps every number, because a restored fit starts from it ([Extracted intensities](history.md#extracted-intensities)).
+A Pawley fit keeps such a number in the table, with its esd in the history, so fit the phase by Pawley to use one.
 
 `ReflectionRow.intensity` is the whole modelled contribution under the tick.
 In Rietveld mode it is scale × multiplicity × \|F\|² × preferred orientation × line weight × Lp × extinction × absorption × roughness.

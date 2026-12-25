@@ -1547,7 +1547,11 @@ class CompiledPhase:
     off_data: np.ndarray | None = None  # (N,) bool
     # ``off_data``, and every reflection with no fitted point in any of its
     # windows, which an excluded region can leave inside the range: the fit
-    # holds a number for it that no point measured.  On a phase holding an
+    # holds a number for it that no point measured.  Under Le Bail, every
+    # reflection no emission line of which has a fitted point within half a
+    # FWHM of its centre (``measured_mask``), since a partition divides the
+    # noise by the share of the line that is left and gives no esd.  On a
+    # phase holding an
     # extracted |F|² table it marks the reflections the table lacks, drawn at
     # zero (:func:`_extracted_f2`).  None on any other phase fitted from its
     # structure.
@@ -7496,7 +7500,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             # what either method leaves unmeasured: Pawley ridges it, Le Bail
             # leaves it at the flat start or at a tail's share
             cp.off_data = ~on_data
-            cp.unmeasured = ~(on_data & (win[:, :, 1] > win[:, :, 0]).any(axis=0))
+            # a Pawley intensity read off a flank has an esd that says so and
+            # a partitioned one has none, so Le Bail asks for the line's top
+            # (built ahead of the maintainer's answer, not ruled; WP-2005)
+            cp.unmeasured = ~on_top if pm == "lebail" else ~(
+                on_data & (win[:, :, 1] > win[:, :, 0]).any(axis=0))
         if pm == "pawley":
             cp.tt_primary, cp.fwhm_primary = tt_primary, fwhm_primary
         # March-Dollase preferred orientation acts on *calculated* structure-

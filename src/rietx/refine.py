@@ -11631,7 +11631,9 @@ class Refinement:
         See :func:`rietx.io.exporters.reflection_table`.  In Le Bail/Pawley
         mode the intensities are the extracted/refined ones held on the model,
         and ``None`` where no emission line is centred between the ends of the
-        fitted data, or no fitted point lies under any line.
+        fitted data, or no fitted point lies under any line.  A Le Bail one is
+        ``None`` too where no fitted point lies within half a FWHM of the
+        centre of any line.
         On a time-of-flight bank there is one row per reflection, placed by
         ``tof`` in µs, with ``wavelength`` and ``two_theta`` ``None``.
 

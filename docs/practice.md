@@ -224,7 +224,8 @@ observed value below the background as zero, as rietx does (`GSASIImpsubs.py`,
 `ComputeFobsSqCW`, checked (source)). It drops a reflection only where every one of its points is
 masked, and marks no other. FullProf's `Dum = 3` leaves the reflections within `Wdt` × FWHM of an
 excluded region out of R_Bragg and out of the hkl files. It is opt-in, and it goes by the distance
-from the edge (manual of July 2001, PDF p.68, checked (manual)). TOPAS: the pages a web search
+from the edge (manual of July 2001, PDF p.68, checked (manual)). rietx leaves a Le Bail intensity
+empty in the reflection table where no line has a fitted point within half a FWHM of its centre. TOPAS: the pages a web search
 found say how to exclude a range and nothing on a line it cuts, and the manual was not read again.
 
 ## Staging and what a stage holds
