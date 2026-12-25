@@ -1167,6 +1167,12 @@ Branch `refine-flags-b2`, no PR. **The key's name and the stored format wait on 
 - **What the GUI shows, unchanged.** It opens no foreign project file itself. A project built from
   one in Python shows a file's refined row ticked, and its unrefined row with the padlock a
   caller's own fix wears. The padlock's help says the file left it. D5 owns the drawing.
+- **Gates** (Windows x86-64, py3.12 `[dev]`, no full suite, another session on the machine). Readers,
+  with the FAP, SRM 1976a and PbSO4 acceptance rows: 2929 passed, 8 skipped, 1 xfailed. Fits, series,
+  joint fits and the GUI server: 2638 passed, 1 skipped. Examples, tutorials, manual, skill, audit and
+  history: 3312 passed, 1 skipped, and one failure, since fixed and that file re-run green
+  (`Parameter.model_copy` had no place in the documented surface). Vitest 1325 passed. The manual
+  builds with `-W`, Vale reports 0 errors, and `tests.reader_output` is unchanged against the base.
 - **Next:** Yue's answers in the shift's `for-yue.md`, then part C.
 
 ### 2026-12-25 (ghostshift runner, first half of B2) — a file's refine flags are carried, and a plan replaces them
