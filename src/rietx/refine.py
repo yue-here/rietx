@@ -9819,8 +9819,7 @@ class Refinement:
         # a dataclass validates nothing, so the plan's threshold is checked
         # where it is read, in the words its mirror uses (WP-2002, B1)
         phase_support_sigma = check_phase_support_sigma(plan.phase_support_sigma)
-        correlation_hits: dict[tuple[str, frozenset],
-                              list[tuple[str, Diagnostic]]] = {}
+        correlation_hits: dict[frozenset, list[tuple[str, Diagnostic]]] = {}
         answer_runaway: list[Diagnostic] = []
         #: the last stage's ``_StageHold.significance`` (WP-1523), which the
         #: result's ``PHASE_UNCONSTRAINED`` quotes
@@ -9909,13 +9908,13 @@ class Refinement:
             stage_diagnostics = _guard_diagnostics(guard) + _covariance_diagnostics(
                 stage.name, outcome, answer=k == len(stages))
             for d in stage_diagnostics:
-                if d.code in ("HIGH_CORRELATION", "FLAT_DIRECTION"):
-                    # keyed by code *and* pair: a flat pair fires both, and a
-                    # key of the pair alone would let one evict the other
+                if d.code == "HIGH_CORRELATION":
                     correlation_hits.setdefault(
-                        (d.code, frozenset(d.where)), []).append((stage.name, d))
+                        frozenset(d.where), []).append((stage.name, d))
                 elif d.code in _REVISABLE_CODES:
                     continue          # re-taken on the converged vector below
+                elif d.code == "COVARIANCE_UNAVAILABLE" and k < len(stages):
+                    continue          # the answer's esds came from a later solve
                 else:
                     key = (d.code, tuple(d.where) or (d.message,))
                     restated.pop(key, None)
@@ -12154,7 +12153,15 @@ def _magnetic_lines(result: RefinementResult,
 #: declared stage an intermediate one, so a finding that stage raised and the
 #: closing stage cleared would otherwise reach the result as a claim about an
 #: answer that does not hold it (the generality judge, 2026-10-21).
-_REVISABLE_CODES = ("BOUND_HIT", "FLOOR_HIT", "RESOLUTION_NOT_POSITIVE",
+#:
+#: ``FLAT_DIRECTION`` says not to quote two values, so it is about the answer's
+#: covariance and joined them 2026-12-25 (WP-2004).  A pair flat in an early
+#: stage alone was told apart by the answer: on the CPD round robin's zincite
+#: and fluorite the zero and the displacement were, at |ρ| = 0.996 and 0.998
+#: in the closing stage, with finite esds.  ``HIGH_CORRELATION`` keeps naming
+#: every stage that saw the pair.  A joint fit always read both at its answer.
+_REVISABLE_CODES = ("BOUND_HIT", "FLOOR_HIT", "FLAT_DIRECTION",
+                    "RESOLUTION_NOT_POSITIVE",
                     "RESOLUTION_UNCONSTRAINED",
                     "BISO_UNUSUALLY_LARGE", "BISO_NEGATIVE",
                     "COVARIANCE_DIRECTION_DISCARDED",
@@ -12175,6 +12182,16 @@ _ZERO_FLOOR_SUGGESTION = (
     "Quote an upper limit instead of a value, or remove the parameter if its "
     "phase or term is unsupported. For a displacement parameter, check "
     "absorption, species and occupancy.")
+
+
+#: ``FLOOR_HIT``'s advice for a declared peak or hump whose area or height is
+#: on zero.  It reaches the pattern only through that number, so nothing
+#: measured its centre either.  ``EXTRA_PEAK_NO_INTENSITY`` said so beside this finding until
+#: WP-2004 (2026-12-25), one cause told twice.
+_EMPTY_PEAK_SUGGESTION = (
+    "The data show no peak there, so its centre and width are not measured "
+    "either. Remove the component, or check that its centre limits cover the "
+    "feature you meant.")
 
 
 #: ``BOUND_HIT``'s advice.  The limit carried load, so the fit and the limit
@@ -12242,7 +12259,11 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                 level="warning", code="FLOOR_HIT", where=list(finding.paths),
                 value=finding.value,
                 message=f"{path} refined to its floor{finding.detail}.",
-                suggestion=_ZERO_FLOOR_SUGGESTION,
+                suggestion=(_EMPTY_PEAK_SUGGESTION
+                            if all(_unscoped(p).startswith(
+                                "instrument.extra_components.")
+                                and p.endswith((".area", ".height"))
+                                for p in finding.paths) else _ZERO_FLOOR_SUGGESTION),
             ))
             continue
         out.append(Diagnostic(
@@ -12269,7 +12290,10 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
         msg = str(finding)
         out.append(Diagnostic(
             level="warning", code="STEPHENS_STRAIN_NOT_POSITIVE",
-            where=list(finding.paths), value=finding.value,
+            # and the scale, since the fractions leaned on the clamp too
+            where=[*finding.paths, *(p.removesuffix("microstrain") + "scale"
+                                     for p in finding.paths)],
+            value=finding.value,
             message=f"The Stephens strain coefficients of {msg} lie outside "
                     f"the physical cone.{finding.detail}",
             suggestion="Under solver='trf', refit with the default LM "
@@ -12347,7 +12371,7 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                 "quote either as measured from this fit."
                 if axial else
                 "Fix one at an independently known value and refine "
-                "the other, or free them in different stages, and say "
+                "the other, and say "
                 "in the result which one was held. Do not quote "
                 "either as measured from this fit."),
         ))
@@ -12664,15 +12688,14 @@ def _magnetic_width_rungs(held: dict[str, tuple], released: dict[str, tuple],
 
 
 def _dedup_high_correlations(
-    hits: dict[tuple[str, frozenset], list[tuple[str, Diagnostic]]],
+    hits: dict[frozenset, list[tuple[str, Diagnostic]]],
 ) -> list[Diagnostic]:
-    """One ``HIGH_CORRELATION`` (and one ``FLAT_DIRECTION``) per pair.
+    """One ``HIGH_CORRELATION`` per pair.
 
     A pair that stays correlated fires on every stage that re-measures the
     Jacobian after it becomes free, so ``hits`` — built by the caller as it
     walks the stage loop — routinely holds several entries under one
-    key.  A flat pair produces one of each code and they are keyed apart, so
-    neither evicts the other.  Keeps the worst |ρ| (correlation only ever
+    pair.  Keeps the worst |ρ| (correlation only ever
     strengthens or weakens; the largest magnitude is the most informative
     one to show) and names every stage the pair was flagged in, because
     "still correlated at the last stage" and "correlated once, early, and
@@ -12680,10 +12703,7 @@ def _dedup_high_correlations(
     apart without re-running the fit.
     """
     out = []
-    # ``.values()``, never an unpack of the key: a two-element ``frozenset``
-    # unpacks into ``(code, pair)`` without complaint, so a caller still
-    # passing the pre-WP-1311 key shape would be served silently rather than
-    # raising.  Nothing here reads the key — the paths come off ``worst``.
+    # nothing here reads the key: the paths come off ``worst``
     for stage_hits in hits.values():
         stage_names = list(dict.fromkeys(name for name, _ in stage_hits))
         worst = max(stage_hits, key=lambda sd: abs(sd[1].value))[1]
@@ -12827,17 +12847,16 @@ def _covariance_diagnostics(stage_name: str, outcome, *,
     """``COVARIANCE_UNAVAILABLE`` when a stage's esd computation raised after
     its solve returned (WP-1333, issue #225).
 
-    One per stage, because the two cases say different things and a caller
-    acts on only one of them.  On the **answer-producing** stage (``answer``)
-    every esd on the result is absent — ``None``, the empty state the schema
-    has always declared — and so is everything built on the covariance (QPA
-    fractions' esds, geometry esds, the Bérar-Lelann factor's effect).  On an
-    **intermediate** stage the reported values are untouched and what did not
-    run is that stage's correlation guard, whose findings would have been read
-    off the matrix that was never formed.  ``warning`` either way: an esd that
-    is missing because its computation failed is not the same statement as one
-    that is missing because the parameter was not refined, and only this
-    diagnostic tells them apart.
+    On the **answer-producing** stage (``answer``) every esd on the result is
+    absent — ``None``, the empty state the schema has always declared — and so
+    is everything built on the covariance (QPA fractions' esds, geometry esds,
+    the Bérar-Lelann factor's effect).  An esd that is missing because its
+    computation failed is not the same statement as one that is missing
+    because the parameter was not refined, and only this diagnostic tells them
+    apart.  On an **intermediate** stage the reported values and esds are
+    untouched, and what did not run is that stage's correlation guard.  Nothing
+    is owed for that, so it stays on the stage's report and history node and
+    never reaches the result (WP-2004).
     """
     error = getattr(outcome, "covariance_error", None)
     if error is None:
@@ -12992,7 +13011,7 @@ def _origin_diagnostics(table: ParameterTable,
                 message=(f"Phase {ip} ({rec.space_group}) floats along {axes}, "
                          f"and no atom has an untied, unheld coordinate DOF "
                          f"that a shift along it moves."),
-                where=[f"phases.{ip}"],
+                where=[name(p) for p in rec.coords],
                 suggestion=("Call hold() on what the tied coordinates follow "
                             "(a variable, say), or tie one of them to a "
                             "constant.")))
@@ -14990,7 +15009,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 
     # Surface-roughness regime fences (WP-0502): whether the fitted range can
     # see the correction at all, and whether it left its derivation's domain.
-    diagnostics = diagnostics + _roughness_regime_diagnostics(model, values)
+    diagnostics = diagnostics + _roughness_regime_diagnostics(
+        model, values, table.moving_paths)
 
     # A declared λ/n monochromator harmonic, and what fraction of the
     # fundamental it refined to.  Empty unless the source declared one, so this
@@ -15090,7 +15110,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # its floor" is the bound test's ``floors`` above, never a distance of its
     # own (WP-2141).
     diagnostics = diagnostics + _extra_peak_diagnostics(
-        model, values, ticks, table, floors=floors)
+        model, values, ticks, floors=floors)
 
     # What the reader repaired or noticed in the file, last so that a code the
     # fit raised itself keeps the fit's reading (WP-2304).
@@ -15567,12 +15587,12 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
         # a lattice-merged column is several reflections (WP-2315)
         n_refl[ip] = n_refl.get(ip, 0) + len(members)
     return [Diagnostic(
-        level="info", code="PAWLEY_OFF_DATA_RIDGED", where=labels,
+        level="warning", code="PAWLEY_OFF_DATA_RIDGED", where=labels,
         message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} have "
                  f"no emission line centred on the fitted data, so their "
                  f"intensities come from the restraint."),
-        suggestion="Do not export or use these intensities. Widen the fitted "
-                   "range if you need them.",
+        suggestion="Leave these intensities out of any structure solution or "
+                   "export. Widen the fitted range if you need them.",
     ) for ip, labels in by_phase.items()]
 
 
@@ -16203,11 +16223,11 @@ def _rwp_without_phases(model: AnyCompiledModel, values: dict, y_bkg,
 
 
 def _extra_peak_diagnostics(model: CompiledModel, values: dict,
-                            ticks: dict, table, *,
+                            ticks: dict, *,
                             floors: Collection[str]) -> list[Diagnostic]:
-    """The two things a declared sharp peak is owed (WP-1103).
+    """What a declared sharp peak is owed beside a reflection (WP-1103).
 
-    Both **report and gate nothing.**  Declaring a peak the phases cannot
+    It **reports and gates nothing.**  Declaring a peak the phases cannot
     account for is a legitimate act — it is the whole point of the member, and
     the alternative a caller would otherwise reach for (``excluded_regions``)
     masks the sample peak underneath along with the intruder.  What the package
@@ -16223,30 +16243,11 @@ def _extra_peak_diagnostics(model: CompiledModel, values: dict,
     a shoulder or a stacking-fault peak at a Bragg position quotes the fit
     anyway (WP-2005, settled 2026-11-22).
 
-    ``EXTRA_PEAK_NO_INTENSITY`` — the area refined onto its zero bound.  A peak
-    reaches the pattern only through ``area x profile``, so at zero area
-    nothing constrains its centre either: it is the zero-scale phase of WP-1110
-    item 13, one rank down, and the position it reports is a walk rather than a
-    measurement.  Said in the vocabulary the peak list already chose for this
-    fact (``no_intensity`` in ``PEAK_UNUSABLE_FLAGS``) rather than in a second
-    one.
-
-    "On its zero bound" is the package's one bound test, read rather than
-    restated (WP-2141).  ``floors`` holds the paths whose ``FLOOR_HIT`` fired
-    in the answer-producing stage, closed over ties by
-    :func:`~rietx.model.microstructure.floored_paths`.  That finding comes
-    from ``staged.bound_findings``, which reads the driver's exact active set
-    or a conjunction of distance and residual angle (WP-1434, WP-1929).  The
-    default LM driver lands a floored area on 0.0.  ``solver="trf"`` keeps its
-    iterates strictly inside the box, so a stopping point a hair above zero
-    still reads as no intensity when the bound test says the floor carried
-    load.  An area at or below zero reads so too, which covers a stated lower
-    bound below zero.  A positive lower bound is ``BOUND_HIT``, never this
-    code: an area held there still puts counts in the pattern.
-
-    This is the honest evidence for "the peak was not needed", and it is not an
-    Rwp comparison — which the package forbids as a correction's evidence for
-    the reason ``docs/milestones/v0.5.md`` records.
+    A peak whose area refined onto its zero floor is ``FLOOR_HIT``'s, whose
+    advice there names the centre too.  Such a peak draws nothing, so no
+    reflection competes with it and this says nothing of it: ``floors`` holds
+    the paths whose ``FLOOR_HIT`` fired in the answer-producing stage, closed
+    over ties by :func:`~rietx.model.microstructure.floored_paths` (WP-2141).
     """
     from .report.layer0 import LAYER0_MATCH_TOL_DEG
 
@@ -16257,41 +16258,13 @@ def _extra_peak_diagnostics(model: CompiledModel, values: dict,
     predicted = sorted(t for name, row in ticks.items()
                        if name != EXTRA_TICK_KEY for t in row)
     predicted_arr = np.asarray(predicted, dtype=np.float64)
-    # "Refined to no intensity" is a statement about what the *fit* did, so it
-    # is asked only of an area the fit could move.  A declared peak's area
-    # defaults to 0.0 and no preset but ``mccusker_structural`` frees it, so
-    # without this every inert declaration would come back carrying a warning
-    # about a refinement that never happened.  ``moving_paths`` and not
-    # ``free_paths`` for the usual reason: a tie moves a path that is no column
-    # of θ (root CLAUDE.md § Invariants).
-    moving = set(table.moving_paths)
-
     for pc in model.peak_components:
         name = pc.label or f"extra_components[{pc.index}]"
         centre = float(values[pc.paths["center"]])
         area_path = pc.paths["area"]
         area = float(values[area_path])
 
-        if area <= 0.0 and area_path not in moving:
-            # Declared and inert: area 0 makes the term identically zero and
-            # nothing in this fit could change that, so there is neither a
-            # refinement to report on nor a degeneracy to warn about.
-            continue
-
-        # ``FLOOR_HIT`` is the bound test's verdict and never a distance of
-        # this function's own (WP-2141).  The ``<= 0`` clause beside it
-        # covers an area whose stated lower bound is below zero, which is off
-        # at its identity without being "at" that bound.
         if area <= 0.0 or area_path in floors:
-            out.append(Diagnostic(
-                level="warning", code="EXTRA_PEAK_NO_INTENSITY",
-                message=(
-                    f"Declared peak {name!r} refined to no intensity "
-                    f"(area {area:.3g} at its zero bound)."),
-                where=[pc.paths["center"], area_path],
-                suggestion=(
-                    "Drop the component, or check that its centre bounds "
-                    "bracket the feature you meant.")))
             continue
 
         if len(predicted_arr):
@@ -17005,18 +16978,18 @@ def _qpa_unavailable_diagnostics(structure: Structure,
 
 
 def _max_iter_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
-    """``STAGE_MAX_ITER``: a stage stopped on its budget, not on convergence.
+    """``STAGE_MAX_ITER``: the answer's stage stopped on its budget.
 
-    ``StageResult.status`` has carried ``"max_iter"`` all along, but folded
-    into a per-stage record nobody reads in a batch run — while the *result's*
-    status can still say ``converged`` because it is the last stage's.  The
-    measured cost of leaving it silent: three identical NaCl/Li₂CO₃ mixtures,
-    same models and parameter counts, ran 39 s, 858 s and 2838 s — a 73×
-    spread with no difference in the answer (WP-1028 §(d)).
+    Only the last stage is asked, as :func:`_lebail_cap_diagnostics` asks it:
+    every value the result reports comes from that solve.  An earlier stage's
+    stop is ``StageResult.status`` and its line in the summary.  The closing
+    stage refines everything the plan freed, so it seldom shows in the answer:
+    of 46 stages cut to one or three iterations on six bundled standards, 40
+    moved no reported value by 0.01 esd and two moved one by more than 1 esd
+    (a profile term, 1.1 and 2.3 esd; WP-2004, 2026-12-25).  Until then every
+    stage was reported, for the time a stall costs (WP-1028 §(d)).
 
-    Naming the stage is still the fix, because the stages that stall are the
-    degenerate groups the agent skill §3 enumerates rather than merely slow
-    ones.  What *has* changed since (WP-1109) is what the cap means: it was
+    What the cap means changed in WP-1109: it was
     ``max_iter × n_par``, a multiplier that priced a finite-difference
     Jacobian nothing builds any more, so at 42 free parameters a
     ``max_iter=100`` stage could spend ~4200 evaluations before saying so.  It
@@ -17027,16 +17000,12 @@ def _max_iter_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
     A stage the slow-descent rule stopped (WP-1334) is ``converged`` and
     never reaches this code: :func:`_slow_descent_diagnostics` names it.
     """
-    hit = [s.name for s in stage_results if s.status == "max_iter"]
-    if not hit:
+    if not stage_results or stage_results[-1].status != "max_iter":
         return []
     return [Diagnostic(
         level="warning", code="STAGE_MAX_ITER",
-        message=(("Stage " if len(hit) == 1 else "Stages ")
-                 + ", ".join(repr(n) for n in hit)
-                 + (" stopped on its iteration budget."
-                    if len(hit) == 1 else
-                    " stopped on their iteration budgets.")),
+        message=(f"The last stage, {stage_results[-1].name!r}, stopped on its "
+                 "iteration budget, so the answer has not converged."),
         where=[],
         suggestion="Fit again from this answer, or raise max_iter on the "
                    "stage. If it stops on its budget again, free fewer "
@@ -17563,12 +17532,12 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 # there: missed peaks read as unseen too, and telling the two
                 # apart needs a threshold this finding does not have
                 # (WP-2005, 2026-12-24)
-                "Treat those values as unmeasured. First compare the "
-                "calculated line positions (result.ticks) with the peaks: a "
-                "wrong starting cell or zero shift reads the same as an "
-                "absent phase. If they agree, take the phase out of the "
-                "model, or seed its scale off the floor before you free "
-                "anything else of it."
+                "Treat those values as unmeasured. In a plot, look near this "
+                "phase's own tick marks (its row in result.ticks) for peaks "
+                "that no other phase explains. If there are some beside the "
+                "ticks, its starting cell or the zero shift is off: correct "
+                "it and refit. If there are none, the phase is absent or too "
+                "weak to refine: take it out of the model."
                 + (" If Pawley lines cover its lines, only a line of it that "
                    "no Pawley line covers can show it, or a fit of the Pawley "
                    "phase from its structure." if hidden else "")),
@@ -18026,14 +17995,17 @@ def _hump_width_ratios(model: CompiledModel, values: dict[str, float]
 
 
 def _roughness_regime_diagnostics(model: CompiledModel,
-                                  values: dict[str, float]) -> list[Diagnostic]:
+                                  values: dict[str, float],
+                                  moving: Collection[str]) -> list[Diagnostic]:
     """Fences on where the roughness models are meaningful (WP-0502).
 
     Three findings, all invisible in Rwp:
 
     ``ROUGHNESS_UNCONSTRAINED`` — a Suortti block ended exactly at one of its
-    two off states, b = 0 or a = 1, and the esds beside it depend on which.  A
-    correction that is small and not off is a number the reader weighs
+    two off states, b = 0 or a = 1, and the esds beside it depend on which.
+    ``moving`` is the answer's ``ParameterTable.moving_paths``: a block the fit
+    never moved has no column in the covariance, so the caller's own off state
+    says nothing (WP-2004).  A correction that is small and not off is a number the reader weighs
     (:func:`_roughness_intensity_decrease`), never a finding (WP-2005).
 
     ``ROUGHNESS_OUTSIDE_REGIME`` — Pitschke only, and taken from that paper's
@@ -18088,7 +18060,8 @@ def _roughness_regime_diagnostics(model: CompiledModel,
             ))
 
     if model.roughness == "suortti" and (values[f"{base}.b"] == 0.0
-                                         or values[f"{base}.a"] == 1.0):
+                                         or values[f"{base}.a"] == 1.0) and (
+            not {f"{base}.a", f"{base}.b"}.isdisjoint(moving)):
         # Suortti's form is the identity at b = 0 and at a = 1, and the esds
         # the fit quotes depend on which the solver stopped at: b's column is
         # zero at a = 1, a's at b = 0.  Measured on the CPD round robin, the

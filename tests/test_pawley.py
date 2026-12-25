@@ -893,7 +893,7 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
     # ...and the result names them, once for the phase (the review of #453):
     # a caller exporting intensities must see which ones are the ridge's
     ridged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OFF_DATA_RIDGED"]
-    assert len(ridged) == 1 and ridged[0].level == "info"
+    assert len(ridged) == 1 and ridged[0].level == "warning"
     name = ref.structure.phases[0].name
     # a column per entry: a lattice-merged pair is one, its members joined
     expected = [f"{name} " + "+".join(str(hkl[k]) for _ip, k in pb.column_members(c))

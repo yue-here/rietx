@@ -137,8 +137,8 @@ empty = holder_line()
 empty.center = rx.Parameter(value=60.0, min=59.8, max=60.3, unit="deg")
 empty_result = fit(fluorapatite([empty]), clean)
 assert empty_result.parameter("instrument.extra_components.0.area").value == 0.0
-assert "EXTRA_PEAK_NO_INTENSITY" in {d.code for d in empty_result.diagnostics}
-# The page: on the pattern with no line, the area stays above zero and so
-# `EXTRA_PEAK_NO_INTENSITY` stays silent.
+AREA_PATH = "instrument.extra_components.0.area"
+assert AREA_PATH in {p for d in empty_result.diagnostics if d.code == "FLOOR_HIT" for p in d.where}
+# The page: on the pattern with no line, the area stays above zero.
 assert area.value > 0.0
-assert "EXTRA_PEAK_NO_INTENSITY" not in {d.code for d in absent.diagnostics}
+assert AREA_PATH not in {p for d in absent.diagnostics if d.code == "FLOOR_HIT" for p in d.where}

@@ -2463,7 +2463,447 @@ def _reading_undecided_silent() -> list:
         lambda phase, amps: fitted_reading(phase, 20.0 * amps).unsettled.amplitudes)
 
 
+# --------------------------------------------------- the fit codes (WP-2004)
+
+
+@functools.cache
+def _standard(key: str) -> tuple:
+    """A bundled standard's fit as ``rietx compare`` runs it: the ordinary fit
+    a warning must leave alone.  Tuples, so no pair can edit a shared list."""
+    from rietx import Refinement
+    from rietx.viz import compare
+
+    inputs = compare.STANDARD_BY_KEY[key].build(compare.default_data_dir())
+    ref = Refinement(inputs.structure, inputs.instrument, history=False)
+    return tuple(ref.fit(inputs.data, plan=inputs.plan, telemetry=False,
+                         two_theta_limits=inputs.two_theta_limits).diagnostics)
+
+
+def _ordinary() -> list:
+    """The SRM 660c LaB6 fit's own findings, 2 s once per worker."""
+    return list(_standard("srm660c"))
+
+
+def _stage(name: str = "s", **fields):
+    from rietx.schemas.results import StageResult
+
+    given = {"status": "converged", "n_iterations": 1, "cost_initial": 1.0,
+             "cost_final": 1.0, **fields}
+    return StageResult(name=name, **given)
+
+
+def _absorption(**geometry) -> list:
+    """``_absorption_diagnostics`` on a capillary's record, µR = 0.4 unless
+    ``geometry`` says otherwise."""
+    from types import SimpleNamespace
+
+    from rietx.refine import _absorption_diagnostics
+
+    record = {"method": "rouse_cylinder", "skipped": None, "out_of_range": False,
+              "mu_r": 0.4, **geometry}
+    return _absorption_diagnostics(SimpleNamespace(**record))
+
+
+def _rutile_adps(u12: float) -> list:
+    """Rutile's titanium tensor at U11 = U22 = 0.006 Å² with U12 = ``u12``."""
+    from rietx import Instrument
+    from rietx.params.vector import ParameterTable
+    from rietx.strategy.staged import check_adp_positive_definite
+    from tests.test_aniso_adp import make_aniso_rutile
+
+    structure = make_aniso_rutile(u_ti=(0.006, 0.006, 0.005, u12, 0.0, 0.0))
+    table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
+    return _guard(nonpositive_adps=check_adp_positive_definite(table))
+
+
+def _biso_at(value: float) -> list:
+    """LaB6 with its boron's B at ``value`` Å², compiled and never fitted."""
+    from rietx.strategy.staged import check_biso_negative
+    from tests.test_walking_bounds import _state
+
+    table, model = _state()
+    table.entries[table._paths["phases.0.atoms.1.biso"]].value = value
+    return _guard(negative_biso=check_biso_negative(table, model))
+
+
+def _brindley(radii) -> list:
+    """LaB6 and fluorite at CuKα with these particle radii in µm."""
+    from rietx.optimize.qpa import microabsorption_diagnostics
+    from tests.test_qpa import _two_phase_decoded
+
+    structure, values, compute_qpa = _two_phase_decoded(radii)
+    return microabsorption_diagnostics(
+        compute_qpa(structure, values, wavelength=1.5406), structure)
+
+
+def _cell_reset(factor: float) -> list:
+    """``reset_cell_runaway`` where a stage took one phase's a to ``factor``
+    times its start."""
+    from rietx import Refinement
+    from rietx.refine import _cell_runaway_diagnostic, reset_cell_runaway
+    from tests.test_cell_runaway_safety import _degenerate_pair
+
+    ref = Refinement(*_degenerate_pair(5e-4), history=False)
+    table = ref._prepare_table(restore=False)
+    table.set_vary(["phases.1.cell.a"], True)
+    start = table.decode(table.x0())
+    table.entries[table._paths["phases.1.cell.a"]].value *= factor
+    found = _cell_runaway_diagnostic(reset_cell_runaway(table, start))
+    return [] if found is None else [found]
+
+
+def _discarded(third) -> list:
+    """Five random columns, the last replaced by ``third`` of the first two."""
+    from rietx.strategy.staged import check_discarded_directions
+    from tests.test_discarded_direction import _jac
+
+    jac = _jac()
+    jac[:, 4] = third(jac)
+    return _guard(discarded_directions=check_discarded_directions(
+        jac, [f"phases.0.atoms.{i}.biso" for i in range(5)], []))
+
+
+def _covariance(error: str | None) -> list:
+    from types import SimpleNamespace
+
+    from rietx.refine import _covariance_diagnostics
+
+    return _covariance_diagnostics(
+        "closing", SimpleNamespace(covariance_error=error, status="converged"),
+        answer=True)
+
+
+def _support_ratio(ratio: float) -> list:
+    """``ratio`` overlap-corrected observations per free structural parameter."""
+    import numpy as np
+
+    from rietx.refine import _data_support_diagnostics
+    from rietx.schemas.results import DataSupport
+    from tests.test_data_support import _compiled, _lab6
+
+    model, _values = _compiled(*_lab6(), np.arange(3.0, 26.0, 0.005))
+    return _data_support_diagnostics(DataSupport(
+        n_unique_reflections=20, n_effective_observations=ratio * 4,
+        n_structural_parameters=4, observations_per_parameter=5.0,
+        effective_observations_per_parameter=ratio), model)
+
+
+def _pair_at(rho: float) -> list:
+    """Two free columns whose correlation is ``rho``."""
+    from tests.test_walking_bounds import _guard_with
+
+    return _guard(flat_directions=_guard_with(rho)[0].flat_directions)
+
+
+def _polar_origin(tied: bool) -> list:
+    """Zincite's two z coordinates, both following one variable or free."""
+    from rietx import Instrument, Refinement, Structure
+    from tests.test_floating_origin import _tied_to_one_variable, _zno
+
+    ref = Refinement(Structure(phases=[_zno()]),
+                     Instrument.bragg_brentano(radiation="CuKa"), history=False)
+    if tied:
+        _tied_to_one_variable(ref)
+    return ref.hold_floating_origin()
+
+
+def _parametric_form(statistic: float) -> list:
+    """One declared equation whose score test reads ``statistic`` against 45.0."""
+    from types import SimpleNamespace
+
+    from rietx.joint import _parametric_form_diagnostics
+    from rietx.schemas.parametric import ParametricFormTest
+    from tests.test_parametric_series import _two_readings
+
+    tied, _ = _two_readings(statistic, 0.01, statistic, 0.01)
+    mt = SimpleNamespace(expressions=[], parametric=[
+        SimpleNamespace(name="a", paths=["vars.a_0"])])
+    return _parametric_form_diagnostics(mt, [ParametricFormTest(
+        equation="a", target="phases.0.cell.a", n_patterns=33, n_subset=33,
+        rejected=tied.rejected, tied=tied, others_freed=None, provisional_on=[])],
+        None)
+
+
+def _parametric_unseen(blind: frozenset[int]) -> list:
+    """An equation over ten patterns, ``blind`` of which do not see its phase."""
+    from types import SimpleNamespace
+
+    from rietx.joint import _parametric_unseen_diagnostics
+
+    equation = SimpleNamespace(name="a", target="phases.1.cell.a", patterns=range(10))
+    return _parametric_unseen_diagnostics(
+        SimpleNamespace(parametric=[equation], expressions=[]), {"a": blind})
+
+
+def _pawley_list(end: float) -> list:
+    """Fluorapatite's Pawley list over data ending at ``end``: (6 0 2) sits
+    past 74.99°, and no reflection falls in the margin past 73.5°."""
+    import numpy as np
+
+    from rietx import Structure
+    from rietx.model.forward import compile_model
+    from rietx.refine import _pawley_off_data_diagnostics
+    from tests.test_pawley import FAP_CIF, _fap_instrument
+
+    structure = Structure.from_cif(str(FAP_CIF))
+    model = compile_model(structure, _fap_instrument(False),
+                          _flat(np.arange(15.0, end, 0.02)), mode="pawley")
+    return _pawley_off_data_diagnostics(model, structure)
+
+
+def _phase_support(sigmas: float, **stage) -> list:
+    """Four phases, iron's scale ``sigmas`` counting-noise esds from zero."""
+    import numpy as np
+
+    from rietx.refine import _phase_support_diagnostics
+    from tests.test_scale_b_ridge import FE_SCALE, START_SCALES, _models
+
+    structure, _ = _models(START_SCALES)
+    return _phase_support_diagnostics(
+        np.array([50.0, 50.0, 50.0, sigmas]), np.array([5, 5, 5, 3]), (25.0, 90.0),
+        [FE_SCALE], structure, [_stage(**stage)])
+
+
+def _qpa_of(scales: tuple[float, float], blind: tuple[str, ...] = ()) -> list:
+    """The fractions of LaB6 and fluorite at these scales: whether they can be
+    formed, and whether every scale they divide by has an esd."""
+    from rietx.optimize.qpa import compute_qpa
+    from rietx.refine import _qpa_esd_unavailable_diagnostics, _qpa_unavailable_diagnostics
+    from tests.test_qpa import _two_phase_decoded
+
+    structure, values, _ = _two_phase_decoded([None, None])
+    values = values | {f"phases.{i}.scale": s for i, s in enumerate(scales)}
+    if compute_qpa(structure, values, None) is None:
+        return _qpa_unavailable_diagnostics(structure, values)
+    return (_qpa_esd_unavailable_diagnostics(structure, values, list(blind), str)
+            if blind else [])
+
+
+def _resolution_law(**uvw) -> list:
+    from rietx.strategy.staged import check_resolution_positive
+    from tests.test_walking_bounds import _state
+
+    table, model = _state(**uvw)
+    return _guard(nonpositive_resolution=check_resolution_positive(table, model))
+
+
+def _roughness(block, structure=None, freed: bool = True) -> list:
+    from rietx.refine import _roughness_regime_diagnostics
+    from tests.test_surface_roughness import _lab6_bb
+
+    model, values = _lab6_bb(block, two_theta_min=7.0, structure=structure)
+    return _roughness_regime_diagnostics(
+        model, values, ["instrument.geometry.surface_roughness.b"] if freed else [])
+
+
+def _scale_b(held: bool) -> list:
+    """Iron with one reflection in range: a stage that held its B, and one that
+    asked and held nothing."""
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    from rietx.refine import _scale_b_ridge_diagnostics
+    from tests.test_scale_b_ridge import FE, FE_B, START_SCALES, TT, _models
+
+    structure, instrument = _models(START_SCALES)
+    table = ParameterTable(structure, instrument)
+    model = compile_model(structure, instrument, _flat(TT), mode="rietveld")
+    fields = ({"held": [FE_B], "scale_b_held": {FE: 1e-12}} if held
+              else {"scale_b_held": {}})
+    return _scale_b_ridge_diagnostics([model], [table.decode(table.x0())],
+                                      structure, [_stage(**fields)])
+
+
+def _flat(tt):
+    """A pattern of zeros on the grid ``tt``, for a model that is only compiled."""
+    from rietx import PatternData
+
+    return PatternData(two_theta=list(map(float, tt)), intensity=[0.0] * len(tt))
+
+
+def _rigid_body(blind: tuple[str, ...]) -> list:
+    """A body's free DOFs, of which the fit measured all but ``blind``."""
+    from rietx.params.vector import ParameterTable
+    from rietx.refine import _rigid_body_unsupported
+    from tests.test_rigid_body import BODY_GLOBS, INS, _blind_body
+
+    table = ParameterTable(_blind_body(), INS)
+    table.set_vary(BODY_GLOBS, True)
+    esds = {p: 1e-3 for p in table.free_paths if not p.endswith(blind)}
+    return _rigid_body_unsupported(table, esds)
+
+
+def _stephens(factor: float) -> list:
+    """Brucite's strain coefficients, isotropic but for the l⁴ term's
+    ``factor``."""
+    from rietx.strategy.staged import check_stephens_positive
+    from tests.test_stephens import _L4_ROW, _brucite_coef, _compiled, _strain_from_coef
+
+    coef = _brucite_coef(600.0)
+    coef[_L4_ROW] *= factor
+    model, table = _compiled(_strain_from_coef(coef, vary=False))
+    return _guard(nonpositive_strain=check_stephens_positive(table, model))
+
+
+def _texture(c2_0: float) -> list:
+    """An order-2 pole density 1 + c·P₂(cos φ): positive over the sphere for
+    −1 < c < 2 in the density's own units."""
+    import numpy as np
+
+    from rietx import Instrument, Parameter, Structure
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    from rietx.schemas.structure import SphericalHarmonicTexture
+    from rietx.strategy.staged import check_texture_positive
+    from tests.test_texture import _RECOVERY, _recovery_phase
+
+    space_group, cell, _ = _RECOVERY["6/mmm"]
+    phase = _recovery_phase(space_group, cell, {}, vary=False).model_copy(update={
+        "texture": SphericalHarmonicTexture(order=2, coefficients={
+            "c2_0": Parameter(value=c2_0)})})
+    structure, instrument = Structure(phases=[phase]), Instrument.bragg_brentano()
+    model = compile_model(structure, instrument, _flat(np.arange(10.0, 120.0, 0.05)),
+                          mode="rietveld")
+    return _guard(nonpositive_texture=check_texture_positive(
+        ParameterTable(structure, instrument), model))
+
+
+def _budget(*statuses: str) -> list:
+    from rietx.refine import _max_iter_diagnostics
+
+    return _max_iter_diagnostics([_stage(f"s{i}", status=s)
+                                  for i, s in enumerate(statuses)])
+
+
+def _asked_for(*paths: str) -> list:
+    """A stage whose literal ``turn_on`` names matched no parameter."""
+    from rietx import Instrument
+    from rietx.params.vector import ParameterTable
+    from rietx.refine import _unknown_path_diagnostics
+    from tests.test_schemas import make_lab6
+
+    instrument = Instrument.debye_scherrer(wavelength=0.4139)
+    table = ParameterTable(make_lab6(), instrument)
+    known = [e.path for e in table.entries]
+    return _unknown_path_diagnostics(
+        [_stage(unknown_paths=[p for p in paths if p not in known])], known, instrument)
+
+
+def _suortti(a: float, b: float):
+    from rietx import Parameter
+    from rietx.schemas import RoughnessSuortti
+
+    return RoughnessSuortti(a=Parameter(value=a, min=0.0, max=1.0),
+                            b=Parameter(value=b, min=0.0, max=5.0))
+
+
+def _pitschke(tau: float) -> list:
+    """Pitschke's roughness on a 10 Å cell, whose first line is at 8.8°."""
+    from rietx import Parameter
+    from rietx.schemas import RoughnessPitschke
+    from tests.test_surface_roughness import _big_cell_structure
+
+    return _roughness(RoughnessPitschke(
+        c=Parameter(value=1.0, min=0.0, max=4.0),
+        tau=Parameter(value=tau, min=0.0, max=0.3)), _big_cell_structure())
+
+
+def _limit(active: int, cos: float) -> list:
+    """A width on a caller's lower limit of 1e-6: held there by the driver
+    (``active`` −1), or resting there with nothing pressing it."""
+    return _guard(at_bounds=_floor_findings(1e-6, 1e-6, cos=cos, active=active))
+
+
 SILENCE: dict[str, Pair] = {
+    "ABSORPTION_ESTIMATE_UNAVAILABLE": Pair(
+        lambda: _absorption(skipped="the wavelength sits on an absorption edge"),
+        lambda: _absorption() + _ordinary(), "tests/test_absorption.py"),
+    "ABSORPTION_MU_R_OUT_OF_RANGE": Pair(
+        lambda: _absorption(mu_r=2.4, out_of_range=True),
+        lambda: _absorption() + _ordinary(), "tests/test_absorption.py"),
+    "ADP_NOT_POSITIVE_DEFINITE": Pair(
+        lambda: _rutile_adps(0.02), lambda: _rutile_adps(0.001) + _ordinary(),
+        "tests/test_aniso_adp.py"),
+    "BISO_NEGATIVE": Pair(
+        lambda: _biso_at(-0.16), lambda: _biso_at(0.0) + _biso_at(0.3) + _ordinary(),
+        "tests/test_walking_bounds.py"),
+    "BOUND_HIT": Pair(
+        lambda: _limit(-1, 0.03), lambda: _limit(0, 0.03) + _ordinary(),
+        "tests/test_bound_hit_at_convergence.py"),
+    "BRINDLEY_OUTSIDE_REGIME": Pair(
+        lambda: _brindley([1.0, 0.4]), lambda: _brindley([0.4, 0.4]),
+        "tests/test_qpa.py"),
+    "CELL_RUNAWAY": Pair(
+        lambda: _cell_reset(50.0), lambda: _cell_reset(1.001) + _ordinary(),
+        "tests/test_cell_runaway_safety.py"),
+    "COVARIANCE_DIRECTION_DISCARDED": Pair(
+        lambda: _discarded(lambda j: j[:, 0] + j[:, 1]),
+        lambda: _discarded(lambda j: j[:, 0] + j[:, 1] + 0.1 * j[:, 4]) + _ordinary(),
+        "tests/test_discarded_direction.py"),
+    "COVARIANCE_UNAVAILABLE": Pair(
+        lambda: _covariance("LinAlgError: did not converge"),
+        lambda: _covariance(None) + _ordinary(), "tests/test_covariance_scaling.py"),
+    "DATA_SUPPORT_LOW": Pair(
+        lambda: _support_ratio(1.5),
+        lambda: _support_ratio(4.0) + _support_ratio(8.0) + _ordinary(),
+        "tests/test_data_support.py"),
+    "FLAT_DIRECTION": Pair(
+        lambda: _pair_at(1.0), lambda: _pair_at(0.998) + _ordinary(),
+        "tests/test_walking_bounds.py"),
+    "MICROABSORPTION_SKIPPED": Pair(
+        lambda: _brindley([0.4, None]),
+        lambda: _brindley([0.4, 0.4]) + _brindley([None, None]), "tests/test_qpa.py"),
+    "ORIGIN_NOT_FIXED": Pair(
+        lambda: _polar_origin(tied=True), lambda: _polar_origin(tied=False),
+        "tests/test_floating_origin.py"),
+    "PARAMETRIC_FORM_REJECTED": Pair(
+        lambda: _parametric_form(90.0), lambda: _parametric_form(40.0),
+        "tests/test_parametric_series.py"),
+    "PARAMETRIC_TARGET_UNSEEN": Pair(
+        lambda: _parametric_unseen(frozenset({3, 4})),
+        lambda: _parametric_unseen(frozenset()), "tests/test_parametric_series.py"),
+    "PAWLEY_OFF_DATA_RIDGED": Pair(
+        lambda: _pawley_list(74.99), lambda: _pawley_list(73.5), "tests/test_pawley.py"),
+    "PHASE_UNCONSTRAINED": Pair(
+        lambda: _phase_support(0.5, held=["phases.3.cell.a"]),
+        lambda: _phase_support(50.0) + _ordinary(),
+        "tests/test_scale_b_ridge.py"),
+    "QPA_ESD_UNAVAILABLE": Pair(
+        lambda: _qpa_of((1e-3, 0.0), ("phases.1.scale",)),
+        lambda: _qpa_of((1e-3, 1e-3)), "tests/test_qpa.py"),
+    "QPA_UNAVAILABLE": Pair(
+        lambda: _qpa_of((0.0, 0.0)), lambda: _qpa_of((1e-3, 0.0)),
+        "tests/test_robustness_external.py"),
+    "RESOLUTION_NOT_POSITIVE": Pair(
+        lambda: _resolution_law(u=0.05, v=-0.5, w=0.001),
+        lambda: (_resolution_law(u=0.02, v=-0.012, w=0.008)
+                 + list(_standard("fluorite"))),
+        "tests/test_walking_bounds.py"),
+    "RIGID_BODY_UNSUPPORTED": Pair(
+        lambda: _rigid_body(("rotation.0", "rotation.1")), lambda: _rigid_body(()),
+        "tests/test_rigid_body.py"),
+    "ROUGHNESS_OUTSIDE_REGIME": Pair(
+        lambda: _pitschke(0.15), lambda: _pitschke(0.02) + _pitschke(0.05),
+        "tests/test_surface_roughness.py"),
+    "ROUGHNESS_UNCONSTRAINED": Pair(
+        lambda: _roughness(_suortti(0.5, 0.0)),
+        lambda: (_roughness(_suortti(0.4, 0.3)) + _roughness(_suortti(0.5, 1e-6))
+                 + _roughness(_suortti(0.5, 0.0), freed=False)),
+        "tests/test_surface_roughness.py"),
+    "SCALE_B_INSEPARABLE": Pair(
+        lambda: _scale_b(held=True), lambda: _scale_b(held=False) + _ordinary(),
+        "tests/test_scale_b_ridge.py"),
+    "STAGE_MAX_ITER": Pair(
+        lambda: _budget("converged", "max_iter"),
+        lambda: _budget("max_iter", "converged") + _ordinary(),
+        "tests/test_robustness_external.py"),
+    "STAGE_PATH_UNKNOWN": Pair(
+        lambda: _asked_for("instrument.source.wavelength"),
+        lambda: _asked_for("phases.0.scale") + _ordinary(),
+        "tests/test_params_surface.py"),
+    "STEPHENS_STRAIN_NOT_POSITIVE": Pair(
+        lambda: _stephens(-50.0), lambda: _stephens(1.0), "tests/test_stephens.py"),
+    "TEXTURE_NOT_POSITIVE": Pair(
+        lambda: _texture(-3.0), lambda: _texture(0.5), "tests/test_texture.py"),
     "BACKGROUND_POINT_ABOVE_DATA": Pair(
         _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
     "BANK_MISFIT_ABOVE_OTHERS": Pair(

@@ -737,6 +737,10 @@ def test_the_roughness_screen_reaches_a_single_and_a_joint_result():
     plt.close("all")
 
 
+#: the paths a fit that freed the Suortti b moved
+_MOVED = ("instrument.geometry.surface_roughness.b",)
+
+
 def test_a_dead_roughness_correction_reads_as_an_intensity_decrease_near_zero():
     """Both dead branches of the Suortti model give the same number: a large b
     is exactly as inert as a zero one, so the parameter would show only half
@@ -749,14 +753,14 @@ def test_a_dead_roughness_correction_reads_as_an_intensity_decrease_near_zero():
             a=Parameter(value=0.5, min=0.0, max=1.0),
             b=Parameter(value=b, min=0.0, max=100.0)))
         assert 0.0 <= _roughness_intensity_decrease(model, values) < 1e-3, b
-        assert not _roughness_regime_diagnostics(model, values), b
+        assert not _roughness_regime_diagnostics(model, values, _MOVED), b
 
     # ... and a correction that genuinely bites
     model, values = _lab6_bb(RoughnessSuortti(
         a=Parameter(value=0.4, min=0.0, max=1.0),
         b=Parameter(value=0.3, min=0.0, max=5.0)))
     assert _roughness_intensity_decrease(model, values) > 0.05
-    assert not _roughness_regime_diagnostics(model, values)
+    assert not _roughness_regime_diagnostics(model, values, _MOVED)
 
     # no roughness model: no number, never a zero
     model, values = _lab6_bb(None)
@@ -776,8 +780,12 @@ def test_a_switched_off_suortti_block_says_its_esds_depend_on_the_off_state():
         model, values = _lab6_bb(RoughnessSuortti(
             a=Parameter(value=a, min=0.0, max=1.0),
             b=Parameter(value=b, min=0.0, max=5.0)))
-        return _roughness_regime_diagnostics(model, values)
+        return _roughness_regime_diagnostics(model, values, _MOVED)
 
+    model, values = _lab6_bb(RoughnessSuortti(
+        a=Parameter(value=0.5, min=0.0, max=1.0), b=Parameter(value=0.0, min=0.0, max=5.0)))
+    # a block no stage moved is the caller's own off state (WP-2004)
+    assert _roughness_regime_diagnostics(model, values, ()) == []
     for a, b, at in ((0.5, 0.0, "b = 0"), (1.0, 0.5, "a = 1")):
         (d,) = findings(a, b)
         assert (d.code, d.level) == ("ROUGHNESS_UNCONSTRAINED", "warning")
@@ -797,7 +805,7 @@ def test_pitschke_outside_its_regime_is_flagged_not_clamped():
         c=Parameter(value=1.0, min=0.0, max=4.0, transform="softplus"),
         tau=Parameter(value=0.15, min=0.0, max=0.3)), two_theta_min=7.0,
         structure=_big_cell_structure())
-    diags = [d for d in _roughness_regime_diagnostics(model, values)
+    diags = [d for d in _roughness_regime_diagnostics(model, values, _MOVED)
              if d.code == "ROUGHNESS_OUTSIDE_REGIME"]
     assert diags and diags[0].level == "warning"
     assert "exceeds sin(theta)" in diags[0].message
@@ -812,7 +820,7 @@ def test_pitschke_outside_its_regime_is_flagged_not_clamped():
         tau=Parameter(value=0.05, min=0.0, max=0.3)), two_theta_min=7.0,
         structure=_big_cell_structure())
     assert [(d.code, d.level) for d in
-            _roughness_regime_diagnostics(model, values)] == [
+            _roughness_regime_diagnostics(model, values, _MOVED)] == [
         ("ROUGHNESS_PAST_TURNOVER", "info")]
 
     # comfortably inside the regime: neither
@@ -820,7 +828,7 @@ def test_pitschke_outside_its_regime_is_flagged_not_clamped():
         c=Parameter(value=1.0, min=0.0, max=4.0, transform="softplus"),
         tau=Parameter(value=0.02, min=0.0, max=0.3)), two_theta_min=7.0,
         structure=_big_cell_structure())
-    assert not _roughness_regime_diagnostics(model, values)
+    assert not _roughness_regime_diagnostics(model, values, _MOVED)
 
 
 def test_background_absorption_numbers_are_unchanged_by_the_refactor():

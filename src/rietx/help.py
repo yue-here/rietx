@@ -2344,8 +2344,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "BISO_NEGATIVE": HelpEntry(
         title="A displacement parameter is negative",
         description=(
-            "A refined isotropic displacement parameter is below zero. No real vibration "
-            "does that, because the Debye-Waller factor would grow with angle instead of "
+            "An isotropic displacement parameter is below zero, refined or as it was "
+            "given. A value within an esd or two of zero says only that B is small. "
+            "Further below, no real vibration does that, because the Debye-Waller factor would grow with angle instead of "
             "falling. The parameter is absorbing something else. A loss of low-angle "
             "intensity does this, and three corrections for it are opt-in: surface "
             "roughness on a Bragg-Brentano plate (`geometry.surface_roughness = "
@@ -2782,9 +2783,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The esd calculation failed",
         description=(
             "The solver returned, but the calculation of the esds raised an error "
-            "afterwards. The refined values stand. In the final stage every esd, "
-            "correlation and derived uncertainty is missing from the result. In an "
-            "earlier stage only that stage's correlation checks did not run. Refit "
+            "afterwards. The refined values stand. Every esd, correlation and "
+            "derived uncertainty is missing from the result. Refit "
             "from the returned values with fewer free parameters or a restraint, and "
             "quote the esds from that fit."
         ),
@@ -2994,18 +2994,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "no guide, because it favours the class with more reflections."
         ),
     ),
-    "EXTRA_PEAK_NO_INTENSITY": HelpEntry(
-        title="A declared peak refined to zero intensity",
-        description=(
-            "The area of a declared peak finished at or below zero, or on its floor of "
-            "zero as the bound test reads it (`FLOOR_HIT`). Under `solver=\"trf\"` the "
-            "stored area can sit a hair above zero. A peak reaches the pattern "
-            "only through its area, so at zero area nothing fixes its centre. The centre "
-            "and its esd are then not measurements. Either the feature is not in the "
-            "specimen or the bounds on the centre do not cover it. Drop the peak or move "
-            "its centre bounds."
-        ),
-    ),
     "EXTRA_PEAK_ON_REFLECTION": HelpEntry(
         title="A declared peak sits on a modelled reflection",
         description=(
@@ -3022,24 +3010,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Two parameters are correlated so completely that the data measure only one "
             "combination of them. This is a statement about the rank of the problem and "
-            "not about a strong correlation. Each esd is conditional on the other "
-            "parameter being right. Where the data do not move their difference at "
-            "all, neither has an esd. Fix one at an independently known value and refine "
-            "the other, or free them in separate stages. A wider range or a second "
+            "not about a strong correlation. Each esd already includes the correlation, "
+            "so it is large, and neither value is a measurement on its own. Where the data "
+            "do not move their difference at all, neither has an esd. Fix one at an independently known value and refine "
+            "the other. A wider range or a second "
             "pattern can separate them. The two axial-divergence ratios are an "
             "exception: swapping them gives the same pattern, so no data say which is "
             "which. Fix `axial_hl` at the slit's value, or tie the two. A pair started "
             "at one value also stays there, so refit from unequal values before you "
             "tie them."
-        ),
-    ),
-    "FLAT_DIRECTION_OMITTED": HelpEntry(
-        title="Further flat directions not listed",
-        description=(
-            "The data cannot tell some combinations of parameters apart, and the list "
-            "shows only the strongest of these flat directions. This entry counts the "
-            "weaker ones left out. Nothing was dropped from the fit or from the stored "
-            "diagnostics: result.diagnostics holds every row."
         ),
     ),
     "FLOOR_HIT": HelpEntry(
@@ -3049,7 +3028,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "because the data push it lower than it can go. The value is a floor and not "
             "a measurement of zero. The other esds are marginal over it. Quote an upper "
             "limit for the parameter. If it belongs to a phase or term the data do not "
-            "support, remove it. For a phase the data cannot see, PHASE_UNCONSTRAINED "
+            "support, remove it. A declared peak at zero area has no measured centre "
+            "either: the feature is not in the specimen, or the limits on the centre do "
+            "not cover it. For a phase the data cannot see, PHASE_UNCONSTRAINED "
             "reports this instead."
         ),
     ),
@@ -3728,15 +3709,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "combination better than either one alone. Each esd is larger than it would "
             "be if the other were known, and already includes that. The two are not "
             "independent measurements. The finding asks for nothing."
-        ),
-    ),
-    "HIGH_CORRELATION_OMITTED": HelpEntry(
-        title="Further correlated pairs not listed",
-        description=(
-            "More pairs of parameters are strongly correlated than the list shows. "
-            "The list keeps the strongest pairs, to stay readable. This entry counts "
-            "the weaker pairs left out. The fit used all of "
-            "them, and result.diagnostics holds every row."
         ),
     ),
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
@@ -5323,9 +5295,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "absent phase, or none of its reflections lie in the fitted range. Its other "
             "parameters were then either refined against nothing or held at the values "
             "you supplied. Neither kind of value is a result. A wrong starting cell or "
-            "zero shift that puts the calculated lines off the peaks reads the same as "
-            "an absent phase, so compare the two first. If they agree, the phase is not "
-            "in the specimen and belongs out of the model. With no reflection in the "
+            "zero shift that puts the phase's lines beside its peaks reads the same as "
+            "an absent phase. To tell them apart, look near the phase's own tick marks "
+            "for peaks that no other phase explains. Peaks beside the ticks mean the cell "
+            "or the zero shift is off. No such peaks mean the phase is absent, or too weak "
+            "to refine, and belongs out of the model. With no reflection in the "
             "range, widen the range. Beside a phase fitted by Pawley there is a further case: a "
             "phase whose lines all lie under Pawley lines usually reads this way, "
             "present in the specimen or not, because the Pawley intensities can draw "
@@ -5734,7 +5708,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The Suortti roughness correction is exactly off at b = 0 and at a = 1, and "
             "the fit stopped at one of them. The correction then changes no intensity, "
             "but the esds of the scale and Biso depend on which of the two it stopped "
-            "at. Drop the roughness terms. `RefinementResult.roughness_intensity_decrease` gives "
+            "at. Drop the roughness terms and refit before you quote those esds. The values stand. `RefinementResult.roughness_intensity_decrease` gives "
             "the size of a correction that is not off."
         ),
     ),
@@ -6033,12 +6007,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "STAGE_MAX_ITER": HelpEntry(
-        title="A stage stopped on its iteration limit",
+        title="The fit stopped on its iteration limit",
         description=(
-            "A stage ran out of iterations before it converged. The result reports the "
-            "status of the last stage only, so it can read as converged while an earlier "
-            "stage did not. Fit again from the answer, or raise `max_iter` on that stage. "
-            "If it stops there again, free fewer parameters at once."
+            "The last stage ran out of iterations before it converged, so the values are "
+            "where the solver stood and not the best fit. Fit again from the answer, or "
+            "raise `max_iter` on that stage. If it stops there again, free fewer "
+            "parameters at once. An earlier stage that stops on its limit is not reported "
+            "here, because the last stage refines its parameters again. Its status is in "
+            "`StageResult.status` and in the printed summary."
         ),
     ),
     "STAGE_NOT_FINITE": HelpEntry(

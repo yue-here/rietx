@@ -2381,8 +2381,8 @@ def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | N
 HIGH_CORRELATION_MAX = 10
 
 
-#: The pair-keyed codes :func:`_cap_high_correlation` bounds, each as
-#: ``(code, its omitted-count code, what one row is called)``.
+#: The pair-keyed codes :func:`_cap_pairs` bounds, each with what one row is
+#: called.
 #:
 #: **Each gets its own budget of** :data:`HIGH_CORRELATION_MAX`, never a shared
 #: one.  A flat direction emits a ``FLAT_DIRECTION`` *and* the
@@ -2390,52 +2390,35 @@ HIGH_CORRELATION_MAX = 10
 #: budget would make them compete for the same ten slots on a key that cannot
 #: separate them — which of the two survives would then be decided by sort
 #: stability rather than by anything about the fit.
-_CAPPED_PAIR_CODES = (
-    ("HIGH_CORRELATION", "HIGH_CORRELATION_OMITTED", "correlated pair"),
-    ("FLAT_DIRECTION", "FLAT_DIRECTION_OMITTED", "flat direction"),
-)
-
-#: The rows :func:`_cap_high_correlation` writes about what it left out.
-_OMITTED_CODES = frozenset(omitted for _, omitted, _ in _CAPPED_PAIR_CODES)
+_CAPPED_PAIR_CODES = {"HIGH_CORRELATION": "correlated pair",
+                      "FLAT_DIRECTION": "flat direction"}
 
 
-def _cap_one_code(diagnostics: list[Diagnostic], code: str, omitted_code: str,
-                  noun: str) -> list[Diagnostic]:
-    """One code's rows bounded at :data:`HIGH_CORRELATION_MAX`, worst |ρ| first."""
-    is_hit = [d.code == code for d in diagnostics]
-    if sum(is_hit) <= HIGH_CORRELATION_MAX:
-        return diagnostics
-    hits = sorted((d for d, hit in zip(diagnostics, is_hit) if hit),
-                  key=lambda d: abs(d.value) if d.value is not None else 0.0,
-                  reverse=True)
-    kept, omitted = hits[:HIGH_CORRELATION_MAX], hits[HIGH_CORRELATION_MAX:]
-    out = [d for d, hit in zip(diagnostics, is_hit) if not hit]
-    last_hit = max(i for i, hit in enumerate(is_hit) if hit)
-    insert_at = sum(not hit for hit in is_hit[:last_hit + 1])
-    out[insert_at:insert_at] = [*kept, Diagnostic(
-        level="info", code=omitted_code, where=[],
-        value=float(len(omitted)),
-        message=f"{len(omitted)} more {noun}(s) below the "
-                f"{HIGH_CORRELATION_MAX} shown here, none stronger than those shown.",
-        suggestion="Read result.diagnostics for every row: only this printed "
-                   "list is capped.",
-    )]
-    return out
+def _cap_pairs(rows: list["DiagnosticRow"]) -> list["DiagnosticRow | str"]:
+    """Each pair-keyed code's rows bounded at :data:`HIGH_CORRELATION_MAX`,
+    worst |ρ| first, for **rendering only**: see that constant's docstring for
+    why this must never be applied to a stored list.
 
-
-def _cap_high_correlation(diagnostics: list[Diagnostic]) -> list[Diagnostic]:
-    """Bound each pair-keyed code at :data:`HIGH_CORRELATION_MAX`, worst first,
-    for **rendering only** — see that constant's docstring for why this must
-    never be applied to a stored diagnostics list.
-
-    Every other code passes through untouched and in place; a bounded code's
-    entries are pulled out, ordered by |ρ|, truncated, and the survivors
-    appended where the last one used to sit.  Which codes, and why each has its
-    own budget: :data:`_CAPPED_PAIR_CODES`.
+    Every other row passes through untouched and in place.  A bounded code's
+    rows stand where its last one did, closed by one line of text counting the
+    rows left out.  The line is about the printout and not about the fit, so
+    it is no diagnostic: until WP-2004 it was two codes of its own.
     """
-    for code, omitted_code, noun in _CAPPED_PAIR_CODES:
-        diagnostics = _cap_one_code(diagnostics, code, omitted_code, noun)
-    return diagnostics
+    out: list[DiagnosticRow | str] = list(rows)
+    for code, noun in _CAPPED_PAIR_CODES.items():
+        is_hit = [not isinstance(r, str) and r.diagnostic.code == code for r in out]
+        n = sum(is_hit) - HIGH_CORRELATION_MAX
+        if n <= 0:
+            continue
+        kept = sorted((r for r, hit in zip(out, is_hit, strict=True) if hit),
+                      key=lambda r: abs(r.diagnostic.value or 0.0),
+                      reverse=True)[:HIGH_CORRELATION_MAX]
+        last = max(i for i, hit in enumerate(is_hit) if hit)
+        at = last - sum(is_hit[:last])
+        out = [r for r, hit in zip(out, is_hit, strict=True) if not hit]
+        out[at:at] = [*kept, f"{n} more {noun}{'' if n == 1 else 's'}, none stronger; "
+                             "result.diagnostics holds every row"]
+    return out
 
 
 #: What ``summary(deliverable=…)`` accepts, on a result and on a series alike
@@ -2460,7 +2443,9 @@ def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
     an object holding one: ``phases.0.atoms.0`` is the whole site, so a glob
     over its coordinates matches it once cut to the path's own depth.  A
     ``vars.`` name bears on every purpose, because which paths it drives is
-    a fact of the table, not of the record (WP-1342's blind spot).  A bare
+    a fact of the table, not of the record (WP-1342's blind spot).  So does a
+    peak equation's parameter: it can drive a width, a position, an intensity
+    or a tail, and its path does not say which (WP-2004).  A bare
     ``pattern.{h}`` names one pattern of a joint fit as a whole (a bank
     whose misfit or σ is suspect), and every shared number is fitted to its
     points, so it bears on every purpose too: read as no path at all, it
@@ -2473,7 +2458,7 @@ def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
         return True
     if path.startswith("pattern."):
         path = path.split(".", 2)[2] if path.count(".") >= 2 else path
-    if path.startswith("vars."):
+    if path.startswith("vars.") or "peak_equations" in path.split("."):
         return True
     path = path.removesuffix(".space_group").removesuffix(".species")
     depth = path.count(".") + 1
@@ -2501,9 +2486,11 @@ def level_under(diagnostic: Diagnostic, purpose: str) -> str:
     what the reader will quote.  So it is **derived**, never authored per code
     per purpose: the diagnostic's own level where any of its ``where`` paths
     is one the purpose's result numbers depend on
-    (:data:`rietx.purposes.PURPOSES`), ``info`` elsewhere.  A diagnostic
-    naming no parameter path falls back on its code's ``scope`` in the audit
-    table (the purposes it bears on, or ``("all",)``).  With neither it keeps
+    (:data:`rietx.purposes.PURPOSES`), ``info`` elsewhere.  A code that knows
+    its own reach declares it as ``scope`` in the audit table (the purposes it
+    bears on, or ``("all",)``), which counts beside the paths: a ``where``
+    can name no parameter, or a path the model does not hold, or a setting
+    that moves other numbers (WP-2004).  With neither it keeps
     its own level under every purpose: a pairing nobody checked must not read
     as "not your concern" (WP-1076).  Nor has any pairing of a code still on
     ``rietx._audit.RESPONSE_BASELINE`` been checked, so such a code keeps
@@ -2524,10 +2511,10 @@ def level_under(diagnostic: Diagnostic, purpose: str) -> str:
     # code: both keep the warning
     if scope is None or globs == ("*",):
         return "warning"
+    if scope == ("all",) or purpose in scope:
+        return "warning"
     paths = [w for w in diagnostic.where if w.startswith(_PATH_ROOTS)]
-    if paths:
-        return "warning" if any(_bears_on(w, globs) for w in paths) else "info"
-    if not scope or scope == ("all",) or purpose in scope:
+    if any(_bears_on(w, globs) for w in paths) or not (paths or scope):
         return "warning"
     return "info"
 
@@ -2628,7 +2615,7 @@ def diagnostic_view(diagnostics: list[Diagnostic],
     refused.
 
     Every row of ``diagnostics`` comes back, uncapped: a renderer that prints
-    bounds the pair-keyed codes first (:func:`_cap_high_correlation`), and
+    bounds the pair-keyed codes first (:func:`_cap_pairs`), and
     the stored list stays the one its counts are taken from.
     """
     if deliverable is not None:
@@ -2746,13 +2733,15 @@ def _diagnostic_header(rows: list[DiagnosticRow], deliverable: str | None) -> st
 
 def _diagnostic_parts(diagnostics: list[Diagnostic], deliverable: str | None = None,
                       levels: dict[str, str] | None = None
-                      ) -> tuple[str, list[tuple[DiagnosticRow, str | None]], str | None]:
+                      ) -> tuple[str, list[tuple[DiagnosticRow | None, str | None]],
+                                 str | None]:
     """The diagnostics section as its header, its printed rows each with its
-    one-line form (``None`` for a row printed in full), and the reading rule
+    one-line form (``None`` for a row printed in full; no row for a line that
+    counts the rows left out), and the reading rule
     that closes it (``None`` under a deliverable, or with nothing to print).
 
     The counts in the header are the *stored* list's, accurate and uncapped;
-    only the rows printed are bounded (:func:`_cap_high_correlation`), so a
+    only the rows printed are bounded (:func:`_cap_pairs`), so a
     header counting 23 rows can be followed by fewer lines without lying.
     The rows printed in full and the rows printed short are bounded apart, so
     a pair that is a warning under the deliverable is never cut to make room
@@ -2761,15 +2750,10 @@ def _diagnostic_parts(diagnostics: list[Diagnostic], deliverable: str | None = N
     stored = diagnostic_view(diagnostics, deliverable, levels)
     if not stored:
         return "  diagnostics: none", [], None
-    rows = []
-    for full in (True, False):
-        pool = [r for r in stored if r.full is full]
-        found = [r.diagnostic for r in pool]
-        capped = _cap_high_correlation(found)
-        rows += pool if capped is found else diagnostic_view(capped, deliverable, levels)
-    # the cap's own row says how many it left out, which its code alone does not
-    printed = [(r, None if r.full or r.diagnostic.code in _OMITTED_CODES
-                else _one_line(r, deliverable)) for r in rows]
+    rows = [r for full in (True, False)
+            for r in _cap_pairs([r for r in stored if r.full is full])]
+    printed = [(None, r) if isinstance(r, str) else
+               (r, None if r.full else _one_line(r, deliverable)) for r in rows]
     return (_diagnostic_header(stored, deliverable), printed,
             DIAGNOSTICS_READING_RULE if deliverable is None else None)
 
@@ -2794,6 +2778,9 @@ def _diagnostic_lines(diagnostics: list[Diagnostic], deliverable: str | None = N
     header, printed, rule = _diagnostic_parts(diagnostics, deliverable, levels)
     lines = [f"  {label}" + header.removeprefix("  diagnostics")]
     for row, short in printed:
+        if row is None:
+            lines += wrapped_note(short, "    ", notebook=notebook)
+            continue
         # a full row prints the level the view gave it, which the caller's
         # map can have moved off the one the package raised
         d = (row.diagnostic if row.level == row.diagnostic.level

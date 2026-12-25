@@ -1165,9 +1165,8 @@ def test_the_missing_qpa_arrives_as_a_diagnostic_naming_the_dead_scales(
 
 
 def test_a_stage_that_stopped_on_its_budget_is_surfaced_as_a_diagnostic():
-    # StageResult.status has always carried "max_iter"; what was missing is a
-    # diagnostic, because the *result's* status is the last stage's and can
-    # still read "converged"
+    # the last stage alone: every reported value comes from its solve, and an
+    # earlier stage's stop is StageResult.status (WP-2004)
     from rietx.refine import _max_iter_diagnostics
     from rietx.schemas.results import StageResult
 
@@ -1181,9 +1180,6 @@ def test_a_stage_that_stopped_on_its_budget_is_surfaced_as_a_diagnostic():
                                  stage("profile", "max_iter")])
     assert [d.code for d in one] == ["STAGE_MAX_ITER"]
     assert "'profile'" in one[0].message and "iteration budget" in one[0].message
-
-    both = _max_iter_diagnostics([stage("scale", "max_iter"),
-                                  stage("profile", "max_iter")])
-    assert "'scale', 'profile'" in both[0].message
-    assert "iteration budgets" in both[0].message
+    assert _max_iter_diagnostics([stage("scale", "max_iter"),
+                                  stage("profile", "converged")]) == []
 

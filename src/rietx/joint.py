@@ -4016,13 +4016,14 @@ class JointRefinement:
             diags.extend(_form_factor_range_diagnostics(model))
             diags.extend(_harmonic_diagnostics(
                 model, values, set(table.free_paths), esd_h))
-            diags.extend(_roughness_regime_diagnostics(model, values))
+            diags.extend(_roughness_regime_diagnostics(
+                model, values, table.moving_paths))
             # the single path's own builder (WP-2028 task 7), so a magnetic
             # phase draws its "(magnetic)" row here too (#278)
             ticks, tick_hkl, tick_support = _tick_rows(model, struct, values)
             per_floors.append(floored_paths(table, _hist_floors(at_bounds, h)))
             diags.extend(_extra_peak_diagnostics(
-                model, values, ticks, table, floors=per_floors[h]))
+                model, values, ticks, floors=per_floors[h]))
             # per pattern alone (WP-2005): the pooled statistics carry none,
             # since a pooled one can hide a pattern the model does not describe
             stats.rwp_without_phases = _rwp_without_phases(

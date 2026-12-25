@@ -167,10 +167,9 @@ warning[BOUND_HIT]: instrument.extra_components.0.eta stopped on an upper limit 
 The area is less than one esd from zero, and the centre, width and Lorentzian fraction end on their bounds.
 The steel line on the other pattern refined inside its bounds, with an area eleven esds from zero.
 Of the choices `BOUND_HIT` gives, the last one fits: there is no line to find, so remove the peak.
-`EXTRA_PEAK_NO_INTENSITY` stays silent, because the area did not reach zero.
 
 A peak declared over empty background refines to zero area.
-Declared at 60° on this pattern, it reports [`EXTRA_PEAK_NO_INTENSITY`](../reference/diagnostics-corrections.md#extra_peak_no_intensity).
+Declared at 60° on this pattern, it reports [`FLOOR_HIT`](../reference/diagnostics-refinement.md#floor_hit) on the area.
 At zero area nothing fixes the centre, so the centre and its esd are not measurements.
 
 `result.identifiability.extra_peak_absorption` gives, for each structural parameter, the fraction of its effect on the pattern that the declared peaks could reproduce.

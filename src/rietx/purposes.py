@@ -9,8 +9,8 @@ physics that couples the number to the path.
 A diagnostic's level under a purpose is **derived** from this table and its
 code's audit row (``rietx._audit.Row.response``), never authored per code per
 purpose: the code's response where any of its ``where`` paths matches the
-purpose's globs, ``info`` elsewhere; a code that carries no ``where`` declares
-the purposes it bears on in its row's ``scope``.  That is clause 2 of
+purpose's globs, ``info`` elsewhere; a code whose ``where`` cannot carry that
+declares the purposes it bears on in its row's ``scope``, which counts beside it.  That is clause 2 of
 ``docs/milestones/generality.md`` § The rule, "Attention is a cost".  So a new
 purpose is one row here, never a level written onto each code.
 
@@ -61,14 +61,14 @@ PURPOSES: dict[str, Purpose] = {
                  "phases.*.atoms.*.adp.*", *_ATOM_DRIVERS,
                  "phases.*.extinction", "phases.*.preferred_orientation.*",
                  "phases.*.texture.*", "instrument.background.*", "instrument.polarization",
-                 "instrument.geometry.surface_roughness.*"),
+                 "instrument.geometry.surface_roughness.*", "instrument.extra_components.*"),
         why=("A weight fraction is W = S·ZMV over the phases (Hill & Howard 1987, J. Appl. "
              "Cryst. 20, 467), so it moves with the scale and with the cell volume V; "
              "the coordinates and occupancies set |F|² and the cell's content, "
              "displacement parameters and every angle-dependent intensity "
              "factor (polarisation, roughness, extinction) trade against the scale, "
              "texture redistributes the intensity the scale is read from, and a flexible "
-             "background absorbs it (WP-1055)."),
+             "background absorbs it (WP-1055), as a declared hump or extra peak does."),
     ),
     "structure": Purpose(
         depends=("phases.*.atoms.*.x", "phases.*.atoms.*.y", "phases.*.atoms.*.z",
@@ -78,12 +78,13 @@ PURPOSES: dict[str, Purpose] = {
                  "phases.*.cell.*",
                  "phases.*.extinction", "phases.*.preferred_orientation.*",
                  "phases.*.texture.*", "instrument.background.*", "instrument.polarization",
-                 "instrument.geometry.surface_roughness.*"),
+                 "instrument.geometry.surface_roughness.*", "instrument.extra_components.*"),
         why=("Coordinates, occupancies and displacement parameters are read off the "
              "integrated intensities through |F|² (Rietveld 1969, J. Appl. Cryst. 2, 65), "
              "which the phase scale, extinction, texture, the angle-dependent intensity "
              "factors and the background each also move; a flexible background biases "
-             "the ADPs up (WP-1055); the cell places every reflection and turns the "
+             "the ADPs up (WP-1055), and a declared hump or extra peak takes intensity as "
+             "the background does; the cell places every reflection and turns the "
              "coordinates into distances (model.geometry)."),
     ),
     "series": Purpose(

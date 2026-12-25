@@ -51,8 +51,10 @@ owes the code, and it equals the literal ``level=`` every raise site passes,
 held by test: two consequences are two codes, never a threshold between
 levels.  ``responds`` is the one sentence on what the reader does, and a
 ``warning`` one names a result number or a plan outcome.  ``scope`` is for a
-code no raise site gives a ``where``: the purposes of
-:data:`rietx.purposes.PURPOSES` it bears on, or ``("all",)``.  A code's level
+code whose ``where`` cannot carry its reach (none is passed, or the path is
+one the model lacks, or a setting that moves other numbers): the purposes of
+:data:`rietx.purposes.PURPOSES` it bears on, or ``("all",)``, counted beside
+the paths.  A code's level
 under a purpose is computed from those two tables, never authored per code
 per purpose.  :data:`RESPONSE_BASELINE` lists the code rows still without a
 response, and shrinks the way :data:`UNAUDITED_BASELINE` does, so a new code
@@ -654,16 +656,28 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
 ROWS: tuple[Row, ...] = (
     # code: 252
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote a Biso, a fraction or a scale as corrected for absorption; set "
+                  "mu_r or mu_t by hand and refit"),
+        scope=("qpa", "structure", "magnetic", "calibration"),
         evidence=("arithmetic: fires exactly when the absorption record carries skipped, so "
                   "the radius or thickness the caller declared entered no correction "
                   "(refine.py _absorption_diagnostics); the record says why; gates nothing")),
     Row("ABSORPTION_MU_R_OUT_OF_RANGE", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote a Biso from this fit, or a fraction beside a phase of other "
+                  "absorption; dilute the specimen, use a thinner capillary or measure the "
+                  "transmission"),
+        scope=("qpa", "structure", "magnetic", "calibration"),
         evidence=("arithmetic: fires exactly past model.absorption.CYLINDER_MU_R_MAX, the end "
                   "of the correction's fit domain (Rouse, Cooper, York & Chakera 1970, Acta "
                   "Cryst. A26, 682), which keeps its tier-2 row; gates nothing; a code stating "
                   "a tiered threshold's outcome is tier 1 for its own part (WP-2005 Question E, "
                   "settled by Claude 2026-11-21, docs/wp/2005-batch/rulings.md)")),
     Row("ADP_NOT_POSITIVE_DEFINITE", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("quote no displacement (ADP) of this site, or an occupancy or fraction that "
+                  "trades with it; refit it isotropic or find what the tensor absorbs"),
         evidence=("physics: a displacement tensor with a non-positive eigenvalue makes the "
                   "Debye-Waller factor diverge at high Q; fires exactly when the smallest "
                   "eigenvalue is <= 0 (staged.check_adp_positive_definite)")),
@@ -794,9 +808,13 @@ ROWS: tuple[Row, ...] = (
         responds=("read which pattern determined each shared number"),
         scope=("all",)),
     Row("BISO_NEGATIVE", "code", tier=1, ambiguity=1,
-        evidence=("physics: Biso = 8 pi^2 <u^2> cannot be negative; fires exactly when a "
-                  "refined isotropic value is below zero (staged.check_biso_negative, no "
-                  "tolerance)")),
+        response="warning",
+        responds=("do not quote this Biso as a displacement, or a fraction or an occupancy that "
+                  "trades with it; within an esd or two of zero the data say only that it is "
+                  "small, and further below, find the missing correction or wrong species"),
+        evidence=("physics: Biso = 8 pi^2 <u^2> cannot be negative; fires exactly when an "
+                  "isotropic value at the answer is below zero, refined, held or read from a "
+                  "file (staged.check_biso_negative, no tolerance)")),
     Row("BISO_UNUSUALLY_LARGE", "code", tier=1, ambiguity=3,
         evidence=("arithmetic: fires exactly past the Lindemann melting amplitude of the cell, "
                   "staged.LINDEMANN_RHO keeping its own tier-2 row (Gilvarry (1956) Phys. Rev. "
@@ -810,12 +828,19 @@ ROWS: tuple[Row, ...] = (
                   "before reading the Biso as motion"),
         scope=("all",)),
     Row("BOUND_HIT", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote the value as measured, whether a cell, a width or a coordinate; "
+                  "widen the limit and refit, or say in the result that the limit set it"),
         evidence=("arithmetic: one finding per path staged.bound_findings reports on a "
                   "caller's limit that carried load; its tests are BOUND_HIT_RTOL (tier 1) "
                   "and BOUND_HIT_ESD_FRAC, BOUND_HIT_COS_MIN (tier 3, approved 2026-10-19); "
                   "the code tiers its own part and the threshold keeps its row, as "
                   "STAGE_SLOW_DESCENT does; settled by Claude 2026-11-17 (WP-2005)")),
     Row("BRINDLEY_OUTSIDE_REGIME", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("quote the corrected fractions as approximate, or grind finer and measure "
+                  "again; the uncorrected ones are on the result to compare"),
+        scope=("qpa",),
         evidence=("arithmetic: fires exactly past optimize.qpa.BRINDLEY_MU_R_FENCE, where "
                   "Brindley's (1945, Phil. Mag. 36, 347) medium-powder class ends at "
                   "mu*D = 0.1 (FullProf's classes agree), which keeps its tier-2 row; gates "
@@ -858,6 +883,10 @@ ROWS: tuple[Row, ...] = (
                   "exactly when the solver probed one in the stage (refine.py "
                   "_degenerate_cell_diagnostics); gates nothing")),
     Row("CELL_RUNAWAY", "code", tier=3, ambiguity=1,
+        response="warning",
+        responds=("do not quote the named phase's cell, or a fraction or coordinate fitted on it: "
+                  "it went back to where the stage found it; give a better starting cell, or take "
+                  "the phase out"),
         evidence=("WP-1110's trigger: a visible phase sharing its cell with a 2 % trace copy ran "
                   "4.16 -> 3803 A in one stage; fired in none of WP-1523's 104 fits; names what "
                   "StageResult.cell_reset records"),
@@ -1277,6 +1306,9 @@ ROWS: tuple[Row, ...] = (
                   "when the count is above zero; the inequalities are physics (a variance "
                   "cannot be negative); gates nothing")),
     Row("COVARIANCE_DIRECTION_DISCARDED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote these values, whether a width, a cell or a scale: the data fix "
+                  "only a combination of them; hold one known independently and refit"),
         evidence=("arithmetic: names the parameters sharing a direction the covariance build "
                   "dropped under PINV_RCOND (tier 1), a set no FLAT_DIRECTION pair already "
                   "holds, whose esds the solve left absent (WP-2219; "
@@ -1285,9 +1317,14 @@ ROWS: tuple[Row, ...] = (
                   "R lm prints NA), where GSAS-II and TOPAS quote the truncated-SVD esd "
                   "(docs/practice.md)")),
     Row("COVARIANCE_UNAVAILABLE", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: fires exactly when the esd calculation raised after the "
-                  "solver returned (refine.py _covariance_diagnostics), so the stage's "
-                  "values stand with no esds")),
+        response="warning",
+        responds=("no cell, fraction or coordinate of this fit has an esd; refit from these "
+                  "values with fewer free parameters before quoting one"),
+        scope=("all",),
+        evidence=("arithmetic: fires exactly when the esd calculation of the answer's stage raised "
+                  "after the solver returned (refine.py _covariance_diagnostics), so the "
+                  "values stand with no esds; an earlier stage's stays on that stage's report "
+                  "and history node, since the result's esds are not its (WP-2004)")),
     Row("DATA_SUPPORT_BELOW_PREFERRED", "code", tier=1, ambiguity=1,
         evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 9: 'at least three and "
                   "preferably five' observations per parameter; fires from OBS_PER_PARAMETER_MIN up "
@@ -1298,6 +1335,10 @@ ROWS: tuple[Row, ...] = (
         responds="nothing to do: the ratio meets the guideline's minimum and not its preference",
         scope=("all",)),
     Row("DATA_SUPPORT_LOW", "code", tier=1, ambiguity=3,
+        response="warning",
+        responds=("do not quote coordinates, ADPs or occupancies on their esds alone; free fewer "
+                  "parameters or add restraints, and refit"),
+        scope=("structure", "magnetic"),
         evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 9: the "
                   "observation/parameter ratio 'should be at least three'; fires below "
                   "OBS_PER_PARAMETER_MIN, which holds that number; the three-to-five band is "
@@ -1410,9 +1451,6 @@ ROWS: tuple[Row, ...] = (
                   "scored against does not model the allowed lines; refine the cell or the "
                   "profile and screen again before quoting a symbol")),
     Row("EXTINCTION_SYMBOL_AMBIGUOUS", "code"),
-    Row("EXTRA_PEAK_NO_INTENSITY", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: a declared extra peak's area finished on its zero floor "
-                  "within staged.BOUND_HIT_RTOL (tier 1); fires exactly then")),
     Row("EXTRA_PEAK_ON_REFLECTION", "code", tier=1, ambiguity=3,
         evidence=("arithmetic: fires exactly when a declared peak's centre lies within "
                   "report.layer0.LAYER0_MATCH_TOL_DEG of a predicted position, the tolerance "
@@ -1426,17 +1464,15 @@ ROWS: tuple[Row, ...] = (
         responds=("read the split of intensity between the declared peak and the phase "
                   "as a degeneracy, not a measurement")),
     Row("FLAT_DIRECTION", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("quote neither value, whether a cell, a width or a scale: the data fix only a "
+                  "combination of the two; hold one at an independently known value and refit"),
         evidence=("arithmetic: fires at |rho| >= staged.FLAT_DIRECTION_RHO, 1 - 5e-4, the "
                   "half-width of rho's three-decimal print (tier 1), so it claims only "
-                  "'1.000 as printed'")),
-    Row("FLAT_DIRECTION_OMITTED", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: written by the printed view alone "
-                  "(schemas.results._cap_one_code) when more than HIGH_CORRELATION_MAX "
-                  "FLAT_DIRECTION rows are stored, counting exactly the rows left out, none "
-                  "stronger than any row shown; the stored list keeps them all "
-                  "(tests/test_walking_bounds.py::test_each_pair_keyed_code_is_capped_on_its_own_budget); "
-                  "it keeps no response while the walk cannot read the level of a code "
-                  "raised through _CAPPED_PAIR_CODES")),
+                  "'1.000 as printed'; read off the answer's covariance alone since WP-2004 "
+                  "(settled by Claude 2026-12-25, checked blind): of 16 pairs flat in some stage "
+                  "of five bundled standards, the two flat early only had finite esds at the "
+                  "answer (|rho| 0.996 and 0.998)")),
     Row("FLOOR_HIT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: the zero-floor half of staged.bound_findings (a scale or "
                   "width that cannot go negative, or W's clamp), tested as BOUND_HIT is; the "
@@ -2213,15 +2249,6 @@ ROWS: tuple[Row, ...] = (
                  "specific. FLAT_DIRECTION stays the warning for a pair the data do not separate at "
                  "all."),
         approved="2026-12-23"),
-    Row("HIGH_CORRELATION_OMITTED", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: written by the printed view alone "
-                  "(schemas.results._cap_one_code) when more than HIGH_CORRELATION_MAX "
-                  "HIGH_CORRELATION rows are stored, counting exactly the rows left out, none "
-                  "stronger than any row shown; the stored list keeps them all "
-                  "(tests/test_high_correlation_dedup.py::test_cap_keeps_the_worst_ten_and_names_the_rest, "
-                  "::test_the_cap_is_never_applied_to_a_stored_diagnostics_list); it keeps no "
-                  "response while the walk cannot read the level of a code raised through "
-                  "_CAPPED_PAIR_CODES")),
     Row("HISTORY_ATOM_REFERENCES_KEPT", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing: the node reads as stored and no number moves; rename the atom "
@@ -2796,6 +2823,10 @@ ROWS: tuple[Row, ...] = (
     Row("MAGNETIC_WIDTH_UNMEASURED", "code"),
     Row("MAGNETIC_WIDTH_UNMODELLED", "code"),
     Row("MICROABSORPTION_SKIPPED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("the weight fractions are the uncorrected ones; give every phase a particle "
+                  "radius, or say so when quoting them"),
+        scope=("qpa",),
         evidence=("arithmetic: fires exactly when a particle radius was given and "
                   "qpa.microabsorption_skipped says the Brindley correction could not run (a "
                   "phase without a radius, or no attenuation entry at this wavelength); the "
@@ -2958,6 +2989,9 @@ ROWS: tuple[Row, ...] = (
         responds="put the specimen's absorption on the geometry before quoting a scale, a fraction or a displacement parameter",
         scope=("qpa", "structure", "magnetic")),
     Row("OCCUPANCY_ABOVE_ONE", "code", tier=1, ambiguity=3,
+        response="info",
+        responds=("nothing where the value is within a few esds of 1 or a mixed site is declared "
+                  "as its lighter species; else check the species before quoting the occupancy"),
         evidence=("physics: a full site is occupancy 1 by definition; reports the refined "
                   "value with its distance in esds and gates nothing (B9 ruling "
                   "2026-10-19: occupancy unbounded above; an info record, ruled "
@@ -2973,10 +3007,16 @@ ROWS: tuple[Row, ...] = (
                   "fixed it and names how (refine.py _origin_diagnostics, "
                   "_centroid_finding); gates nothing")),
     Row("ORIGIN_NOT_FIXED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote a coordinate along the named axis as measured; hold what the "
+                  "tied coordinates follow, and refit"),
         evidence=("physics: in a polar space group with nothing holding the origin along the "
                   "polar axis, every coordinate along it shares one zero-gradient direction "
                   "(Flack & Schwarzenbach 1988); fires exactly then")),
     Row("PARAMETRIC_FORM_REJECTED", "code", tier=2, ambiguity=1,
+        response="warning",
+        responds=("do not quote the coefficients' esds, or the cell or fraction the equation "
+                  "gives, until you add a term or narrow the subset"),
         evidence=("Rao (1948) Proc. Camb. Phil. Soc. 44, 50: the score test of a declared "
                   "equation against its target freed in each pattern, read at the answer "
                   "(params.parametric.form_tests); fires exactly past the chi-squared point "
@@ -3022,6 +3062,9 @@ ROWS: tuple[Row, ...] = (
         responds=("note which matched path was held for the floating origin; drive it on its own "
                   "if it was meant to be driven")),
     Row("PARAMETRIC_TARGET_UNSEEN", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("quote no cell, width or fraction the equation gives at the named patterns: "
+                  "the phase is not seen there, so the value is an extrapolation"),
         evidence=("arithmetic: fires exactly when a declared equation's subset holds a pattern "
                   "the support hold's own predicate calls blind to the target's phase "
                   "(joint._parametric_unseen, at the PHASE_SUPPORT_SIGMA PHASE_UNCONSTRAINED "
@@ -3494,6 +3537,10 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "
                   "its sigma")),
     Row("PAWLEY_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("leave the named intensities out of any structure solution, Patterson map or "
+                  "export: the restraint set them"),
+        scope=("structure",),
         evidence=("arithmetic: a Pawley reflection with no emission line centred inside the "
                   "fitted data has no data column, so only the ridge sets its intensity, "
                   "except where an instrument tail carries part of its area onto the data "
@@ -3632,6 +3679,9 @@ ROWS: tuple[Row, ...] = (
                   "row included, or that pattern's fraction of "
                   "the phase, as the value handed in rather than a measurement")),
     Row("PHASE_UNCONSTRAINED", "code", tier=3, ambiguity=1,
+        response="warning",
+        responds=("quote no cell, coordinate, ADP, width or fraction of the named phase; look "
+                  "near its own tick marks for peaks to tell a wrong start from an absent phase"),
         evidence=("voices the absent-phase hold, the package's own act (StageResult.held): "
                   "fires where a phase's scale is under RefinementPlan.phase_support_sigma from "
                   "zero, or no line of the phase lies in the fitted range, and names the paths "
@@ -3656,11 +3706,16 @@ ROWS: tuple[Row, ...] = (
                   "under a plan that frees phases.*.atoms.*.moment.dof* before quoting a "
                   "moment or the nuclear values beside it")),
     Row("QPA_ESD_UNAVAILABLE", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("quote the weight fractions with no uncertainty, or hold or remove the named "
+                  "phase's scale and refit"),
         evidence=("arithmetic: a weight fraction normalises by the sum of scales, so a scale "
                   "with no measurable esd (statistics.normal_covariance drops its column) "
                   "leaves every fraction's esd unmeasured; fires exactly then (CLAUDE.md: "
                   "consumers mark, never clamp)")),
     Row("QPA_FRACTION_RANGE", "code", tier=1, ambiguity=3,
+        response="info",
+        responds=("nothing to correct; quote the range in place of the esd where the two differ"),
         evidence=("arithmetic: an info record on every width profile whose fit carries an esd, "
                   "with no threshold (B12 3(a), ruled 2026-10-19, replacing "
                   "QPA_FRACTION_UNDETERMINED); states the range and excess the profile "
@@ -3675,6 +3730,9 @@ ROWS: tuple[Row, ...] = (
         responds=("read the named phase's weight fraction as scaled by its mean factor, "
                   "or normalise the factor and refit, before quoting a fraction")),
     Row("QPA_UNAVAILABLE", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("there are no weight fractions to quote; remove the phases on a zero scale or "
+                  "correct their starting cells, and refit"),
         evidence=("arithmetic: weight fractions divide by the sum of the weighted scales, "
                   "which is zero or less; fires exactly then (refine.py "
                   "_qpa_unavailable_diagnostics)")),
@@ -3928,6 +3986,9 @@ ROWS: tuple[Row, ...] = (
         responds='nothing, the excluded intervals are in the pattern',
         scope=('all',)),
     Row("RESOLUTION_NOT_POSITIVE", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote the instrument widths, or a size or strain from them, and do not "
+                  "save this calibration; refit on a standard or hold a loaded profile"),
         evidence=("physics: a Gaussian variance Gamma_G^2 cannot be negative; fires exactly "
                   "where the Caglioti function goes below zero in the fitted range, past "
                   "staged.RESOLUTION_CONE_TOL (tier 1)")),
@@ -4028,10 +4089,16 @@ ROWS: tuple[Row, ...] = (
                   "instrument term"),
         scope=("qpa", "structure", "magnetic")),
     Row("RIGID_BODY_UNSUPPORTED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote the named rotation or shift, or a coordinate that follows from "
+                  "it: the data do not move it; hold it and refit"),
         evidence=("arithmetic: a free rigid-body rotation or shift whose Jacobian column is "
                   "zero has no information in the data; fires exactly then (refine.py "
                   "_rigid_body_unsupported)")),
     Row("ROUGHNESS_OUTSIDE_REGIME", "code", tier=2, ambiguity=1,
+        response="warning",
+        responds=("do not quote a Biso or a fraction from this fit; start the range at a higher "
+                  "angle or drop the roughness block, and refit"),
         evidence=("Pitschke, Hermann & Mattern (1993) Eq 18: the derivation holds for sin(theta) >= "
                   "tau; fires where tau exceeds sin(theta) of the lowest reflection, where the "
                   "factor is above 1; the band above it is ROUGHNESS_PAST_TURNOVER's since settled "
@@ -4046,14 +4113,20 @@ ROWS: tuple[Row, ...] = (
         responds="read tau as this pattern's fitting parameter and not as a measured roughness",
         scope=("all",)),
     Row("ROUGHNESS_UNCONSTRAINED", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: fires exactly where the Suortti factor is 1 at every angle (b = "
-                  "0 or a = 1), with no threshold; the scale's and Biso's esds differ x1.1 to x4.4 "
+        response="warning",
+        responds=("drop the roughness block and refit before quoting the esd of a fraction or a "
+                  "Biso; the values stand"),
+        evidence=("arithmetic: fires exactly where the fit moved a or b and the Suortti factor is "
+                  "1 at every angle (b = 0 or a = 1), with no threshold; the scale's and Biso's esds differ x1.1 to x4.4 "
                   "between the two off states on the CPD round robin (WP-2002, fifth round, Q4); "
                   "under solver=\"trf\" an iterate stops short of the bound and the code can stay silent; "
                   "the 1 % line (ROUGHNESS_MIN_DEPRESSION) went and the number is "
                   "RefinementResult.roughness_intensity_decrease, settled by Claude 2026-11-22, checked "
                   "blind (WP-2005 consent line); gates nothing")),
     Row("SCALE_B_INSEPARABLE", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote this Biso: it was held at its start, and the scale and fraction "
+                  "are conditional on it; widen the range, or say it was held"),
         evidence=("arithmetic: over the fitted range a phase's scale and Biso columns "
                   "separate by less than SCALE_B_SEPARATION_FLOOR (2*sqrt(PINV_RCOND), tier "
                   "1), where pinv cannot tell them apart; names the hold "
@@ -4391,9 +4464,17 @@ ROWS: tuple[Row, ...] = (
                   "(joint.py:2539-2584); raised only in the joint fit; states and gates nothing, "
                   "since one pattern can be the intent (issue #265, WP-1414)")),
     Row("STAGE_MAX_ITER", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: fires exactly when a stage's solver stopped at its iteration "
+        response="warning",
+        responds=("the plan did not converge: fit again from the answer, or raise max_iter on "
+                  "the last stage, before quoting a value"),
+        scope=("all",),
+        evidence=("arithmetic: fires exactly when the last stage's solver stopped at its iteration "
                   "cap before its convergence test passed; the cap is the stage's max_iter, "
-                  "tiered on its own default row")),
+                  "tiered on its own default row; an earlier stage's stop is StageResult.status "
+                  "and its line in the summary since WP-2004 (settled by Claude 2026-12-25, "
+                  "checked blind): 46 earlier stages cut to 1 or 3 iterations on six bundled "
+                  "standards left the last stage converged every time, and 40 moved no value by "
+                  "0.01 esd (the largest move 2.3 esd, a profile term)")),
     Row("STAGE_NOT_FINITE", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: a NaN or an infinity in the residual at a solve's start, or "
                   "in the Jacobian at a point the driver accepted, leaves neither driver a "
@@ -4430,6 +4511,10 @@ ROWS: tuple[Row, ...] = (
                   "answered by the same request's freed parent_cell.cell rows are "
                   "excluded")),
     Row("STAGE_PATH_UNKNOWN", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("the stage did not refine what it named, so the plan fell short: correct the "
+                  "name, or declare the correction it belongs to, and refit"),
+        scope=("all",),
         evidence=("arithmetic: a stage named a path the model's ParameterTable does not "
                   "hold, so the stage did not refine it; fires exactly then, at three sites "
                   "(a retired spelling, an undeclared opt-in, anything else)")),
@@ -4536,10 +4621,16 @@ ROWS: tuple[Row, ...] = (
                   "or off the numpy backend, whose Jacobian has no floor; both keep the old "
                   "unmarked esd")),
     Row("STEPHENS_STRAIN_NOT_POSITIVE", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote the strain coefficients or a strain from them, and refit with a "
+                  "uniform strain before quoting the fractions"),
         evidence=("physics: sigma^2(M) is a variance and cannot be negative (Stephens 1999); "
                   "fires exactly where the refined coefficients give one below zero past "
                   "staged.STEPHENS_CONE_TOL (tier 1)")),
     Row("TEXTURE_NOT_POSITIVE", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("do not quote the texture coefficients, or a fraction or occupancy they "
+                  "correct; lower the order or use March-Dollase, and refit"),
         evidence=("physics: a pole density cannot be negative; fires exactly where the "
                   "truncated series goes below zero on the sphere past "
                   "TEXTURE_POSITIVITY_TOL (tier 1)")),
@@ -12431,7 +12522,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): it bounds only the "
                   "printed view of HIGH_CORRELATION and of FLAT_DIRECTION, each on its own "
                   "budget; the rows shown are the strongest by |rho| and nothing below the "
-                  "cap survives, the _OMITTED row counts exactly what was left out, and the "
+                  "cap survives, one printed line counts exactly what was left out, and the "
                   "stored result.diagnostics keeps every row, so a series still counts a pair "
                   "ranked eleventh in every pattern "
                   "(tests/test_high_correlation_dedup.py::test_cap_keeps_the_worst_ten_and_names_the_rest, "
@@ -14663,23 +14754,21 @@ ROWS: tuple[Row, ...] = (
         evidence=("read export_loss.not_written: it passes on its caller's words, and "
                   "each caller has its own row (rietx.io.projects.*.from_structure and "
                   "export_loss.intensities_not_written)")),
-    Row("EXTRA_PEAK_NO_INTENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: names dropping the component or checking its centre bounds; "
-                  "picks neither")),
     Row("EXTRA_PEAK_ON_REFLECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: conditional on the component standing in for a misfitting "
                   "reflection, which only the caller knows; names the three parameters that set "
                   "such a reflection's shape and height")),
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: names holding one at a known value or staging them apart; "
-                  "picks neither. For the axial pair it names holding H/L or the tie instead: "
+        evidence=("arithmetic: names holding one at a known value, and picks neither; "
+                  "staging them apart went (WP-2004), since the finding is the answer's, where both are free. For the axial pair it names holding H/L or the tie instead: "
                   "the FCJ weight is symmetric in the two, so staging cannot say which is which. A pair "
                   "started equal stays equal (#2229: truth 0.05 and 0.01 from 0.03 and 0.03 ends "
                   "at 0.0332 twice, from 0.035 and 0.025 at 0.0500 and 0.0100), so it asks for a "
                   "refit from unequal values first")),
     Row("FLOOR_HIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: a scale or width cannot go below zero, so a wider bound cannot help "
-                  "and the measurement is one-sided; names an upper limit or dropping the term, and "
+                  "and the measurement is one-sided; names an upper limit or dropping the term, for "
+                  "a declared peak also its unmeasured centre, and "
                   "for a displacement parameter absorption, species and occupancy; picks neither")),
     Row("FULLPROF_MAGNETIC_PHASE_OMITTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=('read both sites (fullprof.py:3730, :3743): names the one flag (leave '
@@ -15186,9 +15275,9 @@ ROWS: tuple[Row, ...] = (
     Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: three cases, each read off the record (no line in range, scale held, "
                   "phase unseen), each naming dropping the phase or the one change that lets its "
-                  "scale refine; the unseen case first asks the caller to compare the calculated "
-                  "lines with the peaks, since a start off the peaks reads the same as an absent "
-                  "phase, and says what can show a phase hidden under Pawley lines; picks none")),
+                  "scale refine; the unseen case asks for unexplained peaks near the phase's own "
+                  "tick marks, since a start off the peaks reads the same as an absent phase, and "
+                  "says what can show a phase hidden under Pawley lines; picks none")),
     Row("PLAN_FREES_NO_MOMENT.suggestion", "suggestion", value=1, tier=1, ambiguity=1,
         evidence=("arithmetic: a parameter no stage frees cannot be refined, so the remedy "
                   "names the glob that frees the moment DOFs and the preset that names it "
@@ -15515,11 +15604,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: hands on the suggestion of the strongest hit on a pair, "
                   "FLAT_DIRECTION's own (tiered on its row) or none for HIGH_CORRELATION; adds no "
                   "advice")),
-    Row("rietx.schemas.results._cap_one_code.suggestion", "suggestion", tier=1, ambiguity=1,
-        value=1,
-        evidence=("arithmetic: names result.diagnostics, the stored list that keeps every "
-                  "row the printed view left out (schemas/results.py _cap_one_code; "
-                  "tests/test_high_correlation_dedup.py)")),
 )
 
 #: The names allowed at ``unaudited``, sorted.  Written once at the open
@@ -15690,19 +15774,9 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
 #: column opened (WP-2037, 2026-10-24); it shrinks as WPs 2004-2007 give each
 #: code its response, so a code new to the table enters with one.
 RESPONSE_BASELINE: tuple[str, ...] = (
-    "ABSORPTION_ESTIMATE_UNAVAILABLE",
-    "ABSORPTION_MU_R_OUT_OF_RANGE",
-    "ADP_NOT_POSITIVE_DEFINITE",
-    "BISO_NEGATIVE",
-    "BOUND_HIT",
-    "BRINDLEY_OUTSIDE_REGIME",
-    "CELL_RUNAWAY",
     "CIF_CELL_ANGLE_CORRECTED",
     "CIF_MAGNETIC_NUMBER_MISMATCH",
     "CIF_MAGNETIC_SYMMFORM",
-    "COVARIANCE_DIRECTION_DISCARDED",
-    "COVARIANCE_UNAVAILABLE",
-    "DATA_SUPPORT_LOW",
     "DECLARED_RANGE_NOT_RESTORED",
     "DECLARED_RANGE_RESTORED",
     "EXTINCTION_CONDITIONS_PARTIAL",
@@ -15711,9 +15785,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "EXTINCTION_PRIOR_APPLIED",
     "EXTINCTION_SCREEN_FAILED",
     "EXTINCTION_SYMBOL_AMBIGUOUS",
-    "EXTRA_PEAK_NO_INTENSITY",
-    "FLAT_DIRECTION",
-    "FLAT_DIRECTION_OMITTED",
     "FULLPROF_MAGNETIC_PHASE_OMITTED",
     "FULLPROF_OCCUPANCY_UNCHECKED",
     "FULLPROF_RHOMBOHEDRAL_RESTATED",
@@ -15738,7 +15809,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "GSAS_FIELD_OVERFLOW",
     "GSAS_IPARM_PROFILE_DECLINED",
     "GSAS_PRM_FIELD_NOT_WRITTEN",
-    "HIGH_CORRELATION_OMITTED",
     "HUMP_TOO_NARROW",
     "INDEX_ABSTAINED",
     "INDEX_BRAVAIS_AMBIGUOUS",
@@ -15767,19 +15837,13 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "MAGNETIC_SUBGROUP_PREFERRED",
     "MAGNETIC_WIDTH_UNMEASURED",
     "MAGNETIC_WIDTH_UNMODELLED",
-    "MICROABSORPTION_SKIPPED",
     "MOMENT_ANGLE_STATIONARY",
     "MOMENT_PAIR_DEGENERATE",
-    "OCCUPANCY_ABOVE_ONE",
-    "ORIGIN_NOT_FIXED",
-    "PARAMETRIC_FORM_REJECTED",
-    "PARAMETRIC_TARGET_UNSEEN",
     "PATTERN_DEAD_CHANNELS",
     "PATTERN_INTENSITY_SCALED",
     "PATTERN_SIGMA_CONSTANT",
     "PATTERN_X_AXIS_ASSUMED",
     "PATTERN_X_AXIS_IMPLAUSIBLE",
-    "PAWLEY_OFF_DATA_RIDGED",
     "PEAK_ASYMMETRY_UNMODELLED",
     "PEAK_AXIAL_TAIL",
     "PEAK_EXPECTED_FALSE_LINES",
@@ -15792,24 +15856,11 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "PEAK_UNRESOLVED_SPLIT",
     "PEAK_WIDTH_CAPPED",
     "PEAK_WIDTH_LAW_MISMATCH",
-    "PHASE_UNCONSTRAINED",
-    "QPA_ESD_UNAVAILABLE",
-    "QPA_FRACTION_RANGE",
-    "QPA_UNAVAILABLE",
     "RAS_ATTENUATOR_PRESENT",
     "RECIPE_FLAG_DROPPED",
     "RECIPE_NOTHING_REFINED",
     "RECIPE_SCHEMA_UNTESTED",
-    "RESOLUTION_NOT_POSITIVE",
-    "RIGID_BODY_UNSUPPORTED",
-    "ROUGHNESS_OUTSIDE_REGIME",
-    "ROUGHNESS_UNCONSTRAINED",
-    "SCALE_B_INSEPARABLE",
     "SOLVE_B_TIED_PER_PARENT_SITE",
-    "STAGE_MAX_ITER",
-    "STAGE_PATH_UNKNOWN",
-    "STEPHENS_STRAIN_NOT_POSITIVE",
-    "TEXTURE_NOT_POSITIVE",
     "TOPAS_BLOCK_SKIPPED",
     "TOPAS_CELL_COUPLING_DROPPED",
     "TOPAS_FEATURES_NOT_IMPORTED",
