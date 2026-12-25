@@ -162,8 +162,12 @@ for d in profile.diagnostics:
 The axes are the phase's own `lor_strain`, `lor_size`, `gauss_strain` and `gauss_size`, each one that was free in the last fit, and never its scale.
 `axes=` names them instead, and `fwhm=` sets the grid as the phase's own FWHM in degrees 2θ at the middle of the fitted range.
 The default grid is 0 and then 11 values evenly spaced on a log scale from 0.01° to half the fitted span.
-Further refits between those widths follow each dip in χ² to its bottom, and find the width where each admissible stretch ends.
-One width term costs 16 to 20 refits on a phase with one answer, and more on a phase with several.
+Further refits between those widths follow the dips in χ² that could come under the cut, or below the lowest χ² found.
+Others then find the widths where the range ends, each to 1 % of the cut or 0.25 % of the range.
+A stretch whose fractions lie inside the range keeps the ends the grid gave it.
+Whether a dip could come under the cut is judged from the slopes beside it, so a narrow one can be missed.
+A point with χ² below both its neighbours' and above the cut is such a dip, and a `fwhm=` grid around it measures it.
+One width term costs 12 to 20 refits on a phase with one answer, and can cost more on a phase with several.
 A grid you give in `fwhm=` is run as it stands.
 Every refit runs on a branch, so the working state and `Refinement.result_` are left as they were.
 The call runs in Rietveld mode only, after a fit.
@@ -205,9 +209,11 @@ On the test suite's control pattern every admissible fraction stayed within 0.72
 | `FractionProfilePoint.chi2` | its data χ² |
 | `FractionProfilePoint.delta_chi2` | its distance above `FractionProfile.chi2_best` |
 | `FractionProfilePoint.rwp` | its Rwp |
-| `FractionProfilePoint.status` | how the refit's stage ended |
+| `FractionProfilePoint.status` | how the refit ended: `converged`, `max_iter` when it used all its evaluations, or `chi2_out_of_reach` when it was given up because the rest could not have brought χ² under the cut |
 | `FractionProfilePoint.error` | why a refit raised, with the numbers left `None` |
 | `FractionProfilePoint.node_id` | the history node the refit recorded |
+
+A refit that did not converge leaves an upper bound on χ² at its width.
 
 The range is an inner bound.
 Each admissible point's fraction is inside the 95 % profile interval for W, so a finer grid can only widen it.

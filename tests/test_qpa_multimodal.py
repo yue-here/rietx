@@ -309,6 +309,33 @@ def test_an_end_where_chi2_jumps_is_pinned_and_the_search_stops():
         assert len(seen) < 30, (height, len(seen))
 
 
+def test_an_end_that_cannot_widen_the_range_costs_no_refit(multimodal_profile):
+    """The range ends at the lowest and the highest admissible fraction alone,
+    so the ends either side of the barrier stay where the grid left them."""
+    profile, _ = multimodal_profile
+    cut = profile.delta_chi2_cut
+    points = profile.points
+    ends = [p for a, p, b in zip(points, points[1:], points[2:])
+            if p.admissible and not (a.admissible and b.admissible)]
+    inner = [p for p in ends
+             if profile.range_low < p.weight_fraction < profile.range_high]
+    assert inner and all(p.delta_chi2 < 0.99 * cut for p in inner)
+    assert len(points) < 17                    # what solving all of them took
+
+
+def test_the_end_search_stops_where_its_caller_has_enough():
+    seen = []
+
+    def chi2(x):
+        seen.append(x)
+        return x * x
+    _solve_end(chi2, (0.0, 0.0), (4.0, 16.0), 0.0, 1.0, lambda x_in, x_out: True)
+    assert not seen
+    _solve_end(chi2, (0.0, 0.0), (4.0, 16.0), 0.0, 1.0,
+               lambda x_in, x_out: x_in > 0.9)
+    assert seen[-1] > 0.9 and all(x <= 0.9 for x in seen[:-1])
+
+
 def test_a_jump_beside_zero_width_is_pinned_on_the_grids_own_scale():
     """No width above 0 is close to 0 in proportion, so the search would halve
     towards it until the floats ran out."""
@@ -361,7 +388,7 @@ def test_a_refit_that_did_not_finish_starts_no_other(control, monkeypatch):
     ref, _, data = control
     profile = ref.profile_fraction(data, "CaF2", fwhm=[0.0, 0.05, 2.0, 8.0, 30.0])
     unfinished = {p.node_id for p in profile.points
-                  if p.status == "max_iter" and not p.admissible}
+                  if p.status == "chi2_out_of_reach" and not p.admissible}
     assert unfinished, [p.status for p in profile.points]
     for p in profile.points:
         node = ref.history[p.node_id]
@@ -374,8 +401,8 @@ def test_a_refit_that_did_not_finish_starts_no_other(control, monkeypatch):
 @pytest.mark.parametrize(("scale", "hump"), GRID_CASES)
 def test_where_a_refit_stops_moves_no_end(scale, hump, monkeypatch):
     """``FRACTION_PROFILE_STOP_ESD`` bounds what a refit leaves in a fraction,
-    and ``lm._REACH_WINDOW`` decides cost alone (WP-2017): both ends hold
-    against a stop a hundred times finer and a window half and twice as long."""
+    and giving a refit up decides cost alone (WP-2017): both ends hold against
+    a stop a hundred times finer and against refits that are never given up."""
     from rietx.optimize import lm
 
     ref, result, data = _fitted(scale, hump)
@@ -383,11 +410,8 @@ def test_where_a_refit_stops_moves_no_end(scale, hump, monkeypatch):
     shipped = _range_at(monkeypatch, ref, data)
     assert _range_at(monkeypatch, ref, data, STOP_ESD=1e-4) == pytest.approx(
         shipped, abs=0.02 * esd)
-    for window in (10, 40):
-        with monkeypatch.context() as m:
-            m.setattr(lm, "_REACH_WINDOW", window)
-            assert _range_at(monkeypatch, ref, data) == pytest.approx(
-                shipped, abs=0.02 * esd), window
+    monkeypatch.setattr(lm.ProfileStop, "out_of_reach", lambda *a: False)
+    assert _range_at(monkeypatch, ref, data) == pytest.approx(shipped, abs=0.02 * esd)
 
 
 def test_the_profile_moves_nothing(multimodal, multimodal_profile):

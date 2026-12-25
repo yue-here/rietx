@@ -281,8 +281,10 @@ factors put the cut on the
 scale of the esds themselves, so on a single quadratic basin the admissible
 fractions reproduce $W \pm 1.96\,\sigma_W$. Every admissible point's fraction
 lies inside the 95 % profile interval for $W$, so the range the profile reports
-is an inner bound. On the default grid each end is solved until its $\Delta\chi^2$
-is within 1 % of the cut. The profile reports how
+is an inner bound. On the default grid each end of the range is solved until its
+$\Delta\chi^2$ is within 1 % of the cut, or until a better value could widen the
+range by no more than 0.25 % of itself. The two agree where the profile is a
+parabola: 1 % of the cut is 0.5 % of the half-width. The profile reports how
 far its farthest admissible fraction lies from the fit's, in units of
 $1.96\,\sigma_W$, and no threshold turns that distance into a verdict.
 
@@ -304,7 +306,7 @@ same quantity {cite}`james1975`. By the Cauchy-Schwarz inequality, what is left 
 fall can then move no fraction by more than $\epsilon$ of its esd, and
 $\epsilon$ = {{ FRACTION_PROFILE_STOP_ESD }}. A refit also ends when the rest of
 its evaluations, at the rate $\chi^2$ was falling, could not bring it under the cut.
-Its status is then `max_iter`, and its $\chi^2$ is an upper bound.
+Its status is then `chi2_out_of_reach`, and its $\chi^2$ is an upper bound.
 
 Each refit holds what the fit held. Where the fit held the instrument's Y
 because every phase's strain was free, pinning one phase's strain would

@@ -160,7 +160,7 @@ usually means the phase is absent.
 where the accepted range ends:
 
 ```python
-profile = ref.profile_fraction(data, "CaF2")   # 16-20 refits per free width term
+profile = ref.profile_fraction(data, "CaF2")   # 12-20 refits per free width term, or more
 profile.range_low, profile.range_high, profile.excess, profile.fit_admissible
 [(p.fwhm, p.weight_fraction, p.delta_chi2, p.admissible) for p in profile.points]
 ```

@@ -495,7 +495,17 @@ class ProfileStop:
         """Whether the rest of the budget, at the rate S fell over the last
         :data:`_REACH_WINDOW` evaluations, would leave the data's χ² above
         :attr:`ceiling`.  A refit that falls faster later is the case it
-        misses, as :data:`SLOW_DESCENT_ESD`'s is."""
+        misses, as :data:`SLOW_DESCENT_ESD`'s is.
+
+        Forms without a window of their own were measured on cpd-1a's profiles
+        and left (WP-2017, 2026-12-25).  The Gauss-Newton model's minimum over
+        the box, read against the ceiling, ended refits that went on to come
+        under the cut: a model at one point does not see the next basin.  The
+        later half of the evaluations so far read the rate while λ was still
+        settling, and ended ``tests/test_slow_descent.py``'s rescue at its
+        fifth.  The slow-descent rule's own window of 100 took 1.7 times as
+        long on zincite, and no rule 2.9 times.
+        """
         start = n_fev - _REACH_WINDOW
         if start < 1 or not np.isfinite(self.ceiling):
             return False

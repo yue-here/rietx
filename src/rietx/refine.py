@@ -7217,8 +7217,8 @@ class Refinement:
         at the middle of the fitted range; the default is 0 and then
         :data:`~rietx.schemas.fraction.FRACTION_PROFILE_N_FWHM` log-spaced
         values up to half the fitted span.  On the default grid, refits between
-        its points then follow each dip in χ² to its bottom and solve each end
-        of an admissible stretch; a grid of your own is run as given.  A point is admissible within
+        its points then follow the dips in χ² that could matter and solve the
+        two ends of the range; a grid of your own is run as given.  A point is admissible within
         Δχ² = 3.84 × χ²_red × f² of the lowest χ² found, f the fit's
         ``esd_inflation`` — the calibration every esd carries, so on one
         quadratic basin the range reproduces W ± 1.96 esd.  The answer
@@ -7227,8 +7227,8 @@ class Refinement:
         stating it and how far its farthest fraction lies from the fit's, in
         the esd's 95 % half-widths.
 
-        Opt-in and read-only: 16-20 refits an axis as measured on one basin and
-        more on several, all on a branch with ``telemetry=False``, so the
+        Opt-in and read-only: 12-20 refits an axis as measured on one basin, and
+        more where χ² has several, all on a branch with ``telemetry=False``, so the
         working state and ``result_`` are untouched and the history's HEAD is
         put back where it stood.  Rietveld mode only, and
         a fit must have run.  Why the axis is the width and not the scale is

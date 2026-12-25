@@ -65,6 +65,11 @@ class FractionProfilePoint(Base):
     that raised records ``error`` and leaves the numbers ``None``, and one whose
     scales could form no fraction records ``error`` beside its χ²: a point that
     could not be measured is absent, never admissible.
+
+    ``status`` is how the refit's stage ended.  ``"max_iter"`` used all its
+    evaluations, and ``"chi2_out_of_reach"`` was given up because the rest of
+    them could not have brought χ² under the cut.  Either way ``chi2`` is an
+    upper bound.
     """
 
     axis: str
@@ -89,8 +94,16 @@ class FractionProfile(Base):
     × χ²_red × f², f the fit's ``esd_inflation``).  ``range_low`` and
     ``range_high`` span the admissible points and the fit itself when it is
     admissible, so they are an **inner** bound on the 95 % profile set.
-    The default grid solves each end to 1 % of the cut; a grid of the caller's
-    is run as given, and a coarser one can only narrow the range.
+    The default grid solves the two ends of the range, each to 1 % of the cut
+    or to 0.25 % of the range, whichever comes first.  An end of a stretch
+    whose fractions lie inside the range is left where the grid put it.  A grid
+    of the caller's is run as given, and a coarser one can only narrow the range.
+
+    A dip in χ² above the cut is followed only where the slopes beside it say
+    it could come under the cut.  That is an estimate, and nothing here names
+    the dips it left.  They can be read off ``points``: a point with χ² under
+    both its neighbours' and above the cut.  A ``fwhm=`` grid around one
+    measures it.
 
     ``fit_admissible`` is ``False`` when a pinned refit found χ² lower than the
     fit's by more than the cut, which says the fit did not reach the lowest

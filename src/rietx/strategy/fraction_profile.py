@@ -46,7 +46,12 @@ grid alone put the ends up to 1.4 esd inside the profile's own, and on four its
 only admissible width was the fit's (WP-2017 group O).  So a width lower in χ²
 than both its neighbours is followed to the bottom of its basin (Brent, 1973),
 and wherever admissibility changes between two neighbours, the fit's own width
-among them, :func:`_solve_end` refits until Δχ² sits on the cut.  Every one
+among them, :func:`_solve_end` refits until Δχ² sits on the cut.  Only what
+could change the answer is refitted: a dip already admissible is followed while
+it could lower the lowest χ², and an end is solved while it could widen the
+range by 0.25 % of itself, which on a parabola is the same 1 % of the cut.  The
+end reaching farthest goes first.  cpd-1a's corundum spent 80 refits on ends
+inside a range spanning 50 wt % (WP-2017, 2026-12-25).  Every one
 of those refits starts from an admissible refit beside it, or from the lowest
 of its dip, never from a probe past the cut, so it stays in the basin it
 measures.  A dip too shallow to reach the cut, judged from the slopes beside
@@ -177,7 +182,9 @@ def _depth_left(a: _Node, b: _Node, c: _Node) -> float:
 
 def _solve_end(chi2: Callable[[float], float],
                inside: tuple[float, float], outside: tuple[float, float],
-               best: float, cut: float) -> None:
+               best: float, cut: float,
+               settled: Callable[[float, float], bool] = lambda x_in, x_out: False
+               ) -> None:
     """Refit between an admissible width and an inadmissible one until Δχ² is
     on the cut.
 
@@ -189,6 +196,7 @@ def _solve_end(chi2: Callable[[float], float],
     Jarratt, 1971, BIT 11, 168).  Where χ² jumps across the cut, no width is on
     it, and the search ends with the jump pinned to
     :data:`~rietx.schemas.interval.PARAMETER_INTERVAL_XTOL` of the width.
+    ``settled`` reads the bracket before each refit, and True ends the search.
     """
     goal = math.sqrt(1.0 - 0.5 * PARAMETER_INTERVAL_CHI2_TOL)
 
@@ -202,7 +210,8 @@ def _solve_end(chi2: Callable[[float], float],
     while (d_in < (1.0 - PARAMETER_INTERVAL_CHI2_TOL) * cut
            and not math.isclose(
                x_in, x_out, rel_tol=PARAMETER_INTERVAL_XTOL,
-               abs_tol=PARAMETER_INTERVAL_XTOL * FRACTION_PROFILE_FWHM_MIN)):
+               abs_tol=PARAMETER_INTERVAL_XTOL * FRACTION_PROFILE_FWHM_MIN)
+           and not settled(x_in, x_out)):
         x = x_in - h_in * (x_out - x_in) / (h_out - h_in)
         delta = chi2(x) - best
         if delta <= cut:
@@ -384,7 +393,11 @@ def profile_fraction(refinement, data, phase: int | str, *,
             rwp=r.statistics.rwp,
             error=None if w is not None else "no QPA at this point: the "
             "refit left the scales unable to form fractions",
-            status=r.stages[-1].status if r.stages else r.status,
+            status=(r.status if not r.stages else
+                    # given up, where the stage's own status says max_iter
+                    r.stages[-1].termination
+                    if r.stages[-1].termination == "chi2_out_of_reach"
+                    else r.stages[-1].status),
             node_id=r.node_id)
 
     def pinned(axis: str, parent=refinement):
@@ -397,9 +410,12 @@ def profile_fraction(refinement, data, phase: int | str, *,
     #: (axis, FWHM) → a branch standing at that refit, or at the fit itself
     states: dict[tuple[str, float], object] = {}
 
+    def fitted_fwhm(axis: str) -> float:
+        return width_fwhm(axis.rsplit(".", 1)[1], entries[axis].value, theta_mid)
+
     def nodes(axis: str) -> list[tuple[float, float]]:
         """(FWHM, χ²) of every width measured on ``axis``, the fit's among them."""
-        fitted = width_fwhm(axis.rsplit(".", 1)[1], entries[axis].value, theta_mid)
+        fitted = fitted_fwhm(axis)
         states.setdefault((axis, fitted), refinement)
         return sorted([(fitted, chi2_fit), *(
             (p.fwhm, p.chi2) for p in points
@@ -425,8 +441,9 @@ def profile_fraction(refinement, data, phase: int | str, *,
         """Refit down the dip at ``b`` to its bottom (Brent, 1973).
 
         It ends once the parabola through the lowest point and its neighbours
-        promises less than the search reads χ² to.  That parabola is trusted
-        only where both neighbours are within the cut of the lowest."""
+        promises no χ² under the lowest of the whole profile, to what the
+        search reads χ² to, and no first admissible width.  That parabola is
+        trusted only where both neighbours are within the cut of the lowest."""
         refitted = measure(axis, b, lambda new, old: new < old)
         seen = dict((a, b, c))
 
@@ -438,9 +455,10 @@ def profile_fraction(refinement, data, phase: int | str, *,
             k = min(range(len(known)), key=lambda i: known[i][1])
             if 0 < k < len(known) - 1:
                 left, low, right = known[k - 1:k + 2]
+                bottom, best = low[1] - _depth_left(left, low, right), lowest()
                 if (max(left[1], right[1]) - low[1] <= cut
-                        and _depth_left(left, low, right)
-                        <= PARAMETER_INTERVAL_CHI2_TOL * cut):
+                        and bottom >= best - PARAMETER_INTERVAL_CHI2_TOL * cut
+                        and not bottom <= best + cut < low[1]):
                     raise _AtBottom
             return seen[f]
 
@@ -448,9 +466,51 @@ def profile_fraction(refinement, data, phase: int | str, *,
             minimize_scalar(chi2, bracket=(a[0], b[0], c[0]), method="brent",
                             options={"xtol": PARAMETER_INTERVAL_CHI2_TOL})
 
+    def ends_of(axis: str, best: float) -> list[tuple[_Node, _Node]]:
+        """Every (admissible, inadmissible) pair of neighbouring widths."""
+        known = nodes(axis)
+        return [(a, b) if a[1] < b[1] else (b, a) for a, b in zip(known, known[1:])
+                if (a[1] - best <= cut) != (b[1] - best <= cut)]
+
+    def gain_left(axis: str, best: float, x_in: float, x_out: float) -> float:
+        """How much the end between an admissible width and an inadmissible one
+        could still widen the range, past what the search resolves.
+
+        An end inside the range of the others cannot change the answer, and an
+        end known to 1 % of the cut is known to 0.5 % of its distance from the
+        fit, so half the range times that is what is worth a refit.  The
+        fraction at the end is read off the line through the last two
+        admissible widths, carried to ``x_out``.  Where that reaches farther
+        than the two are apart, or there is one alone, two more readings count:
+        the fraction refitted at ``x_out``, which another basin may hold, and
+        what a hump of one height gains in area on the way there.
+        """
+        admitted = [p.weight_fraction for p in points
+                    if p.weight_fraction is not None and p.chi2 - best <= cut]
+        if chi2_fit - best <= cut:
+            admitted.append(row.weight_fraction)
+        low, high = min(admitted), max(admitted)
+        known = nodes(axis)
+        fraction = {p.fwhm: p.weight_fraction for p in points if p.axis == axis}
+        fraction.setdefault(fitted_fwhm(axis), row.weight_fraction)
+        w = fraction[x_in]
+        k = [f for f, _ in known].index(x_in)
+        back = k - 1 if x_out > x_in else k + 1
+        step = x_out - x_in
+        area = w * (1.0 - w) * step / max(x_in, FRACTION_PROFILE_FWHM_MIN)
+        reached = [fraction[x_out], w + area]
+        if 0 <= back < len(known) and known[back][1] - best <= cut:
+            x_back = known[back][0]
+            line = w + (w - fraction[x_back]) * step / (x_in - x_back)
+            reached = ([line] if abs(step) <= abs(x_in - x_back)
+                       else [line, *reached])
+        return (max(max(reached) - high, low - min(reached))
+                - 0.25 * PARAMETER_INTERVAL_CHI2_TOL * (high - low))
+
     def search(cut: float) -> None:
-        """Follow every dip in χ² to its bottom and solve every end, until
-        neither turns up a dip not yet followed."""
+        """Follow every dip in χ² that could lower the lowest or come under the
+        cut, and solve every end that could widen the range, until neither
+        turns up a dip not yet followed."""
         followed: list[tuple[str, float, float]] = []   # (axis, low, high)
         solved: list[tuple[str, float, float]] = []     # the same, at ``best``
         best = math.inf
@@ -460,7 +520,6 @@ def profile_fraction(refinement, data, phase: int | str, *,
 
         while True:
             count = len(points)
-            level = lowest() + cut
             for axis in axes:
                 known = nodes(axis)
                 for a, b, c in zip(known, known[1:], known[2:]):
@@ -469,6 +528,10 @@ def profile_fraction(refinement, data, phase: int | str, *,
                     # a shallower dip is refits that stopped short of each other,
                     # on an axis the data do not see
                     dip = min(a[1], c[1]) - b[1] > PARAMETER_INTERVAL_CHI2_TOL * cut
+                    # an admissible one matters only for a lower lowest
+                    low = lowest()
+                    level = (low + cut if b[1] > low + cut else
+                             low - PARAMETER_INTERVAL_CHI2_TOL * cut)
                     if (dip and not at_bottom and not within(followed, axis, b[0])
                             and _dip_can_reach(a, b, c, level)):
                         followed.append((axis, a[0], c[0]))
@@ -476,19 +539,23 @@ def profile_fraction(refinement, data, phase: int | str, *,
             if (low := lowest()) < best:
                 best = low
                 solved.clear()
-            for axis in axes:
-                known = nodes(axis)
-                for a, b in zip(known, known[1:]):
-                    if ((a[1] - best <= cut) != (b[1] - best <= cut)
-                            and not (within(solved, axis, a[0])
-                                     and within(solved, axis, b[0]))):
-                        solved.append((axis, a[0], b[0]))
-                        inside, outside = (a, b) if a[1] < b[1] else (b, a)
-                        with suppress(_Unmeasured):
-                            _solve_end(
-                                measure(axis, inside, lambda new, old, top=best + cut:
-                                        new <= top),
-                                inside, outside, best, cut)
+            while lowest() == best:
+                ends = [(gain, axis, a, b) for axis in axes
+                        for a, b in ends_of(axis, best)
+                        if not (within(solved, axis, a[0])
+                                and within(solved, axis, b[0]))
+                        and (gain := gain_left(axis, best, a[0], b[0])) > 0.0]
+                if not ends:
+                    break
+                # the farthest first: the range it leaves is what makes the
+                # others not worth a refit
+                _, axis, inside, outside = max(ends)
+                solved.append((axis, *sorted((inside[0], outside[0]))))
+                with suppress(_Unmeasured):
+                    _solve_end(
+                        measure(axis, inside, lambda new, old: new <= best + cut),
+                        inside, outside, best, cut,
+                        lambda x_in, x_out: gain_left(axis, best, x_in, x_out) <= 0.0)
             if len(points) == count:
                 return
 
