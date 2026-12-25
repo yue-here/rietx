@@ -637,6 +637,18 @@ def test_dispersion_is_declined_off_the_table_and_said(lab6_doc):
     assert "dispersion = None" not in d.message      # already taken: not advised
 
 
+def test_dispersion_is_declined_on_an_absorption_edge(lab6_doc):
+    """One element on its edge declines for all, and the message says which."""
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
+
+    recipe = _at_wavelength(lab6_doc, _HC_EV_ANGSTROM / edges("La")[-1])
+    assert recipe.instrument.source.dispersion is None
+    (d,) = [x for x in recipe.diagnostics
+            if x.code == "RECIPE_DISPERSION_DECLINED"]
+    assert "absorption edge of La" in d.message and "overrides" in d.message
+
+
 def test_dispersion_stays_on_inside_the_table(lab6_doc):
     recipe = _at_wavelength(lab6_doc, 1.5406)
     assert recipe.instrument.source.dispersion is not None

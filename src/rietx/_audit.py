@@ -4148,18 +4148,23 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='note the axial apertures are the even split, as GSAS-II evaluates them'),
     Row("RECIPE_DISPERSION_DECLINED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at recipe.py:702: fires only when dispersion(sym, lam) raises '
+        evidence=('read recipe._decline_dispersion_off_table: fires only when dispersion(sym, lam) raises '
                   'ValueError for a species of the structure (the bundled table spans 3-200 keV, '
                   'WP-1925, and holds no value inside an absorption-edge interval) and sets '
-                  'Source.dispersion = None, so f = f0; extrapolating past the band or across an '
-                  'edge would be wrong '
+                  'Source.dispersion = None, so f = f0 for every species, the ones the table '
+                  'covers included; extrapolating past the band or across an edge would be '
+                  'wrong. An edge interval is 0.4 % of the energy wide on both sides of 70 keV '
+                  '(chosen above it to match the older table). On an edge a refiner with a '
+                  'measured pair would supply it, so that part is weaker than the band part '
                   '(tests/test_recipe.py::test_dispersion_is_declined_off_the_table_and_said, '
+                  '::test_dispersion_is_declined_on_an_absorption_edge, '
                   '::test_dispersion_stays_on_inside_the_table)'),
         grounds=("No tabulated value exists there; the decline is exactly the table's own "
                  'exception.'),
         response='info',
         responds=("note that f' and f'' are zero for this fit, and check the heavy species whose "
-                  'K edge is near the beam')),
+                  'K edge is near the beam; on an edge, supply a measured pair through '
+                  'Dispersion.overrides')),
     Row("RECIPE_ENGINE_DEFAULT_DECLINED", "code", tier=3, ambiguity=3,
         evidence=("info; io.recipe._report_engine_default: fires when a size or strain "
                   "block exists with a null magnitude, and where names the block. GSAS-II "
@@ -14036,6 +14041,10 @@ ROWS: tuple[Row, ...] = (
                   "switch (GSASIIstrIO.py:251-273, on every refinement path; checked); WP-1001: "
                   "round-robin QPA RMS 2.26 to 0.62 wt % (0.69 on 1.10.0); None declines it and "
                   "DISPERSION_NEGLECTED says so"
+                  "; from 70 to 200 keV the values are rietx's own, from EPDL2025 cross "
+                  "sections (WP-1925), verified against Kissel's S-matrix factors and "
+                  "GSAS-II's printed values at 74.5 keV "
+                  "(tests/test_dispersion_high_energy.py) and not yet validated"
                   "; seven programs, 2026-10-21 (docs/practice.md): all seven apply f', f'' by default, BGMN through the .ano table its default LAMBDA names")),
     Row("rietx.schemas.instrument.Source:harmonics", "default", tier=1, ambiguity=1, value=(),
         evidence=("arithmetic: an X-ray Source refuses a declared harmonic (harmonics_supported "

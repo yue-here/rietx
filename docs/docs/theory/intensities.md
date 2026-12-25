@@ -61,8 +61,8 @@ uranium.
 
 That tabulation ends at 70 keV. From there to 200 keV rietx uses values it
 computed itself from the photoelectric cross section
-$\sigma_\mathrm{ph}$ of EPDL2025, the photon library of Lawrence Livermore National
-Laboratory {cite}`cullen1997`:
+$\sigma_\mathrm{ph}$ of EPDL2025, the 2025 release of the Evaluated Photon
+Data Library {cite}`cullen1997`:
 
 ```{math}
 :label: int-dispersion-high

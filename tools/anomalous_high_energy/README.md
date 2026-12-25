@@ -17,10 +17,14 @@ license" and links the text of CC BY 4.0. Only the total photoelectric cross sec
 
 f″ is the optical theorem on the cross section. f′ is its Kramers-Kronig integral, subtracted once at 70 keV, where the
 constant is the bundled Cromer-Liberman value. The integral is exact for ω f″ linear between nodes 0.2 % apart. The grid
-is 2 % apart in energy and closes up to 0.2 % on each side of a K edge. A first node whose f″ is above
+is 2 % apart in energy and closes up to 0.2 % on each side of a K edge. The 0.4 % interval left there is refused at read,
+and its width is the Cromer-Liberman table's own. The file stops at 200 keV, above the energies high-energy powder
+beamlines use; the cross sections would carry it further. A first node whose f″ is above
 Cromer-Liberman's at 70 keV is left out, because the reader finds an edge by a rise in f″.
 
 ## Checks, Z = 3-98
+
+`python -I tools/anomalous_high_energy/check.py EPDL2025.ALL` repeats the second and the last row.
 
 | check | result |
 |---|---|
