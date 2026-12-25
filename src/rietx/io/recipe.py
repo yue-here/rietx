@@ -1940,7 +1940,12 @@ def _describe(path: str, structure: Structure):
 
 def _write_unit_cell(result, phase: Phase, ip: int, key: str,
                      out: Path) -> Path:
-    esds = {row.path: row.stderr for row in result.parameters}
+    # an esd belongs to the refined value, so a cell the model holds at a limit
+    # instead has none (WP-2156)
+    esds = {row.path: row.stderr if math.isclose(
+                row.value, getattr(phase.cell, row.path.rsplit(".", 1)[1]).value,
+                rel_tol=1e-12) else None
+            for row in result.parameters if row.path.startswith(f"phases.{ip}.cell.")}
     path = out / f"{key}_unit_cell_report.csv"
     with path.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, lineterminator="\n")

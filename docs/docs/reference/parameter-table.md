@@ -160,9 +160,9 @@ The anchor is the coordinate as it stood when the tie was declared.
 That holds at every rebuild for as long as the tie is declared, so a second `Refinement.fit` reports the amplitude the first one did.
 
 A dependent's bounds carry onto its source exactly where the tie has one source, which is every tie rietx derives and most that anyone writes.
-With several sources the default solver holds the dependent's bounds inside each step.
-`solver="trf"` cannot, so two sources together can push the dependent outside, and the fit then refuses to write the values back.
-The refusal names the parameter, its bounds, the tie and the solver.
+With several sources the default solver holds the dependent's bounds inside each step, and so it does for a formula that is linear in what the stage frees.
+A fit that ends past a bound it could not hold, as under `solver="trf"`, reports [`PARAMETRIC_OUT_OF_RANGE`](diagnostics-series.md#parametric_out_of_range).
+The result keeps the value and the fitted models hold the bound ([How to set limits](../guides/limit.md#guide-limit-equation)).
 A stage that frees a row whose limits leave it one value is refused before its solve: free the row it trades with too, widen a bound, or fix it.
 The default solver keeps such a row at that value instead when the stage frees more than 128 columns.
 
@@ -463,7 +463,7 @@ A value resting on a bound the data push against is not a measurement, so do not
 | `None` | no answer either way |
 
 `None` covers three cases.
-A tied row is never tested, because the fit does not solve for it, and it can sit on its own bound while every source is interior.
+A tied row is tested only where the default solver holds its own bound, because the fit does not solve for it.
 A result built without a fit behind it has nothing to report, so every row of a [`replay`](history.md) is `None`.
 Where several limits meet, one the answer may not need is `None`.
 A free scale or width on its floor of 0 is tested like any other bound, and an absent phase's scale reads `True` when the data push it onto that floor.
@@ -514,7 +514,7 @@ The two factors put the threshold on the scale of the esds, so on a quadratic pr
 Each side steps out by 1, 2, 4, … esd until χ² passes the threshold, then solves for the end to a thousandth of an esd.
 A side that reaches the parameter's own limit first reports the limit as its end.
 A tied dependent's limits count too: with three occupancies tied to fill one site, a species cannot rise past the point where the others are at their floors.
-The limits of a row that follows an expression are not counted, so a side that breaks one stops on `"error"`.
+A formula's limits count where it is linear in what moves, and a side that breaks any other formula's limit stops on `"error"`.
 Each pinned value is refitted until its χ² stops falling, up to four times, because a stage keeps the peak windows it sized when it started.
 `max_refits` caps each side at {{ PARAMETER_INTERVAL_MAX_REFITS }} refits by default.
 Every refit runs on a branch, so the working state, `Refinement.result_` and the history's head are left as they were.

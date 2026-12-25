@@ -1476,6 +1476,9 @@ class ParameterTable:
         #: table's arithmetic is untouched: the rebuild writes the literal 1.0
         #: it always wrote, and ``x0``/``bounds`` skip the lookup's branch.
         self._value_scale: dict[str, float] = {}
+        #: rows a caller tied (:meth:`set_tie`), beside the ones the symmetry,
+        #: a body or a mode ties when the table is built
+        self._caller_tied: set[str] = set()
         #: path → the unit its :class:`Parameter` declared, for every entry
         #: :meth:`_add` built.  Read by ``optimize.least_squares._fd_typicals``,
         #: which sizes a column's step by unit (WP-1936); kept
@@ -4026,6 +4029,9 @@ class ParameterTable:
         e.tie = tie
         if tie is not None:
             e.vary = False
+            self._caller_tied.add(path)
+        else:
+            self._caller_tied.discard(path)
         if self._origin:
             # a tie can fix the origin itself, or tie away the entry holding
             # it; the fix ends in the rebuild, so one is enough
@@ -5037,37 +5043,34 @@ class ParameterTable:
         return out, const
 
     def past_limits(self) -> list[Entry]:
-        """The computed rows, tied or written by a formula or another derived
-        block, whose value is outside their own limits.
+        """The rows a caller's tie or formula puts outside their own limits,
+        and the rows that follow one of those alone.
 
         The solver's box holds a free row and the window of a one-source tie,
         and the default driver holds every limit that is linear in the free
         columns (:func:`~rietx.optimize.least_squares.tied_bound_inequalities`).
-        What is left is a formula that is not linear, any computed row of
-        several sources under ``solver="trf"``, and a row that started
-        outside.  A value that is not a number is no value past a limit, and
-        :meth:`apply_to_models` refuses it.
+        What is left is a formula that is not linear, a tie to several sources
+        under ``solver="trf"``, and a row that started outside.  A row the
+        package itself computes from several parameters (a coordinate, a rigid
+        body's atom, a child's cell) is none of these: the model states what
+        places it, so it cannot hold a limit instead, and
+        :meth:`apply_to_models` refuses it, as it refuses a value that is not
+        a number.
         """
-        derived = self.derived_paths()
-        return [e for e in self.entries
-                if (e.tie is not None or e.path in derived)
-                and (e.value < e.lo or e.value > e.hi)]
+        out = [e for e in self.entries if e.value < e.lo or e.value > e.hi]
+        if not out:
+            return out
+        alone = self._follow_alone()
+        return [e for e in out if self._head(e.path, alone)[0] in self._declared()]
 
-    def model_values(self) -> dict[str, float]:
-        """Every row's value as a model can hold it: the table's own, but a
-        computed row past a limit (:meth:`past_limits`) at that limit.
+    def _declared(self) -> set[str]:
+        """The rows a caller's tie or formula sets."""
+        return self._caller_tied | {
+            t for b in self.derived if (t := getattr(b, "target", None)) is not None}
 
-        The rows that follow it alone move with it.  A cubic ``b`` follows
-        ``a``, and a cell whose ``a`` stopped at a limit ``b`` passed is one
-        the space group refuses.  So the clamp is made on the row the others
-        follow, inside the limits of all of them.
-        """
-        values = {e.path: e.value for e in self.entries}
-        past = self.past_limits()
-        if not past:
-            return values
+    def _follow_alone(self) -> dict[str, tuple[str, float, float]]:
+        """row → (the one computed row it follows, coefficient, constant)."""
         derived = self.derived_paths()
-        #: row → the one computed row it follows, and how
         alone = {p: (b.target, c, k) for b in self.derived
                  for p, c, k in getattr(b, "followers", ())}
         for e in self.entries:
@@ -5076,40 +5079,69 @@ class ParameterTable:
                 if (coeff != 0.0 and (source in derived or
                                       self.entries[self._paths[source]].tie is not None)):
                     alone[e.path] = (source, coeff, e.tie.const)
+        return alone
 
-        def head(path: str) -> tuple[str, float, float]:
-            """The row at the top of ``path``'s chain, and ``path`` = c·head + k."""
-            c, k = 1.0, 0.0
-            while path in alone:
-                path, c1, k1 = alone[path]
-                c, k = c * c1, c * k1 + k
-            return path, c, k
+    @staticmethod
+    def _head(path: str, alone: dict) -> tuple[str, float, float]:
+        """The row at the top of ``path``'s chain, and ``path`` = c·head + k."""
+        c, k = 1.0, 0.0
+        while path in alone:
+            path, c1, k1 = alone[path]
+            c, k = c * c1, c * k1 + k
+        return path, c, k
 
-        heads = {head(e.path)[0] for e in past}
-        for top in heads:
-            rows = [(e, c, k) for e in self.entries
-                    for at, c, k in [head(e.path)] if at == top]
+    def model_values(self) -> dict[str, float]:
+        """Every row's value as a model can hold it: the table's own, but a
+        row a caller's tie or formula put past a limit (:meth:`past_limits`)
+        at that limit.
+
+        What follows it moves with it.  A cubic ``b`` follows ``a``, and a
+        cell whose ``a`` stopped at a limit ``b`` passed is one the space group
+        refuses.  So the clamp is made on the row the others follow alone,
+        inside the limits of all of them, and any other row that reads one of
+        them is computed again from what the model holds.
+        """
+        values = {e.path: e.value for e in self.entries}
+        past = self.past_limits()
+        if not past:
+            return values
+        alone = self._follow_alone()
+        at = [(e, *self._head(e.path, alone)) for e in self.entries]
+        done: set[str] = set()
+        for top in {self._head(e.path, alone)[0] for e in past}:
+            rows = [(e, c, k) for e, head, c, k in at if head == top]
             ends = [sorted(((e.lo - k) / c, (e.hi - k) / c)) for e, c, k in rows]
             value = min(max(values[top], max(lo for lo, _ in ends)),
                         min(hi for _, hi in ends))
             for e, c, k in rows:
                 values[e.path] = min(max(c * value + k, e.lo), e.hi)
+                done.add(e.path)
+
+        blocks = {p: (b, k) for b in self.derived for k, p in enumerate(b.outputs)}
+        seen: set[str] = set()
+
+        def follow(path: str) -> None:
+            if path in done or path in seen:
+                return
+            seen.add(path)
+            e = self.entries[self._paths[path]]
+            sources = ([p for p, _ in e.tie.terms] if e.tie is not None
+                       else blocks[path][0].inputs if path in blocks else ())
+            for p in sources:
+                follow(p)
+            if all(values[p] == self.entries[self._paths[p]].value for p in sources):
+                return
+            if e.tie is not None:
+                values[path] = self._landed(e, e.tie.const + sum(
+                    c * values[p] for p, c in e.tie.terms), values)
+            else:
+                block, k = blocks[path]
+                values[path] = float(block.evaluate(
+                    np.array([values[p] for p in sources]))[k])
+
+        for e in self.entries:
+            follow(e.path)
         return values
-
-    def off_model(self) -> set[str]:
-        """The rows whose value the model does not hold: a computed row past a
-        limit and the rows that follow it (:meth:`model_values`).  Neither
-        they nor a quantity computed from one has an esd (:meth:`unmeasured_rows`),
-        since the caller's limit says the value is none (WP-2156)."""
-        if not self.past_limits():
-            return set()
-        held = self.model_values()
-        return {e.path for e in self.entries if held[e.path] != e.value}
-
-    def _off_model_mask(self) -> np.ndarray:
-        """:meth:`off_model` as a boolean over the entries."""
-        off = self.off_model()
-        return np.array([e.path in off for e in self.entries], dtype=bool)
 
     def refuse_past_limits(self, before: Mapping[str, float]) -> None:
         """Refuse an edit that leaves a computed row it moved outside its limits.
@@ -6684,17 +6716,13 @@ class ParameterTable:
         With ``discarded`` and ``correlation``, a row whose only such sources
         are columns a discarded direction touched is measured when its
         combination is estimable (:meth:`unmeasured_functions`, WP-2230).
-        A row the model does not hold is unmeasured whatever it draws on
-        (:meth:`off_model`).
         """
-        off = self._off_model_mask()
-        off = off if rows is None else off[np.asarray(rows, dtype=np.intp)]
-        n = len(off)
+        n = self._C.shape[0] if rows is None else len(rows)
         bad = self.unmeasured_free(theta, stderr_internal)
         if not bad.any():
-            return off
+            return np.zeros(n, dtype=bool)
         c = self._reach if rows is None else self._reach[rows, :]
-        blind = off | (np.asarray(abs(c) @ bad.astype(np.float64)).ravel() > 0.0)
+        blind = np.asarray(abs(c) @ bad.astype(np.float64)).ravel() > 0.0
         if discarded is None or correlation is None or not blind.any():
             return blind
         idx = np.arange(n) if rows is None else np.asarray(rows)
@@ -6722,19 +6750,15 @@ class ParameterTable:
         column, and stays unmeasured as the solve marked it.
         """
         g = grad.tocsr() if sparse.issparse(grad) else sparse.csr_matrix(grad)
-        # a function of a row the model does not hold has none either
-        off = np.asarray(abs(g) @ self._off_model_mask()[np.asarray(
-            rows, dtype=np.intp)].astype(np.float64)).ravel() > 0.0
         bad = self.unmeasured_free(theta, stderr_internal)
         if not bad.any():
-            return off
+            return np.zeros(g.shape[0], dtype=bool)
         reach = abs(g) @ abs(self._reach[np.asarray(rows), :])
-        blind = off | (np.asarray(reach @ bad.astype(np.float64)).ravel() > 0.0)
+        blind = np.asarray(reach @ bad.astype(np.float64)).ravel() > 0.0
         if discarded is None or correlation is None or not blind.any():
             return blind
         dead = self.unmeasured_free(theta, discarded.stderr)
-        cand = (blind & ~off
-                & ~(np.asarray(reach @ dead.astype(np.float64)).ravel() > 0.0))
+        cand = blind & ~(np.asarray(reach @ dead.astype(np.float64)).ravel() > 0.0)
         if not cand.any():
             return blind
         from ..optimize.statistics import estimable
@@ -6830,7 +6854,10 @@ class ParameterTable:
             except ValidationError as exc:
                 _refuse(path, exc)
             if stderr is not None:
-                p.stderr = stderr.get(path)
+                # an esd belongs to the value the table holds, so a model
+                # that holds a limit instead gets none
+                p.stderr = (stderr.get(path) if values[path]
+                            == self.entries[self._paths[path]].value else None)
             # A size refined on a bank is K/L, and the parameter says so: the
             # unit the table registered it in goes back with the value, so the
             # model a bank fit returns is refused on a scan rather than read

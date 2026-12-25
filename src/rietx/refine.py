@@ -12139,15 +12139,12 @@ def _moved(p: RefinedParameter) -> bool:
 
 
 def _cell_rows(result: RefinementResult) -> dict[int, list[RefinedParameter]]:
-    """The cell rows that moved, by phase index.  A value past its own limit
-    has no esd and moved all the same."""
-    past = {p.path for p in _past_limit_rows(result)}
+    """The cell rows that moved, by phase index."""
     by_phase: dict[int, list[RefinedParameter]] = {}
     for p in result.parameters:
         parts = p.path.split(".")
         if (len(parts) == 4 and parts[0] == "phases" and parts[2] == "cell"
-                and parts[3] in _CELL_UNITS
-                and (_moved(p) or p.path in past)):
+                and parts[3] in _CELL_UNITS and _moved(p)):
             by_phase.setdefault(int(parts[1]), []).append(p)
     return by_phase
 
@@ -12230,9 +12227,8 @@ def _calibration_lines(result: RefinementResult) -> list[str]:
     """``calibration``: the instrument terms the fit refined, and whether the
     standard's cell was held, which is what decorrelates the zero, the
     specimen position and the cell (``instrument_calibrate``)."""
-    past = {p.path for p in _past_limit_rows(result)}
     rows = [p for p in result.parameters
-            if p.path.startswith("instrument.") and (_moved(p) or p.path in past)
+            if p.path.startswith("instrument.") and _moved(p)
             and not p.path.startswith(("instrument.background.",
                                        "instrument.extra_components."))]
     lines = ([f"    {p}" for p in rows]
@@ -15477,25 +15473,37 @@ def _past_limit_diagnostics(
     ``rows`` are ``(name, entry, its table)``, read off
     :meth:`~rietx.params.vector.ParameterTable.past_limits`, so a step drawn
     again from the history says it too.  The limit is the caller's and the
-    reading is a comparison, so no threshold enters.
+    reading is a comparison, so no threshold enters.  Which advice a row gets
+    is the solver's own test of whether it can hold it
+    (:meth:`~rietx.params.vector.ParameterTable.linear_row`).
     """
     if not rows:
         return []
     shown = "; ".join(
         f"{name} = {e.value:.6g}, outside [{e.lo:g}, {e.hi:g}]"
-        f"{', follows ' + follows if (follows := table.follows_text(e.path)) else ''}"
+        f"{', set by ' + text if (text := table.follows_text(e.path)) else ''}"
         for name, e, table in rows[:5])
+    held = {table.linear_row(e.path, set(table._free_idx)) is not None
+            for _, e, table in rows}
     more = f" (and {len(rows) - 5} more)" if len(rows) > 5 else ""
     return [Diagnostic(
         level="warning", code="PARAMETRIC_OUT_OF_RANGE",
         where=[name for name, _, _ in rows], value=float(len(rows)),
-        message=(f"A tie or a formula puts {len(rows)} parameter"
-                 f"{'s' if len(rows) > 1 else ''} past a limit of its own: "
-                 f"{shown}{more}. The model holds the limit the value crossed, "
-                 "and the value has no esd."),
-        suggestion=("Do not quote it as a measurement. Set the limit on a "
-                    "variable the formula reads, or refit with the default "
-                    "solver from values inside the limit."))]
+        message=(f"{len(rows)} parameter{'s are' if len(rows) > 1 else ' is'} "
+                 f"past a limit set on {'them' if len(rows) > 1 else 'it'}: "
+                 f"{shown}{more}. Rwp and the calculated curve belong to "
+                 f"{'these values' if len(rows) > 1 else 'this value'}. The model "
+                 "holds the limit instead."),
+        suggestion=" ".join([
+            "Do not quote the value as a measurement.",
+            *(["The default solver holds the limit of a tie or a linear "
+               "formula when the fit starts inside it. Set the parameters it "
+               "follows so that it starts inside, then refit with "
+               "solver='lm'."] if True in held else []),
+            *(["No solver holds a limit on a formula that is not linear in what "
+               "the fit frees. If you can, rewrite it with the limited value as "
+               "a variable of its own, and set the limit on that variable."]
+              if False in held else [])]))]
 
 
 def _moved_paths(table: ParameterTable, freed: Iterable[str]) -> set[str]:

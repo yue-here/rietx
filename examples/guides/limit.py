@@ -58,9 +58,9 @@ for t, entry in zip(TEMPERATURES, series):
 coordinates = rx.CoordinateTable(columns={"T": [300.0, 400.0, 500.0, 600.0]},
                                  units={"T": "K"})
 edge = rx.ParametricEquation(name="a", target="phases.0.cell.a", basis="expression",
-                             expression="a_600 + slope*(T - 600)")
+                             expression="a_600*exp(alpha*(T - 600))")
 variables = {"a_600": rx.Parameter(value=4.1600, max=4.1615, vary=True, unit="Å"),
-             "slope": rx.Parameter(value=2e-5, min=0.0, vary=True, unit="Å/K")}
+             "alpha": rx.Parameter(value=5e-6, min=0.0, vary=True, unit="1/K")}
 structure, _ = limited(float("inf"))
 joint = rx.refine_joint(patterns, structure, [starting_model()[1] for _ in patterns],
                         plan="mccusker_default", coordinates=coordinates,
@@ -92,19 +92,26 @@ assert max(joint.parameter(f"pattern.{h}.phases.0.cell.a").value for h in range(
 passed = rx.refine_joint(
     patterns, limited(4.1615)[0], [starting_model()[1] for _ in patterns],
     plan="mccusker_default", coordinates=coordinates,
-    variables={"a_600": rx.Parameter(value=4.1600, vary=True), "slope": variables["slope"]},
+    variables={"a_600": rx.Parameter(value=4.1600, vary=True), "alpha": variables["alpha"]},
     declare=rx.Declaration(parametric=[edge]))
-assert passed.parameter("pattern.3.phases.0.cell.a").value > 4.1625
+last = passed.parameter("pattern.3.phases.0.cell.a")
+assert last.value > 4.1625
 assert "PARAMETRIC_OUT_OF_RANGE" in {d.code for d in passed.diagnostics}
 
-# And a linear equation's target is held in every pattern.
+# And a linear equation's target is held in every pattern, however it is written.
 line = rx.ParametricEquation(name="a", target="phases.0.cell.a", basis="polynomial",
                              terms=[[], ["T"]])
-held = rx.refine_joint(
-    patterns, limited(4.1615)[0], [starting_model()[1] for _ in patterns],
-    plan="mccusker_default", coordinates=coordinates, declare=rx.Declaration(parametric=[line]))
-rows = [held.parameter(f"pattern.{h}.phases.0.cell.a") for h in range(4)]
-assert all(p.value <= 4.1615 + 1e-9 for p in rows) and rows[3].at_bound is True
+text = rx.ParametricEquation(name="a", target="phases.0.cell.a", basis="expression",
+                             expression="a_450 + slope*(T - 450)")
+written = {"a_450": rx.Parameter(value=4.1580, vary=True),
+           "slope": rx.Parameter(value=0.0, vary=True)}
+for equation, names in ((line, None), (text, written)):
+    held = rx.refine_joint(
+        patterns, limited(4.1615)[0], [starting_model()[1] for _ in patterns],
+        plan="mccusker_default", coordinates=coordinates, variables=names,
+        declare=rx.Declaration(parametric=[equation]))
+    rows = [held.parameter(f"pattern.{h}.phases.0.cell.a") for h in range(4)]
+    assert all(p.value <= 4.1615 + 1e-9 for p in rows) and rows[3].at_bound is True
 
 # Unless the line starts past the limit, as the one through these starting
 # edges does at 600 K: 4.1619 Å, though each edge is inside.

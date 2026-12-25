@@ -638,9 +638,10 @@ def test_trf_finishes_past_a_shared_limit_and_says_which_solver_holds_it():
     joint, plan = _joint(start, "trf", (0, 2))
     for result in (single, joint.fit([data, data], plan=plan)):
         zn = result.parameter(OCC.format(1))
-        assert zn.value < -0.01 and zn.stderr is None
+        assert zn.value < -0.01 and zn.stderr > 0
         (said,) = [d for d in result.diagnostics if d.code == "PARAMETRIC_OUT_OF_RANGE"]
-        assert said.where == [OCC.format(1)] and "default solver" in said.suggestion
+        assert said.where == [OCC.format(1)] and "solver='lm'" in said.suggestion
+        assert "variable of its own" not in said.suggestion
 
     ref, plan = _sum_to_one(start, "lm", (0, 2))        # what it says to do
     zn = ref.fit(data, plan=plan, telemetry=False).parameter(OCC.format(1))

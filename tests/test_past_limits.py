@@ -1,8 +1,8 @@
 """A value a formula or a tie puts past its own limit (WP-2156, #1384).
 
 A fit that ends there finishes on every route, and its result says which value
-is past which limit: ``PARAMETRIC_OUT_OF_RANGE``, no esd on the value or on
-anything computed from it, and the limit in the model.  An edit that moves a
+is past which limit: ``PARAMETRIC_OUT_OF_RANGE``, the value and its esd in the
+result, and the limit in the model with no esd.  An edit that moves a
 value there is refused.
 
 The pattern is synthetic LaB6 with a = 1.0005·A0 and the limit on a is
@@ -23,8 +23,12 @@ from rietx.gui.session import GuiError
 from rietx.io.recipe import _write_unit_cell
 from rietx.joint import JointRefinement
 from rietx.optimize.least_squares import tied_bound_inequalities
+from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
 from rietx.strategy.pinned_start import pinned_start
+from tests.test_parent_cell import _child
+from tests.test_rigid_body import INS as BODY_INSTRUMENT
+from tests.test_rigid_body import Q_TRUE, body_structure
 from tests.test_sequential import A0, _simulate, _start_models
 
 A, B, E = "phases.0.cell.a", "phases.0.cell.b", "vars.e"
@@ -68,14 +72,20 @@ def _says_past(result, model=None):
     assert said is not None and said.level == "warning"
     assert said.where == [A] and said.value == 1.0
     assert f"{A} = {result.parameter(A).value:.6g}, outside [-inf, {LIMIT:g}]" in said.message
-    assert f"follows {CURVED}" in said.message
+    assert f"set by {CURVED}" in said.message
+    # no solver holds this formula, so the advice is to rewrite it
+    assert "a variable of its own" in said.suggestion
+    assert "solver='lm'" not in said.suggestion
     assert result.parameter(A).value == pytest.approx(TRUE, abs=3e-4)
     for path in (A, B):                 # b follows a
         row = result.parameter(path)
-        assert row.value == result.parameter(A).value and row.stderr is None
+        assert row.value == result.parameter(A).value
+        # the esd says how far past the limit the data put it
+        assert row.stderr is None or 0 < 10 * row.stderr < row.value - LIMIT
     if model is not None:
         cell = model.phases[0].cell
         assert (cell.a.value, cell.b.value) == (LIMIT, LIMIT)
+        assert cell.a.stderr is cell.b.stderr is None
 
 
 @pytest.fixture(scope="module")
@@ -91,23 +101,23 @@ def test_a_fit_past_a_formulas_limit_finishes_and_says_so(data, solver):
     result = ref.fit(data, plan=PLAN, telemetry=False)
     assert result.status == "converged"
     _says_past(result, ref.structure)
-    # what the data measured keeps its esd
-    assert result.parameter(E).stderr > 0
+    assert result.parameter(A).stderr == result.parameter(B).stderr > 0
+    # a = A0·exp(e)
+    assert result.parameter(A).stderr == pytest.approx(
+        result.parameter(A).value * result.parameter(E).stderr)
 
 
-def test_a_quantity_computed_from_the_value_has_no_esd_either(past):
+def test_a_quantity_computed_from_the_value_goes_with_it(past):
     _, result = past
-    assert result.cell_volumes[0].stderr is None
-    assert result.cell_volumes[0].volume == pytest.approx(
-        result.parameter(A).value ** 3)
-    assert {d.stderr for d in result.geometry.distances} == {None}
+    a, volume = result.parameter(A), result.cell_volumes[0]
+    assert volume.volume == pytest.approx(a.value ** 3)
+    assert volume.stderr == pytest.approx(3 * a.value ** 2 * a.stderr)
 
 
 def test_what_is_written_of_the_value_does_not_read_as_a_measurement(past, tmp_path):
     ref, result = past
     summary = ref.summary(deliverable="cell")
     assert "a past a limit set on it, so not a measurement" in summary
-    assert "no cell parameter refined" not in summary
 
     ref.write_cif(tmp_path / "x.cif")
     cif = (tmp_path / "x.cif").read_text(encoding="utf-8")
@@ -117,7 +127,7 @@ def test_what_is_written_of_the_value_does_not_read_as_a_measurement(past, tmp_p
         assert f"_cell_length_{axis}_su ?" in lines
     assert "_cell_volume_su ?" in lines
     said = " ".join(cif.split())
-    assert f"A tie or a formula gave {A} = {result.parameter(A).value:.6g} in this" in said
+    assert f"A tie or a formula gave {A} = {result.parameter(A).value:.6g}, {B} =" in said
     assert "this file states the limit, with no su" in said
 
     # an esd of 0 in the recipe's cell table means held, which these are not
@@ -140,7 +150,7 @@ def test_the_structure_free_modes_finish_too(data, mode):
         rx.Stage("s", ["instrument.background.*"]),
         rx.Stage("c", ["instrument.background.*", "vars.*"])]))
     assert _finding(result).where == [A]
-    assert result.parameter(A).value > limit and result.parameter(A).stderr is None
+    assert result.parameter(A).value > limit == ref.structure.phases[0].cell.a.value
 
 
 def test_a_limit_the_answer_is_inside_says_nothing(data):
@@ -363,3 +373,44 @@ def test_a_profile_moves_what_a_formula_leaves_no_room_for():
     start = pinned_start(ref, "vars.u", 0.9, {})
     assert start == {"vars.u": 0.9, "vars.v": pytest.approx(0.1, abs=1e-8)}
     ref.set_values(start)
+
+
+# ---------------------------------------------------------- what the model holds
+def test_what_follows_a_clamped_row_is_computed_again():
+    """A child's cell is built from the parent edge a tie sets, and the
+    next table refuses a child that does not fit the parent it states."""
+    phase = _child((0.5, 0.5, 0), "S1", "(rank 2)#3").phase
+    edge = "phases.0.parent_cell.cell.a"
+    start = phase.parent_cell.cell.a.value
+    phase.parent_cell.cell.a.max = limit = start * 1.001
+    ref = rx.Refinement(rx.Structure(phases=[phase]), _models()[1], history=False)
+    ref.add_variable("e", 0.0)
+    ref.add_variable("a", start)
+    ref.tie(edge, {"vars.a": 1.0, E: 1.0})
+    table = ref._working_table()
+    child = table.entries[table._paths["phases.0.cell.a"]].value
+    table.entries[table._paths[E]].value = 0.02
+    table.refresh_ties()
+    table.apply_to_models(ref.structure, ref.instrument)
+    held = ref.structure.phases[0]
+    assert held.parent_cell.cell.a.value == limit
+    assert child < held.cell.a.value < table.entries[table._paths["phases.0.cell.a"]].value
+    ParameterTable(ref.structure, ref.instrument)       # it fits its parent
+
+
+def test_a_row_the_package_places_is_refused_and_not_clamped():
+    """A rigid body states its own position, so its atom cannot be held at a
+    limit beside it: the refusal names the atom, as before."""
+    structure = body_structure(Q_TRUE)
+    atom = structure.phases[0].atoms[2]
+    atom.x.max = atom.x.value + 1e-3
+    table = ParameterTable(structure, BODY_INSTRUMENT)
+    before = atom.x.value
+    for e in table.entries:
+        if e.path.startswith("phases.0.rigid_bodies.0.origin."):
+            e.value += 0.05
+    table.refresh_ties()
+    assert table.past_limits() == []
+    with pytest.raises(ValueError, match=r"atoms\.2\.x=.*its own bounds"):
+        table.apply_to_models(structure, BODY_INSTRUMENT)
+    assert atom.x.value == before

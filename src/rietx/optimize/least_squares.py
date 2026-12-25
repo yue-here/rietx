@@ -4357,12 +4357,12 @@ def tied_bound_inequalities(table: ParameterTable, x0: np.ndarray,
 
     **Each face sits a margin inside the bound** (:data:`TIED_BOUND_MARGIN`
     of the row's own scale at the start, ``|T|·|θ₀| + |c|``), because the
-    write-back after the solve (``ParameterTable.apply_to_models``) checks the
-    schema's bounds exactly and refuses a value an ulp outside.  The driver
+    table compares the answer with the bounds exactly, and a value an ulp
+    outside reads as past its limit (``ParameterTable.past_limits``).  The driver
     accepts a step that crosses a row by its rounding (``lm._ROW_ROUNDING``)
     and keeps a polished step that holds the rows to ``lm._POLISH_FEASIBLE``
-    of their scale, so a face on the bound itself could hand the write-back
-    a value just past it.  A start inside the margin keeps the face on the
+    of their scale, so a face on the bound itself could end
+    just past it.  A start inside the margin keeps the face on the
     bound, since a margin there would read the start as violating the row.
     Its answer can end a rounding past the bound, and the table stores that
     value on the bound (:func:`~rietx.params.vector.landed`).

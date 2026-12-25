@@ -27,6 +27,7 @@ References
 from __future__ import annotations
 
 import csv
+import math
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -54,7 +55,6 @@ from ..schemas.results import (
     PhaseAgreement,
     QuantitativePhaseAnalysis,
     RefinementResult,
-    _past_limit_rows,
 )
 from ..schemas.structure import Structure, needs_atoms
 from .cif.blocks import block_name, write_document, write_structure_block
@@ -720,7 +720,27 @@ def _wavelengths(instrument: Instrument) -> list[tuple[str, str]]:
             for line in source.lines]
 
 
-def _special_details(result: RefinementResult, structure: Structure) -> list[str]:
+def _not_held(result: RefinementResult, structure: Structure,
+              instrument: Instrument) -> dict[str, float]:
+    """``{path: refined value}`` where a tie or a formula ended past a limit and
+    the models hold the limit instead, the rows that follow it included
+    (WP-2156).  Such a row's esd is the refined value's, never the limit's.
+
+    Read off the two values, so a joint result's per-pattern view, whose
+    finding is spelled by pattern, answers for its own pattern."""
+    if not any(d.code == "PARAMETRIC_OUT_OF_RANGE" for d in result.diagnostics):
+        return {}
+    from ..params.vector import ParameterTable
+
+    held = {e.path: e.value for e in ParameterTable(structure, instrument).entries}
+    # a coordinate's direction is a step from where its fit began, not a value
+    return {p.path: p.value for p in result.parameters
+            if p.path in held and ".dof." not in p.path
+            and not math.isclose(p.value, held[p.path], rel_tol=1e-12, abs_tol=1e-15)}
+
+
+def _special_details(result: RefinementResult, structure: Structure,
+                     not_held: dict[str, float]) -> list[str]:
     """``_pd_proc_ls_special_details``: what no item states, one sentence each.
 
     The esd method, McCusker et al. (1999) § 10: "In any publication, the
@@ -766,11 +786,10 @@ def _special_details(result: RefinementResult, structure: Structure) -> list[str
                    "keeps the su of each parameter. The correlations between them "
                    "could not all be computed again, so the su of a cell volume, a "
                    "distance or an angle written without one is not known.")
-    past = _past_limit_rows(result)
-    if past:
+    if not_held:
         out.append(
             "A tie or a formula gave "
-            + ", ".join(f"{p.path} = {p.value:.6g}" for p in past)
+            + ", ".join(f"{path} = {value:.6g}" for path, value in not_held.items())
             + " in this refinement, past a limit set on it. The structure "
             "holds the limit instead, so this file states the limit, with no su. The "
             "R factors, the calculated pattern and the distances and angles "
@@ -850,7 +869,8 @@ def _write_refinement_metadata(block, result: RefinementResult,
                       f"({absorption.mu_r_source})"))]
     else:
         pairs.append(("_exptl_absorpt_correction_type", "none"))
-    details = _special_details(result, structure)
+    details = _special_details(
+        result, structure, _not_held(result, structure, instrument))
     if details:
         pairs.append(("_pd_proc_ls_special_details",
                       text("_pd_proc_ls_special_details", _wrapped(details))))
@@ -1064,8 +1084,7 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
         details.append(
             "A value written without su depends on nothing refined, is fixed by "
             "symmetry, or has an su that is not known "
-            "(_pd_proc_ls_special_details)."
-            if result._derived_esds_lost or _past_limit_rows(result) else
+            "(_pd_proc_ls_special_details)." if result._derived_esds_lost else
             "A value written without su depends on nothing refined, "
             "or is fixed by symmetry.")
     if dropped:
@@ -1161,7 +1180,9 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
     volume_su = {row.phase_index: row.stderr for row in result.cell_volumes or []}
     # every row of ``parameters`` refined (WP-1999), so one with no esd is a
     # refined value whose su is unknown, never a fixed one (WP-2219)
-    no_su = [p.path for p in result.parameters if p.stderr is None]
+    not_held = _not_held(result, structure, instrument)
+    no_su = [p.path for p in result.parameters
+             if p.stderr is None or p.path in not_held]
     for ip, phase in enumerate(structure.phases):
         block = doc.add_new_block(block_name(phase.name, ip, taken))
         # the structure block, its operation loop included: the geometry
@@ -1174,7 +1195,11 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
                               # scaffold too (WP-2321)
                               composition=(result.mode == "rietveld"
                                            and phase.intensities == "structure"),
-                              cell_volume_su=volume_su.get(ip),
+                              # the volume written is the stated cell's
+                              cell_volume_su=(
+                                  None if any(p.startswith(f"phases.{ip}.cell.")
+                                              for p in not_held)
+                                  else volume_su.get(ip)),
                               # none entered those intensities either (WP-2416)
                               dispersion=(_dispersion(instrument, phase)
                                           if result.mode == "rietveld"

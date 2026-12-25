@@ -627,7 +627,7 @@ def test_a_tie_holds_its_source_where_the_dependents_ceiling_is(four_site_patter
                and f"{BISOS[1]} bounds" in d.message for d in result.diagnostics)
     result, rows = run(window=False, rows=False)
     past = result.parameter(BISOS[1])
-    assert 0.332 < past.value < 0.336 and past.stderr is None
+    assert 0.332 < past.value < 0.336
     assert any(d.code == "PARAMETRIC_OUT_OF_RANGE" and d.where == [BISOS[1]]
                and f"0.5·{BISOS[0]}" in d.message for d in result.diagnostics)
 

@@ -1,8 +1,7 @@
 # WP-2156 — an expression target's bound, held inside the step or not
 
-Milestone: parametric · Status: ⬜
+Milestone: parametric · Status: ✅ 2026-12-25 — the default solver holds the limit of a linear formula, and a fit that ends past any other finishes and says so
 Depends on: 1995 (soft: its penalty is the soft form of the same limit)
-Priority: P3 2026-12-24 — the fit warns, and two spellings of the same model hold the limit today
 
 ## Goal
 
@@ -66,15 +65,6 @@ checked for this question.
 open is how much solver machinery the case is worth. B follows from Rule 5 *Convention*, since the
 polynomial spelling already holds. C and D need a measurement.
 
-### Inherited
-
-- **2026-12-24, from WP-2422.** `docs/docs/guides/limit.md` § Limit a parameter that an equation sets
-  (anchor `guide-limit-equation`) now tells the reader that an expression target's limit is not held,
-  and shows the limit on a variable of the formula. `examples/guides/limit.py` asserts that the
-  expression fit passes the limit with `PARAMETRIC_OUT_OF_RANGE`. Both change if B or D is built.
-  The guide also says that a linear equation loses the limit when its starting line crosses it, and
-  the script asserts that too (first measured by WP-1995, PR #2610).
-
 ## Non-goals
 
 - The soft form. WP-1995 owns it.
@@ -83,15 +73,15 @@ polynomial spelling already holds. C and D need a measurement.
 
 ## Tasks
 
-- [ ] Decide between A and B, and whether D is worth its cost. Measure on one affine and one
+- [x] Decide between A and B, and whether D is worth its cost. Measure on one affine and one
       nonlinear equation (an Einstein edge) whose limit binds: the edges, Rwp and the step count
       against the reparameterised form.
-- [ ] Decide what a single fit does when an expression leaves its bound: raise as now, or finish
+- [x] Decide what a single fit does when an expression leaves its bound: raise as now, or finish
       with the warning as the joint fit does.
-- [ ] Build the choice, with the joint and the single path reading one builder.
-- [ ] Tests: the three rows of the table above, and a fit whose bound does not bind, bit-identical.
-- [ ] Manual: `reference/parametric.md` § the bounds paragraph, with the reparameterised form shown.
-- [ ] Skill: the `PARAMETRIC_OUT_OF_RANGE` row, if its advice changes.
+- [x] Build the choice, with the joint and the single path reading one builder.
+- [x] Tests: the three rows of the table above, and a fit whose bound does not bind, bit-identical.
+- [x] Manual: `reference/parametric.md` § the bounds paragraph, with the reparameterised form shown.
+- [x] Skill: the `PARAMETRIC_OUT_OF_RANGE` row, if its advice changes.
 
 ## Acceptance
 
@@ -107,6 +97,45 @@ polynomial spelling already holds. C and D need a measurement.
 
 ## Handover log
 
+- **2026-12-25 (a ghostshift runner)** — A limit on a parameter now means the same thing however the
+  equation is written, and no fit is lost to one. Branch `equation-limit-1225`, on stack 16. The decisions are B, and
+  finish with the warning.
+  - *The crash.* A single fit whose formula ended past its target's limit raised after the stage. So did a
+    joint fit with a caller's formula. Both finish with `PARAMETRIC_OUT_OF_RANGE`, on `fit`, `run_stage`, a series,
+    `replay` and a checkout. The result keeps the value, and the model holds the limit.
+    `set_values`, single or joint, and the GUI's preview refuse a move past a limit in one sentence.
+    `ParameterTable.model_values` moves what follows the row, so a cubic cell or a child cell still builds.
+  - *The hold.* `ParameterTable.linear_row` gives a formula that is linear in what the stage frees the row a
+    tie has. The test is `params.expression.affine_in`, moved from the peak equations. A profile's start reads it too.
+  - *Measured,* on synthetic LaB6 with a limit that binds. Single fit, against the limit on a free
+    cell edge: the value to 1e-12 Å, esds to 3e-9 relative, 8 iterations in both. Joint fit of four temperatures:
+
+    | How the line is written | Edge at 600 K (limit 4.15759758) | esd | Rwp | Iterations |
+    |---|---|---|---|---|
+    | `basis="polynomial"` | 4.15759758 | 3.3539e-5 | 0.258128 | 12 |
+    | `basis="expression"`, `a0 + a1*(T-450)/100` | 4.15759758 | 3.3539e-5 | 0.258128 | 12 |
+    | the same with `max` on a variable | 4.15759758 | 3.3539e-5 | 0.258128 | 12 |
+
+    An Einstein edge with its temperature free is not linear: 4.160279 against a limit of 4.159790, 94
+    iterations and the warning. Written with the limited edge as a variable it holds, in 10. A
+    limit that does not bind changes no bit. 24 random linear formulas on a full site all ended on the floor.
+  - *Settled by Claude, blind check agreed on five of six.* (1) A tie to several sources under `solver="trf"` finishes too
+    (Rule 5 *Convention*). WP-2018 refused it earlier the same day, because a model cannot hold the
+    value; WP-1325 had already answered that by writing the limit. (2) The code is
+    reused with a wider meaning. `BOUND_HIT` says the number is the limit, and a new code is a new
+    public name. (3) An edit is refused only where it moves the row and leaves it outside. (4) B
+    without D: no case needs D, and rewriting the formula holds the limit. (5) Two suggestions, chosen by
+    whether the solver can hold the row.
+  - *Changed by the check:* the esd. The first build withheld it past the limit. The check kept it, since -0.03 with
+    an esd of 0.03 is a full site and with 0.003 a wrong model (Rule 4 *A new output*). The model, the CIF and the
+    recipe's cell table state the limit, and carry none.
+  - *`generality-review`* rated both audit rows' evidence weak, and it is rewritten. It found that a rigid
+    body's atom, a child's cell or a mode's coordinate was clamped without what places it. Those rows are
+    refused after the stage, as before. A limit on one is still lost work: not generalised.
+  - *Also not changed:* the GSAS-II, FullProf and TOPAS writers state the limit, as the model does, and say
+    nothing of the value. A phase fraction uses the value the curve was computed with.
+    `profile_interval` past a nonlinear formula's limit ends each side on `"error"`.
+  - *Gates:* GATES
 - **2026-12-24** — Filed from the trial. The hold was found missing, and it was already documented,
   so this is an open question and not a defect report. No open WP owns it: 1325, 1964 and 2153 are
   closed, and 1995 owns the soft form alone. The single fit's `ValueError` and the affine case were

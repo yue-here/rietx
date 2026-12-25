@@ -3,9 +3,9 @@
 A tied entry is not a column, so the box never holds it.
 ``tie_window`` closes a one-source tie exactly and a several-source tie
 only to an outer box, and a parametric target in each pattern is a sum of
-unbounded coefficients.  Before these rows, a fit whose answer put such an
-entry past its own bound raised ``ValueError`` at the write-back after the
-solve (``ParameterTable.apply_to_models``).  What is checked here:
+unbounded coefficients.  Without these rows a fit whose answer puts such an
+entry past its own bound finishes there and says so
+(``tests/test_past_limits.py``).  What is checked here:
 
 * the builder (``least_squares.tied_bound_inequalities``): a row only where
   the box does not already imply it, none for a one-source tie, none from a
@@ -19,8 +19,8 @@ solve (``ParameterTable.apply_to_models``).  What is checked here:
   diagnostic names the equation once, and ``FLOOR_HIT`` names the pattern
   held there; TRF, which takes no rows, finishes and carries
   ``PARAMETRIC_OUT_OF_RANGE``;
-* each face sits a margin inside its bound, so the strict write-back
-  never meets a held value a rounding past it.
+* each face sits a margin inside its bound, so a held value
+  never ends a rounding past it.
 """
 
 from __future__ import annotations

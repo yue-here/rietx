@@ -5420,7 +5420,8 @@ def _parametric_range_diagnostics(mtable) -> list[Diagnostic]:
     whose dependent left its declared range, at the value it took.  ``value``
     is how many.
 
-    It fires under TRF and for an ``expression`` target, which take no rows.
+    It fires under TRF, which takes no rows, and for an ``expression`` target
+    that is not linear in its variables (WP-2156).
     The write-back after each stage clamps the target into the model at the
     bound it crossed (``MultiParameterTable.apply_to_models``), so the fit
     finishes, and this table keeps the equation's value, which the warning
