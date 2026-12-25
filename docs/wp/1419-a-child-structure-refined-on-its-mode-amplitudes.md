@@ -865,7 +865,7 @@ every shipped fixture are bit-identical.
 
 ## Handover log
 
-### 2026-12-25 — a block test refits under the settings of the fit it is read against
+### 2026-12-25 — a block test refits under the settings of the fit it is read against (PR #2647)
 
 The test that asks whether a distortion is needed no longer reports a tilt that is not there after a
 fit with its own peak windows or restraint weight. It holds the distortion at 0, refits, and compares
