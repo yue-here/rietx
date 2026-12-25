@@ -203,8 +203,6 @@ rietx = "rietx.cli:main"
 # issue #898): an application freezing rietx gets the data files, the browser
 # pages, the kernel wheel and the version metadata without naming any of them.
 # `src/rietx/__pyinstaller/hook-rietx.py` says what each is for.
-[project.entry-points.pyinstaller40]
-hook-dirs = "rietx.__pyinstaller:get_hook_dirs"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rietx"]
