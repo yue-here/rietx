@@ -20,6 +20,9 @@ import rietx as rx
 from rietx.gui import preview
 from rietx.gui.session import GuiError
 from rietx.joint import JointRefinement
+from rietx.optimize.least_squares import tied_bound_inequalities
+from rietx.schemas.common import Parameter
+from rietx.strategy.pinned_start import pinned_start
 from tests.test_sequential import A0, _simulate, _start_models
 
 A, B, E = "phases.0.cell.a", "phases.0.cell.b", "vars.e"
@@ -218,3 +221,119 @@ def test_a_refused_joint_edit_leaves_the_tables_as_they_were():
     joint.set_values({E: 1e-4})
     assert joint.mtable.structures[0].phases[0].cell.a.value == pytest.approx(
         A0 * math.exp(1e-4))
+
+
+# ---------------------------------------- a formula linear in what moves is held
+def _table(text, variables, *, held=(), limit=LIMIT):
+    """The rows the default driver gets for one formula on ``a``."""
+    ref = rx.Refinement(*_models(limit), history=False)
+    for name, value in variables.items():
+        ref.add_variable(name, value)
+    ref.tie(A, expression=text)
+    table = ref._working_table()
+    table.set_vary([f"vars.{n}" for n in variables if n not in held], True)
+    return table
+
+
+def _rows(table):
+    return tied_bound_inequalities(table, table.x0(), *table.bounds())
+
+
+@pytest.mark.parametrize(("text", "variables", "held", "slopes"), [
+    (AFFINE, {"e": 0.0}, (), [A0]),
+    (f"{A0} + u/4 - 2*(v - 1)", {"u": 0.0, "v": 1.0}, (), [0.25, -2.0]),
+    (f"{A0}*(1 + u*exp(k))", {"u": 0.0, "k": 0.5}, ("k",), [A0 * math.exp(0.5)]),
+])
+def test_a_formula_linear_in_what_moves_gets_its_own_row(text, variables, held, slopes):
+    table = _table(text, variables, held=held)
+    (row,) = _rows(table)
+    assert row.label == f"{A} bounds"
+    assert row.T[0] == pytest.approx(-np.array(slopes))
+    # the row is the formula itself, wherever the step goes
+    x = table.x0() + 0.01 * np.arange(1, len(slopes) + 1)
+    value = table.decode(x)[A]
+    assert float(row.T[0] @ x + row.c[0]) == pytest.approx(LIMIT - value, abs=1e-7)
+
+
+@pytest.mark.parametrize(("text", "variables"), [
+    (CURVED, {"e": 0.0}),
+    (f"{A0}*(1 + u*exp(k))", {"u": 0.0, "k": 0.5}),     # a product of two that move
+    (f"{A0} + 0.01 + 0*e", {"e": 0.0}),                 # it cannot move
+])
+def test_any_other_formula_gets_none(text, variables):
+    limit = LIMIT if "0.01" not in text else 4.2
+    assert _rows(_table(text, variables, limit=limit)) == []
+
+
+def test_a_held_formula_gives_the_fit_with_the_formula_eliminated(data):
+    """The same limit on a free cell edge, which the box holds, is the answer
+    known beforehand: value, esds, Rwp and the count of iterations."""
+    plain = rx.Refinement(*_models()).fit(data, plan=PLAN, telemetry=False)
+    ref = _refinement(AFFINE)
+    held = ref.fit(data, plan=PLAN, telemetry=False)
+    assert _finding(held) is None
+    row = held.parameter(A)
+    assert row.at_bound is True and row.value == pytest.approx(LIMIT, abs=1e-8)
+    assert ref.structure.phases[0].cell.a.value == row.value <= LIMIT
+    assert any(d.code == "BOUND_HIT" and d.where == [A] for d in held.diagnostics)
+    assert held.statistics.rwp == pytest.approx(plain.statistics.rwp, rel=1e-7)
+    assert ([s.n_iterations for s in held.stages]
+            == [s.n_iterations for s in plain.stages])
+    for p in plain.parameters:
+        q = held.parameter(p.path)
+        if p.stderr is not None:
+            assert abs(q.value - p.value) < 1e-3 * p.stderr, p.path
+            assert q.stderr == pytest.approx(p.stderr, rel=1e-5), p.path
+
+
+@pytest.mark.parametrize("text", [AFFINE, CURVED])
+def test_a_limit_that_does_not_bind_changes_no_bit(data, text):
+    free, wide = (_refinement(text, limit=limit).fit(data, plan=PLAN, telemetry=False)
+                  for limit in (np.inf, 4.2))
+    assert ([(p.path, p.value, p.stderr) for p in free.parameters]
+            == [(p.path, p.value, p.stderr) for p in wide.parameters])
+
+
+def test_a_joint_line_is_held_however_it_is_written():
+    """The first two rows of the WP's table, one model in two spellings."""
+    temps = [300.0, 450.0, 600.0]
+    patterns = [_simulate(A0 * (1 + 1e-6 * (t - 300)), seed=k)
+                for k, t in enumerate(temps)]
+    limit = A0 * (1 + 2e-4)
+
+    def fit(variables=None, **basis):
+        structure, instrument = _models(limit)
+        return rx.refine_joint(
+            patterns, structure, [instrument.model_copy(deep=True) for _ in temps],
+            plan=PLAN, variables=variables,
+            coordinates=rx.CoordinateTable(columns={"T": temps}, units={"T": "K"}),
+            declare=rx.Declaration(parametric=[
+                rx.ParametricEquation(name="edge", target=A, **basis)]))
+
+    line = fit(basis="polynomial", terms=[[], ["T"]])
+    text = fit(basis="expression", expression="a0 + a1*(T - 450)/150",
+               variables={"a0": Parameter(value=A0, vary=True),
+                          "a1": Parameter(value=0.0, vary=True)})
+    hot = f"pattern.2.{A}"
+    for result in (line, text):
+        assert result.parameter(hot).at_bound is True and _finding(result) is None
+        (said,) = [d for d in result.diagnostics if d.code == "CONSTRAINT_ACTIVE"]
+        assert f"parametric equation 'edge' ({A} bounds)" in said.message
+    for h in range(3):
+        a, b = (r.parameter(f"pattern.{h}.{A}") for r in (line, text))
+        assert a.value == pytest.approx(b.value, abs=1e-8)
+        assert a.stderr == pytest.approx(b.stderr, rel=1e-4)
+
+
+def test_a_profile_moves_what_a_formula_leaves_no_room_for():
+    """A pinned value whose neighbours must move for a formula's limit, which a
+    tie of the same sum already got (``strategy.pinned_start``)."""
+    ref = rx.Refinement(*_models(np.inf), history=False)
+    for name in "uv":
+        ref.add_variable(name, 0.3, min=0.0, max=1.0, vary=True)
+    ref.add_variable("w", 0.4, min=0.0, max=1.0)
+    ref.tie("vars.w", expression="1 - u - v")
+    ref._pin(["vars.u"])
+    start = pinned_start(ref, "vars.u", 0.9, {})
+    assert start == {"vars.u": 0.9, "vars.v": pytest.approx(0.1, abs=1e-8)}
+    ref.set_values(start)

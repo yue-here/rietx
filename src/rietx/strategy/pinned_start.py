@@ -11,8 +11,8 @@ and the refit takes it from there.  A pin past every such point is past the
 limit the ties leave the parameter, and :func:`tied_reach` is that limit.
 
 Both are linear programs over the flattened affine ties and the entries' own
-bounds.  A row that follows an expression is not affine and is left out: a
-pin that breaks one is refused as before.
+bounds.  A formula's row is among them where the formula is linear in what
+moves.  Any other is left out, and a pin that breaks one is refused.
 """
 
 from __future__ import annotations
@@ -52,11 +52,18 @@ class _Room:
                      if e.vary and e.tie is None and e.path not in fixed]
         at = {i: k for k, i in enumerate(self.cols)}
         rows, low, high = [], [], []
+        derived, moving = table.derived_paths(), {self.pin, *at}
         for e in entries:
-            if e.tie is None or not (math.isfinite(e.lo) or math.isfinite(e.hi)):
+            if not (math.isfinite(e.lo) or math.isfinite(e.hi)):
+                continue
+            if e.tie is not None:
+                terms, now = table._flatten(e.tie, (e.path,))
+            elif (e.path in derived
+                  and (line := table.linear_row(e.path, moving)) is not None):
+                terms, now = list(line[0].items()), line[1]
+            else:
                 continue
             row, size = np.zeros(1 + len(at)), 0.0
-            terms, now = table._flatten(e.tie, (e.path,))
             for i, coeff in terms:
                 now += coeff * entries[i].value
                 size += abs(coeff * entries[i].value)

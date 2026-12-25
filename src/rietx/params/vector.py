@@ -30,7 +30,7 @@ from __future__ import annotations
 import fnmatch
 import math
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import Literal
@@ -4991,6 +4991,50 @@ class ParameterTable:
         table holds, a rounding past one counting as on it (:func:`landed`)."""
         e = self.entries[self._paths[path]]
         return e.lo <= self._implied(e.tie, path) <= e.hi
+
+    def linear_row(self, path: str, moving: Collection[int]
+                   ) -> tuple[dict[int, float], float] | None:
+        """``path`` as Σ c·entry + const over the entries ``moving``, the
+        others at the values the table holds, or ``None`` where it is not
+        linear in them.
+
+        A tie always is.  A formula is where its text says so
+        (:func:`~rietx.params.expression.affine_in`), and then the row is
+        exact wherever the solver goes, so the default driver can hold the
+        formula's own limits as it holds a tie's (WP-2156).
+        """
+        i = self._paths[path]
+        e = self.entries[i]
+        block = next((b for b in self.derived if path in b.outputs), None)
+        if e.tie is None and block is None:
+            return ({i: 1.0}, 0.0) if i in moving else ({}, e.value)
+        out: dict[int, float] = {}
+        if e.tie is not None:
+            const, parts = e.tie.const, e.tie.terms
+        else:
+            x = np.array([self.entries[self._paths[q]].value for q in block.inputs])
+            k = block.outputs.index(path)
+            const = float(block.evaluate(x)[k])
+            slopes = block.jacobian(x)[k]
+            parts, live = [], set()
+            for q, slope, at in zip(block.inputs, slopes, x, strict=True):
+                row = self.linear_row(q, moving)
+                if row is None:
+                    return None
+                if row[0]:
+                    live.add(q)
+                    parts.append((q, float(slope)))
+                    const -= float(slope) * float(at)
+            if not (block.affine_in(live) and math.isfinite(const)):
+                return None
+        for q, coeff in parts:
+            row = self.linear_row(q, moving)
+            if row is None:
+                return None
+            const += coeff * row[1]
+            for j, c in row[0].items():
+                out[j] = out.get(j, 0.0) + coeff * c
+        return out, const
 
     def past_limits(self) -> list[Entry]:
         """The computed rows, tied or written by a formula or another derived
