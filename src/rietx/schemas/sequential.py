@@ -530,15 +530,18 @@ class QPATrajectory(Trajectory):
     #: verdict: no threshold is applied and no point is dropped for it.
     support_sigma: list[float | None] = Field(default_factory=list)
     #: per point, the phase's paths that pattern's fraction was conditional on
-    #: (``PhaseQuantity.conditional_on``), as the row carries it: ``[]`` where
-    #: nothing was held or on a bound, ``None`` where the row made no such
-    #: measurement (a result stored before WP-2073, or a replay with neither a
-    #: guard nor a stage record).
+    #: (``PhaseQuantity.conditional_on``), as the row carries it: its own
+    #: ``phases.<i>.scale`` where that pattern did not refine it, ``[]`` where
+    #: it lists none, ``None`` where the row made no such measurement (a result
+    #: stored before WP-2073, or a replay with neither a guard nor a stage
+    #: record).
     conditional_on: list[list[str] | None] = Field(default_factory=list)
     #: per point, whether the pattern carried ``PHASE_UNCONSTRAINED`` on this
-    #: phase.  Such a point is **kept**: its scale was still measured and only
-    #: its structure was held (WP-2073, ruled 2026-11-17), so its fraction is
+    #: phase.  Such a point is **kept**: the hold takes the phase's structure
+    #: and leaves its scale free (WP-2073, ruled 2026-11-17), so its fraction is
     #: a measurement conditional on the held values, which the flag says.
+    #: Where the caller fixed the scale too, the fraction is no measurement,
+    #: and :attr:`conditional_on` names the scale, flagged or not.
     #: The finding is this phase's when a path it names is the phase's own
     #: (``phases.<i>.``, scoped or not) or is on the row's ``conditional_on``,
     #: which places a held ``vars.X`` on the phase whose cell it drives

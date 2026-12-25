@@ -14837,25 +14837,28 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         held_now = (_held_scale_phases(stage_results[-1]) if stage_results
                     else set(held_scales or ()))
         unmeasured_now = _unmeasured_phases(model, stage_results, held=held_now)
+        structure_free = _pawley_phase_indices(model, structure)
         # what each fraction rests on, off the records the diagnostics read: the
         # BOUND_HIT paths of the one bound test (the recorded findings where no
-        # guard ran, as ``floors`` falls back), and the answer stage's holds.  A
-        # FLOOR_HIT is not one: a width on its zero floor is the correction off,
-        # which no fraction is conditional on.  No guard and no stage record is
-        # no measurement, so ``None``.
+        # guard ran, as ``floors`` falls back), the answer stage's holds, and a
+        # scale the answer did not move.  A FLOOR_HIT is not one: a width on its
+        # zero floor is the correction off, which no fraction is conditional on.
+        # No guard and no stage record is no measurement, so ``None``.
         conditions = (_phase_conditions(
             stage_results,
             {p for f in guard.at_bounds if f.code == "BOUND_HIT" for p in f.paths}
             if guard is not None else
             {p for d in diagnostics if d.code == "BOUND_HIT" for p in d.where},
-            len(structure.phases))
+            len(structure.phases),
+            composed=_composed_phases(len(structure.phases),
+                                      unmeasured_now | structure_free),
+            moving=set(table.moving_paths), reach=table.column_reach())
             if guard is not None or stage_results else None)
         qpa, qpa_diagnostics = _quantify_phases(
             table, theta, stderr_internal, correlation, structure, values, model,
             unmeasured=unmeasured_now, held=held_now,
             support_sigma=[float(z) for z in significance],
-            conditional_on=conditions,
-            structure_free=_pawley_phase_indices(model, structure))
+            conditional_on=conditions, structure_free=structure_free)
         diagnostics = diagnostics + qpa_diagnostics
 
     # Soft-restraint summary (bond/angle/value deviations).  Rietveld-only, so
@@ -17081,23 +17084,48 @@ def _held_by_phase(stage_results: list[StageResult], n_phases: int
     return paths, [list(s) for s in stages]
 
 
+def _composed_phases(n_phases: int, left_out: Iterable[int]) -> set[int]:
+    """The phases whose weight fraction their scales form: every one quoted a
+    fraction, where at least two are.  ``left_out`` are the phases quoted none
+    (:func:`_unmeasured_phases`, :func:`_pawley_phase_indices`).  A lone phase is
+    100 % whatever its scale (``compute_qpa``'s ``definitional``), so its
+    fraction rests on no scale."""
+    quoted = set(range(n_phases)) - set(left_out)
+    return quoted if len(quoted) > 1 else set()
+
+
 def _phase_conditions(stage_results: list[StageResult] | None,
                       bound: Iterable[str], n_phases: int, *,
+                      composed: Collection[int] = (),
+                      moving: Collection[str] = (),
+                      reach: Mapping[str, Iterable[str]] | None = None,
                       hist: int | None = None,
                       where_of: Callable[[str], str] | None = None,
                       ) -> list[list[str]]:
     """Per phase, the paths its fraction is conditional on at the answer
     (``PhaseQuantity.conditional_on``, WP-2073).
 
-    Two facts, both already on the records: the columns the **answer stage**
+    Three facts, all already on the records: the columns the **answer stage**
     held (``StageResult.held``, read like :func:`_held_by_phase` through
     ``held_reach``, so a ``vars.X`` driving a phase's cell lands on that
-    phase), and the paths at a bound (``bound``: the one bound test's ``BOUND_HIT``
+    phase), the paths at a bound (``bound``: the one bound test's ``BOUND_HIT``
     paths; a ``FLOOR_HIT`` is a width on its zero floor, the correction off,
-    and no fraction rests on that).  A phase's own ``scale`` is left
-    out: a held scale leaves no fraction.  Only the last stage's hold: an
+    and no fraction rests on that), and a phase's own ``scale`` where the
+    answer did not refine it.  Only the last stage's hold: an
     earlier stage's held path was refined by the stages after it, and
     :func:`_held_by_phase`'s run-wide account is ``PHASE_UNCONSTRAINED``'s.
+
+    **The scale is asked of** ``moving`` **(the table's ``moving_paths``), never
+    of a hold or a flag**, so a user's hold, ``vary=False`` and a plan that never
+    freed it read alike, and a scale tied to a refined one, directly or through a
+    variable, is not listed: the fit moved it, and the tie's factor is the
+    caller's declaration.  It is listed only for a phase in
+    ``composed`` (:func:`_composed_phases`): a scale the *package* held leaves its
+    phase no fraction (WP-1958), a Pawley phase has none, and a lone phase's is
+    100 % whatever its scale.  A bound path is followed through ``reach``
+    (:meth:`~rietx.params.vector.ParameterTable.column_reach`), so a variable on
+    its limit names the phases it drives, and a scale it drives by the scale's
+    own path.
 
     ``hist`` is the histogram a joint fit's record is read for (a scoped
     ``pattern.h.…`` path counts for ``h`` only, a bare one for every histogram),
@@ -17106,21 +17134,25 @@ def _phase_conditions(stage_results: list[StageResult] | None,
     """
     out: list[set[str]] = [set() for _ in range(n_phases)]
 
-    def add(column: str, names: Iterable[str]) -> None:
+    def add(column: str, names: Iterable[str], scales: Collection[int] = ()
+            ) -> None:
         for name in names:
             if name.startswith("pattern."):
                 h, _, name = name[len("pattern."):].partition(".")
                 if hist is None or not h.isdigit() or int(h) != hist:
                     continue
-            if _SCALE_PATH.match(name):
+            m = _SCALE_PATH.match(name)
+            if m and int(m.group(1)) not in scales:
                 continue
+            # a scale is listed as itself, whichever column drives it
+            shown = name if m else column
             parts = name.split(".")
             try:
                 ip = int(parts[parts.index("phases") + 1])
             except (IndexError, ValueError):
                 continue
             if 0 <= ip < n_phases:
-                bare = column
+                bare = shown
                 if bare.startswith("pattern."):
                     bare = bare[len("pattern."):].partition(".")[2]
                 out[ip].add(where_of(bare) if where_of else bare)
@@ -17130,7 +17162,11 @@ def _phase_conditions(stage_results: list[StageResult] | None,
         for path in sr.held:
             add(path, (path, *sr.held_reach.get(path, ())))
     for path in bound:
-        add(path, (path,))
+        add(path, (path, *(reach or {}).get(path, ())), composed)
+    for ip in composed:
+        path = f"phases.{ip}.scale"
+        if path not in moving:
+            add(path, (path,), composed)
     return [sorted(s) for s in out]
 
 
