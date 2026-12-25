@@ -84,6 +84,7 @@ FullProf also states the sample's size and strain through a phase's own paramete
 FullProf's X is rietx's `y` plus the phase's `lor_strain`, and its Y is rietx's `x` plus `lor_size`.
 rietx keeps the instrument's width apart from the sample's, so that a calibrated instrument can be loaded for each specimen.
 The reader states the wavelengths, the zero and the background on the `FullProfModel` and builds only the `Structure`.
+The widths and FullProf's anisotropic strain coefficients (`Str = 1`, S<sub>HKL</sub> with their Lorentzian share `XI`) stay on each phase's `profile`, under FullProf's names and in its units.
 rietx's exporters write FullProf's profile names, and nothing reads them back.
 [Names in other programs](../reference/foreign-names.md) gives each name.
 
@@ -127,6 +128,7 @@ The reader refuses these by name:
 - an anisotropic displacement block, because the conversion needs a convention no file settles, and a wrong factor of 2 is a wrong Debye–Waller factor;
 - an occupancy column whose sites differ by 0.5 % or more;
 - a refined value whose codeword is missing, because the file does not say whether FullProf refined it;
+- FullProf's generalised size and strain models and its spherical-harmonic size, because rietx has no form for them;
 - a magnetic phase that does not map onto a nuclear one.
 
 A smaller difference is read as fully occupied. `FULLPROF_OCCUPANCY_UNEQUAL` warns of one that the printed digits do not explain.

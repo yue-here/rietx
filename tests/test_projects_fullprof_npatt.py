@@ -92,8 +92,12 @@ _P2 = dict(job=0, nba=0, lam="1.54056 1.54439 0.50000 87.500 96.000 0.8000 0.000
 
 def _joint(*, npatt="NPATT 2 1 1", w_pat="W_PAT 1.0 1.0", extra4="0 0",
            extra193="0 0", brind="1.0", jbt_pbso4="0", jcontr_cu="0 1",
-           ranges=None) -> str:
-    """The joint file. Keyword arguments plant one field each."""
+           ranges=None, flags_pbso4="0 0 0.0 0 0", line191="", line20="") -> str:
+    """The joint file. Keyword arguments plant one field each.
+
+    ``flags_pbso4`` is PbSO4's ``Str Furth ATZ Nvk More``, ``line191`` its LINE
+    19-1 and ``line20`` its LINES 20 to 21-2, each written where the manual puts
+    it (pp. 88 and 94)."""
     def control(p):
         return f"{p['job']} 5 {p['nba']} 0 0 0 0 0 0 0 0 0 {extra4}".rstrip()
 
@@ -140,9 +144,9 @@ def _joint(*, npatt="NPATT 2 1 1", w_pat="W_PAT 1.0 1.0", extra4="0 0",
         "!  Data for PHASE number:   1  ==> Current R_Bragg for Pattern#  1:     6.79\n"
         "!  Data for PHASE number:   1  ==> Current R_Bragg for Pattern#  2:     5.46\n"
         "PbSO4\n!Nat Dis Ang Jbt Isy Str Furth ATZ Nvk More\n"
-        f"5 0 0 {jbt_pbso4} 0 0 0 0.0 0 0\n"
+        f"5 0 0 {jbt_pbso4} 0 {flags_pbso4}\n{line191}"
         f"!Contributions (0/1) of this phase to the patterns\n1 1\n{pbso4_19}"
-        f"{_PBSO4_SITES}{_P1['pbso4']}{_P2['pbso4']}"
+        f"{line20}{_PBSO4_SITES}{_P1['pbso4']}{_P2['pbso4']}"
         "!  Data for PHASE number:   2  ==> Current R_Bragg for Pattern#  2:     3.10\n"
         "Cu\n!Nat Dis Ang Jbt Isy Str Furth ATZ Nvk More\n1 0 0 0 0 0 0 0.0 0 0\n"
         f"!Contributions (0/1) of this phase to the patterns\n{jcontr_cu}\n{cu_19}"
@@ -150,15 +154,19 @@ def _joint(*, npatt="NPATT 2 1 1", w_pat="W_PAT 1.0 1.0", extra4="0 0",
         "! 2Th1/TOF1 2Th2/TOF2 Pattern to plot\n" + "\n".join(ranges) + "\n")
 
 
-def _twin(p: dict, phases: list[tuple[str, str, str, str]]) -> str:
+def _twin(p: dict, phases: list[tuple[str, str, str, str]], *, str_=0,
+          line191="", line20="") -> str:
     """The single-pattern file pattern ``p`` would be: LINE 4 and LINE 7 in
     their nineteen- and seventeen-field forms, LINE 9 with the range on it, and
     each phase's LINE 19 in its fifteen-field form. ``phases`` is (name, sites,
-    profile, R_Bragg) per phase."""
+    profile, R_Bragg) per phase. ``str_``, ``line191`` (with ``More`` 1) and
+    ``line20`` are the first phase's, as in :func:`_joint`."""
     blocks = "".join(
         f"!  Data for PHASE number:   {i + 1}  ==> Current R_Bragg for Pattern#  1:     {rb}\n"
         f"{name}\n! Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth ATZ Nvk Npr More\n"
-        f"{sites.count(chr(10)) // 2 - 1} 0 0 0.0 0.0 1.0 0 0 0 0 0 0.0 0 5 0\n{sites}{profile}"
+        f"{sites.count(chr(10)) // 2 - 1} 0 0 0.0 0.0 1.0 0 0 0 "
+        f"{0 if i else str_} 0 0.0 0 5 {int(not i and line191 != '')}\n"
+        f"{'' if i else line191 + line20}{sites}{profile}"
         for i, (name, sites, profile, rb) in enumerate(phases))
     return (
         "COMM twin\n"
@@ -263,6 +271,246 @@ def _twin_free_single(text: str) -> str:
     return text.replace("2 0 0 0 0 1 1\n", "1 0 0 0 0 1 1\n", 1)
 
 
+# ------------------------------------------------ More = 1: LINES 19-1 to 21-2
+
+
+#: LINE 19-1 in the multi-pattern form a later FullProf writes, and the same
+#: phase's in the single-pattern form, which carries the per-pattern fields too.
+_L191 = "!Jvi Jdi Hel Sol Mom Ter N_Domains\n{jvi} {jdi} 0 0 0 0 0\n"
+_L191_ONE = ("!Jvi Jdi Hel Sol Mom Ter Brind RMua RMub RMuc Jtyp Nsp_Ref Ph_Shift "
+             "N_Domains\n{jvi} {jdi} 0 0 0 0 1.0000 0.0 0.0 0.0 {jtyp} 0 0 0\n")
+_L20 = "! Max_dst(dist) (angles) Bond-Valence Calc\n3.2000 3.1000 0\n"
+_L20_BVS = ("! Max_dst(dist) (angles) Bond-Valence Calc\n3.2000 0.0000 BVS\n"
+            "! N_cations N_anions Tolerance(%) / Name cations/ and Anions\n"
+            "2 1 15.00\nPB+2 S+6\nO-2\n")
+_MORE = "0 0 0.0 0 1"
+
+
+@pytest.mark.parametrize("jvi, jdi, line20", [
+    (0, 0, ""), (3, 1, ""), (0, 3, _L20), (1, 4, _L20_BVS)])
+def test_a_phase_with_more_reads_to_its_single_pattern_twin(tmp_path, jvi, jdi, line20):
+    """LINE 19-1 sits between LINE 19 and JCONTR, LINE 20 before the space
+    group (manual pp. 88 and 94). Both choose printed output, so the Structure
+    is the plain file's, and every field is on the model."""
+    joint = _write(tmp_path, "joint.pcr", _joint(
+        flags_pbso4=_MORE, line191=_L191.format(jvi=jvi, jdi=jdi), line20=line20))
+    plain = _write(tmp_path, "plain.pcr", _joint())
+    phases = {0: [("PbSO4", _PBSO4_SITES, _P1["pbso4"], "6.79")],
+              1: [("PbSO4", _PBSO4_SITES, _P2["pbso4"], "5.46"),
+                  ("Cu", _CU_SITES, _P2["cu"], "3.10")]}
+    model = read_fullprof_pcr(joint)
+    for dataset, p in enumerate((_P1, _P2)):
+        twin = _write(tmp_path, "twin.pcr", _twin(
+            p, phases[dataset], line20=line20,
+            line191=_L191_ONE.format(jvi=jvi, jdi=jdi, jtyp=p["job"])))
+        assert (_build(joint, dataset=dataset) == _build(twin)
+                == _build(plain, dataset=dataset))
+        mine = model.patterns[dataset].phases[0]
+        theirs = read_fullprof_pcr(twin).phases[0]
+        assert mine.control == theirs.control
+        assert (mine.control["jvi"], mine.control["jdi"]) == (jvi, jdi)
+        assert mine.distance_output == theirs.distance_output
+    assert model.patterns[0].phases[0].distance_output == {
+        "": {}, _L20: dict(dis_max=3.2, ang_max=3.1, bvs=False),
+        _L20_BVS: dict(dis_max=3.2, ang_max=0.0, bvs=True, n_cations=2, n_anions=1,
+                       tolerance=15.0, cations=("PB+2", "S+6"), anions=("O-2",)),
+    }[line20]
+
+
+def test_the_manuals_line_19_1_reads_as_the_later_one(tmp_path):
+    """Six fields in the July 2001 manual, seven in a later FullProf's file;
+    eleven and fourteen in the single-pattern form."""
+    short = _joint(flags_pbso4=_MORE, line191="0 0 0 0 0 0\n")
+    long = _joint(flags_pbso4=_MORE, line191="0 0 0 0 0 0 0\n")
+    assert (_build(_write(tmp_path, "s.pcr", short), dataset=0)
+            == _build(_write(tmp_path, "l.pcr", long), dataset=0))
+    phases = [("PbSO4", _PBSO4_SITES, _P1["pbso4"], "6.79")]
+    built = [_build(_write(tmp_path, "one.pcr", _twin(_P1, phases, line191=line)))
+             for line in ("0 0 0 0 0 0 1.0 0.0 0.0 0.0 1\n",
+                          "0 0 0 0 0 0 1.0 0.0 0.0 0.0 1 0 0 0\n")]
+    assert built[0] == built[1]
+
+
+def test_a_single_pattern_brindley_coefficient_refuses_at_build(tmp_path):
+    """The single-pattern LINE 19-1 is where such a file states Brind."""
+    text = _twin(_P1, [("PbSO4", _PBSO4_SITES, _P1["pbso4"], "6.79")],
+                 line191="0 0 0 0 0 0 0.8 0.0 0.0 0.0 1\n")
+    model = read_fullprof_pcr(_write(tmp_path, "brind.pcr", text))
+    with pytest.raises(FullProfPcrError, match=r"Brind = 0.8, the Brindley"):
+        to_structure(model)
+
+
+@pytest.mark.parametrize("line191, line20, match", [
+    ("0 0 1 0 0 0\n", "", r"Hel = 1 on LINE 19-1.*helix.*Set it to 0"),
+    ("0 0 0 1 0 0\n", "", r"Sol = 1 on LINE 19-1.*LINES 34-35.*Remove those lines"),
+    ("0 0 0 0 1 0\n", "", r"Mom = 1 on LINE 19-1.*unused"),
+    ("0 0 0 0 0 1\n", "", r"Ter = 1 on LINE 19-1.*unused"),
+    ("0 0 0 0 0 0 2\n", "", r"N_Domains = 2 on LINE 19-1.*not known.*Remove any lines"),
+    ("7 0 0 0 0 0\n", "", r"Jvi = 7 on LINE 19-1.*set it to 0"),
+    ("0 5 0 0 0 0\n", "", r"Jdi = 5 on LINE 19-1.*set it to 0"),
+    ("0 0 0 0 0\n", "", r"expected 6 fields .*or up to 7 .*N_Domains.*found 5"),
+    ("0 0.5 0 0 0 0\n", "", r"0.5 is not an integer"),
+    ("", "", r"LINE 19-1.*found 2 in '1 1'"),
+    ("0 3 0 0 0 0\n", "", r"LINE 20, read because Jdi is 3 or 4.*'P n m a'"),
+    ("0 3 0 0 0 0\n", "3.0 3.0 ABC\n", r"the third word is BVS.*'ABC'"),
+    ("0 4 0 0 0 0\n", "3.0 0.0 BVS\n2 1 0.0\nPB+2\nO-2\n",
+     r"LINE 21-1.*expected 2 names.*found 1"),
+])
+def test_a_line_19_1_that_cannot_be_read_is_refused_by_name(
+        tmp_path, line191, line20, match):
+    text = _joint(flags_pbso4=_MORE, line191=line191, line20=line20)
+    with pytest.raises(FullProfPcrError, match=match):
+        read_fullprof_pcr(_write(tmp_path, "planted.pcr", text))
+
+
+# ------------------------------------------------------- Str = 1: LINES 36 to 38
+
+
+#: The manual's table (pp. 119-120), typed here and not read off the reader:
+#: Strain-Model to the coefficient names of each LINE 37.
+_QUARTIC = {
+    2: ("400 040 004 220 202", "022 121 301 103"),
+    -2: ("400 040 004 220 202", "022 112 310 130"),
+    3: ("400 040 004 220 202 022",),
+    4: ("400 004 220 202",), 5: ("400 004 220 202",),
+    6: ("400 004 112 211",), 7: ("400 004 112 211",),
+    8: ("400 004 112",), 9: ("400 004 112",), 10: ("400 004 112",),
+    11: ("400 004 112",), 12: ("400 004 112",),
+    13: ("400 220",), 14: ("400 220",),
+}
+
+
+def _strained(profile: str, model: int, *, first=0.5, size=0, xi="0.25000 311.00",
+              lines=None) -> str:
+    """``profile`` with ``Strain-Model`` ``model`` and its LINES 37-38, and
+    LINE 36 where ``size`` is 1 or -1. The coefficients count up from
+    ``first`` in the manual's order; codewords 201, 211, …"""
+    rows = profile.split("\n")
+    at = {name: next(i for i, r in enumerate(rows) if name in r)
+          for name in ("Strain-Model", "Size-Model")}
+    for name, value in (("Strain-Model", model), ("Size-Model", size)):
+        assert rows[at[name] + 1].endswith(" 0")
+        rows[at[name] + 1] = rows[at[name] + 1][:-1] + str(value)
+    tail = "0.0000 0.0000 1.0000   Platelet-Needle vector (Size)\n" if abs(size) == 1 else ""
+    if lines is None:
+        lines, n = "", 0
+        for names in _QUARTIC[model]:
+            names = names.split()
+            lines += "! " + " ".join(f"S_{x}" for x in names) + "\n"
+            lines += " ".join(f"{first + n + j:.6f}" for j in range(len(names))) + "\n"
+            lines += " ".join(f"{201 + 10 * (n + j):.2f}" for j in range(len(names))) + "\n"
+            n += len(names)
+    return "\n".join(rows) + tail + lines + f"! Lorentzian strain coeff.+ code\n{xi}\n"
+
+
+def _joint_strained(model, **kw):
+    """The joint file with PbSO4 strained in both patterns, by unequal values."""
+    text = _joint(flags_pbso4="1 0 0.0 0 0")
+    for p, first in ((_P1, 0.5), (_P2, 40.5)):
+        text = text.replace(p["pbso4"], _strained(p["pbso4"], model, first=first, **kw))
+    return text
+
+
+@pytest.mark.parametrize("model", sorted(_QUARTIC))
+def test_each_strain_model_reads_its_own_coefficients(tmp_path, model):
+    """Each pattern states its own LINES 37-38 (p. 119), every value under the
+    manual's name with its codeword. The single-pattern twin reads the same."""
+    path = _write(tmp_path, "joint.pcr", _joint_strained(model))
+    names = " ".join(_QUARTIC[model]).split()
+    views = read_fullprof_pcr(path).patterns
+    for view, first in zip(views, (0.5, 40.5), strict=True):
+        profile = view.phases[0].profile
+        assert view.phases[0].strain_model == model
+        assert {k: (v.value, v.codeword) for k, v in profile.items()
+                if k.startswith("s_") and k != "s_l"} == {
+            f"s_{x}": (first + j, 201.0 + 10 * j) for j, x in enumerate(names)}
+        assert (profile["xi"].value, profile["xi"].code.number) == (0.25, 31)
+        assert {20, 31} <= view.parameter_numbers
+    assert views[1].phases[1].profile.keys() == read_fullprof_pcr(
+        _twins(tmp_path)[1]).phases[1].profile.keys()    # Cu has none
+    twin = _twin(_P1, [("PbSO4", _PBSO4_SITES, _strained(_P1["pbso4"], model),
+                        "6.79")], str_=1)
+    twin = read_fullprof_pcr(_write(tmp_path, "twin.pcr", twin))
+    assert twin.phases[0].profile == views[0].phases[0].profile
+    assert twin.fitted_range == views[0].fitted_range[:2] + (1.0,)
+
+
+def test_the_strain_leaves_the_structure_as_the_plain_file_builds_it(tmp_path):
+    """No width of a .pcr builds, and the strain is one: it stays on
+    ``phase.profile``, as U to Y, the size and Str1 to Str3 do."""
+    strained = _write(tmp_path, "strained.pcr", _joint_strained(3))
+    plain = _write(tmp_path, "plain.pcr", _joint())
+    for dataset in (0, 1):
+        assert _build(strained, dataset=dataset) == _build(plain, dataset=dataset)
+
+
+@pytest.mark.parametrize("size", [1, -1])
+def test_the_platelet_axis_is_read_before_the_strain(tmp_path, size):
+    """LINE 36, where Size-Model is ±1, comes before LINE 37 (p. 117). It has no
+    codeword line, so nothing says it refined."""
+    view = read_fullprof_pcr(_write(
+        tmp_path, "axis.pcr", _joint_strained(3, size=size))).patterns[1]
+    profile = view.phases[0].profile
+    assert [profile[k].value for k in ("sz1", "sz2", "sz3")] == [0.0, 0.0, 1.0]
+    assert profile["sz1"].vary is None
+    assert profile["s_400"].value == 40.5 and view.phases[0].size_model == size
+
+
+def test_a_strain_model_without_str_reads_its_own_lines(tmp_path):
+    """Under Str = 0, Strain-Model 7 adds LINE 37's axis and, with Npr = 7, any
+    model adds LINE 38 (pp. 119-120). Read where More is not 0."""
+    lines = "! Axial vector Microstrain\n0.0000 1.0000 0.0000\n"
+    text = _joint(flags_pbso4=_MORE, line191="0 0 0 0 0 0 0\n")
+    for p in (_P1, _P2):
+        axis = _strained(p["pbso4"], 7, lines=lines).split("! Lorentzian")[0]
+        text = text.replace(p["pbso4"], axis)
+    view = read_fullprof_pcr(_write(tmp_path, "axis.pcr", text)).patterns[0]
+    profile = view.phases[0].profile
+    assert [profile[k].value for k in ("st1", "st2", "st3")] == [0.0, 1.0, 0.0]
+    assert "xi" not in profile          # Npr = 5 here
+    npr7 = _strained(_P1["pbso4"], 7, lines=lines).replace(
+        "Asy4\n0.00000 0.00000", "Asy4 S_L D_L\n0.00000 0.00000 0.00000 0.00000").replace(
+        "\n0.00 0.00 0.00 0.00 0.00 0.00\n! Axial",
+        "\n0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00\n! Axial")
+    text = _twin(_P1, [("PbSO4", _PBSO4_SITES, npr7, "6.79")],
+                 line191="0 0 0 0 0 0 1.0 0.0 0.0 0.0 1\n").replace(" 0 5 1\n", " 0 7 1\n")
+    profile = read_fullprof_pcr(_write(tmp_path, "npr7.pcr", text)).phases[0].profile
+    assert (profile["st2"].value, profile["xi"].value) == (1.0, 0.25)
+
+
+def test_a_limit_on_a_strain_coefficient_is_reported_and_not_applied(tmp_path):
+    text = _joint_strained(3).replace("\n2 0 0 0 0 1 1\n", "\n2 0 0 1 0 1 1\n").replace(
+        "! 2Th1/TOF1", "20 0.0 100.0 0.0 0 strain\n! 2Th1/TOF1")
+    diagnostics: list = []
+    to_structure(read_fullprof_pcr(_write(tmp_path, "nre.pcr", text)),
+                 dataset=0, diagnostics=diagnostics)
+    (found,) = [d for d in diagnostics if d.code == "FULLPROF_LIMITS_NOT_APPLIED"]
+    assert "S_400" in found.message
+
+
+@pytest.mark.parametrize("flags, kw, match", [
+    ("1 0 0.0 0 0", dict(model=0, lines=""), r"Str = 1 with Strain-Model = 0.*STR4 to STR15"),
+    ("1 0 0.0 0 0", dict(model=1, lines=""), r"Strain-Model = 1.*S_301 twice and S_310 missing"),
+    ("1 0 0.0 0 0", dict(model=15, lines=""), r"Strain-Model = 15.*does not define"),
+    ("2 0 0.0 0 0", dict(model=0, lines=""), r"Str = 2.*six generalised size.*set it to 0"),
+    ("-1 0 0.0 0 0", dict(model=3), r"Str = -1.*six generalised size"),
+    ("4 0 0.0 0 0", dict(model=3), r"Str = 4.*does not define"),
+    ("1 0 0.0 0 0", dict(model=3, size=18), r"Size-Model = 18.*spherical-harmonic.*set it to 0"),
+    ("1 0 0.0 0 0", dict(model=3, size=-3), r"Size-Model = -3.*3 line\(s\) of selective"),
+    ("1 0 0.0 0 0", dict(model=3, size=14), r"Size-Model = 14.*does not define"),
+    ("1 0 0.0 0 0", dict(model=4, lines="1 1 1 1 1 1\n0 0 0 0 0 0\n"),
+     r"LINE 37, Str = 1 with Strain-Model = 4.*expected 4 numbers \(S_400 S_004 S_220 S_202\), found 6"),
+    ("1 0 0.0 0 0", dict(model=3, xi="10.000 155.450 1"),
+     r"LINE 38, read because Str is 1 and Strain-Model 3.*expected 2 numbers, found 3"),
+])
+def test_a_strain_or_size_model_that_is_not_read_is_refused_by_name(
+        tmp_path, flags, kw, match):
+    text = _joint(flags_pbso4=flags).replace(
+        _P1["pbso4"], _strained(_P1["pbso4"], **kw))
+    with pytest.raises(FullProfPcrError, match=match):
+        read_fullprof_pcr(_write(tmp_path, "planted.pcr", text))
+
+
 # ------------------------------------------------------------- the selection
 
 
@@ -299,6 +547,7 @@ def test_a_single_pattern_file_takes_dataset_0_only(tmp_path):
     (dict(extra193="2 0"), r"pattern 1: line \d+: Nsp_Ref = 2.*Remove those lines"),
     (dict(extra193="0 1"), r"pattern 1: line \d+: Ph_Shift = 1.*Remove those lines"),
     (dict(jbt_pbso4="1"), r"Jbt = 1 in a multi-pattern file"),
+    (dict(flags_pbso4="0 0 0.0 1 0"), r"Nvk = 1.*propagation.*set Nvk to 0"),
     (dict(jcontr_cu="0 0"), r"JCONTR = 0 0.*contributing to no pattern"),
     (dict(ranges=("10.000 155.450 1", "15.000 160.000 3")),
      r"does not name one of the file's 2 patterns"),

@@ -899,17 +899,37 @@ def test_a_positive_ireps_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize("field, value", [
-    ("Dis", 2), ("Str", 1), ("Furth", 3), ("More", 1),
+    ("Dis", 2), ("Str", 2), ("Furth", 3),
 ])
 def test_a_phase_flag_that_adds_unevidenced_lines_is_refused(
         tmp_path, field, value):
-    """Distance restraints, a strain-model block, further parameters, additional
-    per-phase lines. Every one is zero in every corpus file, so where its block
-    sits is a guess — and a wrong guess desynchronises the rest of the file."""
+    """Distance restraints, generalised size parameters, further parameters.
+    Every one is zero in every corpus file, so a wrong guess at its block
+    desynchronises the rest of the file."""
     pcr = _pcr(tmp_path, "phaseflag.pcr",
-               _phase(**{{"Dis": "dis", "Str": "strn", "Furth": "furth",
-                          "More": "more"}[field]: value}))
+               _phase(**{{"Dis": "dis", "Str": "strn",
+                          "Furth": "furth"}[field]: value}))
     with pytest.raises(FullProfPcrError, match=f"{field} = {value}"):
+        read_fullprof_pcr(pcr)
+
+
+@pytest.mark.parametrize("flag, match", [
+    ("more", r"LINE 19-1, read because More is not 0"),
+    ("strn", r"Str = 1 with Strain-Model = 0"),
+])
+def test_a_phase_flag_whose_lines_are_missing_is_refused(tmp_path, flag, match):
+    """Both are read (WP-2058), and this phase carries neither's lines."""
+    pcr = _pcr(tmp_path, "phaseflag.pcr", _phase(**{flag: 1}))
+    with pytest.raises(FullProfPcrError, match=match):
+        read_fullprof_pcr(pcr)
+
+
+@pytest.mark.parametrize("flag", ["more", "strn"])
+def test_a_magnetic_phase_with_more_or_str_is_refused(tmp_path, flag):
+    """LINE 19-1 and LINES 37-38 are read for a nuclear phase only."""
+    pcr = _pcr(tmp_path, "mag.pcr", _phase(), _magnetic_isy1(**{flag: 1}))
+    with pytest.raises(FullProfPcrError,
+                       match=r"phase 2.*(Str|More) = 1.*on a magnetic phase \(Jbt = 1\)"):
         read_fullprof_pcr(pcr)
 
 
