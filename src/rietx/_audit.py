@@ -4300,15 +4300,19 @@ ROWS: tuple[Row, ...] = (
     Row("RECIPE_VALUE_DEFAULTED", "code", tier=1, ambiguity=1,
         evidence=('read recipe._read_instrument: fires on an X-ray recipe that states a '
                   'polarisation neither as Polariz. nor in parameterization.polarization, '
-                  'and does not flag it (a flagged one with no value refines from 0.99, unreported); '
+                  'and does not flag it (one flagged with no value is refined from 0.99, and the '
+                  'result reports the refined K); '
                   'K comes back at 0.99, the DEBYE_SCHERRER_POLARIZATION row, as before '
                   '(tests/test_recipe.py::test_an_absent_polarization_is_reported). A Cu '
                   'Kalpha1 capillary simulated at K 0.5 and fitted at 0.99 put the '
-                  'corundum Biso at 1.15 to 2.72 against 0.5, GoF 1.014 to 1.76 (WP-2369)'),
+                  'corundum Biso at 1.15 (GoF 1.76, scan to 140 deg) and 2.72 (GoF 1.014, to 60 deg) '
+                  'against 0.5, so the worse value has the better fit; on known kits a wrong K '
+                  'moved a weight fraction by up to 2.2 wt % (WP-2369)'),
         grounds=('Whether the file states the item is a fact of the file, as for '
                  'GSAS2_INSTPRM_VALUE_DEFAULTED, and the report names the default taken.'),
         response="warning",
-        responds="set instrument.polarization to your beam's K before quoting a Biso"),
+        responds=("set instrument.polarization to your beam's K before quoting a Biso or a "
+                  "weight fraction")),
     Row("RECIPE_ZERO_WEIGHT_EXCLUDED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:403: channels with weight <= 0 become excluded '
                   'regions (their run edges), with sigma set to 1 only as a placeholder under '

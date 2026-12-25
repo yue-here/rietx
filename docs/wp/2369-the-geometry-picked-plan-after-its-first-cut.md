@@ -157,6 +157,14 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
     preset leaves the Bragg-Brentano pattern at Rwp 0.19. With the zero fixed at 0.02° the same
     preset returns the 0.10 mm. A plan that frees both returns both, since the capillary pattern
     measures the zero.
+  - *`RECIPE_VALUE_DEFAULTED` had its second reading* when `geometry-2369` joined this branch. The
+    judge puts it at tier 1, so it needs no approval, and found a defect behind its stated gap. The
+    recipe's plan named the polarisation `instrument.source.polarization`, which no row of the
+    parameter table is called, so a recipe that flags it had it held. It is refined now
+    (`tests/test_recipe.py::test_a_flagged_polarization_is_refined`). With every flag of both
+    committed recipes set, bar the wavelength and the coordinates, each path the plan names is a row.
+    On the LaB6 recipe a flagged K ends on its limit of 1 with an esd of 0.64 and `BOUND_HIT`,
+    since those data do not measure it. The wording changes the judge asked for are in.
   - *Gates at `35b3d2f0a`* (Windows 11, Python 3.12, `[dev]`, beside another session): 436 fast
     files, 20809 passed, 631 skipped, 33 xfailed. Slow rows of the joint, parametric, report, solve,
     indexing, history and time-of-flight files, 115 passed, 1 skipped, 1 xfailed. The manual builds

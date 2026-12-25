@@ -484,6 +484,24 @@ def test_an_absent_polarization_is_reported(lab6, lab6_doc):
     assert "RECIPE_VALUE_DEFAULTED" not in _codes(lab6)
 
 
+@pytest.mark.parametrize("stated", [True, False])
+def test_a_flagged_polarization_is_refined(lab6_doc, stated):
+    """The plan names K by its row in the parameter table, so a flagged K
+    moves.  It was named ``instrument.source.polarization``, which no row has,
+    and the fit held it."""
+    doc = _as_type(lab6_doc, "PXC")
+    inst = doc["payload"]["instrument"]
+    if not stated:
+        del inst["initialization"][0]["Polariz."]
+    inst["parameterization"]["polarization"] = [None, True, None, None]
+    recipe = read_recipe(doc)
+    assert "RECIPE_VALUE_DEFAULTED" not in [d.code for d in recipe.diagnostics]
+    named = {p for stage in recipe.plan.stages for p in stage.turn_on}
+    assert "instrument.polarization" in named
+    ref = rx.Refinement(recipe.structure, recipe.instrument)
+    assert named <= {row.path for row in ref.parameters()}
+
+
 @pytest.mark.parametrize("kind", ["PNT", "PXE"])
 def test_a_non_2theta_type_is_refused_with_its_own_reason(lab6_doc, kind):
     """The refusal names what is true of that type alone (issue #271)."""

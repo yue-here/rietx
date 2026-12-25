@@ -5572,9 +5572,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "RECIPE_VALUE_DEFAULTED": HelpEntry(
         title="The recipe states no polarisation",
         description=(
-            "The recipe leaves out `Polariz.`, so the polarisation factor K is 0.99, a "
-            "synchrotron's. A wrong K moves every Biso. For a laboratory tube with no "
-            "monochromator, set `instrument.polarization` to 0.5 before the fit."
+            "The recipe leaves out `Polariz.`, so the polarisation factor K is 0.99, the "
+            "APS 11-BM synchrotron's. A wrong K moves every Biso and weight fraction. For a "
+            "laboratory tube with no monochromator, set `instrument.polarization` to 0.5 before the fit."
         ),
     ),
     "RECIPE_ZERO_WEIGHT_EXCLUDED": HelpEntry(

@@ -713,8 +713,9 @@ def _read_instrument(payload: dict, pattern: PatternData,
                 message=(
                     "The recipe states no Polariz., so the polarisation "
                     f"fraction K came back at {source.polarization.value:g}, "
-                    "a synchrotron's. Every Biso rests on it. A laboratory "
-                    "tube with no monochromator has K = 0.5."),
+                    "the APS 11-BM synchrotron's. Every Biso and weight "
+                    "fraction rests on it. A laboratory tube with no "
+                    "monochromator has K = 0.5."),
                 where=["instrument.polarization"],
                 value=source.polarization.value))
 
@@ -1662,7 +1663,7 @@ def _group_of(path: str) -> str:
         return "profile"
     if path.startswith("instrument.geometry.axial"):
         return "axial"
-    if path == "instrument.source.polarization":
+    if path == "instrument.polarization":
         return "polarization"
     if path.startswith("instrument.extra_components."):
         return "extra_component"
@@ -1702,7 +1703,7 @@ def _flagged_paths(structure: Structure, instrument: Instrument) -> set[str]:
         if getattr(instrument.geometry, attr).vary:
             paths.add(f"instrument.geometry.{attr}")
     if instrument.source.polarization.vary:
-        paths.add("instrument.source.polarization")
+        paths.add("instrument.polarization")
     for sub, param in background_parameters(instrument.background):
         if param.vary:
             paths.add(f"instrument.background.{sub}")
@@ -1897,7 +1898,7 @@ def _describe(path: str, structure: Structure):
     if path.startswith("instrument.geometry.axial"):
         return (f"axial_divergence_{parts[-1]}", "instrument_correction", "",
                 None, "", None)
-    if path == "instrument.source.polarization":
+    if path == "instrument.polarization":
         return ("polarization_correction", "instrument_correction", "", None,
                 "", None)
     if path.startswith("instrument.extra_components."):
