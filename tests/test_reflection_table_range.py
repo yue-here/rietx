@@ -272,7 +272,7 @@ def test_held_intensities_are_listed_inside_their_range_and_refused_outside():
 
 def test_a_time_of_flight_bank_has_no_range():
     bank = rx.Instrument.tof_neutron_bank(5000.0, two_theta_bank_deg=90.0)
-    with pytest.raises(ValueError, match="neutron_tof|time-of-flight"):
+    with pytest.raises(ValueError, match="Pass the bank's pattern"):
         _ref(instrument=bank).reflection_table(two_theta_limits=(20.0, 80.0))
 
 
