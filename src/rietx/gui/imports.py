@@ -47,6 +47,7 @@ from typing import Any
 # the one package import at module level: every other one here is deferred into
 # its function, and ``_about`` imports nothing itself, so it cannot cost what
 # those defer
+from .. import _atom_paths
 from .._about import PROJECT_SUFFIX, PROJECTS_DIR_NAME, SERVER_TOKEN
 
 #: A refusal, not a limit anyone will meet: the largest patterns here are a few
@@ -522,7 +523,7 @@ def unknown_species(structure) -> list[dict]:
             try:
                 normalize_species(atom.species)
             except KeyError:
-                out.append({"path": f"phases.{i}.atoms.{j}",
+                out.append({"path": _atom_paths.base(i, phase.atoms, j),
                             "label": atom.label, "species": atom.species})
     return out
 

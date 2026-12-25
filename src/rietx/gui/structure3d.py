@@ -48,6 +48,7 @@ from typing import Any
 import gemmi
 import numpy as np
 
+from .. import _atom_paths
 from ..crystallography.adp import cartesian_basis, reciprocal_axis_lengths, ustar_from_ucif
 from ..crystallography.symmetry import expand_orbit, resolve_group
 from ..schemas.structure import is_scaffold_phase
@@ -1066,7 +1067,7 @@ def _expand(ph, phase: int, sg, basis: np.ndarray, astar: np.ndarray,
             "index": j,
             # the atom's own dot-path, so a click here reaches the row the
             # parameter table already owns rather than a second identity for it
-            "path": f"phases.{phase}.atoms.{j}",
+            "path": _atom_paths.base(phase, ph.atoms, j),
             "label": atom.label,
             "species": atom.species,
             "element": element,

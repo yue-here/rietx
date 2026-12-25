@@ -57,9 +57,14 @@ def place(atom: str, atoms: Sequence) -> int | None:
     return j if j < len(atoms) else None
 
 
+def local(atoms: Sequence, j: int) -> str:
+    """``atoms.3``: the path of ``atoms[j]`` as its own phase spells it."""
+    return f"atoms.{segment(atoms, j)}"
+
+
 def under(prefix: str, atoms: Sequence, j: int) -> str:
     """The path of ``atoms[j]`` under ``prefix``, its phase's own path."""
-    return f"{prefix}.atoms.{segment(atoms, j)}"
+    return f"{prefix}.{local(atoms, j)}"
 
 
 def base(phase: int, atoms: Sequence, j: int) -> str:

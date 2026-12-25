@@ -35,6 +35,7 @@ import gemmi
 import numpy as np
 
 # format_su is imported from here by the manual's export chapter
+from .. import _atom_paths
 from ..crystallography.cif import format_su  # noqa: F401
 from ..crystallography.lattice import d_spacings
 from ..model.components import COMPONENT_AGGREGATE
@@ -1129,7 +1130,7 @@ def _moment_esds(result: RefinementResult, ip: int,
     for j, atom in enumerate(phase.atoms):
         if atom.moment is None:
             continue
-        row = by_path.get(f"phases.{ip}.atoms.{j}.moment.dof0")
+        row = by_path.get(f"{_atom_paths.base(ip, phase.atoms, j)}.moment.dof0")
         if row is not None and row.stderr is not None:
             esds[atom.label] = float(row.stderr)
     return esds

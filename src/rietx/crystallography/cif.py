@@ -2594,7 +2594,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             # its new label; ``where`` holds the sites that are still there
             from .twins import labels_renamed
             renamed = labels_renamed(
-                path, phase_name or (small.name.strip() or "phase_1"), renames)
+                path, phase_name or (small.name.strip() or "phase_1"), renames, None)
             diagnostics.append(renamed.model_copy(update={"where": [
                 f"{_atom_paths.base(0, atoms, index[new])}.label"
                 for _, _, new in renames if new in index]}))

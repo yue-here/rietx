@@ -1473,11 +1473,12 @@ def renamed_labels(labels: Sequence[str],
 
 def labels_renamed(source: str, phase: str,
                    renames: Sequence[tuple[int, str, str]],
-                   atoms: Sequence, prefix: str = "phases.0") -> Diagnostic:
+                   atoms: Sequence | None, prefix: str = "phases.0") -> Diagnostic:
     """The ``ATOM_LABELS_RENAMED`` note a reader appends for :func:`renamed_labels`.
 
     ``info``: the rename moves no number, and the note is how a caller learns
-    the new labels.
+    the new labels.  ``atoms`` holds the phase's atoms (or their labels) as
+    renamed; ``None`` leaves ``where`` to a reader that has not built them yet.
     """
     said = ", ".join(f"atom {k + 1} {old!r} → {new!r}" for k, old, new in renames)
     return Diagnostic(
@@ -1487,5 +1488,6 @@ def labels_renamed(source: str, phase: str,
                  f"be a parameter path segment), so each is renamed: {said}."),
         suggestion=("Refer to these atoms by their new labels, or give each "
                     "atom its own label in the file and read it again."),
-        where=[f"{_atom_paths.under(prefix, atoms, k)}.label" for k, _, _ in renames],
+        where=([] if atoms is None else
+               [f"{_atom_paths.under(prefix, atoms, k)}.label" for k, _, _ in renames]),
         value=float(len(renames)))

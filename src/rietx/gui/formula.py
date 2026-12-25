@@ -39,6 +39,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from .. import _atom_paths
 from .._atom_paths import SEGMENT
 from ..params.expression import (
     BinOp,
@@ -146,8 +147,8 @@ def _resolver(ref):
                 folded = [k for k in labels if k.lower() == label.lower()]
                 sites = labels[folded[0]] if len(folded) == 1 else None
             if sites:
-                hits = [f"phases.{i}.atoms.{j}.{rest}" for i, j in sites
-                        if f"phases.{i}.atoms.{j}.{rest}" in known]
+                hits = [path for i, j in sites if
+                        (path := f"{_atom_paths.base(i, phases[i].atoms, j)}.{rest}") in known]
                 if len(hits) > 1:
                     raise FormulaRefused(
                         f"{name} names an atom in more than one phase. "
