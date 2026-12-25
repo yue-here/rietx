@@ -154,6 +154,19 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 
 ## Handover log
 
+- **2026-12-25 (a saved result's ranges)** — A joint fit restarted from a saved result now fits
+  each scan over the range that result records. It stopped and asked for the range before. By a
+  ghostshift runner, branch `leftovers-1225`.
+  - *Settled by Claude under the weights' own convention* (Rule 5, Convention): the restart already
+    reads the weights from the result, and `PatternResult.fit_range` has held the range since
+    schema 0.63. A bank's range is in no result, so a cut bank still asks. The caller's own
+    range wins, for the patterns of the axis it names.
+  - *Siblings.* Passing `tof_limits` alone to a mixed fit's restart dropped the scans' ranges, in
+    process too. A scan read again without its excluded regions was asked for a range the fit never
+    had, and the refusal now names the regions. A single fit restarts from its history, whose
+    state holds the range, and a series has no restart from a saved result.
+  - *Next.* Nothing here.
+
 - **2026-12-25 (the interval)** — A joint fit can now give the refined range of one parameter,
   shared or a pattern's own. Issue #1649 item 1, by a ghostshift runner, on branch
   `joint-interval-1225`, stacked on `joint-untie-1225` with `refit-scatter-1225` merged in.
