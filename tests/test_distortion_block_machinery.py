@@ -45,6 +45,7 @@ import rietx as rx
 import rietx.report.distortion as RD
 from rietx.crystallography.magnetic.isotropy import distortion_candidates
 from rietx.crystallography.representation import distortion as D
+from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.report import (
     DistortionAmplitudeChange,
     DistortionBlockTest,
@@ -366,6 +367,25 @@ def test_a_fit_stopped_early_does_not_stop_its_refits_there(early):
     assert (refit.status, refit.stages[-1].ftol) == ("converged", None)
     row = ref.distortion_block_tests(data, reduced_retest=False).tests[0]
     assert (row.status_restricted, row.chi2_ordered) == ("converged", True)
+
+
+@SYN
+def test_the_refits_keep_the_mode_of_the_fit_being_tested():
+    """A Le Bail fit cancelled after the Rietveld one leaves its mode on the refinement
+    and no result.
+
+    Revert: a refit in the refinement's own mode raises here, since Le Bail draws no
+    amplitude to hold.
+    """
+    ref, data = _null_ref()
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", FREE)]), telemetry=False)
+    before = ref.distortion_block_tests(data, reduced_retest=False).tests[0]
+    token = CancelToken()
+    token.cancel()
+    with pytest.raises(RefinementCancelled):
+        ref.fit(data, mode="lebail", plan="profile_only", cancel=token, telemetry=False)
+    after = ref.distortion_block_tests(data, reduced_retest=False).tests[0]
+    assert after.delta_bic == before.delta_bic
 
 
 # --------------------------------------------------------------------------
