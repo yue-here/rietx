@@ -4298,7 +4298,9 @@ ROWS: tuple[Row, ...] = (
                   "crystal class, or a magnetic group whose orbit on a magnetic site is "
                   "smaller than the parent's). On that route the child cell is held at the "
                   "parent-derived cell, with one Biso per parent atom, in every trial and its "
-                  "nuclear reference; on a parent-route child only under solve_magnetic("
+                  "nuclear reference, except where a tie of the nuclear fit moves that cell "
+                  "(tests/test_solve_keeps_ties.py::test_a_tie_on_a_cell_length_holds_in_the_"
+                  "doubled_cell); on a parent-route child only under solve_magnetic("
                   "tie_to_parent=True), default False. Measured on development data: solved "
                   "inputs, verdicts unchanged, Ba2FeSbSe5 1.5 K (LLB G4.1) and La2O2Fe2OS2 "
                   "1.8 K (ILL D20; Oogarah, Suard & McCabe 2018, J. Magn. Magn. Mater. 446, "
@@ -12864,8 +12866,9 @@ ROWS: tuple[Row, ...] = (
                   "does not, and a zero coefficient from one, both on exact rationals. Measured "
                   "over 1540 atom maps (P n m a, P 63/m m c, P 42/m n m, C 2/c, C m c m, "
                   "I 4/m m m at six k, both nuclear routes): residuals 4.4e-16 at most, "
-                  "zeros 1.0e-16 at most, the smallest coefficient kept 0.25. "
-                  "tests/test_solve_keeps_ties.py::test_a_coordinate_tie_is_carried_into_every_class")),
+                  "zeros 1.0e-16 at most, the smallest coefficient kept 0.25; no map was refused. "
+                  "tests/test_solve_keeps_ties.py::test_the_rounding_floor_sits_in_an_empty_gap "
+                  "holds the gap on those six groups, and a refusal on a built case")),
     Row("rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC", "constant", tier=3, value=6.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: 2 ln B 6-10 'strong' "
                   "(docstring); at N/f² (WP-2002 B12) the winner's lead is 143 on Cr2WO6 4 K "

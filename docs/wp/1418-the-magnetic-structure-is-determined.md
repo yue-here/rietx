@@ -1270,19 +1270,22 @@ descent audit's refit takes the winner's variables and coordinates the same way.
 the magnetic phase's cell by its index reaches the parent's cell of a tied child. A trial continued
 after a budget stop keeps fixed what the plan's `turn_off` fixed by its end; it freed that again.
 
-*Ambiguity, first kind.* A refiner who wants the variable to stand still fixes it
-(`set_vary("vars.X", False)`), and the solve keeps that. One who tied a row to a product of two
-variables and freed one gets both freed, and neither has an esd; the row and the moment are
-unaffected. The stages' `freed` lists record it. Going on with a tie the child cannot state, where
+*Ambiguity.* Freeing a variable has two known dissenters, so it is not of the first kind, and is for
+Yue to rule on: one who tied a row to a product of two variables and freed one gets both freed, and
+neither has an esd; and a variable that also drives a row no package stage names, a coordinate,
+moves that row too. A caveat names each variable the package freed and the rows that moved with it,
+and `set_vary("vars.X", False)`, which the solve keeps, fixes it. Going on with a tie the child cannot state, where
 nothing moves it, has no dissenter: the numbers are those of the solve told of no tie, and the tie
 holds in them. The caveat records it.
 
 *Checked.* The carried rows against the builder: a parent whose tied rows are moved together, then
 restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes. A tie left
 unstated gives the numbers of the same solve told of no tie, and its rows equal the nuclear fit's in
-every trial and reference, to 1e-12. 3900 random sets of ties, plans and settings on three parents,
-their free rows moved at random: no tie broke in the 2118 let through. 297 were refused, and
-letting them through broke a tie in 289; 6 had a class that cannot be stated, and 2 would have held.
+every trial and reference, to 1e-12. 2000 random sets of ties, plans and settings on three parents,
+their free rows moved at random: no tie broke in the 1037 let through. 252 were refused, and
+letting them through broke a tie in 240; 6 had a class that cannot be stated, and 6 would have held.
+The draws include a wavelength freed after the cell is fixed again. A rule that asked for all freed
+rows together missed that, since a free cell keeps λ from being a column: 29 ties broke.
 
 *Proposed, for Yue.* The 2026-12-05 rule says a solve keeps what the caller tied; that a tie which
 could break refuses the whole solve, and that it binds every atom of a split site, extend it.
@@ -1291,7 +1294,9 @@ could break refuses the whole solve, and that it binds every atom of a split sit
 is reached at k = 0 only. A variable set `vary=True` that drives only a row no package stage names refuses
 every class, as such a row itself does.
 
-*Audit.* One row added, `strategy.tie_carry._ROUNDING`, tier 1.
+*Audit.* One row added, `strategy.tie_carry._ROUNDING`, tier 1. The approved row
+`SOLVE_B_TIED_PER_PARENT_SITE` said the child's cell is always held; its evidence now excepts a tie
+that moves it. Its value, tier and approval are as they were.
 
 *Next.* #2585, a row the caller fixed with `set_vary`, which a k ≠ 0 trial still refines.
 

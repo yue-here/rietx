@@ -14,6 +14,8 @@ Synthetic throughout.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import gemmi
 import numpy as np
 import pytest
@@ -341,6 +343,11 @@ def test_a_variable_refines_with_the_rows_it_drives_in_the_package_plan(driven, 
     assert solution.best.bns_number == S.A_TYPE_BNS
     row = solution.best.moments[0]
     assert abs(row.magnitude - 3.0) < 4 * row.esd
+    # refined by the package, not asked for: said, with what moved along
+    said = [c for c in solution.caveats if "the built-in plan refined vars.v" in c]
+    assert len(said) == (vary is None)
+    if said:
+        assert f"phases.0.{'scale' if driven == 'scale' else 'atoms.1.biso'}" in said[0]
 
 
 def test_a_package_stage_frees_only_the_variables_its_rows_follow():
@@ -811,6 +818,120 @@ def test_a_cell_the_trials_hold_stands_whatever_its_setting():
     assert rx.solve_magnetic(ref, data, tie_to_parent=True, **kw).verdict == "solved"
     with pytest.raises(T.TieNotCarried, match=r"phases\.0\.cell\.a is set to refine"):
         rx.solve_magnetic(ref, data, **kw)
+
+
+def test_a_wavelength_freed_after_the_cell_is_fixed_moves_what_follows_it(no_fit):
+    """A free cell keeps λ from being a column, so the rows that follow λ stand
+    still while both are asked for together."""
+    fitted, data, kw = unstated("microstrain")
+    wave = "instrument.source.lines.0.wavelength"
+
+    def tie(ref):
+        value = ref.instrument.source.lines[0].wavelength.value
+        ref.add_variable("v", value)
+        ref.tie("vars.v", wave)
+        ref.tie("phases.0.microstrain.dof.0", "vars.v",
+                scale=ref.structure.phases[0].microstrain.s400.value / value)
+    ref = fitted(tie)
+    rows = ["phases.*.scale", "instrument.background.c*", "phases.*.atoms.*.moment.dof*"]
+    plan = rx.RefinementPlan(closing_window_tol=None, stages=[
+        rx.Stage("cell", [*rows, "phases.*.cell.*"]),
+        rx.Stage("fixed", rows, turn_off=["phases.*.cell.*"]),
+        rx.Stage("wave", [*rows, wave])])
+    no_fit(classes=True)
+    with pytest.raises(T.TieNotCarried, match="stage 'wave' moves"):
+        rx.solve_magnetic(ref, data, plan=plan, **kw)
+
+
+@pytest.mark.parametrize("held", [False, True])
+@pytest.mark.parametrize("named", [False, True])
+def test_a_tie_only_the_cell_could_move_stands_where_the_cell_is_held(named, held, no_fit):
+    """Read per class: with the cell free the microstrain that follows it moves."""
+    def parent(named):
+        phase = K.tetragonal() if named else unnamed()
+        return phase.model_copy(update={
+            "microstrain": rx.StephensStrain.isotropic(500.0, phase.cell)})
+    child = built(parent(True), HALF, candidates("P 4/m m m", (0.0, 0.0, 0.0), HALF)[0])
+    data = pattern([child])
+
+    def tie(ref):
+        source, strain = "phases.0.cell.a", ref.structure.phases[0].microstrain
+        value = ref.structure.phases[0].cell.a.value
+        if not named:                       # through a variable, cell and all
+            source, value = "vars.c", ref.structure.phases[0].cell.c.value
+            ref.add_variable("c", value)
+            ref.tie("phases.0.cell.c", source)
+        ref.tie("phases.0.microstrain.dof.0", source, scale=strain.s400.value / value)
+    ref = tied_fit(data, tie, [parent(named)])
+    kw = dict(sites=["Mn1"], ion="Mn3+", k=HALF, tie_to_parent=held)
+    if not held:
+        no_fit()
+        with pytest.raises(T.TieNotCarried, match="tie_to_parent=True, which holds it"
+                           if named else "stage 'all' moves"):
+            rx.solve_magnetic(ref, data, **kw)
+        return
+    solution = rx.solve_magnetic(ref, data, **kw)
+    assert solution.verdict == "solved", solution.reason
+    assert any("phases.0.microstrain.dof.0" in c and "it holds, at" in c
+               for c in solution.caveats)
+    want = ref.structure.phases[0].cell.lengths_angles()
+    for trial in solution.trials:
+        got = trial._structure.phases[0].cell.lengths_angles()
+        assert (got[0], got[2]) == pytest.approx((want[0], 2 * want[2]), rel=1e-12)
+
+
+def site(symbol, lengths, beta, atoms) -> Phase:
+    cell = S._cell(*lengths)
+    cell.beta.value = beta
+    return Phase(name=symbol, space_group=symbol, cell=cell,
+                 atoms=[S._atom(*a) for a in atoms])
+
+
+def test_the_rounding_floor_sits_in_an_empty_gap(monkeypatch):
+    """Nothing lies between 1e-12 and 1e-3: either floor reads the same maps."""
+    parents = [
+        S.perovskite(), hexagonal(),
+        site("I 4/m m m", (4, 4, 12), 90, [("Mn1", "Mn", (0, 0, .1423)),
+                                          ("O1", "O", (.2137, .2137, 0))]),
+        site("C 2/c", (9.1, 8.7, 5.3), 105, [("Mn1", "Mn", (0, .1371, .25)),
+                                            ("O1", "O", (.1213, .0917, .1431))]),
+        site("C m c m", (3.9, 10, 7), 90, [("Mn1", "Mn", (0, .1371, .25)),
+                                          ("O1", "O", (0, .3713, .0531))]),
+        site("P 42/m n m", (4.6, 4.6, 3), 90, [("Mn1", "Mn", (0, 0, 0)),
+                                              ("O1", "O", (.3051, .3051, 0))])]
+    n = 0
+    for parent in parents:
+        metal = next(a for a in parent.atoms if a.label == "Mn1")
+        at = (metal.x.value, metal.y.value, metal.z.value)
+        # 2k has to be a point of the centred cell's reciprocal lattice
+        for k in {"P": (HALF, ("1/2", "1/2", 0), (0, "1/2", 0)),
+                  "I": (("1/2", "1/2", 0), ("1/2", 0, "1/2")),
+                  "C": (HALF, ("1/2", "1/2", 0))}[parent.space_group[0]]:
+            for candidate in candidates(parent.space_group, at, k)[:2]:
+                for route in ("parent", "magnetic"):
+                    try:
+                        statement = M._supercell(
+                            parent, candidate, species=["Mn1"], ions={"Mn1": "Mn3+"},
+                            magnitude=3.0, nuclear_group=route)[0]
+                    except ValueError:
+                        continue            # this route cannot state the class
+                    for i, (j, _coset) in enumerate(statement.site_map):
+                        monkeypatch.setattr(T, "_ROUNDING", 1e-12)
+                        found = np.abs(T._child_dof_map(parent, j, statement, i))
+                        n += 1
+                        if found.size:
+                            found = found / max(found.max(), 1e-300)
+                            assert not ((found > 1e-12) & (found < 1e-3)).any()
+    assert n > 100
+
+
+def test_a_displacement_the_childs_site_forbids_is_refused():
+    """P 4 m m leaves z of the origin free; P 4/m m m fixes it."""
+    parent = K.tetragonal().model_copy(update={"space_group": "P 4 m m"})
+    j = next(j for j, a in enumerate(parent.atoms) if a.label == "Mn1")
+    statement = SimpleNamespace(transform="a,b,c;0,0,0", phase=K.tetragonal())
+    with pytest.raises(ValueError, match="does not allow the displacement"):
+        T._child_dof_map(parent, j, statement, j)
 
 
 def test_a_joint_refinement_is_refused_by_name():

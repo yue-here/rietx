@@ -127,12 +127,27 @@ def declared_ties(refinement) -> CarriedTies:
                            refinement._table_for(refinement.structure)))
 
 
+def _moved_by(table, paths) -> dict[str, str]:
+    """Each row that moves where ``paths`` refine → the one that moves it.
+
+    Asked of each path alone and of all together, the state ``table`` is left
+    in.  Alone too, because one free row can keep another from being a column:
+    a wavelength steps aside for a free cell, and a later stage that fixes the
+    cell frees it.
+    """
+    found: dict[str, str] = {}
+    for part in (*([p] for p in paths), paths):
+        table.set_vary(["*"], False)
+        table.set_vary(part, True)
+        for column, rows in table.column_reach().items():
+            for row in rows:
+                found.setdefault(row, column)
+    return found
+
+
 def _set_to_refine(table) -> dict[str, str]:
     """Each row that ``vary=True`` lets move → the row so set."""
-    table.set_vary(["*"], False)
-    table.set_vary(table.paths_with_setting(True), True)
-    return {path: column for column, paths in table.column_reach().items()
-            for path in paths}
+    return _moved_by(table, table.paths_with_setting(True))
 
 
 def _asked(row: str, setting: str) -> str:
@@ -148,9 +163,9 @@ def why_it_moves(table, stages, globs) -> str | None:
     A row moves where a stage frees it or a row it follows, a variable
     included, or where it or such a row is set to refine; a row the table
     holds does neither.  What a stage frees stays free here, so a row that a
-    later stage fixes again counts as moving.  The other fits of a solve (the released
-    starts, the continuations, the closing stage, the audit's refits) free what
-    these stages free and nothing more.
+    later stage fixes again counts as moving.  The other fits of a solve (the
+    released starts, the continuations, the closing stage, the audit's refits)
+    free what these stages free and nothing more.
     """
     from ..model.forward import AXIAL_PATHS, axial_tie_fits
     from ..params.vector import AffineTie
@@ -167,14 +182,15 @@ def why_it_moves(table, stages, globs) -> str | None:
         return _asked(row, refining[row])
     free = list(table.free_paths)
     for stage in stages:
-        free += _left_free(table.would_free(stage.turn_on), stage)
-        table.set_vary(free, True)
+        free = list(dict.fromkeys(
+            [*free, *_left_free(table.would_free(stage.turn_on), stage)]))
+        moved = _moved_by(table, free)
         if stage.tie_axial_ratios and axial_tie_fits(table):
             sl, hl = AXIAL_PATHS      # from here on H/L follows S/L
             table.set_tie(hl, AffineTie(terms=((sl, 1.0),), const=0.0))
             table.refresh_ties()
-        # ``free`` too: a wavelength steps aside for a cell freed beside it
-        row = matched([*free, *table.moving_paths])
+            moved |= _moved_by(table, free)
+        row = matched([*free, *moved])
         if row is not None:
             return f"stage {stage.name!r} moves {row}"
     return None
@@ -202,6 +218,34 @@ def with_drivers(paths: list[str], carried: CarriedTies) -> list[str]:
     return out
 
 
+def with_plan_drivers(plan, carried: CarriedTies):
+    """``plan``, one the package chose, with each stage's variables read off
+    ``carried`` alone (:func:`with_drivers`)."""
+    from ..params.vector import is_variable_path
+
+    return replace(plan, stages=[
+        replace(s, turn_on=with_drivers(
+            [p for p in s.turn_on if not is_variable_path(p)], carried))
+        for s in plan.stages])
+
+
+def freed_drivers(carried: CarriedTies, freed) -> dict[str, list[str]]:
+    """Each variable among the paths ``freed`` that no ``vary=True`` asked for
+    → the declared rows that move with it."""
+    from ..params.vector import is_variable_path
+
+    out = {}
+    for path in dict.fromkeys(freed):
+        if not is_variable_path(path) or path in carried.refining:
+            continue
+        moved = [path]
+        for row in moved:            # grows: a tied row may drive others
+            moved += [t for t, spec in carried.ties.items()
+                      if row in spec.sources and t not in moved]
+        out[path] = moved[1:]
+    return out
+
+
 def on_parent_cell(plan, ip: int):
     """``plan`` with the cell rows it names of phase ``ip`` named in the
     parent's cell, which a tied child's cell follows.  ``phases.*.cell.*``
@@ -224,14 +268,16 @@ def on_parent_cell(plan, ip: int):
         for s in plan.stages])
 
 
-def _refusal(target: str, spec: TieSpec, why: str, moves: str) -> TieNotCarried:
+def _refusal(target: str, spec: TieSpec, why: str, moves: str,
+             cell: str = "") -> TieNotCarried:
     return TieNotCarried(
         f"solve_magnetic(): the nuclear refinement ties {target} = "
         f"{spec.describe()}, and a trial cannot keep that tie: {why}, and {moves}. "
-        f"The solve stops here and drops no tie. Either take the rows it names "
-        f"out of the plan's stages and out of vary=True, and the tie holds at the "
-        f"nuclear fit's values, or call untie({target!r}) on the refinement, fit "
-        f"again, then solve.")
+        f"The solve stops here and drops no tie. Either keep what moves it fixed, "
+        f"and the tie holds at the nuclear fit's values: a variable with "
+        f"set_vary('vars.NAME', False), any other row with a plan= whose stages "
+        f"leave it out, and neither set to vary=True{cell}. Or call "
+        f"untie({target!r}) on the refinement, fit again, then solve.")
 
 
 def cell_can_follow(parent) -> bool:
@@ -261,10 +307,15 @@ def refuse_uncarried(carried: CarriedTies, parent, ip: int, table, stages) -> No
     ``ip`` no k ≠ 0 child has and has a row that moves, before any class is built.
 
     ``table`` is the nuclear refinement's own, so this reads the plan in the
-    parent's rows.  :func:`refuse_unkept` reads each class's, and it alone reads
-    a tied cell, which a class may hold.
+    parent's rows, and it is changed here.  A class may hold its cell, so the
+    parent's counts as held, ``stages`` leave out the variables freed for it,
+    and what the cell moves is left to :func:`refuse_unkept`, which reads each
+    class's own table.
     """
     own = f"phases.{ip}."
+    for entry in table.entries:
+        if entry.path.startswith(own) and _CELL_ROW.fullmatch(entry.path[len(own):]):
+            entry.held = True
     for target, spec in carried.ties.items():
         rows = (target, *spec.sources)
         why = next((w for p in rows if p.startswith(own)
@@ -481,5 +532,8 @@ def refuse_unkept(carried: CarriedTies, stated: CarriedTies, trial_with, stages,
                  f"no row {gone}" if gone is not None else
                  why_it_moves(table, stages, globs))
         if moves is not None:
-            raise _refusal(target, spec, why, moves)
+            cell = any(_CELL_ROW.search(p) for p in (target, *spec.sources))
+            raise _refusal(target, spec, why, moves,
+                           "; a cell also with tie_to_parent=True, which holds it"
+                           if cell and not hold else "")
     return replace(stated, unstated=loose)

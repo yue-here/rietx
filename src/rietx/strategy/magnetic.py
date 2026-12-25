@@ -167,11 +167,13 @@ from .tie_carry import (
     TieNotCarried,
     cell_can_follow,
     declared_ties,
+    freed_drivers,
     on_parent_cell,
     refuse_uncarried,
     refuse_unkept,
     ties_on_child,
     with_drivers,
+    with_plan_drivers,
 )
 
 #: ΔBIC below which two classes are **tied** and the workflow abstains rather
@@ -3136,7 +3138,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     (:mod:`~rietx.strategy.tie_carry`).  A tie the child cannot state is
     refused by name before any fit where a stage or a ``vary=True`` can move
     one of its rows.  Where nothing can, they keep the nuclear fit's values,
-    so the tie holds, and a caveat names it.
+    so the tie holds, and a caveat names it.  Without a ``plan``, a stage also
+    refines each variable that a row it names follows, and with it every other
+    row tied to that variable; a caveat names both.  ``set_vary("vars.X",
+    False)`` keeps one fixed.
 
     ``sites`` (labels) or ``species`` name the sites that carry a moment; with
     neither, every site whose species is a magnetic form-factor key is taken.
@@ -3419,12 +3424,19 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         for name, paths in zip(SOLVE_STAGE_NAMES, SOLVE_STAGE_PATHS, strict=True)],
         closing_window_tol=None)
     if any(c != 0 for k_try in ks for c in k_try):
+        early = plan
+        if package_plan:
+            early = with_plan_drivers(_without_cell(plan, _cell_globs(
+                structure, [i for i in range(len(structure.phases))
+                            if i != phase])), declared)
         refuse_uncarried(declared, parent, phase,
-                         refinement._table_for(structure), plan.stages)
+                         refinement._table_for(structure), early.stages)
     #: whether a k ≠ 0 child's cell can follow a tie, through its parent's
     cell_tied = declared.names_cell(phase) and cell_can_follow(parent)
     #: ties a k ≠ 0 child does not state, which hold because nothing moves them
     standing: set[str] = set()
+    #: every row a stage of a trial freed
+    plan_freed: set[str] = set()
     # A stage that differed from its predecessor only by moment paths repeats
     # it here, and is dropped: the default's moduli and moment stages would
     # otherwise refit the reference twice under one free set, and move it.
@@ -3523,15 +3535,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     def plan_for(stages, child_structure, extra_ties,
                  carried: CarriedTies = declared) -> RefinementPlan:
         """``stages`` in the rows of this child, which keeps the ties ``carried``."""
-        from ..params.vector import is_variable_path
-
         if package_plan:
             # a variable whose only named row is one the child does not tie
             # stands still, and with it a tie that nothing else moves
-            stages = replace(stages, stages=[
-                replace(s, turn_on=with_drivers(
-                    [p for p in s.turn_on if not is_variable_path(p)], carried))
-                for s in stages.stages])
+            stages = with_plan_drivers(stages, carried)
         if child_structure.phases[phase].parent_cell is not None:
             stages = on_parent_cell(stages, phase)
         return (stages if extra_ties is None
@@ -3839,6 +3846,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     status="refused", refusal=f"{type(exc).__name__}: {exc}"))
                 continue
             n_free = int(result.statistics.n_free_parameters)
+            plan_freed.update(p for s in result.stages for p in s.freed)
             apart = _held_apart(_held_at_the_end(result),
                                 reference_of[(kk, index)][8], phase)
             if apart:
@@ -3995,6 +4003,12 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     kk, trials, k_trial_rows, k_diagnostics, k_caveats = _score_k_trials(
         k_runs, satellite_score, k_tie_width, parent.name)
     caveats.extend(k_caveats)
+    if package_plan:
+        for variable, rows in freed_drivers(declared, sorted(plan_freed)).items():
+            caveats.append(
+                f"the built-in plan refined {variable}, because a row it refines "
+                f"follows it. {', '.join(rows)} moved with it. To keep it fixed: "
+                f"set_vary({variable!r}, False), then solve")
 
     ordered, tied, verdict, why = _rank(trials, tie_width)
 
