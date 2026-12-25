@@ -665,7 +665,7 @@ def reading_stored_document(info) -> bool:
 #: The pydantic validation context for a structure that is the **candidate of
 #: ``Refinement.edit``**, whose restraints still name the atoms of the
 #: structure it replaces.  ``edit`` puts each carried restraint on a renamed
-#: atom's new label and reads a value restraint's path into the new numbering
+#: atom's new label and reads a value restraint's path onto the new structure
 #: (``twins.carry_restraints``), drops one on a removed atom with a
 #: warning, and then checks every atom reference
 #: (``Structure._check_atom_references``).  Validating the candidate's

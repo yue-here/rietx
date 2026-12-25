@@ -4753,7 +4753,7 @@ class Refinement:
 
     def _renumber_registers(self, renumber: Callable[[str], str | None],
                             what: str, *, stacklevel: int = 4) -> None:
-        """Read every constraint register through ``renumber``, a new numbering.
+        """Read every constraint register through ``renumber``, onto its new paths.
 
         ``renumber`` is :meth:`NumberingMoves.renumber` for atoms and phases,
         or :func:`~.crystallography.twins.renumber_entry` for the lists whose
@@ -5077,8 +5077,9 @@ class Refinement:
         by a reorder.  A
         value restraint appended after those the structure held was written for
         the new structure and is read as written; one changed in the same edit
-        that renumbers its atom could mean either atom list, so it refuses the
-        edit: change the atoms alone, then the restraint.  A restraint, rigid body or
+        that renames or removes its atom or renumbers its phase could mean
+        either structure, so it refuses the edit: change the atoms alone, then
+        the restraint.  A restraint, rigid body or
         distortion-mode record that names an atom the new structure lacks
         refuses the edit, since a list changed in place re-ran no check.
         A carried restraint whose ``op_index`` numbers an orbit the edit
@@ -5123,7 +5124,7 @@ class Refinement:
         if structure is not None:
             candidate = merge_site_twins(candidate, diagnostics=merged)
             # A restraint follows an atom the edit renamed and goes with one it
-            # removed; a value restraint's path is renumbered.  They live on the
+            # removed, and a value restraint's path its phase.  They live on the
             # structure, out of reach of the registers ``_carry_twin_moves``
             # renumbers below, and a list changed in place re-ran no phase
             # validator (WP-2121).  The two refusals say different things: the
@@ -5245,7 +5246,7 @@ class Refinement:
         changed into a new entry, and nothing says which.  Dropping a tie on
         one would drop a constraint its caller declared, if the entry is still
         there, and carrying it would guess.  So the edit is refused and names
-        the fix, as one that changes a restraint while renumbering its atoms is
+        the fix, as one that changes a restraint while moving its path is
         (WP-2121).  A fix is not asked about: it is the entry's own refine
         setting, carried in the model the edit supplies (WP-2341).
         """
@@ -7615,8 +7616,8 @@ class Refinement:
             if moves or moves.atoms:
                 action = action.model_copy(deep=True)
                 if moves.atoms:
-                    # an atom added or removed since gives its neighbours other
-                    # numbers, read first and once for the whole action, as
+                    # an atom renamed or removed since, or a phase with another
+                    # number, read first and once for the whole action, as
                     # ``_carry_twin_moves`` reads the registers (#1264)
                     named = [*action.turn_on, *action.turn_off]
                     gone = [p for p in named if moves.renumber(p) is None]

@@ -375,7 +375,7 @@ class SeriesEntry(Base):
     #: numbering names differently, keyed by the series path (WP-1991).  Every
     #: path of the entry reads the series numbering
     #: (:attr:`SeriesResult.phase_names`), which is the pattern's own unless a
-    #: ``prepare`` hook added or removed a phase or an atom ahead of it; this
+    #: ``prepare`` hook added or removed a phase ahead of it; this
     #: is how to find the parameter in that pattern's model.  ``{}`` where the
     #: two numberings agree.  ``None`` in a document written before the field,
     #: whose paths are the pattern's own: nothing recorded the names to
@@ -479,7 +479,7 @@ class Trajectory(Base):
     atom: str | None = None
     #: Each point's dot-path in its own pattern's model, aligned with
     #: ``value``: ``path`` itself except where a ``prepare`` hook added or
-    #: removed a phase or an atom ahead of this one (WP-1991).  Filled by
+    #: removed a phase ahead of this one (WP-1991).  Filled by
     #: :meth:`SeriesResult.trajectory` and :meth:`SeriesResult.magnetic_trajectory`;
     #: empty on the trajectories that are not of a dot-path
     #: (:meth:`SeriesResult.qpa_trajectory`,
@@ -586,7 +586,8 @@ def _own_path(entry: SeriesEntry, path: str) -> str | None:
     A diagnostic's ``where`` keeps the pattern's numbering, and
     :attr:`SeriesEntry.pattern_paths` records it only for paths with a row, so
     a path with none is read through a row of the same atom or phase.  ``None``
-    where another phase or atom has the number in that pattern.
+    where another phase has the number in that pattern, or another atom in a
+    series saved before schema 0.64, whose paths count atoms.
     """
     moved = entry.pattern_paths or {}
     m = _NAMED_PATH.match(path)
@@ -1269,11 +1270,12 @@ class SeriesResult(Base):
     n_failed: int = 0
     #: The series numbering every path of :attr:`entries` reads (WP-1991,
     #: Yue's ruling of 2026-11-01): phase ``i`` of a path is
-    #: ``phase_names[i]`` and its atom ``j`` is ``atom_labels[i][j]``.  It is
+    #: ``phase_names[i]``, whose atoms are ``atom_labels[i]``.  It is
     #: the series' own structure's numbering, extended by each phase or atom
     #: a ``prepare`` hook added, in the order the walk met them, so a
-    #: trajectory follows one atom by name whatever each pattern's model
-    #: numbers it.  ``None`` in a document written before the fields.  Written
+    #: trajectory follows one phase by name whatever each pattern's model
+    #: numbers it.  A series saved before schema 0.64 counts atoms too: its
+    #: atom ``j`` is ``atom_labels[i][j]``.  ``None`` in a document written before the fields.  Written
     #: by ``SequentialRefinement.fit``.
     phase_names: list[str] | None = None
     atom_labels: list[list[str]] | None = None

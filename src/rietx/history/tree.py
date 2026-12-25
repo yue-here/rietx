@@ -103,7 +103,7 @@ _PHASE_PATH = re.compile(rf"^phases\.(\d+)(?:\.atoms\.({SEGMENT}))?")
 
 
 def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
-    """``rows`` with each path at its phase's and its atom's present index.
+    """``rows`` with each path at its phase's present index and its atom's present label.
 
     A phase is followed by name and an atom by its label within the phase.  A
     renamed one stands where it stood.  A phase of another name that shares no
@@ -125,10 +125,11 @@ def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
                    and not set(had[i]).isdisjoint(has[i]))
         return i if renamed else None
 
-    def atom_now(old: list[str], new: list[str], j: int) -> int | None:
-        if old[j] in new:
-            return new.index(old[j])
-        return j if len(new) == len(old) and new[j] not in old else None
+    def atom_now(old: list[str], new: list[str], label: str) -> str | None:
+        if label in new:
+            return label
+        now = new[old.index(label)] if len(new) == len(old) else label
+        return None if now in old else now
 
     def path_now(path: str) -> str | None:
         m = _PHASE_PATH.match(path)
@@ -140,8 +141,8 @@ def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
             return None
         if m[2] is None:
             return f"phases.{k}{path[m.end():]}"
-        j = atom_now(had[i], has[k], _atom_paths.place(m[2], had[i]))
-        return None if j is None else _atom_paths.base(k, has[k], j) + path[m.end():]
+        label = atom_now(had[i], has[k], m[2])
+        return None if label is None else _atom_paths.base(k, [label], 0) + path[m.end():]
 
     out = []
     for d in rows:

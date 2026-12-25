@@ -84,7 +84,7 @@ vi.mock("../api", () => ({
   },
 }));
 
-import { ApiError } from "../api";
+import { api, ApiError } from "../api";
 import Instrument from "./Instrument.svelte";
 import Params from "./Params.svelte";
 import Pattern from "./Pattern.svelte";
@@ -529,6 +529,20 @@ describe("the Parameters panel's menus", () => {
     const sent = patchStructure.mock.calls[0][0] as any;
     expect(sent.phases[0].atoms.map((a: any) => a.label)).toEqual(["Ca1"]);
     expect(patchStructure.mock.calls[0][1]).toBe("removed F1");
+  });
+
+  it("deletes the atom it named where the fresh read lists them otherwise (WP-2140)", async () => {
+    await open();
+    const moved = structuredClone(await api.structure());
+    moved.structure.phases[0].atoms.reverse();
+    vi.spyOn(api, "structure").mockResolvedValueOnce(moved);
+    const row = document.querySelectorAll<HTMLTableRowElement>("tr[data-atom]")[1];
+    row.querySelector<HTMLElement>("td.aname")!.click();
+    flushSync();
+    row.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }));
+    for (let i = 0; i < 8; i++) await tick();
+    const sent = patchStructure.mock.calls[0][0] as any;
+    expect(sent.phases[0].atoms.map((a: any) => a.label)).toEqual(["Ca1"]);
   });
 
   it("heads the position's three columns x, y and z under Position", async () => {

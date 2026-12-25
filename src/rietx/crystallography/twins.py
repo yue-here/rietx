@@ -279,12 +279,12 @@ class CoordinateSnapshot:
 class NumberingMoves(dict):
     """:func:`numbering_moves`' result: ``{old DOF path: DofMove}``.
 
-    The keys read the *old* structure's atom numbering, the diagnostics a caller
-    reports read the new one's, and the two differ whenever an atom was inserted
-    or removed ahead of the site (#1014 round 7, item 2).  ``sites`` maps each
-    renumbered site's old path (``phases.i.atoms.j``) to its path in the new
+    The keys are paths of the *old* structure, the diagnostics a caller
+    reports name the new one's, and the two differ where an atom was renamed or
+    its phase has another number (#1014 round 7, item 2).  ``sites`` maps each
+    renumbered site's old path (``phases.i.atoms.O5``) to its path in the new
     structure.  ``atoms`` is :func:`atom_moves` of the same pair: every atom
-    whose path changes, which is what a path on an atom
+    and phase whose path changes, which is what a path on an atom
     whose DOFs did not move needs (#1264).
     """
 
@@ -299,13 +299,13 @@ class NumberingMoves(dict):
                 or old_site)
 
     def renumber(self, path: str) -> str | None:
-        """``path`` in the new structure's atom numbering (:func:`renumber_path`)."""
+        """``path`` as the new structure spells it (:func:`renumber_path`)."""
         return renumber_path(path, self.atoms)
 
     def in_new_numbering(self) -> NumberingMoves:
-        """These DOF moves keyed by the *new* structure's atom numbering.
+        """These DOF moves keyed by the *new* structure's paths.
 
-        A caller that has already put its paths in the new numbering
+        A caller that has already put its paths on the new structure
         (:func:`renumber_path`) carries them through this; the targets were
         always the new structure's.
         """
@@ -316,7 +316,7 @@ class NumberingMoves(dict):
         return out
 
 
-#: An atom's own path at the start of a dot-path: ``phases.i.atoms.j``.
+#: An atom's own path at the start of a dot-path: ``phases.i.atoms.O1``.
 _ATOM_PATH = re.compile(rf"^(phases\.\d+\.atoms\.{SEGMENT})(?=\.|$)")
 
 #: A phase's own path at the start of a dot-path: ``phases.i``.
@@ -332,7 +332,7 @@ def site_of(path: str) -> str:
 
 
 def renumber_path(path: str, atoms: dict[str, str | None]) -> str | None:
-    """``path`` with its atom (``phases.i.atoms.j``), else its phase, read through ``atoms``.
+    """``path`` with its atom (``phases.i.atoms.O1``), else its phase, read through ``atoms``.
 
     ``atoms`` is what :func:`atom_moves` returns.  A path on an atom or phase
     it does not name, a glob, and a path on no phase pass unchanged; a path on
@@ -365,16 +365,15 @@ def _phase_pairs(old: CoordinateSnapshot, new: CoordinateSnapshot) -> list[tuple
 
 def atom_moves(old: Structure | CoordinateSnapshot,
                new: Structure | CoordinateSnapshot) -> dict[str, str | None]:
-    """``{old atom path: new atom path, or None}`` for every atom whose path changes.
+    """``{old path: new path, or None}`` for each atom and phase an edit moves.
 
-    An atom's path is its phase's number and its own label (WP-2140), so it
-    changes where the edit renames the atom, removes it (``None``) or gives its
-    phase another number, and nowhere else: not where atoms are reordered or
-    another is inserted or removed.  Atoms are matched as
-    :func:`matched_labels` matches them.  Phases are matched by name the same
-    way (:func:`_phase_pairs`), and a phase whose number changes is a key of
-    its own (``phases.i``), which :func:`renumber_path` reads for a path on no
-    atom (``phases.1.scale``).  Empty when no path changes, the common case.
+    An atom's path is its phase's number and its own label (WP-2140), so
+    reordering atoms, or adding or removing another one, changes none.  The
+    keys are the atoms the edit renamed or removed (``None``), matched as
+    :func:`matched_labels` matches them, and the phases (``phases.i``) whose
+    number changed or whose number another phase took (``None``), matched by
+    name (:func:`_phase_pairs`).  :func:`renumber_path` reads a path through
+    its atom, else its phase.  Empty when no path changes, the common case.
     """
     old = old if isinstance(old, CoordinateSnapshot) else coordinate_snapshot(old)
     new = new if isinstance(new, CoordinateSnapshot) else coordinate_snapshot(new)
@@ -389,12 +388,14 @@ def atom_moves(old: Structure | CoordinateSnapshot,
         if pn != io:
             out[f"phases.{io}"] = f"phases.{pn}"
         lo, ln = old.phases[io][2], new.phases[pn][2]
-        partner = dict(matched_labels(lo, ln)) if lo != ln or pn != io else {}
-        for jo in range(len(lo)) if lo != ln or pn != io else ():
-            was = _atom_paths.base(io, lo, jo)
-            now = _atom_paths.base(pn, ln, partner[jo]) if jo in partner else None
-            if now != was:
-                out[was] = now
+        if lo == ln:
+            continue
+        partner = dict(matched_labels(lo, ln))
+        for jo, label in enumerate(lo):
+            jn = partner.get(jo)
+            if jn is None or ln[jn] != label:
+                out[_atom_paths.base(io, lo, jo)] = (
+                    None if jn is None else _atom_paths.base(pn, ln, jn))
     return out
 
 
@@ -548,14 +549,15 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     as written, for the caller's validation.
 
     A :class:`~rietx.schemas.structure.ValueRestraint` holds a dot-path, which
-    numbers its phase, so it is read into ``new``'s numbering as a tie is
-    (#1264), and follows a renamed atom.  Which numbering its path is in is decided by its place in the
-    list.  One **equal to the restraint the old partner phase held at the same
-    place** was carried over, so it reads the old numbering and is renumbered.
-    One appended after the old list's length was written for ``new``, and so
-    was one whose path names the same atom in both numberings: each is left
-    as written.  Any other changed in the same edit that renumbered its atom,
-    and could mean either, so it raises ``ValueError``.
+    numbers its phase, so it is read onto ``new`` as a tie is (#1264), and
+    follows a renamed atom.  Which structure its path names is decided by its
+    place in the list.  One **equal to the restraint the old partner phase held
+    at the same place** was carried over, so its path is ``old``'s and is
+    read onto ``new``.  One appended after the old list's length was written
+    for ``new``, and so was one whose path is the same in both: each is left
+    as written.  Any other changed in the same edit that renamed or removed its
+    atom or renumbered its phase, and could mean either, so it raises
+    ``ValueError``.
 
     A distortion-mode record (one ``base`` row and one ``vectors`` row per
     atom, in order, WP-1419) carried unchanged is permuted with its atoms where
@@ -678,8 +680,8 @@ def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, atom_exi
             dropped.append(f"the value restraint on {r.path}{named} of phase {phase!r}")
         return moved
     if prior is None or moved == r:
-        return r            # appended, or reading the same atom in either numbering
-    # changed in the same edit that renumbered its atom: both readings are a
+        return r            # appended, or one path in both structures
+    # changed in the same edit that moved its path: both readings are a
     # restraint the caller could mean (WP-2121)
     raise ValueError(
         f"restraint {k} of phase {phase!r} differs from the one the "
@@ -697,8 +699,8 @@ def _carry_structure_restraints(old: Structure, new: Structure, atoms, atom_exis
     """``new.restraints`` with each row carried from ``old`` read into the new numbering.
 
     The structure-level rows (``LinearRestraint``, WP-1942;
-    ``ExpressionRestraint``, WP-1995) name phases and atoms by index in their
-    paths, so the place rule
+    ``ExpressionRestraint``, WP-1995) name a phase by its number and an atom by
+    its label in their paths, so the place rule
     of a phase's own list holds (WP-2121): a row equal to the one ``old``
     held at its index was carried and is renumbered, through
     :func:`renumber_path`; one appended past the old list, or one reading the
@@ -866,7 +868,7 @@ def coordinate_snapshot(structure: Structure,
                         ) -> CoordinateSnapshot:
     """The coordinates and the labels, groups and operation lists they are read against.
 
-    ``positions`` (``{"phases.i.atoms.j": xyz}``) stands in for the stored
+    ``positions`` (``{"phases.i.atoms.O1": xyz}``) stands in for the stored
     coordinates of the sites it names, as ``ParameterTable``'s
     ``site_positions`` does.
     """
@@ -954,17 +956,18 @@ def matched_labels(lo: Sequence[str], ln: Sequence[str]) -> list[tuple[int, int]
     repeated labels keeps them.  Where no atom was added or removed, an atom
     renamed where it stands is matched by position: one whose label the new
     phase does not hold, at an index whose new label the old phase does not
-    hold.  Any other atom has no partner and is a different atom (#1264):
-    :func:`atom_moves` maps it to ``None``, where passing its index through
-    would name whichever atom now has that number.  A rename beside a removal
-    is one of those, since nothing in the labels says which atom went.
+    hold.  Any other atom has no partner and is a different atom (#1264).  A
+    rename beside a removal is one of those, since nothing in the labels says
+    which atom went.
 
-    One block of atoms inserted or removed at a single place the labels fix
-    is matched by position on either side of it, first: appending an ``O``
-    to a phase already holding one changes that label's count, and the label
-    rule alone would then lose both.  Where the block could sit at more than
-    one place (``O O S`` to ``O S``) the labels do not say which atoms went,
-    and the label rule decides.
+    A phase's labels are unique (WP-2140), so the rest is for what can still
+    repeat: the keys of :func:`item_moves`, and the labels of a stored step
+    (``RefinementTree.load``).  One block of entries inserted or removed at a
+    single place the keys fix is matched by position on either side of it,
+    first: appending an ``O`` to a list already holding one changes that key's
+    count, and the key rule alone would then lose both.  Where the block could
+    sit at more than one place (``O O S`` to ``O S``) the keys do not say which
+    entries went, and the key rule decides.
     """
     lo, ln = list(lo), list(ln)
     if lo == ln:

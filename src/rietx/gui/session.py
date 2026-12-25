@@ -7469,7 +7469,7 @@ def _register_arms(refinement, instrument: Instrument
       with the entry. Kept in the tuple until part C redoes the window.
 
     Instrument paths only. A structure edit carries its holds through a
-    renumbering of atoms (``Refinement.edit``, #1264), which a comparison by
+    rename of an atom (``Refinement.edit``, #1264), which a comparison by
     path would undo.
     """
     from ..params.vector import ParameterTable

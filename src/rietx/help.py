@@ -8699,9 +8699,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "SeriesResult.atom_labels": HelpEntry(
         title="Series atom labels",
         description=(
-            "The atom each path of the series names by number: atom `j` of phase `i` is "
-            "`atom_labels[i][j]`, numbered as `phase_names` is. `None` in a series saved "
-            "before 1.11."
+            "The atom labels of each phase of the series: `atom_labels[i]` belongs to "
+            "`phase_names[i]`, and holds each atom any pattern had. In a series saved "
+            "before 1.15 a path names atom `j` of phase `i` by number, `atom_labels[i][j]`. "
+            "`None` in a series saved before 1.11."
         ),
     ),
     "SeriesResult.failures": HelpEntry(

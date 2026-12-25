@@ -28,7 +28,6 @@ import {
   structureFields,
   validateField,
   withAtom,
-  withoutAtom,
   xyzText,
   type Field,
   type Site,
@@ -490,15 +489,13 @@ describe("positionEdits", () => {
   });
 });
 
-describe("adding and removing an atom", () => {
+describe("adding an atom", () => {
   it("returns a new structure and leaves the old one alone", () => {
     const before = structure();
     const grown = withAtom(before, 0, newAtom("O1", "O"));
     expect(grown.phases[0].atoms).toHaveLength(3);
     expect(before.phases[0].atoms).toHaveLength(2);
     expect(grown.phases[0].atoms[2].species).toBe("O");
-    const shrunk = withoutAtom(grown, 0, 0);
-    expect(shrunk.phases[0].atoms.map((a: any) => a.label)).toEqual(["B", "O1"]);
   });
 
   it("places a new atom where it was asked for, since that decides its DOFs", () => {

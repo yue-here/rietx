@@ -1158,9 +1158,15 @@
     void deleteAtom(phase, atom, label);
   }
 
-  /** Delete acts at once (interaction rule 12); History's Restore brings it back. */
+  /** Delete acts at once (interaction rule 12); History's Restore brings it back.
+   *  The atom is found by its label: the fresh read may list the atoms otherwise
+   *  than the table on screen. */
   async function deleteAtom(phase: number, atom: number, label: string) {
-    refusal = await editStructure((s) => { s.phases[phase].atoms.splice(atom, 1); },
+    refusal = await editStructure((s) => {
+      const atoms = s.phases[phase].atoms, at = atomIndex(atoms, label);
+      if (at < 0) throw new Error(`${label} is no longer in the model.`);
+      atoms.splice(at, 1);
+    },
       `removed ${label}`, `del structure.phases[${phase}].atoms[${atom}]  # ${label}`);
   }
 

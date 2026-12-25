@@ -639,16 +639,10 @@ export function newAtom(label: string, species: string,
   };
 }
 
-/** A structure with one atom added / removed — a deep copy, never a mutation. */
+/** A structure with one atom added: a deep copy, never a mutation. */
 export function withAtom(structure: any, phase: number, atom: any): any {
   const next = clone(structure);
   next.phases[phase].atoms.push(atom);
-  return next;
-}
-
-export function withoutAtom(structure: any, phase: number, index: number): any {
-  const next = clone(structure);
-  next.phases[phase].atoms.splice(index, 1);
   return next;
 }
 
