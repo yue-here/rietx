@@ -423,6 +423,7 @@ Each was found in a browser, and jsdom cannot see it.
   hold, degenerate (`needs_held_cell`). An unknown reason still draws a mark.
   `tests/test_gui_server.py` reads `ParameterRow.refinable`'s fields and `lib/table.ts`'s
   branches, so a sixth fails on both sides (WP-1214).
+  A head's box (`headBox`) acts on the rows showing one (WP-2341).
 - **An editor opens on the stored value; its text as opened is no edit** (WP-2223, WP-1009).
 - **A flag is set beside the value it is about** (WP-1214), in the same
   `PATCH /api/params` as the value edits and before the model patches.

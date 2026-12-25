@@ -1086,6 +1086,28 @@ measured number.
 
 ## Handover log
 
+### 2026-12-25 (ghostshift runner) — a group whose rows are all held wears the padlock
+
+Branch `small-defects-1225`. After a calibration is loaded, every Peak shape row in the window is held.
+The group above them still drew a checkbox, which ticked when clicked and changed nothing.
+
+- **Done.** One drawing, `Params.svelte`'s `headBox`, now serves a group, the Occ, Biso and Position
+  columns of the atom table, and a Uij matrix. Its box acts on the rows that show a box. Where every row
+  wears the padlock, the head wears it too, and pressing it releases them all, pending until Apply.
+- **Siblings found.** Ticking every Biso, or every occupancy, also freed the rows the user had held,
+  because `set_vary(path, True)` replaces the setting. Those rows are now left alone. A coordinate held
+  on its own, as the floating-origin fix holds one, drew a box that did nothing and now draws the padlock.
+- **One change beside it.** A row whose release waits for Apply shows an open padlock and no box. A group's
+  box or a shift-click used to tick such a row out of sight, and no longer does.
+- **Position column.** With every atom's position held it draws nothing, as before. Each atom's own
+  padlock stands beside it.
+- *Settled by Claude under `gui/STYLE.md` § Components (the padlock means a parameter is held, the same on
+  every row):* the head's padlock can be pressed, as a row's can. The alternative was a mark that only
+  explains. A blind check agreed.
+- *Gates.* `gui/src/next/heldrows.test.ts`, 7 cases, 4 of which fail on the code before. Vitest 1332
+  passed and svelte-check has no errors. Chrome on a built copy: the group's row keeps its place and size
+  through hold, release and Apply. The dist is left to the bot.
+
 ### 2026-12-24 (second, ghostshift runner) — the exchange scan reads a fixed row again
 
 PR #2621. `report.identifiability.exchanges` is where a reader learns that a parameter held in the fit

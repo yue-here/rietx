@@ -909,11 +909,10 @@
 
   /** Every U^ij DOF of an atom, filtered or not: exactly what the site
    *  symmetry lets move (`phases.i.atoms.j.adp.*`), which the matrix's one
-   *  box frees or fixes together. A held DOF stays out, as a group head's
-   *  box leaves its held members alone. */
+   *  box frees or fixes together. */
   function adpRows(atom: AtomRow): ParamRow[] {
     const prefix = `${atom.path}.adp.`;
-    return rows.filter((r) => r.path.startsWith(prefix) && (r.refinable || r.vary) && !isHeld(r));
+    return rows.filter((r) => r.path.startsWith(prefix) && (r.refinable || r.vary));
   }
 
   /** The free elements of an atom's matrix, each with the DOF it names. */
@@ -970,7 +969,7 @@
       // is shown greyed with the server's reason, never as a live row that
       // does nothing when ticked
       return adpCells(m.path).map(({ label, dof }) => {
-        const stuck = isHeld(dof) || !(dof.refinable || dof.vary);
+        const stuck = !boxed([dof]).length;
         return {
           id: dof.path, label: `Refine ${label}`, checked: varyOf(dof, varyEdits),
           disabled: busy || stuck, title: stuck ? dof.held_because || "held" : undefined,
@@ -1345,6 +1344,11 @@
     holdEdits = put(holdEdits, glob, !current, !current === serverHeld, sent?.hold);
   }
 
+  /** A head's padlock: every row it stands for goes the same way. */
+  function toggleHolds(members: ParamRow[], current: boolean) {
+    for (const r of members) toggleHold(r.path, current, r.held);
+  }
+
   function atomGlob(atom: AtomRow): string {
     return `${atom.path}.dof.*`;
   }
@@ -1355,8 +1359,25 @@
     return atom.dofs.length > 0 && atom.dofs.every((d) => d.held);
   }
 
-  function groupState(members: ParamRow[]): boolean | null {
-    return triState(members.filter((m) => !isHeld(m)).map((m) => varyOf(m, varyEdits)));
+  /** Does this row wear the padlock where its box would be? A pending release
+   *  keeps it, drawn open, so it can be pressed back until Apply. */
+  function padlocked(row: ParamRow): boolean {
+    return row.held || holdEdits.has(row.path);
+  }
+
+  /** The rows that show a refine box, which are the ones a head's box or a
+   *  shift-click range acts on: it never ticks a row the page draws with a
+   *  padlock or a mark. */
+  function boxed(members: ParamRow[]): ParamRow[] {
+    return members.filter((r) => (r.refinable || r.vary) && !padlocked(r));
+  }
+
+  /** `boxed` for an atom's position DOFs. The atom's own padlock covers them
+   *  all, so a release of it that waits for Apply gives each its box back. */
+  function boxedDofs(atom: AtomRow, dofs = atom.dofs): ParamRow[] {
+    if (atomHeld(atom)) return [];
+    if (!holdEdits.has(atomGlob(atom))) return boxed(dofs);
+    return dofs.filter((d) => d.refinable || d.vary);
   }
 
   function indeterminate(node: HTMLInputElement, value: boolean | null) {
@@ -1371,20 +1392,19 @@
     for (const section of tree) {
       for (const item of section.items) {
         if (column === "r") {
-          if (item.kind === "row") out.push(item.row);
-          else if (item.kind === "group" && isOpen(item.key)) out.push(...item.lines.map((l) => l.row));
+          if (item.kind === "row") out.push(...boxed([item.row]));
+          else if (item.kind === "group" && isOpen(item.key)) out.push(...boxed(item.lines.map((l) => l.row)));
         } else if (item.kind === "atoms" && column.startsWith(`${item.key}:`)) {
           const field = column.slice(item.key.length + 1);
           for (const atom of item.atoms) {
-            if (atomHeld(atom) && field !== "occ" && field !== "biso") continue;
-            const cell = field === "occ" ? atom.occ : field === "biso" ? atom.biso
-              : (atom as any)[field].dof;
-            if (cell) out.push(cell);
+            const dof = field === "occ" || field === "biso" ? null : (atom as any)[field].dof;
+            const cell = field === "occ" ? atom.occ : field === "biso" ? atom.biso : null;
+            out.push(...(cell ? boxed([cell]) : dof ? boxedDofs(atom, [dof]) : []));
           }
         }
       }
     }
-    return out.filter((r) => (r.refinable || r.vary) && !isHeld(r));
+    return out;
   }
 
   /** Shift on a box acts on mouse-down, so the browser's own shift-click text
@@ -2266,7 +2286,7 @@
 {/snippet}
 
 {#snippet box(row: ParamRow, column: string)}
-  {#if row.held || holdEdits.has(row.path)}
+  {#if padlocked(row)}
     <button class="lock" class:on={isHeld(row)} aria-pressed={isHeld(row)}
       disabled={busy}
       onclick={() => toggleHold(row.path, isHeld(row), row.held)} title={isHeld(row) ? "Let a plan free this parameter" : "Keep this parameter fixed, whatever a plan frees"}
@@ -2281,6 +2301,25 @@
     <!-- no checkbox: a control that errors on click is worse than an absent
          one, and the mark says which reason holds it (WP-1214) -->
     {@render heldMark(row)}
+  {/if}
+{/snippet}
+
+<!-- the box over several rows: a group's, a matrix's, an atom table column's.
+     It acts on the rows that show a box. Where every row wears the padlock the
+     head wears it too, and pressing it acts on them all, as a row's does -->
+{#snippet headBox(members: ParamRow[], name: string, all: string, boxes = boxed(members))}
+  {#if boxes.length}
+    {@const state = triState(boxes.map((r) => varyOf(r, varyEdits)))}
+    <input type="checkbox" class="vary" checked={state === true} disabled={busy}
+      aria-label="refine {name}" use:indeterminate={state}
+      onclick={(e) => setVary(boxes, (e.currentTarget as HTMLInputElement).checked)}
+      title={state === true ? `Stop refining ${all}` : `Refine ${all}`} />
+  {:else if members.length}
+    {@const on = members.every((r) => isHeld(r))}
+    <button class="lock" class:on aria-pressed={on} disabled={busy}
+      onclick={() => toggleHolds(members, on)}
+      title={on ? `Let a plan free ${all}` : `Keep ${all} fixed, whatever a plan frees`}
+      ><Padlock {on} /><span class="sr">{on ? "release" : "hold"} {name}</span></button>
   {/if}
 {/snippet}
 
@@ -2344,22 +2383,12 @@
 {/snippet}
 
 {#snippet groupBlock(g: Group)}
-  {@const state = groupState(g.members)}
   <div class="head" data-group={g.key}>
     <button class="pick ht" aria-expanded={g.lines.length || g.fold ? isOpen(g.key) : undefined}
       onclick={() => toggleOpen(g.key)} title={isOpen(g.key) ? "Fold this group" : "Unfold this group"}>
       <span class="chev" class:down={isOpen(g.key)} aria-hidden="true">›</span>{g.title}
     </button>
-    <span class="slot">
-      {#if g.members.length}
-        <input type="checkbox" class="vary" checked={state === true} disabled={busy}
-          aria-label="refine the {g.title.toLowerCase()} group"
-          use:indeterminate={state}
-          onclick={(e) => setVary(g.members.filter((m) => !isHeld(m)),
-                                  (e.currentTarget as HTMLInputElement).checked)}
-                                  title={state === true ? "Stop refining the whole group" : "Refine the whole group"} />
-      {/if}
-    </span>
+    <span class="slot">{@render headBox(g.members, `the ${g.title.toLowerCase()} group`, "the whole group")}</span>
     <span class="muted hs">{g.summary ?? (g.members.length ? freeIn(g.members) : "")}</span>
   </div>
   {#if isOpen(g.key)}
@@ -2393,8 +2422,9 @@
 {/snippet}
 
 {#snippet cellBox(atom: AtomRow, dof: ParamRow | null, column: string)}
-  {#if dof?.mode_fixed && !atomHeld(atom)}
-    {@render heldMark(dof)}
+  {#if dof && !atomHeld(atom) && !boxedDofs(atom, [dof]).length}
+    <!-- one direction held on its own, or by the mode, while the atom is not -->
+    {#if dof.mode_fixed}{@render heldMark(dof)}{:else}{@render box(dof, column)}{/if}
   {:else if dof && !atomHeld(atom)}
     <input type="checkbox" class="vary" checked={varyOf(dof, varyEdits)} disabled={busy}
       aria-label="refine {atom.label} position"
@@ -2405,12 +2435,9 @@
 {/snippet}
 
 {#snippet atomTable(item: { key: string; phase: number; atoms: AtomRow[] })}
-  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs).filter((d) => !d.mode_fixed)}
+  {@const allDofs = item.atoms.flatMap((a) => boxedDofs(a))}
   {@const occs = item.atoms.map((a) => a.occ).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const bisos = item.atoms.map((a) => a.biso).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
-  {@const posState = triState(allDofs.map((d) => varyOf(d, varyEdits)))}
-  {@const occState = triState(occs.map((d) => varyOf(d, varyEdits)))}
-  {@const bisoState = triState(bisos.map((d) => varyOf(d, varyEdits)))}
   <div class="atomsw">
     <table class="atomtab">
       <!-- two header rows, as a table with grouped heads sets them: the
@@ -2424,11 +2451,7 @@
           <th></th>
           <th class="lk"></th>
           <th colspan="3"><span class="thc">
-            <span class="slot">{#if allDofs.length}<input type="checkbox" class="vary"
-              checked={posState === true} use:indeterminate={posState} disabled={busy}
-              aria-label="refine every position"
-              onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)}
-              title={posState === true ? "Stop refining every position" : "Refine every position"} />{/if}</span>Position
+            <span class="slot">{@render headBox(allDofs, "every position", "every position", allDofs)}</span>Position
           </span></th>
           <th></th>
           <th></th>
@@ -2442,18 +2465,10 @@
             <th class="axis"><span class="thc"><span class="slot"></span>{axis}</span></th>
           {/each}
           <th><span class="thc">
-            <span class="slot">{#if occs.length}<input type="checkbox" class="vary"
-              checked={occState === true} use:indeterminate={occState} disabled={busy}
-              aria-label="refine every occupancy"
-              onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)}
-              title={occState === true ? "Stop refining every occupancy" : "Refine every occupancy"} />{/if}</span>Occ
+            <span class="slot">{@render headBox(occs, "every occupancy", "every occupancy")}</span>Occ
           </span></th>
           <th><span class="thc">
-            <span class="slot">{#if bisos.length}<input type="checkbox" class="vary"
-              checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
-              aria-label="refine every Biso"
-              onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)}
-              title={bisoState === true ? "Stop refining every Biso" : "Refine every Biso"} />{/if}</span>Biso Å²
+            <span class="slot">{@render headBox(bisos, "every Biso", "every Biso")}</span>Biso Å²
           </span></th>
         </tr>
       </thead>
@@ -2506,7 +2521,6 @@
           {#if atom.adp}
             {@const adp = atom.adp}
             {@const tensor = adpRows(atom)}
-            {@const tensorState = groupState(tensor)}
             {@const foldKey = `${atom.path}.adp`}
             {@const shown = isOpen(foldKey)}
             <!-- an anisotropic atom's U^ij is a child of its atom (the
@@ -2532,11 +2546,7 @@
                     aria-label="{atom.label} Uij" onclick={() => toggleOpen(foldKey)}
                     title={shown ? "Fold the six Uij" : "Show the six Uij"}><span class="chev"
                     class:down={shown} aria-hidden="true">›</span><span>U<sub>ij</sub></span></button>{/if}</td>
-                <td colspan="3">{#if r === 0}<span class="cv">{#if tensor.length}<input type="checkbox" class="vary"
-                  checked={tensorState === true} use:indeterminate={tensorState} disabled={busy}
-                  aria-label="refine {atom.label}'s whole Uij"
-                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)}
-                  title={tensorState === true ? "Stop refining all of this Uij" : "Refine all of this Uij"} />{/if}<span
+                <td colspan="3">{#if r === 0}<span class="cv">{@render headBox(tensor, `${atom.label}'s whole Uij`, "all of this Uij")}<span
                   class="muted">{freeIn(adp.dofs)}</span></span>{/if}</td>
                 {#if shown}
                   {#each line as at, j (j)}

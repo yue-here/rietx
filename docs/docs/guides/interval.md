@@ -44,7 +44,7 @@ At 95 %, read this one as "extinction is below 0.752 µm²", mosaic blocks no la
 A one-sided bound read from the esd would reach 1.645 × 1.958 = 3.2 µm², more than four times as far.
 The data push extinction below 0, so χ² rises from the floor faster than the esd assumes.
 
-`interval.lower_stop` and `interval.upper_stop` say why each end is where it is: `"bound"` for the parameter's own limit, `"threshold"` for the χ² rise.
+`interval.lower_stop` and `interval.upper_stop` say why each end is where it is: `"bound"` for the parameter's own limit or the one its ties leave it, `"threshold"` for the χ² rise.
 A side that ran out of refits stops on `"refits"`, one whose refit failed on `"error"`, and either end is then `None` rather than a guess.
 
 ## Profile a row away from its bounds

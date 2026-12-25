@@ -4337,6 +4337,8 @@ def tied_bound_inequalities(table: ParameterTable, x0: np.ndarray,
     of their scale, so a face on the bound itself could hand the write-back
     a value just past it.  A start inside the margin keeps the face on the
     bound, since a margin there would read the start as violating the row.
+    Its answer can end a rounding past the bound, and the table stores that
+    value on the bound (:func:`~rietx.params.vector.landed`).
     """
     from . import lm as lm_mod
 

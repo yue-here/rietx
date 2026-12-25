@@ -445,24 +445,25 @@ The rest fold into one line, such as `a = b, α = β = 90°, γ = 120°` for a
 hexagonal cell. Press that line to see the held rows behind it.
 
 A box stands beside each parameter it frees, and nowhere else. A group's
-heading has a box that frees or fixes every member at once; it shows a dash when
-only some are free. The atom table's column headings carry the same kind of box
-for every position, every occupancy and every Biso. An atom's position has one
+heading has a box that frees or fixes each member showing a box; it shows a dash
+when only some are free. The atom table's column headings carry the same box
+for every position, occupancy and Biso. An atom's position has one
 box per direction its site allows, beside the coordinate that direction moves.
 An anisotropic atom's displacement matrix stands one step in, under its atom.
 The box beside Uᵢⱼ frees or fixes every element the site symmetry allows, and
 a press on Uᵢⱼ folds the matrix away. To refine one element alone, use the
-matrix's own `⋯` or its right-click menu.
+matrix's `⋯` or right-click menu.
 
-A row that cannot be freed has no box. It carries a mark naming the reason it is
-held: it is locked by symmetry, tied to another parameter, fixed by the
+A row that cannot be freed has no box. It carries a mark naming why it is
+held: locked by symmetry, tied to another parameter, fixed by the
 intensity mode, or needs a held cell. Press the mark for the reason in the
 package's own words.
 
 The padlock is `hold`, which sets `vary=False`. A fixed parameter stays fixed
 even when a plan stage's glob names it. An atom with a free site
 has a padlock beside its Wyckoff letter, which holds its whole position. A
-plain row shows its padlock in the box's place while it is held.
+plain row shows its padlock in the box's place while held.
+Where every row wears a padlock, the heading's padlock releases them all.
 
 Press a number to edit it. The editor opens over the number, wide enough for
 the whole value, so nothing else moves. `Enter` keeps the value, and `Esc` drops

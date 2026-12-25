@@ -1141,6 +1141,25 @@ def tie_window(lo: float, hi: float, coeff: float,
     return (a, b) if coeff > 0.0 else (b, a)
 
 
+def landed(value: float, lo: float, hi: float, size: float) -> float:
+    """``value``, or the bound it crossed where it did so by rounding alone.
+
+    A value computed from other parameters carries their rounding: with
+    occ_Zn = 1 − occ_Zr − occ_Ca, a site filled to its limit comes out at
+    −5.6e-17 as often as at 0.  A model holds no value outside its bounds, so
+    the write-back refused the answer of a fit that broke nothing (WP-2018).
+    ``size`` is the sum of the terms' sizes, |const| + Σ|coeff·source|, and a
+    crossing within :data:`~rietx.optimize.lm._ROW_ROUNDING` of it is the one
+    the default driver counts as the rounding of a row it holds.  Any larger
+    crossing comes back as it is, and is refused where it is written.
+    """
+    from ..optimize.lm import _ROW_ROUNDING  # lazy: optimize imports params
+
+    bound = lo if value < lo else hi if value > hi else value
+    # a size that is not finite (a formula's infinite slope) measures nothing
+    near = math.isfinite(size) and abs(value - bound) <= _ROW_ROUNDING * size
+    return bound if near else value
+
 
 def _magnetic_component_drawn(phase, instrument) -> bool:
     """Whether a pattern on ``instrument`` draws ``phase``'s magnetic term.
@@ -3719,9 +3738,15 @@ class ParameterTable:
             return
         p = np.array([e.value for e in self.entries], dtype=np.float64)
         self._apply_derived(p)
-        for _, outs in self._derived_idx:
-            for i in outs:
-                self.entries[int(i)].value = float(p[int(i)])
+        for block, (ins, outs) in zip(self.derived, self._derived_idx, strict=True):
+            for k, i in enumerate(outs):
+                e, v = self.entries[int(i)], float(p[int(i)])
+                if not e.lo <= v <= e.hi and math.isfinite(v):
+                    # to first order the terms a formula adds are ∂f/∂x·x
+                    with np.errstate(invalid="ignore"):
+                        size = float(np.abs(block.jacobian(p[ins])[k]) @ np.abs(p[ins]))
+                    v = p[int(i)] = landed(v, e.lo, e.hi, size)
+                e.value = v
             # a derived row is held in the affine block, so ``d`` carries it
             self._d[outs] = p[outs]
 
@@ -4951,7 +4976,20 @@ class ParameterTable:
     def _implied(self, tie: AffineTie, path: str) -> float:
         """The value a tie implies right now, chains flattened onto free rows."""
         terms, const = self._flatten(tie, (path,))
-        return const + sum(c * self.entries[j].value for j, c in terms)
+        parts = [c * self.entries[j].value for j, c in terms]
+        e = self.entries[self._paths[path]]
+        return landed(const + sum(parts), e.lo, e.hi,
+                      abs(const) + sum(map(abs, parts)))
+
+    def _landed(self, e: Entry, value: float, values: Mapping[str, float]) -> float:
+        """``value``, which the decoded ``values`` give ``e``, on the bound it
+        crossed by rounding alone (:func:`landed`).  A row with no tie is the
+        solver's own number, which its box holds, and comes back as it is."""
+        if e.tie is None or e.lo <= value <= e.hi:
+            return value
+        terms, const = self._flatten(e.tie, (e.path,))
+        return landed(value, e.lo, e.hi, abs(const) + sum(
+            abs(c * values[self.entries[j].path]) for j, c in terms))
 
     # -- vary control (used by the staged strategy) --------------------
     def set_vary(self, path_globs: list[str], vary: bool) -> list[str]:
@@ -5624,7 +5662,7 @@ class ParameterTable:
         if self._bodies:
             before = self._commit_state()
         for e in self.entries:
-            e.value = values[e.path]
+            e.value = self._landed(e, values[e.path], values)
         signs = self._canonicalise_moment_dofs()
         signs = self._merge_signs(signs, self._canonicalise_box_sign())
         # the moment components are locked entries fed by a *non-affine* map,

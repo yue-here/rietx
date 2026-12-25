@@ -11,9 +11,14 @@ sign, so a bound that held the answer read ``at_bound=False``.  Checked here:
 * a row the limits already imply leaves the limits' own answer alone;
 * a site whose three occupancies are tied to fill it, with only one species in
   the data: the free species on its limit is reported whichever is tied, and
-  its profile interval opens on the right side;
+  its profile interval has both ends, the ones the same site gives with Ca tied;
+* a species that others' limits stop ends its interval there, and a profile's
+  refit starts with every occupancy inside its limits;
 * a step returned to in the history gives every interval the fit gave, a held
   phase's among them;
+* a tied occupancy that rounds past its limit is stored on the limit, from an
+  ordinary fit, a fit started again, a joint one, a series and a declaration,
+  and one past it by more than rounding is refused as before;
 * an undetermined limit reads ``at_bound=None`` in a result, a joint one and a
   history step, and raises no finding.
 """
@@ -29,6 +34,8 @@ import pytest
 
 import rietx as rx
 from rietx.optimize import lm
+from rietx.params.vector import AffineTie, ParameterTable, landed
+from rietx.strategy.pinned_start import pinned_start, tied_reach
 
 OUT = Path(__file__).parent / "output"
 
@@ -182,9 +189,10 @@ def _counted():
                           sigma=(np.sqrt(np.maximum(y * k, 1)) / k).tolist())
 
 
-def _tied_to_fill(tied, *, beside=(), history=False):
+def _tied_to_fill(tied, *, floored=None, beside=(), history=False):
     """The refinement with species ``tied`` making up the site, its plan, and
-    the free species' occupancies, the one not in the data first."""
+    the free species' occupancies, the one not in the data first.  ``floored``
+    is the species kept above ``FLOOR``, that one by default."""
     tied = SPECIES.index(tied)
     free = [j for j in range(3) if j != tied]
     structure = _site((0.34, 0.33, 0.33))
@@ -192,7 +200,8 @@ def _tied_to_fill(tied, *, beside=(), history=False):
     ref = rx.Refinement(structure, _xray(), history=history)
     for j in range(3):
         ref.structure.phases[0].atoms[j].occ.min = 0.0
-    ref.structure.phases[0].atoms[free[0]].occ.min = FLOOR
+    floor = free[0] if floored is None else SPECIES.index(floored)
+    ref.structure.phases[0].atoms[floor].occ.min = FLOOR
     ref.tie(OCC.format(tied), {OCC.format(j): -1.0 for j in free}, offset=1.0)
     base = ["phases.*.scale", "instrument.background.c*",
             *(f"phases.{i}.cell.*" for i in range(1, 1 + len(beside)))]
@@ -221,16 +230,95 @@ def test_the_free_species_on_its_limit_is_reported_whichever_is_tied(site):
     assert hit.where == [path] and hit.value > 0.0
 
 
-def test_its_profile_interval_opens_away_from_the_limit(site):
-    ref, _, data, path = site
+def test_its_profile_interval_has_the_end_the_site_gives_with_ca_tied(site):
+    """Which species is tied is bookkeeping: the three sum to one either way.
+    With Ca tied, raising the limited species lowers Ca and meets no limit.
+    With another tied, that one is on its floor and Ca is a free row beside it,
+    so a refit from the fit's own values started below the floor and was
+    refused: the side ended on ``"error"``."""
+    ref, result, data, path = site
     interval = ref.profile_interval(data, path)
-    assert interval.one_sided
+    assert interval.one_sided and all(p.error is None for p in interval.points)
     assert interval.lower == FLOOR and interval.lower_stop == "bound"
-    # the other end is looked for above.  A probe starts with the other two
-    # occupancies where the fit left them, summing past one, so the tied one
-    # starts below its floor, the refit refuses it and no end is found
-    assert interval.points and all(p.value > FLOOR for p in interval.points)
-    assert interval.upper_stop != "bound"
+    assert interval.upper_stop == "threshold" and interval.fit_is_minimum
+
+    j = next(k for k in range(3) if OCC.format(k) == path)
+    twin, plan, _ = _tied_to_fill("Ca", floored=SPECIES[j])
+    twin.fit(data, plan=plan, telemetry=False)
+    same = twin.profile_interval(data, path)
+    assert same.upper_stop == "threshold"
+    # over 12 noise draws the two differ by at most 8e-4 of the interval
+    assert interval.upper - FLOOR == pytest.approx(same.upper - FLOOR, rel=1e-2)
+
+
+def test_a_side_the_ties_stop_ends_on_their_limit(site):
+    """Ca is at 0.9 with the other two on their limits, so it can go no higher.
+    Its own ``max`` says nothing of that, and the pin above it was refused."""
+    ref, result, data, _ = site
+    interval = ref.profile_interval(data, OCC.format(2))
+    assert interval.lower_stop == "threshold" and interval.upper_stop == "bound"
+    assert interval.upper == pytest.approx(1.0 - FLOOR, abs=1e-8)
+    assert interval.upper >= interval.value
+    assert all(p.error is None for p in interval.points)
+
+
+def test_a_side_walks_to_the_limit_its_ties_set():
+    """Ca may not go under 0.8995, so the limited species stops at 0.1005, short
+    of the 0.10078 where the data would stop it."""
+    data = _counted()
+    ref, plan, (path, ca) = _tied_to_fill("Zn")
+    ref.structure.phases[0].atoms[2].occ = rx.Parameter(value=0.9, min=0.8995)
+    for atom, occ in zip(ref.structure.phases[0].atoms, (FLOOR, 0.0), strict=False):
+        atom.occ.value = occ
+    ref.fit(data, plan=plan, telemetry=False)
+    interval = ref.profile_interval(data, path)
+    assert interval.upper_stop == "bound"
+    assert interval.upper == pytest.approx(0.1005, abs=1e-8)
+    (probe,) = interval.points
+    assert probe.value == interval.upper
+    assert 0.0 < probe.delta_chi2 < interval.delta_chi2_cut
+
+
+def _unfitted():
+    """Zr at 0.34 and Ca at 0.33, both free, with Zn = 1 - Zr - Ca."""
+    ref, _, (path, ca) = _tied_to_fill("Zn")
+    ref.set_vary([path, ca], True)
+    return ref, path, ca
+
+
+def test_the_reach_of_a_pin_is_what_the_others_leave_it():
+    ref, path, ca = _unfitted()
+    table = ref._working_table()
+    # up to a full site, with Zn and Ca both at 0.  Down there is no tied limit
+    # but Zn's own max, which nobody set
+    assert tied_reach(table, path, 1, unit=0.01) == pytest.approx(0.66, abs=1e-8)
+    assert tied_reach(table, path, -1, unit=0.01) == -np.inf
+    # with Ca kept fixed, Zn alone gives way
+    assert tied_reach(table, path, 1, unit=0.01, held=[ca]) == pytest.approx(0.33, abs=1e-8)
+    # a row in no tie has none
+    assert tied_reach(table, "phases.0.scale", 1, unit=1.0) == np.inf
+
+
+def test_a_pins_neighbours_move_only_where_a_limit_needs_them_to():
+    ref, path, ca = _unfitted()
+    trial = ref._trial()
+    trial._pin([path])
+    assert pinned_start(trial, path, 0.6, {}) == {path: 0.6}     # Zn takes it
+    start = pinned_start(trial, path, 0.9, {})
+    assert start == {path: 0.9, ca: pytest.approx(0.1, abs=1e-8)}
+    trial.set_values(start)                 # every occupancy inside its limits
+    zn = trial.structure.phases[0].atoms[1].occ.value
+    assert 0.0 <= zn < 1e-8
+    # with Ca pinned too, no free row is left to move
+    trial = ref._trial()
+    trial._pin([path, ca])
+    assert pinned_start(trial, path, 0.9, {}) == {path: 0.9}
+    # nothing leaves room for 1.2, and the refusal is the model's as before
+    trial = ref._trial()
+    trial._pin([path])
+    assert pinned_start(trial, path, 1.2, {}) == {path: 1.2}
+    with pytest.raises(ValueError, match="its own bounds"):
+        trial.set_values({path: 1.2})
 
 
 def test_a_step_returned_to_gives_the_intervals_the_fit_gave():
@@ -335,3 +423,142 @@ def test_a_step_does_not_call_a_limit_beside_a_row_clear(monkeypatch):
         SimpleNamespace(path=p, at_bound=None) for p in names])
     refine._bounds_from_step(result, None, table, node)
     assert [r.at_bound for r in result.parameters] == [None, False, False, True]
+
+
+# -- a tied value that rounds past its limit
+
+#: Zn = 1 - 0.5·Zr - 1.5·Ca, on a site that starts full.  Of these three
+#: starts the solve ends the first and the last past Zn's floor of 0, by one
+#: rounding, and the middle one inside it
+COEFFS = (0.5, 1.5)
+STARTS = (0.2, 0.3, 0.6)
+
+
+def _full_site(zr):
+    structure = _site((zr, 0.0, (1.0 - COEFFS[0] * zr) / COEFFS[1]))
+    for atom in structure.phases[0].atoms[:3]:
+        atom.occ.min = 0.0
+    return structure
+
+
+def _fill(ref, offset=1.0):
+    ref.tie(OCC.format(1), {OCC.format(0): -COEFFS[0], OCC.format(2): -COEFFS[1]},
+            offset=offset)
+
+
+BASE = ["phases.*.scale", "instrument.background.c*"]
+FULL_PLAN = rx.RefinementPlan(stages=[
+    rx.Stage("s", BASE), rx.Stage("o", BASE + [OCC.format(0), OCC.format(2)])])
+
+
+@pytest.fixture
+def rounded_past(monkeypatch):
+    """Every Zn a solve handed the table under its floor."""
+    seen, commit = [], ParameterTable.commit
+
+    def spy(table, theta):
+        zn = table.decode(theta).get(OCC.format(1), 0.0)
+        if zn < 0.0:
+            seen.append(zn)
+        return commit(table, theta)
+
+    monkeypatch.setattr(ParameterTable, "commit", spy)
+    return seen
+
+
+def test_a_fit_that_rounds_past_a_tied_limit_ends_on_it(rounded_past):
+    """The fit was lost: the write-back refused -5.6e-17 on a floor of 0."""
+    data, n_past = _counted(), 0
+    for zr in STARTS:
+        ref = rx.Refinement(_full_site(zr), _xray(), history=False)
+        _fill(ref)
+        for _ in range(2):                      # and again from its own answer
+            rounded_past.clear()
+            result = ref.fit(data, plan=FULL_PLAN, telemetry=False)
+            zn = result.parameter(OCC.format(1))
+            assert ref.structure.phases[0].atoms[1].occ.value == zn.value
+            # the limit is reported the same whichever side the rounding fell
+            assert zn.at_bound is True
+            assert "FLOOR_HIT" in {d.code for d in result.diagnostics
+                                   if OCC.format(1) in d.where}
+            if rounded_past:
+                n_past += 1
+                assert zn.value == 0.0 and min(rounded_past) > -1e-15
+            else:
+                assert 0.0 <= zn.value < 1e-8
+    # if this fails the platform rounds these starts the other way: pick others
+    assert n_past
+
+
+def test_a_source_on_the_end_of_its_window_puts_the_tied_value_on_its_limit():
+    """With one source the box holds the tied value, and the default driver
+    stops on its end exactly.  c·(d/c) is not d, so Zr = d - c·Ca is under 0
+    there for one tie in 17, and each such fit was refused."""
+    past = 0
+    for c in np.arange(301, 401) / 1000:
+        structure = _site((0.1, 0.0, 0.1))
+        structure.phases[0].atoms[0].occ.min = 0.0
+        table = ParameterTable(structure, _xray())
+        table.set_vary([OCC.format(2)], True)
+        table.set_tie(OCC.format(0), AffineTie(terms=((OCC.format(2), -c),), const=0.2))
+        theta = table.bounds()[1]
+        past += table.decode(theta)[OCC.format(0)] < 0.0
+        table.commit(theta)
+        table.apply_to_models(structure, _xray())
+        assert 0.0 <= structure.phases[0].atoms[0].occ.value < 1e-15
+    assert past > 0
+
+
+def test_a_joint_fit_and_a_series_end_on_it_too(rounded_past):
+    data = _counted()
+    joint = rx.joint.JointRefinement(_full_site(STARTS[0]), [_xray(), _xray()])
+    _fill(joint)
+    result = joint.fit([data, data], plan=FULL_PLAN)
+    assert 0.0 <= result.parameter(OCC.format(1)).value < 1e-8
+
+    series = rx.SequentialRefinement(_full_site(STARTS[0]), _xray()).fit(
+        [data] * 3, plan=FULL_PLAN, constrain=lambda i, ref: _fill(ref))
+    assert [e.status for e in series.entries] == ["converged"] * 3
+    assert rounded_past
+
+
+def test_a_full_site_takes_its_tie_whatever_the_split_rounds_to():
+    """``1 - 0.7 - 0.3`` is 5.6e-17 and ``1 - 0.9 - 0.1`` is -2.8e-17, so 40 of
+    these 199 declarations were refused, and formulas on the same split."""
+    under = 0
+    for zr in np.arange(1, 200) / 200:
+        ca = round(1.0 - zr, 3)
+        under += 1.0 - zr - ca < 0.0
+        ref = rx.Refinement(_site((float(zr), 0.0, ca)), _xray(), history=False)
+        for atom in ref.structure.phases[0].atoms[:3]:
+            atom.occ.min = 0.0
+        ref.tie(OCC.format(1), {OCC.format(0): -1.0, OCC.format(2): -1.0}, offset=1.0)
+        assert 0.0 <= ref.structure.phases[0].atoms[1].occ.value < 1e-15
+    assert under > 20
+
+    ref = rx.Refinement(_site((0.3, 0.3, 0.4)), _xray(), history=False)
+    ref.structure.phases[0].atoms[1].occ.min = 0.0
+    ref.add_variable("a", 0.3)
+    ref.add_variable("b", 0.3)
+    ref.tie(OCC.format(1), expression="1 - a - b")
+    for a in np.arange(1, 100) / 100:
+        ref.set_values({"vars.a": float(a), "vars.b": round(1.0 - a, 2)})
+        assert 0.0 <= ref.structure.phases[0].atoms[1].occ.value < 1e-15
+
+
+def test_a_value_past_its_limit_by_more_than_rounding_is_refused():
+    assert landed(-5.6e-17, 0.0, 1.0, 2.0) == 0.0
+    assert landed(1.0 + 2.3e-16, 0.0, 1.0, 2.0) == 1.0
+    assert landed(-1e-11, 0.0, 1.0, 2.0) == -1e-11
+    assert landed(0.3, 0.0, 1.0, 2.0) == 0.3
+    # a formula with an infinite slope has no size to measure rounding by
+    assert landed(-0.1, 0.0, 1.0, np.inf) == -0.1
+    # rounding is measured by the terms: these are small, and so is it
+    assert landed(-1e-17, 0.0, 1.0, 1e-9) == -1e-17
+
+    ref = rx.Refinement(_full_site(0.5), _xray(), history=False)
+    with pytest.raises(ValueError, match="outside its bounds"):
+        _fill(ref, offset=1.0 - 1e-11)
+    _fill(ref)
+    with pytest.raises(ValueError, match="its own bounds"):
+        ref.set_values({OCC.format(0): 0.5 + 1e-10})

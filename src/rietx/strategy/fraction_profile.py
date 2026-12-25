@@ -104,6 +104,7 @@ from ..schemas.interval import (
     PARAMETER_INTERVAL_CHI2_TOL,
     PARAMETER_INTERVAL_XTOL,
 )
+from .pinned_start import pinned_start
 
 #: The phase's isotropic width terms, in the order a default profile scans
 #: them.  A Stephens block (``microstrain.dof.*``) is not an axis: it locks
@@ -359,6 +360,7 @@ def profile_fraction(refinement, data, phase: int | str, *,
     chi2_fit = data_chi2(stats)
     # what the fit's answer stage held, which every refit holds too
     frozen = tuple(result.stages[-1].held) if result.stages else ()
+    esd = {p.path: p.stderr for p in result.parameters}
 
     def lowest() -> float:
         return min([chi2_fit, *(p.chi2 for p in points
@@ -372,7 +374,7 @@ def profile_fraction(refinement, data, phase: int | str, *,
             tol=FRACTION_PROFILE_STOP_ESD ** 2 * cut / FRACTION_PROFILE_DCHI2,
             ceiling=lowest() + cut)
         try:
-            trial.set_values({axis: value})
+            trial.set_values(pinned_start(trial, axis, value, esd))
             # under the settings the caller's fit ended on, stopped on χ²
             # as an interval refit is: a profile compares χ² between refits
             r = trial._run_refit(data, f"profile:{axis}", to_minimum=True)
