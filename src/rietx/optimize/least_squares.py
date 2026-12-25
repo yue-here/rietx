@@ -5266,6 +5266,46 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       active_rows=_table_rows(res, solver, n_table))
 
 
+def solve_pawley_intensities(model: CompiledModel, values: dict[str, float]) -> None:
+    """The Pawley intensities that fit the data best at ``values``, written to
+    ``model``'s buffers.
+
+    Every other parameter stands still, so the intensities are one bounded
+    linear least squares (Pawley, 1981, J. Appl. Cryst. 14, 357): the columns
+    are exact and constant, and the driver's undamped first step is the
+    minimum.  It is the solve a stage that frees nothing makes, on the same
+    rows, restraint block included.  ``model.pawley``'s esds are not touched,
+    and a model that is not finite at ``values`` keeps the intensities it had.
+    """
+    from . import lm as lm_mod
+
+    xp = get_backend()
+    sqrt_w = 1.0 / model.sigma
+
+    def residual(x: np.ndarray) -> np.ndarray:
+        return row_layout.assemble(model, row_layout.ResidualInputs(
+            values=values, intens=model.split_pawley_intensities(x),
+            theta_aux=x, sqrt_w=sqrt_w, y_obs=model.y_obs, xp=xp))
+
+    lo, hi = model.pawley_bounds()
+    x0 = model.pawley_x0()
+    r0 = residual(x0)
+    jac = np.zeros((len(r0), len(x0)), dtype=np.float64)
+    bases = model.derivative_bases(values, model.split_pawley_intensities(x0),
+                                   axial_derivs=False, profile_derivs=False)
+    _pawley_intensity_columns(model, bases, values, sqrt_w, jac, 0,
+                              row_layout.block(model, "pawley_restraint").start)
+    if not (len(x0) and np.all(np.isfinite(r0)) and np.all(np.isfinite(jac))):
+        return
+    build = ((_pawley_normal_equations(model, 0)
+              if len(x0) > lm_mod.BVLS_MAX_COLUMNS else None)
+             or lm_mod._normal_equations)
+    a, _ = build(jac, r0)          # J is constant, so A is formed once
+    res = lm_mod.minimize(residual, lambda x: jac, x0, lo=lo, hi=hi,
+                          normal_equations=lambda j, r: (a, -(j.T @ r)))
+    model.set_pawley_intensities(res.x)
+
+
 @dataclass
 class Uncertainties:
     """What :func:`measure_uncertainties` reads off one Jacobian.

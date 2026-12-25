@@ -1114,8 +1114,10 @@ class FreedComparison(Base):
     n_added: int
     n_charged: int
     n_points: int
-    #: the unreduced Σw·Δ² :func:`~rietx.report.delta_bic` takes, which is
-    #: each fit's ``Statistics.chi2`` times its own N − P
+    #: the unreduced Σw·Δ² :func:`~rietx.report.delta_bic` takes, both read on
+    #: the peak windows the fuller fit ended on.  ``chi2_full`` is that fit's
+    #: ``Statistics.chi2`` times its own N − P; ``chi2_restricted`` can differ
+    #: from the restricted fit's by a few units, what its own windows cut
     chi2_restricted: float
     chi2_full: float
     esd_inflation: float | None = None

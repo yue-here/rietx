@@ -146,8 +146,8 @@ assert [p.path for p in c.freed] == ["instrument.source.lines.1.weight"]
 assert c.freed[0].held_at == 0.5
 assert f"{c.freed[0].value:.3f}" == "0.464" and round(c.freed[0].esd * 1000) == 6
 assert f"{c.freed[0].t_ratio:+.1f}" == "-6.0"
-assert f"{c.delta_bic:+.1f}" == "+30.9" and round(c.n_effective) == 1295  # +31.0 at 1298 before the chi2_red cap of WP-2317 R6 (2026-11-28)
-assert round(c.delta_bic_raw_n) == 161
+assert f"{c.delta_bic:+.1f}" == "+30.5" and round(c.n_effective) == 1295  # +30.9 before both fits were read on one window set (#2648)
+assert round(c.delta_bic_raw_n) == 159
 # The warning's numbers: extinction does not move, and with the `profile` stage
 # re-solved (WP-2317 R7) both branches score it alike (+148 unpaired before).
 assert c_direct.freed[0].value == 0.0 and c_paired.freed[0].value == 0.0

@@ -467,7 +467,8 @@ result = rx.replay(ref.history, "lebail", data)
 print(result.statistics.rwp, result.node_id, result.tree_id)
 ```
 
-It runs no least squares and no Le Bail update, because inspecting a checkpoint must not change it.
+It refines no parameter, and it never changes the node.
+A Le Bail or Pawley node holds the intensities its solve ended on, and `replay` extracts them once more on the fresh compile, as the fit's own result does.
 It commits no node.
 The result's `node_id` and `tree_id` name the node replayed.
 A node that ran no fit replays with status `converged`.

@@ -71,8 +71,11 @@ RWP_PLATFORM_SPREAD = 1e-4
 #: the cell start whose pass 2 comes back worse than pass 1 (module docstring)
 WORSE_START = 1.0036
 #: the Rwp of that start's kept pass 1 under LM, identical to six digits
-#: across starts nudged by 1e-14 (0.138471 from +0.48 % under TRF)
-WORSE_KEPT_RWP = 0.139185
+#: across starts nudged by 1e-14 (0.138471 from +0.48 % under TRF).  It was
+#: 0.139185 until #2648, on the same solve: the result's intensities are now
+#: partitioned on the windows it is measured on, as ``evaluate`` always did.
+#: ``evaluate`` at that answer is the reference value, and it did not move
+WORSE_KEPT_RWP = 0.138969
 
 
 @pytest.fixture(scope="module")

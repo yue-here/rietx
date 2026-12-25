@@ -58,10 +58,13 @@ the fit and ``y`` leaves its floor of 0 inside the refit, on windows sized for
 ``y`` = 0: Δχ² 28.3 after one refit, 16.9 after a second at the same value,
 against a threshold of 30.3 (WP-1929, macOS arm64).  So a probe refits again
 while χ² falls by more than :data:`PARAMETER_INTERVAL_CHI2_TOL` of the
-threshold, and keeps the lowest it reached.  The windows also make the
-profile a function with steps in it: on that fit some pinned values
-alternate between two compiles 0.2-3 χ² apart, about a tenth of the
-threshold, and that sets how precise an end is there whatever ``xtol`` says.
+threshold, and keeps the lowest it reached.  Since #2648 a refit compiles on
+the fit's own windows (``Refinement._on_fitted_windows``) until its peaks
+outgrow them.  Sized at each refit's start they made the profile a function
+with steps in it, and on six simulated patterns at 10⁴ counts the ends of a
+Lorentzian width landed 0.36 esd (rms) from ±1.96, against 0.06 now and 0.06
+with every window at 0.1 %.  The price is a small bias where the pinned value
+adds a tail the fit's windows cut: 0.01 esd on a neutron pattern's Y at its floor.
 
 **Read-only by construction**, as ``fraction_profile`` is: every refit runs on
 a branch (or on a copy of the models where the caller disabled history), with
@@ -375,7 +378,7 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
         # statistics alone, since χ², the status and the node are all a
         # point reads (WP-2354, C1a).
         t = refinement._trial(record=record, statistics_only=True,
-                              fit_holds_only=True)
+                              fit_holds_only=True, on_fit_windows=True)
         # Pinned row by row (``Refinement._pin``), never by the setting,
         # which a moment's modulus shares with its angles and one turn
         # direction of a rigid body with the other two (WP-2341, A9).

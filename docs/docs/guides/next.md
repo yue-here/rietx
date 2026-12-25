@@ -133,7 +133,7 @@ Then free the Kα2 weight on a branch of the re-solved fit, and compare:
 <!-- output of examples/guides/next.py -->
 ```text
 instrument.source.lines.1.weight: 0.5 -> 0.464(6), t = -6.0
-dBIC +30.9 at N_eff 1295 (raw N: +161)
+dBIC +30.5 at N_eff 1295 (raw N: +159)
 ```
 
 `t_ratio` is how far the parameter moved from where it was held, in its own esds.
