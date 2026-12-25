@@ -155,6 +155,10 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
     preset leaves the Bragg-Brentano pattern at Rwp 0.19. With the zero fixed at 0.02° the same
     preset returns the 0.10 mm. A plan that frees both returns both, since the capillary pattern
     measures the zero.
+  - *Gates at `35b3d2f0a`* (Windows 11, Python 3.12, `[dev]`, beside another session): 436 fast
+    files, 20809 passed, 631 skipped, 33 xfailed. Slow rows of the joint, parametric, report, solve,
+    indexing, history and time-of-flight files, 115 passed, 1 skipped, 1 xfailed. The manual builds
+    under `-W`, and `tests.reader_output` reads no change against `f7620a5e8`. No full suite.
 
 - **2026-12-25 (second entry)** — A joint fit that mixes a Bragg-Brentano pattern with another
   geometry now corrects each pattern's peak positions by that pattern's own geometry. Issue #1555
