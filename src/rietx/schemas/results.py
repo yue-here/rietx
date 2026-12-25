@@ -460,11 +460,15 @@ class CorrelationMatrix(Base):
 
     ``None`` is a pair the data does not determine: one parameter lies on a
     direction the data does not resolve, or moves no channel, and the other
-    does not.  Two cases keep a number that is no measurement.  Two parameters
+    does not.  Four cases keep a number that is no measurement.  Two parameters
     of the same unresolved direction keep the solver's ρ, near ±1 or, where the
     covariance discarded the direction and their esds are ``None``, any value.
     A Pawley fit's matrix is the solver's own, not resolved, so a ρ against
-    such a direction is set by rounding there.
+    such a direction is set by rounding there.  A cell parameter that the last
+    stage put back (``StageResult.cell_reset``) has no esd, and its ρ is that of
+    the value where the solve stopped.  A Stephens coefficient whose esd is absent because
+    a floor sets it (``STEPHENS_ESD_UNAVAILABLE``) keeps a ρ that rests on the
+    same floor.
 
     ρ rather than the covariance, because it is unitless and χ²_red and the
     Bérar-Lelann factor cancel in it.  It is carried on the result only,
@@ -2482,7 +2486,7 @@ def _cap_one_code(diagnostics: list[Diagnostic], code: str, omitted_code: str,
         suggestion="Read result.diagnostics for every row: only this printed "
                    "list is capped. result.identifiability.correlation is the "
                    "full matrix, None where the data leave a pair undetermined; "
-                   "a replay carries none.",
+                   "a result from rietx.replay carries none.",
     )]
     return out
 

@@ -11188,8 +11188,7 @@ class Refinement:
         (WP-1990; see :func:`rietx.io.exporters.write_correlation_table`)."""
         from .io.exporters import write_correlation_table
 
-        if self.result_ is None:
-            raise RuntimeError("call fit() first")
+        self._need_file_answer()
         write_correlation_table(self.result_, path, **kw)
 
     def _phase_index(self, phase: str | int, verb: str) -> int:

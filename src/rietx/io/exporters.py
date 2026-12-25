@@ -499,7 +499,7 @@ def _correlation_of(source: RefinementResult | CorrelationMatrix) -> Correlation
         raise ValueError(
             "this result carries no correlation matrix: it was not measured "
             "(fewer than two free parameters, no correlation formed, or a "
-            "replayed node)")
+            "result from rietx.replay)")
     return ident.correlation
 
 

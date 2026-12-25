@@ -163,6 +163,21 @@ disagree.
 
 ## Handover log
 
+- **2026-12-25** (our own search for wrong results, PR #1475) — a step reopened
+  from the history leaves the same pairs blank as its fit did.
+
+  *Done.* (1) `StepCovariance.stderr` is now `stderr_internal`, the name
+  `measure_screens` reads. Under the old name nothing was blanked, so after
+  `checkout()` and `report()` a parameter the data never see had ρ = 0.0 where
+  the fit had `None`. (2) `Refinement.write_correlation_table` forms the step's
+  answer again after a `checkout()`, as the other writers do. (3) The texts say
+  that only `rietx.replay` has no matrix, and the manual names two more cases
+  where a ρ stands beside a missing esd.
+
+  *Open.* Whether a ρ should be `None` wherever its parameter's esd is
+  withheld: a cell put back, and a Stephens coefficient on the strain cone's
+  face.
+
 - **2026-12-24** (review round 4 of PR #1475) — a joint fit of many patterns
   keeps the correlations its data determine: the test for "the data cannot
   resolve this" no longer gets looser with every pattern added.

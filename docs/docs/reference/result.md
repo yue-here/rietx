@@ -260,7 +260,7 @@ Its `ExchangeFinding` carries the fitted partner's value and esd beside the same
 
 The fields are empty when nothing was measurable: fewer than two free parameters, no Jacobian kept by the solver, or no pair or candidate to project.
 In Pawley mode each held candidate is projected onto the free parameters and the whole intensity block, the span the fit moved in.
-`RefinementResult.identifiability` is `None` when nothing measured it, as on a replay of a history node, which solves nothing.
+`RefinementResult.identifiability` is `None` when nothing measured it, as on a result from `rietx.replay`, which solves nothing.
 Read `None` as "not measured here", never as "no degeneracy".
 
 A joint fit screens each pattern's own rows.
@@ -283,7 +283,7 @@ A declared peak is freedom you granted, but it is not background freedom, and `I
 Declare no peaks and the two numbers are equal, which is every pattern written before v1.4.
 
 Both counts sit on the result, because they are declared values and `Identifiability` holds measurements.
-They are counted from what the compiled instrument carried, so they are there on a replayed node too, where `RefinementResult.identifiability` is `None`.
+They are counted from what the compiled instrument carried, so a result from `rietx.replay` has them too, where `RefinementResult.identifiability` is `None`.
 `0` means none was declared.
 `None` means nothing was counted: a joint fit, which has one count per pattern, or a result recorded before the field existed.
 

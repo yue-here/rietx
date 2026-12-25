@@ -154,8 +154,8 @@ def test_the_omitted_rows_suggestion_names_a_field_that_exists():
         # the matrix holds None against a direction the data do not determine,
         # which is what a FLAT_DIRECTION_OMITTED reader needs to be told
         assert "None where the data leave a pair undetermined" in row.suggestion
-        # a replayed node prints this row too and has no identifiability
-        assert "a replay carries none" in row.suggestion
+        # a replay prints this row too and has no identifiability
+        assert "a result from rietx.replay carries none" in row.suggestion
         for dotted in named:
             _resolve(dotted)
 
@@ -294,7 +294,7 @@ def test_a_parameter_the_data_never_see_is_undetermined_not_uncorrelated():
                for q in result.identifiability.top_correlations)
 
 
-def test_a_history_step_leaves_the_same_pairs_undetermined_as_its_fit():
+def test_a_history_step_leaves_the_same_pairs_undetermined_as_its_fit(tmp_path):
     """A step's matrix is formed again off one Jacobian (WP-1990).  Its dead
     column's pairs read 0.0 where the fit's read ``None``: the step's esds had
     another field name, so nothing was blanked."""
@@ -312,7 +312,9 @@ def test_a_history_step_leaves_the_same_pairs_undetermined_as_its_fit():
         "phases.*.scale", "phases.*.cell.*", "phases.*.atoms.*.biso",
         "instrument.background.*"])]))
     ref.checkout(fitted.node_id)
-    ref.report()  # forms the step's answer again
+    # forms the step's answer again, as the other writers do; it raised
+    # "call fit() first"
+    ref.write_correlation_table(tmp_path / "step.csv")
     fit, step = (r.identifiability.correlation for r in (fitted, ref.result_))
     assert step.paths == fit.paths
     assert [step.rho(dead, p) for p in step.paths if p != dead] == [None] * (len(step.paths) - 1)
