@@ -97,6 +97,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ... import _atom_paths
 from ...schemas.common import Diagnostic
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -1320,7 +1321,7 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
             frozen.append(i)
     if diagnostics is not None:
         if renames:
-            diagnostics.append(labels_renamed(named, label, renames))
+            diagnostics.append(labels_renamed(named, label, renames, labels))
         _report_build(model, chosen, label, labels, diagnostics, not_carried=not_carried,
                       frozen=frozen, snapped=snapped, moved=moved)
     return structure
@@ -1343,7 +1344,7 @@ def _report_build(model: JanaModel, chosen: JanaPhase, label: str, labels: list[
     named = model.path
 
     def at(atom: int, field: str) -> str:
-        return f"phases.0.atoms.{atom}.{field}"
+        return f"{_atom_paths.base(0, labels, atom)}.{field}"
 
     if frozen:
         diagnostics.append(Diagnostic(

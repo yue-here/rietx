@@ -49,6 +49,7 @@ from importlib import resources
 import gemmi
 import numpy as np
 
+from .. import _atom_paths
 from .._about import DATA_PACKAGE as _DATA_PACKAGE
 from ..backend import get_backend
 
@@ -382,7 +383,7 @@ def written_neutral_diagnostics(structure, *, level: str, code: str,
             written, fallback = written_species(atom.species)
             if fallback is not None:
                 found.setdefault(fallback.species, (fallback, written, []))[2].append(
-                    f"phases.{i}.atoms.{j}.species")
+                    f"{_atom_paths.base(i, phase.atoms, j)}.species")
     out = []
     for fallback, written, where in found.values():
         sign = "+" if fallback.charge > 0 else "-"

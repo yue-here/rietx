@@ -62,6 +62,7 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 
 from .. import _about, _writer, runs
+from .._atom_paths import SEGMENT
 from ..capabilities import capabilities as _capabilities
 from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
@@ -2805,7 +2806,7 @@ class GuiSession:
         p = self._need_project()
         path = str(_need(body, "path"))
         on = bool(body.get("on", True))
-        match = re.fullmatch(r"phases\.(\d+)\.atoms\.(\d+)", path)
+        match = re.fullmatch(rf"phases\.(\d+)\.atoms\.({SEGMENT})", path)
         if match is None:
             raise GuiError(f"{path!r} is not an atom path (phases.I.atoms.J)",
                            where=["path"])
@@ -7147,7 +7148,7 @@ def _export_lost(losses: list, structure: Structure) -> list[dict]:
         for (setting, instead), paths in groups[index].items():
             atoms = list(dict.fromkeys(
                 int(m[1]) for path in paths
-                if (m := re.match(r"phases\.\d+\.atoms\.(\d+)(?:\.|$)", path))))
+                if (m := re.match(rf"phases\.\d+\.atoms\.({SEGMENT})(?:\.|$)", path))))
             if atoms and phase is not None:
                 labels = [phase.atoms[j].label if j < len(phase.atoms)
                           else f"atom {j + 1}" for j in atoms]
@@ -7553,7 +7554,7 @@ def _position_values(ref, path: str, xyz: Any, *, where_atom: str) -> dict:
         raise GuiError(f"the position of {path} is a list of three numbers",
                        where=[path, "xyz"])
     if any(v is None for v in xyz):
-        match = re.fullmatch(r"phases\.(\d+)\.atoms\.(\d+)", path)
+        match = re.fullmatch(rf"phases\.(\d+)\.atoms\.({SEGMENT})", path)
         try:
             atom = ref.structure.phases[int(match.group(1))].atoms[int(match.group(2))]
             stored = [atom.x.value, atom.y.value, atom.z.value]
@@ -7837,7 +7838,7 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
     return changed
 
 
-_ATOM_PATH = re.compile(r"phases\.(\d+)\.atoms\.(\d+)")
+_ATOM_PATH = re.compile(rf"phases\.(\d+)\.atoms\.({SEGMENT})")
 
 
 def _named_atom(ref, path: str) -> tuple[int, int]:

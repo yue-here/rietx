@@ -52,6 +52,7 @@ import re
 
 import numpy as np
 
+from .. import _atom_paths
 from ..schemas.common import Diagnostic, Parameter
 from ..schemas.structure import Moment
 
@@ -2808,11 +2809,11 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
         atom = atoms_by_label.get(label)
         if atom is None:
             continue
-        index = atom[0]
+        base = _atom_paths.base(0, list(atoms_by_label), atom[0])
         if row.get("magnitude_su") is not None:
             out.append(Diagnostic(
                 level="info", code="CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED",
-                where=[f"phases.0.atoms.{index}.moment"],
+                where=[f"{base}.moment"],
                 value=parse_su(row["magnitude_su"])[0],
                 message=(f"{path} states _atom_site_moment.magnitude_su = "
                          f"{row['magnitude_su']} mu_B for site {label!r}. A "
@@ -2824,7 +2825,7 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
         if dropped:
             out.append(Diagnostic(
                 level="info", code="CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED",
-                where=[f"phases.0.atoms.{index}.moment"],
+                where=[f"{base}.moment"],
                 message=(f"{path} states site {label!r}'s moment in the "
                          f"spherical form only, with standard uncertainties "
                          f"({'; '.join(dropped)}). They are not propagated, "
@@ -2840,7 +2841,7 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
             level = "info" if stated in (None, derived) else "warning"
             out.append(Diagnostic(
                 level=level, code="CIF_MAGNETIC_SYMMFORM",
-                where=[f"phases.0.atoms.{index}.moment"],
+                where=[f"{base}.moment"],
                 value=None if stated is None else float(stated),
                 message=(f"{path} states symmform {symmform!r} for site "
                          f"{label!r} ({'unreadable' if stated is None else stated} "

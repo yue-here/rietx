@@ -53,6 +53,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
+from ... import _atom_paths
+from ..._atom_paths import BASE
+
 #: TOPAS's scale over rietx's for a constant-wavelength neutron pattern: TOPAS
 #: states |F|² in barn (10² fm²) where rietx states it in fm² (module docstring).
 NEUTRON_SCALE_FACTOR = 100.0
@@ -189,9 +192,8 @@ def _rows_from(free: Any, structure=None
 
 
 _MOMENT_ANGLE = re.compile(r"\.moment\.dof[1-9]\d*$")
-_SITE_DOF = re.compile(r"^phases\.\d+\.atoms\.\d+\.(dof|adp)\.\d+$")
-_SITE_ROW = re.compile(
-    r"^phases\.(\d+)\.atoms\.(\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23)$")
+_SITE_DOF = re.compile(rf"^{BASE}\.(dof|adp)\.\d+$")
+_SITE_ROW = re.compile(rf"^{BASE}\.(x|y|z|u11|u22|u33|u12|u13|u23)$")
 
 
 def stored_rows(structure, instrument=None) -> list:
@@ -241,9 +243,10 @@ def stored_rows(structure, instrument=None) -> list:
         m = _SITE_ROW.match(path)
         if m is None:
             return None
-        atom = structure.phases[int(m[1])].atoms[int(m[2])]
-        holder = atom if m[3] in ("x", "y", "z") else atom.aniso
-        return None if holder is None else bool(getattr(holder, m[3]).vary)
+        ip, ia = _atom_paths.locate(path, structure.phases)
+        atom = structure.phases[ip].atoms[ia]
+        holder = atom if m[1] in ("x", "y", "z") else atom.aniso
+        return None if holder is None else bool(getattr(holder, m[1]).vary)
 
     def held(e) -> bool:
         if _MOMENT_ANGLE.search(e.path):
@@ -257,7 +260,6 @@ def stored_rows(structure, instrument=None) -> list:
 
 
 _NAME_CHARS = re.compile(r"[^A-Za-z0-9_]")
-_ATOM_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.(.+)$")
 _PHASE_PATH = re.compile(r"^phases\.(\d+)\.(.+)$")
 
 
@@ -368,16 +370,12 @@ class RefinedSet:
         if path in self._names:
             return self._names[path]
         raw = path
-        if m := _ATOM_PATH.match(path):
-            ip, ia, rest = int(m[1]), int(m[2]), m[3]
-            label = None
-            if self.structure is not None:
-                try:
-                    label = self.structure.phases[ip].atoms[ia].label
-                except (IndexError, AttributeError):
-                    label = None
-            label = label or f"a{ia}"
-            raw = (f"p{ip}_" if ip else "") + f"{label}_{rest}"
+        if (at := _atom_paths.split(path)) is not None and at.rest:
+            found = (None if self.structure is None
+                     else _atom_paths.locate(path, self.structure.phases))
+            label = (f"a{at.atom}" if found is None
+                     else self.structure.phases[found[0]].atoms[found[1]].label)
+            raw = (f"p{at.phase}_" if at.phase else "") + f"{label}_{at.rest}"
         elif m := _PHASE_PATH.match(path):
             raw = f"p{m[1]}_{m[2]}"
         elif path.startswith("instrument."):

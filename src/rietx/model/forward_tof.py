@@ -111,6 +111,7 @@ from typing import ClassVar
 
 import numpy as np
 
+from .. import _atom_paths
 from ..backend import get_backend
 from ..crystallography.lattice import cell_volume, d_spacings
 from ..crystallography.structure_factor import (
@@ -1647,7 +1648,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         i1[~valid] = 0
         win[0, :, 0], win[0, :, 1] = i0, i1
 
-        cp = CompiledPhase(reflections=refl, sites=sites, win=win,
+        cp = CompiledPhase(reflections=refl, sites=sites,
+                           atom_bases=_atom_paths.bases(ip, phase.atoms), win=win,
                            fcj_n=np.zeros((1, n), dtype=np.int64))
         # The same off-state gate ``compile_model`` uses, and for the same
         # reason: ext = 0 makes Sabine's E exactly 1.0 in floating point, so a

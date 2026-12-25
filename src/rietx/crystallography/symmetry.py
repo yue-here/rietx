@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 import gemmi
 import numpy as np
 
+from .. import _atom_paths
 from ..schemas.common import Diagnostic
 from .lattice import d_spacings, two_theta_deg
 
@@ -1625,6 +1626,7 @@ def snap_diagnostics(sg: gemmi.SpaceGroup, sites, *, source: str,
     (``cif.CIF_PRINTED_ROUNDING``), so such a file reaches here exact.
     """
     moved: list[tuple[str, float, int, str]] = []
+    labels = [label for label, _ in sites]
     for j, (label, xyz) in enumerate(sites):
         try:
             orbit = site_orbit(sg, np.asarray(xyz, dtype=np.float64), tol=tol)
@@ -1635,7 +1637,7 @@ def snap_diagnostics(sg: gemmi.SpaceGroup, sites, *, source: str,
             raise ValueError(f"site {label!r} in {source}: {exc}") from exc
         if orbit.shift:
             moved.append((label, orbit.shift, orbit.multiplicity,
-                          f"{prefix}.atoms.{j}"))
+                          _atom_paths.under(prefix, labels, j)))
     if not moved:
         return []
     named = ", ".join(f"{lbl} ({shift:.1e} → multiplicity {m})"

@@ -82,6 +82,8 @@ _U = "rxPosU"
 class _Group:
     phase: int
     atoms: tuple[int, ...]
+    #: each atom's path base (``phases.i.atoms.j``), parallel to ``atoms``
+    sites: tuple[str, ...]
     n: int
     dof0: tuple[str, ...]
 
@@ -93,13 +95,14 @@ def _groups(model) -> list[_Group]:
         for group in getattr(msites, "cosited", ()) if msites is not None else ():
             n = msites.n_dofs(group[0])
             if n:
-                out.append(_Group(ip, tuple(group), n, tuple(
-                    f"phases.{ip}.atoms.{j}.moment.dof0" for j in group)))
+                sites = tuple(cp.atom_bases[j] for j in group)
+                out.append(_Group(ip, tuple(group), sites, n,
+                                  tuple(f"{site}.moment.dof0" for site in sites)))
     return out
 
 
 def _site(g: _Group, k: int) -> str:
-    return f"phases.{g.phase}.atoms.{g.atoms[k]}"
+    return g.sites[k]
 
 
 def _scale(result) -> float:

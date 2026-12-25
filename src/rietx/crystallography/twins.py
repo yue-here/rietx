@@ -15,12 +15,14 @@ to the next result they return.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
 import numpy as np
 
+from .. import _atom_paths
+from .._atom_paths import SEGMENT
 from ..schemas.common import Diagnostic
 from ..schemas.params import TieSpec
 from ..schemas.structure import (
@@ -315,7 +317,7 @@ class NumberingMoves(dict):
 
 
 #: An atom's own path at the start of a dot-path: ``phases.i.atoms.j``.
-_ATOM_PATH = re.compile(r"^(phases\.\d+\.atoms\.\d+)(?=\.|$)")
+_ATOM_PATH = re.compile(rf"^(phases\.\d+\.atoms\.{SEGMENT})(?=\.|$)")
 
 #: A phase's own path at the start of a dot-path: ``phases.i``.
 _PHASE_PATH = re.compile(r"^(phases\.\d+)(?=\.|$)")
@@ -389,13 +391,14 @@ def atom_moves(old: Structure | CoordinateSnapshot,
             continue
         if pn != io:
             out[f"phases.{io}"] = f"phases.{pn}"
-        out.update(item_moves(old.phases[io][2], new.phases[pn][2],
-                              f"phases.{io}.atoms.{{}}", f"phases.{pn}.atoms.{{}}"))
+        lo, ln = old.phases[io][2], new.phases[pn][2]
+        out.update(item_moves(lo, ln, lambda j, io=io, lo=lo: _atom_paths.base(io, lo, j),
+                              lambda j, pn=pn, ln=ln: _atom_paths.base(pn, ln, j)))
     return out
 
 
-def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: str,
-               new_path: str | None = None, *,
+def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: Callable[[int], str],
+               new_path: Callable[[int], str] | None = None, *,
                unsure: set[str] | None = None) -> dict[str, str | None]:
     """``{old path: new path, or None}`` for each item of a list whose path changes.
 
@@ -403,7 +406,7 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: str,
     or reordered ahead of another renumbers it (#1264).  ``old_keys`` and
     ``new_keys`` say which item is which, one hashable key per item, matched
     as :func:`_matched_atoms` matches labels.  ``old_path`` and ``new_path``
-    are format strings taking the index (``"phases.0.atoms.{}"``); ``new_path``
+    give the path of the item at an index; ``new_path``
     defaults to ``old_path``, and an item keeping its index is left out either
     way (a renumbered phase is its own key, :func:`atom_moves`).  An item with
     no partner maps to ``None`` where another item now has its number, and is
@@ -424,11 +427,11 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: str,
     for jo in range(len(lo)):
         jn = partner.get(jo)
         if jn is None and unsure is not None and gained:
-            unsure.add(old_path.format(jo))
+            unsure.add(old_path(jo))
         if jn is None and jo >= len(ln):
             continue                          # its number names no item here
         if jn != jo:
-            out[old_path.format(jo)] = None if jn is None else new_path.format(jn)
+            out[old_path(jo)] = None if jn is None else new_path(jn)
     return out
 
 
@@ -476,7 +479,7 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
     out = EntryMoves()
 
     def carry(old_keys, new_keys, path: str) -> None:
-        out.update(item_moves(old_keys, new_keys, path, unsure=out.unsure))
+        out.update(item_moves(old_keys, new_keys, path.format, unsure=out.unsure))
 
     def targets(equations) -> list[str]:
         return [eq.target for eq in equations]
@@ -519,15 +522,6 @@ def renumber_entry(path: str, moves: dict[str, str | None]) -> str | None:
         if path == key or path.startswith(key + "."):
             return None if new is None else new + path[len(key):]
     return path
-
-
-def _atom_index(path: str) -> tuple[int, int] | None:
-    """(phase, atom) of a path on an atom (``phases.i.atoms.j…``), else ``None``."""
-    m = _ATOM_PATH.match(path)
-    if m is None:
-        return None
-    ip, j = (int(k) for k in m.group(1).split(".")[1::2])
-    return ip, j
 
 
 class CarriedRestraints(NamedTuple):
@@ -581,10 +575,9 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     changed = False
 
     def atom_exists(path: str | None) -> bool:
-        at = _atom_index(path or "")
-        if at is None:
+        if path is None or _atom_paths.split(path) is None:
             return path is not None
-        return at[0] < len(phases) and at[1] < len(phases[at[0]].atoms)
+        return _atom_paths.locate(path, phases) is not None
 
     for io, pn in _phase_pairs(so, sn):
         before, after = old.phases[io], new.phases[pn]
@@ -624,9 +617,9 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
         modes = after.distortion_modes
         if modes is not None and modes == before.distortion_modes:
             n_new = len(after.atoms)
-            order = [_atom_index(renumber_path(f"phases.{io}.atoms.{j}", atoms) or "")
-                     for j in range(len(before.atoms))]
-            order = [None if at is None or at[1] >= n_new else at[1] for at in order]
+            order = [_atom_paths.locate(renumber_path(base, atoms) or "", new.phases)
+                     for base in _atom_paths.bases(io, before.atoms)]
+            order = [None if at is None else at[1] for at in order]
             if (None not in order and order != list(range(n_new))
                     and sorted(order) == list(range(n_new))):
                 src = {jn: jo for jo, jn in enumerate(order)}
@@ -681,10 +674,8 @@ def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, atom_exi
              r if path == r.path else r.model_copy(update={"path": path}))
     if prior is not None and r == prior:
         if moved is None:
-            ip, j = _atom_index(r.path) or (0, -1)
-            named = (f" ({old.phases[ip].atoms[j].label})"
-                     if ip < len(old.phases) and 0 <= j < len(old.phases[ip].atoms)
-                     else "")
+            at = _atom_paths.locate(r.path, old.phases)
+            named = "" if at is None else f" ({old.phases[at[0]].atoms[at[1]].label})"
             dropped.append(f"the value restraint on {r.path}{named} of phase {phase!r}")
         return moved
     if prior is None or moved == r:
@@ -883,7 +874,7 @@ def coordinate_snapshot(structure: Structure,
     at = positions or {}
     return CoordinateSnapshot(tuple(
         (p.space_group, p.symmetry_operations, tuple(a.label for a in p.atoms),
-         np.array([at.get(f"phases.{i}.atoms.{j}", (a.x.value, a.y.value, a.z.value))
+         np.array([at.get(_atom_paths.base(i, p.atoms, j), (a.x.value, a.y.value, a.z.value))
                    for j, a in enumerate(p.atoms)],
                   dtype=np.float64).reshape(-1, 3))
         for i, p in enumerate(structure.phases)),
@@ -947,9 +938,10 @@ def numbering_moves(old: Structure | CoordinateSnapshot,
             for kind, bo, bn in bases:
                 if len(bo) == len(bn) and np.array_equal(np.asarray(bo), np.asarray(bn)):
                     continue
-                moves.update(_dof_moves(bo, bn, f"phases.{io}.atoms.{jo}",
-                                        f"phases.{i}.atoms.{jn}", kind))
-                moves.sites[f"phases.{io}.atoms.{jo}"] = f"phases.{i}.atoms.{jn}"
+                was = _atom_paths.base(io, old.phases[io][2], jo)
+                now = _atom_paths.base(i, new.phases[i][2], jn)
+                moves.update(_dof_moves(bo, bn, was, now, kind))
+                moves.sites[was] = now
     return moves
 
 
@@ -1390,7 +1382,7 @@ def merge_site_twins(structure: Structure, *,
                         atom, phase.name, source, xyz, merge, position)
                     diagnostics.append(Diagnostic(
                         level="warning", code="SITE_TWINS_KEPT",
-                        where=[f"phases.{i}.atoms.{j}"], value=merge.gap,
+                        where=[_atom_paths.base(i, phase.atoms, j)], value=merge.gap,
                         message=message, suggestion=suggestion))
                 continue
             notes: list[str] = []
@@ -1401,7 +1393,7 @@ def merge_site_twins(structure: Structure, *,
                 content = _content_change(atom.occ.value, merge)
                 diagnostics.append(Diagnostic(
                     level="warning", code="SITE_TWINS_MERGED",
-                    where=[f"phases.{i}.atoms.{j}"], value=merge.gap,
+                    where=[_atom_paths.base(i, phase.atoms, j)], value=merge.gap,
                     message=(
                         f"{source + ': ' if source else ''}site "
                         f"{atom.label!r} of phase {phase.name!r} was given at "
@@ -1481,7 +1473,7 @@ def renamed_labels(labels: Sequence[str],
 
 def labels_renamed(source: str, phase: str,
                    renames: Sequence[tuple[int, str, str]],
-                   prefix: str = "phases.0") -> Diagnostic:
+                   atoms: Sequence, prefix: str = "phases.0") -> Diagnostic:
     """The ``ATOM_LABELS_RENAMED`` note a reader appends for :func:`renamed_labels`.
 
     ``info``: the rename moves no number, and the note is how a caller learns
@@ -1495,5 +1487,5 @@ def labels_renamed(source: str, phase: str,
                  f"be a parameter path segment), so each is renamed: {said}."),
         suggestion=("Refer to these atoms by their new labels, or give each "
                     "atom its own label in the file and read it again."),
-        where=[f"{prefix}.atoms.{k}.label" for k, _, _ in renames],
+        where=[f"{_atom_paths.under(prefix, atoms, k)}.label" for k, _, _ in renames],
         value=float(len(renames)))

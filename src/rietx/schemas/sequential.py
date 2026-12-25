@@ -28,6 +28,7 @@ from typing import ClassVar, Literal
 
 from pydantic import Field, model_validator
 
+from .._atom_paths import SEGMENT
 from .._nearmiss import check_choice, did_you_mean
 from .._norow import HOLD_CODES, no_such_name
 from ..report.schemas import MomentEvidence
@@ -575,7 +576,7 @@ class QPATrajectory(Trajectory):
 
 
 #: A phase, and an atom of it, at the start of a dot-path.
-_NAMED_PATH = re.compile(r"^phases\.(\d+)(?:\.atoms\.(\d+))?(?=\.|$)")
+_NAMED_PATH = re.compile(rf"^phases\.(\d+)(?:\.atoms\.({SEGMENT}))?(?=\.|$)")
 
 
 def _own_path(entry: SeriesEntry, path: str) -> str | None:

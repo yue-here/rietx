@@ -54,6 +54,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import _atom_paths
 from ..backend import get_backend
 from ..schemas.common import Diagnostic
 from ..schemas.structure import Phase
@@ -244,7 +245,7 @@ def _multiplicity_kept_diagnostics(structure, split: list, *, joint: bool = Fals
             on_position = occ * m_fit / m_now
             out.append(Diagnostic(
                 level="warning", code="SITE_MULTIPLICITY_KEPT",
-                where=[f"phases.{i}.atoms.{j}"],
+                where=[_atom_paths.base(i, phase.atoms, j)],
                 value=occ * (m_fit - m_now),
                 message=(
                     f"site {atom.label!r} of phase {phase.name!r} was fitted at "

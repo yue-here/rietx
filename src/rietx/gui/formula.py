@@ -39,6 +39,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from .._atom_paths import SEGMENT
 from ..params.expression import (
     BinOp,
     Call,
@@ -57,7 +58,7 @@ from ..params.vector import VAR_PREFIX
 #: middle of a dotted name from starting a match.
 _NAME = re.compile(r"(?<![\w.])([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)")
 #: an atom's own value, whose last segment names its field
-_ATOM_PATH = re.compile(r"^phases\.\d+\.atoms\.\d+\.(occ|biso)$")
+_ATOM_PATH = re.compile(rf"^phases\.\d+\.atoms\.{SEGMENT}\.(occ|biso)$")
 #: the stand-in a parameter's name becomes for the parse
 _STAND_IN = "__rx_p{}"
 

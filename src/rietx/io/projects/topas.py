@@ -165,6 +165,8 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
+from ... import _atom_paths
+from ..._atom_paths import SEGMENT
 from ...crystallography.symmetry import (
     OperatorGroup,
     get_spacegroup,
@@ -3936,7 +3938,7 @@ def read_topas_inp(path: str | Path, *,
     # `structure_from_cif` shape), and each translated origin suffix keyed to
     # the phase. Collected here and emitted once at the end, so N atoms sharing
     # a rewrite are one diagnostic, not N.
-    species_rewrites: dict[str, tuple[str, list[str]]] = {}
+    species_rewrites: dict[str, tuple[str, list[tuple[int, int]]]] = {}
     origin_translations: list[tuple[str, str, str]] = []
     #: ``(phase, space group, key, the key it is coupled to, how the file wrote
     #: it)`` — see :func:`_symmetry_reproduces` for why the space group travels
@@ -4365,10 +4367,10 @@ def read_topas_inp(path: str | Path, *,
                     vary["occ"] = occ_read.vary
                 norm_species = normalize_species(species)
                 if norm_species != species:
-                    # path to this atom-to-be: this phase's future index, this
-                    # site's index within it (both before their appends)
+                    # this atom-to-be: this phase's future index, this site's
+                    # index within it (both before their appends)
                     species_rewrites.setdefault(species, (norm_species, []))[1].append(
-                        f"phases.{len(model.phases)}.atoms.{len(phase.sites)}.species")
+                        (len(model.phases), len(phase.sites)))
                 site_stated = {**reads, **stated}
                 if occ_read is not None:
                     site_stated["occ"] = occ_read
@@ -4467,11 +4469,12 @@ def read_topas_inp(path: str | Path, *,
                            "file, or write each value as a number in place of "
                            "its equation or name, which drops any tie it states.",
                 where=where))
-        for raw, (canonical, where) in species_rewrites.items():
+        for raw, (canonical, sites) in species_rewrites.items():
             diagnostics.append(Diagnostic(
                 level="info", code="TOPAS_SPECIES_NORMALISED",
                 message=f"Species {raw!r} in {path} was read as {canonical!r}.",
-                where=where))
+                where=[f"{_atom_paths.base(ip, _built_labels(model.phases[ip]), j)}.species"
+                       for ip, j in sites]))
         # The coupled-edge arm. `b = Get(a);` is *read* now where it used to
         # refuse the whole file, and the trade costs the tie: resolution copies
         # `a`'s number into `b` and nothing carries "these move together". Where
@@ -4857,6 +4860,15 @@ def _nuclear_groups(model: TopasModel, phases_in, specs) -> dict:
     return out
 
 
+def _built_labels(phase: TopasPhase) -> list[str]:
+    """The labels :func:`to_structure` gives a phase's atoms: the file's site
+    names, with one that repeats or cannot be a path segment renamed."""
+    labels = [site.label for site in phase.sites]
+    for k, _, new in renamed_labels(labels, [site.species for site in phase.sites]):
+        labels[k] = new
+    return labels
+
+
 def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
                                 group_from_file=frozenset(),
                                 nuclear_groups=None) -> list[Diagnostic]:
@@ -4919,7 +4931,7 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
         moment_sites = [s for s in ph.sites if s.moment is not None]
         out.append(Diagnostic(
             level="info", code="TOPAS_MOMENT_CONVENTION",
-            where=[f"phases.{ip}.atoms.{j}.moment"
+            where=[f"{_atom_paths.base(ip, _built_labels(ph), j)}.moment"
                    for j, s in enumerate(ph.sites) if s.moment is not None],
             message=(f"{path}: phase {ph.name!r}: mlx, mly and mlz on "
                      f"{', '.join(repr(s.label) for s in moment_sites)} were "
@@ -4938,7 +4950,8 @@ def _magnetic_build_diagnostics(model: TopasModel, phases_in, specs,
         if g_free:
             out.append(Diagnostic(
                 level="warning", code="TOPAS_MOMENT_G_HELD",
-                where=[f"phases.{ip}.atoms.{j}.moment.g" for j, _ in g_free],
+                where=[f"{_atom_paths.base(ip, _built_labels(ph), j)}.moment.g"
+                       for j, _ in g_free],
                 message=(f"{path}: phase {ph.name!r}: the file refines the "
                          f"Landé g (mg) on "
                          + ", ".join(f"{s.label!r} (g = {s.moment['mg']:g})"
@@ -5345,7 +5358,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 atoms[k].label = new
             if renames and diagnostics is not None:
                 diagnostics.append(labels_renamed(
-                    model.path or "<model>", ph.name, renames,
+                    model.path or "<model>", ph.name, renames, atoms,
                     prefix=f"phases.{len(phases)}"))
             phases.append(rx.Phase(
                 name=ph.name,
@@ -5438,7 +5451,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
             diagnostics.append(Diagnostic(
                 level="info", code="TOPAS_MAGNETIC_PART_MERGED",
                 where=[f"phases.{ip}.magnetic_symmetry"] + [
-                    f"phases.{ip}.atoms.{j}.moment"
+                    f"{_atom_paths.base(ip, _built_labels(ph), j)}.moment"
                     for j, s in enumerate(ph.sites) if s.label in labels],
                 message=(f"{model.path or '<model>'}: str {part.name!r} was "
                          f"read as the magnetic half of {ph.name!r} and merged "
@@ -6195,7 +6208,7 @@ def _snapped_xyz(sg, atom) -> list[float]:
 
 
 #: A site's displacement, ADP or moment DOF.
-_SITE_DOF = re.compile(r"\.atoms\.\d+\.(dof\.|adp\.|moment\.)")
+_SITE_DOF = re.compile(rf"\.atoms\.{SEGMENT}\.(dof\.|adp\.|moment\.)")
 
 
 def _flags_misstate_the_table(structure: Structure) -> bool:
@@ -6224,7 +6237,7 @@ def _flags_misstate_the_table(structure: Structure) -> bool:
         for name in ("a", "b", "c", "alpha", "beta", "gamma"):
             plain[f"{base}.cell.{name}"] = getattr(phase.cell, name)
         for ia, atom in enumerate(phase.atoms):
-            site = f"{base}.atoms.{ia}"
+            site = _atom_paths.base(ip, phase.atoms, ia)
             for name in ("x", "y", "z", "occ"):
                 plain[f"{site}.{name}"] = getattr(atom, name)
             if atom.aniso is None:

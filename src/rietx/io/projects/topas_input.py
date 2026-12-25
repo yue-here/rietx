@@ -33,6 +33,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from ... import _atom_paths
 from ...model.profiles.caglioti import _MIN_GAMMA_G2  # the Γ_G² clamp, deg²
 from .topas_refined import (
     Affine,
@@ -91,8 +92,8 @@ def _p(ip: int, rest: str) -> str:
     return f"phases.{ip}.{rest}"
 
 
-def _a(ip: int, ia: int, rest: str) -> str:
-    return f"phases.{ip}.atoms.{ia}.{rest}"
+def _a(ip: int, phase, ia: int, rest: str) -> str:
+    return f"{_atom_paths.base(ip, phase.atoms, ia)}.{rest}"
 
 
 # ----------------------------------------------------------------- moments
@@ -130,7 +131,7 @@ def _moment_component_items(phase, ip, ia, atom, refined: RefinedSet,
             else np.zeros(0))
     dof_aff = []
     for k in range(n):
-        path = _a(ip, ia, f"moment.dof{k}")
+        path = _a(ip, phase, ia, f"moment.dof{k}")
         value = (refined.rows[path].value if refined.rows is not None
                  and path in refined.rows else float(seed[k]))
         dof_aff.append(refined.affine(path, value))
@@ -168,7 +169,7 @@ def _site_items(phase, ip, ia, atom, refined, *, label, species, xyz_aff, xyz_no
     for key, aff, now in zip(("x", "y", "z"), xyz_aff, xyz_now):
         items += [f" {key} ", Slot(aff, 1.0, now,
                                    path=None if moment_rotation is not None
-                                   or label != atom.label else _a(ip, ia, key))]
+                                   or label != atom.label else _a(ip, phase, ia, key))]
     items += [f" occ {species} ", Slot(occ_aff, 1.0, atom.occ.value)]
     if aniso is not None:
         items.append(f" beq ! {_number(atom.biso.value)}")
@@ -184,10 +185,10 @@ def _site_items(phase, ip, ia, atom, refined, *, label, species, xyz_aff, xyz_no
     return items
 
 
-def _aniso_affines(refined, ip, ia, atom):
+def _aniso_affines(refined, ip, phase, ia, atom):
     if atom.aniso is None:
         return None
-    return [(refined.affine(_a(ip, ia, k), getattr(atom.aniso, k).value),
+    return [(refined.affine(_a(ip, phase, ia, k), getattr(atom.aniso, k).value),
              getattr(atom.aniso, k).value) for k in _ADP_KEYS]
 
 
@@ -285,20 +286,20 @@ def phase_items(structure, ip, phase, refined: RefinedSet, *, scale_factor: floa
             snapped = _snapped_xyz(sg, atom)
             items += _site_items(
                 phase, ip, ia, atom, refined, label=atom.label, species=species,
-                xyz_aff=[refined.affine(_a(ip, ia, k), getattr(atom, k).value)
+                xyz_aff=[refined.affine(_a(ip, phase, ia, k), getattr(atom, k).value)
                          + (now - getattr(atom, k).value)
                          for k, now in zip(("x", "y", "z"), snapped)],
                 xyz_now=snapped,
-                occ_aff=refined.affine(_a(ip, ia, "occ"), atom.occ.value),
-                biso_aff=refined.affine(_a(ip, ia, "biso"), atom.biso.value),
-                aniso=_aniso_affines(refined, ip, ia, atom),
+                occ_aff=refined.affine(_a(ip, phase, ia, "occ"), atom.occ.value),
+                biso_aff=refined.affine(_a(ip, phase, ia, "biso"), atom.biso.value),
+                aniso=_aniso_affines(refined, ip, phase, ia, atom),
                 moment_rotation=None, with_moment=with_moment,
                 mag_only=part == "magnetic")
             continue
         # P1: every image of the site, each tied to the parameters of the site
-        xyz_aff = [refined.affine(_a(ip, ia, k), getattr(atom, k).value)
+        xyz_aff = [refined.affine(_a(ip, phase, ia, k), getattr(atom, k).value)
                    for k in ("x", "y", "z")]
-        aniso = _aniso_affines(refined, ip, ia, atom)
+        aniso = _aniso_affines(refined, ip, phase, ia, atom)
         maps = _image_maps(phase, atom)
         labels = _p1_labels(atom.label, len(maps), taken)
         for k, (rot, tran, shift, axial) in enumerate(maps):
@@ -317,8 +318,8 @@ def phase_items(structure, ip, phase, refined: RefinedSet, *, scale_factor: floa
             items += _site_items(
                 phase, ip, ia, atom, refined, label=label, species=species,
                 xyz_aff=img, xyz_now=now,
-                occ_aff=refined.affine(_a(ip, ia, "occ"), atom.occ.value),
-                biso_aff=refined.affine(_a(ip, ia, "biso"), atom.biso.value),
+                occ_aff=refined.affine(_a(ip, phase, ia, "occ"), atom.occ.value),
+                biso_aff=refined.affine(_a(ip, phase, ia, "biso"), atom.biso.value),
                 aniso=img_aniso, moment_rotation=axial, with_moment=with_moment,
                 mag_only=part == "magnetic")
     return items

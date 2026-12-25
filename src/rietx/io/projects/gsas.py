@@ -88,6 +88,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ... import _atom_paths
 from ...crystallography.symmetry import setting_diagnostics
 from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
@@ -1571,13 +1572,12 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
             f"({exc}).  The cell and sites are on `model.phases`") from exc
     frozen: list[int] = []
 
-    rewrites: dict[str, tuple[str, list[str]]] = {}
+    rewrites: dict[str, tuple[str, list[int]]] = {}
     sites: list[dict] = []
     for i, atom in enumerate(chosen.atoms):
         species = normalize_species(atom.species)
         if species != atom.species:
-            rewrites.setdefault(atom.species, (species, []))[1].append(
-                f"phases.0.atoms.{i}.species")
+            rewrites.setdefault(atom.species, (species, []))[1].append(i)
         xyz = np.array([atom.x, atom.y, atom.z])
         movable = len(coordinate_basis(stabilizer_rotations(sg, xyz))) > 0
         if atom.refine_xyz and not movable:
@@ -1602,10 +1602,11 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                              [site["species"] for site in sites])
     for k, _, new in renames:
         sites[k]["label"] = new
+    labels = [site["label"] for site in sites]
     if renames and diagnostics is not None:
         diagnostics.append(labels_renamed(
             model.path or "<model>", chosen.name or f"phase {chosen.number}",
-            renames))
+            renames, labels))
     try:
         structure = rx.Structure(phases=[rx.Phase(
             name=chosen.name or f"phase {chosen.number}",
@@ -1645,7 +1646,7 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                                  source=model.path or "<model>")
     if diagnostics is not None:
         named = model.path or "<model>"
-        for raw, (canonical, wheres) in rewrites.items():
+        for raw, (canonical, places) in rewrites.items():
             why = ("The isotope number after the underscore is the mass "
                    "number, now in front." if "_" in raw else
                    "The upper-case token is now in IUCr spelling.")
@@ -1653,7 +1654,7 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                 level="info", code="GSAS_EXP_SPECIES_NORMALISED",
                 message=f"Species {raw!r} in {named} was read as "
                         f"{canonical!r}. {why}",
-                where=wheres))
+                where=[f"{_atom_paths.base(0, labels, i)}.species" for i in places]))
         if frozen:
             diagnostics.append(Diagnostic(
                 level="info", code="GSAS_EXP_COORDINATES_SYMMETRY_FIXED",
@@ -1661,7 +1662,7 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                     f"{named}: {len(frozen)} site(s) carry GSAS's X refine "
                     f"flag but sit on fully fixed special positions "
                     f"({', '.join(sites[i]['label'] for i in frozen)})."),
-                where=[f"phases.0.atoms.{i}.x" for i in frozen]))
+                where=[f"{_atom_paths.base(0, labels, i)}.x" for i in frozen]))
     return structure
 
 
@@ -2054,7 +2055,7 @@ def from_structure(structure: Structure, *, title: str = "",
 
         contents: dict[str, float] = {}
         for i, atom in enumerate(phase.atoms):
-            site = f"{where}.atoms.{i}"
+            site = _atom_paths.under(where, phase.atoms, i)
             if atom.aniso is not None:
                 raise ValueError(
                     f"{site} ({atom.label!r}) is anisotropic, and to_structure "

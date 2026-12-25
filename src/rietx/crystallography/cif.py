@@ -13,6 +13,7 @@ from typing import NamedTuple
 import gemmi
 import numpy as np
 
+from .. import _atom_paths
 from ..schemas.common import Diagnostic, Parameter
 from ..schemas.structure import (
     BISO_SEED,
@@ -1195,7 +1196,7 @@ def _locate(diagnostics, atoms, codes, *, start=0, repeats=None) -> None:
         d = diagnostics[n]
         if d.code in codes:
             diagnostics[n] = d.model_copy(update={"where": [
-                f"phases.0.atoms.{k}" for k in map(final, d.where)
+                _atom_paths.base(0, atoms, k) for k in map(final, d.where)
                 if k is not None]})
 
 
@@ -2541,7 +2542,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                 if diagnostics is not None:
                     diagnostics.append(Diagnostic(
                         level="info", code="CIF_MAGNETIC_MOMENT_ON_ALLOWED",
-                        where=[f"phases.0.atoms.{j}.moment"], value=shift,
+                        where=[f"{_atom_paths.base(0, atoms, j)}.moment"], value=shift,
                         message=(
                             f"{path}: site {label!r}'s moment "
                             f"{[round(v, 6) for v in before]} mu_B lies off "
@@ -2578,7 +2579,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         # that sets the allowed tensors is the final position's
         projected = _project_printed_adps(sg, atoms, _aniso_statements(source))
         if projected and diagnostics is not None:
-            diagnostics.append(_adp_projected_diagnostic(path, projected))
+            diagnostics.append(_adp_projected_diagnostic(path, atoms, projected))
 
     if diagnostics is not None:
         # after the last site is merged or dropped, so every path below names
@@ -2595,14 +2596,14 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             renamed = labels_renamed(
                 path, phase_name or (small.name.strip() or "phase_1"), renames)
             diagnostics.append(renamed.model_copy(update={"where": [
-                f"phases.0.atoms.{index[new]}.label"
+                f"{_atom_paths.base(0, atoms, index[new])}.label"
                 for _, _, new in renames if new in index]}))
         for raw, (canonical, note, labels) in rewrites.items():
             diagnostics.append(Diagnostic(
                 level="info", code="CIF_SPECIES_NORMALISED",
                 message=(f"Species {raw!r} in {path} was read as "
                          f"{canonical!r} ({note})."),
-                where=[f"phases.0.atoms.{index[label]}.species"
+                where=[f"{_atom_paths.base(0, atoms, index[label])}.species"
                        for label in labels if label in index]))
         diagnostics.extend(snap_diagnostics(
             sg, [(a.label, (a.x.value, a.y.value, a.z.value)) for a in atoms],
@@ -2621,7 +2622,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                 message=(f"{path}: {_sites(len(kept))} in the file and "
                          f"{'was' if len(kept) == 1 else 'were'} read as U_eq; "
                          f"pass aniso=True to keep {'it' if len(kept) == 1 else 'them'}."),
-                where=[f"phases.0.atoms.{k}.biso" for k in kept]))
+                where=[f"{_atom_paths.base(0, atoms, k)}.biso" for k in kept]))
 
     phase = Phase(
         # gemmi names a bare `data_` block " ", which is no name
@@ -2872,7 +2873,8 @@ def _project_printed_adps(sg, atoms: list[Atom],
     return moved
 
 
-def _adp_projected_diagnostic(path: str, moved: list[tuple[int, str, list[str], float]]
+def _adp_projected_diagnostic(path: str, atoms: list[Atom],
+                              moved: list[tuple[int, str, list[str], float]]
                               ) -> Diagnostic:
     named = ", ".join(f"{label} ({', '.join(n.upper() for n in names)})"
                       for _, label, names, _ in moved[:4])
@@ -2881,7 +2883,7 @@ def _adp_projected_diagnostic(path: str, moved: list[tuple[int, str, list[str], 
     largest = max(shift for *_, shift in moved)
     return Diagnostic(
         level="info", code="CIF_ADP_SYMMETRY_PROJECTED",
-        where=[f"phases.0.atoms.{j}.{n}" for j, _, names, _ in moved for n in names],
+        where=[f"{_atom_paths.base(0, atoms, j)}.{n}" for j, _, names, _ in moved for n in names],
         value=largest,
         message=(f"{path}: {len(moved)} site(s) print U^ij that miss the form "
                  f"their site symmetry allows by no more than the file's own "

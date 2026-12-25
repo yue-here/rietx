@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import _atom_paths
 from ..backend import get_backend
 from ..crystallography.lattice import direct_metric_tensor
 from ..optimize import lapack
@@ -88,6 +89,7 @@ PLANE_DEGENERATE_REL = 1e-6
 @dataclass
 class _Bond:
     phase: int
+    bases: tuple[str, ...]  # ``_atom_paths.bases`` of the phase, all its atoms
     i: int
     j: int
     R: np.ndarray  # (3,3) frozen rotation for the atom_j image
@@ -104,6 +106,7 @@ class _Bond:
 @dataclass
 class _Angle:
     phase: int
+    bases: tuple[str, ...]  # ``_atom_paths.bases`` of the phase, all its atoms
     i: int
     j: int  # vertex
     k: int
@@ -231,6 +234,7 @@ class _Plane:
     """
 
     phase: int
+    bases: tuple[str, ...]  # ``_atom_paths.bases`` of the phase, all its atoms
     atoms: list
     R: list
     t: list
@@ -255,6 +259,7 @@ class _Torsion:
     """
 
     phase: int
+    bases: tuple[str, ...]  # ``_atom_paths.bases`` of the phase, all its atoms
     atoms: list
     R: list
     t: list
@@ -282,9 +287,8 @@ def _item_paths(it) -> tuple[str, ...]:
         return tuple(it.paths)    # its own paths, no cell
     atoms = (it.i, it.j) if isinstance(it, _Bond) else (
         (it.i, it.j, it.k) if isinstance(it, _Angle) else tuple(it.atoms))
-    ip = it.phase
-    return (tuple(f"phases.{ip}.cell.{k}" for k in _CELL_NAMES)
-            + tuple(f"phases.{ip}.atoms.{j}.{c}" for j in dict.fromkeys(atoms)
+    return (tuple(f"phases.{it.phase}.cell.{k}" for k in _CELL_NAMES)
+            + tuple(f"{it.bases[j]}.{c}" for j in dict.fromkeys(atoms)
                     for c in _XYZ))
 
 
@@ -347,6 +351,7 @@ def resolve_phase_restraints(phase, ip: int, sites, cell,
     # an in-place change to the lists re-ran no validator
     phase._check_restraint_atoms()
     index = {a.label: j for j, a in enumerate(phase.atoms)}
+    bases = _atom_paths.bases(ip, phase.atoms)
     for k, r in enumerate(phase.restraints):
         at = [index[label] for _, label in restraint_atoms(r)]
         if isinstance(r, (BondRestraint, TetherRestraint, AntiBumpRestraint)):
@@ -363,7 +368,7 @@ def resolve_phase_restraints(phase, ip: int, sites, cell,
                 findings.extend(_fixed_body_findings(
                     phase, k, "bond", at,
                     [(eye, zero), (rot, tr + n)]))
-            out.append(_Bond(ip, i, j, rot, tr, n,
+            out.append(_Bond(ip, bases, i, j, rot, tr, n,
                              target, r.sigma, r.weight, side))
         elif isinstance(r, AngleRestraint):
             i, j, m = at
@@ -375,7 +380,7 @@ def resolve_phase_restraints(phase, ip: int, sites, cell,
             findings.extend(_fixed_body_findings(
                 phase, k, "angle", at,
                 [(ri, ti + ni), (eye, zero), (rk, tk + nk)]))
-            out.append(_Angle(ip, i, j, m,
+            out.append(_Angle(ip, bases, i, j, m,
                              ri, ti, ni, rk, tk, nk,
                              r.target_deg, r.sigma, r.weight))
         elif isinstance(r, (PlanarityRestraint, TorsionRestraint)):
@@ -524,7 +529,7 @@ def _resolve_plane(phase, ip, sites, cell, g, r, at) -> _Plane:
             f"{lam[1]:.3g}, {lam[2]:.3g} Å²), so no plane normal is defined: the "
             "points lie on a line, or spread alike in every direction; restrain "
             "a set that is close to one plane, or use bond and angle restraints")
-    return _Plane(ip, list(at), Rs, ts, ns, r.sigma, r.weight,
+    return _Plane(ip, _atom_paths.bases(ip, phase.atoms), list(at), Rs, ts, ns, r.sigma, r.weight,
                   vec[:, 0].copy())
 
 
@@ -550,8 +555,8 @@ def _resolve_torsion(phase, ip, sites, cell, g, r, at) -> _Torsion:
         ts.append(t)
         ns.append(n)
         prev = rot @ _atom_xyz(phase, j) + t + n
-    item = _Torsion(ip, list(at), Rs, ts, ns, float(r.target_deg),
-                    r.sigma, r.weight)
+    item = _Torsion(ip, _atom_paths.bases(ip, phase.atoms), list(at), Rs, ts, ns,
+                    float(r.target_deg), r.sigma, r.weight)
     values = _phase_values(phase, ip, cell)
     if not _torsion_defined(item, values):
         labels = list(r.atoms)
@@ -567,9 +572,9 @@ def _phase_values(phase, ip: int, cell) -> dict:
     """The value dict a host-side geometry function reads, for one phase."""
     out = {f"phases.{ip}.cell.{k}": float(v) for k, v in zip(_CELL_NAMES, cell,
                                                               strict=True)}
-    for j, a in enumerate(phase.atoms):
+    for base, a in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms, strict=True):
         for c in _XYZ:
-            out[f"phases.{ip}.atoms.{j}.{c}"] = float(getattr(a, c).value)
+            out[f"{base}.{c}"] = float(getattr(a, c).value)
     return out
 
 
@@ -690,7 +695,7 @@ def _plane_distances(it: "_Plane", values: dict):
     ip = it.phase
     amat = cartesian_frame(_cell_tuple(values, ip))
     pts = xp.stack([
-        xp.matmul(amat, xp.asarray(R) @ _xyz_traced(values, ip, j, xp)
+        xp.matmul(amat, xp.asarray(R) @ _xyz_traced(values, it.bases, j, xp)
                   + xp.asarray(t) + xp.asarray(n))
         for j, R, t, n in zip(it.atoms, it.R, it.t, it.n, strict=True)])
     d = pts - xp.sum(pts, axis=0) / len(it.atoms)
@@ -716,7 +721,7 @@ def _torsion_deviation_traced(it: "_Torsion", values: dict):
     xp = get_backend()
     ip = it.phase
     amat = cartesian_frame(_cell_tuple(values, ip))
-    p = [xp.matmul(amat, xp.asarray(R) @ _xyz_traced(values, ip, j, xp)
+    p = [xp.matmul(amat, xp.asarray(R) @ _xyz_traced(values, it.bases, j, xp)
                    + xp.asarray(t) + xp.asarray(n))
          for j, R, t, n in zip(it.atoms, it.R, it.t, it.n, strict=True)]
     b1, b2, b3 = p[1] - p[0], p[2] - p[1], p[3] - p[2]
@@ -737,15 +742,15 @@ def _cell_tuple(values: dict, ip: int) -> tuple:
     return tuple(values[f"phases.{ip}.cell.{k}"] for k in _CELL_NAMES)
 
 
-def _xyz_traced(values: dict, ip: int, j: int, xp):
-    return xp.stack([values[f"phases.{ip}.atoms.{j}.{c}"] for c in _XYZ])
+def _xyz_traced(values: dict, bases: tuple[str, ...], j: int, xp):
+    return xp.stack([values[f"{bases[j]}.{c}"] for c in _XYZ])
 
 
 def _bond_distance(it: _Bond, values: dict):
     xp = get_backend()
     ip = it.phase
-    x_i = _xyz_traced(values, ip, it.i, xp)
-    x_j = _xyz_traced(values, ip, it.j, xp)
+    x_i = _xyz_traced(values, it.bases, it.i, xp)
+    x_j = _xyz_traced(values, it.bases, it.j, xp)
     dx = xp.asarray(it.R) @ x_j + xp.asarray(it.t) + xp.asarray(it.n) - x_i
     g = direct_metric_tensor(*_cell_tuple(values, ip))
     return xp.sqrt(dx @ (g @ dx))
@@ -754,9 +759,9 @@ def _bond_distance(it: _Bond, values: dict):
 def _angle_deg(it: _Angle, values: dict):
     xp = get_backend()
     ip = it.phase
-    x_i = _xyz_traced(values, ip, it.i, xp)
-    x_j = _xyz_traced(values, ip, it.j, xp)
-    x_k = _xyz_traced(values, ip, it.k, xp)
+    x_i = _xyz_traced(values, it.bases, it.i, xp)
+    x_j = _xyz_traced(values, it.bases, it.j, xp)
+    x_k = _xyz_traced(values, it.bases, it.k, xp)
     u = xp.asarray(it.Ri) @ x_i + xp.asarray(it.ti) + xp.asarray(it.ni) - x_j
     v = xp.asarray(it.Rk) @ x_k + xp.asarray(it.tk) + xp.asarray(it.nk) - x_j
     g = direct_metric_tensor(*_cell_tuple(values, ip))
@@ -796,15 +801,15 @@ def _metric_g_derivs(cell) -> list[np.ndarray]:
     ]
 
 
-def _xyz_np(values: dict, ip: int, j: int) -> np.ndarray:
-    return np.array([values[f"phases.{ip}.atoms.{j}.{c}"] for c in _XYZ],
+def _xyz_np(values: dict, bases: tuple[str, ...], j: int) -> np.ndarray:
+    return np.array([values[f"{bases[j]}.{c}"] for c in _XYZ],
                     dtype=np.float64)
 
 
 def _bond_value_np(it: _Bond, values: dict) -> float:
     ip = it.phase
     g = _metric_g(_cell_tuple(values, ip))
-    dx = it.R @ _xyz_np(values, ip, it.j) + it.t + it.n - _xyz_np(values, ip, it.i)
+    dx = it.R @ _xyz_np(values, it.bases, it.j) + it.t + it.n - _xyz_np(values, it.bases, it.i)
     return math.sqrt(float(dx @ (g @ dx)))
 
 
@@ -817,8 +822,8 @@ def _angle_geometry_np(it: _Angle, values: dict):
     ip = it.phase
     cell = _cell_tuple(values, ip)
     g = _metric_g(cell)
-    u = it.Ri @ _xyz_np(values, ip, it.i) + it.ti + it.ni - _xyz_np(values, ip, it.j)
-    v = it.Rk @ _xyz_np(values, ip, it.k) + it.tk + it.nk - _xyz_np(values, ip, it.j)
+    u = it.Ri @ _xyz_np(values, it.bases, it.i) + it.ti + it.ni - _xyz_np(values, it.bases, it.j)
+    v = it.Rk @ _xyz_np(values, it.bases, it.k) + it.tk + it.nk - _xyz_np(values, it.bases, it.j)
     gu, gv = g @ u, g @ v
     su, sv, p = float(u @ gu), float(v @ gv), float(u @ gv)
     root = math.sqrt(su * sv) if su > 0.0 and sv > 0.0 else 0.0
@@ -885,7 +890,7 @@ def _plane_geometry_np(it: _Plane, values: dict):
     ip = it.phase
     cell = _cell_tuple(values, ip)
     amat = np.asarray(cartesian_frame(cell), dtype=np.float64)
-    frac = np.array([R @ _xyz_np(values, ip, j) + t + n for j, R, t, n
+    frac = np.array([R @ _xyz_np(values, it.bases, j) + t + n for j, R, t, n
                      in zip(it.atoms, it.R, it.t, it.n, strict=True)])
     d = frac @ amat.T
     d = d - d.mean(axis=0)
@@ -921,7 +926,7 @@ def _plane_row_partials(r_phys, row0, it, values, idx, pref) -> None:
         coef = (np.arange(n_pts) == k) - 1.0 / n_pts - d @ pd[k]
         g = coef[:, None] * normal[None, :] - dist[:, None] * pd[k][None, :]
         for m, (j, R) in enumerate(zip(it.atoms, it.R, strict=True)):
-            _scatter_xyz(r_phys, row, idx, ip, j, pref * (R.T @ (amat.T @ g[m])))
+            _scatter_xyz(r_phys, row, idx, it.bases, j, pref * (R.T @ (amat.T @ g[m])))
         cell_row = []
         for gq in dg:
             da = 0.5 * a_inv_t @ gq
@@ -929,9 +934,9 @@ def _plane_row_partials(r_phys, row0, it, values, idx, pref) -> None:
         _scatter_cell(r_phys, row, idx, ip, cell_row)
 
 
-def _scatter_xyz(r_phys, row, idx, ip, j, vec3) -> None:
+def _scatter_xyz(r_phys, row, idx, bases, j, vec3) -> None:
     for c, name in enumerate(_XYZ):
-        r_phys[row, idx[f"phases.{ip}.atoms.{j}.{name}"]] += vec3[c]
+        r_phys[row, idx[f"{bases[j]}.{name}"]] += vec3[c]
 
 
 def _scatter_cell(r_phys, row, idx, ip, vals6) -> None:
@@ -943,7 +948,7 @@ def _bond_row_partials(r_phys, row, it, values, idx, pref) -> None:
     ip = it.phase
     cell = _cell_tuple(values, ip)
     g = _metric_g(cell)
-    dx = it.R @ _xyz_np(values, ip, it.j) + it.t + it.n - _xyz_np(values, ip, it.i)
+    dx = it.R @ _xyz_np(values, it.bases, it.j) + it.t + it.n - _xyz_np(values, it.bases, it.i)
     gdx = g @ dx
     d = math.sqrt(float(dx @ gdx))
     if d <= 0.0:  # coincident atoms: leave the row zero (dead but not a crash)
@@ -953,8 +958,8 @@ def _bond_row_partials(r_phys, row, it, values, idx, pref) -> None:
     if (it.side == "max" and d <= it.target) or (it.side == "min" and d >= it.target):
         return
     # ∂d/∂x_i = −(GΔx)/d ; ∂d/∂x_j = Rᵀ(GΔx)/d ; ∂d/∂cell_q = ΔxᵀG_q Δx / 2d
-    _scatter_xyz(r_phys, row, idx, ip, it.i, pref * (-gdx / d))
-    _scatter_xyz(r_phys, row, idx, ip, it.j, pref * (it.R.T @ gdx / d))
+    _scatter_xyz(r_phys, row, idx, it.bases, it.i, pref * (-gdx / d))
+    _scatter_xyz(r_phys, row, idx, it.bases, it.j, pref * (it.R.T @ gdx / d))
     _scatter_cell(r_phys, row, idx, ip,
                   [pref * float(dx @ (gq @ dx)) / (2.0 * d)
                    for gq in _metric_g_derivs(cell)])
@@ -975,9 +980,9 @@ def _angle_row_partials(r_phys, row, it, values, idx, pref) -> None:
     dth_du = fac * (gv - (p / su) * gu) / root
     dth_dv = fac * (gu - (p / sv) * gv) / root
     ip = it.phase
-    _scatter_xyz(r_phys, row, idx, ip, it.i, pref * (it.Ri.T @ dth_du))
-    _scatter_xyz(r_phys, row, idx, ip, it.k, pref * (it.Rk.T @ dth_dv))
-    _scatter_xyz(r_phys, row, idx, ip, it.j, pref * (-(dth_du + dth_dv)))
+    _scatter_xyz(r_phys, row, idx, it.bases, it.i, pref * (it.Ri.T @ dth_du))
+    _scatter_xyz(r_phys, row, idx, it.bases, it.k, pref * (it.Rk.T @ dth_dv))
+    _scatter_xyz(r_phys, row, idx, it.bases, it.j, pref * (-(dth_du + dth_dv)))
     cell_row = []
     for gq in _metric_g_derivs(s["cell"]):
         dp = float(u @ (gq @ v))
@@ -1030,7 +1035,7 @@ def _torsion_geometry_np(it: _Torsion, values: dict):
     ip = it.phase
     cell = tuple(float(v) for v in _cell_tuple(values, ip))
     amat, a_inv_t, dg = _frame_np(cell)
-    frac = np.array([R @ _xyz_np(values, ip, j) + t + n for j, R, t, n
+    frac = np.array([R @ _xyz_np(values, it.bases, j) + t + n for j, R, t, n
                      in zip(it.atoms, it.R, it.t, it.n, strict=True)])
     p = frac @ amat.T
     b1, b2, b3 = p[1] - p[0], p[2] - p[1], p[3] - p[2]
@@ -1108,9 +1113,9 @@ def _torsion_row_partials(r_phys, row, it, values, idx, pref, *,
     ip = it.phase
     for m, (j, R) in enumerate(zip(it.atoms, it.R, strict=True)):
         term = pref * (R.T @ (amat.T @ grad[m]))
-        _scatter_xyz(r_phys, row, idx, ip, j, term)
+        _scatter_xyz(r_phys, row, idx, it.bases, j, term)
         if gross is not None:
-            _scatter_xyz(gross, row, idx, ip, j, np.abs(term))
+            _scatter_xyz(gross, row, idx, it.bases, j, np.abs(term))
     a_inv_t = s["a_inv_t"]
     cell_row, cell_gross = [], []
     for gq in s["dg"]:
@@ -1656,8 +1661,8 @@ def elemental_ratio_restraint(structure, numerator, denominator, ratio: float,
         d0 += float(phase.scale.value) * zmv.cell_volume * n_den
         rows.append((ip, zmv.cell_volume * (n_num - ratio * n_den)))
         if n_num + n_den > 0.0:
-            occ.update({f"phases.{ip}.atoms.{j}.occ": float(a.occ.value)
-                        for j, a in enumerate(phase.atoms)})
+            occ.update({f"{base}.occ": float(a.occ.value) for base, a in
+                        zip(_atom_paths.bases(ip, phase.atoms), phase.atoms, strict=True)})
     missing = sorted((num | den) - held)
     if missing:
         raise ValueError(

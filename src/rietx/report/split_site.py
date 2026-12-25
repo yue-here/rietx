@@ -74,6 +74,7 @@ import warnings
 
 import numpy as np
 
+from .. import _atom_paths
 from ..crystallography.adp import (
     cartesian_basis,
     isotropic_u6,
@@ -320,7 +321,7 @@ def split_site_tests(refinement, data, *, sites=None) -> list[SplitSiteTest]:
             for s in hits:
                 matched[s] = True
             form, alt_atom, separation, bound = found
-            prefix = f"phases.{ip}.atoms.{j}."
+            prefix = _atom_paths.base(ip, phase.atoms, j) + "."
             roles = _site_paths(table, prefix)
             alt_phase = phase.model_copy(deep=True)
             alt_phase.atoms[j] = alt_atom

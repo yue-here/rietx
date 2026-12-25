@@ -19,7 +19,7 @@ decomposes a given child into amplitudes A_τ per (k, irrep, direction).
                          reference="parent", tolerance=1.5)         -> DisplaciveStatement
     displacive_statement(parent, candidate=DistortionCandidate, *, seed=DISTORTION_SEED)
                                                                       -> DisplaciveStatement
-    parent_site_ties(site_map, *, phase_index=0)                     -> tuple of Biso ties
+    parent_site_ties(site_map, atoms, *, phase_index=0)              -> tuple of Biso ties
     reference_strain(phase)                                          -> (ε_a, ε_b, ε_c)
 
 ``displacive_statement`` is WP-1419 chunk 3 (2026-10-21): the child as its
@@ -156,6 +156,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from ... import _atom_paths
 from ..species import element_symbol
 from ..symmetry import _group_arrays, group_key, resolve_group, site_orbit
 from ..wyckoff import SPGLIB_REFUSALS
@@ -1105,11 +1106,11 @@ class DisplaciveStatement:
     diagnostics: tuple[Diagnostic, ...] = ()
 
 
-def parent_site_ties(site_map, *, phase_index: int = 0
+def parent_site_ties(site_map, atoms, *, phase_index: int = 0
                      ) -> tuple[tuple[str, str, float, float], ...]:
     """Tie every child Biso to the Biso of the first child atom of its parent atom.
 
-    ``site_map[j]`` is the parent atom child atom j comes from.  One
+    ``site_map[j]`` is the parent atom child atom j comes from, ``atoms[j]``.  One
     displacement parameter per parent site is what a child refined against its
     parent can measure: free child Biso alone can manufacture the superstructure
     intensity the model is being tested for (WP-1419 § The problem).
@@ -1118,12 +1119,12 @@ def parent_site_ties(site_map, *, phase_index: int = 0
     """
     first: dict[int, int] = {}
     ties = []
+    bases = _atom_paths.bases(phase_index, atoms)
     for i, parent_atom in enumerate(site_map):
         if parent_atom not in first:
             first[parent_atom] = i
             continue
-        ties.append((f"phases.{phase_index}.atoms.{i}.biso",
-                     f"phases.{phase_index}.atoms.{first[parent_atom]}.biso", 1.0, 0.0))
+        ties.append((f"{bases[i]}.biso", f"{bases[first[parent_atom]]}.biso", 1.0, 0.0))
     return tuple(ties)
 
 
@@ -2028,7 +2029,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
         # stated free flag is reset and said (WP-1419 C3b, round 4 of #1533); a coordinate no mode moves
         # is fixed by the child's group, the basis being complete
         moved_held.extend(
-            HeldVary(f"phases.0.atoms.{j}.{c}",
+            HeldVary(f"{_atom_paths.base(0, child.atoms, j)}.{c}",
                      tuple(amp_paths[i] for i, (*_, v) in enumerate(modes) if v[n][k] != 0.0))
             for k, c in enumerate("xyz") if getattr(atom, c).vary)
         atoms.append(atom.model_copy(update={
@@ -2059,7 +2060,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     phase = child.model_copy(update=update)
     return DisplaciveStatement(
         phase=phase, basis=basis, transform=(big, small), site_map=site_map,
-        biso_ties=parent_site_ties(site_map), seed=seeded, held=tuple(held),
+        biso_ties=parent_site_ties(site_map, child.atoms), seed=seeded, held=tuple(held),
         diagnostics=_vary_reset_diagnostics(held))
 
 

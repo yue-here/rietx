@@ -54,6 +54,7 @@ from typing import Any
 
 import numpy as np
 
+from .._atom_paths import SEGMENT
 from ..crystallography.adp import U_NAMES, cartesian_basis
 from ..crystallography.symmetry import (
     OperatorGroup,
@@ -392,7 +393,7 @@ def position_values(structure: Structure, path: str, xyz) -> dict:
     not there; the GUI layer turns the second into a 404 and adds the address to
     both, as it does for every other model refusal.
     """
-    match = re.fullmatch(r"phases\.(\d+)\.atoms\.(\d+)", str(path))
+    match = re.fullmatch(rf"phases\.(\d+)\.atoms\.({SEGMENT})", str(path))
     if match is None:
         raise ValueError(f"{path!r} is not an atom path (phases.I.atoms.J)")
     i, j = int(match.group(1)), int(match.group(2))

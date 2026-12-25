@@ -197,7 +197,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from . import runs
+from . import _atom_paths, runs
 from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
 from .crystallography.adp import U_NAMES
@@ -944,13 +944,13 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
     sites: dict[tuple[int, str], tuple[Atom, Atom]] = {}       # as lent, warm
     lent: dict[tuple[int, str], dict[str, Any]] = {}
     for old_site, new_site in moves.sites.items():
-        _, io, _, jo = old_site.split(".")
-        _, i, _, jn = new_site.split(".")
-        w_atom = warm.phases[int(i)].atoms[int(jn)]
-        was = _lent_site(declared.phases[int(io)], int(jo), w_atom)
-        sites[int(i), w_atom.label] = (was, w_atom)
+        io, jo = _atom_paths.locate(old_site, declared.phases)
+        i, jn = _atom_paths.locate(new_site, warm.phases)
+        w_atom = warm.phases[i].atoms[jn]
+        was = _lent_site(declared.phases[io], jo, w_atom)
+        sites[i, w_atom.label] = (was, w_atom)
         own = was.model_copy(deep=True)
-        lent[int(i), w_atom.label] = {f: getattr(own, f) for f in _SITE_FIELDS}
+        lent[i, w_atom.label] = {f: getattr(own, f) for f in _SITE_FIELDS}
     ref.structure = _with_site_fields(warm, lent)
     constrain(index, ref)
     hooked = ref.structure
@@ -961,7 +961,7 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
         at = [j for j, a in enumerate(phase.atoms) if a.label == label]
         if len(at) != 1:
             continue
-        now, site = phase.atoms[at[0]], f"phases.{i}.atoms.{at[0]}"
+        now, site = phase.atoms[at[0]], _atom_paths.base(i, phase.atoms, at[0])
         notes: list[str] = []
         back[i, label] = _as_hook_left(phase, now, was, w_atom,
                                        _added_by_ties(ref, site), notes)
@@ -1396,7 +1396,7 @@ def _value_of(result: RefinementResult, path: str) -> float | None:
 #: module reaches: the angles are WP-1327's business (held when the powder
 #: average cannot see them, and never carried across a pattern boundary by
 #: anything here), and the modulus is the one the series has an opinion about.
-_MOMENT_DOF0 = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.moment\.dof0$")
+_MOMENT_DOF0 = re.compile(rf"^{_atom_paths.BASE}\.moment\.dof0$")
 
 
 def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
@@ -1484,14 +1484,11 @@ def _floor_unsupported_moments(structure: Structure,
         # and flooring it would overwrite a value no fit judged
         if row.supported is not False or not row.path:
             continue
-        m = _MOMENT_DOF0.match(row.path)
-        if m is None:                            # pragma: no cover - shape
+        at = _atom_paths.locate(row.path, structure.phases)
+        if at is None or not _MOMENT_DOF0.match(row.path):  # pragma: no cover - shape
             continue
-        ip, ja = int(m.group(1)), int(m.group(2))
-        try:
-            atom = structure.phases[ip].atoms[ja]
-        except IndexError:                       # pragma: no cover - shape
-            continue
+        ip, ja = at
+        atom = structure.phases[ip].atoms[ja]
         if atom.moment is None:
             continue
         magnitude = float(moment_magnitude(

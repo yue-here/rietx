@@ -81,6 +81,7 @@ from __future__ import annotations
 import math
 import re
 
+from .._atom_paths import SEGMENT
 from .._writer import ProjectInUseError
 from ..crystallography.twins import carry_constraints, numbering_moves
 from ..optimize.cancel import RefinementCancelled
@@ -106,7 +107,7 @@ from .staged import BOUND_HIT_ESD_FRAC
 _MOMENT_ANGLE = re.compile(r"\.moment\.dof[12]$")
 
 #: A moment's modulus, with its phase and its site (WP-2060).
-_MOMENT_MODULUS = re.compile(r"^(phases\.\d+)\.atoms\.\d+\.moment\.dof0$")
+_MOMENT_MODULUS = re.compile(rf"^(phases\.\d+)\.atoms\.{SEGMENT}\.moment\.dof0$")
 
 
 def _sign_is_unseen(table, path: str, free: set[str]) -> bool:

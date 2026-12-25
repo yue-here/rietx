@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from pydantic import BaseModel
 
+from .. import _atom_paths
 from ..schemas.common import Parameter, refuse_retired_scope
 from ..schemas.instrument import Instrument
 from ..schemas.parametric import CoordinateTable, ParametricEquation
@@ -44,6 +45,7 @@ from ..schemas.params import TieSpec
 from ..schemas.structure import (
     BANK_SIZE_UNITS,
     SCAN_SIZE_UNITS,
+    Atom,
     Phase,
     Structure,
     ValueRestraint,
@@ -758,7 +760,8 @@ def _model_differences(a, b, path: str = ""):
             yield path, a, b
             return
         for k, (x, y) in enumerate(zip(a, b, strict=True)):
-            yield from _model_differences(x, y, f"{path}.{k}")
+            at = _atom_paths.segment(a, k) if isinstance(x, Atom) else k
+            yield from _model_differences(x, y, f"{path}.{at}")
         return
     if isinstance(a, dict) and isinstance(b, dict):
         for k in {**a, **b}:
@@ -1688,7 +1691,7 @@ class MultiParameterTable:
         DOFs over a per-pattern cell are fine: each table re-seeds its own.
         """
         for base in self.tables[0].moment_frames():
-            _, ip, _, j = base.split(".")
+            ip = _atom_paths.split(base).phase
             frame_paths = [f"phases.{ip}.cell.{t}" for t in
                            ("a", "b", "c", "alpha", "beta", "gamma")]
             frame_paths += [f"{base}.{t}" for t in ("x", "y", "z")]

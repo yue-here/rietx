@@ -83,6 +83,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import _atom_paths
 from .._nearmiss import refuse_retired
 from ..schemas.common import Diagnostic
 from ..schemas.pattern import require_two_theta
@@ -225,8 +226,9 @@ def _rider_ties(phase, ip: int, rider: int, parent: int) -> dict[str, dict[str, 
             f"{phase.atoms[parent].label!r}: its site symmetry allows fewer "
             "directions; list it in freed= of Refinement.released_arm and fit that arm "
             "by hand (check_rigid_bodies takes no freed=)")
-    return {f"phases.{ip}.atoms.{rider}.dof.{k}": {
-        f"phases.{ip}.atoms.{parent}.dof.{m}": float(c[k, m])
+    ridden, held = (_atom_paths.base(ip, phase.atoms, j) for j in (rider, parent))
+    return {f"{ridden}.dof.{k}": {
+        f"{held}.dof.{m}": float(c[k, m])
         for m in range(len(bp)) if c[k, m] != 0.0}
         for k in range(len(bh)) if np.any(c[k] != 0.0)}
 
@@ -299,7 +301,7 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
     return ReleasedArm(
         structure=released, phase_index=ip, body=rb.name, freed=chosen, riders=riders,
         restraints=restraints,
-        free=[f"phases.{ip}.atoms.{index[lab]}.dof.*" for lab in chosen], ties=ties)
+        free=[f"{_atom_paths.base(ip, ph.atoms, index[lab])}.dof.*" for lab in chosen], ties=ties)
 
 
 def _element(species: str) -> str:
@@ -586,7 +588,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             members = [index[lab] for lab in body.atoms]
             short = _comparison_unconverged(
                 res_a.status, res_b.status, chi_a, chi_b, ordered,
-                where=[f"phases.{ip}.atoms.{j}" for j in members],
+                where=[_atom_paths.base(ip, phase.atoms, j) for j in members],
                 names=("rigid-body", "released"))
             if short is not None:
                 diagnostics.append(short.model_copy(update={

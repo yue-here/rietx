@@ -49,6 +49,7 @@ from contextlib import contextmanager
 import numpy as np
 
 from . import runs
+from ._atom_paths import SEGMENT
 from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
 from .crystallography.standards import (
@@ -5069,7 +5070,7 @@ def _specimen_path(mtable, h: int, path: str) -> str:
 
 
 #: an ADP finding's subject: a site, not an entry
-_ADP_SITE = re.compile(r"phases\.\d+\.atoms\.\d+")
+_ADP_SITE = re.compile(rf"phases\.\d+\.atoms\.{SEGMENT}")
 #: a texture finding's subject: a phase's block, not a coefficient
 _TEXTURE_BLOCK = re.compile(r"phases\.\d+\.texture")
 

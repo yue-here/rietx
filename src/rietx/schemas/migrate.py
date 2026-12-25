@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import re
 
+from .._atom_paths import segment
 from .common import (
     BARE_PARAMETER_ATTRS,
     Base,
@@ -224,7 +225,8 @@ def declared_range_repairs(model: Base, written: str, prefix: str = "") -> list[
     def visit(obj: object, at: str, label: str | None) -> None:
         if isinstance(obj, (list, tuple)):
             for i, item in enumerate(obj):
-                visit(item, f"{at}{i}.", label)
+                seg = segment(obj, i) if isinstance(item, Atom) else i
+                visit(item, f"{at}{seg}.", label)
             return
         if not isinstance(obj, Base) or isinstance(obj, Parameter):
             return

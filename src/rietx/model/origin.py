@@ -353,7 +353,7 @@ def site_curvatures_fd(model, values: dict, phase: int,
                 for j in atoms:
                     for c, comp in enumerate("xyz"):
                         if d[c] != 0.0:
-                            path = f"phases.{phase}.atoms.{j}.{comp}"
+                            path = f"{model.phases[phase].atom_bases[j]}.{comp}"
                             shifted[path] = values[path] + sign * step * d[c]
                 ys.append(np.asarray(model.evaluate(shifted), dtype=np.float64))
             col = sqrt_w * (ys[0] - ys[1]) / (2.0 * step)

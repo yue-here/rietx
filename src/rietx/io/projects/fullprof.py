@@ -199,6 +199,8 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ... import _atom_paths
+from ..._atom_paths import SEGMENT
 from ...crystallography.symmetry import resolve_group, site_twin_merge
 from ...crystallography.twins import (
     labels_renamed,
@@ -4009,14 +4011,14 @@ def _entry_reason(model: FullProfModel, si: int | None, entry: tuple,
     if kind == "atom":
         _, j, column = entry
         if column in ("m1", "m2", "m3"):
-            path = None if si is None else f"phases.{si}.atoms.{j}.moment"
+            path = None if si is None else f"{_atom_paths.base(si, built.phases[si].atoms, j)}.moment"
             return path, ("a moment refines through its modulus and angles "
                           "(moment.dof), where a bound on a component binds "
                           "nothing")
         if si is None:
             return None, ("it is a column of a magnetic phase, which builds no "
                           "entry of its own")
-        path = f"phases.{si}.atoms.{j}.{column}"
+        path = f"{_atom_paths.base(si, built.phases[si].atoms, j)}.{column}"
         if column in ("x", "y", "z"):
             return path, ("a coordinate refines through its site's displacement "
                           "DOFs, where a bound on x, y or z binds nothing")
@@ -4200,8 +4202,13 @@ def _cell_entry_tied(phase: FullProfPhase | None, key: str,
 
 def _set_bounds(phases: list, reading: LimitReading) -> None:
     """Set an applied limit as the ``min`` and ``max`` of the entry it names."""
-    _, index, *rest = reading.path.split(".")
-    target = phases[int(index)]
+    at = _atom_paths.locate(reading.path, phases)
+    if at is None:
+        _, index, *rest = reading.path.split(".")
+        target = phases[int(index)]
+    else:
+        target = phases[at[0]].atoms[at[1]]
+        rest = _atom_paths.split(reading.path).rest.split(".")
     for part in rest:
         target = target[int(part)] if part.isdigit() else getattr(target, part)
     target.min, target.max = reading.limit.low, reading.limit.high
@@ -4684,7 +4691,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 labels[k] = new
             if renames and diagnostics is not None:
                 diagnostics.append(labels_renamed(
-                    model.path or "<model>", ph.name, renames,
+                    model.path or "<model>", ph.name, renames, labels,
                     prefix=f"phases.{len(phases)}"))
             atoms = [
                 rx.Atom(label=labels[atom_index], species=atom.species,
@@ -4723,7 +4730,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         for atom_index, atom in enumerate(ph.atoms):
             if atom.species != atom.species_raw:
                 rewrites.setdefault(atom.species_raw, (atom.species, []))[1].append(
-                    f"phases.{structure_index}.atoms.{atom_index}.species")
+                    f"{_atom_paths.base(structure_index, phases[-1].atoms, atom_index)}"
+                    ".species")
     if not phases:
         raise FullProfPcrError(
             f"{model.path or '<model>'}: no nuclear phase to build. The file "
@@ -4769,7 +4777,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             diagnostics.append(Diagnostic(
                 level="info", code="FULLPROF_MAGNETIC_PHASE_READ",
                 where=[f"phases.{structure_index}.magnetic_symmetry"] + [
-                    f"phases.{structure_index}.atoms.{j}.moment"
+                    f"{_atom_paths.base(structure_index, built.atoms, j)}.moment"
                     for j in sorted(reading.moments)],
                 value=ph.r_bragg,
                 message=(f"{named}: "
@@ -4869,6 +4877,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          f"this file as a different cell."),
                 where=[f"{path}.space_group"]))
         for path, ph, check in unequal_occupancy:
+            built_atoms = phases[int(path.rpartition(".")[2])].atoms
             stated = ", ".join(
                 f"{a.label}={r / check.factor:.6f}"
                 for a, r in zip(ph.atoms, check.ratios, strict=True))
@@ -4881,7 +4890,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 suggestion=("If a site is partly vacant, set its occ. An Occ "
                             "typed to too few digits, such as 1/48 as 0.0208, "
                             "needs nothing."),
-                where=[f"{path}.atoms.{j}.occ" for j in check.unequal],
+                where=[f"{_atom_paths.under(path, built_atoms, j)}.occ"
+                       for j in check.unequal],
                 value=check.spread))
         for path, sg in unchecked_occupancy:
             diagnostics.append(Diagnostic(
@@ -5035,7 +5045,7 @@ def _merged_message(d: Diagnostic, structure, path: str | None) -> str:
     """
     import numpy as np
 
-    i, j = (int(v) for v in (d.where[0].split(".")[1], d.where[0].split(".")[3]))
+    i, j = _atom_paths.locate(d.where[0], structure.phases)
     phase = structure.phases[i]
     atom = phase.atoms[j]
     sg = resolve_group(phase.space_group, phase.symmetry_operations)
@@ -5491,7 +5501,7 @@ def _held_flags(structure: Structure, instrument: Instrument | None,
     def on_new_axes(path: str) -> bool:
         # the cell and the coordinates alone: an occupancy is held there too,
         # and the restatement's note does not say so
-        return any(re.match(rf"{re.escape(base)}\.(cell\.|atoms\.\d+\.(x$|y$|z$|dof\.))",
+        return any(re.match(rf"{re.escape(base)}\.(cell\.|atoms\.{SEGMENT}\.(x$|y$|z$|dof\.))",
                             path) for base in restated)
 
     # LINE 8 holds one neutron wavelength (a further line is a harmonic) or
@@ -5908,7 +5918,8 @@ def from_structure(structure: Structure, *,
                     f"one would assume a convention this reader refuses to "
                     f"read back — the same refusal to_structure makes on the "
                     f"way in."),
-                    where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.aniso",
+                    where=f"{_atom_paths.base(ip, phase.atoms, phase.atoms.index(atom))}"
+                          ".aniso",
                     message=f"Anisotropic displacement of {atom.label} in "
                             f"{phase.name}. The file states its isotropic "
                             f"equivalent, B = 8π²·U_eq."
@@ -5932,7 +5943,8 @@ def from_structure(structure: Structure, *,
                     f"in (it refuses one, or reads one under 0.5 % off as "
                     f"full); writing occ·m/M would not read back, and writing m/M would state a full "
                     f"site. The .prm writer refuses it for the same reason"),
-                    where=f"phases.{ip}.atoms.{phase.atoms.index(atom)}.occ",
+                    where=f"{_atom_paths.base(ip, phase.atoms, phase.atoms.index(atom))}"
+                          ".occ",
                     # FullProf's Occ is the chemical occupancy times m/M
                     # (manual p. 102), so occ·m/M is FullProf's own statement
                     # of it; only this module's reader does not read it back
@@ -6113,13 +6125,14 @@ def from_structure(structure: Structure, *,
             body.append(f"{atom.label} {typ} {atom.x.value!r} "
                        f"{atom.y.value!r} {atom.z.value!r} {biso!r} "
                        f"{occ!r}")
+            site = _atom_paths.base(0, phase.atoms, ia)
             # Occ carries no vary state on our side (to_structure discards the
             # column entire), so its own codeword is held.
-            codes = [_codeword(rows, index, f"phases.0.atoms.{ia}.{k}")
+            codes = [_codeword(rows, index, f"{site}.{k}")
                      for k in ("x", "y", "z")]
             codes.append(_bounded_code(
-                atom.biso, rows, index, f"phases.0.atoms.{ia}.biso",
-                f"phases.{index}.atoms.{ia}.biso",
+                atom.biso, rows, index, f"{site}.biso",
+                f"{_atom_paths.base(index, phase.atoms, ia)}.biso",
                 f"Biso_{atom.label}_ph{index + 1}", ("atom", "biso"), phase,
                 restated))
             body.append(" ".join(repr(c) for c in codes) + " 0.0")

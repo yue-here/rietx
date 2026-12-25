@@ -52,6 +52,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from fnmatch import fnmatchcase
 
+from . import _atom_paths
+
 __all__ = [
     "HelpEntry",
     "PARAMETER_HELP",
@@ -9186,9 +9188,8 @@ def _setting_words(paths, structure=None, *, start: bool = True,
         parts = path.split(".")
         phase = int(parts[1]) if (len(parts) > 1 and parts[0] == "phases"
                                   and parts[1].isdigit()) else None
-        atom = int(parts[3]) if (phase is not None and len(parts) > 3
-                                 and parts[2] == "atoms"
-                                 and parts[3].isdigit()) else None
+        at = _atom_paths.split(path)
+        atom = None if at is None else at.atom
         entry = help_for(path)
         key = (id(entry) if entry is not None else parts[-1], phase)
         group = groups.setdefault(key, {"entry": entry, "leaf": parts[-1],
@@ -9232,8 +9233,10 @@ def _group_words(group: dict, structure, place: bool = True) -> str:
     if not group["atoms"]:
         return f"{words} of {phase_name}"
     atoms = getattr(ph, "atoms", None) or []
-    labels = [atoms[j].label if j < len(atoms) else f"atom {j + 1}"
-              for j in group["atoms"]]
+    places = [(name, _atom_paths.place(name, atoms)) for name in group["atoms"]]
+    labels = [atoms[j].label if j is not None else
+              f"atom {int(name) + 1}" if name.isdecimal() else name
+              for name, j in places]
     rest = len(labels) - _ATOMS_LISTED
     if rest > 0:
         listed = f"{', '.join(labels[:_ATOMS_LISTED])} and {rest} more"

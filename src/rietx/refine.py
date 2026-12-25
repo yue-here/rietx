@@ -34,8 +34,9 @@ if TYPE_CHECKING:
     from .schemas.results import QuantitativePhaseAnalysis, Statistics
     from .schemas.suggest import SuggestionResult
 
-from . import _writer, runs
+from . import _atom_paths, _writer, runs
 from ._about import DIST_NAME
+from ._atom_paths import SEGMENT
 from ._nearmiss import check_choice, did_you_mean, refuse_retired
 from .backend.api import backend_dtype_note
 from .background.diagnostics import (
@@ -1385,7 +1386,7 @@ SCALE_B_STEP = 1e-3
 #: site's ADP DOF, or the U^ij component one drives — every entry a phase's
 #: Debye-Waller factor reads, and nothing else.
 _DISPLACEMENT_PATH = re.compile(
-    r"^phases\.(\d+)\.atoms\.\d+\.(?:biso|adp\.\d+|u11|u22|u33|u12|u13|u23)$")
+    rf"^phases\.(\d+)\.atoms\.{SEGMENT}\.(?:biso|adp\.\d+|u11|u22|u33|u12|u13|u23)$")
 
 
 def _displacement_columns(table: ParameterTable,
@@ -3176,7 +3177,7 @@ def _phases_reached(columns: list[str], reach: dict[str, list[str]]) -> set[int]
 #: significance (:func:`_significance_columns`), beside another phase's
 #: scale (``_SCALE_PATH``): they rescale a phase's intensities and move no
 #: peak.
-_OCCUPANCY_PATH = re.compile(r"^phases\.\d+\.atoms\.\d+\.occ$")
+_OCCUPANCY_PATH = re.compile(rf"^phases\.\d+\.atoms\.{SEGMENT}\.occ$")
 
 
 def _intensity_only_path(path: str) -> bool:
@@ -4525,9 +4526,9 @@ class Refinement:
                     "it. That adds a step, and values may move slightly")
 
         def _named(paths: list[str]) -> str:
-            return " and ".join(
-                self.structure.phases[int(p.split(".")[1])].atoms[
-                    int(p.split(".")[3])].label for p in paths)
+            phases = self.structure.phases
+            sites = (_atom_paths.locate(p, phases) for p in paths)
+            return " and ".join(phases[ip].atoms[j].label for ip, j in sites)
 
         if answer["unsure"]:
             return (f"{step} ends with {_named(answer['unsure'])} on a special "
@@ -6934,14 +6935,11 @@ class Refinement:
 
     def _owner_label(self, path: str) -> str:
         """`` (atom O1 of phase X)`` for an atom's path, else ``""``."""
-        parts = path.split(".")
-        if len(parts) > 3 and parts[0] == "phases" and parts[2] == "atoms":
-            try:
-                phase = self.structure.phases[int(parts[1])]
-                return f" (atom {phase.atoms[int(parts[3])].label} of phase {phase.name})"
-            except (ValueError, IndexError):
-                pass
-        return ""
+        at = _atom_paths.locate(path, self.structure.phases)
+        if at is None:
+            return ""
+        phase = self.structure.phases[at[0]]
+        return f" (atom {phase.atoms[at[1]].label} of phase {phase.name})"
 
     def _commit_tie_edit(self, table: ParameterTable, *,
                          ties: dict[str, TieSpec], untied: list[str]) -> None:
@@ -9347,8 +9345,8 @@ class Refinement:
         kept = found.split or [phase_orbit_split(p) for p in structure.phases]
         self._warn_unsure_counts(step.id, found.unsure, kept, sites)
         for path in found.unsure:
-            _, ip, _, j = path.split(".")
-            sites[int(ip)][int(j)] = ()
+            ip, j = _atom_paths.locate(path, structure.phases)
+            sites[ip][j] = ()
         self._answer_split = (kept, sites)
 
     def _warn_unsure_counts(self, node_id: str, unsure: Iterable[str], kept: list,
@@ -9362,8 +9360,7 @@ class Refinement:
         """
         now, said = _sites_of(self.structure), []
         for path in sorted(unsure):
-            _, ip, _, j = path.split(".")
-            ip, j = int(ip), int(j)
+            ip, j = _atom_paths.locate(path, self.structure.phases)
             phase = self.structure.phases[ip]
             drawn = len(kept[ip][j][0])
             fresh = len(phase_orbit_split(phase)[j][0])
@@ -12048,12 +12045,12 @@ class Refinement:
         mult = [len(op[0]) for op in self._model.phases[js].sites.ops]
         cell_names = ("a", "b", "c", "alpha", "beta", "gamma")
 
+        sites_s = _atom_paths.bases(js, ps.atoms)
+
         def constant(v: dict[str, float]) -> tuple[float, float, float]:
             cell_s = tuple(v[f"phases.{js}.cell.{k}"] for k in cell_names)
-            atoms = [(at.species, v[f"phases.{js}.atoms.{j}.x"],
-                      v[f"phases.{js}.atoms.{j}.y"], v[f"phases.{js}.atoms.{j}.z"],
-                      v[f"phases.{js}.atoms.{j}.occ"])
-                     for j, at in enumerate(ps.atoms)]
+            atoms = [(at.species, *(v[f"{site}.{n}"] for n in ("x", "y", "z", "occ")))
+                     for site, at in zip(sites_s, ps.atoms, strict=True)]
             zmv_s = phase_zmv(resolve_group(ps.space_group, ps.symmetry_operations),
                               cell_s, atoms, multiplicities=mult).zmv
             vol_a = _cell_volume(*(v[f"phases.{ia}.cell.{k}"] for k in cell_names))
@@ -12064,7 +12061,7 @@ class Refinement:
         k, zmv_s, vol_a = constant(values)
         paths = ([f"phases.{ia}.scale", f"phases.{js}.scale"]
                  + [f"phases.{ip}.cell.{n}" for ip in (ia, js) for n in cell_names]
-                 + [f"phases.{js}.atoms.{j}.occ" for j in range(len(ps.atoms))])
+                 + [f"{site}.occ" for site in sites_s])
         stderr = None
         if stderr_internal is not None:
             grad = np.zeros(len(paths))
@@ -13585,7 +13582,7 @@ def _variable_not_freed_diagnostics(stage_results: list[StageResult],
 
 #: an atom's coordinate, which a site-symmetry table drives through
 #: ``….dof.k`` rather than freeing directly
-_COORDINATE_PATH = re.compile(r"^(phases\.\d+\.atoms\.\d+)\.[xyz]$")
+_COORDINATE_PATH = re.compile(rf"^(phases\.\d+\.atoms\.{SEGMENT})\.[xyz]$")
 
 
 def _stage_list(names: list[str]) -> str:
@@ -13768,8 +13765,8 @@ def _owner_words(owner: str) -> str:
         tail, parts = f" of pattern {parts[1]}", parts[2:]
     if parts[0] == "phases" and len(parts) == 2:
         return f"phase {parts[1]}{tail}"
-    if parts[0] == "phases" and len(parts) == 4 and parts[2] == "atoms":
-        return f"atom {parts[3]} of phase {parts[1]}{tail}"
+    if (at := _atom_paths.split(".".join(parts))) is not None and not at.rest:
+        return f"atom {at.atom} of phase {at.phase}{tail}"
     return f"the {parts[-1]}{tail}"
 
 
@@ -13886,7 +13883,7 @@ def _fixed_literal_diagnostics(stages, table: ParameterTable, user_ties, *,
 
 
 #: the fixed leading segments of a glob that names one site
-_SITE_GLOB = re.compile(r"^(phases\.\d+\.(?:atoms\.\d+|cell))\.")
+_SITE_GLOB = re.compile(rf"^(phases\.\d+\.(?:atoms\.{SEGMENT}|cell))\.")
 
 
 def _frees_for_request(entry, turn_on, user_ties, name_of=None) -> bool:
@@ -15883,7 +15880,7 @@ def _form_factor_range_diagnostics(model: CompiledModel) -> list[Diagnostic]:
             if key not in rows or rec.stol > rows[key].stol:
                 rows[key] = rec
             for k in range(msites.n_dofs(j)):
-                path = f"phases.{ip}.atoms.{j}.moment.dof{k}"
+                path = f"{cp.atom_bases[j]}.moment.dof{k}"
                 if path not in where:
                     where.append(path)
     if not rows:
@@ -15929,7 +15926,7 @@ def _charge_not_stated_diagnostics(structure: Structure,
         for j, atom in enumerate(phase.atoms):
             if atom.moment is None or not is_bare(atom.species):
                 continue
-            where.append(f"phases.{ip}.atoms.{j}.species")
+            where.append(f"{_atom_paths.base(ip, phase.atoms, j)}.species")
             named.append(f"{atom.label!r} ({atom.species})")
     if not where:
         return []
@@ -16071,7 +16068,7 @@ def _resonant_absorber_diagnostics(structure: Structure,
             if not is_resonant_absorber(atom.species):
                 continue
             sym = normalize_species(atom.species)
-            where.append(f"phases.{i}.atoms.{j}")
+            where.append(_atom_paths.base(i, phase.atoms, j))
             symbols[where[-1]] = sym
             if sym in flagged:
                 continue
@@ -16170,7 +16167,7 @@ def _species_fallback_diagnostics(structure: Structure,
             fb = detect_fallback(atom.species)
             if fb is None:
                 continue
-            path = f"phases.{ip}.atoms.{j}.species"
+            path = f"{_atom_paths.base(ip, phase.atoms, j)}.species"
             if fb.species in found:
                 found[fb.species][1].append(path)
             else:
@@ -18145,7 +18142,7 @@ def _occupancy_flag_diagnostics(values: dict[str, float], moving: set[str],
     out: list[Diagnostic] = []
     for ip, phase in enumerate(structure.phases):
         for j, atom in enumerate(phase.atoms):
-            path = f"phases.{ip}.atoms.{j}.occ"
+            path = f"{_atom_paths.base(ip, phase.atoms, j)}.occ"
             occ = values.get(path)
             if path not in moving or occ is None or not occ > 1.0:
                 continue
@@ -18749,8 +18746,9 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         # read at the start of the fit, as the fit reads them, for a site it kept
         stated = structure.model_copy(deep=True) if sites.positions else structure
         for ip, phase in enumerate(stated.phases):
-            for j, atom in enumerate(phase.atoms):
-                if (at := sites.positions.get(f"phases.{ip}.atoms.{j}")) is not None:
+            for site, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                                  strict=True):
+                if (at := sites.positions.get(site)) is not None:
                     atom.x.value, atom.y.value, atom.z.value = map(float, at)
         again = [d for d in (
             _model_diagnostics(stated, instrument, state.mode)
@@ -18939,6 +18937,9 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
         return (abs(now.rwp - recorded.rwp) if _fits_the_step(fit, model)
                 else math.inf)
 
+    def site_base(ip: int, j: int) -> str:
+        return _atom_paths.base(ip, structure.phases[ip].atoms, j)
+
     unsure: frozenset[str] = frozenset()
     if len(starts) == 1:
         more, start = starts[0]
@@ -18946,11 +18947,10 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
         off = [misfit(found) for _, found in starts]
         more, start = starts[off.index(min(off))]
         if min(off) > 1e-9 * recorded.rwp:
-            unsure = frozenset(f"phases.{ip}.atoms.{j}" for ip, j in
-                               {site for seen, _ in starts for site in seen})
+            unsure = frozenset(site_base(*site) for seen, _ in starts for site in seen)
     if not more:
         return _FittedSites(unsure=unsure)
-    base = {site: f"phases.{site[0]}.atoms.{site[1]}" for site in more}
+    base = {site: site_base(*site) for site in more}
     merged = frozenset(base[site] for site in more if fresh[site][1])
     return _FittedSites(split_at(start), {
         path: _xyz(start.state.structure.phases[ip].atoms[j])
@@ -19061,7 +19061,7 @@ def _solved_model(tree: RefinementTree, node: HistoryNode, data: PatternData,
 
 #: A path no hold but the unseen phase's takes, given the phase's index: the
 #: scale–B hold takes displacements, the twin hold widths, the third moments.
-_SUPPORT_HELD_ALONE = re.compile(r"phases\.(\d+)\.(?:cell|atoms\.\d+\.dof)\.")
+_SUPPORT_HELD_ALONE = re.compile(rf"phases\.(\d+)\.(?:cell|atoms\.{SEGMENT}\.dof)\.")
 
 
 def _step_record(node: HistoryNode, model: CompiledModel, table: ParameterTable, *,

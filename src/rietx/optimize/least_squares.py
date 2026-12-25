@@ -41,6 +41,8 @@ import scipy.linalg
 from scipy import sparse
 from scipy.optimize import least_squares
 
+from .. import _atom_paths
+from .._atom_paths import BASE, SEGMENT
 from ..backend import get_backend
 from ..backend.api import TORCH_DEVICES
 from ..backend.linalg64 import get_precision_policy, require_fp64, to_host_fp64
@@ -107,11 +109,12 @@ DEFAULT_SOLVER = "lm"
 #: Wyckoff site DOFs — coordinates (``dof``, tied to x, y, z) and anisotropic
 #: ADPs (``adp``, tied to the six U^ij).  Both get analytic columns that chain
 #: the structure-factor derivative through the site's constraint directions.
-_STRUCTURAL_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.(dof|adp)\.\d+$")
+_STRUCTURAL_PATH = re.compile(rf"^phases\.(\d+)\.atoms\.({SEGMENT})\.(dof|adp)\.\d+$")
 #: every site row the structure factor reads (``CompiledModel._site_values``,
 #: ``_atom_key``): ``_site_df2`` has a cached ∂|F_N|² for each
 _SITE_ROW_PATH = re.compile(
-    r"^phases\.(\d+)\.atoms\.(\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23|biso|occ)$")
+    rf"^phases\.(\d+)\.atoms\.({SEGMENT})"
+    r"\.(x|y|z|u11|u22|u33|u12|u13|u23|biso|occ)$")
 #: a parameter of phase N the data rows never read: a site-symmetry DOF, a
 #: distortion-mode amplitude, or a rigid body's origin, turn, twist or
 #: Z-matrix internal.  It moves the pattern only through the site rows its
@@ -119,12 +122,12 @@ _SITE_ROW_PATH = re.compile(
 #: atoms through its derived block.  A body's cell inputs are the phase's
 #: cell, which the data rows read, so those columns stay declined.
 _SITE_PARENT_PATH = re.compile(
-    r"^phases\.(\d+)\.(?:atoms\.\d+\.(?:dof|adp)\.\d+"
+    rf"^phases\.(\d+)\.(?:atoms\.{SEGMENT}\.(?:dof|adp)\.\d+"
     r"|distortion_modes\.modes\.\d+\.amplitude"
     r"|rigid_bodies\.\d+\.(?:origin\.(?:[xyz]|dof\.\d+)|rotation\.\d+"
     r"|torsions\.\d+\.twist|zmatrix\.\d+\.(?:r|angle|dihedral)))$")
 #: a moment DOF, with its phase, atom and DOF index (WP-1327's analytic branch)
-_MOMENT_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.moment\.dof(\d+)$")
+_MOMENT_PATH = re.compile(rf"^phases\.(\d+)\.atoms\.({SEGMENT})\.moment\.dof(\d+)$")
 #: March-Dollase coefficient — an analytic intensity-multiplier column
 #: (``po_intensity_grad``), not the peak-chain FD path.
 _PO_PATH = re.compile(r"^phases\.(\d+)\.preferred_orientation\.r$")
@@ -196,7 +199,7 @@ _INTENSITY_ONLY = (
     re.compile(r"^phases\.\d+\.(scale|extinction)$"),
     # every atom parameter: x/y/z and their Wyckoff DOFs, occupancy, Biso and
     # the ADP components — all of them enter through |F|² alone
-    re.compile(r"^phases\.\d+\.atoms\.\d+\."),
+    re.compile(rf"^{BASE}\."),
     re.compile(r"^phases\.\d+\.preferred_orientation\.r$"),
     re.compile(r"^phases\.\d+\.texture\."),
     # a line weight and the polarization ratio scale the intensity of a peak
@@ -1986,7 +1989,8 @@ def _structural_df2(g: np.ndarray, coeffs: np.ndarray) -> np.ndarray:
 def _site_df2(table: ParameterTable, c: int, reach: list[str],
               grads: tuple[dict[int, np.ndarray], dict[int, np.ndarray],
                            dict[int, np.ndarray], dict[int, np.ndarray]],
-              lj_cols: dict[int, np.ndarray]) -> np.ndarray | None:
+              places: dict[str, int], lj_cols: dict[int, np.ndarray],
+              ) -> np.ndarray | None:
     """∂|F_N|²/∂θ_c for a column moving site rows of one phase only (WP-2314).
 
     A site row is what the structure factor reads of an atom: its x, y, z,
@@ -2018,7 +2022,7 @@ def _site_df2(table: ParameterTable, c: int, reach: list[str],
         w = float(lj_c[table._paths[q]])
         if w == 0.0:
             continue
-        j, name = int(m.group(2)), m.group(3)
+        j, name = places[m.group(2)], m.group(3)
         if name == "biso":
             g = g_biso[j]
         elif name == "occ":
@@ -2126,12 +2130,13 @@ def _moment_column(model: CompiledModel, table: ParameterTable,
     dispatch has already checked that nothing else is in it.
     """
     df2 = None
+    places = model.phases[ip].atom_places
     for q in reach:
         m = _MOMENT_PATH.match(q)
         w = float(lj[table._paths[q], c])
         if w == 0.0:
             continue
-        term = w * grads[(int(m.group(2)), int(m.group(3)))]
+        term = w * grads[(places[m.group(2)], int(m.group(3)))]
         df2 = term if df2 is None else df2 + term
     if df2 is None:
         return np.zeros(model.n_points)
@@ -2168,7 +2173,7 @@ def _moment_angle_on_floor(column_norm: float, modulus_norm: float) -> bool:
     return column_norm <= MOMENT_DIRECTION_SUPPORT * modulus_norm
 
 
-def _moment_angle_sites(reach: list[str]) -> list[int] | None:
+def _moment_angle_sites(reach: list[str], places: dict[str, int]) -> list[int] | None:
     """The atoms whose moment a column turns, or ``None`` where it moves a
     modulus too.
 
@@ -2183,7 +2188,7 @@ def _moment_angle_sites(reach: list[str]) -> list[int] | None:
         m = _MOMENT_PATH.match(q)
         if m.group(3) == "0":
             return None
-        sites.append(int(m.group(2)))
+        sites.append(places[m.group(2)])
     return sorted(set(sites))
 
 
@@ -2207,8 +2212,8 @@ def _moment_reach_ok(path: str, extra: list[str]) -> bool:
     m = _MOMENT_PATH.match(path)
     if m is None:
         return False
-    prefix = f"phases.{m.group(1)}.atoms."
-    return all(_MOMENT_PATH.match(q) and q.startswith(prefix) for q in extra)
+    return all((n := _MOMENT_PATH.match(q)) is not None and n.group(1) == m.group(1)
+               for q in extra)
 
 
 def _analytic_angle_block(model: CompiledModel, table: ParameterTable):
@@ -2295,7 +2300,8 @@ def _analytic_angle_block(model: CompiledModel, table: ParameterTable):
                 if not model.moment_angle_block_supported(ip):
                     return None
                 per = weights.setdefault(ip, [{} for _ in idx])
-                per[a][int(m.group(2)), int(m.group(3))] = w
+                per[a][model.phases[ip].atom_places[m.group(2)],
+                       int(m.group(3))] = w
         if not weights:
             return None
         k = len(idx)
@@ -2799,9 +2805,9 @@ def _column_identities(table: ParameterTable, extras: list[list[str]]
     return out
 
 
-def _within_atom(extra: list[str], ip: str, j: str, kind: str) -> bool:
+def _within_atom(extra: list[str], site: str, kind: str) -> bool:
     """Whether every path this column also moves is one ``_structural_df2``
-    reads: atom ``j``'s x, y, z rows for a coordinate DOF (``kind`` "dof"),
+    reads: atom ``site``'s x, y, z rows for a coordinate DOF (``kind`` "dof"),
     its six U rows for an ADP DOF ("adp"), or another DOF of that kind on
     that atom.
 
@@ -2813,7 +2819,7 @@ def _within_atom(extra: list[str], ip: str, j: str, kind: str) -> bool:
     angle 4), which sums every site row the column moves.
     """
     rows = ("x", "y", "z") if kind == "dof" else U_NAMES
-    prefix = f"phases.{ip}.atoms.{j}."
+    prefix = site + "."
     for p in extra:
         if not p.startswith(prefix):
             return False
@@ -3338,10 +3344,11 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
     struct_coeffs: dict[int, np.ndarray] = {}
     for (path, extra, _own), site in zip(identities, site_claim, strict=True):
         if ((dof := _STRUCTURAL_PATH.match(path))
-                and _within_atom(extra, dof.group(1), dof.group(2), dof.group(3))):
+                and _within_atom(extra, _atom_paths.split(path).base, dof.group(3))):
             want = struct_atoms.setdefault(int(dof.group(1)),
                                            (set(), set(), set(), set()))
-            want[0 if dof.group(3) == "dof" else 1].add(int(dof.group(2)))
+            want[0 if dof.group(3) == "dof" else 1].add(
+                model.phases[int(dof.group(1))].atom_places[dof.group(2)])
         elif site:
             for q in (path, *extra):
                 if (row := _SITE_ROW_PATH.match(q)) is None:
@@ -3350,7 +3357,8 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                                                (set(), set(), set(), set()))
                 name = row.group(3)
                 want[0 if name in ("x", "y", "z") else 2 if name == "biso"
-                     else 3 if name == "occ" else 1].add(int(row.group(2)))
+                     else 3 if name == "occ" else 1].add(
+                         model.phases[int(row.group(1))].atom_places[row.group(2)])
 
     def jacobian(theta: np.ndarray) -> np.ndarray:
         if model.pawley is not None:
@@ -3482,13 +3490,14 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
             elif ((dof := _STRUCTURAL_PATH.match(path))
                     and model.phases[int(dof.group(1))].mode == "rietveld"
                     and model.structural_grad_supported(int(dof.group(1)))
-                    and _within_atom(extra, dof.group(1), dof.group(2), dof.group(3))):
-                ip, j = int(dof.group(1)), int(dof.group(2))
+                    and _within_atom(extra, _atom_paths.split(path).base, dof.group(3))):
+                ip = int(dof.group(1))
+                j = model.phases[ip].atom_places[dof.group(2)]
                 g_xyz, g_u, _gb, _go = get_struct_grads(ip)
                 coord = dof.group(3) == "dof"
                 if c not in struct_coeffs:
                     struct_coeffs[c] = np.array(
-                        [coef_c[table._paths[f"phases.{ip}.atoms.{j}.{name}"], c]
+                        [coef_c[table._paths[f"{model.phases[ip].atom_bases[j]}.{name}"], c]
                          for name in (("x", "y", "z") if coord else U_NAMES)],
                         dtype=np.float64)
                 site_pending.setdefault(ip, []).append(
@@ -3499,6 +3508,7 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                     and model.phases[ip].mode == "rietveld"):
                 site_pending.setdefault(ip, []).append(
                     (c, _site_df2(table, c, [path, *extra], get_struct_grads(ip),
+                                  model.phases[ip].atom_places,
                                   get_lj_cols())))
             elif ((mom := _MOMENT_PATH.match(path))
                     and model.moment_grad_supported(int(mom.group(1)))
@@ -3507,7 +3517,8 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                 col = -sqrt_w * _moment_column(
                     model, table, get_bases(), values, c, ip, [path, *extra],
                     get_moment_grads(ip), get_lj())
-                sites = _moment_angle_sites([path, *extra])
+                sites = _moment_angle_sites(
+                    [path, *extra], model.phases[ip].atom_places)
                 if sites is not None and _moment_angle_on_floor(
                         float(np.linalg.norm(col)),
                         max(modulus_norm(ip, j) for j in sites)):
