@@ -57,9 +57,11 @@ assert abs(tied_result.statistics.rwp - free_result.statistics.rwp) < 5e-4
 assert max(gaps) < 2.0
 # The printed block, as the page quotes it.  Moved with WP-2222 (closing stage off
 # by default, 2026-11-19): Rwp 0.0898 -> 0.0893 and 0.0894, tied Biso 0.360 -> 0.377.
+# Moved again with the displacement in place of the zero on this geometry
+# (WP-2369, 2026-12-25): Rwp 0.0896 and 0.0897, tied Biso 0.378.
 assert [free_result.statistics.n_free_parameters, tied_result.statistics.n_free_parameters] == [34, 32]
-assert [f"{r.statistics.rwp:.4f}" for r in (free_result, tied_result)] == ["0.0893", "0.0894"]
+assert [f"{r.statistics.rwp:.4f}" for r in (free_result, tied_result)] == ["0.0896", "0.0897"]
 assert [f"{p.value:.3f} ± {p.stderr:.3f}" for p in free_b] == [
-    "0.264 ± 0.149", "0.467 ± 0.157", "0.385 ± 0.109"]
-assert f"{tied_b[0].value:.3f} ± {tied_b[0].stderr:.3f}" == "0.376 ± 0.076"
-assert [f"{g:.2f}" for g in gaps] == ["0.94", "0.66", "0.43"]
+    "0.267 ± 0.149", "0.469 ± 0.157", "0.385 ± 0.108"]
+assert f"{tied_b[0].value:.3f} ± {tied_b[0].stderr:.3f}" == "0.378 ± 0.076"
+assert [f"{g:.2f}" for g in gaps] == ["0.94", "0.65", "0.44"]

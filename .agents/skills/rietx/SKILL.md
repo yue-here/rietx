@@ -73,16 +73,16 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 
 | Preset (`rx.PLAN_INFO`) | When |
 |---|---|
-| `mccusker_default` | after a held Pawley profile (rule 4) or to reset a bad fit: scale, background, zero, cell, widths |
+| `mccusker_default` | after a held Pawley profile (rule 4) or to reset a bad fit: scale, background, zero (Bragg-Brentano: displacement instead), cell, widths |
 | `mccusker_structural` | the same, then coordinates, Biso, ADPs, declared PO, extinction, roughness. The worked default (§10) |
 | `lab_bragg_brentano` | zero and displacement both (rule 5), Kα2 ratio, axial S/L. Only with one pinned outside the fit. Take S/L from a calibration or instrument file; refine only without one |
 | `instrument_calibrate` | `fit(plan=)` only: a standard, certified cell held; then `rx.save_instrument_profile` |
 | `sample_refine` | a specimen after `rx.load_instrument_profile`: only here are size and strain the sample's |
-| `pawley_default` | `mode="pawley"`: cell, zero, widths; one free intensity per reflection |
+| `pawley_default` | `mode="pawley"`: the same offset, cell, widths; one free intensity per reflection |
 
-**Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`). On broad Lorentzian lines a Le Bail fit can stop far above the minimum with `usable` True (a lab NIST SRM 660c pattern).
+**Pawley** fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities to solve from. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`). On broad Lorentzian lines a Le Bail fit can stop far above the minimum with `usable` True (NIST SRM 660c).
 
-4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**: `ref.use_preset("mccusker_structural")`, `ref.fit(data, mode="pawley")`, `ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
+4. **With no instrument profile loaded, fit the profile by Pawley, then fix it for Rietveld**: `ref.use_preset("mccusker_structural")`, `ref.fit(data, mode="pawley")`, fix the widths and offsets (§10), then `ref.fit(data)`. The held widths include the specimen's broadening, so quote no size or strain.
 
 ---
 
@@ -157,7 +157,7 @@ Before you execute one of `report.suggested_actions`, verify it with `rx.report.
 
 ## 10. A worked default
 
-A Bragg-Brentano lab pattern and a CIF. Adapt the plan, and keep the checks. To reproduce another program's fit, follow §4 instead.
+A Bragg-Brentano lab pattern and a CIF. Adapt the plan, and keep the checks. To reproduce another program's fit, follow §4.
 
 ```python
 import numpy as np
@@ -177,7 +177,8 @@ instrument.profile.w.value, instrument.profile.x.value = (0.6 * h) ** 2, 0.6 * h
 ref = rx.Refinement(structure, instrument)
 ref.use_preset("mccusker_structural")                                    # what refines, §2
 ref.fit(data, mode="pawley", two_theta_limits=limits)                   # rule 4: profile first
-ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)
+ref.set_vary(["instrument.profile.*", "instrument.zero_shift",
+              "instrument.geometry.sample_displacement"], False)
 result = ref.fit(data, two_theta_limits=limits)
 
 print(result)                                                            # rule 8

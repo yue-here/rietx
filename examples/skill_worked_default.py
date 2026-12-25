@@ -40,7 +40,8 @@ instrument.profile.w.value, instrument.profile.x.value = (0.6 * h) ** 2, 0.6 * h
 ref = rx.Refinement(structure, instrument)
 ref.use_preset("mccusker_structural")                                    # what refines, §2
 ref.fit(data, mode="pawley", two_theta_limits=limits)                   # rule 4: profile first
-ref.set_vary(["instrument.profile.*", "instrument.zero_shift"], False)
+ref.set_vary(["instrument.profile.*", "instrument.zero_shift",
+              "instrument.geometry.sample_displacement"], False)
 result = ref.fit(data, two_theta_limits=limits)
 
 print(result)                                                            # rule 8

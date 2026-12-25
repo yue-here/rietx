@@ -37,15 +37,16 @@ print(f"{biso.value:.3f} ± {biso.stderr:.3f}  "
 
 # The page quotes the row, both intervals, and compares each with the esd.
 assert "FLOOR_HIT" in {d.code for d in result.diagnostics}
-assert f"{row.value:.3f} ± {row.stderr:.3f}" == "0.000 ± 1.958"  # 1.946 before the chi2_red cap of WP-2317 R6 (2026-11-28)
+# moved with the displacement in place of the zero on this geometry (WP-2369, 2026-12-25)
+assert f"{row.value:.3f} ± {row.stderr:.3f}" == "0.000 ± 2.017"
 assert interval.at_bound and interval.lower == 0.0
 assert interval.lower_stop == "bound" and interval.upper_stop == "threshold"
-assert f"{interval.upper:.3f}" == "0.752"  # 0.739 before the chi2_red cap of WP-2317 R6 (2026-11-28)
-# the 1.645-esd reach a symmetric reading would give is 3.2, "more than four times as far"
-assert f"{1.645 * row.stderr:.1f}" == "3.2"
+assert f"{interval.upper:.3f}" == "0.780"
+# the 1.645-esd reach a symmetric reading would give is 3.3, "more than four times as far"
+assert f"{1.645 * row.stderr:.1f}" == "3.3"
 assert 0.2 < interval.upper / (1.645 * row.stderr) < 0.25
 assert structure.phases[0].atoms[0].label == "Ca1"
-assert f"{biso.lower:.3f} to {biso.upper:.3f}" == "0.367 to 0.594"  # 0.368 before each refit started from the fit (WP-2017 group O)
+assert f"{biso.lower:.3f} to {biso.upper:.3f}" == "0.363 to 0.597"
 # "1.9 esd on either side of the value": 1.855 below and 1.918 above
 assert f"{(biso.value - biso.lower) / biso.stderr:.1f}" == "1.9"
 assert f"{(biso.upper - biso.value) / biso.stderr:.1f}" == "1.9"

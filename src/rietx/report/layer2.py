@@ -112,8 +112,9 @@ _POSITION_ACTIONS_BY_GEOMETRY: dict[str, dict[str, tuple[ActionKind, str]]] = {
 
 #: a suggested path → the path whose freedom vetoes it (:func:`apply_strategy_
 #: veto`).  One direction only: the ruling holds the zero where the
-#: displacement is freed; whether a plan that frees the zero gains the
-#: displacement is #1409 item 8, unruled.
+#: displacement is freed.  On Bragg-Brentano no general preset called by name
+#: frees the zero alone (``staged._GEOMETRY_SWAPS``), so the mirror case is a plan
+#: or a flag of the caller's own.
 _NOT_FREED_BESIDE: dict[str, str] = {
     "instrument.zero_shift": "instrument.geometry.sample_displacement",
 }

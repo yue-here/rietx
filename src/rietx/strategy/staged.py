@@ -1288,9 +1288,18 @@ _MODE_SUBSTITUTES: dict[tuple[str, str], str] = {
 #: ``lab_bragg_brentano`` comes with it: the Ka2 ratio and the axial ratios
 #: stay at the caller's values.  An unstated geometry, a capillary and a
 #: transmission plate swap nothing, so they run the name as it stands.
+#:
+#: The ruling names ``mccusker_default``.  The three names after it were built
+#: ahead of Yue's answer on issue #1409 item 8 and are not ruled (WP-2369), so
+#: that one cell no longer depends on which general preset was typed.  The two
+#: presets that free both offsets are absent: ``instrument_calibrate`` holds a
+#: certified cell, which is what separates the pair, and ``lab_bragg_brentano``
+#: is for an offset pinned outside the fit.
 _GEOMETRY_SWAPS: dict[tuple[str, str], tuple[tuple[str, ...], tuple[str, ...]]] = {
-    ("mccusker_default", "bragg_brentano"): (
-        ("instrument.geometry.sample_displacement",), ("instrument.zero_shift",)),
+    (name, "bragg_brentano"): (
+        ("instrument.geometry.sample_displacement",), ("instrument.zero_shift",))
+    for name in ("mccusker_default", "mccusker_structural", "profile_only",
+                 "pawley_default")
 }
 
 #: The glob naming the stage a geometry's swap acts in.
@@ -1346,7 +1355,8 @@ def resolve_plan(plan: "RefinementPlan | PlanSpec | str", mode: Mode,
     instrument's ``Geometry.kind``; a name in :data:`_GEOMETRY_SWAPS`
     under that kind frees its globs in the zero's stage *in place of* the
     zero, after the mode's substitution, so a Le Bail or Pawley run of
-    ``"mccusker_default"`` swaps too.  ``None`` makes no claim and swaps nothing, which is what a
+    ``"mccusker_default"`` swaps too, and ends on the plan ``profile_only``
+    or ``pawley_default`` runs under that geometry.  ``None`` makes no claim and swaps nothing, which is what a
     caller without an instrument passes.  A plan object or a ``PlanSpec`` is
     run as given: only a name is resolved.
     """
@@ -1403,12 +1413,13 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "The IUCr guideline's turn-on order (McCusker et al., 1999). It "
             "frees the scale and background, then the zero shift, then the "
             "lattice parameters, then the profile widths. Every structural "
-            "parameter stays fixed."),
+            "parameter stays fixed. On a stated Bragg-Brentano geometry the "
+            "specimen displacement refines in place of the zero shift."),
         modes=("rietveld",),
         when_to_use=(
             "A known structure after a Pawley fit of the same data has set "
             "the profile. Hold that profile with `Refinement.hold`, or this "
-            "plan frees its widths and zero shift again. On a calibrated "
+            "plan frees its widths and peak offset again. On a calibrated "
             "instrument, use `sample_refine` instead. Return to this plan "
             "whenever a structural refinement has gone wrong, because it "
             "converges the parameters everything else depends on."),
@@ -1421,7 +1432,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "free. Displacement parameters follow (Biso, or the anisotropic "
             "tensor each site declares). Then come preferred orientation "
             "(March-Dollase or spherical-harmonics texture), extinction and "
-            "surface roughness, where the structure declares them."),
+            "surface roughness, where the structure declares them. On a stated "
+            "Bragg-Brentano geometry the specimen displacement refines in "
+            "place of the zero shift."),
         modes=("rietveld",),
         when_to_use=(
             "A structure worth refining against data good enough to carry it. "
@@ -1462,7 +1475,8 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "or the specimen displacement, such as a calibrated goniometer or "
             "an internal standard. This plan frees both in one stage. Unpinned, "
             "they are collinear with the lattice parameters. "
-            "`mccusker_default` frees the zero shift, and on a stated "
+            "`mccusker_default` and `mccusker_structural` free the zero shift, "
+            "and on a stated "
             "Bragg-Brentano geometry the specimen displacement in its place, "
             "never both and never the emission-line weights or S/L. This plan "
             "refines specimen and instrument effects together, so read the "
@@ -1527,7 +1541,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
     "profile_only": PlanInfo(
         title="Cell + profile, no structure",
         description=(
-            "Background, zero shift, lattice parameters and widths. Every "
+            "Background, zero shift, lattice parameters and widths. On a "
+            "stated Bragg-Brentano geometry the specimen displacement refines "
+            "in place of the zero shift. Every "
             "structural parameter stays fixed. In Rietveld mode the first "
             "stage also refines each phase's scale. In Le Bail mode, the "
             "plan extracts the per-hkl intensities by "
@@ -1543,7 +1559,8 @@ PLAN_INFO: dict[str, PlanInfo] = {
     "pawley_default": PlanInfo(
         title="Pawley whole-pattern",
         description=(
-            "The same order as the Le Bail plan. The per-hkl intensities "
+            "The same order as the Le Bail plan, with the same choice of zero "
+            "shift or specimen displacement. The per-hkl intensities "
             "refine inside the least squares, so they carry esds. No "
             "restraint splits an overlapped group, and its members' esds say "
             "how well the data split it."),

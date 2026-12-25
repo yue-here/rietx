@@ -58,7 +58,7 @@ The settings last until you change them, so a refinement grows as it does in GSA
 
 <!-- api-doc: no-exec — it refines the reader's own pattern -->
 ```python
-ref.use_preset("mccusker_default")              # scale, background, zero shift, cell, widths
+ref.use_preset("mccusker_default")              # scale, background, peak offset, cell, widths
 ref.fit(data)
 ref.set_vary("phases.*.atoms.*.biso", True)     # the same set, and every Biso
 ref.fit(data)
@@ -80,7 +80,7 @@ Pass one when you need an order or a stage option of your own.
 Staging is cumulative.
 A parameter freed in one stage stays free in every later stage, so the last stage refines everything together.
 `fit(data, plan=...)` takes a preset's name or a `RefinementPlan`.
-`mccusker_default` frees the scale and background, then the zero shift, then the cell, then the peak widths, and never the atoms.
+`mccusker_default` frees the scale and background, then the zero shift (on a Bragg-Brentano instrument the specimen displacement), then the cell, then the peak widths, and never the atoms.
 The [plan presets](../reference/plans.md) page draws every stage of every preset.
 To free something no preset frees, such as an occupancy, append a `Stage` to a preset's `RefinementPlan.stages` list.
 

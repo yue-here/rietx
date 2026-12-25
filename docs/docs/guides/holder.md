@@ -42,7 +42,7 @@ Do not read a d-spacing from it.
 
 ## Free it after the scale and background
 
-`mccusker_structural` frees declared peaks in its `extra_components` stage, after the zero shift, cell and peak widths.
+`mccusker_structural` frees declared peaks in its `extra_components` stage, after the zero shift or the specimen displacement, the cell and the peak widths.
 No other preset frees them, so with another plan add a stage for `instrument.extra_components.*` after the scale and background, as [How to add a stage to a refinement plan](plan.md) shows.
 A free peak turned on before the general level is set takes intensity from whatever lies nearest.
 
@@ -69,13 +69,13 @@ The script fits the pattern three ways and compares each with the fit to the pat
 
 <!-- output of examples/guides/holder.py -->
 ```text
-ignored   largest move 1.90 esd, phases.0.atoms.6.x
-excluded  largest move 0.25 esd, phases.0.atoms.6.x
-declared  largest move 0.22 esd, phases.0.atoms.6.x
+ignored   largest move 1.84 esd, phases.0.atoms.6.x
+excluded  largest move 0.24 esd, phases.0.atoms.6.x
+declared  largest move 0.21 esd, phases.0.atoms.6.x
 ```
 
 `phases.0.atoms.6.x` is the x coordinate of O7.
-Ignored, the line pulls it 1.9 esd.
+Ignored, the line pulls it 1.8 esd.
 Excluding 44.3-45.1° removes the line and fluorapatite's (400) with it, and every esd grows by at most 4 %.
 This pattern has hundreds of other reflections, so losing one changes little.
 Declare the line when the reflection under it matters more, such as the strongest line of a minor phase.
@@ -90,9 +90,9 @@ The declared line comes back close to the one that was made:
 
 <!-- output of examples/guides/holder.py -->
 ```text
-center 44.6507(76)
-area   67.5(61)
-fwhm   0.122(25)
+center 44.6507(79)
+area   67.5(63)
+fwhm   0.122(26)
 ```
 
 Each lies within 1.5 esd of the value it was made with.
@@ -109,7 +109,7 @@ The fit reports [`EXTRA_PEAK_ON_REFLECTION`](../reference/diagnostics-correction
 
 <!-- output of examples/guides/holder.py -->
 ```text
-info[EXTRA_PEAK_ON_REFLECTION]: Declared peak 'steel holder 110' sits 0.041 deg from a position this model already predicts.
+info[EXTRA_PEAK_ON_REFLECTION]: Declared peak 'steel holder 110' sits 0.040 deg from a position this model already predicts.
   at: instrument.extra_components.0.center, instrument.extra_components.0.area
   help: If the component stands in for a misfitting reflection, fix the phase's scale, profile and preferred orientation instead.
 ```
@@ -152,7 +152,7 @@ Declare the same peak on the pattern without the steel line:
 
 <!-- output of examples/guides/holder.py -->
 ```text
-area 7.7(96)
+area 7.7(99)
 warning[BOUND_HIT]: instrument.extra_components.0.center stopped on an upper limit of 44.9, and the fit would take it higher.
   at: instrument.extra_components.0.center
   help: If you know the limit holds, keep it and look for what drives the value there: a tie, a correlated parameter or a wrong model. If it was a guess or a default, widen it and refit. If the data show nothing there, remove the component.
@@ -169,7 +169,7 @@ The steel line on the other pattern refined inside its bounds, with an area elev
 Of the choices `BOUND_HIT` gives, the last one fits: there is no line to find, so remove the peak.
 
 A peak declared over empty background refines to zero area.
-Declared at 60° on this pattern, it reports [`FLOOR_HIT`](../reference/diagnostics-refinement.md#floor_hit) on the area.
+Declared at 60.1° on this pattern, it reports [`FLOOR_HIT`](../reference/diagnostics-refinement.md#floor_hit) on the area.
 At zero area nothing fixes the centre, so the centre and its esd are not measurements.
 
 `result.identifiability.extra_peak_absorption` gives, for each structural parameter, the fraction of its effect on the pattern that the declared peaks could reproduce.

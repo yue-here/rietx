@@ -54,11 +54,24 @@ lam_rietx = rx.Instrument.bragg_brentano(radiation="CuKa").source.lines[0].wavel
 assert f"{(lam_rietx / gsas.histogram().wavelengths[0] - 1) * 1e6:.0f}" == "60"
 assert result.parameter("phases.0.cell.b").vary is False
 assert result.parameter("phases.0.cell.b").stderr == result.parameter("phases.0.cell.a").stderr
-assert f"{volume.stderr_diagonal:.3f}" == "0.011"
-assert rx.format_su(a.value, a.stderr) == "9.370962(82)"
-assert rx.format_su(volume.volume, volume.stderr) == "523.629(12)"
-assert f"{result.statistics.esd_inflation:.2f}" == "2.16"  # 2.15 before the chi2_red cap of WP-2317 R6 (2026-11-28)
+# moved with the displacement in place of the zero on this geometry (WP-2369, 2026-12-25)
+assert f"{volume.stderr_diagonal:.3f}" == "0.010"
+assert rx.format_su(a.value, a.stderr) == "9.372323(76)"
+assert rx.format_su(volume.volume, volume.stderr) == "523.857(11)"
+assert f"{result.statistics.esd_inflation:.2f}" == "2.21"
 assert f"{(a.value / b.value - 1) * 1e6:.0f}" == "66"
 cell = gsas.phases[0].cell
 assert rx.format_su(cell.a, cell.esd_a) == "9.371724(36)"
-assert f"{(b.value / cell.a - 1) * 1e6:.0f}" == "-148"
+assert f"{(b.value / cell.a - 1) * 1e6:.0f}" == "-2"
+# The page: the other offset, and a declared axial divergence, each at rietx's wavelengths.
+flat = rx.Instrument.bragg_brentano(radiation="CuKa")
+flat.background = rx.BackgroundChebyshev.with_terms(6)
+# a plan object runs as written, so this one refines the zero shift
+zero = rx.Refinement(rx.Structure.from_cif(examples_dir() / "fluorapatite.cif"), flat).fit(
+    data, plan=rx.RefinementPlan.mccusker_structural(), two_theta_limits=(15, 130))
+divergent = rx.Instrument.bragg_brentano(radiation="CuKa")
+divergent.geometry.axial_sl.value = divergent.geometry.axial_hl.value = 0.02
+axial = refine(divergent)
+shift = {name: 1e6 * (r.parameter("phases.0.cell.a").value / a.value - 1)
+         for name, r in (("zero", zero), ("axial", axial))}
+assert {name: round(v) for name, v in shift.items()} == {"zero": -145, "axial": 97}, shift

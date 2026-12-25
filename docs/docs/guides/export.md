@@ -29,10 +29,10 @@ In a project, the GUI's File › Export writes the same files into a folder you 
 <!-- output of examples/guides/export.py -->
 ```text
 data_fluorapatite
-_cell_length_a 9.370962(82)
-_cell_length_b 9.370962(82)
-_cell_length_c 6.885326(79)
-_cell_volume 523.629(12)
+_cell_length_a 9.372323(76)
+_cell_length_b 9.372323(76)
+_cell_length_c 6.886330(77)
+_cell_volume 523.857(11)
 _space_group_name_H-M_alt 'P 63/m'
 11 loops
 ```
@@ -57,8 +57,8 @@ Check the file with the IUCr's checkCIF service before you submit it.
 <!-- output of examples/guides/export.py -->
 ```text
 phase,line,wavelength,h,k,l,d,two_theta,multiplicity,f_squared,intensity,satellite_order,component,merged_group,relative_intensity
-fluorapatite,0,1.5405929,1,0,1,5.2502979,16.821213,12,129.3423,64.663248,0,total,,4.6492164
-fluorapatite,0,1.5405929,2,-1,0,4.685481,18.872873,6,151.49882,29.91492,0,total,,2.1508499
+fluorapatite,0,1.5405929,1,0,1,5.2510623,16.822202,12,129.02727,64.47954,0,total,,4.6362703
+fluorapatite,0,1.5405929,2,-1,0,4.6861613,18.873701,6,151.62041,29.92681,0,total,,2.1518265
 658 rows
 ```
 
@@ -85,7 +85,7 @@ The CIF reads back with rietx's own readers, as a structure and as a pattern:
 
 <!-- output of examples/guides/export.py -->
 ```text
-9.370962 5753
+9.372323 5753
 ```
 
 This holds for a single phase.
