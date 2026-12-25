@@ -499,9 +499,9 @@ class ProfileStop:
         under the cut: a model at one point does not see the next basin.  The
         later half of the evaluations so far read the rate while λ was still
         settling, and ended ``tests/test_slow_descent.py``'s rescue at its
-        fifth.  A window of 20 took 0.6 of the time on zincite, with the same
-        ends, and gave up more of corundum's refits that come under the cut.
-        No rule took 1.7 times as long.
+        fifth.  A window of 20 took 0.55 to 0.7 of the time on zincite and
+        fluorite, with the same ends, and no less on corundum, where it gave up
+        more refits that come under the cut.
         """
         start = n_fev - _SLOW_DESCENT_WINDOW
         if start < 1 or not np.isfinite(self.ceiling):

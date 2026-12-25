@@ -901,6 +901,44 @@ No row this WP lists still names the second pass as owed.
 
 ## Handover log
 
+### 2026-12-25 (2nd session) — corundum's profile, and refits that could not change the answer (ghostshift runner)
+
+`profile_fraction` on cpd-1a's corundum now finishes in 27 minutes. It took 39 before the two sessions, and over an hour after the first.
+Branch `slow-refit-1225b`, off `slow-refit-1225`, no PR. No audit row waits for approval.
+
+- *What slowed corundum.* Six widths on each of two axes, with one change switched off at a time.
+  The 0.01 esd stop costs nothing and the give-up saves time. The start rule costs a fifth on one axis and nothing on the other.
+  Keeping the fit's holds is what costs (Q30, settled). Refits took 403 s with them and 214 s without on `lor_size`, and 113 s and 88 s on `gauss_strain`.
+  Corundum's cell runs away while the phase is a hump under the background, and the cell reset puts it back.
+  The second solve then starts about 2·10⁵ up in χ² and takes 100-400 evaluations. Before, the collapse rule held the whole phase and the second solve took 3-12.
+  The holds stay, since without them the profile is of another model.
+- *The give-up has no number of its own now.* `_REACH_WINDOW` = 20 is gone, and `ProfileStop.out_of_reach` reads the slow-descent rule's approved window of 100.
+  Two forms with no window were tried and left (`out_of_reach`'s docstring). No rule at all took 1241 s on zincite, against 729 s at 100 and 429 s at 20.
+- *Refits that could not change the reported range are not made.* An end is solved only while it could widen the range by 0.25 % of itself, the farthest first.
+  A dip that is already admissible is followed only while it could lower the lowest χ². How far an end could still reach is an estimate from the last two admissible widths, so it is a guess where the profile bends sharply.
+- *Before and after.* Machine shared, one BLAS thread. "First session" is 94cc60f73. "At 20" is this code with the old window.
+
+  | Profile | Base | First session | Now | At 20 | Range now, wt % |
+  |---|---|---|---|---|---|
+  | cpd-1a corundum | 160 refits, 2354 s | 142, 3610 s, unfinished | 101, 1645 s | 99, 1801 s | 51.3-98.3, `fit_admissible` False |
+  | cpd-1a fluorite | 33, 2399 s, unfinished | 63, 534 s | 61, 890 s | 61, 494 s | 94.863-94.978 |
+  | cpd-1a zincite | 133, 2594 s | 60, 542 s | 58, 721 s | 58, 503 s | 3.266-3.453 |
+  | NAC + CaF₂ guide, first | 31 | 26, 14 s | 23, 13 s | | 1.5479-1.6239 |
+  | the same, width freed | 20 | 19, 11 s | 19, 12 s | | 1.5524-1.6227 |
+  | two-basin fixture | 17 | 17, 4 s | 12, 3 s | | 0.9298-77.064 |
+  | control fixture | 18 | 18, 4 s | 18, 4 s | | 3.0920-4.1572 |
+
+  Every end but corundum's equals the first session's to all stored digits, so 0 esd. Zincite and fluorite are slower than after the first session, and that is the price of the wider window.
+  Corundum's range depends on the path: 52.1-93.8 at the window of 20, 51.0-68.2 on the base. None of them is a range of the fraction.
+- *What a user gets when a lower minimum turns up.* The range, `excess`, how far below the fit χ² went, and the advice to read it as unmodelled background and fix the model.
+  The next step is to free the width or fix the background, refit and profile again, as the NAC + CaF₂ guide does. Nothing reported changed.
+- *A point's `status` now reads `chi2_out_of_reach`* where a refit was given up, so `max_iter` is a spent budget alone. It is an open string field, and the value is the solver's own word.
+  `FractionProfile`'s docstring and the manual say that a dip is skipped on an estimated slope and how to find one in `points`.
+- *The generality judge* read both constants and answered `holds` on each at tier 3, with corrections to the wording, which are in. `FRACTION_PROFILE_STOP_ESD` is approved `checked`, settled by Claude under Rule 5.
+  On `_REACH_WINDOW` it differed from the earlier judge about whether the row was the maintainer's to approve. The constant was deleted instead.
+  It also found that the four synthetic fits never give a refit up, so they were no evidence for that rule. The test no longer claims it.
+- *Tests.* The interval, fraction, QPA and co-sited files with their slow rows, 240 passed; the audit, docs, manual, help, skill, solver and tree-wide files, green (`[dev]`, Windows). No full suite.
+
 ### 2026-12-25 — a fraction profile's slow refits (ghostshift runner)
 
 `profile_fraction` spent most of its time on refits that could not change its answer.
@@ -941,8 +979,8 @@ Two audit rows wait for the maintainer's approval, so `tests/test_audit_table.py
   An interval on the small LaB₆ fixture is no faster, and none of its 16 ends moves by 0.001 esd.
 - *Corundum is slower and its range is not evidence.* Its lowest minimum lies about 1900 in χ² below the fit, at 55-90 wt %
   where the weighed value is 1.15, and it is rough. Refits there take 35-176 s, many of them two long solves because the
-  first ends on peak windows the second has to recompile. Its longest was 140 s before. Nothing isolates
-  which change costs it the time: the search now keeps every end refit inside that basin, and the old one had Y loose. The profile found χ² 1907 below the
+  first ends on peak windows the second has to recompile. Its longest was 140 s before. Keeping
+  the fit's holds costs it the time (isolated in the next session, above). The profile found χ² 1907 below the
   fit, and 1934 at the finer stop. It reads `fit_admissible` False either way. Ending a profile there is a question for the maintainer.
 - *The generality judge* read the branch. It agreed with tier 3 for `_REACH_WINDOW`, and found the evidence of all three new rows short. It found that the proof behind the
   0.01 covers one basin, so that row is tier 3 with corundum as its failing case. It also found the start rule refusing a good
