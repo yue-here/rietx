@@ -212,7 +212,7 @@ def test_each_howard_stokes_child_states_from_its_candidate(case):
     assert pc is not None and pc.space_group == parent.space_group
     assert pc.transform == record.transform
     assert all(s.value == 0.0 and not s.vary for s in pc.strain)
-    assert statement.biso_ties == D.parent_site_ties(statement.site_map)
+    assert statement.biso_ties == D.parent_site_ties(statement.site_map, phase.atoms)
     assert set(statement.site_map) <= {int(i) for i in cand.basis.parent_atoms}
     for atom, s in zip(phase.atoms, statement.site_map, strict=True):
         assert atom.species == parent.atoms[s].species
