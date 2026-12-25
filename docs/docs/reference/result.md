@@ -87,6 +87,16 @@ The IUCr guidelines {cite}`mccusker1999` write χ² = Rwp/Rexp and say it should
 That quantity is `Statistics.gof` here, and `Statistics.chi2` is its square.
 A number copied from a paper needs its convention copied with it.
 
+A GoF above 1 can come from the peak windows alone.
+A fit draws each peak until 2 % of its area is left, and a Lorentzian tail is then still about a thousandth of the peak's height.
+Compare that height with the background's σ at the strongest peak.
+Up to about 3σ the cut raised GoF by less than a tenth.
+With 10⁵ counts in the strongest peak over a background of 100 it is 10σ, and GoF read 1.51 where the true model gives 1.04, with esds 3.8 times too large.
+The cell, the positions and Biso stayed inside those esds, and the background rose by 16 counts to stand in for the tails.
+These are simulated laboratory patterns, and Gaussian peaks showed nothing.
+On 19 fits of public measured patterns the cut moved GoF by 4 % at most.
+To test your own fit, set `RefinementPlan.closing_window_tol = 1e-3`, which ends the fit with windows that leave out 0.1 % ([The closing stage](refinement.md#the-closing-stage)).
+
 `Statistics.esd_inflation` does not reach 1 even on a perfect fit.
 Perfectly white residuals land near 1.13, because same-sign neighbours happen by chance, so a value near that is no evidence of serial correlation.
 Lab data with unmodelled profile detail lands near 2 to 3.
