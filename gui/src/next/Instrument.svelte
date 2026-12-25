@@ -24,7 +24,7 @@
   import { instrumentScript, type Say } from "./console";
   import { ApiError, api, type InstrumentEdit } from "../api";
   import Help from "../Help.svelte";
-  import { py } from "../lib/py";
+  import { py, warned } from "../lib/py";
   import { GEOMETRIES, applyFields, axialWarning, editableValue, fieldParam, fieldText,
            endedBy, registerEcho, splitEdits, type InstrumentField } from "../lib/model";
   import type { ParamRow } from "../lib/table";
@@ -208,8 +208,9 @@
       const gone = Object.keys(d.values).filter((path) => ended?.(path));
       if (gone.length) say("comment", `# typed values dropped: ${gone.sort().join(", ")}`);
       if (values.length) {
-        await api.patchParams({ values: Object.fromEntries(values) });
+        const landed = await api.patchParams({ values: Object.fromEntries(values) });
         say("call", `ref.set_values(${py(Object.fromEntries(values))})`);
+        for (const line of warned(landed)) say("output", line);
         moved = true;
       }
       onlanded();

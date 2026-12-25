@@ -413,3 +413,29 @@ def test_a_step_brings_its_regions_and_undo_takes_one_thing_at_a_time(
         page.close()
     finally:
         httpd.shutdown()
+
+
+def test_deleting_an_atom_says_what_went_with_it(browser, tmp_path_factory):  # noqa: F811
+    """The tie dropped with the atom is named in the status bar and, under the
+    call, in the Console; the sentence reached the server's stderr alone."""
+    httpd, client = _serve(tmp_path_factory, "undo-delete", phases=1, region=False)
+    page = None
+    try:
+        kept, lost = (a["label"] for a in client.get("/api/structure")[1][
+            "structure"]["phases"][0]["atoms"])
+        tie = f"phases.0.atoms.{kept}.biso"
+        assert client.patch("/api/params", {
+            "ties": {tie: f"= phases.0.atoms.{lost}.biso"}})[0] == 200
+        page = _open(browser, httpd.link)
+        _bottom(page, "Console")
+        page.locator("table.atomtab tr[data-atom]").nth(1).click(button="right")
+        _item(page, "Delete").click()
+        page.wait_for_function(
+            "(t) => document.querySelector('footer.statusbar .run').textContent.includes(t)", arg=tie)
+        lines = page.locator("section.console").inner_text()
+        assert lines.index("del structure.phases[0].atoms[1]") < lines.index(tie)
+        assert not page.errors, page.errors
+    finally:
+        if page:
+            page.close()
+        httpd.shutdown()

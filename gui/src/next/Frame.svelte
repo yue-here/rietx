@@ -18,7 +18,7 @@
   import { onMount, tick, untrack } from "svelte";
 
   import { ApiError, api } from "../api";
-  import { py } from "../lib/py";
+  import { heard, py } from "../lib/py";
   import FileMenu from "../panels/FileMenu.svelte";
   import NewProject from "../panels/NewProject.svelte";
   import Palette from "../panels/Palette.svelte";
@@ -496,6 +496,11 @@
    *  asked for, or with `stopped` the one this window has lost. */
   let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
   const stopped = $derived((run?.stopped ?? null) as InUseFacts | null);
+  // an edit that also dropped something says so where a step put back does
+  heard.warning = (line) => {
+    say("output", line);
+    noteUndo(line);
+  };
   // a run or an edit refused for it asks again, beside the line in the Console
   refused.inUse = (facts) => {
     if (project && stopped && facts) inUse = { facts, stopped: true };

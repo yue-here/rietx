@@ -4959,6 +4959,84 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "model"
 
 
+def test_deleting_an_atom_says_which_ties_and_restraints_went_with_it(
+        blank, tmp_path, pattern_file):
+    """The answer carries the library's sentences, one for the tie and one for
+    the restraint; both reached the server's stderr alone."""
+    import warnings
+
+    session, client = blank
+    project = _open(session, tmp_path / "gone.rex", pattern_file)
+    keep, lost = (a.label for a in project.refinement.structure.phases[0].atoms)
+    path = f"phases.0.atoms.{lost}.biso"
+    status, payload = client.patch("/api/params", {
+        "restraints": {path: {"target": 0.5, "sigma": 0.1}},
+        "ties": {f"phases.0.atoms.{keep}.biso": f"= {path}"}})
+    assert status == 200, payload
+    structure = client.get("/api/structure")[1]["structure"]
+    del structure["phases"][0]["atoms"][1]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")   # nothing leaks past the answer
+        status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 200, payload
+    said = " ".join(payload["warnings"])
+    assert "restraint" in said and "the tie phases.0.atoms." in said, said
+
+
+def test_every_route_that_edits_the_model_answers_with_what_it_warned(
+        blank, tmp_path, pattern_file, monkeypatch):
+    """Each verb is made to warn, so a route that lost the sentence shows here
+    whichever edit would have raised one."""
+    import warnings
+
+    from rietx.refine import Refinement
+
+    session, client = blank
+    project = _open(session, tmp_path / "every.rex", pattern_file)
+    root = project.refinement._head_id
+    said = []
+
+    def warns(name):
+        verb = getattr(Refinement, name)
+
+        def wrapped(self, *args, **kw):
+            said.append(name)
+            warnings.warn("a sentence of the library's", UserWarning, stacklevel=2)
+            return verb(self, *args, **kw)
+        monkeypatch.setattr(Refinement, name, wrapped)
+
+    for name in ("edit", "set_values", "set_vary", "_move_to"):
+        warns(name)
+    model = client.get("/api/structure")[1]["structure"]
+    atom = "phases.0.atoms." + model["phases"][0]["atoms"][0]["label"]
+    text = client.get("/api/textdoc")[1]["text"]
+    typed = re.sub(r"(?m)^(\s*zero_shift\s+(?:@\s+)?)\S+", r"\g<1>0.0125", text)
+    assert typed != text
+    requests = [
+        ("PATCH", "/api/params", {"values": {"phases.0.scale": 1.5}}),
+        ("PUT", "/api/textdoc", {"text": typed}),
+        ("PATCH", "/api/structure", {"structure": model}),
+        ("POST", "/api/structure/aniso", {"path": atom, "on": True}),
+        ("PATCH", "/api/instrument",
+         {"instrument": client.get("/api/instrument")[1]["instrument"]}),
+        ("POST", "/api/structure/method", {"phase": 0, "method": "pawley"}),
+        ("POST", "/api/structure/symmetry", {"phase": 0, "space_group": "P 1"}),
+        ("POST", "/api/structure/position",
+         {"atom": "phases.0.atoms." + model["phases"][0]["atoms"][1]["label"],
+          "xyz": [0.21, 0.5, 0.5]}),
+        ("POST", "/api/history/checkout", {"node_id": root}),
+        ("POST", "/api/history/branch", {"node_id": root, "name": "again"}),
+    ]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for method, path, body in requests:
+            said.clear()
+            status, payload = client.request(method, path, body)
+            assert status == 200, (path, payload)
+            assert said, f"{path} called no verb"
+            assert payload.get("warnings") == ["a sentence of the library's"], path
+
+
 def test_a_glob_that_matches_nothing_reaches_the_console_once(blank, tmp_path,
                                                              pattern_file):
     """WP-2303's GUI channel: ``PATCH /api/params`` returns what the verbs
