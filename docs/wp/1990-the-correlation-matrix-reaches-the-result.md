@@ -132,6 +132,10 @@ disagree.
       result had not.
   - **Found, not fixed, for Mike:** `PLAN_FREES_NO_MOMENT` fires on an X-ray pattern too, and advises freeing a moment
     X-rays cannot see. The magnetic term is never built there (`model.forward.magnetic_wanted`). It did so before.
+  - **Gates**, Windows 11, Python 3.12, `[dev]`, `-n 3`, slow rows included. The history, project, summary, audit, joint,
+    manual, docs and skill files: 2974 passed, 1 skipped, 1 xfailed. The magnetic, extra-component, history and docs
+    files: 736 passed, 1 skipped, 1 xfailed. Ruff clean, Vale 0 errors, no audit row changed, and the printout is
+    unchanged against the fifteenth stack. Not run: the whole suite.
 
 - **2026-12-24, going back to a step gives the fit's model and settings** — on branch `history-step-redraw`, on
   top of `history-step-findings` (ghostshift runner, unattended). No PR yet: the shift lead merges it.
