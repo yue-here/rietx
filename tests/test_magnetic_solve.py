@@ -628,10 +628,10 @@ def two_site_solution():
     starts = []
     real = _magnetic_module._best_start
 
-    def spy(found):
+    def spy(found, *phase):
         found = list(found)
         starts.append(found)
-        return real(found)
+        return real(found, *phase)
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(_magnetic_module, "_best_start", spy)

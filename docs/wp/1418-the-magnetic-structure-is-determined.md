@@ -1257,6 +1257,10 @@ stated through the parent's (`parent_cell`). A tie on a microstrain or displacem
 coefficient, or on a displacement that becomes a mixture of the child's directions, is refused by
 name before any fit (`TieNotCarried`, a `ValueError`). A `JointRefinement` is refused by name.
 
+Without a caller's plan, a stage also frees the named variables that drive the rows it names: held,
+a tied scale kept the nuclear fit's value and 3.0 μ_B read 2.942(7). The left-out comparison names
+the phase of each line (`ReflectionDifference.phase`), now that an impurity can be in the models.
+
 *Checked.* The carried rows against the builder: a parent whose tied rows are moved together, then
 restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes.
 

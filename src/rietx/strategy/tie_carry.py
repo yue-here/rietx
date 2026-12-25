@@ -31,6 +31,7 @@ Where the source splits, its child rows are therefore tied to the first.
 
 from __future__ import annotations
 
+import fnmatch
 import re
 from dataclasses import dataclass, field
 
@@ -101,6 +102,34 @@ def declared_ties(refinement) -> CarriedTies:
                               if f"{VAR_PREFIX}{n}" in named})
 
 
+def with_drivers(paths: list[str], carried: CarriedTies) -> list[str]:
+    """``paths``, a stage's globs, with the named variables that drive a row
+    they name, directly or through other variables.
+
+    For a plan the package chose: its globs name the rows and no variable, so
+    a tied row it means to refine would stand still.  A variable that drives
+    only rows the stage does not name stays out.
+    """
+    from ..params.expression import Expression
+    from ..params.vector import VAR_PREFIX, is_variable_path
+
+    out = list(paths)
+    todo = [t for t in carried.ties
+            if any(fnmatch.fnmatchcase(t, glob) for glob in paths)]
+    while todo:
+        spec = carried.ties[todo.pop()]
+        sources = ([p for p, _c in spec.terms] if spec.expression is None else
+                   [f"{VAR_PREFIX}{n}" for n in Expression(spec.expression).names])
+        for path in sources:
+            if not is_variable_path(path):
+                continue
+            if path in carried.ties:
+                todo.append(path)
+            elif path not in out:
+                out.append(path)
+    return out
+
+
 def _refusal(target: str, spec: TieSpec, why: str) -> TieNotCarried:
     return TieNotCarried(
         f"solve_magnetic(): the nuclear refinement ties {target} = "
@@ -142,15 +171,13 @@ def _child_dof_map(parent, j: int, statement, i: int) -> np.ndarray:
     displacement of parent atom ``j`` along the DOFs its site allows.
 
     Child atom ``i`` is x_c = P⁻¹·(R·x + t + n − p) for some operation (R, t) of
-    the parent's group and the coset n ``site_map`` names, so it moves by
-    P⁻¹·R·δx.  Any operation that gives the position serves: two differ by one
-    that fixes x, which fixes every displacement the site allows.
+    the parent's group and some translation n of its lattice, so it moves by
+    P⁻¹·R·δx.  Which n is not asked, since it moves nothing.  Any operation
+    that gives the position serves: two differ by one that fixes x, which fixes
+    every displacement the site allows.
     """
     from ..crystallography.magnetic.operators import parse_transform
-    from ..crystallography.magnetic.supercell import (
-        CHILD_SITE_TOL,
-        lattice_cosets,
-    )
+    from ..crystallography.magnetic.supercell import CHILD_SITE_TOL
     from ..crystallography.symmetry import _op_arrays, resolve_group
     from ..crystallography.wyckoff import coordinate_basis, stabilizer_rotations
 
@@ -158,16 +185,16 @@ def _child_dof_map(parent, j: int, statement, i: int) -> np.ndarray:
     p = np.array([[float(v) for v in row] for row in basis], dtype=np.float64)
     inverse = np.linalg.inv(p)
     origin = np.array([float(v) for v in shift], dtype=np.float64)
-    coset = np.array(lattice_cosets(basis)[statement.site_map[i][1]], dtype=np.float64)
     atom, child = parent.atoms[j], statement.phase.atoms[i]
     x = np.array([atom.x.value, atom.y.value, atom.z.value], dtype=np.float64)
     at = np.array([child.x.value, child.y.value, child.z.value], dtype=np.float64)
+    here = p @ at + origin
     group = resolve_group(parent.space_group, parent.symmetry_operations)
     for op in group.operations():
         rotation, translation = _op_arrays(op)
-        off = inverse @ (rotation @ x + translation + coset - origin) - at
+        off = rotation @ x + translation - here
         # in the parent's frame, as the child's orbits were told apart
-        if np.all(np.abs(p @ (off - np.round(off))) <= CHILD_SITE_TOL):
+        if np.all(np.abs(off - np.round(off)) <= CHILD_SITE_TOL):
             break
     else:
         raise ValueError(f"no operation of {parent.space_group} takes atom "

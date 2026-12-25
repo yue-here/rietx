@@ -60,6 +60,10 @@ class ReflectionDifference:
     #: model whose cell ``hkl`` is stated in: the leader's, or the rival's for
     #: a line the leader does not list
     cell_of: int
+    #: the name of the phase the line belongs to, whose cell ``hkl`` is in: the
+    #: solved phase, or another one the fit holds, which two models can also
+    #: refine differently
+    phase: str
 
 
 @dataclass(frozen=True)
@@ -183,6 +187,7 @@ class _Curves:
         self.index = trial.class_index
         #: each phase's cell before any fit, the parent's exactly
         self.stated = [p.cell.lengths_angles() for p in trial._stated.phases]
+        self.names = [p.name for p in structure.phases]
 
     def reflections(self, wanted: np.ndarray) -> list[tuple]:
         """``(phase, emission line, d, hkl, 2θ, first channel, profile)`` of
@@ -259,11 +264,12 @@ def _by_line(rival: _Curves, leader: _Curves, rival_lines: list[tuple],
         part = float(np.sum(per_unit[lo:hi] * net))
         if part <= 0.0:
             continue
-        _ip, il, _d, of_rival, r = min(
+        ip, il, _d, of_rival, r = min(
             members, key=lambda e: (e[3], -float(e[4][6].sum())))
         found.append(ReflectionDifference(
             hkl=r[3], line=il, two_theta=r[4], left_out=part,
-            cell_of=rival.index if of_rival else leader.index))
+            cell_of=rival.index if of_rival else leader.index,
+            phase=leader.names[ip]))
     return tuple(sorted(found, key=lambda r: (-r.left_out, r.two_theta)))
 
 

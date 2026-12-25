@@ -169,6 +169,7 @@ from .tie_carry import (
     refuse_unapplied,
     refuse_uncarried,
     ties_on_child,
+    with_drivers,
 )
 
 #: ΔBIC below which two classes are **tied** and the workflow abstains rather
@@ -884,6 +885,7 @@ class MagneticSolution:
                         + (f" of class {r.cell_of}'s cell"
                            if r.cell_of != d.leader else "")
                         + (f", emission line {r.line}," if r.line else "")
+                        + (f" of phase {r.phase}" if r.phase != self.phase else "")
                         + f" at {r.two_theta:.2f} deg ({r.left_out:.4g})"
                         for r in d.reflections[:3])
                 rows.append(line)
@@ -3397,7 +3399,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     # caller's plan keeps its own (WP-2002)
     package_plan = plan is None
     plan = plan or RefinementPlan(stages=[
-        Stage(name, list(paths))
+        # a row tied to a named variable refines through it, or it would stand
+        # at the value the nuclear fit gave it without the moment
+        Stage(name, with_drivers(list(paths), declared))
         for name, paths in zip(SOLVE_STAGE_NAMES, SOLVE_STAGE_PATHS, strict=True)],
         closing_window_tol=None)
     # A stage that differed from its predecessor only by moment paths repeats
@@ -3593,10 +3597,13 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     f"for this class, the call did not. {way_out}That "
                     f"group can leave the child's cell, coordinates and Biso "
                     f"less constrained than the parent's group does. Here the "
-                    f"cell is held at the parent-derived cell and the child "
-                    f"takes one Biso per parent atom, in the trial and in its "
-                    f"nuclear reference. Coordinates move only if plan= frees "
-                    f"them")
+                    f"cell is held at the parent-derived cell"
+                    + (", except where a tie of the nuclear fit moves it,"
+                       if declared.names_cell(phase) else "") +
+                    " and the child "
+                    "takes one Biso per parent atom, in the trial and in its "
+                    "nuclear reference. Coordinates move only if plan= frees "
+                    "them")
             child_structure = _with_phase(structure, phase, statement.phase)
             # A fallback child always takes the parent's nuclear freedom: its
             # class is a magnetic hypothesis on one nuclear model, the
@@ -3625,7 +3632,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                              "the crystal class; the child stated under "
                              "the magnetic group's nuclear part) holds "
                              "the ")
-                            + "child cell at the parent-derived cell and "
+                            + "child cell at the parent-derived cell"
+                            + (", except where a tie of the nuclear fit "
+                               "moves it," if declared.names_cell(phase)
+                               else "") + " and "
                             "ties the child Biso of one parent atom to "
                             "one another, in the trial and in its "
                             "nuclear reference. Coordinates move only if "

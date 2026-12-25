@@ -454,15 +454,16 @@ def test_the_printed_line_says_whose_cell_and_which_emission_line():
     from rietx.strategy.left_out import ReflectionDifference, RivalDifference
     from tests.test_magnetic_solve import _solution, _trial
 
-    rows = (ReflectionDifference((0, 1, 0), 0, 17.93, 60.0, 0),
-            ReflectionDifference((2, 0, 1), 0, 48.91, 30.0, 1),
-            ReflectionDifference((0, 2, 0), 1, 18.02, 10.0, 0))
+    rows = (ReflectionDifference((0, 1, 0), 0, 17.93, 60.0, 0, "Al"),
+            ReflectionDifference((2, 0, 1), 0, 48.91, 30.0, 1, "p"),
+            ReflectionDifference((0, 2, 0), 1, 18.02, 10.0, 0, "p"))
     rival = replace(_trial(1, delta_bic=10.0, r_mag=0.5, free=1),
                     from_leader=RivalDifference(0, 100.0, 7.0, 40, 2400, rows))
-    text = str(_solution((_trial(0, delta_bic=90.0, r_mag=0.1, free=1), rival),
-                         (0,), "solved", "r"))
+    solution = replace(_solution((_trial(0, delta_bic=90.0, r_mag=0.1, free=1), rival),
+                                 (0,), "solved", "r"), phase="p")
+    text = str(solution)
     assert "class 1: 100 in the channels left out, 7 in the fitted" in text
-    assert "(0 1 0) at 17.93 deg (60)" in text
+    assert "(0 1 0) of phase Al at 17.93 deg (60)" in text
     assert "(2 0 1) of class 1's cell at 48.91 deg (30)" in text
     assert "(0 2 0), emission line 1, at 18.02 deg (10)" in text
 
