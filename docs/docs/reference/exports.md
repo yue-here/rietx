@@ -127,6 +127,9 @@ It takes [the three range keywords `fit` takes](../guides/range.md), `two_theta_
 To evaluate the whole pattern after a restricted fit, pass its two ends.
 It runs the plan of one stage that frees nothing, `RefinementPlan(stages=[Stage("evaluate", [])])`, on a private copy of the refinement.
 Calling `Refinement.fit` with that plan gives the same answer, but it writes history nodes and replaces `result_`.
+Before a fit it therefore leaves out the 2 % of each peak's area that a default fit does, where `predict` leaves out 0.1 %.
+On strong peaks the missing tails show in the GoF: a simulated laboratory corundum pattern, evaluated at its true model, reads 1.05 with 10⁴ counts in the strongest peak and 2.16 with 10⁵.
+At 0.1 % both read 1.04.
 In Le Bail and Pawley mode the intensities are still extracted at the current cell and profile, because nothing else supplies them.
 Under Pawley the intensity block is free during that extraction, so `Statistics.n_free_parameters` counts it.
 

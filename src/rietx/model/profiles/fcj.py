@@ -69,8 +69,8 @@ NODES_PER_FWHM = 6.0
 MIN_NODES = 8
 MAX_NODES = 64
 #: The same rule for a compile finer than the declared stages' windows: the
-#: closing stage, and every evaluation outside a fit (WP-2002, the seventh
-#: round's Q2).  The declared stages' rule above leaves up to 5.6e-3 of the
+#: closing stage, a direct ``compile_model`` and ``predict`` before a fit
+#: (WP-2002, the seventh round's Q2).  The declared stages' rule above leaves up to 5.6e-3 of the
 #: peak maximum on a lab Lorentzian against a bar of 7.2e-4, a tenth of σ at
 #: the fluorapatite's strongest peak (``tests/test_lab_instrument.py``, the
 #: FCJ section).  This set meets both families' bars over that domain: worst

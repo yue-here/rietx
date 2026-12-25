@@ -653,7 +653,8 @@ clamped to [8, 64]. When the asymmetric extent falls below
 A compile at windows finer than the declared stages' takes
 {{ CLOSING_NODES_PER_FWHM }} nodes per FWHM, clamped to [10, 1024], and treats
 a peak as symmetric below {{ CLOSING_SKIP_EXTENT_FWHM_RATIO }}. The closing
-stage and any model evaluated outside a fit are such compiles. That rule keeps
+stage, `compile_model` called directly and `Refinement.predict` before a fit are
+such compiles. That rule keeps
 the composite peak within a tenth of the counting noise of a 512-node
 reference on lab and synchrotron peaks. The declared stages' rule misses it by
 up to eight times on a lab Lorentzian, and those stages only steer.

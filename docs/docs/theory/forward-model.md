@@ -356,8 +356,11 @@ the per-(line, reflection) evaluation windows, and the FCJ quadrature node
 counts. A window extends ±(k(η) · estimated FWHM + a floor + the FCJ smear
 extent), with k(η) sized so that the discarded pseudo-Voigt area stays at or
 below {{ WINDOW_AREA_TOL }} (`rietx.model.forward.window_fwhm_mult`). That is
-a declared stage's fraction. A plan's closing stage, a stage run by hand and
-any model evaluated outside a fit use {{ CLOSING_WINDOW_TOL }}. Each phase's
+the fraction of a declared stage and of a stage run by hand, and
+`Refinement.evaluate` uses it before a fit. A plan's closing stage,
+`compile_model` called directly and `Refinement.predict` before a fit use
+{{ CLOSING_WINDOW_TOL }}. After a fit, `evaluate` and `predict` keep the
+fraction of the fit's last stage. Each phase's
 reflections are generated 0.5° past either edge of the range
 (`rietx.model.forward.REFLECTION_MARGIN_DEG`), so a peak centred outside
 the range still adds its tail.
