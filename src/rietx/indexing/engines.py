@@ -552,6 +552,19 @@ class SearchSpec:
             return self.centrings[system]
         return CENTRINGS.get(system, ("P",))
 
+    def search_centrings(self, system: str) -> tuple[str, ...]:
+        """The letters an engine searches for :meth:`centrings_for`'s.
+
+        A lattice is reported in its conventional setting, where an A or B one
+        is C (``reduce.conventional_centring``).  All three letters therefore
+        ask for the same lattices, and an engine searches them once, as C.
+        Searched as A, the dichotomy's axis-swap prune lost those whose every
+        A description lay in the half it drops (#2635).
+        """
+        from .reduce import conventional_centring
+        return tuple(dict.fromkeys(conventional_centring(system, letter)
+                                   for letter in self.centrings_for(system)))
+
     @property
     def inliers(self) -> bool:
         """Is this search accepting by inlier count (:data:`INLIERS`)?"""
@@ -891,12 +904,12 @@ def provisional_payload(cands: Sequence[EngineCandidate]) -> list[dict]:
     the WP-1043 evidence shape.
     """
     top = sorted(cands, key=lambda c: (-c.n_indexed, c.volume))
-    return [{"cell": [round(float(v), 6) for v in
-                      conventional_fit(c.fit, c.system, c.centring)[0].cell],
+    return [{"cell": [round(float(v), 6) for v in c.cell],
              "system": c.system, "centring": c.centring,
              "n_indexed": int(c.n_indexed),
              "volume": round(float(c.volume), 2), "provisional": True}
-            for c in top[:PROVISIONAL_STREAM_TOP]]
+            for c, _change in map(conventional_candidate,
+                                  top[:PROVISIONAL_STREAM_TOP])]
 
 
 # ----------------------------------------------------------------------
@@ -1701,7 +1714,8 @@ def to_cell_candidate(cand: EngineCandidate, peaks: PeakList, *,
     """
     n_unindexed = _panel_trim(n_unindexed)
     engine_fit = cand.fit
-    fit, change = conventional_fit(engine_fit, cand.system, cand.centring)
+    cand, change = conventional_candidate(cand)
+    fit = cand.fit
     tt_esd = peaks.two_theta_esd()
     q_esd = peaks.q_esd()
     q, tt = scored_positions(peaks, fit)
@@ -1763,6 +1777,26 @@ def conventional_fit(fit: CandidateFit, system: str, centring: str
     cov = t @ np.asarray(fit.cov_af, dtype=np.float64) @ t.T
     return replace(fit, af=af, cov_af=cov, cell=cell_from_af(af),
                    cell_esd=cell_esds(af, cov)), change
+
+
+def conventional_candidate(cand: EngineCandidate
+                           ) -> tuple[EngineCandidate,
+                                      tuple[tuple[int, int, int], ...] | None]:
+    """The candidate re-set to its conventional setting, and the change of basis.
+
+    The one place a candidate changes setting: the fit
+    (:func:`conventional_fit`), the assigned hkl (h' = M·h) and the centring
+    letter move together, because axes under another setting's letter are
+    another lattice (#2635).  Where the fit has no setting to choose
+    (``reduce.conventional_setting`` returns ``None``) the candidate comes back
+    as it is, in its own letter."""
+    from .reduce import conventional_centring
+    fit, change = conventional_fit(cand.fit, cand.system, cand.centring)
+    if change is None:
+        return cand, None
+    hkl = np.asarray(cand.hkl) @ np.asarray(change, dtype=np.int64).T
+    return replace(cand, fit=fit, hkl=hkl, centring=conventional_centring(
+        cand.system, cand.centring)), change
 
 
 def _volume_esd(fit: CandidateFit) -> float:
@@ -2837,7 +2871,8 @@ __all__ = ["CEILING_GRANULARITY_SECONDS", "CENTRINGS",
            "Budget", "CeilingEstimate", "Deadline", "EngineCandidate",
            "EngineResult", "Progress", "SearchSpec", "assign_lines",
            "DEFAULT_UNKNOWN_SHIFT_DEG", "DEFAULT_VOLUME_CEILING",
-           "budget_exhausted_diagnostic", "conventional_fit",
+           "budget_exhausted_diagnostic", "conventional_candidate",
+           "conventional_fit",
            "dedup_candidates", "dedup_groups",
            "WIDTH_ALLOWANCE_FWHM", "WIDTH_ALLOWANCE_QUANTILE",
            "effective_shift_allowance", "engine_descriptions", "engine_names",

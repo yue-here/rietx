@@ -43,6 +43,7 @@ from .engines import (
     EngineCandidate,
     SearchSpec,
     assign_lines,
+    conventional_candidate,
     effective_shift_allowance,
     indexes_the_search_lines,
     refine_with_shift,
@@ -52,6 +53,7 @@ from .engines import (
     trial_hkl,
 )
 from .qspace import af_from_cell, refine_candidate, sigma_effective
+from .reduce import conventional_centring
 
 # The finder name a prior-confirmed candidate carries in ``found_by`` —
 # imported for this module's own use; the one public spelling is
@@ -318,10 +320,15 @@ def _check_one(cell, system: str, centring: str, spec: SearchSpec,
         return None
     fit = refine_with_shift(fit, spec, system, q_all, sigma, tt_all,
                             peaks.wavelength, line_index, hkl)
-    return EngineCandidate(fit=fit, system=system, centring=centring,
+    cand = EngineCandidate(fit=fit, system=system, centring=centring,
                            engine=PRIOR_FINDER, hkl=hkl,
                            line_index=line_index,
                            n_lines=len(peaks.usable()))
+    if conventional_centring(system, centring) != centring:
+        # an engine finds this lattice as C, and the consensus merges a prior
+        # with an engine's candidate only under one letter
+        cand, _change = conventional_candidate(cand)
+    return cand
 
 
 def prior_used_diagnostic(reports: list[PriorReport], jumped: list[str],

@@ -694,7 +694,8 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
       shorter first, and the third becomes c with the sign that keeps the
       basis right-handed.  A C description is left as found.
 
-    The caller relabels the candidate's centring to ``"C"`` with the change.
+    The change goes with the letter :func:`conventional_centring` names, and
+    only with it: these axes under the old letter are another lattice (#2635).
     """
     if system == "orthorhombic" and centring in _FACE_AXES:
         return _orthorhombic_to_c(af, centring)
@@ -749,6 +750,20 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
 
 #: The two axes of each centred face, by the centring's letter
 _FACE_AXES = {"A": (1, 2), "B": (0, 2)}
+
+
+def conventional_centring(system: str, centring: str = "P") -> str:
+    """The centring letter of a lattice in its conventional setting (#2635).
+
+    The letter half of :func:`conventional_setting`: monoclinic A, and
+    orthorhombic A and B, are C there, and every other letter is itself.  So
+    those letters name the lattices C names, and a search for one is a search
+    for C (``SearchSpec.search_centrings``).
+    """
+    if (system == "orthorhombic" and centring in _FACE_AXES
+            or system == "monoclinic" and centring == "A"):
+        return "C"
+    return centring
 
 
 def _orthorhombic_to_c(af: np.ndarray, centring: str
@@ -1271,6 +1286,7 @@ __all__ = ["BRAVAIS_OBLIQUITIES", "BRAVAIS_SYMPREC_SIGMAS",
            "CELL_EQUALITY_CHI2", "CELL_EQUALITY_RELATIVE", "SELLING_GATE_RELATIVE",
            "SELLING_GATE_SIGMAS", "SYSTEM_RANK",
            "BravaisScreen", "ReducedCell", "af_map", "bravais_screen",
-           "cell_from_vectors", "conventional_cell", "conventional_setting", "equal_reduced", "lattice_vectors",
+           "cell_from_vectors", "conventional_cell", "conventional_centring",
+           "conventional_setting", "equal_reduced", "lattice_vectors",
            "reduce_cell", "reduced_af", "reduced_covariance", "reduction",
            "same_lattice"]

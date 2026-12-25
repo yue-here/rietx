@@ -313,9 +313,11 @@ Printing a result gives the run line, one block per candidate with its grade and
 `CellCandidate.fom_value` reads one panel member by name and returns `None` rather than raising, because which members exist depends on what the list could support.
 
 A candidate is reported in its conventional setting, whatever setting the engine reached.
-Only a monoclinic lattice has one to choose: b is the unique axis, a and c are the shortest translations normal to it, and β is obtuse.
+A monoclinic lattice has one to choose: b is the unique axis, a and c are the shortest translations normal to it, and β is obtuse.
+A lattice centred on the A face (monoclinic or orthorhombic) or the B face (orthorhombic) is reported as C, with its axes renamed to match, so a search asked for A or B answers with C.
 An engine may arrive at β = 81.78° for a lattice whose conventional β is 98.22°, or at any of a C cell's settings, and `af`, `cell` and `cell_esd` are re-set through one exact map.
 The engine's own cell stays in `engine_cell`, and `change_of_basis` is M with (reported axes) = M · (engine axes), the identity where nothing moved.
+`centring` and `lattice_group` go with `cell`, not with `engine_cell`.
 Two cells are one lattice when `rietx.indexing.same_lattice` says so on their `af`, never when the six numbers match.
 
 `CellCandidate.lattice_group` is the absence-free group, never a plausible space group, and the distinction is load-bearing.

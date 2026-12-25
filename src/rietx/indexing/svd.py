@@ -793,7 +793,7 @@ def _search_system(peaks: PeakList, system: str, spec: SearchSpec,
     # a prior can spend calls, never widen what is searchable.
     prior_afs = prior_seed_afs(spec, system)
 
-    for centring in spec.centrings_for(system):
+    for centring in spec.search_centrings(system):
         for af_p in prior_afs:
             if budget.expired():
                 return found, _stats(calls, budget, zes), False
