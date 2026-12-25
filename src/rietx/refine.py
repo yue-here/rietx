@@ -267,6 +267,7 @@ from .schemas.results import (
     _check_deliverable,
     _check_levels,
     _diagnostic_lines,
+    _past_limit_rows,
     _provenance_line,
     _stage_lines,
 )
@@ -12138,12 +12139,15 @@ def _moved(p: RefinedParameter) -> bool:
 
 
 def _cell_rows(result: RefinementResult) -> dict[int, list[RefinedParameter]]:
-    """The cell rows that moved, by phase index."""
+    """The cell rows that moved, by phase index.  A value past its own limit
+    has no esd and moved all the same."""
+    past = {p.path for p in _past_limit_rows(result)}
     by_phase: dict[int, list[RefinedParameter]] = {}
     for p in result.parameters:
         parts = p.path.split(".")
         if (len(parts) == 4 and parts[0] == "phases" and parts[2] == "cell"
-                and parts[3] in _CELL_UNITS and _moved(p)):
+                and parts[3] in _CELL_UNITS
+                and (_moved(p) or p.path in past)):
             by_phase.setdefault(int(parts[1]), []).append(p)
     return by_phase
 
@@ -12158,6 +12162,7 @@ def _cell_lines(result: RefinementResult) -> list[str]:
         return ["    cell: no cell parameter refined on this fit; the cell is "
                 "the model's as given"]
     volumes = {v.phase_index: v for v in result.cell_volumes or []}
+    past = {p.path for p in _past_limit_rows(result)}
     lines = []
     for i, ps in sorted(rows.items()):
         name = {p.path: p.path.rsplit(".", 1)[1] for p in ps}
@@ -12172,6 +12177,9 @@ def _cell_lines(result: RefinementResult) -> list[str]:
         if i in volumes:
             v = volumes[i]
             text += f"; V = {_number(v.volume, v.stderr)} Å³"
+        if beyond := [name[p.path] for p in ps if p.path in past]:
+            text += (f"; {', '.join(beyond)} past a limit set on it, so not a "
+                     "measurement")
         lines.append(f"    phases.{i}.cell: {text.lstrip()}")
     return lines
 
@@ -12222,8 +12230,9 @@ def _calibration_lines(result: RefinementResult) -> list[str]:
     """``calibration``: the instrument terms the fit refined, and whether the
     standard's cell was held, which is what decorrelates the zero, the
     specimen position and the cell (``instrument_calibrate``)."""
+    past = {p.path for p in _past_limit_rows(result)}
     rows = [p for p in result.parameters
-            if p.path.startswith("instrument.") and _moved(p)
+            if p.path.startswith("instrument.") and (_moved(p) or p.path in past)
             and not p.path.startswith(("instrument.background.",
                                        "instrument.extra_components."))]
     lines = ([f"    {p}" for p in rows]

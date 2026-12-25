@@ -54,6 +54,7 @@ from ..schemas.results import (
     PhaseAgreement,
     QuantitativePhaseAnalysis,
     RefinementResult,
+    _past_limit_rows,
 )
 from ..schemas.structure import Structure, needs_atoms
 from .cif.blocks import block_name, write_document, write_structure_block
@@ -765,6 +766,15 @@ def _special_details(result: RefinementResult, structure: Structure) -> list[str
                    "keeps the su of each parameter. The correlations between them "
                    "could not all be computed again, so the su of a cell volume, a "
                    "distance or an angle written without one is not known.")
+    past = _past_limit_rows(result)
+    if past:
+        out.append(
+            "A tie or a formula gave "
+            + ", ".join(f"{p.path} = {p.value:.6g}" for p in past)
+            + " in this refinement, past a limit set on it. The structure "
+            "holds the limit instead, so this file states the limit, with no su. The "
+            "R factors, the calculated pattern and the distances and angles "
+            "are those of the value past the limit.")
     # a refined value with no esd says so, as the profile text does (WP-2219)
     no_su = {p.path for p in result.parameters if p.stderr is None}
     tag = "_pd_proc_ls_special_details"
@@ -1054,7 +1064,8 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
         details.append(
             "A value written without su depends on nothing refined, is fixed by "
             "symmetry, or has an su that is not known "
-            "(_pd_proc_ls_special_details)." if result._derived_esds_lost else
+            "(_pd_proc_ls_special_details)."
+            if result._derived_esds_lost or _past_limit_rows(result) else
             "A value written without su depends on nothing refined, "
             "or is fixed by symmetry.")
     if dropped:

@@ -2936,6 +2936,21 @@ FINDINGS_IN_EVERY_VIEW = frozenset({
     "PARAMETRIC_FORM_REJECTED", "STAGE_PATH_UNKNOWN", "VARIABLE_NOT_FREED"})
 
 
+def _past_limit_rows(result: RefinementResult) -> list[RefinedParameter]:
+    """The rows ``PARAMETRIC_OUT_OF_RANGE`` names: values a tie or a formula put
+    past a limit of their own, which the model holds at that limit (WP-2156).
+
+    A pattern's view spells its own rows bare and the finding by pattern, so a
+    row is matched without the scope.  Such a row has no esd, which tells it
+    from the same row of a pattern inside the limit.
+    """
+    named = {w for d in result.diagnostics
+             if d.code == "PARAMETRIC_OUT_OF_RANGE" for w in d.where}
+    bare = {re.sub(r"^pattern\.\d+\.", "", w) for w in named}
+    return [p for p in result.parameters
+            if p.path in named or (p.path in bare and p.stderr is None)]
+
+
 class ReflectionOutside(Base):
     """One reflection the fitted model put at or past a cut (WP-2075).
 

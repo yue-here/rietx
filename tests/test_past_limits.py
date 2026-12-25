@@ -11,6 +11,7 @@ The pattern is synthetic LaB6 with a = 1.0005·A0 and the limit on a is
 
 from __future__ import annotations
 
+import csv
 import math
 
 import numpy as np
@@ -19,6 +20,7 @@ import pytest
 import rietx as rx
 from rietx.gui import preview
 from rietx.gui.session import GuiError
+from rietx.io.recipe import _write_unit_cell
 from rietx.joint import JointRefinement
 from rietx.optimize.least_squares import tied_bound_inequalities
 from rietx.schemas.common import Parameter
@@ -99,6 +101,30 @@ def test_a_quantity_computed_from_the_value_has_no_esd_either(past):
     assert result.cell_volumes[0].volume == pytest.approx(
         result.parameter(A).value ** 3)
     assert {d.stderr for d in result.geometry.distances} == {None}
+
+
+def test_what_is_written_of_the_value_does_not_read_as_a_measurement(past, tmp_path):
+    ref, result = past
+    summary = ref.summary(deliverable="cell")
+    assert "a past a limit set on it, so not a measurement" in summary
+    assert "no cell parameter refined" not in summary
+
+    ref.write_cif(tmp_path / "x.cif")
+    cif = (tmp_path / "x.cif").read_text(encoding="utf-8")
+    lines = cif.splitlines()
+    for axis in "abc":
+        assert f"_cell_length_{axis} {LIMIT}" in lines
+        assert f"_cell_length_{axis}_su ?" in lines
+    assert "_cell_volume_su ?" in lines
+    said = " ".join(cif.split())
+    assert f"A tie or a formula gave {A} = {result.parameter(A).value:.6g} in this" in said
+    assert "this file states the limit, with no su" in said
+
+    # an esd of 0 in the recipe's cell table means held, which these are not
+    path = _write_unit_cell(result, ref.structure.phases[0], 0, "lab6", tmp_path)
+    cells = {r[0]: r[2] for r in csv.reader(path.read_text(encoding="utf-8").splitlines())}
+    assert cells["cell_a"] == cells["cell_b"] == ""
+    assert float(cells["cell_alpha"]) == 0.0
 
 
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
