@@ -1732,7 +1732,8 @@ class ParameterTable:
 
     def write_setting(self, structure: Structure, instrument: Instrument,
                       paths: Iterable[str], vary: bool | None, *,
-                      all_or_nothing: bool = False) -> list[str]:
+                      all_or_nothing: bool = False,
+                      from_file: bool = False) -> list[str]:
         """Write the refine setting ``vary`` for ``paths`` onto the models (WP-2341).
 
         A row with its own ``Parameter`` takes it on that field.  A derived row
@@ -1744,7 +1745,8 @@ class ParameterTable:
         refinement, or a path the models lack.  With ``all_or_nothing`` a call
         that misses any path writes none, so a caller refusing the miss leaves
         the models as it found them.  Which paths may take a setting is the
-        caller's question (:meth:`takes_setting`).
+        caller's question (:meth:`takes_setting`).  ``from_file`` marks each
+        as read from another program's file.
         """
         params = self.model_parameters(structure, instrument)
         missed: list[str] = []
@@ -1765,6 +1767,8 @@ class ParameterTable:
                                               create_absent=True).get(target)
                 if p is not None:
                     writes.append(assign(p, "vary"))
+                    if from_file and vary is not None:
+                        writes.append(lambda p=p: setattr(p, "vary_from_file", True))
                     continue
                 m = _ROTATION_PATH.match(target) or _TWIST_PATH.match(target)
                 if m is None:

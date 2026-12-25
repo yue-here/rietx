@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from functools import lru_cache
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, get_args, get_origin
@@ -531,21 +531,34 @@ def file_setting(vary: bool | None) -> dict[str, bool | None]:
     return {"vary": vary, "vary_from_file": vary is not None}
 
 
-def file_settings(model: object) -> list["Parameter"]:
-    """Every ``Parameter`` in ``model`` whose setting came from a file (WP-2341).
-
-    Walks nested schemas, lists and dict values, as :func:`leave_to_plan` does.
-    """
+def _parameters_in(model: object) -> Iterator["Parameter"]:
+    """Every ``Parameter`` in ``model``, through nested schemas, lists and dicts."""
     if isinstance(model, Parameter):
-        return [model] if model.vary_from_file else []
-    if isinstance(model, BaseModel):
-        return [p for name in type(model).model_fields
-                for p in file_settings(getattr(model, name))]
-    if isinstance(model, (list, tuple)):
-        return [p for item in model for p in file_settings(item)]
-    if isinstance(model, dict):
-        return [p for item in model.values() for p in file_settings(item)]
-    return []
+        yield model
+    elif isinstance(model, BaseModel):
+        for name in type(model).model_fields:
+            yield from _parameters_in(getattr(model, name))
+    elif isinstance(model, (list, tuple)):
+        for item in model:
+            yield from _parameters_in(item)
+    elif isinstance(model, dict):
+        for item in model.values():
+            yield from _parameters_in(item)
+
+
+def file_settings(model: object) -> list["Parameter"]:
+    """Every ``Parameter`` in ``model`` whose setting came from a file (WP-2341)."""
+    return [p for p in _parameters_in(model) if p.vary_from_file]
+
+
+def mark_file_settings(model: object) -> None:
+    """Mark every setting in ``model`` as a file's, in place (WP-2341).
+
+    For a reader that builds its whole model from one file and writes ``vary``
+    as it goes (the recipe reader).
+    """
+    for p in _parameters_in(model):
+        p.vary_from_file = p.vary is not None
 
 
 def combined_setting(settings) -> bool | None:
@@ -615,32 +628,6 @@ def read_flags_as_unset(data: object) -> object:
     if isinstance(data, list):
         return [read_flags_as_unset(v) for v in data]
     return data
-
-
-def leave_to_plan(model: object) -> None:
-    """Set every refine setting in a built model to ``None``, in place (WP-2341).
-
-    The schema-object twin of :func:`read_flags_as_unset`, for a reader that
-    builds its model from a file's flags and has used them (the recipe reader
-    turns them into its plan).  Walks nested schemas, lists and dict values.
-    """
-    if isinstance(model, Parameter):
-        if model.vary is not None:
-            model.vary = None
-        return
-    if isinstance(model, BaseModel):
-        for name in type(model).model_fields:
-            if name in _SETTING_KEYS:
-                if getattr(model, name) is not None:
-                    setattr(model, name, None)
-                continue
-            leave_to_plan(getattr(model, name))
-    elif isinstance(model, (list, tuple)):
-        for item in model:
-            leave_to_plan(item)
-    elif isinstance(model, dict):
-        for item in model.values():
-            leave_to_plan(item)
 
 
 def stamp_model(data: object) -> object:

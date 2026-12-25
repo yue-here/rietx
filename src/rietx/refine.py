@@ -5592,8 +5592,8 @@ class Refinement:
         return hits
 
     def _write_vary(self, globs: list[str], vary: bool | None, *,
-                    record_unchanged: bool = True, release: bool = False
-                    ) -> tuple[list[str], list[str]]:
+                    record_unchanged: bool = True, release: bool = False,
+                    from_file: bool = False) -> tuple[list[str], list[str]]:
         """:meth:`set_vary`'s work, its warnings returned rather than given.
 
         :meth:`hold` words its own, so it takes them back instead, and passes
@@ -5601,6 +5601,7 @@ class Refinement:
         ``release`` also takes the rows out of what the last stage left free,
         which the GUI's cleared box asks for: its ticks are that state.  It
         passes over a row set ``False``, which has a padlock and no box.
+        ``from_file`` marks the setting as another program's file's.
         """
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
@@ -5633,7 +5634,7 @@ class Refinement:
         # all or nothing, so the refusal below leaves the models as it found them
         missed = table.write_setting(self.structure, self.instrument,
                                      [p for p in targets if not is_variable_path(p)],
-                                     vary, all_or_nothing=True)
+                                     vary, all_or_nothing=True, from_file=from_file)
         if missed:  # a table path with no home on the models is a defect here
             raise RuntimeError(f"set_vary found no model field for {missed[:5]}")
         for path in targets:

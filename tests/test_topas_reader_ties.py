@@ -128,10 +128,8 @@ def test_the_magnetic_part_is_merged_back_into_its_phase(tmp_path):
     assert fe2.moment.values() == pytest.approx((0.0, -3.0, 0.0))
     assert o1.moment is None and fe1.moment.ion == "Fe3+"
     assert ph.magnetic_lor_strain.value == 0.2
-    # WP-2341 B2: the reader carries the file's flag again
-    assert ph.magnetic_lor_strain.vary is None
-    # WP-2341 B2: the reader carries the file's flag again
-    assert ph.magnetic_lor_size.vary is None
+    assert ph.magnetic_lor_strain.vary is True
+    assert ph.magnetic_lor_size.vary is False
 
 
 def test_a_part_that_is_not_all_mag_only_stays_refused(tmp_path):
@@ -162,7 +160,6 @@ def test_one_moment_name_is_one_moment_parameter(tmp_path):
     assert rows["phases.0.atoms.1.biso"].tie is not None
     free = sorted(r.path for r in ref.parameters() if r.free and r.tie is None
                   and not r.path.startswith("instrument."))
-    # WP-2341 B2: the reader carries the file's flag again
     assert free == ["phases.0.atoms.0.biso", "phases.0.atoms.0.moment.dof0",
                     "phases.0.scale"]
 
@@ -272,6 +269,27 @@ def test_apply_ties_names_a_held_path_instead_of_aborting(tmp_path):
     said = " ".join(cons.skipped[n:])
     assert "phases.0.atoms.0.biso" in said and "holds it" in said
     assert "phases.0.atoms.1.biso" in tied             # the ties were still declared
+
+
+def test_apply_ties_writes_the_files_flags_as_the_files(tmp_path):
+    """The flags ``apply_ties`` writes are the file's, so a named plan replaces
+    them (WP-2341 B3); one the caller set the other way stands and is named."""
+    bio = "phases.0.atoms.{}.biso".format
+    s, cons = _read(tmp_path, "prm bQ 1.2\n" + NUCLEAR)
+    assert cons.free[bio(0)] is True
+    s.phases[0].atoms[0].biso.vary = None               # as if not yet carried
+    ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(2.4), history=False)
+    apply_ties(ref, cons)
+    b = ref.structure.phases[0].atoms[0].biso
+    assert (b.vary, b.vary_from_file) == (True, True)
+
+    s, cons = _read(tmp_path, CHAIN.format(held="!"))
+    ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(2.4), history=False)
+    ref.set_vary(bio(0), True)                          # over the file's `!k`
+    apply_ties(ref, cons)
+    b = ref.structure.phases[0].atoms[0].biso
+    assert (b.vary, b.vary_from_file) == (True, False)
+    assert any(bio(0) in m and "refines it" in m for m in cons.skipped)
 
 
 def test_a_moment_name_stated_at_two_values_is_refused(tmp_path):
