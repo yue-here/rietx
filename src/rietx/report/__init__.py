@@ -339,7 +339,7 @@ def _fixed_by_mode(structure, mode) -> frozenset[str]:
     if structure is None or not structure.phases:
         return frozenset()
     modes = phase_modes(structure, mode)
-    path = {"scale": "phases.{}.scale", "biso": "phases.{}.atoms.0.biso"}
+    path = {"scale": "phases.{}.scale", "biso": "phases.{}.atoms.*.biso"}
     return frozenset(name for name, spelling in path.items()
                      if all(mode_fixed_path(spelling.format(i), modes)
                             for i in range(len(modes))))

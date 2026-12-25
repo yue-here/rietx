@@ -2299,7 +2299,8 @@ class GuiSession:
         structure = p.refinement.structure
         rows = symmetry.site_rows(structure)
         return {"structure": structure.model_dump(mode="json"),
-                "placeholders": [f"phases.{i}.atoms.0" for i, ph in enumerate(structure.phases)
+                "placeholders": [_atom_paths.base(i, ph.atoms, 0)
+                                 for i, ph in enumerate(structure.phases)
                                  if is_scaffold_phase(ph)],
                 "sites": rows,
                 "symmetry": symmetry.phase_summary(structure),

@@ -5313,7 +5313,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          f"for {sg!r} without testing the origin choice."),
                 suggestion="Check the setting against the published "
                            "structure.",
-                where=[f"{path}.atoms.0.occ"]))
+                where=[f"{_atom_paths.under(path, phases[int(path.rpartition('.')[2])].atoms, 0)}.occ"]))
         for path, group in dropped_ties:
             diagnostics.append(Diagnostic(
                 level="warning", code="FULLPROF_TIE_DROPPED",

@@ -20,7 +20,7 @@ DATA = Path(__file__).parent / "data"
 SRC = Path(rx.__file__).parent
 
 #: Digits read after ``atoms\.`` by a pattern, or an atom's path written out.
-_SPELLED = re.compile(r"atoms\\\.\(?\\d|^phases\.\d+\.atoms\.\d+")
+_SPELLED = re.compile(r"atoms\\\.\(?\\d|^(?:phases\.[^.\s]+)?\.?atoms\.\d+")
 #: Keys of a foreign document, which no parameter table holds (``io/recipe.py``).
 _FOREIGN = re.compile(r"^payload\.phases\.")
 
@@ -73,7 +73,8 @@ def test_no_other_module_spells_an_atom_path():
 @pytest.mark.parametrize("code", [
     'f"phases.{i}.atoms.{j}.biso"', 'f"{base}.atoms.{j}"',
     'r"phases\\.\\d+\\.atoms\\.(\\d+)"', '"phases.0.atoms.3.biso"',
-    'phase.atoms[int(base.split(".")[3])]'])
+    'phase.atoms[int(base.split(".")[3])]', 'f"{path}.atoms.0.occ"',
+    '"phases.{}.atoms.0.biso"'])
 def test_the_scan_sees_each_way_of_spelling_one(code):
     assert _spellings(ast.parse(f"x = {code}")) == [1]
 
