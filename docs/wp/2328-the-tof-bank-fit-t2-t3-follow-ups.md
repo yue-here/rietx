@@ -1,6 +1,6 @@
 # WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — a bank mixture's weight fractions are pinned (PR #2107); the post-fit verbs are PR #2135; the hump's stored unit waits on Yue; Layer 0 is Mike's PR #2253; the TOFSource refusals remain
+Milestone: unscheduled · Status: 🔄 2026-12-25 — a starting model, its background and its fractions can be read on a bank with no fit, and the report's misfit regions hold a line's flanks (Mike's ruling); open: the hump's stored unit (Yue's), the GUI's Report tab on a bank, the `TOFSource` refusals, and what the reviews of #2237 and #2545 left
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
 Priority: P2 2026-12-24 — was P3: two silent wrong numbers on a path few fits run, a curve beside an excluded region (#2594) and a TOPAS width law read as a constant (#2587)
