@@ -2216,11 +2216,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "also one segment of a parameter path, so it holds only ASCII letters, "
             "digits and _, and at least one of them is not a digit. The file "
             "broke one of these rules. GSAS-II, GSAS and FullProf name an atom "
-            "by its number, and TOPAS writes a mixed site as two sites with one "
-            "name, so their files may repeat a label. A CIF may not, but nothing "
-            "else in it named the label. A history saved by an earlier release may "
-            "repeat one too, and a label a restraint numbered there is renamed the "
-            "same way. Of a repeated label, the first atom "
+            "by its number, TOPAS writes a mixed site as two sites with one "
+            "name, and Jana allows a repeat, so their files may hold one. A CIF may not, but nothing "
+            "else in it named the label. Of a repeated label, the first atom "
             "keeps it, the second takes the suffix _2 and the third _3. A label "
             "that cannot be a segment has each other character replaced by _ "
             "(O(1) becomes O_1_; a space or a non-ASCII letter becomes _ too), "
@@ -3795,7 +3793,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "structure until the restraint is put right. A stored parameter name or "
             "stage pattern may number such an atom too, since a name held the "
             "atom's place in the list up to release 1.14. It reached nothing then "
-            "and reaches nothing now, and it stops no fit."
+            "and reaches nothing now, and it stops no fit. A saved stage pattern such as "
+            "atoms.O*.occ reached nothing then either. By label it would reach the "
+            "oxygens, so it is left out of the plan, which frees what it always did."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
@@ -6140,8 +6140,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "opt-in correction the model does not declare, and a constant-wavelength "
             "zero or width asked of a time-of-flight bank. Nothing "
             "was freed, yet the fit converged. A wildcard pattern that matches nothing "
-            "stays silent, because some models lack a component, unless it names one atom "
-            "the model lacks, as a plan does after that atom was renamed. Correct the name, "
+            "stays silent, because some models lack a component. One that writes out the "
+            "phase's number and an atom that phase lacks is reported, as a plan holds "
+            "after that atom was renamed. Correct the name, "
             "declare the correction, or use a wildcard if the stage should reach a "
             "component that only some models declare."
         ),

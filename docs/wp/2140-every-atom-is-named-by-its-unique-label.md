@@ -492,6 +492,25 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-25** — merged into stack 20 beside the joint fit's new verbs, by a ghostshift runner on
+  `stack/2026-12-25-c4aacd-20`. No PR.
+  *Done:* what stacks 18 and 19 wrote by place is on labels (5 test files and one example).
+  Three calls newer than the switch did not give the label for a counted atom. `JointRefinement.profile_interval`
+  raised an `AttributeError` for any unknown path, `JointRefinement.untie` warned that a counted pattern matched
+  nothing, and `predict_then_verify` said that the model has no such parameter. All three refuse it now.
+  A stage pattern scoped to one pattern of a joint fit (`pattern.1.phases.0.atoms.O9.b*`) is reported too.
+  *Settled by Claude,* checked by a `decision-check` agent that chose the same but had seen the choice in this file:
+  a stage pattern over one atom its phase lacks is named by `STAGE_PATH_UNKNOWN` at `warning`, under Design Rule 4
+  and the ruling of 2026-11-22 on reader output. Alternatives: stay silent, a field alone, refuse the plan, or rewrite the
+  saved plan at the rename.
+  *Generality* (the `generality-review` judge, four rows): the behaviour stands on each. `ATOM_LABELS_RENAMED` and
+  `STAGE_PATH_UNKNOWN` were weak and `HISTORY_ATOM_REFERENCES_KEPT` failed as written, all for their words: the Jana reader
+  was missing, "no phase has it" is "its phase lacks it", and a stored pattern that is left out was not stated. Fixed in the
+  rows and the help. An old `phases.*.cell.*` is no longer left out where an atom is labelled `cell`. A test covers the note on a place past
+  the end. The refusal of a counted atom holds.
+  *Listed, not fixed:* `*` crosses a dot, so a preset's `phases.*.cell.*` also reaches the rows of an atom labelled `cell`.
+  A plan written in code with `atoms.[0-3].biso` matches nothing and nothing says so; the release note does.
+
 - **2026-12-25** — the last of the three legs of label paths, by a ghostshift runner on branch
   `label-cleanup-1225`, off `727f9ed85a` (leg 2 without its last commit). No PR.
   *Done:* `twins.atom_moves` lists the atoms an edit renamed or removed and the phases it moved,

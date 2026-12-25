@@ -7,7 +7,10 @@
      `ValueRestraint` path. `[a.label for a in structure.phases[0].atoms]` lists the labels in order.
   2. A pattern over every atom, such as `phases.*.atoms.*.biso`, needs no change.
 
+  3. A pattern that mixes digits and wildcards (`atoms.1*`, `atoms.[0-3]`) matches labels now. Write one name for each atom.
+
   A name that still counts is refused before any work, and the message gives the name to write.
+  A pattern as in 3 is not refused, and in a plan it may refine nothing without a word.
   Every output that names a parameter spells it the new way: `Refinement.parameters()`,
   `RefinementResult.parameters`, a diagnostic's `where`, the report and the exported tables.
   A `ParametricEquation` over a pattern of atoms names each member the same way (`B_F4_biso`, once `B_3_biso`).

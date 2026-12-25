@@ -19,7 +19,7 @@ import pytest
 import rietx as rx
 from rietx.gui import recovery, textdoc
 from rietx.gui.session import GuiSession
-from rietx.schemas.migrate import ATOM_PATH_READ_POINTS
+from rietx.schemas.migrate import ATOM_PATH_READ_POINTS, AtomNumbering
 
 pytestmark = pytest.mark.xdist_group("stored-atom-places")
 
@@ -96,6 +96,26 @@ def test_the_saved_plan_reads_the_heads_atoms_and_names_what_it_drops(project):
     notes = [d for d in project.history_diagnostics if d.code == "HISTORY_ATOM_REFERENCES_KEPT"]
     assert len(notes) == 2 and all("phases.0.atoms.O*.occ" in d.message for d in notes)
     assert any("plan" in d.message for d in notes)
+
+
+def test_a_stored_place_past_the_end_is_kept_and_named(stored):
+    """It reached nothing in 1.14.0 and reaches nothing now, and the fit from it runs."""
+    log = stored / "history.jsonl"
+    text = log.read_bytes()
+    assert b'"phases.0.atoms.4.biso"' in text
+    log.write_bytes(text.replace(b'"phases.0.atoms.4.biso"', b'"phases.0.atoms.44.biso"'))
+    project = rx.Project.open(stored)
+    note, = (d for d in project.history_diagnostics if "past the end" in d.message)
+    assert note.code == "HISTORY_ATOM_REFERENCES_KEPT" and "phases.0.atoms.44.biso" in note.message
+    assert project.refinement.history.head is not None
+
+
+def test_a_family_pattern_is_kept_beside_an_atom_of_its_name():
+    """``*`` crosses a dot, so the cell's pattern meets the atom's rows too.  It freed the cell and still does."""
+    lost = []
+    count = AtomNumbering([["Na1", "cell"]])
+    assert count.globs(["phases.*.cell.*", "phases.0.atoms.c*.occ"], places=True, lost=lost) == ["phases.*.cell.*"]
+    assert lost == ["phases.0.atoms.c*.occ"]
 
 
 def test_opening_writes_nothing(stored):

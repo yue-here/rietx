@@ -14182,7 +14182,7 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
     (``phases.*.microstrain.dof.*``), and no preset names a concrete index.
     A glob with a concrete site is the caller's claim about that site, so it
     cannot be a healthy plan's miss.  A site the model does not have stays
-    silent here; that is a typo of the index, not a site the model holds.
+    silent here: ``STAGE_PATH_UNKNOWN`` names it (WP-2140).
 
     It fires when no row the glob matches can move, by
     :func:`_frees_for_request`: it matched nothing, or only locked rows and
@@ -14414,7 +14414,7 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
     (:func:`~rietx.params.vector.retired_spelling`), and such a path is named
     here with its current spelling in place of the nearest-path guess, which
     for that literal was ``instrument.background.c0``.  So can one over a single
-    atom no phase has (``phases.0.atoms.O5.dof.*``): a rename leaves it in a
+    atom its phase lacks (``phases.0.atoms.O5.dof.*``): a rename leaves it in a
     saved plan, and the atom stopped refining without a word (WP-2140).
 
     ``warning``, where :func:`_hold_diagnostics` is ``info``: that one
@@ -14502,8 +14502,10 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
                      + (f" {hint[:1].upper()}{hint[1:]}" if hint else "")),
             where=[path],
             suggestion=("Correct the path (ref.parameters() lists every path this "
-                        "model has), or write a glob if the stage should "
-                        "reach a component that only some models declare."),
+                        "model has), or write "
+                        + ("a glob if the stage should reach a component that only "
+                           "some models declare." if is_literal_path(path) else
+                           "phases.* for the phase if only some models have the atom.")),
         ))
     return out
 

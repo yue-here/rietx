@@ -878,7 +878,7 @@ ROWS: tuple[Row, ...] = (
                   "labels"),
         evidence=("arithmetic: fires exactly when a reader meets an atom label stated twice "
                   "in one phase of a format that names atoms by number or reads no later "
-                  "reference to the label (gpx, EXP, pcr, inp, a CIF with no aniso or "
+                  "reference to the label (gpx, EXP, pcr, inp, Jana, a CIF with no aniso or "
                   "moment row naming it), or a label that cannot be a dot-path segment "
                   "(empty, holding a character other than an ASCII letter, a digit or _, "
                   "or digits only; those readers and a CIF, renamed "
@@ -2630,9 +2630,12 @@ ROWS: tuple[Row, ...] = (
         scope=("all",),
         evidence=("a statement about the file: fires exactly when a stored node's structure "
                   "fails Structure._check_atom_references, the check construction now runs "
-                  "(a restraint naming an atom the phase lacks), or a stored path or "
-                  "stage pattern counts an atom past the end of its list; the "
-                  "node is read as stored and nothing moves (WP-2140). info where a fit "
+                  "(a restraint naming an atom the phase lacks), or a step holds a "
+                  "path or stage pattern counting an atom past the end of its list; both are "
+                  "read as stored and nothing moves. Also when a stage pattern in a step, in "
+                  "the header's plan or in project.json's plan reached no atom while a path "
+                  "counted places and would reach one by its label (atoms.O*.occ): that one is "
+                  "left out as it is read, so the plan frees what it freed (WP-2140). info where a fit "
                   "refuses too: that refusal names the restraint, so no number is ever "
                   "quoted that this note guards")),
     Row("HISTORY_MOMENT_ION_UNSTATED", "code", tier=1, ambiguity=3,
@@ -4970,7 +4973,8 @@ ROWS: tuple[Row, ...] = (
                   "hold, so the stage did not refine or fix it; fires exactly then, at four sites "
                   "(a retired spelling, a name a time-of-flight bank carries under another, an "
                   "undeclared opt-in, anything else); a pattern counts as "
-                  "a path where it names one atom outright and no phase has it (WP-2140)")),
+                  "a path where it writes out one phase's number and one atom, and that phase "
+                  "has no such atom (WP-2140)")),
     Row("STAGE_SLOW_DESCENT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the stages whose StageResult.termination is "
                   "'slow_descent', the LM driver's stop under SLOW_DESCENT_ESD (WP-1334); "
@@ -16100,7 +16104,7 @@ ROWS: tuple[Row, ...] = (
                   "the table that says why none is")),
     Row("STAGE_PATH_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=1, value=4,
         evidence=("arithmetic: names the current spelling, the declaration or the table "
-                  "that lists every path, or points at the bank's own parameters, which the "
+                  "that lists every path, says when a wildcard would do, or points at the bank's own parameters, which the "
                   "message lists")),
     Row("STAGE_SLOW_DESCENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the findings that name a shallow direction, "

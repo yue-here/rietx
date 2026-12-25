@@ -284,7 +284,9 @@ class AtomNumbering:
         if was == now:
             return [glob]
         if not was:
-            return None
+            # one that writes no ``.atoms.`` meets a label only where ``*`` crosses
+            # a dot (``phases.*.cell.*`` and an atom labelled cell), and frees more
+            return None if names_atoms else [glob]
         if names_atoms:
             return [f"{_atom_paths.base(i, self.phases[i], j)}.{tail}"
                     for i, j in sorted({at[:2] for at in was})]

@@ -579,7 +579,7 @@ def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]
     Three kinds, each the caller's mistake and never a healthy plan's miss
     (WP-1414): a literal no entry has (:func:`is_literal_path`), a pattern
     under a retired spelling (:func:`retired_spelling`) that matches nothing,
-    and a pattern over one named atom that no phase has
+    and a pattern over one named atom that the phase it numbers lacks
     (``phases.0.atoms.O5.dof.*``), which a plan holds after the atom was
     renamed or removed (WP-2140).
     Any other pattern matching nothing stays out, because that is how the

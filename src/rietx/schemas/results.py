@@ -2045,7 +2045,7 @@ class StageResult(Base):
     #: because that is how the shipped plans reach components a model may not
     #: declare, unless it is written under a spelling a release retired
     #: (``instrument.background_peaks.*``, WP-1102), which can only be a
-    #: rename the plan missed, or names one atom no phase has
+    #: rename the plan missed, or names one atom its phase lacks
     #: (``phases.0.atoms.O5.dof.*``, WP-2140); nor is a row that exists and was declined (locked, tied or
     #: held), which :attr:`freed` omits and ``ParameterRow.held_because``
     #: explains.  On a joint fit, known means a bare path of some pattern or
