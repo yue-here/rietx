@@ -159,7 +159,7 @@ outside the new scope still refuses by name.
 
 ## Handover log
 
-- **2026-12-25** (ghostshift runner, branch `silent-reads-1225`, no PR of its own) — A FullProf phase's overall B (`Bov`) is now added to every atom's B. `to_structure` dropped it without a word, so each B came back too low by it, 0.52 Å² in the two public files that state one.
+- **2026-12-25** (ghostshift runner, branch `silent-reads-1225`, no PR of its own) — A FullProf phase's overall B (`Bov`) is now added to every atom's B. `to_structure` dropped it without a word, so each B came back too low by it. The two public files that state one (0.52 Å²) carry moments, so they keep their values and now warn. No public file yet exercises the sum.
 
   *Evidence.* The July 2001 manual, p. 58, puts `exp{-Bov|h|/2}` on F². The page prints |h| without a square. `Bov` is in Å² (p. 110), so |h| stands for |h|² = 4s², and the factor is each atom's B raised by `Bov`. **Not run against FullProf**, which is not on this machine. The test holds each peak of a built phase to that factor, and shows the same identity for an anisotropic tensor. No build path meets a tensor, because the reader refuses a β block.
 
@@ -168,6 +168,10 @@ outside the new scope still refuses by name.
   (B) `to_joint` adds a `Bov` the patterns share and refuses one that differs, naming both values. This replaces (J) of the entry below. Alternative: refuse every one.
   (C) A limit on a `Biso` moves by a held `Bov`. Beside a refined `Bov` it is reported and not applied. Alternative: apply the file's numbers to the sum, which bounds the wrong quantity.
   (D) A phase read with `nuclear_only=True` counts as one without moments.
+  (E) A refined `Bov` moves every B together, so it reports `FULLPROF_TIE_DROPPED` with the call that restores it. Alternative: say it in the info row, where a constraint lost on a shared `Biso` codeword is a warning.
+  (F) The restoring call for a signed tie now gives an offset that keeps both values, because FullProf's multiplier scales the shift. It said `scale=` alone, which moved a value not already in that ratio.
+
+  *Generality review* (the `generality-review` agent, before the last commit): the sum, the limit's shift, the joint refusal, the `probe` rule and the stage line hold. It found (E) and (F), a wording that failed where the two phases' `Bov` differ, and advice to box a B that holds a refined `Bov`. All are changed. It notes that a hand-typed `free` whose globs were forgotten now makes a stage that frees nothing, where it was refused.
 
   *The other project readers.* Jana refuses a non-zero overall temperature by name. TOPAS's `adps_scale` and `scale_pks` are reported. GSAS-II 5.8.4's source has no overall B or U on a phase. The GSAS `.EXP` files in the tests hold no such record; its manual was not re-read.
 

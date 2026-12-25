@@ -57,7 +57,7 @@ def test_a_nuclear_phase_s_overall_b_joins_every_atom(tmp_path):
     assert row.level == "info" and row.value == BOV
     assert row.where == [f"phases.0.atoms.{j}.biso" for j in range(4)]
     assert "'Trirutile'" in row.message and "Bov = 0.52" in row.message
-    assert "offset" not in row.message
+    assert not [d for d in found if d.code == "FULLPROF_TIE_DROPPED"]
     assert not [d for d in silent if "OVERALL_B" in d.code]
     # B alone moved
     a, b = (json.loads(s.model_dump_json()) for s in (plain, warm))
@@ -110,8 +110,13 @@ def test_a_phase_with_moments_keeps_its_b_and_says_so(tmp_path):
     warm, found = _build(tmp_path, _with_bov(_nuclear()), _with_bov(_magnetic(), 0.5))
     assert warm.model_dump(mode="json") == plain.model_dump(mode="json")
     (row,) = [d for d in found if "OVERALL_B" in d.code]
-    assert (row.code, row.level, row.value) == (NOT_ADDED, "warning", BOV)
-    assert "0.52" in row.message and "magnetic phase 2: 0.5 Å²" in row.message
+    assert (row.code, row.level, row.value) == (NOT_ADDED, "warning", None)
+    assert "0.52" in row.message and "magnetic phase 2 states 0.5 Å²" in row.message
+    assert "No one B per atom gives both" in row.suggestion
+    _, found = _build(tmp_path, _with_bov(_nuclear()), _with_bov(_magnetic()))
+    (row,) = [d for d in found if "OVERALL_B" in d.code]
+    assert row.value == BOV and "magnetic phase" not in row.message
+    assert "Add Bov to each biso" in row.suggestion
     # one phase holding both parts states one Bov
     _, found = _build(tmp_path, _with_bov(_combined()))
     (row,) = [d for d in found if "OVERALL_B" in d.code]
@@ -131,13 +136,14 @@ def test_the_nuclear_subset_is_a_nuclear_phase(tmp_path, phases):
 
 def test_a_limit_on_a_biso_moves_with_a_held_overall_b(tmp_path):
     """The file bounds Biso, and biso holds Biso + Bov. Where the file refines
-    Bov too, no fixed interval on the sum is that limit."""
+    Bov too, from 0 as well, no fixed interval on the sum is that limit."""
     sites = _sites(Cr="0 0 0 111 0")
     limit = _limit(11, 0.1, 0.5) + _RANGE
-    held, free = (read_fullprof_pcr(_file(
+    held, free, zero = (read_fullprof_pcr(_file(
         tmp_path, name, nre=1, trailing=limit,
-        phase=_with_bov(_phase(atoms=sites), code=code)))
-        for name, code in (("held.pcr", 0.0), ("free.pcr", 121.0)))
+        phase=_with_bov(_phase(atoms=sites), bov, code)))
+        for name, bov, code in (("held.pcr", BOV, 0.0), ("free.pcr", BOV, 121.0),
+                                ("zero.pcr", 0.0, 121.0)))
     found: list = []
     cr = to_structure(held, diagnostics=found).phases[0].atoms[0].biso
     assert (cr.min, cr.max) == (0.1 + BOV, 0.5 + BOV)
@@ -146,18 +152,39 @@ def test_a_limit_on_a_biso_moves_with_a_held_overall_b(tmp_path):
     assert math.isinf(cr.min) and math.isinf(cr.max)
     (row,) = [d for d in found if "LIMIT" in d.code]
     assert row.code == "FULLPROF_LIMITS_NOT_APPLIED" and "Bov" in row.message
-    assert [r.applied for m in (held, free) for r in limit_readings(m)] == [True, False]
+    assert [r.applied for m in (held, free, zero)
+            for r in limit_readings(m)] == [True, False, False]
 
 
-def test_a_scaled_biso_tie_is_told_its_offset(tmp_path):
-    """B1 = m·B2 in the file is b1 = m·b2 + Bov·(1 - m) on the sums."""
-    first, second = "81.00      0.00\nW", "81.00      0.00\nO1"
-    assert first in _SHARED_BISO_SITES and second in _SHARED_BISO_SITES
-    halved = _SHARED_BISO_SITES.replace(second, second.replace("81.00", "80.50"), 1)
-    for sites, says in ((_SHARED_BISO_SITES, False), (halved, True)):
-        _, found = _build(tmp_path, _with_bov(_phase(atoms=sites)))
-        (row,) = [d for d in found if d.code == ADDED]
-        assert ("offset=0.52*(1 - m)" in row.message) is says
+def test_a_scaled_biso_tie_is_told_the_offset_that_keeps_its_values(tmp_path):
+    """FullProf's multiplier scales the shift, so the tie holds at the values
+    the file states, whatever their ratio and whatever Bov adds."""
+    line = "81.00      0.00\nO1"
+    assert line in _SHARED_BISO_SITES
+    halved = _SHARED_BISO_SITES.replace(line, line.replace("81.00", "80.50"), 1)
+    structure, found = _build(tmp_path, _with_bov(_phase(atoms=halved)))
+    (row,) = [d for d in found if d.code == "FULLPROF_TIE_DROPPED"]
+    assert "offset=path's value - m*source's value" in row.suggestion
+    before = _b(structure)
+    ref = rx.Refinement(structure, rx.Instrument.bragg_brentano(), history=False)
+    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso", scale=0.5,
+            offset=before[1] - 0.5 * before[0])
+    assert _b(ref.structure) == pytest.approx(before, abs=1e-12)
+
+
+@pytest.mark.parametrize("bov", [0.0, BOV])
+def test_a_refined_overall_b_is_a_constraint_that_did_not_come_over(tmp_path, bov):
+    structure, found = _build(tmp_path, _with_bov(_phase(), bov, 121.0))
+    (row,) = [d for d in found if d.code == "FULLPROF_TIE_DROPPED"]
+    assert row.level == "warning" and "Bov" in row.message
+    assert row.where == [f"phases.0.atoms.{j}.biso" for j in range(4)]
+    before = _b(structure)
+    ref = rx.Refinement(structure, rx.Instrument.bragg_brentano(), history=False)
+    for path, b in zip(row.where[1:], before[1:], strict=True):
+        ref.tie(path, row.where[0], offset=b - before[0])
+    assert _b(ref.structure) == pytest.approx(before, abs=1e-12)
+    ref.set_values({row.where[0]: before[0] + 0.2})
+    assert _b(ref.structure) == pytest.approx([b + 0.2 for b in before], abs=1e-12)
 
 
 def _joint_bov(first: str, second: str):

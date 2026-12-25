@@ -1700,7 +1700,8 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("before comparing a refined cell, Biso, scale or coordinate with the "
                   "file's, hold the named parameter inside the limit (its min and max) "
-                  "or say the two fits differ by it"),
+                  "or say the two fits differ by it, which is all a Biso beside a "
+                  "refined Bov allows"),
         scope=("all",)),
     Row("FULLPROF_LIMITS_NOT_APPLIED", "code", tier=1, ambiguity=1,
         evidence=("info; a record of what a read did not carry: fires once per LINE-47 "
@@ -1712,7 +1713,8 @@ ROWS: tuple[Row, ...] = (
                   "acts on nothing"),
         response="info",
         responds=("decide whether the parameter it names should be held inside the "
-                  "limit, and set that Parameter's min and max if so"),
+                  "limit, and set that Parameter's min and max if so; a biso holding "
+                  "Biso + a refined Bov takes no such box"),
         scope=("all",)),
     Row("FULLPROF_PROFILE_ADJUSTED", "code", tier=1, ambiguity=1,
         evidence=("info; io.projects.fullprof.to_instrument, one per value the read "
@@ -1763,16 +1765,18 @@ ROWS: tuple[Row, ...] = (
                   "exp(-Bov s^2), each atom's B raised by Bov. The printed page lacks the "
                   "square, and no FullProf run has checked it (2026-12-25). "
                   "tests/test_projects_fullprof_overall_b.py holds each peak to that factor"),
-        grounds=("Settled 2026-12-25 (WP-2058), checked blind. No dissenter: the sum is the "
-                 "file's own model, stated in the one B an atom has here."),
+        grounds=("Settled 2026-12-25 (WP-2058), checked blind. No dissenter to the sum: it "
+                 "is the file's own model, stated in the one B an atom has here. A refined "
+                 "Bov also ties every B, which FULLPROF_TIE_DROPPED reports."),
         response="info",
-        responds=("nothing, unless a signed Biso tie is put back, whose offset the message "
-                  "gives")),
+        responds="nothing: each biso is the file's own total"),
     Row("FULLPROF_OVERALL_B_NOT_ADDED", "code", tier=1, ambiguity=1,
         evidence=("warning; a record of what a read left out: fullprof.to_structure, one per "
                   "phase built with moments (a Jbt 1 phase merged onto it, or Jbt 10) where "
                   "it or its magnetic phase states a non-zero Bov. The biso values are the "
-                  "file's Biso, as before the code existed. Acts on nothing "
+                  "file's Biso, as before the code existed. No value where the two "
+                  "phases' Bov differ. Whether Bov joins the biso here is open, and the "
+                  "magnetic area's (WP-2058). Acts on nothing "
                   "(tests/test_projects_fullprof_overall_b.py::"
                   "test_a_phase_with_moments_keeps_its_b_and_says_so)"),
         response="warning",
@@ -1992,9 +1996,9 @@ ROWS: tuple[Row, ...] = (
                   "refine the ion"),
         scope=("all",)),
     Row("FULLPROF_TIE_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the four sites, three in fullprof.to_structure and one in to_joint (a codeword '
+        evidence=('read the five sites, four in fullprof.to_structure and one in to_joint (a codeword '
                   'tying a scale, a March r or a cell parameter the patterns state apart, each of '
-                  'which the joint call refines per pattern): a codeword tie the '
+                  'which the joint call refines per pattern), and a refined Bov, one parameter moving every B of a phase: a codeword tie the '
                   'Structure cannot hold is not carried. Arm 1 (dropped_ties) fires only under '
                   "drop_parameter_ties=True (default False, the caller's declared choice); arm 2 "
                   '(recoverable_ties) a cross-atom tie the caller can restore in one unambiguous tie_equal '
@@ -15313,10 +15317,11 @@ ROWS: tuple[Row, ...] = (
                   'rounded Occ nothing; ranks neither')),
     Row("FULLPROF_OVERALL_B_NOT_ADDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the two ways to the file's B, its sum or a refinement, "
-                  "and ranks neither")),
-    Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=4,
-        evidence=('read the four sites: three in fullprof.to_structure name the '
-                  'restoring call (tie_equal on the column or DOF paths, tie with scale= for a '
+                  "and ranks neither; where the two phases' Bov differ no one B is the "
+                  "file's, and it names the refinement alone")),
+    Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=5,
+        evidence=('read the five sites: four in fullprof.to_structure name the '
+                  'restoring call (tie_equal on the column or DOF paths, tie with scale= and offset= for a '
                   'signed group), and to_joint names Declaration.shared; the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
     Row("GEOMETRY_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,

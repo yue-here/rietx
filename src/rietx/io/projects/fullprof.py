@@ -4435,8 +4435,9 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
       instrument or background is built from a ``.pcr``), or a magnetic
       phase's own column;
     * the value's multiplier is not +1, where the manual's mapping does not hold;
-    * it is on a ``Biso`` whose phase refines a non-zero ``Bov`` beside it: the
-      built ``biso`` holds the sum, and no fixed interval on that is the limit;
+    * it is on a ``Biso`` whose phase refines ``Bov`` beside it: the built
+      ``biso`` holds the sum, and no fixed interval on that is the limit. A
+      phase built with moments holds no sum, which only ``built`` can say;
     * ``IBOUND = 1``, a periodic boundary, which a box bound is not, and which
       no one has measured in FullProf's least squares;
     * the file's own value lies outside the interval, so the file was not
@@ -4483,8 +4484,8 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
             reason = (f"the file's own value {value.value:g} lies outside it, "
                       f"and a bound there would refuse the value")
         if (reason is None and entry[-1] == "biso"
-                and _stated(nuclear[si], "bov")
-                and nuclear[si].profile["bov"].code is not None
+                and (bov := nuclear[si].profile.get("bov")) is not None
+                and bov.code is not None
                 and (built is None or built[si].magnetic_symmetry is None)):
             reason = ("the file refines the phase's overall B (Bov) beside it, "
                       "and the built biso holds their sum")
@@ -4960,8 +4961,9 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 f"(`phases.{structure_index}.atoms.I.dof.k`) for one in a "
                 f"coordinate column — a coordinate column already follows its "
                 f"own dof by site symmetry, so tie_equal refuses `.x` and takes "
-                f"`.dof.k`. `ref.tie(path, source, scale=multiplier)` for a "
-                f"signed one. "
+                f"`.dof.k`. `ref.tie(path, source, scale=m, offset=path's "
+                f"value - m*source's value)` for a signed one, m being path's "
+                f"multiplier over source's. "
                 f"Pass drop_parameter_ties=True to declare instead that the "
                 f"looser model is what you want.")
         for group in dropped:
@@ -5222,40 +5224,49 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         for i, ph in enumerate(model.nuclear_phases):
             where = [f"phases.{i}.atoms.{j}.biso" for j in range(len(ph.atoms))]
             if (bov := overall_b.get(i)) is not None:
-                codes = [c for a in ph.atoms if (c := a.values["biso"].code)]
-                numbers = [c.number for c in codes]
-                signed = any(c.multiplier != 1.0 and numbers.count(c.number) > 1
-                             for c in codes)
                 diagnostics.append(Diagnostic(
                     level="info", code="FULLPROF_OVERALL_B_ADDED",
                     where=where, value=bov,
                     message=(f"Phase {ph.index} ({ph.name!r}) of {named} states "
                              f"an overall B, Bov = {bov:g} Å². FullProf adds it "
                              f"to every atom, so each biso here is the file's "
-                             f"Biso plus {bov:g} Å²."
-                             + (f" To restore a Biso tie with a multiplier m "
-                                f"other than +1, give Refinement.tie "
-                                f"offset={bov:g}*(1 - m) too." if signed else ""))))
-                continue
+                             f"Biso plus {bov:g} Å².")))
+            # One refined Bov moves every atom's B together, from 0 as well.
+            if (i not in merged and len(ph.atoms) > 1
+                    and (word := ph.profile.get("bov")) is not None
+                    and word.code is not None):
+                diagnostics.append(Diagnostic(
+                    level="warning", code="FULLPROF_TIE_DROPPED", where=where,
+                    message=(f"Phase {ph.index} ({ph.name!r}) of {named} refines "
+                             f"its overall B (Bov), one parameter that moves "
+                             f"every atom's B together. The Structure has no "
+                             f"such parameter, so each biso is its own."),
+                    suggestion="To move them as one, tie each biso to the first "
+                               "with Refinement.tie(path, source, offset=path's "
+                               "value - source's value)."))
             magnetic_ph = merged.get(i, (None, None))[0]
             if magnetic_ph is None:
                 continue
             nuclear_b, magnetic_b = _stated(ph, "bov"), _stated(magnetic_ph, "bov")
             if nuclear_b or magnetic_b:
+                differ = nuclear_b != magnetic_b
                 diagnostics.append(Diagnostic(
                     level="warning", code="FULLPROF_OVERALL_B_NOT_ADDED",
-                    where=where, value=nuclear_b,
+                    where=where, value=None if differ else nuclear_b,
                     message=(f"Phase {ph.index} ({ph.name!r}) of {named} states "
                              f"an overall B, Bov = {nuclear_b:g} Å²"
-                             + (f" (its magnetic phase {magnetic_ph.index}: "
-                                f"{magnetic_b:g} Å²)"
-                                if magnetic_ph is not ph else "")
-                             + ". FullProf adds it to every atom. It was not "
-                               "added here, because the phase carries moments, "
-                               "so each biso is the file's Biso alone."),
-                    suggestion="Add Bov to each biso, or refine them, before "
-                               "comparing B, a scale or a moment with the "
-                               "file's."))
+                             + (f", and its magnetic phase {magnetic_ph.index} "
+                                f"states {magnetic_b:g} Å². FullProf adds each "
+                                f"to its own phase's atoms, and the built phase "
+                                f"has one B per atom" if differ else
+                                ". FullProf adds it to every atom")
+                             + ". It was not added here: this reader has not "
+                               "settled how Bov joins a phase read with "
+                               "moments, so each biso is the file's Biso alone."),
+                    suggestion=("No one B per atom gives both. Refine each biso "
+                                if differ else
+                                "Add Bov to each biso, or refine them, ")
+                    + "before comparing B, a scale or a moment with the file's."))
         for path, ph, check in unequal_occupancy:
             stated = ", ".join(
                 f"{a.label}={r / check.factor:.6f}"
@@ -5302,8 +5313,11 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                             "column paths (phases.i.atoms.j.biso or .occ) for "
                             "a Biso or Occ group, and on the DOF paths "
                             "(phases.i.atoms.j.dof.k) for a coordinate group. "
-                            "Use Refinement.tie(path, source, scale=multiplier) "
-                            "for a signed group."),
+                            "For a signed group use Refinement.tie(path, "
+                            "source, scale=m, offset=path's value - m*source's "
+                            "value), m being path's multiplier over source's: "
+                            "FullProf's multiplier scales the shift, so both "
+                            "values stay."),
                 where=[path]))
         # A limit not applied is said once per limit. Where the file's own
         # value sits on it, FullProf's answer rested on it, so the loss is a

@@ -3046,10 +3046,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "FullProf, rerun on this file, would hold at the limit. The reader could "
             "not carry the limit "
             "over, and the message says why: the value builds no parameter in "
-            "FullProf's units, or the limit reaches a value where the model is "
-            "undefined. The built parameter is free to leave the limit, so the two fits "
+            "FullProf's units, the limit reaches a value where the model is "
+            "undefined, or the file refines an overall B beside a limited Biso. The built parameter is free to leave the limit, so the two fits "
             "can differ by it. Hold the parameter inside the limit, or compare the two "
-            "fits knowing they differ there."
+            "fits knowing they differ there. Beside a refined overall B only the "
+            "second applies, because the built B is the sum of the two."
         ),
     ),
     "FULLPROF_LIMITS_NOT_APPLIED": HelpEntry(
@@ -3063,7 +3064,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "occupancy is never in FullProf's units, a coordinate refines through its "
             "site's free directions, and a limit on a width, the zero shift or the "
             "background is never set. The file's value is inside the limit. Set the parameter's min and "
-            "max yourself where it should stay inside the limit."
+            "max yourself where it should stay inside the limit. The file's numbers do "
+            "not fit a B read as Biso plus a refined overall B."
         ),
     ),
     "FULLPROF_PROFILE_ADJUSTED": HelpEntry(
@@ -3105,8 +3107,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A FullProf phase can state one overall B (`Bov`) besides each atom's own "
             "Biso, and FullProf adds the two. This phase carries magnetic moments, and "
             "for such a phase the reader keeps each atom's Biso alone. Every B then "
-            "starts away from the file's by the value in the message, and held there it "
-            "biases the scale and the moments. Add it to each B, or refine them."
+            "starts away from the file's, and held there it biases the scale and the "
+            "moments. Add the value in the message to each B, or refine them. Where "
+            "the magnetic phase states another value, no one B gives both, so refine."
         ),
     ),
     "FULLPROF_PHASE_NOT_IN_PATTERN": HelpEntry(

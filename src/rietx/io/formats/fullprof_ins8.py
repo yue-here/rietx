@@ -247,7 +247,7 @@ def read_fullprof_ins8(path: str | Path, *,
 
 #: A title opening with the name of one of SINQ's two neutron powder
 #: diffractometers, as a word of its own.
-_NEUTRON_TITLE = re.compile(r"(?:HRPT|DMC)\b")
+_NEUTRON_TITLE = re.compile(r"(?:HRPT|DMC)(?![A-Za-z0-9])")
 
 
 def _header(lines: list[bytes]) -> dict[str, object]:

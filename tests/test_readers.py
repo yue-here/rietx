@@ -1298,7 +1298,7 @@ def test_an_hrpt_file_reads_3220_points_with_its_own_sigma(footer, tmp_path):
 
 
 @pytest.mark.parametrize("title, neutron", [
-    ("HRPT, NAC", True), ("DMC NAC 2.45", True), ("\ufeffHRPT", True),
+    ("HRPT, NAC", True), ("DMC NAC 2.45", True), ("HRPT_NAC", True), ("\ufeffHRPT", True),
     ("NAC, measured on HRPT", False), ("HRPTX", False), ("", False)])
 def test_a_psi_file_is_a_neutron_pattern_where_its_title_names_the_instrument(
         title, neutron, tmp_path):
