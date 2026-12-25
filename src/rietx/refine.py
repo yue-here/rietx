@@ -4924,15 +4924,19 @@ class Refinement:
         (WP-2017).  ``telemetry=False``: the package discards the result,
         and a recorder would write a run directory per refit (WP-1403).
 
-        A file's refine flags stay as the fit left them.  A caller's own
-        stage replaces them and records that as a step (WP-2341, D2).  This
-        one follows the fit, and a row the flags fix was refused before the
-        trial (:meth:`_refuse_fixed_scan`).
+        A file's refine flags stay as the fit left them, unless ``turn_on``
+        names a row the file left unrefined.  Then the refit stands for the
+        stage a caller would run next, so it replaces them as that stage does
+        and records it as a step on the trial's own branch (WP-2341, D2).
         """
         settings = dict(self._plan_settings)
         if to_minimum:
             settings["shift_over_esd_tol"] = None
-        self._plan_is_flags = True
+        turn_on = list(turn_on)
+        table = self._working_table() if turn_on else None
+        self._plan_is_flags = table is None or not any(
+            table.setting_from_file(p) for p in table.paths_with_setting(False)
+            if any(fnmatch.fnmatchcase(p, g) for g in turn_on))
         try:
             return self.run_stage(
                 data, refit_stage(self._answer_stage, name, turn_on,
@@ -4993,11 +4997,13 @@ class Refinement:
         A trial honours the settings it copied, so it cannot scan, free or
         swap a row set ``False``: its answer would describe a model the
         caller ruled out.  ``ValueError`` naming the first such row and
-        :meth:`set_vary`, before any refit.
+        :meth:`set_vary`, before any refit.  A row another program's file left
+        unrefined is not one: the caller's next stage frees it, and so does the
+        trial that stands for it (:meth:`_run_refit`).
         """
         table = self._working_table()
         for path in paths:
-            if table.held_by_setting(path):
+            if table.held_by_setting(path) and not table.setting_from_file(path):
                 raise ValueError(
                     f"{path!r} is fixed by its refine setting (vary=False), so "
                     f"{what} cannot move it.  ref.set_vary({path!r}, None) "
@@ -7086,7 +7092,7 @@ class Refinement:
         include
             Dot-path globs a candidate must match ([parameter map](parameters.md)).
             ``"*"`` takes every parameter that could be freed and is neither free nor
-            fixed.
+            fixed by you. One an imported file left unrefined counts as not fixed.
         exclude
             Dot-path globs that drop candidates ``include`` matched.
         mode

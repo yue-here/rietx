@@ -5295,9 +5295,12 @@ class GuiSession:
 
         The reachability half of ``report.apply`` reads this rather than a list of
         refinable paths, so a refusal can quote ``held_because`` verbatim instead
-        of guessing which of the three reasons applies.
+        of guessing which of the three reasons applies.  A row an imported
+        file left unrefined counts as refinable: the stage an action runs
+        frees it.
         """
-        return {row.path: row.held_because
+        return {row.path: "" if (row.refinable and row.vary_from_file
+                               and row.origin_axis is None) else row.held_because
                 for row in self._need_project().parameters()}
 
     def _report_object(self, plan: str | None = None):

@@ -582,6 +582,26 @@ def test_applying_a_suggestion_runs_one_stage_and_undo_is_a_checkout(fresh):
     assert client.get("/api/params")[1]["head"] == node.id
 
 
+def test_a_row_an_imported_file_left_unrefined_is_still_applicable(fresh):
+    """The stage an action runs replaces a file's flags, so it frees the row;
+    the caller's own fix blocks the button, as before (WP-2341)."""
+    _, client, project = fresh
+    a = project.refinement.structure.phases[0].cell.a
+
+    def arm():
+        payload = client.get("/api/report")[1]
+        return {x["kind"]: x for x in payload["apply"]}["refine_cell"]
+
+    a.vary = False
+    assert arm()["can_apply"] is False
+    a.vary_from_file = True
+    assert arm()["can_apply"] is True
+    status, payload = client.post("/api/report/apply", {"kind": "refine_cell"})
+    assert status == 200, payload
+    assert _wait_idle(client)["run"]["status"] in ("converged", "max_iter")
+    assert project.refinement.result_.parameter("phases.0.cell.a").vary
+
+
 def test_apply_refuses_what_the_report_refuses_and_says_which(narrow):
     """The route's refusals, with the codes a panel branches on."""
     _, client, _ = narrow

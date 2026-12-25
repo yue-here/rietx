@@ -109,6 +109,7 @@ The flags last until you choose otherwise:
 
 - `Refinement.fit` with no plan refines what the file refined.
 - `fit(plan=...)`, `run_stage` and `use_preset` set the file's flags aside, `False` ones included, and the plan decides. The history records which parameters that changed, and going back to an earlier node brings the flags back.
+- `Refinement.suggest` offers a parameter the file left unrefined. `rietx.report.predict_then_verify` tries one as `run_stage` would, on a copy, and your flags stay as they were.
 - A setting you make in rietx, with `set_vary` or on the model, is yours. It holds through every plan, even where it repeats what the file said.
 
 A file's flags cover the phases.

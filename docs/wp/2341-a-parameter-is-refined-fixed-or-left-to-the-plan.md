@@ -1139,6 +1139,24 @@ measured number.
 
 ## Handover log
 
+### 2026-12-25 (fifth, ghostshift runner) — a suggestion about a row the file left unrefined can be tried
+
+Branch `flags-suggest-1225`, on `flags-interval-steps-1225`. After a fit that followed an imported file's flags,
+`suggest` offered a parameter the file left unrefined, and `predict_then_verify` refused that parameter as fixed.
+The trial now frees it, as the caller's next stage does.
+
+- *What the trial did under a glob was worse.* `phases.*.atoms.*.biso` was not refused. The trial left out each B the
+  file had fixed and judged the rest, with no word. The fourth entry's "none needed its flag cleared" was wrong for a glob.
+- *Built.* `_refuse_fixed_scan` asks about the caller's own fix only. `_run_refit` replaces the file's flags where the
+  trial names a row the file left unrefined, and the trial's branch records it. `compare_rivals` follows. The GUI's
+  Apply button was greyed for such a row, though the stage it runs frees it. It is live now.
+- *`profile_interval` still refuses such a row*, because the fit is no minimum along it, and says the file left it.
+- *Settled by Claude* under Yue's "Imported only" ruling of 2026-12-07 and task A9's words, "a row the caller fixed".
+  The alternative was that `suggest` leaves the row out. On an imported project that leaves almost no structural row
+  to offer. A blind check, given the evidence without a pick, chose the same and found the glob and the button. It hangs on `run_stage`
+  counting as a plan, which waits on Yue: a "no" there reverses this too.
+- *Seen, not changed.* A glob whose every match the caller fixed is not refused. The trial frees nothing and reports no gain.
+
 ### 2026-12-25 (fourth, ghostshift runner) — a profile interval writes no step for a file's flags
 
 Branch `flags-interval-steps-1225`, on `refine-flags-b2-on-16`. A profile interval after a fit that followed a

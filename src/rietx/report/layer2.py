@@ -1052,7 +1052,9 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
             reason="action carries no refinable parameter paths")
 
     # a row the caller fixed is not freed by the trial, which honours the
-    # settings it copies: a literal naming one is refused (WP-2341, A9)
+    # settings it copies: a literal naming one is refused (WP-2341, A9).  One
+    # an imported file left unrefined is freed, as the stage the trial stands
+    # for frees it
     refinement._refuse_fixed_scan(action.parameter_paths, "a verify trial")
     restricted = refinement.result_
     held = {row.path: row.value for row in refinement.parameters()}

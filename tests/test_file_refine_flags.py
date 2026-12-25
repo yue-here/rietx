@@ -18,7 +18,7 @@ from rietx.io.projects.topas import from_structure as to_inp
 from rietx.io.projects.topas import read_topas_inp
 from rietx.io.projects.topas import to_structure as from_inp
 from rietx.io.projects.topas_ties import TopasConstraints
-from rietx.report import predict_then_verify
+from rietx.report import compare_rivals, predict_then_verify
 from rietx.report.schemas import SuggestedAction
 from rietx.schemas.common import file_setting, file_settings, mark_file_settings
 from tests.test_refine_synthetic import perturbed_models, synthesize
@@ -186,6 +186,57 @@ def test_suggest_offers_a_row_the_file_left_unrefined():
     before = offered()
     ref.set_vary(B1, False)
     assert before and not offered()
+
+
+@pytest.mark.parametrize("history", [True, False])
+@pytest.mark.parametrize("paths", [[B1], ["phases.*.atoms.*.biso"]])
+def test_a_verify_trial_frees_what_the_next_stage_would(paths, history):
+    """A row the file left unrefined is one ``suggest`` offers and a stage frees.
+
+    The trial refused it by name, and under a glob left it out of the fit it
+    judged without a word."""
+    data = synthesize()
+    ref = rx.Refinement(*_imported(), history=history)
+    ref.structure.phases[0].atoms[1].biso.value += 0.4
+    ref.fit(data, telemetry=False)
+    before = [(r.path, r.value, r.vary, r.vary_from_file, r.free) for r in ref.parameters()]
+    verdict = predict_then_verify(ref, data, SuggestedAction(
+        kind="refine_biso", confidence=1.0, parameter_paths=paths, rationale=""))
+    assert [(r.path, r.value, r.vary, r.vary_from_file, r.free)
+            for r in ref.parameters()] == before
+    assert verdict.observed_delta_chi2 > 0.1, verdict.reason
+    assert B1 in verdict.comparison.model_dump_json()
+    chi2 = ref.result_.statistics.chi2
+    stage = ref.run_stage(data, rx.Stage("next", paths), telemetry=False)
+    assert B1 in _refined(stage)
+    assert chi2 - stage.statistics.chi2 == pytest.approx(
+        verdict.observed_delta_chi2, rel=1e-6)
+
+
+def test_a_rival_comparison_takes_a_row_the_file_left_unrefined():
+    data = synthesize()
+    pair = (ZERO, "instrument.geometry.capillary_offset_along_beam")
+    seen = []
+    for from_file in (True, False):
+        structure, instrument = _imported()
+        instrument.geometry.goniometer_radius_mm = 200.0
+        instrument.zero_shift.vary = False if from_file else None
+        instrument.zero_shift.vary_from_file = from_file
+        ref = rx.Refinement(structure, instrument)
+        ref.fit(data, telemetry=False)
+        rivals = compare_rivals(ref, data, pair).rivals
+        assert rivals[0].freed_value is not None
+        seen.append([(f.chi2, f.n_free) for f in rivals])
+    assert seen[0] == seen[1]
+
+
+def test_a_profile_interval_of_an_unrefined_row_names_the_file():
+    """The fit is no minimum along a row it did not refine."""
+    data = synthesize()
+    ref = rx.Refinement(*_imported())
+    ref.fit(data, telemetry=False)
+    with pytest.raises(ValueError, match="left unrefined by the imported file"):
+        ref.profile_interval(data, B1, max_refits=1)
 
 
 # --------------------------------------------------------- series and joint
