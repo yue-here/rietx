@@ -254,9 +254,12 @@ def head_restored(refinement, *, writes: bool = True):
     log would stay at a pinned refit.  ``writes=False`` is a block whose refits
     record nothing, which needs no hold.
     """
+    if not writes:
+        yield
+        return
     tree = refinement.history
     head = tree.head if tree is not None else None
-    claim = refinement._hold_project() if writes else None
+    claim = refinement._hold_project()
     try:
         yield
     finally:

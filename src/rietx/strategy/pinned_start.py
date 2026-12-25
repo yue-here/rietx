@@ -18,9 +18,33 @@ moves.  Any other is left out, and a pin that breaks one is refused.
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from ..params.vector import Entry, ParameterTable
+
+
+class ScanTable(NamedTuple):
+    """One parameter table of the fit a profile scans, and its rows' names there.
+
+    A single fit has one, whose rows keep their own names.  A joint fit has one
+    per pattern: ``name`` gives a row the joint fit's name, so a shared row has
+    the same one in every table, and ``unit`` is what that table's value is as a
+    multiple of the joint row's (WP-1131, a crystallite size at two wavelengths).
+    """
+
+    table: "ParameterTable"
+    name: Callable[[str], str] = str
+    unit: Callable[[str], float] = lambda path: 1.0
+
+
+def rows_of(tables: Sequence[ScanTable], name: str
+            ) -> list[tuple[ScanTable, "Entry"]]:
+    """Every table's own row for the fit's row ``name``."""
+    return [(t, e) for t in tables for e in t.table.entries if t.name(e.path) == name]
 
 
 def _solve(cost, a, b, bounds):
@@ -38,53 +62,73 @@ def _solve(cost, a, b, bounds):
 
 class _Room:
     """The moves of ``path`` and the free entries beside it that keep every
-    tied entry inside its bounds, each move from the table's own values."""
+    tied entry inside its bounds, each move from the tables' own values.
 
-    def __init__(self, table, path: str, held: Collection[str],
-                 scale: Mapping[str, float | None]):
+    A joint fit's patterns are taken together: a shared entry is one column of
+    the program, and a tied entry of any pattern is a row of it."""
+
+    def __init__(self, tables: Sequence[ScanTable], path: str,
+                 held: Collection[str], scale: Mapping[str, float | None]):
         # lazy: optimize imports strategy
         from ..optimize.least_squares import TIED_BOUND_MARGIN
 
-        entries = table.entries
-        self.pin = table._paths[path]
         fixed = {path, *held}
-        self.cols = [i for i, e in enumerate(entries)
-                     if e.vary and e.tie is None and e.path not in fixed]
-        at = {i: k for k, i in enumerate(self.cols)}
+        at: dict[str, int] = {}
+        value, box = [], []
+        placed = []                 # each table, and its entries' columns
+        for t in tables:
+            column: dict[int, tuple[int, float]] = {}
+            for i, e in enumerate(t.table.entries):
+                name = t.name(e.path)
+                free = e.vary and e.tie is None and name not in fixed
+                if not (free or name == path):
+                    continue
+                unit = t.unit(e.path)
+                if name == path:
+                    column[i] = (0, unit)
+                    self.now = e.value / unit
+                    continue
+                if name not in at:
+                    at[name] = len(at)
+                    value.append(e.value / unit)
+                    box.append((-math.inf, math.inf))
+                k = at[name]
+                box[k] = (max(box[k][0], e.lo / unit), min(box[k][1], e.hi / unit))
+                column[i] = (1 + k, unit)
+            placed.append((t.table, column))
         rows, low, high = [], [], []
-        derived, moving = table.derived_paths(), {self.pin, *at}
-        for e in entries:
-            if not (math.isfinite(e.lo) or math.isfinite(e.hi)):
-                continue
-            if e.tie is not None:
-                terms, now = table._flatten(e.tie, (e.path,))
-            elif (e.path in derived
-                  and (line := table.linear_row(e.path, moving)) is not None):
-                terms, now = list(line[0].items()), line[1]
-            else:
-                continue
-            row, size = np.zeros(1 + len(at)), 0.0
-            for i, coeff in terms:
-                now += coeff * entries[i].value
-                size += abs(coeff * entries[i].value)
-                if i == self.pin:
-                    row[0] += coeff
-                elif i in at:
-                    row[1 + at[i]] += coeff
-            if row.any():
-                rows.append(row)
-                # never past the middle of a box, which would leave no room
-                margin = min((e.hi - e.lo) / 2, TIED_BOUND_MARGIN * (size + max(
-                    abs(b) for b in (e.lo, e.hi) if math.isfinite(b))))
-                low.append((e.lo - now, margin))
-                high.append((e.hi - now, margin))
+        for table, column in placed:
+            entries, derived = table.entries, table.derived_paths()
+            for e in entries:
+                if not (math.isfinite(e.lo) or math.isfinite(e.hi)):
+                    continue
+                if e.tie is not None:
+                    terms, now = table._flatten(e.tie, (e.path,))
+                elif (e.path in derived
+                      and (line := table.linear_row(e.path, set(column))) is not None):
+                    terms, now = list(line[0].items()), line[1]
+                else:
+                    continue
+                row, size = np.zeros(1 + len(at)), 0.0
+                for i, coeff in terms:
+                    now += coeff * entries[i].value
+                    size += abs(coeff * entries[i].value)
+                    if i in column:
+                        k, unit = column[i]
+                        row[k] += coeff * unit
+                if row.any():
+                    rows.append(row)
+                    # never past the middle of a box, which would leave no room
+                    margin = min((e.hi - e.lo) / 2, TIED_BOUND_MARGIN * (size + max(
+                        abs(b) for b in (e.lo, e.hi) if math.isfinite(b))))
+                    low.append((e.lo - now, margin))
+                    high.append((e.hi - now, margin))
         self.rows = np.array(rows).reshape(len(rows), 1 + len(at))
         self.low, self.high = np.array(low).reshape(-1, 2), np.array(high).reshape(-1, 2)
         self.pin_shares = bool(len(rows)) and bool(np.any(self.rows[:, 0]))
-        self.value = np.array([entries[i].value for i in self.cols])
-        self.box = np.array([(entries[i].lo, entries[i].hi)
-                             for i in self.cols]).reshape(-1, 2)
-        self.paths = [entries[i].path for i in self.cols]
+        self.value = np.array(value)
+        self.box = np.array(box).reshape(-1, 2)
+        self.paths = list(at)
         # moves are counted in esds, so the least one is the least the data mind
         self.unit = np.array([scale.get(p) or abs(v) or 1.0 for p, v in
                               zip(self.paths, self.value, strict=True)])
@@ -113,7 +157,7 @@ class _Room:
     def reach(self, sign: int, unit: float) -> float:
         """The farthest ``path`` can move on side ``sign``, signed."""
         a, b = self._faces(unit)
-        cost = np.zeros(1 + len(self.cols))
+        cost = np.zeros(1 + len(self.paths))
         cost[0] = -sign
         fit = _solve(cost, a, b, [(None, None), *self._others()])
         if fit.status == 0:
@@ -124,7 +168,7 @@ class _Room:
     def beside(self, move: float) -> dict[str, float] | None:
         """The others' values for ``path`` moved by ``move``: the least total
         move, or ``None`` where no values keep every bound."""
-        n = len(self.cols)
+        n = len(self.paths)
         if not n:
             return None
         a, b = self._faces(1.0)
@@ -142,18 +186,18 @@ class _Room:
                 zip(self.paths, to, self.value, strict=True) if v != was}
 
 
-def shares_a_bound(table, path: str) -> bool:
+def shares_a_bound(tables: Sequence[ScanTable], path: str) -> bool:
     """Whether a tied entry with a bound of its own follows ``path``."""
-    return _Room(table, path, (), {}).pin_shares
+    return _Room(tables, path, (), {}).pin_shares
 
 
-def tied_reach(table, path: str, sign: int, *, unit: float,
+def tied_reach(tables: Sequence[ScanTable], path: str, sign: int, *, unit: float,
                held: Collection[str] = ()) -> float:
     """How far ``path`` can move on side ``sign`` before no values of the
     others keep every tied entry inside its bounds, signed; infinite where the
     ties set no limit.  ``unit`` is the size of a step in ``path``, and ``held``
     are the free rows every refit keeps fixed."""
-    room = _Room(table, path, held, {})
+    room = _Room(tables, path, held, {})
     return room.reach(sign, unit) if room.pin_shares else sign * math.inf
 
 
@@ -164,9 +208,8 @@ def pinned_start(trial, path: str, value: float,
     ``path`` alone wherever its ties allow that from where the trial stands,
     and otherwise the others it shares them with too.
     """
-    table = trial._working_table()
-    room = _Room(table, path, (), esd)
-    move = value - table.entries[room.pin].value
+    room = _Room(trial._scan_tables(), path, (), esd)
+    move = value - room.now
     if not room.pin_shares or room.keeps(move):
         return {path: value}
     return {path: value, **(room.beside(move) or {})}

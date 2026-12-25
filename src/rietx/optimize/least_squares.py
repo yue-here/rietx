@@ -5736,7 +5736,8 @@ def run_multi_least_squares(models: list[CompiledModel],
                             solver: str = DEFAULT_SOLVER,
                             events=None, stage: str = "",
                             cancel=None,
-                            shift_tol: float | None = None
+                            shift_tol: float | None = None,
+                            profile_stop: "lm_mod.ProfileStop | None" = None
                             ) -> LSQOutcome:
     """Joint solve of several patterns stacked into one residual (WP-0308).
 
@@ -5781,7 +5782,8 @@ def run_multi_least_squares(models: list[CompiledModel],
     its ``cost`` and its ``values`` are the joint solve's, aligned with
     ``mtable.free_paths``.  ``shift_tol`` is
     :func:`run_least_squares`' own too (WP-2317), the shift read on the joint
-    columns.
+    columns.  So is ``profile_stop``, read on the stacked χ² as the solve
+    weights it, Σ w_h·S_h.
 
     The stacked Jacobian is held one of two ways (WP-1325), chosen by
     :func:`.blocked.choose_layout` and recorded on
@@ -5894,7 +5896,9 @@ def run_multi_least_squares(models: list[CompiledModel],
                                       mtable, x0[:n_table], lo[:n_table],
                                       hi[:n_table]), n_aux),
                               events=events, stage=stage, track=tracker, table=mtable,
-                              cancel=cancel, shift_tol=shift_tol)
+                              cancel=cancel, shift_tol=shift_tol,
+                              profile_stop=(None if profile_stop is None else
+                                            replace(profile_stop, n_data=n_data_total)))
         else:
             with lapack.scipy_trf():
                 res = least_squares(residual, x0, jac=jacobian, bounds=(lo, hi),

@@ -829,7 +829,6 @@ def test_refit_restarts_at_the_fits_restraint_weight():
 
 @pytest.mark.parametrize(("verb", "args", "kwargs", "route"), [
     ("run_stage", ([], Stage("cell", ["phases.*.cell.*"])), {}, "refit(data)"),
-    ("profile_interval", ([], "phases.0.cell.a"), {"level": 0.9}, "one joint fit per grid value"),
     ("checkout", ("n0001",), {}, "refit(data, result=kept)"),
 ])
 def test_a_verb_the_joint_fit_declines_is_refused_by_name(verb, args, kwargs, route):
