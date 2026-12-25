@@ -11,7 +11,7 @@ the everyday page's lines and WP-2026 the techniques page's; a line reads
 """
 
 #: The most lines the set may hold: its size when the gate landed.
-UNDOCUMENTED_CAP = 396
+UNDOCUMENTED_CAP = 394
 
 UNDOCUMENTED_PARAMETERS = frozenset({
     "rx.read_pattern(path)",
