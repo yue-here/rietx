@@ -1,6 +1,6 @@
 # WP-2075 — The result records its fit range, and what lies outside it
 
-Milestone: unscheduled · Status: 🔄 2026-12-15 — tasks 1-4, 6 and 7 landed in PR #1480; task 5 (only if ruled) and the window keyword task are left
+Milestone: unscheduled · Status: 🔄 2026-12-25 — every task is done but task 5, which waits for a ruling: DW and the esd factor per fitted run
 Track: What fires, and what stays silent
 Depends on: — (2005 soft: `LOW_ANGLE_UNMODELLED`'s retext points at this field)
 Priority: P3 2026-10-31 — a fact the result says less about than it could: the caller chose the cut, but after it nothing in the result says a cut happened or what it removed (42 % of the counts on the issue's planted case, 22.5 % on SRM 1976a)
@@ -223,7 +223,7 @@ as before.
 - [x] Skill: the reference row for `fit_range` if an agent reads it to judge a cut; else none.
       (2026-11-09: none. `summary()` prints the range line, and the package's own output is
       the cheapest place that holds it, WP-1338.)
-- [ ] The fit window's unit-named keywords, as ruled 2026-12-12 (#2174): `two_theta_limits` on a
+- [x] The fit window's unit-named keywords, as ruled 2026-12-12 (#2174): `two_theta_limits` on a
       2θ scan, `tof_limits` on a time-of-flight bank (µs), `d_limits` on any pattern.
       `two_theta_limits` on a bank is refused before any work, naming the other two. Scan
       projects keep their stored field; a bank's stored state moves its µs window to the new
@@ -248,6 +248,20 @@ Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
 
 ## Handover log
 
+- **2026-12-25** — The fit range now has one keyword per unit, as ruled on 2026-12-12 (#2174).
+  A time-of-flight bank takes `tof_limits` in µs, any pattern takes `d_limits` in Å, and
+  `two_theta_limits` on a bank is refused before any work with the other two named. A ghostshift
+  runner, on branch `fit-limits-1225`. The plan above has the entry points and the calls settled.
+  - An old history of a bank opens with its µs moved to `RefinementState.tof_limits`, and replays
+    the same channels to the bit (`tests/test_fit_window.py`). `project.json` is unchanged, since a
+    project holds no bank. The key is under schema 0.64, which no release carries yet.
+  - A fit by `d_limits` equals the fit by the degrees they become, bit for bit.
+  - A range outside the pattern is now refused at the call on a scan too, with the pattern's range.
+  - Open for Mike: whether a joint fit of a scan and a bank should take one pair of each keyword.
+    It is refused today, and a list with `None` does the job.
+  - Open for the maintainer, minor: the Å typed are not stored, only the range they became. A
+    stored request needs a new field name.
+  *Next:* task 5 only if ruled.
 - **2026-12-23** — On a time-of-flight bank, the documentation of the fit window now says it is in
   µs, and an empty window is refused with its unit and range named. Mike's PR #2175 merged on
   2026-12-23 through #2561. No behaviour moved. The keyword task stays open: `two_theta_limits`

@@ -334,8 +334,8 @@ class PatternData(Base):
         (:class:`SigmaRule`).
 
         ``within`` is the fit's own window over the channels (a
-        ``two_theta_limits`` or ``tof_limits`` cut), ``None`` for the whole pattern.  It is
-        intersected with the excluded regions here, so the counts are the
+        ``two_theta_limits`` or ``tof_limits`` cut), ``None`` for the whole
+        pattern.  It is intersected with the excluded regions here, so the counts are the
         fit's: ``compile_model`` asks this with the same window it cuts by.
         """
         regions = self._region_mask()
@@ -699,8 +699,8 @@ def require_counts(pattern: PatternData, where: str, *,
 
     The channels asked about are :func:`rietx.project.fitted_mask`'s, the one
     authority for which channels a run fits (WP-1033), so an excluded region
-    or a fit window (``limits``, on the pattern's own axis) that leaves only zeros is refused too, and the
-    message says where the counts are.  A pattern with no fitted channel at
+    or a fit window (``limits``, on the pattern's own axis) that leaves only zeros
+    is refused too, and the message says where the counts are.  A pattern with no fitted channel at
     all passes here: the compiler refuses it as "fewer than 10 points", which
     names the σ rule when that was the cause.
 
