@@ -1,6 +1,6 @@
 # WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
 
-Milestone: generality · Status: 🔄 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); 2026-12-24 — items 3, 9 and 10 closed; the three-ruling brief, the joint geometry addition and items 4, 5, 7 and K = 0.99 left
+Milestone: generality · Status: 🔄 2026-12-25 — a joint fit of mixed geometries routes each pattern's position correction, issue #1555 is settled, and item 8 is measured and waits on the maintainer; 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); 2026-12-24 — items 3, 9 and 10 closed; the rulings on items 2 and 8, and items 4, 5, 7 and K = 0.99 left
 Track: The audits
 Depends on: —
 Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
@@ -100,13 +100,13 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 
 ## Tasks
 
-- [ ] Bring items 2 and 8 and issue #1555 to the maintainer as one brief, each with its
-      measurement (the #1555 cell shift against a certificate, not χ²).
+- [ ] Bring items 2 and 8 to the maintainer, each with its measurement. Item 8 is measured and its
+      brief written (2026-12-25). Item 2 has neither.
+- [x] Issue #1555: settled, the presets do not free the axial term (2026-12-25).
 - [x] Joint fits: `instrument_at_defaults` (item 6). Every pattern's held defaults on the
       joint result, a pattern's own keyed `pattern.<h>.` as `parameters` keys its rows, and
       `for_pattern` unscoping them (PR #2258).
-- [ ] Joint fits: the per-histogram geometry addition (item 1). WP-2103, which edited the
-      same call sites, closed 2026-12-23, so this WP owns the design.
+- [x] Joint fits: the per-histogram geometry addition (item 1), 2026-12-25.
 - [x] Items 3, 9 and 10 (2026-12-24, the handover log has each).
 - [ ] Items 4, 5 and 7 and the K = 0.99 case: each built, ruled, or recorded as declined with
       its reason.
@@ -129,6 +129,73 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - McCusker, L. B. et al. (1999). J. Appl. Cryst. 32, 36-50, § 5 and p. 41.
 
 ## Handover log
+
+- **2026-12-25 (second entry)** — A joint fit that mixes a Bragg-Brentano pattern with another
+  geometry now corrects each pattern's peak positions by that pattern's own geometry. Issue #1555
+  is settled. Item 8 is measured, with nothing built (ghostshift runner, branch `displacement-2369`).
+  - *Item 1, built.* The premise was stale in part: since `cfd83bc8d` (2026-12-22) a joint fit whose
+    patterns all state Bragg-Brentano already ran the swap. A mixed one made no claim and freed the
+    zero in every pattern. `joint._resolve_joint_plan` resolves the name once per geometry. Globs
+    every pattern frees stay bare, and the others are written on their own pattern's row, in a stage
+    named `zero_disp`. `use_preset` and `JointRefinement.report` read the same routing. A plan object
+    or a stored `PlanSpec` runs as given. An unstated pattern keeps its zero and `GEOMETRY_UNSTATED`.
+  - *One corner, settled by Claude under the ruling's "never both".* Where the geometries differ and
+    the caller joined the zeros (`shared=` or a tie onto one variable), nothing swaps, since the
+    other pattern's zero would move beside the displacement. The alternative was to refuse the fit.
+  - *Measured* on Hill's PbSO₄ pair (neutron capillary, laboratory plate, `mccusker_default` with
+    the neutron wavelength freed last): a +120 ppm (5 esd), b +120, c +121. The displacement
+    refines to 0.083(2) mm. Against the round robin's mean X-ray cell the three axes go from
+    -28, -138, -120 to +92, -18, +2 ppm. That mean carries about 45 ppm on a, and many of its fits
+    share the choice under test, so it ranks neither. On a simulated pair the planted 0.10 mm and
+    0.02° come back in their own patterns.
+  - *Issue #1555, settled by Claude under Rule 1, blind check agreed.* The presets do not free the
+    axial term. The skill's `lab_bragg_brentano` row now says to take S/L from a calibration or
+    instrument file and to refine it only without one. Source: Toby's APS slides, "refine with care,
+    if at all (I never do)" (`docs/practice.md` § Whether a sample fit refines the axial-divergence
+    term). The alternative was a last tied stage in the general presets on X-ray data: it moves
+    11-BM cells by 23 to 41 ppm and laboratory cells by 105 to 235 ppm, some away from the certificate.
+  - *Item 8, measured.* Freed today on Bragg-Brentano, in every mode:
+
+    | Preset | Freed |
+    |---|---|
+    | `mccusker_default`, `sample_refine`, `series_sample_refine` | displacement |
+    | `mccusker_structural`, `magnetic_structural`, `profile_only`, `pawley_default` | zero |
+    | `lab_bragg_brentano`, `instrument_calibrate` | both |
+    | `magnetic_width` | neither |
+
+    So a Le Bail or Pawley fit differs by the name typed: `mccusker_default` against `profile_only`
+    or `pawley_default`. Cell a in ppm from the reference, with its esd (`mccusker_structural`; the
+    structure-free presets land within 11 ppm of these; real data are development data):
+
+    | Data | Zero | Displacement | Both |
+    |---|---|---|---|
+    | SRM 660c, S/L 0 (NIST's cell for these counts) | -40(6) | -89(5) | +2(26) |
+    | SRM 660c, S/L held at the 0.025 `build_srm_inputs` declares | +71(4) | -12(3) | |
+    | the same, S/L freed too (`lab_bragg_brentano`'s list) | +110(5) | +22(3) | -23(13) |
+    | SRM 1976a | +208(22) | +147(20) | -421(274) |
+    | FAP (GSAS's cell, itself fitted with the displacement) | -147(7) | -2(7) | -794(92) |
+    | simulated, displacement 0.1 mm | -148(2) | 0(2) | -5(17) |
+    | simulated, zero 0.02° | -1(2) | -54(2) | -15(17) |
+    | simulated, both | -150(2) | -55(2) | +5(17) |
+
+    An offset put in the wrong term costs about 27 ppm per 0.01° either way. On the eight
+    round-robin mixtures, mounted on one goniometer, the offset read as a zero runs from -0.061 to
+    +0.016° between mounts. Fractions move by at most 0.01 wt %, Biso by under 0.1 esd.
+    A calibration needs both: with the certified cell held, a simulated 0.1 mm and 0.02° come back
+    only when both refine, and the zero alone also returns a false S/L of 0.018.
+  - *WP-2015's +70 to -12 ppm on SRM 660c is reproduced*, by the S/L of 0.025 its fixture declares.
+    The order of the two arms on that pattern turns on the S/L held, so it does not rank them.
+  - *Found on the way.* `use_preset("mccusker_default")` then `use_preset("mccusker_structural")` on
+    Bragg-Brentano sets both offsets to refine, since the verb adds rows. Extending the swap to the
+    second name closes it.
+  - *Recommended to the maintainer, a lean:* `mccusker_structural`, `profile_only` and
+    `pawley_default` follow the ruling, the two presets that free both stay, and
+    `magnetic_structural` goes to Mike. The blind `decision-check` picked the same. It names what
+    the change must carry: the skill's rule 4 and § 10, which fix only `zero_shift` after the
+    Pawley fit; `PLAN_INFO`; and `indexing/extinction.py`, which resolves `pawley_default` with no
+    geometry (Mike's area).
+  - *Practice* surveyed into `docs/practice.md` § Which offset a fit refines on Bragg-Brentano.
+  - Next: the maintainer's answer on item 8, then item 2's brief, items 4, 5, 7 and K = 0.99.
 
 - **2026-12-25** — Issue #1555 measured against certificates, on a request to test its premise
   (ghostshift runner, branch `axial-1555`, docs only). No default changed. The brief is with the

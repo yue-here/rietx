@@ -144,6 +144,24 @@ asymmetry of a sample fit unless the user asks?
 No source read refines the term on a sample without being asked. Practice holds the instrument's
 value, usually found on a standard. A named refiner declines to refine it at all.
 
+## Which offset a fit refines on Bragg-Brentano, the zero or the displacement
+
+Surveyed 2026-12-25 for WP-2369 (issue #1409 item 8): on a laboratory flat plate, which of the
+zero shift and the specimen displacement does a sample fit refine?
+
+| Source | What it does or says |
+|---|---|
+| GSAS-II, "Laboratory X-ray" tutorial | Refines the sample displacement with the cell. Sample position "is the most likely reason for peaks displacement errors in laboratory data, not the zero point" (checked (manual)) |
+| GSAS, the fluorapatite experiment file `tests/data/FAP.EXP` | Refines `shft`, the displacement, with the zero held at 0 (checked) |
+| FullProf manual | The general sequence refines the detector's zero point at step 2 and the `Sycos` displacement term at step 9 (p. 14). For Bragg-Brentano it calls displacement "by far the largest systematic aberration in this geometry" (p. 56) (checked (manual)) |
+| TOPAS 5 Technical Reference | Ships a `Zero_Error` and a `Specimen_Displacement` macro. The user picks, and no advice on the choice was found (checked (manual)) |
+| McCusker et al. (1999), *J. Appl. Cryst.* 32, 36-50 | Refine the cell and the 2θ correction first, "the zero offset and the deviations in 2θ caused by displacement of the sample" (p. 42). Check that the function suits the geometry (§ 12). No preference between the two (checked) |
+| Rowles (2021), arXiv:2008.11046 § 3.4.1 | "an exact correlation between the two parameters". The two "should not be refined together", with the zero "fixed at a previously determined value" (checked, preprint) |
+| rietx | `mccusker_default`, `sample_refine` and `series_sample_refine` refine the displacement. `mccusker_structural`, `profile_only` and `pawley_default` refine the zero. `lab_bragg_brentano` and `instrument_calibrate` refine both (checked (source)) |
+
+The sources that choose for a laboratory plate choose the displacement. FullProf's sequence is
+written for every geometry, and it adds the displacement beside the zero late.
+
 ## A one-sided tail on a constant-wavelength line
 
 Surveyed 2026-12-09 for WP-2351. The question is how a program draws the low-angle tail that a
