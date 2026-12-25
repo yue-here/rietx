@@ -246,6 +246,7 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 | `SeriesEntry.qpa` | the phase quantities, when the fit produced them |
 | `SeriesEntry.phase_agreement` | per-phase `PhaseAgreement` (R<sub>Bragg</sub>, R<sub>F</sub>), empty outside Rietveld mode |
 | `SeriesEntry.magnetic` | one `MomentEvidence` per magnetic site ([Magnetic moment across a transition](#magnetic-moment-across-a-transition)) |
+| `SeriesEntry.restraints`, `SeriesEntry.absorption`, `SeriesEntry.microstructure`, `SeriesEntry.air_scatter_chi2_share`, `SeriesEntry.roughness_intensity_decrease`, `SeriesEntry.low_angle_residual` | that pattern's copy of the [result's](result.md) field of the same name, empty or `None` where the result's is |
 | `SeriesEntry.diagnostics` | that pattern's own diagnostics |
 | `SeriesEntry.n_iterations` | residual evaluations over every attempt on this pattern that returned a fit |
 | `SeriesEntry.reseeded` | the warm start was rejected and the pattern was refitted cold |
@@ -311,6 +312,8 @@ If the phase appears while a stage is still solving, that stage lifts the hold a
 A pattern where the path is absent has no point.
 The gap is a real thing, such as a phase not yet in the model or a stage that did not run.
 `len(trajectory)` is therefore the number of points with a value, and not the number of patterns.
+Where no pattern has a row for the parameter, `SeriesResult.trajectory` returns an empty one with a `UserWarning` that says why.
+A path that names no parameter raises `KeyError` with the nearest one.
 
 `SeriesResult.qpa_trajectory` gives a phase's weight fraction as a percentage, as a `QPATrajectory`.
 Its `QPATrajectory.path`, `QPATrajectory.x`, `QPATrajectory.x_label`, `QPATrajectory.value`, `QPATrajectory.stderr`, `QPATrajectory.labels` and `QPATrajectory.positions` read as a `Trajectory`'s.

@@ -1257,21 +1257,18 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_qpa_roundrobin",
-        "test_flank_lobes_name_their_peak_and_buy_no_impurity",
+        "test_flank_lobes_name_their_peak",
         "qarr", ("characterisation",),
         "on each of the eight weighed three-phase mixtures, every unmatched "
         "observed peak within 0.5° of a strong reflection says it sits "
-        "unresolved on a drawn peak (UnmatchedPeak.flank), and Layer 2 "
-        "suggests no impurity phase",
+        "unresolved on a drawn peak (UnmatchedPeak.flank)",
         reference="**no accuracy band is claimed**.  The reference is the "
                   "weighing: each mixture holds exactly the three modelled "
-                  "phases, so any impurity suggestion is wrong.  0.5° and a "
+                  "phases, so no such peak is a foreign line.  0.5° and a "
                   "strong line's tenth of the tallest are the test's own "
                   "scope, set by the lobes WP-1977 measured at 0.15-0.38°",
         measured="2-6 rows a mixture on a drawn flank, 0.7-1.2 FWHM below "
-                 "the line, none near a strong line off one; no impurity "
-                 "call (main's rule, on the fits of 52cec09a1: cpd-1b suggested "
-                 "add_impurity_phase at 0.50 from two such rows)",
+                 "the line, none near a strong line off one",
     ),
     # ---- dispersion: the pre-registered prediction -----------------------
     Claim(
@@ -3669,6 +3666,11 @@ START_DEPENDENCE_RULE = 3
 #: The TOF pair read a file and are never evaluated; the fit's refusal of a
 #: flight-time pattern is their fence and is named with them.
 FEATURE_TESTS: dict[str, tuple[str, ...]] = {
+    "fourier_maps": (
+        "test_fourier_map.py::test_a_model_partitioning_its_own_pattern_leaves_no_difference_density",
+        "test_fourier_map.py::test_the_atom_a_model_lacks_is_the_top_difference_peak",
+        "test_fourier_map.py::test_a_dispersive_source_states_its_phase_convention",
+    ),
     "manual_background": (
         "test_background_manual.py::test_the_cubic_rows_are_the_natural_spline_of_the_derivation",
         "test_background_manual.py::test_a_hundred_percent_step_reproduces_each_height_column",
@@ -3709,6 +3711,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     "restraints": (
         "test_restraints.py::test_restraint_jacobian_matches_fd_per_kind",
         "test_restraints.py::test_bond_restraint_recovers_perturbed_coordinate",
+        "test_expression_restraint.py::test_a_cell_lands_where_the_data_and_the_row_balance",
     ),
     "flat_plate_absorption": (
         "test_flat_plate.py::test_reflection_matches_the_defining_integral",
@@ -3733,6 +3736,12 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     "satellites": (
         "test_satellites.py::test_the_manuals_two_worked_examples_on_a_c_lattice",
         "test_satellites.py::test_a_satellite_orbit_is_a_multiplicity",
+    ),
+    "propagation_vector_search": (
+        "test_indexing_kvector.py::test_the_poisson_binomial_tail_is_exact",
+        "test_indexing_kvector.py::test_the_bound_is_booles_arithmetic_over_the_k_scored",
+        "test_indexing_kvector.py::test_a_planted_line_k_scores_above_its_null",
+        "test_indexing_ksearch.py::test_the_crowding_p_is_the_exact_form_of_the_sampled_one",
     ),
     "background_estimation": (
         "test_profiles_background.py::test_the_whittaker_baseline_solves_its_defining_system",

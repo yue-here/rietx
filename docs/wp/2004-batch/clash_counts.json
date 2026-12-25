@@ -1,0 +1,527 @@
+{
+ "reports": 760,
+ "standards": [
+  "brucite",
+  "corundum",
+  "fap",
+  "fluorite",
+  "lab6_capillary",
+  "nac",
+  "srm660c",
+  "zincite"
+ ],
+ "reports_by_fault": {
+  "none": 32,
+  "zero": 96,
+  "cell": 96,
+  "impurity": 64,
+  "bg_stiff": 64,
+  "bg_free": 32,
+  "too_narrow": 64,
+  "too_broad": 64,
+  "texture": 64,
+  "occupancy": 64,
+  "strain_dir": 64,
+  "biso": 56
+ },
+ "suggestions_by_fault": {
+  "add_impurity_phase": {
+   "none": 6,
+   "zero": 48,
+   "cell": 52,
+   "impurity": 54,
+   "bg_stiff": 33,
+   "bg_free": 4,
+   "too_narrow": 19,
+   "too_broad": 10,
+   "texture": 25,
+   "occupancy": 13,
+   "strain_dir": 14,
+   "biso": 8
+  },
+  "refine_axial_asymmetry": {
+   "too_broad": 14,
+   "occupancy": 6,
+   "none": 4,
+   "zero": 14,
+   "cell": 8,
+   "impurity": 6,
+   "bg_stiff": 12,
+   "bg_free": 4,
+   "too_narrow": 11,
+   "texture": 6,
+   "biso": 13,
+   "strain_dir": 9
+  },
+  "refine_biso": {
+   "strain_dir": 2,
+   "cell": 7,
+   "bg_stiff": 2,
+   "too_narrow": 11,
+   "too_broad": 12,
+   "biso": 10,
+   "occupancy": 1
+  },
+  "refine_capillary_offset_across_beam": {
+   "zero": 12,
+   "cell": 8,
+   "texture": 2,
+   "biso": 1,
+   "occupancy": 3,
+   "too_narrow": 2,
+   "too_broad": 1
+  },
+  "refine_capillary_offset_along_beam": {
+   "zero": 8,
+   "cell": 9,
+   "too_narrow": 1,
+   "too_broad": 1,
+   "texture": 2,
+   "occupancy": 1
+  },
+  "refine_cell": {
+   "zero": 25,
+   "cell": 31,
+   "texture": 2,
+   "too_narrow": 1,
+   "too_broad": 1,
+   "occupancy": 2,
+   "strain_dir": 1
+  },
+  "refine_preferred_orientation": {
+   "occupancy": 1,
+   "texture": 46
+  },
+  "refine_profile_widths": {
+   "zero": 33,
+   "cell": 30,
+   "too_narrow": 50,
+   "too_broad": 49,
+   "none": 4,
+   "impurity": 8,
+   "bg_stiff": 2,
+   "bg_free": 4,
+   "texture": 8,
+   "biso": 15,
+   "occupancy": 8,
+   "strain_dir": 8
+  },
+  "refine_sample_displacement": {
+   "zero": 34,
+   "cell": 19,
+   "too_narrow": 5,
+   "too_broad": 8,
+   "strain_dir": 5,
+   "texture": 5,
+   "occupancy": 4,
+   "bg_stiff": 2
+  },
+  "refine_sample_size_broadening": {
+   "zero": 19,
+   "cell": 17,
+   "too_narrow": 50,
+   "too_broad": 49,
+   "none": 1,
+   "impurity": 2,
+   "bg_stiff": 2,
+   "bg_free": 1,
+   "texture": 2,
+   "biso": 4,
+   "occupancy": 3
+  },
+  "refine_sample_strain_broadening": {
+   "zero": 18,
+   "cell": 19,
+   "too_narrow": 50,
+   "too_broad": 48,
+   "none": 2,
+   "impurity": 4,
+   "bg_stiff": 2,
+   "bg_free": 2,
+   "texture": 3,
+   "occupancy": 4,
+   "biso": 2
+  },
+  "refine_sample_transparency": {
+   "zero": 31,
+   "cell": 23,
+   "too_broad": 7,
+   "strain_dir": 6,
+   "too_narrow": 4,
+   "texture": 3,
+   "occupancy": 4
+  },
+  "refine_zero_shift": {
+   "zero": 45,
+   "cell": 25,
+   "strain_dir": 2,
+   "too_narrow": 1,
+   "too_broad": 1,
+   "texture": 3,
+   "occupancy": 2,
+   "bg_stiff": 1
+  }
+ },
+ "pairs": {
+  "region gates passed | layer abstained": {
+   "reports": 176,
+   "standards": 8,
+   "by_fault": {
+    "none": 4,
+    "zero": 30,
+    "cell": 36,
+    "impurity": 18,
+    "bg_stiff": 16,
+    "bg_free": 4,
+    "too_narrow": 10,
+    "too_broad": 14,
+    "texture": 18,
+    "occupancy": 13,
+    "strain_dir": 8,
+    "biso": 5
+   }
+  },
+  "immature by Rwp | 40 % of the misfit readable": {
+   "reports": 53,
+   "standards": 8,
+   "by_fault": {
+    "zero": 13,
+    "cell": 10,
+    "too_narrow": 5,
+    "too_broad": 5,
+    "texture": 16,
+    "occupancy": 4
+   }
+  },
+  "abstained | texture, strain or gap >= 1.5 speaks": {
+   "reports": 68,
+   "standards": 5,
+   "by_fault": {
+    "none": 2,
+    "zero": 6,
+    "cell": 4,
+    "bg_stiff": 4,
+    "bg_free": 2,
+    "too_narrow": 8,
+    "too_broad": 2,
+    "texture": 18,
+    "occupancy": 11,
+    "strain_dir": 10,
+    "biso": 1
+   }
+  },
+  "off-region systematic | unmatched_obs listed": {
+   "reports": 191,
+   "standards": 8,
+   "by_fault": {
+    "none": 2,
+    "zero": 30,
+    "cell": 27,
+    "impurity": 32,
+    "bg_stiff": 20,
+    "bg_free": 2,
+    "too_narrow": 20,
+    "too_broad": 29,
+    "texture": 15,
+    "occupancy": 4,
+    "strain_dir": 6,
+    "biso": 4
+   }
+  },
+  "off-region systematic | background absorbs >= 0.3": {
+   "reports": 3,
+   "standards": 2,
+   "by_fault": {
+    "cell": 1,
+    "strain_dir": 2
+   }
+  },
+  "off-region systematic | width suggestion": {
+   "reports": 46,
+   "standards": 7,
+   "by_fault": {
+    "too_broad": 18,
+    "impurity": 2,
+    "zero": 4,
+    "too_narrow": 14,
+    "cell": 3,
+    "texture": 2,
+    "biso": 3
+   }
+  },
+  "impurity suggested | none planted": {
+   "reports": 232,
+   "standards": 8,
+   "by_fault": {
+    "none": 6,
+    "zero": 48,
+    "cell": 52,
+    "bg_stiff": 33,
+    "bg_free": 4,
+    "too_narrow": 19,
+    "too_broad": 10,
+    "texture": 25,
+    "occupancy": 13,
+    "strain_dir": 14,
+    "biso": 8
+   }
+  },
+  "impurity suggested | position suggestion": {
+   "reports": 28,
+   "standards": 8,
+   "by_fault": {
+    "cell": 13,
+    "zero": 12,
+    "too_narrow": 1,
+    "bg_stiff": 2
+   }
+  },
+  "strong peaks left to the shift | any": {
+   "reports": 113,
+   "standards": 7,
+   "by_fault": {
+    "none": 2,
+    "zero": 31,
+    "cell": 38,
+    "impurity": 4,
+    "bg_stiff": 4,
+    "bg_free": 2,
+    "too_narrow": 10,
+    "too_broad": 6,
+    "texture": 7,
+    "occupancy": 5,
+    "strain_dir": 4
+   }
+  },
+  "strong peaks left to the shift | no position suggestion": {
+   "reports": 97,
+   "standards": 7,
+   "by_fault": {
+    "none": 2,
+    "zero": 26,
+    "cell": 29,
+    "impurity": 4,
+    "bg_stiff": 4,
+    "bg_free": 2,
+    "too_narrow": 8,
+    "too_broad": 6,
+    "texture": 7,
+    "occupancy": 5,
+    "strain_dir": 4
+   }
+  },
+  "texture detected | impurity suggested": {
+   "reports": 16,
+   "standards": 6,
+   "by_fault": {
+    "occupancy": 1,
+    "texture": 15
+   }
+  },
+  "texture detected | Biso or scale suggestion": {
+   "reports": 0,
+   "standards": 0,
+   "by_fault": {}
+  },
+  "texture detected | strain detected": {
+   "reports": 2,
+   "standards": 1,
+   "by_fault": {
+    "occupancy": 1,
+    "texture": 1
+   }
+  },
+  "gap <= 1.1 | intensity suggestion": {
+   "reports": 38,
+   "standards": 7,
+   "by_fault": {
+    "strain_dir": 2,
+    "cell": 7,
+    "bg_stiff": 2,
+    "too_narrow": 11,
+    "too_broad": 12,
+    "texture": 4
+   }
+  },
+  "gap <= 1.1 | intensity suggestion above 0.25": {
+   "reports": 4,
+   "standards": 2,
+   "by_fault": {
+    "texture": 4
+   }
+  },
+  "gap >= 1.5 | no intensity suggestion": {
+   "reports": 69,
+   "standards": 8,
+   "by_fault": {
+    "none": 2,
+    "zero": 2,
+    "cell": 4,
+    "bg_stiff": 4,
+    "bg_free": 2,
+    "too_narrow": 2,
+    "too_broad": 2,
+    "texture": 7,
+    "occupancy": 23,
+    "strain_dir": 4,
+    "biso": 17
+   }
+  },
+  "gap >= 1.5 | position or width suggestion above 0.25": {
+   "reports": 3,
+   "standards": 2,
+   "by_fault": {
+    "texture": 3
+   }
+  },
+  "strain detected | none planted, simulated": {
+   "reports": 10,
+   "standards": 1,
+   "by_fault": {
+    "zero": 4,
+    "cell": 1,
+    "too_narrow": 4,
+    "texture": 1
+   }
+  },
+  "strain detected | size or strain suggestion": {
+   "reports": 6,
+   "standards": 3,
+   "by_fault": {
+    "zero": 2,
+    "too_narrow": 2,
+    "too_broad": 2
+   }
+  },
+  "sample width suggested | its value at the floor": {
+   "reports": 39,
+   "standards": 5,
+   "by_fault": {
+    "too_broad": 28,
+    "none": 1,
+    "cell": 2,
+    "impurity": 2,
+    "bg_free": 1,
+    "texture": 2,
+    "biso": 2,
+    "occupancy": 1
+   }
+  },
+  "sample width suggested | instrument widths suggested": {
+   "reports": 161,
+   "standards": 8,
+   "by_fault": {
+    "zero": 20,
+    "cell": 19,
+    "too_narrow": 50,
+    "too_broad": 49,
+    "none": 2,
+    "impurity": 4,
+    "bg_stiff": 2,
+    "bg_free": 2,
+    "texture": 4,
+    "biso": 5,
+    "occupancy": 4
+   }
+  },
+  "two or more position suggestions": {
+   "reports": 106,
+   "standards": 8,
+   "by_fault": {
+    "zero": 45,
+    "cell": 33,
+    "too_broad": 7,
+    "strain_dir": 6,
+    "too_narrow": 3,
+    "texture": 6,
+    "occupancy": 5,
+    "bg_stiff": 1
+   }
+  },
+  "two or more position suggestions | called separable": {
+   "reports": 23,
+   "standards": 7,
+   "by_fault": {
+    "zero": 10,
+    "cell": 13
+   }
+  },
+  "zero or cell planted, short refit | one named at 0.5": {
+   "reports": 21,
+   "standards": 7,
+   "by_fault": {
+    "zero": 10,
+    "cell": 11
+   }
+  },
+  "zero or cell planted, short refit | the wrong one named at 0.5": {
+   "reports": 4,
+   "standards": 3,
+   "by_fault": {
+    "cell": 2,
+    "zero": 2
+   }
+  },
+  "asymmetry suggested | none planted, simulated": {
+   "reports": 13,
+   "standards": 7,
+   "by_fault": {
+    "too_broad": 3,
+    "occupancy": 2,
+    "too_narrow": 1,
+    "zero": 5,
+    "biso": 2
+   }
+  },
+  "Biso suggested | scale suggested": {
+   "reports": 0,
+   "standards": 0,
+   "by_fault": {}
+  },
+  "PEAK_WIDTH_LAW_MISMATCH | the widths planted right, simulated": {
+   "reports": 30,
+   "standards": 2,
+   "by_fault": {
+    "none": 2,
+    "zero": 8,
+    "cell": 6,
+    "impurity": 2,
+    "bg_stiff": 4,
+    "bg_free": 2,
+    "texture": 4,
+    "occupancy": 2
+   }
+  },
+  "MODEL_FAR_FROM_DATA | immature": {
+   "reports": 0,
+   "standards": 0,
+   "by_fault": {}
+  },
+  "GoF squared | chi2_reduced, apart by 1e-6": {
+   "reports": 0,
+   "standards": 0,
+   "by_fault": {}
+  },
+  "width trend separable | microstructure separable, unlike": {
+   "reports": 0,
+   "standards": 0,
+   "by_fault": {}
+  },
+  "expected_delta_chi2 | more than one value in a report": {
+   "reports": 0,
+   "standards": 0,
+   "by_fault": {}
+  }
+ },
+ "unmatched_calc": {
+  "rows": 42288,
+  "holding_90_percent": 0.615,
+  "holding_under_half": 0.108,
+  "beside_an_unmatched_obs": 0.055,
+  "zero_0.2_or_too_broad_holding_90_percent": 0.989
+ },
+ "unmatched_obs": {
+  "rows": 18780,
+  "on_a_reflection_for_the_satellite_arm": 1858
+ }
+}

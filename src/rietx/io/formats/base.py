@@ -20,6 +20,7 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import ValidationError as PydanticValidationError
 
+from ..._nearmiss import did_you_mean
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import (
     POISSON_FLOOR_COUNTS,
@@ -332,8 +333,9 @@ def reader_options_for(fmt: PatternFormat, requested: dict[str, Any], *,
     for name, value in requested.items():
         option = READER_OPTIONS.get(name)
         if option is None:
+            hint = did_you_mean(name, READER_OPTIONS, n=1)
             raise ValueError(f"unknown reader option {name!r}; read_pattern takes "
-                             f"{sorted(READER_OPTIONS)}")
+                             f"{sorted(READER_OPTIONS)}" + (f"; {hint}" if hint else ""))
         if value is None:
             continue
         if name not in fmt.options:
@@ -627,6 +629,8 @@ def ascending(x: Any, intensity: Any, sigma: Any = None, *,
                                                     call, not the reader's
     non-constant step               neither         nothing — SRM 660c is 24
                                                     stitched regions and legal
+                                                    (``read_pattern`` reports it
+                                                    in a ``.pks`` or ``.udi``)
     ==============================  ==============  ==========================
 
     The non-monotone refusal names the ``scan`` option **only for a format that

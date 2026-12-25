@@ -210,7 +210,7 @@ def test_predict_on_the_fit_grid_returns_the_fit_curve(synthetic_pattern, mode, 
     assert cut == WINDOW_AREA_TOL
     # the answer's compile, the record and the reading predict takes agree
     assert fitted._model.window_area_tol == cut
-    assert fitted._peak_cut()["window_area_tol"] == cut
+    assert fitted._answer_compile()["window_area_tol"] == cut
     assert np.array_equal(fitted.predict(), y_calc)
     assert np.array_equal(fitted.predict(tt), y_calc)
     assert np.array_equal(fitted.predict(PatternData(

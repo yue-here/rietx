@@ -1,0 +1,8 @@
+- **`BACKGROUND_ABSORPTION` is gone, and the number it read stays** (WP-2005). No fitted number moved.
+  - It warned when the background could reproduce more than 25 % of a structural parameter's effect on the pattern. Read `result.identifiability.background_absorption`, which lists that share for every parameter screened. `report.background.worst_absorption` is the largest.
+  - The suggested action `decrease_background_flexibility` is gone, and so is the summary's sentence that the phase fractions and displacement parameters are biased. A stored report that names the action opens without it.
+  - `rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD`, `GuardFinding.background_absorption`, `GuardReport.background_correlations`, `rietx.report.too_flexible` and `rietx.report.background_actions` are gone.
+- **`ROUGHNESS_ABSORPTION` is gone, and the number it read is now on the result** (WP-2005). No fitted number moved.
+  - It warned when the displacement parameters could reproduce more than 90 % of a surface-roughness parameter's effect, or the reverse. `result.identifiability.roughness_absorption` lists that share for every roughness and displacement parameter screened.
+  - Read it beside the esds, which already carry the overlap. Where the data hold too little low-angle intensity to fix the roughness, its esd is what grows.
+  - `rietx.strategy.staged.ROUGHNESS_ABSORPTION_GUARD`, `GuardFinding.roughness_absorption` and `GuardReport.roughness_correlations` are gone.

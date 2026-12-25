@@ -228,6 +228,7 @@ top. The curve is drawn at the working values, the ones the next run starts
 from.
 
 The shaded band is where the curve may move when the free parameters refine.
+A Pawley fit has [its own band](derived.md#pawley-band).
 It is the curve's esd at each channel, taken through the whole covariance of
 every free parameter: equation {eq}`est-derived` of
 [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities),
@@ -893,7 +894,7 @@ instrument profile the model came from, until you undo that step. Each
 changes the next fit, so it shows before any fit. `Fit diagnostics` lists the result's own. Errors come first and
 open in full. Every other row folds to its code, paths and the purposes it is a
 warning under. Then come `Suggestions`, `Worst regions` and
-`Peaks with no partner`. A 2θ in any of them frames that window on the Pattern
+`Unmatched peaks`. A 2θ in any of them frames that window on the Pattern
 graph. Trends, attribution, texture and strain sit under `Advanced`.
 
 - A suggestion with no `Apply` button is still a suggestion. Four of the action

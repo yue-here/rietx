@@ -23,8 +23,10 @@ Every displayed equation carries a source line naming that symbol, and the build
 - [Maximal subgroups and Wyckoff splittings](subgroups.md) builds every maximal subgroup of a space group, and how its Wyckoff positions split, from its operations.
 - [Indexing](indexing.md) says what a list of line positions can tell about a lattice.
 - [Search engines](engines.md) finds a cell from that list.
+- [Propagation-vector search](propagation-vector-search.md) ranks the vectors that could explain the peaks a nuclear model leaves.
+- [Fourier maps](fourier.md) gives the observed and difference maps of a converged fit, where a missing atom shows.
 - [Reading a paper against its own numbers](method.md) shows how three misprinted equations were caught.
-- [References](references.md) lists the works these pages cite.
+- [References](references.md) lists the works these pages cite, A to K, and [its second page](references-l-z.md) L to Z.
 
 <!-- The old manual's root page includes the text between these two markers, so it is written once (WP-1986). -->
 <!-- theory-conventions-start -->
@@ -110,6 +112,8 @@ superspace
 subgroups
 indexing
 engines
+propagation-vector-search
+fourier
 method
 ```
 
@@ -117,4 +121,5 @@ method
 :hidden:
 
 references
+references-l-z
 ```

@@ -60,6 +60,7 @@ from ..crystallography.symmetry import (
     rotation_matrices,
     site_orbit,
 )
+from ..crystallography.twins import coordinate_snapshot
 from ..crystallography.wyckoff import (
     adp_basis,
     adp_projection,
@@ -969,13 +970,11 @@ def strain_cap(tt_min: float, tt_max: float) -> float:
     already use: a bound the measurement itself states.
 
     It is also *generous by construction*.  On a 10–80° scan it is ≈ 83.4 deg:
-    278× the TOPAS protocol's 0.3, 56× the ``STRAIN_UNUSUALLY_LARGE`` flag
-    below, and still 1300× under the runaway above.  That separation is the
-    design and not slack — this fence is not the judgement about whether a
-    strain is *believable*, which is a question about the sample that only a
-    reader can settle.  That judgement is
-    :data:`~rietx.refine.STRAIN_FLAG_WIDTH`, set from the corpus of solved
-    refinements, which changes no number and only speaks.
+    278× the TOPAS protocol's 0.3 and still 1300× under the runaway above.
+    That separation is the design and not slack — this fence is not the
+    judgement about whether a strain is *believable*, which is a question about
+    the sample that only a reader can settle, off
+    ``RefinementResult.microstructure``.
 
     **Enforced at stage granularity**, exactly like :func:`cell_window`, and
     with the same consequence: a single stage that starts below the cap is
@@ -1098,8 +1097,8 @@ def size_cap(tt_min: float, tt_max: float) -> float:
     still a physical quantity, and a chosen limit on one is the caller's to
     state with a finite ``max``.  Below about 2 nm a crystallite is a few unit
     cells, and broadened Bragg peaks may not describe its pattern; the Debye
-    scattering equation does.  ``SIZE_UNUSUALLY_SMALL`` says so below
-    :data:`~rietx.refine.SIZE_FLAG_SIZE_A`, and it bounds nothing.
+    scattering equation does (Debye, 1915, *Ann. Phys.* **351**, 809).  The
+    size is on ``RefinementResult.microstructure``.
 
     **Practice.**  Two of the three codes floor size and one does not.  TOPAS's
     ``CS_L`` macro limits the size to 0.3-10 000 nm (Technical Reference
@@ -1319,6 +1318,13 @@ def _magnetic_component_drawn(phase, instrument) -> bool:
         return False
 
 
+#: :data:`FLOOR_SEEDS`' size for a width in deg 2θ, and through its square for
+#: a Gaussian variance in deg².
+FLOOR_SEED_DEG = 1e-3
+
+#: :data:`FLOOR_SEEDS`' size for an extinction coefficient in µm².
+FLOOR_SEED_UM2 = 1e-3
+
 #: A typical size for a width-like row, keyed by the unit its
 #: :class:`Parameter` declares.  One reader: the forward-difference step of a
 #: row bounded below at 0 is sized by it (``optimize.least_squares._fd_typicals``,
@@ -1336,7 +1342,12 @@ def _magnetic_component_drawn(phase, instrument) -> bool:
 #: below its neighbours.  WP-1938 refines every row in its own units, so the
 #: column at a floor is the physical one and that seed is gone; the sizes
 #: stayed, being the step's.  A new width unit belongs here.
-FLOOR_SEEDS: dict[str, float] = {"deg": 1e-3, "deg^2": 1e-3 ** 2, "um^2": 1e-3}
+#:
+#: The two sizes are the named numbers above, so the audit walk sees them (it
+#: cannot see into a dict); the deg² entry is the deg one squared by
+#: construction (WP-2017 Q22b).
+FLOOR_SEEDS: dict[str, float] = {"deg": FLOOR_SEED_DEG, "deg^2": FLOOR_SEED_DEG ** 2,
+                                 "um^2": FLOOR_SEED_UM2}
 
 
 @dataclass(frozen=True)
@@ -1509,6 +1520,28 @@ def child_cell_block(base: str, phase, parent_sg, p_matrix, basis,
     return block
 
 
+def _axis_turn(a: np.ndarray, b: np.ndarray, e0: np.ndarray) -> np.ndarray:
+    """The least turn (rad, a rotation vector) carrying unit axis ``a`` onto ``b``.
+
+    A linear body's whole turn: one about its own axis moves no atom, so two
+    records of one pose can differ by it.  ``e0``, normal to ``a``, is the
+    axis taken where the two are exactly antiparallel (#801).
+    """
+    axis = np.cross(a, b)
+    sin, cos = float(np.linalg.norm(axis)), float(a @ b)
+    # near antiparallel the cross product is rounding noise, with
+    # a component along ``a`` that E's plane would drop, shortening
+    # the turn (1e-5 in a coordinate at sin = 6e-17); any axis
+    # normal to ``a`` is exact there, so project onto that plane
+    axis = axis - (axis @ a) * a
+    norm = float(np.linalg.norm(axis))
+    if norm != 0.0:
+        return axis / norm * math.atan2(sin, cos)
+    if cos > 0.0:
+        return np.zeros(3)
+    return math.pi * e0 / np.linalg.norm(e0)
+
+
 class ParameterTable:
     """The tree-to-flat-θ machinery behind a fit — internal, not the agent surface.
 
@@ -1528,6 +1561,11 @@ class ParameterTable:
         #: wavelength is refused here, in ``__init__``, like every other
         #: symmetry-of-the-problem refusal.
         self._joint = joint
+        #: the coordinates this table's site DOFs were numbered from.  A fit
+        #: solves every stage on one table, so a site it lands on a special
+        #: position leaves the models numbered differently from these rows
+        #: (``Refinement._in_model_numbering``, WP-2418)
+        self.numbered_from = coordinate_snapshot(structure)
         self.entries: list[Entry] = []
         #: phase base path → the Stephens DOF vector of the *unit* isotropic
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
@@ -4760,6 +4798,40 @@ class ParameterTable:
                           *(p for paths in self._anchored_torsions.values()
                             for p in paths)))
 
+    def turns_since(self, start: ParameterTable) -> dict[str, float]:
+        """How far each body turned between ``start``'s record and this table's.
+
+        One number per :attr:`anchored_rotation_paths` row, in that row's unit:
+        a rotation DOF's component of Log(R·R_startᵀ) (rad) on this table's
+        increment axes, or a torsion's angle difference taken into
+        (−180, 180] (degrees).  Every commit zeroes those rows, so a fit from
+        ``start``'s answer has to be read off the anchors: by value both fits
+        read 0 whatever the body did (WP-2418).  A linear body's is the turn of
+        its axis alone, since a turn about that axis moves no atom and the two
+        records may differ by one.  A body only one of the two tables has gets
+        no row.
+        """
+        from ..crystallography import rotation
+        from .bodies import wrap_degrees
+
+        blocks = {bbase: block for bbase, _, block in self._bodies}
+        out: dict[str, float] = {}
+        for bbase, _, was in start._bodies:
+            now = blocks.get(bbase)
+            if now is None:
+                continue
+            if now.n_rot and now.body_axes.shape[1] == was.body_axes.shape[1] == 2:
+                a, b = (k.r0 @ np.cross(k.body_axes[:, 0], k.body_axes[:, 1])
+                        for k in (was, now))
+                omega = _axis_turn(a, b, now.axes[:, 0])
+            else:
+                omega = np.asarray(rotation.vector_from_matrix(now.r0 @ was.r0.T))
+            out.update(zip(now.rotation_paths(bbase),
+                           (float(v) for v in now.axes.T @ omega), strict=True))
+            out.update((q, wrap_degrees(b - a)) for q, a, b in zip(
+                start._anchored_torsions[bbase], was.phi0, now.phi0))
+        return out
+
     @property
     def dihedral_paths(self) -> frozenset[str]:
         """Every Z-matrix dihedral (degrees, WP-1814): compared across fits
@@ -4925,24 +4997,7 @@ class ParameterTable:
                                    dtype=np.float64)
             else:
                 u = np.cross(block.body_axes[:, 0], block.body_axes[:, 1])
-                a, b = block.r0 @ u, r_t @ u
-                axis = np.cross(a, b)
-                sin, cos = float(np.linalg.norm(axis)), float(a @ b)
-                # near antiparallel the cross product is rounding noise, with
-                # a component along ``a`` that E's plane would drop, shortening
-                # the turn (1e-5 in a coordinate at sin = 6e-17); any axis
-                # normal to ``a`` is exact there, so project onto that plane
-                axis = axis - (axis @ a) * a
-                norm = float(np.linalg.norm(axis))
-                if norm != 0.0:
-                    omega = axis / norm * math.atan2(sin, cos)
-                elif cos > 0.0:
-                    omega = np.zeros(3)
-                else:
-                    # exactly antiparallel: a half turn about any axis normal
-                    # to the body's, and E's first column is one (#801)
-                    e0 = block.axes[:, 0]
-                    omega = math.pi * e0 / np.linalg.norm(e0)
+                omega = _axis_turn(block.r0 @ u, r_t @ u, block.axes[:, 0])
             theta, *_ = lapack.lstsq(block.axes, omega, rcond=None)
             for path, value in zip(paths, theta, strict=True):
                 e = self.entries[self._paths[path]]
@@ -5145,9 +5200,9 @@ class ParameterTable:
         """Clear the hold on each held entry at ``paths``, returning them.
 
         For a measurement that frees a held row and fixes it again before it
-        returns, the support test's alone (WP-2320); :meth:`_restore_holds`
-        puts each hold back.  Nothing is rebuilt, since only ``set_vary``
-        reads the flag.
+        returns: the support test's (WP-2320) and the exchange scan's;
+        :meth:`_restore_holds` puts each hold back.  Nothing is rebuilt, since
+        only ``set_vary`` reads the flag.
         """
         lifted = [e for e in self.entries if e.path in paths and e.held]
         for e in lifted:
@@ -5675,6 +5730,16 @@ class ParameterTable:
             lo.append(e_lo)
             hi.append(e_hi)
         return np.asarray(lo), np.asarray(hi)
+
+    def free_bounds(self) -> dict[str, tuple[float, float]]:
+        """:meth:`bounds` by path and in physical units, whatever
+        :meth:`apply_value_scale` did to the free columns."""
+        lo, hi = self.bounds()
+        out = {}
+        for path, a, b in zip(self.free_paths, lo, hi, strict=True):
+            s = self._value_scale.get(path, 1.0)
+            out[path] = (float(a * s), float(b * s))
+        return out
 
     def decode(self, theta: np.ndarray) -> dict[str, float]:
         """Free vector → full physical value dict, via C·θ + d."""

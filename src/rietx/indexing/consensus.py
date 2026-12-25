@@ -83,7 +83,7 @@ from .fom import fom_panel_disagrees
 # the *same* slack, so a cell the search could reach is never flagged for
 # having been reached — the flag fires only when a caller widened
 # ``max_volume`` past the slack too.
-from .quality import VOLUME_ENVELOPE_SLACK
+from .quality import VOLUME_ENVELOPE_SLACK, positions_coarse
 
 #: Candidates that get the **expensive** per-candidate checks — geometrical
 #: ambiguity (which enumerates 55 derivative lattices and predicts reflections for
@@ -479,7 +479,8 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
               top: int = CONSENSUS_CHECK_TOP,
               cancel=None, ambiguity: bool = True,
               priors: Sequence[EngineCandidate] = (),
-              screen=None) -> ConsensusOutcome:
+              screen=None,
+              requested: Sequence[str] = ()) -> ConsensusOutcome:
     """Merge, rank, classify and enumerate ambiguity — everything but validation.
 
     Order matters and it is the WP's: reduce and merge (so ``found_by`` is
@@ -506,6 +507,10 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
     ``screen`` is the run's :class:`~rietx.indexing.screen.PatternScreen`
     (C3), handed to :func:`supercell_checks`; built from the peak list when
     ``None``.
+
+    ``requested`` names the engines the caller asked for, so an engine the
+    clock never let start is on each candidate's ``engines_unfinished`` too;
+    empty reads the engines in ``results``.
 
     ``priors`` (WP-1045) are checked prior cells (finder ``"prior"``, from
     ``priors.build_prior_candidates``).  They join the *merge* — a prior that
@@ -636,7 +641,11 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
                               n_unindexed=trim, q_match=q_match,
                               search=driven)
             for c in tail]
+    finished = {r.engine: r.search_complete for r in results}
     for cand in out.candidates:
+        cand.engines_unfinished = [
+            name for name in requested or finished
+            if not finished.get(name, {}).get(cand.system, False)]
         cand.bravais = bravais_opinion(cand.cell, cand.centring,
                                        cell_esd=np.asarray(cand.cell_esd))
     if ambiguity:
@@ -698,6 +707,7 @@ def caveats_for(cand: CellCandidate, *, engines_run: Sequence[str],
                 shift_allowance_assumed: bool,
                 checked: bool = True,
                 panel_reduced: bool = False,
+                precision_low: bool = False,
                 min_indexed_fraction: float = INDEX_MIN_INDEXED_FRACTION,
                 volume_max: float | None = None) -> list[IndexCaveat]:
     """Every reason this candidate is not ``"high"``, from the closed vocabulary.
@@ -738,6 +748,11 @@ def caveats_for(cand: CellCandidate, *, engines_run: Sequence[str],
         # as the old abstention made it — capping, because a short list is not
         # evidence against the cell
         out.append("fom_panel_reduced")
+    if precision_low:
+        # coarse measured positions (Mike, #1059 answer 4): close cells fit the
+        # lines alike, which is a limit of the list and not evidence against
+        # this cell
+        out.append("position_precision_low")
     if not validated or cand.pawley is None:
         out.append("not_validated")
     elif cand.pawley.status in ("failed", "diverged"):
@@ -855,6 +870,7 @@ def apply_gate(candidates: Sequence[CellCandidate], *,
     """
     was_checked = set(range(len(candidates)) if checked is None else checked)
     panel_reduced = quality is not None and bool(quality.fom_undefined)
+    precision_low = quality is not None and positions_coarse(quality)
     for i, cand in enumerate(candidates):
         volume_max = None
         if quality is not None:
@@ -864,6 +880,7 @@ def apply_gate(candidates: Sequence[CellCandidate], *,
             validated=validated, search_complete=search_complete,
             shift_allowance_assumed=shift_allowance_assumed,
             checked=i in was_checked, panel_reduced=panel_reduced,
+            precision_low=precision_low,
             min_indexed_fraction=min_indexed_fraction, volume_max=volume_max)
         cand.confidence = grade(cand.confidence_caveats, cand.found_by,
                                 engines_run)

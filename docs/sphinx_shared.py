@@ -60,6 +60,7 @@ from rietx.indexing.engines import (
     SEARCH_POOL_MULTIPLE,
 )
 from rietx.indexing.extinction import DENSITY_Z_TOLERANCE
+from rietx.indexing.ksearch import K_SEARCH_GRID_DENOMINATOR
 from rietx.indexing.reduce import NIGGLI_EPS_RELATIVE
 from rietx.model.absorption import CYLINDER_MU_R_MAX
 from rietx.model.forward import (
@@ -118,15 +119,12 @@ from rietx.refine import (
     BACKGROUND_POINT_WINDOW,
     BACKGROUND_POINT_Z,
     SCALE_B_SEPARATION_FLOOR,
-    SIZE_FLAG_SIZE_A,
-    STRAIN_FLAG_WIDTH,
 )
 from rietx.report.layer0 import (
     LAYER0_MATCH_TOL_DEG,
+    LAYER0_PEAK_SIGMA,
     TOF_REGION_GAP_CHANNELS,
-    build_layer0,
 )
-from rietx.report.layer2 import IMPURITY_SIGMA
 from rietx.report.schemas import (
     LEBAIL_GAP_TOL,
     MATURITY_MAX_RWP,
@@ -141,11 +139,19 @@ from rietx.report.schemas import (
     VALIDITY_RADIUS_FWHM,
 )
 from rietx.schemas.fraction import FRACTION_PROFILE_DCHI2
-from rietx.schemas.indexing import MAX_RELATIVE_SIGMA_Q, MIN_LINES_PER_DOF
+from rietx.schemas.indexing import (
+    MAX_RELATIVE_SIGMA_Q,
+    MIN_LINES_CUBIC,
+    MIN_LINES_PER_DOF,
+)
 from rietx.schemas.interval import PARAMETER_INTERVAL_MAX_REFITS
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import RIGID_BODY_OVERLAP_FACTOR
 from rietx.schemas.suggest import SUGGEST_MIN_GAIN
+from rietx.solve.fourier import (
+    GRID_SAMPLES_PER_D_MIN,
+    MERGE_GRID_SPACINGS,
+)
 from rietx.strategy.staged import HUMP_MIN_WIDTH_MULT
 
 #: The repository root, which is what a blob URL's path is relative to.
@@ -302,11 +308,15 @@ MYST_SUBSTITUTIONS = {
     "DEFAULT_N_UNINDEXED": DEFAULT_N_UNINDEXED,
     "DEFAULT_SEARCH_LINES": DEFAULT_SEARCH_LINES,
     "SEARCH_POOL_MULTIPLE": SEARCH_POOL_MULTIPLE,
-    "IMPURITY_SIGMA": IMPURITY_SIGMA,
+    # a Fourier map's default grid, d_min over this many samples, and the radius
+    # in grid spacings within which a weaker extremum is a symmetry copy (WP-1901)
+    "FOURIER_GRID_SAMPLES": GRID_SAMPLES_PER_D_MIN,
+    "FOURIER_MERGE_SPACINGS": f"{MERGE_GRID_SPACINGS:g}",
     "ANGLE_STEP_DEG": ANGLE_STEP_DEG,
     "AXIS_STEP": AXIS_STEP,
     "MAX_AMBIGUITY_INDEX": MAX_AMBIGUITY_INDEX,
     "MAX_RELATIVE_SIGMA_Q": MAX_RELATIVE_SIGMA_Q,
+    "MIN_LINES_CUBIC": MIN_LINES_CUBIC,
     "MIN_LINES_PER_DOF": MIN_LINES_PER_DOF,
     # the formula-volume window (WP-1510, a ceiling only since WP-2030): the
     # scatter of one crystal, and Hofmann's band, whose upper edge is the ceiling
@@ -350,10 +360,8 @@ MYST_SUBSTITUTIONS = {
     # How much better the best position trend must fit than the runner-up.
     "SEPARABILITY_MIN_SS_RATIO": f"{SEPARABILITY_MIN_SS_RATIO:g}",
     # The height in esds a residual peak needs to join Layer 0's unmatched
-    # list.  It is a keyword default, not a module constant, so it is read
-    # off the signature.
-    "LAYER0_PEAK_SIGMA":
-        f"{_inspect.signature(build_layer0).parameters['min_peak_sigma'].default:g}",
+    # list, above zero and above the residual beside it.
+    "LAYER0_PEAK_SIGMA": f"{LAYER0_PEAK_SIGMA:g}",
     # A phase under this many esds of scale is held for the stage (WP-1523).
     "PHASE_SUPPORT_SIGMA": f"{PHASE_SUPPORT_SIGMA:g}",
     "MIN_REGION_R2": MIN_REGION_R2,
@@ -382,15 +390,14 @@ MYST_SUBSTITUTIONS = {
     # an overlap group's restraint scale, floored against its phase (WP-2311)
     "PAWLEY_GROUP_SCALE_FLOOR_REL": f"{PAWLEY_GROUP_SCALE_FLOOR_REL:g}",
     # where a Le Bail partition hands over from plain cycles to Newton (WP-2316)
+    "K_SEARCH_GRID_DENOMINATOR": str(K_SEARCH_GRID_DENOMINATOR),
     "LEBAIL_GAP_TOL": f"{LEBAIL_GAP_TOL:g}",
     "LEBAIL_MISFIT_STREAK": str(LEBAIL_MISFIT_STREAK),
     "LEBAIL_NEWTON_START_SHARE": f"{LEBAIL_NEWTON_START_SHARE:g}",
     "LEBAIL_NEWTON_DECREMENT": f"{LEBAIL_NEWTON_DECREMENT:g}",
     "SKIP_EXTENT_FWHM_RATIO": SKIP_EXTENT_FWHM_RATIO,
     "STRAIN_CAP_RANGE_FRACTION": STRAIN_CAP_RANGE_FRACTION,
-    "STRAIN_FLAG_WIDTH": STRAIN_FLAG_WIDTH,
     "SIZE_CAP_RANGE_FRACTION": SIZE_CAP_RANGE_FRACTION,
-    "SIZE_FLAG_SIZE_NM": SIZE_FLAG_SIZE_A / 10.0,
     "SUGGEST_MIN_GAIN": SUGGEST_MIN_GAIN,
     "SUPERCELL_CHANCE_ALPHA": SUPERCELL_CHANCE_ALPHA,
     "SYMMETRY_ANGLE_TOL_DEG": SYMMETRY_ANGLE_TOL_DEG,
