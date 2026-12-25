@@ -95,12 +95,13 @@ def test_a_scope_counts_beside_the_paths():
 
 
 def test_a_declared_peak_and_a_peak_equation_bear_on_what_they_move():
-    """A declared peak takes intensity as the background does.  A peak
+    """A declared peak takes intensity as the background does, under a magnetic
+    line too, so all three purposes read from intensities read it.  A peak
     equation's path does not say which width or tail it drives (WP-2004)."""
     for part in ("area", "height"):
         peak = _d("FLOOR_HIT", [f"instrument.extra_components.0.{part}"])
-        assert level_under(peak, "qpa") == level_under(peak, "structure") == "warning"
-        assert level_under(peak, "microstructure") == "info"
+        assert {p for p in PURPOSES if level_under(peak, p) == "warning"} == {
+            "qpa", "structure", "magnetic", "series"}
     equation = _d("FLOOR_HIT", ["phases.0.peak_equations.size.params.k"])
     assert {level_under(equation, p) for p in PURPOSES} == {"warning"}
 

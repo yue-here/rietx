@@ -9690,17 +9690,16 @@ class Refinement:
             declared_wavelengths = list(self._declared_wavelengths)
 
             twins = self._drain_twin_findings()
+            # WP-1418: a moment no stage frees is decided by the plan before any
+            # stage, and nothing after the answer can say it.  The plan is on no
+            # step, so the fit's last one stores this (#1075)
+            unmoved = _held_moment_diagnostics(plan, table, self.structure, mode)
+            # a plan read too, and here for the same reason: a literal a
+            # stage cannot free is decided by the model before any stage
             declined = _declined_path_diagnostics(plan.stages, table, self._ties)
             diagnostics: list[Diagnostic] = (
                 twins + _model_diagnostics(self.structure, self.instrument, mode)
-                + _charge_not_stated_diagnostics(self.structure,
-                                                 self.instrument)
-                # WP-1418: a moment no stage frees is decided by the plan
-                # before any stage, and nothing after the answer can say it
-                + _held_moment_diagnostics(plan, table, self.structure, mode)
-                # a plan read too, and here for the same reason: a literal a
-                # stage cannot free is decided by the model before any stage
-                + declined)
+                + unmoved + declined)
             stage_results: list[StageResult] = []
             self.stage_reports_ = []
             self._stage_report_seconds = 0.0
@@ -9719,7 +9718,8 @@ class Refinement:
                  answer_curves, width_rungs) = self._run_plan(
                     plan, data, mode, table, limits, tree, stream, cancel,
                     stage_results, diagnostics, sinks=sinks,
-                    stage_reports=stage_reports, at_start=twins + declined)
+                    stage_reports=stage_reports,
+                    at_start=twins + unmoved + declined)
             except RefinementCancelled as exc:
                 if stream is not None:
                     stream.emit("fit_end", status="cancelled", stage=exc.stage,
@@ -15372,7 +15372,8 @@ def _model_diagnostics(structure: Structure, instrument: Instrument,
     return (_symmetry_silence_diagnostics(structure, mode)
             + _dispersion_diagnostics(structure, instrument)
             + _resonant_absorber_diagnostics(structure, instrument)
-            + _species_fallback_diagnostics(structure, instrument))
+            + _species_fallback_diagnostics(structure, instrument)
+            + _charge_not_stated_diagnostics(structure, instrument))
 
 
 def _declined_path_diagnostics(stages, table: ParameterTable,

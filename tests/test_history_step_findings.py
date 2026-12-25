@@ -35,10 +35,8 @@ RUNS_ONLY = {
     "_guard_diagnostics": "on the node: the stage's guard",
     "_cell_runaway_diagnostic": "on the node: the values the solve left",
     "_non_finite_diagnostic": "on the node: why the solve stopped",
-    "_charge_not_stated_diagnostics": "fit alone states it; whether one stage and "
-                                      "a step do is the magnetic path's (#1075)",
-    "_held_moment_diagnostics": "fit alone states it; whether a step does is the "
-                                "magnetic path's (#1075)",
+    "_held_moment_diagnostics": "on a fit's last node: no stage of the plan frees "
+                                "a moment, which the plan alone says (#1075)",
 }
 
 #: What only a run can say, and a step stores (``_stage_run_diagnostics``,
@@ -364,3 +362,107 @@ def test_a_step_an_older_release_wrote_is_drawn_as_before(faulty):
     finally:
         first.diagnostics = kept
     assert [c for c, *_ in _rows(again.diagnostics)] == ["STAGE_MAX_ITER"]
+
+
+# ---------------------------------------------------- two findings on a moment
+
+CHARGE, UNMOVED = "MAGNETIC_SITE_CHARGE_NOT_STATED", "PLAN_FREES_NO_MOMENT"
+
+
+def _moment_codes(diagnostics) -> list[tuple]:
+    return sorted((d.code, d.level, tuple(d.where), d.message)
+                  for d in diagnostics if d.code in (CHARGE, UNMOVED))
+
+
+def _rutile_with_a_moment():
+    """FeF₂ with the moment's ion stated, the site's species bare and the moment
+    left to the plan."""
+    from tests.test_magnetic_form_factor_range import FEF2_CELL, _rutile
+
+    phase = _rutile("Fe", "Fe2+", FEF2_CELL)
+    phase.atoms[0].moment = rx.Moment.from_values((0.0, 0.0, 3.0), "Fe2+")
+    return rx.Structure(phases=[phase])
+
+
+def _on(instrument):
+    """The rutile's own pattern on ``instrument`` and a refinement started off it."""
+    x = np.arange(20.0, 80.0, 0.05)
+    y = np.asarray(rx.Refinement(_rutile_with_a_moment(), instrument).predict(x)) + 50.0
+    structure = _rutile_with_a_moment()
+    structure.phases[0].scale.value *= 1.1
+    return (rx.PatternData(two_theta=x.tolist(), intensity=y.tolist()),
+            rx.Refinement(structure, instrument))
+
+
+@pytest.fixture(scope="module")
+def both():
+    """An X-ray fit whose plan frees no moment, so it gives both findings."""
+    data, ref = _on(rx.Instrument.bragg_brentano(radiation="CuKa"))
+    return ref, data, ref.fit(data, plan=_plan(STAGES[:2]))
+
+
+def test_a_step_keeps_both_findings_on_a_moment(both):
+    """The bare species follows from the model and is read again.  What the plan
+    left out is on no model, so the fit's last step stores it (#1075)."""
+    ref, data, fit = both
+    assert [c for c, *_ in _moment_codes(fit.diagnostics)] == [CHARGE, UNMOVED]
+    assert [c for c, *_ in _moment_codes(ref.history[fit.node_id].diagnostics)] == [UNMOVED]
+    again = _redrawn(ref, data, fit.node_id)
+    assert _moment_codes(again.diagnostics) == _moment_codes(fit.diagnostics)
+    # through the caller's own verbs: a checkout, then the report and the summary
+    ref.checkout(fit.node_id)
+    ref.report()
+    assert _moment_codes(ref.result_.diagnostics) == _moment_codes(fit.diagnostics)
+    assert f"warning[{UNMOVED}]" in ref.summary(deliverable="magnetic")
+
+
+def test_an_earlier_step_does_not_speak_for_the_plan(both):
+    ref, data, fit = both
+    first = next(n.id for n in ref.history.nodes.values() if n.action.name == "scales")
+    again = _redrawn(ref, data, first)
+    assert [c for c, *_ in _moment_codes(again.diagnostics)] == [CHARGE]
+
+
+def test_an_older_step_gains_what_its_model_says(both):
+    ref, data, fit = both
+    node = ref.history[fit.node_id]
+    kept = node.diagnostics
+    node.diagnostics = [d for d in kept if d.code != UNMOVED]
+    try:
+        again = _redrawn(ref, data, fit.node_id)
+    finally:
+        node.diagnostics = kept
+    assert [c for c, *_ in _moment_codes(again.diagnostics)] == [CHARGE]
+
+
+def test_one_stage_says_the_model_and_no_plan():
+    """``run_stage`` runs no plan, and its step says what its result says."""
+    data, ref = _on(rx.Instrument.bragg_brentano(radiation="CuKa"))
+    one = ref.run_stage(data, rx.StageSpec(name="scales", turn_on=STAGES[0][1]))
+    assert [c for c, *_ in _moment_codes(one.diagnostics)] == [CHARGE]
+    again = _redrawn(ref, data, one.node_id)
+    assert _moment_codes(again.diagnostics) == _moment_codes(one.diagnostics)
+
+
+def test_a_stage_that_frees_the_moment_leaves_the_fits_step_as_it_was():
+    data, ref = _on(rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.4))
+    fit = ref.fit(data, plan=_plan(STAGES[:1]))
+    assert [c for c, *_ in _moment_codes(fit.diagnostics)] == [UNMOVED]
+    freed = ref.run_stage(data, rx.StageSpec(
+        name="moment", turn_on=["phases.*.atoms.*.moment.dof0"]))
+    assert any(".moment." in p.path for p in freed.parameters)
+    for node_id, said in ((freed.node_id, []), (fit.node_id, [UNMOVED])):
+        again = _redrawn(ref, data, node_id)
+        assert [c for c, *_ in _moment_codes(again.diagnostics)] == said
+
+
+def test_a_joint_fit_names_the_bare_species_on_its_x_ray_pattern_once():
+    """A joint fit keeps no history, so it has no step to give either back."""
+    instruments = [rx.Instrument.bragg_brentano(radiation="CuKa"),
+                   rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.4)]
+    data = [_on(ins)[0] for ins in instruments]
+    result = rx.refine_joint(data, _rutile_with_a_moment(), instruments,
+                             plan=_plan(STAGES[:1]))
+    assert not _moment_codes(result.diagnostics)
+    assert [[c for c, *_ in _moment_codes(p.diagnostics)] for p in result.patterns] == [
+        [CHARGE], []]
