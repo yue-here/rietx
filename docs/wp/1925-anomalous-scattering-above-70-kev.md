@@ -208,6 +208,10 @@ names the workaround, and the 3-70 keV tests are unchanged.
   *For the maintainer.* What the reader does on an edge is unchanged and stays open: f = f₀ for every element, the table
   kept for the other elements, or a refusal. A measured pattern of a weighed mixture on an edge would decide it.
 
+  *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite): the recipe, dispersion and quantification files, slow rows
+  included, and the tree-wide checks: 3407 passed, 2 skipped. CI's lints pass, the manual builds, and the standard
+  fit's printout is unchanged.
+
 - **2026-12-25** — f′ and f″ reach 200 keV, on branch `dispersion-high-1225` off
   `stack/2026-12-25-c4aacd-16`, by a ghostshift runner. The ghostshift lead opens the PR.
 
