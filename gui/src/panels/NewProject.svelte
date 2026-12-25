@@ -28,25 +28,27 @@
   import Browse from "./Browse.svelte";
   import ReadNotes from "./ReadNotes.svelte";
   import {
-    PRESET_FIELDS,
+    PRESET_CHOICES,
     PRESET_TITLES,
+    TYPED_WAVELENGTH,
     absorbPattern,
     addTypedCell,
     basicField,
     blocked,
     cellBlocked,
+    choosePreset,
     createBody,
     emptyWizard,
     freeCellFields,
     instrumentSummary,
     modeFor,
     patternFacts,
+    presetFields,
     presetHelp,
     projectPath,
     scanCount,
     scanRequired,
     scanText,
-    seedPreset,
     sourceTag,
     sparkline,
     type NewPhase,
@@ -224,7 +226,7 @@
   }
 
   function setPreset(preset: string) {
-    wiz = { ...seedPreset(wiz, preset), source: "user" };
+    wiz = choosePreset(wiz, preset);
   }
 
   function setValue(name: string, value: string) {
@@ -493,7 +495,7 @@
               <select value={wiz.preset}
                 onchange={(e) => setPreset((e.currentTarget as HTMLSelectElement).value)}
                 title="Choose the kind of instrument">
-                {#each Object.keys(PRESET_FIELDS) as name (name)}
+                {#each PRESET_CHOICES as name (name)}
                   <option value={name}>{PRESET_TITLES[name]}</option>
                 {/each}
               </select>
@@ -505,6 +507,7 @@
                   <select value={wiz.values[f.name] ?? f.initial ?? ""}
                     onchange={(e) => setValue(f.name, (e.currentTarget as HTMLSelectElement).value)}
                     title="Choose the X-ray tube's anode">
+                    {#if f.initial === ""}<option value="">{TYPED_WAVELENGTH}</option>{/if}
                     {#each anodes as anode (anode.name)}
                       <option value={anode.name}>
                         {anode.name} ({anode.wavelengths.map((w: number) => w.toFixed(5)).join(", ")} Å)
@@ -519,13 +522,13 @@
                 {/if}
               </label>
             {/snippet}
-            {#each PRESET_FIELDS[wiz.preset].filter(basicField) as f (f.name)}
+            {#each presetFields(wiz).filter(basicField) as f (f.name)}
               {@render field(f)}
             {/each}
             <details class="more">
               <summary class="muted" title="Show or hide the advanced settings">Advanced</summary>
               <div class="iform">
-                {#each PRESET_FIELDS[wiz.preset].filter((f) => !basicField(f)) as f (f.name)}
+                {#each presetFields(wiz).filter((f) => !basicField(f)) as f (f.name)}
                   {@render field(f)}
                 {/each}
               </div>

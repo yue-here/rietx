@@ -58,6 +58,7 @@
   import HeldMark from "../HeldMark.svelte";
   import Padlock from "../Padlock.svelte";
   import { fnmatch } from "../lib/fnmatch";
+  import { statesDrawing } from "../lib/drawing";
   import { py, warned } from "../lib/py";
   import { clone, newAtom } from "../lib/model";
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
@@ -150,6 +151,9 @@
   let unfolded = $state(new Set<string>());
   let edits = $state(new Map<string, string>());
   let varyEdits = $state(new Map<string, boolean>());
+  /** PROTOTYPE (WP-2341 D5): the paths Run plan frees, for the dot an
+   *  undecided box carries. Empty in the drawing of today's page. */
+  let planFrees = $state.raw(new Set<string>());
   let holdEdits = $state(new Map<string, boolean>());
   let limitEdits = $state(new Map<string, Limits>());
   let restraintEdits = $state(new Map<string, Restraint>());
@@ -454,6 +458,10 @@
       served = panelRows(p.parameters).filter((r) =>
         !placeholders.some((path) => r.path.startsWith(`${path}.`)));
       nFree = p.n_free;
+      if (statesDrawing !== "today") {
+        planFrees = await api.planResolve().then((plan: any) => new Set<string>(
+          plan.stages.flatMap((stage: any) => stage.frees)), () => new Set<string>());
+      }
       live = !!p.live;
       functions = p.functions ?? [];
       // a pending edit on a path the working state no longer has can never
@@ -1332,6 +1340,10 @@
     const pending = holdPending(atomGlob || row.path);
     return pending !== undefined ? pending : row.held;
   }
+
+  /** PROTOTYPE: is an unticked box one the plan will refine? */
+  const byPlan = (targets: ParamRow[]) =>
+    targets.some((t) => planFrees.has(t.path) && !varyOf(t, varyEdits) && !isHeld(t));
 
   function setVary(targets: ParamRow[], flag: boolean) {
     let next = varyEdits;
@@ -2272,11 +2284,12 @@
       onclick={() => toggleHold(row.path, isHeld(row), row.held)} title={isHeld(row) ? "Let a plan free this parameter" : "Keep this parameter fixed, whatever a plan frees"}
       ><Padlock on={isHeld(row)} /><span class="sr">{isHeld(row) ? "release" : "hold"}</span></button>
   {:else if row.refinable || row.vary}
-    <input type="checkbox" class="vary" checked={varyOf(row, varyEdits)} disabled={busy}
+    <input type="checkbox" class="vary" class:byplan={byPlan([row])} checked={varyOf(row, varyEdits)} disabled={busy}
       aria-label="refine"
       onmousedown={(e) => boxDown(e, row, column)}
       onclick={(e) => boxClick(e, row, column)}
-      title={varyOf(row, varyEdits) ? "Stop refining this parameter" : "Refine this parameter"} />
+      title={varyOf(row, varyEdits) ? "Stop refining this parameter"
+        : byPlan([row]) ? "Refine this parameter. Run plan refines it already." : "Refine this parameter"} />
   {:else}
     <!-- no checkbox: a control that errors on click is worse than an absent
          one, and the mark says which reason holds it (WP-1214) -->
@@ -2352,7 +2365,7 @@
     </button>
     <span class="slot">
       {#if g.members.length}
-        <input type="checkbox" class="vary" checked={state === true} disabled={busy}
+        <input type="checkbox" class="vary" class:byplan={state === false && byPlan(g.members)} checked={state === true} disabled={busy}
           aria-label="refine the {g.title.toLowerCase()} group"
           use:indeterminate={state}
           onclick={(e) => setVary(g.members.filter((m) => !isHeld(m)),
@@ -2396,7 +2409,7 @@
   {#if dof?.mode_fixed && !atomHeld(atom)}
     {@render heldMark(dof)}
   {:else if dof && !atomHeld(atom)}
-    <input type="checkbox" class="vary" checked={varyOf(dof, varyEdits)} disabled={busy}
+    <input type="checkbox" class="vary" class:byplan={byPlan([dof])} checked={varyOf(dof, varyEdits)} disabled={busy}
       aria-label="refine {atom.label} position"
       onmousedown={(e) => boxDown(e, dof, column)}
       onclick={(e) => boxClick(e, dof, column)}
@@ -2424,7 +2437,7 @@
           <th></th>
           <th class="lk"></th>
           <th colspan="3"><span class="thc">
-            <span class="slot">{#if allDofs.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if allDofs.length}<input type="checkbox" class="vary" class:byplan={posState === false && byPlan(allDofs)}
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
               onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)}
@@ -2442,14 +2455,14 @@
             <th class="axis"><span class="thc"><span class="slot"></span>{axis}</span></th>
           {/each}
           <th><span class="thc">
-            <span class="slot">{#if occs.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if occs.length}<input type="checkbox" class="vary" class:byplan={occState === false && byPlan(occs)}
               checked={occState === true} use:indeterminate={occState} disabled={busy}
               aria-label="refine every occupancy"
               onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)}
               title={occState === true ? "Stop refining every occupancy" : "Refine every occupancy"} />{/if}</span>Occ
           </span></th>
           <th><span class="thc">
-            <span class="slot">{#if bisos.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if bisos.length}<input type="checkbox" class="vary" class:byplan={bisoState === false && byPlan(bisos)}
               checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
               aria-label="refine every Biso"
               onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)}
@@ -2825,6 +2838,15 @@
             onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)}
             title="Set how far from the target the value may sit. Smaller pulls harder." />
         </div>
+        {#if statesDrawing !== "today" && (editRow.refinable || editRow.held)}
+          {@const fixed = isHeld(editRow)}
+          <div class="pp">
+            <label class="pl"><input type="checkbox" class="vary" checked={fixed}
+              onchange={() => toggleHold(editRow!.path, fixed, editRow!.held)}
+              title={fixed ? "Let a plan free this parameter" : "Keep this parameter fixed, whatever a plan frees"}
+              />Fixed</label>
+          </div>
+        {/if}
         {@render followedBy(editRow.path)}
       {:else}
         <div class="pp muted">{editRow.tie?.user ? "This value follows a formula."
@@ -3277,6 +3299,14 @@
     visibility: visible;
   }
 
+  /* PROTOTYPE: undecided, and the plan will refine it. A dot in the muted ink,
+     since the accent marks what is ticked */
+  input.vary.byplan:not(:checked):not(:indeterminate)::before {
+    --tick: var(--dot);
+    background: var(--muted);
+    visibility: visible;
+  }
+
   input.vary:disabled {
     opacity: 0.45;
     cursor: default;
@@ -3285,6 +3315,7 @@
   .params,
   .popover-panel {
     --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --dot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='2.4'/%3E%3C/svg%3E");
     --dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
   }
 

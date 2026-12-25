@@ -30,6 +30,8 @@
  *
  */
 
+import { tubeDrawing } from "./drawing";
+
 export type PresetFieldKind = "number" | "optnumber" | "anode";
 
 export interface PresetField {
@@ -61,6 +63,7 @@ export function presetHelp(field: PresetField): string {
 /** The three geometries, and the arguments each one takes. */
 export const PRESET_FIELDS: Record<string, PresetField[]> = {
   debye_scherrer: [
+    { name: "radiation", label: "anode", kind: "anode", initial: "" },
     { name: "wavelength", label: "wavelength", kind: "number", unit: "Å" },
     { name: "polarization", label: "polarization", kind: "optnumber" },
     { name: "goniometer_radius_mm", label: "radius", kind: "optnumber", unit: "mm" },
@@ -68,6 +71,7 @@ export const PRESET_FIELDS: Record<string, PresetField[]> = {
       unit: "mm" },
     { name: "mu_r", label: "µR", kind: "optnumber" },
     { name: "packing_fraction", label: "packing", kind: "optnumber" },
+    { name: "ka2_ratio", label: "Kα2/Kα1", kind: "optnumber" },
   ],
   bragg_brentano: [
     { name: "radiation", label: "anode", kind: "anode", initial: "CuKa" },
@@ -87,8 +91,47 @@ export const PRESET_FIELDS: Record<string, PresetField[]> = {
   ],
 };
 
+/** PROTOTYPE, drawing (c): the capillary as two entries of the Geometry menu.
+ *  Both are the package's one `debye_scherrer`. */
+export const LAB_CAPILLARY = "debye_scherrer_lab";
+if (tubeDrawing === "c") {
+  PRESET_FIELDS[LAB_CAPILLARY] = PRESET_FIELDS.debye_scherrer
+    .filter((f) => f.name !== "wavelength")
+    .map((f) => (f.name === "radiation" ? { ...f, initial: "CuKa" } : f));
+  PRESET_FIELDS.debye_scherrer = PRESET_FIELDS.debye_scherrer
+    .filter((f) => f.name !== "radiation" && f.name !== "ka2_ratio");
+}
+
+/** The geometries in the menu's order. */
+export const PRESET_CHOICES = tubeDrawing === "c"
+  ? [LAB_CAPILLARY, "debye_scherrer", "bragg_brentano", "flat_plate_transmission"]
+  : ["debye_scherrer", "bragg_brentano", "flat_plate_transmission"];
+
+/** The first entry of a capillary's Anode menu: the wavelength is typed. */
+export const TYPED_WAVELENGTH = "Synchrotron or other wavelength";
+
+/** The fields a form shows. A capillary's tube brings its own wavelengths, so
+ *  the wavelength box is there only without one, and the Kα2 ratio only with. */
+export function presetFields(state: WizardState): PresetField[] {
+  const fields = PRESET_FIELDS[state.preset] ?? [];
+  if (state.preset !== "debye_scherrer" || tubeDrawing === "c") return fields;
+  const unused = state.values.radiation ? "wavelength" : "ka2_ratio";
+  return fields.filter((f) => f.name !== unused);
+}
+
+/** A person's choice of geometry. The anode a flat plate assumed is no answer
+ *  about a capillary, so it is dropped. One the header named, or a person
+ *  chose, stays. */
+export function choosePreset(state: WizardState, preset: string): WizardState {
+  const values = { ...state.values };
+  if (preset === "debye_scherrer" && state.source === "assumed") values.radiation = "";
+  return { ...seedPreset({ ...state, values }, preset), source: "user" };
+}
+
 export const PRESET_TITLES: Record<string, string> = {
-  debye_scherrer: "Capillary / synchrotron (Debye-Scherrer)",
+  debye_scherrer: tubeDrawing === "c" ? "Capillary, synchrotron (Debye-Scherrer)"
+    : "Capillary (Debye-Scherrer)",
+  debye_scherrer_lab: "Capillary, lab tube (Debye-Scherrer)",
   bragg_brentano: "Lab flat plate, reflection (Bragg-Brentano)",
   flat_plate_transmission: "Flat plate, transmission",
 };
@@ -160,7 +203,7 @@ export function emptyWizard(): WizardState {
 export function seedPreset(state: WizardState, preset: string): WizardState {
   const values = { ...state.values };
   for (const field of PRESET_FIELDS[preset] ?? []) {
-    if (field.initial && values[field.name] === undefined) {
+    if (field.initial && !values[field.name]) {
       values[field.name] = field.initial;
     }
   }
@@ -182,6 +225,7 @@ export function applyInstrumentHint(state: WizardState, hint: any): WizardState 
   if (!hint || typeof hint !== "object" || !PRESET_FIELDS[hint.preset]) return state;
   const seeded = seedPreset({ ...state, values: { ...state.values } }, hint.preset);
   const values = { ...seeded.values };
+  if (hint.preset === "debye_scherrer") values.radiation = "";
   for (const field of PRESET_FIELDS[hint.preset]) {
     if (hint[field.name] !== undefined && hint[field.name] !== null) {
       values[field.name] = String(hint[field.name]);
@@ -221,8 +265,9 @@ export function scanRequired(pattern: any): boolean {
  * something nobody chose — which for `mu_t` is not even a legal instrument.
  */
 export function presetSpec(state: WizardState): Record<string, unknown> {
-  const spec: Record<string, unknown> = { preset: state.preset };
-  for (const field of PRESET_FIELDS[state.preset] ?? []) {
+  const spec: Record<string, unknown> = {
+    preset: state.preset === LAB_CAPILLARY ? "debye_scherrer" : state.preset };
+  for (const field of presetFields(state)) {
     const text = (state.values[field.name] ?? "").trim();
     if (!text) continue;
     spec[field.name] = field.kind === "anode" ? text : Number(text);
@@ -374,7 +419,7 @@ export function blocked(state: WizardState): string {
   if (scanRequired(state.pattern)) return "Choose which scan to read.";
   if (state.cellDraft) return "Add the typed cell, or cancel it.";
   if (!state.instrument) {
-    for (const field of PRESET_FIELDS[state.preset] ?? []) {
+    for (const field of presetFields(state)) {
       const text = (state.values[field.name] ?? "").trim();
       if (field.kind === "number" && !text) {
         return `${SHORT_TITLES[state.preset]} needs a ${field.label}.`;
@@ -393,6 +438,7 @@ export function blocked(state: WizardState): string {
 /** The geometries as the instrument row's summary names them. */
 export const SHORT_TITLES: Record<string, string> = {
   debye_scherrer: "Debye-Scherrer",
+  debye_scherrer_lab: "Debye-Scherrer",
   bragg_brentano: "Bragg-Brentano",
   flat_plate_transmission: "Transmission",
 };
@@ -411,7 +457,7 @@ export function instrumentSummary(state: WizardState): string {
     return `${s.geometry ?? "saved profile"}${lam ? `, λ ${lam} Å` : ""}`;
   }
   const geometry = SHORT_TITLES[state.preset] ?? state.preset;
-  if (state.preset === "debye_scherrer") {
+  if (state.preset === "debye_scherrer" && (tubeDrawing === "c" || !state.values.radiation)) {
     const lam = (state.values.wavelength ?? "").trim();
     return `${geometry}, ${lam ? `λ ${lam} Å` : "no wavelength yet"}`;
   }
