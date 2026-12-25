@@ -49,7 +49,7 @@ def shared_site(mn=None, fe=None, magnetic=None) -> Phase:
 @pytest.mark.slow
 def test_two_ions_on_one_position_keep_the_one_b_they_were_given():
     """The wrong class 62.441 read 1098 ± 24000 μ_B per position with B = 325
-    and 6 Å² while the tie was dropped; carried, it reads 2.02 ± 0.40."""
+    and 6 Å² while the tie was dropped; carried, it reads 2.03 ± 0.41."""
     group = S.candidate_named("P n m a", S.MN_SITE, (0, 0, 0), S.A_TYPE_BNS).group
     ops, cent = group.xyz_strings()
     truth = shared_site(rx.Moment.from_values((3.5, 0, 0), "Mn3+"),
