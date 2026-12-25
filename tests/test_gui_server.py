@@ -7050,9 +7050,9 @@ def test_removing_a_restrained_atom_drops_its_restraint_as_edit_does(
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     # the front end's removal: the atom goes, the restraint stays as written
     structure["phases"][0]["atoms"].pop(last)
-    with pytest.warns(UserWarning, match="restraint"):
-        status, payload = client.patch("/api/structure", {"structure": structure})
+    status, payload = client.patch("/api/structure", {"structure": structure})
     assert status == 200, payload
+    assert any("restraint" in line for line in payload["warnings"])
     assert session.project.refinement.structure.phases[0].restraints == []
     # a restraint on an atom it never had is refused, by edit's own check
     structure["phases"][0]["restraints"] = [TetherRestraint(

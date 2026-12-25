@@ -179,6 +179,7 @@ disagree.
   - **For Yue:** the place and words of the put-back line (the status bar for about 5 s, and the Console), and of
     `fitted over other channels` in the Report tab. Also the `Restore` button on a History row. It loads a step's
     values as pending edits and leaves the regions, range and mode alone, as before. Should it bring them too?
+    *2026-12-25:* it goes back whole, the plan included, settled by Claude under the ruling of 2026-12-24 and asked of Yue (WP-2140).
   - **Gates**, Windows 11, Python 3.12, `[dev]` and playwright, on a machine other sessions shared. The history,
     project, joint, series, server, session, manual, skill, report and tree-wide files, fast selection: 7409 passed,
     24 skipped, 7 xfailed, 4 failed. Three were caps and quotes in this branch's prose, now fixed. The fourth read
