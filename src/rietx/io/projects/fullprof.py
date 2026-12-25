@@ -4008,17 +4008,20 @@ def _entry_reason(model: FullProfModel, si: int | None, entry: tuple,
     kind = entry[0]
     if kind == "none" or si is None and kind != "atom":
         return None, "it builds no entry of the Structure"
+    if si is not None:
+        atoms = (_built_labels(model.nuclear_phases[si])[0] if built is None
+                 else built[si].atoms)
     if kind == "atom":
         _, j, column = entry
         if column in ("m1", "m2", "m3"):
-            path = None if si is None else f"{_atom_paths.base(si, built.phases[si].atoms, j)}.moment"
+            path = None if si is None else f"{_atom_paths.base(si, atoms, j)}.moment"
             return path, ("a moment refines through its modulus and angles "
                           "(moment.dof), where a bound on a component binds "
                           "nothing")
         if si is None:
             return None, ("it is a column of a magnetic phase, which builds no "
                           "entry of its own")
-        path = f"{_atom_paths.base(si, built.phases[si].atoms, j)}.{column}"
+        path = f"{_atom_paths.base(si, atoms, j)}.{column}"
         if column in ("x", "y", "z"):
             return path, ("a coordinate refines through its site's displacement "
                           "DOFs, where a bound on x, y or z binds nothing")
@@ -4167,6 +4170,20 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
         readings.append(LimitReading(limit=limit, value=value, label=label,
                                      path=path, reason=reason))
     return readings
+
+
+def _built_labels(phase: FullProfPhase) -> tuple[list[str], list[tuple[int, str, str]]]:
+    """The labels a phase's atoms are built with, and the renames behind them.
+
+    FullProf names an atom by its place in the list, so a repeated label, or
+    one that cannot be a path segment, is legal there and renaming it loses
+    nothing; a phase here refuses one (WP-2140).
+    """
+    labels = [atom.label for atom in phase.atoms]
+    renames = renamed_labels(labels, [atom.species for atom in phase.atoms])
+    for k, _, new in renames:
+        labels[k] = new
+    return labels, renames
 
 
 def _cell_entry_tied(phase: FullProfPhase | None, key: str,
@@ -4682,13 +4699,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 components, ion, _free = reading.moments[atom_index]
                 return rx.Moment.from_values(components, ion, vary=None)
 
-            # FullProf names an atom by its place in the list, so a repeated
-            # label, or one that cannot be a path segment, is legal there and
-            # renaming it loses nothing; a phase here refuses one (WP-2140)
-            labels = [atom.label for atom in ph.atoms]
-            renames = renamed_labels(labels, [atom.species for atom in ph.atoms])
-            for k, _, new in renames:
-                labels[k] = new
+            labels, renames = _built_labels(ph)
             if renames and diagnostics is not None:
                 diagnostics.append(labels_renamed(
                     model.path or "<model>", ph.name, renames, labels,
