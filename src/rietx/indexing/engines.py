@@ -2083,7 +2083,7 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
 
 def _dedup_admits(cand: EngineCandidate, volume: float, entry: tuple) -> bool:
     """Whether dedup's walk asks the χ² test of ``cand`` against a kept group."""
-    from .reduce import conventional_centring
+    from .reduce import conventional_centring, same_face_centred_lattice
 
     group, _red, other_volume, _cov = entry
     # volume gate first: two lattices whose reduced volumes differ by more
@@ -2092,10 +2092,20 @@ def _dedup_admits(cand: EngineCandidate, volume: float, entry: tuple) -> bool:
     if abs(volume - other_volume) > DEDUP_VOLUME_RTOL * max(volume, other_volume):
         return False
     other = group[0]
-    return other.system == cand.system and (
-        other.centring == cand.centring
-        or conventional_centring(other.system, other.centring)
-        == conventional_centring(cand.system, cand.centring))
+    if other.system != cand.system:
+        return False
+    if other.centring == cand.centring:
+        return True
+    if (conventional_centring(other.system, other.centring)
+            != conventional_centring(cand.system, cand.centring)):
+        return False
+    # one letter only once both are re-set, and the metrics the χ² test reads
+    # do not show which face is centred: A and C on the same axes are two lattices
+    a, b = (conventional_fit(c.fit, c.system, c.centring)[0] for c in (other, cand))
+    try:
+        return same_face_centred_lattice(a.af, b.af, cov_a=a.cov_af, cov_b=b.cov_af)
+    except (ValueError, np.linalg.LinAlgError, RuntimeError):
+        return False
 
 
 def _ask_stacked(cand: EngineCandidate, red: np.ndarray, volume: float,

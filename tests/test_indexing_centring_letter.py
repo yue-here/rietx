@@ -170,8 +170,8 @@ def test_letters_that_name_the_same_lattices_are_searched_once():
 def test_a_prior_in_an_a_setting_joins_the_lattice_an_engine_found_as_c(system,
                                                                        letter):
     """A prior is checked in the axes it was stated with.  It is still the
-    lattice an engine found as C, so the two are one row, and the row keeps the
-    stated cell with the change of basis that takes it to the reported one."""
+    lattice an engine found as C, so the two are one row.  Reported on its own,
+    it keeps the stated cell and the change of basis to the reported one."""
     from rietx.indexing.engines import conventional_candidate, dedup_groups
     from rietx.indexing.priors import build_prior_candidates
     from rietx.indexing.qspace import af_from_cell
@@ -188,6 +188,9 @@ def test_a_prior_in_an_a_setting_joins_the_lattice_an_engine_found_as_c(system,
     found, _change = conventional_candidate(prior)
     assert found.centring != prior.centring
     assert len(dedup_groups([found, prior])) == 1
+    # C on the stated axes centres another face: another lattice, another row
+    other, _peaks_c, _q = _engine_candidate(system, "C", cell)
+    assert len(dedup_groups([other, prior])) == 2
 
     out = to_cell_candidate(prior, peaks)
     _assert_one_lattice(out.cell, system, out.centring, q[:30],
