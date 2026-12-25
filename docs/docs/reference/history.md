@@ -217,7 +217,7 @@ The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ ag
 A time-of-flight bank lists a line centred past the end of its data when the line's width and tail reach the data.
 The fit chooses these lines from the widths it starts at, and then refines the widths.
 Near the edge of a line's reach, the refined widths can give a different list from the one the fit used.
-So `RefinementState.solved_lines` stores the fit's own list as a `SolvedLines`.
+So `RefinementState.solved_lines` stores the fit's own list as a `SolvedLines`, and a joint result keeps one for each bank in `PatternResult.solved_lines`.
 
 | Field | Holds |
 |---|---|

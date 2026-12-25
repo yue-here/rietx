@@ -374,6 +374,7 @@ An empty list means an ordinary single-pattern fit.
 | `PatternResult.sigma` | its per-point σ |
 | `PatternResult.ticks` | its reflection positions, by phase |
 | `PatternResult.tick_hkl` | which reflection each of those is, paired by index |
+| `PatternResult.solved_lines` | on a time-of-flight bank, the lines past its margin that the fit listed ([Lines past the end of a bank](history.md#lines-past-the-end-of-a-bank)) |
 | `PatternResult.radiation` | its source kind and line wavelengths, which its figure names |
 | `PatternResult.qpa` | its phase quantities |
 | `PatternResult.absorption` | its own absorption record, `None` where the pattern declares no correction or is a time-of-flight bank |

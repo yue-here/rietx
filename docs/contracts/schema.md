@@ -1447,4 +1447,7 @@ time-of-flight fit listed from past its bank's margin.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule: ``None`` on a scan, once a width, a cell,
 the space group or the calibration changed after the fit, and in a node written
 before the field, whose curve is then drawn on the lines its stored widths list, as before.  An
-older build refuses a history carrying the key.
+older build refuses a history carrying the key.  ``PatternResult.solved_lines`` is the same
+for a bank of a joint result, one list per phase in the phases' order, read by
+``JointRefinement.refit(result=)``: ``None`` on a scan and in a result written before the
+field, whose restart lists its own.

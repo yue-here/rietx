@@ -524,15 +524,12 @@ def test_a_value_that_moves_no_line_keeps_the_solved_list():
     ref, result, data = solved_past_its_reach()
     path = "instrument.source.profile_tof.gam1"
     fitted = ref.instrument.source.profile_tof.gam1.value
-    rounded = []
-    for scale in (3.3, 1.7, 0.9, 10.0):
-        name = f"w{len(rounded)}"
-        ref.add_variable(name, fitted / scale, vary=False)
-        ref.tie(path, f"vars.{name}", scale=scale)
-        rounded.append(ref.instrument.source.profile_tof.gam1.value != fitted)
-        assert off(result, ref.predict(data)) < 1e-6
-        ref.untie(path)
-    assert any(rounded)
+    # a scale that rounds is not the same one on every platform: find one
+    scale = next(k / 7.0 for k in range(3, 400) if k / 7.0 * (fitted / (k / 7.0)) != fitted)
+    ref.add_variable("w", fitted / scale, vary=False)
+    ref.tie(path, "vars.w", scale=scale)
+    assert ref.instrument.source.profile_tof.gam1.value != fitted
+    assert off(result, ref.predict(data)) < 1e-6
 
     values = _list_values(ref.structure, ref.instrument)
     assert not any("incident" in name for name in values)
@@ -583,44 +580,37 @@ def test_a_joint_restart_and_leave_one_out_keep_the_answers_lines():
 
 
 
-def test_a_saved_joint_result_finds_its_lines_by_phase_not_by_name():
-    """A phase renamed since keeps its lines.  Two phases of one name left one
-    row of ticks between them: refused, before any value is written."""
-    data, scale = cropped_truth(EDGE)
-    plan = rx.RefinementPlan(stages=[rx.Stage("s", ["*instrument.background.c*"])])
+@pytest.mark.parametrize(("before", "after"), [
+    ("T U", "T U"), ("T U", "V W"), ("T T", "T T"), ("T T", "T U"),
+    ("T", "T X"), ("T", "V X"), ("T U", "T")])
+@pytest.mark.parametrize("width", [1.1, 0.8])
+def test_a_saved_restart_keeps_each_phases_lines(before, after, width):
+    """Read off the ticks, which are keyed by name, a phase renamed, added,
+    removed or named like another lost or gained lines, by up to 17 esds.  They
+    are kept by phase number, as the refined rows are."""
+    data, scale = cropped_truth(EDGE if width > 1.0 else T100 / 1.036)
+    start = bank(dict(WIDE, sig1=width * WIDE["sig1"], gam1=width * WIDE["gam1"]))
 
-    def fresh(*names, width=1.0):
-        start = bank(dict(WIDE, sig1=width * WIDE["sig1"], gam1=width * WIDE["gam1"]))
+    def fresh(names, instrument):
         phases = [cubic(scale if i == 0 else 1e-9 * scale).phases[0].model_copy(
-            update={"name": n}) for i, n in enumerate(names)]
+            update={"name": n}) for i, n in enumerate(names.split())]
         return rx.JointRefinement(Structure(phases=phases),
-                                  [start, start.model_copy(deep=True)])
+                                  [instrument, instrument.model_copy(deep=True)])
 
-    # solved at widths that list (1 0 0), restarted at ones that do not
-    saved = fresh("T", "U", width=1.1).fit([data, data], plan=plan)
-    ref = fresh("V", "W")
+    first = fresh(before, start).fit([data, data], plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", ["*instrument.background.c*"])]))
+    saved = rx.RefinementResult.model_validate_json(first.model_dump_json())
+    # restarted at widths that would list the opposite
+    ref = fresh(after, bank(WIDE))
     ref.refit([data, data], result=saved)
-    assert all((1, 0, 0) in listed(m) for m in ref._models)
+    for model in ref._models:
+        assert ((1, 0, 0) in listed(model)) is (width > 1.0)
 
-    saved = fresh("T", "T").fit([data, data], plan=plan)
-    ref = fresh("T", "T")
-    ref.set_values({"phases.0.cell.a": A0 * 1.001})
-    with pytest.raises(ValueError, match="more than one phase named 'T'"):
-        ref.refit([data, data], result=saved)
-    assert ref.mtable.structures[0].phases[0].cell.a.value == A0 * 1.001
-
-    # no line past the margin, nothing to lose: a shared name restarts, and so
-    # does an object that has gained a phase
-    def sharp(*names):
-        return rx.JointRefinement(fresh(*names).mtable.structures[0],
-                                  [bank(NARROW), bank(NARROW)])
-
-    saved = sharp("T", "T").fit([data, data], plan=plan)
-    sharp("T", "T").refit([data, data], result=saved)
-    saved = fresh("T", "U", width=1.1).fit([data, data], plan=plan)
-    ref = fresh("T", "U", "V")
+    for p in saved.patterns:    # written before the field: lists its own
+        p.solved_lines = None
     ref.refit([data, data], result=saved)
-    assert all((1, 0, 0) in listed(m) for m in ref._models)
+    for model in ref._models:
+        assert ((1, 0, 0) in listed(model)) is (width < 1.0)
 
 
 @pytest.mark.parametrize("path", ["phases.0.cell.a",

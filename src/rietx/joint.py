@@ -68,7 +68,7 @@ from .model.forward import (
     recorded_window_tol,
     window_loss,
 )
-from .model.forward_tof import lists_past_margin, solved_lines_of, with_lines_now
+from .model.forward_tof import solved_lines_of, with_lines_now
 from .model.microstructure import floored_paths, microstructure_table
 from .model.origin import check_joint_origin_sharing, check_origin_ties
 from .model.restraints import summarise_restraints
@@ -2516,14 +2516,12 @@ class JointRefinement:
         restart of a fit that ended elsewhere would move it.
 
         On a time-of-flight bank the stage solves with the lines the fit
-        listed from past the end of its data (each ``PatternResult.tick_hkl``).
+        listed from past the end of its data (each ``PatternResult.solved_lines``).
         Where you changed a width, a cell or the calibration since, a line
         that now reaches the data joins them.  Under ``result=`` that is judged
         on the rows the result refined.  It holds no other, so a width you set
         and the result did not refine counts as the fit's own, and brings no
-        line in: call :meth:`fit` for that.  Where phases share a name and one
-        lists such a line, ``result=`` raises, since the result cannot say
-        which of them it was.
+        line in: call :meth:`fit` for that.
 
         A restart of a converged fit stops in that one stage and moves nothing
         by more than 0.01 esd.  Holds and ties declared since are honoured,
@@ -2548,19 +2546,18 @@ class JointRefinement:
         data = list(data)
         if result is not None:
             _refuse_restart_shape(result, self.n_patterns, data, kw)
-            read = [_lines_of_pattern(h, p, s, i) for h, (p, s, i) in enumerate(zip(
-                start.patterns, self.mtable.structures, self.mtable.instruments,
-                strict=True))]
-            lines = [kept for kept, _ in read]
             self.mtable.write_values(_restart_values(self.mtable, result), record=False)
             # a width or a cell not where the result has it.  A row the result
             # does not hold is taken as the fit's own (the constructor's value)
             saved = {p.path: p.value for p in result.parameters}
-            moved = {h for h, (_, whole) in enumerate(read) if not whole}
+            moved = set()
             for row in self.parameters():
                 if row.path in saved and not _same_list_values(saved[row.path], row.value):
                     moved.update(h for h, p in self.mtable.places(row.path)
                                  if _lists_lines(p))
+            lines = [_saved_lines(p, st, ins) for p, st, ins in zip(
+                result.patterns, self.mtable.structures, self.mtable.instruments,
+                strict=True)]
         else:
             kw.setdefault("two_theta_limits", self._fit_limits)
             lines = [kept for kept, _ in self._answer_lines]
@@ -4081,6 +4078,7 @@ class JointRefinement:
                 y_calc=y_calc.tolist(), y_background=y_bkg.tolist(),
                 sigma=model.sigma.tolist(),
                 ticks=ticks, tick_hkl=tick_hkl,
+                solved_lines=solved_lines_of(model, struct, mt.instruments[h]),
                 radiation=_radiation(model, values),
                 qpa=qpa, absorption=absorption,
                 air_scatter_chi2_share=_air_scatter_chi2_share(
@@ -4743,33 +4741,16 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
                 "two_theta_limits, so pass the ones it was fitted with")
 
 
-def _lines_of_pattern(h: int, pattern: PatternResult, structure: Structure,
-                      instrument: Instrument) -> tuple[SolvedLines | None, bool]:
-    """The lines a bank's result was measured on, read off its ticks (#2549),
-    and whether it has a row for every phase here.
-
-    A bank has one tick row per phase, in the phases' order, so a phase renamed
-    since still finds its own.  Rows are keyed by name, so phases that shared
-    one left a single row: refused where a line past the bank's margin could be
-    lost with the others.  ``None`` on an angle scan, and for a result without
-    the rows."""
-    rows, names = pattern.tick_hkl, [p.name for p in structure.phases]
-    if not pattern.tof or not rows:
-        return None, True
-    if len(rows) == len(names):
-        hkl, whole = list(rows.values()), True
-    else:
-        hkl, whole = [rows.get(n, []) for n in names], len(set(names)) < len(names)
-    lines = SolvedLines(tof_range=(pattern.tof[0], pattern.tof[-1]), hkl=hkl)
-    if len(rows) != len(names) and whole and lists_past_margin(lines, structure, instrument):
-        shared = sorted({n for n in names if names.count(n) > 1})
-        raise ValueError(
-            f"refit(result=): pattern {h} has more than one phase named "
-            f"{', '.join(map(repr, shared))}, and the result keeps one list of lines "
-            f"per name, so the lines past the end of the data that each was solved "
-            f"with cannot be read back. Give the phases different names and fit "
-            f"again, or call refit() on the object that made the fit.")
-    return lines, whole
+def _saved_lines(pattern: PatternResult, structure: Structure,
+                 instrument: Instrument) -> SolvedLines | None:
+    """``pattern.solved_lines`` for the phases here, by phase number as the
+    refined rows are: a phase added since lists its own (#2549)."""
+    kept = pattern.solved_lines
+    n = len(structure.phases)
+    if kept is None or len(kept.hkl) == n:
+        return kept
+    now = with_lines_now(kept.model_copy(update={"hkl": [[]] * n}), structure, instrument)
+    return kept.model_copy(update={"hkl": [*kept.hkl[:n], *now.hkl[len(kept.hkl):]]})
 
 
 def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:

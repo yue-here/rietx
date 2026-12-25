@@ -45,7 +45,7 @@ from .params import TieSpec
 from .plan import CORRELATION_GUARD, PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL, PlanSpec
 from .plan import StageSpec as _StageSpec
 from .plan import TieAxialRatios as _TieAxialRatios
-from .results import Statistics
+from .results import SolvedLines, Statistics
 from .structure import Structure
 
 #: What produced a node.  **Every member is committed by some verb** — a
@@ -374,22 +374,6 @@ class ReflectionState(Base):
     #: where no merge was examined: Le Bail, and a node written before
     #: WP-2315.
     merged_groups: list[MergedGroup] | None = None
-
-
-class SolvedLines(Base):
-    """The lines a time-of-flight fit listed from past its bank's margin.
-
-    A line past the end of the data is listed when its width and tail reach
-    them (#2531), and the widths move in the solve.  So near the edge of its
-    reach the list a solve ran on cannot be recovered from the answer alone:
-    judged again there, the line can drop out and the curve is not the fit's.
-    Like a Le Bail intensity it is state, and it is stored.
-    """
-
-    #: the first and last flight time fitted, µs: the list is of this range
-    tof_range: tuple[float, float]
-    #: per phase, the hkl of its lines past the margin, ``[]`` for none
-    hkl: list[list[list[int]]]
 
 
 class RefinementState(Base):
