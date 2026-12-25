@@ -307,7 +307,7 @@ def test_a_candidate_carries_none_of_the_input_phases_atom_declarations(acr, acr
     for i, j in ((0, 1), (18, 19)):
         ph = type(acr.phase).model_validate({
             **acr.phase.model_dump(), "atoms": [a.model_dump() for a in atoms],
-            "restraints": [BondRestraint(atom_i=i, atom_j=j, target=1.4,
+            "restraints": [BondRestraint(atom_i=f"X{i}", atom_j=f"X{j}", target=1.4,
                                          sigma=0.01).model_dump()]})
         out = wf._assemble(phase=ph, spec=res.spec.to_spec(), n_reflections=res.n_reflections,
                            floor=res.chi2_floor, groups=res.space_groups_searched, races=[],

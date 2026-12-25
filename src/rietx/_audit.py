@@ -876,7 +876,10 @@ ROWS: tuple[Row, ...] = (
                   "moment row naming it), or a label that cannot be a dot-path segment "
                   "(empty, holding a character other than an ASCII letter, a digit or _, "
                   "or digits only; those readers and a CIF, renamed "
-                  "in every loop naming it); renaming changes no number, and "
+                  "in every loop naming it), or a stored history whose restraint numbers "
+                  "one of two atoms sharing a label (Phase._restraints_by_label: the "
+                  "number says which atom, so nothing is guessed); renaming changes no "
+                  "number, and "
                   "a phase refuses either label otherwise (WP-2140; label paths "
                   "ruled by Yue 2026-12-02, rename at read settled by Claude the same "
                   "day under that ruling; the allow-list and its rename at read ruled "
@@ -2541,7 +2544,8 @@ ROWS: tuple[Row, ...] = (
     Row("HISTORY_ATOM_REFERENCES_KEPT", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing: the node reads as stored and no number moves; rename the atom "
-                  "or repoint the restraint before an edit, which refuses until then"),
+                  "or repoint the restraint before an edit, which refuses until then, as a "
+                  "fit does where the restraint names no atom"),
         scope=("all",),
         evidence=("a statement about the file: fires exactly when a stored node's structure "
                   "fails Structure._check_atom_references, the check construction now runs "

@@ -364,8 +364,7 @@ def test_the_released_arm_adds_the_heavy_atoms_less_the_pose(acridine):
     assert arm.riders == {f"H{i}": f"C{i}" for i in range(1, 10)}
     assert len(arm.ties) == 3 * len(ACRIDINE_H)
     # no restraint reaches a rider: its bond is held by the tie
-    h = {j for j, a in enumerate(arm.structure.phases[0].atoms) if a.label in ACRIDINE_H}
-    assert not any(h & {r.atom_i, r.atom_j, getattr(r, "atom_k", -1)}
+    assert not any(set(ACRIDINE_H) & {r.atom_i, r.atom_j, getattr(r, "atom_k", None)}
                    for r in arm.restraints)
 
 
@@ -578,9 +577,8 @@ def test_the_released_arm_restrains_the_bonds_joining_a_site_body_to_its_image()
 
     structure = _perhydropyrene_body()
     arm = released_arm(structure, "C16H26")
-    labels = [a.label for a in structure.phases[0].atoms]
     bonds = [r for r in arm.restraints if isinstance(r, BondRestraint)]
-    joining = sorted((labels[r.atom_i], labels[r.atom_j], round(r.target, 3))
+    joining = sorted((r.atom_i, r.atom_j, round(r.target, 3))
                      for r in bonds if r.op_index != 0 or r.translation != (0, 0, 0))
     assert joining == [("C1", "C1", 1.511), ("C3", "C8", 1.505)]
     assert len(bonds) == 23

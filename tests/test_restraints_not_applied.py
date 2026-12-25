@@ -20,7 +20,7 @@ pytestmark = pytest.mark.xdist_group("restraints-not-applied")
 CODES = {"info": "RESTRAINTS_NOT_APPLIED",
          "warning": "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED"}
 CELL = "phases.0.cell.a"
-BOND = BondRestraint(atom_i=0, atom_j=1, target=3.05, sigma=0.01)
+BOND = BondRestraint(atom_i="La", atom_j="B", target=3.05, sigma=0.01)
 EDGE = ValueRestraint(path=CELL, target=4.157, sigma=0.001)
 
 

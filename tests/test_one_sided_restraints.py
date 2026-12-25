@@ -58,7 +58,7 @@ def _rows(s, table):
 
 @pytest.mark.parametrize("dx, expect", [(0.30, 0.0), (0.40, (2.4 - 2.0) / 0.05)])
 def test_tether_is_zero_inside_and_linear_outside(dx, expect):
-    s, table = _pair(dx, TetherRestraint(atom_i=0, atom_j=1, max_distance=2.0,
+    s, table = _pair(dx, TetherRestraint(atom_i="A", atom_j="B", max_distance=2.0,
                                          sigma=0.05, op_index=0))
     model = _rows(s, table)
     rep = summarise_restraints(model.restraints, table.decode(table.x0()))
@@ -68,7 +68,7 @@ def test_tether_is_zero_inside_and_linear_outside(dx, expect):
 
 @pytest.mark.parametrize("dx, expect", [(0.40, 0.0), (0.30, (1.8 - 2.0) / 0.05)])
 def test_anti_bump_is_zero_outside_and_linear_inside(dx, expect):
-    s, table = _pair(dx, AntiBumpRestraint(atom_i=0, atom_j=1, min_distance=2.0,
+    s, table = _pair(dx, AntiBumpRestraint(atom_i="A", atom_j="B", min_distance=2.0,
                                            sigma=0.05, op_index=0))
     model = _rows(s, table)
     rep = summarise_restraints(model.restraints, table.decode(table.x0()))
@@ -81,7 +81,7 @@ def test_anti_bump_is_zero_outside_and_linear_inside(dx, expect):
     (AntiBumpRestraint, 0.30), (AntiBumpRestraint, 0.40), (AntiBumpRestraint, 1/3 - 1e-4)])
 def test_analytic_row_matches_a_central_difference_either_side_of_the_kink(cls, dx):
     key = "max_distance" if cls is TetherRestraint else "min_distance"
-    s, table = _pair(dx, cls(atom_i=0, atom_j=1, sigma=0.05, op_index=0, **{key: 2.0}))
+    s, table = _pair(dx, cls(atom_i="A", atom_j="B", sigma=0.05, op_index=0, **{key: 2.0}))
     model = _rows(s, table)
     n_data = len(model.tt)
     theta = table.x0()
@@ -97,7 +97,7 @@ def test_analytic_row_matches_a_central_difference_either_side_of_the_kink(cls, 
 
 
 def test_one_sided_rows_leave_the_data_statistics_alone():
-    s, table = _pair(0.30, AntiBumpRestraint(atom_i=0, atom_j=1, min_distance=2.0,
+    s, table = _pair(0.30, AntiBumpRestraint(atom_i="A", atom_j="B", min_distance=2.0,
                                              sigma=0.05, op_index=0))
     model = _rows(s, table)
     bare = s.model_copy(deep=True)
@@ -123,10 +123,11 @@ def test_the_pair_list_is_complete_and_states_no_unasked_minimum():
                                 margin=10.0)
     # no row inside the body, none for a pair nobody gave a minimum for
     sp = [a.species for a in phase.atoms]
+    of = {a.label: a.species for a in phase.atoms}
     for r in rows:
-        assert {sp[r.atom_i], sp[r.atom_j]} in ({"Li", "O"}, {"O"})
+        assert {of[r.atom_i], of[r.atom_j]} in ({"Li", "O"}, {"O"})
         # never the body's own copy of an intra-body pair
-        assert not ({r.atom_i, r.atom_j} <= {1, 2, 3} and r.op_index == 0
+        assert not ({r.atom_i, r.atom_j} <= {"C1", "O1", "O2"} and r.op_index == 0
                     and r.translation == (0, 0, 0))
     # completeness against a brute-force count of images under the cut
     from rietx.crystallography.structure_factor import compile_phase_sites
@@ -194,9 +195,9 @@ def _three_atoms(d_lio: float) -> Structure:
                Atom(label="Br1", species="Br", x=P(value=0.70), y=P(value=0.75),
                     z=P(value=0.85))],
         scale=P(value=1e-3, min=0.0, transform="softplus"),
-        restraints=[AntiBumpRestraint(atom_i=0, atom_j=1, min_distance=2.0,
+        restraints=[AntiBumpRestraint(atom_i="Li1", atom_j="O1", min_distance=2.0,
                                       sigma=0.05, op_index=0),
-                    TetherRestraint(atom_i=0, atom_j=1, max_distance=3.0,
+                    TetherRestraint(atom_i="Li1", atom_j="O1", max_distance=3.0,
                                     sigma=0.05, op_index=0)])])
 
 
@@ -304,10 +305,9 @@ def test_a_torsion_that_folds_a_body_warns_that_its_contacts_are_unchecked():
     phase = structure.phases[0]
     assert _n1_o6(since[0]) == pytest.approx(4.499, abs=1e-3)
     assert _n1_o6(phase) == pytest.approx(1.498, abs=1e-3)
-    n1, o6 = (CHAIN_LABELS.index(k) + 1 for k in ("N1", "O6"))
     assert phase.restraints                         # neighbouring molecules are listed
     assert all(r.translation != (0, 0, 0) for r in phase.restraints
-               if {r.atom_i, r.atom_j} == {n1, o6})
+               if {r.atom_i, r.atom_j} == {"N1", "O6"})
     assert stale_anti_bump_pairs(phase) == []
     (d,) = _body_contacts_unchecked_diagnostics(structure, since)
     assert d.code == "RESTRAINT_BODY_CONTACTS_UNCHECKED" and d.level == "warning"
@@ -402,12 +402,14 @@ def _distances(phase: Phase, rows) -> list[float]:
     sites = compile_phase_sites(phase)
     m = np.asarray(cartesian_frame(phase.cell.lengths_angles()))
 
-    def xyz(j):
-        a = phase.atoms[j]
+    place = {a.label: j for j, a in enumerate(phase.atoms)}
+
+    def xyz(label):
+        a = phase.atoms[place[label]]
         return np.array([a.x.value, a.y.value, a.z.value])
     out = []
     for r in rows:
-        rot, t = sites.ops[r.atom_j][0][r.op_index], sites.ops[r.atom_j][1][r.op_index]
+        rot, t = (part[r.op_index] for part in sites.ops[place[r.atom_j]][:2])
         y = np.asarray(rot) @ xyz(r.atom_j) + np.asarray(t) + np.asarray(r.translation)
         out.append(round(float(np.linalg.norm(m @ (y - xyz(r.atom_i)))), 3))
     return sorted(out)
@@ -517,8 +519,7 @@ def test_an_origin_off_its_element_within_the_site_tolerance_is_one_molecule():
     found = _distances(off, anti_bump_restraints(off, SITE_RULE, margin=1.0))
     assert len(found) == 3 and min(found) > 3.5     # neighbouring molecules only
     arm = released_arm(Structure(phases=[off]), "chain")
-    labels = [a.label for a in off.atoms]
-    assert [(labels[r.atom_i], labels[r.atom_j], round(r.target, 2))
+    assert [(r.atom_i, r.atom_j, round(r.target, 2))
             for r in arm.restraints if isinstance(r, BondRestraint)
             and r.op_index != 0] == [("C1x", "C1x", 1.5)]
 

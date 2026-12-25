@@ -78,6 +78,7 @@ from .crystallography.twins import (
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
+    restraints_renamed_message,
     site_of,
 )
 from .help import help_key_for, undeclared_opt_in
@@ -5046,17 +5047,20 @@ class Refinement:
         undoing.  It costs one table build on a cold path — the same build the
         next stage compile or ``parameters()`` call performs anyway.
 
-        **Holds, ties and restraints follow their atoms.**  An atom's dot-path
-        is its index, so a structure with an atom removed, inserted or
-        reordered numbers the others differently.  Each hold and tie is read
-        into the new numbering (#1264), and so is each restraint the new
-        structure still holds unchanged at its place in the list
-        (:func:`~.crystallography.twins.carry_restraints`, WP-2121).  One
-        appended after those was written for the new structure and is read as
-        written.  One changed in the same edit that renumbers its atoms could
-        mean either atom list, so it refuses the edit: change the atoms alone,
-        then the restraints.  One on an atom the edit removed is
-        dropped, and a warning names it.  A restraint, rigid body or
+        **Holds, ties and restraints follow their atoms.**  A restraint names
+        its atoms by label, so an atom removed, inserted or reordered leaves
+        the restraints on the others as they were
+        (:func:`~.crystallography.twins.carry_restraints`, WP-2140).  One on an
+        atom the edit renamed takes the new label, and one on an atom the edit
+        removed is dropped; a warning names each.  An edit that both takes a
+        restrained atom's label away and brings in another atom does not say
+        which happened, so it is refused: make one change per edit.  An atom's
+        dot-path is its index, so each hold, each tie and the path of a
+        ``ValueRestraint`` is read into the new numbering (#1264, WP-2121).  A
+        value restraint appended after those the structure held was written for
+        the new structure and is read as written; one changed in the same edit
+        that renumbers its atom could mean either atom list, so it refuses the
+        edit: change the atoms alone, then the restraint.  A restraint, rigid body or
         distortion-mode record that names an atom the new structure lacks
         refuses the edit, since a list changed in place re-ran no check.
         A carried restraint whose ``op_index`` numbers an orbit the edit
@@ -5097,16 +5101,19 @@ class Refinement:
         # since moving a site changes the symmetry its table is checked against
         merged: list[Diagnostic] = []
         restraints_dropped: list[str] = []
+        restraints_renamed: list[str] = []
         if structure is not None:
             candidate = merge_site_twins(candidate, diagnostics=merged)
-            # A restraint names atoms by index and lives on the structure, out
-            # of reach of the registers ``_carry_twin_moves`` renumbers below,
-            # and a list changed in place re-ran no phase validator (WP-2121).
-            # The two refusals say different things: the first that a
-            # restraint's numbering is ambiguous, the second that a record
-            # names an atom the structure lacks.
+            # A restraint follows an atom the edit renamed and goes with one it
+            # removed; a value restraint's path is renumbered.  They live on the
+            # structure, out of reach of the registers ``_carry_twin_moves``
+            # renumbers below, and a list changed in place re-ran no phase
+            # validator (WP-2121).  The two refusals say different things: the
+            # first that the edit does not say which atom a restraint is on,
+            # the second that a record names an atom the structure lacks.
             try:
-                candidate, restraints_dropped = carry_restraints(self.structure, candidate)
+                candidate, restraints_dropped, restraints_renamed = carry_restraints(
+                    self.structure, candidate)
             except ValueError as exc:
                 raise ValueError(
                     f"the edit is refused rather than recorded: {exc}") from None
@@ -5180,6 +5187,9 @@ class Refinement:
                 f"the edit is refused rather than recorded: {exc}") from None
         if restraints_dropped:
             warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
+                          stacklevel=2)
+        if restraints_renamed:
+            warnings.warn(restraints_renamed_message(restraints_renamed), UserWarning,
                           stacklevel=2)
         for w in said:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno,
@@ -18342,13 +18352,12 @@ def _restraint_pairs_stale_diagnostics(structure: Structure,
         stale = stale_anti_bump_pairs(phase, since=anti_bump_contact_keys(start))
         if not stale:
             continue
-        lab = [a.label for a in phase.atoms]
-        shown = "; ".join(f"{lab[i]}–{lab[j]} {d:.3f} Å (r₀ {r0:.3g})"
+        shown = "; ".join(f"{i}–{j} {d:.3f} Å (r₀ {r0:.3g})"
                           for i, j, d, r0 in stale[:RESTRAINT_PAIRS_STALE_LISTED])
         more = len(stale) - RESTRAINT_PAIRS_STALE_LISTED
         out.append(Diagnostic(
             level="warning", code="RESTRAINT_PAIRS_STALE",
-            where=sorted({f"{phase.name} {lab[k]}" for i, j, _, _ in stale
+            where=sorted({f"{phase.name} {k}" for i, j, _, _ in stale
                           for k in (i, j)}),
             value=float(len(stale)),
             message=(f"phase {phase.name!r}: {len(stale)} contact(s) came inside "

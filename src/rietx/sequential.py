@@ -213,6 +213,7 @@ from .crystallography.twins import (
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
+    restraints_renamed_message,
 )
 from .crystallography.wyckoff import adp_basis, coordinate_basis, stabilizer_rotations
 from .history.events import EventStream, _attach_progress, as_event_stream
@@ -2672,12 +2673,12 @@ class SequentialRefinement:
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
             # the hook edits a copy of the declared structure, whose restraints
-            # still number its atoms as declared (WP-2121); the message names
+            # still name its atoms as declared (WP-2140); the message names
             # no pattern, so a hook that does this to every pattern warns once
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
             try:
-                structure, dropped = carry_restraints(self.structure, structure)
+                structure, dropped, renamed = carry_restraints(self.structure, structure)
                 structure._check_atom_references()
                 moved = restraint_images_moved(warm, structure)
                 if moved:
@@ -2687,6 +2688,9 @@ class SequentialRefinement:
                     f"pattern {index} ({label!r}), after prepare: {exc}") from None
             if dropped:
                 warnings.warn("after prepare: " + restraints_dropped_message(dropped),
+                              UserWarning, stacklevel=2)
+            if renamed:
+                warnings.warn("after prepare: " + restraints_renamed_message(renamed),
                               UserWarning, stacklevel=2)
         with _refined_state():
             ref = Refinement(structure, instrument, backend=self._backend,

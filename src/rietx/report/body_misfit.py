@@ -279,12 +279,13 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
 
     def kept(*js):
         return not rider_j & set(js) and bool(free_j & set(js))
+    lab = [a.label for a in ph.atoms]
     restraints: list[BondRestraint | AngleRestraint] = [
-        BondRestraint(atom_i=i, atom_j=q[0], target=d, sigma=bond_sigma,
+        BondRestraint(atom_i=lab[i], atom_j=lab[q[0]], target=d, sigma=bond_sigma,
                       op_index=image[q][0], translation=image[q][1])
         for i, q, d in bonds if kept(i, q[0])]
-    restraints += [AngleRestraint(atom_i=p[0], atom_j=k, atom_k=q[0], target_deg=a,
-                                  sigma=angle_sigma, op_index_i=image[p][0],
+    restraints += [AngleRestraint(atom_i=lab[p[0]], atom_j=lab[k], atom_k=lab[q[0]],
+                                  target_deg=a, sigma=angle_sigma, op_index_i=image[p][0],
                                   translation_i=image[p][1], op_index_k=image[q][0],
                                   translation_k=image[q][1])
                    for p, k, q, a in angles if kept(p[0], k, q[0])]
@@ -612,13 +613,14 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
                 return labels[j] + ("" if np.allclose(cart(j, op, n), x0) else "′")
             for r in arm.restraints:
                 if isinstance(r, BondRestraint):
-                    i, j, d = r.atom_i, r.atom_j, r.target
+                    i, j, d = index[r.atom_i], index[r.atom_j], r.target
                     xj = cart(j, r.op_index, r.translation)
                     d1 = float(np.linalg.norm(cart(i) - xj))
                     devs.append((f"{labels[i]}–{name(j, r.op_index, r.translation, cart(j))}",
                                  d, d1, (d1 - d) / bond_sigma))
                 else:
-                    i, k, j, a = r.atom_i, r.atom_j, r.atom_k, r.target_deg
+                    i, k, j = (index[x] for x in (r.atom_i, r.atom_j, r.atom_k))
+                    a = r.target_deg
                     xi = cart(i, r.op_index_i, r.translation_i)
                     xj = cart(j, r.op_index_k, r.translation_k)
                     u, v = xi - cart(k), xj - cart(k)

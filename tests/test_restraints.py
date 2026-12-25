@@ -70,7 +70,7 @@ def _blank(lo=15.0, hi=80.0, step=0.05) -> PatternData:
 
 def _rutile_with_bond(o_x: float, target: float, sigma: float) -> Structure:
     s = make_rutile(o_x, vary_coords=True)
-    s.phases[0].restraints = [BondRestraint(atom_i=0, atom_j=1, target=target, sigma=sigma)]
+    s.phases[0].restraints = [BondRestraint(atom_i="Ti", atom_j="O", target=target, sigma=sigma)]
     return s
 
 
@@ -123,7 +123,7 @@ def test_bond_restraint_recovers_perturbed_coordinate():
     assert result.restraints is not None and result.restraints.n_restraints == 1
 
     row = result.restraints.rows[0]
-    assert row.kind == "bond" and row.atoms == [0, 1]
+    assert row.kind == "bond" and row.atoms == ["Ti", "O"]
     assert abs(row.deviation_over_sigma) < 3.0, "restraint left unsatisfied"
 
     o = ref.fitted_structure.phases[0].atoms[1]
@@ -162,8 +162,8 @@ def test_restraint_jacobian_matches_fd_per_kind():
     for bond, angle and value rows simultaneously (triclinic → cell-angle
     partials exercised too)."""
     s, table = _triclinic([
-        BondRestraint(atom_i=0, atom_j=1, target=2.0, sigma=0.02, op_index=0),
-        AngleRestraint(atom_i=1, atom_j=0, atom_k=2, target_deg=100.0, sigma=1.0,
+        BondRestraint(atom_i="A", atom_j="B", target=2.0, sigma=0.02, op_index=0),
+        AngleRestraint(atom_i="B", atom_j="A", atom_k="C", target_deg=100.0, sigma=1.0,
                        op_index_i=0, op_index_k=0),
         ValueRestraint(path="phases.0.atoms.1.occ", target=0.9, sigma=0.05),
     ])
@@ -202,7 +202,7 @@ def test_data_row_statistics_bit_identical_to_no_restraint():
     s0 = make_rutile(RUTILE_OX, vary_coords=True)
     s_r = make_rutile(RUTILE_OX, vary_coords=True)
     s_r.phases[0].restraints = [
-        BondRestraint(atom_i=0, atom_j=1, target=1.90, sigma=0.01),
+        BondRestraint(atom_i="Ti", atom_j="O", target=1.90, sigma=0.01),
         ValueRestraint(path="phases.0.atoms.1.occ", target=0.8, sigma=0.02)]
 
     m0 = compile_model(s0, LAB, pattern, mode="rietveld")
@@ -231,7 +231,7 @@ def test_data_row_statistics_bit_identical_to_no_restraint():
 def test_schema_json_round_trip():
     s = _rutile_with_bond(RUTILE_OX, target=1.95, sigma=0.01)
     s.phases[0].restraints += [
-        AngleRestraint(atom_i=1, atom_j=0, atom_k=1, target_deg=90.0, sigma=2.0,
+        AngleRestraint(atom_i="O", atom_j="Ti", atom_k="O", target_deg=90.0, sigma=2.0,
                        op_index_k=1, translation_k=(0, -1, 0)),
         ValueRestraint(path="phases.0.atoms.1.occ", target=1.0, sigma=0.05)]
     back = Structure.model_validate_json(s.model_dump_json())
@@ -244,7 +244,7 @@ def test_schema_json_round_trip():
 def test_angle_vertex_is_the_middle_atom():
     """The vertex of an i–j–k angle is the *middle* atom j: u = x_i − x_j,
     v = x_k − x_j."""
-    s, table = _triclinic([AngleRestraint(atom_i=0, atom_j=1, atom_k=2,
+    s, table = _triclinic([AngleRestraint(atom_i="A", atom_j="B", atom_k="C",
                                           target_deg=0.0, sigma=1.0,
                                           op_index_i=0, op_index_k=0)])
     model = compile_model(s, LAB, _blank(20.0, 90.0, 0.2), mode="rietveld")
@@ -471,8 +471,8 @@ def test_one_image_shell_finds_the_nearest_image_over_its_domain(kind):
 def _scaled_triclinic(c_w: float):
     """The (b) fixture compiled at a given stage c_w; returns (model, table)."""
     s, table = _triclinic([
-        BondRestraint(atom_i=0, atom_j=1, target=2.0, sigma=0.02, op_index=0),
-        AngleRestraint(atom_i=1, atom_j=0, atom_k=2, target_deg=100.0, sigma=1.0,
+        BondRestraint(atom_i="A", atom_j="B", target=2.0, sigma=0.02, op_index=0),
+        AngleRestraint(atom_i="B", atom_j="A", atom_k="C", target_deg=100.0, sigma=1.0,
                        op_index_i=0, op_index_k=0),
         ValueRestraint(path="phases.0.atoms.1.occ", target=0.9, sigma=0.05),
     ])
@@ -518,7 +518,7 @@ def test_identity_default_is_the_pre_schedule_row():
     """The default takes the identity path: rows are exactly √w·(computed −
     target)/σ, the WP-0406 formula, with no √1.0 round trip in between."""
     s, table = _triclinic([
-        BondRestraint(atom_i=0, atom_j=1, target=2.0, sigma=0.02, op_index=0),
+        BondRestraint(atom_i="A", atom_j="B", target=2.0, sigma=0.02, op_index=0),
         ValueRestraint(path="phases.0.atoms.1.occ", target=0.9, sigma=0.05),
     ])
     # compiled without the argument at all — the pre-WP-1074 call
@@ -554,7 +554,7 @@ def test_restraint_jacobian_matches_fd_under_a_scale():
 
 
 def test_a_negative_scale_is_refused():
-    s, table = _triclinic([BondRestraint(atom_i=0, atom_j=1, target=2.0, sigma=0.02)])
+    s, table = _triclinic([BondRestraint(atom_i="A", atom_j="B", target=2.0, sigma=0.02)])
     with pytest.raises(ValueError, match="restraint_weight_scale"):
         compile_model(s, LAB, _blank(20.0, 90.0, 0.1), mode="rietveld",
                       restraint_weight_scale=-1.0)
@@ -677,7 +677,7 @@ def schedule_inputs():
     pattern = PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
 
     probe = _sched_structure(_SCHED_TRUE, [
-        BondRestraint(atom_i=0, atom_j=j, target=0.0, sigma=1.0,
+        BondRestraint(atom_i="Zr", atom_j=f"O{j}", target=0.0, sigma=1.0,
                       op_index=0, translation=[0, 0, 0]) for j in (1, 2)])
     pm = compile_model(probe, ins, blank, mode="rietveld")
     pt = ParameterTable(probe, ins)
@@ -698,7 +698,7 @@ def _sched_run(pattern, bonds, c_w_first, c_w_second):
     variable.  Returns (result after the first coordinate stage, final result).
     """
     s = _sched_structure(_SCHED_START, [
-        BondRestraint(atom_i=0, atom_j=j, target=bonds[j - 1], sigma=0.02,
+        BondRestraint(atom_i="Zr", atom_j=f"O{j}", target=bonds[j - 1], sigma=0.02,
                       op_index=0, translation=[0, 0, 0]) for j in (1, 2)])
     ref = Refinement(s, _sched_instrument(), history=False)
     ref.run_stage(pattern, Stage("scale_bkg", ["phases.*.scale",
@@ -798,14 +798,14 @@ def _every_kind_model():
     xyz = [(0.40, 0.40, 0.50), (0.55, 0.40, 0.51), (0.60, 0.54, 0.49),
            (0.47, 0.60, 0.52), (0.30, 0.70, 0.30)]
     restraints = [
-        BondRestraint(atom_i=0, atom_j=1, target=1.5, sigma=0.01),
-        AngleRestraint(atom_i=0, atom_j=1, atom_k=2, target_deg=109.5, sigma=1.0),
+        BondRestraint(atom_i="C0", atom_j="C1", target=1.5, sigma=0.01),
+        AngleRestraint(atom_i="C0", atom_j="C1", atom_k="C2", target_deg=109.5, sigma=1.0),
         ValueRestraint(path="phases.0.atoms.4.occ", target=0.9, sigma=0.05),
         # active on both sides: 0–2 is ~2.4 Å, 0–4 ~3.7 Å
-        TetherRestraint(atom_i=0, atom_j=2, max_distance=1.0, sigma=0.01),
-        AntiBumpRestraint(atom_i=0, atom_j=4, min_distance=5.0, sigma=0.01),
-        PlanarityRestraint(atoms=[0, 1, 2, 3], sigma=0.01),
-        TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=10.0, sigma=1.0),
+        TetherRestraint(atom_i="C0", atom_j="C2", max_distance=1.0, sigma=0.01),
+        AntiBumpRestraint(atom_i="C0", atom_j="C4", min_distance=5.0, sigma=0.01),
+        PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01),
+        TorsionRestraint(atoms=["C0", "C1", "C2", "C3"], target_deg=10.0, sigma=1.0),
     ]
     assert {type(r) for r in restraints} == set(get_args(Restraint)), (
         "a restraint kind is missing from this fixture")
@@ -959,7 +959,7 @@ def test_a_joint_fit_of_one_pattern_twice_is_the_single_fit():
     pattern it would be the single fit at twice the weight, which this
     test tells apart."""
     pattern = synthesize_rutile()
-    bond = BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.005)
+    bond = BondRestraint(atom_i="Ti", atom_j="O", target=1.95, sigma=0.005)
     answers = {}
     for weight in (1.0, 2.0):
         s, (ins,) = _joint_rutile([bond.model_copy(update={"weight": weight})], n=1)
@@ -991,7 +991,7 @@ def test_a_joint_stage_weights_its_restraints_by_its_cw():
     from rietx.strategy.staged import RefinementPlan, Stage
 
     pattern = synthesize_rutile()
-    bond = BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.05)
+    bond = BondRestraint(atom_i="Ti", atom_j="O", target=1.95, sigma=0.05)
     free = ["phases.*.scale", "instrument.background.*"]
 
     def plan(c_w):
@@ -1048,7 +1048,7 @@ def test_a_per_pattern_restraint_row_is_scaled_in_every_layout():
     """The residual, the dense Jacobian and the blocked one scale a per-pattern
     restraint row by ``√w_h`` and a shared one not at all."""
     s, instruments = _joint_rutile([
-        BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01),
+        BondRestraint(atom_i="Ti", atom_j="O", target=1.95, sigma=0.01),
         ValueRestraint(path="instrument.zero_shift", target=0.03, sigma=0.002)])
     models = [compile_model(s, ins, _blank(20.0, 80.0, 0.1), mode="rietveld")
               for ins in instruments]
@@ -1071,7 +1071,7 @@ def test_the_stacked_and_blocked_joint_layouts_agree_with_restraints():
     """The blocked Jacobian carries each pattern's restraint rows as a third
     stripe, and its dense twin is the stacked matrix entry for entry (WP-1995)."""
     s, instruments = _joint_rutile([
-        BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01),
+        BondRestraint(atom_i="Ti", atom_j="O", target=1.95, sigma=0.01),
         ValueRestraint(path="instrument.zero_shift", target=0.0, sigma=0.01)])
     models = [compile_model(s, ins, _blank(20.0, 80.0, 0.1), mode="rietveld")
               for ins in instruments]
@@ -1099,7 +1099,7 @@ def test_a_per_pattern_value_restraint_is_each_patterns_own():
     RESTRAINT_TENSION diagnostic is gone, WP-2005)."""
     pattern = synthesize_rutile()
     s, instruments = _joint_rutile([
-        BondRestraint(atom_i=0, atom_j=1, target=_true_ti_o_bond() + 0.10,
+        BondRestraint(atom_i="Ti", atom_j="O", target=_true_ti_o_bond() + 0.10,
                       sigma=0.004),
         ValueRestraint(path="instrument.zero_shift", target=0.08, sigma=0.002)])
     result = JointRefinement(s, instruments).fit(

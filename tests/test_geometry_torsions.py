@@ -628,7 +628,7 @@ def test_no_geometry_outside_rietveld_from_the_verb(mode):
 def _restrained(target: float, phi: float = 179.9):
     cart = chain_at(phi)
     phase = chain_phase(cart)
-    phase.restraints = [TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=target,
+    phase.restraints = [TorsionRestraint(atoms=["A", "B", "C", "D"], target_deg=target,
                                          sigma=0.5, weight=4.0)]
     structure = Structure(phases=[Phase.model_validate(phase.model_dump())])
     table = ParameterTable(structure, LAB)
@@ -650,7 +650,7 @@ def test_the_restraint_row_is_the_circular_difference(phi, target, want):
     assert row == pytest.approx(2.0 * want / 0.5, abs=1e-6)
     report = rst.summarise_restraints(model.restraints, values)
     (r,) = report.rows
-    assert r.kind == "torsion" and r.atoms == [0, 1, 2, 3]
+    assert r.kind == "torsion" and r.atoms == ["A", "B", "C", "D"]
     assert r.deviation == pytest.approx(want, abs=1e-6)
 
 
@@ -679,7 +679,7 @@ def test_a_restraint_on_a_straight_chain_is_refused():
     cart = np.array([[0.0, 0.0, 0.0], [1.5, 0.0, 0.0], [3.0, 0.0, 0.0],
                      [3.5, 1.4, 0.0]]) + 2.0
     phase = chain_phase(cart, cell=(9.0, 9.0, 9.0, 90.0, 90.0, 90.0))
-    phase.restraints = [TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=180.0,
+    phase.restraints = [TorsionRestraint(atoms=["A", "B", "C", "D"], target_deg=180.0,
                                          sigma=1.0)]
     structure = Structure(phases=[Phase.model_validate(phase.model_dump())])
     tt = np.arange(20.0, 40.0, 0.1)
@@ -691,19 +691,19 @@ def test_a_restraint_on_a_straight_chain_is_refused():
 
 def test_the_restraint_schema_refuses_what_it_would_ignore():
     with pytest.raises(ValueError):
-        TorsionRestraint(atoms=[0, 1, 2], target_deg=0.0, sigma=1.0)
+        TorsionRestraint(atoms=["A", "B", "C"], target_deg=0.0, sigma=1.0)
     with pytest.raises(ValueError, match="would be ignored"):
-        TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=0.0, sigma=1.0,
+        TorsionRestraint(atoms=["A", "B", "C", "D"], target_deg=0.0, sigma=1.0,
                          translations=[(0, 0, 0), (1, 0, 0), (0, 0, 0), (0, 0, 0)])
     with pytest.raises(ValueError, match="finite"):
-        TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=float("nan"), sigma=1.0)
-    with pytest.raises(ValueError, match="atoms\\[3\\]=7"):
+        TorsionRestraint(atoms=["A", "B", "C", "D"], target_deg=float("nan"), sigma=1.0)
+    with pytest.raises(ValueError, match=r"'D' as atoms\[3\]"):
         Phase(name="p", space_group="P1", scale=Parameter(value=1.0),
               cell=Cell(**{k: Parameter(value=v) for k, v in zip(
                   CELL_NAMES, CELL, strict=True)}),
               atoms=[Atom(label="A", species="C", x=Parameter(value=0.1),
                           y=Parameter(value=0.1), z=Parameter(value=0.1))],
-              restraints=[TorsionRestraint(atoms=[0, 0, 0, 7], target_deg=0.0,
+              restraints=[TorsionRestraint(atoms=["A", "A", "A", "D"], target_deg=0.0,
                                            sigma=1.0)])
 
 

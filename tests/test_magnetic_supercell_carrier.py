@@ -192,7 +192,7 @@ def _refused_cases() -> dict:
         "texture": {"texture": _texture()},
         "rigid_bodies": {"rigid_bodies": [RigidBody.model_construct(
             name="FeO", atoms=["Fe", "O"])]},
-        "restraints": {"restraints": [BondRestraint(atom_i=0, atom_j=1,
+        "restraints": {"restraints": [BondRestraint(atom_i="Fe", atom_j="O",
                                                     target=2.0, sigma=0.01)]},
         "peak_equations": {"peak_equations": [_peak_equation()]},
         "tables": {"tables": {"G": _table()}},

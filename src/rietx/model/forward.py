@@ -7574,7 +7574,10 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         restraint_items.extend(resolve_structure_restraints(structure))
     pawley = (_build_pawley_block(phases)
               if any(cp.mode == "pawley" for cp in phases) else None)
-    restraints = (CompiledRestraints(restraint_items, restraint_findings)
+    restraints = (CompiledRestraints(
+        restraint_items, restraint_findings,
+        {ip: tuple(a.label for a in phase.atoms)
+         for ip, phase in enumerate(structure.phases) if phase.restraints})
                   if restraint_items else None)
 
     return CompiledModel(

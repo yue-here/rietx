@@ -296,7 +296,7 @@ def test_a_stage_restraint_scale_never_reaches_the_geometry_esds():
 
     _, plain = table_of()
     model, scaled = table_of(
-        restraints=[BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01)],
+        restraints=[BondRestraint(atom_i="Ti", atom_j="O", target=1.95, sigma=0.01)],
         restraint_weight_scale=100.0)
     # the model really is carrying both, or the pin is vacuous
     assert model.restraints is not None and model.restraint_weight_scale == 100.0

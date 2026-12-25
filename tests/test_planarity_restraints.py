@@ -75,7 +75,7 @@ def test_a_known_plane_gives_its_out_of_plane_distances():
     e = 0.03
     xyz = [(0.4, 0.4, 0.5 + e), (0.6, 0.4, 0.5 - e), (0.6, 0.6, 0.5 + e),
            (0.4, 0.6, 0.5 - e)]
-    model, table = _compiled(_phase(xyz, PlanarityRestraint(atoms=[0, 1, 2, 3],
+    model, table = _compiled(_phase(xyz, PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"],
                                                             sigma=0.01)))
     assert model.restraints.n_rows == 4
     rep = summarise_restraints(model.restraints, table.decode(table.x0()))
@@ -84,7 +84,7 @@ def test_a_known_plane_gives_its_out_of_plane_distances():
     assert got == pytest.approx([0.3 * sign, -0.3 * sign, 0.3 * sign, -0.3 * sign],
                                 abs=1e-12)
     assert [r.kind for r in rep.rows] == ["planarity"] * 4
-    assert rep.rows[2].atoms == [2, 0, 1, 3]       # the row's atom first
+    assert rep.rows[2].atoms == ["C2", "C0", "C1", "C3"]       # the row's atom first
     assert rep.restraint_chi2 == pytest.approx(4 * 30.0 ** 2, rel=1e-12)
     # the residual rows are the same numbers the report gives
     n_data = len(model.tt)
@@ -95,7 +95,7 @@ def test_a_known_plane_gives_its_out_of_plane_distances():
 def test_a_flat_set_has_zero_rows():
     xyz = [(0.4, 0.4, 0.5), (0.6, 0.41, 0.5), (0.62, 0.6, 0.5), (0.4, 0.63, 0.5),
            (0.5, 0.7, 0.5)]
-    model, table = _compiled(_phase(xyz, PlanarityRestraint(atoms=list(range(5)),
+    model, table = _compiled(_phase(xyz, PlanarityRestraint(atoms=[f"C{k}" for k in range(5)],
                                                             sigma=0.01)))
     rep = summarise_restraints(model.restraints, table.decode(table.x0()))
     assert max(abs(r.computed) for r in rep.rows) < 1e-12
@@ -122,7 +122,7 @@ def test_the_eigenvector_derivative_matches_a_central_difference():
     buckled six-ring: the exact eigenvector derivative (Magnus 1985)."""
     xyz = [(0.10, 0.20, 0.30), (0.25, 0.22, 0.31), (0.30, 0.35, 0.28),
            (0.20, 0.45, 0.33), (0.07, 0.38, 0.27), (0.02, 0.27, 0.35)]
-    _fd_check(_phase(xyz, PlanarityRestraint(atoms=list(range(6)), sigma=0.02),
+    _fd_check(_phase(xyz, PlanarityRestraint(atoms=[f"C{k}" for k in range(6)], sigma=0.02),
                      cell=_cell(7.1, 8.3, 9.2, 81.0, 97.0, 104.0, vary=True),
                      vary=True))
 
@@ -131,7 +131,7 @@ def test_the_derivative_holds_through_a_symmetry_image():
     """A ring across an inversion centre: three atoms and their −x images
     (op 1 of P-1), so each atom enters two rows through R = −I."""
     xyz = [(0.62, 0.45, 0.52), (0.58, 0.60, 0.47), (0.44, 0.63, 0.53)]
-    restraint = PlanarityRestraint(atoms=[0, 1, 2, 0, 1, 2], sigma=0.02,
+    restraint = PlanarityRestraint(atoms=["C0", "C1", "C2", "C0", "C1", "C2"], sigma=0.02,
                                    op_indices=[0, 0, 0, 1, 1, 1],
                                    translations=[(0, 0, 0)] * 3 + [(1, 1, 1)] * 3)
     phase = _phase(xyz, restraint, sg="P-1", vary=True,
@@ -149,7 +149,7 @@ def test_the_derivative_holds_through_a_symmetry_image():
 def test_a_line_is_refused_by_name():
     xyz = [(0.1, 0.1, 0.1), (0.2, 0.2, 0.2), (0.3, 0.3, 0.3), (0.45, 0.45, 0.45)]
     with pytest.raises(ValueError, match="lie on a line"):
-        _compiled(_phase(xyz, PlanarityRestraint(atoms=[0, 1, 2, 3], sigma=0.01)))
+        _compiled(_phase(xyz, PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01)))
 
 
 def test_a_set_with_no_flattest_direction_is_refused_for_that_reason():
@@ -159,14 +159,14 @@ def test_a_set_with_no_flattest_direction_is_refused_for_that_reason():
     xyz = [(0.5 - c, 0.5 - c, 0.5 - c), (0.5 + c, 0.5 + c, 0.5 - c),
            (0.5 + c, 0.5 - c, 0.5 + c), (0.5 - c, 0.5 + c, 0.5 + c)]
     with pytest.raises(ValueError, match="no direction is uniquely the flattest"):
-        _compiled(_phase(xyz, PlanarityRestraint(atoms=[0, 1, 2, 3], sigma=0.01)))
+        _compiled(_phase(xyz, PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01)))
 
 
 def test_three_atoms_and_a_short_image_list_are_refused():
     with pytest.raises(ValueError):
-        PlanarityRestraint(atoms=[0, 1, 2], sigma=0.01)
+        PlanarityRestraint(atoms=["C0", "C1", "C2"], sigma=0.01)
     with pytest.raises(ValueError, match="one per atom"):
-        PlanarityRestraint(atoms=[0, 1, 2, 3], sigma=0.01, op_indices=[0, 0])
+        PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01, op_indices=[0, 0])
 
 
 # ---------------------------------------------------------- the positive arm
@@ -182,7 +182,7 @@ def _ring(buckle: float, restrained: bool) -> Structure:
                           z=P(value=0.5 + z / 9.0)))
     atoms.append(Atom(label="Br1", species="Br", x=P(value=0.10),
                       y=P(value=0.15), z=P(value=0.20)))
-    restraints = ([PlanarityRestraint(atoms=list(range(6)), sigma=0.001)]
+    restraints = ([PlanarityRestraint(atoms=[f"C{k}" for k in range(6)], sigma=0.001)]
                   if restrained else [])
     return Structure(phases=[Phase(name="r", space_group="P1",
                                    cell=_cell(7.0, 8.0, 9.0), atoms=atoms,
@@ -267,15 +267,14 @@ def _torsion_phase(angle: float) -> Phase:
 
 def test_a_torsion_that_carries_an_atom_inside_r0_is_named():
     start = _torsion_phase(0.0)
-    labels = [a.label for a in start.atoms]
-    listed = {(labels[r.atom_i], labels[r.atom_j]) for r in start.restraints}
+    listed = {(r.atom_i, r.atom_j) for r in start.restraints}
     assert listed == {("Li1", "O3")}             # the list holds one contact
     assert stale_anti_bump_pairs(start) == []
     turned = _torsion_phase(180.0)
     stale = stale_anti_bump_pairs(turned)
     assert len(stale) == 1
     i, j, d, r0 = stale[0]
-    assert {labels[i], labels[j]} == {"Li1", "O2"}
+    assert {i, j} == {"Li1", "O2"}
     assert d == pytest.approx(1.8, abs=1e-9) and r0 == 2.0
 
 
@@ -407,7 +406,7 @@ def test_a_symmetry_copy_of_a_listed_contact_is_not_named():
 
 
 def test_restraint_rows_survive_a_json_round_trip():
-    r = PlanarityRestraint(atoms=[0, 1, 2, 0], sigma=0.01, op_indices=[None, 0, 0, 1],
+    r = PlanarityRestraint(atoms=["C0", "C1", "C2", "C0"], sigma=0.01, op_indices=[None, 0, 0, 1],
                            translations=[(0, 0, 0)] * 3 + [(1, 0, 0)])
     ph = _phase([(0.1, 0.2, 0.3)] * 3, r)
     assert Phase.model_validate_json(ph.model_dump_json()).restraints[0] == r
@@ -437,8 +436,8 @@ def _bonded_c(listed_bond: bool) -> Structure:
                scale=P(value=1e-3, min=0.0))
     rows = anti_bump_restraints(ph, {("C", "C"): 3.3}, margin=0.5)
     if not listed_bond:
-        rows = [r for r in rows if {r.atom_i, r.atom_j} != {0, 1}]
-    assert any({r.atom_i, r.atom_j} == {2, 3} for r in rows)
+        rows = [r for r in rows if {r.atom_i, r.atom_j} != {"C1", "C2"}]
+    assert any({r.atom_i, r.atom_j} == {"C3", "C4"} for r in rows)
     return Structure(phases=[ph.model_copy(update={"restraints": rows})])
 
 
@@ -448,14 +447,14 @@ def test_a_pair_left_out_on_purpose_is_not_named_but_a_drifted_one_is():
     the starting coordinates it does not.  C5 walking in from 4 Å to 2.5 Å of C3
     is named either way."""
     ph = _bonded_c(False).phases[0]
-    assert [(i, j) for i, j, _, _ in stale_anti_bump_pairs(ph)] == [(0, 1)]
+    assert [(i, j) for i, j, _, _ in stale_anti_bump_pairs(ph)] == [("C1", "C2")]
     since = anti_bump_contact_keys(ph)
     assert stale_anti_bump_pairs(ph, since=since) == []
     moved = ph.model_copy(update={"atoms": [
         *ph.atoms[:4],
         ph.atoms[4].model_copy(update={"y": P(value=0.70 + 2.5 / 12)})]})
     stale = stale_anti_bump_pairs(moved, since=since)
-    assert [(i, j) for i, j, _, _ in stale] == [(2, 4)]
+    assert [(i, j) for i, j, _, _ in stale] == [("C3", "C5")]
     assert stale[0][2] == pytest.approx(2.5)
 
 
@@ -506,7 +505,7 @@ def _ten_ring_beside_its_image() -> Phase:
                           z=P(value=2.0 * math.sin(t) / 20.0)))
     return Phase(name="p", space_group="P-1", cell=_cell(20.0, 20.0, 20.0),
                  atoms=atoms, scale=P(value=1e-3),
-                 restraints=[PlanarityRestraint(atoms=list(range(10)), sigma=0.01)])
+                 restraints=[PlanarityRestraint(atoms=[f"C{k}" for k in range(10)], sigma=0.01)])
 
 
 def test_a_big_plane_stays_in_one_molecule_beside_a_close_neighbour():
@@ -517,20 +516,20 @@ def test_a_big_plane_stays_in_one_molecule_beside_a_close_neighbour():
     assert max(abs(r.computed) for r in rep.rows) < 1e-12
 
 
-def test_planarity_indices_are_range_checked_like_bond_indices():
-    for bad in (-1, 4):
-        with pytest.raises(ValueError, match="atoms\\[3\\]"):
+def test_planarity_labels_are_checked_like_bond_labels():
+    for bad in ("C4", "3"):
+        with pytest.raises(ValueError, match=f"'{bad}' as atoms\\[3\\]"):
             _phase([(0.1, 0.2, 0.3), (0.2, 0.3, 0.4), (0.3, 0.1, 0.2),
                     (0.4, 0.4, 0.1)],
-                   PlanarityRestraint(atoms=[0, 1, 2, bad], sigma=0.01))
+                   PlanarityRestraint(atoms=["C0", "C1", "C2", bad], sigma=0.01))
 
 
 def test_a_translation_with_no_operation_is_refused_rather_than_ignored():
     with pytest.raises(ValueError, match="no op_index"):
-        PlanarityRestraint(atoms=[0, 1, 2, 3], sigma=0.01,
+        PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01,
                            translations=[(0, 0, 0), (1, 0, 0), (0, 0, 0), (0, 0, 0)])
     # the first entry's translation is honoured, so it stays legal
-    PlanarityRestraint(atoms=[0, 1, 2, 3], sigma=0.01,
+    PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01,
                        translations=[(1, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)])
 
 
@@ -545,7 +544,7 @@ def test_a_normal_perpendicular_to_the_frozen_one_keeps_its_rows():
     xyz = np.array([(0.4, 0.4, 0.53), (0.6, 0.4, 0.47), (0.6, 0.6, 0.53),
                     (0.4, 0.6, 0.47)])      # the scatter is diagonal: normal = ±z
     model, table = _compiled(_phase(
-        [tuple(v) for v in xyz], PlanarityRestraint(atoms=[0, 1, 2, 3], sigma=0.01)))
+        [tuple(v) for v in xyz], PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01)))
     plane = model.restraints.items[0]
     plane.normal = np.array([1.0, 0.0, 0.0])        # the true normal is ~z
     d = np.asarray(_plane_distances(plane, table.decode(table.x0())), dtype=float)
@@ -566,7 +565,7 @@ def test_the_listing_cap_changes_the_message_and_nothing_else(monkeypatch):
     from rietx.model import restraints
 
     phase = _torsion_phase(180.0)
-    fake = [(0, 1, 1.0 + 0.1 * k, 2.0) for k in range(1, 8)]      # 7 stale pairs
+    fake = [(phase.atoms[0].label, phase.atoms[1].label, 1.0 + 0.1 * k, 2.0) for k in range(1, 8)]      # 7 stale pairs
     monkeypatch.setattr(restraints, "stale_anti_bump_pairs", lambda *a, **k: list(fake))
     structure = types.SimpleNamespace(phases=[phase])
     got = {}
