@@ -64,9 +64,11 @@ Four steps, each on the same pattern and range:
 1. One shared profile fit of the absence-free lattice group, as the Pawley validation runs it ([The Pawley validation](indexing.md#the-pawley-validation)): the background, one peak-position parameter, then `W`, then `U`, `V`, `X` and `Y`.
    Every class is then fitted with that instrument frozen, so no class can make up for a missing reflection with a wider neighbour.
 2. The reference fit: the absence-free class under the same one-stage protocol as every other class, so all the χ² values compare.
-3. One Pawley fit per class, fewest absences first, freeing the background and every declared hump and nothing else.
+3. One Pawley fit per class, fewest absences first, freeing the background and every declared hump and nothing else, and ending in a closing stage.
+   The closing stage computes each peak until 0.1 % of its area is left, where the first pass stops at 2 %, so the tail a neighbour leaves at a forbidden position is in the model step 4 reads.
    A class some of whose forbidden lines cannot be tested gets a second fit: the lattice group less only its testable forbidden lines, which is what the class is scored on.
-4. The absence test at each class's testable forbidden positions, read against that class's own calculated pattern: a position carrying intensity the class cannot account for refutes it, with the reflection named.
+4. The absence test at each class's forbidden positions, read against that class's own calculated pattern: a position carrying intensity the class cannot account for refutes it, with the reflection named.
+   [Which forbidden positions count](#which-forbidden-positions-count) says what it asks where a neighbour's tail fills the window.
 
 Each class is scored against the reference by ΔBIC {cite}`schwarz1978` and by Hamilton's ratio test {cite}`hamilton1965`, with the class's testable absences as the parameters removed.
 The ranking is a nested comparison and not lowest Rwp, because a class with fewer absences has more reflections and always fits at least as well.
@@ -186,7 +188,10 @@ The screen's diagnostics say what the answer is and why it may not be one.
 
 Removing one testable line can buy a class ΔBIC ln N at most, about 8 at a few thousand channels, so a position that shows nothing is worth ln N and no more.
 Two such positions never decide, and the d positions where the classes differ carry about d of χ² by chance, so the bar is 2·ln N + d, which grows with N where a fixed margin would not.
-When the runner-up is inside it, `EXTINCTION_SYMBOL_AMBIGUOUS` gives the bar and names the tested positions the two classes differ at, which is where counting longer would separate them.
+When the runner-up is inside it, `EXTINCTION_SYMBOL_AMBIGUOUS` gives the bar and names the tested positions the two classes differ at.
+A line seen at one of them settles it.
+A position that stays empty adds no more than ln N however long you count, and the neighbours' tails rise over the detection threshold with the counts, so a longer count can test fewer positions.
+A wider range or narrower peaks test more.
 
 Otherwise it returns `None`, with the reason in `ExtinctionScreen.diagnostics`.
 With a declared prior, only classes it leaves a member in can be returned and the margin is taken to the next such class; a class the prior emptied that the data prefer by the decisive margin makes it abstain.
@@ -209,7 +214,7 @@ A returned class still lists every space group it admits, and nothing in the pac
 | `ExtinctionCandidate.n_lines` | distinct lines this class predicts in range |
 | `ExtinctionCandidate.n_absent` | lines of the lattice group this class forbids |
 | `ExtinctionCandidate.n_testable` | of those, the ones the data can check; `None` when the class was not fitted or its own fit raised |
-| `ExtinctionCandidate.n_present` | testable forbidden positions carrying intensity: the refutation |
+| `ExtinctionCandidate.n_present` | forbidden positions carrying intensity the class cannot account for: the refutation. It counts positions a neighbour's tail fills too, so it can exceed `n_testable` |
 | `ExtinctionCandidate.forbidden_hkl`, `ExtinctionCandidate.forbidden_two_theta` | which reflections those are, and where, ° 2θ to four decimals |
 | `ExtinctionCandidate.tested_hkl`, `ExtinctionCandidate.tested_two_theta` | every testable forbidden position, one reflection each, so a reader can see where two classes differ; empty before the class is fitted |
 | `ExtinctionCandidate.rwp`, `ExtinctionCandidate.gof` | the class's own Pawley fit; infinite when it was not fitted or its fit raised |
@@ -249,6 +254,10 @@ A window carrying a neighbour's tail measures how well that tail is modelled, no
 Measured on the corundum pattern over 20–90°: at sham positions 1–3 FWHM from an allowed line, where no reflection of any kind is predicted, the same 3σ test fired on 40–50 % of probes and reached 24.7σ, on the low-angle flank only, which is the unmodelled axial tail.
 Requiring the model to be quiet means no error in a neighbour's tail, not even a total one, can manufacture a refutation.
 
+A filled window is never evidence for an absence, but it can still refute.
+There the test subtracts the calculated tail twice, so the position refutes only when it holds more than a tail wrong by all of itself would leave, by the same detection threshold.
+On synthetic PbSO₄ (`P n m a`, 0.7 Å, 10⁵ counts at the strongest channel) the class `P c - a` forbids (0 1 1), its neighbour's tail puts 7σ in the window, and the pattern holds 598σ there.
+
 Only testable absences enter the comparison too.
 A class whose extra absences all hide under allowed neighbours would otherwise win on parsimony alone, with no measurement behind it.
 
@@ -256,7 +265,7 @@ Refutation is one-sided by construction.
 A class asserts absences, so intensity where it forbids one contradicts it; a class claiming too few absences asserts nothing the data can falsify, and is outranked rather than refuted.
 A fit that raised refutes nothing, since a solver failure is no evidence about the absences.
 It leaves its class without a score (`screened` is `False`), and `EXTINCTION_SYMBOL_AMBIGUOUS` names the error.
-A testable position carrying intensity refutes a class whatever its ΔBIC.
+A forbidden position carrying intensity refutes a class whatever its ΔBIC.
 A single refuting position can still be an impurity line rather than a violated absence, so check it against the candidate's unmatched observed lines (`PawleyValidation.unmatched_observed_two_theta`) before dropping the class.
 
 ## Declaring what the chemistry rules out
@@ -324,7 +333,7 @@ On the GSAS-II fluorapatite tutorial pattern over 15–90°, the screen enumerat
 It ranks `P 63 - -` first, whose members are `P 63`, `P 63/m` and `P 63 2 2`, with one condition, `00l: l = 2n`; every other class but `P - - -` is refuted by named reflections.
 `best_or_none` returns `None`.
 The class rests on one testable absence, (0 0 5) at 68.0°, since (0 0 3) sits in a stronger neighbour's tail, and one line can move ΔBIC by ln N = 8.2 at most, under the bar of 2·ln N + 1 = 17.5.
-`EXTINCTION_SYMBOL_AMBIGUOUS` names that position, where counting longer would decide.
+`EXTINCTION_SYMBOL_AMBIGUOUS` names that position.
 The mirror and the twofold axes that separate the three members produce no absences, so no counting time distinguishes them, and both `EXTINCTION_GROUPS_NOT_SEPARABLE` and `LAUE_CLASS_NOT_SEPARABLE` say so, the last because `P 63 2 2` sits in a different Laue class from the other two.
 Declared enantiopure, the same screen ranks `P 63 - -` first holding `P 63` and `P 63 2 2`.
 

@@ -15347,7 +15347,8 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-21"),
     Row("EXTINCTION_SYMBOL_AMBIGUOUS.suggestion", "suggestion", tier=1, ambiguity=2, value=4,
         evidence=("arithmetic: each names the measurement or rerun that would add the missing "
-                  "evidence for the reason given (counts at the disputed positions, range, a "
+                  "evidence for the reason given (range, narrower peaks, counts only where a "
+                  "line may hide, since an empty position moves the BIC by ln N at most, a "
                   "finished screen, the cell and wavelength); picks no class")),
     Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read export_loss.not_written: it passes on its caller's words, and "

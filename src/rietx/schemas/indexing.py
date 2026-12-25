@@ -2402,7 +2402,7 @@ class ExtinctionCandidate(Base):
     class still allows, or sit in a window this class's own fit already fills
     with a neighbour's tail, and none of the three is an observation.
     :attr:`n_present` is the refutation: a forbidden position that carries
-    intensity.
+    intensity the class's own fit cannot account for.
     """
 
     #: IT-style extinction symbol, **derived** from the class members rather than
@@ -2464,8 +2464,10 @@ class ExtinctionCandidate(Base):
     #: a geometric count published in the meantime would be an over-estimate
     #: reading as a measurement.
     n_testable: int | None = None
-    #: testable forbidden positions carrying net intensity above the fitted
-    #: background — each one refutes the class
+    #: forbidden positions carrying intensity the class's own fit cannot account
+    #: for — each one refutes the class.  A window a neighbour's tail fills is
+    #: not in :attr:`n_testable` and still counts here once it holds more than
+    #: that tail's total failure would leave (WP-1910), so this can exceed it
     n_present: int = 0
     #: the refuting reflections, so the refutation can be checked in the pattern
     forbidden_hkl: list[tuple[int, int, int]] = Field(default_factory=list)
