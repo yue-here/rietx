@@ -96,12 +96,12 @@ The second column is a Lorentzian size width whose true value is its floor of 0.
 |---|---|---|
 | σ right, unit weights | 97 % | 100 % |
 | X-ray σ stated at half its size | 99 % | 100 % |
-| The same, with `weights=[0.25, 1]` | 97 % | 100 % |
-| σ right, `weights=[1, 4]` | 94 % | 99 % |
+| The same, with `weights=[0.25, 1]` | 98 % | 100 % |
+| σ right, `weights=[1, 4]` | 92 % | 99 % |
 
 The first row is above 95 % because f was 1.12 here, which widens every esd and interval.
 One χ²<sub>red</sub> × f² scales the whole sum, so the interval is off where one pattern's σ is misstated and the other's is not, or where `weights` upsets a right balance.
-In the last row the oxygen x fell to 87 %.
+In the last row the oxygen x fell to 86 %.
 The joint esd is off by the same ratio ([An interval from a joint fit](../theory/esds.md#an-interval-from-a-joint-fit)).
 Before you quote either one, multiply each pattern's own χ²<sub>red</sub>, in `RefinementResult.patterns`, by its weight: the two hold where the products agree.
 
