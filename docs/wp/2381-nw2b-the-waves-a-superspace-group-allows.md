@@ -189,6 +189,18 @@ refused.
 
 ## Handover log
 
+- **2026-12-25** — three wrong or missing answers are fixed (PR #2470). A bare symbol with two
+  origin choices was read at the first in silence: with the origin-2 coordinates papers print for a
+  ZrCuSiAs-type compound, `P 4/n m m` gave the three sites multiplicities 4, 4 and 8 where they have
+  2, 2 and 2. Both functions now warn and quote the multiplicities under each choice. The whole
+  orbit of a site in a centred cell can be named, as a table may print it; it was refused. So was the
+  orbit the function itself returns for a site less than `SITE_TOL` (1e-4) off a special position,
+  whose members lie closer together than the tolerance: a name now means the nearest member. A
+  tolerance that is negative, infinite or not a number is refused by name; two of the three never
+  returned. The counts were checked by a second route that shares no function with this one (random
+  waves on every atom, each operation applied in real space): 22 356 checks over 38 parent and line
+  pairs and 189 other groups, none wrong. Left: `magnetic_representation` and `candidates` still read a
+  bare two-origin symbol in silence, which is a separate change. The topic stays not yet validated.
 - **2026-12-24** — two faults in `candidate_groups` are fixed (PR #2470), so its counts can be
   compared between candidates. Before, a group that splits a site's orbit was credited with the
   parameters of one part only: on P4/mmm (0, 0, γ), a moment on the general position, n = 1, all

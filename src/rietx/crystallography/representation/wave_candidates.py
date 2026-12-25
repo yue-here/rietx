@@ -30,6 +30,7 @@ from ..superspace.constraints import (
     _require_harmonic,
     _require_kind,
     _require_position,
+    _require_space_group,
     _site_frame,
     _warn_bare_symbol,
 )
@@ -78,7 +79,9 @@ class WaveCandidate:
     ``orbits`` maps a site label to the orbits its parent orbit splits into
     under ``group`` (:class:`SplitOrbit`; one when it does not split), the
     first holding the given position.  Their multiplicities sum to the
-    parent orbit's.
+    parent orbit's.  They are the orbits of the position snapped under the parent
+    group: for the waves pass :class:`SplitOrbit`'s ``position`` and ``tol``, since
+    ``group`` can snap a given position that is slightly off a special one elsewhere.
     """
 
     group: SuperspaceGroup
@@ -221,6 +224,7 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     tolerance to read it back at.
     """
     kind = _require_kind(kind)
+    _require_space_group(space_group)
     if isinstance(harmonics, (int, np.integer)):
         raise TypeError(f"harmonics is a sequence of integers n >= 1, such as "
                         f"({int(harmonics)},), not the bare integer {harmonics!r}")

@@ -723,7 +723,7 @@ def test_a_bare_symbol_with_two_origins_warns_with_what_each_implies():
                       r"P 4/n m m:1 → 4, 4, 8; P 4/n m m:2 → 2, 2, 2"):
         bare = _p4nmm("P 4/n m m")
     with pytest.warns(UserWarning, match="allowed_waves names space group"):
-        allowed_waves(bare[0].group, ORIGIN_2["Fe"], space_group="P 4/n m m",
+        allowed_waves(bare.groups[0].group, ORIGIN_2["Fe"], space_group="P 4/n m m",
                       harmonic=1, kind="magnetic")
 
 
@@ -731,7 +731,7 @@ def test_a_symbol_that_names_its_setting_or_has_one_does_not_warn():
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
         named = _p4nmm("P 4/n m m:2")
-        allowed_waves(named[0].group, ORIGIN_2["Fe"], space_group="P 4/n m m:2",
+        allowed_waves(named.groups[0].group, ORIGIN_2["Fe"], space_group="P 4/n m m:2",
                       harmonic=1, kind="magnetic")
         candidate_groups("C m c m", "(0,β,0)", lambdas=[Fraction(696, 1000)],
                          kind="magnetic", sites=[COLIN_HO])
@@ -790,10 +790,10 @@ def test_one_position_as_sites_or_a_bare_harmonic_is_refused_by_name():
 #: Not one position: two under one label, too few numbers, and values that are not
 #: finite (a NaN image equals nothing, itself included, so the orbit walk cannot end).
 NOT_A_POSITION = [[(0, 0, 0), (0.5, 0.5, 0.5)], (0.1, 0.2), (np.nan, 0, 0), (np.inf, 0, 0),
-                  (None, 0, 0), ("x", 0, 0)]
+                  (None, 0, 0), ("x", 0, 0), (10**400, 0, 0), (1.7e308, -1.7e308, 0)]
 
 
-@pytest.mark.parametrize("bad", NOT_A_POSITION, ids=repr)
+@pytest.mark.parametrize("bad", NOT_A_POSITION, ids=lambda b: repr(b)[:20])
 def test_a_site_that_is_not_three_finite_numbers_is_refused_by_name(bad, monkeypatch):
     def walk(*args, **kwargs):
         raise AssertionError("the orbit walk was reached")
@@ -806,6 +806,58 @@ def test_a_site_that_is_not_three_finite_numbers_is_refused_by_name(bad, monkeyp
     with pytest.raises(ValueError, match="site .*three finite numbers"):
         allowed_waves(found.groups[0].group, bad, space_group="P 4", harmonic=1,
                       kind="magnetic")
+
+
+@pytest.mark.parametrize("tol", [np.nan, np.inf, -1e-4, None, "1e-4"], ids=repr)
+def test_a_tolerance_no_image_can_meet_is_refused_before_the_walk(tol, monkeypatch):
+    """At a negative or NaN tolerance an image does not match itself, so the walk
+    would not end."""
+    def walk(*args, **kwargs):
+        raise AssertionError("the orbit walk was reached")
+    found = candidate_groups("P 4", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic", sites=[])
+    monkeypatch.setattr(cs, "_coset_images", walk)
+    with pytest.raises(ValueError, match="tol is a finite number >= 0"):
+        allowed_waves(found.groups[0].group, (0.1, 0.2, 0.3), space_group="P 4",
+                      harmonic=1, kind="magnetic", tol=tol)
+
+
+@pytest.mark.parametrize("bad", [164, None], ids=repr)
+def test_a_space_group_that_is_neither_symbol_nor_group_is_refused_by_name(bad):
+    with pytest.raises(TypeError, match="space_group is a symbol"):
+        candidate_groups(bad, "(0,0,γ)", lambdas=LAMBDA, kind="magnetic", sites=[])
+    with pytest.raises(TypeError, match="space_group is a symbol"):
+        allowed_waves(group("(0,0,γ)", FIG4), (0, 0.21, 0), space_group=bad,
+                      harmonic=1, kind="magnetic")
+
+
+@pytest.mark.parametrize("x", [(1e-4, 0, 0), (0.7e-4, 0, 0)])
+def test_members_closer_than_the_tolerance_are_named_back_one_to_one(x):
+    """Off the fourfold axis by less than ``SITE_TOL``, the members of an orbit lie
+    within the tolerance of each other: a name means the nearest one."""
+    kw = dict(space_group="P 4/m m m", harmonic=1, kind="magnetic")
+    close = 0
+    for c in candidate_groups("P 4/m m m", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic",
+                              sites=[x]).groups:
+        whole = allowed_waves(c.group, x, **kw)
+        close += len(whole.orbit) > 1
+        named = [m.position for m in reversed(whole.orbit)]
+        again = allowed_waves(c.group, x, orbit=named, **kw)
+        for m, w in zip(again.orbit, reversed(whole.orbit), strict=True):
+            np.testing.assert_array_equal(m.position, w.position)
+            np.testing.assert_array_equal(m.basis, w.basis)
+    assert close
+
+
+def test_a_split_orbit_can_be_named_as_a_table_prints_it():
+    """Read at the record's ``tol``, a rounding error in the names is not a mismatch."""
+    c = candidate_groups("P 6", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic",
+                         sites=[(1 / 3, 2 / 3, 0.11)]).groups[0]
+    o = c.orbits[0][0]
+    named = [(0.6667, 0.3333, 0.11), (0.3333, 0.6667, 0.11)]
+    w = allowed_waves(c.group, o.position, space_group="P 6", harmonic=1,
+                      kind="magnetic", tol=o.tol, orbit=named)
+    assert [tuple(m.position) for m in w.orbit] == named
+    assert (len(w.orbit), w.n_free) == (o.multiplicity, o.counts[1])
 
 
 def test_a_named_orbit_may_be_any_iterable():

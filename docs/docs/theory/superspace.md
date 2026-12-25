@@ -295,8 +295,8 @@ orbit. It has 48 where the group splits them into eight orbits of two.
 
 Some irreps are not built: those that an operation taking $\mathbf{k}$ to
 $-\mathbf{k}$ pairs with a different irrep, as inversion does with the two
-complex irreps of $P4/m$ along $(0,0,\gamma)$, and those whose intertwiner
-between the two arms squares to the wrong sign, as on $P\bar4$ along
+complex irreps of $P4/m$ along $(0,0,\gamma)$, and those where the
+matrix relating the two arms squares to the wrong sign, as on $P\bar4$ along
 $(0,0,\gamma)$. Each is named with its reason, and the list is then marked
 incomplete. A line where no irrep can be built is refused. The list is not
 ranked.

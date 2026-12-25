@@ -89,6 +89,7 @@ import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from numbers import Real
 
 import gemmi
 import numpy as np
@@ -97,6 +98,7 @@ from ..._nearmiss import check_choice
 from ..symmetry import (
     _COINCIDENCE_TOL,
     SITE_TOL,
+    OperatorGroup,
     _coset_images,
     _group_arrays,
     _snapped_stabilizer,
@@ -312,15 +314,32 @@ def _require_group(group) -> SuperspaceGroup:
 
 def _require_position(site, name: str) -> np.ndarray:
     """``site`` as one fractional position, refused by ``name`` when it is not three
-    finite numbers (a NaN image matches nothing, so the orbit walk would not end)."""
+    finite numbers (a NaN image matches nothing, so the orbit walk would not end) or
+    is so large that a float keeps no fraction of it (its images can overflow)."""
     try:
         x = np.asarray(site, dtype=float)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         x = np.empty(0)
-    if x.shape != (3,) or not np.isfinite(x).all():
+    if (x.shape != (3,) or not np.isfinite(x).all()
+            or np.spacing(np.abs(x)).max() > _COINCIDENCE_TOL):
         raise ValueError(f"{name} is one fractional position, three finite numbers, "
                          f"not {site!r}")
     return x
+
+
+def _require_tol(tol) -> float:
+    """``tol``, refused where an image would not match itself (negative or NaN: the
+    orbit walk would not end) and where every operation would fix the site (infinite)."""
+    if not isinstance(tol, Real) or not np.isfinite(tol) or tol < 0:
+        raise ValueError(f"tol is a finite number >= 0, a distance in fractional "
+                         f"coordinates (default {SITE_TOL:g}), not {tol!r}")
+    return float(tol)
+
+
+def _require_space_group(space_group) -> None:
+    if not isinstance(space_group, (str, gemmi.SpaceGroup, OperatorGroup)):
+        raise TypeError(f"space_group is a symbol such as 'P 4/n m m:2' or a group "
+                        f"object, not {space_group!r}")
 
 
 def _require_harmonic(harmonic) -> int:
@@ -386,7 +405,7 @@ def _warn_bare_symbol(space_group, sites, *, caller: str) -> None:
     if not found:
         return
     taken, others = setting_alternatives(space_group)
-    sites = [np.asarray(s, dtype=float).reshape(3) for s in sites]
+    sites = list(sites)
     sizes = ""
     if sites and not any(s.endswith((":H", ":R")) for s in (taken, *others)):
         sizes = " Images each site has in the cell: " + "; ".join(
@@ -408,6 +427,15 @@ def _hits(images: np.ndarray, p: np.ndarray, tol: float) -> list[int]:
     return [int(i) for i in np.flatnonzero(np.all(np.abs(d) <= tol, axis=1))]
 
 
+def _nearest(images: np.ndarray, p: np.ndarray, tol: float) -> int | None:
+    """Index of the image nearest ``p``, or ``None`` when none is within ``tol``."""
+    d = images - p
+    d -= np.round(d)
+    far = np.abs(d).max(axis=1)
+    i = int(far.argmin())
+    return i if far[i] <= tol else None
+
+
 def _match_orbit(images: np.ndarray, named, centring: np.ndarray, tol: float) -> list[int]:
     """Index of the image each named position is.
 
@@ -416,28 +444,32 @@ def _match_orbit(images: np.ndarray, named, centring: np.ndarray, tol: float) ->
     members of an A-centred group); both are accepted.  Every named position
     must be a member and be named once, and the named ones and their centring
     images must cover the orbit.  A list that names some centring images and not
-    others is neither form, and is refused.
+    others is neither form, and is refused.  A name means the nearest member within
+    ``tol``, or within :data:`SITE_TOL` where that is larger: a printed position
+    carries its rounding whatever tolerance the site was read at, and the members of
+    a site just off a special position lie closer together than either.
     """
+    tol = max(tol, SITE_TOL)
     taken: list[int] = []
     covered: set[int] = set()
     image_of_earlier = None
     for p in named:
-        hit = _hits(images, p, tol)
-        if not hit:
+        hit = _nearest(images, p, tol)
+        if hit is None:
             raise ValueError(
                 f"position {tuple(round(float(x), 6) for x in p)} named in orbit is "
                 f"not on the orbit of this site, whose {len(images)} members are "
                 f"{[tuple(round(float(x), 6) for x in im) for im in images]}: the site "
                 f"and the named orbit are different orbits, or in different settings")
-        if hit[0] in taken:
+        if hit in taken:
             raise ValueError(
                 f"position {tuple(round(float(x), 6) for x in p)} named in orbit is "
                 f"the same member as an earlier one")
-        if hit[0] in covered and image_of_earlier is None:
+        if hit in covered and image_of_earlier is None:
             image_of_earlier = tuple(round(float(x), 6) for x in p)
-        taken.append(hit[0])
+        taken.append(hit)
         for c in centring:
-            covered.update(_hits(images, p + c, tol))
+            covered.update(_hits(images, images[hit] + c, _COINCIDENCE_TOL))
     if len(covered) != len(images):
         missing = [tuple(round(float(x), 6) for x in images[i])
                    for i in range(len(images)) if i not in covered]
@@ -491,8 +523,10 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
     ``orbit``, when given, is the orbit's positions as the caller lists them
     (a published table's order); each must be a member, all members must be
     named (whole, or modulo the centring translations as tables print it),
-    and the result follows that order.  ``tol`` is the site tolerance
-    of :func:`rietx.crystallography.symmetry.site_orbit`.
+    and the result follows that order.  A name means the nearest member, within
+    ``tol`` or :data:`~rietx.crystallography.symmetry.SITE_TOL`, whichever is larger.
+    ``tol`` is the site tolerance of
+    :func:`rietx.crystallography.symmetry.site_orbit`, a finite number ≥ 0.
 
     Returns an :class:`AllowedWaves`: the representative's free (cos, sin)
     basis and every orbit member's map.  The orbit is ``group``'s, which is a
@@ -511,6 +545,8 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
     g = _require_group(group)
     n = _require_harmonic(harmonic)
     kind = _require_kind(kind)
+    tol = _require_tol(tol)
+    _require_space_group(space_group)
     if transform is not None:
         if not isinstance(transform, SuperspaceTransform):
             raise TypeError(f"transform must be a SuperspaceTransform, not "
