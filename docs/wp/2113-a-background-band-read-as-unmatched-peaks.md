@@ -1,6 +1,6 @@
 # WP-2113 — a background band read as unmatched peaks
 
-Milestone: unscheduled · Status: ✅ 2026-11-09 — route A: the validation's Chebyshev background is sized from the data; steep silicon 72 unmatched → 0, planted lines kept; tier-3 action row awaits Yue's approval
+Milestone: unscheduled · Status: ✅ 2026-12-25 — opt-in `size_background=True` sizes the validation's Chebyshev background from the data; the default fits it as declared (ruled by Mike on #1472)
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -47,6 +47,12 @@ task 1's table: on the steep silicon it takes the count from 72 to 0 and Rwp/GoF
 0.029/1.01, keeps all six planted impurity lines (two of them on the band), leaves the flat silicon
 unchanged, and is machinery the package already has and has audited (B12), where route B adds a tier-3
 constant to the Layer 0 every `FitReport` reads and leaves the validation at Rwp 0.098.
+
+**Ruled 2026-12-25 (Mike, PR #1472): route A only when the caller asks.** Yue left the default to Mike on
+2026-12-15 and kept the name `size_background=`. Grounds: on the eleven real datasets of the table the
+crystal system ranked first is the same with and without it, and eight of them ran to the scan's cap of
+16; and the sized background follows a broad hump, which then leaves the count (#1496's cases, measured on
+synthetic patterns). It helps to reject wrong cells, so it stays as an option.
 
 **Tier.** A shape test on the residual is new judgement: name the families (this silicon, the indexing
 acceptance lists, and a two-phase list where the unmatched lines are real), with the known impurity as
@@ -102,6 +108,14 @@ the reference. It answers by kind 3: report the number with its meaning.
 
 ## Handover log
 
+- **2026-12-25** — the sizing is opt-in (PR #1472, the ruling under Context). `size_background=False` is the
+  default of `index_pattern` and `validate_by_pawley`, and `rietx index --size-background` asks for it; a
+  call that says nothing returns what `main` returns. Declared as `flag_contamination` is (a keyword, a
+  command-line flag, refused where it would change nothing, a call-time input in
+  `tests/test_search_controls.py`), and off by default as `freeze_profile` is. `background_terms` is now `None`
+  unless the caller asked. The action row is at tier `caller`, so it needs no dated approval. Main withdrew
+  `INDEX_IMPURITY_LINES` (WP-2007), so the band shows only in `unmatched_observed`. The entries below
+  describe the default this ruling replaced. *Next:* nothing here; WP-2074 owns the band in every other report.
 - **2026-11-09** — closed (PR #1472). An indexing run no longer reports dozens of impurity lines on a pure
   phase because the validation fit's background could not follow the data: the fit now takes its
   background's flexibility from the pattern, through the order scan the package already has, once per run.

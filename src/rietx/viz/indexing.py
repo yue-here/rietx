@@ -676,8 +676,12 @@ def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
         if validation is None and data is not None and instrument is not None:
             from ..indexing.workflow import validate_by_pawley
 
+            # the background the run fitted: sized where the record says so
+            sized = (chosen.pawley is not None
+                     and chosen.pawley.background_terms is not None)
             validation = validate_by_pawley(chosen, data, instrument,
-                                            peaks=peaks, with_result=True)
+                                            peaks=peaks, with_result=True,
+                                            size_background=sized)
         if validation is not None:
             val, fit = validation
             figures["validation"] = plot_validation(val, fit, **look)

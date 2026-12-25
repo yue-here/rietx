@@ -1333,13 +1333,13 @@ class PawleyValidation(Base):
     #: 0.60).  A record written before then carries no key and was a Le Bail
     #: fit, which is what the default reads.
     mode: ValidationMode = "lebail"
-    #: the Chebyshev terms the fit's background carried: since WP-2113 the
-    #: number ``auto_background(kind="chebyshev")`` selects from the data, and
-    #: never fewer than the instrument declared, so a band of background misfit
-    #: is not read as ``unmatched_observed`` lines.  The scan's cap,
-    #: ``background.select.CHEBYSHEV_MAX_ORDER``, is returned whenever BIC still
-    #: falls there.  ``None`` for a background of another kind, and in a
-    #: record written before schema 0.63
+    #: the Chebyshev terms the fit's background carried, when
+    #: ``size_background=True`` chose them from the data (WP-2113): never fewer
+    #: than the instrument declared.  ``None`` when the background was fitted as
+    #: declared: sizing was not asked for, or its scan raised
+    #: (``INDEX_VALIDATION_BACKGROUND_UNSIZED``).  A scan that stopped at its cap
+    #: says ``BACKGROUND_ORDER_AT_CAP``, on the run from ``index_pattern`` and in
+    #: ``diagnostics`` from ``validate_by_pawley``
     background_terms: int | None = None
 
     @model_validator(mode="after")

@@ -2433,10 +2433,9 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing: the validation fitted the background the instrument "
                   "declared, because the order scan raised"),
         scope=("all",),
-        evidence=("arithmetic: fires exactly when _size_validation_background's order "
-                  "scan raised and the declared Chebyshev background was fitted, a case "
-                  "PawleyValidation.background_terms alone reads like 'the scan asked "
-                  "for no more' (WP-2113, Yue's review of #1472, round 2)")),
+        evidence=("arithmetic: fires exactly when the caller passed size_background=True and "
+                  "the order scan raised, so the declared Chebyshev background was fitted "
+                  "(WP-2113)")),
     Row("INDEX_VALIDATION_FAILED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when a candidate's Pawley fit "
                   "raised, and carries the exception")),
@@ -5772,36 +5771,17 @@ ROWS: tuple[Row, ...] = (
                   "geometry and profile blocks compared with their defaults (WP-2030, #1123). "
                   "It moves no search, rank or value: PEAK_POSITION_PRECISION names the "
                   "recorded blocks first in its suggestion")),
-    Row("rietx.schemas.indexing.PawleyValidation.background_terms", "action", tier=3, ambiguity=1,
-        evidence=("WP-2113, #1382: the indexing validation fit's Chebyshev background takes the "
-                  "order select_chebyshev_order picks over the fitted range (the scan "
-                  "auto_background(kind='chebyshev') runs; BIC and Durbin-Watson d are tier 2 as "
-                  "statistics, its constants the B12 rows), never fewer terms than declared; "
-                  "another kind of background is kept. Measured on one synthetic family only: "
-                  "forward-modelled Si under a steep background, 72 unmatched_observed (56 below "
-                  "the first line) at Rwp 0.098 under the declared four terms, 0 at 0.029 sized "
-                  "(16, the scan's cap); six planted narrow impurity lines, two on the band, all "
-                  "kept; the flat Si and the synthetic LaB6 validation table unchanged (no more "
-                  "terms than declared). GSAS-II, FullProf and TOPAS take the background order "
-                  "from the user (not checked in a run). Untested: a broad impurity or amorphous "
-                  "hump, a narrow 2-theta window, a wrong cell under the raised order"),
-        grounds=("Judgement: a background too stiff for the data leaves a band of misfit "
-                 "whose every maximum Layer 0 counts as an observed line, so a pure phase is "
-                 "reported with dozens of impurity lines (INDEX_IMPURITY_LINES); a competent "
-                 "refiner raises the background order before reading such a band as lines the "
-                 "cell fails to own. Named dissent, unmeasured (#1496): a caller whose evidence "
-                 "for a second phase is an amorphous hump, and one keeping the background stiff "
-                 "under dense weak low-angle organic lines; validate_by_pawley("
-                 "size_background=False) is their way back, background_terms records the "
-                 "order, and a scan ending at CHEBYSHEV_MAX_ORDER says so (BACKGROUND_ORDER_AT_CAP, "
-                 "on the validation, or once on the run from index_pattern). Mechanical: the "
-                 "fault is measured on one synthetic family (steep Si, 72 unmatched lines to 0, "
-                 "all six planted lines kept, two on the band); on the eleven acceptance "
-                 "datasets the ranked system, centring, confidence, status and "
-                 "predicted_but_absent did not move, and unmatched_observed fell on nine. The "
-                 "order is read once per index_pattern call and every candidate is fitted under "
-                 "it. Route A ruled by Michael 2026-11-09; the tier-3 approval is "
-                 "Yue's.")),
+    Row("rietx.schemas.indexing.PawleyValidation.background_terms", "action", tier="caller", ambiguity=1,
+        evidence=("opt-in: size_background=False by default on index_pattern and "
+                  "validate_by_pawley (ruled by Mike on PR #1472, 2026-12-25), and the field is "
+                  "None unless the caller asked. Asked, the Chebyshev background takes the order "
+                  "select_chebyshev_order picks over the fitted range, never fewer terms than "
+                  "declared; the scan's numbers are tiered on their own rows "
+                  "(CHEBYSHEV_MAX_ORDER, DW_STOP, PEAK_MASK_*), and a scan that stops at its cap "
+                  "says BACKGROUND_ORDER_AT_CAP. Why it is no default (#1496, synthetic, three "
+                  "seeds): a hump 10 deg wide and 300 counts high left 20 to 68 unmatched_observed "
+                  "unsized and none sized, on every seed of three patterns, though a cell 1 % off "
+                  "stood apart from the truth in 12 of 12 patterns sized against 3 of 12 unsized")),
     Row("rietx.schemas.results.Statistics.esd_inflation", "action", tier=3, ambiguity=1,
         evidence=("Berar & Lelann (1991) J. Appl. Cryst. 24, 1, § IV (docstring; not in the "
                   "corpus); f 1.13 on uncorrelated residuals, 2.15 on FAP, 4.45 on NAC with a "
@@ -14301,6 +14281,10 @@ ROWS: tuple[Row, ...] = (
                  "tested only on copper lab data; detection proven only on simulated "
                  "leaks."),
         approved="2026-12-22"),
+    Row("rietx.indexing.workflow.index_pattern:size_background", "default", tier="caller",
+        ambiguity=1, value=False,
+        evidence=("opt-in: size_background=False fits the validation background as declared; "
+                  "what True does is PawleyValidation.background_terms' row (WP-2113)")),
     Row("rietx.indexing.workflow.index_pattern:formula", "default", tier="caller", ambiguity=1,
         value=None,
         evidence=("opt-in: formula=None by default; a formula is recorded on the result and "
@@ -15538,11 +15522,10 @@ ROWS: tuple[Row, ...] = (
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
     Row("rietx.indexing.workflow._size_validation_background.suggestion", "suggestion",
         tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the two ways to fit a background of the caller's own "
-                  "under the validation (validate_by_pawley(size_background=False), or a "
-                  "declared P-spline, which the sizing leaves alone) and ranks neither; it "
-                  "travels on the BACKGROUND_ORDER_AT_CAP note the sizing scan returned "
-                  "(WP-2113)")),
+        evidence=("arithmetic: names the run that shows what the sized background followed, the "
+                  "same call without size_background, whose unmatched_observed still counts it; "
+                  "ranks neither. It travels on the BACKGROUND_ORDER_AT_CAP note the scan "
+                  "returned (WP-2113)")),
     Row("rietx.io.projects.export_loss._left_out.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("passes on its caller's words under the writer's own code; the four callers, "
                   "intensities_not_written, constraints_left_out, flags_left_out and "

@@ -1,14 +1,14 @@
-"""The validation fit's background follows the data, so a band is not lines (WP-2113).
+"""``size_background=True`` sizes the validation fit's background, and only then (WP-2113).
 
 Issue #1382: on forward-modelled silicon under a background falling from ~2300
 to ~800 counts over 11-22°, the true cubic F cell's whole-pattern validation
 left 72 ``unmatched_observed`` lines under the instrument's four Chebyshev
-terms, 56 of them below silicon's first line at 28.4°.  Layer 0 reads every
-local maximum of a Δ/σ ≥ 5 band as a peak, so ``INDEX_IMPURITY_LINES`` reported
-dozens of impurity lines on a pure phase.  The validation now sizes a Chebyshev
-background with ``auto_background(kind="chebyshev")``; these tests hold the
-band at zero, the switch-off at the old count (the arm that shows the first
-test can fail), and six planted impurity lines, two on the band, still counted.
+terms, 56 of them below silicon's first line at 28.4°: Layer 0 reads every
+local maximum of a Δ/σ ≥ 5 band as a peak.  A caller may have the background
+sized from the data (ruled on PR #1472).  These tests hold the default at the
+declared background, whatever the route; the band at zero when sized; six
+planted impurity lines, two on the band, still counted; and what the option can
+hide, a broad hump.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import pytest
 
 import rietx as rx
 from rietx.background.select import CHEBYSHEV_MAX_ORDER
+from rietx.indexing import workflow
 from rietx.indexing.workflow import _size_validation_background, validate_by_pawley
 from rietx.schemas.indexing import CellCandidate
 from rietx.schemas.instrument import BackgroundChebyshev, BackgroundPSpline
@@ -44,6 +45,11 @@ def _planted(data: rx.PatternData) -> rx.PatternData:
     for t0, height in PLANTED:
         u = (tt - t0) ** 2 / 0.06 ** 2
         add += height * (0.4 / (1 + 4 * u) + 0.6 * np.exp(-4 * np.log(2) * u))
+    return _with(data, add)
+
+
+def _with(data: rx.PatternData, add: np.ndarray) -> rx.PatternData:
+    tt = np.asarray(data.two_theta)
     y = np.asarray(data.intensity) + np.random.default_rng(2).poisson(add)
     return rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
                           sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
@@ -70,17 +76,19 @@ def _validate(candidate, data, **kw):
                               two_theta_limits=LIMITS, with_result=True, **kw)
 
 
+def _codes(diagnostics):
+    return [d.code for d in diagnostics]
+
+
 def test_the_steep_band_is_not_read_as_unmatched_lines(steep, candidate):
-    validation, result = _validate(candidate, steep)
+    validation, result = _validate(candidate, steep, size_background=True)
     below = [t for t in validation.unmatched_observed_two_theta if t < FIRST_SI_LINE]
     assert below == [], below
-    assert validation.background_terms is not None
-    assert validation.background_terms > len(INSTRUMENT.background.coefficients)
     # the band takes the scan to its cap, and the record says so
     # (CHEBYSHEV_MAX_ORDER's audit grounds: a scan ending at the cap says so)
     assert validation.background_terms == CHEBYSHEV_MAX_ORDER
     [note] = [d for d in validation.diagnostics if d.code == "BACKGROUND_ORDER_AT_CAP"]
-    assert note.level == "info" and "size_background=False" in note.suggestion
+    assert note.level == "info" and "without size_background" in note.suggestion
     from rietx.viz import plot_validation
 
     OUT.mkdir(exist_ok=True)
@@ -88,18 +96,24 @@ def test_the_steep_band_is_not_read_as_unmatched_lines(steep, candidate):
                     path=str(OUT / "indexing_silicon_steep_validation_sized.png"))
 
 
-def test_the_declared_background_still_reads_the_band(steep, candidate):
-    """The positive arm: switched off, the four declared terms leave the band
-    in the residual and the count is the issue's, so the test above can fail."""
-    validation, _ = _validate(candidate, steep, size_background=False)
+def test_the_default_fits_the_declared_background(steep, candidate, monkeypatch):
+    """A call that says nothing never scans, and leaves the issue's count: the
+    positive arm of the test above."""
+    monkeypatch.setattr(workflow, "_size_validation_background", _never)
+    validation, result = _validate(candidate, steep)
     below = [t for t in validation.unmatched_observed_two_theta if t < FIRST_SI_LINE]
     assert len(below) >= 40, len(below)
-    assert validation.background_terms == len(INSTRUMENT.background.coefficients)
-    assert not [d for d in validation.diagnostics if d.code == "BACKGROUND_ORDER_AT_CAP"]
+    assert validation.background_terms is None and validation.diagnostics == []
+    assert (len(result.instrument.background.coefficients)
+            == len(INSTRUMENT.background.coefficients))
+
+
+def _never(*args, **kwargs):
+    raise AssertionError("the order scan ran without being asked for")
 
 
 def test_a_planted_impurity_line_stays_reported(steep, candidate):
-    validation, result = _validate(candidate, _planted(steep))
+    validation, result = _validate(candidate, _planted(steep), size_background=True)
     found = validation.unmatched_observed_two_theta
     missed = [t0 for t0, _ in PLANTED if not any(abs(t - t0) < 0.1 for t in found)]
     assert missed == [], (missed, found)
@@ -110,43 +124,161 @@ def test_a_planted_impurity_line_stays_reported(steep, candidate):
                     path=str(OUT / "indexing_silicon_steep_planted_validation.png"))
 
 
-def test_sizing_keeps_a_declared_background(steep):
-    """Never fewer terms than declared, the declared starts kept; another kind
-    of background is the caller's and comes back as it was."""
+def test_a_broad_hump_can_leave_the_count(candidate):
+    """What the option costs, and why it is the caller's: a hump 10° wide is
+    counted under the declared background and gone under the sized one."""
+    flat = silicon_pattern("flat")
+    tt = np.asarray(flat.two_theta)
+    data = _with(flat, 300.0 * np.exp(-4 * np.log(2) * ((tt - 40.0) / 10.0) ** 2))
+
+    def in_hump(**kw):
+        validation, _ = _validate(candidate, data, **kw)
+        return sum(35.0 < t < 45.0 for t in validation.unmatched_observed_two_theta)
+
+    assert in_hump() >= 20
+    assert in_hump(size_background=True) == 0
+
+
+def test_index_pattern_sizes_only_when_asked(steep, monkeypatch):
+    """The run's own route.  Silent, it scans nothing and records nothing new;
+    asked, it scans once, records the count on every validated candidate, and
+    says once, on the run, that the scan stopped at its cap."""
+    from rietx.indexing import SearchSpec
+
+    spec = SearchSpec(systems=("cubic",))
+    peaks = rx.pick_peaks(steep, INSTRUMENT, two_theta_limits=LIMITS)
+    scans = []
+    real = _size_validation_background
+
+    def counted(*args, **kwargs):
+        scans.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(workflow, "_size_validation_background", counted)
+
+    def run(**kw):
+        result = rx.index_pattern(peaks, data=steep, instrument=INSTRUMENT, spec=spec,
+                                  preset="full", two_theta_limits=LIMITS, **kw)
+        return result, [c.pawley for c in result.candidates if c.pawley is not None]
+
+    silent, fits = run()
+    assert fits and scans == []
+    assert all(v.background_terms is None for v in fits)
+    assert "BACKGROUND_ORDER_AT_CAP" not in _codes(silent.diagnostics)
+    assert "size_background" not in silent.provenance.notes
+    assert fits[0].unmatched_observed >= 40
+    # each stored fit is the declared background's, to the last digit
+    direct = validate_by_pawley(silent.candidates[0], steep, INSTRUMENT, peaks=peaks,
+                                two_theta_limits=LIMITS)
+    assert (direct.rwp, direct.gof, direct.unmatched_observed_two_theta) == (
+        fits[0].rwp, fits[0].gof, fits[0].unmatched_observed_two_theta)
+
+    asked, fits = run(size_background=True)
+    assert len(scans) == 1
+    assert fits and all(v.background_terms == CHEBYSHEV_MAX_ORDER for v in fits)
+    assert _codes(asked.diagnostics).count("BACKGROUND_ORDER_AT_CAP") == 1
+    assert asked.provenance.notes["size_background"] == "True"
+    assert fits[0].unmatched_observed == 0
+
+
+def test_the_figure_refits_the_background_the_run_fitted(steep, candidate, monkeypatch):
+    """``plot_indexing`` with a pattern runs the validation again, so it asks for
+    the sizing exactly where the record says the run had it."""
+    from rietx.viz import indexing as viz
+
+    asked = []
+
+    def spy(*args, size_background=False, **kwargs):
+        asked.append(size_background)
+        return validate_by_pawley(*args, size_background=size_background, **kwargs)
+
+    monkeypatch.setattr(workflow, "validate_by_pawley", spy)
+    peaks = rx.pick_peaks(steep, INSTRUMENT, two_theta_limits=LIMITS)
+    for sized in (False, True):
+        cand = candidate.model_copy(deep=True)
+        cand.pawley = validate_by_pawley(cand, steep, INSTRUMENT, peaks=peaks,
+                                         two_theta_limits=LIMITS, size_background=sized)
+        viz._compose_indexing(_Result([cand]), peaks, data=steep, instrument=INSTRUMENT,
+                              candidate=0, n=1, validation=None)
+    assert asked == [False, True]
+
+
+class _Result:
+    def __init__(self, candidates):
+        self.candidates = candidates
+
+
+def test_sizing_with_nothing_to_size_is_refused(steep, candidate):
+    """Each refusal comes before any work, and names what to change."""
+    spline = INSTRUMENT.model_copy(deep=True)
+    spline.background = BackgroundPSpline.for_range(*LIMITS, knot_step_deg=8.0)
+    with pytest.raises(ValueError, match="BackgroundPSpline.*BackgroundChebyshev"):
+        validate_by_pawley(candidate, steep, spline, size_background=True)
+    with pytest.raises(ValueError, match="index_pattern: .*BackgroundPSpline"):
+        rx.index_pattern(data=steep, instrument=spline, size_background=True)
+    peaks = rx.pick_peaks(steep, INSTRUMENT, two_theta_limits=LIMITS)
+    for call in (dict(peaks=peaks), dict(data=steep, instrument=INSTRUMENT, validate=False)):
+        with pytest.raises(ValueError, match="this call runs none"):
+            rx.index_pattern(**call, size_background=True)
+
+
+def test_the_command_line_asks_for_it(steep, tmp_path, monkeypatch, capsys):
+    from rietx import cli
+    from rietx.indexing import workflow as wf
+
+    seen = {}
+
+    def stub(**kwargs):
+        seen.update(kwargs)
+        return rx.schemas.indexing.IndexingResult(wavelength=1.54, n_usable_lines=0)
+
+    monkeypatch.setattr("rietx.indexing.index_pattern", stub)
+    assert wf is workflow
+    path = tmp_path / "si.xy"
+    path.write_text("\n".join(f"{t:.4f} {y:.1f}" for t, y in
+                              zip(steep.two_theta, steep.intensity)), encoding="utf-8")
+    base = ["index", str(path), "--wavelength", "1.5406"]
+    cli.main(base)
+    assert seen["size_background"] is False
+    cli.main([*base, "--size-background"])
+    assert seen["size_background"] is True
+    with pytest.raises(SystemExit) as exit_:
+        cli.main([*base, "--size-background", "--no-validate"])
+    assert exit_.value.code == 2 and "pass one of the two" in capsys.readouterr().err
+
+
+def test_sizing_never_takes_fewer_terms_than_declared(steep):
+    """The declared starts are kept, and the input is never mutated."""
     wide = INSTRUMENT.model_copy(deep=True)
     wide.background = BackgroundChebyshev.with_terms(20)
     wide.background.coefficients[0].value = 1234.0
-    kept, notes = _size_validation_background(wide, steep, LIMITS)
-    assert kept is wide and notes == []
+    kept, terms, notes = _size_validation_background(wide, steep, LIMITS)
+    assert kept is wide and terms == 20
+    # the scan still stopped at its cap, and says so
+    assert _codes(notes) == ["BACKGROUND_ORDER_AT_CAP"]
 
-    sized, notes = _size_validation_background(INSTRUMENT, steep, LIMITS)
-    assert [d.code for d in notes] == ["BACKGROUND_ORDER_AT_CAP"]
-    n = len(sized.background.coefficients)
-    assert n > len(INSTRUMENT.background.coefficients)
-    assert len(INSTRUMENT.background.coefficients) == 4, "the input is never mutated"
+    sized, terms, notes = _size_validation_background(INSTRUMENT, steep, LIMITS)
+    assert _codes(notes) == ["BACKGROUND_ORDER_AT_CAP"]
+    assert terms == len(sized.background.coefficients)
+    assert terms > len(INSTRUMENT.background.coefficients) == 4
     with warnings.catch_warnings():
         # the steep band takes the scan to its cap (BACKGROUND_ORDER_AT_CAP)
         warnings.simplefilter("ignore", UserWarning)
         chosen = rx.auto_background(steep, kind="chebyshev", two_theta_limits=LIMITS)
-    assert n == len(chosen.background.coefficients)
-
-    spline = INSTRUMENT.model_copy(deep=True)
-    spline.background = BackgroundPSpline.for_range(*LIMITS, knot_step_deg=8.0)
-    kept, notes = _size_validation_background(spline, steep, LIMITS)
-    assert kept is spline and notes == []
+    assert terms == len(chosen.background.coefficients)
 
 
 def test_a_failed_scan_is_said_not_silent(steep, monkeypatch):
     """A scan that raises falls back to the declared background, and the note
-    says so: background_terms alone reads like "the scan asked for no more"."""
+    says so."""
     import rietx.background.select as select
 
     def boom(*a, **k):
         raise RuntimeError("scan broke")
 
     monkeypatch.setattr(select, "select_chebyshev_order", boom)
-    kept, notes = _size_validation_background(INSTRUMENT, steep, LIMITS)
-    assert kept is INSTRUMENT
+    kept, terms, notes = _size_validation_background(INSTRUMENT, steep, LIMITS)
+    assert kept is INSTRUMENT and terms is None
     [note] = notes
     assert note.code == "INDEX_VALIDATION_BACKGROUND_UNSIZED" and note.level == "info"
     assert "RuntimeError: scan broke" in note.message
