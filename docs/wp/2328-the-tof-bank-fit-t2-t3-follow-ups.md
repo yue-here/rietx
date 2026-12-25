@@ -419,6 +419,10 @@ unit, and each other task is ticked or declined with its reason.
   asked for on them is still owed. (2) Is the nearest line's width right for a residual peak?
   *Generality review:* both rows were reworded on its findings, and the reach of 1 and 3 FWHM and
   the crowded cell were measured at its request.
+  Gates (Windows x86-64, py3.12 `[dev]`, no full suite): the time-of-flight, report, quantification and
+  background files, slow rows included, and the tree-wide checks: 5261 passed, 11 skipped, 1 expected
+  failure. The whole report of the LaB₆ angle scan is byte-identical to the base's. CI's lints pass and
+  the manual builds.
 
 - **2026-12-25** — A starting model on a time-of-flight bank can now be looked at without fitting
   it. `Refinement.evaluate(data)` and `reflection_table(data)` refused a bank's pattern, and now
