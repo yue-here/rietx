@@ -39,7 +39,7 @@ from numbers import Integral
 
 import numpy as np
 
-from .._nearmiss import check_choice, quoted
+from .._nearmiss import check_choice
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import (
     METRIC_DOF,
@@ -77,18 +77,14 @@ CENTRINGS: dict[str, tuple[str, ...]] = {
     "triclinic": ("P",),
 }
 
-#: Bravais centrings a caller may ask for: :data:`CENTRINGS`, and monoclinic I
-#: (Mike, 2026-12-25, PR #2616).  An I lattice is a C lattice on other axes, so
-#: the default search finds it as C.  Searching both letters by default would
-#: take longer and report one lattice twice, its finders split between the two.
+#: Bravais centrings a caller may ask for: :data:`CENTRINGS`, monoclinic A and
+#: I, and orthorhombic A and B (Mike, 2026-12-25, PR #2616).  Each of these
+#: lattices is a C lattice on other axes, so the default search finds it as C.
+#: Asked for, A and B are answered in C, and I in I unless C is asked for too
+#: (:meth:`SearchSpec.searched_as`, #2635).
 ASKABLE_CENTRINGS: dict[str, tuple[str, ...]] = {
-    **CENTRINGS, "monoclinic": (*CENTRINGS["monoclinic"], "I")}
-
-#: Letters refused because the search re-sets such a cell to its C axes and
-#: keeps the letter asked for, which is a wrong cell (#2635).  A search asked
-#: for C finds each of these lattices and names it C.
-_FOUND_AS_C: dict[str, tuple[str, ...]] = {
-    "orthorhombic": ("A", "B"), "monoclinic": ("A",)}
+    **CENTRINGS, "orthorhombic": (*CENTRINGS["orthorhombic"], "A", "B"),
+    "monoclinic": (*CENTRINGS["monoclinic"], "A", "I")}
 
 
 def check_search_words(*, systems: Iterable[str] | None = None,
@@ -114,11 +110,6 @@ def check_search_words(*, systems: Iterable[str] | None = None,
                 "centrings would be silently skipped; omit the key to "
                 "keep its default set, or drop the system from `systems`")
         for letter in letters:
-            if letter in _FOUND_AS_C.get(system, ()):
-                raise ValueError(
-                    f"centrings[{system!r}] takes "
-                    f"{quoted(ASKABLE_CENTRINGS[system])}, not {letter!r}; "
-                    "asking for 'C' finds that lattice in its C setting")
             check_choice(f"centrings[{system!r}]", letter,
                          ASKABLE_CENTRINGS[system])
     if shift_template is not None:

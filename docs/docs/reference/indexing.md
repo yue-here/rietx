@@ -151,10 +151,10 @@ The same model is the GUI's search form and the project document's `ProjectDoc.i
 | monoclinic | P, C |
 | triclinic | P |
 
-Monoclinic also takes I, when you ask: `centrings={"monoclinic": ["I"]}`.
-The default search finds such a lattice as C, on other axes.
-Asked for C and I together, a search can return one lattice under each letter and split the engines' agreement.
-Monoclinic A and orthorhombic A and B are refused; C finds those lattices.
+Monoclinic also takes A and I, and orthorhombic A and B, when you ask: `centrings={"monoclinic": ["I"]}`.
+The default search finds each of these lattices as C, on other axes.
+Asked for A or B, a search answers in C.
+Asked for I, it answers in I, or in C when C or A is asked for too.
 
 `SearchSpecSpec.to_spec` builds the `SearchSpec` that `index_pattern` takes.
 The two carry the same search fields, held equal by a test.
@@ -318,8 +318,8 @@ Printing a result gives the run line, one block per candidate with its grade and
 `CellCandidate.fom_value` reads one panel member by name and returns `None` rather than raising, because which members exist depends on what the list could support.
 
 A candidate is reported in its conventional setting, whatever setting the engine reached.
-A monoclinic lattice has one to choose: b is the unique axis, a and c are the shortest translations normal to it, and β is obtuse.
-A lattice centred on the A face (monoclinic or orthorhombic) or the B face (orthorhombic) is reported as C, with its axes renamed to match, so a search asked for A or B answers with C.
+A monoclinic lattice has one to choose: b is the unique axis, a and c are the shortest translations normal to it that keep the centring, and β is obtuse.
+A lattice centred on the A face (monoclinic or orthorhombic) or the B face (orthorhombic) is reported as C, with its axes renamed to match.
 An engine may arrive at β = 81.78° for a lattice whose conventional β is 98.22°, or at any of a C cell's settings, and `af`, `cell` and `cell_esd` are re-set through one exact map.
 The engine's own cell stays in `engine_cell`, and `change_of_basis` is M with (reported axes) = M · (engine axes), the identity where nothing moved.
 `centring` and `lattice_group` go with `cell`, not with `engine_cell`.
