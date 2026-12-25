@@ -334,8 +334,8 @@ That is three legs. Each merges alone.
 
 **The authority.** `src/rietx/_atom_paths.py`, private, as `_nearmiss.py` is. It imports nothing
 from the package, so `schemas` can use it. A builder takes the atom list and the place, never the
-place alone, so leg 2 changes `segment` and `place` and nothing that calls them.
-`tests/test_atom_paths.py` proves that: it swaps the two for their label forms and refits PbSO₄ with
+place alone, so leg 2 respells a path by changing `segment` and `place` alone.
+`tests/test_atom_paths.py` tests that: it swaps the two for their label forms and refits PbSO₄ with
 a tie, a hold, a value restraint and a bond. Every value, esd and the Rwp are the same bits.
 
 **The hot loop.** A compiled model keeps indices. The forward model looks values up by path, so
@@ -466,6 +466,43 @@ npm --prefix gui test
 - `docs/DESIGN.md` § Rules, rules 1 and 4.
 
 ## Handover log
+
+- **2026-12-25** — the first of three legs of label paths, by a ghostshift runner on branch
+  `label-paths-1225`, off `3ebc46309a` (stack 16). No PR.
+  *Done:* § Design: paths on labels gives the size, the split and what leg 2 does. This leg changes
+  no spelling: `phases.0.atoms.3.biso` is still the path. `src/rietx/_atom_paths.py` now builds and
+  reads every one, and 51 files of `src` call it. `tests/test_atom_paths.py` scans the syntax tree
+  of `src` for any other place that spells one. Two messages differ. A `ValueRestraint` whose path
+  has a label (`atoms.O3`) is refused where the structure is built, where the fit refused it before.
+  An atom address in a GUI request that has a label answers 404, not 400.
+  `parent_site_ties` takes the child's atoms, a new required argument.
+  `test_both_bars_keep_one_baseline` waits for the findings count.
+  *Settled by Claude, checked blind by a `decision-check` agent:* the six calls of leg 2, § Design.
+  The split into three legs is the runner's own, under the brief's size rule.
+  *Measured:* ([dev], Windows 11, cpython 3.12, worktree `.venv`, five workers.)
+  A project written by the code at `3ebc46309a` (PbSO₄, 47 rows, an anisotropic site, a tie, a hold, a
+  value restraint and a bond) refits here to the same result document, times and ids left out. So
+  does the same model built and fitted by each tree. Fast rows: 41 files gave 9 failures and 3100
+  passes, 80 more 29 and 2985, and 81 more (goldens, docs, manual, skill, API and GUI files) 2 and
+  4206. The 38 were one broken FullProf call, now fixed, tests that call a helper whose arguments
+  changed, a missing audit entry, and the two rows of `test_gui_dist.py`. Those two ask for a
+  rebuilt page; this branch changes no file under `gui/`. The files that failed pass now, those two
+  apart. Slow rows of the restraint, history, series, plan, joint, solve, displacive, NAC and
+  cross-backend files: 55 passed, 11 skipped, 2 xfailed. The slow rows of the magnetic files from
+  a to k: 37 passed, 5 skipped. The full suite was not run, by the brief. `tests.reader_output`
+  against `3ebc46309a`: unchanged. The manual builds with `-W -E`. CI's lint steps pass. Vale was
+  not run: its style package is not installed here, and no file it reads in CI changed.
+  *The suite with the paths on labels:* a pytest plugin swapped `segment` and `place`, and three
+  groups of files ran. 7876 rows passed and 895 failed, some files counted twice. Every exception
+  raised in `src` was read by its line. One was a reader the scan had missed
+  (`refine._held_moment_diagnostics`), now fixed, and the scan sees its form. The others refuse an
+  index that a test writes. The failures that are plain assertions were sampled, not all read.
+  *Not done:* the GUI's own 40 lines in 11 source files keep their spelling and move in leg 2, since
+  a rebuilt page for no visible change buys nothing. The scan reads `src` alone.
+  *Next:* leg 2, the switch. Change `segment` and `place`, then take § Design's six calls in order.
+  Run the suite with the two functions swapped first (`python -m pytest -p` a plugin that sets them),
+  and read the failures as the list of tests to respell. Ask Yue's answer on the two extra formats
+  before their version steps.
 
 - **2026-12-25** — the six geometric restraint kinds on labels, by a ghostshift runner on branch
   `restraint-labels-1225`, off `7e9694f90f` (`fit-limits-1225`). No PR.
