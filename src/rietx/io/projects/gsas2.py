@@ -2156,10 +2156,12 @@ def from_structure(structure, *,
         _report_cif(structure, ambiguous, diagnostics, deuterium)
         if rhombohedral:
             diagnostics.append(rhombohedral_restated_diagnostic(
-                rhombohedral, code="GSAS2_CIF_RHOMBOHEDRAL_RESTATED", program="GSAS-II"))
+                where=rhombohedral, level="info", code="GSAS2_CIF_RHOMBOHEDRAL_RESTATED",
+                program="GSAS-II",
+                lost="The crystal and its pattern are the same."))
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
-            structure, code="GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL",
+            structure, level="info", code="GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL",
             program="GSAS-II"))
     return doc.as_string()
 
@@ -2258,6 +2260,25 @@ def _refuse_non_finite(phase, index: int) -> None:
                 f"parses that")
 
 
+def _carried_extras(phase) -> set[str]:
+    """The optional terms of ``phase`` that change its pattern or its fit: a
+    March r of 1, a texture or a strain block of zeros and an extinction of
+    zero change neither, so a file without them loses nothing."""
+    po, block, texture, extinction = (phase.preferred_orientation,
+                                      phase.microstrain, phase.texture,
+                                      phase.extinction)
+    here = {
+        "microstrain": block is not None and any(
+            getattr(block, name).value != 0.0 for name in type(block).model_fields),
+        "preferred_orientation": po is not None and po.r.value != 1.0,
+        "texture": texture is not None and any(
+            c.value != 0.0 for c in texture.coefficients.values()),
+        "extinction": extinction is not None and extinction.value != 0.0,
+        "restraints": bool(phase.restraints),
+    }
+    return {name for name, present in here.items() if present}
+
+
 def _report_cif(structure, ambiguous: list[str],
                 diagnostics: list[Diagnostic],
                 deuterium: list[tuple[str, str]] = ()) -> None:
@@ -2295,9 +2316,10 @@ def _report_cif(structure, ambiguous: list[str],
         "extinction": "the primary-extinction coefficient",
         "restraints": "the soft restraints",
     }
+    carried = [_carried_extras(p) for p in structure.phases]
     for name, what in extras.items():
         # a restraint across phases is the structure's, not a phase's (WP-1942)
-        if any(getattr(p, name, None) for p in structure.phases) or (
+        if any(name in c for c in carried) or (
                 name == "restraints" and structure.restraints):
             clauses.append(what)
     # the export dialog's lines (WP-2378), per phase
@@ -2306,12 +2328,12 @@ def _report_cif(structure, ambiguous: list[str],
              "preferred_orientation": "Preferred orientation",
              "texture": "Spherical-harmonics texture",
              "extinction": "Extinction", "restraints": "Restraints"}
-    for i, phase in enumerate(structure.phases):
+    for i in range(len(structure.phases)):
         record(f"phases.{i}", "Refine flags")
         record(f"phases.{i}.scale", "Phase scale")
         record(f"phases.{i}", "Sample broadening")
         for name in extras:
-            if getattr(phase, name, None):
+            if name in carried[i]:
                 record(f"phases.{i}.{name}", words[name])
     if structure.restraints:
         record("restraints", words["restraints"])

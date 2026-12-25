@@ -3292,6 +3292,7 @@ def test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes(tmp_path):
     out = tmp_path / "r.pcr"
     write_fullprof_pcr(rx.Structure(phases=[phase]), out, diagnostics=found)
     [note] = [d for d in found if d.code == "FULLPROF_RHOMBOHEDRAL_RESTATED"]
+    assert note.level == "warning" and "is held" in note.message
     assert note.where == ["phases.0"]
     back = to_structure(read_fullprof_pcr(out)).phases[0]
     a, b, c, al, be, ga = back.cell.lengths_angles()

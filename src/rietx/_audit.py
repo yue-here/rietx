@@ -1638,15 +1638,19 @@ ROWS: tuple[Row, ...] = (
                   "FullProf refined the hexagonal reading")),
     Row("FULLPROF_RHOMBOHEDRAL_RESTATED", "code", tier=1, ambiguity=1,
         evidence=("the writer's report, raised by symmetry.rhombohedral_restated_diagnostic "
-                  "(symmetry.py:196-206, level 'warning' there; called at fullprof.py:4584): a "
+                  "at the end of from_structure: a "
                   'phase on rhombohedral axes is written on hexagonal axes (a, a, c, 90, 90, '
                   "120) with the scale divided by 9. The format forces it: 'At present "
                   "rhombohedral space groups must be given in the hexagonal description' "
                   '(FullProf Manual, note under LINE 22), and the 1/9 is the arithmetic of a '
                   "hexagonal cell's three-fold volume and multiplicities "
-                  '(tests/test_projects_fullprof.py::test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes)'),
+                  '(tests/test_projects_fullprof.py::test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes). '
+                  'A .pcr states a codeword per parameter and every restated one goes out held'),
         grounds=('The target format admits only the hexagonal description, and the conversion is '
-                 'exact.')),
+                 'exact.'),
+        response="warning",
+        responds=("free the hexagonal a, c and coordinates you mean to refine before quoting "
+                  "FullProf's cell or coordinates, since the file states them held")),
     Row("FULLPROF_SPECIES_NORMALISED", "code", tier=1, ambiguity=1,
         evidence=('read the site at fullprof.py:3764 and normalise_species (:880-900): a record '
                   "of a respelling the format fixes: the file's species token is one this "
@@ -1660,12 +1664,16 @@ ROWS: tuple[Row, ...] = (
                   'named one')),
     Row("FULLPROF_SPECIES_WRITTEN_NEUTRAL", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from scattering.written_neutral_diagnostics "
-                  "(scattering.py:341-379, level 'warning' there; called at fullprof.py:4590): "
+                  "(called in from_structure, X-ray files only): "
                   "an ion that rietx's X-ray table lacks is written as its neutral atom, which "
                   'is what rietx itself computes for it (SPECIES_FALLBACK_NEUTRAL on a fit), and '
                   'the message gives the electron counts'),
         grounds=('The file states the atom rietx computed, so the two programs agree by '
-                 'construction.')),
+                 'construction.'),
+        response="info",
+        responds=("nothing: the file states the atom rietx computed; respell the site there to "
+                  "refine the ion"),
+        scope=("all",)),
     Row("FULLPROF_TIE_DROPPED", "code", tier=1, ambiguity=1,
         evidence=('read the three sites at fullprof.py:3801, :3814 and :3843: a codeword tie the '
                   'Structure cannot hold is not carried. Arm 1 (:3801) fires only under '
@@ -1708,20 +1716,28 @@ ROWS: tuple[Row, ...] = (
                   "rietx's, when comparing intensities")),
     Row("GSAS2_CIF_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas2._report_cif: since WP-2006 Ruling 9 it fires only where a phase '
-                  'carries a Stephens block, March-Dollase, texture, extinction or restraints, '
+                  'carries a Stephens block, March-Dollase, texture or extinction away from its '
+                  'off state (_carried_extras), or restraints, '
                   'each named; what no CIF states for any model (refine flags, phase scale, '
                   'sample broadening) is in from_structure\'s docstring and the help entry '
                   '(tests/test_projects_gsas2.py::test_the_phase_cif_says_what_it_could_not_state, '
                   'which also writes the silent case)'),
-        grounds='The target format has no field for them, so the omission is forced.'),
+        grounds='The target format has no field for them, so the omission is forced.',
+        response="warning",
+        responds=("set the named terms in GSAS-II before quoting a scale, fraction, coordinate or "
+                  "width it refines from this file")),
     Row("GSAS2_CIF_RHOMBOHEDRAL_RESTATED", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from symmetry.rhombohedral_restated_diagnostic (called at "
-                  "gsas2.py:2022, level 'warning' in the helper): a rhombohedral-axes phase is "
+                  "the end of the phase-CIF text): a rhombohedral-axes phase is "
                   'restated on hexagonal axes because GSAS-II reads the bare R symbol as gemmi '
                   'does, on hexagonal axes (gsas2.py:2010-2014, measured on 5.8.4 as a black '
                   'box)'),
         grounds=('The target program reads the symbol on hexagonal axes only, so the restatement '
-                 'is forced and exact.')),
+                 'is forced and exact.  A phase CIF states no refine flag and no scale for any '
+                 'phase, so neither is lost here.'),
+        response="info",
+        responds=("nothing: the crystal and its pattern are the same; expect a hexagonal cell in "
+                  "GSAS-II")),
     Row("GSAS2_CIF_SETTING_IN_OPERATORS", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas2.py:2141: fires when the bare symbol would be read two '
                   'ways (setting_alternatives gives other origin choices) and the CIF states the '
@@ -1736,9 +1752,13 @@ ROWS: tuple[Row, ...] = (
                   'named phases')),
     Row("GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from scattering.written_neutral_diagnostics (called at "
-                  "gsas2.py:2025, level 'warning' in the helper): as "
+                  "the end of the phase-CIF text): as "
                   'FULLPROF_SPECIES_WRITTEN_NEUTRAL'),
-        grounds='As for the FullProf writer.'),
+        grounds='As for the FullProf writer.',
+        response="info",
+        responds=("nothing: the file states the atom rietx computed; respell the site there to "
+                  "refine the ion"),
+        scope=("all",)),
     Row("GSAS2_GPX_BACKGROUND_NOT_CARRIED", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas2.py:1404: fires once per histogram with a fitted '
                   'background; the coefficients stay on model.histograms[...].background and the '
@@ -1894,20 +1914,27 @@ ROWS: tuple[Row, ...] = (
         evidence=('read the site at instrument_profile._instprm_write_reports: since WP-2006 Ruling 9 it '
                   'fires only where the instrument loses something, a geometry field away from '
                   'its default (_unwritten_geometry), a non-TCHZ shape, a monochromator box, a '
-                  'peak tail, an extra component or a refine flag; what no .instprm states for any instrument '
-                  '(background, absorption, displacement, transparency) is in the writer\'s '
+                  'peak tail or an extra component; what no .instprm states for any instrument '
+                  '(refine flags, background, absorption, displacement, transparency) is in the writer\'s '
                   'docstring and the help entry '
                   '(tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state, '
                   'which also writes the silent case)'),
-        grounds='The format has no items for them.'),
+        grounds='The format has no items for them.',
+        response="warning",
+        responds=("set the named terms in the other program before quoting a cell, width, fraction"
+                  " or scale refined with this file")),
     Row("GSAS2_INSTPRM_VALUE_DEFAULTED", "code", tier=1, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1587: fires when an item the format '
                   "declares (INSTPRM_CW_SINGLE or _DOUBLET, GSAS-II's own key list) is absent "
-                  'from the file, after skipping Bank, Lam/Lam1 spellings and Polariz. on '
+                  'from the file, after skipping Bank, Z and Azimuth (rietx has no parameter for '
+                  'either and refuses a non-zero one), Lam/Lam1 spellings and Polariz. on '
                   "neutron; the absent items come back at the package's default and are named "
                   '(tests/test_gsas2_instprm.py::test_an_item_the_format_declares_and_a_file_omits_is_named)'),
         grounds=("Which items the format declares is the format's list, and the report names "
-                 'each default taken.')),
+                 'each default taken.'),
+        response="warning",
+        responds=("set the named items from your calibration before quoting a cell, width or "
+                  "scale, since rietx's defaults stand in for them")),
     Row("GSAS2_INSTPRM_VALUE_FLOORED", "code", tier=1, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1851: fires on write when SH/L '
                   '(axial_sl + axial_hl) is below INSTPRM_SHL_FLOOR = 0.002, which GSAS-II '
@@ -1916,7 +1943,10 @@ ROWS: tuple[Row, ...] = (
                   'floor it '
                   '(tests/test_gsas2_instprm.py::test_an_axial_sum_below_gsas_ii_own_floor_is_named)'),
         grounds=("The floor is the target program's own, so the report states what that program "
-                 'will do.')),
+                 'will do.'),
+        response="info",
+        responds=("nothing in GSAS-II; to compare profiles, set axial_sl = axial_hl = 0.001 in "
+                  "rietx and refit first")),
     Row("GSAS2_INSTPRM_VALUE_MERGED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1840 and the sum at :1798: unequal '
                   'axial_sl and axial_hl are written as one SH/L = sl + hl, and read back as '
@@ -1924,7 +1954,10 @@ ROWS: tuple[Row, ...] = (
                   "evaluates S/L = H/L = SH/L/2 (pypowder.for:146), so the sum is the program's "
                   'own definition and the evenness is what it computes '
                   '(tests/test_gsas2_instprm.py::test_an_uneven_axial_pair_is_merged_and_the_merge_is_named)'),
-        grounds="The program's definition of the single parameter fixes the sum."),
+        grounds="The program's definition of the single parameter fixes the sum.",
+        response="warning",
+        responds=("refit in rietx with equal axial_sl and axial_hl, or refine SH/L in GSAS-II, "
+                  "before quoting a cell or width from this file")),
     Row("GSAS_BANK_COMMENTED", "code", tier=3, ambiguity=3,
         evidence=("info; io.formats.gsas.read_gsas: where a GSAS file has no live BANK "
                   "record, a commented one (a BANK line behind # carrying the whole loose "
@@ -2023,9 +2056,13 @@ ROWS: tuple[Row, ...] = (
         responds='note the respelled species and check the ion only if the file named one'),
     Row("GSAS_EXP_SPECIES_WRITTEN_NEUTRAL", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from scattering.written_neutral_diagnostics (called at "
-                  "gsas.py:2046, level 'warning' in the helper): as "
+                  "the end of from_structure): as "
                   'FULLPROF_SPECIES_WRITTEN_NEUTRAL'),
-        grounds='As for the FullProf writer.'),
+        grounds='As for the FullProf writer.',
+        response="info",
+        responds=("nothing: the file states the atom rietx computed; respell the site there to "
+                  "refine the ion"),
+        scope=("all",)),
     Row("GSAS_EXP_VALUE_NARROWED", "code", tier=1, ambiguity=1,
         evidence=('read the site at gsas.py:2028: fires when a value needs more characters than '
                   "a .EXP's fixed field (_WRITE_NUMBER) and was written to what fits; names the "
@@ -2157,13 +2194,16 @@ ROWS: tuple[Row, ...] = (
                   'only where the instrument loses something: a geometry GSAS-II 5.8.4 would pick '
                   'wrong by wavelength count (GSASIIfiles.py:252-261), a geometry field away from '
                   'its default (_unwritten_geometry), a non-TCHZ shape, a monochromator box, a '
-                  'peak tail, an extra component or a refine flag; what no .prm states is in the '
+                  'peak tail or an extra component; what no .prm states (refine flags included) is in the '
                   'docstring and the help entry '
                   '(tests/test_gsas_prm.py::'
                   'test_the_writer_names_a_geometry_gsas_ii_would_read_wrong) '
                   '(tests/test_gsas_prm.py::test_the_written_file_says_what_it_could_not_state, '
                   'which also writes the silent case)'),
-        grounds='The format has no records for them.'),
+        grounds='The format has no records for them.',
+        response="warning",
+        responds=("set the named terms in the other program before quoting a cell, width, fraction"
+                  " or scale refined with this file")),
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:690 and :543: with several type-3 '
                   "profile sets and none named, set 1 is read, 'as GSAS-II's importer reads it' "
@@ -4711,9 +4751,13 @@ ROWS: tuple[Row, ...] = (
         responds='note the respelled species and check the ion only if the file named one'),
     Row("TOPAS_SPECIES_WRITTEN_NEUTRAL", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from scattering.written_neutral_diagnostics (called at "
-                  "topas.py:5170 and :5345, level 'warning' in the helper): as "
+                  "the end of both writers): as "
                   'FULLPROF_SPECIES_WRITTEN_NEUTRAL'),
-        grounds='As for the FullProf writer.'),
+        grounds='As for the FullProf writer.',
+        response="info",
+        responds=("nothing: the file states the atom rietx computed; respell the site there to "
+                  "refine the ion"),
+        scope=("all",)),
     Row("TOPAS_TOF_FLAG_HELD", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: fires exactly when a time-of-flight bank's coefficient is "
                   "derived from macro arguments or an expression the file refines (@) and "
@@ -14703,6 +14747,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the field, the radius bragg_brentano needs and the three "
                   "presets that state it, and ranks none of them; which geometry the instrument "
                   "has is the caller's")),
+    Row("FULLPROF_RHOMBOHEDRAL_RESTATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=('arithmetic: tells the reader to free in FullProf the hexagonal parameters '
+                  'they mean to refine, which the writer held')),
     Row("GSAS2_CIF_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('read gsas2.py:2164: tells the caller to set the listed terms in GSAS-II; '
                   'names no value')),
@@ -15485,8 +15532,8 @@ ROWS: tuple[Row, ...] = (
                   'respelling the site there by hand, and the code a rietx fit gives instead '
                   '(scattering.py:375-378)')),
     Row("rietx.crystallography.symmetry.rhombohedral_restated_diagnostic.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
-                  'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
+        evidence=("arithmetic: hands on the calling writer's own words, whose one row is "
+                  'FULLPROF_RHOMBOHEDRAL_RESTATED.suggestion')),
     Row("rietx.io.projects.export_loss.intensities_not_written.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a phase whose intensities are not "
                   "its atoms', by mark. pawley (intensities refined): check its atoms in the "
@@ -15716,28 +15763,17 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "FLAT_DIRECTION_OMITTED",
     "FULLPROF_MAGNETIC_PHASE_OMITTED",
     "FULLPROF_OCCUPANCY_UNCHECKED",
-    "FULLPROF_RHOMBOHEDRAL_RESTATED",
-    "FULLPROF_SPECIES_WRITTEN_NEUTRAL",
     "FULLPROF_TIE_DROPPED",
-    "GSAS2_CIF_FIELD_NOT_WRITTEN",
-    "GSAS2_CIF_RHOMBOHEDRAL_RESTATED",
-    "GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL",
     "GSAS2_GPX_CONSTRAINT_NOT_CARRIED",
     "GSAS2_GPX_ITEM_NOT_READ",
     "GSAS2_GPX_PHASE_MAGNETIC",
     "GSAS2_GPX_SCALE_NOT_COMPARABLE",
     "GSAS2_GPX_TEXTURE_NOT_CARRIED",
-    "GSAS2_INSTPRM_FIELD_NOT_WRITTEN",
-    "GSAS2_INSTPRM_VALUE_DEFAULTED",
-    "GSAS2_INSTPRM_VALUE_FLOORED",
-    "GSAS2_INSTPRM_VALUE_MERGED",
     "GSAS_EXP_HISTOGRAM_NOT_READ",
     "GSAS_EXP_PHASE_MAGNETIC",
     "GSAS_EXP_SCALE_NOT_COMPARABLE",
-    "GSAS_EXP_SPECIES_WRITTEN_NEUTRAL",
     "GSAS_FIELD_OVERFLOW",
     "GSAS_IPARM_PROFILE_DECLINED",
-    "GSAS_PRM_FIELD_NOT_WRITTEN",
     "HIGH_CORRELATION_OMITTED",
     "HUMP_TOO_NARROW",
     "INDEX_ABSTAINED",
@@ -15817,5 +15853,4 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "TOPAS_FIELD_NOT_WRITTEN",
     "TOPAS_FIRST_RUN_READ",
     "TOPAS_MOMENT_G_HELD",
-    "TOPAS_SPECIES_WRITTEN_NEUTRAL",
 )

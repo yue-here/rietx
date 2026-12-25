@@ -3223,9 +3223,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "FullProf reads a rhombohedral space group symbol as hexagonal whatever the "
             "cell says, and it has no suffix to say otherwise. The writer therefore "
             "restated the phase in the hexagonal cell of the same lattice, and rescaled "
-            "the scale to match. The crystal and its pattern are unchanged. The ties "
-            "between the rhombohedral parameters are not stated, so free the hexagonal "
-            "parameters you mean to refine."
+            "the scale to match. The crystal and its pattern are unchanged. Every lattice "
+            "parameter and coordinate goes out held, so FullProf returns the values you "
+            "sent until you free the hexagonal parameters you mean to refine."
         ),
     ),
     "FULLPROF_SPECIES_NORMALISED": HelpEntry(
@@ -3244,9 +3244,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The X-ray scattering table has no entry for this ion, so rietx computed the "
             "neutral atom for it. The FullProf file therefore names the neutral element "
-            "and the ion's charge is lost. FullProf's pattern differs from rietx's by "
-            "the difference between the two form factors. Respell the site in FullProf "
-            "if you want the ion."
+            "and the ion's charge is not in the file. Both programs scatter from the "
+            "neutral atom. Respell the site in FullProf if you want the ion."
         ),
     ),
     "FULLPROF_TIE_DROPPED": HelpEntry(
@@ -3288,7 +3287,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A phase CIF has no tags for several optional phase corrections that this "
             "model carries: Stephens strain, preferred orientation, texture, extinction "
-            "or restraints. The message names those present. GSAS-II builds its project "
+            "or restraints. The message names those present and away from the value that "
+            "changes nothing. GSAS-II builds its project "
             "without them, so the refinement you start there is not the protocol this "
             "model carries. Set them in GSAS-II before you compare results. No phase "
             "CIF states refine flags, the phase scale or sample broadening, so those "
@@ -3299,10 +3299,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A rhombohedral phase was restated for GSAS-II",
         description=(
             "GSAS-II's CIF import gives up on a rhombohedral-axes space group symbol. "
-            "The writer restated the phase in the hexagonal cell of the same lattice, "
-            "with the scale adjusted to match. The crystal and its pattern are "
-            "unchanged. The ties between the rhombohedral parameters are not stated, so "
-            "free the hexagonal parameters you mean to refine."
+            "The writer restated the phase in the hexagonal cell of the same lattice. "
+            "The crystal and its pattern are unchanged, so nothing is owed. Expect a "
+            "hexagonal cell in the GSAS-II project."
         ),
     ),
     "GSAS2_CIF_SETTING_IN_OPERATORS": HelpEntry(
@@ -3468,10 +3467,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "This instrument carries something a GSAS-II instrument-parameter file "
             "cannot state: a geometry value away from what reading the file back gives "
-            "(specimen absorption, displacement, transparency), a Voigt peak shape, an "
-            "extra component or a refine flag. The message names each. Reading the file "
-            "back gives a frozen instrument without them, so keep your own copy of the "
-            "full one. No such file holds the background, so that is never named."
+            "(specimen absorption, displacement, transparency), a Voigt peak shape or an "
+            "extra component. The message names each. Set them in GSAS-II before you "
+            "quote a number refined with this file, and keep your own copy of the full "
+            "instrument. No such file holds the background or a refine flag, so those "
+            "are never named."
         ),
     ),
     "GSAS2_INSTPRM_VALUE_DEFAULTED": HelpEntry(
@@ -3480,8 +3480,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The file omits items that GSAS-II always writes for a bank, so those values "
             "came from this package's defaults and not from your calibration. GSAS-II's "
             "header tells users not to delete items, so a missing one usually means "
-            "someone edited the file by hand. Check the values before you trust the "
-            "instrument."
+            "someone edited the file by hand. Set the named items from your calibration "
+            "before you quote a cell, a width or a scale."
         ),
     ),
     "GSAS2_INSTPRM_VALUE_FLOORED": HelpEntry(
@@ -3490,17 +3490,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The combined axial-divergence value is below the smallest one GSAS-II uses "
             "when it evaluates a profile. The file records your value as you gave it. "
             "GSAS-II replaces it with its floor, so it models more axial divergence than "
-            "you wrote. Reading the file back here shows no difference, because the "
-            "floor belongs to the program that reads it."
+            "you wrote. The difference is a few percent of a peak on a high-resolution "
+            "synchrotron pattern and too small to see on a laboratory one. To compare "
+            "profiles, set both axial terms to 0.001 here and refit."
         ),
     ),
     "GSAS2_INSTPRM_VALUE_MERGED": HelpEntry(
         title="Two axial-divergence values became one",
         description=(
             "GSAS-II models axial divergence with one number, and this instrument holds "
-            "two that differ. The writer saves their sum. Reading the file back splits "
-            "the sum evenly, so the original pair does not return. Only the total "
-            "survives."
+            "two that differ. The writer saves their sum, and GSAS-II splits it evenly. "
+            "That is a different low-angle peak shape. Refit here with the two equal, or "
+            "refine SH/L in GSAS-II, before you quote a cell or a width from this file."
         ),
     ),
     "GSAS_BANK_COMMENTED": HelpEntry(
@@ -3685,12 +3686,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "This instrument carries something a GSAS .prm file cannot state: a geometry "
             "value away from what reading the file back gives (the kind, the specimen "
-            "displacement, transparency or absorption), a Voigt peak shape, an extra "
-            "component or a refine flag. The message names each. It names the geometry "
+            "displacement, transparency or absorption), a Voigt peak shape or an extra "
+            "component. The message names each. It names the geometry "
             "only where GSAS-II, which picks one from the number of wavelengths, would "
-            "pick the wrong one. Reading any such file back into rietx gives an "
-            "instrument that states no geometry, with every refine flag off. "
-            "Keep your own copy of the full instrument."
+            "pick the wrong one. Set the named terms in the other program before you "
+            "quote a number refined with this file. Reading any such file back into "
+            "rietx gives an instrument that states no geometry, with every refine flag "
+            "off, so keep your own copy of the full instrument."
         ),
     ),
     "GSAS_PRM_PROFILE_SET_DEFAULTED": HelpEntry(

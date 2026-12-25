@@ -6206,13 +6206,18 @@ def from_structure(structure: Structure, *,
         diagnostics.extend(_limits_not_written(unwritten, structure))
     if diagnostics is not None and rhombohedral:
         diagnostics.append(rhombohedral_restated_diagnostic(
-            rhombohedral, code="FULLPROF_RHOMBOHEDRAL_RESTATED", program="FullProf"))
+            where=rhombohedral, level="warning", code="FULLPROF_RHOMBOHEDRAL_RESTATED",
+            program="FullProf",
+            lost=("Every lattice parameter and coordinate is held, and the "
+                  "scale is divided by 9."),
+            suggestion=("Free the hexagonal parameters you mean to refine in "
+                        "FullProf.")))
     # A neutron file writes the element for every ion, and rietx's b is the
     # element's too, so nothing was substituted there.
     if diagnostics is not None and not neutron:
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
-            structure, code="FULLPROF_SPECIES_WRITTEN_NEUTRAL",
+            structure, level="info", code="FULLPROF_SPECIES_WRITTEN_NEUTRAL",
             program="FullProf"))
     return "\n".join(lines) + "\n"
 

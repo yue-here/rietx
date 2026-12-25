@@ -1308,7 +1308,8 @@ def from_instrument(instrument: Instrument, *, header: str = "",
     or another geometry field away from its default, a true-Voigt profile
     (GSAS's type 3 is a pseudo-Voigt and has no Voigt option, the widths are
     the content either way, and what changes is the target's own shape
-    model), an extra component, or a refine flag.
+    model), or an extra component.  The header's flag columns are blank for
+    every instrument, so no refine flag crosses.
     """
     from ..schemas.instrument import NeutronSource
     from .projects.gsas import write_field, write_record
@@ -1498,10 +1499,6 @@ def from_instrument(instrument: Instrument, *, header: str = "",
             clauses.append(
                 f"{len(instrument.extra_components)} extra component(s) were "
                 f"not written.")
-        if any(p.vary for p in _iter_parameters(instrument)):
-            clauses.append(
-                "The PRCF header's flag columns are blank, so every refine "
-                "flag reads back as fixed.")
         if clauses:
             diagnostics.append(Diagnostic(
                 level="warning", code="GSAS_PRM_FIELD_NOT_WRITTEN",
@@ -1845,7 +1842,9 @@ def _instprm_reports(items: dict[str, str], read: list[str],
     # reported because the alternative is a silence becoming a number — the
     # value used is this package's default, and a writer would spell it out.
     declared = INSTPRM_CW_DOUBLET if doublet else INSTPRM_CW_SINGLE
-    skip = {"Bank"} | ({"Polariz."} if neutron else set())
+    # Z and Azimuth reach no parameter of rietx, and the reader refuses either
+    # away from zero, so an omitted one is no value a default stands in for.
+    skip = {"Bank", "Z", "Azimuth"} | ({"Polariz."} if neutron else set())
     # ``Lam`` and ``Lam1`` are two spellings of one item, so a file stating
     # either is not a file missing the other.  Un-skipped, a ``Lam1`` with no
     # ``Lam2`` reported "this file states no Lam, so that came back at this
@@ -2006,7 +2005,7 @@ def from_instrument_gsas2(instrument: Instrument, *,
     radius and ``SH/L`` (the specimen absorption, displacement, transparency
     and capillary offsets).  ``GSAS2_INSTPRM_FIELD_NOT_WRITTEN`` names only
     what this instrument loses by that: a geometry field away from what
-    reading back gives, a Voigt shape, an extra component or a refine flag
+    reading back gives, a Voigt shape or an extra component
     (WP-2006 Ruling 9).
 
     Refused by name: a ``flat_plate_transmission`` or ``unstated`` geometry,
@@ -2205,7 +2204,7 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
         record("instrument.geometry.axial_sl", "Axial divergence",
                f"floored at {INSTPRM_SHL_FLOOR} by GSAS-II")
         diagnostics.append(Diagnostic(
-            level="warning", code="GSAS2_INSTPRM_VALUE_FLOORED",
+            level="info", code="GSAS2_INSTPRM_VALUE_FLOORED",
             message=(
                 f"SH/L = {shl:g} was written as it stands, and GSAS-II floors "
                 f"it at {INSTPRM_SHL_FLOOR} when it evaluates a profile."),
@@ -2233,10 +2232,6 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
         clauses.append(
             f"{len(instrument.extra_components)} extra component(s) were not "
             f"written.")
-    if any(p.vary for p in _iter_parameters(instrument)):
-        clauses.append(
-            "An .instprm states no refine flags, so every refine flag reads "
-            "back as fixed.")
     if clauses:
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS2_INSTPRM_FIELD_NOT_WRITTEN",

@@ -3955,7 +3955,7 @@ def test_write_topas_inp_writes_an_untabulated_ion_as_its_neutral_atom(tmp_path)
     (row,) = [d for d in diagnostics
               if d.code == "TOPAS_SPECIES_WRITTEN_NEUTRAL"]
     # f0(Al, 0) is 12.9986 electrons against the ion's 12
-    assert row.level == "warning" and row.value == pytest.approx(0.0832, abs=1e-4)
+    assert row.level == "info" and row.value == pytest.approx(0.0832, abs=1e-4)
 
 
 def test_write_topas_inp_writes_the_resolved_setting_not_the_bare_symbol(tmp_path):

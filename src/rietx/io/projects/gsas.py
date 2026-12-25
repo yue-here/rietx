@@ -2182,7 +2182,8 @@ def from_structure(structure: Structure, *, title: str = "",
                 where=list(merged)))
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
-            structure, code="GSAS_EXP_SPECIES_WRITTEN_NEUTRAL", program="GSAS"))
+            structure, level="info", code="GSAS_EXP_SPECIES_WRITTEN_NEUTRAL",
+            program="GSAS"))
     return "\r\n".join(cards) + "\r\n"
 
 

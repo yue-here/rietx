@@ -6525,7 +6525,8 @@ def from_structure(structure: Structure, *,
     if diagnostics is not None:
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
-            structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS"))
+            structure, level="info", code="TOPAS_SPECIES_WRITTEN_NEUTRAL",
+            program="TOPAS"))
         diagnostics.extend(_not_written_diagnostics(structure))
     return "\n".join(lines) + "\n"
 
@@ -6716,7 +6717,8 @@ def _refined_diagnostics(structure: Structure, instrument) -> list[Diagnostic]:
     from ...crystallography.scattering import written_neutral_diagnostics
 
     return (written_neutral_diagnostics(
-                structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS")
+                structure, level="info", code="TOPAS_SPECIES_WRITTEN_NEUTRAL",
+                program="TOPAS")
             + _not_written_diagnostics(structure, whole=instrument is not None))
 
 

@@ -2463,6 +2463,138 @@ def _reading_undecided_silent() -> list:
         lambda phase, amps: fitted_reading(phase, 20.0 * amps).unsettled.amplitudes)
 
 
+def _pcr_rhombohedral_fires() -> list:
+    """Corundum on rhombohedral axes, which a .pcr can only state as hexagonal."""
+    import rietx as rx
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _corundum_type
+
+    out: list = []
+    from_structure(rx.Structure(phases=[_corundum_type("R -3 c:R", 5.4226, 55.2757)]),
+                   diagnostics=out)
+    return out
+
+
+def _pcr_rhombohedral_silent() -> list:
+    """The same lattice already on hexagonal axes."""
+    import rietx as rx
+    from rietx.crystallography.symmetry import restate_in_hexagonal_axes
+    from rietx.io.projects.fullprof import from_structure
+    from tests.test_projects_fullprof import _corundum_type
+
+    phase, _ = restate_in_hexagonal_axes(
+        _corundum_type("R -3 c:R", 5.4226, 55.2757), "FullProf")
+    out: list = []
+    from_structure(rx.Structure(phases=[phase]), diagnostics=out)
+    return out
+
+
+def _phase_cif(r: float) -> list:
+    """The GSAS-II phase CIF's report for a spinel with March-Dollase ``r``."""
+    import rietx as rx
+    from rietx.io.projects.gsas2 import write_gsas2_phase_cif
+    from rietx.schemas.structure import PreferredOrientation
+    from tests.test_projects_gsas2 import _spinel
+
+    structure = _spinel()
+    structure.phases[0].preferred_orientation = PreferredOrientation(
+        axis=(1, 1, 1), r=rx.Parameter(value=r, min=0.1))
+    structure.phases[0].extinction = rx.Parameter(value=0.0, min=0.0)
+    out: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        write_gsas2_phase_cif(structure, pathlib.Path(tmp) / "p.cif", diagnostics=out)
+    return out
+
+
+def _phase_cif_fires() -> list:
+    return _phase_cif(0.8)
+
+
+def _phase_cif_silent() -> list:
+    """r = 1 and an extinction of zero, which change no intensity."""
+    return _phase_cif(1.0)
+
+
+def _instprm(**geometry: float) -> list:
+    """``from_instrument_gsas2``'s report for a calibration with every width
+    freed, which no ``.instprm`` states and nothing here says."""
+    from rietx.io.instrument_profile import from_instrument_gsas2
+    from tests.test_gsas2_instprm import _calibrated
+
+    inst = _calibrated()
+    inst.profile.u.vary = True
+    for name, value in geometry.items():
+        getattr(inst.geometry, name).value = value
+    out: list = []
+    from_instrument_gsas2(inst, diagnostics=out)
+    return out
+
+
+def _instprm_lost_fires() -> list:
+    return _instprm(sample_displacement=0.01)
+
+
+def _instprm_lost_silent() -> list:
+    return _instprm()
+
+
+def _instprm_axial_fires() -> list:
+    return _instprm(axial_sl=0.03, axial_hl=0.01)
+
+
+def _instprm_axial_silent() -> list:
+    return _instprm(axial_sl=0.02, axial_hl=0.02)
+
+
+def _read_instprm(text: str) -> list:
+    from rietx.io.instrument_profile import read_gsas2_instprm
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "bank.instprm"
+        path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
+                        + text, encoding="utf-8")
+        read_gsas2_instprm(path, diagnostics=found)
+    return found
+
+
+_INSTPRM_ITEMS = ("Type:PXC\nLam:1.5405\nZero:0.0\nPolariz.:0.7\nU:2.0\nV:-2.0\n"
+                  "W:5.0\nX:0.0\nY:0.0\n")
+
+
+def _instprm_omits_fires() -> list:
+    """No ``SH/L``, which GSAS-II always writes."""
+    return _read_instprm(_INSTPRM_ITEMS)
+
+
+def _instprm_omits_silent() -> list:
+    """``SH/L`` stated, and ``Z``, ``Azimuth`` and ``Bank`` left out, none of
+    which reaches a parameter here."""
+    return _read_instprm(_INSTPRM_ITEMS + "SH/L:0.002\n")
+
+
+def _prm_lost(displacement: float) -> list:
+    import rietx as rx
+    from rietx.io.instrument_profile import from_instrument
+
+    inst = rx.Instrument.bragg_brentano()
+    inst.profile.u.vary = True
+    inst.geometry.sample_displacement.value = displacement
+    out: list = []
+    from_instrument(inst, diagnostics=out)
+    return out
+
+
+def _prm_lost_fires() -> list:
+    return _prm_lost(0.05)
+
+
+def _prm_lost_silent() -> list:
+    """An ordinary flat plate with a free width: no .prm states either fact,
+    and neither is this instrument's loss."""
+    return _prm_lost(0.0)
+
+
 SILENCE: dict[str, Pair] = {
     "BACKGROUND_POINT_ABOVE_DATA": Pair(
         _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
@@ -2507,6 +2639,8 @@ SILENCE: dict[str, Pair] = {
     "FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED": Pair(
         _rhombohedral_axes_fires, _rhombohedral_axes_silent,
         "tests/test_projects_fullprof.py"),
+    "FULLPROF_RHOMBOHEDRAL_RESTATED": Pair(_pcr_rhombohedral_fires, _pcr_rhombohedral_silent,
+        "tests/test_projects_fullprof.py::test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes"),
     "GEOMETRY_UNSTATED": Pair(
         _geometry_unstated_fires, _geometry_unstated_silent,
         "tests/test_geometry_unstated.py"),
@@ -2514,6 +2648,16 @@ SILENCE: dict[str, Pair] = {
         _occ_unequal_fires, _occ_unequal_silent, "tests/test_projects_fullprof.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(
         _binding_limit_fires, _binding_limit_silent, "tests/test_projects_fullprof_flags.py"),
+    "GSAS2_CIF_FIELD_NOT_WRITTEN": Pair(_phase_cif_fires, _phase_cif_silent,
+        "tests/test_projects_gsas2.py::test_a_term_at_its_off_state_is_no_loss_to_the_phase_cif"),
+    "GSAS2_INSTPRM_FIELD_NOT_WRITTEN": Pair(_instprm_lost_fires, _instprm_lost_silent,
+        "tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state"),
+    "GSAS2_INSTPRM_VALUE_DEFAULTED": Pair(_instprm_omits_fires, _instprm_omits_silent,
+        "tests/test_gsas2_instprm.py::test_an_item_the_format_declares_and_a_file_omits_is_named"),
+    "GSAS2_INSTPRM_VALUE_MERGED": Pair(_instprm_axial_fires, _instprm_axial_silent,
+        "tests/test_gsas2_instprm.py::test_an_uneven_axial_pair_is_merged_and_the_merge_is_named"),
+    "GSAS_PRM_FIELD_NOT_WRITTEN": Pair(_prm_lost_fires, _prm_lost_silent,
+        "tests/test_gsas_prm.py::test_the_written_file_says_what_it_could_not_state"),
     "GSAS_PRM_PROFILE_SET_DEFAULTED": Pair(
         _profile_set_fires, _profile_set_silent, "tests/test_gsas_prm.py"),
     "HISTORY_CLASHING_STEP_SKIPPED": Pair(

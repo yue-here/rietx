@@ -915,6 +915,32 @@ def test_the_phase_cif_says_what_it_could_not_state(tmp_path):
     assert [d for d in quiet if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"] == []
 
 
+def test_a_term_at_its_off_state_is_no_loss_to_the_phase_cif(tmp_path):
+    """r = 1, a texture of zeros and an extinction of zero change no pattern, so
+    neither the diagnostic nor the export dialog's lines name them."""
+    from rietx.io.projects.gsas2 import _carried_extras
+    from rietx.schemas.structure import (
+        PreferredOrientation,
+        SphericalHarmonicTexture,
+    )
+
+    structure = _spinel()
+    phase = structure.phases[0]
+    phase.extinction = rx.Parameter(value=0.0, min=0.0)
+    phase.texture = SphericalHarmonicTexture(
+        order=4, coefficients={"c4_0": rx.Parameter(value=0.0)})
+    assert _carried_extras(phase) == set()
+    found: list = []
+    rx.write_gsas2_phase_cif(structure, tmp_path / "off.cif", diagnostics=found)
+    assert [d for d in found if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"] == []
+
+    phase.texture = None
+    phase.preferred_orientation = PreferredOrientation(axis=(1, 1, 1))
+    assert _carried_extras(phase) == set()
+    phase.preferred_orientation.r.value = 0.8
+    assert _carried_extras(phase) == {"preferred_orientation"}
+
+
 def test_the_phase_cif_refuses_a_non_finite_value(tmp_path):
     """``repr`` spells it ``inf`` and no CIF reader parses that — the refusal
     every writer here makes, and the only one a phase CIF needs."""
@@ -1060,6 +1086,9 @@ def test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes(tmp_path):
     rx.write_gsas2_phase_cif(rx.Structure(phases=[_corundum_type_rhombohedral()]),
                              out, diagnostics=found)
     [note] = [d for d in found if d.code == "GSAS2_CIF_RHOMBOHEDRAL_RESTATED"]
+    # a phase CIF states no refine flag and no scale, so it claims neither
+    assert note.level == "info"
+    assert "held" not in note.message and "scale" not in note.message
     assert note.where == ["phases.0"]
     text = out.read_text(encoding="utf-8")
     assert "R -3 c:H" in text and "_cell_angle_gamma 120" in text
