@@ -64,8 +64,8 @@ That is what a pair of nested refits would measure, available before you run the
 | `ParameterCandidate.path` | the dot-path | what `Refinement.set_vary` takes |
 | `ParameterCandidate.gain` | the exact Gauss-Newton predicted fall in χ² from freeing this parameter alone, as far as its bounds let it move | in units of Σw·Δ², not divided by N − P; compare it with `SuggestionResult.noise_floor` and nothing else; 0 on a bound the data push it through |
 | `ParameterCandidate.gain_unbounded` | the same prediction with the bounds ignored | equal to `gain` unless a bound is nearer than the step; `None` on a candidate `suggest` did not build |
-| `ParameterCandidate.gradient` | ∂χ²/∂p in the parameter's physical units, sign included | which way the parameter wants to move |
-| `ParameterCandidate.delta_bic` | the predicted ΔBIC of freeing this parameter alone, charged as its group's is | in a tie one member can be positive where the group is not, because the group is charged for every member |
+| `ParameterCandidate.gradient` | the derivative of χ² along the parameter, in its physical units, with the free parameters re-solved | which way it moves when freed: up where negative, down where positive; 0 where the free parameters absorb it |
+| `ParameterCandidate.delta_bic` | the predicted ΔBIC of freeing this parameter alone, charged as its group's is | in a tie one member can be positive where the group is not, because the group is charged for every member, one its bound stops included |
 | `ParameterCandidate.absorption` | the R² of this column on the span of the free columns | 0.0 when nothing is free; near 1 puts the candidate in `SuggestionResult.non_separable` |
 | `ParameterCandidate.seeded` | whether the score was measured away from the stored value | true for surface roughness at 0, a Stephens block at S ≡ 0 and an FCJ axial ratio at 0, scored where their stage would start the solve; a width at 0 is scored at 0 and never seeded |
 | `ParameterCandidate.seed_value` | where, when it was seeded | a probe point that was assumed must never look like a measured state |
