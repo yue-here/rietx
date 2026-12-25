@@ -1253,10 +1253,10 @@ dropped, so two ions sharing one position and one B each refined their own.
 *Done.* `strategy/tie_carry.py` restates each tie on the child's rows. At k = 0 the rows are the
 parent's. At k ≠ 0 a tie binds every child atom its parent atom becomes, a displacement goes
 through P⁻¹·R into the child's own directions, the scale takes 1/|det P|², and a tied cell is
-stated through the parent's (`parent_cell`). A tie the child cannot state (on a microstrain
-or displacement-tensor coefficient, on a displacement that becomes a mixture of the child's
-directions, a formula on a cell length, on the cell of a parent whose group has no name) is refused by name before any fit
-(`TieNotCarried`, a `ValueError`) where one of its rows can move. `why_it_moves` answers that for
+stated through the parent's (`parent_cell`). The child cannot state a tie on a microstrain or
+displacement-tensor coefficient, on a displacement that becomes a mixture of its own directions, or
+on the cell of a parent whose group has no name, nor a formula on a cell length. Such a tie is
+refused by name before any fit (`TieNotCarried`, a `ValueError`) where one of its rows can move. `why_it_moves` answers that for
 the check and for the message: a stage that names the row, or a variable or row it follows, or a
 `vary=True`. Where nothing moves them the rows keep the nuclear fit's values, so the tie holds; the
 solve goes on and a caveat names the tie. A `JointRefinement` is refused by name.
@@ -1273,11 +1273,16 @@ after a budget stop keeps fixed what the plan's `turn_off` fixed by its end; it 
 *Ambiguity, first kind.* A refiner who wants the variable to stand still fixes it
 (`set_vary("vars.X", False)`), and the solve keeps that. One who tied a row to a product of two
 variables and freed one gets both freed, and neither has an esd; the row and the moment are
-unaffected. The stages' `freed` lists record it.
+unaffected. The stages' `freed` lists record it. Going on with a tie the child cannot state, where
+nothing moves it, has no dissenter: the numbers are those of the solve told of no tie, and the tie
+holds in them. The caveat records it.
 
 *Checked.* The carried rows against the builder: a parent whose tied rows are moved together, then
-restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes. A tie left unstated gives the numbers of the same solve told of no
-tie, and its rows equal the nuclear fit's in every trial and reference, to 1e-12.
+restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes. A tie left
+unstated gives the numbers of the same solve told of no tie, and its rows equal the nuclear fit's in
+every trial and reference, to 1e-12. 2800 random sets of ties, plans and settings on three parents,
+their free rows moved at random: no tie broke in the 1541 let through. 211 were refused, and
+letting them through broke a tie in 205; 4 had a class that cannot be stated, and 2 would have held.
 
 *Proposed, for Yue.* The 2026-12-05 rule says a solve keeps what the caller tied; that a tie which
 could break refuses the whole solve, and that it binds every atom of a split site, extend it.

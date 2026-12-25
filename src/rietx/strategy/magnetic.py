@@ -165,6 +165,7 @@ from .staged import RefinementPlan, Stage, fixed_at_end
 from .tie_carry import (
     CarriedTies,
     TieNotCarried,
+    cell_can_follow,
     declared_ties,
     on_parent_cell,
     refuse_uncarried,
@@ -3133,7 +3134,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     magnetic phase is restated on the child's rows, where it binds every atom
     its parent atom becomes, and a tied cell is stated through the parent's
     (:mod:`~rietx.strategy.tie_carry`).  A tie the child cannot state is
-    refused by name before any fit; none is dropped.
+    refused by name before any fit where a stage or a ``vary=True`` can move
+    one of its rows.  Where nothing can, they keep the nuclear fit's values,
+    so the tie holds, and a caveat names it.
 
     ``sites`` (labels) or ``species`` name the sites that carry a moment; with
     neither, every site whose species is a magnetic form-factor key is taken.
@@ -3419,8 +3422,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         refuse_uncarried(declared, parent, phase,
                          refinement._table_for(structure), plan.stages)
     #: whether a k ≠ 0 child's cell can follow a tie, through its parent's
-    cell_tied = (declared.names_cell(phase) and parent.symmetry_operations is None
-                 and parent.parent_cell is None)
+    cell_tied = declared.names_cell(phase) and cell_can_follow(parent)
     #: ties a k ≠ 0 child does not state, which hold because nothing moves them
     standing: set[str] = set()
     # A stage that differed from its predecessor only by moment paths repeats
@@ -3624,7 +3626,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     f"less constrained than the parent's group does. Here the "
                     f"cell is held at the parent-derived cell"
                     + (", except where a tie of the nuclear fit moves it,"
-                       if cell_tied else "") +
+                       if carried.moves_child_cell(phase) else "") +
                     " and the child "
                     "takes one Biso per parent atom, in the trial and in its "
                     "nuclear reference. Coordinates move only if plan= frees "
@@ -3660,7 +3662,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                              "the ")
                             + "child cell at the parent-derived cell"
                             + (", except where a tie of the nuclear fit "
-                               "moves it," if declared.names_cell(phase)
+                               "moves it," if carried.moves_child_cell(phase)
                                else "") + " and "
                             "ties the child Biso of one parent atom to "
                             "one another, in the trial and in its "
@@ -3691,10 +3693,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     standing.add(target)
                     caveats.append(
                         f"the nuclear refinement's tie {target} = "
-                        f"{declared.ties[target].describe()} is not stated in "
-                        f"the magnetic cell: {why}. Nothing in this solve moves "
-                        f"its rows, so it holds at the nuclear fit's values. A "
-                        f"later fit that frees one of them does not keep it")
+                        f"{declared.ties[target].describe()} cannot be "
+                        f"written in the magnetic cell: {why}. Nothing in this "
+                        f"solve moves the rows it names, so it holds, at the "
+                        f"nuclear fit's values. A later fit that frees one of "
+                        f"those rows does not keep the tie")
         return child_structure, extra, carried
 
     fits_moment: dict[tuple, bool] = {}

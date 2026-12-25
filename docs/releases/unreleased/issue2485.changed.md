@@ -7,8 +7,6 @@
   325 Å² under a moment of 1098 μ<sub>B</sub>, marked supported; with the tie it reads 2.02 ± 0.40.
   At k ≠ 0 a tie binds every atom of the magnetic cell its parent atom becomes. A tie that cell
   cannot state, such as one on a microstrain coefficient, is refused by name before any fit
-  where something in the solve can move its rows: `untie` it, fit again, then solve. Where nothing
-  can, it holds as it stands, and a caveat says so.
+  where a stage or a `vary=True` can move its rows: take them out, or `untie` it, fit again, then
+  solve. Where nothing can, the tie holds as it stands, and a caveat says so.
 - `solve_magnetic` refuses a `JointRefinement` by name; it failed on a missing attribute.
-- A trial of `solve_magnetic` that runs out of iterations is continued with the rows a plan's
-  `turn_off` fixed still fixed. The continuation freed them again.

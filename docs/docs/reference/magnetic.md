@@ -388,10 +388,16 @@ At k ≠ 0 it refuses an anisotropic displacement block on the magnetic phase in
 Every tie of the nuclear refinement, and the variables it names, holds in each trial and in the nuclear reference.
 Without a `plan`, a variable refines in the stages that name a row it drives.
 At k ≠ 0 the tie is restated on the magnetic cell: it binds every atom its parent atom becomes, the scale is divided by the square of the cell multiple, and a tied cell length stays the parent's.
-Some ties that cell cannot state: one on a microstrain or anisotropic displacement coefficient, on a displacement that becomes a mixture of the cell's own directions, or a formula on a cell length.
-Where a stage of the plan or a `vary=True` can move a row of such a tie, the solve is refused before any fit, with the tie and what moves it.
-Remove it with `Refinement.untie`, fit again, then solve.
-Where nothing can, its rows keep the nuclear fit's values, so the tie holds, and a caveat names it.
+That cell cannot state every tie:
+
+- one on a microstrain or anisotropic displacement coefficient;
+- one on a displacement that becomes a mixture of the cell's own directions;
+- a formula on a cell length, or any tie on the cell of a phase whose space group is given by its operations alone.
+
+Where nothing in the solve moves the rows of such a tie, they keep the nuclear fit's values, so the tie holds, and a caveat names it.
+Where a stage of the plan or a `vary=True` can move one, the solve is refused before any fit, with the tie and what moves it.
+Take the row out of the plan and of `vary=True`, or remove the tie with `Refinement.untie`, fit again, then solve.
+
 Everything else, such as no unexplained intensity or a tie at the top, is reported.
 
 The nuclear model it starts from is the one in the refinement you hand it, fitted without a moment.

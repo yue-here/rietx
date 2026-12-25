@@ -31,8 +31,6 @@ from tests.test_solve_keeps_phases import KW, PLAN, aluminium, magnetic_perovski
 
 M = S._magnetic_module
 HALF = (0, 0, "1/2")
-#: no fit of a solve may start
-_NOT_REACHED = "a class was built before the refusal"
 
 
 # ---------------------------------------------------------------------------
@@ -507,14 +505,6 @@ def test_a_tied_b_holds_on_every_child_atom(doubled, nuclear):
 # ---------------------------------------------------------------------------
 # what cannot be carried, and what is not one pattern's fit
 # ---------------------------------------------------------------------------
-@pytest.fixture
-def nothing_is_built(monkeypatch):
-    def reached(*_a, **_k):
-        raise AssertionError(_NOT_REACHED)
-    monkeypatch.setattr(M._isotropy, "candidates", reached)
-    monkeypatch.setattr(M, "_fit", reached)
-
-
 def strained() -> Phase:
     parent = K.tetragonal()
     return parent.model_copy(update={
@@ -561,11 +551,23 @@ def built(parent, k, candidate):
         return None
 
 
+def unnamed() -> Phase:
+    """The tetragonal parent, its group given by its operations alone."""
+    return K.tetragonal().model_copy(update={"symmetry_operations": [
+        op.triplet() for op in gemmi.SpaceGroup("P 4/m m m").operations()]})
+
+
 @pytest.fixture
 def no_fit(monkeypatch):
+    """From its call on, no fit may run and, with ``classes``, none be built."""
     def reached(*_a, **_k):
-        raise AssertionError("a fit ran before the refusal")
-    return lambda: monkeypatch.setattr(M, "_fit", reached)
+        raise AssertionError("the solve went on before the refusal")
+
+    def forbid(classes=False):
+        monkeypatch.setattr(M, "_fit", reached)
+        if classes:
+            monkeypatch.setattr(M._isotropy, "candidates", reached)
+    return forbid
 
 
 @pytest.mark.parametrize("case", UNSTATED)
@@ -585,7 +587,7 @@ def test_an_unstated_tie_no_stage_moves_holds_as_it_stands(
     seen = list(references)
     assert solution.verdict == "solved", solution.reason
     assert [c for c in solution.caveats if f"tie {target} = " in c
-            and "holds at the nuclear fit's values" in c]
+            and "it holds, at the nuclear fit's values" in c]
     monkeypatch.setattr(M, "declared_ties", lambda _refinement: T.CarriedTies())
     free = rx.solve_magnetic(ref, data, **kw)
     assert [(t.class_index, t.delta_bic, t.rwp, [m.magnitude for m in t.moments])
@@ -630,7 +632,8 @@ def test_an_unstated_tie_a_row_of_which_moves_is_refused_by_name(case, how, no_f
             rx.Stage("scale", ["phases.*.scale", "phases.*.atoms.*.moment.dof*"]),
             rx.Stage("mine", ["phases.*.scale", "phases.*.atoms.*.moment.dof*", named])])
         said_moves = "stage 'mine' moves phases.0."
-    no_fit()
+    # what the parent's own rows tell is read before any class is built
+    no_fit(classes=case == "microstrain" and how != "one child row")
     with pytest.raises(T.TieNotCarried) as refusal:
         rx.solve_magnetic(ref, data, **kw)
     said = str(refusal.value)
@@ -665,10 +668,8 @@ def test_a_tied_cell_of_an_unnamed_group_stands_where_the_cell_is_held(no_fit):
     parent = K.tetragonal()
     child = built(parent, HALF, candidates("P 4/m m m", (0.0, 0.0, 0.0), HALF)[0])
     data = pattern([child])
-    unnamed = parent.model_copy(update={"symmetry_operations": [
-        op.triplet() for op in gemmi.SpaceGroup("P 4/m m m").operations()]})
     ref = tied_fit(data, lambda r: r.tie("phases.0.cell.c", "phases.0.cell.a", scale=1.05),
-                   [unnamed])
+                   [unnamed()])
     kw = dict(sites=["Mn1"], ion="Mn3+", k=HALF)
     solution = rx.solve_magnetic(ref, data, tie_to_parent=True, **kw)
     assert solution.verdict == "solved", solution.reason
@@ -687,16 +688,16 @@ def test_a_tied_cell_of_an_unnamed_group_stands_in_a_fallback_class():
     child = next(c for c in (built(parent, k, x) for x in
                              candidates("P 4/m m m", (0.0, 0.0, 0.0), k)) if c is not None)
     data = pattern([child])
-    unnamed = parent.model_copy(update={"symmetry_operations": [
-        op.triplet() for op in gemmi.SpaceGroup("P 4/m m m").operations()]})
     ref = tied_fit(data, lambda r: r.tie("phases.0.cell.c", "phases.0.cell.a", scale=1.05),
-                   [unnamed])
+                   [unnamed()])
     solution = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+", k=k)
     assert solution.verdict == "solved", solution.reason
     want = sorted(ref.fitted_structure.phases[0].cell.lengths_angles()[:3])
     for trial in solution.trials:
         got = sorted(trial._structure.phases[0].cell.lengths_angles()[:3])
         assert got[:1] + got[2:] == pytest.approx([want[0], 2 * want[0]], rel=1e-9)
+    said = [d.message for d in solution.diagnostics] + list(solution.caveats)
+    assert not [m for m in said if "a tie of the nuclear fit moves it" in m]
 
 
 def orthorhombic_solve(tie, plan, **kw):
@@ -765,7 +766,7 @@ def test_an_axial_tie_made_in_a_later_stage_is_seen(no_fit):
     ref = fitted(tie)
     common = ["phases.*.scale", "instrument.background.c*", "phases.*.atoms.*.moment.dof*"]
     no_fit()
-    with pytest.raises(T.TieNotCarried, match=r"stage 'one' moves phases"):
+    with pytest.raises(T.TieNotCarried, match=r"stage 'two' moves .*axial_hl"):
         rx.solve_magnetic(ref, data, **kw, plan=rx.RefinementPlan(
             closing_window_tol=None, stages=[
                 rx.Stage("one", [*common, "instrument.geometry.axial_sl"]),
@@ -777,10 +778,8 @@ def test_a_cell_the_trials_hold_stands_whatever_its_setting():
     parent = K.tetragonal()
     child = built(parent, HALF, candidates("P 4/m m m", (0.0, 0.0, 0.0), HALF)[0])
     data = pattern([child])
-    unnamed = parent.model_copy(update={"symmetry_operations": [
-        op.triplet() for op in gemmi.SpaceGroup("P 4/m m m").operations()]})
     ref = tied_fit(data, lambda r: r.tie("phases.0.cell.c", "phases.0.cell.a", scale=1.05),
-                   [unnamed])
+                   [unnamed()])
     ref.set_vary("phases.0.cell.a", True)
     kw = dict(sites=["Mn1"], ion="Mn3+", k=HALF)
     assert rx.solve_magnetic(ref, data, tie_to_parent=True, **kw).verdict == "solved"
