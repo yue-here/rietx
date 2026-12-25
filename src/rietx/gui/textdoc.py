@@ -78,7 +78,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass, field, replace
-from fnmatch import fnmatch
+from fnmatch import fnmatchcase
 from typing import Any, get_args
 
 from pydantic import BaseModel, ValidationError
@@ -1388,7 +1388,7 @@ def _glob_row(row: Row, rows: dict, delta: Delta, fail, phases) -> None:
         fail(row.line, f"{row.local!r} is a glob, so it sets vary flags only; a "
                        "value needs one line per parameter", row.path, row.text)
         return
-    matched = [path for path in rows if fnmatch(path, row.path)]
+    matched = [path for path in rows if fnmatchcase(path, row.path)]
     if not matched:
         fail(row.line, _atom_paths.refusal([row.path], phases)
              or _hinted(f"no parameter matches {row.path!r}", row.path, rows),

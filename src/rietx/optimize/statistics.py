@@ -2022,13 +2022,13 @@ def structural_free_paths(table: "ParameterTable") -> list[str]:
     """
     written = table.derived_paths()
     moves_atom = {e.path for e in table.entries
-                  if fnmatch.fnmatch(e.path, STRUCTURAL_PARAMETER_GLOB)
+                  if fnmatch.fnmatchcase(e.path, STRUCTURAL_PARAMETER_GLOB)
                   and e.path not in written}
     for block in reversed(table.derived):
         pattern = np.asarray(block.reach_pattern(), dtype=bool)
         frame = set(block.frame_inputs)
         out_moves = np.array(
-            [q in moves_atom or fnmatch.fnmatch(q, STRUCTURAL_PARAMETER_GLOB)
+            [q in moves_atom or fnmatch.fnmatchcase(q, STRUCTURAL_PARAMETER_GLOB)
              for q in block.outputs], dtype=bool)
         for k, q in enumerate(block.inputs):
             if q not in frame and bool((pattern[:, k] & out_moves).any()):

@@ -4941,7 +4941,8 @@ ROWS: tuple[Row, ...] = (
         scope=("all",),
         evidence=("arithmetic: a stage named a path the model's ParameterTable does not "
                   "hold, so the stage did not refine or fix it; fires exactly then, at three sites "
-                  "(a retired spelling, an undeclared opt-in, anything else)")),
+                  "(a retired spelling, an undeclared opt-in, anything else); a pattern counts as "
+                  "a path where it names one atom outright and no phase has it (WP-2140)")),
     Row("STAGE_SLOW_DESCENT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the stages whose StageResult.termination is "
                   "'slow_descent', the LM driver's stop under SLOW_DESCENT_ESD (WP-1334); "

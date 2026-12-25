@@ -14238,7 +14238,9 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
     :mod:`rietx.schemas.migrate`'s to know
     (:func:`~rietx.params.vector.retired_spelling`), and such a path is named
     here with its current spelling in place of the nearest-path guess, which
-    for that literal was ``instrument.background.c0``.
+    for that literal was ``instrument.background.c0``.  So can one over a single
+    atom no phase has (``phases.0.atoms.O5.dof.*``): a rename leaves it in a
+    saved plan, and the atom stopped refining without a word (WP-2140).
 
     ``warning``, where :func:`_hold_diagnostics` is ``info``: that one
     reports the run doing what the caller declared, and this one the caller

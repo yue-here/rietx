@@ -6133,7 +6133,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "model has. The usual causes are a typing slip, a retired spelling and an "
             "opt-in correction the model does not declare. Nothing "
             "was freed, yet the fit converged. A wildcard pattern that matches nothing "
-            "stays silent, because some models lack a component. Correct the name, "
+            "stays silent, because some models lack a component, unless it names one atom "
+            "the model lacks, as a plan does after that atom was renamed. Correct the name, "
             "declare the correction, or use a wildcard if the stage should reach a "
             "component that only some models declare."
         ),

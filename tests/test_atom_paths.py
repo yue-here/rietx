@@ -217,3 +217,48 @@ def test_a_place_past_the_end_of_the_list_names_no_atom_in_a_plan():
     result = ref.fit(data, plan=rx.RefinementPlan(stages=[
         rx.Stage("s", ["phases.*.scale", "phases.0.atoms.9.biso"], max_iter=3)]))
     assert "STAGE_PATH_UNKNOWN" in {d.code for d in result.diagnostics}
+
+
+@pytest.mark.parametrize("label, said", [
+    ("O3", "more than once"), ("O5.a", "holds '.'"), ("O*", "holds '*'"), ("5", "digits only")])
+def test_a_label_assigned_in_place_that_no_path_can_carry_is_refused(label, said):
+    """An assignment runs no validator.  Two atoms called O3 shared one path, and a value
+    written to it went to one of them without a word."""
+    ref, _ = _refinement()
+    ref.structure.phases[0].atoms[4].label = label
+    for ask in (ref.parameters, lambda: ref.set_vary("phases.0.atoms.O3.occ")):
+        with pytest.raises(ValueError, match=re.escape(said)):
+            ask()
+
+
+def test_a_plan_over_an_atom_that_was_renamed_says_so():
+    """Its globs name the old label.  A pattern over it said nothing, and the
+    coordinates stopped refining (WP-2140)."""
+    ref, data = _refinement()
+    plan = rx.RefinementPlan(stages=[rx.Stage("s", [
+        "phases.*.scale", "phases.0.atoms.O5.dof.*", "phases.0.atoms.O4.adp.*"], max_iter=3)])
+    assert not [d for d in ref.fit(data, plan=plan).diagnostics if d.code == "STAGE_PATH_UNKNOWN"]
+    structure = ref.structure.model_copy(deep=True)
+    structure.phases[0].atoms[4].label = "O5b"
+    ref.edit(structure=structure)
+    (said,) = [d for d in ref.fit(data, plan=plan).diagnostics if d.code == "STAGE_PATH_UNKNOWN"]
+    assert said.where == ["phases.0.atoms.O5.dof.*"]
+    assert "phases.0.atoms.O5b.dof" in said.message
+
+
+def test_two_labels_apart_by_case_alone_are_two_atoms():
+    """``Fe1`` and ``FE1``.  ``fnmatch.fnmatch`` folds case on Windows, and an ``.rxt``
+    line over one atom reached both there."""
+    ref, _ = _refinement()
+    structure = ref.structure.model_copy(deep=True)
+    structure.phases[0].atoms[4].label = "o3"
+    ref.edit(structure=structure)
+    assert ref.set_vary("phases.0.atoms.O3.b*") == ["phases.0.atoms.O3.biso"]
+    folds = [f"{path.relative_to(SRC).as_posix()}:{node.lineno}"
+             for path in sorted(SRC.rglob("*.py"))
+             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+             if (isinstance(node, ast.Attribute) and node.attr in ("fnmatch", "filter")
+                 and getattr(node.value, "id", None) == "fnmatch")
+             or (isinstance(node, ast.ImportFrom) and node.module == "fnmatch"
+                 and any(a.name != "fnmatchcase" for a in node.names))]
+    assert folds == [], "use fnmatch.fnmatchcase"

@@ -422,6 +422,7 @@ A literal name, with no `*`, `?` or `[`, names one parameter.
 If the model has no such parameter the plan is wrong, through a typo or a renamed path.
 `StageResult.unknown_paths` lists it, and [`STAGE_PATH_UNKNOWN`](diagnostics-stages.md#stage_path_unknown) reports it at `warning` with the nearest real name: `instrument.source.lines.0.wavelength` for a stage that names the wavelength without its line index.
 It is a diagnostic and not an exception, because one plan runs every pattern of a series.
+A pattern over one named atom that the model lacks (`phases.0.atoms.O5.dof.*`) is reported the same way, since a saved plan holds one after the atom is renamed or removed.
 A wrongly spelt family name inside a pattern looks like one that correctly matched nothing, so no rule can report it, and `freed` is the place to look.
 
 A pattern under a spelling a release retired is reported too.

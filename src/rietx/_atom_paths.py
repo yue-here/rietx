@@ -108,6 +108,14 @@ def split(path: str) -> AtomPath | None:
     return None if m is None else AtomPath(m[1], int(m[2]), m[3], m[4] or "")
 
 
+def head(glob: str) -> str | None:
+    """``phases.0.atoms.O1`` where ``glob``, a path or a pattern, names that one
+    atom outright, or ``None``: ``phases.0.atoms.O1.dof.*`` does and
+    ``phases.*.atoms.O1.biso`` does not."""
+    m = re.match(rf"({BASE})\.", glob)
+    return None if m is None else m[1]
+
+
 def locate(path: str, phases: Sequence) -> tuple[int, int] | None:
     """The (phase, place) of the atom ``path`` names in ``phases``, or
     ``None`` where it names none of theirs."""

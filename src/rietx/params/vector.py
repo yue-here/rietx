@@ -571,9 +571,12 @@ def retired_spelling(path: str) -> str | None:
 def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]:
     """The ``turn_on`` entries that name nothing in ``known`` and can be wrong.
 
-    Two kinds, both the caller's mistake and never a healthy plan's miss
-    (WP-1414): a literal no entry has (:func:`is_literal_path`), and a pattern
-    under a retired spelling (:func:`retired_spelling`) that matches nothing.
+    Three kinds, each the caller's mistake and never a healthy plan's miss
+    (WP-1414): a literal no entry has (:func:`is_literal_path`), a pattern
+    under a retired spelling (:func:`retired_spelling`) that matches nothing,
+    and a pattern over one named atom that no phase has
+    (``phases.0.atoms.O5.dof.*``), which a plan holds after the atom was
+    renamed or removed (WP-2140).
     Any other pattern matching nothing stays out, because that is how the
     shipped plans reach a component a model may not declare.  A retired
     pattern that does match something (a ``vars.background_peaks`` the
@@ -586,6 +589,8 @@ def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]
     def unknown(g: str) -> bool:
         if is_literal_path(g):
             return g not in known
+        if (atom := _atom_paths.head(g)) is not None:
+            return not any(p.startswith(atom + ".") for p in known)
         return (retired_spelling(g) is not None
                 and not any(fnmatch.fnmatchcase(p, g) for p in known))
 
@@ -1424,6 +1429,10 @@ class ParameterTable:
     def __init__(self, structure: Structure, instrument: Instrument, *,
                  joint: bool = False,
                  site_positions: Mapping[str, np.ndarray] | None = None):
+        # a label assigned in place (``phase.atoms[4].label = "O3"``) runs no
+        # validator, and two atoms on one path would share every edit (WP-2140)
+        for phase in structure.phases:
+            phase._refuse_repeated_labels()
         #: atom base path → the position its site symmetry is read at, for an
         #: atom whose stored coordinates say another.  A fit builds one table,
         #: at its start, so an atom it carried onto a special position keeps
@@ -5386,8 +5395,8 @@ class ParameterTable:
         answers "what did this free", and an empty list is the same answer for
         a pattern that legitimately matched nothing, for a row declined as
         locked, tied or held, and for a path that does not exist.  Only the
-        last is the caller's mistake, and only a literal or a retired spelling
-        can be seen to make it (:func:`unknown_paths_among`), so this reports
+        last is the caller's mistake, and only a literal, a retired spelling
+        or a named atom can be seen to make it (:func:`unknown_paths_among`), so this reports
         exactly those: a declined row *was* found, and
         ``ParameterRow.held_because`` says why.
 
