@@ -320,6 +320,11 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   an r² of 0.998 (LaAg) and 0.9997 (LaI) where the phase is absent, 0.89 and 0.86 where it is there at 5 wt%,
   and 0.49 for CeO2 over Si. One seed each, so no rule rests on it. `reference/qpa.md` points to it.
 
+  *Checks* (win32, `[dev]`, with WP-2115's part on the same branch). The QPA, exporter, series, report, `suggest` and
+  held-phase files with their slow rows: 1427 passed, 4 xfailed. The tree-wide, manual and skill files: 1119 passed, 1 skipped.
+  `sphinx -W` passes, Vale has no error, `tests.reader_output` is unchanged and no audit row changed. No full suite
+  and no `/code-review`.
+
   *Next:* (1) the narrow reading for a scale that its phase's cell and width reproduce (the open task): not touched here, and
   this sweep holds no such runaway width. (2) The covariance matrix's own place, Yue's. (3) #1600's five pieces, and (i)
   of the 2026-12-24 `### Inherited` entry.
