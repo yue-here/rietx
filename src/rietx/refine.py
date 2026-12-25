@@ -102,6 +102,7 @@ from .model.forward import (
     axial_partner,
     axial_tie_fits,
     compile_model,
+    no_held_row,
     orbit_split_of,
     pawley_layout_at,
     recorded_window_tol,
@@ -11595,7 +11596,8 @@ class Refinement:
         -----
         See :func:`rietx.io.exporters.reflection_table`.  In Le Bail/Pawley
         mode the intensities are the extracted/refined ones held on the model,
-        and ``None`` where no emission line is centred on the fitted data.
+        and ``None`` where no emission line is centred between the ends of the
+        fitted data, or no fitted point lies under any line.
         On a time-of-flight bank there is one row per reflection, placed by
         ``tof`` in µs, with ``wavelength`` and ``two_theta`` ``None``.
 
@@ -11715,6 +11717,15 @@ class Refinement:
                              moving_paths=set(), orbit_split=trial._split_now())
         rows = reflection_table(model, table.decode(table.x0()), trial.structure)
         rows = [r for r in rows if lo <= r.two_theta <= hi]
+        # a range has no data to say what they measured, so every row a held
+        # |F|² table lacks is refused here, where the compile asks its grid
+        for ip, phase in enumerate(trial.structure.phases):
+            lacks = {(r.h, r.k, r.l): r.two_theta for r in reversed(rows)
+                     if r.phase_index == ip and r.f_squared is None}
+            if phase.intensities == "extracted" and lacks:
+                raise ValueError(no_held_row(
+                    ip, phase.name, sorted(lacks.items(), key=lambda x: x[1]),
+                    "in this range"))
         if not rows:
             lam = self.instrument.source.primary_wavelength
             far, near = (0.5 * lam / math.sin(math.radians(0.5 * x))
@@ -11797,10 +11808,11 @@ class Refinement:
         is applied correctly, a different specimen texture is not: the table
         holds this specimen's texture, so the copy drops a declared preferred
         orientation or texture block, which the extracting fit never applied.
-        It covers the reflections this fit put on its data, so a later fit
-        whose data reaches one it lacks is refused; a reflection only its
-        margin generated, or one inside an excluded region, had an intensity
-        the data never measured, and is left out.  A negative refined intensity, which an unresolved overlap
+        It leaves out a reflection the data never measured: one only this
+        fit's margin generated, or one with no fitted point under any of its
+        lines, as inside an excluded region.  A later fit with a point within
+        half a FWHM of the centre of a reflection the table lacks is refused,
+        and one that reaches only its flank draws it at zero.  A negative refined intensity, which an unresolved overlap
         can leave, is stored as zero and warned about.  Needs a prior fit.
         Next: fit a mixture of known composition holding a standard, then
         :meth:`calibrate_cell_mass`.

@@ -1728,7 +1728,8 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("hold back a cell, width, intensity or occupancy the other "
                   "program refines from this file until the named setting is set "
-                  "there, since its pattern differs from rietx's")),
+                  "there, since its pattern differs from rietx's"),
+        scope=('all',)),
     Row("EXPORT_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write left out, at either strict "
                   "(io/projects/export_loss.not_written and _left_out): "
@@ -1745,7 +1746,7 @@ ROWS: tuple[Row, ...] = (
                   "peak equation of a phase; fullprof.from_structure, through "
                   "flags_left_out, for each free parameter the .pcr gives no codeword, "
                   "except where another note covers it (a term named as left out, an "
-                  "anisotropic site's tensor, an emission line past the second, the cell "
+                  "anisotropic site's tensor, an emission line past the second, or past the first for neutrons, the cell "
                   "and coordinates of a phase restated on hexagonal axes). "
                   "tests/test_export_loss.py holds "
                   "each and its silent case, and sorts every Phase field by "
@@ -1759,7 +1760,7 @@ ROWS: tuple[Row, ...] = (
                  "revision 1.2, github.com/ccdc-opensource/dash at 5f72b6f6e078, "
                  "expcli/readexp.tcl), which this writer does not write."),
         response="warning",
-        responds=("hold back a scale, Biso, width or weight fraction the other "
+        responds=("hold back a cell, coordinate, scale, Biso, width or weight fraction the other "
                   "program refines from this file until the suggestion is followed "
                   "there, since its pattern differs from rietx's or, for restraints, "
                   "rigid bodies and refine flags, it refines without them"),
@@ -1976,8 +1977,8 @@ ROWS: tuple[Row, ...] = (
         grounds=('The CIF this writer makes for GSAS-II carries no tag for them, which the '
                  'comparison of the model with the file shows.'),
         response="warning",
-        responds=("set the named terms in GSAS-II before quoting a scale, fraction, coordinate or "
-                  "width it refines from this file"),
+        responds=("follow the suggestion before quoting a cell, scale, fraction, coordinate or "
+                  "width GSAS-II refines from this file"),
         scope=('all',)),
     Row("GSAS2_CIF_RHOMBOHEDRAL_RESTATED", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from symmetry.rhombohedral_restated_diagnostic (called at "
@@ -5040,9 +5041,10 @@ ROWS: tuple[Row, ...] = (
                  'constraints, flags and background coefficients leave the pattern alone and '
                  'change what TOPAS refines. The others change the pattern TOPAS computes.'),
         response="warning",
-        responds=("state the named terms in TOPAS before quoting a scale, Biso, width or fraction "
-                  "it refines from this file; restraints, rigid bodies and refine flags leave the "
-                  "pattern alone, and TOPAS refines without them"),
+        responds=("follow the suggestion before quoting a cell, scale, Biso, width or fraction "
+                  "TOPAS refines from this file; restraints, rigid bodies and refine flags leave "
+                  "the pattern alone, and TOPAS refines without them; a held background "
+                  "coefficient named here is refined there"),
         scope=('all',)),
     Row("TOPAS_FIRST_RUN_READ", "code", tier=1, ambiguity=1,
         evidence=('read topas.read_topas_inp: fires when a #if or #elseif tests Run_Number '

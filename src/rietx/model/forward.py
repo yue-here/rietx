@@ -1547,7 +1547,10 @@ class CompiledPhase:
     off_data: np.ndarray | None = None  # (N,) bool
     # ``off_data``, and every reflection with no fitted point in any of its
     # windows, which an excluded region can leave inside the range: the fit
-    # holds a number for it that no point measured.  None as ``off_data`` is.
+    # holds a number for it that no point measured.  On a phase holding an
+    # extracted |F|² table it marks the reflections the table lacks, drawn at
+    # zero (:func:`_extracted_f2`).  None on any other phase fitted from its
+    # structure.
     unmeasured: np.ndarray | None = None  # (N,) bool
     # the reflections whose d agree in every cell of the setting
     # (``symmetry.lattice_coincidences``), local indices: each list is one
@@ -7202,7 +7205,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         fcj_n = np.zeros((n_lines, n), dtype=np.int64)
         tt_primary = fwhm_primary = None
         on_data = np.zeros(n, dtype=bool)
-        on_top = np.zeros(n, dtype=bool)
+        on_top = np.zeros(n, dtype=bool)  # of ``on_data``, by one line
         # Stephens anisotropic strain: freeze the quartic monomials and take
         # the width estimate *with* Λ, so a direction that is three times
         # broader than the isotropic average still gets a wide enough window.
@@ -7339,8 +7342,9 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                     # the ridge leaves it within 0.73 esd with 56 % of its
                     # tail on the data while its phase's strongest line
                     # stays on (WP-2351, docs/wp/2351-measure/ridge_reach.py)
-                    on_data[:] |= (pos >= tt_min) & (pos <= tt_max)
-                    on_top[:] |= measured_mask(tt, pos, gamma_est)
+                    in_range = (pos >= tt_min) & (pos <= tt_max)
+                    on_data[:] |= in_range
+                    on_top[:] |= in_range & measured_mask(tt, pos, gamma_est)
                 if move_families is None:
                     slack = (WINDOW_MIN_DEG if window_slack_deg is None
                              else window_slack_deg)
@@ -7481,8 +7485,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         cp.scalar_cache = {}
         cp.mode = pm
         if extracted:
-            cp.f2_table = _extracted_f2(phase, ip, refl, on_data & on_top,
-                                        tt_primary)
+            cp.f2_table, cp.unmeasured = _extracted_f2(phase, ip, refl, on_top,
+                                                       tt_primary)
         if pm in ("lebail", "pawley"):
             # a flat start: Le Bail's first partition replaces it, and it is
             # Pawley's start, refined in the first solve (WP-2062)
@@ -7716,43 +7720,52 @@ def _refuse_extracted(phase, ip: int) -> None:
             "its structure")
 
 
-def _extracted_f2(phase, ip: int, refl, on_data: np.ndarray,
-                  tt_primary: np.ndarray | None) -> np.ndarray:
-    """The held |F|² of an hkl phase, one per reflection of ``refl``.
+def _extracted_f2(phase, ip: int, refl, on_top: np.ndarray,
+                  tt_primary: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+    """The held |F|² of an hkl phase, one per reflection of ``refl``, and the
+    mask of the reflections its table lacks.
 
     Matched by hkl as the phase's own reflection list writes it.  A reflection
-    the table lacks is refused where ``on_data`` holds, since its intensity is
-    unknown there: any emission line's shifted centre lies inside the fitted
+    the table lacks is refused where ``on_top`` holds, since its intensity is
+    unknown there: some emission line's shifted centre lies inside the fitted
     range with a fitted channel within half its FWHM
     (:func:`~rietx.optimize.statistics.measured_mask`).
     ``Refinement.extracted_phase`` leaves out what a fit did not measure
     (``CompiledPhase.unmeasured``), every row of which is further from the data
     than that, so a refit of the extracting data does not refuse a row the
     extraction left out.  A reflection only the margin generated, or centred
-    in an excluded region (a peak whose tail reaches in), is drawn at zero.
+    in an excluded region (a peak whose tail reaches in), is drawn at zero and
+    marked, so the reflection table leaves it blank.
     """
     table = phase.extracted_intensities
     lookup = {tuple(int(v) for v in h): float(f)
               for h, f in zip(table.hkl, table.f_squared, strict=True)}
     out = np.zeros(len(refl), dtype=np.float64)
+    lacks = np.zeros(len(refl), dtype=bool)
     missing = []
     for k, h in enumerate(refl.hkl):
         key = tuple(int(v) for v in h)
         value = lookup.get(key)
         if value is not None:
             out[k] = value
-        elif on_data[k]:
+            continue
+        lacks[k] = True
+        if on_top[k]:
             missing.append((key, float("nan") if tt_primary is None
                             else float(tt_primary[k])))
     if missing:
-        shown = ", ".join(f"{h} at {t:.2f}°" for h, t in missing[:4])
-        raise ValueError(
-            f"phases.{ip} ({phase.name!r}) holds extracted intensities with no "
-            f"row for {len(missing)} reflection(s) on the fitted data ({shown}"
+        raise ValueError(no_held_row(ip, phase.name, missing, "on the fitted data"))
+    return out, lacks
+
+
+def no_held_row(ip: int, name: str, missing: list, where: str) -> str:
+    """The refusal of a range an extracted |F|² table does not cover."""
+    shown = ", ".join(f"{h} at {t:.2f}°" for h, t in missing[:4])
+    return (f"phases.{ip} ({name!r}) holds extracted intensities with no "
+            f"row for {len(missing)} reflection(s) {where} ({shown}"
             f"{', ...' if len(missing) > 4 else ''}).  The table covers the "
             "range it was extracted over: fit within that range, or extract "
             "the intensities again over this one")
-    return out
 
 
 def _refuse_peak_equations(phase, ip: int, mode: str) -> None:

@@ -97,7 +97,8 @@ class ReflectionRow:
     the ends of its data, or no fitted point under any of its lines, as inside
     an excluded region (:attr:`CompiledPhase.unmeasured`): what the fit holds
     there is its start, a tail's share or the restraint's pull, and no
-    measurement.
+    measurement.  On a phase holding an extracted |F|² table both are ``None``
+    for a reflection the table lacks.
 
     **On a phase carrying moments, ``f_squared`` is not that |F|²** (issue
     #613).  The intensity is built from ⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩, and on a
@@ -248,6 +249,8 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                           and needs_atoms(structure.phases[ip]))
         if cp.unmeasured is not None:
             unknown |= cp.unmeasured
+        # a held table's |F|² is unknown on the rows it lacks, not zero
+        no_f2 = cp.f2_table is not None and cp.unmeasured is not None
 
         def _emit(peaks, f2, component: str) -> None:
             # ``f2`` is a list, one array per line, where the lines each have
@@ -263,7 +266,8 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                         h=int(hkl[j][0]), k=int(hkl[j][1]), l=int(hkl[j][2]),
                         d=float(d[j]), two_theta=float(pos[j]),
                         multiplicity=int(mult[j]),
-                        f_squared=None if own is None else float(own[j]),
+                        f_squared=(None if own is None or no_f2 and unknown[j]
+                                   else float(own[j])),
                         intensity=None if unknown[j] else float(intensity[j]),
                         satellite_order=0 if order is None else int(order[j]),
                         component=component, phase_index=ip,

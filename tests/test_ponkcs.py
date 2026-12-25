@@ -364,7 +364,7 @@ def test_the_table_holds_only_what_the_data_measured():
         compile_model(s2, ins2, longer, mode="rietveld")
 
 
-def test_a_line_inside_an_excluded_region_has_no_row_in_the_table():
+def test_a_line_inside_an_excluded_region_has_no_row_in_the_table(tmp_path):
     """The extracting fit held LaB6 (2 0 0) at its flat start, and the table
     carried that as |F|².  It is left out now.  A refit under the same excluded
     region draws it at zero, and one that fits those points is refused."""
@@ -381,6 +381,16 @@ def test_a_line_inside_an_excluded_region_has_no_row_in_the_table():
     model = compile_model(s2, ins2, gap, mode="rietveld")
     k = [tuple(h) for h in model.phases[0].reflections.hkl.tolist()].index((2, 0, 0))
     assert model.phases[0].f2_table[k] == 0.0
+    # drawn at zero and unknown: blank in the held phase's table, not 0
+    refit = Refinement(s2, ins2)
+    refit.fit(gap, mode="rietveld", plan="mccusker_default")
+    rows = [r for r in refit.reflection_table() if r.phase == held.name]
+    lacks = {(r.h, r.k, r.l) for r in rows if r.intensity is None}
+    assert (2, 0, 0) in lacks
+    assert lacks.isdisjoint(held.extracted_intensities.hkl)
+    assert all((r.f_squared is None) == (r.intensity is None) for r in rows)
+    refit.write_cif(tmp_path / "held.cif")
+    refit.write_reflection_table(tmp_path / "held.csv")
     with pytest.raises(ValueError, match=r"no row for 1 reflection.*\(2, 0, 0\)"):
         compile_model(s2, ins2, full, mode="rietveld")
 

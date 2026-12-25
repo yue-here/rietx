@@ -234,6 +234,7 @@ A Le Bail or Pawley fit supplies the intensities.
 
 After a Le Bail or Pawley fit, `ReflectionRow.intensity` is `None` for a reflection with no emission line centred between the ends of the data, and the written table leaves the cell empty.
 Only a tail of such a peak reaches the data, so the number the fit holds for it is no measurement.
+On a phase that holds an extracted table, both `ReflectionRow.f_squared` and `ReflectionRow.intensity` are `None` for a reflection the table lacks.
 After a Pawley fit `PAWLEY_OFF_DATA_RIDGED` names these reflections.
 A Le Bail fit raises no code for them.
 A wider fitted range measures them.

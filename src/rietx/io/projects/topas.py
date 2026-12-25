@@ -6757,8 +6757,9 @@ def _not_written_diagnostics(structure: Structure, *,
         out.insert(0, Diagnostic(
             level="warning", code="TOPAS_FIELD_NOT_WRITTEN",
             message=("The file states no "
-                     + ("texture" if whole else
-                        "magnetic-only width, extinction, texture or peak equation")
+                     + ("preferred orientation or texture" if whole else
+                        "magnetic-only width, extinction, preferred orientation, "
+                        "texture or peak equation")
                      + ", so TOPAS computes each phase without what it "
                      "carries here (" + "; ".join(named) + ")."),
             suggestion="State them in TOPAS before you compare results.",
