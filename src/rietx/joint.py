@@ -763,8 +763,18 @@ def _windows_by_axis(limits: list, data: list[PatternData]) -> dict[str, list]:
             for axis, name in WINDOW_KEYWORDS.items()}
 
 
-#: a joint fit's window keywords
-_WINDOWS = (*WINDOW_KEYWORDS.values(), "d_limits")
+def _window_passed(kw: dict, axis: str) -> bool:
+    """Whether a restart's caller named the window of the patterns on ``axis``."""
+    return "d_limits" in kw or WINDOW_KEYWORDS[axis] in kw
+
+
+def _restart_windows(limits: list, data: list[PatternData], kw: dict) -> dict[str, list]:
+    """The fit's windows a restart runs under: those of each axis the caller
+    named no window for.  A window passed for the banks alone says nothing of
+    the scans, so theirs still stand."""
+    by_axis = _windows_by_axis(limits, data)
+    return {name: by_axis[name] for axis, name in WINDOW_KEYWORDS.items()
+            if not _window_passed(kw, axis)}
 
 
 def _joint_unsupported_phases(models, mtable,
@@ -2152,8 +2162,8 @@ class JointRefinement:
         self._orbit_splits: list | None = None
         #: the fit window ``result_`` was fitted under, per pattern and on its
         #: own axis, which
-        #: :meth:`refit` restarts it under (WP-2103); a restart from a saved
-        #: result takes its weights but not its limits
+        #: :meth:`refit` restarts it under (WP-2103); a saved result carries a
+        #: scan's (:func:`_saved_windows`)
         self._fit_limits: list[tuple[float, float] | None] | None = None
         #: the plan and the patterns ``result_`` was fitted under, which a
         #: refit read against it runs under (:meth:`_run_refit`)
@@ -2658,11 +2668,14 @@ class JointRefinement:
         row the result did not refine keeps the constructor's value.
 
         The restart runs under the fit's own ``weights`` (each
-        ``PatternResult.weight``) and fit windows, unless they are passed.  A
-        restart does not take the windows from the result, so under
-        ``result=`` a pattern the result fitted on fewer channels than this
-        one has raises until ``two_theta_limits``, ``tof_limits`` or
-        ``d_limits`` is passed.
+        ``PatternResult.weight``) and fit windows, unless they are passed.
+        ``two_theta_limits`` replaces the scans' windows, ``tof_limits`` the
+        time-of-flight banks' and ``d_limits`` all of them.  A saved result
+        records each scan's window (``PatternResult.fit_range``) and no
+        bank's, so under ``result=`` a cut bank raises until ``tof_limits``
+        or ``d_limits`` is passed.  Excluded regions are the pattern's own: a
+        scan that lacks the ones the result was fitted with raises, naming
+        them, unless its window is passed.
 
         The stage solves as the fit's closing stage did: at its ``ftol``
         (``StageResult.ftol``) and at the restraint weight c_w the result
@@ -2692,11 +2705,12 @@ class JointRefinement:
                              "first, or pass result=")
         data = list(data)
         if result is not None:
-            _refuse_restart_shape(result, self.n_patterns, data, kw)
+            _refuse_pattern_count(result, self.n_patterns)
+            kw.update(_restart_windows(_saved_windows(result, data, kw), data, kw))
             self.mtable.write_values(_restart_values(self.mtable, result), record=False)
         else:
-            if self._fit_limits is not None and not any(k in kw for k in _WINDOWS):
-                kw.update(_windows_by_axis(self._fit_limits, data))
+            if self._fit_limits is not None:
+                kw.update(_restart_windows(self._fit_limits, data, kw))
         # a row the caller holds stays out of the stage the caller did not
         # write, rather than being freed there and reported as blocked; and a
         # variable removed since has no row
@@ -4971,55 +4985,78 @@ class JointRefinement:
                 + _peak_equation_sharing_diagnostics(mt))
 
 
-def _refuse_restart_shape(result: RefinementResult, n: int,
-                          data: list[PatternData], kw: dict) -> None:
-    """Refuse a ``refit(result=)`` the object cannot restart as it was fitted
-    (WP-2103), before any value is written.
+def _refuse_pattern_count(result: RefinementResult, n: int) -> None:
+    """Refuse a ``refit(result=)`` of k patterns on an object of n (WP-2103),
+    before any value is written.
 
-    **The pattern count.**  A result of k patterns on an object of n: a
-    refined row of a pattern the object lacks has no place here, but a
+    A refined row of a pattern the object lacks has no place here, but a
     pattern the result lacks has no row in it, so the restart frees none of
     that pattern's rows and fits it at the constructor's values, dragging
     the shared rows after it (a two-pattern LaB6 fit refitted with a third:
     pattern 0's Rwp went from 0.04 to 0.75, under ``converged``).
-
-    **The fit window.**  A restart takes each pattern's weight from the result
-    but not the window it was fitted under, which only a scan's result records
-    (``PatternResult.fit_range``).  Without one of the
-    window keywords a pattern whose result holds fewer channels than
-    this restart would fit was range-limited, and fitting its whole range
-    would move the answer: refused, with the range it was fitted over.
     """
     k = len(result.patterns)
-    if k != n:
-        if n > k:
-            which = (f"pattern {k}" if n == k + 1
-                     else f"patterns {k}-{n - 1}")
-            why = (f"{which} would restart with no row freed, at the "
-                   "constructor's values")
-        else:
-            which = (f"pattern {n}" if k == n + 1
-                     else f"patterns {n}-{k - 1}")
-            why = f"the result's {which} have no place here"
-        raise ValueError(
-            f"result= was fitted on {k} patterns and this joint fit has {n}: "
-            f"{why}; build the object from the inputs (patterns and declaration) "
-            "the result was fitted with, or fit() this one with a plan")
-    if any(k in kw for k in _WINDOWS) or len(data) != n:
-        return  # the caller's limits, or fit()'s refusal of the data
-    for h, (hist, d) in enumerate(zip(result.patterns, data, strict=True)):
+    if k == n:
+        return
+    if n > k:
+        which = (f"pattern {k}" if n == k + 1
+                 else f"patterns {k}-{n - 1}")
+        why = (f"{which} would restart with no row freed, at the "
+               "constructor's values")
+    else:
+        which = (f"pattern {n}" if k == n + 1
+                 else f"patterns {n}-{k - 1}")
+        why = f"the result's {which} have no place here"
+    raise ValueError(
+        f"result= was fitted on {k} patterns and this joint fit has {n}: "
+        f"{why}; build the object from the inputs (patterns and declaration) "
+        "the result was fitted with, or fit() this one with a plan")
+
+
+def _saved_windows(result: RefinementResult, data: list[PatternData],
+                   kw: dict) -> list[tuple[float, float] | None]:
+    """The window ``result`` records for each pattern, on the pattern's axis.
+
+    A scan's is on ``PatternResult.fit_range``.  A bank's result, and one
+    saved before schema 0.63, records none.  A pattern the caller named no
+    window for, and which would then be fitted on more channels than the
+    result was, raises before any value is written: the extra channels move
+    the answer.  What it lacks is the window, or the excluded regions, which
+    belong to the pattern.
+    """
+    from .project import fitted_mask
+
+    windows: list[tuple[float, float] | None] = []
+    for h, (hist, d) in enumerate(zip(result.patterns, data, strict=False)):
+        record = hist.fit_range
+        window = None if record is None else record.limits_requested
+        windows.append(window)
+        if _window_passed(kw, d.axis):
+            continue
         # a bank's result carries ``tof`` and no ``two_theta``: read the
         # abscissa it has, and print the range in its own unit
         x = hist.x()
-        kept = len(x)
-        if kept and kept < int(d.in_range_mask().sum()):
-            unit = "µs" if hist.axis == "tof" else "deg 2θ"
+        kept, now = len(x), int(fitted_mask(d, window).sum())
+        if not kept or kept >= now:
+            continue
+        keyword = WINDOW_KEYWORDS[d.axis]
+        unit = "µs" if hist.axis == "tof" else "deg 2θ"
+        fitted = (f"result= fitted pattern {h} on {kept} channels, "
+                  f"{x[0]:g}-{x[-1]:g} {unit}, and this pattern has ")
+        if record is None:
             raise ValueError(
-                f"result= fitted pattern {h} on {kept} channels, "
-                f"{x[0]:g}-{x[-1]:g} {unit}, and this "
-                "pattern has more: a restart takes the weights from the "
-                "result but not the fit window, so pass "
-                f"{WINDOW_KEYWORDS[d.axis]} as it was fitted with")
+                f"{fitted}more: the result does not record the fit window, "
+                f"so pass {keyword} as it was fitted with")
+        has = {tuple(r) for r in d.excluded_regions}
+        left_out = ", ".join(f"({lo:g}, {hi:g})" for lo, hi in record.excluded_declared
+                             if (lo, hi) not in has)
+        raise ValueError(
+            f"{fitted}{now} in the same window: "
+            + (f"the fit left out excluded_regions=[{left_out}], which this "
+               f"pattern does not, so set them on the pattern" if left_out else
+               "it is not the pattern the result was fitted to, so pass that one")
+            + f", or pass {keyword} to fit this one as it stands")
+    return windows
 
 
 def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:

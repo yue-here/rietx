@@ -37,7 +37,8 @@ The `refit` placed the windows again, and moved one peak-width parameter by 0.28
 
 `refit` with `result=best` puts every other parameter back to the answer, so one grid point never seeds the next.
 It leaves alone a row you have both set and fixed.
-Pass `two_theta_limits` to each `refit` if the fit had them, because a restart does not take them from the result.
+It fits each scan over the 2θ range the result records.
+Pass `tof_limits` to each `refit` if a time-of-flight bank was cut, because the result does not record a bank's range.
 
 Name the row as `JointRefinement.parameters()` prints it.
 A shared path moves in every pattern, and a `pattern.{h}.` path moves in one pattern only, a different experiment.

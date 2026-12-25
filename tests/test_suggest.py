@@ -379,13 +379,52 @@ def test_build_zero_column_skipped_seed_reported():
 
 
 def test_build_gradient_physical_units():
-    """gradient = 2(Jᵀr)_j, sign preserved: the column is already in the
-    parameter's own units (WP-1938)."""
+    """gradient is the slope of χ² with the free block re-solved, sign
+    preserved: the column is already in the parameter's own units (WP-1938).
+    A central difference is exact on a quadratic."""
     jac, r = _planted(signal=30.0)
     res = _build(jac, r, [0, 1, 2], [("c0", 3, {})])
-    expected = 2.0 * float(jac[:, 3] @ r)
     pc = res.groups[0].members[0]
-    assert pc.gradient == pytest.approx(expected, rel=1e-12)
+    up, down = (_ssr(jac[:, :3], r + s * jac[:, 3]) for s in (1.0, -1.0))
+    assert pc.gradient == pytest.approx((up - down) / 2.0, rel=1e-9)
+
+
+def test_build_gradient_names_the_way_the_gain_moves():
+    """WP-2115: a free column off its minimum turned the sign of 2·jᵀr, so a
+    parameter its floor stops read as one that wants to grow."""
+    rng = np.random.default_rng(3)
+    basis, _ = np.linalg.qr(rng.standard_normal((200, 2)))
+    f, u = basis.T
+    c = 0.6 * f + 0.8 * u
+    jac, r = np.column_stack([f, c]), -50.0 * f + 20.0 * u
+    assert jac[:, 1] @ r < 0.0          # what the plain derivative said
+    res = _build(jac, r, [0], [("c", 1, dict(value=0.0, lo=0.0, hi=np.inf))])
+    [held] = res.bound_limited
+    assert held.gain == 0.0 and held.gradient > 0.0
+    # the unbounded step, off the row's own two numbers, is a refit's
+    step = -2.0 * held.gain_unbounded / held.gradient
+    assert step == pytest.approx(np.linalg.lstsq(jac, -r, rcond=None)[0][1])
+    # a column the free block absorbs has no direction to name
+    absorbed = _build(np.column_stack([f, f]), r, [0], [("c", 1, {})])
+    assert absorbed.non_separable[0].gradient == 0.0
+
+
+def test_build_a_member_its_bound_stops_is_still_charged():
+    """WP-2115: the refit this predicts frees and counts both
+    (``FreedComparison.n_charged``), so the prediction does."""
+    rng = np.random.default_rng(3)
+    basis, _ = np.linalg.qr(rng.standard_normal((200, 2)))
+    a, b = basis.T
+    twin = 0.99999 * a + np.sqrt(1 - 0.99999**2) * b
+    r = -20.0 * a + 0.5 * b             # the pair wants the twin to go down
+    box = dict(value=1.0, lo=0.5, hi=np.inf)
+    res = _build(np.column_stack([a, twin]), r, [],
+                 [("a", 0, {}), ("b", 1, box)])
+    [group] = res.groups
+    assert len(group.members) == 2 and group.gain < float(r @ r) - 0.1
+    from rietx.report.layer2 import delta_bic
+    chi2 = float(r @ r)
+    assert group.delta_bic == pytest.approx(delta_bic(chi2, chi2 - group.gain, 200, 2))
 
 
 def test_build_action_kind_cross_reference():

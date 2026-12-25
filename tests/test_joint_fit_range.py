@@ -83,6 +83,22 @@ def test_a_refit_keeps_each_range(joint):
         p.fit_range and p.fit_range.limits_requested for p in result.patterns]
 
 
+def test_a_restart_from_a_saved_result_asks_for_the_banks_range_alone(joint):
+    """A result records the scans' ranges and no bank's.  Passing the bank's
+    dropped the scans' too, in process and from a saved result."""
+    ref, data, result = joint
+    saved = RefinementResult.model_validate_json(result.model_dump_json())
+    structure, ins = perturbed_models()
+    fresh = rx.JointRefinement(structure, [ins, ins.model_copy(deep=True), bank()])
+    with pytest.raises(ValueError, match="pattern 2 on .* pass tof_limits"):
+        fresh.refit(data, result=saved, telemetry=False)
+    bank_only = [None, None, (9000.0, 30000.0)]
+    for again in (fresh.refit(data, result=saved, tof_limits=bank_only, telemetry=False),
+                  ref.refit(data, tof_limits=bank_only, telemetry=False)):
+        assert [len(p.x()) for p in again.patterns] == [
+            len(p.x()) for p in result.patterns]
+
+
 def test_a_joint_fit_of_one_pattern_has_the_single_fits_record(scan):
     """The oracle for the half read off the model: one pattern is one fit."""
     structure, ins = perturbed_models()

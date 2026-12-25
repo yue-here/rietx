@@ -36,6 +36,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 from rietx.gui.server import ROUTES, UPLOAD_ROUTES
 from rietx.gui.session import RESERVED_ROUTES
 
@@ -179,6 +181,26 @@ def test_no_chapter_names_a_route_that_does_not_exist():
         "GUI chapter names route(s) the server does not serve: "
         + ", ".join(f"{m} {p}" for m, p in invented)
     )
+
+
+@pytest.mark.parametrize(("cache", "build"), [
+    ("Library/Caches", "chrome-mac-arm64/Google Chrome for Testing.app/Contents"
+                       "/MacOS/Google Chrome for Testing"),
+    (".cache", "chrome-linux64/chrome"),
+    ("AppData/Local", "chrome-win64/chrome.exe"),
+])
+def test_the_cached_full_browser_is_found_on_every_platform(cache, build, tmp_path, monkeypatch):
+    """Not found, playwright starts its headless shell, whose every page keeps
+    the focus: on Windows two browser tests waited for a page to lose it."""
+    _declared_shots()
+    for name in ("PLAYWRIGHT_CHROMIUM", "LOCALAPPDATA"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    for revision in (989, 1260):
+        chrome = tmp_path / cache / "ms-playwright" / f"chromium-{revision}" / build
+        chrome.parent.mkdir(parents=True)
+        chrome.touch()
+    assert Path(sys.modules["_make_screenshots"].chromium_path()) == chrome
 
 
 def test_every_screenshot_a_chapter_shows_is_one_the_script_takes():

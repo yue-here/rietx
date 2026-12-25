@@ -61,9 +61,12 @@ class ParameterCandidate(Base):
     box, which is 0 for a parameter on its floor whose gradient points
     through it.  ``gain_unbounded`` is the same prediction with the box
     ignored; the two are equal whenever the bound is farther than the step.
-    ``gradient`` is ∂χ²/∂p in the
-    parameter's physical units, sign included, so a consumer sees which way
-    the parameter wants to move.  ``absorption`` is the R² of the candidate's
+    ``gradient`` is the derivative of χ² along the parameter with the free
+    parameters re-solved, in the parameter's physical units: freed, it moves
+    the other way.  That is the χ² ``gain`` is read on, so the two agree on
+    the direction; the plain 2·jᵀr can have the other sign where a free
+    parameter is off its minimum, as after ``set_values`` (WP-2115).  0.0
+    where the free block absorbs the column.  ``absorption`` is the R² of the candidate's
     column on the span of the currently-free block (0.0 when nothing is
     free).  ``delta_bic`` is ``gain`` read as :attr:`CandidateGroup.delta_bic`
     reads a group's, for this parameter alone; ``None`` where that is, and in
@@ -116,7 +119,8 @@ class CandidateGroup(Base):
     (Schwarz 1978) — the package's one BIC form — evaluated at the
     Gauss-Newton *prediction* of what freeing this group reaches:
     ``chi2_restricted`` the probe's own weighted SSR, ``chi2_full`` that SSR
-    minus :attr:`gain`, ``n_added`` the number of members, and — since #270 —
+    minus :attr:`gain`, ``n_added`` the number of members, one its bound stops
+    included (a refit freeing the group counts it too), and — since #270 —
     N the **effective** count :attr:`SuggestionResult.n_effective`, the probe
     residual's length divided by the square of its own Bérar-Lelann factor
     (:func:`~rietx.optimize.statistics.effective_sample_size`).  Raw N let any
