@@ -136,7 +136,8 @@ def test_the_descent_audit_restates_the_magnetic_phase_on_its_own_index(monkeypa
                     _result=result, _phase_index=1, n_moment_parameters=1)
 
     audits, note, _ = M._descend(cubic, trial, winner, [((sub.label,), sub, "Mn1")], sites,
-                                 {}, plan, S.neutron(), data, None, M.SOLVE_TIE_DELTA_BIC, True)
+                                 {}, plan, S.neutron(), data, None, M.SOLVE_TIE_DELTA_BIC, True,
+                                 reference_counts={0: 1000.0})
     assert [(a.bns_number, a.status) for a in audits] == [("12.62", "refined")], audits
     assert audits[0].delta_bic_over_winner <= M.SOLVE_TIE_DELTA_BIC, note
     assert "was held" not in note
@@ -145,7 +146,8 @@ def test_the_descent_audit_restates_the_magnetic_phase_on_its_own_index(monkeypa
     held = iter([frozenset({"phases.0.cell.a", "phases.1.scale"}), frozenset()])
     monkeypatch.setattr(M, "_held_at_the_end", lambda _result: next(held))
     _a, note, _d = M._descend(cubic, trial, winner, [((sub.label,), sub, "Mn1")], sites,
-                              {}, plan, S.neutron(), data, None, M.SOLVE_TIE_DELTA_BIC, True)
+                              {}, plan, S.neutron(), data, None, M.SOLVE_TIE_DELTA_BIC, True,
+                              reference_counts={0: 1000.0})
     assert "; phases.0.cell.a was held in the winner or in a subgroup's refit alone" in note
 
 
@@ -259,7 +261,7 @@ def _tied(data, tie) -> rx.Refinement:
     return ref
 
 
-B_PEROVSKITE, B_AL = "phases.0.atoms.0.biso", "phases.1.atoms.0.biso"
+B_AL = "phases.1.atoms.0.biso"
 
 
 @pytest.mark.xdist_group("solve-keeps-phases")
@@ -287,62 +289,6 @@ def test_a_tie_outside_the_magnetic_phase_is_kept(with_impurity, formula):
 
 
 @pytest.mark.xdist_group("solve-keeps-phases")
-@pytest.mark.parametrize("target, source", [(B_AL, B_PEROVSKITE), (B_PEROVSKITE, B_AL)])
-def test_a_tie_to_the_magnetic_phase_is_named_and_can_be_held(
-        with_impurity, target, source):
-    _ref, data = with_impurity
-    ref = _tied(data, lambda r: r.tie(target, source))
-    solution = rx.solve_magnetic(ref, data, **KW)
-    said = [c for c in solution.caveats if target in c]
-    assert len(said) == 1 and "untie(path), then set_vary(path, False)" in said[0]
-
-    # the caveat's own remedy, as written
-    ref.untie(target)
-    ref.set_vary(target, False)
-    ref.fit(data, plan=PLAN)
-    held = ref.fitted_structure.phases[int(target[7])].atoms[0].biso.value
-    solution = rx.solve_magnetic(ref, data, **KW)
-    assert not [c for c in solution.caveats if target in c]
-    for trial in solution.trials:
-        assert trial._structure.phases[int(target[7])].atoms[0].biso.value == held
-
-
-@pytest.mark.xdist_group("solve-keeps-phases-k")
-def test_a_cell_tie_of_a_supercell_solve_is_held_by_tie_to_parent(
-        supercell_with_impurity):
-    """At k ≠ 0 the magnetic cell is stated anew, so the caveat names what does
-    hold it there."""
-    _ref, data, _truth = supercell_with_impurity
-    ref = rx.Refinement(rx.Structure(phases=[aluminium(0.3), K.tetragonal()]), S.neutron())
-    ref.tie("phases.1.cell.c", "phases.0.cell.a", scale=4.2 / 4.05)
-    ref.fit(data, plan=PLAN)
-    solution = rx.solve_magnetic(ref, data, phase=1, tie_to_parent=True, sites=["Mn1"],
-                                 ion="Mn3+", k=(0, 0, "1/2"))
-    assert [c for c in solution.caveats if "phases.1.cell.c" in c
-            and "tie_to_parent=True holds its cell there" in c]
-    c = ref.fitted_structure.phases[1].cell.c.value
-    assert solution.best._structure.phases[1].cell.c.value == pytest.approx(2 * c, abs=1e-9)
-
-
-@pytest.mark.xdist_group("solve-keeps-phases")
-def test_a_variable_a_kept_tie_reads_through_another_is_kept(with_impurity):
-    """``vars.a`` is itself tied: its tie is kept with it, and one that no kept
-    tie reads goes."""
-    _ref, data = with_impurity
-    ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), aluminium(1.0)]), S.neutron())
-    ref.add_variable("b", 0.4)
-    ref.add_variable("a", 0.4)
-    ref.tie("vars.a", "vars.b")
-    ref.tie("phases.1.atoms.0.biso", "vars.a")
-    ref.add_variable("mine", 0.4)
-    ref.tie("phases.0.atoms.0.biso", "vars.mine")
-    kept = M._carried_constraints(ref, 0)
-    assert set(kept.ties) == {"vars.a", "phases.1.atoms.0.biso"}
-    assert set(kept.variables) == {"a", "b"}
-    assert kept.dropped == ("phases.0.atoms.0.biso",)
-
-
-@pytest.mark.xdist_group("solve-keeps-phases")
 def test_a_kept_tie_is_not_called_a_glob_that_freed_nothing(with_impurity):
     _ref, data = with_impurity
     ref = _tied(data, lambda r: r.tie("instrument.profile.x", "instrument.profile.u",
@@ -363,18 +309,6 @@ def test_a_kept_tie_whose_source_no_stage_frees_is_called_one(with_impurity):
     solution = rx.solve_magnetic(_tied(data, constrain), data, **KW)
     assert [c for c in solution.caveats
             if "names instrument.profile.x. Every parameter that matches is held, tied" in c]
-
-
-def test_a_tie_that_reaches_the_solved_phase_through_a_variable_is_dropped():
-    """Kept, it would hold the aluminium Biso at the variable's stored value
-    while the plan frees every other Biso."""
-    ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), aluminium(1.0)]), S.neutron())
-    ref.add_variable("a", 0.4)
-    ref.tie("vars.a", "phases.0.atoms.0.biso")
-    ref.tie("phases.1.atoms.0.biso", "vars.a")
-    carried = M._carried_constraints(ref, 0)
-    assert not carried.ties and not carried.variables
-    assert carried.dropped == ("vars.a", "phases.1.atoms.0.biso")
 
 
 def test_a_carried_magnetic_phase_the_fit_has_moved_is_not_judged_again():
@@ -404,7 +338,7 @@ def test_the_reference_closes_as_its_trials_do():
     ref.add_variable("w", 0.02)
     ref.tie(width, "vars.w")
     settled = M._reference_closing(plan, plan, pair, S.neutron(),
-                                   M._carried_constraints(ref, 0), 0)
+                                   M.declared_ties(ref), 0)
     assert settled.closing_window_tol is None
 
 

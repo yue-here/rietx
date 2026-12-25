@@ -1245,6 +1245,27 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-25 — a solve keeps every tie of the nuclear fit (issue #2623)
+
+A tie declared on the nuclear fit now holds in every trial and in the nuclear reference. It was
+dropped, so two ions sharing one position and one B each refined their own.
+
+*Done.* `strategy/tie_carry.py` restates each tie on the child's rows. At k = 0 the rows are the
+parent's. At k ≠ 0 a tie binds every child atom its parent atom becomes, a displacement goes
+through P⁻¹·R into the child's own directions, the scale takes 1/|det P|², and a tied cell is
+stated through the parent's (`parent_cell`). A tie on a microstrain or displacement-tensor
+coefficient, or on a displacement that becomes a mixture of the child's directions, is refused by
+name before any fit (`TieNotCarried`, a `ValueError`). A `JointRefinement` is refused by name.
+
+*Checked.* The carried rows against the builder: a parent whose tied rows are moved together, then
+restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes.
+
+*Proposed, for Yue.* The 2026-12-05 rule says a solve keeps what the caller tied; that a tie which
+cannot be kept refuses the whole solve, and that it binds every atom of a split site, extend it.
+
+*Open.* Two atoms on one position cannot be stated at k ≠ 0 at all (#1832), so a tie between them
+is reached at k = 0 only.
+
 ### 2026-12-24 — a solve keeps every phase of the nuclear fit, and refuses another pattern (issues #2485 and #2467)
 
 A nuclear fit with a sample can or an impurity in it can now be solved. The other phases stay in
@@ -1254,9 +1275,7 @@ small moment. A pattern that is not the one the nuclear fit used is refused befo
 *Done, #2485.* `_with_phase` builds every trial and reference structure: the magnetic phase
 restated in its group, every other phase kept at its own index and refined as the plan says.
 ΔBIC charges, and the solution reports, the solved phase's moments only. `tie_to_parent` holds
-that phase's cell and no other's. A tie that reaches no path of the magnetic phase is kept, with
-the variables it reads; the rest are named in a caveat, with the way to hold the value. A phase
-that declares its own `intensities` is carried so. A Le Bail or Pawley fit of several phases, and
+that phase's cell and no other's. Ties: the 2026-12-25 entry. A phase that declares its own `intensities` is carried so. A Le Bail or Pawley fit of several phases, and
 a magnetic phase that declares free intensities, are refused by name. Each class's magCIF holds
 the magnetic phase alone, since a magCIF states one structure.
 

@@ -1,0 +1,382 @@
+"""A tie the caller declared holds in every trial of ``solve_magnetic`` (#2623).
+
+Before, a tie on the solved phase was dropped: two ions on one position each
+refined a B, and in a wrong class one ran to 325 Å² under a moment of 1098 μ_B
+per position, marked supported.  Now each trial and its nuclear reference state
+the tie on their own rows, and a tie they cannot state is refused by name
+before anything is fitted.
+
+The rows a k ≠ 0 child takes are checked against the builder: a parent whose
+tie source is moved is restated by ``magnetic_supercell``, and the child table
+that carries the tie has to give the same child when its own source moves.
+Synthetic throughout.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.crystallography.magnetic.isotropy import candidates
+from rietx.crystallography.magnetic.supercell import magnetic_supercell
+from rietx.schemas.common import Parameter
+from rietx.schemas.structure import Phase
+from rietx.strategy import tie_carry as T
+from tests import test_magnetic_k_trials as K
+from tests import test_magnetic_solve as S
+from tests.test_solve_keeps_phases import KW, PLAN, aluminium, magnetic_perovskite, pattern
+
+M = S._magnetic_module
+HALF = (0, 0, "1/2")
+#: no fit of a solve may start
+_NOT_REACHED = "a class was built before the refusal"
+
+
+# ---------------------------------------------------------------------------
+# #2623's own case
+# ---------------------------------------------------------------------------
+def shared_site(mn=None, fe=None, magnetic=None) -> Phase:
+    """Mn and Fe half and half on the perovskite's 4b position."""
+    phase = S.perovskite(magnetic=magnetic)
+    ions = [S._atom(label, label[:2], S.MN_SITE, moment=m).model_copy(
+        update={"occ": Parameter(value=0.5)}) for label, m in (("Mn1", mn), ("Fe1", fe))]
+    return phase.model_copy(update={"atoms": [phase.atoms[0], *ions, *phase.atoms[2:]]})
+
+
+@pytest.mark.slow
+def test_two_ions_on_one_position_keep_the_one_b_they_were_given():
+    """The wrong class 62.441 read 1098 ± 24000 μ_B per position with B = 325
+    and 6 Å² while the tie was dropped; carried, it reads 2.02 ± 0.40."""
+    group = S.candidate_named("P n m a", S.MN_SITE, (0, 0, 0), S.A_TYPE_BNS).group
+    ops, cent = group.xyz_strings()
+    truth = shared_site(rx.Moment.from_values((3.5, 0, 0), "Mn3+"),
+                        rx.Moment.from_values((2.5, 0, 0), "Fe3+"),
+                        rx.MagneticSymmetry(operations=list(ops), centerings=list(cent)))
+    y = np.asarray(rx.Refinement(rx.Structure(phases=[truth]), S.neutron())
+                   .predict(S.GRID)) + 40.0
+    y = y + np.random.default_rng(20260906).normal(scale=np.sqrt(np.maximum(y, 1)))
+    # (0 1 0), the first magnetic line, is what would refute the runaway
+    line = 2 * np.degrees(np.arcsin(S.LAMBDA_CW / (2 * 7.70)))
+    data = rx.PatternData(two_theta=S.GRID.tolist(), intensity=y.tolist(),
+                          excluded_regions=[(line - 1, line + 1)])
+    ref = rx.Refinement(rx.Structure(phases=[shared_site()]), S.neutron())
+    ref.tie_equal(["phases.0.atoms.1.biso", "phases.0.atoms.2.biso"])
+    ref.fit(data, two_theta_limits=(12, 100), plan=S.NUCLEAR_PLAN)
+    solution = rx.solve_magnetic(ref, data, sites=["Mn1", "Fe1"],
+                                 ion={"Mn1": "Mn3+", "Fe1": "Fe3+"}, k=(0, 0, 0))
+
+    assert solution.verdict == "solved", solution.reason
+    assert solution.best.bns_number == S.A_TYPE_BNS
+    assert solution.best.moments[0].cosited_magnitude == pytest.approx(3.0, abs=0.05)
+    for trial in solution.trials:
+        mn, fe = trial._structure.phases[0].atoms[1:3]
+        assert mn.biso.value == fe.biso.value
+    wrong = next(t for t in solution.trials if t.bns_number == "62.441")
+    assert wrong.moments[0].cosited_magnitude < 5.0
+
+
+# ---------------------------------------------------------------------------
+# the rows of a k ≠ 0 child, against the builder
+# ---------------------------------------------------------------------------
+def orthorhombic() -> Phase:
+    """Four sites with a free z each, in P m m 2."""
+    return Phase(
+        name="polar", space_group="P m m 2", cell=S._cell(4.0, 4.4, 5.0),
+        atoms=[S._atom("Mn1", "Mn", (0.0, 0.0, 0.1)),
+               S._atom("Fe1", "Fe", (0.5, 0.0, 0.3), biso=0.5),
+               S._atom("O1", "O", (0.5, 0.5, 0.4), biso=0.6),
+               S._atom("O2", "O", (0.2, 0.0, 0.7), biso=0.7)])
+
+
+def restated(parent, k, nuclear, parent_cell=None):
+    """The first class of ``k`` this route can state, as a function of the parent."""
+    def child_of(phase, candidate):
+        return magnetic_supercell(
+            phase, candidate, magnetic_species=["Mn1"], ion={"Mn1": "Mn3+"},
+            nuclear_group=nuclear, parent_cell=parent_cell)
+    for candidate in candidates(parent.space_group,
+                                (0.0, 0.0, parent.atoms[0].z.value), k):
+        try:
+            child_of(parent, candidate)
+        except ValueError:
+            continue
+        return lambda phase, c=candidate: child_of(phase, c)
+    raise AssertionError(f"no class of {parent.name} at k = {k} on the {nuclear} route")
+
+
+def moved(parent, row: str, by: float) -> Phase:
+    """``parent`` with its own parameter ``row`` raised by ``by``."""
+    ref = rx.Refinement(rx.Structure(phases=[parent]), S.neutron())
+    table = ref._table_for(ref.structure)
+    x = {e.path: e.value for e in table.entries}
+    table.set_vary(["*"], False)
+    table.set_vary([row], True)
+    values = table.decode(table.x0() + np.array([by]))
+    assert values[row] == pytest.approx(x[row] + by)
+    structure = rx.Structure(phases=[parent.model_copy(deep=True)])
+    table.apply_to_models(values, structure, S.neutron())
+    return structure.phases[0]
+
+
+CELL_ROWS = tuple(f"cell.{n}" for n in ("a", "b", "c", "alpha", "beta", "gamma"))
+
+
+def model_numbers(phase) -> np.ndarray:
+    return np.array([phase.scale.value, *phase.cell.lengths_angles(),
+                     *(v for a in phase.atoms for v in (
+                         a.x.value, a.y.value, a.z.value, a.occ.value, a.biso.value))])
+
+
+@pytest.mark.parametrize("factory, k, nuclear", [
+    (orthorhombic, HALF, "parent"),
+    (orthorhombic, HALF, "magnetic"),
+    (orthorhombic, ("1/2", "1/2", 0), "magnetic"),
+    (K.tetragonal, ("1/2", "1/2", 0), "parent"),
+    (K.tetragonal, (0, "1/2", "1/2"), "magnetic"),
+])
+@pytest.mark.parametrize("target, source, scale, offset, by", [
+    ("atoms.1.biso", "atoms.0.biso", 1.0, 0.0, 0.2),
+    ("atoms.0.occ", "atoms.1.occ", -1.0, 2.0, 0.1),
+    ("atoms.1.dof.0", "atoms.0.dof.0", 1.0, 0.0, 0.01),
+    ("lor_size", "lor_strain", 2.0, 0.0, 0.03),
+    ("scale", "atoms.0.biso", 2.5, 0.0, 0.2),
+    ("cell.c", "cell.a", 1.25, 0.0, 0.03),
+])
+def test_a_carried_tie_moves_the_child_as_the_moved_parent_restates_it(
+        factory, k, nuclear, target, source, scale, offset, by):
+    parent = factory()
+    if ".dof." in target and factory is K.tetragonal:
+        pytest.skip("both atoms sit on fixed positions")
+    ref = rx.Refinement(rx.Structure(phases=[parent]), S.neutron())
+    ref.tie(f"phases.0.{target}", f"phases.0.{source}", scale=scale, offset=offset)
+    parent = ref.structure.phases[0]
+    declared = T.declared_ties(ref)
+    child_of = restated(parent, k, nuclear, True if declared.names_cell(0) else None)
+
+    statement = child_of(parent)
+    carried = T.ties_on_child(declared, parent, statement, 0)
+    trial = M._trial_refinement(rx.Structure(phases=[statement.phase]), S.neutron(),
+                                carried=carried)
+    T.refuse_unapplied(declared, carried, trial)
+
+    # the child's own source, moved by what the parent's moves by
+    first, factor = T._images(source, parent, statement)[0]
+    table = trial._table_for(trial.structure)
+    table.set_vary(["*"], False)
+    table.set_vary([f"phases.0.{first}"], True)
+    values = table.decode(table.x0() + np.array([factor * by]))
+    structure = rx.Structure(phases=[statement.phase.model_copy(deep=True)])
+    table.apply_to_models(values, structure, S.neutron())
+
+    # and the parent moved the same way, its target with it, then restated
+    other = moved(moved(parent, f"phases.0.{source}", by), f"phases.0.{target}", scale * by)
+    want = model_numbers(child_of(other).phase)
+    got = model_numbers(structure.phases[0])
+    assert np.abs(want - model_numbers(statement.phase)).max() > 1e-6
+    assert (got - want + 0.5) % 1.0 - 0.5 == pytest.approx(0.0, abs=1e-9)
+    assert got == pytest.approx(want, abs=1e-9)
+
+
+def test_every_child_atom_of_a_split_site_follows_the_tie():
+    """In the orthorhombic child of k = (0, 1/2, 1/2) O1 splits, and the tie
+    binds each of its atoms, whichever end of it O1 is."""
+    parent = K.tetragonal()
+    statement = restated(parent, (0, "1/2", "1/2"), "magnetic")(parent)
+    split = next(j for j in (0, 1) if sum(s == j for s, _ in statement.site_map) > 1)
+    other = 1 - split
+    copies = [f"phases.0.atoms.{i}.biso" for i, (j, _c) in enumerate(statement.site_map)
+              if j == split]
+    for target, source in ((split, other), (other, split)):
+        ref = rx.Refinement(rx.Structure(phases=[parent]), S.neutron())
+        ref.tie(f"phases.0.atoms.{target}.biso", f"phases.0.atoms.{source}.biso")
+        carried = T.ties_on_child(T.declared_ties(ref), parent, statement, 0)
+        roots = {p: carried.ties[p].terms[0][0] if p in carried.ties else p
+                 for p in copies}
+        assert len(set(roots.values())) == 1, roots
+        assert len(carried.ties) == len(statement.phase.atoms) - 1
+
+
+# ---------------------------------------------------------------------------
+# whole solves
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def two_phases():
+    """A 3 μ_B perovskite beside aluminium.
+    **Consumers carry** ``@pytest.mark.xdist_group("solve-keeps-ties")``."""
+    return pattern([magnetic_perovskite(3.0), aluminium(1.0)])
+
+
+def tied_fit(data, tie, phases=None, plan=PLAN) -> rx.Refinement:
+    ref = rx.Refinement(rx.Structure(phases=phases or [S.perovskite(), aluminium(1.0)]),
+                        S.neutron())
+    tie(ref)
+    ref.fit(data, plan=plan)
+    return ref
+
+
+@pytest.fixture
+def references(monkeypatch):
+    """Every fit a solve runs with no moment in it: the nuclear references."""
+    seen, real = [], M._fit
+
+    def fit(structure, *a, **k):
+        ref, result = real(structure, *a, **k)
+        if all(at.moment is None for p in structure.phases for at in p.atoms):
+            seen.append(ref)
+        return ref, result
+    monkeypatch.setattr(M, "_fit", fit)
+    return seen
+
+
+@pytest.mark.xdist_group("solve-keeps-ties")
+@pytest.mark.parametrize("target, source", [
+    ("phases.1.atoms.0.biso", "phases.0.atoms.0.biso"),
+    ("phases.0.atoms.0.biso", "phases.1.atoms.0.biso")])
+def test_a_tie_across_two_phases_holds_in_trials_and_reference(
+        two_phases, references, target, source):
+    ref = tied_fit(two_phases, lambda r: r.tie(target, source, scale=0.5, offset=0.1))
+    solution = rx.solve_magnetic(ref, two_phases, **KW)
+    assert solution.verdict == "solved", solution.reason
+    assert solution.best.bns_number == S.A_TYPE_BNS
+    models = [t._structure for t in solution.trials] + [r.fitted_structure
+                                                        for r in references]
+    assert references and len(models) > len(references)
+    for model in models:
+        b = {f"phases.{i}.atoms.0.biso": p.atoms[0].biso.value
+             for i, p in enumerate(model.phases)}
+        assert b[source] != 0.4       # it refined
+        assert b[target] == pytest.approx(0.5 * b[source] + 0.1, abs=1e-12)
+    assert not [c for c in solution.caveats if "tie" in c and "phases." in c]
+
+
+@pytest.mark.xdist_group("solve-keeps-ties")
+def test_a_formula_tie_holds(two_phases):
+    def tie(r):
+        r.add_variable("b", 0.2, vary=True, min=0.0)
+        r.tie("phases.0.atoms.0.biso", expression="2 * b")
+        r.tie("phases.0.atoms.1.biso", expression="b + 0.1")
+    plan = rx.RefinementPlan(stages=[rx.Stage("one", [
+        "phases.*.scale", "instrument.background.c*", "phases.*.cell.*", "vars.*",
+        "phases.*.atoms.*.moment.dof*"])], closing_window_tol=None)
+    ref = tied_fit(two_phases, tie, plan=plan)
+    solution = rx.solve_magnetic(ref, two_phases, plan=plan, **KW)
+    assert solution.verdict == "solved", solution.reason
+    for trial in solution.trials:
+        a, b = (at.biso.value for at in trial._structure.phases[0].atoms[:2])
+        assert b != 0.3               # the variable refined
+        assert b == pytest.approx(a / 2 + 0.1, abs=1e-12)
+
+
+def test_a_tie_that_reaches_the_solved_phase_through_a_variable_is_kept():
+    ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), aluminium(1.0)]), S.neutron())
+    ref.add_variable("a", 0.4)
+    ref.add_variable("unread", 0.4)
+    ref.tie("vars.a", "phases.0.atoms.0.biso")
+    ref.tie("phases.1.atoms.0.biso", "vars.a")
+    declared = T.declared_ties(ref)
+    assert list(declared.ties) == ["vars.a", "phases.1.atoms.0.biso"]
+    assert list(declared.variables) == ["a"]
+
+
+@pytest.fixture(scope="module")
+def doubled():
+    """k = (0, 0, 1/2) beside aluminium, the magnetic phase second.
+    **Consumers carry** ``@pytest.mark.xdist_group("solve-keeps-ties-k")``."""
+    truth = candidates("P 4/m m m", (0.0, 0.0, 0.0), HALF)[0]
+    child = magnetic_supercell(K.tetragonal(), truth, magnetic_species=["Mn1"],
+                               ion={"Mn1": "Mn3+"}, magnitude=3.0).phase
+    return pattern([aluminium(0.3), child]), truth
+
+
+@pytest.mark.xdist_group("solve-keeps-ties-k")
+@pytest.mark.parametrize("held", [False, True])
+def test_a_tie_on_a_cell_length_holds_in_the_doubled_cell(doubled, references, held):
+    """The magnetic phase's c follows aluminium's a; ``tie_to_parent`` holds the
+    rest of its cell and leaves the tie."""
+    data, truth = doubled
+    ref = tied_fit(data, lambda r: r.tie("phases.1.cell.c", "phases.0.cell.a",
+                                         scale=4.2 / 4.05),
+                   [aluminium(0.3), K.tetragonal()])
+    solution = rx.solve_magnetic(ref, data, phase=1, sites=["Mn1"], ion="Mn3+",
+                                 k=HALF, tie_to_parent=held)
+    assert solution.verdict == "solved", solution.reason
+    assert solution.best.bns_number == truth.bns_number
+    stated = ref.fitted_structure.phases[1].cell
+    for model in [t._structure for t in solution.trials] + [r.fitted_structure
+                                                            for r in references]:
+        al, mn = model.phases
+        assert mn.cell.c.value == pytest.approx(2 * 4.2 / 4.05 * al.cell.a.value, abs=1e-9)
+        assert al.cell.a.value != ref.fitted_structure.phases[0].cell.a.value
+        assert (mn.cell.a.value == stated.a.value) is held
+
+
+@pytest.mark.xdist_group("solve-keeps-ties-k")
+@pytest.mark.parametrize("nuclear", ["parent", "magnetic"])
+def test_a_tied_b_holds_on_every_child_atom(doubled, nuclear):
+    data, truth = doubled
+    ref = tied_fit(data, lambda r: r.tie_equal(["phases.1.atoms.*.biso"]),
+                   [aluminium(0.3), K.tetragonal()])
+    solution = rx.solve_magnetic(ref, data, phase=1, sites=["Mn1"], ion="Mn3+",
+                                 k=HALF, nuclear_group=nuclear)
+    assert solution.verdict != "nothing to solve", solution.reason
+    refined = [t for t in solution.trials if t.status == "refined"]
+    assert refined
+    for trial in refined:
+        assert len({a.biso.value for a in trial._structure.phases[1].atoms}) == 1
+
+
+# ---------------------------------------------------------------------------
+# what cannot be carried, and what is not one pattern's fit
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def nothing_is_built(monkeypatch):
+    def reached(*_a, **_k):
+        raise AssertionError(_NOT_REACHED)
+    monkeypatch.setattr(M._isotropy, "candidates", reached)
+    monkeypatch.setattr(M, "_fit", reached)
+
+
+def test_a_tie_no_child_row_can_state_is_refused_by_name(nothing_is_built):
+    parent = K.tetragonal()
+    parent = parent.model_copy(update={
+        "microstrain": rx.StephensStrain.isotropic(500.0, parent.cell)})
+    data = pattern([parent])
+    ref = rx.Refinement(rx.Structure(phases=[parent]), S.neutron())
+    ref.tie("phases.0.microstrain.dof.1", "phases.0.microstrain.dof.0")
+    ref.fit(data, plan=PLAN)
+    with pytest.raises(ValueError) as refusal:
+        rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+", k=HALF)
+    said = str(refusal.value)
+    assert "ties phases.0.microstrain.dof.1 = 1·phases.0.microstrain.dof.0" in said
+    assert "one coefficient becomes several" in said
+    assert "untie('phases.0.microstrain.dof.1')" in said
+
+
+def test_a_displacement_that_mixes_the_childs_own_is_refused(monkeypatch):
+    """In a tetragonal parent (x, x, z) moves along [1 1 0]; the child of a k
+    that lowers the class gives the atom x and y of its own."""
+    parent = K.tetragonal()
+    parent = parent.model_copy(update={"atoms": [
+        *parent.atoms, S._atom("O2", "O", (0.2, 0.2, 0.0)),
+        S._atom("F2", "F", (0.3, 0.3, 0.5))]})
+    data = pattern([parent])
+    ref = tied_fit(data, lambda r: r.tie_equal(
+        ["phases.0.atoms.2.dof.0", "phases.0.atoms.3.dof.0"]), [parent])
+
+    def reached(*_a, **_k):
+        raise AssertionError("a fit ran before the refusal")
+    monkeypatch.setattr(M, "_fit", reached)
+    with pytest.raises(T.TieNotCarried, match=r"phases\.0\.atoms\.3\.dof\.0 = .*mixes "
+                                              r"several of O2.*own directions"):
+        rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+", k=(0, "1/2", 0))
+
+
+def test_a_joint_refinement_is_refused_by_name():
+    data = pattern([S.perovskite()])
+    joint = rx.JointRefinement(rx.Structure(phases=[S.perovskite()]),
+                               [S.neutron(), S.neutron()])
+    joint.fit([data, data], plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"])]))
+    with pytest.raises(TypeError, match="is a JointRefinement.*rietx.Refinement"):
+        rx.solve_magnetic(joint, data, **KW)

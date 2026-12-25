@@ -295,7 +295,7 @@ solution.write_magcifs("candidates/")
 
 | Argument | Default | Sets |
 |---|---|---|
-| `phase` | 0 | the index of the phase to solve; every other phase of the nuclear fit is kept in every trial |
+| `phase` | 0 | the index of the phase to solve; the others stay in every trial |
 | `sites`, `species` | every site whose species is a magnetic form-factor key; a site whose species is a bare element that could carry a moment is refused until `ion` states it | the sites that carry a moment, by label or by species |
 | `ion`, `g` | the site's species where the form-factor table carries it; g = 2 for a 3d or 4d ion and the free-ion g for a 4f or 5f ion the species states | the form-factor key and Landé g, one value or a mapping from label or species (one `ion` is read only for the sites `sites` or `species` names, and with neither it is refused where the species of a site taken that way states another ion); a g it had to assume is reported as [`LANDE_G_ASSUMED`](diagnostics-structures.md#lande_g_assumed) |
 | `k` | chosen from the satellite evidence | the propagation vector, when a single crystal has given it |
@@ -306,8 +306,8 @@ solution.write_magcifs("candidates/")
 | `tie_width` | 6.0 | the ΔBIC gap below which two classes are tied |
 | `generator` | `zone_boundary_candidates` | the candidate k set |
 | `nuclear_group` | `"parent"` | the group a k ≠ 0 supercell's atom positions refine under |
-| `tie_to_parent` | `False` | hold the magnetic phase's cell at the parent's in a k ≠ 0 trial, another phase's still refining, and tie together the child Biso of one parent atom, in the trial and its reference, reported as [`SOLVE_B_TIED_PER_PARENT_SITE`](diagnostics-structures.md#solve_b_tied_per_parent_site); a class the parent's group cannot state (a k that lowers the crystal class, say) is held whatever it says. With `False`, `nuclear_group="magnetic"` ranks it untied, and also lowers the nuclear group of the classes the parent's group can state |
-| `cif_dir` | `None` | a directory to write one magCIF per refined class into, each holding the magnetic phase alone |
+| `tie_to_parent` | `False` | hold the magnetic phase's cell at the parent's in a k ≠ 0 trial and tie together the child Biso of one parent atom, in trial and reference, reported as [`SOLVE_B_TIED_PER_PARENT_SITE`](diagnostics-structures.md#solve_b_tied_per_parent_site); a class the parent's group cannot state (a k that lowers the crystal class, say) is held whatever it says. With `False`, `nuclear_group="magnetic"` ranks it untied, and also lowers the nuclear group of the classes the parent's group can state |
+| `cif_dir` | `None` | a directory to write one magCIF per refined class into |
 
 ### Steps
 
@@ -319,7 +319,6 @@ solution.write_magcifs("candidates/")
 A candidate with more free amplitudes always reaches a lower Rwp, so ordering by Rwp orders by freedom.
 The ranking is `MagneticTrial.delta_bic` against a nuclear reference refined under the same stages minus the moment paths, so the two models differ only by the moment block.
 Every phase of the nuclear fit is in that reference and in every trial, at its own index, refined under the same stages.
-A sample can or an impurity therefore keeps its peaks, which would otherwise be misfit that a small moment cannot outweigh.
 The added parameters, `MagneticTrial.n_moment_parameters`, are the rank of the moment rows the trial leaves free, taken over all its sites together before any fit.
 A direction a stage held is charged; amplitudes the powder cannot see are not, nor is a moment row the caller's plan never frees (named in `MagneticSolution.caveats`).
 The −n<sub>added</sub>·ln N term of ΔBIC charges every extra amplitude {cite}`schwarz1978`, so a nested set of groups reaching one profile ranks smallest group first.
@@ -380,16 +379,12 @@ Its ΔBIC stays the ranking's.
 On a synthetic two-site orthorhombic pattern the larger modulus's esd falls from 0.00242 to 0.00151 μ<sub>B</sub>, because the declared windows drop the peak tails.
 A `plan` you pass keeps its own `closing_window_tol` for every fit, the winner's included.
 
-`solve_magnetic` refuses a pattern that is not constant-wavelength neutron, a refinement that has not fitted, a phase that already declares a magnetic space group, and a phase that declares a propagation vector.
-It refuses a pattern the nuclear fit did not use, comparing the fitted channels and their counts, and names `data.excluded_regions` where only the channels left out differ.
-Refit the nuclear model over the changed pattern, then solve.
-It refuses a Le Bail or Pawley fit of several phases by the names of the others, because a trial is a Rietveld fit.
-An impurity whose atoms you do not know can stay in a Rietveld fit with `Phase.intensities = "pawley"`, and the trials keep it so.
-The magnetic phase itself needs `intensities = "structure"`.
-At k ≠ 0 a solved phase with an anisotropic displacement block on any atom is refused in every class, with that reason on `MagneticTrial.refusal`; refit it with an isotropic Biso first.
-A tie of the nuclear refinement, and any variable it reads, is kept in every trial unless it reaches a path of the magnetic phase, directly or through another tie.
-Those are dropped, because each trial numbers that phase's atoms anew, and `MagneticSolution.caveats` names each one and says how to hold its value.
-At k ≠ 0 that phase's cell is stated anew too, so there only `tie_to_parent=True` holds it.
+`solve_magnetic` refuses a pattern that is not constant-wavelength neutron, a refinement that has not fitted, a `JointRefinement`, and a phase that already declares a magnetic space group or a propagation vector.
+It refuses a pattern the nuclear fit did not use, and names `data.excluded_regions` where only the channels left out differ.
+It refuses a Le Bail or Pawley fit of several phases, because a trial is a Rietveld fit; there, give an impurity of unknown atoms `Phase.intensities = "pawley"`.
+At k ≠ 0 it refuses an anisotropic displacement block on the magnetic phase.
+Every trial and its reference keep every tie of the nuclear refinement.
+At k ≠ 0 a tie binds every atom its parent atom becomes; one the magnetic cell cannot state, on a microstrain coefficient say, is refused by name before any fit.
 Everything else, such as no unexplained intensity or a tie at the top, is reported.
 
 The nuclear model it starts from is the one in the refinement you hand it, fitted without a moment.
