@@ -9739,7 +9739,8 @@ class Refinement:
             # it returns, never the last stage's start-of-stage one (#272)
             model, recompiled, curves = self._final_compile(
                 model, table, outcome, data, mode, limits,
-                plan.run_stages()[-1], plan.stage_window_tols()[-1])
+                plan.run_stages()[-1], plan.stage_window_tols()[-1],
+                settled=stage_results[-1].lebail_settled)
             diagnostics.extend(recompiled)
             self._model = model
             self._fit_cut = _compile_cut(model)
@@ -10172,7 +10173,8 @@ class Refinement:
     def _final_compile(self, model: CompiledModel, table: ParameterTable,
                        outcome, data: PatternData, mode: Mode,
                        limits, stage: Stage,
-                       window_area_tol: float | None = None,
+                       window_area_tol: float | None = None, *,
+                       settled: bool | None = None,
                        ) -> tuple[CompiledModel, list[Diagnostic],
                                   tuple[np.ndarray, np.ndarray]]:
         """A compile at the values a result returns, for the result (#272).
@@ -10210,7 +10212,9 @@ class Refinement:
         ``SITE_MULTIPLICITY_KEPT`` finding for each site whose returned
         coordinates a fresh compile would count at another multiplicity: this
         compile keeps the solve's orbit split, so the gap is never one of
-        composition (WP-2052).
+        composition (WP-2052).  A Le Bail partition that stopped on its cap
+        here is reported too, unless ``settled``, the stage's own
+        ``lebail_settled``, is ``False`` and it is reported already.
 
         The third element returned is the reported model's
         ``(y_calc, y_bkg)`` at the answer, which :func:`_build_result` reads
@@ -10246,7 +10250,7 @@ class Refinement:
         # carries the block it was read with
         fresh.origin = model.origin
         values = table.decode(outcome.theta)
-        fresh = _on_answer_windows(
+        fresh, capped = _on_answer_windows(
             model, fresh, values, lebail_cycles=stage.lebail_cycles,
             lebail_tol=stage.lebail_tol,
             # a stopped stage changed nothing, its intensities included (WP-2048)
@@ -10256,6 +10260,8 @@ class Refinement:
         kept = (_multiplicity_kept_diagnostics(self.structure,
                                                orbit_split_of(fresh))
                 if mode == "rietveld" else [])
+        if capped is not None and settled is not False:
+            kept = kept + [_lebail_at_cap(stage.name, capped)]
         return fresh, kept, curves
 
     def _stage_report(self, name, plan, data, mode, table, model, outcome,
@@ -10616,7 +10622,8 @@ class Refinement:
             # after the node, which keeps its as-optimised metrics: the result
             # is measured on a compile at the values it returns (#272)
             model, recompiled, curves = self._final_compile(
-                model, table, outcome, data, mode, limits, stage, window_area_tol)
+                model, table, outcome, data, mode, limits, stage, window_area_tol,
+                settled=stage_result.lebail_settled)
             diagnostics = diagnostics + recompiled
             self._model = model
             self._fit_cut = _compile_cut(model)
@@ -15678,7 +15685,7 @@ def _carry_lebail(old: CompiledModel, new: CompiledModel) -> None:
 def _on_answer_windows(solved: CompiledModel, fresh: CompiledModel,
                        values: dict[str, float], *, lebail_cycles: int = 0,
                        lebail_tol: float = 0.0,
-                       extract: bool = True) -> CompiledModel:
+                       extract: bool = True) -> tuple[CompiledModel, int | None]:
     """``fresh``, a compile at a fit's answer ``values``, with every
     structure-free phase's intensities extracted on its own windows (#2648).
 
@@ -15694,13 +15701,19 @@ def _on_answer_windows(solved: CompiledModel, fresh: CompiledModel,
     reflections for a Pawley phase, a line at the end of the range having
     moved in or out, those esds have no column to sit on, and the solved model
     is returned on windows sized at ``values`` instead (:func:`rewindow`).
+
+    The second item is the cycles a Le Bail partition ran when it stopped on
+    its cap, ``None`` where it settled or nothing was asked of it.
     """
     if solved.pawley is None:
+        capped = None
         if solved.mode == "lebail":
             _carry_lebail(solved, fresh)
             if extract:
-                fresh.lebail_update(values, n_cycles=lebail_cycles, tol=lebail_tol)
-        return fresh
+                run, settled = fresh.lebail_update(values, n_cycles=lebail_cycles,
+                                                   tol=lebail_tol)
+                capped = run if settled is False else None
+        return fresh, capped
     if not all(a.mode != "pawley" or (
             np.array_equal(a.reflections.hklm, b.reflections.hklm)
             and a.lattice_groups == b.lattice_groups)
@@ -15711,7 +15724,7 @@ def _on_answer_windows(solved: CompiledModel, fresh: CompiledModel,
     if extract:
         fresh.build_pawley_restraint()
         solve_pawley_intensities(fresh, values)
-    return fresh
+    return fresh, None
 
 
 def _restore_lebail(states: list[ReflectionState], model: CompiledModel) -> None:
@@ -17263,13 +17276,17 @@ def _lebail_cap_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic
     last = stage_results[-1] if stage_results else None
     if last is None or last.lebail_settled is not False:
         return []
-    return [Diagnostic(
+    return [_lebail_at_cap(last.name, max(last.lebail_cycles_run))]
+
+
+def _lebail_at_cap(stage: str, cycles: int) -> Diagnostic:
+    return Diagnostic(
         level="warning", code="LEBAIL_CYCLES_AT_CAP",
-        message=(f"A Le Bail partition of stage {last.name!r} stopped at its cap of "
-                 f"{max(last.lebail_cycles_run)} cycles, before the intensities settled."),
+        message=(f"A Le Bail partition of stage {stage!r} stopped at its cap of "
+                 f"{cycles} cycles, before the intensities settled."),
         where=[],
         suggestion="Raise lebail_cycles on the stage.",
-    )]
+    )
 
 
 def _slow_descent_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
@@ -18574,9 +18591,11 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     ``node.metrics.statistics``, which the optimiser measured on a model
     frozen at the values its stage *started* from.  See :class:`NodeMetrics`.
 
-    Strictly evaluate-only: it never calls ``lebail_update``, which mutates
-    the extracted intensities in place — inspecting a checkpoint must not
-    change it.
+    No parameter is refined and the node is never changed.  A Le Bail or
+    Pawley step holds the intensities its stage's solve ended on, extracted on
+    the windows that stage started from.  They are extracted once more on this
+    compile, as the fit's result had them, so the curve drawn is that
+    result's (#2648).
 
     A node whose Rietveld model holds a phase that states a cell and no atoms
     is refused, as :meth:`Refinement.evaluate` refuses it.
@@ -18754,12 +18773,11 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
             node, solved, table, covariance=esds == "all")
         model.origin = solved.origin
         earlier, began = _earlier_records(tree, node)
-    if node.action.kind == "stage" and (model.pawley is not None
-                                        or model.mode == "lebail"):
+    if node.action.kind == "stage" and state.reflections:
         # the intensities the fit's result had, extracted on these windows and
         # not on the solve's.  A Le Bail ``solved`` holds the stage's first
         # partition, so that mode starts from the step's own
-        model = _on_answer_windows(
+        model, _ = _on_answer_windows(
             solved if model.pawley is not None else model, model,
             table.decode(table.x0()), lebail_cycles=node.action.lebail_cycles,
             lebail_tol=node.action.lebail_tol,

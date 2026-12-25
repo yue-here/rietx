@@ -3800,8 +3800,8 @@ class JointRefinement:
         for h, (old, v) in enumerate(zip(models, values, strict=True)):
             fresh[h].sigma = old.sigma
             fresh[h].origin = old.origin
-            fresh[h] = _on_answer_windows(old, fresh[h], v,
-                                          extract=outcome.non_finite is None)
+            fresh[h], _ = _on_answer_windows(old, fresh[h], v,
+                                             extract=outcome.non_finite is None)
             curves.append(fresh[h].evaluate_with_background(v))
         # the patterns share one set of coordinates, so the shared
         # structure's sites are asked once, as the opening findings are
