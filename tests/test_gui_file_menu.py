@@ -228,7 +228,7 @@ def test_export_into_a_chosen_folder_asks_before_replacing(served, tmp_path_fact
         "directory": str(root / "data"), "filename": "lab.json", "overwrite": True})
     assert status == 200 and target.read_text(encoding="utf-8") != "{}"
 
-    for filename in ("../up.json", ".hidden", "a/b.json"):
+    for filename in ("../up.json", ".hidden", "a/b.json", "300 K: a.json", "nul.json"):
         status, payload = client.post("/api/export/instrument_profile", {
             "directory": str(root / "data"), "filename": filename})
         assert status == 400 and payload["error"]["where"] == ["filename"], (filename, payload)

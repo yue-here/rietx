@@ -198,6 +198,7 @@ from typing import Any, Literal
 import numpy as np
 
 from . import _atom_paths, runs
+from ._filename import why_not
 from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
 from .crystallography.adp import U_NAMES
@@ -1948,6 +1949,7 @@ class SequentialRefinement:
         if x is not None and len(x) != len(patterns):
             raise ValueError(f"x has {len(x)} entries for {len(patterns)} patterns")
         names = _labels_for(patterns, labels)
+        self._refuse_unusable_labels(names)
         self._refuse_a_reused_history(names)
         xs = [None] * len(patterns) if x is None else [float(v) for v in x]
         if x is not None and x_label == "index":
@@ -2945,6 +2947,32 @@ class SequentialRefinement:
 
         return declared
 
+    def _refuse_unusable_labels(self, names: Sequence[str]) -> None:
+        """Refuse a label that cannot name its own history log, before any fit.
+
+        The rule is the GUI's own for the same folder.  It is asked on every
+        system, since the folder is copied between them: ``300 K: a`` is a file
+        on a Mac, an empty file on Windows, and ``../a`` lands outside the folder
+        on both.  The rung's logs are asked too, so ``a`` beside ``a.cold`` does
+        not write two trees into one file.
+        """
+        if isinstance(self._history, bool):
+            return
+        fix = ("history= writes one log per pattern, named after its label. "
+               "Pass labels= that can name files.")
+        owner: dict[str, int] = {}
+        for i, name in enumerate(names):
+            if reason := why_not(name):
+                raise ValueError(f"pattern {i}'s label {name!r} cannot name its "
+                                 f"history log: {reason}. {fix}")
+            for log in _log_names(name):
+                j = owner.setdefault(log.casefold(), i)
+                if j != i:
+                    raise ValueError(
+                        f"patterns {j} and {i} have the labels {names[j]!r} and "
+                        f"{name!r}, and both could write the history log {log!r} "
+                        f"(some systems ignore case in a file name). {fix}")
+
     def _refuse_a_reused_history(self, names: Sequence[str]) -> None:
         """Refuse a history directory holding a log this run could write.
 
@@ -2952,9 +2980,7 @@ class SequentialRefinement:
         would meet its own earlier ``<label>.jsonl`` and raise at pattern 0.
         A rung's log (``<label>.cold.jsonl``) exists only where the earlier run
         escalated, so its raise would land mid-chain.  Asked once, before the
-        first fit, over every name :meth:`_history_spec` can be handed: a
-        pass's suffix (none, ``.backward``, ``.verify``), then a rung's (none,
-        or one of :data:`RUNGS`).  Exact names, never a ``<label>.`` prefix,
+        first fit, over every name in :func:`_log_names`.  Exact names, never a ``<label>.`` prefix,
         which would refuse another series' ``run1.2.jsonl`` for a label
         ``run1``.
         """
@@ -2964,9 +2990,7 @@ class SequentialRefinement:
         directory = Path(spec)
         if not directory.is_dir():
             return
-        rungs = ("", *(f".{r}" for r in RUNGS))
-        candidates = {f"{n}{p}{r}.jsonl" for n in names
-                      for p in ("", ".backward", ".verify") for r in rungs}
+        candidates = {c for n in names for c in _log_names(n)}
         taken = sorted(c for c in candidates if holds_a_log(directory / c))
         if taken:
             shown = ", ".join(taken[:3]) + (f" and {len(taken) - 3} more"
@@ -3009,6 +3033,12 @@ class SequentialRefinement:
     def fitted_instruments(self) -> list[Instrument]:
         """Each pattern's refined instrument, in series order."""
         return self._instruments
+
+
+def _log_names(label: str) -> list[str]:
+    """Every log a pattern may write: a pass's suffix, then a rung's."""
+    return [f"{label}{p}{r}.jsonl" for p in ("", ".backward", ".verify")
+            for r in ("", *(f".{r}" for r in RUNGS))]
 
 
 def _link_history(ref: Refinement, position: int, label: str,

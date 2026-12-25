@@ -975,6 +975,23 @@ def test_a_recipe_that_flags_nothing_is_a_simulation(drx_doc):
 # --- the four tables --------------------------------------------------------
 
 
+@pytest.mark.parametrize("names, said", [
+    (["Al2O3: SRM 676a", "b"], "it holds :"), (["../a", "b"], "it holds /"),
+    (["LaB6", "lab6"], "only in case")])
+def test_a_phase_name_that_cannot_name_its_table_is_refused(tmp_path, drx, names, said):
+    """Before the folder is made, and ``phase_names=`` is the way out."""
+    from types import SimpleNamespace
+
+    one = drx.structure.phases[0]
+    two = SimpleNamespace(
+        result_=SimpleNamespace(two_theta=[1.0, 2.0], y_obs=[1.0, 1.0]),
+        fitted_structure=SimpleNamespace(
+            phases=[one.model_copy(update={"name": n}) for n in names]))
+    with pytest.raises(ValueError, match=said):
+        write_recipe_tables(two, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
 @pytest.fixture(scope="module")
 def written(tmp_path_factory, drx):
     """A short DRX_33 fit, only so the writer has something real to write.

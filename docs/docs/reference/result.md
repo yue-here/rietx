@@ -154,7 +154,7 @@ That is the guidelines' own warning, and it fixes what the indices are for: watc
 A trace phase's R<sub>B</sub> is not comparable with the major phase's.
 Neither index is weighted, so a reflection the fit barely constrains counts as much as one that dominates it.
 A minor phase's windows also sit under the major phase's peaks, where the counts the major phase failed to describe are handed out too.
-Measured on the 11-BM NAC pattern with its 1.34 wt % CaF₂ impurity, NAC reads R<sub>B</sub> 0.048 and the impurity 0.377.
+Measured on the 11-BM NAC pattern with its 1.34 wt % CaF₂ impurity, NAC reads R<sub>B</sub> 0.036 and the impurity 0.388.
 The whole of the impurity's misfit is in four reflections at I(obs)/I(calc) of 2.2 to 2.3, every one of them under a strong NAC peak with a large positive residual.
 Read R<sub>B</sub> beside the phase's weight fraction, and treat a trace phase's value as a question rather than a measurement.
 
