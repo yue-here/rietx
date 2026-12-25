@@ -9,4 +9,5 @@
   cannot state, such as one on a microstrain coefficient, is refused by name before any fit
   where a stage or a `vary=True` can move its rows: keep them fixed, or `untie` it, fit again, then
   solve. Where nothing can, the tie holds as it stands, and a caveat says so.
-- `solve_magnetic` refuses a `JointRefinement` by name; it failed on a missing attribute.
+- `solve_magnetic` refuses a `JointRefinement`, and a fit's result in place of the `Refinement`, by
+  name; both failed on a missing attribute.

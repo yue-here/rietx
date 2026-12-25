@@ -1270,13 +1270,30 @@ descent audit's refit takes the winner's variables and coordinates the same way.
 the magnetic phase's cell by its index reaches the parent's cell of a tied child. A trial continued
 after a budget stop keeps fixed what the plan's `turn_off` fixed by its end; it freed that again.
 
-*Ambiguity.* Freeing a variable has two known dissenters, so it is not of the first kind, and is for
-Yue to rule on: one who tied a row to a product of two variables and freed one gets both freed, and
-neither has an esd; and a variable that also drives a row no package stage names, a coordinate,
-moves that row too. A caveat names each variable the package freed and the rows that moved with it,
-and `set_vary("vars.X", False)`, which the solve keeps, fixes it. Going on with a tie the child cannot state, where
-nothing moves it, has no dissenter: the numbers are those of the solve told of no tie, and the tie
-holds in them. The caveat records it.
+*Four choices, proposed; they wait for Mike* (magnetic path, #1075). The 2026-12-05 ruling
+(`docs/rulings.md`) is that a parameter a person or an agent fixed is never freed later by the
+package. It says nothing about ties. That a solve keeps the ties a caller declared is our extension
+of it, and these four go with it:
+
+1. A tie that could break refuses the whole solve, where one could drop it with a caveat.
+2. A tie the magnetic cell cannot state is kept, with a caveat, where nothing moves its rows. The
+   numbers are then those of the solve told of no tie, and the tie holds in them.
+3. A tie on an atom that splits binds every atom it becomes, as a bound on the parent does.
+4. The built-in plan frees a named variable that drives a row it refines. *This departs from the
+   convention.* In an ordinary fit no preset plan frees a variable, and `VARIABLE_NOT_FREED` warns
+   (2026-11-19, WP-2101). Followed here, the convention gives a wrong number: a scale tied to a
+   variable keeps the nuclear fit's value, which took up magnetic intensity, and a planted 3.0 μ_B
+   read 2.942(7) with "solved" beside it. *Measured,* 480 synthetic solves in which the variable
+   also drives a coordinate, an occupancy or a width no stage names, with 3, 0.5 and no μ_B
+   planted. Freed, 3 μ_B reads 3.000 to 3.001 (esd 0.001) from any start. Fixed, it reads the same
+   from the right start, 2.963 to 2.977 from one 2 % off and 2.879 to 2.905 from one 10 % off, all
+   "solved"; 0.5 μ_B is not found in two of the four cases at 10 %. Neither finds a moment where
+   there is none. In 120 more the pattern broke the tie (a coordinate off by 0.002): freed read
+   2.989(2), fixed at the right value 3.009(6).
+   Two refiners might want otherwise. One left a variable fixed on purpose, such as one of the two
+   in a product: `set_vary("vars.X", False)` says so, and the solve keeps it. The other has a
+   variable that also drives a row no built-in stage names, a coordinate for example, and that row
+   moves too. A caveat names each variable the plan freed and what moved with it.
 
 *Checked.* The carried rows against the builder: a parent whose tied rows are moved together, then
 restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes. A tie left
@@ -1287,16 +1304,21 @@ letting them through broke a tie in 240; 6 had a class that cannot be stated, an
 The draws include a wavelength freed after the cell is fixed again. A rule that asked for all freed
 rows together missed that, since a free cell keeps λ from being a column: 29 ties broke.
 
-*Proposed, for Yue.* The 2026-12-05 rule says a solve keeps what the caller tied; that a tie which
-could break refuses the whole solve, and that it binds every atom of a split site, extend it.
-
 *Open.* Two atoms on one position cannot be stated at k ≠ 0 at all (#1832), so a tie between them
-is reached at k = 0 only. A variable set `vary=True` that drives only a row no package stage names refuses
-every class, as such a row itself does.
+is reached at k = 0 only.
+
+*After Yue's review of PR #2646, same day.* At k ≠ 0 the printed left-out line named the solved
+phase as if it were another one, since a supercell has a name of its own; `ReflectionDifference.phase`
+now gives the nuclear fit's name. A variable set `vary=True` that no stage frees is one error before
+any class is built, where every class refused it in turn. Under `nuclear_group="magnetic"` a tie on
+the cell leaves the lattice strain a class's own symmetry allows at zero; the docstring and a caveat
+say so, and a plan that names `phases.N.parent_cell.strain.*` refines it. A fit's result in place of
+the `Refinement` is a `TypeError`.
 
 *Audit.* One row added, `strategy.tie_carry._ROUNDING`, tier 1. The approved row
 `SOLVE_B_TIED_PER_PARENT_SITE` said the child's cell is always held; its evidence now excepts a tie
-that moves it. Its value, tier and approval are as they were.
+that moves it. Its value and tier are as they were. Its approval is Mike's and older than that text,
+so his answer on the four choices should cover it too.
 
 *Next.* #2585, a row the caller fixed with `set_vary`, which a k ≠ 0 trial still refines.
 
