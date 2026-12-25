@@ -409,7 +409,8 @@ def seed_widths(instrument: Instrument, peaks: PeakList) -> tuple[Instrument, bo
 
 
 def _refuse_unsizable(instrument: Instrument, call: str) -> None:
-    """Refuse ``size_background=True`` where there is no Chebyshev order to choose."""
+    """Refuse ``size_background=True`` where there is no Chebyshev order to choose:
+    a background of another kind, or one whose every term the caller held."""
     if not isinstance(instrument.background, BackgroundChebyshev):
         raise ValueError(
             f"{call}: size_background=True chooses the number of terms of a "
@@ -417,6 +418,28 @@ def _refuse_unsizable(instrument: Instrument, call: str) -> None:
             f"{type(instrument.background).__name__}. Declare a "
             f"BackgroundChebyshev, or leave size_background out to fit the "
             f"background as declared")
+    terms = instrument.background.coefficients
+    if terms and all(p.vary is False for p in terms):
+        raise ValueError(
+            f"{call}: size_background=True chooses the number of refined "
+            f"background terms, and every declared term is held (vary=False). "
+            f"Release them, or leave size_background out to keep the background "
+            f"held")
+
+
+def _with_chebyshev_terms(instrument: Instrument, terms: int) -> Instrument:
+    """``instrument`` with its Chebyshev background raised to ``terms``: the
+    declared coefficients kept, zeros appended.  The appended ones are left to
+    the plan (``vary=None``, as ``BackgroundChebyshev.with_terms`` writes them),
+    so a term the caller held does not hold them.  Never fewer than declared,
+    and the input is not changed."""
+    extra = terms - len(instrument.background.coefficients)
+    if extra <= 0:
+        return instrument
+    out = instrument.model_copy(deep=True)
+    out.background.coefficients += (
+        BackgroundChebyshev.with_terms(extra).coefficients)
+    return out
 
 
 def _size_validation_background(instrument: Instrument, data: PatternData,
@@ -460,9 +483,8 @@ def _size_validation_background(instrument: Instrument, data: PatternData,
     returns its note.
     """
     from ..background.select import select_chebyshev_order
-    from ..schemas.common import Parameter
 
-    declared = instrument.background
+    declared = len(instrument.background.coefficients)
     try:
         scanned = data if two_theta_limits is None else data.crop(
             float(two_theta_limits[0]), float(two_theta_limits[1]))
@@ -472,27 +494,28 @@ def _size_validation_background(instrument: Instrument, data: PatternData,
             level="info", code="INDEX_VALIDATION_BACKGROUND_UNSIZED",
             message=(f"The order scan for the indexing validation's background "
                      f"raised {type(exc).__name__}: {str(exc).rstrip('.')}. The "
-                     f"declared {len(declared.coefficients)}-term Chebyshev "
+                     f"declared {declared}-term Chebyshev "
                      f"background was fitted."),
             suggestion=("Declare the number of Chebyshev terms the validation "
-                        "should fit on the instrument's background."))]
+                        "should fit on the instrument's background, or widen "
+                        "two_theta_limits if the range is short."))]
+    terms = max(int(selection.selected), declared)
+    # with as many terms declared as the scan would give, the run without
+    # size_background is the same fit, so comparing the two shows nothing
+    kept = terms == declared
     notes = [d.model_copy(update=dict(
-                 message=("The scan that sized the indexing validation's "
-                          "background stopped at its cap: " + d.message),
-                 suggestion=("Run again without size_background and compare "
-                             "unmatched_observed: a broad hump these terms "
-                             "followed is counted there.")))
+                 message=("The scan that sizes the indexing validation's "
+                          "background stopped at its cap"
+                          + (f", and the declared {declared} terms were fitted"
+                             if kept else "") + ": " + d.message),
+                 suggestion=(
+                     "To see whether these terms follow a broad hump, declare "
+                     "fewer and compare unmatched_observed." if kept else
+                     "Run again without size_background and compare "
+                     "unmatched_observed: a broad hump these terms followed may "
+                     "be counted there.")))
              for d in selection.diagnostics if d.code == "BACKGROUND_ORDER_AT_CAP"]
-    extra = int(selection.selected) - len(declared.coefficients)
-    if extra <= 0:
-        return instrument, len(declared.coefficients), notes
-    out = instrument.model_copy(deep=True)
-    # the appended terms carry the declared ones' flag: the plan frees the
-    # background by glob, so the flag is a record, and one background reads alike
-    vary = declared.coefficients[-1].vary if declared.coefficients else True
-    out.background.coefficients += [Parameter(value=0.0, vary=vary)
-                                    for _ in range(extra)]
-    return out, int(selection.selected), notes
+    return _with_chebyshev_terms(instrument, terms), terms, notes
 
 
 def validate_by_pawley(candidate: CellCandidate, data: PatternData,
@@ -1398,11 +1421,11 @@ def index_pattern(peaks: PeakList | None = None, *,
         # scan runs once per call (WP-2113), its notes go on the run rather
         # than on each fit, and it is skipped when no fit will run
         validation_instrument, sized_terms = instrument, None
+        sizing_notes: list[Diagnostic] = []
         if size_background and checked and not (
                 run_cancel is not None and bool(run_cancel)):
             validation_instrument, sized_terms, sizing_notes = (
                 _size_validation_background(instrument, data, two_theta_limits))
-            outcome.diagnostics.extend(sizing_notes)
         # under a declared ceiling the fits run cheapest first, by the
         # reflections each will refine, and each runs on whatever the clock
         # holds (WP-2011): for a common deadline that order maximises the fits
@@ -1441,6 +1464,9 @@ def index_pattern(peaks: PeakList | None = None, *,
                 progress.end(label, validation=True, status="cancelled")
                 break
             progress.end(label, validation=True, status=cand.pawley.status)
+        # a note about the fitted background needs a fit to be about
+        if any(outcome.candidates[i].pawley is not None for i in checked):
+            outcome.diagnostics.extend(sizing_notes)
         validated = True
 
     # the deferred ambiguity pass, on whatever clock validation left — read

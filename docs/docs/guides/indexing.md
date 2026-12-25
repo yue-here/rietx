@@ -142,7 +142,8 @@ On synthetic patterns with a steep or exponential background, the count told a c
 
 It can hide a broad hump, such as an amorphous fraction or a sample container, because the extra terms follow a hump as they follow a background.
 On three synthetic patterns, a hump 10° wide left 20 to 68 unmatched lines with the declared terms and none with the sized ones, and no message names the hump.
-If you are looking for a hump, leave the option off, or run both ways and compare the counts.
+A broad line in a range of a few degrees can go the same way.
+If you are looking for either, leave the option off, or run both ways and compare the counts.
 
 `PawleyValidation.background_terms` records the number of terms.
 The info finding `BACKGROUND_ORDER_AT_CAP` says that the choice stopped at its limit of 16.

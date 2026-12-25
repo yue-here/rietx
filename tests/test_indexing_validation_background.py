@@ -129,12 +129,18 @@ def test_a_planted_impurity_line_stays_reported(steep, candidate):
 def test_a_broad_hump_can_leave_the_count(candidate):
     """What the option costs, and why it is the caller's: a hump 10° wide is
     counted under the declared background and gone under the sized one."""
+    from rietx.viz import plot_validation
+
+    OUT.mkdir(exist_ok=True)
     flat = silicon_pattern("flat")
     tt = np.asarray(flat.two_theta)
     data = _with(flat, 300.0 * np.exp(-4 * np.log(2) * ((tt - 40.0) / 10.0) ** 2))
 
     def in_hump(**kw):
-        validation, _ = _validate(candidate, data, **kw)
+        validation, result = _validate(candidate, data, **kw)
+        name = "sized" if kw else "declared"
+        plot_validation(validation, result,
+                        path=str(OUT / f"indexing_silicon_hump_{name}.png"))
         return sum(35.0 < t < 45.0 for t in validation.unmatched_observed_two_theta)
 
     assert in_hump() >= 20
@@ -184,25 +190,72 @@ def test_index_pattern_sizes_only_when_asked(steep, monkeypatch):
 
 
 def test_the_figure_refits_the_background_the_run_fitted(steep, candidate, monkeypatch):
-    """``plot_indexing`` with a pattern runs the validation again, so it asks for
-    the sizing exactly where the record says the run had it."""
+    """``plot_indexing`` with a pattern runs the validation again: with the
+    number of terms on the record, and no second scan, which over the whole
+    pattern would choose 16 here."""
     from rietx.viz import indexing as viz
 
-    asked = []
+    carried = []
 
-    def spy(*args, size_background=False, **kwargs):
-        asked.append(size_background)
-        return validate_by_pawley(*args, size_background=size_background, **kwargs)
+    def spy(cand, data, instrument, **kwargs):
+        carried.append(getattr(instrument.background, "coefficients", None))
+        return validate_by_pawley(cand, data, instrument, **kwargs)
 
-    monkeypatch.setattr(workflow, "validate_by_pawley", spy)
     peaks = rx.pick_peaks(steep, INSTRUMENT, two_theta_limits=LIMITS)
-    for sized in (False, True):
+    pawley = validate_by_pawley(candidate, steep, INSTRUMENT, peaks=peaks,
+                                two_theta_limits=LIMITS)
+    monkeypatch.setattr(workflow, "validate_by_pawley", spy)
+    monkeypatch.setattr(workflow, "_size_validation_background", _never)
+    spline = INSTRUMENT.model_copy(deep=True)
+    spline.background = BackgroundPSpline.for_range(*LIMITS, knot_step_deg=8.0)
+    for terms, instrument in ((None, INSTRUMENT), (7, INSTRUMENT), (7, spline)):
         cand = candidate.model_copy(deep=True)
-        cand.pawley = validate_by_pawley(cand, steep, INSTRUMENT, peaks=peaks,
-                                         two_theta_limits=LIMITS, size_background=sized)
-        viz._compose_indexing(_Result([cand]), peaks, data=steep, instrument=INSTRUMENT,
+        cand.pawley = pawley.model_copy(update=dict(background_terms=terms))
+        viz._compose_indexing(_Result([cand]), peaks, data=steep, instrument=instrument,
                               candidate=0, n=1, validation=None)
-    assert asked == [False, True]
+    assert [len(c) for c in carried[:2]] == [4, 7]
+    assert carried[2] == spline.background.coefficients
+
+
+def test_a_held_term_does_not_hold_the_added_ones(steep, candidate):
+    """``vary=False`` is the caller's hold and stays; the terms the option adds
+    refine, and a background held whole is refused, since nothing would."""
+    part = INSTRUMENT.model_copy(deep=True)
+    part.background.coefficients[-1].vary = False
+    validation, result = validate_by_pawley(
+        candidate, steep, part, two_theta_limits=LIMITS, with_result=True,
+        size_background=True)
+    refined = [p for p in result.parameters
+               if p.path.startswith("instrument.background.c")]
+    assert validation.background_terms == CHEBYSHEV_MAX_ORDER
+    assert len(refined) == CHEBYSHEV_MAX_ORDER - 1
+
+    held = INSTRUMENT.model_copy(deep=True)
+    for p in held.background.coefficients:
+        p.vary = False
+    with pytest.raises(ValueError, match="every declared term is held"):
+        validate_by_pawley(candidate, steep, held, size_background=True)
+
+
+def test_a_cancel_in_the_scan_leaves_no_note_about_a_fit(steep, monkeypatch):
+    from rietx.indexing import SearchSpec
+    from rietx.optimize.cancel import CancelToken
+
+    token = CancelToken()
+    real = _size_validation_background
+
+    def cancelled(*args, **kwargs):
+        out = real(*args, **kwargs)
+        token.cancel()
+        return out
+
+    monkeypatch.setattr(workflow, "_size_validation_background", cancelled)
+    result = rx.index_pattern(data=steep, instrument=INSTRUMENT, preset="full",
+                              spec=SearchSpec(systems=("cubic",)), cancel=token,
+                              two_theta_limits=LIMITS, size_background=True)
+    assert token and result.candidates
+    assert all(c.pawley is None for c in result.candidates)
+    assert "BACKGROUND_ORDER_AT_CAP" not in _codes(result.diagnostics)
 
 
 class _Result:
@@ -255,7 +308,11 @@ def test_sizing_never_takes_fewer_terms_than_declared(steep):
     kept, terms, notes = _size_validation_background(wide, steep, LIMITS)
     assert kept is wide and terms == 20
     # the scan still stopped at its cap, and says so
+    # and without the option this is the same fit, so the note does not send the
+    # reader to compare the two
     assert _codes(notes) == ["BACKGROUND_ORDER_AT_CAP"]
+    assert "declared 20 terms were fitted" in notes[0].message
+    assert "without size_background" not in notes[0].suggestion
 
     sized, terms, notes = _size_validation_background(INSTRUMENT, steep, LIMITS)
     assert _codes(notes) == ["BACKGROUND_ORDER_AT_CAP"]

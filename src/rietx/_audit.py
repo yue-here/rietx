@@ -5771,7 +5771,7 @@ ROWS: tuple[Row, ...] = (
                   "geometry and profile blocks compared with their defaults (WP-2030, #1123). "
                   "It moves no search, rank or value: PEAK_POSITION_PRECISION names the "
                   "recorded blocks first in its suggestion")),
-    Row("rietx.schemas.indexing.PawleyValidation.background_terms", "action", tier="caller", ambiguity=1,
+    Row("rietx.schemas.indexing.PawleyValidation.background_terms", "action", tier="caller", ambiguity=2,
         evidence=("opt-in: size_background=False by default on index_pattern and "
                   "validate_by_pawley (ruled by Mike on PR #1472, 2026-12-25), and the field is "
                   "None unless the caller asked. Asked, the Chebyshev background takes the order "
@@ -14871,9 +14871,9 @@ ROWS: tuple[Row, ...] = (
                   "cell there, and names a search or more lines for each kind (WP-2149)")),
     Row("INDEX_VALIDATION_BACKGROUND_UNSIZED.suggestion", "suggestion",
         tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the one action open when the order scan raised, "
-                  "declaring the Chebyshev term count to fit; the scan runs on the data "
-                  "alone, so the declaration is the only input left (WP-2113)")),
+        evidence=("arithmetic: names the two inputs of the fit that a failed scan leaves, the "
+                  "declared term count and the range the scan ran over, which it refuses "
+                  "under 64 background channels; ranks neither (WP-2113)")),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the two inputs every candidate's fit shares, so the ones "
                   "that fail all alike")),
@@ -15521,11 +15521,12 @@ ROWS: tuple[Row, ...] = (
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
     Row("rietx.indexing.workflow._size_validation_background.suggestion", "suggestion",
-        tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the run that shows what the sized background followed, the "
-                  "same call without size_background, whose unmatched_observed still counts it; "
-                  "ranks neither. It travels on the BACKGROUND_ORDER_AT_CAP note the scan "
-                  "returned (WP-2113)")),
+        tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the comparison that shows what the terms followed, the "
+                  "same call without size_background, or fewer declared terms where the "
+                  "declared count was fitted; whether it is a hump or background the pattern "
+                  "cannot say, and it says neither. It travels on the "
+                  "BACKGROUND_ORDER_AT_CAP note the scan returned (WP-2113)")),
     Row("rietx.io.projects.export_loss._left_out.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("passes on its caller's words under the writer's own code; the four callers, "
                   "intensities_not_written, constraints_left_out, flags_left_out and "

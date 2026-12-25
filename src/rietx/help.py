@@ -4094,7 +4094,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "data, and the order scan raised, so the background the instrument declared "
             "was fitted. Read the validation's Rwp and unmatched observed lines as "
             "measured under that declared background, which may be too stiff for a "
-            "sloping or curved one. Declare the number of Chebyshev terms to fit."
+            "sloping or curved one. Declare the number of Chebyshev terms to fit, or "
+            "widen the fitted range if it is short."
         ),
     ),
     "INDEX_VALIDATION_FAILED": HelpEntry(

@@ -50,7 +50,7 @@ constant to the Layer 0 every `FitReport` reads and leaves the validation at Rwp
 
 **Ruled 2026-12-25 (Mike, PR #1472): route A only when the caller asks.** Yue left the default to Mike on
 2026-12-15 and kept the name `size_background=`. Grounds: on the eleven real datasets of the table the
-crystal system ranked first is the same with and without it, and eight of them ran to the scan's cap of
+crystal system ranked first is the same with and without it, and seven of them ran to the scan's cap of
 16; and the sized background follows a broad hump, which then leaves the count (#1496's cases, measured on
 synthetic patterns). It helps to reject wrong cells, so it stays as an option.
 
@@ -115,13 +115,37 @@ the reference. It answers by kind 3: report the number with its meaning.
   `tests/test_search_controls.py`), and off by default as `freeze_profile` is. `background_terms` is now `None`
   unless the caller asked. The action row is at tier `caller`, so it needs no dated approval. Main withdrew
   `INDEX_IMPURITY_LINES` (WP-2007), so the band shows only in `unmatched_observed`. The entries below
-  describe the default this ruling replaced. *Next:* nothing here; WP-2074 owns the band in every other report.
+  describe the default this ruling replaced; two of their counts are corrected in place (9 of 11 datasets
+  fell, seven stopped at the cap).
+
+  *Measured* for the ruling (#1496's cases, 2026-12-18, synthetic patterns with counting noise, three seeds
+  each, 492 fits; `validate_by_pawley` with and without the sizing on the branch of that day, where sizing was
+  the default). Counts are `unmatched_observed`, declared terms → sized.
+
+  | planted | configurations | declared → sized | reading |
+  |---|---|---|---|
+  | hump 10° wide, 300 counts (about 9σ) | flat at 25° and 40°, steep at 40° | 20-21, 44-50, 62-68 → 0 | hidden on every seed |
+  | hump 5° wide or 1000 counts | 11 | 23-87 → 0-41 | kept on every seed in eight; hidden on one seed of three in the others |
+  | line 1-2° wide, 8σ or more | 24, off the band | 5-32 → 7-25 | kept |
+  | line 1-2° wide, 4-5σ | 12, off the band | 0-20 → 0-4 | hidden on some seeds in five, revealed in two |
+  | line 1° wide in a 5° window | 4 | 4-9 → 0-6 | hidden on one seed of three in three of them |
+  | cell 1 % off, LaB6, steep and exponential | 4 (12 patterns) | told from the truth in 3 of 12 → 12 of 12 | the truth read 36-65 with three declared terms, 0 sized |
+
+  "Told from the truth" was fixed beforehand: at least 10 more lines than the true cell, and more than 20.
+  The cap note does not mark a hump: it fired on a steep pattern without one, and was absent on two of three
+  seeds where one was hidden at 15 terms.
+
+  *Reviewed.* A fresh defect read found four things now fixed and tested: appended terms inherited a declared
+  `vary=False` and never refined; the cap note sent a reader with 16 or more declared terms to compare two
+  identical fits; `plot_indexing` scanned again over the whole pattern instead of taking the recorded count;
+  and a run cancelled during the scan kept a note about a background nobody fitted.
+  *Next:* nothing here; WP-2074 owns the band in every other report.
 - **2026-11-09** — closed (PR #1472). An indexing run no longer reports dozens of impurity lines on a pure
   phase because the validation fit's background could not follow the data: the fit now takes its
   background's flexibility from the pattern, through the order scan the package already has, once per run.
   On the steep silicon the true cell's 72 phantom lines are gone and six planted impurity lines all stay
   reported; on the real known-cell corpus no rank, grade, status or absent count moved, and the unmatched
-  counts fell on 10 of 11 validated datasets. What it costs: the scan returns its cap of 16 on most real
+  counts fell on 9 of 11 validated datasets. What it costs: the scan returns its cap of 16 on most real
   patterns, the evidence is one synthetic family plus that corpus, and the action is a tier-3 row that waits
   for the maintainer's approval.
 
@@ -142,7 +166,7 @@ the reference. It answers by kind 3: report the number with its meaning.
   candidate, base → tip, from the gallery sidecars: brucite unmatched 11 → 7, corundum 34 → 31, corundum_shift
   12 → 11, FAP 7 → 7, fluorite 5 → 3, LaB6 16 → 15, LaB6 calibrated 17 → 18, magnetite 4 → 0, NAC 171 → 106,
   zincite 8 → 5, zircon 10 → 9; Rwp down on every one (NAC 0.126 → 0.123, magnetite 0.180 → 0.164); order
-  16 on eight, 15 on both corundums, 10 on both LaB6; system, centring, confidence, status and
+  16 on the other seven, 15 on both corundums, 10 on both LaB6; system, centring, confidence, status and
   `predicted_but_absent` identical on all eleven. Fast suite (`-m "not slow"`, `-n 4`): 6 failed, 14339 passed,
   415 skipped, 32 xfailed (757 s); five of the six fixed in `4bec49cb1` and the WP index regenerated (the
   re-run of those files: 253 passed, 1 failed), the sixth is the audit approval. The 4 added tests cost

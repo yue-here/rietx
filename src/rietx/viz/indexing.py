@@ -674,14 +674,18 @@ def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
             cands, peaks, n=n, q_match=_window_from_result(result, peaks), **look)
         chosen = cands[candidate]
         if validation is None and data is not None and instrument is not None:
-            from ..indexing.workflow import validate_by_pawley
+            from ..indexing.workflow import _with_chebyshev_terms, validate_by_pawley
+            from ..schemas.instrument import BackgroundChebyshev
 
-            # the background the run fitted: sized where the record says so
-            sized = (chosen.pawley is not None
-                     and chosen.pawley.background_terms is not None)
-            validation = validate_by_pawley(chosen, data, instrument,
-                                            peaks=peaks, with_result=True,
-                                            size_background=sized)
+            # as many background terms as the run's fit carried, where it sized
+            # them: a second scan could choose another number
+            fitted = instrument
+            terms = chosen.pawley.background_terms if chosen.pawley else None
+            if terms is not None and isinstance(instrument.background,
+                                                BackgroundChebyshev):
+                fitted = _with_chebyshev_terms(instrument, terms)
+            validation = validate_by_pawley(chosen, data, fitted,
+                                            peaks=peaks, with_result=True)
         if validation is not None:
             val, fit = validation
             figures["validation"] = plot_validation(val, fit, **look)
