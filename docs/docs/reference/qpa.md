@@ -80,6 +80,10 @@ The ratio in the tie is still yours, so two phases whose scales are tied to each
 No esd in the table carries an error for that value.
 On simulated LaB₆ and silicon, silicon reads 88.1 ± 0.1 wt% with its scale refined and 78.8 ± 0.6 wt% with its scale held at half the true value.
 `PhaseQuantity.support_sigma` on such a row reads the scale the data would give, so it can be high while the value you gave is wrong.
+It can be high for a phase that is not in the specimen, where that phase's lines lie on another's.
+On a simulated pattern of lanthanum alone, LaAg on nearly the same cell with its scale held at 5 wt% reads 12σ, and the fit's GoF is 1.00.
+`IdentifiabilityEvidence.exchanges` then lists the held scale with an `ExchangeFinding.r2` of 0.998: the refined parameters reproduce its effect almost entirely, so the pattern cannot check the value.
+Refining the scale need not settle it either, so fit once without the phase and compare.
 No scale is listed on a row with no fraction, or where only one phase has a fraction, since that phase is 100 % whatever its scale.
 Any other path you held yourself, such as a cell or an occupancy, is not listed, although the fraction depends on it.
 `Refinement.parameters` gives those, with the reason in `ParameterRow.held_because`.
