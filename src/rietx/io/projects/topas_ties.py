@@ -313,6 +313,9 @@ def derive_ties(model, phases_in, structure) -> TopasConstraints:
     """
     out = TopasConstraints()
     symbols = model.symbols
+    # a scale on TOPAS's convention is not held (``topas._scale_setting``)
+    own_scales = {f"phases.{ip}.scale" for ip, phase in enumerate(structure.phases)
+                  if phase.scale.vary is None}
     stated: list[_Stated] = []
     moments: dict[str, tuple[str, dict]] = {}   # atom path → (phase base, comps)
     for ip, (tp, phase) in enumerate(zip(phases_in, structure.phases)):
@@ -392,7 +395,8 @@ def derive_ties(model, phases_in, structure) -> TopasConstraints:
         if len(st.terms) == 1 and carrier[next(iter(st.terms))] is st:
             name = next(iter(st.terms))
             read = symbols.get(name)
-            if read is not None and read.vary is not None:
+            if read is not None and read.vary is not None and not (
+                    st.path in own_scales and not read.vary):
                 out.free[st.path] = bool(read.vary)
             continue
         terms, const = [], st.const
@@ -496,11 +500,13 @@ def apply_ties(refinement, constraints: TopasConstraints) -> list[str]:
 
     Returns the paths tied. Everything not applied is appended to
     ``constraints.skipped`` with its reason: a path with no row, one already
-    tied (a symmetry tie, say), one the table holds locked, one the
-    caller holds (never freed over a hold), a path
-    ``set_vary`` declined, and a tie the table refuses.
+    tied (a symmetry tie, say), one the table holds locked, one the caller set
+    otherwise (the caller's setting stands), a path ``set_vary`` declined, and
+    a tie the table refuses.  The flags are the file's, marked as
+    :func:`~.topas.to_structure`'s are, so a named plan replaces them.
     """
     rows = {r.path: r for r in refinement.parameters()}
+    table = refinement._working_table()
 
     def site_source(path, row):
         # x, y, z and U^ij are tied to their own site's DOFs, a
@@ -511,7 +517,7 @@ def apply_ties(refinement, constraints: TopasConstraints) -> list[str]:
                 and all(_SITE_DOF.match(src) and src.startswith(atom[1] + ".")
                         for src, _ in row.tie.terms))
 
-    def usable(path, freeing=False, setting=False):
+    def usable(path, vary=None, setting=False):
         row = rows.get(path)
         if row is None:
             constraints.skipped.append(f"{path}: not applied, the model has no such parameter")
@@ -520,21 +526,21 @@ def apply_ties(refinement, constraints: TopasConstraints) -> list[str]:
                                        f"earlier tie)")
         elif row.locked:
             constraints.skipped.append(f"{path}: not applied, the parameter is locked")
-        elif freeing and row.held:
-            # `set_vary` raises on a literal held path, which would abort the
-            # call before any tie is declared: a hold is the caller's own
-            # declaration, so it is named and left standing.
-            constraints.skipped.append(f"{path}: not freed, the refinement holds it "
-                                       f"(`unhold` it first if the file's flag should win)")
+        elif setting and (row.vary is (not vary) and not table.setting_from_file(path)
+                          or vary and row.held and row.vary is not False):
+            constraints.skipped.append(
+                f"{path}: not {'freed' if vary else 'fixed'}, the refinement "
+                f"{'holds' if row.held else 'refines'} it (set_vary({path!r}, None) "
+                f"first if the file's flag should win)")
         else:
             return True
         return False
 
     for vary in (True, False):
         want = [p for p, v in constraints.free.items()
-                if bool(v) is vary and usable(p, freeing=vary, setting=True)]
+                if bool(v) is vary and usable(p, vary, setting=True)]
         if want:
-            changed = set(refinement.set_vary(want, vary))
+            changed = set(refinement._write_vary(want, vary, from_file=True)[0])
             for p in want:
                 row = rows[p]
                 if p not in changed and row.vary is not vary:

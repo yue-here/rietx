@@ -42,7 +42,7 @@ Readers and constructors. `rx.read_pattern` opens every format `rx.capabilities(
 Every refinable quantity is a `rx.Parameter` (`value`, `vary`, bounds), addressed by a dot-path such as `phases.0.cell.a` or `instrument.profile.w`; `rx.help_for(path)` says what any of them is. Each class below is its own constructor — the fields are the keyword arguments, a field with no default is required.
 
 - `rx.Parameter` — A single refinable scalar.
-  Fields: `value: float`, `vary: bool | None = None`, `min: float = -inf`, `max: float = inf`, `unit: str | None = None`, `stderr: float | None = None`
+  Fields: `value: float`, `vary: bool | None = None`, `vary_from_file: bool = False`, `min: float = -inf`, `max: float = inf`, `unit: str | None = None`, `stderr: float | None = None`
 - `rx.Structure` — The phases refined against one pattern.
   Fields: `phases: list[Phase]`, `schema_version: str = '0.64'`, `restraints: list[LinearRestraint | ExpressionRestraint] = []`
 - `rx.Phase` — A crystalline phase: symmetry, cell, atoms, scale, sample broadening.
@@ -113,7 +113,7 @@ Every refinable quantity is a `rx.Parameter` (`value`, `vary`, bounds), addresse
   Fields: `name: str`, `turn_on: list[str]`, `max_iter: int = 100`, `ftol: float | None = None`, `lebail_cycles: int = 25000`, `lebail_tol: float = 1e-07`, `seed: float = 0.0`, `strain_seed: float = 0.0`, `restraint_weight_scale: float = 1.0`, `window_slack_deg: float | None = None`, `turn_off: list[str] = []`, `lorentz_window_tol: float | None = None`, `tie_axial_ratios: TieAxialRatios = False`
 - `rx.PLAN_INFO` — keys: `mccusker_default`, `mccusker_structural`, `magnetic_structural`, `lab_bragg_brentano`, `instrument_calibrate`, `sample_refine`, `series_sample_refine`, `profile_only`, `pawley_default`, `magnetic_width`
 - `rx.ParameterRow` — One row of the parameter table, mirroring `params.vector.Entry`.
-  Fields: `path: str`, `value: float`, `vary: bool | None = None`, `lo: float = -inf`, `hi: float = inf`, `tie: TieSpec | None = None`, `locked: bool = False`, `held: bool = False`, `free: bool = False`, `esd: float | None = None`, `mode_fixed: bool = False`, `needs_held_cell: bool = False`, `origin_axis: tuple[int, int, int] | None = None`, `carried_by: tuple[str, Ellipsis] | None = None`, `help_key: str | None = None`
+  Fields: `path: str`, `value: float`, `vary: bool | None = None`, `lo: float = -inf`, `hi: float = inf`, `tie: TieSpec | None = None`, `locked: bool = False`, `held: bool = False`, `vary_from_file: bool = False`, `free: bool = False`, `esd: float | None = None`, `mode_fixed: bool = False`, `needs_held_cell: bool = False`, `origin_axis: tuple[int, int, int] | None = None`, `carried_by: tuple[str, Ellipsis] | None = None`, `help_key: str | None = None`
 
 ## Results
 

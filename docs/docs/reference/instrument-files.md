@@ -2,8 +2,11 @@
 
 This page gives the instrument files rietx reads and writes: its own JSON instrument profile, the GSAS-I `.prm` and GSAS-II `.instprm` of a constant-wavelength instrument, a TOPAS `TCHZ_Peak_Type` profile, and the GSAS-I `.iparm` and GSAS-II `.instprm` of a time-of-flight bank.
 
-A constant-wavelength reader on this page returns an `Instrument` whose calibration terms are fixed (`vary=False`): the zero shift, the peak widths, the axial divergence and the line weights.
-The specimen displacement and transparency, the wavelength and the background are left to the plan (`vary=None`).
+A reader on this page returns an `Instrument` whose calibration terms are fixed (`vary=False`): the zero shift, the peak widths, the wavelengths, the axial divergence and the line weights, and for a time-of-flight bank DIFC, DIFA, the zero, the profile and the incident spectrum.
+A profile the file does not state arrives at zero and left to the plan, and a fit refuses it until you enter one.
+No plan refines a fixed term.
+To refine one on a standard of your own, call `set_vary` with its path and `True`.
+The specimen displacement and transparency and the background are left to the plan (`vary=None`).
 The TOPAS profile fixes only what it reads, the five profile terms, and leaves the rest of the instrument you pass as it was.
 An instrument-parameter file is a calibration refined against a standard, so it is data rather than a starting guess.
 Freeing the zero shift or a bank's DIFC beside a free cell reopens the correlation the calibration was made to remove.

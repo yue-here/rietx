@@ -196,7 +196,7 @@ There is no writer for a `.gpx`.
 
 GSAS's `.EXP` states a whole experiment, including which parameters the run freed.
 `read_project_model` opens one.
-The reader parses each atom's refine flags and keeps them on `model.stated`, and the structure it builds leaves every parameter to the plan (`vary=None`):
+The structure it builds carries the file's refine flags on the scale, the cell and each atom:
 
 <!-- api-doc: no-exec — reads FAP.EXP from the working directory; examples/switching.py reads the shipped copy and asserts the output -->
 ```python
@@ -214,15 +214,15 @@ ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation
 >>> atom = model.stated.phases[0].atoms[0]
 >>> atom.refine_xyz, atom.refine_u, atom.refine_occupancy
 (True, True, False)
->>> [row.path for row in ref.parameters() if row.vary is not None]
-['instrument.source.lines.0.wavelength', 'instrument.source.lines.1.wavelength']
+>>> len([row for row in ref.parameters() if row.vary and row.refinable])
+22
 >>> for d in model.diagnostics: print(d.code, "|", d.message)
 GSAS_EXP_BACKGROUND_NOT_CARRIED | FAP.EXP: histogram 1 fitted GSAS background function 5 (reciprocal expansion in Q², for low-angle air scatter) with 3 terms. The coefficients are on model.histograms[...].background.
 ```
 
-Both rows are the tube's Kα1 and Kα2 wavelengths, which naming the anode fixes.
-Seven of the 28 variables belong to the instrument and the pattern: the histogram's scale, three background terms and three profile terms.
-The rest are on the structure, and a plan decides which of them a rietx fit refines.
+Those 22 are the scale, the lattice parameters a and c, seven displacement parameters and twelve coordinates.
+The other six of the 28 are three background terms and three profile terms, which belong to the instrument you build.
+`Refinement.fit` with no plan refines the 22, and a fit that names a plan sets the file's flags aside ([a file's refine flags](../reference/foreign-files.md#a-files-refine-flags)).
 The read reports the background function it did not carry, with its terms, so that you can set an equivalent background.
 
 GSAS's profile coefficients are in centidegrees, and `GsasProfileTerm.degrees` gives them in degrees.

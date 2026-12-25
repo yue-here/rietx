@@ -15,6 +15,7 @@ Bounds are checked when the object is built, too, and not when the fit starts.
 |---|---|---|---|
 | `Parameter.value` | `float` | required | the current value, in `Parameter.unit` |
 | `Parameter.vary` | `bool` or `None` | `None` | the refine setting: `True` refined in every fit, `False` fixed, `None` left to the plan |
+| `Parameter.vary_from_file` | `bool` | `False` | `True` where `vary` came from [an imported file](foreign-files.md#a-files-refine-flags) and you have not set it since |
 | `Parameter.min` | `float` | `-inf` | inclusive lower bound |
 | `Parameter.max` | `float` | `inf` | inclusive upper bound |
 | `Parameter.unit` | `str` or `None` | `None` | a label; nothing converts by it |

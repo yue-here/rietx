@@ -3122,6 +3122,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "when called with strict=False, as the GUI's export does."
         ),
     ),
+    "FULLPROF_COORDINATES_SYMMETRY_FIXED": HelpEntry(
+        title="A codeword sits on a fixed site",
+        description=(
+            "Symmetry fixes these sites, so the reader leaves their coordinates unrefined. "
+            "The other program may still count one as a parameter. Nothing to do."
+        ),
+    ),
     "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
         title="A bound was not written to the FullProf file",
         description=(
@@ -3334,10 +3341,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS2_GPX_COORDINATES_SYMMETRY_FIXED": HelpEntry(
         title="A GSAS-II flag sits on a fixed site",
         description=(
-            "The GSAS-II coordinate flag means refine as symmetry permits. These sites "
-            "sit on special positions where symmetry permits no movement, so nothing of "
-            "them was free in GSAS-II either. The reader holds the coordinates. The "
-            "parameter count matches the file's."
+            "The GSAS-II coordinate flag means refine as symmetry permits. Symmetry fixes "
+            "these sites, so nothing of them was free in GSAS-II either. The reader holds "
+            "the coordinates, and the parameter count matches the file's."
         ),
     ),
     "GSAS2_GPX_ITEM_NOT_READ": HelpEntry(
@@ -3526,10 +3532,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "GSAS_EXP_COORDINATES_SYMMETRY_FIXED": HelpEntry(
         title="A GSAS flag sits on a fixed site",
         description=(
-            "The GSAS coordinate flag means refine as symmetry permits. These sites sit "
-            "on special positions where symmetry permits no movement, so nothing of them "
-            "was free in GSAS either. The reader holds the coordinates. The parameter "
-            "count matches the file's."
+            "The GSAS coordinate flag means refine as symmetry permits. Symmetry fixes "
+            "these sites, so nothing of them was free in GSAS either. The reader holds "
+            "the coordinates, and the parameter count matches the file's."
         ),
     ),
     "GSAS_EXP_HISTOGRAM_NOT_READ": HelpEntry(
@@ -4805,9 +4810,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "moves χ² but no parameter or esd, so it is not reported. The message "
             "counts the points and how many are below 0, and gives the 2θ (flight "
             "time on a time-of-flight pattern) of their first three runs, as `where` "
-            "does; the code's value is the count. Every "
-            "such point is one where the pattern's `y()` is below 0 or between 0 and "
-            "1. If the intensities were scaled or had a background "
+            "does; the code's value is the count. "
+            "If the intensities were scaled or had a background "
             "subtracted, supply esds carried from the raw counts."
         ),
     ),
@@ -5020,11 +5024,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "may also hold a missing one, `?` or `.`), so it cannot be read as "
             "w = 1/σ². "
             "The reader fell back to the Poisson σ = √max(y, 1), as it does for a file "
-            "with no weights, and did not repair the column: it drops the whole column, "
-            "not only the bad entries, even where most weights are positive. "
-            "A pdCIF message counts the negative and the missing entries separately and the "
-            "code's value is their sum; a `.gpx` message counts the negative ones only "
-            "and the value is that count. The value is 0 when the column holds no "
+            "with no weights, and dropped the whole column, even where most weights are "
+            "positive. The message counts the negative entries, and a pdCIF's missing ones "
+            "apart. The code's value is their sum, or 0 when the column holds no "
             "positive weight and no bad entry. "
             "If the file's counting time varies across the scan, the Poisson σ is not "
             "the deposit's; quote χ² and esds accordingly, or supply σ yourself."
@@ -5507,6 +5509,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and the two can disagree by a channel at the edges. The count in the "
             "message is what this package fits, using an inclusive mask at both ends. "
             "Check it against the reference engine's count before you compare any Rwp."
+        ),
+    ),
+    "RECIPE_COORDINATES_SYMMETRY_FIXED": HelpEntry(
+        title="A recipe flag sits on a fixed site",
+        description=(
+            "Symmetry fixes these sites, so the reader leaves their coordinates unrefined. "
+            "The other program may still count one as a parameter. Nothing to do."
         ),
     ),
     "RECIPE_FLAG_DROPPED": HelpEntry(
@@ -6215,6 +6224,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "group does not tie the two edges either, so they can refine apart. That is "
             "a different refinement from the one in the file. Tie the edges on the "
             "refinement before you fit."
+        ),
+    ),
+    "TOPAS_COORDINATES_SYMMETRY_FIXED": HelpEntry(
+        title="A TOPAS flag sits on a fixed site",
+        description=(
+            "Symmetry fixes these sites, so the reader leaves their coordinates unrefined. "
+            "The other program may still count one as a parameter. Nothing to do."
         ),
     ),
     "TOPAS_FEATURES_NOT_IMPORTED": HelpEntry(

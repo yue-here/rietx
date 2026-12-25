@@ -73,7 +73,7 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 | `ProjectModel.path` | the file that was read |
 | `ProjectModel.stated` | what the file stated, in that format's own model ([Models of other programs' files](foreign-models.md)) |
 | `ProjectModel.diagnostics` | what the read repaired or assumed, kept whether or not you passed a list |
-| `ProjectModel.to_structure` | builds a `Structure` from the model, with the file's refine flags |
+| `ProjectModel.to_structure` | builds a `Structure` from the model, with [the file's refine flags](#a-files-refine-flags) |
 
 `ProjectModel.to_structure` passes its keywords through to the format's own conversion:
 
@@ -87,6 +87,53 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 The keywords are not flattened into one vocabulary, because two formats' options that shared a name would not share a meaning.
 An unknown keyword raises, naming itself.
 With several phases and no `phase=`, the GSAS and GSAS-II conversions refuse to choose.
+
+## A file's refine flags
+
+`to_structure` sets each parameter's `vary` from the file: `True` where the other program refined it, `False` where it did not.
+A parameter the file says nothing about stays `None`, left to the plan.
+
+| Format | Refined (`True`) | Not refined (`False`) | Left to the plan (`None`) |
+|---|---|---|---|
+| TOPAS | a value with a name or an `@` | a value with `!`, or a plain number, which TOPAS keeps constant | an equation's value, a scale that is not refined (`False` under `scale="rietx"`), and anything not written |
+| FullProf | a non-zero codeword | a codeword of 0 | a scale with a codeword of 0, and anything the reader does not take from the file |
+| GSAS and GSAS-II | a flag that is set | a flag that is clear | the scale of a phase whose histogram scale and phase fraction are both unrefined |
+| PowderLine recipe | `refine_flag` true | `refine_flag` false | an entry the recipe omits or leaves `null` |
+
+A magnetic moment and a magnetic peak width are left to the plan in every format, and so is everything read from a Jana file.
+An unrefined scale is left to the plan because its number follows the other program's convention: held there, it would put every intensity off, so a fit with no plan asks about it.
+rietx cannot refine a coordinate its site symmetry fixes, so the reader leaves a flagged one unrefined and says so in `diagnostics`.
+On a site that symmetry fixes in part, a flag on a fixed coordinate does nothing, and coordinates that move together are held where the file holds one of them.
+
+The flags last until you choose otherwise:
+
+- `Refinement.fit` with no plan refines what the file refined.
+- `fit(plan=...)`, `run_stage` and `use_preset` set the file's flags aside, `False` ones included, and the plan decides. The history records which parameters that changed, and going back to an earlier node brings the flags back.
+- A setting you make in rietx, with `set_vary` or on the model, is yours. It holds through every plan, even where it repeats what the file said.
+
+A file's flags cover the phases.
+The instrument and the background are yours to build, so set their terms to refine before a fit that names no plan:
+
+```python
+import rietx as rx
+from rietx.examples import examples_dir
+
+model = rx.read_project_model(examples_dir() / "FAP.EXP")
+instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
+instrument.background = rx.BackgroundChebyshev.with_terms(6)
+ref = rx.Refinement(model.to_structure(), instrument)
+print(len([row for row in ref.parameters() if row.vary and row.refinable]))
+
+ref.set_vary(["instrument.background.*", "instrument.profile.*"], True)
+print(ref.structure.phases[0].cell.a.vary, ref.structure.phases[0].cell.a.vary_from_file)
+```
+
+```text
+22
+True True
+```
+
+`Parameter.vary_from_file` is `True` while a setting is still the file's.
 
 ## The format registry
 
@@ -255,7 +302,7 @@ It leaves a path as it is, and says why in `TopasConstraints.skipped`, when:
 - the refinement has no such parameter;
 - the path is already tied, by symmetry or an earlier tie;
 - the path is locked;
-- the refinement holds it (`unhold` it first if the file's flag should win);
+- you set the parameter the other way in rietx (`set_vary(path, None)` first if the file's flag should win);
 - `set_vary` declines it;
 - the parameter table refuses the tie.
 

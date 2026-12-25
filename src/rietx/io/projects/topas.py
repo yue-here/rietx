@@ -175,10 +175,11 @@ from ...crystallography.symmetry import (
     site_orbit,
 )
 from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
-from ...schemas.common import Diagnostic, Parameter
+from ...schemas.common import Diagnostic, Parameter, file_setting
 from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
 from . import coverage as _coverage
+from .fixed_sites import hold_fixed_sites
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ...schemas import Structure
@@ -369,6 +370,9 @@ class TopasSite:
     #: where the file said nothing, which is not the same as "held" — see
     #: :func:`refined`.
     vary: dict = field(default_factory=dict)
+    #: The keys stated as a plain number, with no name and no flag. The
+    #: Technical Reference § 2.1 makes each a constant, so TOPAS did not refine it.
+    constant: set = field(default_factory=set)
     #: The site keyword ``mag_only``: this site's nuclear scattering is off.
     mag_only: bool = False
     #: How each value was stated, keyed as :attr:`vary` (plus ``"occ"`` and the
@@ -395,6 +399,8 @@ class TopasPhase:
     #: The phase-level half of the same protocol, keyed as the cell dict is
     #: (``"a"``, ``"be"``, …) plus ``"scale"``.
     vary: dict = field(default_factory=dict)
+    #: The keys stated as a plain number, as :attr:`TopasSite.constant`.
+    constant: set = field(default_factory=set)
     #: Which dataset this phase belongs to — the index of the ``xdd``-family
     #: block it sits inside, or ``None`` where the file opens no explicit one.
     #: The grammar makes ``str`` a **child** of ``xdd`` and ``xdd`` an array, so
@@ -1832,6 +1838,9 @@ class _Read:
     #: Where ``value`` is None, the equation as the file writes it, with any
     #: ``: 0`` after it, for a refusal to quote.
     statement: str = ""
+    #: Whether the file states a number and nothing that flags or names it:
+    #: a constant (Technical Reference § 2.1), where :attr:`vary` is None.
+    constant: bool = False
 
     @property
     def asked(self) -> bool:
@@ -1912,8 +1921,8 @@ def _flag(*tokens: str | None, named: str | None = None) -> bool | None:
     A bare number with no name and no flag stays ``None`` rather than becoming
     ``False``. The reference calls it a constant, but the tri-state's caution is
     worth keeping at the one boundary where nothing was written: a caller can
-    tell "the file did not flag this" from "the file held this", and
-    ``rx.Parameter`` defaults it to fixed either way.
+    tell "the file did not flag this" from "the file held this" on the parsed
+    model. ``to_structure`` writes both as not refined (WP-2341).
     """
     joined = "".join(t or "" for t in tokens)
     if "!" in joined:
@@ -1921,6 +1930,27 @@ def _flag(*tokens: str | None, named: str | None = None) -> bool | None:
     if "@" in joined or "`" in joined:
         return True
     return True if named else None
+
+
+def _refined(stated: "TopasPhase | TopasSite", key: str) -> bool | None:
+    """Whether TOPAS refined ``key`` of a phase or a site (WP-2341).
+
+    ``False`` for a ``!`` and for a plain number, a constant. ``None`` where the
+    file does not say: an equation, or a value it leaves out.
+    """
+    return stated.vary.get(key, False if key in stated.constant else None)
+
+
+def _scale_setting(ph: "TopasPhase", scale: str) -> bool | None:
+    """The refine setting a phase scale arrives with (WP-2341).
+
+    A scale the file holds stays held only where ``scale="rietx"`` converted it.
+    The file's own number is on TOPAS's convention, so held at it every
+    calculated intensity is off by a constant and the fit still converges.
+    ``None`` has a fit with no plan ask about the scale instead.
+    """
+    flag = _refined(ph, "scale")
+    return flag if flag or scale == "rietx" else None
 
 
 def _is_request(written: str | None) -> bool:
@@ -1982,9 +2012,9 @@ def _read_tail(tail: str, symbols: dict[str, float],
                  if m["name"] in getattr(symbols, "edited", ()) else ())
         if doubt:
             symbols.said.update(dict.fromkeys(doubt))
-        return _Read(float(m["value"]),
-                     _flag(m["pre"], m["post"], m["tick"], named=m["name"]),
-                     m["name"], tail[m.end():], doubt=doubt)
+        vary = _flag(m["pre"], m["post"], m["tick"], named=m["name"])
+        return _Read(float(m["value"]), vary, m["name"], tail[m.end():],
+                     doubt=doubt, constant=vary is None)
     return None
 
 
@@ -3491,9 +3521,12 @@ def _cell_macro(chunk: str, symbols: dict[str, float],
             continue
         cell: dict[str, float] = dict(macro.angles)
         vary: dict[str, bool] = {}
+        constant: set[str] = set()
         for keys, read in zip(macro.slots, reads):
             for key in keys:
                 cell[key] = read.value
+                if read.constant:
+                    constant.add(key)
                 if read.vary is not None:
                     vary[key] = read.vary
                 elif symbol_reads and any(
@@ -3502,7 +3535,7 @@ def _cell_macro(chunk: str, symbols: dict[str, float],
                     vary[key] = True
         # Emitted in `_CELL_KEYS` order, so a macro-stated cell iterates the
         # same way a line-stated one does whatever order the table filled it in.
-        return {k: cell[k] for k in _CELL_KEYS if k in cell}, vary
+        return {k: cell[k] for k in _CELL_KEYS if k in cell}, vary, constant
     return None
 
 
@@ -4094,6 +4127,8 @@ def read_topas_inp(path: str | Path, *,
                         f"default.{why(unread, phase.cell)}")
                 continue
             phase.cell[key] = read.value
+            if read.constant:
+                phase.constant.add(key)
             if read.vary is not None:
                 phase.vary[key] = read.vary
             elif any(symbol_reads[r].vary for r in _reach(read, symbol_reads)):
@@ -4141,6 +4176,7 @@ def read_topas_inp(path: str | Path, *,
             if macro := _cell_macro(chunk, symbols, symbol_reads):
                 phase.cell.update(macro[0])
                 phase.vary.update(macro[1])
+                phase.constant |= macro[2]
             elif bad := [n for n in _UNDEFINED_CELL_MACROS
                          if re.search(rf"\b{n}_?\(", chunk)]:
                 raise TopasInpError(
@@ -4193,6 +4229,8 @@ def read_topas_inp(path: str | Path, *,
         phase.scale = read.value if read else None
         if read is not None and read.vary is not None:
             phase.vary["scale"] = read.vary
+        if read is not None and read.constant:
+            phase.constant.add("scale")
         if read is not None:
             phase.stated["scale"] = read
         for key in ("a", "b", "c", "al", "be", "ga"):
@@ -4378,6 +4416,7 @@ def read_topas_inp(path: str | Path, *,
                     beq=beq, adps=dict(adps) if adps is not None else None,
                     moment=dict(moment) if moment is not None else None,
                     vary=vary,
+                    constant={k for k, r in site_stated.items() if r.constant},
                     mag_only=re.search(r"\bmag_only\b", text) is not None,
                     stated=site_stated,
                     **{axis: reads[axis].value for axis in "xyz"}))
@@ -5055,7 +5094,8 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     force.
 
     ``scale="file"`` (the default) reads ``scale`` as the file states it.
-    ``scale="rietx"`` converts it to rietx's convention from what the file says
+    A scale the file holds then arrives left to the plan, since it is not on
+    rietx's convention. ``scale="rietx"`` converts it from what the file says
     about its own radiation: ÷ 100 under ``neutron_data`` (TOPAS's |F|² is in
     barn, rietx's in fm²), ÷ K under ``LP_Factor(c)`` for X-rays with
     K = 1/(1 + cos² c); a file stating neither is refused, since the constant
@@ -5234,13 +5274,11 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 kw["min"] = lo
             if hi is not None and value <= hi:
                 kw["max"] = hi
-            # the file's flag is parsed and not carried until a setting can
-            # record that it came from a file (WP-2341 B2): left to the plan
-            return rx.Parameter(value=value, **kw)
+            return rx.Parameter(value=value, **file_setting(_refined(ph, key)), **kw)
 
         def _sp(site, field_: str, value: float, **kw):
-            """A site parameter; the file's own refine flag is left to B2 (WP-2341)."""
-            return rx.Parameter(value=value, **kw)
+            """A site parameter with the refine flag the file states for it."""
+            return rx.Parameter(value=value, **file_setting(_refined(site, field_)), **kw)
 
         def _atom(s):
             """One atom; a tensor site builds its `AnisoU` (guarded above)."""
@@ -5254,7 +5292,8 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                             8.0 * math.pi ** 2
                             * (s.adps["u11"] + s.adps["u22"] + s.adps["u33"]) / 3.0)
                 block = rx.AnisoU(**{
-                    u: rx.Parameter(value=s.adps.get(u, 0.0), unit="A^2")
+                    u: rx.Parameter(value=s.adps.get(u, 0.0), unit="A^2",
+                                    **file_setting(_refined(s, u)))
                     for u in _ADP_KEYS})
                 displacement = {
                     "biso": rx.Parameter(value=b_record, vary=False),
@@ -5363,7 +5402,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                 # (`weight_percent cBN_wtpct 0.000`). None is the only absence.
                 scale=rx.Parameter(value=(1e-4 if ph.scale is None
                                           else ph.scale / scale_divisor),
-                                   min=0.0),
+                                   min=0.0, **file_setting(_scale_setting(ph, scale))),
                 **_reserved_phase_terms(model, len(phases), RESERVED_PHASE_TERMS,
                                         reserved_read)))
             from ...crystallography.magnetic.scattering import check_group_is_structure_symmetry
@@ -5429,6 +5468,11 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
     # (#1007), said here because this is the channel the schema lacks
     structure = merge_site_twins(structure, diagnostics=diagnostics,
                                  source=model.path or "<model>")
+    said, where = hold_fixed_sites(structure)
+    if said and diagnostics is not None:
+        diagnostics.append(Diagnostic(
+            level="info", code="TOPAS_COORDINATES_SYMMETRY_FIXED",
+            message=f"{model.path or '<model>'}: {said}", where=where))
     if diagnostics is not None:
         for ip, ph in enumerate(phases_in):
             part = magnetic_parts.get(ph.name)
@@ -5894,7 +5938,11 @@ def _reserved_phase_terms(model: TopasModel, ip: int, terms, reported=None) -> d
             continue
         if reported is not None:
             reported.append((ip, term))
-        out[term] = rx.Parameter(value=read.value, min=0.0)
+        # a magnetic width is left to the plan, as the moment it belongs to is
+        # (WP-2341): the flags of the magnetic path arrive together
+        flag = (None if term.startswith("magnetic_")
+                else False if read.constant else read.vary)
+        out[term] = rx.Parameter(value=read.value, min=0.0, **file_setting(flag))
     return out
 
 
@@ -6277,7 +6325,8 @@ def from_structure(structure: Structure, *,
     the file back
     needs no symbol table to recover it (WP-1118's own finding: a *name* also
     means "free" in TOPAS's primary spelling, but that form ties the flag to
-    a fresh symbol per parameter for no gain here).
+    a fresh symbol per parameter for no gain here). ``None``, left to the plan,
+    is written ``!``: the format cannot say it.
 
     **A magnetic phase** (WP-1328) is written the way TOPAS's own magnetic
     examples state one: ``mag_space_group`` with the BNS number and no

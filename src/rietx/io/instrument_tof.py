@@ -3,10 +3,12 @@
 A calibration, not a model and not a pattern: each reader returns
 :class:`~rietx.schemas.instrument.Instrument` objects whose
 :class:`~rietx.schemas.instrument.TOFSource` carries DIFC/DIFA/ZERO(/DIFB), the
-bank angle, the profile coefficients and the incident spectrum.  Every
-parameter arrives left to the plan (``vary=None``) until WP-2341's task B1
-fixes the calibration terms, since a value read from an instrument file was
-refined against a standard.  No writer exists for either format.
+bank angle, the profile coefficients and the incident spectrum.  Each arrives
+``vary=False``, as :func:`~rietx.io.instrument_profile.load_instrument_profile`
+returns its terms: a value read from an instrument file was refined against a
+standard, and no plan frees it (WP-2341, Q3).  To refine one on a standard of
+your own, set it with ``set_vary(path, True)``.  A profile the file does not
+state arrives at zero and left to the plan (``vary=None``).  No writer exists for either format.
 
 GSAS-I ``.iparm`` / ``.prm`` / ``.inst`` — :func:`read_gsas_tof_iparm`
 ---------------------------------------------------------------------
@@ -211,6 +213,7 @@ from ..schemas.instrument import (
     ProfileTOF,
     TOFSource,
 )
+from .instrument_profile import _calibration_parameters
 from .projects.gsas import split_records
 
 #: Documented coefficient names, in the manual's "respectively" order (p. 144,
@@ -302,14 +305,20 @@ _INSTPRM_METADATA = ("Bank", "fltPath", "Azimuth")
 
 
 def _bank(source: TOFSource) -> Instrument:
-    """A read bank, in the geometry ``Instrument.tof_neutron_bank`` states.
+    """A read bank, its calibration fixed, in the geometry ``Instrument.tof_neutron_bank`` states.
 
     A TOF bank is a can of powder in a white beam, which is the preset's
     reason for ``debye_scherrer``; a reader building the bank by hand would
     otherwise get the hand-built default, ``unstated`` (WP-2015), and every fit
     on it would ask for a geometry the file format has no field for.
     """
-    return Instrument(source=source, geometry=Geometry(kind="debye_scherrer"))
+    bank = Instrument(source=source, geometry=Geometry(kind="debye_scherrer"))
+    profile = [getattr(source.profile_tof, k) for k in ProfileTOF.model_fields]
+    # all zero is a profile the file did not state: no number to hold
+    unstated = {id(p) for p in profile} if not any(p.value for p in profile) else set()
+    for param in _calibration_parameters(bank):
+        param.vary = None if id(param) in unstated else False
+    return bank
 
 
 def _note(diagnostics, level, code, message, where=()):

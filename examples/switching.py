@@ -68,8 +68,6 @@ REL_TOL = 1e-3      # 34x the measured path-to-path spread (module docstring)
 
 
 #: The two rows an anode's name fixes, on an otherwise undecided model.
-TUBE = ["instrument.source.lines.0.wavelength", "instrument.source.lines.1.wavelength"]
-
 
 def cut(text: str) -> str:
     """`text` with every number past six significant figures cut to six."""
@@ -123,6 +121,11 @@ def build() -> tuple[rx.PatternData, rx.Refinement]:
 
 def free_paths(ref: rx.Refinement) -> list[str]:
     return [row.path for row in ref.parameters() if row.free]
+
+
+def refined_rows(ref: rx.Refinement) -> list[str]:
+    """The parameters a fit that names no plan would refine."""
+    return [row.path for row in ref.parameters() if row.vary and row.refinable]
 
 
 def gsas2_page(out: Path) -> None:
@@ -187,15 +190,15 @@ def topas_page(out: Path) -> None:
     assert model.format.name == "topas_inp"
     assert model.stated.data_files == ["refined.xye"]
     assert (model.stated.background_terms, model.stated.background_refined) == (6, True)
-    # topas.md: the flags are parsed onto model.stated; the structure leaves
-    # every parameter to the plan, and apply_ties sets the file's free set.
     assert model.stated.phases[0].vary == {
         "a": True, "b": True, "c": True, "al": False, "be": False, "ga": False,
         "scale": True}
     cons = TopasConstraints()
     back = rx.Refinement(model.to_structure(scale="rietx", constraints=cons),
                          rx.Instrument.bragg_brentano(radiation="CuKa"))
-    assert [row.path for row in back.parameters() if row.vary is not None] == TUBE
+    # topas.md: a name or an `@` refines, `!` and a plain number do not
+    assert {row.vary for row in back.parameters()
+            if row.path in ("phases.0.cell.a", "phases.0.cell.c", "phases.0.scale")} == {True}
     apply_ties(back, cons)
     assert free_paths(back)[:4] == [
         "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale", "phases.0.atoms.0.dof.0"]
@@ -212,18 +215,20 @@ def topas_page(out: Path) -> None:
 
 
 def gsas_exp_page() -> None:
-    """The GSAS experiment file, its flags parsed and left on the model."""
+    """The GSAS experiment file, its flags carried onto the structure."""
     model = rx.read_project_model(examples_dir() / "FAP.EXP")
     assert (model.format.name, model.stated.rwp, model.stated.rp) == ("gsas_exp", 0.1005, 0.0766)
     assert (model.stated.n_variables, model.stated.n_observations) == (28, 5750)
     assert model.stated.profile().refined_names == ("LX", "LY", "shft")
-    # gsas2.md: the flags are parsed onto model.stated, and the structure
-    # leaves every parameter to the plan.
     assert [(a.refine_xyz, a.refine_u, a.refine_occupancy)
             for a in model.stated.phases[0].atoms[:2]] == [(True, True, False)] * 2
     structure_only = rx.Refinement(model.to_structure(),
                                    rx.Instrument.bragg_brentano(radiation="CuKa"))
-    assert [row.path for row in structure_only.parameters() if row.vary is not None] == TUBE
+    # gsas2.md: 22 of the file's 28 variables are the structure's
+    free = refined_rows(structure_only)
+    assert len(free) == 22
+    assert (sum(".biso" in p for p in free), sum(".dof." in p for p in free)) == (7, 12)
+    assert free[:3] == ["phases.0.cell.a", "phases.0.cell.c", "phases.0.scale"]
     assert [d.code for d in model.diagnostics] == ["GSAS_EXP_BACKGROUND_NOT_CARRIED"]
     # gsas2.md quotes this message after the file's own path.
     assert model.diagnostics[0].message.endswith(
@@ -245,9 +250,10 @@ def fullprof_page(out: Path) -> None:
 
     model = rx.read_project_model(path)
     ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation="CuKa"))
-    # fullprof.md: each codeword is decoded onto model.stated, and the
-    # structure leaves every parameter to the plan.
-    assert [row.path for row in ref.parameters() if row.vary is not None] == TUBE
+    # fullprof.md: a non-zero codeword sets the parameter to refine
+    assert refined_rows(ref) == [
+        "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale",
+        "phases.0.atoms.0.biso", "phases.0.atoms.6.dof.2"]
     expected = {"a": True, "b": True, "c": True,
                 "alpha": False, "beta": False, "gamma": False}
     stated = model.stated.phases[0]

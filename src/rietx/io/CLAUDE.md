@@ -367,6 +367,7 @@ same reason. Rules the pattern readers do not need:
   reading `None` and guessing. Same rule for the conversion keywords: they pass
   through, never flattened into one vocabulary, since two formats' options that
   share a name would not share a meaning.
+- **Write `vary` through `schemas.common.file_setting`.**
 - **Where a format reports its repairs is a declared fact, checked against the
   signature.** `ProjectFormat.reports_at` is `"build"` for a `.pcr` (codewords
   becoming a `Structure`) and `"both"` for a `.inp` (species, origin at parse;
@@ -444,9 +445,8 @@ same reason. Rules the pattern readers do not need:
 
 Neither a `PatternFormat` (returns an `Instrument`, no pattern) nor a project
 reader (no model). `instrument_profile.py` is its native sibling and shares
-its contract: **a calibration term comes back `vary=False`** (DIFC at WP-2341
-B1): freeing DIFC beside a free cell reopens a free λ's flat direction one
-axis over.
+its contract: **a calibration term comes back `vary=False`**: DIFC
+and a free cell are one flat direction.
 
 - **The calibration is never in the data file** — no DIFC in any GSAS
   bintype — so a pattern out of `formats/gsas.py` reads in microseconds with

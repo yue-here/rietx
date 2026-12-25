@@ -1487,3 +1487,11 @@ Also in 0.64 (WP-2075, #2174): ``RefinementState.tof_limits`` is new, the fit wi
 time-of-flight bank in µs.  A bank's state stored before it held those µs under
 ``two_theta_limits``, and is read with them moved to ``tof_limits``.  A scan's window stays in
 ``two_theta_limits``, in degrees.  An older build refuses a history holding the key.
+
+Also in 0.64 (WP-2341, task B2): ``Parameter.vary_from_file`` is new, a ``bool`` that is
+``True`` where a reader copied ``vary`` from another program's file and nobody has set it
+since.  The key is written only where it is ``True``, so a model nobody imported is stored
+as before, and a document without the key reads ``False``.  Writing ``vary`` clears it.  A
+fit that names a plan returns every marked parameter to ``None`` and records a ``set_vary``
+history node whose ``unset`` lists the paths.  ``ParameterRow.vary_from_file`` is the same
+fact on a table row.  An older build refuses a model holding the key.

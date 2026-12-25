@@ -84,13 +84,10 @@ RWP_GSAS, RP_GSAS = EXP.rwp, EXP.rp
 def _held(structure: rx.Structure) -> rx.Structure:
     """``structure`` with every parameter left to the staged plan to free.
 
-    ``to_structure`` hands back the file's own refine flags, and a stage's
-    ``turn_on`` globs **add** to the free set rather than replacing it — so
-    passing those flags in would free every site from the first stage and make
-    the staging mean nothing.  The flags are not discarded: they are what
-    :func:`gsas_free_paths` reads, and the plan is checked against them.
-    Each row is left to the plan (``None``), never fixed: a ``False`` row is
-    one no stage frees (WP-2341).
+    ``fit(plan=...)`` replaces a file's flags by itself (WP-2341), but callers
+    of these inputs also run single stages and set flags of their own, so the
+    model starts with none.  The flags are what :func:`gsas_free_paths` reads,
+    and the plan is checked against them.
     """
     for phase in structure.phases:
         for name in ("a", "b", "c", "alpha", "beta", "gamma"):
@@ -105,9 +102,7 @@ def gsas_free_paths() -> set[str]:
     """The structural parameters GSAS left free, as rietx dot-paths.
 
     Read off the refine flags ``to_structure`` carries across, before
-    :func:`_held` clears them.  It carries none until WP-2341's task B2 gives a
-    file's flag a record that it came from the file, so this set is empty
-    until then.
+    :func:`_held` clears them.
     """
     ref = rx.Refinement(to_structure(EXP), rx.Instrument.bragg_brentano())
     return {row.path for row in ref.parameters() if row.refinable and row.vary}
@@ -442,7 +437,6 @@ def test_fap_lorentzian_matches_gsas_lx_on_gsas_own_model():
     assert rwp_variance < rwp_fwhm2
 
 
-@pytest.mark.xfail(strict=True, reason="WP-2341 B2: the readers carry the file's refine flags again")
 def test_the_file_states_a_wider_free_set_than_this_plan(fap_inputs, fap_fit):
     """GSAS refined the coordinates; this plan does not, and that is recorded.
 
@@ -471,16 +465,15 @@ def test_the_file_states_a_wider_free_set_than_this_plan(fap_inputs, fap_fit):
 
     # and the counts reconcile against the file's own stated total
     assert EXP.n_variables == 28
-    assert len(free_in_gsas) == 21          # 2 cell + 12 DOF + 7 Biso
+    assert len(free_in_gsas) == 22          # scale + 2 cell + 12 DOF + 7 Biso
     assert result.statistics.n_free_parameters == 20
 
-    # The file's other seven are the histogram's scale, three background terms
-    # and LX, LY, shft.  This plan frees their counterparts, plus four the file
+    # The file's other six are three background terms and LX, LY, shft.  This plan frees their counterparts, plus four the file
     # does not: axial_sl, which GSAS held, and three more background terms
     # (a six-term Chebyshev against function 5's three).
     beyond_the_structure = free_here - free_in_gsas
     assert beyond_the_structure == {
-        "phases.0.scale", "phases.0.lor_size", "phases.0.lor_strain",
+        "phases.0.lor_size", "phases.0.lor_strain",
         "instrument.geometry.sample_displacement", "instrument.geometry.axial_sl",
         *(f"instrument.background.c{k}" for k in range(6))}
     assert EXP.profile().refined_names == ("LX", "LY", "shft")
