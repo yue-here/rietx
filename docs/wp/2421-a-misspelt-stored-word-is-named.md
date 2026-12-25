@@ -1,6 +1,6 @@
 # WP-2421 — A misspelt word in a file or a command is answered with the right one
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — merged in PR #2612, all but `SearchSpec`, which PR #2616 holds as Mike ruled it
+Milestone: unscheduled · Status: ✅ 2026-12-25 — a misspelt stored word is answered with the right one; PRs #2612 and #2616
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -99,7 +99,7 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
 - [x] Manual, help entry, audit row and release note
 - [x] Skill: none. The message is the package's own output, and the `RECIPE_FIELD_DROPPED` row gained its second level
 - [x] Merge with the next stack
-- [ ] Close, once PR #2616 has merged
+- [x] Close, once PR #2616 has merged
 
 ## Acceptance
 
@@ -114,6 +114,14 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
 
 ## Handover log
 
+- **2026-12-25 (second)** — closed. PR #2616 merged today as main `95d352c94`, so Mike's ruling is
+  built: `SearchSpec` refuses a misspelt word, and a caller may ask for monoclinic I.
+  - *Whose the rest is.* Mike takes three things in a pull request of his own, on the branch
+    `fix/index-centring-letter-2635`: the wrong letter that a search asked for A or B returns
+    (#2635), the obtuse angle of an I cell, and one row for a lattice found under both C and I.
+    Nothing is left here.
+  - *Also changed.* The manual's indexing page lost 1,433 characters of repetition. Its built twin
+    had reached 50,014 against the cap of 50,000, and Mike's pull request adds A and B to it.
 - **2026-12-25** — Mike ruled on PR #2616 and the branch holds his answer. A misspelt word, an
   empty list and a bare string stay refused. A caller may ask for monoclinic I, which the
   default search leaves out. Monoclinic A and orthorhombic A and B stay refused, since main
