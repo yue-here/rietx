@@ -1,6 +1,6 @@
 # WP-2421 — A misspelt word in a file or a command is answered with the right one
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — merged in PR #2612, all but `SearchSpec`, which PR #2616 puts to Mike
+Milestone: unscheduled · Status: 🔄 2026-12-25 — merged in PR #2612, all but `SearchSpec`, which PR #2616 holds as Mike ruled it
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -61,16 +61,15 @@ or not it listed them all. *Named* means it did.
 | `rietx index --preset` | a traceback, named | named |
 | `rietx skill --print`, `--agent` | refused | named |
 | `rietx gui --backend`, `--solver` with no project | accepted, then every project refused | named |
-| `SearchSpec`: `systems` | **silent** | as before, a question to Mike |
-| `SearchSpec`: a `centrings` key | **silent** | as before, a question to Mike |
-| `SearchSpec`: `shift_template` | a bare `KeyError`, in mid-search | as before, a question to Mike |
+| `SearchSpec`: `systems` | **silent** | named |
+| `SearchSpec`: a `centrings` key | **silent** | named |
+| `SearchSpec`: `shift_template` | a bare `KeyError`, in mid-search | named |
 | `SearchSpecSpec`, `IndexingControls` | refused | named |
 | `read_pattern`: an option's name | refused | named |
 | `read_pattern`: the word given to `axis=` | refused | refused, listing both |
 | recipe: a field the reader looks for | **silent** | reported, named |
 
-39 rows: 7 silent, 31 refused and 1 named before; 2 silent, 4 refused and 33 named after. Mike's
-answer decides the 3 `SearchSpec` rows.
+39 rows: 7 silent, 31 refused and 1 named before; 0 silent, 3 refused and 36 named after.
 
 **Not changed.**
 - `Stage(turnon=)` is a dataclass, and python's `TypeError` names the wrong keyword only.
@@ -91,8 +90,8 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
 
 - [x] `schemas.common.Base`: constructor, stored document and assignment name the likely field or word
 - [x] The project, history, saved-plan and instrument-profile readers name the file and the word in one line
-- [ ] `SearchSpec` refuses the words `SearchSpecSpec` refuses, through one checker
-  (branch `wp2421-searchspec-words`, Mike's to answer)
+- [x] `SearchSpec` refuses the words `SearchSpecSpec` refuses, through one checker
+- [x] Monoclinic I may be asked for, in both forms, and the default search is unchanged (Mike, 2026-12-25)
 - [x] The `.rxt` parser: stage words, left-over words, and a near miss on each refusal
 - [x] The command line: commands, options and `rietx index`'s three word lists
 - [x] Reader options and recipe fields
@@ -100,7 +99,7 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
 - [x] Manual, help entry, audit row and release note
 - [x] Skill: none. The message is the package's own output, and the `RECIPE_FIELD_DROPPED` row gained its second level
 - [x] Merge with the next stack
-- [ ] Close, once Mike has answered
+- [ ] Close, once PR #2616 has merged
 
 ## Acceptance
 
@@ -115,6 +114,33 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
 
 ## Handover log
 
+- **2026-12-25** — Mike ruled on PR #2616 and the branch holds his answer. A misspelt word, an
+  empty list and a bare string stay refused. A caller may ask for monoclinic I, which the
+  default search leaves out. Monoclinic A and orthorhombic A and B stay refused, since main
+  returns them under the wrong letter (#2635), and the error says to ask for C. Cubic C,
+  tetragonal C, hexagonal R and monoclinic B stay refused.
+  - *Done.* `engines.ASKABLE_CENTRINGS` is `CENTRINGS` and monoclinic I. `check_search_words`
+    reads it, so `SearchSpec`, `SearchSpecSpec` and project files answer alike.
+  - *Measured*, on simulated lines of the I cell 9.0, 5.7, 10.4 Å, β = 95° (Windows, Python
+    3.12). Asked for I, each of the three engines completes a box of 5 to 11 Å and ranks the
+    lattice first, and its cell gives all 44 lines to 1e-6° 2θ. On a simulated I 2/a pattern the
+    full run grades the cell `high`, the Pawley fit leaves no peak unmatched, and the extinction
+    screen ranks `I 1 a 1` first. Asked for C, `dichotomy` finds simulated A and B lattices first,
+    with the right letter. Default searches of six simulated lattices give the same candidates,
+    digit for digit, on main and on this branch.
+  - *Correction to the entry below.* It says that a search asked for A ranks the right cell. It
+    ranks the right lattice under the wrong letter. The lines were not compared (#2635).
+  - *Left as it is.* Asked for I beside C, one lattice comes back twice, once per letter, and in
+    a run cut short the engines' agreement split between the two. The manual says so. An I cell
+    is reported in the setting the engine found, so β may be below 90°:
+    `reduce.conventional_setting` re-sets P, C and A only. The GUI's form offers P and C,
+    from `Capabilities.centrings`, so a project file that asks for I shows neither ticked.
+  - *Next.* PR #2616 merges and this WP closes. A and B join the list with the fix of #2635.
+- **2026-12-24 (second)** — `SearchSpec` refuses an unknown word on this branch, and PR #2616 asks
+  Mike whether it should. Measured since the entry below: a monoclinic search in the I or A
+  setting runs today and ranks the right cell first, on simulated lines of a 9.0, 5.7, 10.4 Å,
+  β = 95° cell. This branch refuses it, because `CENTRINGS` lists P and C for monoclinic. GSAS-II
+  offers I2/m and A2/m (`bravaisSymb`, `GSASIIpwdGUI.py`). So the list may have to grow first.
 - **2026-12-24** — created and built. A person who misspells a name in a project file, the GUI's
   Text tab, a shell command or a recipe is now told which name was probably meant. Eight
   misspellings used to pass without a word, and the survey above lists them. No open WP owned the
