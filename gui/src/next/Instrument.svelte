@@ -194,7 +194,7 @@
         const fresh = (await api.instrument()).instrument;
         const next = clearForGeometry(applyFields(fresh, d.fields, went));
         ended = landedEdit(await api.patchInstrument(next, "instrument edited"),
-                           "ref.edit(instrument=…)", instrumentScript(next));
+                           "ref.edit(instrument=...)", instrumentScript(next));
         moved = true;
         // what landed is no longer an edit: kept, it would compare unequal to
         // the reloaded rendering and send the same model again
@@ -243,7 +243,7 @@
     try {
       const preview = await api.uploadFile("instrument", file);
       landedEdit(await api.patchInstrument({ upload: preview.upload }, `instrument from ${file.name}`),
-                 `ref.edit(instrument=load_instrument_profile("${file.name}"))`, null);
+                 `ref.edit(instrument=rx.load_instrument_profile(${py(file.name)}))`, null);
       edits = unsent(edits, went);
       refusal = "";
       onlanded();

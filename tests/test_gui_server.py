@@ -5075,6 +5075,32 @@ def test_a_run_that_ended_early_draws_the_stages_it_kept(blank, tmp_path, patter
             project.history[head].metrics.statistics.rwp, abs=1e-6)
 
 
+def test_every_call_the_text_tab_answers_with_is_python(blank, tmp_path, pattern_file):
+    """`p.doc.plan = rx.PlanSpec(…6 stage(s))` was prose; the call now gives
+    the plan, a preset by its name and an edited one whole."""
+    import ast
+
+    session, client = blank
+    project = _open(session, tmp_path / "calls.rex", pattern_file)
+
+    def put(old: str, new: str) -> list[str]:
+        text = client.get("/api/textdoc")[1]["text"]
+        typed = re.sub(old, new, text, count=1, flags=re.M)
+        assert typed != text, old
+        status, out = client.put("/api/textdoc", {"text": typed})
+        assert status == 200, out
+        for call in out["applied"]:
+            ast.parse(call)
+        return out["applied"]
+
+    assert put(r"^(\s*zero_shift\s+)(?:@\s+)?\S+", r"\1@ 0.0125")
+    for old, new in ((r"^plan \w+", "plan profile_only"),     # a preset, by its name
+                     (r"^closing \w+", "closing none")):   # one edited
+        [call] = [c for c in put(old, new) if c.startswith("p.doc.plan = ")]
+        given = eval(call.removeprefix("p.doc.plan = "), {"rx": rx})  # noqa: S307
+        assert given == project.doc.plan
+
+
 def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_file):
     """It said that no fit had been run in this session, right after one."""
     session, client = blank

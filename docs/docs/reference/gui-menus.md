@@ -154,8 +154,8 @@ Each button is one Python call, and the Console shows it:
 | `Run plan` | `p.fit(plan=p.doc.plan)` |
 
 `p.fit()` reads the refine flags stored in the model. After `Run plan` some
-parameters are ticked with no flag set, so the Console then writes the ticked
-parameters out in full, as `p.fit(plan=…)`.
+parameters are ticked with no flag set, so the Console then shows
+`p.fit(plan=rx.PlanSpec(stages=[...]))`. `Copy` writes the stages out.
 
 The arrow's list is [the plan menu](#the-plan-menu)'s, so you can choose a plan
 from any tab. `Edit this plan…` at its foot opens the Plan tab. Where a plan is

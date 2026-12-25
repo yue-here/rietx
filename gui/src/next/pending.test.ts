@@ -154,7 +154,7 @@ describe("the Instrument dialog's Load profile (WP-2229 case 1)", () => {
     expect(patchInstrument).toHaveBeenCalledWith({ upload: "u1" }, "instrument from spline.json");
     expect(lines).toEqual([
       'ref.unhold(["instrument.background.c1"])',
-      'ref.edit(instrument=load_instrument_profile("spline.json"))',
+      'ref.edit(instrument=rx.load_instrument_profile("spline.json"))',
       'ref.set_vary(["instrument.background.c0", "instrument.background.c1"], True)',
     ]);
     expect(ondropped).toHaveBeenCalledTimes(1);

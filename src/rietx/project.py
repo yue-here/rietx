@@ -571,6 +571,8 @@ class Project:
 
         Going back in the history restores the state as it was then, as undo
         does in any program (the maintainer's ruling of 2026-12-24, WP-1990).
+        That the plan comes back too is settled by Claude under that ruling,
+        asked of Yue (WP-2140).
         ``was`` are the settings to compare with, where the caller has moved one
         already.  Empty where nothing changed.
         """
