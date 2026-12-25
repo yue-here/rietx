@@ -10,3 +10,5 @@
   known until then.
 - The GUI counts each channel once in the bar over an excluded region or the fitted
   range. A region drawn after a fit was counted twice.
+- In the GUI the count beside the Parameters filter counts the rows shown. It gave the
+  whole project's.

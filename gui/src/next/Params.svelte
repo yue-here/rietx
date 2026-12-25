@@ -242,6 +242,10 @@
 
   const glob = $derived(asGlob(query));
   const matched = $derived(new Set(matches(rows, glob).map((r) => r.path)));
+  /** the free ones of the rows the filter shows. With no filter it is the
+   *  server's own count, which leaves out what the run mode fixes. */
+  const shownFree = $derived(query.trim()
+    ? rows.filter((r) => matched.has(r.path) && r.vary && !r.mode_fixed).length : nFree);
   const AXES = ["x", "y", "z"] as const;
   const byPath = $derived(new Map(rows.map((r) => [r.path, r])));
   const bulk = $derived(selection(rows, glob));
@@ -2674,7 +2678,7 @@
       <input id="param-filter" placeholder="Filter, for example biso or Ca1"
         bind:value={query} disabled={!rows.length}
         title={tip("Show only the parameters whose name matches", "filter")} />
-      <span class="muted count">{nFree} free of {rows.length}</span>
+      <span class="muted count">{shownFree} free of {matched.size}</span>
       <button class="ib" aria-label="Free or fix" aria-haspopup="menu"
         aria-expanded={menu?.kind === "filter"} disabled={!rows.length}
         title="Free or fix what the filter matches"
