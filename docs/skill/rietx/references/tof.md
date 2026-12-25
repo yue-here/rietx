@@ -4,7 +4,7 @@ Load it when the pattern is a neutron time-of-flight bank (`pattern.tof` set, `s
 
 *A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites. The signatures are in [`api-tof.md`](api-tof.md).*
 
-**A bank is one histogram on its own axis.** The abscissa is a flight time in µs; every reflection arrives at the bank's one fixed angle, separated by d. Positions follow T = DIFC·d + DIFA·d² + TZERO + DIFB/d (`instrument.source.difc` …); the peak is a back-to-back exponential pair convoluted with a Gaussian or pseudo-Voigt, widths polynomial in d (`instrument.source.profile_tof.*`); the Lorentz factor is d⁴·sin θ. A one-bank fit is Rietveld; its result carries `tof`, never `two_theta`. `two_theta_limits` (on `fit`, `run_stage`, `suggest` and `plot`) is in degrees 2θ on a scan and in µs on a bank.
+**A bank is one histogram on its own axis.** The abscissa is a flight time in µs; every reflection arrives at the bank's one fixed angle, separated by d. Positions follow T = DIFC·d + DIFA·d² + TZERO + DIFB/d (`instrument.source.difc` …); the peak is a back-to-back exponential pair convoluted with a Gaussian or pseudo-Voigt, widths polynomial in d (`instrument.source.profile_tof.*`); the Lorentz factor is d⁴·sin θ. A one-bank fit is Rietveld; its result carries `tof`, never `two_theta`. Its fit range is `tof_limits` in µs or `d_limits` in Å; `two_theta_limits` is refused.
 
 **The calibration is never in the data file** (the readers are in `api-tof.md`; a `Type: PNT` file's `Z`, `X`, `Y` fill `profile_tof.gam0`-`gam2`). It comes back **held**: a standard's DIFC freed beside a free cell reopens the λ-versus-cell flat direction. Free a constant only against a held, certified cell.
 

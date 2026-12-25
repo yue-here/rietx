@@ -102,6 +102,48 @@ regions "along with a justification of why the data points were not used"
 (`tests/data/cif_dictionaries/cif_pd.dic`). rietx's writer gives the regions and no reason. How
 TOPAS, GSAS-II and FullProf treat a reason was not checked.
 
+### Plan for the window keywords (2026-12-25)
+
+*The ruling (2026-12-12, #2174):* "`two_theta_limits` on a 2θ scan, `tof_limits` on a
+time-of-flight bank (µs), `d_limits` on any pattern. `two_theta_limits` on a bank is refused
+before any work, and the refusal names the other two. Scan projects keep their stored field; a
+bank's stored state moves its µs window to the new field."
+
+*One authority.* `schemas.pattern.fit_window` takes the pattern, the instrument and the three
+keywords, refuses or converts, and returns the window on the pattern's own axis. That is the axis
+`PatternData.excluded_regions` and `crop` already use on a bank. Everything below a call carries
+`limits` on that axis, and asks for no unit.
+
+| Where the range is carried | What it holds now |
+|---|---|
+| `Refinement.fit`, `run_stage`, `suggest`, `refine` | all three keywords |
+| `JointRefinement.fit`, `refit`, `refine_joint` | all three; a pair is every pattern's, a list has one entry per pattern |
+| `Refinement.evaluate`, `SequentialRefinement.fit`, `refine_sequential` | `two_theta_limits` and `d_limits`; each refuses every bank |
+| `Project.fit`, `Project.run_stage` | what `fit` takes; a window in the call replaces the project's for that run |
+| `plot_result`, `RefinementResult.plot` | `two_theta_limits` and `tof_limits`; a result holds no calibration to convert Å with |
+| `RefinementState` (history) | `two_theta_limits` or `tof_limits`; an old bank state is read with its µs moved |
+| `ProjectDoc`, `Project.create`, the `.rxt` document, the GUI's routes and panels | unchanged, degrees: a project refuses a bank |
+| `FitRange.limits_requested` | degrees 2θ, and for `d_limits` the degrees they became |
+| `reflection_table`, `auto_background`, peak picking, indexing, extinction, `plot_pattern` | unchanged: 2θ only, each refuses a bank, and most hold no wavelength |
+
+*What a caller sees.* Two windows for one pattern: refused, both named. Inverted or empty: refused
+in `check_interval`'s words. Outside the pattern: refused at the call, with the pattern's range in
+the keyword's unit. The other axis's keyword: refused, with the two that fit and the pattern's
+range. A window that reaches the pattern and keeps fewer than 10 channels: the compiler's refusal,
+as before.
+
+*Settled by Claude, checked blind (2026-12-25).* The checker was given the options without a pick.
+
+- `d_limits` on a scan is Bragg's law at the primary wavelength, with no zero shift: it is how the
+  package already writes the d of a measured channel (`_pd_proc_d_spacing`), and with the zero in
+  it a repeated fit would cut other channels once the zero had refined. On a bank it is the
+  calibration, TZERO included. GSAS-II's scan conversion takes the zero off.
+- What is stored after `d_limits` is the window it became. The Å typed are not stored.
+- A figure's window changes too (Rule 5, *Convention*): it read µs under `two_theta_limits`.
+- A lower limit under λ/2 leaves the scan's high-angle end open. d ≤ 0 is refused.
+- One pair in degrees, or in µs, over patterns on both axes stays refused.
+- A series turns `d_limits` into degrees once, with the instrument it was built with.
+
 ### Inherited
 
 - **2026-12-11, from the issue triage: #2174, an axis-neutral name for `two_theta_limits`.**

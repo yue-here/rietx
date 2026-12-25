@@ -184,7 +184,7 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.mode` | `rietveld`, `lebail` or `pawley` |
 | `RefinementState.free_paths` | the dot-paths the plan left free at this node |
 | `RefinementState.free_declared` | read from an old log and ignored |
-| `RefinementState.two_theta_limits` | the fitted range in the pattern's own abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank), or `None` for the whole pattern |
+| `RefinementState.two_theta_limits`, `RefinementState.tof_limits` | the fitted range, in degrees 2θ for a scan or in µs for a time-of-flight bank; both `None` for the whole pattern |
 | `RefinementState.excluded_regions` | the regions left out, as `(low, high)` pairs. An empty list says nothing was excluded. `None` is a node that does not record them, from rietx 1.14 or earlier |
 | `RefinementState.ties` | the ties you declared, by dependent path |
 | `RefinementState.variables` | the named variables, by bare name |

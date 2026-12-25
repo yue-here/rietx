@@ -1134,12 +1134,12 @@ def test_a_bank_result_restarts_and_its_range_is_read_in_microseconds(
     lo, hi, _step = GRID_90
     limits = [(lo, lo + 0.6 * (hi - lo)), None]
     part = fresh().fit(patterns[:2], plan=joint_plan(), telemetry=False,
-                       two_theta_limits=limits)
+                       tof_limits=limits)
     with pytest.raises(ValueError, match=r"fitted pattern 0 on \d+ channels, "
                                          r"8000-30200 µs, and this pattern has more"):
         fresh().refit(patterns[:2], result=part, telemetry=False)
     assert fresh().refit(patterns[:2], result=part, telemetry=False,
-                         two_theta_limits=limits).status == "converged"
+                         tof_limits=limits).status == "converged"
 
 
 def test_leave_one_out_reads_no_shift_from_a_phase_the_refit_holds(
@@ -1521,18 +1521,43 @@ def test_the_fitted_range_beside_a_scan_is_one_span_per_axis():
     assert _range_text(b90, scan, b150) == "15-120° and 8000-5.2e+04 µs"
 
 
-def test_one_window_across_two_axes_is_refused(patterns):
+def test_a_joint_fits_windows_each_name_their_axis(patterns):
+    """Degrees for the scan, µs for the bank, or one window in Å for both
+    (WP-2075, #2174)."""
     ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), cw_instrument()])
-    with pytest.raises(ValueError, match="do not share an abscissa"):
-        ref.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True),
-                two_theta_limits=(20.0, 90.0), telemetry=False)
-    result = ref.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True),
-                     two_theta_limits=[(10000.0, 30000.0), (20.0, 90.0)],
-                     telemetry=False)
+    pair, kw = [patterns[0], patterns[2]], dict(plan=joint_plan(cw=True), telemetry=False)
+    for window in ({"two_theta_limits": (20.0, 90.0)}, {"tof_limits": (10000.0, 30000.0)}):
+        with pytest.raises(ValueError, match="do not share an abscissa") as caught:
+            ref.fit(pair, **window, **kw)
+        assert "one d_limits=(low, high) in Å for all of them" in str(caught.value)
+    with pytest.raises(ValueError, match=r"pattern 0 of 2: two_theta_limits is a "
+                                         r"window in degrees 2θ, and this pattern is "
+                                         r"a time-of-flight bank"):
+        ref.fit(pair, two_theta_limits=[(10000.0, 30000.0), (20.0, 90.0)], **kw)
+    with pytest.raises(ValueError, match="pattern 1 of 2: two_theta_limits and "
+                                         "d_limits are each a window"):
+        ref.fit(pair, two_theta_limits=[None, (20.0, 90.0)],
+                d_limits=[None, (1.0, 3.0)], **kw)
+    with pytest.raises(ValueError, match="tof_limits has 1 entries for 2 patterns"):
+        ref.fit(pair, tof_limits=[(10000.0, 30000.0)], **kw)
+
+    result = ref.fit(pair, tof_limits=[(10000.0, 30000.0), None],
+                     two_theta_limits=[None, (20.0, 90.0)], **kw)
     assert min(result.patterns[0].tof) >= 10000.0
     assert max(result.patterns[0].tof) <= 30000.0
     assert min(result.patterns[1].two_theta) >= 20.0
+    again = ref.refit(pair, telemetry=False)
+    assert [len(p.x()) for p in again.patterns] == [len(p.x()) for p in result.patterns]
+
+    one = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), cw_instrument()]).fit(
+            pair, d_limits=(1.0, 2.4), **kw)
+    d_bank = started_bank(**BANK_90).source.d_from_tof(np.array(one.patterns[0].tof))
+    d_scan = CW_LAMBDA / (2 * np.sin(np.radians(0.5 * np.array(one.patterns[1].two_theta))))
+    for d in (d_bank, d_scan):
+        assert d.min() == pytest.approx(1.0, abs=0.002) and d.min() >= 1.0
+        assert d.max() == pytest.approx(2.4, abs=0.02) and d.max() <= 2.4
 
 
 def test_the_sigma_message_states_the_weight_as_the_ratio_squared():

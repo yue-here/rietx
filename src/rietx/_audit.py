@@ -6147,7 +6147,7 @@ ROWS: tuple[Row, ...] = (
                   "(off); choosing flat_plate_transmission applies sec theta; Rouse et al. (1970) "
                   "Acta Cryst. A26, 682 (docstring)")),
     Row("rietx.schemas.results.RefinementResult.fit_range", "action", tier="caller", ambiguity=1,
-        evidence=("restates the caller's own act (WP-2075, #1219): two_theta_limits handed to "
+        evidence=("restates the caller's own act (WP-2075, #1219): two_theta_limits or d_limits handed to "
                   "fit and PatternData.excluded_regions, both off by default; n_fitted and "
                   "counts_fitted are read through project.fitted_mask, the authority "
                   "compile_model is pinned to (WP-1033), which also drops WP-1952's default "
@@ -14075,6 +14075,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("GSAS-II 5.8.4 GSASIIdataGUI.py:2192-2201: a histogram's Limits default to the "
                   "full data range on import (checked)"
                   "; seven programs, 2026-10-21 (docs/practice.md): the full range in GSAS-II, FullProf, RIETAN-FP, MAUD and EasyDiffraction, BGMN the instrument function's range, TOPAS's default not stated")),
+    Row("rietx.refine.Refinement.fit:tof_limits", "default", tier=2, ambiguity=1, value=None,
+        evidence=("the whole pattern, as rietx.refine.Refinement.fit:two_theta_limits, whose row has the "
+                  "survey: the same window in µs (WP-2075, the keyword ruled 2026-12-12, #2174)")),
+    Row("rietx.refine.Refinement.fit:d_limits", "default", tier=2, ambiguity=1, value=None,
+        evidence=("the whole pattern, as rietx.refine.Refinement.fit:two_theta_limits, whose row has the "
+                  "survey: the same window in Å (WP-2075, the keyword ruled 2026-12-12, #2174)")),
     Row("rietx.refine.Refinement.fit:events", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: an observation channel; "
                   "tests/test_answer_invariant_defaults.py asserts the answer bit-identical with it"
@@ -14105,6 +14111,12 @@ ROWS: tuple[Row, ...] = (
                   "checkout set them), the full range on a fresh one: GSAS-II full-range Limits, "
                   "checked"
                   "; seven programs, 2026-10-21 (docs/practice.md): the full range in GSAS-II, FullProf, RIETAN-FP, MAUD and EasyDiffraction, BGMN the instrument function's range, TOPAS's default not stated")),
+    Row("rietx.refine.Refinement.run_stage:tof_limits", "default", tier=2, ambiguity=1, value=None,
+        evidence=("the current limits, as rietx.refine.Refinement.run_stage:two_theta_limits, whose row has the "
+                  "survey: the same window in µs (WP-2075, the keyword ruled 2026-12-12, #2174)")),
+    Row("rietx.refine.Refinement.run_stage:d_limits", "default", tier=2, ambiguity=1, value=None,
+        evidence=("the current limits, as rietx.refine.Refinement.run_stage:two_theta_limits, whose row has the "
+                  "survey: the same window in Å (WP-2075, the keyword ruled 2026-12-12, #2174)")),
     Row("rietx.refine.Refinement.run_stage:correlation_guard", "default", tier=2, ambiguity=3, value=0.98,
         evidence=("quotes schemas.plan.CORRELATION_GUARD, tier 2 on GSAS-II's own list between 0.95 "
                   "and 0.99; it changes which pairs are listed and tested for flatness, and no "
@@ -14235,6 +14247,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("GSAS-II 5.8.4 GSASIIdataGUI.py:2192-2201: a histogram's Limits default to the "
                   "full data range on import (checked)"
                   "; seven programs, 2026-10-21 (docs/practice.md): the full range in GSAS-II, FullProf, RIETAN-FP, MAUD and EasyDiffraction, BGMN the instrument function's range, TOPAS's default not stated")),
+    Row("rietx.refine.refine:tof_limits", "default", tier=2, ambiguity=1, value=None,
+        evidence=("the whole pattern, as rietx.refine.refine:two_theta_limits, whose row has the "
+                  "survey: the same window in µs (WP-2075, the keyword ruled 2026-12-12, #2174)")),
+    Row("rietx.refine.refine:d_limits", "default", tier=2, ambiguity=1, value=None,
+        evidence=("the whole pattern, as rietx.refine.refine:two_theta_limits, whose row has the "
+                  "survey: the same window in Å (WP-2075, the keyword ruled 2026-12-12, #2174)")),
     Row("rietx.refine.refine:backend", "default", tier="caller", ambiguity=1, value="numpy",
         evidence=("opt-in: jax/torch/torch-mps need an extra no default install has; not "
                   "answer-invariant, since another backend agrees only to fp tolerance (torch-mps "
@@ -14454,6 +14472,9 @@ ROWS: tuple[Row, ...] = (
                   "programs, 2026-10-21 (docs/practice.md): the full range in GSAS-II, FullProf, "
                   "RIETAN-FP, MAUD and EasyDiffraction, BGMN the instrument function's range, "
                   "TOPAS's default not stated")),
+    Row("rietx.sequential.SequentialRefinement.fit:d_limits", "default", tier=2, ambiguity=1, value=None,
+        evidence=("the whole pattern, as rietx.sequential.SequentialRefinement.fit:two_theta_limits, whose row has the "
+                  "survey: the same window in Å (WP-2075, the keyword ruled 2026-12-12, #2174)")),
     Row("rietx.sequential.SequentialRefinement.fit:direction", "default", tier="caller", ambiguity=1,
         value="forward",
         evidence=("opt-in: direction='both' is asked by name and its off default walks one chain, "

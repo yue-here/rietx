@@ -12,7 +12,7 @@ Each fact restates the limits and exclusions the fit was handed, and nothing in 
 | Field | Is | Reads as |
 |---|---|---|
 | `FitRange.file_range`, `FitRange.n_file` | the file's first and last 2θ and its point count | what was measured |
-| `FitRange.limits_requested` | the `two_theta_limits` handed to the fit, or `None` | what was asked for |
+| `FitRange.limits_requested` | the range handed to the fit in degrees 2θ, or `None`; a `d_limits` in the degrees it became | what was asked for |
 | `FitRange.limits_applied` | those limits clipped to the file | an upper limit past the scan's end lands on its last channel |
 | `FitRange.excluded_declared` | the pattern's excluded regions | what was asked for |
 | `FitRange.excluded_applied` | the regions that removed a channel the limits kept, clipped to the limits | a region outside the limits is declared and not applied |

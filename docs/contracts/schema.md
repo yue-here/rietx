@@ -1469,3 +1469,8 @@ Also in 0.64 (WP-2003, #1556): ``SeriesStep.size_esd`` divides the step by the t
 patterns' combined esd, √(σ₁² + σ₂²), where it divided by the later pattern's alone.  It is
 ``None`` where either esd is missing.  The field and its type do not change, and a stored
 series keeps the sizes it was written with.
+
+Also in 0.64 (WP-2075, #2174): ``RefinementState.tof_limits`` is new, the fit window of a
+time-of-flight bank in µs.  A bank's state stored before it held those µs under
+``two_theta_limits``, and is read with them moved to ``tof_limits``.  A scan's window stays in
+``two_theta_limits``, in degrees.  An older build refuses a history holding the key.

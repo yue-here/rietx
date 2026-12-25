@@ -35,7 +35,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `backend`, `solver` | constructor, `refine_joint` | `"numpy"`, `"lm"` | as for a single fit ([Entry points](refinement.md#entry-points)) |
 | `plan` | `fit`, `refine_joint` | `None`: the parameters set to refine ([What refines](#what-refines)) | a preset name, a `RefinementPlan` or its `PlanSpec` |
 | `mode` | `fit`, `refine_joint` | `"rietveld"` | `"rietveld"` or `"pawley"` ([Modes](#modes)); `"lebail"` raises `NotImplementedError` |
-| `two_theta_limits` | `fit`, `refine_joint` | `None` | one `(low, high)` for every pattern, or one per pattern |
+| `two_theta_limits`, `tof_limits`, `d_limits` | `fit`, `refine_joint` | `None` | the fit range in degrees 2θ (scans), µs (time-of-flight banks) or Å (either): one `(low, high)` for every pattern, or a list with one entry per pattern, `None` where the pattern takes another keyword or its whole range |
 | `weights` | `fit`, `refine_joint` | `None`, 1.0 each | one positive relative weight per pattern's residual block |
 | `staged` | `fit`, `refine_joint` | `None` | `False` frees everything the fit refines at once, in one stage named `all_at_once`; `None` and `True` free it in stages |
 | `events`, `cancel`, `telemetry`, `label`, `progress` | `fit`, `refine_joint` | `None` | as on `Refinement.fit` ([Events and cancellation](#events-and-cancellation)) |
@@ -198,8 +198,8 @@ And `untie` refuses a formula tie, because a pattern's table cannot take a formu
 `JointRefinement.refit` compiles its stage at the window fraction the answer was solved at, so a converged fit restarted stops after one iteration of that one stage and moves no parameter by more than 0.01 esd (measured on the two LaB6 patterns below: 0.0 esd, in process and from a result saved to JSON).
 That is TOPAS's restart from stored values: a hold or a tie declared after the fit is honoured by the restart, so it is how a 100-pattern fit is rerun after one edit without starting again.
 A row held since the fit is left out of the stage, so it stays put and no `HOLD_BLOCKED_PLAN` names the stage `restart`, which the caller did not write.
-The restart runs under the fit's own `weights` and `two_theta_limits` unless they are passed, and at the `ftol` and restraint weight c<sub>w</sub> its closing stage ran at.
-A result keeps each pattern's weight but not its limits, so `refit(result=)` raises for a pattern the result fitted on fewer channels than the pattern holds, until `two_theta_limits` is passed.
+The restart runs under the fit's own `weights` and fit ranges unless they are passed, and at the `ftol` and restraint weight c<sub>w</sub> its closing stage ran at.
+A result keeps each pattern's weight but not its range, so `refit(result=)` raises for a pattern the result fitted on fewer channels than the pattern holds, until the range is passed.
 It raises too for a result of another pattern count, since a pattern the result lacks would restart with none of its rows freed.
 
 ## Two radiations

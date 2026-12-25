@@ -213,6 +213,7 @@ from .schemas.history import (
     NodeMetrics,
     RefinementState,
     ReflectionState,
+    window_of,
 )
 from .schemas.instrument import (
     BRAGG_BRENTANO_RADIUS_MM,
@@ -226,11 +227,13 @@ from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_R
 from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
     PatternData,
+    fit_window,
     is_tof_model,
     require_counts,
     require_intensity_basis,
     require_matched_axis,
     require_two_theta,
+    window_kw,
 )
 from .schemas.plan import (
     SHIFT_OVER_ESD_TOL,
@@ -1080,9 +1083,8 @@ def _compile_for(structure: Structure, instrument: Instrument,
 
     ``limits`` and ``window_slack`` are **on the pattern's own axis**: degrees
     on a constant-wavelength scan, microseconds on a bank.  They are spelled
-    without a unit here for that reason; the public keyword a caller writes is
-    still ``two_theta_limits`` (see :meth:`Refinement.fit`), which is a name
-    this rung deliberately does not rename.
+    without a unit here for that reason: the keywords a caller writes state one,
+    and :func:`~rietx.schemas.pattern.fit_window` has settled which it was.
 
     ``orbit_split`` reaches both compilers: a site's multiplicity is decided
     once, at the fit's start, on either axis (WP-2052).  ``window_area_tol``
@@ -3775,7 +3777,7 @@ def _refit_key_payload(obj):
 
 
 def _refit_key(ref: Refinement, data: PatternData, mode: Mode,
-               two_theta_limits) -> str:
+               limits) -> str:
     """A digest of what makes a fit's start a re-fit of the last fit (WP-2224).
 
     The pattern's arrays (2θ, intensity, σ), the mode, the channels the fit
@@ -3796,7 +3798,7 @@ def _refit_key(ref: Refinement, data: PatternData, mode: Mode,
     for arr in (data.x(), data.intensity, data.sigma):
         h.update(b"-" if arr is None
                  else np.ascontiguousarray(arr, dtype=np.float64).tobytes())
-    h.update(np.packbits(fitted_mask(data, two_theta_limits)).tobytes())
+    h.update(np.packbits(fitted_mask(data, limits)).tobytes())
     payload = {"mode": mode,
                "structure": ref.structure.model_dump(mode="json"),
                "instrument": ref.instrument.model_dump(mode="json"),
@@ -4091,19 +4093,11 @@ class Refinement:
 
         # carried across calls so a checkout can be continued
         self._mode: Mode = "rietveld"
-        #: The fit window, **on the pattern's own abscissa** — degrees on a
-        #: constant-wavelength scan, *microseconds* on a time-of-flight bank.
-        #: The name says 2θ and, since T-1c, that is true of one of the two
-        #: arms rather than of both.
-        #:
-        #: It is kept anyway, deliberately: ``two_theta_limits`` is a public
-        #: keyword on :meth:`fit`, :meth:`run_stage` and :meth:`suggest`, is
-        #: persisted as a ``RefinementState`` field, and reaches ``project.py``,
-        #: ``sequential.py``, ``joint.py`` and ``gui/session.py``.  Renaming it
-        #: is a public-API deprecation with a state migration, and mixing one
-        #: into the change that routes a forward model would make two things
-        #: reviewable as one.  It is written down here instead.
-        self._two_theta_limits: tuple[float, float] | None = None
+        #: The fit window, **on the pattern's own abscissa**: degrees on a
+        #: constant-wavelength scan, microseconds on a time-of-flight bank.
+        #: What :func:`~rietx.schemas.pattern.fit_window` made of the keyword
+        #: the call used; :meth:`_window` hands it to another call.
+        self._limits: tuple[float, float] | None = None
         #: what the last stage left free: the plan's state between fits
         #: (WP-2341, clause 8).  A row set ``True`` on the models is freed on
         #: top of it by every table build, and one set ``False`` is held.
@@ -4557,6 +4551,12 @@ class Refinement:
                 "checkpoints and branching")
         return self.history
 
+    def _window(self) -> dict:
+        """The fit window under the keyword its axis takes, for a further call
+        on the same pattern and for the state that stores it."""
+        bank = self.instrument.source.kind == "neutron_tof"
+        return window_kw("tof" if bank else "two_theta", self._limits)
+
     def snapshot(self, *, model: CompiledModel | None = None) -> RefinementState:
         """The full state needed to reconstruct this refinement exactly."""
         return RefinementState(
@@ -4564,7 +4564,7 @@ class Refinement:
             instrument=self.instrument.model_copy(deep=True),
             mode=self._mode,
             free_paths=list(self._free_paths),
-            two_theta_limits=self._two_theta_limits,
+            **self._window(),
             excluded_regions=(None if self._excluded_regions is None
                               else list(self._excluded_regions)),
             reflections=_extract_reflections(model or self._model),
@@ -4787,7 +4787,7 @@ class Refinement:
         self.structure = state.structure.model_copy(deep=True)
         self.instrument = state.instrument.model_copy(deep=True)
         self._mode = state.mode
-        self._two_theta_limits = state.two_theta_limits
+        self._limits = window_of(state)
         self._excluded_regions = (None if state.excluded_regions is None
                                   else list(state.excluded_regions))
         self._free_paths = list(state.free_paths)
@@ -4964,7 +4964,7 @@ class Refinement:
     def _carry_into(self, ref: "Refinement") -> None:
         """Copy this working tree's declarations onto a fresh ``ref``."""
         ref._mode = self._mode
-        ref._two_theta_limits = self._two_theta_limits
+        ref._limits = self._limits
         ref._excluded_regions = (None if self._excluded_regions is None
                                  else list(self._excluded_regions))
         ref._free_paths = list(self._free_paths)
@@ -7002,6 +7002,8 @@ class Refinement:
                 exclude: "list[str] | tuple[str, ...]" = (),
                 mode: Mode | None = None,
                 two_theta_limits: tuple[float, float] | None = None,
+                tof_limits: tuple[float, float] | None = None,
+                d_limits: tuple[float, float] | None = None,
                 report=None) -> "SuggestionResult":
         """Which held parameter should be freed next?  Ranked, gated, read-only.
 
@@ -7021,9 +7023,13 @@ class Refinement:
             The mode the next stage would run in. ``None`` is the working state's: the
             last run's, or the checked-out node's.
         two_theta_limits
-            ``(low, high)`` in degrees 2θ, or in microseconds for a time-of-flight
-            pattern. ``None`` uses the working state's: the last run's, or the
-            checked-out node's.
+            ``(low, high)`` in degrees 2θ, for a scan. With all three limits ``None``
+            the range is the working state's: the last run's, or the checked-out
+            node's.
+        tof_limits
+            ``(low, high)`` in µs, for a time-of-flight bank.
+        d_limits
+            ``(low, high)`` in Å, for either (:meth:`fit`).
         report
             A ``FitReport``, or its ``suggested_actions``: a candidate an action names
             is marked with the action's kind. ``None`` marks none.
@@ -7067,9 +7073,8 @@ class Refinement:
         never give.  ``chi2_red`` and ``noise_floor`` are therefore the
         *current state's*, seeds excluded.
 
-        ``two_theta_limits`` is :meth:`fit`'s range, in the pattern's own
-        abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank);
-        ``None`` uses the last call's.
+        ``two_theta_limits``, ``tof_limits`` and ``d_limits`` are :meth:`fit`'s;
+        with none of them the range is the last call's.
 
         ``report`` takes a :class:`~rietx.report.FitReport` (or its
         ``suggested_actions``): candidates whose path matches an action's
@@ -7085,13 +7090,17 @@ class Refinement:
         require_matched_axis(data, "Refinement.suggest()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.suggest()")
-        require_counts(data, "Refinement.suggest()",
-                       two_theta_limits=two_theta_limits or self._two_theta_limits)
+        limits = fit_window(data, "Refinement.suggest()",
+                            instrument=self.instrument,
+                            two_theta_limits=two_theta_limits,
+                            tof_limits=tof_limits, d_limits=d_limits)
+        if limits is None:
+            limits = self._limits
+        require_counts(data, "Refinement.suggest()", limits=limits)
         from .strategy.staged import ROUGHNESS_SEED, STRAIN_SEED_PPM
         from .strategy.suggest import Candidate, build_suggestion
 
         mode = mode or self._mode
-        limits = two_theta_limits or self._two_theta_limits
         includes = [include] if isinstance(include, str) else list(include)
         # a bare string is one pattern, as ``include`` takes it: split into
         # characters, its ``*`` excluded every candidate
@@ -7344,7 +7353,7 @@ class Refinement:
             table.set_vary([path], False)
         fp = table.free_paths
         jac, resid, _, _, _ = self._probe_state(
-            table, data, mode, self._two_theta_limits)
+            table, data, mode, self._limits)
         free_idx = [i for i, p in enumerate(fp) if p in free_before]
         # a Pawley intensity block co-refines with anything (suggest's reading)
         free_idx += list(range(len(fp), jac.shape[1]))
@@ -7541,8 +7550,7 @@ class Refinement:
         require_matched_axis(data, "Refinement.cherry_pick()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.cherry_pick()")
-        require_counts(data, "Refinement.cherry_pick()",
-                       two_theta_limits=self._two_theta_limits)
+        require_counts(data, "Refinement.cherry_pick()", limits=self._limits)
         tree = self._require_history()
         node = tree[node_id]
         if node.action.kind != "stage":
@@ -7757,7 +7765,7 @@ class Refinement:
 
     def _run_stage(self, stage: Stage, data: PatternData, mode: Mode,
                    table: ParameterTable, model: CompiledModel | None,
-                   two_theta_limits: tuple[float, float] | None,
+                   limits: tuple[float, float] | None,
                    correlation_guard: float, events=None, cancel=None,
                    stage_index: int = 1, n_stages: int = 1,
                    ftol: float | None = None,
@@ -7828,7 +7836,7 @@ class Refinement:
         found_model, found_held = model, self._held
         found_reflections = self._pending_reflections
         model, outcome, guard, freed, hold = self._solve_stage(
-            stage, data, mode, table, model, two_theta_limits,
+            stage, data, mode, table, model, limits,
             prior_significance=prior_significance,
             refined_before=refined_before, **kw)
         first_loss = hold.window_loss
@@ -7857,7 +7865,7 @@ class Refinement:
             self._held, self._pending_reflections = found_held, found_reflections
             # no later stage named, so the windows take the uniform slack
             model, outcome, guard, freed, hold = self._solve_stage(
-                stage, data, mode, table, found_model, two_theta_limits,
+                stage, data, mode, table, found_model, limits,
                 prior_significance=prior_significance,
                 refined_before=refined_before, **{**kw, "later_stages": ()})
             # the first walk was thrown away: its cost stays on the record,
@@ -7878,7 +7886,7 @@ class Refinement:
             # aperture lift (every path it left free is refined, WP-1955)
             again = dataclasses.replace(stage, seed=None, strain_seed=None)
             model, outcome, guard, freed, hold = self._solve_stage(
-                again, data, mode, table, model, two_theta_limits,
+                again, data, mode, table, model, limits,
                 prior_significance=first_hold.significance,
                 refined_before=frozenset(refined_before | set(table.free_paths)),
                 **kw)
@@ -7959,7 +7967,7 @@ class Refinement:
 
     def _solve_stage(self, stage: Stage, data: PatternData, mode: Mode,
                      table: ParameterTable, model: CompiledModel | None,
-                     two_theta_limits: tuple[float, float] | None,
+                     limits: tuple[float, float] | None,
                      correlation_guard: float, events=None, cancel=None,
                      stage_index: int = 1, n_stages: int = 1,
                      ftol: float | None = None,
@@ -8163,7 +8171,7 @@ class Refinement:
             table.reframe_moments(self.structure)
             new_model = _compile_for(
                 self.structure, self.instrument, data, mode=mode,
-                limits=two_theta_limits,
+                limits=limits,
                 moving_paths=set(table.moving_paths),
                 # eq (7)'s c_w for this stage: frozen onto the model here, with the
                 # hkl list and the windows, because a schedule reweights the
@@ -8758,6 +8766,8 @@ class Refinement:
     def fit(self, data: PatternData, *, mode: Mode = "rietveld",
             plan: RefinementPlan | PlanSpec | str | None = None,
             two_theta_limits: tuple[float, float] | None = None,
+            tof_limits: tuple[float, float] | None = None,
+            d_limits: tuple[float, float] | None = None,
             events=None, cancel=None, telemetry=None, label: str | None = None,
             stage_reports: bool = False, progress=None,
             staged: bool | None = None, **retired) -> RefinementResult:
@@ -8775,9 +8785,13 @@ class Refinement:
         its stages say what refines and when, and a parameter fixed with
         ``set_vary(paths, False)`` stays fixed under it.
 
-        ``two_theta_limits`` — the ``(low, high)`` fit range, in the pattern's
-        own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank.
-        ``None`` fits the whole pattern.
+        ``two_theta_limits``, ``tof_limits``, ``d_limits`` — the ``(low, high)``
+        fit range, in the unit the name states: degrees 2θ on a scan, µs on a
+        time-of-flight bank, Å on either.  One at most; with none the whole
+        pattern is fitted.  The keyword of the other axis is refused before any
+        work.  ``d_limits`` becomes a range on the pattern's own axis once, at
+        the call (:func:`~rietx.schemas.pattern.fit_window`), and that range is
+        what the history and ``RefinementResult.fit_range`` record.
 
         ``staged`` — ``False`` frees everything the fit refines at once, in one
         solve.  The default, ``None``, frees it in stages, and repeats a
@@ -8831,8 +8845,16 @@ class Refinement:
             a Bragg-Brentano instrument it frees the specimen displacement in place of
             the zero shift.
         two_theta_limits
-            ``(low, high)``: only the channels between them are fitted, in degrees 2θ, or
-            in microseconds for a time-of-flight pattern. ``None`` fits the whole pattern.
+            ``(low, high)`` in degrees 2θ, for a scan: only the channels between them
+            are fitted. With all three limits ``None`` the whole pattern is.
+        tof_limits
+            The same in µs, for a time-of-flight bank, which refuses
+            ``two_theta_limits``.
+        d_limits
+            The same in Å, for a scan or a bank. It is turned into degrees or µs once,
+            when the fit starts, and does not move as the calibration refines. A
+            scan's degrees are Bragg's law at the primary wavelength, with no zero
+            shift; a bank's µs are its calibration's, ``tzero`` included.
         events
             Per-iteration events: a path (appended as JSON lines), a callable given
             each event as a dict, or an ``EventStream``.
@@ -8957,8 +8979,11 @@ class Refinement:
         # here rather than in ``_fit_pass``: below this line the refit state is
         # dropped, and the Le Bail alternation attaches a run recorder before
         # its first pass, so a refusal there is not "before any work" (WP-2334)
-        require_counts(data, "Refinement.fit()",
-                       two_theta_limits=two_theta_limits)
+        limits = fit_window(data, "Refinement.fit()",
+                            instrument=self.instrument,
+                            two_theta_limits=two_theta_limits,
+                            tof_limits=tof_limits, d_limits=d_limits)
+        require_counts(data, "Refinement.fit()", limits=limits)
         self._before_write()
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
@@ -8971,7 +8996,7 @@ class Refinement:
                           # staged
                           and not any(s.turn_off for s in plan.stages)
                           and self._refit_key == _refit_key(self, data, mode,
-                                                            two_theta_limits))
+                                                            limits))
         # a path the converged fit held starts cold, and one stage is not
         # reliable from cold, so freeing one runs the plan in stages (Yue,
         # 2026-11-19; brucite's March-Dollase block landed 2.25 esd off)
@@ -8983,7 +9008,7 @@ class Refinement:
         self._refit_key = None
         self._refit_frees = None
         owns_split = self._decide_orbit_split(data)
-        kw = dict(two_theta_limits=two_theta_limits, events=events,
+        kw = dict(limits=limits, events=events,
                   cancel=cancel, telemetry=telemetry, label=label,
                   stage_reports=stage_reports, progress=progress)
         claim = None
@@ -9000,7 +9025,7 @@ class Refinement:
                 self._refit_how = (
                     "fallback" if any(d.code == "WARM_REFIT_REJECTED"
                                       for d in result.diagnostics) else "single")
-            self._note_refit_key(result, data, mode, two_theta_limits, plan)
+            self._note_refit_key(result, data, mode, limits, plan)
             return result
         finally:
             if owns_split:
@@ -9219,7 +9244,7 @@ class Refinement:
                 recorder.close()
 
     def _note_refit_key(self, result: RefinementResult, data: PatternData,
-                        mode: Mode, two_theta_limits,
+                        mode: Mode, limits,
                         plan: RefinementPlan) -> None:
         """Record that this state is an accepted fit's answer, and what its
         plan freed, or nothing.
@@ -9232,7 +9257,7 @@ class Refinement:
 
         if result.status != "converged" or _passed_over(result):
             return
-        self._refit_key = _refit_key(self, data, mode, two_theta_limits)
+        self._refit_key = _refit_key(self, data, mode, limits)
         self._refit_frees = frees = self._plan_frees(plan)
         if self.history is not None and self._head_id is not None:
             self.history.annotate(
@@ -9499,7 +9524,7 @@ class Refinement:
 
     def _fit_pass(self, data: PatternData, *, mode: Mode,
                   plan: RefinementPlan,
-                  two_theta_limits: tuple[float, float] | None = None,
+                  limits: tuple[float, float] | None = None,
                   events=None, cancel=None, telemetry=None,
                   label: str | None = None, stage_reports: bool = False,
                   progress=None, lebail_pass: int | None = None,
@@ -9553,7 +9578,7 @@ class Refinement:
                                         phase_modes(self.structure, mode),
                                         plan.run_stages())
         self._mode = mode
-        self._two_theta_limits = two_theta_limits
+        self._limits = limits
         # each plan starts from nothing free among the rows left to it (WP-2341,
         # clause 8); the models' settings free and fix the rest
         self._free_paths = []
@@ -9603,7 +9628,7 @@ class Refinement:
                 stream.emit("fit_start", mode=mode,
                             stages=[s.name for s in plan.run_stages()],
                             n_points=len(data.x()),
-                            n_fitted=int(fitted_mask(data, two_theta_limits).sum()),
+                            n_fitted=int(fitted_mask(data, limits).sum()),
                             **stamp)
 
             # Stages are cumulative *within the plan*, and the plan drives the whole
@@ -9659,7 +9684,7 @@ class Refinement:
                 (model, outcome, guard, stage_results, diagnostics,
                  answer_runaway, answer_significance, origins,
                  answer_curves, width_rungs) = self._run_plan(
-                    plan, data, mode, table, two_theta_limits, tree, stream, cancel,
+                    plan, data, mode, table, limits, tree, stream, cancel,
                     stage_results, diagnostics, sinks=sinks,
                     stage_reports=stage_reports, at_start=twins + declined)
             except RefinementCancelled as exc:
@@ -9679,7 +9704,7 @@ class Refinement:
             # the result's curves and statistics from a compile at the values
             # it returns, never the last stage's start-of-stage one (#272)
             model, recompiled, curves = self._final_compile(
-                model, table, outcome, data, mode, two_theta_limits,
+                model, table, outcome, data, mode, limits,
                 plan.run_stages()[-1], plan.stage_window_tols()[-1],
                 frozen=answer_curves)
             diagnostics.extend(recompiled)
@@ -9714,7 +9739,7 @@ class Refinement:
             # both rungs of a width-holding plan, no verdict (#1075)
             self.result_.magnetic_width_rungs = width_rungs
             self.result_.fit_range = _fit_range(
-                data, two_theta_limits, model, table.decode(outcome.theta),
+                data, limits, model, table.decode(outcome.theta),
                 self.result_, self.structure)
             # beside result_, never at entry: a call that is cancelled or fails
             # leaves the previous result and the pattern it was fitted to
@@ -9785,7 +9810,7 @@ class Refinement:
             if recorder is not None:
                 recorder.close()
 
-    def _run_plan(self, plan, data, mode, table, two_theta_limits, tree, stream,
+    def _run_plan(self, plan, data, mode, table, limits, tree, stream,
                   cancel, stage_results, diagnostics, *, sinks,
                   stage_reports: bool = False,
                   at_start: Sequence[Diagnostic] = ()):
@@ -9927,7 +9952,7 @@ class Refinement:
                         numbering_moves(table.numbered_from, self.structure))
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
                 model, outcome, guard, freed, hold = self._run_stage(
-                    stage, data, mode, table, model, two_theta_limits,
+                    stage, data, mode, table, model, limits,
                     plan.correlation_guard, events=stream, cancel=cancel,
                     stage_index=k, n_stages=len(stages), ftol=ftol,
                     shift_tol=shift_tol,
@@ -10119,7 +10144,7 @@ class Refinement:
 
     def _final_compile(self, model: CompiledModel, table: ParameterTable,
                        outcome, data: PatternData, mode: Mode,
-                       two_theta_limits, stage: Stage,
+                       limits, stage: Stage,
                        window_area_tol: float | None = None, *,
                        frozen: tuple[np.ndarray, np.ndarray] | None = None,
                        ) -> tuple[CompiledModel, list[Diagnostic],
@@ -10172,7 +10197,7 @@ class Refinement:
             return model, [], frozen
         fresh = _compile_for(
             self.structure, self.instrument, data, mode=mode,
-            limits=two_theta_limits,
+            limits=limits,
             moving_paths=set(table.moving_paths),
             restraint_weight_scale=stage.restraint_weight_scale,
             window_slack=stage.window_slack_deg,
@@ -10270,6 +10295,8 @@ class Refinement:
     def run_stage(self, data: PatternData, stage: Stage, *,
                   mode: Mode | None = None,
                   two_theta_limits: tuple[float, float] | None = None,
+                  tof_limits: tuple[float, float] | None = None,
+                  d_limits: tuple[float, float] | None = None,
                   correlation_guard: float = CORRELATION_GUARD,
                   phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                   window_area_tol: float | None = None,
@@ -10289,9 +10316,13 @@ class Refinement:
             ``"rietveld"``, ``"lebail"`` or ``"pawley"``. ``None`` is the working
             state's: the last run's, or the checked-out node's.
         two_theta_limits
-            ``(low, high)`` in degrees 2θ, or in microseconds for a time-of-flight
-            pattern. ``None`` uses the working state's: the last run's, or the
-            checked-out node's.
+            ``(low, high)`` in degrees 2θ, for a scan. With all three limits ``None``
+            the range is the working state's: the last run's, or the checked-out
+            node's.
+        tof_limits
+            ``(low, high)`` in µs, for a time-of-flight bank.
+        d_limits
+            ``(low, high)`` in Å, for either (:meth:`fit`).
         correlation_guard
             The |ρ| above which a pair of free parameters is reported as
             ``HIGH_CORRELATION``.
@@ -10323,9 +10354,8 @@ class Refinement:
         new branch.  (``fit`` is the other verb — it resets the free set and
         runs a whole plan from wherever the working state currently is.)
 
-        ``two_theta_limits`` is :meth:`fit`'s range, in the pattern's own
-        abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank);
-        ``None`` reuses the last call's.
+        ``two_theta_limits``, ``tof_limits`` and ``d_limits`` are :meth:`fit`'s;
+        with none of them the stage reuses the last call's range.
 
         ``events``, ``cancel``, ``telemetry`` and ``label`` mean exactly what
         they mean on :meth:`fit`, and are here for the same reason the GUI
@@ -10395,11 +10425,16 @@ class Refinement:
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.run_stage()")
         mode = mode or self._mode
-        ttl = two_theta_limits if two_theta_limits is not None else self._two_theta_limits
-        require_counts(data, "Refinement.run_stage()", two_theta_limits=ttl)
+        limits = fit_window(data, "Refinement.run_stage()",
+                            instrument=self.instrument,
+                            two_theta_limits=two_theta_limits,
+                            tof_limits=tof_limits, d_limits=d_limits)
+        if limits is None:
+            limits = self._limits
+        require_counts(data, "Refinement.run_stage()", limits=limits)
         self._before_write()
         self._mode = mode
-        self._two_theta_limits = ttl
+        self._limits = limits
         self._excluded_regions = list(data.excluded_regions)
         # the trajectory belongs to the last *fit*: one stage on top of it
         # leaves rungs that describe states this one no longer stands on
@@ -10438,7 +10473,7 @@ class Refinement:
             try:
                 with self._abandon_on_cancel(cancel, stage.name, [], stream):
                     model, outcome, guard, freed, hold = self._run_stage(
-                        stage, data, mode, table, self._model, ttl, correlation_guard,
+                        stage, data, mode, table, self._model, limits, correlation_guard,
                         events=stream, cancel=cancel,
                         # no plan here, so no notion of an intermediate stage: one
                         # stage run on its own is the state the caller is asking
@@ -10554,7 +10589,7 @@ class Refinement:
             # after the node, which keeps its as-optimised metrics: the result
             # is measured on a compile at the values it returns (#272)
             model, recompiled, curves = self._final_compile(
-                model, table, outcome, data, mode, ttl, stage, window_area_tol,
+                model, table, outcome, data, mode, limits, stage, window_area_tol,
                 frozen=hold.curves)
             diagnostics = diagnostics + recompiled
             self._model = model
@@ -10593,7 +10628,7 @@ class Refinement:
                     significance=hold.significance,
                     phase_support_sigma=phase_support_sigma, curves=curves)
                 self.result_.fit_range = _fit_range(
-                    data, ttl, model, table.decode(outcome.theta), self.result_,
+                    data, limits, model, table.decode(outcome.theta), self.result_,
                     self.structure)
                 rows = self.result_.parameters
             # beside result_, never at entry: a call that is cancelled or fails
@@ -10660,7 +10695,8 @@ class Refinement:
 
     # ------------------------------------------------------------------
     def evaluate(self, data: PatternData, *, mode: Mode | None = None,
-                 two_theta_limits: tuple[float, float] | None = None
+                 two_theta_limits: tuple[float, float] | None = None,
+                 d_limits: tuple[float, float] | None = None
                  ) -> RefinementResult:
         """The result a fit would report at the current values, without a fit.
 
@@ -10673,9 +10709,11 @@ class Refinement:
             state's: the last run's, the checked-out node's, or ``"rietveld"``
             before any.
         two_theta_limits
-            ``(low, high)`` in degrees 2θ, the range the statistics cover. ``None``
-            is the working state's: the last run's, the checked-out node's, or the
-            whole pattern before any.
+            ``(low, high)`` in degrees 2θ, the range the statistics cover. With
+            ``d_limits`` ``None`` too it is the working state's: the last run's, the
+            checked-out node's, or the whole pattern before any.
+        d_limits
+            The same in Å (:meth:`fit`).
 
         Notes
         -----
@@ -10729,10 +10767,13 @@ class Refinement:
         require_two_theta(data, "Refinement.evaluate()", instrument=self.instrument)
         _refuse_without_phases(self.structure, "evaluate")
         _refuse_without_atoms(self.structure, mode or self._mode, "evaluate()")
-        return self._evaluated(data, mode, two_theta_limits).result_
+        limits = fit_window(data, "Refinement.evaluate()",
+                            instrument=self.instrument,
+                            two_theta_limits=two_theta_limits, d_limits=d_limits)
+        return self._evaluated(data, mode, limits).result_
 
     def _evaluated(self, data: PatternData, mode: Mode | None,
-                   two_theta_limits: tuple[float, float] | None) -> "Refinement":
+                   limits: tuple[float, float] | None) -> "Refinement":
         """A private trial that has run the empty stage on ``data``.
 
         The one route :meth:`evaluate` and ``reflection_table(data)`` share,
@@ -10744,8 +10785,8 @@ class Refinement:
         # it frees nothing, so no setting is asked of it
         trial._evaluating = True
         trial.fit(data, mode=mode or self._mode,
-                  two_theta_limits=(two_theta_limits if two_theta_limits is not None
-                                    else self._two_theta_limits),
+                  **window_kw(data.axis,
+                              self._limits if limits is None else limits),
                   plan=_RestartPlan(
                       stages=[Stage("evaluate", [],
                                     restraint_weight_scale=cut.get(
@@ -18557,7 +18598,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     # compiled: a bank's history replays a flight time, a scan's an angle
     require_matched_axis(data, "replay()", instrument=instrument)
     require_intensity_basis(data, "replay()")
-    require_counts(data, "replay()", two_theta_limits=state.two_theta_limits)
+    require_counts(data, "replay()", limits=window_of(state))
     sites = _fitted_sites(tree, node, state, structure, data)
     dropped: list[str] = []
     if sites.positions:
@@ -18740,7 +18781,7 @@ def _compile_step(node: HistoryNode, structure: Structure, instrument: Instrumen
     """
     action, state = node.action, node.state
     return _compile_for(structure, instrument, data, mode=state.mode,
-                        limits=state.two_theta_limits,
+                        limits=window_of(state),
                         moving_paths=None if table is None else set(table.moving_paths),
                         restraint_weight_scale=action.restraint_weight_scale,
                         window_slack=action.window_slack_deg,
@@ -19195,11 +19236,11 @@ def _step_fit_range(node: HistoryNode, data: PatternData, model: CompiledModel,
     """The step's ``fit_range``, where this compile fits the channels the step did."""
     if not _fits_the_step(node, model):
         return None
-    return _fit_range(data, node.state.two_theta_limits, model, table.decode(theta),
+    return _fit_range(data, window_of(node.state), model, table.decode(theta),
                       result, structure)
 
 
-def _fit_range(data: PatternData, two_theta_limits: tuple[float, float] | None,
+def _fit_range(data: PatternData, limits: tuple[float, float] | None,
                model: CompiledModel, values: dict[str, float],
                result: RefinementResult, structure: Structure) -> FitRange | None:
     """Which part of ``data`` ``result`` fitted, and what lies outside each cut
@@ -19217,10 +19258,10 @@ def _fit_range(data: PatternData, two_theta_limits: tuple[float, float] | None,
         # is in 2θ degrees (``FitRange``): unmeasured is ``None``, never a
         # figure on the wrong axis
         return None
-    fit_range = fit_range_record(data, two_theta_limits)
+    fit_range = fit_range_record(data, limits)
     if fit_range.outside:
         fit_range = describe_outside(
-            fit_range, data, two_theta_limits, result.y_background,
+            fit_range, data, limits, result.y_background,
             model_reflections(model, values, [p.name for p in structure.phases]),
             model.generation_window(values))
     return fit_range
@@ -19459,6 +19500,8 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
            *, mode: Mode = "rietveld",
            plan: RefinementPlan | PlanSpec | str | None = None,
            two_theta_limits: tuple[float, float] | None = None,
+           tof_limits: tuple[float, float] | None = None,
+           d_limits: tuple[float, float] | None = None,
            backend: str = "numpy", solver: str = DEFAULT_SOLVER,
            history: bool | str | Path | RefinementTree = False,
            events=None, cancel=None, telemetry=None,
@@ -19487,8 +19530,13 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         Pawley, and on a Bragg-Brentano instrument it frees the specimen displacement
         in place of the zero shift.
     two_theta_limits
-        ``(low, high)``: only the channels between them are fitted, in degrees 2θ, or
-        in microseconds for a time-of-flight pattern. ``None`` fits the whole pattern.
+        ``(low, high)`` in degrees 2θ, for a scan: only the channels between them are
+        fitted. With all three limits ``None`` the whole pattern is.
+    tof_limits
+        The same in µs, for a time-of-flight bank, which refuses ``two_theta_limits``.
+    d_limits
+        The same in Å, for a scan or a bank, turned into degrees or µs once, when the
+        fit starts (``Refinement.fit``).
     backend
         What computes the derivatives: ``"numpy"``, ``"jax"``, or the experimental
         ``"torch"`` and ``"torch-mps"``. The calculated pattern and the solve are
@@ -19536,8 +19584,8 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     so a batch written as a loop over ``refine`` is the case with nothing else
     to tell its runs apart.
 
-    ``two_theta_limits`` is :meth:`Refinement.fit`'s: degrees 2θ on a scan,
-    µs on a time-of-flight bank.
+    ``two_theta_limits``, ``tof_limits`` and ``d_limits`` are
+    :meth:`Refinement.fit`'s.
 
     ``staged`` is :meth:`Refinement.fit`'s too: ``False`` frees everything at
     once.  A new ``Refinement`` has no fit behind it, so it repeats one only
@@ -19555,5 +19603,6 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
     ref = Refinement(structure, instrument, backend=backend, solver=solver,
                      history=history)
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
+                   tof_limits=tof_limits, d_limits=d_limits,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,
                    staged=staged)

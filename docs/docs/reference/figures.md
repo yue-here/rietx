@@ -78,7 +78,7 @@ It forwards to `rietx.viz.plots.plot_result`.
 | Keyword | Default | Effect |
 |---|---|---|
 | `path` | `None` | writes the figure to that file as well |
-| `two_theta_limits` | the whole pattern | a window in the pattern's own abscissa unit, whatever the x axis: degrees 2θ on a scan, µs on a time-of-flight bank |
+| `two_theta_limits`, `tof_limits` | the whole pattern | a window, whatever the x axis: degrees 2θ on a scan, or µs on a time-of-flight bank |
 | `show_background` | `True` | draws the background curve |
 | `weighted` | `False` | draws Δ/σ in a panel of its own, with a ±3σ band |
 | `x_axis` | the result's own axis: `"two_theta"`, or `"tof"` on a time-of-flight bank | `"q"` or `"d"` redraws a scan against Q or d-spacing |
@@ -91,10 +91,10 @@ It forwards to `rietx.viz.plots.plot_result`.
 | `title` | `None` | words drawn above the data panel ([Printing a result](result.md#printing-a-result)) |
 | `annotate` | `True` | `False` leaves out the line with Rwp and GoF |
 
-`two_theta_limits` selects channels rather than cropping a whole-range figure.
+The window selects channels rather than cropping a whole-range figure.
 The intensity scale, the difference offset and the tick rows are built from what the window contains, so a zoom into a weak region is a figure of its own data.
 An argument that requests a window is named `two_theta_limits`, and a field that describes the span something covers is named `two_theta_range`, as `DataRef.two_theta_range` is.
-A window holding no points raises `ValueError`. Where it misses every fitted channel of a time-of-flight bank's result, the message gives the fitted range in µs.
+A window holding no points raises `ValueError`, and so does the other axis's keyword. Where the window lies outside the fitted channels, the message gives their range.
 
 `weighted=True` puts the residual on an absolute statistical scale.
 A raw difference shares the intensity axis, so the eye reads a small deviation on a strong peak as a large error.

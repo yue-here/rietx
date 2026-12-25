@@ -33,7 +33,8 @@ A plan with no stages is refused, because it frees nothing.
 |---|---|---|
 | `backend`, `solver` | `Refinement(...)` and `refine` | `"numpy"` and `"lm"` |
 | `history` | `Refinement(...)` and `refine` | on for `Refinement`, off for `refine`, which discards the tree with the object ([The refinement history](history.md)) |
-| `mode`, `two_theta_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | `"rietveld"` and the whole pattern; `run_stage` reuses the last call's when given `None`. The limits are in the pattern's own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank |
+| `mode` | `Refinement.fit`, `Refinement.run_stage` and `refine` | `"rietveld"`; `run_stage` reuses the last call's when given `None` |
+| `two_theta_limits`, `tof_limits`, `d_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | the whole pattern; `run_stage` reuses the last call's range when given none. One at most: degrees 2θ on a scan, µs on a time-of-flight bank, or Å on either ([How to limit the fit range](../guides/range.md)) |
 | `plan`, `staged` | `Refinement.fit` and `refine` | `None` (refine the parameters set to refine, [What refines](../concepts/fit.md#what-refines)), `None` (in stages, or in one when repeating a converged fit) |
 | `events`, `cancel`, `telemetry`, `label` | `Refinement.fit`, `Refinement.run_stage` and `refine` | none; a run records itself unless told not to ([How to watch or stop a running fit](../guides/watch.md)) |
 | `stage_reports`, `progress` | `Refinement.fit` | off ([Reports at every stage](report.md#reports-at-every-stage), [Progress lines](result.md#progress-lines)) |

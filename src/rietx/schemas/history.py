@@ -384,6 +384,19 @@ class ReflectionState(Base):
     merged_groups: list[MergedGroup] | None = None
 
 
+def _is_bank(instrument) -> bool:
+    """Whether an instrument, parsed or not, is a time-of-flight bank's."""
+    if isinstance(instrument, dict):
+        source = instrument.get("source")
+        return isinstance(source, dict) and source.get("kind") == "neutron_tof"
+    return getattr(getattr(instrument, "source", None), "kind", None) == "neutron_tof"
+
+
+def window_of(state: RefinementState) -> tuple[float, float] | None:
+    """A state's fit window on its pattern's own axis, whichever that is."""
+    return state.tof_limits if state.tof_limits is not None else state.two_theta_limits
+
+
 class RefinementState(Base):
     """Everything needed to reconstruct a refinement exactly."""
 
@@ -399,7 +412,10 @@ class RefinementState(Base):
     # and the plan's free set now say everything it did, and nothing writes
     # it.
     free_declared: bool = False
+    # The fit window, under the name of its pattern's axis: degrees 2θ of a
+    # scan, or µs of a time-of-flight bank (WP-2075).  One at most is set.
     two_theta_limits: tuple[float, float] | None = None
+    tof_limits: tuple[float, float] | None = None
     # The 2θ regions left out: a fit's own, and on any other step the ones in
     # force when it was made (WP-1990).  ``[]`` is nothing excluded.  ``None``
     # is a step whose regions are not on record, from before the field.
@@ -425,6 +441,21 @@ class RefinementState(Base):
     # restored models (``Refinement._settle_old_holds``), which is what the
     # hold meant.
     holds: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _bank_window_in_microseconds(cls, data):
+        """A bank's state stored before ``tof_limits`` held its µs window under
+        ``two_theta_limits``: read under the new name (WP-2075, #2174).
+
+        The instrument's source says which axis the numbers are on, so a scan's
+        window is left where it is.
+        """
+        if (isinstance(data, dict) and data.get("two_theta_limits") is not None
+                and _is_bank(data.get("instrument"))):
+            data = {**data, "tof_limits": data["two_theta_limits"],
+                    "two_theta_limits": None}
+        return data
 
     @model_validator(mode="before")
     @classmethod
