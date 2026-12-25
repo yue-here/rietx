@@ -59,8 +59,9 @@ twin, and Y ran negative to cancel the pinned width: cpd-1a's fluorite read the
 same χ² and fraction at every strain up to 57°.
 
 **A refit stops when its χ² answers the question**
-(:class:`~rietx.optimize.lm.ProfileStop`): within a thousandth of the cut of
-its minimum, or once the rest of its budget could not bring it under the cut.
+(:class:`~rietx.optimize.lm.ProfileStop`): once what is left to fall can move
+no fraction by :data:`~rietx.schemas.fraction.FRACTION_PROFILE_STOP_ESD` of its
+esd, or once the rest of its budget could not bring it under the cut.
 A phase pinned tens of degrees wide leaves χ² thousands of cuts up and still
 creeping, for 400 evaluations over windows as wide as the pattern.
 
@@ -87,12 +88,12 @@ from ..schemas.fraction import (
     FRACTION_PROFILE_FWHM_MAX_SPAN,
     FRACTION_PROFILE_FWHM_MIN,
     FRACTION_PROFILE_N_FWHM,
+    FRACTION_PROFILE_STOP_ESD,
     FractionProfile,
     FractionProfilePoint,
 )
 from ..schemas.interval import (
     PARAMETER_INTERVAL_CHI2_TOL,
-    PARAMETER_INTERVAL_STOP_TOL,
     PARAMETER_INTERVAL_XTOL,
 )
 from .staged import Stage
@@ -355,7 +356,8 @@ def profile_fraction(refinement, data, phase: int | str, *,
         value = width_value(term, f, theta_mid)
         point = dict(axis=axis, value=value, fwhm=f, admissible=False)
         trial._profile_stop = ProfileStop(
-            tol=PARAMETER_INTERVAL_STOP_TOL * cut, ceiling=lowest() + cut)
+            tol=FRACTION_PROFILE_STOP_ESD ** 2 * cut / FRACTION_PROFILE_DCHI2,
+            ceiling=lowest() + cut)
         try:
             trial.set_values({axis: value})
             # under the plan settings the caller's fit ran with

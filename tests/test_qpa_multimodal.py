@@ -41,6 +41,7 @@ from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
 from rietx.strategy.fraction_profile import (
     WIDTH_TERMS,
+    _dip_can_reach,
     _solve_end,
     default_fwhm_grid,
     width_fwhm,
@@ -304,8 +305,70 @@ def test_an_end_where_chi2_jumps_is_pinned_and_the_search_stops():
             seen.append(x)
             return 0.1 if x < 0.7 else height
         _solve_end(chi2, (0.3, 0.1), (1.5, height), 0.0, 1.0)
-        assert max(x for x in seen if x < 0.7) == pytest.approx(0.7, rel=1e-7)
-        assert len(seen) < 100, (height, len(seen))
+        assert max(x for x in seen if x < 0.7) == pytest.approx(0.7, rel=2e-3)
+        assert len(seen) < 30, (height, len(seen))
+
+
+def test_a_jump_beside_zero_width_is_pinned_on_the_grids_own_scale():
+    """No width above 0 is close to 0 in proportion, so the search would halve
+    towards it until the floats ran out."""
+    seen = []
+
+    def chi2(x):
+        seen.append(x)
+        return 1e3
+    _solve_end(chi2, (0.0, 0.1), (0.01, 1e3), 0.0, 1.0)
+    assert len(seen) < 30, len(seen)
+
+
+def test_a_dip_is_followed_only_where_it_could_reach_the_cut():
+    """A curve as steep as its measured flanks bounds how deep a dip can go."""
+    a, b, c = (1.0, 110.0), (2.0, 100.0), (3.0, 110.0)
+    # 10 a unit each side: at best ½(110 + 100) − ½·10 = 100 between two of them
+    assert _dip_can_reach(a, b, c, 100.0)
+    assert not _dip_can_reach(a, b, c, 99.0)
+    # one steep flank lets the other side go deeper
+    assert _dip_can_reach((1.0, 200.0), b, c, 56.0)
+    assert not _dip_can_reach((1.0, 200.0), b, c, 54.0)
+
+
+def test_a_refit_keeps_what_the_fit_held():
+    """The profile is over the fit's own model (WP-2017 Q30).
+
+    With every phase's strain free, the fit holds the instrument's Y, its twin.
+    Pinning CaF₂'s strain used to free Y again, and on cpd-1a Y went negative
+    and undid the pin."""
+    data = _synthesize(4e-5, None)
+    ref = rx.Refinement(*_models(4e-5, FITTED_BACKGROUND_TERMS))
+    result = ref.fit(data, telemetry=False, plan=RefinementPlan(
+        stages=[*PLAN.stages[:2], Stage("width", [*FREE, "instrument.profile.y"])],
+        closing_window_tol=CLOSING_WINDOW_TOL))
+    assert result.stages[-1].held == ["instrument.profile.y"]
+    before = set(ref.history.nodes)
+    ref.profile_fraction(data, "CaF2", axes=[AXIS], fwhm=[0.0, 0.2, 1.0])
+    refits = [ref.history[n] for n in ref.history.nodes if n not in before]
+    held = {n.state.instrument.profile.y.value for n in refits}
+    assert refits and held == {ref.instrument.profile.y.value}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("scale", "hump"), GRID_CASES)
+def test_where_a_refit_stops_moves_no_end(scale, hump, monkeypatch):
+    """``FRACTION_PROFILE_STOP_ESD`` bounds what a refit leaves in a fraction,
+    and ``lm._REACH_WINDOW`` decides cost alone (WP-2017): both ends hold
+    against a stop a hundred times finer and a window half and twice as long."""
+    from rietx.optimize import lm
+
+    ref, result, data = _fitted(scale, hump)
+    esd = result.qpa.phases[1].weight_fraction_stderr
+    shipped = _range_at(monkeypatch, ref, data)
+    assert _range_at(monkeypatch, ref, data, STOP_ESD=1e-4) == pytest.approx(
+        shipped, abs=0.02 * esd)
+    for window in (10, 40):
+        with monkeypatch.context() as m:
+            m.setattr(lm, "_REACH_WINDOW", window)
+            assert _range_at(monkeypatch, ref, data) == pytest.approx(
+                shipped, abs=0.02 * esd), window
 
 
 def test_the_profile_moves_nothing(multimodal, multimodal_profile):

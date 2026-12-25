@@ -68,7 +68,7 @@ PARAMETER_INTERVAL_BRACKET_GROWTH = 2.0
 PARAMETER_INTERVAL_CHI2_TOL = 0.01
 
 #: How far above its minimum a profile's refit may stop, as a fraction of the
-#: Δχ² threshold (``optimize.lm.ProfileStop``; a fraction profile's too).  A
+#: Δχ² threshold (``optimize.lm.ProfileStop``).  A
 #: tenth of :data:`PARAMETER_INTERVAL_CHI2_TOL`, so two refits' χ² differ by
 #: what the search counts as nothing.  An end moves by about half this fraction
 #: of its distance from the fit, a thousandth of an esd.  Until 1.15 a refit ran
