@@ -444,21 +444,24 @@ def doubled_along_a():
 
 @pytest.mark.xdist_group("solve-keeps-ties-k")
 @pytest.mark.parametrize("cell, k, tie_to_parent, tied, held", [
-    pytest.param("doubled", HALF, False, True, False, id="parent-route"),
-    pytest.param("doubled", HALF, True, True, True, id="parent-route-held"),
-    pytest.param("doubled_along_a", ALONG_A, False, True, True, id="fallback"),
-    pytest.param("doubled_along_a", ALONG_A, False, False, True, id="fallback-untied"),
+    pytest.param("doubled", HALF, False, "c", False, id="parent-route"),
+    pytest.param("doubled", HALF, True, "c", True, id="parent-route-held"),
+    pytest.param("doubled_along_a", ALONG_A, False, "c", True, id="fallback"),
+    pytest.param("doubled_along_a", ALONG_A, False, "a", True, id="fallback-a"),
+    pytest.param("doubled_along_a", ALONG_A, False, "", True, id="fallback-untied"),
 ])
 def test_a_tie_on_a_cell_length_holds_in_the_doubled_cell(
         request, references, cell, k, tie_to_parent, tied, held):
-    """The magnetic phase's c follows aluminium's a.  Where the rest of its cell
-    is held (``tie_to_parent``, or a class the parent's group cannot state) only
-    c moves; without the tie, all three lengths stay at the nuclear fit's."""
+    """A length of the magnetic phase follows aluminium's a.  Where the rest of
+    its cell is held (``tie_to_parent``, or a class the parent's group cannot
+    state) only that length moves, and b with a, which the tetragonal parent
+    sets equal; without the tie, all three stay at the nuclear fit's."""
     data, truth = request.getfixturevalue(cell)
+    ratio = {"a": 4.0, "c": 4.2}.get(tied, 0.0) / 4.05
 
     def tie(r):
         if tied:
-            r.tie("phases.1.cell.c", "phases.0.cell.a", scale=4.2 / 4.05)
+            r.tie(f"phases.1.cell.{tied}", "phases.0.cell.a", scale=ratio)
     ref = tied_fit(data, tie, [aluminium(0.3), K.tetragonal()])
     solution = rx.solve_magnetic(ref, data, phase=1, sites=["Mn1"], ion="Mn3+",
                                  k=k, tie_to_parent=tie_to_parent)
@@ -467,19 +470,20 @@ def test_a_tie_on_a_cell_length_holds_in_the_doubled_cell(
     codes = {d.code for d in solution.diagnostics}
     assert ("SOLVE_B_TIED_PER_PARENT_SITE" in codes) is held
     stated = ref.fitted_structure.phases[1].cell
-    na, nb, nc = (2 if q else 1 for q in k)
+    follow = {"a": "ab", "c": "c", "": ""}[tied]
     models = [t._structure for t in solution.trials] + [r.fitted_structure
                                                         for r in references]
     assert len(models) > len(solution.trials)
     for model in models:
         al, mn = model.phases
         assert al.cell.a.value != ref.fitted_structure.phases[0].cell.a.value
-        if tied:
-            assert mn.cell.c.value == pytest.approx(
-                nc * 4.2 / 4.05 * al.cell.a.value, abs=1e-9)
-        assert (mn.cell.c.value == nc * stated.c.value) is not tied
-        assert (mn.cell.a.value == na * stated.a.value) is held
-        assert (mn.cell.b.value == nb * stated.b.value) is held
+        for axis, q in zip("abc", k):
+            n = 2 if q else 1
+            length = getattr(mn.cell, axis).value
+            if axis in follow:
+                assert length == pytest.approx(n * ratio * al.cell.a.value, abs=1e-9)
+            still = held and axis not in follow
+            assert (length == n * getattr(stated, axis).value) is still
 
 
 @pytest.mark.xdist_group("solve-keeps-ties-k")

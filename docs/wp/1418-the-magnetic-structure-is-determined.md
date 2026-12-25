@@ -1321,9 +1321,10 @@ the `Refinement` is a `TypeError`.
 
 *Audit.* One row added, `strategy.tie_carry._ROUNDING`, tier 1. The approved row
 `SOLVE_B_TIED_PER_PARENT_SITE` said the child's cell is always held. Its evidence now says that a
-cell length the nuclear fit ties to a row that refines follows that tie, the other lengths staying
-held, and the test covers the doubled cell on both routes. Its value and tier are as they were. Its
-date is 2026-12-25, the day the text was settled with the four choices.
+cell length the nuclear fit ties to a row that refines follows that tie, with any length the
+parent's symmetry sets equal to it, and that the rest of the cell stays held. The test covers the
+doubled cell on both routes. The row's value and tier are as they were. Its date is 2026-12-25, the
+day the text was settled with the four choices.
 
 *Next.* #2585, a row the caller fixed with `set_vary`, which a k ≠ 0 trial still refines.
 
