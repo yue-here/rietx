@@ -51,7 +51,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `JointRefinement.result_` | after a fit, the result; `None` again once a verb edits the table, as on `Refinement`, while `refit` still restarts from that fit |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
 | `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
-| `JointRefinement.run_stage`, `JointRefinement.profile_interval`, `JointRefinement.remove_variable`, `JointRefinement.checkout` | four more of a single fit's verbs that a joint fit does not have: each raises `NotImplementedError` naming what to do instead |
+| `JointRefinement.run_stage`, `JointRefinement.profile_interval`, `JointRefinement.checkout` | three more of a single fit's verbs that a joint fit does not have: each raises `NotImplementedError` naming what to do instead |
 
 ## What refines
 
@@ -185,15 +185,15 @@ result = joint.refit(patterns)                      # again from the answer, in 
 | `JointRefinement.hold`, `JointRefinement.unhold` | a held row stays fixed whatever a plan frees; a stage whose glob reached one lists it on `StageResult.blocked_by_hold`, and the result says so once in `HOLD_BLOCKED_PLAN`; a bare glob holds every pattern's copy, a scoped one that pattern's; an unknown literal raises, and a pattern that matches no row warns, naming `JointRefinement.parameters()`; `unhold` warns the same way, and not where rows match but none is held; holding a row that an equation or a tie onto a variable drives fixes the coefficients or variables it reads, which are the rows returned, and a shared one stops every row that reads it; a literal naming a row that follows another way, such as cubic `b`, raises and names what to hold |
 | `JointRefinement.set_vary` | `True` refines a row in every fit, `False` fixes it and `None` leaves it to a named plan; a bare glob sets every pattern's copy, a scoped one that pattern's; returns the rows it changed |
 | `JointRefinement.use_preset` | sets to refine every parameter a preset refines, in every pattern; a row already set keeps its setting |
-| `JointRefinement.tie`, `JointRefinement.tie_equal`, `JointRefinement.untie` | `Refinement.tie`'s keywords and refusals, `expression=` included (`tie_equal` also raises on an unknown literal path, whatever else its globs match, and `untie` warns on a pattern that matches no row); a bare target is tied in every pattern, each to its own source where the source is a per-pattern row; a bare `tie_equal` glob that matches different rows in two patterns raises; a `pattern.{h}.` target is tied in that pattern alone; `untie` matches as `unhold` does, so a scoped pattern releases one copy of a tie declared bare |
+| `JointRefinement.tie`, `JointRefinement.tie_equal`, `JointRefinement.untie` | `Refinement.tie`'s keywords and refusals, `expression=` included (`tie_equal` also raises on an unknown literal path, whatever else its globs match, and `untie` warns on a pattern that matches no row); a bare target is tied in every pattern, each to its own source where the source is a per-pattern row; a bare `tie_equal` glob that matches different rows in two patterns raises; a `pattern.{h}.` target is tied in that pattern alone; `untie` matches as `unhold` does, so a scoped pattern releases one copy of a tie declared bare, and it never releases a tie that symmetry or `declare=` holds |
 | `JointRefinement.add_variable` | `vars.{name}`, one shared column (or one per pattern, where `declare=` says so) that a tie can name; a stage frees it through a glob naming it or reaching a row tied onto it, unless declared `vary=False` |
+| `JointRefinement.remove_variable` | deletes a variable from every pattern, and refuses while a tie or a parametric equation reads it |
 | `JointRefinement.set_values` | values by row name, refused before any write as `Refinement.set_values` refuses them; the next fit starts there |
 | `JointRefinement.refit` | one stage, `"restart"`, freeing what the fit refined and starting from its answer: this object's last fit, or `result=` a saved one read back with `RefinementResult.model_validate_json` |
 
-Three refusals are the joint fit's own.
+Two refusals are the joint fit's own.
 One number across patterns is `declare=`, never a tie, so a tie whose source is in another pattern, or a bare target tied to one pattern's row, raises and says so.
 A shared target cannot follow a per-pattern source, which would give it a value per pattern.
-And `untie` refuses a formula tie, because a pattern's table cannot take a formula back: build the joint fit again without it.
 
 `JointRefinement.refit` compiles its stage at the window fraction the answer was solved at, so a converged fit restarted stops after one iteration of that one stage and moves no parameter by more than 0.01 esd (measured on the two LaB6 patterns below: 0.0 esd, in process and from a result saved to JSON).
 That is TOPAS's restart from stored values: a hold or a tie declared after the fit is honoured by the restart, so it is how a 100-pattern fit is rerun after one edit without starting again.

@@ -1,7 +1,8 @@
 """A joint fit has the verbs a single fit has (WP-2103).
 
 ``JointRefinement`` gains ``hold``/``unhold``, ``tie``/``tie_equal``/
-``untie`` (linear and ``expression=``), ``add_variable``, ``set_values`` and
+``untie`` (linear and ``expression=``), ``add_variable``/``remove_variable``,
+``set_values`` and
 ``refit``.  Rows are named as ``parameters()`` prints them: a shared row bare,
 a row per pattern ``pattern.<h>.``-scoped.  Each test runs the cheap two-pattern
 LaB6 pair of ``test_multi_pattern`` (about 0.1-0.3 s a fit, macOS arm64).
@@ -169,8 +170,6 @@ def test_an_expression_tie_runs_once_per_pattern_and_keeps_the_refusals(pair):
         ref.tie("phases.0.atoms.0.biso", expression="2 * instrument.profile.w")
     with pytest.raises(ValueError, match="reads no variable"):
         ref.tie("phases.0.atoms.0.biso", expression="0.3")
-    with pytest.raises(ValueError, match="cannot take back"):
-        ref.untie("phases.0.atoms.1.biso")
     with pytest.raises(TypeError, match="not both"):
         ref.tie("phases.0.atoms.0.biso", "vars.b", expression="b")
 
@@ -831,7 +830,6 @@ def test_refit_restarts_at_the_fits_restraint_weight():
 @pytest.mark.parametrize(("verb", "args", "kwargs", "route"), [
     ("run_stage", ([], Stage("cell", ["phases.*.cell.*"])), {}, "refit(data)"),
     ("profile_interval", ([], "phases.0.cell.a"), {"level": 0.9}, "one joint fit per grid value"),
-    ("remove_variable", ("B",), {}, "Construct the JointRefinement again"),
     ("checkout", ("n0001",), {}, "refit(data, result=kept)"),
 ])
 def test_a_verb_the_joint_fit_declines_is_refused_by_name(verb, args, kwargs, route):
@@ -872,3 +870,142 @@ def test_the_routes_the_refusals_name_run(pair):
     again = _ref()
     again.refit(pair, result=kept, telemetry=False)
     assert _rows(again)["phases.0.atoms.0.biso"].value == start
+
+
+# --- a formula and a variable taken back (#1649) ------------------------------
+
+def _same_fit(ref, pair):
+    """``ref``'s fit is, bit for bit, the fit of an object built afresh at the
+    values ``ref`` holds, so its tables kept nothing of what was taken back."""
+    fresh = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
+    fresh.set_values({p: row.value for p, row in _rows(ref).items()
+                      if row.tie is None and not row.locked})
+    got, want = (r.fit(pair, plan=_plan(), telemetry=False) for r in (ref, fresh))
+    assert got.statistics.rwp == want.statistics.rwp
+    assert ({p.path: (p.value, p.stderr) for p in got.parameters}
+            == {p.path: (p.value, p.stderr) for p in want.parameters})
+
+
+def test_untie_releases_a_formula_and_the_symmetry_ties_come_back(pair):
+    """A formula on the cubic ``a`` writes ``b`` and ``c`` too.  Released, all
+    three keep their values, ``b`` and ``c`` follow ``a`` again, and the fit is
+    the one with no formula ever declared."""
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
+    ref.add_variable("b", 0.4, min=0.0)
+    ref.tie("phases.0.atoms.1.biso", expression="b + 0.1")
+    ref.tie("phases.0.cell.a", expression="4.1555 + b / 1000")
+    ref.fit(pair, plan=_plan(), telemetry=False)
+    before = {p: row.value for p, row in _rows(ref).items()}
+    assert ref.untie("phases.*") == ["phases.0.atoms.1.biso", "phases.0.cell.a"]
+    rows = _rows(ref)
+    assert {p: row.value for p, row in rows.items()} == before
+    assert rows["phases.0.cell.a"].tie is None and rows["phases.0.cell.a"].refinable
+    for edge in ("b", "c"):
+        assert rows[f"phases.0.cell.{edge}"].tie.terms == [("phases.0.cell.a", 1.0)]
+        with pytest.raises(ValueError, match="not tied by this refinement"):
+            ref.untie(f"phases.0.cell.{edge}")
+    assert ref.untie("phases.*") == []
+    assert ref.remove_variable("b") == "vars.b"
+    _same_fit(ref, pair)
+
+
+def test_a_scoped_untie_releases_one_patterns_formula():
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
+    ref.add_variable("b", 0.4, min=0.0)
+    ref.tie("phases.0.atoms.1.biso", expression="b + 0.1")
+    row = "pattern.{}.phases.0.atoms.1.biso".format
+    assert ref.untie(row(0)) == [row(0)]
+    ref.set_values({"vars.b": 0.6, row(0): 0.9})
+    rows = _rows(ref)
+    assert rows[row(0)].value == 0.9 and rows[row(0)].tie is None
+    assert rows[row(1)].value == pytest.approx(0.7)
+    assert rows[row(1)].tie.expression == "b + 0.1"
+    with pytest.raises(ValueError, match=rf"1 dependent\(s\) \({row(1)}\); untie"):
+        ref.remove_variable("b")
+
+
+@pytest.mark.parametrize(("vary", "freed"), [(True, True), (None, False), (False, False)])
+def test_a_released_row_has_the_refine_setting_it_had(vary, freed):
+    """As a single fit's ``untie`` leaves it, and a later ``set_vary`` reaches it."""
+    path = "phases.0.atoms.1.biso"
+    ref = _ref()
+    ref.set_vary(path, vary)
+    ref.add_variable("b", 0.4, min=0.0)
+    ref.tie(path, expression="b + 0.1")
+    ref.untie(path)
+    assert (path in ref.mtable.rows_with_setting(True)) is freed
+    ref.set_vary(path, None)
+    assert ref.mtable.would_free([path]) == [path]
+
+
+def test_an_untie_the_columns_refuse_releases_nothing(monkeypatch):
+    """The column build can refuse what is left (a bank's DIFC free with its
+    d scale no longer held).  Every table and the register are as they were."""
+    from rietx.params import multi
+
+    ref = _ref()
+    ref.add_variable("b", 0.4, min=0.0)
+    ref.tie("phases.0.atoms.1.biso", expression="b + 0.1")
+    ref.tie("phases.0.atoms.0.biso", "vars.b")
+    before = _rows(ref)
+
+    def refuse(mtable, *args, **kwargs):
+        if mtable._entry(0, "phases.0.atoms.1.biso").tie is None \
+                and not mtable._entry(0, "phases.0.atoms.1.biso").locked:
+            raise ValueError("refused")
+
+    monkeypatch.setattr(multi, "check_calibration_freedom", refuse)
+    with pytest.raises(ValueError, match="refused"):
+        ref.untie("phases.*")
+    assert _rows(ref) == before
+    ref.set_values({"vars.b": 0.7})
+    assert _rows(ref)["phases.0.atoms.1.biso"].value == pytest.approx(0.8)
+
+
+def test_remove_variable_refuses_as_a_single_fit_does():
+    ref = _ref()
+    single = rx.Refinement(ref.fitted_structures[0], ref.fitted_instruments[0])
+    for fit in (ref, single):
+        fit.add_variable("B", 0.5, min=0.0)
+        fit.add_variable("C", 0.5, min=0.0)
+        fit.tie("vars.C", "vars.B")
+        fit.tie("phases.0.atoms.1.biso", "vars.C")
+    for name in ("nope", "vars.B", "B", "C"):
+        said = []
+        for fit in (ref, single):
+            with pytest.raises(ValueError) as exc:
+                fit.remove_variable(name)
+            said.append(str(exc.value))
+        assert said[0] == said[1]
+    ref.untie("phases.0.atoms.1.biso")
+    # C's own tie goes with it, so a new C does not follow B
+    assert ref.remove_variable("C") == "vars.C"
+    assert ref.mtable.user_ties == {}
+    ref.add_variable("C", 0.9)
+    ref.set_values({"vars.B": 0.2})
+    assert _rows(ref)["vars.C"].value == 0.9
+
+
+def test_a_variable_an_equation_reads_is_not_removed():
+    ref = _ref(declare=rx.Declaration(parametric=[
+        ParametricEquation(name="cell", target="phases.0.cell.a",
+                           basis="expression", expression="a0"),
+        ParametricEquation(name="B", target="phases.0.atoms.1.biso", basis="constant")]),
+        variables={"a0": rx.Parameter(value=4.157)})
+    with pytest.raises(ValueError, match="read by the parametric equation 'cell'"):
+        ref.remove_variable("a0")
+    coefficient, = ref.mtable.parametric[0].paths
+    with pytest.raises(ValueError, match="a coefficient of the parametric equation 'B'"):
+        ref.remove_variable(coefficient[len("vars."):])
+
+
+def test_a_restart_after_a_variable_is_removed_frees_what_is_left(pair):
+    ref = _ref()
+    ref.add_variable("B", 0.5, min=0.0)
+    ref.tie_equal("phases.0.atoms.*.biso", source="vars.B")
+    first = ref.fit(pair, plan=_plan(), telemetry=False)
+    ref.untie("phases.0.atoms.*")
+    ref.remove_variable("B")
+    again = ref.refit(pair, telemetry=False)
+    assert ({p.path for p in first.parameters if p.vary} - {"vars.B"}
+            == {p.path for p in again.parameters if p.vary})

@@ -1500,6 +1500,9 @@ class ParameterTable:
         #: no rigid body, and every reader below takes the affine path
         #: bit-for-bit when it is.
         self.derived: list[DerivedBlock] = []
+        #: formula target → the tie each of its followers had before its block
+        #: wrote them, which :meth:`remove_expression` gives back
+        self._formula_ties: dict[str, dict[str, AffineTie]] = {}
         #: (body base path, body name, its block), in collection order
         #: (WP-1805): the write-back and the rigidity check walk this
         #: A body's rotation DOFs are the **anchored-rotation** kind (WP-1805),
@@ -3978,6 +3981,25 @@ class ParameterTable:
         self._units[path] = unit
         self._rebuild()
 
+    def remove_parameter(self, path: str) -> None:
+        """Take back :meth:`add_parameter`.  Refused while another row reads it."""
+        if path not in self._paths:
+            raise ValueError(f"unknown parameter {path!r}")
+        readers = [e.path for e in self.entries if e.path != path and e.tie is not None
+                   and any(src == path for src, _ in e.tie.terms)]
+        readers += [q for b in self.derived if path in b.inputs for q in b.outputs]
+        if readers or path in self.derived_paths():
+            raise ValueError(f"cannot remove {path!r}: "
+                             + (f"{readers[0]!r} follows it" if readers
+                                else "an expression sets it"))
+        del self.entries[self._paths[path]]
+        for record in (self._settings, self._units):
+            record.pop(path, None)
+        for marks in (self._caller_held, self._setting_held, self._verb_held,
+                      self._caller_tied):
+            marks.discard(path)
+        self._rebuild()
+
     def tie_source_refusal(self, tie: AffineTie) -> tuple[str, str] | None:
         """The first source of ``tie`` the affine block cannot carry, or ``None``.
 
@@ -4162,6 +4184,7 @@ class ParameterTable:
             followers.append((f.path, coeff, const))
         e.vary = False
         e.locked = True
+        ties = {path: self.entries[self._paths[path]].tie for path, _, _ in followers}
         for path, _, _ in followers:
             fe = self.entries[self._paths[path]]
             fe.tie = None
@@ -4172,7 +4195,27 @@ class ParameterTable:
                                 {n: constants[n] for n in expr.names if n in constants},
                                 followers)
         self.add_derived(block)
+        self._formula_ties[target] = ties
         return block
+
+    def remove_expression(self, target: str) -> None:
+        """Take back :meth:`add_expression`: ``target`` is a row of its own again.
+
+        It comes back fixed, at the value the formula gave it and with the hold
+        it had.  Every row the block wrote for the target (a cubic ``b`` and
+        ``c``) gets back the tie it had, so the symmetry never lets go.
+        """
+        block = next((b for b in self.derived if getattr(b, "target", None) == target),
+                     None)
+        if block is None:
+            raise ValueError(f"no expression sets {target!r}")
+        self.derived.remove(block)
+        self.entries[self._paths[target]].locked = False
+        for path, tie in self._formula_ties.pop(target).items():
+            e = self.entries[self._paths[path]]
+            e.locked = False
+            e.tie = tie
+        self._rebuild()
 
     def set_held(self, paths: str | Iterable[str], held: bool) -> list[str]:
         """Mark entries as the caller's declared hold.  Returns the ones that exist.

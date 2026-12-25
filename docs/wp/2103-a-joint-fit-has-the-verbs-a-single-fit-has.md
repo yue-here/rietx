@@ -132,7 +132,8 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
   ties, and the stages carry `blocked_by_hold`, in its place.
 - `profile_interval`: the Goal names it, but no task does, and a joint profile refits the
   whole stack per point. Filed as a follow-up issue.
-- `remove_variable`: a variable lives in every pattern's table, which cannot drop a row
+- `remove_variable` (*superseded 2026-12-25: built, with `untie` of a formula, #1649
+  item 2*): a variable lives in every pattern's table, which cannot drop a row
   without a rebuild; no task asks for it. The same limit makes `untie` refuse a formula
   tie (the follow-up issue covers both).
 - GSAS-II's "Copy flags" across patterns: a bare glob already reaches every pattern's
@@ -150,6 +151,20 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 - WP-1325 (the joint path), WP-1435 (the hold), WP-1070 (user ties), WP-2081.
 
 ## Handover log
+
+- **2026-12-25** — A joint fit can now take back a formula tie and a named variable, as a
+  single fit can. Before, the caller had to build the fit again. Issue #1649 item 2, by a
+  ghostshift runner, on branch `joint-untie-1225`. Item 1, a joint profile interval, is open.
+  - *Done.* No table is rebuilt. `ParameterTable.remove_expression` drops the formula's block
+    and gives each follower (a cubic `b` and `c`) the tie it had, and `remove_parameter` drops
+    the variable's row. A fit after both equals, bit for bit, the fit of an object built
+    afresh at the same values
+    (`test_untie_releases_a_formula_and_the_symmetry_ties_come_back`).
+  - *Done.* An `untie` the column build refuses now puts every table back. A row set
+    `vary=False`, given a formula and released, can be freed again: the formula had left a
+    second hold on it that nothing cleared.
+  - *The joint fit's own refusal.* A variable that a parametric equation reads stays, since
+    the equation lasts as long as the fit.
 
 - **2026-12-23** — This WP is closed. Asking the one-call joint fit to refine everything at
   once now does that. Before, it accepted the request and refined in stages without a word.

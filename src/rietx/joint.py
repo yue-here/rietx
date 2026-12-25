@@ -2430,15 +2430,16 @@ class JointRefinement:
         return tied
 
     def untie(self, paths: list[str] | str) -> list[str]:
-        """Release the caller's linear ties; the rows come back fixed.
+        """Release the caller's ties, linear and formula; the rows come back fixed.
 
         Globs match the declared ties only, by joint name or bare path, as
         :meth:`unhold` matches holds: ``untie("pattern.0.<path>")`` releases
         pattern 0's copy of a tie declared bare, and the other patterns keep
-        theirs.  A formula tie is refused, since a joint fit's tables cannot
-        take one back: build the fit again.  A pattern matching no row of the
+        theirs.  Each row keeps the value its tie last gave it, and one set
+        ``True`` refines again.  A pattern matching no row of the
         joint fit warns; one matching rows none of which is a user tie stays
-        silent, so a repeated sweep says nothing.
+        silent, so a repeated sweep says nothing.  A tie symmetry or an
+        equation of ``declare`` holds is not the caller's to release.
         """
         refuse_retired_scope(_globs(paths), "JointRefinement.untie")
         released = self.mtable.untie(paths)
@@ -2536,6 +2537,19 @@ class JointRefinement:
         self._invalidate_fit()
         return path
 
+    def remove_variable(self, name: str) -> str:
+        """Delete the variable ``name`` from every pattern; returns its path.
+
+        :meth:`Refinement.remove_variable
+        <rietx.refine.Refinement.remove_variable>`'s refusals: a name not
+        declared, and a variable a tie still follows (:meth:`untie` it first).
+        One a parametric equation reads is refused too, since the equation
+        holds for the life of the fit.
+        """
+        path = self.mtable.remove_variable(name)
+        self._invalidate_fit()
+        return path
+
     def set_values(self, values: dict[str, float]) -> None:
         """Set values by row name, as :meth:`parameters` prints them.
 
@@ -2610,9 +2624,11 @@ class JointRefinement:
             if self._fit_limits is not None and not any(k in kw for k in _WINDOWS):
                 kw.update(_windows_by_axis(self._fit_limits, data))
         # a row the caller holds stays out of the stage the caller did not
-        # write, rather than being freed there and reported as blocked
-        free = [p.path for p in start.parameters
-                if p.vary and self.mtable.held_by(p.path) != "caller"]
+        # write, rather than being freed there and reported as blocked; and a
+        # variable removed since has no row
+        known = self.mtable.known_paths()
+        free = [p.path for p in start.parameters if p.vary and p.path in known
+                and self.mtable.held_by(p.path) != "caller"]
         last = start.stages[-1] if start.stages else None
         # the closing stage's tolerance and c_w, which it took from the
         # plan's last stage (``RefinementPlan.closing_stage``)
@@ -3037,19 +3053,6 @@ class JointRefinement:
             "set_values({path: value}) and refit(data, result=best), and "
             "read each result.statistics. The manual's guide 'How to scan "
             "one parameter of a joint fit' has the recipe.")
-
-    def remove_variable(self, name: str | None = None):
-        """Refused: :meth:`Refinement.remove_variable
-        <rietx.refine.Refinement.remove_variable>` has no joint form.
-
-        Every pattern's table holds the variable, and a joint fit never
-        rebuilds its tables, so none can drop the row.  Raises
-        ``NotImplementedError``, naming the rebuild.
-        """
-        raise NotImplementedError(
-            "JointRefinement has no remove_variable: every pattern's table "
-            "holds the variable, and a joint fit cannot drop a row from them. "
-            "Construct the JointRefinement again without it.")
 
     def checkout(self, node_id: str | None = None):
         """Refused: :meth:`Refinement.checkout <rietx.refine.Refinement.checkout>`
