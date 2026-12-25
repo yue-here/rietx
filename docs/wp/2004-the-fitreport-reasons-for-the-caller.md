@@ -346,6 +346,33 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-25 (strain stop) — the strain check stops later, for about the same wait (ghostshift runner, branch `partly-covered-1225`, on stack 14)
+
+The strain check fits three width models and compares their χ². Two private stops end those fits. Both are tighter now, and forming
+the normal matrix is faster, which pays for most of it. Settled by Claude under *Arithmetic accuracy* (DESIGN-RULES Rule 5).
+All data are development data: 167 patterns, 171 phases, Windows, one BLAS thread, a PC busy with other runs.
+
+- **An analytic width slope does not pay.** The note of the tenth entry expected it to save up to half. The kernel that returns a peak with its derivatives
+  takes 1.4 to 3.3 times as long as the second drawing the forward difference needs (nine patterns, 4.6 ms against 1.7 on acridine).
+  The slope is also only 1 to 2 % of the check's time on acridine, 6 to 8 % on fluorapatite and LaMnO₃, and about a quarter on the
+  standards. The forward difference agrees with the kernel to 2e-5 of the largest slope. It stays.
+- **The normal matrix is what costs on a dense pattern**, and its block length was wrong for narrow windows. A block is now as long as the phase's median
+  peak window and never under 512 points (it was 2048). Acridine's matrix takes 27 ms where it took 55. r2 moved by at most 3e-9.
+  A phase with no line in range made the first version raise from `Refinement.report()`; `generality-review` found it, and a test holds it now.
+- **The stops**, `_GAIN_TOL` 0.1 → 0.02 and `_GAIN_SHARE` 0.005 → 0.0005, against stops at least 200 times tighter with 1000 or 3000 steps (all settled but one):
+
+| `_GAIN_TOL`, `_GAIN_SHARE` | r2 off by at most | r2 off by over 0.01 | ratio off by over 0.1 esd | trial patterns | seconds |
+|---|---|---|---|---|---|
+| 0.1, 0.005, as before | 0.087 | 29 | 22 | 2 541 | 111 (92 with the new blocks) |
+| 0.1, 0.0005 | 0.075 | 21 | 22 | 3 306 | 122 |
+| **0.02, 0.0005** | 0.052 | 19 | 6 | 3 510 | 128 |
+| 0.001, none | 0.047 | 1 | 0 | 9 775 | 351 |
+
+  The esd is that of the narrowest width. On the eight standards as fitted the check takes 3.3 s in all where it took 2.5. `delta_bic` crosses 10 on none. Where it is under 250 it was off by up to 65 and is off by up to 1.9.
+- **Left: slow solves.** r2 is still over 0.01 high on 5 of 64 LaMnO₃ patterns, two by 0.041 and 0.047. On 14 of 26 simulated acridine patterns it is too, and noise alone moves it by about 0.02 from one seed to the next. The fit creeps there: a few
+  widths the data hardly hold grow toward 80 to 100°, each step gaining a little. Reaching the minimum took up to 1 100 trial
+  patterns on the 15 where it was counted, against 21 to 73 now. Three other damping schedules did not help: they drew 27 to 81 % more on acridine, and one left r2 0.103 high.
+
 ### 2026-12-25 (fourth) — stack 14 takes the message codes, and a blank inside an excluded region (ghostshift runner, `stack/2026-12-24-c4aacd-14`)
 
 Merges stack 13 (#2640, #2642), `messages-1225` and `mike-answers-1225` into stack 14. No merge changes a number a fit refines.
@@ -364,7 +391,8 @@ read the merged rows and this change. It found that a phase holding such a table
 now, and corrected five sentences.
 
 **Seen and left.** A line whose centre is excluded and whose flank is fitted keeps its number. Under Le Bail nothing says how poor it is
-(5943 where the whole pattern gives 1065). The other entry left below, a held scale that its fraction's row does not name, is fixed by #2640.
+(5943 where the whole pattern gives 1065). *(Traced and swept 2026-12-25: it is counting noise over a tiny share of the line. The number stays, and the
+export page says how poor it can be: `2005-batch/rulings.md`, "A Le Bail line the data cover in part".)* The other entry left below, a held scale that its fraction's row does not name, is fixed by #2640.
 
 ### 2026-12-25 — Mike's answers on the bank's list, and the clause they asked for (ghostshift runner, branch `mike-answers-1225`, on stack 14)
 
@@ -578,6 +606,7 @@ it did. The full report went from 0.27 to 0.19 s on SRM 660c, 0.50 to 0.44 on NA
 
 - The strain arm is about three quarters of what remains on the slow fits. Half of its drawing is the forward difference for the
   width slope. An analytic slope would save up to that half, and would move the fitted widths in their last digits.
+  *(Measured 2026-12-25: it would cost more, not less. See § 2026-12-25 (strain stop).)*
 - `_Drawn.normal` took 1.3 s on 24 OpenBLAS threads and 0.06 s on one, on a PC busy with other suites. It is a machine effect, not measured idle.
   *(Measured and cured 2026-12-24, WP-1335 § Handover log: OpenBLAS's threaded `syrk`.)*
 
@@ -804,6 +833,8 @@ to 0.005 of itself. It does not, because the last step's gain is not all that is
 
 142 fits: the eight standards, 24 patterns made from four of them, 110 simulated of LaMnO₃, fluorapatite and
 acridine. Development data, Windows. The row now says this. The value stays for the moment.
+
+*(Done 2026-12-25, with `_GAIN_TOL` at 0.02 beside it: § 2026-12-25 (strain stop). It also answers the open item below.)*
 
 **To do: `_GAIN_SHARE` to 0.0005.** Claude's pick under *Arithmetic accuracy*, since r2 is read to two decimals. It was
 built and taken back on the same day: `tests/audit_delta.py` passes a changed number only on an approval dated after

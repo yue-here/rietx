@@ -65,7 +65,8 @@ nine and 9 % at fifteen, and with two or more in under 0.1 %.
 No field says whether the widths are directional.  Until WP-2004 ``detected``
 did, on an r² of one half, a ratio of 1.3 and six reflections: a reader who
 knows the specimen weighs the numbers better than a limit does.  ``settled``
-False marks numbers whose solves did not reach their minima.
+False marks numbers whose solves were cut short.  True says the stop was met,
+not that a minimum was: ``r2`` was then up to 0.052 off (:data:`_GAIN_TOL`).
 
 ``anisotropy`` is read off the Stephens fit, where both its widths are seen.
 
@@ -126,26 +127,28 @@ _QUOTABLE_WEIGHT_FRAC = 0.01
 #: How much χ² a width model may still have to gain when its solve stops, in
 #: units of its own reduced χ² (one unit is what a parameter gains from noise
 #: alone).  ``r2`` divides one fall in χ² by another, and noise alone makes the
-#: divisor about one unit per reflection, so past ten reflections a tenth of a
-#: unit stays under the two decimals ``r2`` is read to.  It too is a predicted
-#: gain and no bound: on simulated acridine ``r2`` reads up to 0.067 high.  See
-#: :func:`_solve`.
-_GAIN_TOL = 0.1
+#: divisor about one unit per reflection, so past two reflections a fiftieth of
+#: a unit stays under the two decimals ``r2`` is read to.  It is a predicted
+#: gain and no bound: with :data:`_GAIN_SHARE`, ``r2`` reads up to 0.052 high on
+#: simulated acridine, where widths the data hardly hold keep creeping, and
+#: 0.047 on LaMnO3.  See :func:`_solve`.
+_GAIN_TOL = 0.02
 
 #: The same, for the fit of a width per d-spacing, as a share of its fall in χ²,
-#: which is ``r2``'s divisor: half of ``r2``'s second decimal.  It is what one
-#: more step is predicted to gain and no bound on what is left: a slow solve
-#: leaves ``r2`` up to 0.060 high, and at 0.0005 it would be 0.020 (WP-2004).
-#: The same fit sets the scatter ``delta_bic`` is read against.
-_GAIN_SHARE = 0.005
+#: which is ``r2``'s divisor: a twentieth of ``r2``'s second decimal.  It is
+#: what one more step is predicted to gain and no bound on what is left, so it
+#: is set below that decimal and not at it (WP-2004 § 2026-12-25).  The same fit
+#: sets the scatter ``delta_bic`` is read against.
+_GAIN_SHARE = 0.0005
 
 #: Steps one solve may take before the row reads ``settled=False``.  A runaway
 #: guard, never the stop.
 _MAX_STEPS = 100
 
-#: Grid points per block of the normal matrix (:meth:`_Drawn.normal`), so its
-#: cost follows the peaks that share a block and not reflections × points.
-_BLOCK_POINTS = 2048
+#: The fewest grid points in a block of the normal matrix
+#: (:meth:`_Drawn.normal`).  A block is as long as the median peak window, so
+#: its cost follows the peaks that share it and not reflections × points.
+_BLOCK_POINTS = 512
 
 
 def _components(model: CompiledModel, values: dict[str, float], ip: int
@@ -323,8 +326,11 @@ class _Drawn:
         jtr = np.zeros(ng + n_par)
         row_group = self.group[lay.k]
         drawn = self.intensity != 0.0
-        for c0 in range(0, len(self.sw), _BLOCK_POINTS):
-            c1 = min(c0 + _BLOCK_POINTS, len(self.sw))
+        block = _BLOCK_POINTS
+        if len(lay.i0):     # a phase may have no line in range
+            block = max(block, int(np.median(lay.i1 - lay.i0)))
+        for c0 in range(0, len(self.sw), block):
+            c1 = min(c0 + block, len(self.sw))
             rows = np.nonzero(drawn & (lay.i0 < c1) & (lay.i1 > c0))[0]
             if not len(rows):
                 continue
@@ -437,12 +443,11 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
     ``low`` holds each parameter, and the rows of ``cone`` hold
     ``cone @ par ≥ 0``.  Each step is the fit's own, over both
     (:func:`.lm._trial_step`), with Marquardt's (1963) scaling.
-    A step is kept only where it lowers χ² (Levenberg-Marquardt), so the
-    answer is a minimum and not a point on the way to one.  The solve stops
+    A step is kept only where it lowers χ² (Levenberg-Marquardt).  The solve stops
     when the most a further step is predicted to gain is under
     :data:`_GAIN_TOL`, at the damping the last refused step left (so a
     minimum on a zero width, where the slope is unbounded, ends it too).
-    That is the only accuracy its reader needs: the arm
+    It aims at the accuracy its reader needs: the arm
     compares the χ² of three width models.  Widths the data do not determine,
     such as those of two peaks at one position, may still be anywhere along
     their flat direction, and no number the arm reports depends on where.

@@ -240,6 +240,52 @@ LaB6-cBN mixture on APS 11-BM (synchrotron); Co3O4 on ILL D1B and LaMnO3 on NIST
 | `PATTERN_DEAD_CHANNELS`, its three `DEAD_LEVEL_*`/`DEAD_WEIGHT_*` limits and its suggestion | the three limits are kept. Yue, 2026-12-24: "Approve dead channels". The code row and its suggestion are not tiered yet | 27 of 58 files with a measured σ, all ILL D1B, all truly dead; no false hit in 1 260 planted trials on seven patterns; silent below about 100 counts of background, and on D1B's second dead pair at 0.8° | list the interval and stay silent |
 | `PAWLEY_OVERLAP_UNRESOLVED` with its 0.3, `HUMP_TOO_NARROW` with its 4 | wait for the maintainer, since the checker chose otherwise | seven simulated structures, 883 overlapped reflections: in a flagged group 46 % are off by over 30 %, in an unflagged one 2 %. Humps on 4 patterns: see the handover entry of 2026-12-24 | |
 
+## A Le Bail line the data cover in part, settled by Claude, 2026-12-25
+
+Grounds: the maintainer's delegation of Le Bail calls (2026-12-12, [rulings.md](../../rulings.md) § Delegations).
+**Outcome: the number stays, and the export page and `ReflectionRow` say how poor it can be.** No cut-off was added.
+
+*Why the number is poor.* It is counting noise divided by a tiny share of the peak. The partition already divides
+by the share that was measured. On a pattern without noise it returns the whole pattern's value to 0.5 % for every isolated
+line, down to 0.03 % of the peak. The partition is convex and is solved to its fixed point, so no cycle runs away. In
+the case that raised this, seven points hold 1e-4 of the fluorapatite (2 0 2). They average 4 counts above a background of 202,
+less than the noise of that average (5), and dividing by 1e-4 gives 5943. Pawley reads the same points as 3056 ± 6886. A second, smaller part is
+a bias: the partition counts an observed value below the background as zero, so noise adds up in the tails. It is about 1 esd
+on a well-covered isolated line, 0.4 % of it, and up to 6 esds on a badly covered one. GSAS-II does the same.
+
+*The sweep.* Simulated fluorapatite, Cu Kα doublet, counting noise, the edge of a 3° excluded region moved across a line. The
+data lie below the region, so the Kα2 line goes first. 10 isolated lines and 13 overlapped ones, 4 noise seeds each. The columns
+give the error against the whole pattern without noise, as median / 90th percentile, and the rows over three times too large.
+
+| Kα1 centre inside the region by | share of the peak left | isolated | over 3× | overlapped | over 3× |
+|---|---|---|---|---|---|
+| −0.25 FWHM (on the data) | 0.51 | 1 / 3 % | 0 of 40 | 1 / 6 % | 0 of 52 |
+| 0 | 0.33 | 2 / 6 % | 0 | 2 / 23 % | 0 |
+| 0.25 | 0.19 | 2 / 10 % | 0 | 4 / 21 % | 0 |
+| 0.5 | 0.09 | 6 / 24 % | 0 | 7 / 29 % | 0 |
+| 0.75 | 0.02 | 14 / 57 % | 0 | 12 / 340 % | 8 |
+| 1 | 0.01 | 53 / 148 % | 4 | 55 / 858 % | 8 |
+| 1.5 | 0.002 | 260 / 990 % | 24 | 254 / 2212 % | 28 |
+| 2 | 0.001 | 376 / 1620 % | 28 | 377 / 2261 % | 32 |
+
+With the data above the region the Kα2 line stays longest, and the error stays under 5 % at the 90th percentile until its centre
+goes in too. A profile 5 % too wide changes the table little. A range end cuts a line by the same arithmetic,
+and a line centred past it is already blank.
+
+*Who reads the number.* The reflection table, its CSV, the relative intensities and the history. A poor number that is the
+largest of its phase scales every relative intensity. `Refinement.extracted_phase` refuses a Le Bail phase, and the
+structure solver and the Fourier maps read the pattern, so none of them meets it.
+
+*The alternatives.*
+- **Blank it where no line has a fitted point within half a FWHM of its centre**, which is `measured_mask`, the rule the
+  observation count and the Fourier maps use. A blind check picked this one, as a lean. In the sweep it blanks every row over
+  three times too large: of the 1732 rows it keeps, the median error is 0.6 % and the largest 13 %. It also
+  blanks 212 rows that are within 10 %. The half is rietx's own number and carries no approval, so it is not taken here.
+- Blank it where every line is centred inside a region, with no number at all. It also blanks a peak whose top alone is cut out by a
+  region narrower than the peak, though both flanks measure it well. The blind check found this.
+- An esd or a covered share as a column of the table. It would be a new public field, which is the maintainer's to name.
+- Count values below the background as they are. It would move every Le Bail fit away from what the programs do, and the noise would stay.
+
 ## The fit codes' responses, settled by Claude, 2026-12-25
 
 WP-2004's row in [generality.md](../../milestones/generality.md) asks every code to declare what

@@ -862,6 +862,40 @@ def fap_series(n: int, span: int = 10) -> list[PatternData]:
     return out
 
 
+def test_a_partition_divides_by_the_share_of_a_line_on_the_data():
+    """An excluded region leaves a third, a tenth or 1e-3 of the fluorapatite
+    (0 0 2) at 25.9°, whose neighbours are far.  On a pattern with no noise a
+    Le Bail partition returns the whole pattern's intensity each time, so what
+    makes such a number poor in a measured pattern is the noise, divided by
+    the same share (docs/wp/2005-batch/rulings.md)."""
+    from rietx import Structure
+
+    s, ins = Structure.from_cif(str(FAP_CIF)), _fap_instrument(True)
+    s.phases[0].scale.value = 2e-3
+    blank = PatternData(two_theta=FAP_TT.tolist(), intensity=[0.0] * len(FAP_TT))
+    m, t = compile_model(s, ins, blank), ParameterTable(s, ins)
+    values = t.decode(t.x0())
+    drawn = m.evaluate(values).tolist()
+    hkls = [tuple(h) for h in m.phases[0].reflections.hkl.tolist()]
+    peaks = m.phase_peaks(0, values)[0]
+    centre, fwhm = (float(peaks[j][hkls.index((0, 0, 2))]) for j in (0, 1))
+    intensity, share = {}, {}
+    for edge in (None, 0.0, 0.5, 2.0):          # FWHM the centre is inside
+        data = PatternData(two_theta=FAP_TT.tolist(), intensity=drawn)
+        if edge is not None:
+            data.excluded_regions = [(centre - edge * fwhm, centre + 1.5)]
+        lb = compile_model(s, ins, data, mode="lebail")
+        cp = lb.phases[0]
+        k = [tuple(h) for h in cp.reflections.hkl.tolist()].index((0, 0, 2))
+        lb.lebail_update(values, 25000, tol=1e-7)
+        lines = lb._partition_terms(values, [0])[0]
+        share[edge] = sum(float(ln.w_line * ln.mass[ln.first == k].sum()) for ln in lines)
+        intensity[edge] = float(cp.hkl_intensity[k])
+    assert share[0.0] < 0.6 * share[None] and share[2.0] < 2e-3 * share[None], share
+    for edge in (0.0, 0.5, 2.0):
+        assert intensity[edge] == pytest.approx(intensity[None], rel=0.01), intensity
+
+
 def test_pawley_intensity_centred_off_the_data_stays_bounded(tmp_path):
     """WP-1459 (issue #440): a reflection whose every line is centred past the
     last channel meets the data only through a tail, and as a free linear

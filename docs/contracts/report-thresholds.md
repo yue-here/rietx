@@ -570,6 +570,14 @@ which it compared with 4, is ``RefinementResult.hump_width_ratios``.  On a
 time-of-flight bank the code and ``HUMP_MIN_WIDTH_MULT`` are unchanged.  No
 fitted number moved.
 
+Also in 1.37 (WP-2004, arithmetic accuracy, settled by Claude): the strain
+check's width fits stop later.  Two private stops in ``report/strain.py`` go
+from 0.1 to 0.02 and from 0.005 to 0.0005.  On 167 patterns ``StrainAnalysis.r2``
+fell by up to 0.061 and rose by up to 0.021.  ``anisotropy`` moved by up to 3 %,
+except on one pattern with no directional strain, where it moved by 21 %, about
+one esd of its narrowest width.  A ratio or a named direction can also appear or
+go.  ``delta_bic`` crossed 10 on none.  No fitted number moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory
