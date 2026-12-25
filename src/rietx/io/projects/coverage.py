@@ -19,7 +19,9 @@ Four of them, and the distinction that matters is what a caller loses:
   dropped in silence and this table is the argument for the silence.
 * :attr:`Stance.REPORTED` — the construct is about the model and is **not**
   carried. This is a partial import: the structure built is right as far as it
-  goes, and one ``TOPAS_FEATURES_NOT_IMPORTED`` says how far that is.
+  goes, and :attr:`Coverage.reported` says how far that is. Where the loss
+  changes the numbers (:attr:`Feature.changes_numbers`),
+  ``TOPAS_FEATURES_NOT_IMPORTED`` warns of it too.
 * :attr:`Stance.REFUSED` — carrying the phase *without* the construct would
   misrepresent the file, so :func:`~rietx.io.projects.topas.to_structure`
   refuses by name. A rigid body generates the coordinates that the ``site``
@@ -33,8 +35,8 @@ Four of them, and the distinction that matters is what a caller loses:
 **The mechanism for a feature this reader does not have yet**, which is the
 point of the table rather than a side effect of it: support arrives by moving a
 row from ``REPORTED``/``REFUSED`` to ``READ`` and teaching the reader the
-keyword. Until someone does, the construct is *named* in every import that
-meets it. Nothing is silently dropped in the meantime and nothing has to be
+keyword. Until someone does, the construct is *named* on the model of every
+import that meets it. Nothing is silently dropped in the meantime and nothing has to be
 guessed at review time, because :data:`PHASE_SCOPE` is the completeness oracle:
 ``tests/test_projects_topas.py`` asserts every keyword the format allows inside
 a phase has exactly one stance, so a keyword added to the scope without a stance
@@ -105,6 +107,14 @@ class Feature:
     ``why`` is present only where the stance needs an argument: a ``REFUSED``
     row has to say what building without it would misrepresent, and a
     ``REPORTED`` one what the caller is losing.
+
+    ``changes_numbers`` is stated on every ``REPORTED`` row and on no other:
+    whether losing the construct changes the intensities computed from the
+    structure or the structure the file refined, so that a fraction, a Biso, an
+    occupancy or a coordinate read from the import is not the file's model.
+    The peak shape, the widths, the peak positions and the emission profile are
+    not, because rietx fits its own to the pattern; every TOPAS file states a
+    peak shape, so a warning naming one would fire on every import (WP-2004).
     """
 
     name: str
@@ -113,13 +123,15 @@ class Feature:
     what: str
     why: str = ""
     macros: tuple[str, ...] = ()
+    changes_numbers: bool | None = None
 
     def __str__(self) -> str:
         return f"{self.name} ({', '.join(self.keywords + self.macros)})"
 
 
-def _f(name, stance, what, *keywords, why="", macros=()):
-    return Feature(name, tuple(keywords), stance, what, why, tuple(macros))
+def _f(name, stance, what, *keywords, why="", macros=(), changes_numbers=None):
+    return Feature(name, tuple(keywords), stance, what, why, tuple(macros),
+                   changes_numbers)
 
 
 #: The registry. One row per construct, ordered by stance so the table reads as
@@ -215,6 +227,7 @@ FEATURES: tuple[Feature, ...] = (
        "more_accurate_Voigt", "numerical_lor_gauss_conv",
        "numerical_lor_ymin_on_ymax", "pk_xo", "th2_offset",
        "lpsd_th2_angular_range_degrees", "WPPM_ft_conv",
+       changes_numbers=False,
        why="rietx's own profile is fitted from the pattern, and the two codes' "
            "convolution stacks do not correspond term for term. A "
            "`TCHZ_Peak_Type(…)` call is read by `topas.to_instrument`, "
@@ -228,6 +241,7 @@ FEATURES: tuple[Feature, ...] = (
                "Variable_Divergence_Shape")),
     _f("size and strain broadening", Stance.REPORTED,
        "a crystallite-size or microstrain broadening",
+       changes_numbers=False,
        why="rietx refines its own size and strain widths on the phase, added "
            "to the instrument's, and the file's are a term of a convolution "
            "stack the import does not carry, so the widths they explained are "
@@ -239,6 +253,7 @@ FEATURES: tuple[Feature, ...] = (
                "e0_from_Strain")),
     _f("2θ corrections", Stance.REPORTED,
        "a zero-point or specimen-displacement correction",
+       changes_numbers=False,
        why="each moves every peak, and rietx refines its own zero and "
            "displacement against the pattern, so the file's correction is not "
            "carried and the positions it explained are not",
@@ -249,6 +264,7 @@ FEATURES: tuple[Feature, ...] = (
        "capillary_diameter_mm", "capillary_parallel_beam",
        "capillary_divergent_beam", "capillary_u_cm_inv",
        "brindley_spherical_r_cm", "aberration_range_change_allowed",
+       changes_numbers=True,
        why="the correction's parameters are the author's model of the "
            "specimen, and they are not transferable term for term",
        # §19.3.8 (intensity corrections), §19.3.6's Brindley macro and
@@ -264,6 +280,7 @@ FEATURES: tuple[Feature, ...] = (
                "Cylindrical_2Th_Correction")),
     _f("preferred orientation", Stance.REPORTED,
        "a texture model", "normals_plot", "normals_plot_min_d",
+       changes_numbers=True,
        why="this reader translates neither a March-Dollase correction nor a "
            "spherical-harmonics one into rietx's.  The Technical Reference "
            "cites Järvinen (1993) for its harmonics but states neither their "
@@ -275,6 +292,7 @@ FEATURES: tuple[Feature, ...] = (
                "PO_Spherical_Harmonics")),
     _f("spherical-harmonics series", Stance.REPORTED,
        "a spherical-harmonics function of hkl", "spherical_harmonics_hkl",
+       changes_numbers=True,
        why="an equation uses its value, for a texture through scale_pks or "
            "for hkl-dependent broadening, and this reader translates neither "
            "use, so what that equation explained is dropped"),
@@ -285,6 +303,7 @@ FEATURES: tuple[Feature, ...] = (
        "ai_closest_N", "ai_radius", "ai_exclude_eq_0", "ai_only_eq_0",
        "box_interaction", "grs_interaction", "no_self_interaction",
        "from_N", "to_N", "qi", "qj", "sites_flatten", "sites_flatten_tol",
+       changes_numbers=True,
        why="a penalty is an equation over the file's own parameter names, which "
            "this reader does not translate; rietx states one as an "
            "ExpressionRestraint",
@@ -298,29 +317,40 @@ FEATURES: tuple[Feature, ...] = (
        "omit_hkls", "hkl_plane", "hkl_Re_Im", "str_hkl_angle",
        "i_on_error_ratio_tolerance", "num_highest_I_values_to_keep",
        "default_I_attributes", "siv_s1_s2",
+       changes_numbers=True,
        why="these select or weight individual reflections, which changes what "
            "the refinement fitted"),
     _f("scattering factors", Stance.REPORTED,
        "a scattering-factor override",
        "f0_f1_f11_atom", "no_f11", "normalize_FCs", "Flack",
        "d_spacing_to_energy_in_eV_for_f1_f11",
+       changes_numbers=True,
        why="rietx resolves f0 and the anomalous terms from its own tables, so "
            "an override in the file does not reach the built model"),
     _f("site multiplicity", Stance.REPORTED,
        "an explicit site multiplicity or position count",
-       "num_posns", "rand_xyz", "inter", "adps_scale", "min_r", "max_r",
+       "num_posns", "rand_xyz", "inter", "min_r", "max_r",
        "co", "track",
+       changes_numbers=False,
        why="rietx takes multiplicity from the space group and the site's own "
-           "Wyckoff position, so a stated count is not read"),
+           "Wyckoff position, so a stated count is not read. TOPAS updates "
+           "`num_posns` itself when a run ends, so a refined file holds one"),
+    _f("displacement scale", Stance.REPORTED,
+       "a scale on a site's displacement parameters", "adps_scale",
+       changes_numbers=True,
+       why="the reader takes the site's displacement as written, without the "
+           "factor"),
     _f("phase scaling", Stance.REPORTED,
        "a scale modifier or a conditional phase",
        "scale_pks", "scale_phase_X", "auto_scale", "remove_phase",
        "amorphous_phase", "degree_of_crystallinity", "del_approx",
+       changes_numbers=True,
        why="each changes what the phase contributes to the pattern, so the "
            "imported scale is the file's number without the modifier that "
            "acted on it"),
     _f("emission profile", Stance.REPORTED,
        "an emission profile this reader does not read",
+       changes_numbers=False,
        why="`emission_macro`, `anode` and `emission_lines` are read from the "
            "`CuKa5`-style macros and from `la`/`lo` lines, so a profile stated "
            "through this macro leaves all three empty and the wavelength has to "
@@ -333,6 +363,7 @@ FEATURES: tuple[Feature, ...] = (
                "FeKb4_Holzer", "MnKb5_Holzer", "NiKb4_Holzer")),
     _f("cell mass, volume and weight percent", Stance.REPORTED,
        "a phase's cell mass, cell volume and weight percent stated through MVW",
+       changes_numbers=False,
        why="this reader reads `weight_percent` as a keyword only, so a weight "
            "percent stated as the macro's third argument does not reach the "
            "phase's `weight_percent`",

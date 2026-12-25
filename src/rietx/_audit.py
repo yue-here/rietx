@@ -936,7 +936,10 @@ ROWS: tuple[Row, ...] = (
                   'with no threshold and no record. FullProf, TOPAS and the rest not checked.'),
         grounds=("The act, putting a symmetry-fixed angle on its symmetry value, is GSAS-II's by "
                  "default; the band it acts in is CIF_ANGLE_CORRECT_MAX_DEG's row, and past it "
-                 'the reader refuses rather than chooses.')),
+                 'the reader refuses rather than chooses.'),
+        response="warning",
+        responds=("check the angle against its source before quoting the cell; if the deviation is"
+                  " real, use a space group that leaves the angle free")),
     Row("CIF_CELL_FILLED_FROM_SYMMETRY", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("compare the cell with the source of the file: the values named were "
@@ -3203,7 +3206,11 @@ ROWS: tuple[Row, ...] = (
                  "base site's decision rests on INTEGRAL_TOL, which has its own row. For "
                  "counts/us/uAh a refiner could weight by sqrt(y/W), right up to a constant; "
                  "the reader does not, because the constant, and so the one-count floor, is "
-                 "unknown.")),
+                 "unknown."),
+        response="warning",
+        responds=("re-export in counts or supply esds before quoting an esd or an intensity, scale"
+                  " or fraction, unless one constant factor divided every point"),
+        scope=('all',)),
     Row("PATTERN_MAY_BE_PEAK_LIST", "code", tier=1, ambiguity=3,
         evidence=("warning; fires when the ASCII reader opened a file named .pks or .udi, a "
                   "peak list's suffix, and its steps differ by more than its printing explains "
@@ -3303,7 +3310,7 @@ ROWS: tuple[Row, ...] = (
         scope=('all',)),
     Row("PATTERN_SIGMA_CONSTANT", "code", tier=1, ambiguity=3,
         evidence=('warning; fires exactly when every sigma of the pattern holds one value '
-                  '(readers.py:194-215), a test of equality with no threshold. It changes '
+                  '(readers._constant_sigma_diagnostics), a test of equality with no threshold. It changes '
                   'nothing: the sigma is kept and the fit is unweighted, whichever reader '
                   'produced the column (readers.py hook, io/CLAUDE.md § σ). Whether the constant '
                   'is a placeholder (issue #266: xy adopted a third column of 1.0) or a real '
@@ -3313,7 +3320,11 @@ ROWS: tuple[Row, ...] = (
                   'and gsas); silent on all 13 real fixtures '
                   '(::test_no_real_fixture_trips_a_check_on_what_its_reader_hands_back)'),
         grounds=('The statistic is arithmetic and the package acts on nothing; it reports the '
-                 'number with its meaning (Rule 1, third kind).')),
+                 'number with its meaning (Rule 1, third kind).'),
+        response="warning",
+        responds=("confirm the constant sigma is the measured error; if it is a placeholder, set "
+                  "pattern.sigma = None and refit before quoting a cell, coordinate, scale or Biso"),
+        scope=('all',)),
     Row("PATTERN_SIGMA_NONPOSITIVE", "code", tier=1, ambiguity=1,
         evidence=("warning; arithmetic, no threshold: fires exactly when a file's σ column "
                   "holds an entry of zero or below, the count, how many record y = 0 and the "
@@ -3501,7 +3512,10 @@ ROWS: tuple[Row, ...] = (
                   'not checked. '
                   'tests/test_readers.py::test_an_unrecognisable_axis_is_read_as_two_theta_and_says_so'),
         grounds=('The same default GSAS-II applies, plus a stated report; the data cannot rank '
-                 'the alternatives, so the number is reported with its meaning.')),
+                 'the alternatives, so the number is reported with its meaning.'),
+        response="warning",
+        responds="check that the file's axis is 2θ in degrees before quoting a cell",
+        scope=('all',)),
     Row("PATTERN_X_AXIS_IMPLAUSIBLE", "code", tier=1, ambiguity=3,
         evidence=('warning; fires when the x axis of a 2theta pattern starts at or below 0 '
                   'degrees and some points are at or below 0 (readers.py:243-278). Nothing is '
@@ -3515,7 +3529,11 @@ ROWS: tuple[Row, ...] = (
                   'readable files of tests/data none fires and the smallest start is 0.4995 '
                   'degrees (probe, 2026-11-17)'),
         grounds=('The 0 degrees bound is the direct beam, physics; the code acts on nothing and '
-                 'states the number with what to do next.')),
+                 'states the number with what to do next.'),
+        response="warning",
+        responds=("confirm the axis is 2θ, then exclude the named interval before quoting a cell, "
+                  "scale or width"),
+        scope=('all',)),
     Row("PATTERN_ZERO_WEIGHT_EXCLUDED", "code", tier=2, ambiguity=1,
         evidence=("info; fires exactly when a reader excluded points of no weight, and a "
                   "point of weight 0 adds nothing to sum(w r^2). Two of its sites read the "
@@ -3719,21 +3737,29 @@ ROWS: tuple[Row, ...] = (
                   "which is zero or less; fires exactly then (refine.py "
                   "_qpa_unavailable_diagnostics)")),
     Row("RAS_ATTENUATOR_PRESENT", "code", tier=2, ambiguity=3,
-        evidence=('warning; fires when a Rigaku .ras or .rasx third column (the attenuator '
-                  'factor) is not 1 over some finite points (ras.py:187-215, shared with rasx). '
-                  'The factor is not applied and sigma is not routed through it: column 2 is '
-                  'read as stored. This one is NOT measured: the structural test (which of raw '
-                  'or product runs continuously across a transition) needs a file where the '
-                  'column varies, and the five obtainable files all hold it constant (1.0 in '
-                  'four, 0.0 in one synthetic; tests/data/README.md 829-833; ras.py docstring). '
-                  'So the convention is open and the reader says so. The act taken, reading '
-                  'column 2 as stored and ignoring column 3, is what GSAS-II 5.8.4 does by '
-                  'default (G2pwd_rigaku.py:222-240 reads columns 0 and 1 only, weights '
-                  '1/max(1,y)); the other formats differ (xrdml applies, brml leaves y alone) '
-                  'because those were measured. FullProf, TOPAS: not checked. '
-                  'tests/test_readers.py::test_an_attenuator_column_is_reported_and_never_applied'),
+        evidence=("warning; fires when a Rigaku .ras or .rasx third column (the attenuator factor)"
+                  " takes more than one value along the scan (ras.rigaku_attenuator, shared with "
+                  "rasx). One factor over the whole scan scales every point alike, so it leaves "
+                  "every ratio inside the scan as it was and is read in silence (WP-2004: the one "
+                  "bundled file that fired, synthetic, holds 0.0 throughout). The factor is not "
+                  "applied and sigma is not routed through it: column 2 is read as stored. This "
+                  "one is NOT measured: the structural test (which of raw or product runs "
+                  "continuously across a transition) needs a real file where the column varies, "
+                  "and the five obtainable files all hold it constant (1.0 in four, 0.0 in one "
+                  "synthetic; tests/data/README.md; ras.py docstring). Reading column 2 as stored "
+                  "and ignoring column 3 is what GSAS-II 5.8.4 does by default "
+                  "(G2pwd_rigaku.py:222-240 reads columns 0 and 1 only, weights 1/max(1,y)), and "
+                  "it says nothing; the other formats differ (xrdml applies, brml leaves y alone) "
+                  "because those were measured. FullProf, TOPAS: not checked. "
+                  "tests/test_readers.py::test_the_attenuator_column_is_reported_here_exactly_as_in_ras,"
+                  " ::test_a_constant_attenuator_column_is_read_in_silence"),
         grounds=('Not applying is the established default and the one the unmeasured case '
-                 'permits; the report states that the convention is unresolved.')),
+                 'permits; the report states that the convention is unresolved.'),
+        response="warning",
+        responds=("check the export against the instrument software before quoting a scale, "
+                  "fraction or Biso, since the relative intensities of the named points are "
+                  "unverified"),
+        scope=('all',)),
     Row("READER_OPTION_IGNORED", "code", tier=1, ambiguity=1,
         evidence=("info; fires exactly when a reader option is passed that the chosen format's "
                   'options tuple does not contain, and it is not applied (base.py:279-292). An '
@@ -4594,34 +4620,57 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing, where the bank's channels hold counts; if the export had already "
                   "divided by the bin width, declare intensity_basis='density' and refit")),
     Row("TOPAS_BLOCK_SKIPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at topas.py:3814 and :3262: a str block that states no '
-                  'phase_name or no space_group is skipped as a phase, recorded on '
-                  'model.skipped_blocks with what it lacked and carried, and reported; '
-                  'to_structure then refuses to build while other phases would (weight fractions '
-                  'would not sum), so nothing is dropped in silence'),
-        grounds='The block cannot be named a phase; the report and the later refusal are exact.'),
+        evidence=("read the site in topas.read_topas_inp: a str block that states no phase_name or"
+                  " no space_group is skipped as a phase, recorded on model.skipped_blocks with "
+                  "what it lacked and carried, and reported. to_structure then refuses to build "
+                  "while other phases would, where the block carries a cell or a site (weight "
+                  "fractions would not sum); for a block carrying neither, this report is the only"
+                  " word"),
+        grounds='The block cannot be named a phase; the report and the later refusal are exact.',
+        response="warning",
+        responds=("add the named line to the block and read again; quote no phase fraction from "
+                  "this file until then"),
+        scope=('all',)),
     Row("TOPAS_CELL_COUPLING_DROPPED", "code", tier=1, ambiguity=1,
         evidence=('read the site at topas.py:3717: fires when a cell tie (b = Get(a)) is copied '
                   'as a value and the space group does not tie the edges; silent where '
                   '_symmetry_reproduces says it does (tests/test_projects_topas.py:3696-3733); '
                   'the model has no tie field, so the loss is forced and the restoring call is '
                   'named'),
-        grounds='The model cannot hold the tie, and the report is raised only where it is lost.'),
+        grounds='The model cannot hold the tie, and the report is raised only where it is lost.',
+        response="warning",
+        responds=("tie the named cell edges before fitting, or quote the cell as refined without "
+                  "the file's tie")),
     Row("TOPAS_FEATURES_NOT_IMPORTED", "code", tier=1, ambiguity=1,
-        evidence=('read the two sites at topas.py:3732 (constructs coverage.py declares '
-                  'REPORTED) and :3743 (calls the file makes without a definition and the table '
-                  "has no row for); the stance table is completeness-tested against the format's "
-                  'phase scope (coverage.PHASE_SCOPE, tests/test_projects_topas.py)'),
-        grounds='A per-construct declaration, each stated in coverage.py with its own reason.'),
+        evidence=("read the two sites in topas.read_topas_inp. The first names the constructs "
+                  "coverage.py declares REPORTED with changes_numbers=True, the ones whose loss "
+                  "changes the computed intensities or the refined structure (a texture, a "
+                  "specimen correction, a restraint, a scale modifier). The rest (peak shape, "
+                  "widths, 2θ corrections, emission profile) stay on model.coverage alone, because"
+                  " rietx fits its own and every .inp states a peak shape: it fired on 5 of the 7 "
+                  "bundled .inp files before WP-2004 and on 1 after. The second names calls the "
+                  "file makes without a definition and the table has no row for. The stance table "
+                  "is completeness-tested against the format's phase scope (coverage.PHASE_SCOPE, "
+                  "tests/test_projects_topas.py)"),
+        grounds='A per-construct declaration, each stated in coverage.py with its own reason.',
+        response="warning",
+        responds=("restate each named construct in rietx, or quote no fraction, Biso, occupancy or"
+                  " coordinate as the file's model; check the spelling of an unread macro"),
+        scope=('all',)),
     Row("TOPAS_FEATURE_REFUSED", "code", tier=1, ambiguity=1,
-        evidence=('read the two sites at topas.py:3752 (constructs coverage.py declares REFUSED, '
-                  'each with a stated reason: a rigid body generates coordinates, occ_merge '
-                  'couples occupancies, a stacking-fault phase does not diffract from its cell) '
-                  'and :3761 (a time-of-flight dataset, issue #193: the build models '
-                  'constant-wavelength only); to_structure refuses to build without them, so the '
-                  "diagnostic is the reader's early notice"),
+        evidence=("read the two sites in topas.read_topas_inp: constructs coverage.py declares "
+                  "REFUSED, each with a stated reason (a rigid body generates coordinates, "
+                  "occ_merge couples occupancies, a stacking-fault phase does not diffract from "
+                  "its cell), and a time-of-flight bank whose own constructs "
+                  "topas_tof.to_tof_refinement refuses. to_structure refuses to build without the "
+                  "first kind, so the diagnostic is the reader's early notice, and model.phases "
+                  "still shows numbers that read as a free-atom model"),
         grounds=('Building without the construct would misrepresent the file, which is an '
-                 'exactness reason and not a threshold.')),
+                 'exactness reason and not a threshold.'),
+        response="warning",
+        responds=("quote no occupancy, coordinate or fraction from model.phases as a free-atom "
+                  "model, since no structure builds from the named phases"),
+        scope=('all',)),
     Row("TOPAS_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=('read the site at topas.py:5329: fires when a written phase carries a texture, '
                   'extinction or magnetic-only width the writer does not state (extinction and '
@@ -4629,14 +4678,21 @@ ROWS: tuple[Row, ...] = (
                   'states none of them and TOPAS computes each phase without them; names the '
                   'phases and terms'),
         grounds=('The writer has no TOPAS statement for them, so the omission is forced and '
-                 'listed.')),
+                 'listed.'),
+        response="warning",
+        responds=("state the named terms in TOPAS before quoting a scale, Biso, width or fraction "
+                  "it refines from this file")),
     Row("TOPAS_FIRST_RUN_READ", "code", tier=1, ambiguity=1,
         evidence=('read the site at topas.py:3693: fires when a #if or #elseif tests Run_Number '
                   'and the file states num_runs other than 1 (or one the reader cannot '
                   "evaluate); the branches are read as Run_Number 0 reads them, TOPAS's own "
                   'first run (tests/test_projects_topas.py:1910-1914)'),
         grounds=('Run_Number starts at 0 in TOPAS, and a file with no num_runs has only that '
-                 'run.')),
+                 'run.'),
+        response="warning",
+        responds=("read the Run_Number branches; if they gate phases or values, quote no cell, "
+                  "scale or coordinate of this model for any run but the first"),
+        scope=('all',)),
     Row("TOPAS_MAGNETIC_GROUP_READ", "code", tier=1, ambiguity=1,
         evidence=("read the site at topas.py:4102: fires when the magnetic group is the file's "
                   'own mag_space_group number resolved to BNS/OG operators in the standard '
@@ -15254,9 +15310,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: points at the model and the start, and at the run's other "
                   "findings; picks no cause")),
     Row("RAS_ATTENUATOR_PRESENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=('says to check the export against the instrument software before trusting the '
-                  'relative intensities of the named points; it prescribes neither convention '
-                  'and takes no action (ras.py:214-215)')),
+        evidence=("says to check the export against the instrument software before quoting a "
+                  "scale, fraction or Biso; it prescribes neither convention and takes no action "
+                  "(ras.rigaku_attenuator)")),
     Row("READER_OPTION_IGNORED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('says to drop the option or run identify_format to see which reader claimed '
                   'the file; both are the arithmetic remedy for an option the format does not '
@@ -15472,8 +15528,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("read topas.py:3717: 'Tie <key> to <source> on the refinement before you fit', "
                   'the restoring call with the two names')),
     Row("TOPAS_FEATURES_NOT_IMPORTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
-        evidence=('read the two sites (topas.py:3732, :3743): point to model.coverage and, for '
-                  'an unread call, check the name for a misspelling')),
+        evidence=("read the two sites in topas.read_topas_inp: restate the named constructs before"
+                  " quoting a number they bear on, and, for an unread call, check the name for a "
+                  "misspelling")),
     Row("TOPAS_FEATURE_REFUSED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=('read the two sites (topas.py:3752, :3761): point to model.phases and '
                   'model.time_of_flight for what the file states')),
@@ -15744,7 +15801,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "BOUND_HIT",
     "BRINDLEY_OUTSIDE_REGIME",
     "CELL_RUNAWAY",
-    "CIF_CELL_ANGLE_CORRECTED",
     "CIF_MAGNETIC_NUMBER_MISMATCH",
     "CIF_MAGNETIC_SYMMFORM",
     "COVARIANCE_DIRECTION_DISCARDED",
@@ -15811,10 +15867,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "PARAMETRIC_FORM_REJECTED",
     "PARAMETRIC_TARGET_UNSEEN",
     "PATTERN_DEAD_CHANNELS",
-    "PATTERN_INTENSITY_SCALED",
-    "PATTERN_SIGMA_CONSTANT",
-    "PATTERN_X_AXIS_ASSUMED",
-    "PATTERN_X_AXIS_IMPLAUSIBLE",
     "PAWLEY_OFF_DATA_RIDGED",
     "PEAK_ASYMMETRY_UNMODELLED",
     "PEAK_AXIAL_TAIL",
@@ -15832,7 +15884,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "QPA_ESD_UNAVAILABLE",
     "QPA_FRACTION_RANGE",
     "QPA_UNAVAILABLE",
-    "RAS_ATTENUATOR_PRESENT",
     "RECIPE_FLAG_DROPPED",
     "RECIPE_NOTHING_REFINED",
     "RECIPE_SCHEMA_UNTESTED",
@@ -15846,11 +15897,5 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "STAGE_PATH_UNKNOWN",
     "STEPHENS_STRAIN_NOT_POSITIVE",
     "TEXTURE_NOT_POSITIVE",
-    "TOPAS_BLOCK_SKIPPED",
-    "TOPAS_CELL_COUPLING_DROPPED",
-    "TOPAS_FEATURES_NOT_IMPORTED",
-    "TOPAS_FEATURE_REFUSED",
-    "TOPAS_FIELD_NOT_WRITTEN",
-    "TOPAS_FIRST_RUN_READ",
     "TOPAS_MOMENT_G_HELD",
 )

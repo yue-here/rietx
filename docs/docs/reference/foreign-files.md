@@ -165,6 +165,7 @@ The types live in `rietx.io.projects.coverage`.
 | `Feature.name`, `Feature.what`, `Feature.why` | one construct, what it is, and the argument for its stance |
 | `Feature.stance`, `Feature.keywords` | the stance, and the format keywords it governs |
 | `Feature.macros` | the library macros that state the same construct |
+| `Feature.changes_numbers` | for a reported construct, whether losing it changes a number of the built structure, and so raises a warning. `None` on every other stance |
 | `Hit.feature`, `Hit.keywords`, `Hit.phases` | one construct met in a file, the keywords and macros the file actually wrote, and the phases that stated it |
 | `Coverage.reported`, `Coverage.refused` | the hits of each kind |
 | `Coverage.partial` | whether the file states anything about the model this import does not carry: a reported or refused hit, or an unread call |
@@ -173,7 +174,8 @@ The types live in `rietx.io.projects.coverage`.
 
 A bare keyword spelt wrongly, such as `lor_fwhmm 0.1`, is not caught by `Coverage.unread_calls`.
 
-The read names each reported construct, and each unread call, in [`TOPAS_FEATURES_NOT_IMPORTED`](diagnostics-projects.md#topas_features_not_imported).
+The read warns with [`TOPAS_FEATURES_NOT_IMPORTED`](diagnostics-projects.md#topas_features_not_imported) of each unread call, and of each reported construct whose loss changes the calculated intensities or the refined structure: a texture, a specimen correction, a restraint, a reflection control, a scattering-factor override, a scale modifier.
+A peak shape, a width, a 2θ correction or an emission profile is on `Coverage.reported` alone, because rietx fits its own.
 It names a refused one in [`TOPAS_FEATURE_REFUSED`](diagnostics-projects.md#topas_feature_refused) and returns the model, so the numbers stay readable on `TopasModel.phases`.
 `to_structure` then raises, naming the file and the construct, for any phase being built that states it.
 The constructs this build refuses are a rigid body, merged occupancies (`occ_merge`), a scaled occupancy (`scale_occ`), stacking faults and a magnetic-only phase (`mag_only`), because each would read back as numbers that describe another model.

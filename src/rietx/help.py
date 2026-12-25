@@ -4843,9 +4843,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "left with negative values by a subtraction. The file gives no usable esds, "
             "so the weights fall back to Poisson statistics. Those suit counts and are "
             "wrong by the square root of whatever divided them: a counting time is one "
-            "factor for the whole pattern, a channel width can vary along it. The fit "
-            "runs, but quote no esds or χ² from it unless you re-export in counts or "
-            "supply the esds."
+            "factor for the whole pattern, a channel width can vary along it. One "
+            "constant factor leaves the refined values and their esds as they were and "
+            "changes only χ². The reader cannot tell which case this is, so re-export in "
+            "counts or supply the esds before you quote either."
         ),
     ),
     "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(
@@ -4923,7 +4924,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The error estimate is identical on every point, so every point gets equal "
             "weight and the fit is unweighted. The reader kept the values, because a "
             "uniform error is legal. Goodness of fit and χ² mean something only if every "
-            "point has that error. A placeholder in the error field is the usual cause."
+            "point has that error. A placeholder in the error field is the usual cause. "
+            "If it is one, set the pattern's error estimate to None and refit, which "
+            "weights by counting statistics."
         ),
     ),
     "PATTERN_SIGMA_FROM_DENSITY": HelpEntry(
@@ -5417,12 +5420,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "RAS_ATTENUATOR_PRESENT": HelpEntry(
         title="An attenuator factor was found and not applied",
         description=(
-            "The Rigaku file carries an attenuator factor that differs from one over "
-            "some points. No specification says whether the stored intensity already "
+            "The Rigaku file carries an attenuator factor that changes along the "
+            "scan. No specification says whether the stored intensity already "
             "includes it, and applying it twice or not at all are both wrong. The reader "
             "left the intensities alone. Esds are affected too, so check the export "
-            "against the instrument software before you trust the relative heights of "
-            "those points."
+            "against the instrument software before you quote a scale, a phase fraction "
+            "or a displacement. A factor that is the same at every point is not "
+            "reported, but it does make the scale differ from one scan of a series to "
+            "the next."
         ),
     ),
     "READER_OPTION_IGNORED": HelpEntry(
@@ -6226,12 +6231,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_FEATURES_NOT_IMPORTED": HelpEntry(
         title="The TOPAS import is partial",
         description=(
-            "A TOPAS input states more than a structure, such as peak shapes, "
-            "broadening, corrections, restraints and library macros. The import carries "
-            "the structure and reports the rest. The cell and coordinates are the file's "
-            "values. An Rwp from rietx's own profile model is not comparable with the "
-            "file's. A call to a macro the file never defines looks like a spelling "
-            "error, and it is reported too."
+            "The file states something that changes the calculated intensities or the "
+            "refined structure, such as a texture, an absorption correction, a restraint "
+            "or a scale modifier, and the import does not carry it. The cell and "
+            "coordinates are the file's values, but the model around them is not. "
+            "Restate what is named before you quote a fraction, a displacement or an "
+            "occupancy as the file's. A call to a macro the file never defines looks "
+            "like a spelling error, and it is reported too. The peak shape, the widths "
+            "and the peak-position corrections are not named, because rietx fits its "
+            "own. The parsed model's coverage lists those as well."
         ),
     ),
     "TOPAS_FEATURE_REFUSED": HelpEntry(
@@ -6240,8 +6248,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The file states a construct that would misrepresent the refinement if it "
             "were left out. Examples are a rigid body, a stacking-fault model, a "
             "magnetic structure and time-of-flight data. The reader parses the file and "
-            "keeps its numbers, but building a structure refuses. Read the parsed phases "
-            "for what the file states."
+            "keeps its numbers, but building a structure refuses. The parsed phases show "
+            "what the file states. Do not quote an occupancy, a coordinate or a fraction "
+            "from them as an ordinary model of free atoms."
         ),
     ),
     "TOPAS_FIELD_NOT_WRITTEN": HelpEntry(
@@ -6251,7 +6260,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "TOPAS file. Examples are extinction, magnetic-only widths, texture and a "
             "preferred orientation. TOPAS computes those phases without them, so its "
             "pattern and its fit differ from rietx's. State the terms in TOPAS before "
-            "you compare."
+            "you quote a number it refines from this file."
         ),
     ),
     "TOPAS_FIRST_RUN_READ": HelpEntry(

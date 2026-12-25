@@ -2595,6 +2595,119 @@ def _prm_lost_silent() -> list:
     return _prm_lost(0.0)
 
 
+def _read_written(name: str, write, **options) -> list:
+    """What ``read_pattern`` says of the file ``write(path)`` makes."""
+    from rietx.io.readers import read_pattern
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / name
+        write(path)
+        read_pattern(path, diagnostics=found, **options)
+    return found
+
+
+def _ras_counts(divisor: float) -> list:
+    """Counts divided by ``divisor`` under a "counts" label, with no time."""
+    from tests.test_readers import write_ras
+
+    rows = [(f"{10 + 0.02 * i:.5f}", f"{(400 + 37 * i) / divisor:.4f}", "1.0")
+            for i in range(12)]
+    return _read_written("scan.ras", lambda p: write_ras(p, rows))
+
+
+def _chi_axis(label: str) -> list:
+    from tests.test_readers import write_chi
+
+    return _read_written("s.chi", lambda p: write_chi(p, label, [1.0, 2.0], [1.0, 2.0]))
+
+
+def _xy_from(start: float) -> list:
+    from tests.test_readers import write_xy
+
+    tt = [start + 0.5 * i for i in range(12)]
+    return _read_written("s.xy", lambda p: write_xy(p, tt, [500.0 + i for i in range(12)]))
+
+
+def _rasx_attenuator(*factors: float) -> list:
+    from tests.test_readers import write_rasx
+
+    rows = [(10.0 + 0.02 * i, 5.0 + i, f) for i, f in enumerate(factors)]
+    return _read_written("attn.rasx", lambda p: write_rasx(p, [{"rows": rows}]))
+
+
+def _rasx_attenuator_silent() -> list:
+    """No attenuator, and one that is in for the whole scan."""
+    return _rasx_attenuator(1.0, 1.0, 1.0) + _rasx_attenuator(10.0, 10.0, 10.0)
+
+
+def _cif_beta(beta: float) -> list:
+    """An orthorhombic phase whose file prints ``beta``."""
+    from tests.test_robustness_external import ORTHO_CIF
+
+    return _read_cif(ORTHO_CIF.format(beta=beta))
+
+
+def _topas_read(text: str) -> list:
+    """``read_topas_inp``'s diagnostics for ``text``."""
+    from rietx.io.projects.topas import read_topas_inp
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "s.inp"
+        path.write_text(text, encoding="utf-8", newline="\n")
+        read_topas_inp(path, diagnostics=found)
+    return found
+
+
+def _topas_plain(extra: str = "") -> list:
+    from tests.test_projects_topas import _PLAIN
+
+    return _topas_read(_PLAIN + extra)
+
+
+def _topas_features_silent() -> list:
+    """A peak shape, a size, a zero error and the ``num_posns`` TOPAS writes back,
+    which every refined file states and rietx fits or derives for itself."""
+    from tests.test_projects_topas import _ONE_PHASE, _XDD
+
+    return (_topas_read(_XDD + "Zero_Error(@, 0.01)\n" + _ONE_PHASE
+                        + "CS_L(csl, 150)\n")
+            + _topas_plain("TCHZ_Peak_Type(@, 0, @, 0, @, 0.01, @, 0, @, 0.05, @, 0)\n")
+            + _topas_read(_ONE_PHASE.replace("x 0 y", "num_posns 1 x 0 y")))
+
+
+def _topas_cell(space_group: str) -> list:
+    """``b`` copied from ``a`` in the file, under ``space_group``."""
+    from tests.test_projects_topas import _cell_of
+
+    with tempfile.TemporaryDirectory() as tmp:
+        return _cell_of(pathlib.Path(tmp), "tie.inp", "",
+                        "a @ 5.0\nb = Get(a);\nc @ 7.0\nal 90 be 90 ga 90",
+                        sg=space_group)[1]
+
+
+def _topas_runs(runs: int) -> list:
+    """A phase scale inside a ``Run_Number`` branch, in a file of ``runs`` runs."""
+    return _topas_read(f"num_runs = {runs};\n"
+                       "#if (Run_Number == 0)\nprm s 1\n#endif\n"
+                       'str\nphase_name "A"\nspace_group "P1"\na 4.0\n'
+                       "site A1 x 0 y 0 z 0 occ Na+1 1 beq b 0.5\n")
+
+
+def _topas_written(extinction: float) -> list:
+    """``write_topas_inp``'s report for a phase with this extinction."""
+    import rietx as rx
+    from rietx.io.projects.topas import from_structure
+    from tests.test_projects_topas import _cubic_al
+
+    structure = _cubic_al()
+    structure.phases[0].extinction = rx.Parameter(value=extinction, min=0.0)
+    out: list = []
+    from_structure(structure, diagnostics=out)
+    return out
+
+
 SILENCE: dict[str, Pair] = {
     "BACKGROUND_POINT_ABOVE_DATA": Pair(
         _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
@@ -2608,6 +2721,9 @@ SILENCE: dict[str, Pair] = {
     "BANK_SIGMA_SUSPECT": Pair(
         lambda: _sigma_scatter(2.0), lambda: _sigma_scatter(1.0),
         "report/tof_banks.sigma_suspect on a stub bank"),
+    "CIF_CELL_ANGLE_CORRECTED": Pair(
+        functools.partial(_cif_beta, 90.002), functools.partial(_cif_beta, 90.0),
+        "tests/test_robustness_external.py::test_a_reported_refined_angle_is_corrected_and_named"),
     "CIF_CELL_FILLED_FROM_SYMMETRY": Pair(
         _cell_filled_fires, _cell_filled_silent, "tests/test_cif_cell_filled.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
@@ -2681,6 +2797,21 @@ SILENCE: dict[str, Pair] = {
     "LINEAR_RESTRAINT_STALE": Pair(
         functools.partial(_linear_stale, 0.9), functools.partial(_linear_stale, 1.0),
         "tests/test_linear_restraint.py"),
+    "PATTERN_INTENSITY_SCALED": Pair(
+        functools.partial(_ras_counts, 7.3), functools.partial(_ras_counts, 1.0),
+        "tests/test_reader_notes.py::_scaled"),
+    "PATTERN_SIGMA_CONSTANT": Pair(
+        functools.partial(_sigma_xye, [1.0] * 12), functools.partial(_sigma_xye, _SIGMA_OK),
+        "tests/test_readers_robust.py::test_a_constant_sigma_is_kept_and_reported"),
+    "PATTERN_X_AXIS_ASSUMED": Pair(
+        functools.partial(_chi_axis, "Angle"), functools.partial(_chi_axis, "2-Theta Angle (Degrees)"),
+        "tests/test_readers.py::test_an_unrecognisable_axis_is_read_as_two_theta_and_says_so"),
+    "PATTERN_X_AXIS_IMPLAUSIBLE": Pair(
+        functools.partial(_xy_from, -1.0), functools.partial(_xy_from, 0.5),
+        "tests/test_readers_robust.py::test_an_axis_reaching_zero_is_read_and_reported"),
+    "RAS_ATTENUATOR_PRESENT": Pair(
+        functools.partial(_rasx_attenuator, 1.0, 10.0, 1.0), _rasx_attenuator_silent,
+        "tests/test_readers.py::test_the_attenuator_column_is_reported_here_exactly_as_in_ras"),
     "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": Pair(
         functools.partial(_restraint_dropped, "lebail", "phases.0.cell.a"),
         functools.partial(_restraint_dropped, "rietveld", "phases.0.cell.a"),
@@ -2732,6 +2863,24 @@ SILENCE: dict[str, Pair] = {
         _sub_poisson_fires, _sub_poisson_silent, "tests/test_reader_hdf5.py"),
     "PATTERN_INTENSITY_BASIS_UNKNOWN": Pair(
         _basis_unknown_fires, _basis_unknown_silent, "tests/test_tof_intensity_basis.py"),
+    "TOPAS_BLOCK_SKIPPED": Pair(
+        functools.partial(_topas_plain, "str\na 4.0\nb 4.0\nc 4.0\n"), _topas_plain,
+        "tests/test_projects_topas.py::test_the_skipped_block_reports_through_the_channel_but_still_refuses_at_build"),
+    "TOPAS_CELL_COUPLING_DROPPED": Pair(
+        functools.partial(_topas_cell, "P m m m"), functools.partial(_topas_cell, "P 4/m m m"),
+        "tests/test_projects_topas.py::_cell_of"),
+    "TOPAS_FEATURES_NOT_IMPORTED": Pair(
+        functools.partial(_topas_plain, "Preferred_Orientation(@, 0.9, , 1 1 1)\n"), _topas_features_silent,
+        "tests/test_projects_topas.py::test_a_library_macro_is_named_as_a_partial_import"),
+    "TOPAS_FEATURE_REFUSED": Pair(
+        functools.partial(_topas_plain, 'occ_merge "A1" occ_merge_radius 0.5\n'), _topas_plain,
+        "tests/test_projects_topas.py::test_a_construct_whose_absence_would_misrepresent_the_file_refuses"),
+    "TOPAS_FIELD_NOT_WRITTEN": Pair(
+        functools.partial(_topas_written, 0.1), functools.partial(_topas_written, 0.0),
+        "tests/test_topas_whole_input.py"),
+    "TOPAS_FIRST_RUN_READ": Pair(
+        functools.partial(_topas_runs, 68), functools.partial(_topas_runs, 1),
+        "tests/test_projects_topas.py::test_a_run_number_condition_reads_the_first_run_and_says_so"),
     "VARIABLE_NOT_FREED": Pair(
         _not_freed_fires, _not_freed_silent,
         "tests/test_tie_expression.py, tests/test_parametric_expression.py"),

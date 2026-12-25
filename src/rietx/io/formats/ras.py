@@ -45,7 +45,7 @@ structural test that would settle it — whether the raw series or the product i
 the continuous one — needs a file where the column varies.  Every obtainable
 Rigaku file has it constant (five checked: 1.0 in four, 0.0 in one synthetic).
 So the reader matches the convention both other codes use, reads column 2, and
-says so whenever the column is not identically 1 (``RAS_ATTENUATOR_PRESENT``) —
+says so where the column changes along the scan (``RAS_ATTENUATOR_PRESENT``) —
 including that σ is affected, since √counts·attn ≠ √y.  Guessing here corrupts
 exactly the strong peaks Rietveld weights most.  ``.xrdml`` one module over
 *does* apply its attenuation factor, and the difference is evidence: a real file
@@ -187,7 +187,12 @@ def _count_time_s(header: dict[str, str]) -> float | None:
 
 def rigaku_attenuator(two_theta: np.ndarray, factors: np.ndarray | None, *,
                       path: Path, diagnostics: list[Diagnostic] | None) -> None:
-    """Say so when the attenuator column is present and not identically 1.
+    """Say so when the attenuator column changes along the scan.
+
+    One factor over the whole scan scales every point alike, so no intensity
+    ratio inside the scan rests on whether it was applied, and it is read in
+    silence.  Two scans of one series under different constant factors have
+    phase scales that do not compare, which one read cannot see.
 
     Never applied — see the module docstring.  Shared with ``.rasx``, which
     carries the same third column with the same unstated convention: this is one
@@ -200,20 +205,22 @@ def rigaku_attenuator(two_theta: np.ndarray, factors: np.ndarray | None, *,
     if factors is None or diagnostics is None:
         return
     # a row with no finite value is ``ascending``'s to drop and report (WP-2079)
-    off = (factors != 1.0) & np.isfinite(factors) & np.isfinite(two_theta)
-    if not off.any():
+    finite = np.isfinite(factors) & np.isfinite(two_theta)
+    distinct = np.unique(factors[finite])
+    if distinct.size < 2:
         return
+    off = finite & (factors != 1.0)
     affected = two_theta[off]
     diagnostics.append(Diagnostic(
         level="warning", code="RAS_ATTENUATOR_PRESENT",
         message=(f"{path.name} carries an attenuator factor that is not 1 over "
                  f"{int(off.sum())} point(s) at 2θ = {affected.min():.4g}–"
-                 f"{affected.max():.4g}°, taking "
-                 f"{len(np.unique(factors[off]))} distinct value(s). The "
-                 "factor was not applied."),
+                 f"{affected.max():.4g}°. It takes {distinct.size} values "
+                 "along the scan, and it was not applied."),
         where=["intensity", "sigma"],
         suggestion=("Check the export against the instrument software before "
-                    "you trust the relative intensities of these points.")))
+                    "you quote a scale, fraction or Biso: the relative "
+                    "intensities of these points are unverified.")))
 
 
 def _axis(header: dict[str, str], *, path: Path,
