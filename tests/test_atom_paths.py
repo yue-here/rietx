@@ -13,7 +13,7 @@ import pytest
 import rietx as rx
 from rietx import _atom_paths
 from rietx.io.projects.gsas2 import read_gsas2_gpx, to_structure
-from rietx.schemas.structure import BondRestraint, ValueRestraint
+from rietx.schemas.structure import ExpressionRestraint, LinearRestraint, ValueRestraint
 
 DATA = Path(__file__).parent / "data"
 
@@ -23,6 +23,10 @@ SRC = Path(rx.__file__).parent
 _SPELLED = re.compile(r"atoms\\\.\(?\\d|^(?:phases\.[^.\s]+)?\.?atoms\.\d+")
 #: Keys of a foreign document, which no parameter table holds (``io/recipe.py``).
 _FOREIGN = re.compile(r"^payload\.phases\.")
+
+
+#: The module itself, and the reader of documents whose paths count atoms (``migrate.LABEL_PATHS_SINCE``).
+_READERS = ("_atom_paths.py", "schemas/migrate.py")
 
 
 def _docstrings(tree: ast.AST) -> set[int]:
@@ -64,7 +68,7 @@ def _spellings(tree: ast.AST) -> list[int]:
 
 def test_no_other_module_spells_an_atom_path():
     found = [f"{path.relative_to(SRC).as_posix()}:{line}"
-             for path in sorted(SRC.rglob("*.py")) if path.name != "_atom_paths.py"
+             for path in sorted(SRC.rglob("*.py")) if path.relative_to(SRC).as_posix() not in _READERS
              for line in _spellings(ast.parse(path.read_text(encoding="utf-8")))]
     assert not found, ("build or read an atom's path with rietx._atom_paths:\n"
                        + "\n".join(found))
@@ -82,6 +86,7 @@ def test_the_scan_sees_each_way_of_spelling_one(code):
 def test_a_path_built_is_the_path_read_back():
     labels = ["O1", "O2", "O3"]
     for j, base in enumerate(_atom_paths.bases(2, labels)):
+        assert base == f"phases.2.atoms.{labels[j]}"
         at = _atom_paths.split(f"{base}.moment.dof0")
         assert (at.base, at.phase, at.rest) == (base, 2, "moment.dof0")
         assert _atom_paths.place(at.atom, labels) == j
@@ -97,63 +102,109 @@ def test_a_path_on_no_one_atom_is_none(path):
 
 def test_an_atom_the_phase_lacks_is_none():
     phases = [type("P", (), {"atoms": ["O1", "O2"]})()]
-    assert _atom_paths.locate("phases.0.atoms.1.biso", phases) == (0, 1)
-    assert _atom_paths.locate("phases.0.atoms.2.biso", phases) is None
-    assert _atom_paths.locate("phases.1.atoms.0.biso", phases) is None
+    assert _atom_paths.locate("phases.0.atoms.O2.biso", phases) == (0, 1)
+    assert _atom_paths.locate("phases.0.atoms.O3.biso", phases) is None
+    assert _atom_paths.locate("phases.1.atoms.O1.biso", phases) is None
+    assert _atom_paths.locate("phases.0.atoms.1.biso", phases) is None
     with pytest.raises(IndexError):
         _atom_paths.base(0, ["O1"], 1)
 
 
 def _refinement() -> tuple[rx.Refinement, rx.PatternData]:
-    """PbSO₄ with what reaches an atom by its path: an anisotropic site, a tie,
-    a hold, a value restraint and a bond."""
+    """PbSO₄ with what reaches an atom by its path: a tie, a hold, a value, a sum and a formula restraint."""
     phase = to_structure(read_gsas2_gpx(DATA / "gsas2_pbso4.gpx")).phases[0]
-    base = dict(zip([a.label for a in phase.atoms],
-                    _atom_paths.bases(0, phase.atoms), strict=True))
-    phase.restraints = [
-        ValueRestraint(path=f"{base['O5']}.biso", target=0.9, sigma=0.2),
-        BondRestraint(atom_i="S2", atom_j="O3", target=1.47, sigma=0.01)]
-    ref = rx.Refinement(rx.Structure(phases=[phase]),
-                        rx.Instrument.constant_wavelength_neutron(1.5), history=False)
+    phase.restraints = [ValueRestraint(path="phases.0.atoms.O5.biso", target=0.9, sigma=0.2)]
+    structure = rx.Structure(phases=[phase], restraints=[
+        LinearRestraint(terms=[("phases.0.atoms.O3.occ", 1.0), ("phases.0.atoms.O5.occ", 1.0)],
+                        target=2.0, sigma=0.01),
+        ExpressionRestraint(expression="max(0, b - 2)", paths={"b": "phases.0.atoms.O5.biso"}, sigma=0.1)])
+    ref = rx.Refinement(structure, rx.Instrument.constant_wavelength_neutron(1.5), history=False)
     tt = np.arange(10.0, 90.0, 0.1)
     y = 100.0 + 1e3 * np.asarray(ref.predict(tt))
-    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
-                          sigma=np.sqrt(y).tolist())
-    ref.set_values({f"{base['Pb1']}.biso": 0.8, f"{base['O4']}.occ": 0.97})
-    ref.tie(f"{base['O4']}.biso", f"{base['O3']}.biso")
-    ref.set_vary(["instrument.background.*", "phases.0.scale", "phases.0.cell.*", "phases.*.atoms.*.biso",
-                  "phases.*.atoms.*.dof.*"], True)
-    ref.hold(f"{base['S2']}.biso")
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(), sigma=np.sqrt(y).tolist())
+    ref.tie("phases.0.atoms.O4.biso", "phases.0.atoms.O3.biso")
+    ref.hold("phases.0.atoms.S2.biso")
     return ref, data
 
 
-def _answer(labels: bool) -> tuple[dict, float]:
+def _reordered(atoms: list) -> None:
+    atoms.insert(0, atoms.pop())
+
+
+def _inserted(atoms: list) -> None:
+    extra = atoms[0].model_copy(deep=True)
+    extra.label, extra.occ.value, extra.y.value = "Pb9", 0.01, 0.6
+    atoms.insert(0, extra)
+
+
+def _removed(atoms: list) -> None:
+    del atoms[0]
+
+
+@pytest.mark.parametrize("in_place", [False, True], ids=["edit", "in place"])
+@pytest.mark.parametrize("change", [_reordered, _inserted, _removed])
+def test_every_reference_stays_on_its_atom(change, in_place):
+    """A tie, a hold, the three restraints that hold a path, and a plan's literal keep the atom they were written
+    for when the list changes around it, whether ``edit`` made the change or the caller did."""
     ref, data = _refinement()
-    result = ref.fit(data)
-    atoms = [a.label for a in ref.structure.phases[0].atoms]
-    rows = {}
-    for p in result.parameters:
-        at = _atom_paths.split(p.path)
-        if at is not None:
-            assert at.atom.isdecimal() is not labels
-            name = f"{atoms[_atom_paths.place(at.atom, atoms)]}.{at.rest}"
-        else:
-            name = p.path
-        rows[name] = (p.value, p.stderr)
-    return rows, result.statistics.rwp
+    if in_place:
+        change(ref.structure.phases[0].atoms)
+    else:
+        structure = ref.structure.model_copy(deep=True)
+        change(structure.phases[0].atoms)
+        ref.edit(structure=structure)
+    rows = {r.path: r for r in ref.parameters()}
+    assert "phases.0.atoms.O3.biso" in str(rows["phases.0.atoms.O4.biso"].tie)
+    assert not rows["phases.0.atoms.S2.biso"].vary
+    assert ref.structure.phases[0].restraints[0].path == "phases.0.atoms.O5.biso"
+    total, formula = ref.structure.restraints
+    assert [t[0] for t in total.terms] == ["phases.0.atoms.O3.occ", "phases.0.atoms.O5.occ"]
+    assert formula.paths == {"b": "phases.0.atoms.O5.biso"}
+    result = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("one", ["phases.0.scale", "phases.0.atoms.O5.biso", "phases.0.atoms.O3.biso",
+                         "phases.0.atoms.S2.biso"], max_iter=3)]))
+    assert sorted(result.stages[0].freed) == [
+        "phases.0.atoms.O3.biso", "phases.0.atoms.O5.biso", "phases.0.scale"]
 
 
-def test_the_two_functions_are_the_whole_spelling(monkeypatch):
-    """A path that wrote the label would need :func:`segment` and :func:`place`
-    changed and nothing else: with the two swapped here, the same fit lands on
-    the same numbers to the last bit, its paths now naming ``O3``."""
-    def name(atom):
-        return atom if isinstance(atom, str) else atom.label
+REFUSED = r"phases\.0\.atoms\.O5\."
 
-    numbered = _answer(labels=False)
-    monkeypatch.setattr(_atom_paths, "segment", lambda atoms, j: name(atoms[j]))
-    monkeypatch.setattr(_atom_paths, "place", lambda atom, atoms: next(
-        (j for j, a in enumerate(atoms) if name(a) == atom), None))
-    labelled = _answer(labels=True)
-    assert labelled == numbered
-    assert any(key.startswith("O3.dof") for key in numbered[0])
+
+@pytest.mark.parametrize("call", [
+    lambda ref, data: ref.set_vary("phases.0.atoms.4.biso"),
+    lambda ref, data: ref.set_values({"phases.0.atoms.4.biso": 1.0}),
+    lambda ref, data: ref.tie("phases.0.atoms.4.occ", "phases.0.atoms.O3.occ"),
+    lambda ref, data: ref.tie("phases.0.atoms.O3.occ", "phases.0.atoms.4.occ"),
+    lambda ref, data: ref.tie_equal(["phases.0.atoms.O3.occ", "phases.0.atoms.4.occ"]),
+    lambda ref, data: ref.untie("phases.0.atoms.4.biso"),
+    lambda ref, data: ref.hold("phases.0.atoms.4.biso"),
+    lambda ref, data: ref.unhold("phases.0.atoms.4.biso"),
+    lambda ref, data: ref.set_vary("phases.0.atoms.4.dof.*"),
+    lambda ref, data: ref.run_stage(data, rx.Stage("s", ["phases.0.atoms.4.dof.*"])),
+    lambda ref, data: ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("a", ["phases.*.scale"]), rx.Stage("b", ["phases.0.atoms.4.biso"])])),
+], ids=["set_vary", "set_values", "tie", "tie source", "tie_equal", "untie", "hold", "unhold", "glob",
+        "run_stage", "plan"])
+def test_a_counted_atom_is_refused_with_its_label(call):
+    """The likeliest misuse: a script written for 1.14.0.  Nothing moves first."""
+    ref, data = _refinement()
+    before = [(r.path, r.value, r.vary) for r in ref.parameters()]
+    with pytest.raises(ValueError, match=REFUSED):
+        call(ref, data)
+    assert [(r.path, r.value, r.vary) for r in ref.parameters()] == before
+
+
+def test_a_counted_atom_in_a_restraint_is_refused_with_its_label():
+    ref, _ = _refinement()
+    phase = ref.structure.phases[0].model_dump()
+    phase["restraints"] = [{"kind": "value", "path": "phases.0.atoms.4.biso", "target": 1.0, "sigma": 0.1}]
+    with pytest.raises(ValueError, match=r"atoms\[4\]\.label|" + REFUSED):
+        rx.Structure(phases=[rx.Phase.model_validate(phase)])
+
+
+def test_a_place_past_the_end_of_the_list_names_no_atom_in_a_plan():
+    """A plan is written for many models, so it says so and refines the rest."""
+    ref, data = _refinement()
+    result = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", ["phases.*.scale", "phases.0.atoms.9.biso"], max_iter=3)]))
+    assert "STAGE_PATH_UNKNOWN" in {d.code for d in result.diagnostics}

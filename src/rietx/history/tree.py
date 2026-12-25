@@ -9,7 +9,7 @@ over a dict.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -643,6 +643,9 @@ class RefinementTree:
         #: where this process left the log, so a second writer is met at the
         #: next append rather than written over (WP-2397)
         self._end = LogEnd()
+        #: what must be written before this log's next line, each once: a
+        #: document beside it that counts atoms as the log's head did (WP-2140)
+        self._before_append: list[Callable[[], None]] = []
 
     # -- construction ---------------------------------------------------
     @classmethod
@@ -837,6 +840,9 @@ class RefinementTree:
             return
         with self._turn():
             self._check_writer()
+            while self._before_append:
+                self._before_append[0]()
+                del self._before_append[0]
             append_record(self.path, record, end=self._end)
 
     @contextmanager

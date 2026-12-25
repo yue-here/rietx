@@ -33,6 +33,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -409,15 +410,16 @@ class Project:
         # so the report and the files of a step fitted in another session can
         # be computed again, as after a move (``Refinement._have_answer``)
         ref._fit_pattern = data
+        recounted = False
         if doc.plan is not None:
             # the plan counted the atoms of the step the project stands at
-            # until format 1.8 (WP-2140); the file keeps what it holds until
-            # the next save
+            # until format 1.8 (WP-2140)
             lost: list[str] = []
             count = AtomNumbering([ph.atoms for ph in ref.structure.phases])
-            doc.plan = doc.plan.model_copy(update={"stages": count.stages(
-                doc.plan.stages, lost=lost,
-                places=schema_key(doc.format_version) < schema_key("1.8"))})
+            stages = count.stages(doc.plan.stages, lost=lost,
+                                  places=schema_key(doc.format_version) < schema_key("1.8"))
+            recounted = stages != doc.plan.stages
+            doc.plan = doc.plan.model_copy(update={"stages": stages})
             if lost:
                 history_notes.append(Diagnostic(
                     level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
@@ -427,10 +429,15 @@ class Project:
                              "the atom labels now in a path would make it reach some."),
                     suggestion="Nothing the plan frees changes.",
                     value=float(len(lost))))
+        doc.format_version = PROJECT_FORMAT_VERSION   # what `doc` holds from here
         project = cls(root, doc, data, ref, notes, history_notes)
         project.read_only = read_only
         ref._read_only = root.name if read_only else None
         project._saved = saved
+        if recounted and not read_only:
+            tree._before_append.append(
+                partial(project._write_as_read, saved,
+                        doc.model_dump_json(indent=2).encode("utf-8")))
         return project
 
     # ------------------------------------------------------------------
@@ -454,6 +461,22 @@ class Project:
             tmp.write_bytes(text)
             _replace(tmp, target)  # a crash leaves the previous doc, not half of one
             self._saved = text
+
+    def _write_as_read(self, was: bytes, text: bytes) -> None:
+        """Write ``project.json`` as :meth:`open` read it, unless it was saved since.
+
+        Its plan counted the atoms of the step the project stood at.  Opening
+        writes nothing, and the next step may name or order the atoms
+        differently, so the file goes onto labels before that step does
+        (WP-2140).  Settings changed since and not saved stay unsaved.
+        """
+        target = self.path / PROJECT_JSON
+        if target.read_bytes() != was:
+            return
+        tmp = target.with_suffix(".json.tmp")
+        tmp.write_bytes(text)
+        _replace(tmp, target)
+        self._saved = text
 
     def _check_settings(self) -> None:
         """Raise ``ProjectInUseError`` when a save would replace another
