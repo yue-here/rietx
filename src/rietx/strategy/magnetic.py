@@ -156,7 +156,6 @@ from ..schemas.plan import CLOSING_WINDOW_TOL
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
     MOMENT_FLOOR_MU_B,
-    Cell,
     MagneticSymmetry,
     Moment,
     Structure,
@@ -3212,8 +3211,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     it also lowers the nuclear group of those classes.  A tie of the nuclear fit
     on the phase's cell still holds there: the child's cell is the parent's
     carried over, and the lattice strain that its own symmetry allows stays at
-    zero unless a ``plan`` names ``phases.N.parent_cell.strain.*``; a caveat says
-    so.  A k = 0 trial is not
+    zero unless a ``plan`` names ``phases.N.parent_cell.strain.*``; where the
+    cell refines, a caveat says so.  A k = 0 trial is not
     touched, and neither is a displacive child (:func:`~.crystallography.representation.distortion.
     displacive_statement`).  Reported as ``SOLVE_B_TIED_PER_PARENT_SITE``
     (info) on the solution.  Proposed in #724.
@@ -3453,11 +3452,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     #: (k, class index) → the strain rows of a child that takes its own nuclear
     #: freedom and whose cell a tie states through the parent's
     own_strain: dict[tuple, list[str]] = {}
-    #: the classes whose trial left those at zero, where the plan refines the cell
+    #: the classes whose trial refined that cell and left those at zero
     unstrained: list[str] = []
-    plan_names_cell = any(
-        fnmatch.fnmatchcase(f"phases.{phase}.cell.{name}", g)
-        for name in Cell.model_fields for stage in plan.stages for g in stage.turn_on)
     # A stage that differed from its predecessor only by moment paths repeats
     # it here, and is dropped: the default's moduli and moment stages would
     # otherwise refit the reference twice under one free set, and move it.
@@ -3648,11 +3644,14 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 parent_cell=True if cell_tied else None)
             carried = ties_on_child(declared, parent, statement, phase)
             fallback = used != nuclear_group
+            # what the ways out below may promise of the child's cell
+            tied_limit = (", the cell as far as the nuclear fit's tie on it allows"
+                          if carried.moves_child_cell(phase) else "")
             if fallback:
                 way_out = "" if tie_to_parent else (
                     f"Passing nuclear_group={used!r} yourself states the same "
                     f"child and also unties it: its cell and Biso then "
-                    f"refine. ")
+                    f"refine{tied_limit}. ")
                 caveats.append(
                     f"class {index}: the parent's own group cannot state "
                     f"this class in the magnetic cell (for example a k that "
@@ -3717,7 +3716,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                                "nuclear_group='magnetic' for these "
                                "classes; passing nuclear_group='magnetic' "
                                "yourself ranks the identical child untied, "
-                               "so its cell and Biso refine. At a k the "
+                               f"so its cell and Biso refine{tied_limit}. At a k the "
                                "parent's group can state, that also lowers "
                                "the nuclear group of those classes."))))
         if carried is not declared:
@@ -3872,8 +3871,14 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             freed = {p for s in result.stages for p in s.freed}
             plan_freed.update(freed)
             strain = own_strain.get((kk, index), ())
-            if plan_names_cell and strain and freed.isdisjoint(strain):
-                unstrained.append(_class_name(index, kk))
+            if strain and freed.isdisjoint(strain):
+                # what the trial moved, not what its stages name: a variable may
+                # move the cell, and a stage that names a tied row does not
+                reach = ref._table_for(ref.structure).entry_reach()
+                through = f"phases.{phase}.parent_cell.cell."
+                if any(row.startswith(through) for p in freed
+                       for row in reach.get(p, ())):
+                    unstrained.append(_class_name(index, kk))
             apart = _held_apart(_held_at_the_end(result),
                                 reference_of[(kk, index)][8], phase)
             if apart:
@@ -4038,8 +4043,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             f"symmetry allows, and {', '.join(unstrained)} did not: the nuclear "
             f"fit's tie on {', '.join(tied_cell)} states the magnetic cell as the "
             f"parent's carried over, and the class's own lattice strain stays at "
-            f"zero. To refine it, untie the cell, fit again, then solve; or pass a "
-            f"plan= with a stage that names phases.{phase}.parent_cell.strain.*")
+            f"zero. To refine it, pass a plan= with a stage that names "
+            f"phases.{phase}.parent_cell.strain.*; or untie the cell, fit again, "
+            f"then solve with stages that free the whole cell, as the built-in "
+            f"ones do")
     if package_plan:
         for variable, rows in freed_drivers(declared, sorted(plan_freed)).items():
             caveats.append(

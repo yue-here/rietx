@@ -389,7 +389,7 @@ Every tie of the nuclear refinement, and the variables it names, holds in each t
 Without a `plan`, a variable refines in the stages that name a row it drives, and every other row tied to it moves too.
 A caveat names both, and `set_vary("vars.X", False)` keeps the variable fixed.
 At k ≠ 0 the tie is restated on the magnetic cell: it binds every atom its parent atom becomes, the scale is divided by the square of the cell multiple, and a tied cell length stays the parent's.
-Under `nuclear_group="magnetic"` a tie on the cell therefore leaves at zero the lattice strain that a class's own symmetry allows, and a caveat names those classes; a `plan` that names the strain by its own path under the phase's `parent_cell` refines it.
+Under `nuclear_group="magnetic"` a tie on the cell therefore leaves at zero the lattice strain that a class's own symmetry allows; where the cell refines, a caveat names those classes, and a `plan` that names the strain by its own path under the phase's `parent_cell` refines it.
 That cell cannot state every tie:
 
 - one on a microstrain or anisotropic displacement coefficient;

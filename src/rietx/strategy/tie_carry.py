@@ -256,20 +256,25 @@ def refuse_idle_variables(carried: CarriedTies, refinement, plan,
 
     Every trial would refuse it (``Refinement._refuse_unhonoured_settings``),
     and the solve then read "none of the classes could be stated".  A variable
-    nothing follows is in no trial, and is not asked about.
+    nothing follows is in no trial, and is not asked about, nor is one that
+    sets only what a phase with its own ``intensities`` fixes.
     """
     from ..params.vector import VAR_PREFIX
+    from ..refine import mode_fixed_column, phase_modes
 
-    try:
-        # Rietveld, as every trial is, whatever the nuclear fit's own mode
-        idle = refinement._unfreed_settings(plan, "rietveld")
-    except ValueError:
-        return      # a wavelength beside a free cell: each trial says so
-    idle = [p for p in idle if p.startswith(VAR_PREFIX)
-            and p.removeprefix(VAR_PREFIX) in carried.variables]
+    table = refinement._table_for(refinement.structure)
+    # Rietveld, as every trial is, whatever the nuclear fit's own mode
+    modes = phase_modes(refinement.structure, "rietveld")
+    reach = table.entry_reach()
+    wanted = [p for p in table.would_free(table.paths_with_setting(True))
+              if p.startswith(VAR_PREFIX)
+              and p.removeprefix(VAR_PREFIX) in carried.variables
+              and not mode_fixed_column(reach[p], modes)]
+    freed = {p for stage in plan.run_stages(paths=[e.path for e in table.entries])
+             for p in table.would_free(stage.turn_on)} if wanted else set()
+    idle = [p for p in wanted if p not in freed]
     if not idle:
         return
-    reach = refinement._table_for(refinement.structure).entry_reach()
     named = "; ".join(f"{p} is set to refine (vary=True) and sets "
                       f"{', '.join(q for q in reach[p] if q != p)}" for p in idle)
     which = "the built-in plan" if built_in else "plan="

@@ -1305,7 +1305,8 @@ The draws include a wavelength freed after the cell is fixed again. A rule that 
 rows together missed that, since a free cell keeps λ from being a column: 29 ties broke.
 
 *Open.* Two atoms on one position cannot be stated at k ≠ 0 at all (#1832), so a tie between them
-is reached at k = 0 only.
+is reached at k = 0 only. A plain row set `vary=True` that no stage names still refuses every class
+in turn, as on `main` before.
 
 *After Yue's review of PR #2646, same day.* At k ≠ 0 the printed left-out line named the solved
 phase as if it were another one, since a supercell has a name of its own; `ReflectionDifference.phase`

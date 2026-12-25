@@ -1070,3 +1070,69 @@ def test_only_a_strain_the_tie_takes_away_is_named(k, bns, tied_alone):
     assert T.strain_a_tied_cell_holds(state(True), 2) == (
         ["phases.2.parent_cell.strain.0"] if tied_alone else [])
     assert T.strain_a_tied_cell_holds(state(None), 2) == []
+
+
+def tied_cell_fit() -> tuple:
+    """A fit whose a and c follow ``vars.v``, on a k = (0, 0, 1/2) pattern."""
+    child = magnetic_supercell(
+        K.tetragonal(), candidates("P 4/m m m", (0.0, 0.0, 0.0), HALF)[0],
+        magnetic_species=["Mn1"], ion={"Mn1": "Mn3+"}, magnitude=3.0).phase
+    data = pattern([child])
+    ref = rx.Refinement(rx.Structure(phases=[K.tetragonal()]), S.neutron())
+    ref.add_variable("v", 4.0)
+    ref.tie("phases.0.cell.a", "vars.v")
+    ref.tie("phases.0.cell.c", "vars.v", scale=1.05)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("cell", [
+        "phases.*.scale", "instrument.background.c*", "vars.*"])],
+        closing_window_tol=None))
+    return ref, data
+
+
+@pytest.mark.parametrize("cell_rows, moves", [
+    ([], False), (["phases.*.cell.c"], False), (["vars.*"], True),
+    (["phases.*.cell.*", "vars.v"], True)])
+def test_the_strain_is_named_where_the_tied_cell_refines(cell_rows, moves):
+    """A plan that leaves the cell where the nuclear fit put it took no strain
+    away; one that refines it through its variable did."""
+    ref, data = tied_cell_fit()
+    solution = rx.solve_magnetic(
+        ref, data, sites=["Mn1"], ion="Mn3+", k=HALF, nuclear_group="magnetic",
+        plan=rx.RefinementPlan(stages=[rx.Stage("all", [
+            "phases.*.atoms.*.moment.dof*", "phases.*.scale",
+            "instrument.background.c*", *cell_rows])], closing_window_tol=None))
+    before = ref.fitted_structure.phases[0].cell.a.value
+    assert all((t._structure.phases[0].cell.a.value != before) is moves
+               for t in solution.trials)
+    assert any("own lattice strain" in c for c in solution.caveats) is moves
+
+
+def test_a_fallback_class_with_a_tied_cell_is_told_what_its_own_group_would_free():
+    """The fallback holds the strain on purpose, so the caveat on a tie does not
+    speak there, and its way out does not promise a cell of the class's own."""
+    ref, data = tied_cell_fit()
+    solution = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+",
+                                 k=("1/2", 0, 0))
+    texts = [*solution.caveats, *(d.message for d in solution.diagnostics)]
+    assert not any("own lattice strain" in c for c in texts)
+    said = [c for c in texts if "nuclear_group='magnetic' " in c and "refine" in c]
+    assert len(said) >= 2
+    assert all("as far as the nuclear fit's tie on it allows" in c for c in said)
+
+
+def test_an_idle_variable_beside_a_wavelength_set_to_refine_is_still_one_error(no_fit):
+    """The nuclear table refuses that wavelength beside a free cell; a trial
+    that holds its cell does not, so the variable has to be named here."""
+    ref = rx.Refinement(rx.Structure(phases=[K.tetragonal()]), S.neutron())
+    ref.add_variable("w", 0.05, vary=True, min=0.0)
+    ref.tie("phases.0.lor_size", "vars.w")
+    data = pattern([K.tetragonal()])
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        *PLAN.stages, rx.Stage("size", ["vars.w"])], closing_window_tol=None))
+    ref.set_vary("instrument.source.lines.0.wavelength", True)
+    no_fit(classes=True)
+    with pytest.raises(ValueError, match="vars.w is set to refine"):
+        rx.solve_magnetic(
+            ref, data, sites=["Mn1"], ion="Mn3+", k=HALF, tie_to_parent=True,
+            plan=rx.RefinementPlan(stages=[rx.Stage("all", [
+                "phases.*.atoms.*.moment.dof*", "phases.*.scale", "phases.*.cell.*",
+                "instrument.source.lines.0.wavelength"])]))
