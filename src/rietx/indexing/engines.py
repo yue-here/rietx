@@ -2134,9 +2134,9 @@ def _dedup_admits(cand: EngineCandidate, volume: float, entry: tuple) -> bool:
         return False
     # one letter only once both are re-set, and the metrics the χ² test reads
     # do not show which face is centred: A and C on the same axes are two lattices
-    a, b = (conventional_fit(c.fit, c.system, c.centring, c_asked=True)[0]
-            for c in (other, cand))
     try:
+        a, b = (conventional_fit(c.fit, c.system, c.centring, c_asked=True)[0]
+                for c in (other, cand))
         return same_face_centred_lattice(a.af, b.af, cov_a=a.cov_af, cov_b=b.cov_af)
     except (ValueError, np.linalg.LinAlgError, RuntimeError):
         return False
