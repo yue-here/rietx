@@ -10410,13 +10410,15 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-05"),
     Row("rietx.optimize.lm._REACH_WINDOW", "constant", tier=3, value=20,
         evidence=("WP-2017, 2026-12-25: read by a fraction profile's refits alone, never by a fit. "
-                  "tests/test_qpa_multimodal.py::test_where_a_refit_stops_moves_no_end runs 10 and "
-                  "40 on four synthetic LaB6 + CaF2 fits (3.7-58 wt % CaF2, one with two basins)"),
-        grounds=("It decides when a refit that cannot reach the cut stops spending evaluations: "
-                 "cost, and no reported number, while the refit stays above the cut. Failing case: "
-                 "a refit that crawls for 20 evaluations and then falls to under the cut is read "
-                 "as inadmissible, and its point says max_iter. A twentieth of a default "
-                 "stage's 400 evaluations.")),
+                  "tests/test_slow_descent.py stops a synthetic crawl on it and lets a rescue run. "
+                  "CPDWINDOW"),
+        grounds=("It decides when a refit that looks unable to reach the cut stops spending "
+                 "evaluations, by carrying its last rate over the rest of the budget. Its width is "
+                 "then read as outside the range and its point says max_iter. Failing case: a "
+                 "refit that crawls and then falls to under the cut. Near one: a cpd-1a corundum "
+                 "refit (gauss_strain) stopped 32 above its ceiling, which a window of 40 would "
+                 "have let run (the generality judge, 2026-12-25). A twentieth of a default stage's "
+                 "400 evaluations.")),
     Row("rietx.optimize.lm._SLOW_DESCENT_HORIZON", "constant", tier=3, value=300,
         evidence=("WP-1334: the evaluations the slow-descent rule projects over, the rest of "
                   "a default 400-evaluation stage after its first window; a count so the "
@@ -12078,13 +12080,16 @@ ROWS: tuple[Row, ...] = (
                  "error on one family of synthetic mixtures alone (B10 option 2, ruled "
                  "2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.schemas.fraction.FRACTION_PROFILE_STOP_ESD", "constant", tier=1, value=0.01,
-        evidence=("numerical setting with a proved bound: chi2 still t above its minimum moves no "
+    Row("rietx.schemas.fraction.FRACTION_PROFILE_STOP_ESD", "constant", tier=3, value=0.01,
+        evidence=("inside one basin at fixed windows, chi2 still t above its minimum moves no "
                   "linear function of the parameters by more than sqrt(t/(chi2_red f2)) of its esd "
                   "(Cauchy-Schwarz), and t is read off the Gauss-Newton step as MINUIT's stop reads "
-                  "it (James & Roos, 1975, Comput. Phys. Commun. 10, 343). "
-                  "tests/test_qpa_multimodal.py::test_where_a_refit_stops_moves_no_end runs a stop "
-                  "a hundred times finer")),
+                  "it (James & Roos, 1975, Comput. Phys. Commun. 10, 343). 1e-4 leaves both ends of "
+                  "the range within 0.02 esd on four synthetic LaB6 + CaF2 fits "
+                  "(tests/test_qpa_multimodal.py::test_where_a_refit_stops_moves_no_end). CPDSTOP"),
+        grounds=("Where a refit stops, rietx's own number; tier 3, since the proof covers one basin. "
+                 "Failing case: cpd-1a's corundum pinned at 20 and 42 degrees has several, and the "
+                 "stop can decide which a refit ends in.")),
     Row("rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION", "constant", value=0.9),
     Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", value=0.001),
     Row("rietx.schemas.indexing.MIN_LINES_CUBIC", "constant", tier=3, value=4,
@@ -12371,7 +12376,10 @@ ROWS: tuple[Row, ...] = (
                   "minimum moves an end by 5e-4 of its distance on a quadratic profile, a tenth of "
                   "what PARAMETER_INTERVAL_CHI2_TOL allows, and the end's parameter is the pinned "
                   "one. The height is read off the Gauss-Newton step as MINUIT's stop reads it "
-                  "(James & Roos, 1975, Comput. Phys. Commun. 10, 343)")),
+                  "(James & Roos, 1975, Comput. Phys. Commun. 10, 343). A stop a hundred times "
+                  "finer moves no end by 0.1 esd on two rows of a LaB6 fit or on a moment angle at "
+                  "a direction symmetry fixes (tests/test_parameter_interval.py). "
+                  "strategy.cosited_support's refits stop on it too")),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_XTOL", "constant", tier=1, value=0.001,
         evidence=("numerical setting with a domain test (tests/test_parameter_interval.py, its last "
                   "section): on closed-form profiles of five shapes (quadratic, a dead column's quartic, "

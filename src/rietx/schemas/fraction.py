@@ -35,10 +35,11 @@ FRACTION_PROFILE_DCHI2 = 3.84
 #: it ends, so 7, 16 or 33 values give the same range (WP-2017 group O).
 FRACTION_PROFILE_N_FWHM = 11
 
-#: How far a profile's refit may leave the weight fraction from its answer, in
-#: esd (``optimize.lm.ProfileStop``).  A χ² still t above its minimum moves no
-#: linear function of the parameters by more than √(t/(χ²_red·f²)) of its esd
-#: (Cauchy-Schwarz), so the refit stops at t = this² · χ²_red · f².
+#: How far a profile's refit may leave the weight fraction from the minimum it
+#: is falling to, in the esd that refit would give it (``optimize.lm.ProfileStop``).
+#: A χ² still t above its minimum moves no linear function of the parameters by
+#: more than √(t/(χ²_red·f²)) of its esd (Cauchy-Schwarz), so the refit stops at
+#: t = this² · χ²_red · f².  It says nothing about which minimum that is.
 FRACTION_PROFILE_STOP_ESD = 0.01
 
 #: The smallest nonzero FWHM on the default grid, degrees 2θ — below a lab

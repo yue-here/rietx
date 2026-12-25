@@ -24,7 +24,7 @@ the cut, and moves W by at most 0.013 pp and χ² by at most 0.06; the profile's
 range, excess and admissible flags are identical with ``phase_support_sigma``
 set to ``None``.  At a pinned width the rest of
 the problem is close to linear in the scale, the refit has one answer, and
-the ridge is traversed rather than jumped.  So every free isotropic width term
+the grid walks along the ridge.  So every free isotropic width term
 of the phase is an axis, each pinned in turn on its own branch.
 
 **Admissibility is the profile-likelihood cut, calibrated as the esds are**:
@@ -49,8 +49,9 @@ and wherever admissibility changes between two neighbours, the fit's own width
 among them, :func:`_solve_end` refits until Δχ² sits on the cut.  Every one
 of those refits starts from an admissible refit beside it, or from the lowest
 of its dip, never from a probe past the cut, so it stays in the basin it
-measures.  A dip whose bottom cannot reach the cut is not followed
-(:func:`_dip_can_reach`).  A caller's own ``fwhm`` grid is run as given.
+measures.  A dip too shallow to reach the cut, judged from the slopes beside
+it, is not followed (:func:`_dip_can_reach`), and its points stay on the
+profile.  A caller's own ``fwhm`` grid is run as given.
 
 **The refits are of the fit's own model** (WP-2017 Q30): what the fit held
 stays held and nothing else is, as in ``parameter_interval`` since WP-2018 Q8.
@@ -61,10 +62,12 @@ same χ² and fraction at every strain up to 57°.
 **A refit stops when its χ² answers the question**
 (:class:`~rietx.optimize.lm.ProfileStop`): once what is left to fall can move
 no fraction by :data:`~rietx.schemas.fraction.FRACTION_PROFILE_STOP_ESD` of its
-esd, or once the rest of its budget could not bring it under the cut.
+esd within its basin, or once the rest of its budget could not bring it under the cut.
 A phase pinned tens of degrees wide leaves χ² thousands of cuts up and still
 creeping, for 400 evaluations over windows as wide as the pattern.  A refit
-that ended so is no start for the next width.
+that ended so is no start for the next width.  Where the pattern holds several
+basins at one width, the stop can decide which of them a refit ends in, as any
+change to the path can: cpd-1a's corundum pinned at 20° and 42° does.
 
 **Read-only by construction**: every refit runs on a branch (or on a copy of
 the models where the caller disabled history), with ``telemetry=False``
@@ -149,12 +152,14 @@ _Node = tuple[float, float]
 
 
 def _dip_can_reach(a: _Node, b: _Node, c: _Node, level: float) -> bool:
-    """Whether χ² could come down to ``level`` between ``a`` and ``c``.
+    """Whether χ² looks able to come down to ``level`` between ``a`` and ``c``.
 
-    ``b`` is lower than both.  The bound is Piyavskii and Shubert's (Shubert,
-    1972, SIAM J. Numer. Anal. 9, 379): a curve no steeper than L cannot pass
-    under (f₁ + f₂)/2 − L·(x₂ − x₁)/2 between two points, with L here the
-    steeper of the two measured slopes.
+    ``b`` is lower than both.  Piyavskii and Shubert's bound (Shubert, 1972,
+    SIAM J. Numer. Anal. 9, 379) says a curve no steeper than L cannot pass
+    under (f₁ + f₂)/2 − L·(x₂ − x₁)/2 between two points.  L is not known
+    here, so the steeper of the two measured slopes stands in for it and the
+    answer is an estimate: a basin narrower than the grid's step, with gentle
+    slopes either side, is missed, as the grid alone would miss it.
     """
     slope = max((a[1] - b[1]) / (b[0] - a[0]), (c[1] - b[1]) / (c[0] - b[0]))
     return any(0.5 * (p[1] + q[1]) - 0.5 * slope * (q[0] - p[0]) <= level
@@ -489,16 +494,17 @@ def profile_fraction(refinement, data, phase: int | str, *,
 
     with head_restored(refinement):
         for axis in axes:
-            # each width starts from the last refit that finished.  One stopped
-            # far above the cut can have walked anywhere: cpd-1a's took S/L to 6,
-            # where one evaluation costs seconds, and handed it to every wider one
+            # each width starts from the last refit that finished or came under
+            # the cut.  One stopped far above it can have walked anywhere:
+            # cpd-1a's took S/L to 6, where one evaluation costs seconds, and
+            # handed it to every wider one
             start = refinement
             for f in grid:
                 trial = pinned(axis, start)
                 points.append(p := refit(trial, axis, f))
                 if p.weight_fraction is not None:
                     states[axis, f] = trial
-                    if p.status == "converged":
+                    if p.status == "converged" or p.chi2 <= lowest() + cut:
                         start = trial
         if fwhm is None:
             search(cut)
