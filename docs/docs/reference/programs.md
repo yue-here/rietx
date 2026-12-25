@@ -148,7 +148,7 @@ A threshold compared across two `report_thresholds_version` values compares two 
 ### Events of a structure solution
 
 Event version 4 added three kinds, with the `data` keys below ([Events](refinement.md#events) has the rest of the ladder).
-A solve's units (a race round, a seed, a control seed, a per-group consensus) are `stage_start` and `stage_end` pairs, as indexing's are.
+A solve's units (a race round, a seed, a control seed, a `score` unit for a placement with no free parameter, a per-group consensus) are `stage_start` and `stage_end` pairs, as indexing's are.
 
 | Kind | `data` keys in this version |
 |---|---|
