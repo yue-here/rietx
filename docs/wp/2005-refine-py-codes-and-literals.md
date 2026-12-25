@@ -269,6 +269,15 @@ its tier.
 
 ## Handover log
 
+- **2026-12-25** — A Le Bail line the data cover in part (ghostshift runner, branch `partly-covered-1225`, on stack 14). Settled by
+  Claude: the number stays, and the export page and `ReflectionRow` say how poor it can be. The record, with the sweep, is in
+  `2005-batch/rulings.md`.
+  *Why 5943 for 1067:* the partition already divides by the share of the line on fitted points, and it settles. Without noise it
+  returns the whole pattern's intensity to 1 %, down to 0.03 % of a line (`tests/test_pawley.py` holds it on an isolated one). The
+  counting noise is divided by the same share.
+  *Turned down here:* leaving the cell empty where no line has a fitted point within half a FWHM of its centre. The blind check
+  preferred it. It is a limit of rietx's own on what a reader is shown, so it waits for the maintainer.
+
 - **2026-12-24** — A dropped restraint is named, and a message that a value moved prints two numbers that differ (ghostshift
   runner, branch `messages-1224`). Both settled by Claude with a blind check.
   *The dropped rows:* one finding a fit for the class, a phase's rows and `Structure.restraints` alike, in single, joint and
