@@ -685,6 +685,11 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
 - [x] **The browser tests on a Windows desktop** (from § Inherited, 2026-12-23): WP-2414's five,
       WP-2385's six and the ones that failed now and then. Four defects of the pages are fixed,
       and the tests wait for what they read.
+- [x] **Seven faults the GUI hunt of 2026-12-25 met by hand**: a limit, target or σ typed below a
+      value was lost on Enter (every box now follows one rule); the word Restrain closed the
+      editor; a formula did not know a name waiting for Apply; the background sliders took one
+      arrow key; a region's bar counted channels twice; the filter's count was the whole
+      project's; a saved PNG had no axis titles.
 
 ## Acceptance
 
@@ -714,6 +719,41 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-25** (ghostshift runner, branch `gui-page-1225`) — A limit, a restraint's target or a σ
+  typed below a value in the Parameters tab was lost when it was closed with Enter, and nothing said
+  so. It is kept now. Six smaller faults of the same hunt are fixed with it: rows 1, 3, 8, 9, 10, 11
+  and 13 of its list. The server-side rows went to another runner.
+
+  *Done.*
+  1. One rule for every box that is taken as it is left: Enter, Tab and a click elsewhere keep what is
+     typed, and Esc drops the text being typed. `Params.svelte:closeEditor` reads the popover's boxes
+     itself, since a key that closes it comes before their `change`. The two limits are read as a pair.
+     An empty target is refused. `lib/typedbox.ts` is the Esc half for the other boxes: a region's
+     bounds, the search settings, the series values and the Map's width. In the Interactive tab a click
+     elsewhere now takes the typed number, as it already took a range's end.
+  2. The word Restrain ticks its box. Chromium drops a click on a label while text is selected, so the
+     label is no selectable text.
+  3. `next/formula.ts:storedNames` writes a name that waits for Apply as the name the server has,
+     before the formula is checked or kept. A word that already names something keeps its meaning.
+  4. The background sliders, Type and Curve stay enabled while their own edit is on its way. Edits go
+     one at a time, and keys pressed meanwhile go as one edit at the last value.
+  5. The bar over a region or the fitted range counts the pattern's own 2θ list (`Window.channels`).
+     A region deleted since the fit was missed, where one drawn since was counted twice.
+  6. The filter's count is over the rows shown. With no filter it is the server's `n_free`.
+  7. `next/rxplot.mjs:image` redraws the panes from their spec, as the SVG does, so a PNG has the
+     titles. A title longer than its pane runs on past it in both. The Map's colour key was cut on
+     screen and in its picture, and moves left where its label is long.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]` with playwright 1.66.1). @@
+
+  *Settled by Claude.* Esc drops the text being typed and keeps an earlier box that Tab left, as
+  `tests/test_gui_inventory_browser.py` row 94 already expected. Dropping everything since the
+  popover opened was the alternative.
+
+  *Not generalised.* A formula typed while an Apply that renames its atom is on its way is refused at
+  the next Apply, by name. `gui/src/lib/pattern.ts` has a second `windowOf` that only its test reads.
+  Neither a PNG nor an SVG names the phases beside their ticks, which the window does. That is a change
+  to the figure's look, so it is a question for the maintainer.
 - **2026-12-23, second session** (ghostshift runner, PR #2553) — An
   edit made in the GUI while an Apply was on its way left the screen without a word. It stays now, as
   the next pending edit. In the Text tab it often has to be typed again, and the tab says so. A click

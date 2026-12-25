@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { escapeDrops } from "./typedbox";
 
@@ -54,5 +56,25 @@ describe("a box that takes its text when the focus leaves", () => {
     type(box, "2");
     press(box, "Escape");
     expect(box.value).toBe("2");
+  });
+});
+
+/** The boxes of the page taken on their `change`, as the source writes them. */
+function takenOnChange(): { file: string; tag: string }[] {
+  const dir = join(process.cwd(), "src", "next");
+  return readdirSync(dir).filter((f) => f.endsWith(".svelte")).flatMap((file) => {
+    const text = readFileSync(join(dir, file), "utf8");
+    // a tag's end is a `>` outside its braces, where an arrow function has one
+    return [...text.matchAll(/<input\b(?:[^>{]|\{(?:[^{}]|\{[^{}]*\})*\})*>/g)]
+      .map((m) => ({ file, tag: m[0] }))
+      .filter(({ tag }) => /\bonchange=/.test(tag) && !/type="(?:checkbox|radio|range|file)"/.test(tag));
+  });
+}
+
+describe("every box the page takes on its change", () => {
+  it("drops its text on Escape, by the action or by the value popover's own keys", () => {
+    const boxes = takenOnChange();
+    expect(boxes.length).toBeGreaterThan(12);
+    expect(boxes.filter(({ tag }) => !/use:escapeDrops|data-box=/.test(tag))).toEqual([]);
   });
 });
