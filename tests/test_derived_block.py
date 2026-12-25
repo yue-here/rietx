@@ -139,7 +139,7 @@ def _build_block(flip=False, r0=None, origin=(0.31, 0.42, 0.27), restraint=False
     tmpl = _c6br_template()
     s = _structure(len(tmpl))
     if restraint:
-        s.phases[0].restraints = [BondRestraint(atom_i=6, atom_j=7, target=2.0,
+        s.phases[0].restraints = [BondRestraint(atom_i="B6", atom_j="Li", target=2.0,
                                                 sigma=0.02, op_index=0)]
     table = ParameterTable(s, LAB)
     for k, v in zip("xyz", origin, strict=True):
@@ -434,7 +434,7 @@ def test_restraint_across_a_body_row_chains_through_the_block():
     value through ``decode`` — the row-24 acceptance of the gap table."""
     table, _ = _with_block()
     s = _structure(7)
-    s.phases[0].restraints = [BondRestraint(atom_i=6, atom_j=7, target=2.0,
+    s.phases[0].restraints = [BondRestraint(atom_i="B6", atom_j="Li", target=2.0,
                                             sigma=0.02, op_index=0)]
     tt = np.arange(10.0, 60.0, 0.05)
     pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())

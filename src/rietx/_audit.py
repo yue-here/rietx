@@ -876,7 +876,10 @@ ROWS: tuple[Row, ...] = (
                   "moment row naming it), or a label that cannot be a dot-path segment "
                   "(empty, holding a character other than an ASCII letter, a digit or _, "
                   "or digits only; those readers and a CIF, renamed "
-                  "in every loop naming it); renaming changes no number, and "
+                  "in every loop naming it), or a history node whose restraint "
+                  "numbers one of two atoms sharing a label (Phase._restraints_by_label under "
+                  "STORED_DOCUMENT: the number says which atom, so nothing is guessed); renaming changes no "
+                  "number, and "
                   "a phase refuses either label otherwise (WP-2140; label paths "
                   "ruled by Yue 2026-12-02, rename at read settled by Claude the same "
                   "day under that ruling; the allow-list and its rename at read ruled "
@@ -2541,13 +2544,16 @@ ROWS: tuple[Row, ...] = (
     Row("HISTORY_ATOM_REFERENCES_KEPT", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing: the node reads as stored and no number moves; rename the atom "
-                  "or repoint the restraint before an edit, which refuses until then"),
+                  "or repoint the restraint before an edit, which refuses until then, as a "
+                  "Rietveld fit does where the restraint names no atom"),
         scope=("all",),
         evidence=("a statement about the file: fires exactly when a stored node's structure "
                   "fails Structure._check_atom_references, the check construction now runs "
                   "(a repeated label, a label that cannot be a path segment, or a "
                   "restraint naming an atom the phase lacks); the "
-                  "node is read as stored and nothing moves (WP-2140)")),
+                  "node is read as stored and nothing moves (WP-2140). info where a fit "
+                  "refuses too: that refusal names the restraint, so no number is ever "
+                  "quoted that this note guards")),
     Row("HISTORY_MOMENT_ION_UNSTATED", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("state each named site's ion before fitting it or quoting a moment from it; the "
@@ -13048,6 +13054,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.structure.RIGID_BODY_ROTATION_BOUND", "constant", tier=1, value=3.141592653589793,
         evidence=("arithmetic: the increment's Jacobian is singular only at |d omega| = 2 pi; +-pi "
                   "per component keeps |d omega| <= pi*sqrt(3) < 2 pi (docstring, WP-1803 review)")),
+    Row("rietx.schemas.structure._LABELS_LISTED", "constant", tier="invariant", value=8,
+        evidence=("answer-invariant: shortens the labels a refusal spells out and counts the "
+                  "rest; the restraint is refused at any cap; tests/test_unique_labels.py::"
+                  "test_the_label_cap_shortens_the_refusal_and_nothing_else")),
     Row("rietx.schemas.structure._ZERO_BOUND", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: 1e-12 is the value under which a stored min meant no bound "
                   "before schema 0.46 (docstring)")),

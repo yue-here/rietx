@@ -653,7 +653,7 @@ def _start_with(edit) -> rx.Structure:
     (lambda ph: setattr(ph, "extinction", Parameter(value=10.0, min=0.0)),
      "phases.0.extinction"),
     (lambda ph: ph.restraints.append(
-        rx.schemas.structure.BondRestraint(atom_i=0, atom_j=1, target=3.0, sigma=0.01)),
+        rx.schemas.structure.BondRestraint(atom_i="La", atom_j="B", target=3.0, sigma=0.01)),
      "phases.0.restraints"),
     # a declared Z is the QPA's formula unit: two starts, two mol % (WP-1340)
     (lambda ph: setattr(ph, "formula_units", 2), "phases.0.formula_units"),

@@ -711,7 +711,7 @@ _EDITS = {
     "propagation_vector": lambda ph: {"propagation_vector": ("0", "0", "1/2")},
     "magnetic_symmetry": lambda ph: dict(_magnetic()),
     "restraints": lambda ph: {"restraints": [rx.BondRestraint(
-        atom_i=0, atom_j=0, target=4.0, sigma=0.01)]},
+        atom_i=ph.atoms[0].label, atom_j=ph.atoms[0].label, target=4.0, sigma=0.01)]},
     "rigid_bodies": None,  # built below: a body places its own atoms
     "floating_origin": lambda ph: {"floating_origin": "hold"},
     "distortion_modes": lambda ph: {"distortion_modes": _stub(modes=[])},
@@ -900,7 +900,7 @@ def _constrained(kind):
     st = _cubic("Mn", "O")
     if kind == "restraint":
         st.phases[0].restraints = [rx.BondRestraint(
-            atom_i=0, atom_j=1, target=2.0, sigma=0.01)]
+            atom_i="A0", atom_j="A1", target=2.0, sigma=0.01)]
     elif kind == "across phases":
         st.phases.append(_cubic("Fe").phases[0].model_copy(update={"name": "two"}))
         st.restraints = [rx.LinearRestraint(

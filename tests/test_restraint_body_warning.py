@@ -161,19 +161,19 @@ def test_the_rule_warns_on_exactly_what_the_body_holds_fixed():
 # ------------------------------------------------------- the seat: compile
 @pytest.mark.parametrize("restraint, kind", [
     # K0 off every torsion's moved set but t2's axis; K1 an axis atom
-    (BondRestraint(atom_i=_index("K0"), atom_j=_index("K1"), target=1.5, sigma=0.01),
+    (BondRestraint(atom_i="K0", atom_j="K1", target=1.5, sigma=0.01),
      "bond"),
     # both moved by t0, neither by t1 (K3 is t1's axis) nor t2
-    (BondRestraint(atom_i=_index("K3"), atom_j=_index("K4"), target=1.5, sigma=0.01),
+    (BondRestraint(atom_i="K3", atom_j="K4", target=1.5, sigma=0.01),
      "bond"),
-    (AngleRestraint(atom_i=_index("K0"), atom_j=_index("K1"), atom_k=_index("K2"),
+    (AngleRestraint(atom_i="K0", atom_j="K1", atom_k="K2",
                     target_deg=110.0, sigma=1.0), "angle"),
-    (TorsionRestraint(atoms=[_index("K6"), _index("K0"), _index("K1"), _index("K2")],
+    (TorsionRestraint(atoms=["K6", "K0", "K1", "K2"],
                       target_deg=0.0, sigma=5.0), "torsion"),
-    (PlanarityRestraint(atoms=[_index(k) for k in ("K0", "K1", "K2", "K6")],
+    (PlanarityRestraint(atoms=["K0", "K1", "K2", "K6"],
                         sigma=0.02), "planarity"),
     # a body with no torsion
-    (BondRestraint(atom_i=_index("T0"), atom_j=_index("T1"), target=1.2, sigma=0.01),
+    (BondRestraint(atom_i="T0", atom_j="T1", target=1.2, sigma=0.01),
      "bond"),
 ])
 def test_a_restraint_on_fixed_body_geometry_warns_at_compile_and_keeps_its_row(
@@ -194,7 +194,7 @@ def test_one_shared_non_identity_image_is_still_one_copy():
     phase = _phase()
     ops_r, _ = compile_phase_sites(phase).ops[_index("K0")]
     inv = next(k for k, r in enumerate(ops_r) if np.allclose(r, -np.eye(3)))
-    chain = [_index(k) for k in ("K6", "K0", "K1", "K2")]
+    chain = ["K6", "K0", "K1", "K2"]
     same = TorsionRestraint(atoms=chain, target_deg=0.0, sigma=5.0,
                             op_indices=[inv] * 4, translations=[(1, 0, 0)] * 4)
     assert [d.code for d in _compile(_phase([same])).restraints.findings] == [CODE]
@@ -205,20 +205,20 @@ def test_one_shared_non_identity_image_is_still_one_copy():
 
 @pytest.mark.parametrize("restraint", [
     # t0 turns K3 and not K0
-    BondRestraint(atom_i=_index("K0"), atom_j=_index("K3"), target=3.0, sigma=0.01),
-    AngleRestraint(atom_i=_index("K0"), atom_j=_index("K1"), atom_k=_index("K3"),
+    BondRestraint(atom_i="K0", atom_j="K3", target=3.0, sigma=0.01),
+    AngleRestraint(atom_i="K0", atom_j="K1", atom_k="K3",
                    target_deg=100.0, sigma=1.0),
-    TorsionRestraint(atoms=[_index(k) for k in ("K0", "K1", "K2", "K3")],
+    TorsionRestraint(atoms=["K0", "K1", "K2", "K3"],
                      target_deg=0.0, sigma=5.0),
-    PlanarityRestraint(atoms=[_index(k) for k in ("K0", "K1", "K2", "K3")], sigma=0.02),
+    PlanarityRestraint(atoms=["K0", "K1", "K2", "K3"], sigma=0.02),
     # a free atom, and two bodies
-    BondRestraint(atom_i=_index("Li"), atom_j=_index("K0"), target=3.0, sigma=0.1),
-    BondRestraint(atom_i=_index("K0"), atom_j=_index("T0"), target=3.0, sigma=0.1),
+    BondRestraint(atom_i="Li", atom_j="K0", target=3.0, sigma=0.1),
+    BondRestraint(atom_i="K0", atom_j="T0", target=3.0, sigma=0.1),
     # two copies of the body: the second atom a cell along a
-    BondRestraint(atom_i=_index("K0"), atom_j=_index("K1"), target=8.0, sigma=0.1,
+    BondRestraint(atom_i="K0", atom_j="K1", target=8.0, sigma=0.1,
                   op_index=0, translation=(1, 0, 0)),
     # one-sided rows are not checked
-    TetherRestraint(atom_i=_index("K0"), atom_j=_index("K1"), max_distance=2.0, sigma=0.1),
+    TetherRestraint(atom_i="K0", atom_j="K1", max_distance=2.0, sigma=0.1),
 ], ids=["bond", "angle", "torsion", "planarity", "free-atom", "two-bodies",
         "two-copies", "tether"])
 def test_a_restraint_something_can_move_is_accepted(restraint):
@@ -233,7 +233,7 @@ def test_the_declaration_decides_not_vary():
     keeps any row of a held parameter (the scope the maintainer settled on that
     precedent, 2026-11-13).  Without the torsion the same restraint is
     reported."""
-    bond = BondRestraint(atom_i=_index("K0"), atom_j=_index("K3"), target=3.0, sigma=0.01)
+    bond = BondRestraint(atom_i="K0", atom_j="K3", target=3.0, sigma=0.01)
     phase = _phase([bond])
     assert not any(t.vary for t in phase.rigid_bodies[0].torsions)
     assert _compile(phase).restraints.findings == []
@@ -242,7 +242,7 @@ def test_the_declaration_decides_not_vary():
 
 
 def test_a_fit_runs_and_the_warning_reaches_the_result():
-    bond = BondRestraint(atom_i=_index("K0"), atom_j=_index("K1"), target=1.5, sigma=0.01)
+    bond = BondRestraint(atom_i="K0", atom_j="K1", target=1.5, sigma=0.01)
     tt = np.arange(10.0, 40.0, 0.05)
     pattern = PatternData(two_theta=tt.tolist(), intensity=(100.0 + 0.0 * tt).tolist())
     ref = Refinement(Structure(phases=[_phase([bond])]), INS, history=False)
@@ -258,7 +258,7 @@ def test_a_joint_fit_tells_the_warning_once_at_the_top_level():
     ``RefinementResult.diagnostics``, and on no pattern's list."""
     from rietx.joint import JointRefinement
 
-    bond = BondRestraint(atom_i=_index("K0"), atom_j=_index("K1"), target=1.5, sigma=0.01)
+    bond = BondRestraint(atom_i="K0", atom_j="K1", target=1.5, sigma=0.01)
     tt = np.arange(10.0, 40.0, 0.05)
     pattern = PatternData(two_theta=tt.tolist(), intensity=(100.0 + 0.0 * tt).tolist())
     joint = JointRefinement(Structure(phases=[_phase([bond])]),
@@ -292,10 +292,9 @@ def test_a_z_body_is_not_reported_and_the_same_template_without_its_zmatrix_is(
     plain = RigidBody.model_validate(
         {**zbody.model_dump(), "zmatrix": [], "zmatrix_origin": (0.0, 0.0, 0.0)})
     assert plain.template == zbody.template
-    idx = [[a.label for a in zphase.atoms].index(lab) for lab in labels]
-    restraint = (BondRestraint(atom_i=idx[0], atom_j=idx[1], target=1.51, sigma=0.01)
+    restraint = (BondRestraint(atom_i=labels[0], atom_j=labels[1], target=1.51, sigma=0.01)
                  if kind == "bond" else
-                 AngleRestraint(atom_i=idx[0], atom_j=idx[1], atom_k=idx[2],
+                 AngleRestraint(atom_i=labels[0], atom_j=labels[1], atom_k=labels[2],
                                 target_deg=109.5, sigma=1.0))
     tt = np.arange(10.0, 40.0, 0.05)
     blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
@@ -325,12 +324,11 @@ def test_a_restraint_across_a_site_body_and_its_image_is_one_copy():
         phase = phase.model_copy(update={"restraints": [restraint]})
         return [d.code for d in _compile(phase).restraints.findings]
     phase = tos._half_chain()
-    labels = [a.label for a in phase.atoms]
-    c1, c2 = labels.index("C1x"), labels.index("C2x")
+    c1 = [a.label for a in phase.atoms].index("C1x")
     inv = next(k for k, r in enumerate(compile_phase_sites(phase).ops[c1][0])
                if np.allclose(r, -np.eye(3)))
-    bond = BondRestraint(atom_i=c1, atom_j=c1, target=1.5, sigma=0.01, op_index=inv)
-    angle = AngleRestraint(atom_i=c2, atom_j=c1, atom_k=c1, target_deg=112.0,
+    bond = BondRestraint(atom_i="C1x", atom_j="C1x", target=1.5, sigma=0.01, op_index=inv)
+    angle = AngleRestraint(atom_i="C2x", atom_j="C1x", atom_k="C1x", target_deg=112.0,
                            sigma=1.0, op_index_i=0, op_index_k=inv)
     assert codes(phase, bond) == [CODE]
     assert codes(phase, angle) == [CODE]

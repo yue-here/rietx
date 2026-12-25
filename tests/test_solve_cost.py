@@ -661,14 +661,15 @@ def test_chi2_does_not_depend_on_the_impurity_s_stored_scale(two_phase):
 
 
 def test_a_phase_with_restraints_is_blinded_without_them(two_phase):
-    """The dummy swap leaves one atom, so a restraint naming atom 1 would fail
+    """The dummy swap leaves one atom, so a restraint naming the second would fail
     the Phase validator on assignment; the cost reads no restraint row, so a
     blinded phase carries none.  A ``"scale"`` impurity keeps its atoms and
     its restraints."""
     ref, data = two_phase
     st = ref.fitted_structure.model_copy(deep=True)
     for ph in st.phases:
-        ph.restraints = [rx.BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01)]
+        ph.restraints = [rx.BondRestraint(atom_i=ph.atoms[0].label,
+                                          atom_j=ph.atoms[1].label, target=1.95, sigma=0.01)]
     blind = solve_cost.blind_structure(st, 0, "scale")
     assert blind.phases[0].restraints == [] and len(blind.phases[0].atoms) == 1
     assert len(blind.phases[1].restraints) == 1 and len(blind.phases[1].atoms) == 2

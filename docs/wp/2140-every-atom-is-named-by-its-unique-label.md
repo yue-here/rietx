@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — the label allow-list (ASCII letters, digits and `_`, ruled 12-11) landed; restraints on labels and label paths are next, their bumps covered (Q1, 12-11)
+Milestone: unscheduled · Status: 🔄 2026-12-25 — the six geometric restraint kinds name atoms by label; label paths (value restraints, ties, holds, globs, dot-paths) are next, their bumps covered (Q1, 12-11)
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -240,6 +240,70 @@ accepted:
   result is an answer already given, and `schemas/migrate.py` leaves `RefinementResult` outside
   `READ_POINTS` on purpose. Alternative: a fourth read point that migrates it like a project.
 
+## Design: restraints on labels (task 4, first half, 2026-12-25)
+
+Written before the code. Six of the seven kinds hold atoms: `BondRestraint`, `TetherRestraint`,
+`AntiBumpRestraint` (`atom_i`, `atom_j`), `AngleRestraint` (`atom_i`, `atom_j` the vertex,
+`atom_k`), `PlanarityRestraint` and `TorsionRestraint` (`atoms`). The seventh, `ValueRestraint`,
+holds a dot-path. It moves with the dot-paths in the next leg, as do `LinearRestraint` and
+`ExpressionRestraint`.
+
+**Names and types.** The ruling: "labels for everything, and make sure they're unique" (Yue,
+2026-11-09). The task as approved on 2026-12-11 (question 1, option a) reads "the seven restraint
+kinds on labels (fields typed `str`, a `mode="before"` validator reading the sibling atom list for
+old documents, the schema bump)". So the field names stay and the type changes: `int` to `str`,
+`list[int]` to `list[str]`. No new public name.
+
+| Where | Before | After |
+|---|---|---|
+| Python | `BondRestraint(atom_i=2, atom_j=4, target=1.54, sigma=0.01)` | `BondRestraint(atom_i="C1", atom_j="F1", target=1.54, sigma=0.01)` |
+| Python | `TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=180, sigma=1)` | `TorsionRestraint(atoms=["C1", "C2", "C3", "C4"], target_deg=180, sigma=1)` |
+| Saved history (`history.jsonl`) | `"atom_i": 2, "atom_j": 4` | `"atom_i": "C1", "atom_j": "F1"` |
+| Value restraint, every surface | `phases.0.atoms.2.occ` | unchanged; next leg |
+| `project.json`, `.rxt` | hold no geometric restraint | unchanged, so neither format's version moves |
+| GUI model editor | draws no geometric restraint; it carries them through a structure edit | carries labels; nothing visible changes |
+| A result's `RestraintRow.atoms` | `[2, 4]` | `["C1", "F1"]` |
+
+**Practice** (`docs/practice.md` § Naming an atom). TOPAS restrains by site name
+(`Distance_Restrain`, `Angle_Restrain`, `Flatten`). GSAS-II's scripting `addDistRestraint` takes an
+atom object, an index or a label. FullProf's soft distance constraints are lines after `NDIST`, and
+a worked line on the SDPD mailing list (2004, msg00103) starts with the two atoms' labels; its
+manual's own field table was not reached.
+
+**An old file.** An atom field holding an integer can only be the old spelling, since a label is
+text. `Phase` reads it against the `atoms` list of the same document and writes the label
+(`schemas.structure._restraints_named_by_index`). The compiled rows hold the same indices as
+before, so no fit moves. The read happens for every document, a stored history or a dict the caller
+hands back, with one exception: an edit candidate, whose sender may count a list it is editing away
+from, is refused.
+
+Two old files need more:
+
+- *Two atoms share a label and a restraint numbers one of them.* The repeat is renamed as a
+  structure reader renames it (`O1` to `O1_2`), in memory only, and `ATOM_LABELS_RENAMED` says so
+  once per history. A repeated label no restraint numbers stays as stored. Outside a stored
+  document nothing would report the rename, so there the phase refuses the repeat as it always did.
+- *A number past the end of the list.* It is kept as the text `index 7`, which no label can be, and
+  `HISTORY_ATOM_REFERENCES_KEPT` names it. The next fit and the next edit refuse. The fit raised a
+  bare `IndexError` before.
+
+A saved `RefinementResult` holds no structure, so a `RestraintRow.atoms` of integers stays integers.
+
+**An index from a caller.** `BondRestraint(atom_i=2, ...)` raises where it is built. The message
+says that a restraint names its atom by label and shows `phase.atoms[2].label`.
+
+**A removed or renamed atom.** Removed by `Refinement.edit`: the restraint is dropped with a
+warning, as today (§ Tasks, "The GUI upload and `edit()` agree"). Renamed in place: the restraint
+follows its atom, and a warning now says so. Its label gone while another atom arrives: the edit is
+refused, since a rename and a removal read the same there, and the message asks for one change per
+edit.
+
+**What the next leg finds.** `Phase.atoms` order still carries `ValueRestraint.path`, the paths of
+`Structure.restraints`, ties, plan globs and dot-paths. `twins.carry_restraints` renumbers the first
+two alone. An edit that takes the label of a tied atom, or of one a
+`ValueRestraint` names, away beside an arrival still drops the tie or restraint with a warning. It
+should be refused the same way.
+
 ## Non-goals
 
 - Phase keys. Phases are matched by name where unique (WP-1991), and `phases.0` stays an index
@@ -282,8 +346,12 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       silent rename.
 - [ ] **Every atom reference by label.** Restraints of all seven kinds, ties, holds, plan and
       stage globs, and whatever the assessment adds. Rigid bodies already comply.
+      (2026-12-25: the six geometric restraint kinds, § Design. The seventh, `ValueRestraint`,
+      holds a dot-path and moves with the ties, holds, globs and paths.)
 - [ ] **Migration at read.** Every old index-keyed file opens: projects, histories, saved plans,
       `.rxt`. A test opens a project saved before the change and fits from its head.
+      (2026-12-25: histories and structure documents whose geometric restraints hold integers,
+      `Phase._restraints_by_label`.)
 - [ ] **Stored-format version bump** on each format touched, with the bump comment that is the
       changelog, and the change staged in the release record and notes on the day it lands.
 - [ ] **The renumbering record** for whatever keeps an index (Context, folded from WP-2121).
@@ -318,6 +386,50 @@ npm --prefix gui test
 - `docs/DESIGN.md` § Rules, rules 1 and 4.
 
 ## Handover log
+
+- **2026-12-25** — the six geometric restraint kinds on labels, by a ghostshift runner on branch
+  `restraint-labels-1225`, off `7e9694f90f` (`fit-limits-1225`). No PR.
+  *Done:* § Design says what each surface holds. The fields keep their names and hold text.
+  Labels become list places once, where a stage compiles its rows
+  (`model.restraints.resolve_phase_restraints`), so the residual and the Jacobian are untouched.
+  The code that renumbered geometric restraints is gone from `twins.carry_restraints`; it still
+  renumbers a `ValueRestraint.path` and permutes distortion-mode rows. The hole that code could not
+  reach is closed: `ref.structure` changed in place now keeps each restraint on its atoms.
+  An "Also in 0.64" schema note and two release notes (`2140-restraint-labels.*.md`).
+  *Settled by Claude, checked blind by a `decision-check` agent, which saw a few docstring lines of
+  two of the calls:*
+  (1) An integer from a python caller is refused where the restraint is built, under Design Rule 4
+  ("a literal the call cannot honour raises before any work, naming the argument and the fix").
+  Alternative: accept it and convert at the phase.
+  (2) A dict or JSON document converts in every context but an edit candidate. A label is text, so
+  the integer is unambiguous there. Alternative: convert only a stored document. The exception was
+  the checker's, since a GUI page left open counts a list the server has moved on from.
+  (3) A stored phase repeating a label that a restraint numbers has the repeat renamed at read, in
+  memory, and reported (Yue's 2026-11-03 ruling, old files always open). Alternative: refuse.
+  (4) A stored number past the list is kept as the text `index 7` and the next fit refuses.
+  Alternative: drop the restraint at read.
+  (5) `RestraintRow.atoms` holds labels, and its type still admits integers so that a saved result
+  opens. Alternative: add a second field.
+  (6) An edit that takes a restrained atom's label away beside an arrival is refused. This is the
+  checker's pick over the author's, which dropped the restraint with a warning.
+  (7) `anti_bump_restraints(atoms=…)` and the pairs of `stale_anti_bump_pairs` are labels.
+  Alternative: leave the helpers on indices.
+  *Measured:* ([dev], Windows 11, cpython 3.12, worktree `.venv`, five workers.) A project written by the
+  code at `7e9694f90f`, with one restraint of each of the six kinds, opens here and refits to the
+  same bits: every value, esd and the Rwp, and all nine compiled rows. The fast rows of 146 files (GUI server, project,
+  history, `.rxt`, geometry, restraint, audit and docs files): 8656 passed, 308 skipped, 6 xfailed, 3
+  failed. The three were a constant with no audit row and two lines of `restrain.md`. After the fixes
+  the eight files holding or near them gave 546 passed, 1 skipped, and 54 further files with the
+  history and restraint files 3458 passed, 14 skipped, 4 xfailed. The slow rows of 11 files with a
+  restraint: 39 passed, 13 skipped, 3 xfailed. The full suite was not run, by the brief.
+  `tests.reader_output` against `7e9694f90f`: unchanged. The manual builds with `-W -E`. Vale gives no
+  error, and no warning on a changed line. CI lint steps pass. `gui/` did not move.
+  A `generality-review` agent read the two changed audit rows. It found a rename outside a
+  stored document that nothing reported, and texts wider than the code. Both are fixed.
+  *Next:* label paths. `ValueRestraint.path`, `Structure.restraints` paths, ties, holds, plan globs
+  and every `phases.*.atoms.<n>.*` path. An edit that takes a label a tie or a
+  value restraint names away beside an arrival should take call (6)'s refusal. `carry_restraints`, `renumber_path` and `atom_moves` go
+  with it, bar the distortion-mode permutation.
 
 - **2026-12-22** — PR #2421 merged at 04:30 UTC with PR #2410's stack, so the label rule below is
   on `main`. `8708c934f` shortened the `ATOM_LABELS_RENAMED` skill row to fit its file's budget.

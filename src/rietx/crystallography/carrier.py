@@ -85,8 +85,9 @@ REFUSED: dict[str, str] = {
                "which this module does not derive",
     "rigid_bodies": "a body names the parent's atom labels, which the child "
                     "splits into several sites",
-    "restraints": "a restraint names the parent's atoms by index and "
-                  "symmetry operation, and the child renumbers both",
+    "restraints": "a restraint names the parent's atoms, which the child "
+                  "splits into several sites, and symmetry operations the "
+                  "child renumbers",
     "peak_equations": "an equation reads h, k, l in the parent's axes, and "
                       "this module does not rewrite an expression",
     "tables": "a table is read by the parent's peak equations, which this "

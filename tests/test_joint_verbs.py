@@ -807,7 +807,7 @@ def test_refit_restarts_at_the_fits_restraint_weight():
     a saved result."""
     pattern = synthesize_rutile()
     data = [pattern, pattern]
-    bond = BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.005)
+    bond = BondRestraint(atom_i="Ti", atom_j="O", target=1.95, sigma=0.005)
     plan = RefinementPlan(stages=[
         Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
         Stage("structure", ["phases.*.atoms.*.dof.*"], restraint_weight_scale=0.25)])

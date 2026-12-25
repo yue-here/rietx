@@ -404,7 +404,7 @@ def _state_toy_planarity():
                     y=P(value=y, vary=True), z=P(value=z, vary=True))
                for k, (x, y, z) in enumerate(xyz)],
         restraints=[PlanarityRestraint(
-            atoms=[0, 1, 2, 3, 4, 0], sigma=0.02,
+            atoms=["C0", "C1", "C2", "C3", "C4", "C0"], sigma=0.02,
             op_indices=[None, None, None, None, None, 0],
             translations=[(0, 0, 0)] * 5 + [(0, 0, 1)])])])
     ins = Instrument.debye_scherrer(wavelength=1.5406)
@@ -444,8 +444,8 @@ def _state_toy_torsion():
                     y=P(value=y, vary=True), z=P(value=z, vary=True))
                for k, (x, y, z) in enumerate(xyz)],
         restraints=[
-            TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=180.0, sigma=2.0),
-            TorsionRestraint(atoms=[0, 1, 2, 4], target_deg=60.0, sigma=3.0,
+            TorsionRestraint(atoms=["C0", "C1", "C2", "C3"], target_deg=180.0, sigma=2.0),
+            TorsionRestraint(atoms=["C0", "C1", "C2", "C4"], target_deg=60.0, sigma=3.0,
                              op_indices=[None, None, None, 0],
                              translations=[(0, 0, 0)] * 3 + [(0, 0, 0)])])])
     ins = Instrument.debye_scherrer(wavelength=1.5406)
@@ -1221,7 +1221,7 @@ def _state_bodies():
                                BodyTorsion(name="t1", axis=("C0", "C5"),
                                            moves=["Br"], angle=-7.0)])
     phase = phase.model_copy(update={"restraints": [
-        BondRestraint(atom_i=7, atom_j=0, target=3.0, sigma=0.05, op_index=0)]})
+        BondRestraint(atom_i="Br", atom_j="Li", target=3.0, sigma=0.05, op_index=0)]})
     structure = Structure(phases=[Phase.model_validate(phase.model_dump())])
     # the lab instrument, over 10-30° only: the traced backends unroll the
     # per-reflection loop, and a triclinic cell to 120° is thousands of
@@ -2741,7 +2741,7 @@ def _multi_centroid_state(kind: str = "plain"):
              "phases.0.atoms.*.dof.*", "phases.0.atoms.*.biso"]
     if kind == "restrained":
         phase.restraints = [
-            BondRestraint(atom_i=0, atom_j=1, target=1.99, sigma=0.01),
+            BondRestraint(atom_i="Zn", atom_j="O", target=1.99, sigma=0.01),
             ValueRestraint(path="instrument.zero_shift", target=0.0, sigma=0.005)]
         globs.append("instrument.zero_shift")
     mtable = MultiParameterTable(Structure(phases=[phase]), instruments)
@@ -2799,7 +2799,7 @@ def _multi_state(mode: str = "rietveld", kind: str = "plain"):
         structure, instruments = perturbed_inputs()
         if kind == "restrained":
             structure.phases[0].restraints = [
-                BondRestraint(atom_i=0, atom_j=1, target=3.06, sigma=0.01),
+                BondRestraint(atom_i="La", atom_j="B", target=3.06, sigma=0.01),
                 ValueRestraint(path="instrument.zero_shift", target=0.0, sigma=0.005)]
         if kind == "formula":
             cell = {"a": "phases.0.cell.a"}

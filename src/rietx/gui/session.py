@@ -2509,9 +2509,9 @@ class GuiSession:
                 "structure of a project in rietveld mode; set the mode to "
                 "'lebail' or 'pawley' first (POST /api/project)",
                 where=["mode"])
-        # the body is written in the working structure's atom numbering, which
-        # ``Refinement.edit`` reads its restraints from; so their indices are
-        # checked there, after the carry, and a removed restrained atom's
+        # the body's restraints name the working structure's atoms, so they
+        # are checked in ``Refinement.edit``, after the carry, and a removed
+        # restrained atom's
         # restraint is dropped as the python verb drops it (WP-2140)
         files = ModelFiles()
         structure = _as_structure(_need(body, "structure"), self.uploads,
@@ -7866,8 +7866,8 @@ def _named_structure(ref, atoms: dict) -> Structure:
     ``atoms`` maps an atom path to ``{label?, species?}``.  A refusal names the
     field, ``phases.i.atoms.j.label``, so the Parameters panel draws it at the
     cell.  A rigid body names its members by label, so its records are written
-    in the new labels here; restraints, ties and formulas hold paths and follow
-    on their own.  A label another atom holds is refused even where this
+    in the new labels here; restraints, ties and formulas follow in
+    ``Refinement.edit``.  A label another atom holds is refused even where this
     request renames that atom too: ``Refinement.edit`` matches atoms by label,
     so a swap in one edit would carry each atom's holds and ties to the other.
     A species is looked up in the table the fit will read: X-ray form factors,

@@ -998,8 +998,10 @@ class RestraintRow(Base):
     ``deviation_over_sigma`` is the headline: a restraint fighting the data
     shows up as |deviation/σ| ≫ 1, read off the row with no threshold of
     rietx's own (WP-2005 removed the 3σ ``RESTRAINT_TENSION`` warning).
-    ``atoms`` (bond/angle) or ``path`` (value) names the target;
-    exactly one is set.  A ``linear`` row (WP-1942) is a structure-level
+    ``atoms`` (the geometric kinds, by site label) or ``path`` (value) names
+    the target; exactly one is set.  A result saved before schema 0.64
+    numbers its ``atoms`` instead, as places in the phase's list, and reads
+    back as it was written (WP-2140).  A ``linear`` row (WP-1942) is a structure-level
     ``LinearRestraint``: ``path`` is ``restraints.<index>``, its place in
     ``Structure.restraints``, ``phase_index`` is ``None`` and ``computed`` is
     Σ c·p.  An ``expression`` row (WP-1995) is a structure-level
@@ -1012,7 +1014,8 @@ class RestraintRow(Base):
     phase_index: int | None = None
     kind: Literal["bond", "angle", "value", "tether", "anti_bump", "planarity",
                   "torsion", "linear", "expression"]
-    atoms: list[int] | None = None                  # bond (2) / angle (3) / torsion (4) indices
+    #: site labels: bond (2), angle (3, the vertex second), torsion (4)
+    atoms: list[str] | list[int] | None = None
     path: str | None = None                         # value-restraint dot-path
     computed: float                                 # Å (bond), deg (angle), or value
     target: float
@@ -1063,8 +1066,8 @@ class GeometryDistance(Base):
     an atom is its coordination number (see :mod:`rietx.model.geometry` for
     why that beats the CIF's one-direction convention here, and where the
     convention is restored).  ``atom_index_*`` index
-    ``structure.phases[phase_index].atoms``, the way ``RestraintRow.atoms``
-    does, so a consumer never has to match on a label.
+    ``structure.phases[phase_index].atoms``, so a consumer never has to
+    match on a label.
 
     ``stderr`` is McCusker §10's number — J·Cov·Jᵀ through the **whole**
     covariance, ties and cell included.  ``stderr_diagonal`` is the same

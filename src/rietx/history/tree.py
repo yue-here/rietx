@@ -21,6 +21,7 @@ from .._nearmiss import check_choice, did_you_mean
 from ..crystallography.twins import (
     carry_action_constraints,
     carry_state_constraints,
+    labels_renamed,
     merge_site_twins,
     numbering_moves,
 )
@@ -276,6 +277,33 @@ def _merge_stored_twins(pending: Sequence[Any]) -> list[Diagnostic]:
     return out
 
 
+def _stored_labels_renamed(pending: Sequence[Any]) -> list[Diagnostic]:
+    """Say which atoms a stored phase's read renamed, once per phase and renaming.
+
+    A history written before labels were unique can hold two atoms named
+    ``O1`` and a restraint that numbers one of them.  The read puts restraints
+    on labels, so it gives each repeat its own
+    (``Phase._restraints_by_label``, WP-2140).  In memory only: the log keeps
+    what it held.
+    """
+    found: dict[tuple, list[str]] = {}
+    for item in pending:
+        if not isinstance(item, HistoryNode):
+            continue
+        for ip, phase in enumerate(item.state.structure.phases):
+            if phase._labels_from_indices:
+                found.setdefault((ip, phase.name, phase._labels_from_indices),
+                                 []).append(item.id)
+    out: list[Diagnostic] = []
+    for (ip, name, renames), nodes in found.items():
+        note = labels_renamed("this history", name, renames, f"phases.{ip}")
+        held = "" if len(nodes) == 1 else f" (stored in {len(nodes)} nodes)"
+        out.append(note.model_copy(update={
+            "message": note.message + held,
+            "suggestion": "Refer to these atoms by their new labels."}))
+    return out
+
+
 def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     """Say where a stored structure names its atoms as construction now refuses.
 
@@ -285,8 +313,9 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     rule may hold one, and an old file always opens, so its reader skips both
     checks (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
     once per finding, as ``HISTORY_ATOM_REFERENCES_KEPT``.  Nothing is
-    repaired and no number moves: a fit of such a node does what it did before
-    this release, and the next edit refuses until the structure is put right.
+    repaired and no number moves.  The next edit refuses until the structure is
+    put right, and so does a Rietveld fit where a restraint names no atom, which the
+    index error of an earlier release stopped too.
     ``info``, since the finding guards no result number.
     """
     found: dict[str, list[str]] = {}
@@ -627,6 +656,7 @@ class RefinementTree:
         notes.extend(restore_declared_ranges(found, "this history"))
         notes.extend(_tie_stored_cells(steps))
         notes.extend(_merge_stored_twins(steps))
+        notes.extend(_stored_labels_renamed(steps))
         notes.extend(_stored_atom_references(steps))
 
         tree = cls(header, path=path)

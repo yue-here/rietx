@@ -1542,24 +1542,22 @@ def _restraint_compile(*restraints) -> list:
 def _fixed_body_fires() -> list:
     """A bond inside a body with no torsion, and one no declared torsion splits."""
     from rietx.schemas.structure import BondRestraint
-    from tests.test_restraint_body_warning import _index
 
     return _restraint_compile(
-        BondRestraint(atom_i=_index("T0"), atom_j=_index("T1"), target=1.2, sigma=0.01),
-        BondRestraint(atom_i=_index("K0"), atom_j=_index("K1"), target=1.5, sigma=0.01))
+        BondRestraint(atom_i="T0", atom_j="T1", target=1.2, sigma=0.01),
+        BondRestraint(atom_i="K0", atom_j="K1", target=1.5, sigma=0.01))
 
 
 def _fixed_body_silent() -> list:
     """A bond a torsion splits, one to a free atom, one across two bodies and
     one between two copies of the body."""
     from rietx.schemas.structure import BondRestraint
-    from tests.test_restraint_body_warning import _index
 
     return _restraint_compile(
-        BondRestraint(atom_i=_index("K0"), atom_j=_index("K3"), target=3.0, sigma=0.01),
-        BondRestraint(atom_i=_index("Li"), atom_j=_index("K0"), target=3.0, sigma=0.1),
-        BondRestraint(atom_i=_index("K0"), atom_j=_index("T0"), target=3.0, sigma=0.1),
-        BondRestraint(atom_i=_index("K0"), atom_j=_index("K1"), target=8.0, sigma=0.1,
+        BondRestraint(atom_i="K0", atom_j="K3", target=3.0, sigma=0.01),
+        BondRestraint(atom_i="Li", atom_j="K0", target=3.0, sigma=0.1),
+        BondRestraint(atom_i="K0", atom_j="T0", target=3.0, sigma=0.1),
+        BondRestraint(atom_i="K0", atom_j="K1", target=8.0, sigma=0.1,
                       op_index=0, translation=(1, 0, 0)))
 
 

@@ -358,8 +358,8 @@ def _state_toy_restraints():
     structure, instrument, pattern = _toy_base()
     structure.phases[0].atoms[1].x.vary = True  # free the O coordinate DOF
     structure.phases[0].restraints = [
-        BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01),
-        AngleRestraint(atom_i=1, atom_j=0, atom_k=1, target_deg=90.0, sigma=1.5,
+        BondRestraint(atom_i="Ti", atom_j="O", target=1.95, sigma=0.01),
+        AngleRestraint(atom_i="O", atom_j="Ti", atom_k="O", target_deg=90.0, sigma=1.5,
                        op_index_i=0, op_index_k=1),
         ValueRestraint(path="phases.0.atoms.1.occ", target=0.95, sigma=0.03),
     ]
