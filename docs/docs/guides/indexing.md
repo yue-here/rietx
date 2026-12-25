@@ -128,6 +128,25 @@ So the caveat records rivals that are the first cell moved by under 0.2 %, or th
 Taking a cell the gate did not pass is your decision.
 The Pawley fit in the next step tests it.
 
+## Size the validation background
+
+The validation fits use the background your instrument declares.
+Where a steep or curved background outruns the declared Chebyshev terms, the misfit is a wide band.
+Each maximum of the band then counts in [`unmatched_observed`](../reference/indexing.md#the-pawley-validation), even for the correct cell.
+Pass `size_background=True` to `index_pattern` or `validate_by_pawley`, or `--size-background` to `rietx index`, to choose the number of terms from the data.
+The fit then never carries fewer terms than you declared.
+It is off by default because it helps with one question and can hide the answer to another.
+
+It helps to reject wrong cells, since the lines a wrong cell misses stand out once the band is gone.
+On synthetic patterns with a steep or exponential background, the count told a cell 1 % off from the true one in 12 of 12 cases, against 3 of 12 with the declared terms.
+
+It can hide a broad hump, such as an amorphous fraction or a sample container, because the extra terms follow a hump as they follow a background.
+On three synthetic patterns, a hump 10° wide left 20 to 68 unmatched lines with the declared terms and none with the sized ones, and no message names the hump.
+If you are looking for a hump, leave the option off, or run both ways and compare the counts.
+
+`PawleyValidation.background_terms` records the number of terms.
+The info finding `BACKGROUND_ORDER_AT_CAP` says that the choice stopped at its limit of 16.
+
 ## Test the cell with a Pawley fit
 
 `rietx.indexing.structure_from_candidate` turns a candidate into a phase with one placeholder atom and the space group with no absences that the lattice allows.

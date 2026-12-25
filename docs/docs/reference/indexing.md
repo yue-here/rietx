@@ -40,14 +40,14 @@ print(result)
 | `check_top` | `None` | how many of the top candidates get the expensive checks; `None` is three |
 | `two_theta_limits` | `None` | the range the validation fits run over |
 | `flag_contamination` | `True` | leaves [Kβ and tungsten lines](peaks.md#kbeta-and-tungsten-lines) out of the search |
-| `size_background` | `False` | sizes the validation fits' background from the data ([below](#a-background-sized-from-the-data)) |
+| `size_background` | `False` | [sizes the validation background](../guides/indexing.md#size-the-validation-background) from the data |
 | `formula` | `None` | a chemical formula each candidate's implied Z is checked against ([A volume window from the formula](#a-volume-window-from-the-formula)) |
 | `temperature` | `298.0` | the measurement temperature in K, for the formula's volume |
 | `events` | `None` | an event stream, as `Refinement.fit` takes one |
 | `cancel` | `None` | a `CancelToken`; a cancelled search returns what it has rather than raising |
 
 `index_pattern` raises `ValueError` when it gets neither a peak list nor a `data` and `instrument` pair, for a preset it does not know, for a formula Hofmann's table cannot read (before any peak is picked), for an engine name the registry does not hold, and for a time-of-flight pattern.
-It also refuses `flag_contamination=False` beside `peaks`, which carries its own flags, and `size_background=True` where no validation fit runs or the declared background is not a Chebyshev one.
+It also refuses `flag_contamination=False` beside `peaks`, which carries its own flags, and `size_background=True` with nothing to size.
 
 A list too short to search, with fewer than four usable lines, is not an error.
 The answer comes back with no candidates, an empty `IndexingResult.engines_run`, and [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient) from the quality report, before any budget is spent.
@@ -466,7 +466,7 @@ The middle one is the classic doubled-cell false positive, which is why validati
 | `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |
 | `PawleyValidation.diagnostics` | findings from the fit; [`INDEX_VALIDATION_FAILED`](diagnostics-indexing.md#index_validation_failed) when it raised |
 | `PawleyValidation.mode` | the decomposition the fit ran: `"pawley"` since 1.11, `"lebail"` before it or on request |
-| `PawleyValidation.background_terms` | the Chebyshev terms `size_background=True` chose; `None` when the background was fitted as declared |
+| `PawleyValidation.background_terms` | the terms `size_background=True` chose |
 
 The fit holds the cell.
 The candidate is the hypothesis under test, and letting it walk would validate a different cell from the one reported.
@@ -494,18 +494,6 @@ Read `predicted_but_absent` as "this cell predicts lines the pattern lacks", nev
 It counts against the lattice group, so a space-group extinction (a glide plane, a screw axis) shows in the count on a correct cell, and the extinction screen afterwards separates the two ([The extinction symbol](extinction.md)).
 The caveat of the same name reads only the absences no extinction could cancel, inside the first twenty lines, and it caps rather than refutes: a correct cell's weak reflections below detection read absent too, over the whole range, so the count keeps `high` out of reach and the supercell check is what refutes.
 A nonzero count raises [`INDEX_PREDICTED_BUT_ABSENT`](diagnostics-indexing.md#index_predicted_but_absent).
-
-### A background sized from the data
-
-The validation fit uses the background the instrument declares.
-Where a steep or curved background outruns the declared Chebyshev terms, the misfit is a band, and each of its maxima counts in `unmatched_observed`, on a correct cell too.
-`size_background=True`, on `index_pattern` or `validate_by_pawley`, takes the number of terms from the data, as [`auto_background(kind="chebyshev")`](background.md) does, and never fewer than declared.
-
-- **It helps to reject a wrong cell.** With the band gone, the lines a wrong cell misses stand out. On synthetic patterns with a steep or exponential background, a cell 1 % off could be told from the true one in 12 of 12 cases, against 3 of 12 with the declared terms.
-- **It can hide a broad hump.** The extra terms follow an amorphous fraction or a sample container as readily as a background. On three synthetic patterns a hump 10° wide left 20 to 68 unmatched lines with the declared terms and none with sized ones, and no message names the hump.
-
-Leave it off when a hump is what you are looking for, or compare the two runs.
-`PawleyValidation.background_terms` records the count, and [`BACKGROUND_ORDER_AT_CAP`](background.md) says that the scan stopped at its limit of 16.
 
 ### The confidence gate
 

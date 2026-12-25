@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import warnings
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -104,8 +105,9 @@ def test_the_default_fits_the_declared_background(steep, candidate, monkeypatch)
     below = [t for t in validation.unmatched_observed_two_theta if t < FIRST_SI_LINE]
     assert len(below) >= 40, len(below)
     assert validation.background_terms is None and validation.diagnostics == []
-    assert (len(result.instrument.background.coefficients)
-            == len(INSTRUMENT.background.coefficients))
+    fitted = [p for p in result.parameters
+              if p.path.startswith("instrument.background.c")]
+    assert len(fitted) == len(INSTRUMENT.background.coefficients) == 4
 
 
 def _never(*args, **kwargs):
@@ -224,16 +226,14 @@ def test_sizing_with_nothing_to_size_is_refused(steep, candidate):
 
 def test_the_command_line_asks_for_it(steep, tmp_path, monkeypatch, capsys):
     from rietx import cli
-    from rietx.indexing import workflow as wf
 
     seen = {}
 
     def stub(**kwargs):
         seen.update(kwargs)
-        return rx.schemas.indexing.IndexingResult(wavelength=1.54, n_usable_lines=0)
+        return SimpleNamespace(candidates=[])
 
     monkeypatch.setattr("rietx.indexing.index_pattern", stub)
-    assert wf is workflow
     path = tmp_path / "si.xy"
     path.write_text("\n".join(f"{t:.4f} {y:.1f}" for t, y in
                               zip(steep.two_theta, steep.intensity)), encoding="utf-8")
