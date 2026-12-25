@@ -111,8 +111,9 @@ def split(path: str) -> AtomPath | None:
 def head(glob: str) -> str | None:
     """``phases.0.atoms.O1`` where ``glob``, a path or a pattern, names that one
     atom outright, or ``None``: ``phases.0.atoms.O1.dof.*`` does and
-    ``phases.*.atoms.O1.biso`` does not."""
-    m = re.match(rf"({BASE})\.", glob)
+    ``phases.*.atoms.O1.biso`` does not.  A joint fit's scope
+    (``pattern.0.``) in front is read past."""
+    m = re.match(rf"(?:pattern\.\d+\.)?({BASE})\.", glob)
     return None if m is None else m[1]
 
 

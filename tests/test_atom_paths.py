@@ -217,6 +217,17 @@ def test_a_counted_atom_is_refused_by_a_joint_fit(call):
         call(joint)
 
 
+def test_a_pattern_over_an_atom_a_joint_fit_lacks_is_unknown():
+    """Bare or scoped to one pattern, where the row is shared or a pattern's own."""
+    ref, _ = _refinement()
+    for own in ([], ["phases.0.atoms.*.biso"]):
+        table = rx.JointRefinement(ref.structure, [ref.instrument, ref.instrument],
+                                   declare=rx.Declaration(per_pattern=own)).mtable
+        lost = ["phases.0.atoms.O9.b*", "pattern.1.phases.0.atoms.O9.b*"]
+        assert table.unknown_paths([*lost, "phases.0.atoms.O5.b*", "pattern.1.phases.0.atoms.O5.b*",
+                                    "phases.*.atoms.O9.b*"]) == lost
+
+
 def test_a_counted_atom_in_a_suggested_step_is_refused():
     """A suggestion kept from before 0.64 said that the model has no such parameter."""
     ref, data = _refinement()
