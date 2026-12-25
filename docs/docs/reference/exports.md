@@ -291,9 +291,9 @@ The CIF is the one a journal asks for, so it carries more than the coordinates.
 A joint fit writes one file per pattern: pass `result.for_pattern(h)` with `JointRefinement.fitted_structures[h]` and `fitted_instruments[h]`.
 The joint result itself is refused, because its curves are pattern 0's and its R factors are pooled.
 Every refined parameter is in the file with its esd.
-The zero shift and the specimen's offsets are in `_pd_calibration_special_details`, as the equation that places a peak.
+The zero shift and the specimen's own offsets are in `_pd_calibration_special_details`, as the equation that places a peak.
 Stephens' strain coefficients are in `_pd_proc_ls_profile_function`, and the background's coefficients and explicit peaks in `_pd_proc_ls_background_function`.
-A P-spline's coefficients are the exception: the file gives their number and the background curve.
+A P-spline's coefficients stand beside its knots.
 `_pd_proc_ls_special_details` states the preferred orientation and the surface roughness, then lists by path each refined parameter that no item states, such as a phase scale or a named variable.
 The file is ASCII, as CIF 1.1 is, so a phase named `α-Fe` is written `\a-Fe`, the code CIF gives that letter.
 

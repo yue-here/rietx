@@ -359,6 +359,8 @@ NOT_WALKED: dict[str, str] = {
                  "how many connections may wait, Werkzeug's: none reaches a fit"),
     "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
                    "that reaches a fit"),
+    "_filename.py": ("the file systems' own rules for a name (Microsoft's list; 255 bytes, less "
+                     "room for a suffix); refuses a text before it names a file"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",
     "_atom_paths.py": "builds and reads the text of an atom's dot-path; no number",
     "_norow.py": ("words the error for a path with no row, and refuses a name that is no "
@@ -14466,7 +14468,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.Refinement.summary:plan", "default", tier="invariant", ambiguity=1,
         value=None,
         evidence=("answer-invariant: the plan the report's Layer-2 veto reads; None skips the "
-                  "plan-stage veto while the free-path veto stands, and ignores the plan the "
+                  "plan's part of the veto while the rows the fit refined still veto (a glob "
+                  "alone no longer does), and ignores the plan the "
                   "last fit() ran (_last_plan, which run_stage and a checkout leave stale); "
                   "tests/test_termination_view.py asserts the result unchanged, not the "
                   "printed suggestions (WP-2004 inherits the question)")),

@@ -543,7 +543,7 @@ def test_a_page_that_cannot_be_written_says_so(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("rietx.schemas.results.RefinementResult.model_validate_json",
                         lambda text: type("R", (), {"patterns": []})())
     monkeypatch.setattr("rietx.viz.html.write_html",
-                        lambda result, out: open(out, "w", encoding="utf-8"))
+                        lambda result, out: open(out, "wb"))
     (tmp_path / "r.json").write_text("{}", encoding="utf-8")
     with pytest.raises(SystemExit) as stop:
         cli.main(["html", "r.json", "nodir/x.html"])

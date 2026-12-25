@@ -105,8 +105,8 @@ PATH_TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_*]+)*")
 # The table checked against is one small model, so an index is read as 0: the
 # check is that the path names a real family, not that atom 4 exists there.
 INDEX = re.compile(r"(?<=\.)\d+(?=\.|$)")
-#: An atom's label is its own model's, so it is folded as an index is.
-LABEL = re.compile(r"(?<=\.atoms\.)\w+(?=\.|$)")
+#: An atom's label, or a glob of one (`O*`), is its own model's, so it is folded as an index is.
+LABEL = re.compile(r"(?<=\.atoms\.)\w+\*?(?=\.|$)")
 
 
 def _family(path: str) -> str:

@@ -14914,7 +14914,9 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
                 or needs_atoms(structure.phases[ip])):
             continue          # a Pawley phase has no structure (WP-2321)
         # a tail of a line past the range end or in an excluded region
-        # measures no intensity
+        # measures no intensity.  The reflection table keeps such a row
+        # (WP-2005, 2026-12-25), since a blank would take a number from its
+        # reader; here it would only add noise to a sum
         measured = primary_line_measured(model, values, ip)
         r_b, r_f, n = structure_r_factors(
             np.where(measured, i_obs, np.nan), i_calc,

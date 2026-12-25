@@ -910,7 +910,16 @@ def _hard_capillary():
     return phase, ins
 
 
+def _hard_spline():
+    phase, ins = _hard_plate()
+    ins.background = rx.schemas.instrument.BackgroundPSpline(
+        breakpoints=[18.0, 50.0, 85.0, 120.0],
+        coefficients=[rx.Parameter(value=100.0) for _ in range(6)])
+    return phase, ins
+
+
 @pytest.mark.parametrize("build, span", [(_hard_plate, (18.0, 120.0)),
+                                         (_hard_spline, (18.0, 120.0)),
                                          (_hard_capillary, (5.0, 50.0))])
 def test_every_refined_parameter_is_in_the_refinement_cif(build, span):
     """Hunt 4, row 4: a refined Stephens block, zero shift, specimen offset,
@@ -943,7 +952,7 @@ def test_every_refined_parameter_is_in_the_refinement_cif(build, span):
                   "instrument.geometry.surface_roughness.a",
                   "instrument.extra_components.0.position",
                   "instrument.extra_components.1.area")
-                 if build is _hard_plate else
+                 if build is not _hard_capillary else
                  ("instrument.geometry.capillary_offset_along_beam",
                   "instrument.geometry.capillary_offset_across_beam",
                   "instrument.background.h1", "vars.shared_b")):

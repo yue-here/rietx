@@ -583,6 +583,15 @@ def _value(p, tag: str = "_pd_proc_ls_profile_function", *,
     return f"{out} (su unknown)" if unknown and p.stderr is None else out
 
 
+def _in_model(p, path: str, no_su: frozenset[str], off: float = 0.0) -> bool:
+    """Whether a term belongs in the file: the fit refined it, or it is not off.
+
+    A refined row that ended on its off value has an su, or its path is in
+    ``no_su``.
+    """
+    return bool(p.vary) or p.value != off or p.stderr is not None or path in no_su
+
+
 def _profile_description(instrument: Instrument, structure: Structure | None = None,
                          no_su: frozenset[str] = frozenset()) -> str:
     """The profile function as CIF text, every value with its su.
@@ -645,7 +654,7 @@ def _profile_description(instrument: Instrument, structure: Structure | None = N
                  f"{units.get(name, getattr(phase, name).unit)}"
                  for name, label in _SAMPLE_BROADENING
                  if not (name == "lor_strain" and phase.microstrain is not None)
-                 and (getattr(phase, name).vary or getattr(phase, name).value != 0.0)]
+                 and _in_model(getattr(phase, name), f'phases.{ip}.{name}', no_su)]
         if terms:
             lines.append(f"Phase {phase.name}, sample broadening: "
                          + ", ".join(terms) + ".")
@@ -653,7 +662,7 @@ def _profile_description(instrument: Instrument, structure: Structure | None = N
             shkl = [f"{name.upper()}={v(c, f'phases.{ip}.microstrain.{name}')}"
                     for name in S_NAMES
                     for c in (getattr(phase.microstrain, name),)
-                    if c.vary or c.value != 0.0]
+                    if _in_model(c, f'phases.{ip}.microstrain.{name}', no_su)]
             if shkl:
                 lines.append(
                     f"Phase {phase.name}, anisotropic strain broadening (Stephens 1999): "
@@ -699,27 +708,25 @@ def _peak_position_details(instrument: Instrument, no_su: frozenset[str]) -> str
     geom = instrument.geometry
     tag = "_pd_calibration_special_details"
 
-    def used(p) -> bool:
-        return bool(p.vary) or p.value != 0.0
-
     def v(p, path: str) -> str:
         return _value(p, tag, unknown=path in no_su)
 
     terms, where = [], []
-    if used(instrument.zero_shift):
+    if _in_model(instrument.zero_shift, "instrument.zero_shift", no_su):
         terms.append("zero")
         where.append(f"zero={v(instrument.zero_shift, 'instrument.zero_shift')} deg")
     s, t = geom.sample_displacement, geom.sample_transparency
     a, b = (getattr(geom, name) for name in CAPILLARY_OFFSETS)
-    if used(s):
+    if _in_model(s, "instrument.geometry.sample_displacement", no_su):
         terms.append("- (180/pi) (2 s/R) cos(theta)")
         where.append("specimen displacement s="
                      f"{v(s, 'instrument.geometry.sample_displacement')} mm")
-    if used(t):
+    if _in_model(t, "instrument.geometry.sample_transparency", no_su):
         terms.append("- (180/pi) t sin(2theta)")
         where.append("specimen transparency t="
                      f"{v(t, 'instrument.geometry.sample_transparency')}")
-    if used(a) or used(b):
+    if any(_in_model(p, f"instrument.geometry.{name}", no_su)
+           for name, p in zip(CAPILLARY_OFFSETS, (a, b), strict=True)):
         terms.append("+ (180/pi) (b cos(2theta) - a sin(2theta))/R")
         for name, p, letter in zip(CAPILLARY_OFFSETS, (a, b), "ab", strict=True):
             where.append(f"capillary offset {letter}={v(p, f'instrument.geometry.{name}')}"
@@ -735,9 +742,8 @@ def _peak_position_details(instrument: Instrument, no_su: frozenset[str]) -> str
 def _background_values(instrument: Instrument, no_su: frozenset[str]) -> list[str]:
     """The background's coefficients and its explicit peaks, with their su.
 
-    ``cif_pd.dic`` asks for the coefficients in this item.  A P-spline's are
-    counted and not listed: they mean nothing without the knots, and the curve
-    itself is in the pattern loop.
+    ``cif_pd.dic`` asks for the coefficients in this item, so a P-spline's are
+    listed too, with the knots they belong to.
     """
     def v(p, path: str) -> str:
         return _value(p, "_pd_proc_ls_background_function", unknown=path in no_su)
@@ -758,7 +764,10 @@ def _background_values(instrument: Instrument, no_su: frozenset[str]) -> list[st
             for k, (x, h) in enumerate(zip(bkg.two_theta, bkg.heights, strict=True)))
             + ".")
     if isinstance(bkg, BackgroundPSpline):
-        out.append(f"The {len(bkg.coefficients)} spline coefficients are not listed.")
+        out.append("Knots in 2theta: " + ", ".join(f"{t:.6g}" for t in bkg.breakpoints)
+                   + ".")
+        out.append("Cubic B-spline coefficients in order: " + ", ".join(
+            v(c, f"{root}c{k}") for k, c in enumerate(bkg.coefficients)) + ".")
         if bkg.air_scatter is not None:
             out.append(f"Air scatter, a/(2theta): a={v(bkg.air_scatter, root + 'air')}.")
     return out
@@ -966,7 +975,8 @@ def _special_details(result: RefinementResult, structure: Structure,
     tag = "_pd_proc_ls_special_details"
     for ip, phase in enumerate(structure.phases):
         po = phase.preferred_orientation
-        if po is not None and (po.r.vary or po.r.value != 1.0):
+        if po is not None and _in_model(
+                po.r, f"phases.{ip}.preferred_orientation.r", no_su, off=1.0):
             hkl = " ".join(str(i) for i in po.axis)
             r = _value(po.r, tag,
                        unknown=f"phases.{ip}.preferred_orientation.r" in no_su)
@@ -976,7 +986,7 @@ def _special_details(result: RefinementResult, structure: Structure,
         terms = [name + "=" + _value(c, tag,
                                      unknown=f"phases.{ip}.texture.{name}" in no_su)
                  for name, c in (tex.coefficients.items() if tex else ())
-                 if c.vary or c.value != 0.0]
+                 if _in_model(c, f"phases.{ip}.texture.{name}", no_su)]
         if terms:
             out.append(f"Preferred orientation of {phase.name}: spherical "
                        f"harmonics (Von Dreele 1997) to order {tex.order}, "
@@ -1110,7 +1120,7 @@ def _write_extinction(block, phase) -> None:
     written for a phase that neither refined it nor set it off zero.
     """
     ext = phase.extinction
-    if ext is None or (not ext.vary and ext.value == 0.0):
+    if ext is None or not (ext.vary or ext.value != 0.0 or ext.stderr is not None):
         return
     pairs = [("_refine_ls_extinction_method", text(
                  "_refine_ls_extinction_method",
