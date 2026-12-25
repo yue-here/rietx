@@ -1115,8 +1115,8 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 - **2026-12-25 (two refusals over tied limits, a ghostshift runner)** — The two points the next entry left
   open now say what to do. No fit that finished changes. Branch `trf-ties-1225`, on `tied-bound-1225`.
-  - *What trf did.* Zr and Ca half each, with Zn = 1 - Zr - Ca: noise put Zn at -0.014 to -0.050 in 4 of 5
-    fits, and the write-back refused each. Fits whose answer is inside the limits agree with LM. The message
+  - *What trf did.* Data with Zr and Ca alone, and Zn = 1 - Zr - Ca: noise put Zn at -0.014 to -0.050 in 4 of
+    5 fits, and the write-back refused each. Fits whose answer is inside the limits agree with LM. The message
     named the row, the limit and the tie, and nothing of the solver. The earlier stages are kept, in the
     model and the history. A joint fit raises too, and a series drops the pattern.
   - *Now* it adds that trf cannot hold that limit and the default can. The sentence comes only for a row LM
@@ -1138,7 +1138,10 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
   - *Open:* past 128 free columns the default solver takes a row with equal limits and finishes, and a tied one
     reads `at_bound=False` with an esd, though its limits set it. Shown by lowering the cut; no real fit seen.
   - *Manual:* `parameter-table.md` said no solver holds a tie with several sources, stale since WP-1325.
-  - *Gates:* GATES
+  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): parameter, tie, solver, interval, joint and
+    series files with slow rows, 1893 passed, 1 xfailed; 19 more files that fit under trf, jointly or in series,
+    with slow rows, 842 passed, 8 skipped, 3 xfailed; tree-wide and docs files, fast rows, 2317 passed,
+    1 skipped. CI's lints pass, Vale at error level included. `python -m tests.reader_output` is unchanged against `d98c07307f`.
 
 - **2026-12-25 (a tied value a rounding past its limit, a ghostshift runner)** — A fit no longer dies on its
   own rounding where a tied parameter ends on its limit. Branch `tied-bound-1225`, on `small-defects-1225`.
