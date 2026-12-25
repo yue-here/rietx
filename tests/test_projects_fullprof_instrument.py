@@ -22,6 +22,7 @@ from rietx.io.projects.fullprof import (
     to_structure,
 )
 from rietx.model.profiles.caglioti import gaussian_fwhm, lorentzian_fwhm
+from tests import test_projects_fullprof_npatt as npatt
 from tests.fullprof_npr7 import ASYM, SHAPES, joint_file, twin_files
 from tests.test_projects_fullprof_npatt import _joint, _write
 
@@ -116,7 +117,9 @@ def test_the_file_gives_its_terms_held_and_the_caller_keeps_the_rest(tmp_path):
             *(getattr(out.profile, n) for n in "uvwxy"),
             *(p for ln in lines for p in (ln.wavelength, ln.weight))]
     assert [p.vary for p in held] == [False] * len(held)
-    assert out.source.polarization == passed.source.polarization
+    # Cthm = 0.8: 1/(1 + Cthm), the fraction that gives eq. 3.26's Lp
+    assert (out.source.polarization.value, out.source.polarization.vary) == (
+        pytest.approx(1 / 1.8), False)
     assert out.source.dispersion == passed.source.dispersion
     assert out.geometry.goniometer_radius_mm == passed.geometry.goniometer_radius_mm
     assert out.background == passed.background
@@ -126,7 +129,7 @@ def test_the_file_gives_its_terms_held_and_the_caller_keeps_the_rest(tmp_path):
 
 
 def test_what_the_instrument_computes_differently_is_reported(tmp_path):
-    """The polarisation, the absorption and the axial terms: each names the
+    """The absorption and the axial terms: each names the
     file's number and the path. An instrument that matches reports nothing."""
     def edit(text):
         return text.replace("0.8000 0.0000 180.000", "0.8000 0.3000 60.000")
@@ -134,16 +137,13 @@ def test_what_the_instrument_computes_differently_is_reported(tmp_path):
     asym = {(2, name): _asym(s_l=0.03, d_l=0.02) for name in ("PbSO4", "Cu")}
     model = read_fullprof_pcr(joint_file(tmp_path, asym=asym, edit=edit))
     found = []
-    out = to_instrument(model, rx.Instrument.bragg_brentano(), dataset=1,
-                        diagnostics=found)
-    assert out.source.polarization.value == 0.5
+    to_instrument(model, rx.Instrument.bragg_brentano(), dataset=1,
+                  diagnostics=found)
     assert [(d.level, d.code, d.where) for d in found] == [
         ("warning", "FULLPROF_INSTRUMENT_DIFFERS", [f"instrument.{p}"])
-        for p in ("geometry.axial_sl", "source.polarization", "geometry.mu_r")]
+        for p in ("geometry.axial_sl", "geometry.mu_r")]
     assert "AsyLim = 60°" in found[0].message
-    # 1/(1 + Cthm), the fraction that gives eq. 3.26's angular dependence
-    assert found[1].value == pytest.approx(1 / 1.8)
-    assert found[2].value == 0.3
+    assert found[1].value == 0.3
 
     plain = read_fullprof_pcr(joint_file(tmp_path, name="plain.pcr"))
     for dataset, instrument in enumerate((_neutron(), _xray())):
@@ -171,7 +171,7 @@ def test_a_written_instrument_reads_back(tmp_path):
     """The writer's inverse, over every term both sides carry, displacement
     and transparency included."""
     instrument = rx.Instrument.bragg_brentano(monochromator_two_theta=26.6)
-    instrument.source.polarization.value = 0.5
+    instrument.source.polarization.value = 0.62
     for name, value in dict(u=0.01, v=-0.008, w=0.006, x=0.03, y=0.05).items():
         getattr(instrument.profile, name).value = value
     instrument.zero_shift.value = 0.013
@@ -182,8 +182,8 @@ def test_a_written_instrument_reads_back(tmp_path):
     fullprof.write_fullprof_pcr(structure, path, instrument=instrument,
                                 write_zero_shift=True)
     back = to_instrument(read_fullprof_pcr(path), rx.Instrument.bragg_brentano())
-    for part in ("profile.u", "profile.v", "profile.w", "profile.x", "profile.y",
-                 "zero_shift", "geometry.sample_displacement",
+    for part in ("source.polarization", "profile.u", "profile.v", "profile.w",
+                 "profile.x", "profile.y", "zero_shift", "geometry.sample_displacement",
                  "geometry.sample_transparency"):
         a, b = instrument, back
         for name in part.split("."):
@@ -354,17 +354,31 @@ def test_the_pattern_weights_keep_their_ratio(tmp_path, w_pat, weights):
     assert joint.weights == (None if weights is None else pytest.approx(weights))
 
 
-def test_an_isotope_named_in_the_neutron_pattern_is_the_joint_atom(tmp_path):
-    def edit(text):
-        return (text.replace("1 7 3 0 0 0 0 0", "1 7 3 0 1 0 0 0", 1)
-                .replace("Pb PB ", "Pb PB208 ")
-                .replace("15 !Number of refined",
-                         "PB208 0.95000 0 0\n15 !Number of refined", 1))
+def _lithium_7(text):
+    """The first site made 7Li, its b on the neutron pattern's LINE 12."""
+    return (text.replace("1 7 3 0 0 0 0 0", "1 7 3 0 1 0 0 0", 1)
+            .replace("Pb PB ", "Pb LI7 ")
+            .replace("15 !Number of refined",
+                     "LI7 -0.22200 0 0\n15 !Number of refined", 1))
 
-    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=edit)),
+
+def test_an_isotope_named_in_the_neutron_pattern_is_the_joint_atom(tmp_path):
+
+    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=_lithium_7)),
                      [_neutron(), _xray()])
-    assert [s.phases[0].atoms[0].species for s in joint.structure] == ["208Pb"] * 2
+    assert [s.phases[0].atoms[0].species for s in joint.structure] == ["7Li"] * 2
     rx.JointRefinement(joint.structure, joint.instruments)
+
+
+def test_an_isotope_a_second_neutron_pattern_leaves_bare_is_refused(
+        tmp_path, monkeypatch):
+    """FullProf runs a bare LI7 at natural abundance, a different b."""
+    monkeypatch.setitem(npatt._P2, "job", 1)
+    model = read_fullprof_pcr(joint_file(tmp_path, edit=_lithium_7))
+    assert [view.job for view in model.patterns] == [1, 1]
+    assert model.patterns[1].phases[0].atoms[0].species != "7Li"
+    with pytest.raises(FullProfPcrError, match="Repeat the LINE 12 entry in pattern 2"):
+        to_joint(model, [_neutron(), _neutron()])
 
 
 def test_one_phase_name_or_one_per_pattern_chooses_the_shapes(tmp_path):

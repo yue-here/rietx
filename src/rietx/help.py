@@ -3061,9 +3061,42 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "onto one: a cell length or angle, a Biso or the March coefficient r. "
             "This limit did not map, and the message says why. A scale or an "
             "occupancy is never in FullProf's units, a coordinate refines through its "
-            "site's free directions, and no instrument or background is built from the "
-            "file. The file's value is inside the limit. Set the parameter's min and "
+            "site's free directions, and a limit on a width, the zero shift or the "
+            "background is never set. The file's value is inside the limit. Set the parameter's min and "
             "max yourself where it should stay inside the limit."
+        ),
+    ),
+    "FULLPROF_PROFILE_ADJUSTED": HelpEntry(
+        title="A FullProf profile value or its box was adjusted",
+        description=(
+            "Reading a FullProf file's zero shift and widths into an instrument "
+            "changed one value in one of two ways. A W between 0 and 1e-8 was raised "
+            "to 1e-8, the smallest Gaussian variance this package holds. Or the "
+            "instrument you passed had a min or max the file's value lies outside, "
+            "and the bound was moved to take the value. The value is held either way. "
+            "The bound matters only if a later stage frees the parameter."
+        ),
+    ),
+    "FULLPROF_INSTRUMENT_DIFFERS": HelpEntry(
+        title="The instrument computes a term differently from the FullProf file",
+        description=(
+            "The instrument read from a FullProf file does not reproduce one term of "
+            "the file's calculated pattern, and the message gives the file's value. "
+            "The absorption stays as the instrument you passed states it, so set "
+            "`mu_r` where the file's value is right. The "
+            "axial divergence is set from the file, but FullProf computes that "
+            "asymmetry its own way and only below its `AsyLim` angle. Peak heights at "
+            "low angle then differ, so refine the two axial terms against your data."
+        ),
+    ),
+    "FULLPROF_PHASE_NOT_IN_PATTERN": HelpEntry(
+        title="A phase is held out of one pattern, as the FullProf file states",
+        description=(
+            "A FullProf file that refines several patterns lists, for each phase, the "
+            "patterns it contributes to. This phase does not contribute to this "
+            "pattern. A joint refinement gives every pattern the same phases, so the "
+            "phase is there with a scale of 0, held. Free that scale only to ask "
+            "whether the pattern shows the phase after all."
         ),
     ),
     "FULLPROF_BACKGROUND_STRAIGHTENED": HelpEntry(

@@ -3062,6 +3062,22 @@ def _pcr_one_site(sg: str, x: float, occ: float) -> list:
     return _pcr_built(nat=1, sg=sg, atoms=line, cell=cell)
 
 
+def _pcr_instrument(s_l: str) -> list:
+    """What reading an X-ray pattern whose two phases state this ``S_L`` says."""
+    import rietx as rx
+    from rietx.io.projects.fullprof import read_fullprof_pcr, to_instrument
+    from tests.fullprof_npr7 import joint_file
+
+    found: list = []
+    asym = f"0.0 0.0 0.0 0.0 0.0 0.0 {s_l} 0.00000"
+    with tempfile.TemporaryDirectory() as tmp:
+        path = joint_file(pathlib.Path(tmp),
+                          asym={(2, "PbSO4"): asym, (2, "Cu"): asym})
+        to_instrument(read_fullprof_pcr(path), rx.Instrument.bragg_brentano(),
+                      dataset=1, diagnostics=found)
+    return found
+
+
 def _pcr_shared_biso() -> list:
     from tests.test_projects_fullprof import _SHARED_BISO_SITES
 
@@ -3328,6 +3344,10 @@ SILENCE: dict[str, Pair] = {
     "GEOMETRY_UNSTATED": Pair(
         _geometry_unstated_fires, _geometry_unstated_silent,
         "tests/test_geometry_unstated.py"),
+    "FULLPROF_INSTRUMENT_DIFFERS": Pair(
+        functools.partial(_pcr_instrument, "0.03000"),
+        functools.partial(_pcr_instrument, "0.00000"),
+        "tests/test_projects_fullprof_instrument.py::test_what_the_instrument_computes_differently_is_reported"),
     "FULLPROF_OCCUPANCY_UNEQUAL": Pair(
         _occ_unequal_fires, _occ_unequal_silent, "tests/test_projects_fullprof.py"),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": Pair(

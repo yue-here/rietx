@@ -1,16 +1,18 @@
 # Instrument files
 
-This page gives the instrument files rietx reads and writes: its own JSON instrument profile, the GSAS-I `.prm` and GSAS-II `.instprm` of a constant-wavelength instrument, a TOPAS `TCHZ_Peak_Type` profile, and the GSAS-I `.iparm` and GSAS-II `.instprm` of a time-of-flight bank.
+This page gives the instrument files rietx reads and writes: its own JSON instrument profile, the GSAS-I `.prm` and GSAS-II `.instprm` of a constant-wavelength instrument, a TOPAS `TCHZ_Peak_Type` profile, a FullProf `Npr = 7` profile, and the GSAS-I `.iparm` and GSAS-II `.instprm` of a time-of-flight bank.
 
 A constant-wavelength reader on this page returns an `Instrument` whose calibration terms are fixed (`vary=False`): the zero shift, the peak widths, the axial divergence and the line weights.
 The specimen displacement and transparency, the wavelength and the background are left to the plan (`vary=None`).
 The TOPAS profile fixes only what it reads, the five profile terms, and leaves the rest of the instrument you pass as it was.
+The FullProf profile fixes every term it reads, the wavelength included.
 An instrument-parameter file is a calibration refined against a standard, so it is data rather than a starting guess.
 Freeing the zero shift or a bank's DIFC beside a free cell reopens the correlation the calibration was made to remove.
 [The instrument](instrument.md) gives the fields each reader fills.
 [How to calibrate an instrument on a standard and reuse it](../guides/calibrate.md) gives the procedure the profile file serves.
 
 Each reader and writer takes `diagnostics=`, the TOPAS profile (`topas.to_instrument`) included: where it raises a W between 0 and 1e-8 to the Γ_G² floor, or widens the min/max box of the instrument you pass to take a value, it says so as [`TOPAS_PROFILE_ADJUSTED`](diagnostics-projects.md#topas_profile_adjusted).
+The FullProf profile (`fullprof.to_instrument`) reports the same two changes as [`FULLPROF_PROFILE_ADJUSTED`](diagnostics-projects.md#fullprof_profile_adjusted).
 Pass a list and the reader's assumptions and dropped fields come back in it.
 Pass none and the read is silent and returns the same instrument.
 [Diagnostics: reading files](diagnostics-files.md) gives every code this page names.
@@ -350,6 +352,82 @@ A file with several datasets can state a profile and a radius for each, and an i
 - a Gaussian variance U·tan²θ + V·tanθ + W that turns negative below 2θ = 180° (a coefficient that is zero to rounding does not count), for the reason given for W, the message giving the angle, and a Lorentzian width X/cosθ + Y·tanθ that does;
 - with neither `dataset=` nor `phase=`, a file where only some datasets or phases state the call, or only some datasets state a radius, since no dataset or phase of the file then states the instrument that would come back;
 - unless `radius_mm=` is passed: two different secondary radii, an `Rs` or a `Radius(…)` whose value does not resolve to a number, a radius that is not positive, or a `Radius(a, b)` with two different values, whose argument order has not been measured.
+
+## A FullProf profile
+
+A FullProf `.pcr` states its wavelengths, its zero shift and the peak widths of each phase.
+`rietx.io.projects.fullprof.to_instrument` reads them into an `Instrument`, for the peak shape `Npr = 7` (the Thompson-Cox-Hastings pseudo-Voigt).
+Here rietx writes a `.pcr` and reads its instrument back:
+
+```python
+import tempfile
+from pathlib import Path
+
+import rietx as rx
+from rietx.examples import examples_dir
+from rietx.io.projects import fullprof
+
+lab = rx.Instrument.bragg_brentano(radiation="CuKa", monochromator_two_theta=26.6)
+lab.profile.x.value, lab.profile.y.value = 0.02, 0.05
+path = Path(tempfile.mkdtemp()) / "fap.pcr"
+rx.write_fullprof_pcr(rx.Structure.from_cif(examples_dir() / "fluorapatite.cif"),
+                      path, instrument=lab)
+
+model = rx.read_fullprof_pcr(path)
+stated = model.phases[0].profile
+print("file  X", stated["x"].value, " Y", stated["y"].value)
+instrument = fullprof.to_instrument(model, rx.Instrument.bragg_brentano(radiation="CuKa"))
+print("rietx x", instrument.profile.x.value, " y", instrument.profile.y.value)
+print(round(instrument.source.polarization.value, 4))
+```
+
+```text
+file  X 0.05  Y 0.02
+rietx x 0.02  y 0.05
+0.5557
+```
+
+The instrument you pass supplies the geometry, the background and the absorption.
+The file supplies the terms below, and each comes back with `vary=False`.
+
+| FullProf | rietx |
+|---|---|
+| `Lambda1`, `Lambda2`, `Ratio` | the wavelengths, and the weight of the second X-ray line |
+| `Zero` | `zero_shift`, in degrees with the same sign |
+| U, V, W, `GauSiz` | `profile.u` is U + `GauSiz`, `profile.v` is V, `profile.w` is W + `GauSiz` |
+| X, the tanθ Lorentzian term | `profile.y` |
+| Y, the 1/cosθ Lorentzian term | `profile.x` |
+| `S_L`, `D_L` | `geometry.axial_sl`, `geometry.axial_hl` |
+| `Cthm`, and `Rpolarz` where `Ilo = 3` | `source.polarization`, X-ray only |
+| `SyCos`, `SySin` | `geometry.sample_displacement`, `geometry.sample_transparency`, on a `bragg_brentano` geometry |
+
+`GauSiz` adds to both U and W because 1/cos²θ is tan²θ + 1.
+
+FullProf's widths are the instrument's and the sample's together, and the file does not say how they divide.
+`to_instrument` puts the whole width on the instrument.
+A crystallite size refined from there is the size of what the phase adds to the file's width, so do not quote it.
+To measure a size, [calibrate the instrument on a standard](../guides/calibrate.md).
+
+[`FULLPROF_INSTRUMENT_DIFFERS`](diagnostics-projects.md#fullprof_instrument_differs) names a term the instrument computes differently from the file.
+FullProf computes the axial asymmetry of `S_L` and `D_L` its own way, and only below its `AsyLim` angle.
+On FullProf's fluorapatite example the two calculations differ by up to 3.6 % of the largest peak.
+The file's absorption `muR` is reported and the `mu_r` of the instrument you pass is kept.
+
+`dataset=` picks one pattern of a multi-pattern file, counted from 0.
+`phase=` names the phase whose widths to read.
+
+`to_instrument` refuses, naming the file and what to change:
+
+- phases whose widths differ, with no `phase=`;
+- a peak shape other than `Npr = 7`;
+- a size or strain model that adds width to some reflections;
+- `Asy1` to `Asy4` other than 0, because rietx has no form for that asymmetry;
+- an instrument of the other radiation, a neutron pattern with a second wavelength, or a refined wavelength that differs from `Lambda1`;
+- `SyCos` or `SySin` on a geometry other than `bragg_brentano`, or a positive `SySin`, which is a negative transparency;
+- an `Ilo` other than 0 or 3, because rietx does not compute those Lorentz-polarisation factors;
+- a Gaussian variance or a Lorentzian width that turns negative below 2θ = 180°.
+
+[A FullProf joint refinement](foreign-files.md#a-fullprof-joint-refinement) builds every pattern of a multi-pattern file in one call.
 
 ## Time-of-flight instrument files
 

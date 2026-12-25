@@ -932,6 +932,20 @@ short block read?
 | GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 
+### A phase in some patterns only
+
+Recorded 2026-12-25 for WP-2058, from the rows above, the FullProf manual (July 2001) and what
+WP-2058 read of GSAS-II on 2026-10-26. No new source was opened.
+
+| Program | How a phase is left out of one pattern of a joint fit |
+|---|---|
+| FullProf | `JCONTR(n) = 0` on the phase's LINE 19-2: the phase contributes nothing to pattern n, and has no profile block for it (checked (manual, p. 89)) |
+| GSAS-II | each phase lists the histograms it is linked to (`GSASIIstrMath.py`, checked (source)) |
+| TOPAS | the `str` is written only inside the `xdd` blocks it belongs to (recalled) |
+| rietx | every pattern has every phase. The reader of a `.pcr` gives a phase that is absent from a pattern a scale of 0 there, held (`io.projects.fullprof.to_joint`, checked (source)) |
+
+The calculated pattern is the same either way.
+
 ## Several time-of-flight banks in one fit
 
 Surveyed 2026-11-06 for T-5 (issue #193), from manuals, help pages and papers only; no program source was opened.

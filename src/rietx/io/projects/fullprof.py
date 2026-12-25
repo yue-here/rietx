@@ -2335,14 +2335,17 @@ def _read_npatt(cur: _Cursor, path: Path, model: FullProfModel,
 
     for index in range(1, model.control["nph"] + 1):
         _read_npatt_phase(cur, path, index, views)
-    # The atoms are the file's, so an isotope one neutron pattern's LINE 12
-    # names is that isotope in the X-ray patterns too, whose LINE 12 cannot.
-    isotopes = {nam: user for view in views
-                for nam, user in view.user_scatterers.items()}
+    # The specimen has one isotope, so the one a neutron pattern's LINE 12
+    # names is the X-ray patterns' too, whose LINE 12 cannot name one and whose
+    # form factor is the element's. Another neutron pattern keeps its own LINE
+    # 12: FullProf runs a bare LI7 there at natural abundance.
+    named = {nam: user for view in views
+             for nam, user in view.user_scatterers.items()}
     for view in views:
         # The view is the single-pattern file this pattern would be, which
         # declares the phases it holds: those whose JCONTR names it.
         view.control["nph"] = len(view.phases)
+        isotopes = view.user_scatterers if view.job == 1 else named
         for ph in view.nuclear_phases:
             for atom in ph.atoms:
                 if (user := isotopes.get(atom.species_raw.upper())):
@@ -4355,8 +4358,8 @@ def _entry_reason(model: FullProfModel, si: int | None, entry: tuple,
     if key == "pref1" and model.control.get("nor", 0) == 1 and (
             built is None or built[si].preferred_orientation is not None):
         return f"phases.{si}.preferred_orientation.r", None
-    return None, ("it builds no entry of the Structure: a .pcr builds no "
-                  "instrument, profile width or background")
+    return None, ("it builds no entry of the Structure, and a limit on a "
+                  "width, the zero shift or the background is not carried")
 
 
 def _undefined_at(entry: tuple, model: FullProfModel,
@@ -5476,6 +5479,23 @@ def _the_wavelengths(view: FullProfModel, where: str) -> tuple[float, float, flo
     return lam1, lam2, ratio
 
 
+def _the_polarization(view: FullProfModel, where: str) -> float:
+    """``Source.polarization``, the fraction K of :class:`Source`.
+
+    Manual eq. 3.26: Lp ~ 1 - K' + K'·Cthm·cos²2θ, with K' = Rpolarz under
+    ``Ilo = 3`` and 0.5 otherwise. rietx's is K + (1 - K)·cos²2θ, so
+    K = (1 - K')/(1 - K' + K'·Cthm) and the rest falls into the scale.
+    """
+    k = float(view.pattern["rpolarz"]) if int(view.control["ilo"]) == 3 else 0.5
+    cthm = float(view.pattern["cthm"])
+    if not 0.0 <= k <= 1.0 or cthm < 0.0 or 1.0 - k + k * cthm <= 0.0:
+        raise FullProfPcrError(
+            f"{where}: Cthm = {cthm:g} and Rpolarz = {k:g} are no polarisation "
+            f"factor (manual eq. 3.26). Rpolarz is a fraction from 0 to 1, and "
+            f"Cthm is cos² of twice the monochromator angle")
+    return (1.0 - k) / (1.0 - k + k * cthm)
+
+
 def to_instrument(model: FullProfModel, instrument, *,
                   phase: str | None = None, dataset: int | None = None,
                   diagnostics: list[Diagnostic] | None = None):
@@ -5516,6 +5536,8 @@ def to_instrument(model: FullProfModel, instrument, *,
 
     - the wavelength, or the two of an X-ray doublet with ``Ratio`` as the
       second line's weight;
+    - the X-ray ``source.polarization``, from ``Cthm`` (and ``Rpolarz`` under
+      ``Ilo = 3``), manual eq. 3.26;
     - ``zero_shift``, FullProf's ``Zero`` in degrees with the same sign;
     - U, V, W, X, Y, from ``Npr = 7`` (manual eqs 3.24 and 3.25; Thompson, Cox
       & Hastings 1987, J. Appl. Cryst. 20, 79-83), whose FWHMs in degrees 2θ
@@ -5575,6 +5597,7 @@ def to_instrument(model: FullProfModel, instrument, *,
             f"{where}: phase {ph.name!r} has S_L = {s_l:g} and D_L = {d_l:g}, "
             f"and a length over the detector distance is not negative")
     lam1, lam2, ratio = _the_wavelengths(view, where)
+    polarization = _the_polarization(view, where) if view.job == 0 else None
     zero, sycos, sysin = (float(view.zero_shift[key].value)
                           if key in view.zero_shift else 0.0
                           for key in ("zero", "sycos", "sysin"))
@@ -5587,12 +5610,14 @@ def to_instrument(model: FullProfModel, instrument, *,
                 f"bragg_brentano geometry has both terms (sample_displacement, "
                 f"sample_transparency). The instrument passed is "
                 f"{geometry.kind!r}. Set both to 0 in the file to read it "
-                f"without them")
+                f"without them, then refine instrument.zero_shift, since the "
+                f"file's Zero was refined beside them")
         if sysin > 0.0:
             raise FullProfPcrError(
                 f"{where}: SySin = {sysin:g} is a negative sample transparency, "
                 f"which rietx's bound at 0 does not take. Set it to 0 in the "
-                f"file to read it without the term")
+                f"file to read it without the term, then refine "
+                f"instrument.zero_shift")
 
     out = instrument.model_copy(deep=True)
 
@@ -5624,6 +5649,7 @@ def to_instrument(model: FullProfModel, instrument, *,
             if ratio else [])
         for line in out.source.lines:
             line.wavelength.vary = line.weight.vary = False
+        hold("source.polarization", "Cthm", polarization)
     hold("zero_shift", "Zero", zero)
     hold("profile.u", "U + GauSiz", widths["u"])
     hold("profile.v", "V", widths["v"])
@@ -5655,20 +5681,6 @@ def _differs(view: FullProfModel, out, s_l: float, d_l: float,
             f"AsyLim = {limit:g}° only, where rietx applies it at every angle. "
             f"Peak heights differ: by up to 3.6 % of the largest peak on "
             f"FullProf's fluorapatite example"), s_l))
-    if view.job == 0:
-        # manual eq. 3.26: Lp ~ 1 - K + K·Cthm·cos²2θ, K = 0.5 unless Ilo = 3
-        k = float(view.pattern["rpolarz"]) if int(view.control["ilo"]) == 3 else 0.5
-        cthm = float(view.pattern["cthm"])
-        total = 1.0 - k + k * cthm
-        fraction = (1.0 - k) / total if total else math.inf
-        have = float(out.source.polarization.value)
-        if abs(fraction - have) > 1e-3:
-            found.append(("instrument.source.polarization", (
-                f"Cthm = {cthm:g}"
-                + (f" and Rpolarz = {k:g}" if k != 0.5 else "")
-                + f" is a polarisation fraction of {fraction:.4g} (manual eq. "
-                f"3.26), and the instrument passed has {have:.4g}, which is "
-                f"kept"), fraction))
     mur = float(view.pattern["mur"])
     if mur and mur != (out.geometry.mu_r or 0.0):
         found.append(("instrument.geometry.mu_r", (
@@ -5759,8 +5771,9 @@ def to_joint(model: FullProfModel, instruments, *,
     ``model.patterns[N]``.
 
     Refused before anything is built: a single-pattern file, a list of the
-    wrong length, and a non-zero ``Bov``, the overall displacement factor each
-    pattern adds to every atom's B.
+    wrong length, a non-zero ``Bov`` (the overall displacement factor each
+    pattern adds to every atom's B), and an isotope one neutron pattern gives
+    a scattering length and another uses without one.
     """
     from ...schemas.declaration import Declaration
 
@@ -5774,8 +5787,20 @@ def to_joint(model: FullProfModel, instruments, *,
     instruments = _one_per_pattern(instruments, n, "instruments", where)
     named = ([phase] * n if phase is None or isinstance(phase, str)
              else _one_per_pattern(phase, n, "phase", where))
+    isotopes = {nam: user[1] for view in model.patterns
+                for nam, user in view.user_scatterers.items()}
     for k, view in enumerate(model.patterns):
         for ph in view.phases:
+            bare = {a.species_raw.upper() for a in ph.atoms
+                    if a.species_raw.upper() in isotopes
+                    and a.species != isotopes[a.species_raw.upper()]}
+            if bare:
+                raise FullProfPcrError(
+                    f"{where}: neutron pattern {k + 1} uses {sorted(bare)} with "
+                    f"no scattering length on its own LINE 12, where another "
+                    f"pattern gives one. FullProf runs such a pattern at natural "
+                    f"abundance, and a joint refinement has one isotope at each "
+                    f"site. Repeat the LINE 12 entry in pattern {k + 1}")
             if _stated(ph, "bov"):
                 raise FullProfPcrError(
                     f"{where}: phase {ph.name!r} has Bov = "

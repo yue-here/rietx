@@ -80,7 +80,7 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 | Format | Keywords |
 |---|---|
 | TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)) |
-| FullProf `.pcr` | `dataset=` picks one pattern of a multi-pattern (`NPATT`) file, counted from 0, so `dataset=0` is the file's `Pattern# 1`; such a file refuses a build without it and lists its patterns. `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply |
+| FullProf `.pcr` | `dataset=` picks one pattern of a multi-pattern (`NPATT`) file, counted from 0, so `dataset=0` is the file's `Pattern# 1`; such a file refuses a build without it and lists its patterns. `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply. [`fullprof.to_joint`](#a-fullprof-joint-refinement) builds every pattern together |
 | GSAS `.EXP` | `phase=` picks a phase by number |
 | GSAS-II `.gpx` | `phase=` picks a phase by name or by number |
 
@@ -148,6 +148,46 @@ For a format that reports only at build, that tuple is always empty and says not
 `ProjectFormatCapability.writes` is the writer's name rather than a flag, so a program learns what to call.
 It is `None` for a `.gpx`, which this build reads and does not write.
 A `False` there would be an answer about a format nobody had wired, so the empty value is `None`.
+
+## A FullProf joint refinement
+
+A multi-pattern (`NPATT`) `.pcr` refines one set of atoms against several patterns.
+`rietx.io.projects.fullprof.to_joint` builds the arguments [`refine_joint`](joint.md) takes, from the file and one instrument per pattern:
+
+<!-- api-doc: no-exec — reads a multi-pattern .pcr and two data files the user supplies; tests/test_projects_fullprof_instrument.py runs the same calls on a synthetic file -->
+```python
+import rietx as rx
+from rietx.io.projects import fullprof
+
+model = rx.read_fullprof_pcr("joint.pcr")
+notes = []
+joint = fullprof.to_joint(
+    model,
+    [rx.Instrument.constant_wavelength_neutron(wavelength=1.91),
+     rx.Instrument.bragg_brentano(radiation="CuKa")],
+    diagnostics=notes)
+result = rx.refine_joint(
+    [rx.read_pattern("neutron.dat"), rx.read_pattern("xray.dat")],
+    joint.structure, joint.instruments,
+    declare=joint.declare, weights=joint.weights, plan="mccusker_default")
+```
+
+Each instrument supplies what the file does not state, and [`to_instrument`](instrument-files.md#a-fullprof-profile) reads the rest.
+The names `to_joint` and `FullProfJoint` may change.
+
+| Field | Holds |
+|---|---|
+| `FullProfJoint.structure` | one `Structure` per pattern, with the same phases and atoms in each |
+| `FullProfJoint.instruments` | one `Instrument` per pattern |
+| `FullProfJoint.declare` | the [`Declaration`](joint.md#shared-parameters). It refines a phase's cell per pattern where the file states different cell values or codewords for the patterns |
+| `FullProfJoint.weights` | the `W_PAT` weights divided by their mean, or `None` where they are equal. FullProf normalises them too, so only their ratios matter |
+
+A phase that the file leaves out of a pattern (`JCONTR = 0`) has a scale of 0 there, held, and [`FULLPROF_PHASE_NOT_IN_PATTERN`](diagnostics-projects.md#fullprof_phase_not_in_pattern) names it.
+Where one codeword ties part of a cell across patterns and the rest of the cell differs, the whole cell is refined per pattern, and [`FULLPROF_TIE_DROPPED`](diagnostics-projects.md#fullprof_tie_dropped) says so.
+The fitted ranges and excluded regions stay on `model.patterns[N]`.
+`phase=` takes one name for every pattern, or a list with one per pattern.
+
+`to_joint` refuses a single-pattern file, an overall B (`Bov`) other than 0, and an isotope to which one neutron pattern gives a scattering length and another does not.
 
 ## TOPAS constructs and their stances
 

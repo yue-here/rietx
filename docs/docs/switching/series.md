@@ -91,4 +91,4 @@ FullProf's cyclic mode (`CYC`) runs one PCR over the files and rewrites it after
 | cyclic mode over the files | `rx.refine_sequential(patterns, ...)` over the patterns in order |
 | the PCR rewritten after each file, the next file starting from it | the default `carry=["*"]` |
 | codeword 0 on the zero and the profile parameters, or a resolution file (`Res` ≠ 0) | the calibrated instrument passed in, with `plan="series_sample_refine"` |
-| a multi-pattern PCR (`NPATT`) refining several patterns at once | `rx.refine_joint` |
+| a multi-pattern PCR (`NPATT`) refining several patterns at once | `rx.refine_joint`, with the arguments [`fullprof.to_joint`](../reference/foreign-files.md#a-fullprof-joint-refinement) reads from the PCR |
