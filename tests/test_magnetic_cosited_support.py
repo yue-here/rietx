@@ -832,6 +832,7 @@ def test_an_unsupported_position_carries_its_interval_not_its_moduli(null_fe_cr)
         assert "profile interval on |sum occ*m|" in report[p].note
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("tol", [0.003, 0.03])
 def test_the_settle_tolerance_moves_no_position_interval(null_fe_cr, weak_fe_cr,
                                                          tol, monkeypatch):
