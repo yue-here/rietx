@@ -139,6 +139,7 @@ from .refine import (
     _check_declaration,
     _column_separation,
     _compile_for,
+    _composed_phases,
     _constraint_diagnostics,
     _covariance_diagnostics,
     _data_support_diagnostics,
@@ -3898,7 +3899,8 @@ class JointRefinement:
             # What each fraction rests on in this pattern (WP-2073): the
             # support of the phase's scale **in pattern h**, the reading a
             # per-pattern hold of h's copy is decided on (``_unseen``), and
-            # the answer stage's holds and the bound test's paths, scoped to h.
+            # the answer stage's holds, the bound test's paths and a scale no
+            # column moves, scoped to h.
             # It is not the number PHASE_UNCONSTRAINED's joint statement
             # decides on, which is the largest reading over the patterns
             # (``per_support.max(axis=0)`` below): a row quotes the scale its
@@ -3918,7 +3920,10 @@ class JointRefinement:
                 conditional_on=_phase_conditions(
                     stage_results, [q for f in at_bounds if f.code == "BOUND_HIT"
                                     for q in f.paths],
-                    len(struct.phases), hist=h,
+                    len(struct.phases),
+                    composed=_composed_phases(len(struct.phases), joint_unmeasured[h]),
+                    moving=set(table.moving_paths),
+                    reach=_joint_column_reach(mt), hist=h,
                     where_of=lambda p, h=h: mt._canonical(h, p)))
                 if model.mode == "rietveld" else (None, []))
 
