@@ -1,6 +1,6 @@
 # WP-2084 — The SRM 660c protocol has two minima in the Gaussian widths, and the shipped start reaches the shallower
 
-Milestone: unscheduled · Status: 🔄 2026-12-07 — three of four tasks merged (PR #1583, 2026-12-06), their numbers re-measured on main; task 2, the plan choice, stays open until the maintainer reads the 2026-12-05 cost of option (b), raising `lm._ON_FACE` across the fits it acts on
+Milestone: unscheduled · Status: 🔄 2026-12-25 — task 2's fix is built and measured (#2648): a stage's start goes back on a width row it is under. LaB6 reaches one answer, and its two strict xfails pass. It moves default CPD fits by up to 0.32 esd, so it waits on Yue
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-11-02 — a start-dependent answer on the absolute anchor's widths; the cell moves 0.18 esd between the two and nothing fires; a reader quotes u, v and w, which `RESOLUTION_UNCONSTRAINED` already says not to quote
@@ -171,6 +171,66 @@ row, evidence only, any retier going to WP-2017; and, accepted 2026-11-17, the g
 `AXIAL_SIZING_FLOOR` are re-worded to the facts of the day and the approval re-dated to
 2026-11-17, tier 3 kept. Task 2 stays open because today's numbers change what (b) costs.
 
+### Findings, 2026-12-25: refits walked down the rows one by one, and a start put back on its row stops it
+
+Windows, `[dev,jax]`, compiled tier on, trees `bca6c7961` and this branch. #2648 found four refits in a row on LaB6 whose
+χ² fell while each read `converged`, with `closing_window_tol=1e-3`. It is the mechanism of § Findings, 2026-11-16,
+repeated. A stage ends with a width on its row. The cell has moved, so the next stage writes the row at a new angle and
+starts 5e-9 to 1.6e-8 deg² under it. The row is dropped, and the last reflection's Gaussian width goes. Rows held fell
+48 → 46 → 45 → 44 → 43. Each fit is at the minimum of the rows it was given, by the shift test in most and by
+`exhausted_fp64` in one. The inequality does not block the step, and the cost is not at its rounding.
+
+**Three forms.** χ² of LaB6 and its refits, each fit from the last one's answer:
+
+| form | χ² | largest shift, esd |
+|---|---|---|
+| main: drop the row | 18905.75, 18860.7, 18691.7, 18664.4 | 3 |
+| hold the row's face where the start stands (#2473) | 18905.75, then 18905.74-.80 | 0.018 |
+| **raise the start onto the row** (built) | 18905.747, then 18905.748-.749 | 0.019 |
+
+Holding the face lets the width sit under the clamp. The model has no slope there, and the finite difference reports one.
+CPD zincite then took 102 evaluations where it took 3, and `test_zincite_cell_does_not_move` failed at 0.101 of its 0.1 esd.
+The start raised onto the row takes 3. The step raises one free width column by the least that meets the rows. It picks the column
+that adds least to the phase's other widths. Rebuilding the rows as the cell moves was not built, since the rows are frozen
+for a stage (root CLAUDE.md, frozen-per-stage discreteness).
+
+**Which fits move.** A solve that starts under no row takes the same path to the last bit.
+
+| set | identical | moved |
+|---|---|---|
+| synthetic fits near the floor (6 shapes, 2 count levels, 4 seeds, closing stage on and off) | 96 of 96 | |
+| acceptance suites but indexing (closing stage at 1e-3) | 117 of 152 | 35. A simulated Stephens fit moves by 2e-8 esd. The rest are CPD samples: 0.27 esd or less in a single fit, 1.15 on V in the warm chain |
+| default settings: SRM 660c, fluorapatite (two plans), CPD 1a to 1h and 2 | 10 of 12 | cpd-1f 0.021 esd, cpd-2 0.014 |
+| default settings: the eight CPD mixtures chained, twice | 6 of 16 | 0.32 esd at most, on S/L of cpd-1f, and under 0.11 on the rest |
+
+A refit whose χ² falls by more than 1 from a `converged` fit: 10 of 113 acceptance fits before, none of 112 after. At the default settings
+the largest fall was 0.49 before and is 0.40 now, so a default fit never met the case at that size.
+Floors 0.03, 0.04 and 0.05 land 0.024, 0.042 and 0.052 esd from the shipped 0.02. The closing-stage test on LaB6 passes at 0.014 (it missed at 0.55).
+Phase scales move by 0.02 esd at most in any of these.
+
+**What it costs a series.** WP-1955's synthetic LaB₆ series whose last cell jumps, seeds 101-200, the same draws on both trees.
+How many find the peaks at the first attempt, before the cold restart, and in the end:
+
+| jump | main | as built | lost at the first attempt | gained |
+|---|---|---|---|---|
+| 2 % | 42 / 44 / 44 | 42 / 44 / 44 | 0 | 0 |
+| 2.25 % | 29 / 38 / 43 | 26 / 35 / 40 | 3 (seeds 132, 137, 185) | 0 |
+| 2.5 % | 13 / 16 / 24 | 13 / 16 / 24 | 0 | 0 |
+
+A paired sign test on the 3 gives p = 0.25. The loss is real on its draw. At seed 137 the walk had left a width far under its row, and the raise put
+0.048 deg² on U. The exact slope lost 11 of 100 at 2 % (p = 0.02).
+
+**A start far under the floor gains.** With V set so that Γ_G² is about 0.01 deg² under at some reflections, main stops `converged` at Rwp 0.1048 on
+SRM 660c and 0.1820 on cpd-1a. As built they reach 0.0874 and 0.1626, the answers from the ordinary start. Fluorapatite
+lands the same either way (0.0909).
+
+**What is left.** On CPD fits with a width on the floor, some solves stop `exhausted_fp64` up to 2.2 in χ² (0.57 esd, on V or S/L) above the minimum.
+The slope of √max(Γ_G², ε) at the clamp is the cause: J·Δ is up to 42 % wrong there. With WP-1955's exact slope
+the same refits settle in one fit and stay within 0.05 in χ². That slope stays declined (Yue, 2026-12-22, PR #2397), and this number is new since.
+
+**A sibling, not changed.** The time-of-flight rows (`_tof_polynomial_inequalities`) drop a row the start is under in the same way. They are
+Mike's area. The Stephens cone and the tied bounds do not depend on the cell.
+
 ### Inherited
 
 - **2026-12-22, from WP-1955 (closing): the closing-stage xfail is this WP's mechanism.**
@@ -180,9 +240,8 @@ row, evidence only, any retier going to WP-2017; and, accepted 2026-11-17, the g
   reflections at Γ_G² = −0.6 ε. The polish the test compares with drops their rows as violated and
   takes them to −2.7e4 ε, χ² 3.5577 → 3.5489 (0.25 %), `u` −5.055e-4 → −5.431e-4. Further polishes
   move nothing. That is the row kept or dropped of § Findings, so task 2's ruling decides this test
-  too. Its reason now cites this WP. The comment on `schemas/plan.py`'s `CLOSING_WINDOW_TOL`, two
-  `_audit.py` rows and a `tests/validation_matrix.py` note still say 0.908 esd from the clamp and cite
-  WP-1955. Correct them with that ruling.
+  too. *Done 2026-12-25:* the test passes, its mark is gone, and the comment on `CLOSING_WINDOW_TOL`, the two
+  `_audit.py` rows and the `tests/validation_matrix.py` note say so.
 
 - **2026-12-22, from the issue triage: #2473, points the LM width rows do not hold.**
   mustachefeeling reports two gaps in `least_squares.gaussian_width_inequalities`, the rows that
@@ -226,7 +285,9 @@ row, evidence only, any retier going to WP-2017; and, accepted 2026-11-17, the g
       the Kα2 row of (333)/(511), kept or dropped at the closing stage's start (Findings).*
 - [ ] Decide between a plan change that reaches the deeper minimum from the shipped start
       and a finding that says which minimum the fit is in. The deeper χ² is not by itself
-      the evidence (root CLAUDE.md: never an Rwp comparison).
+      the evidence (root CLAUDE.md: never an Rwp comparison). *Built 2026-12-25 as a third way:
+      every start reaches the shallower answer, since no stage loses a row (Findings of that
+      day). It moves default fits, so Yue decides.*
 - [x] Make the lab6 axial-floor row strict, or drop its mark. *Done 2026-11-16: strict,
       since both platforms land the same way at every 1e-14 nudge (Findings). If the
       ruling on the task above makes the floors agree, the mark drops then.*
@@ -254,6 +315,29 @@ row, evidence only, any retier going to WP-2017; and, accepted 2026-11-17, the g
 ```
 
 ## Handover log
+
+- **2026-12-25** — a ghostshift runner's session, from #2648. LaB6 now reaches one answer from every start and window
+  setting the tests try, and a refit stays on it. A stage that starts a hair under a width row puts its
+  start back on the row, where it used to drop the row. The two strict xfails that recorded the
+  two minima pass and their marks are gone (`test_staged_start_invariance.py`, `test_window_domain.py`). Findings has the numbers.
+
+  *Waits on Yue.* The change moves default fits of the CPD mixtures by up to 0.32 esd in a warm chain and 0.02 esd alone. It is the last
+  commit of branch `converged-1225`, so it can be dropped by itself. The approved grounds of `AXIAL_SIZING_FLOOR` still say
+  the floor misses its test on LaB6 at 0.602. If the change lands, that text needs his re-dated approval.
+
+  *Settled by Claude* (blind `decision-check`).
+  - The form is the raised start. The checker, not shown the pick, chose it too. The alternatives are the table's, and a larger `lm._ON_FACE`,
+    which needs a chosen size.
+  - The raise is not recorded in the stage record. The checker leaned to a field for it (Rule 1). A value clipped to its
+    own bound is not recorded either, and a field needs a public name, so the question goes to Yue with the change.
+  - A solve that ends `exhausted_fp64` keeps the status `converged` (WP-1937: a series quarantines on `diverged`). `StageResult.termination`
+    carries the stop's name.
+
+  *Gates.* Windows, `[dev,jax]`, no torch, so its rows skipped. Every acceptance suite but indexing, 175 passed and 1 xfailed. Solver,
+  bounds, interval, comparison and width files with slow rows, 632 passed. Staged start, windows, joint, sequential, magnetic width and
+  history, 686 passed. Backends and compiled kernels, 435. The files with goldens, 1461. Documents and tree-wide, 2185. The printout is
+  unchanged against `bca6c7961`, and the audit table changes evidence only. The manual builds with `-W`. The full suite and the
+  indexing suite did not run. The `generality-review` judge did not run. No PR.
 
 - **2026-12-07** — PR #1583 merged on 2026-12-06 as `100450771`. Three of the four tasks are
   now on `main`, with the numbers the 2026-12-05 entry re-measured. Task 2, the plan choice,

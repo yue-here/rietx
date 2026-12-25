@@ -261,9 +261,7 @@ What the closing stage costs and moves, measured on the benchmark harness's case
 | Largest change in the answer, plain esd | 0.16 | 0.92 | 2.0 | 1.24 |
 
 In physical units, on the patterns WP-2002 measured, the closing stage moved cpd-1a's phase fractions by up to 0.12 wt%, the fluorapatite's Lorentzian size by 2.5 % and its strain by 3 %, LaB6's widths by 1-2 %, and NAC's values by under 0.4 %.
-`tests/test_window_domain.py` holds the closing answer within 0.1 plain esd of the answer with converged tails on the fluorapatite, cpd-1a and NAC (0.008 to 0.019 esd).
-LaB6 misses it by 0.9 esd on `instrument.profile.u`.
-Its highest-angle reflections end with a Gaussian variance under the floor the width is clamped to, and there a recompile moves `u` by an esd at any window.
+`tests/test_window_domain.py` holds the closing answer within 0.1 plain esd of the answer with converged tails on the fluorapatite, cpd-1a, NAC and LaB6 (0.007 to 0.047 esd).
 
 BGMN ends its refinements the same way, with every parameter free and restarted from the previous answer (Doebelin and Kleeberg 2015).
 RIETAN-FP's automatic mode ends with everything refining together, and moves its windows at every evaluation.

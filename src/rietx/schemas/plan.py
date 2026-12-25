@@ -169,10 +169,8 @@ def check_phase_support_sigma(value: Any) -> float | None:
 #: EasyDiffraction, which compute the whole peak
 #: (``docs/practice.md``).  At 1e-3 the window error is under
 #: 0.1σ at every point on four families, and the closing answer lies within
-#: 0.1 plain esd of the converged tails' on three of them
-#: (``tests/test_window_domain.py``).  SRM 660c LaB6 misses by 0.9 esd on U,
-#: from the Gaussian-variance clamp its high-angle reflections sit on, which
-#: moves U at any window (WP-1955).
+#: 0.1 plain esd of the converged tails' on each
+#: (``tests/test_window_domain.py``).
 CLOSING_WINDOW_TOL = 1e-3
 
 #: The two magnetic broadening widths (WP-1343).  A fit whose parameter table

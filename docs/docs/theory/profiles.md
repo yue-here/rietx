@@ -95,8 +95,12 @@ angles are those of the cell at the start of the stage. It includes a peak
 equation's Gaussian term wherever that term is exact at those angles: an
 equation whose coefficients are held, or one affine in its free coefficients.
 Any other equation term is left out of the row. A joint fit builds
-each pattern's rows. TRF builds no rows, and neither does a reflection that
-starts under the clamp. The guard above stays the check for those.
+each pattern's rows. A stage that moves the cell can leave a reflection
+slightly under its row at the new angle. The next stage then raises one free
+width parameter by the least that puts its start back on the row. The
+$\Gamma_L$ rows below follow the same rule. Where no free parameter can do
+that, the row is left out. TRF builds no rows. The guard above stays the check
+for both cases.
 
 ```{math}
 :label: prof-caglioti-l

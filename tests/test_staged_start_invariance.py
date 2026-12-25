@@ -57,8 +57,8 @@ closing solve did not undo; with the width twin hold it is 0.010.  On 2026-11-19
 the round-robin plan moved ``lines_axial`` ahead of ``sample_broadening`` (WP-2017
 § Inherited), and the row reads 0.116 on fluorite's ``lor_strain``.
 
-Three rows fail, and each is an xfail with its reason.  cpd-1a's axial-floor
-row is the third, the same hold's cost read through the floor.  cpd-1a's Biso start
+Two rows fail, and each is an xfail with its reason.  cpd-1a's axial-floor
+row is the second, the same hold's cost read through the floor.  cpd-1a's Biso start
 is the width twin hold's cost (the maintainer's decision 1(a), 2026-10-23): its
 round-robin plan fits X and Y on the three-phase specimen before freeing the
 specimen widths, and 1/cosθ and tanθ are nearly collinear over a lab range, so
@@ -66,22 +66,15 @@ the instrument-only stage lands on a start-dependent split that the hold then
 keeps.  Fluorite's ``lor_strain`` (phases.2) reads 0.0088 from one start and 0.0612 from the
 other, at Rwp 0.1631 and 0.1634.  Before the hold the closing stage re-refined
 the split, and the Y floor settled it.  No shipped plan frees an instrument width
-with its specimen twin, so only a plan written this way meets it.  LaB6's
-axial-floor row is the other.  With H/L held, the NIST protocol still has two
-minima in u, v and w, 0.24 % apart in χ², and the 0.05 floor's arm reaches the
-deeper while the shipped arm stays in the shallower (WP-2084).  The two are one
-row of the Γ_G² ≥ 1e-8 cone: the (333)/(511) Kα2 image at 149.71°, which the
-closing stage keeps when it starts feasible (the shipped floor, slack +2.0e-8) and
-drops when it starts past its face by more than ``lm._ON_FACE`` (the 0.05 floor,
-−5.5e-9), walking on to the Kα1 image at 148.68°.  The floor acts only
-through where the closing stage starts: floor 0.03 starts it on the Kα2 face and
-lands 0.024 plain esd on w from the shipped answer, inside the bar, and floor
-0.04 starts it past the face, drops the row and lands 0.524 on u.  Both arms keep their
-minimum for nudges of the w start from 1e-14 to 1e-6 relative, on macOS arm64 and
-Linux x86_64 alike (2026-11-16), so the row is a strict xfail.  The numbers are
-those of 2026-12-05 (0.602 on u for the 0.05 floor): main moved them from the
-2026-11-16 ones (0.582 on u, and 0.442 on w for floor 0.03), and the row's reason
-and the audit rows carry today's.
+with its specimen twin, so only a plan written this way meets it.
+
+LaB6's axial-floor row was a strict xfail until 2026-12-25 (WP-2084).  The two
+arms stopped on two rows of Γ_G² ≥ 1e-8, 0.24 % apart in χ²: the (333)/(511) Kα2
+image at 149.71°, or the Kα1 image at 148.68° where the closing stage started
+5.5e-9 deg² under the first and lost its row.  A start under a row is now raised
+onto it (``least_squares._start_on_the_width_floors``, #2648).  Every arm stops
+on the Kα2 row, and floors 0.03, 0.04 and 0.05 land 0.024, 0.042 and 0.052 plain
+esd from the shipped 0.02 (Windows, ``[dev,jax]``).
 LaB6's Biso row, 1.156 plain esd on ``u`` before WP-2012 and read then as the S/L
 and H/L mirror, now passes at 0.038, both arms on the Kα2 face.
 
@@ -158,15 +151,6 @@ OUT = Path(__file__).parent / "output"
 
 #: the ruled bar for a staged plan's start test, in plain esd
 ESD_BAR = 0.1
-
-_WIDTH_MINIMA = ("LaB6's NIST protocol has two minima in u, v and w, 0.24 % apart in "
-                 "chi2: the 0.05 floor's closing stage starts past the (333)/(511) "
-                 "K-alpha-2 row of the Gamma_G^2 cone, drops it and reaches the deeper: "
-                 "0.602 plain esd on u.  Floor 0.03 starts it on the K-alpha-2 face and "
-                 "lands 0.024 plain esd on w from the shipped answer; floor 0.04 starts "
-                 "it past the face, drops the row and lands 0.524 on u (WP-2084; macOS "
-                 "arm64, 2026-12-05; macOS arm64 and Linux x86_64 agreed on 2026-11-16)")
-
 
 def _plotted(result, tag: str) -> dict:
     OUT.mkdir(exist_ok=True)
@@ -252,8 +236,7 @@ def test_the_intermediate_tolerance_does_not_change_the_answer(family):
 
 
 @pytest.mark.parametrize("family", [
-    pytest.param("lab6", marks=pytest.mark.xfail(strict=True, reason=_WIDTH_MINIMA)),
-    "fap",
+    "lab6", "fap",
     pytest.param("cpd1a", marks=pytest.mark.xfail(strict=False, reason=(
         "the width twin hold keeps the X/Y split cpd-1a's instrument-only stage "
         "lands on, and the floor moves the path to it: 0.116 plain esd on "
@@ -481,3 +464,25 @@ def test_the_lift_lands_where_the_declared_start_does(family):
     _assert_within_bar(_answer(_shipped_lift(family)),
                        _answer(_lift_fit(family, declared=True, tag="_declared")),
                        f"{family}, S/L lifted from zero against the declared start")
+
+
+def test_a_refit_from_lab6s_answer_stays_there():
+    """LaB6's Gaussian width ends on its floor at the highest angle, and the
+    cell then moves, so the width starts the next stage under its row.
+    Refitted on 0.1 % windows, each fit dropped that row and let one more
+    reflection's width go: χ² fell by 45, 169, 27 and 88, and every fit read
+    ``converged`` (#2648)."""
+    from tests.test_acceptance_srm660c import _nist_calibrated_plan, build_srm_inputs
+
+    data, structure, instrument = build_srm_inputs()
+    ref = rx.Refinement(structure, instrument, history=False)
+    first = ref.fit(data, plan=_nist_calibrated_plan(), telemetry=False)
+    free = [p.path for p in first.parameters if p.vary]
+    again = rx.RefinementPlan(stages=[rx.Stage("again", free)], closing_window_tol=1e-3)
+    fits = [first] + [ref.fit(data, plan=again, telemetry=False) for _ in range(3)]
+    assert all(f.status == "converged" for f in fits)
+    chi2 = [f.statistics.chi2 * (f.statistics.n_points - len(free)) for f in fits]
+    assert max(chi2) - min(chi2) < 0.1
+    esd = {p.path: p.stderr for p in first.parameters if p.stderr}
+    value = [{p.path: p.value for p in f.parameters} for f in fits]
+    assert max(abs(v[p] - value[0][p]) / e for v in value for p, e in esd.items()) < 0.05

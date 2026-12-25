@@ -128,7 +128,7 @@ def test_with_w_bounded_at_zero_and_no_rows_lm_stops_under_the_clamp(
     tests below prove nothing.  Reached on the uniform windows: under
     WP-2317's (R7) sized slack and re-solve the fit leaves the clamp here
     (Γ_G² 1.4e-5 to 2.4e-5 deg² at the ticks)."""
-    monkeypatch.setattr(ls, "gaussian_width_inequalities", lambda m, t, x: [])
+    monkeypatch.setattr(ls, "gaussian_width_inequalities", lambda *a: [])
     ref, result = _fit(pattern, "lm", w_min=0.0, plan=PLAN_UNIFORM)
     _draw(result, "gaussian_width_floor_off_lm")
     assert ref.instrument.profile.w.min == 0.0
@@ -158,7 +158,7 @@ def test_with_w_bounded_at_zero_the_rows_hold_and_lm_reaches_trfs_minimum(patter
 @pytest.mark.parametrize("rows", [False, True], ids=["floor_alone", "default"])
 def test_on_the_floor_lm_reaches_trfs_minimum(pattern, trf, monkeypatch, rows):
     if not rows:
-        monkeypatch.setattr(ls, "gaussian_width_inequalities", lambda m, t, x: [])
+        monkeypatch.setattr(ls, "gaussian_width_inequalities", lambda *a: [])
     ref, result = _fit(pattern, "lm")
     _draw(result, "gaussian_width_floor_lm" if rows else "gaussian_width_floor_alone_lm")
     assert ref.instrument.profile.w.min == _MIN_GAMMA_G2
@@ -318,6 +318,61 @@ def test_no_row_without_a_free_width_and_none_the_start_violates(pattern):
     # row is violated at the start and none is built (feasibility is kept,
     # never restored)
     assert rows_at(-1e-4)[0] == []
+
+
+def _dipped(pattern, dip, free="uvw"):
+    """U, V and W with Γ_G² falling with angle, ``dip`` under its floor at the
+    last reflection on data: the stage, its rows there, and the ones dropped."""
+    paths = [f"instrument.profile.{k}" for k in free]
+    model, table = _stage_table(pattern, paths, u=0.0, v=-1e-3, w=1e-3)
+    (block,) = ls.gaussian_width_inequalities(model, table, table.x0())
+    model, table = _stage_table(pattern, paths, u=0.0, v=-1e-3,
+                                w=1e-3 - float(np.min(block.slack(table.x0()))) - dip)
+
+    def build(x, dropped):
+        return ls.gaussian_width_inequalities(model, table, x, dropped)
+
+    return build, table
+
+
+@pytest.mark.parametrize("dip", [1.6e-8, 1.9e-5])
+def test_a_start_under_a_width_row_is_put_on_it(pattern, dip):
+    """A stage that ends on a row starts the next one a little under it, since
+    the row is written again at the moved cell's angles: 1.6e-8 deg² on SRM
+    660c, 1.9e-5 on #2473's neutron pattern.  Dropped, the row left the width
+    free to fall (#2648).  The start goes back onto it, by one column."""
+    build, table = _dipped(pattern, dip)
+    x0, hi = table.x0(), table.bounds()[1]
+    dropped: list = []
+    (kept,) = build(x0, dropped)
+    (lost,) = dropped
+    (rows,), x = ls._start_on_the_width_floors(build, x0, hi)
+    assert len(rows.c) == len(kept.c) + len(lost.c)
+    assert abs(float(np.min(rows.slack(x)))) < 1e-15
+    assert np.count_nonzero(x != x0) == 1
+    assert np.all(x >= x0)
+    # the least the other widths could rise by: U's column is 0 at low angle
+    assert table.free_paths[int(np.flatnonzero(x != x0)[0])] == "instrument.profile.u"
+    # W alone free is the only column there is
+    build, table = _dipped(pattern, dip, free="w")
+    (_,), x = ls._start_on_the_width_floors(build, table.x0(), table.bounds()[1])
+    assert x[0] - table.x0()[0] == pytest.approx(dip, rel=1e-6)
+
+
+def test_a_start_no_column_can_raise_keeps_its_dropped_rows(pattern):
+    """The bound of the only free column is in the way."""
+    build, table = _dipped(pattern, 1.6e-8, free="w")
+    x0 = table.x0()
+    (rows,), x = ls._start_on_the_width_floors(build, x0, x0 + 1e-9)
+    assert x is x0
+    assert len(rows.c) == len(build(x0, None)[0].c)
+
+
+def test_a_start_on_every_row_is_the_same_array(pattern):
+    """So a fit that meets its rows takes the same path as before."""
+    build, table = _dipped(pattern, 0.0)
+    x0 = table.x0()
+    assert ls._start_on_the_width_floors(build, x0, table.bounds()[1])[1] is x0
 
 
 # ------------------------------------------------ _MIN_GAMMA_G2 over its domain (B10)

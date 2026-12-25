@@ -591,18 +591,8 @@ def _closed(family):
         compiled.set_enabled(was)
 
 
-#: measured where the closing stage fails (2026-10-21; re-measured 2026-12-19)
-_CLOSING_FAILS = {
-    "lab6": ("0.55 esd on profile.u, not a window and not the width column: the closing "
-             "answer leaves two used reflections' Gamma_G^2 at -0.6 of the 1e-8 deg^2 "
-             "floor, so the polish drops their LM rows as violated at its start and sends "
-             "them to -2.7e4 of it, chi2 0.25 % lower; a third polish moves nothing "
-             "(WP-2084 § Inherited)"),
-}
-
-
 @pytest.mark.slow
-@pytest.mark.parametrize("family", _cells(_CLOSING_FAILS))
+@pytest.mark.parametrize("family", FAMILIES)
 def test_the_closing_stage_meets_the_bar(family):
     """The answer a fit returns meets both bars (the sixth round's Q1 and Q2).
 
@@ -616,17 +606,12 @@ def test_the_closing_stage_meets_the_bar(family):
     0.091σ and bar 2 0.008, 0.011 and 0.019 esd on the fluorapatite, cpd-1a
     and NAC (``lor_strain``, zincite's ``scale``, ``profile.x``; re-measured
     after the closing FCJ rule, cpd-1a was 0.018 on ``axial_sl``), the background
-    0.23-0.95 esd.  LaB6 meets bar 1 at 0.058σ and misses bar 2 by 0.908 esd
-    on ``profile.u``.  That is no window: its answer puts the highest-angle
-    reflections' Gaussian variance U·tan²θ + V·tanθ + W under the clamp
-    floor, where a polish moves U by an esd at any window (``waiting.md``
-    § B10), so a second recompile moves it 1 esd and a third 0.002.
-    Re-measured 2026-12-19 (Windows, ``[dev]``): 0.55 esd, and the cause is a
-    dropped row.  Two used reflections end the closing stage at Γ_G² = −0.6 ε,
-    a row the polish's start violates is dropped
-    (``least_squares.gaussian_width_inequalities``), and the polish takes them
-    to −2.7e4 ε.  That is WP-2084's mechanism.  WP-1955 tried an exact width
-    column, which left the miss at 0.55.
+    0.23-0.95 esd.  LaB6 meets bar 1 at 0.058σ, and bar 2 at 0.014
+    esd on ``profile.w`` since 2026-12-25 (Windows, ``[dev,jax]``).  It missed by
+    0.55 to 0.91 on ``profile.u``: the closing stage left two reflections 0.6e-8
+    deg² under their Γ_G² rows, the polish dropped the rows, and the widths walked
+    on (WP-2084).  A start under a row is now raised onto it
+    (``least_squares._start_on_the_width_floors``, #2648).
     """
     f = _closed(family)
     st, ins = f["structure"], f["instrument"]

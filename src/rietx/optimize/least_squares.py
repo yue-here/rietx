@@ -4011,8 +4011,75 @@ def _equation_width_rows(model: CompiledModel, table: ParameterTable, C: np.ndar
     return T, f - T @ x0
 
 
+def _width_rows(T: np.ndarray, c: np.ndarray, x0: np.ndarray, label: str,
+                dropped: list | None):
+    """One phase's width rows that the start ``x0`` meets, or ``None``.
+
+    Under means under by more than rounding, so a row a previous stage left on
+    its face is kept (``lm.LinearInequality.violated``).  The rows ``x0`` is
+    under go to ``dropped`` where the caller passed a list.
+    """
+    from . import lm as lm_mod
+
+    reached = np.any(T != 0.0, axis=1)
+    under = reached & lm_mod.LinearInequality(T=T, c=c).violated(x0)
+
+    def block(rows):
+        return lm_mod.LinearInequality(T=np.ascontiguousarray(T[rows]), c=c[rows],
+                                       label=label)
+
+    if dropped is not None and under.any():
+        dropped.append(block(under))
+    keep = reached & ~under
+    return block(keep) if keep.any() else None
+
+
+def _start_on_the_width_floors(build, x0: np.ndarray, hi: np.ndarray
+                               ) -> tuple[list["lm_mod.LinearInequality"], np.ndarray]:
+    """The rows of one solve and its start, raised to the width floors where it
+    is under one.  ``build(x, dropped)`` makes the rows at a start.
+
+    A width row is written at the Bragg angles of its stage's first cell.  The
+    cell then moves, and a width the stage left on its floor reads under it
+    when the next stage writes the row again.  A row the start is under cannot
+    be held, since the step keeps feasibility and does not restore it.  Dropped,
+    it left the width free to fall: on SRM 660c with a closing stage at 1e-3 a
+    width ended 5e-9 to 1.6e-8 deg² under its row, and each refit from the
+    answer dropped one more.  χ² fell by 45, 169, 27 and 88 while U, V and W
+    slid by 1.4 to 3 esd, and every fit had converged on the rows it was given
+    (#2648, #2473).
+
+    So the start is put on the row, as :func:`_feasible_start` puts a value
+    outside its box on the bound.  One free column moves for each phase, by the
+    least that meets its rows: the column whose raise adds least to that
+    phase's other widths.  It may not pass its own bound or take any other row
+    under, and where no column can, the rows stay dropped as before.  A start
+    under no row comes back as the array it was.
+    """
+    dropped: list = []
+    rows = build(x0, dropped)
+    x = x0
+    for block in dropped:
+        short = -block.slack(x)
+        if not np.any(short > 0.0):         # an earlier block's raise met it
+            continue
+        same = np.vstack([block.T] + [b.T for b in rows if b.label == block.label])
+        columns = np.flatnonzero(np.all(block.T > 0.0, axis=0))
+        raised = {j: float(np.max(short / block.T[:, j])) for j in columns}
+        for j in sorted(columns, key=lambda j: raised[j] * float(np.sum(same[:, j]))):
+            trial = x.copy()
+            trial[j] += raised[j]
+            if trial[j] <= hi[j] and all(
+                    np.all(b.slack(trial) >= np.minimum(b.slack(x0), 0.0))
+                    for b in rows):
+                x = trial
+                break
+    return (rows, x0) if x is x0 else (build(x, None), x)
+
+
 def gaussian_width_inequalities(model: CompiledModel, table: ParameterTable,
-                                x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
+                                x0: np.ndarray, dropped: list | None = None
+                                ) -> list["lm_mod.LinearInequality"]:
     """Γ_G² ≥ ``caglioti._MIN_GAMMA_G2`` at every reflection, one block per phase.
 
     ``gaussian_fwhm`` takes Γ_G = √max(Γ_G², ε) with ε = 1e-8 deg².  Under it
@@ -4059,12 +4126,9 @@ def gaussian_width_inequalities(model: CompiledModel, table: ParameterTable,
 
     A row the start already violates is dropped, for
     :func:`strain_cone_inequalities`' reason: the step keeps feasibility and
-    cannot restore it.  So a stage starting with Γ_G² under ε at a reflection
-    is not held there.  U = V = 0 with W on its floor sits exactly on every
-    row, and is held.  A peak equation's term that starts under the floor at
-    every reflection drops every row too, and the clamp leaves its
-    coefficients without gradient, so the stage leaves them where they are
-    (WP-2151's silicon).
+    cannot restore it.  It goes to ``dropped``, from which the solve raises its
+    start onto the row first (:func:`_start_on_the_width_floors`).  U = V = 0
+    with W on its floor sits exactly on every row, and is held.
 
     A phase whose width rows are derived (``ParameterTable.derived_paths``) is
     skipped, since a derived row is written after C and is not affine in θ.
@@ -4075,7 +4139,6 @@ def gaussian_width_inequalities(model: CompiledModel, table: ParameterTable,
     (:func:`~rietx.strategy.staged.check_resolution_positive`).
     """
     from ..model.profiles.caglioti import _MIN_GAMMA_G2
-    from . import lm as lm_mod
 
     if not table.free_paths:
         return []
@@ -4126,20 +4189,15 @@ def gaussian_width_inequalities(model: CompiledModel, table: ParameterTable,
                 T, c = T + term[0], c + term[1]
         Tc = np.unique(np.column_stack([T, c]), axis=0)
         T, c = Tc[:, :-1], Tc[:, -1]
-        # violated beyond rounding, so a row a previous stage left on its
-        # face is kept (``lm.LinearInequality.violated``)
-        keep = (np.any(T != 0.0, axis=1)
-                & ~lm_mod.LinearInequality(T=T, c=c).violated(x0))
-        if not keep.any():
-            continue
-        out.append(lm_mod.LinearInequality(
-            T=np.ascontiguousarray(T[keep]), c=c[keep],
-            label=f"instrument.profile (phases.{ip})"))
+        block = _width_rows(T, c, x0, f"instrument.profile (phases.{ip})", dropped)
+        if block is not None:
+            out.append(block)
     return out
 
 
 def lorentzian_width_inequalities(model: CompiledModel, table: ParameterTable,
-                                  x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
+                                  x0: np.ndarray, dropped: list | None = None
+                                  ) -> list["lm_mod.LinearInequality"]:
     """Γ_L ≥ 0 at every reflection, one block per phase.
 
     The Lorentzian twin of :func:`gaussian_width_inequalities`, built the
@@ -4180,7 +4238,6 @@ def lorentzian_width_inequalities(model: CompiledModel, table: ParameterTable,
     joint runner asks it of each pattern (:func:`_joint_width_inequalities`).
     ``RESOLUTION_NOT_POSITIVE`` is TRF's guard.
     """
-    from . import lm as lm_mod
 
     if not table.free_paths:
         return []
@@ -4243,30 +4300,30 @@ def lorentzian_width_inequalities(model: CompiledModel, table: ParameterTable,
         Tc = np.unique(np.column_stack([np.vstack(blocks_T),
                                         np.concatenate(blocks_c)]), axis=0)
         T, c = Tc[:, :-1], Tc[:, -1]
-        keep = (np.any(T != 0.0, axis=1)
-                & ~lm_mod.LinearInequality(T=T, c=c).violated(x0))
-        if not keep.any():
-            continue
-        out.append(lm_mod.LinearInequality(
-            T=np.ascontiguousarray(T[keep]), c=c[keep],
-            label=f"instrument.profile Lorentzian (phases.{ip})"))
+        block = _width_rows(T, c, x0, f"instrument.profile Lorentzian (phases.{ip})",
+                            dropped)
+        if block is not None:
+            out.append(block)
     return out
 
 
 def model_inequalities(model: CompiledModel, table: ParameterTable,
-                       x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
+                       x0: np.ndarray, dropped: list | None = None
+                       ) -> list["lm_mod.LinearInequality"]:
     """The LM rows the model itself puts on a combination of columns: the strain
     cone, the texture's positivity and the width floors.  A tied entry's own
-    bounds are :func:`tied_bound_inequalities`'."""
+    bounds are :func:`tied_bound_inequalities`'.  ``dropped`` collects the
+    width rows ``x0`` is under."""
     return (strain_cone_inequalities(model, table, x0)
             + texture_positivity_inequalities(model, table, x0)
-            + gaussian_width_inequalities(model, table, x0)
-            + lorentzian_width_inequalities(model, table, x0)
+            + gaussian_width_inequalities(model, table, x0, dropped)
+            + lorentzian_width_inequalities(model, table, x0, dropped)
             + tof_gamma_inequalities(model, table, x0)
             + tof_sigma_sq_inequalities(model, table, x0))
 
 
-def _joint_width_inequalities(models: list[CompiledModel], mtable, x0: np.ndarray
+def _joint_width_inequalities(models: list[CompiledModel], mtable, x0: np.ndarray,
+                              dropped: list | None = None
                               ) -> list["lm_mod.LinearInequality"]:
     """The single fit's Γ_G² and Γ_L rows, asked of each pattern and laid on
     the joint columns (``mtable.col_map``).
@@ -4278,7 +4335,8 @@ def _joint_width_inequalities(models: list[CompiledModel], mtable, x0: np.ndarra
     shared size column takes (WP-1131), so a row needs only its columns moved.
     """
     return _on_joint_columns((gaussian_width_inequalities,
-                              lorentzian_width_inequalities), models, mtable, x0)
+                              lorentzian_width_inequalities), models, mtable, x0,
+                             dropped)
 
 
 def _joint_positivity_inequalities(models: list[CompiledModel], mtable,
@@ -4295,11 +4353,13 @@ def _joint_positivity_inequalities(models: list[CompiledModel], mtable,
                               texture_positivity_inequalities), models, mtable, x0)
 
 
-def _on_joint_columns(builders, models: list[CompiledModel], mtable, x0: np.ndarray
+def _on_joint_columns(builders, models: list[CompiledModel], mtable, x0: np.ndarray,
+                      dropped: list | None = None
                       ) -> list["lm_mod.LinearInequality"]:
     """Each single-fit builder asked of each pattern's own model and table,
     its rows moved onto the joint columns (``mtable.col_map``) and labelled
-    ``"pattern.<h> <label>"``."""
+    ``"pattern.<h> <label>"``.  With ``dropped``, the width builders' rows
+    ``x0`` is under are moved the same way and collected there."""
     from . import lm as lm_mod
 
     out: list[lm_mod.LinearInequality] = []
@@ -4308,12 +4368,16 @@ def _on_joint_columns(builders, models: list[CompiledModel], mtable, x0: np.ndar
             zip(models, mtable.tables, mtable.split(x0), strict=True)):
         cols = np.asarray(mtable.col_map(h), dtype=np.intp)
         for build in builders:
-            for block in build(model, table, local):
-                T = np.zeros((block.T.shape[0], n), dtype=np.float64)
-                T[:, cols] = block.T
-                out.append(lm_mod.LinearInequality(T=T, c=block.c,
-                                                   label=f"pattern.{h} {block.label}",
-                                                   interior=block.interior))
+            under: list = []
+            made = (build(model, table, local) if dropped is None
+                    else build(model, table, local, under))
+            for blocks, onto in ((made, out), (under, dropped)):
+                for block in blocks:
+                    T = np.zeros((block.T.shape[0], n), dtype=np.float64)
+                    T[:, cols] = block.T
+                    onto.append(lm_mod.LinearInequality(
+                        T=T, c=block.c, label=f"pattern.{h} {block.label}",
+                        interior=block.interior))
     return out
 
 
@@ -5031,19 +5095,12 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
                   n_aux: int, max_nfev: int, ftol: float, events, stage: str,
                   tracker, backend: str, solver: str, cancel=None, preview=None,
                   shift_tol: float | None = None,
-                  profile_stop: "lm_mod.ProfileStop | None" = None):
+                  profile_stop: "lm_mod.ProfileStop | None" = None,
+                  inequalities=()):
     """One driver run of :func:`run_least_squares`, either driver's result
     shape; a function of its own so that one ``try`` covers both drivers
     (WP-2048)."""
     if solver == "lm":
-        # the strain cone, the Γ_G² and Γ_L floors (WP-1938 D7, WP-2002) and
-        # each tied entry's own bounds (WP-1325) are built against the
-        # *starting* point, because feasibility is maintained rather than
-        # restored (see the builders)
-        ineqs = _pad_inequalities(
-            model_inequalities(model, table, x0[:n_table])
-            + tied_bound_inequalities(table, x0[:n_table], lo[:n_table],
-                                      hi[:n_table]), n_aux)
         from . import lm as lm_mod
 
         # a Pawley block past the BVLS cut takes its normal matrix sparse,
@@ -5055,7 +5112,8 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
                             if model.pawley is not None and backend == "numpy"
                             and len(x0) > lm_mod.BVLS_MAX_COLUMNS else None)
         res = _lm_outcome(residual, jacobian, x0, lo, hi, max_nfev=max_nfev,
-                          ftol=ftol, inequalities=ineqs, events=events, stage=stage,
+                          ftol=ftol, inequalities=_pad_inequalities(inequalities, n_aux),
+                          events=events, stage=stage,
                           track=tracker, table=table,
                           normal_equations=normal_equations, cancel=cancel,
                           preview=preview, shift_tol=shift_tol,
@@ -5162,6 +5220,20 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     # invariant 2: whatever built the columns, the residual is fp64 on host —
     # checked once per solve, not per iteration
     require_fp64(r0, "least-squares residual")
+    ineqs: list = []
+    if solver == "lm" and len(x0) and np.all(np.isfinite(r0)):
+        # the strain cone, the Γ_G² and Γ_L floors (WP-1938 D7, WP-2002) and
+        # each tied entry's own bounds (WP-1325) are built against the
+        # *starting* point, because feasibility is maintained rather than
+        # restored (see the builders)
+        def rows_at(x, dropped):
+            return (model_inequalities(model, table, x, dropped)
+                    + tied_bound_inequalities(table, x, lo[:n_table], hi[:n_table]))
+
+        ineqs, start = _start_on_the_width_floors(rows_at, x0[:n_table], hi[:n_table])
+        if not np.array_equal(start, x0[:n_table]):
+            x0 = np.concatenate([start, x0[n_table:]])
+            r0 = residual(x0)
     cost0 = 0.5 * float(r0 @ r0)
     tracker.accept(x0, cost0)  # the LM path's seed; a no-op after the TRF wrapper
     if len(x0) == 0:
@@ -5190,7 +5262,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                             ftol=ftol, events=events, stage=stage,
                             tracker=tracker, backend=backend, solver=solver,
                             cancel=cancel, preview=preview, shift_tol=shift_tol,
-                            profile_stop=profile_stop)
+                            profile_stop=profile_stop, inequalities=ineqs)
     except _NonFiniteJacobian as stop:
         return stopped("jacobian", stop.columns)
     if solver == "lm":
@@ -5826,6 +5898,19 @@ def run_multi_least_squares(models: list[CompiledModel],
     _refuse_no_room(x0, lo, hi, solver, stage, mtable.free_paths, mtable.no_room)
     r0 = residual(x0)
     require_fp64(r0, "least-squares residual")
+    ineqs: list = []
+    if solver == "lm" and n_cols and np.all(np.isfinite(r0)):
+        # the single fit's rows and its start on the width floors
+        def rows_at(x, dropped):
+            return (_joint_positivity_inequalities(models, mtable, x)
+                    + _joint_width_inequalities(models, mtable, x, dropped)
+                    + _joint_tied_bound_inequalities(mtable, x, lo[:n_table],
+                                                     hi[:n_table]))
+
+        ineqs, start = _start_on_the_width_floors(rows_at, x0[:n_table], hi[:n_table])
+        if not np.array_equal(start, x0[:n_table]):
+            x0 = np.concatenate([start, x0[n_table:]])
+            r0 = residual(x0)
     cost0 = 0.5 * float(r0 @ r0)
     tracker.accept(x0, cost0)  # the LM path's seed; a no-op after the TRF wrapper
     if n_cols == 0:
@@ -5864,13 +5949,7 @@ def run_multi_least_squares(models: list[CompiledModel],
         if solver == "lm":
             res = _lm_outcome(residual, jacobian, x0, lo, hi, max_nfev=max_nfev,
                               ftol=ftol,
-                              inequalities=_pad_inequalities(
-                                  _joint_positivity_inequalities(
-                                      models, mtable, x0[:n_table])
-                                  + _joint_width_inequalities(models, mtable, x0[:n_table])
-                                  + _joint_tied_bound_inequalities(
-                                      mtable, x0[:n_table], lo[:n_table],
-                                      hi[:n_table]), n_aux),
+                              inequalities=_pad_inequalities(ineqs, n_aux),
                               events=events, stage=stage, track=tracker, table=mtable,
                               cancel=cancel, shift_tol=shift_tol)
         else:

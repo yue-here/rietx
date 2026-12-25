@@ -126,7 +126,7 @@ def test_without_the_rows_the_fit_wants_a_negative_width(too_broad, monkeypatch)
     """The trap the rows exist for: it must be reachable, or the test below
     proves nothing."""
     pattern, start = too_broad
-    monkeypatch.setattr(ls, "lorentzian_width_inequalities", lambda m, t, x: [])
+    monkeypatch.setattr(ls, "lorentzian_width_inequalities", lambda *a: [])
     ref, result = _fit(pattern, start, "xy")
     tt, gamma_l = _gamma_l(ref, result)
     assert gamma_l[np.argmax(tt)] < -1e-3
@@ -182,7 +182,7 @@ def test_the_joint_runner_holds_the_lorentzian_width_too(too_broad, monkeypatch)
     top of the range; with them neither goes below zero."""
     pattern, start = too_broad
     with monkeypatch.context() as m:
-        m.setattr(ls, "_joint_width_inequalities", lambda models, mtable, x0: [])
+        m.setattr(ls, "_joint_width_inequalities", lambda *a: [])
         unheld = _joint_gamma_l(pattern, start)
     assert all(g.min() < 0.0 for g in unheld)
     for g in _joint_gamma_l(pattern, start):
