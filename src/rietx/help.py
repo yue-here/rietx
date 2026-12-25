@@ -3384,6 +3384,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "lists are empty or switched off raises nothing."
         ),
     ),
+    "GSAS2_GPX_SEQUENTIAL_NOT_READ": HelpEntry(
+        title="A sequential fit's results were not read",
+        description=(
+            "The project holds a GSAS-II sequential fit, which stores one set of refined "
+            "values per histogram in a table of its own. This reader does not read that "
+            "table. The phases it reads hold the model the sequence started from, so "
+            "their cell and coordinates are no histogram's answer. Read each value from "
+            "GSAS-II's sequential results table before you quote it."
+        ),
+    ),
     "GSAS2_GPX_SETTING_FROM_OPERATORS": HelpEntry(
         title="The setting was read from the operators",
         description=(
@@ -3492,7 +3502,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The combined axial-divergence value is below the smallest one GSAS-II uses "
             "when it evaluates a profile. The file records your value as you gave it. "
             "GSAS-II replaces it with its floor, so it models more axial divergence than "
-            "you wrote. The difference is a few percent of a peak on a high-resolution "
+            "you wrote. The difference is about 4% of the tallest peak on one "
             "synchrotron pattern and too small to see on a laboratory one. To compare "
             "profiles, set both axial terms to 0.001 here and refit."
         ),
@@ -4830,10 +4840,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "left with negative values by a subtraction. The file gives no usable esds, "
             "so the weights fall back to Poisson statistics. Those suit counts and are "
             "wrong by the square root of whatever divided them: a counting time is one "
-            "factor for the whole pattern, a channel width can vary along it. One "
-            "constant factor leaves the refined values and their esds as they were and "
-            "changes only χ². The reader cannot tell which case this is, so re-export in "
-            "counts or supply the esds before you quote either."
+            "factor for the whole pattern, a channel width can vary along it. The reader "
+            "cannot tell which case this is, so re-export in counts or supply the esds "
+            "before you quote a number from the fit."
         ),
     ),
     "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(

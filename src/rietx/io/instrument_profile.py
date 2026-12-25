@@ -1831,6 +1831,20 @@ def _instprm_instrument(items: dict[str, str], p: Path,
     return instrument
 
 
+#: The parameters each ``.instprm`` item is read into, for a report on one that
+#: is absent.  An item with no parameter here is skipped before it is looked up.
+_INSTPRM_PATHS: dict[str, tuple[str, ...]] = {
+    "Lam": ("instrument.source.lines.0.wavelength",),
+    "Lam1": ("instrument.source.lines.0.wavelength",),
+    "Lam2": ("instrument.source.lines.1.wavelength",),
+    "I(L2)/I(L1)": ("instrument.source.lines.1.weight",),
+    "Zero": ("instrument.zero_shift",),
+    "Polariz.": ("instrument.polarization",),
+    "SH/L": ("instrument.geometry.axial_sl", "instrument.geometry.axial_hl"),
+    **{k: (f"instrument.profile.{k.lower()}",) for k in "UVWXY"},
+}
+
+
 def _instprm_reports(items: dict[str, str], read: list[str],
                      instrument: Instrument, neutron: bool, doublet: bool,
                      diagnostics: list[Diagnostic]) -> None:
@@ -1861,7 +1875,7 @@ def _instprm_reports(items: dict[str, str], read: list[str],
                 f"This file states no {', '.join(absent)}, so "
                 f"{'those came' if len(absent) > 1 else 'that came'} back at "
                 f"this package's own default."),
-            where=["instrument.profile"]))
+            where=[path for k in absent for path in _INSTPRM_PATHS[k]]))
     if geometry.axial_sl.value:
         half = geometry.axial_sl.value
         diagnostics.append(Diagnostic(

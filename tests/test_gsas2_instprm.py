@@ -490,11 +490,18 @@ def test_an_item_the_format_declares_and_a_file_omits_is_named(tmp_path):
     path = tmp_path / "thin.instprm"
     path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
                     "Type:PXC\nLam:1.5405\n", encoding="utf-8")
+    from rietx.schemas.results import level_under
+
     diagnostics: list = []
     read_gsas2_instprm(path, diagnostics=diagnostics)
     (row,) = [d for d in diagnostics
               if d.code == "GSAS2_INSTPRM_VALUE_DEFAULTED"]
     assert "SH/L" in row.message and "Polariz." in row.message
+    # each names its own parameter, so the warning stands under a purpose that
+    # reads it (a zero under "cell") and not only under the peak widths
+    assert {"instrument.zero_shift", "instrument.polarization",
+            "instrument.geometry.axial_sl", "instrument.profile.w"} <= set(row.where)
+    assert level_under(row, "cell") == level_under(row, "qpa") == "warning"
     # neither reaches a parameter here, so no default stands in for it
     assert "Azimuth" not in row.message and " Z," not in row.message
 

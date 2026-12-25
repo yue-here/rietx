@@ -2836,6 +2836,12 @@ def _old_profile(x: float) -> list:
     return found
 
 
+def _gpx_sequential(payload: dict) -> list:
+    from tests.test_projects_gsas2 import _sequential
+
+    return _gpx(_sequential(payload))
+
+
 SILENCE: dict[str, Pair] = {
     "BACKGROUND_POINT_ABOVE_DATA": Pair(
         _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
@@ -2908,6 +2914,9 @@ SILENCE: dict[str, Pair] = {
     "GSAS2_GPX_RESTRAINT_NOT_CARRIED": Pair(
         lambda: _gpx(_gpx_restrained(3)), lambda: _gpx(_gpx_restrained(0), _gpx_restrained(3, use=False)),
         "tests/test_projects_gsas2.py::test_only_a_restraint_that_held_something_is_reported"),
+    "GSAS2_GPX_SEQUENTIAL_NOT_READ": Pair(
+        functools.partial(_gpx_sequential, {"histNames": ["PWDR a.xye"]}), functools.partial(_gpx_sequential, {}),
+        "tests/test_projects_gsas2.py::test_a_sequential_fit_s_answers_are_not_the_phases_read"),
     "GSAS2_GPX_TEXTURE_NOT_CARRIED": Pair(
         lambda: _gpx(_gpx_textured("P 4/m m m", 5, 0.3)), lambda: _gpx(_gpx_textured("P 4/m m m", 5, 0.0), _gpx_textured("P 4/m m m", 4, 0.3),
                      _gpx_textured("P m -3 m", 2, 0.3)),

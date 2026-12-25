@@ -922,7 +922,7 @@ ROWS: tuple[Row, ...] = (
         responds=("note that the sites' tensors were read as U_eq, and pass aniso=True if "
                   "the anisotropy is wanted")),
     Row("CIF_CELL_ANGLE_CORRECTED", "code", tier=2, ambiguity=1,
-        evidence=('read the raise site at cif.py:85-115 (_correct_symmetry_angles): fires '
+        evidence=('read cif._correct_symmetry_angles: fires '
                   'exactly when a cell angle the space group fixes is stored more than '
                   'SYMMETRY_ANGLE_TOL_DEG (1e-3 deg) and at most CIF_ANGLE_CORRECT_MAX_DEG (0.1 '
                   'deg) from its symmetry value; the angle is read as that value and the record '
@@ -1585,7 +1585,7 @@ ROWS: tuple[Row, ...] = (
         responds=('note which sites carry moments and in which group, and check the '
                   'partial-moment flag if one is named')),
     Row("FULLPROF_OCCUPANCY_UNCHECKED", "code", tier=1, ambiguity=3,
-        evidence=('read the site at fullprof.py:3515: fires exactly when a phase has one atom, '
+        evidence=('read fullprof.to_structure: fires exactly when a phase has one atom, '
                   'since the occupancy-ratio check compares that site with itself (one equation '
                   "in FullProf's one free common Occ factor); a probe (S/probe_single.py) on a "
                   'synthetic single-site .pcr fires it for F m -3 m, P 42/m n m and F d -3 m '
@@ -1689,11 +1689,11 @@ ROWS: tuple[Row, ...] = (
                   "refine the ion"),
         scope=("all",)),
     Row("FULLPROF_TIE_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the three sites at fullprof.py:3801, :3814 and :3843: a codeword tie the '
-                  'Structure cannot hold is not carried. Arm 1 (:3801) fires only under '
+        evidence=('read the three sites in fullprof.to_structure: a codeword tie the '
+                  'Structure cannot hold is not carried. Arm 1 (dropped_ties) fires only under '
                   "drop_parameter_ties=True (default False, the caller's declared choice); arm 2 "
-                  '(:3814) a cross-atom tie the caller can restore in one unambiguous tie_equal '
-                  'call (atom_tie_recoverability); arm 3 :3843 a cell tie the space group does '
+                  '(recoverable_ties) a cross-atom tie the caller can restore in one unambiguous tie_equal '
+                  'call (atom_tie_recoverability); arm 3 (dropped_cell_ties) a cell tie the space group does '
                   'not reproduce (cell_parameter_ties, _symmetry_reproduces). An ambiguous atom '
                   'tie is refused, never dropped '
                   '(tests/test_projects_fullprof.py::test_an_ambiguous_cross_atom_tie_still_refuses)'),
@@ -1739,7 +1739,8 @@ ROWS: tuple[Row, ...] = (
                   'sample broadening) is in from_structure\'s docstring and the help entry '
                   '(tests/test_projects_gsas2.py::test_the_phase_cif_says_what_it_could_not_state, '
                   'which also writes the silent case)'),
-        grounds='The target format has no field for them, so the omission is forced.',
+        grounds=("A limit of this writer: it states none of these terms, and names each one left "
+                 "out."),
         response="warning",
         responds=("set the named terms in GSAS-II before quoting a scale, fraction, coordinate or "
                   "width it refines from this file")),
@@ -1747,7 +1748,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("the writer's report from symmetry.rhombohedral_restated_diagnostic (called at "
                   "the end of the phase-CIF text): a rhombohedral-axes phase is "
                   'restated on hexagonal axes because GSAS-II reads the bare R symbol as gemmi '
-                  'does, on hexagonal axes (gsas2.py:2010-2014, measured on 5.8.4 as a black '
+                  'does, on hexagonal axes (gsas2.from_structure, measured on 5.8.4 as a black '
                   'box)'),
         grounds=('The target program reads the symbol on hexagonal axes only, so the restatement '
                  'is forced and exact.  A phase CIF states no refine flag and no scale for any '
@@ -1787,14 +1788,14 @@ ROWS: tuple[Row, ...] = (
         responds=('choose and refine a background, since the built instrument starts with none '
                   "of the file's")),
     Row("GSAS2_GPX_CONSTRAINT_NOT_CARRIED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at gsas2.py:1462: fires when the project states constraints; '
+        evidence=('read gsas2._report: fires when the project states constraints; '
                   'none is applied, all stay on model.constraints, the equivalences are counted. '
                   'The built model has more free parameters than the refinement the file records '
                   '(tests/test_projects_gsas2.py::test_the_constraints_are_resolved_into_names)'),
         grounds='The Structure carries no constraint field, so the loss is forced and named.',
         response="warning",
-        responds=("restore each constraint on model.constraints before quoting a coordinate, Biso,"
-                  " occupancy or other number it names")),
+        responds=("re-declare on the Refinement each constraint listed on model.constraints before"
+                  " quoting a coordinate, Biso, occupancy or other number it names")),
     Row("GSAS2_GPX_COORDINATES_SYMMETRY_FIXED", "code", tier=1, ambiguity=1,
         evidence=("read the site at gsas2.py:1852: fires when sites carry GSAS-II's X refine "
                   'flag but sit on fully fixed special positions, where a coordinate cannot move '
@@ -1806,8 +1807,8 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS2_GPX_ITEM_NOT_READ", "code", tier=1, ambiguity=1,
         evidence=("read gsas2._report: one info per file, listing the entries of model.unsupported"
                   " (tree items the reader has no stance on or declines, and histograms whose "
-                  "coefficients keep the file's own names); restraints, which do change a "
-                  "refinement, have GSAS2_GPX_RESTRAINT_NOT_CARRIED"),
+                  "coefficients keep the file's own names); restraints and a sequential fit's "
+                  "results, whose loss changes what the structure means, have codes of their own"),
         grounds=("A capability limit of the reader. A detector image or a second histogram's "
                  "profile terms are no part of the structure built, so no number of it changes."),
         response="info",
@@ -1826,10 +1827,20 @@ ROWS: tuple[Row, ...] = (
                   "on holds a non-empty list; GSAS-II writes empty lists for a phase whose "
                   "restraint page was only opened, and those raise nothing "
                   "(tests/test_projects_gsas2.py::test_only_a_restraint_that_held_something_is_reported)"),
-        grounds="Arithmetic: the file states targets, and the Structure built has none of them.",
+        grounds=("A capability limit of the reader: the file states targets and the Structure "
+                 "built has none of them."),
         response="warning",
         responds=("declare the project's restraints before quoting a coordinate, bond length or "
                   "ADP they held")),
+    Row("GSAS2_GPX_SEQUENTIAL_NOT_READ", "code", tier=1, ambiguity=1,
+        evidence=("read gsas2.read_gsas2_gpx: fires where the tree holds a filled 'Sequential "
+                  "results' item. GSAS-II's SeqRefine writes its answers to that item alone "
+                  "(GSASIIstrMain.py: SetSeqResult; SetPhaseData is called only by the single "
+                  "fit, read 2026-12-25), so the phases read are the start model"),
+        grounds="A capability limit of the reader: the refined values are in a table it does not read.",
+        response="warning",
+        responds=("read each histogram's cell, scale and coordinates from GSAS-II's sequential "
+                  "results table, and quote none from this model")),
     Row("GSAS2_GPX_SETTING_FROM_OPERATORS", "code", tier=1, ambiguity=1,
         evidence=("read the site at gsas2.py:1374: fires when the project's operators settle a "
                   'two-setting symbol; the setting is read from the operators, and the message '
@@ -1951,7 +1962,7 @@ ROWS: tuple[Row, ...] = (
         responds=("set the named terms in the other program before quoting a cell, width, fraction"
                   " or scale refined with this file")),
     Row("GSAS2_INSTPRM_VALUE_DEFAULTED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at instrument_profile.py:1587: fires when an item the format '
+        evidence=('read instrument_profile._instprm_reports: fires when an item the format '
                   "declares (INSTPRM_CW_SINGLE or _DOUBLET, GSAS-II's own key list) is absent "
                   'from the file, after skipping Bank, Z and Azimuth (rietx has no parameter for '
                   'either and refuses a non-zero one), Lam/Lam1 spellings and Polariz. on '
@@ -1963,7 +1974,7 @@ ROWS: tuple[Row, ...] = (
         responds=("set the named items from your calibration before quoting a cell, width or "
                   "scale, since rietx's defaults stand in for them")),
     Row("GSAS2_INSTPRM_VALUE_FLOORED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at instrument_profile.py:1851: fires on write when SH/L '
+        evidence=('read the .instprm writer in instrument_profile.py: fires on write when SH/L '
                   '(axial_sl + axial_hl) is below INSTPRM_SHL_FLOOR = 0.002, which GSAS-II '
                   'applies itself (max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863, :2806 in '
                   '5.8.4); the value is written as it stands and the message says GSAS-II will '
@@ -1975,7 +1986,7 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing in GSAS-II; to compare profiles, set axial_sl = axial_hl = 0.001 in "
                   "rietx and refit first")),
     Row("GSAS2_INSTPRM_VALUE_MERGED", "code", tier=2, ambiguity=1,
-        evidence=('read the site at instrument_profile.py:1840 and the sum at :1798: unequal '
+        evidence=('read the .instprm writer in instrument_profile.py: unequal '
                   'axial_sl and axial_hl are written as one SH/L = sl + hl, and read back as '
                   "half each. SH/L is GSAS-II's (S+H)/L (GSASIIpwd.py:820 docstring) and GSAS-II "
                   "evaluates S/L = H/L = SH/L/2 (pypowder.for:146), so the sum is the program's "
@@ -2094,14 +2105,16 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='nothing, unless the largest named change exceeds the precision you need'),
     Row("GSAS_FIELD_OVERFLOW", "code", tier=1, ambiguity=1,
-        evidence=('read the site at gsas.py:218: fires per record whose field holds only '
-                  'asterisks, a Fortran overflow; the field is optional and is read as absent '
-                  '(tests/test_gsas_prm.py::test_an_overflowed_prcf_cutoff_is_reported_once); '
-                  'the format defines asterisks as an overflow, so the field carries no value'),
+        evidence=("read gsas.py's overflow wrapper: fires per record whose optional field holds "
+                  "only asterisks, a Fortran overflow, and is read as absent "
+                  "(tests/test_gsas_prm.py::test_an_overflowed_prcf_cutoff_is_reported_once, "
+                  "tests/test_projects_gsas.py::test_an_overflowed_optional_field_is_absent_and_reported)."
+                  " An anisotropic U reads as 0, which is the number at stake; an esd or a history"
+                  " Rwp read as None says so on the model"),
         grounds="The format's overflow convention leaves no number to read.",
         response="warning",
-        responds=("take the named field from GSAS's listing before quoting a Uiso, ADP or other "
-                  "number that uses it")),
+        responds=("take the value at the record and columns named from GSAS's listing before "
+                  "quoting a Uiso, ADP or other number it holds")),
     Row("GSAS_IPARM_FIELD_DROPPED", "code", tier=1, ambiguity=1,
         evidence=('info; fires when a GSAS-I TOF .iparm holds a record or field the schema has '
                   'no slot for, listing them (instrument_tof.py:994-996). The fields it names '
@@ -3193,16 +3206,16 @@ ROWS: tuple[Row, ...] = (
                   'not give the raw counts by a scale the reader can establish. Seven sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
                   'Sites: base.py sigma_by_arithmetic (neither y nor y*t whole numbers, or no counting time, '
-                  'the Rigaku and Bruker RAW path), brml.py:321-333 (unit not counts), '
-                  'uxd.py:210-222 (cps with no usable _STEPTIME), xrdml.py:305-324 (cps with no '
-                  'counting time, or an unrecognised unit), gsas.py:1162 (an STD bank with '
+                  'the Rigaku and Bruker RAW path), brml.py (unit not counts), '
+                  'uxd.py (cps with no usable _STEPTIME), xrdml.py (cps with no '
+                  'counting time, or an unrecognised unit), formats/gsas.py (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
                   'mean), hdf5.py _withhold_density_sigma (a flight-time signal stated as a '
                   'density per us that is not a count over us alone, counts/us/uAh or 1/us, or '
                   'holds a negative value: y*W is then not the count, for an unnamed or extra divisor '
                   'or a subtraction, and the Poisson fallback on y is wrong by sqrt(W), which '
                   'varies along a logarithmic bank, besides that divisor or subtraction, #2328). '
-                  "The eighth, fullprof_ins0.py:242-251, reports a WinPLOTR header "
+                  "The eighth, fullprof_ins0.py, reports a WinPLOTR header "
                   "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
                   "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
                   "format: withheld, the fallback sqrt(max(y, 1)) would fit the deposit's final "
@@ -3222,8 +3235,8 @@ ROWS: tuple[Row, ...] = (
                  "the reader does not, because the constant, and so the one-count floor, is "
                  "unknown."),
         response="warning",
-        responds=("re-export in counts or supply esds before quoting an esd or an intensity, scale"
-                  " or fraction, unless one constant factor divided every point"),
+        responds=("re-export in counts or supply esds before quoting an esd, intensity, scale or "
+                  "fraction"),
         scope=('all',)),
     Row("PATTERN_MAY_BE_PEAK_LIST", "code", tier=1, ambiguity=3,
         evidence=("warning; fires when the ASCII reader opened a file named .pks or .udi, a "
@@ -3532,7 +3545,7 @@ ROWS: tuple[Row, ...] = (
         scope=('all',)),
     Row("PATTERN_X_AXIS_IMPLAUSIBLE", "code", tier=1, ambiguity=3,
         evidence=('warning; fires when the x axis of a 2theta pattern starts at or below 0 '
-                  'degrees and some points are at or below 0 (readers.py:243-278). Nothing is '
+                  'degrees and some points are at or below 0 (readers.py, the post-dispatch hook). Nothing is '
                   'changed and the message names the interval to exclude. No Bragg reflection '
                   'lies at 2theta <= 0, which is the geometric fact; a scan through zero is real '
                   'on a detector covering both sides, so the code reports and does not refuse '
@@ -3754,7 +3767,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("warning; fires when a Rigaku .ras or .rasx third column (the attenuator factor)"
                   " takes more than one value along the scan (ras.rigaku_attenuator, shared with "
                   "rasx). One factor over the whole scan scales every point alike, so it leaves "
-                  "every ratio inside the scan as it was and is read in silence (WP-2004: the one "
+                  "every ratio inside the scan as it was and is read in silence, though the Poisson sigma, and so chi2 and a test on counting noise, still take the stored numbers for counts (WP-2004: the one "
                   "bundled file that fired, synthetic, holds 0.0 throughout). The factor is not "
                   "applied and sigma is not routed through it: column 2 is read as stored. This "
                   "one is NOT measured: the structural test (which of raw or product runs "
@@ -3934,8 +3947,8 @@ ROWS: tuple[Row, ...] = (
         responds=("check the channel count against the reference engine's before comparing any "
                   'Rwp')),
     Row("RECIPE_FLAG_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the three sites at recipe.py:837 (Z flagged at zero), :962 (a '
-                  'background-peak gamma flag) and :1222 (a size or strain half whose LG_eta '
+        evidence=('read the three sites in recipe.py (Z flagged at zero, a '
+                  'background-peak gamma flag and a size or strain half whose LG_eta '
                   'puts it at its off state): each is a refine flag the model cannot honour, '
                   'reported at warning because the fit then has one free parameter fewer than '
                   'the reference engine '
@@ -3943,8 +3956,8 @@ ROWS: tuple[Row, ...] = (
         grounds=("No parameter exists to receive the flag, and upstream's rule 4 forbids "
                  'ignoring one silently.'),
         response="warning",
-        responds=("allow for one fewer free parameter before comparing a width, size or strain "
-                  "with the reference engine's")),
+        responds=("allow for one fewer free parameter before comparing a scale, width, size or "
+                  "strain with the reference engine's")),
     Row("RECIPE_FLAG_TRANSLATED", "code", tier=1, ambiguity=1,
         evidence=('read the site at recipe.py:1230: fires when LG_eta is flagged and both halves '
                   "are on, so the recipe's (magnitude, eta) pair becomes two free coefficients "
@@ -3958,7 +3971,7 @@ ROWS: tuple[Row, ...] = (
         responds=('note the two coefficients now refine independently where the recipe refined '
                   'one pair')),
     Row("RECIPE_NOTHING_REFINED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at recipe.py:1358: fires exactly when _flagged_paths returns '
+        evidence=('read the plan builder in recipe.py: fires exactly when _flagged_paths returns '
                   'nothing, so the plan is one stage that frees nothing '
                   '(tests/test_recipe.py::test_a_recipe_that_flags_nothing_is_a_simulation)'),
         grounds='Deterministic from the flags.',
@@ -3999,12 +4012,12 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds='nothing, the scales start near the data and refine from there'),
     Row("RECIPE_SCHEMA_UNTESTED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at recipe.py:320: fires exactly when schema_version is not in '
+        evidence=('read recipe.read_recipe: fires exactly when schema_version is not in '
                   'KNOWN_SCHEMA_VERSIONS, the versions the reader was checked against; nothing '
                   'is changed'),
         grounds=("A membership test on the versions the reader was checked on. The format allows "
-                 "extra fields and nothing in the read changed, so no number is in doubt on this "
-                 "evidence alone."),
+                 "extra fields, so the read goes on, and a field whose meaning changed is read "
+                 "with its old one. The version alone does not say that any did."),
         response="info",
         responds="nothing; compare the version's change notes if a value looks wrong"),
     Row("RECIPE_ZERO_WEIGHT_EXCLUDED", "code", tier=1, ambiguity=1,
@@ -4656,7 +4669,7 @@ ROWS: tuple[Row, ...] = (
                   "this file until then"),
         scope=('all',)),
     Row("TOPAS_CELL_COUPLING_DROPPED", "code", tier=1, ambiguity=1,
-        evidence=('read the site at topas.py:3717: fires when a cell tie (b = Get(a)) is copied '
+        evidence=('read topas.read_topas_inp: fires when a cell tie (b = Get(a)) is copied '
                   'as a value and the space group does not tie the edges; silent where '
                   '_symmetry_reproduces says it does (tests/test_projects_topas.py:3696-3733); '
                   'the model has no tie field, so the loss is forced and the restoring call is '
@@ -4671,7 +4684,7 @@ ROWS: tuple[Row, ...] = (
                   "changes the computed intensities or the refined structure (a texture, a "
                   "specimen correction, a restraint, a scale modifier). The rest (peak shape, "
                   "widths, 2θ corrections, emission profile) stay on model.coverage alone, because"
-                  " rietx fits its own and every .inp states a peak shape: it fired on 5 of the 7 "
+                  " rietx fits its own and every .inp states a peak shape, and so do a stated site multiplicity, which rietx derives, and an MVW weight percent, which is a result: it fired on 5 of the 7 "
                   "bundled .inp files before WP-2004 and on 1 after. The second names calls the "
                   "file makes without a definition and the table has no row for. The stance table "
                   "is completeness-tested against the format's phase scope (coverage.PHASE_SCOPE, "
@@ -4693,21 +4706,22 @@ ROWS: tuple[Row, ...] = (
                  'exactness reason and not a threshold.'),
         response="warning",
         responds=("quote no occupancy, coordinate or fraction from model.phases as a free-atom "
-                  "model, since no structure builds from the named phases"),
+                  "model, and fit no time-of-flight bank named here, since neither is built"),
         scope=('all',)),
     Row("TOPAS_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
-        evidence=('read the site at topas.py:5329: fires when a written phase carries a texture, '
-                  'extinction or magnetic-only width the writer does not state (extinction and '
-                  'widths are written when the refined writer has instrument=); the file then '
-                  'states none of them and TOPAS computes each phase without them; names the '
-                  'phases and terms'),
-        grounds=('The writer has no TOPAS statement for them, so the omission is forced and '
-                 'listed.'),
+        evidence=("read the site beside _PHASE_TERMS_NOT_WRITTEN in topas.py: fires when a written"
+                  " phase carries a March-Dollase, texture, extinction or magnetic-only width term"
+                  " away from its off state that the writer does not state (extinction and widths "
+                  "are written when the refined writer has instrument=); names the phases and "
+                  "terms"),
+        grounds=("A limit of this writer and not of the format: TOPAS has macros for a "
+                 "March-Dollase and a harmonic texture (coverage.py lists them), and each term "
+                 "left out is named."),
         response="warning",
         responds=("state the named terms in TOPAS before quoting a scale, Biso, width or fraction "
                   "it refines from this file")),
     Row("TOPAS_FIRST_RUN_READ", "code", tier=1, ambiguity=1,
-        evidence=('read the site at topas.py:3693: fires when a #if or #elseif tests Run_Number '
+        evidence=('read topas.read_topas_inp: fires when a #if or #elseif tests Run_Number '
                   'and the file states num_runs other than 1 (or one the reader cannot '
                   "evaluate); the branches are read as Run_Number 0 reads them, TOPAS's own "
                   'first run (tests/test_projects_topas.py:1910-1914)'),
@@ -14843,11 +14857,14 @@ ROWS: tuple[Row, ...] = (
         evidence=('read gsas2.py:1423: points to a magCIF read with Structure.from_cif; the only '
                   'site that has a suggestion is the magnetic-phase warning')),
     Row("GSAS2_GPX_RESTRAINT_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("read gsas2._report: names Phase.restraints, which takes the targets and "
-                  "weights the file states")),
+        evidence=("read gsas2.read_gsas2_gpx: names Phase.restraints, which takes the bond, angle "
+                  "and value kinds; GSAS-II states more kinds than that, and the counts in the "
+                  "message name each")),
+    Row("GSAS2_GPX_SEQUENTIAL_NOT_READ.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence="read gsas2.read_gsas2_gpx: names the table that holds the values"),
     Row("GSAS2_GPX_TEXTURE_NOT_CARRIED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("read gsas2.py:1578: for the warning level only, 'declare a texture yourself "
-                  "and refine it from zero'; zero is no texture, the neutral start")),
+        evidence=("read gsas2._gsas2_texture: 'declare a texture yourself and refine it from "
+                  "zero'; zero is no texture, the neutral start")),
     Row("GSAS_BANK_COMMENTED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('advises checking that the bank was not commented out on purpose '
                   '(gsas.py:452-455); names no action and ranks no reading, so no dissenter is '
@@ -15550,8 +15567,8 @@ ROWS: tuple[Row, ...] = (
                   " quoting a number they bear on, and, for an unread call, check the name for a "
                   "misspelling")),
     Row("TOPAS_FEATURE_REFUSED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
-        evidence=('read the two sites (topas.py:3752, :3761): point to model.phases and '
-                  'model.time_of_flight for what the file states')),
+        evidence=("read the two sites in topas.read_topas_inp: point to model.phases and "
+                  "model.tof_banks for what the file states")),
     Row("TOPAS_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read topas.py:5329: 'State them in TOPAS before you compare results', the "
                   "writer's omission remedy")),

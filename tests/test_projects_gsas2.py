@@ -592,6 +592,24 @@ def test_an_unclassified_tree_item_is_reported_not_dropped(tmp_path):
     assert any("Wombat data" in line for line in model.unsupported)
 
 
+def _sequential(payload: dict) -> list:
+    tree = _minimal_project()
+    tree.append([["Sequential results", payload]])
+    return tree
+
+
+def test_a_sequential_fit_s_answers_are_not_the_phases_read(tmp_path):
+    """GSAS-II's SeqRefine leaves the phases as they were, so a cell read from
+    one is the start model's.  An empty table is no sequential fit."""
+    for payload, level in (({"histNames": ["PWDR a.xye"]}, "warning"), ({}, "info")):
+        notes: list = []
+        model = read_gsas2_gpx(_write_gpx(tmp_path / f"{level}.gpx", _sequential(payload)),
+                               diagnostics=notes)
+        (note,) = notes
+        assert note.level == level and len(model.unsupported) == 1
+        assert (note.code == "GSAS2_GPX_SEQUENTIAL_NOT_READ") is bool(payload)
+
+
 def _restrained(**kinds) -> list:
     tree = _minimal_project()
     tree.append([["Restraints", {"widget": kinds}]])

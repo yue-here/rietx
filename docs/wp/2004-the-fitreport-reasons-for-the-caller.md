@@ -346,6 +346,42 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-25 — every reader, importer and writer code says what its reader does (ghostshift runner, branch `responses-io-1225`, on stack 14)
+
+Of the codes with no response, 38 are raised by a file reader, an importer or a writer. 36 now declare one and 2 are gone, which takes the
+list from 128 to 90. A third code went with those two, and two are new.
+Settled by Claude under generality.md's attention rule, in three batches with a blind check each. The checks agreed with every pick but
+one: I would have folded lost restraints into the constraint code, and the check split them out, because no field of the model holds a restraint's target.
+
+| what changed | codes |
+|---|---|
+| removed, info | `GSAS2_GPX_`, `GSAS_EXP_` and `JANA_SCALE_NOT_COMPARABLE` |
+| warning to info | `FULLPROF_`, `TOPAS_`, `GSAS_EXP_` and `GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL`, `GSAS2_CIF_RHOMBOHEDRAL_RESTATED`, `GSAS2_INSTPRM_VALUE_FLOORED`, `GSAS2_GPX_ITEM_NOT_READ`, `GSAS_EXP_HISTOGRAM_NOT_READ`, `RECIPE_SCHEMA_UNTESTED`, `DECLARED_RANGE_RESTORED` |
+| new, warning | `GSAS2_GPX_RESTRAINT_NOT_CARRIED`, `GSAS2_GPX_SEQUENTIAL_NOT_READ` |
+| fires less, still a warning | `TOPAS_FEATURES_NOT_IMPORTED`, `RAS_ATTENUATOR_PRESENT`, `GSAS2_GPX_TEXTURE_NOT_CARRIED`, `GSAS2_CIF_FIELD_NOT_WRITTEN`, the `.prm` and `.instprm` writers' field codes |
+
+**Codes that fired on ordinary files, before and after**, on the bundled files.
+- `TOPAS_FEATURES_NOT_IMPORTED`: 5 of 7 `.inp`, now 1. Every TOPAS file states a peak shape, and rietx fits its own.
+- The `SCALE_NOT_COMPARABLE` codes: 4 of the 4 `.gpx` and `.EXP` phases that build, now none.
+- `RAS_ATTENUATOR_PRESENT`: 1 of 121 patterns, now none. Its attenuator is constant, which only scales the pattern.
+- `RECIPE_FLAG_DROPPED` still fires on both bundled recipes. Both ask for a parameter rietx does not refine, so both are true.
+
+**Defects fixed on the way.** `FULLPROF_ORIGIN_CHOICE` said the occupancy check accepted the origin on a one-site phase, where the check
+tests nothing. `GSAS2_CIF_FIELD_NOT_WRITTEN` fired for a March r of 1 and an all-zero texture (WP-1911's list). The restraint line fired
+on a project whose restraint page had only been opened. `DECLARED_RANGE_RESTORED`'s info branch could not be reached.
+
+**From the review of the table rows.** The judge asked whether an unread sequential fit is harmless. It is not: GSAS-II's `SeqRefine`
+writes its answers to the results table alone, so the phases rietx reads are the start model. That line now has a warning of its own.
+The judge also found that a code leaving `RESPONSE_BASELINE` starts to be weighed by its `where`. `GSAS2_INSTPRM_VALUE_DEFAULTED` named
+`instrument.profile` whatever was missing, so a missing zero read as info under a cell. It now names each parameter.
+The `where` of the other warnings was checked the same way, and `RECIPE_FLAG_DROPPED`'s background peak was the one other case.
+
+**Seen and left.** No purpose in `rietx.purposes` lists `instrument.extra_components.*`, so a warning naming only a hump or an extra peak
+reads as info under every purpose but a series, though a hump trades with the background a scale is read against. The fit codes own it.
+`RECIPE_SCALE_RESEEDED` has the fault of the removed scale codes. It already had a response, so it is not in this job.
+The magnetic import codes (`*_PHASE_MAGNETIC`, `CIF_MAGNETIC_*`, `FULLPROF_MAGNETIC_PHASE_OMITTED`, `TOPAS_MOMENT_G_HELD`) and
+`GSAS_IPARM_PROFILE_DECLINED` wait for Michael, and `PATTERN_DEAD_CHANNELS` for Yue. No threshold was added, and no number a reader returns moved.
+
 ### 2026-12-24 (twelfth) — a result handed to a function that reruns fits is refused by name (ghostshift runner, branch `messages-1224`)
 
 `compare_freed`, `compare_rivals`, `predict_then_verify` and `rigid_body_misfit` take a fitted `Refinement`. Given the

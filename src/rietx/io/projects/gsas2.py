@@ -1340,7 +1340,8 @@ def read_gsas2_gpx(path: str | Path, *,
     hap: dict[tuple[str, str], Gsas2Hap] = {}
     hap_source: list[tuple[str, dict]] = []
     reported: list[str] = []
-    restraints: list[str] = []
+    #: the lines of ``reported`` that have a code of their own
+    own: dict[str, Diagnostic] = {}
     constraints_payload: Any = None
     covariance: dict = {}
     controls: dict = {}
@@ -1375,9 +1376,30 @@ def read_gsas2_gpx(path: str | Path, *,
         elif kind == "Restraints":
             restraints = _restraint_counts(payload)
             if restraints:
-                reported.append(
-                    f"the project states restraints ({'; '.join(restraints)}). "
-                    f"This reader does not carry their targets and weights.")
+                stated = f"the project states restraints ({'; '.join(restraints)})"
+                line = f"{stated}. This reader does not carry their targets and weights."
+                reported.append(line)
+                own[line] = Diagnostic(
+                    level="warning", code="GSAS2_GPX_RESTRAINT_NOT_CARRIED",
+                    message=f"{p}: {stated}. None is applied.",
+                    suggestion="Take each target and weight from GSAS-II and "
+                               "declare it on Phase.restraints.",
+                    where=["restraints"])
+        elif kind == "Sequential results" and payload:
+            line = f"{label!r} is {what}. This reader does not carry it."
+            reported.append(line)
+            # GSAS-II's SeqRefine writes its answers here alone (5.8.4's
+            # SetSeqResult; only a single fit calls SetPhaseData), so the
+            # phases are the start model and no pattern's answer.
+            own[line] = Diagnostic(
+                level="warning", code="GSAS2_GPX_SEQUENTIAL_NOT_READ",
+                message=(f"{p}: the project holds the results of a sequential "
+                         f"fit, one set per histogram, and this reader does "
+                         f"not carry them. model.phases is the model the "
+                         f"sequence started from."),
+                suggestion="Read each histogram's values from GSAS-II's "
+                           "sequential results table.",
+                where=["sequential_results"])
         elif stance is Stance.REPORTED:
             reported.append(f"{label!r} is {what}. This reader does not carry it.")
         elif stance is None:
@@ -1455,7 +1477,7 @@ def read_gsas2_gpx(path: str | Path, *,
         unsupported=tuple(reported))
 
     if diagnostics is not None:
-        _report(model, diagnostics, restraints)
+        _report(model, diagnostics, own)
     return model
 
 
@@ -1530,29 +1552,20 @@ def _restraint_counts(payload: Any) -> list[str]:
 
 
 def _report(model: Gsas2Model, diagnostics: list[Diagnostic],
-            restraints: list[str]) -> None:
+            own: dict[str, Diagnostic]) -> None:
     """Append one diagnostic per kind of thing the read could not carry across.
 
-    ``restraints`` is :func:`_restraint_counts`' answer.  Its line is on
-    ``model.unsupported`` too, and has a code of its own here because a lost
-    restraint changes the refinement and an unread image does not.
+    ``own`` holds the lines of ``model.unsupported`` with a code of their own,
+    each with its diagnostic: losing one changes what the built structure
+    means, and losing an image does not.
     """
     named = model.path or "<model>"
-    items = [text for text in model.unsupported
-             if not text.startswith("the project states restraints")]
+    items = [text for text in model.unsupported if text not in own]
     if items:
         diagnostics.append(Diagnostic(
             level="info", code="GSAS2_GPX_ITEM_NOT_READ",
             message=f"{named}: {' '.join(items)}"))
-    if restraints:
-        diagnostics.append(Diagnostic(
-            level="warning", code="GSAS2_GPX_RESTRAINT_NOT_CARRIED",
-            message=(
-                f"{named}: the project states restraints "
-                f"({'; '.join(restraints)}). None is applied."),
-            suggestion="Take each target and weight from GSAS-II and declare "
-                       "it on Phase.restraints.",
-            where=["restraints"]))
+    diagnostics.extend(own.values())
     for hist in model.histograms:
         if hist.background is None:
             continue
@@ -2198,7 +2211,8 @@ def from_structure(structure, *,
             diagnostics.append(rhombohedral_restated_diagnostic(
                 where=rhombohedral, level="info", code="GSAS2_CIF_RHOMBOHEDRAL_RESTATED",
                 program="GSAS-II",
-                lost="The crystal and its pattern are the same."))
+                lost="The crystal and its pattern are the same.",
+                line="as hexagonal"))
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
             structure, level="info", code="GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL",

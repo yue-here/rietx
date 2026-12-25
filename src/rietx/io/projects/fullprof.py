@@ -6213,6 +6213,7 @@ def from_structure(structure: Structure, *,
         diagnostics.append(rhombohedral_restated_diagnostic(
             where=rhombohedral, level="warning", code="FULLPROF_RHOMBOHEDRAL_RESTATED",
             program="FullProf",
+            line="as hexagonal, all held",
             lost=("Every lattice parameter and coordinate is held, and the "
                   "scale is divided by 9."),
             suggestion=("Free the hexagonal parameters you mean to refine in "
