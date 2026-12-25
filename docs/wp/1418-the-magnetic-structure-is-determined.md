@@ -1270,27 +1270,29 @@ descent audit's refit takes the winner's variables and coordinates the same way.
 the magnetic phase's cell by its index reaches the parent's cell of a tied child. A trial continued
 after a budget stop keeps fixed what the plan's `turn_off` fixed by its end; it freed that again.
 
-*Four choices, proposed; they wait for Mike* (magnetic path, #1075). The 2026-12-05 ruling
-(`docs/rulings.md`) is that a parameter a person or an agent fixed is never freed later by the
-package. It says nothing about ties. That a solve keeps the ties a caller declared is our extension
-of it, and these four go with it:
+*Four choices, settled by Claude on Mike's behalf, 2026-12-25: yes to all four* (magnetic path,
+#1075). The 2026-12-05 ruling (`docs/rulings.md`) is that a parameter a person or an agent fixed is
+never freed later by the package. It says nothing about ties. That a solve keeps the ties a caller
+declared is our extension of it, and these four go with it:
 
 1. A tie that could break refuses the whole solve, where one could drop it with a caveat.
 2. A tie the magnetic cell cannot state is kept, with a caveat, where nothing moves its rows. The
    numbers are then those of the solve told of no tie, and the tie holds in them.
 3. A tie on an atom that splits binds every atom it becomes, as a bound on the parent does.
-4. The built-in plan frees a named variable that drives a row it refines. *This departs from the
-   convention.* In an ordinary fit no preset plan frees a variable, and `VARIABLE_NOT_FREED` warns
-   (2026-11-19, WP-2101). Followed here, the convention gives a wrong number: a scale tied to a
-   variable keeps the nuclear fit's value, which took up magnetic intensity, and a planted 3.0 μ_B
-   read 2.942(7) with "solved" beside it. *Measured,* 480 synthetic solves in which the variable
-   also drives a coordinate, an occupancy or a width no stage names, with 3, 0.5 and no μ_B
-   planted (medians of five noise draws). Freed, 3 μ_B reads 3.000 to 3.001 (esd 0.001) from any
-   start. Fixed, it reads the same from the right start, 2.889 to 2.965 from the value the nuclear
-   fit refined, 2.963 to 2.977 from one 2 % off and 2.879 to 2.905 from one 10 % off, all "solved";
-   0.5 μ_B is not found in two of the four cases at 10 %. Neither finds a moment where there is
-   none. In 120 more the pattern broke the tie (a coordinate off by 0.002): freed read 2.989(2),
-   seven esds low, fixed at the right value 3.009(6) and at the nuclear fit's 2.940(18).
+4. The built-in plan frees a named variable that drives a row it refines, as a joint fit does
+   (`joint.py`, `docs/docs/guides/formula.md`). A single-pattern fit does not: there no preset plan
+   frees a variable and `VARIABLE_NOT_FREED` warns (2026-11-19, WP-2101). Followed here, that gives
+   a wrong number: a scale tied to a variable keeps the nuclear fit's value, which took up magnetic
+   intensity, and a planted 3.0 μ_B read 2.942(7) with "solved" beside it. Whether the single fit
+   should follow the joint one is Yue's, and nothing here waits for it. *Measured,* 480 synthetic
+   solves in which the variable also drives a coordinate, an occupancy or a width no stage names,
+   with 3, 0.5 and no μ_B planted (medians of five noise draws). Freed, 3 μ_B reads 3.000 to 3.001
+   (esd 0.001) from any start. Fixed, it reads the same from the right start, 2.889 to 2.965 from
+   the value the nuclear fit refined, 2.963 to 2.977 from one 2 % off and 2.879 to 2.905 from one 10
+   % off, all "solved"; 0.5 μ_B is not found in two of the four cases at 10 %. Neither finds a
+   moment where there is none. In 120 more the pattern broke the tie (a coordinate off by 0.002):
+   freed read 2.989(2), seven esds low, fixed at the right value 3.009(6) and at the nuclear fit's
+   2.940(18).
    Two refiners might want otherwise. One left a variable fixed on purpose, such as one of the two
    in a product: `set_vary("vars.X", False)` says so, and the solve keeps it. The other has a
    variable that also drives a row no built-in stage names, a coordinate for example, and that row
@@ -1318,9 +1320,10 @@ say so, and a plan that names `phases.N.parent_cell.strain.*` refines it. A fit'
 the `Refinement` is a `TypeError`.
 
 *Audit.* One row added, `strategy.tie_carry._ROUNDING`, tier 1. The approved row
-`SOLVE_B_TIED_PER_PARENT_SITE` said the child's cell is always held; its evidence now excepts a tie
-that moves it. Its value and tier are as they were. Its approval is Mike's and older than that text,
-so his answer on the four choices should cover it too.
+`SOLVE_B_TIED_PER_PARENT_SITE` said the child's cell is always held. Its evidence now says that a
+cell length the nuclear fit ties to a row that refines follows that tie, the other lengths staying
+held, and the test covers the doubled cell on both routes. Its value and tier are as they were. Its
+date is 2026-12-25, the day the text was settled with the four choices.
 
 *Next.* #2585, a row the caller fixed with `set_vary`, which a k ≠ 0 trial still refines.
 

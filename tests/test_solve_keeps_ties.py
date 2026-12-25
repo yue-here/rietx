@@ -33,6 +33,8 @@ from tests.test_solve_keeps_phases import KW, PLAN, aluminium, magnetic_perovski
 
 M = S._magnetic_module
 HALF = (0, 0, "1/2")
+#: lowers the crystal class of P 4/m m m, so no class has a parent-route child
+ALONG_A = ("1/2", 0, 0)
 
 
 # ---------------------------------------------------------------------------
@@ -429,26 +431,55 @@ def doubled():
     return pattern([aluminium(0.3), child]), truth
 
 
+@pytest.fixture(scope="module")
+def doubled_along_a():
+    """``doubled`` at k = (1/2, 0, 0), which only the magnetic group's nuclear
+    part can state.  Same xdist group."""
+    truth = candidates("P 4/m m m", (0.0, 0.0, 0.0), ALONG_A)[0]
+    child = magnetic_supercell(K.tetragonal(), truth, magnetic_species=["Mn1"],
+                               ion={"Mn1": "Mn3+"}, magnitude=3.0,
+                               nuclear_group="magnetic").phase
+    return pattern([aluminium(0.3), child]), truth
+
+
 @pytest.mark.xdist_group("solve-keeps-ties-k")
-@pytest.mark.parametrize("held", [False, True])
-def test_a_tie_on_a_cell_length_holds_in_the_doubled_cell(doubled, references, held):
-    """The magnetic phase's c follows aluminium's a; ``tie_to_parent`` holds the
-    rest of its cell and leaves the tie."""
-    data, truth = doubled
-    ref = tied_fit(data, lambda r: r.tie("phases.1.cell.c", "phases.0.cell.a",
-                                         scale=4.2 / 4.05),
-                   [aluminium(0.3), K.tetragonal()])
+@pytest.mark.parametrize("cell, k, tie_to_parent, tied, held", [
+    pytest.param("doubled", HALF, False, True, False, id="parent-route"),
+    pytest.param("doubled", HALF, True, True, True, id="parent-route-held"),
+    pytest.param("doubled_along_a", ALONG_A, False, True, True, id="fallback"),
+    pytest.param("doubled_along_a", ALONG_A, False, False, True, id="fallback-untied"),
+])
+def test_a_tie_on_a_cell_length_holds_in_the_doubled_cell(
+        request, references, cell, k, tie_to_parent, tied, held):
+    """The magnetic phase's c follows aluminium's a.  Where the rest of its cell
+    is held (``tie_to_parent``, or a class the parent's group cannot state) only
+    c moves; without the tie, all three lengths stay at the nuclear fit's."""
+    data, truth = request.getfixturevalue(cell)
+
+    def tie(r):
+        if tied:
+            r.tie("phases.1.cell.c", "phases.0.cell.a", scale=4.2 / 4.05)
+    ref = tied_fit(data, tie, [aluminium(0.3), K.tetragonal()])
     solution = rx.solve_magnetic(ref, data, phase=1, sites=["Mn1"], ion="Mn3+",
-                                 k=HALF, tie_to_parent=held)
+                                 k=k, tie_to_parent=tie_to_parent)
     assert solution.verdict == "solved", solution.reason
     assert solution.best.bns_number == truth.bns_number
+    codes = {d.code for d in solution.diagnostics}
+    assert ("SOLVE_B_TIED_PER_PARENT_SITE" in codes) is held
     stated = ref.fitted_structure.phases[1].cell
-    for model in [t._structure for t in solution.trials] + [r.fitted_structure
-                                                            for r in references]:
+    na, nb, nc = (2 if q else 1 for q in k)
+    models = [t._structure for t in solution.trials] + [r.fitted_structure
+                                                        for r in references]
+    assert len(models) > len(solution.trials)
+    for model in models:
         al, mn = model.phases
-        assert mn.cell.c.value == pytest.approx(2 * 4.2 / 4.05 * al.cell.a.value, abs=1e-9)
         assert al.cell.a.value != ref.fitted_structure.phases[0].cell.a.value
-        assert (mn.cell.a.value == stated.a.value) is held
+        if tied:
+            assert mn.cell.c.value == pytest.approx(
+                nc * 4.2 / 4.05 * al.cell.a.value, abs=1e-9)
+        assert (mn.cell.c.value == nc * stated.c.value) is not tied
+        assert (mn.cell.a.value == na * stated.a.value) is held
+        assert (mn.cell.b.value == nb * stated.b.value) is held
 
 
 @pytest.mark.xdist_group("solve-keeps-ties-k")

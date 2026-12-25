@@ -4298,7 +4298,8 @@ ROWS: tuple[Row, ...] = (
                   "crystal class, or a magnetic group whose orbit on a magnetic site is "
                   "smaller than the parent's). On that route the child cell is held at the "
                   "parent-derived cell, with one Biso per parent atom, in every trial and its "
-                  "nuclear reference, except where a tie of the nuclear fit moves that cell "
+                  "nuclear reference, except that a cell length the nuclear fit ties to a "
+                  "row that refines follows that tie, the other lengths staying held "
                   "(tests/test_solve_keeps_ties.py::test_a_tie_on_a_cell_length_holds_in_the_"
                   "doubled_cell); on a parent-route child only under solve_magnetic("
                   "tie_to_parent=True), default False. Measured on development data: solved "
@@ -4324,8 +4325,9 @@ ROWS: tuple[Row, ...] = (
                  "provisional: re-validated when the open machinery of the magnetic "
                  "candidate space lands (children of several irreps, WP-2069; multi-k "
                  "children) and when tie_to_parent's default is settled (#724). "
-                 "Ruled by Mike on PR #2327."),
-        approved="2026-12-17"),
+                 "Ruled by Mike on PR #2327; the tie clause settled 2026-12-25 by "
+                 "delegation."),
+        approved="2026-12-25"),
     Row("SPACE_GROUP_SETTING_ASSUMED", "code", tier=3, ambiguity=3,
         evidence=("warning; fires when a bare H-M symbol names a group the tables hold in more "
                   "than one setting and nothing pins it: a symbol typed into a Phase, a GSAS, "
