@@ -1,6 +1,6 @@
 # WP-2341 — A parameter is refined, fixed or left to the plan, and the model says which
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — part A (the setting) and part F (the flags decide what refines, in single, series and joint fits and the GUI) land with PR #2464; D8 ruled; parts B and C open
+Milestone: unscheduled · Status: 🔄 2026-12-23 — part A (the setting) and part F (the flags decide what refines, in single, series and joint fits and the GUI) land with PR #2464; D8 ruled; part B built 2026-12-25 on `refine-flags-b2`, its stored name waiting on Yue; part C open
 Depends on: —
 Priority: P2 2026-12-08 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D2, D3, D4(a), D6 call 2 and D7 ruled 2026-12-07 (D6's other five settled by Claude), so parts A and B can start; D4(b) and D5 wait on Yue and gate part C only
 
@@ -305,6 +305,28 @@ Two consequences.
 - **A scale is the one flag whose value stays behind in GSAS and GSAS-II.** Both split it between the
   histogram and the phase, on a normalisation of their own, and rietx starts at 1e-3. `True` where
   either is refined. `None` where both are held: `False` would hold the start value.
+
+### What the flags change in a fit (task B2, 2026-12-25)
+
+`2341-measure/2026-12-25/file_flags.py`, Windows x86-64, compiled tier, run on the branch's base
+(`origin/stack/2026-12-24-c4aacd-14`) and on the branch. Every file under `tests/data` that states a
+refinement and has its pattern there. "Set to refine" counts what a fit with no plan would refine.
+
+| File | Set to refine after reading: before, now | `fit()` with no plan, before | now | With the background also set to refine, and the instrument terms the file refines | `mccusker_default` |
+|---|---|---|---|---|---|
+| `FAP.EXP` (GSAS; its Rwp 0.1005, a 9.3717, c 6.8859 Å) | 0, 22 (all 22 of its phase variables) | refused, nothing to refine | refused, asks about the background | Rwp 0.0925, a 9.37262(8), c 6.88652 | 0.09094 in both trees |
+| `gsas2_pbso4.gpx`, the neutron pattern alone (GSAS-II) | 0, 20 | refused | refused, asks about the background | Rwp 0.106, a 8.4644(14) Å | 0.04470 in both |
+| `srm1976a_corundum_xpert_pvii.inp` (TOPAS) | 0, 3 (scale and two B) | refused | refused, asks about the background | Rwp 0.360: the reader carries no texture, and this plate is textured | 0.35920 in both |
+| LaB6 recipe | 0, 15 | refused | runs: Rwp 0.08442, the recipe's own plan 0.08442 | nothing to add | 0.05402 in both |
+| DRX recipe | 0, 17 | refused | runs: Rwp 0.07326, the recipe's own plan 0.07328, largest difference 0.12 esd | nothing to add | 0.07233 in both |
+
+- **A named plan is unmoved.** `mccusker_default` and `mccusker_structural` free the same
+  parameters and reach the same Rwp to every printed digit on all five, in both trees.
+- **A project file states the phases alone**, so the caller still builds the instrument and says
+  what to refine there. The refusal names the background and the call. A recipe states both, so
+  its bare fit runs.
+- The PbSO4 row sits above the plan's Rwp because the instrument there is the test's own, with
+  the Lorentzian widths at 0, where the file holds the ones from its instrument file.
 
 ### Measurements
 
@@ -1014,7 +1036,7 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
 
 ### Part B: what arrives with a model
 
-- [ ] B1. `load_instrument_profile`, the TOF instrument readers and the GSAS `.prm` and
+- [x] B1. `load_instrument_profile`, the TOF instrument readers and the GSAS `.prm` and
       `.instprm` readers deliver calibration terms `False` (Q3). Sample displacement and
       transparency stay `None`: the loader's docstring says they refine per sample, and
       `lab_sample_refine` has a stage for displacement. Test on NAC with a loaded profile:
@@ -1028,21 +1050,26 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       the zero shift, or per-mount ones, zeroed on save and left to the plan like
       displacement? A blind check leaned to per-mount, citing GSAS-II's sample parameters
       from recall.)*
-- [ ] B2. The project readers and the recipe reader write the setting per D2: faithful
+      *(2026-12-25: the constant-wavelength loaders already did. The time-of-flight readers now fix
+      every term, in `instrument_tof._bank`. The offsets are still held, and the question is with
+      Yue. Evidence read this time: `gsas2_pbso4.gpx` refines `:0:DisplaceX` and `:0:DisplaceY`
+      as a histogram's sample parameters, and no `.instprm` states them.)*
+- [x] B2. The project readers and the recipe reader write the setting per D2: faithful
       (ruled). Each setting records that it came from a file, and a plan treats those as
       left to it, while a setting the caller wrote in rietx holds (D2's second half, ruled).
       Write down in A2 where that record lives, so A4's schema change carries it.
-- [ ] B3. `topas_ties.apply_ties`: a `!` name writes `False`.
-- [ ] B4. Series: `Declaration(held=)` writes `False` on the series' models.
+- [x] B3. `topas_ties.apply_ties`: a `!` name writes `False`, marked as the file's.
+- [x] B4. Series: `Declaration(held=)` writes `False` on the series' models.
       `_keep_held_values` and `SeriesEntry.held_values` read the setting. A model's own
       `False` holds on every pattern and every rung. Checked 2026-12-07 by a reviewer: a
       series deep-copies the caller's models per pattern and `_carry_into` writes values only.
-- [ ] B5. Joint fits: build the rule A2(e) wrote down. `JointRefinement.unhold` and `untie`
+- [x] B5. Joint fits: build the rule A2(e) wrote down. `JointRefinement.unhold` and `untie`
       (`joint.py`) say their rows "come back fixed", which now reads as a stored `False`;
       say they are not free until a plan frees them.
-- [ ] B6. Foreign-model writers: check which flags they write (issue #722) and say what a
-      `None` row is written as.
-- [ ] Skill: the series and calibration rows.
+- [x] B6. Foreign-model writers: check which flags they write (issue #722) and say what a
+      `None` row is written as. *(Not refined: no format can say it. #722's `free=` and `scale=`
+      landed with WP-1911 for TOPAS; the other writers state the stored flags.)*
+- [x] Skill: the series and calibration rows.
 
 ### Part C: the surfaces, and retiring the old verbs
 
@@ -1109,6 +1136,38 @@ measured number.
   (the package's per-stage hold).
 
 ## Handover log
+
+### 2026-12-25 (second, ghostshift runner) — part B is built
+
+Branch `refine-flags-b2`, no PR. **The key's name and the stored format wait on Yue before a merge.**
+
+- **Built since the first half.** A plain TOPAS number reads `False`. The mark is stored only where
+  it is true. The recipe reader and `apply_ties` write the file's flags as the file's. A flag on a
+  coordinate that site symmetry fixes is held and reported (`*_COORDINATES_SYMMETRY_FIXED`): a TOPAS
+  file with `x @ 0` on such a site used to stop `Refinement` with an error once flags were carried.
+  Time-of-flight calibrations arrive fixed. `ParameterRow.vary_from_file` is new, because
+  `held_because` told the caller that no plan frees a row the next named plan would free.
+- **Settled by Claude, checked blind on 2026-12-25** by a fresh agent given the evidence and not
+  the pick. It chose the built option each time:
+  1. *A field on each parameter, stored only where true*, over a list of paths beside the models. A
+     path list goes stale when a phase or an atom is removed. The dense key added 18 % to a model's JSON.
+  2. *A named plan clears the flags on the models*, over treating them as `None` while the plan
+     runs. D2 says "reset", and a later bare fit would otherwise revive flags the caller replaced.
+  3. *`run_stage` and `use_preset` count as a plan.* The checker sent this one to Yue as one line,
+     since D2's text says only "a plan". It also offered to list the cleared rows in what
+     `use_preset` returns; kept as "the paths it set to refine", which the docstring promises.
+  4. *`suggest` offers what the file left unrefined*, over treating it as the caller's fix.
+- **Settled by Claude, not checked blind:**
+  5. A GSAS or GSAS-II scale is `True` where either of its two scales is refined, and `None` where
+     both are held, because the held value is not carried. The alternative is `False`.
+  6. A plain TOPAS number is `False` (*Technical Reference* § 2.1 makes it a constant), over `None`.
+  7. Magnetic peak widths carry their flags. Moments stay `None` (task A8, Mike's).
+  8. Every term of a time-of-flight bank is fixed, an all-zero profile the file did not state
+     included, as the constant-wavelength loaders do. The alternative leaves that one `None`.
+- **What the GUI shows, unchanged.** It opens no foreign project file itself. A project built from
+  one in Python shows a file's refined row ticked, and its unrefined row with the padlock a
+  caller's own fix wears. The padlock's help says the file left it. D5 owns the drawing.
+- **Next:** Yue's answers in the shift's `for-yue.md`, then part C.
 
 ### 2026-12-25 (ghostshift runner, first half of B2) — a file's refine flags are carried, and a plan replaces them
 

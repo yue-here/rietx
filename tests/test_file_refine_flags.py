@@ -176,6 +176,18 @@ def test_a_series_treats_the_files_flags_as_one_fit_does(plan):
     assert all(e.held_values is None or B1 not in e.held_values for e in result.entries)
 
 
+def test_a_models_own_fix_holds_on_every_pattern_and_rung_of_a_series():
+    """B4: the caller's ``False`` on the models, against a plan that frees it."""
+    data = [synthesize()] * 2
+    structure, instrument = _imported()
+    instrument.zero_shift.vary = False
+    for factor in (None, 1e-9):             # the second sends every pattern up the rungs
+        result = rx.refine_sequential(data, structure, instrument, plan="mccusker_default",
+                                      reseed_factor=factor, telemetry=False)
+        assert not any(p.path == ZERO and p.vary for e in result.entries for p in e.parameters)
+        assert any(p.path == A and p.vary for p in result.entries[1].parameters)
+
+
 def test_a_joint_fit_treats_the_files_flags_as_one_fit_does():
     data = [synthesize()] * 2
     structure, instrument = _imported()
