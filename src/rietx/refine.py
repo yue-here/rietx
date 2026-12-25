@@ -175,6 +175,8 @@ from .params.expression import Expression, reading, variable_remedy
 from .params.multi import _unscoped
 from .params.vector import (
     _ROTATION_PATH,
+    BANK_ABSENT_PATHS,
+    BANK_ROLES,
     CELL_SAFETY_ANGLE_DEG,
     CELL_SAFETY_FRACTION,
     VAR_PREFIX,
@@ -13775,7 +13777,20 @@ def _path_hint(path: str, known, instrument=None) -> str:
         # (a texture term, a Stephens or ADP DOF) need not hold this index
         return (f"it is a parameter of {row.name}, which {_owner_words(owner)} "
                 f"does not declare. Declare it with {row.declaration}.")
+    if _asked_of_a_bank(path):
+        return ("it is a constant-wavelength parameter, and a time-of-flight bank "
+                f"carries its role under its own name ({BANK_ROLES}).")
     return did_you_mean(path, known, n=1)
+
+
+def _asked_of_a_bank(unknown: str) -> bool:
+    """Whether an unknown path is a constant-wavelength row that only a bank lacks
+    (:data:`~rietx.params.vector.BANK_ABSENT_PATHS`), so the nearest spelling is
+    no answer: for each of five widths it was ``profile_tof.sig2``."""
+    parts = unknown.split(".")
+    if parts[0] == "pattern" and len(parts) > 2:
+        parts = parts[2:]
+    return ".".join(parts) in BANK_ABSENT_PATHS
 
 
 def _retired_words(current: str) -> str:
@@ -14333,12 +14348,31 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
     ``fixes`` holds the plan's ``turn_off`` globs (WP-2208): a path asked for
     there alone was meant to be fixed, so the message says nothing was fixed,
     since whatever the plan freed under that name still refines.
+
+    **The constant-wavelength rows a time-of-flight bank lacks are told once.**
+    Every structural preset names six of them, so they are one fact about the
+    preset and the bank.
     """
     by_path: dict[str, list[str]] = {}
     for sr in stage_results:
         for path in sr.unknown_paths or ():
             by_path.setdefault(path, []).append(sr.name)
     out = []
+    if bank := [p for p in by_path if _asked_of_a_bank(p)]:
+        which = _stage_list(list(dict.fromkeys(
+            name for p in bank for name in by_path.pop(p))))
+        one = len(bank) == 1
+        out.append(Diagnostic(
+            level="warning", code="STAGE_PATH_UNKNOWN",
+            message=(f"{which[:1].upper()}{which[1:]} asked for {', '.join(bank)}, "
+                     f"{'a ' if one else ''}constant-wavelength "
+                     f"parameter{'' if one else 's'} that a time-of-flight bank "
+                     f"does not have, so nothing was "
+                     f"{'fixed' if fixes.issuperset(bank) else 'freed'} for "
+                     f"{'it' if one else 'them'}. The bank has its own: {BANK_ROLES}."),
+            where=bank,
+            suggestion="Name the bank's own parameter in a stage that should refine it.",
+        ))
     for path, stages in by_path.items():
         which = _stage_list(stages)
         done = "fixed" if path in fixes else "freed"
