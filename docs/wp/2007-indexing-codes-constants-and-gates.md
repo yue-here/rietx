@@ -40,6 +40,20 @@ ranking over one population and is the regression gate, not a family.
 
 ### Inherited
 
+- **2026-12-25, from PR #2645 (listed there under "Not changed"): two C lattices on the same axes
+  merge into one row.** Duplicate removal compares the metrics of two candidates with one letter,
+  and a metric does not show which face is centred. So C 5.1, 7.9, 11.3 Å and C 7.9, 11.3, 5.1 Å
+  count as one lattice. The row keeps one of the two cells, and an engine that found the other
+  is counted as agreeing with it.
+  *Reproduced on this tree* (`engines.dedup_groups`, exact simulated lines): that pair,
+  C 5.1, 7.9, 11.3 with C 5.1, 11.3, 7.9 Å, and monoclinic C 9.0, 5.7, 10.4 with C 10.4, 5.7, 9.0 Å at
+  β = 95° each come back as one group. Their lines are up to 0.008 to 0.016 Å⁻² apart in 1/d².
+  Whether one search ever returns both was not measured.
+  *A likely fix.* `reduce.same_face_centred_lattice`, which PR #2645 added, tells such a pair apart.
+  `engines._dedup_admits` asks it only where the two letters differ. Asking it for C with C costs a
+  test per pair, in the pass whose cost [2415](2415-duplicate-removal-costs-more-than-the-search.md)
+  is about, and it can move a unit's digest. No issue is open for it.
+
 - **2026-12-23, from the issue triage (#2526, a bug): the ambiguity sweep loses LaB6's cubic
   partner when the tetragonal cell is the fitted one.** The tetragonal P cell (a/√2, a/√2, a) gives
   the same powder lines as cubic P a. On SRM 660c's picked list `ambiguity_partners` returns the
@@ -263,6 +277,7 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
       Answers 1 to 3 are on Mike's branch.
 - [ ] The validation count's tolerance at short wavelength (ruling 3 of 2026-12-25). It waits for Mike's
       choice between three forms, which the 2026-12-25 entry gives.
+- [ ] Two C lattices on the same axes stay two rows (§ Inherited, 2026-12-25). The call is Mike's.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the
       final tree, its ranking recorded against the last nightly's.
 - [ ] Tests; the fast count moved by exactly the tests added.
