@@ -639,6 +639,8 @@ def _unservable(series: "SeriesResult", path: str) -> str:
         real = (is_literal_path(path) and help_key_for(path) not in (None, "vars.*")
                 and no_such_name(path, known, len(series.phase_names or ())) is None)
         hint = "" if held or real else did_you_mean(path, known, n=1)
+        if series.atom_labels and (why := _atom_paths.refusal([path], series.atom_labels)):
+            return f"no pattern in this series carries {path!r}: {why}"
         return (f"no pattern in this series carries {path!r}: it is not a "
                 f"refined parameter of any entry (available: "
                 f"{', '.join(known[:6])}…)"
@@ -1416,7 +1418,7 @@ class SeriesResult(Base):
         if m.group(2) is None or self.atom_labels is None:
             return self.phase_names[i], None
         labels = self.atom_labels[i] if i < len(self.atom_labels) else []
-        j = _atom_paths.place(m.group(2), labels)
+        j = _atom_paths.place_as_saved(m.group(2), labels)
         return self.phase_names[i], None if j is None else labels[j]
 
     def paths(self, *, varied_only: bool = False) -> list[str]:

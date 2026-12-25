@@ -5768,6 +5768,7 @@ class Refinement:
         before applying any, so one typo leaves every request unapplied.
         """
         table = self._working_table() if table is None else table
+        table.refuse_numbered(globs, past_end=True)
         known = {e.path for e in table.entries}
         if unknown := [g for g in dict.fromkeys(globs)
                        if is_literal_path(g) and g not in known]:
@@ -5883,6 +5884,7 @@ class Refinement:
         sentences.  Raises ``ValueError`` on the first refusal.
         """
         by_path = {e.path: e for e in table.entries}
+        table.refuse_numbered(values, past_end=True)
         unknown = [p for p in values if p not in by_path]
         if unknown:
             raise ValueError(f"unknown parameter path(s): {sorted(unknown)}" + "".join(
@@ -6090,6 +6092,7 @@ class Refinement:
         by_path = {e.path: e for e in table.entries}
         entry = by_path.get(path)
         if entry is None:
+            table.refuse_numbered([path], past_end=True)
             raise _unknown_path_error(path, by_path, self.instrument)
         user = (self._ties.get(path) if path in self._applied_ties else None)
         if user is not None and entry.locked:
@@ -6531,6 +6534,7 @@ class Refinement:
         hits = [p for p in self._ties
                 if any(fnmatch.fnmatchcase(p, g) for g in globs)]
         table = self._working_table()
+        table.refuse_numbered(globs, past_end=True)
         known = {e.path: e for e in table.entries}
         for glob in globs:
             if not is_literal_path(glob) or glob in hits:
@@ -6616,6 +6620,7 @@ class Refinement:
         self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
+        table.refuse_numbered(globs, past_end=True)
         known = {e.path for e in table.entries}
         for glob in globs:
             if not is_literal_path(glob) or glob in known:
@@ -6793,6 +6798,7 @@ class Refinement:
                     if table.held_by(p) == "origin"
                     and any(fnmatch.fnmatchcase(p, g) for g in globs)}
         origin_hits = sorted(p for p, (ip, _) in origin.items() if ip in released)
+        _atom_paths.refuse_numbered(globs, self.structure.phases)
         literals = [g for g in globs
                     if is_literal_path(g) and g not in hits
                     and g not in origin_hits]
@@ -7146,6 +7152,7 @@ class Refinement:
         # a bare string is one pattern, as ``include`` takes it: split into
         # characters, its ``*`` excluded every candidate
         excludes = [exclude] if isinstance(exclude, str) else list(exclude)
+        _atom_paths.refuse_numbered([*includes, *excludes], self.structure.phases)
         rows = self.parameters(mode=mode)
         # Rule 4's empty match (WP-2303): a misspelt include scores nothing
         # and a misspelt exclude lets its candidates through, both silently
@@ -9017,6 +9024,7 @@ class Refinement:
         self._retry_specimen_absorption()
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
+        refuse_numbered_stages(plan.stages, self.structure)
         plan, self._wavelength_note, self._tube_wavelength = settle_wavelength(
             plan, self._working_table(), self.instrument)
         check_staged(staged, plan)
@@ -10445,6 +10453,7 @@ class Refinement:
         at.
         """
         _refuse_read_only(self._read_only, "run_stage")
+        refuse_numbered_stages([stage], self.structure)
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
@@ -13683,6 +13692,18 @@ def _path_hint(path: str, known, instrument=None) -> str:
         return (f"it is a parameter of {row.name}, which {_owner_words(owner)} "
                 f"does not declare. Declare it with {row.declaration}.")
     return did_you_mean(path, known, n=1)
+
+
+def refuse_numbered_stages(stages, structure: Structure) -> None:
+    """Refuse a stage whose globs name an atom by its place, before any work.
+
+    Only where ``structure`` has the atom, whose label the message gives: past
+    the end the path names nothing here, and the fit says so as it does for any
+    other (``STAGE_PATH_UNKNOWN``; WP-2140).
+    """
+    _atom_paths.refuse_numbered(
+        [g for s in stages for g in (*s.turn_on, *(s.turn_off or ()))],
+        structure.phases, past_end=False)
 
 
 def _retired_words(current: str) -> str:

@@ -284,7 +284,7 @@ class NumberingMoves(dict):
     or removed ahead of the site (#1014 round 7, item 2).  ``sites`` maps each
     renumbered site's old path (``phases.i.atoms.j``) to its path in the new
     structure.  ``atoms`` is :func:`atom_moves` of the same pair: every atom
-    whose path changes, renumbered or not, which is what a path on an atom
+    whose path changes, which is what a path on an atom
     whose DOFs did not move needs (#1264).
     """
 
@@ -349,7 +349,7 @@ def renumber_path(path: str, atoms: dict[str, str | None]) -> str | None:
 def _phase_pairs(old: CoordinateSnapshot, new: CoordinateSnapshot) -> list[tuple[int, int]]:
     """(old index, new index) of the phases two snapshots both hold.
 
-    By name, as :func:`_matched_atoms` matches atoms by label, where both
+    By name, as :func:`matched_labels` matches atoms by label, where both
     snapshots carry names and no name repeats (WP-1991): removing a phase
     ahead of another renumbers every ``phases.N`` path, as removing an atom
     did (#1264).  By position otherwise, so a model holding one CIF twice
@@ -359,7 +359,7 @@ def _phase_pairs(old: CoordinateSnapshot, new: CoordinateSnapshot) -> list[tuple
         return len(s.names) == len(s.phases) == len(set(s.names))
 
     if named(old) and named(new):
-        return _matched_atoms(old.names, new.names)
+        return matched_labels(old.names, new.names)
     return [(i, i) for i in range(min(len(old.phases), len(new.phases)))]
 
 
@@ -367,17 +367,14 @@ def atom_moves(old: Structure | CoordinateSnapshot,
                new: Structure | CoordinateSnapshot) -> dict[str, str | None]:
     """``{old atom path: new atom path, or None}`` for every atom whose path changes.
 
-    An atom's dot-path is its index, so a structure with an atom removed,
-    inserted or reordered ahead of it names it by another number, and a path
-    read across the two by index names the wrong atom in silence (#1264).
-    Atoms are matched as :func:`_matched_atoms` matches them.  An atom with no
-    partner maps to ``None`` where another atom now has its number, and is left
-    out where its number names no atom: its paths then name nothing, as they
-    always did, so a hold on it is kept as ``Refinement.edit`` keeps one
-    (WP-1435).  Phases are matched by name the same way (:func:`_phase_pairs`),
-    and a phase whose number changes is a key of its own (``phases.i``), which
-    :func:`renumber_path` reads for a path on no atom (``phases.1.scale``).
-    Empty when every atom keeps its number, which is the common case.
+    An atom's path is its phase's number and its own label (WP-2140), so it
+    changes where the edit renames the atom, removes it (``None``) or gives its
+    phase another number, and nowhere else: not where atoms are reordered or
+    another is inserted or removed.  Atoms are matched as
+    :func:`matched_labels` matches them.  Phases are matched by name the same
+    way (:func:`_phase_pairs`), and a phase whose number changes is a key of
+    its own (``phases.i``), which :func:`renumber_path` reads for a path on no
+    atom (``phases.1.scale``).  Empty when no path changes, the common case.
     """
     old = old if isinstance(old, CoordinateSnapshot) else coordinate_snapshot(old)
     new = new if isinstance(new, CoordinateSnapshot) else coordinate_snapshot(new)
@@ -392,23 +389,26 @@ def atom_moves(old: Structure | CoordinateSnapshot,
         if pn != io:
             out[f"phases.{io}"] = f"phases.{pn}"
         lo, ln = old.phases[io][2], new.phases[pn][2]
-        out.update(item_moves(lo, ln, lambda j, io=io, lo=lo: _atom_paths.base(io, lo, j),
-                              lambda j, pn=pn, ln=ln: _atom_paths.base(pn, ln, j)))
+        partner = dict(matched_labels(lo, ln)) if lo != ln or pn != io else {}
+        for jo in range(len(lo)) if lo != ln or pn != io else ():
+            was = _atom_paths.base(io, lo, jo)
+            now = _atom_paths.base(pn, ln, partner[jo]) if jo in partner else None
+            if now != was:
+                out[was] = now
     return out
 
 
-def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: Callable[[int], str],
-               new_path: Callable[[int], str] | None = None, *,
+def item_moves(old_keys: Sequence, new_keys: Sequence, path: Callable[[int], str], *,
                unsure: set[str] | None = None) -> dict[str, str | None]:
     """``{old path: new path, or None}`` for each item of a list whose path changes.
 
-    A dot-path names a list's item by its place, so an item inserted, removed
+    For the lists whose items carry no label (:func:`entry_moves`): a dot-path
+    names such an item by its place, so an item inserted, removed
     or reordered ahead of another renumbers it (#1264).  ``old_keys`` and
     ``new_keys`` say which item is which, one hashable key per item, matched
-    as :func:`_matched_atoms` matches labels.  ``old_path`` and ``new_path``
-    give the path of the item at an index; ``new_path``
-    defaults to ``old_path``, and an item keeping its index is left out either
-    way (a renumbered phase is its own key, :func:`atom_moves`).  An item with
+    as :func:`matched_labels` matches labels.  ``path``
+    gives the path of the item at an index, and an item keeping its index is
+    left out.  An item with
     no partner maps to ``None`` where another item now has its number, and is
     left out where its number names no item, so a hold on it is kept as
     ``Refinement.edit`` keeps one (WP-1435).
@@ -417,21 +417,20 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: Callable[[int],
     a list that also gained an item with none: the edit removed it, or changed
     it into one of the new items, and the keys cannot say which.
     """
-    new_path = old_path if new_path is None else new_path
     lo, ln = list(old_keys), list(new_keys)
     if lo == ln:
         return {}
-    partner = dict(_matched_atoms(lo, ln))
+    partner = dict(matched_labels(lo, ln))
     out: dict[str, str | None] = {}
     gained = len(set(partner.values())) < len(ln)
     for jo in range(len(lo)):
         jn = partner.get(jo)
         if jn is None and unsure is not None and gained:
-            unsure.add(old_path(jo))
+            unsure.add(path(jo))
         if jn is None and jo >= len(ln):
             continue                          # its number names no item here
         if jn != jo:
-            out[old_path(jo)] = None if jn is None else new_path(jn)
+            out[path(jo)] = None if jn is None else path(jn)
     return out
 
 
@@ -541,7 +540,7 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     and a removal leave every other one where it was, and nothing here
     renumbers one.  Two edits still touch a restraint ``old`` held and ``new``
     holds unchanged.  An atom **renamed** where it stands
-    (:func:`_matched_atoms`) takes its restraints with it, and each is named in
+    (:func:`matched_labels`) takes its restraints with it, and each is named in
     ``renamed``.  A restraint on an atom ``new`` **lacks** is dropped, and named
     in ``dropped``.  Where the edit also brought an atom ``old`` lacks, the
     labels cannot say whether the missing one was removed or renamed, so it
@@ -549,8 +548,8 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
     as written, for the caller's validation.
 
     A :class:`~rietx.schemas.structure.ValueRestraint` holds a dot-path, which
-    numbers its atom, so it is read into ``new``'s numbering as a tie is
-    (#1264).  Which numbering its path is in is decided by its place in the
+    numbers its phase, so it is read into ``new``'s numbering as a tie is
+    (#1264), and follows a renamed atom.  Which numbering its path is in is decided by its place in the
     list.  One **equal to the restraint the old partner phase held at the same
     place** was carried over, so it reads the old numbering and is renumbered.
     One appended after the old list's length was written for ``new``, and so
@@ -650,7 +649,7 @@ class _LostLabels:
         lo, ln = [a.label for a in before.atoms], [a.label for a in after.atoms]
         missing, new = set(lo) - set(ln), set(ln) - set(lo)
         #: old label to new, for an atom renamed where it stands
-        self.renamed = {lo[jo]: ln[jn] for jo, jn in _matched_atoms(lo, ln)
+        self.renamed = {lo[jo]: ln[jn] for jo, jn in matched_labels(lo, ln)
                         if lo[jo] in missing} if missing else {}
         #: labels no atom of ``after`` took over
         self.gone = missing - set(self.renamed)
@@ -684,8 +683,8 @@ def _carried_value(r, k: int, prior, old: Structure, phase: str, atoms, atom_exi
     # restraint the caller could mean (WP-2121)
     raise ValueError(
         f"restraint {k} of phase {phase!r} differs from the one the "
-        f"phase held at that place. This change also renumbers the atom its "
-        f"path names, so the path could mean either atom list. Deleting "
+        f"phase held at that place. This change also moves the path it names "
+        f"to another, so it could mean either structure. Deleting "
         f"a restraint counts as changing every one after it, since each "
         f"moves up a place. Make the atom change alone, which carries "
         f"every restraint onto its atoms, and then change the restraints. "
@@ -893,7 +892,7 @@ def numbering_moves(old: Structure | CoordinateSnapshot,
     its position.  A holder of a hold, tie, free path or stored path applies it
     with :func:`carry_constraints`, so the carry does not depend on which route
     moved the site (#1014 round 5, items 2-6).  Phases are matched by name
-    (:func:`_phase_pairs`) and atoms by label (see :func:`_matched_atoms`), so
+    (:func:`_phase_pairs`) and atoms by label (see :func:`matched_labels`), so
     a structure edited to add or rename an atom or a phase keeps the carry for
     the others; a phase whose group changed is a different model and is left
     to the caller's own reconciliation.
@@ -917,7 +916,7 @@ def numbering_moves(old: Structure | CoordinateSnapshot,
         (go, _, lo, xo_all), (gn, ops_n, ln, xn_all) = old.phases[io], new.phases[i]
         if go != gn:
             continue
-        pairs = [(jo, jn) for jo, jn in _matched_atoms(lo, ln)
+        pairs = [(jo, jn) for jo, jn in matched_labels(lo, ln)
                  if not np.array_equal(xo_all[jo], xn_all[jn])]
         if not pairs:
             continue
@@ -945,7 +944,7 @@ def numbering_moves(old: Structure | CoordinateSnapshot,
     return moves
 
 
-def _matched_atoms(lo: Sequence[str], ln: Sequence[str]) -> list[tuple[int, int]]:
+def matched_labels(lo: Sequence[str], ln: Sequence[str]) -> list[tuple[int, int]]:
     """(old index, new index) of the atoms two label lists both hold.
 
     The same list in the same order matches by position.  Otherwise (an atom

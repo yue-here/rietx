@@ -1798,6 +1798,8 @@ def _hold_declared(mtable: MultiParameterTable, declare: Declaration) -> None:
     """
     known = {e.path for table in mtable.tables for e in table.entries}
     targets = [d.target for d in declare.parametric if d.target is not None]
+    mtable.refuse_numbered([*declare.per_pattern, *declare.shared, *declare.held],
+                           past_end=True)
     held = _check_declaration(declare, known, mtable.instruments[0],
                               "refine_joint", targets=targets, stacklevel=5,
                               variables_known=True)
@@ -4897,6 +4899,8 @@ def _resolve_joint_plan(plan: RefinementPlan | PlanSpec | str, mode: str,
                                 mtable)
     built = {k: resolve_plan(plan, mode, k) for k in dict.fromkeys(kinds)}
     plans = [built[k] for k in kinds]
+    mtable.refuse_numbered(g for p in built.values() for s in p.stages
+                           for g in (*s.turn_on, *(s.turn_off or ())))
     if all(p == plans[0] for p in plans):
         return plans[0]
     stages = []

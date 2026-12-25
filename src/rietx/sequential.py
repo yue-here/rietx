@@ -237,6 +237,7 @@ from .refine import (
     _refuse_without_atoms,
     _refuse_without_phases,
     _utcnow,
+    refuse_numbered_stages,
 )
 from .report.schemas import THRESHOLDS_VERSION, MomentEvidence
 from .schemas.common import Diagnostic, Mode, Parameter, Provenance, check_mode
@@ -1203,6 +1204,7 @@ def _carry_findings(structure: Structure, instrument: Instrument,
     under its ``vars.`` name, so a pattern reaching one only through a
     leading ``*`` (``*B_site``) is judged against the model and warns.
     """
+    _atom_paths.refuse_numbered(carry, structure.phases)
     known = {e.path for model in (structure, merge_site_twins(structure))
              for e in ParameterTable(model, instrument).entries}
     return _empty_match_findings(
@@ -1951,6 +1953,7 @@ class SequentialRefinement:
         self._wavelength_note = None
         if plan is not None:
             base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+            refuse_numbered_stages(base_plan.stages, self.structure)
             # asked once, of the models every pattern starts from, so the series
             # says it once and every pattern runs one plan
             # (a tube's fixed line stays in the plan, and each pattern's own fit
@@ -2916,6 +2919,8 @@ class SequentialRefinement:
         # the numbering every pattern's hook runs in (``_constrain_in_declared_numbering``)
         known = {e.path for e in ParameterTable(merge_site_twins(self.structure),
                                                 self.instrument).entries}
+        _atom_paths.refuse_numbered(
+            [*declare.per_pattern, *declare.held], self.structure.phases)
         _check_declaration(declare, known, self.instrument, "refine_sequential",
                            stacklevel=4)
         # a glob the check warned about would warn again on every pattern

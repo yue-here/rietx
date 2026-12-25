@@ -19,6 +19,7 @@ import re
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
+from . import _atom_paths
 from ._nearmiss import did_you_mean, quoted
 
 if TYPE_CHECKING:
@@ -49,6 +50,11 @@ def no_row(path: str, result: RefinementResult) -> str:
     table = f"{ref}.parameters() lists every parameter with its value and why it is fixed."
     if (why := _recorded(path, result)) is not None:
         return f"{path!r} has no row in this result: {why} {table}"
+    if _atom_paths.is_numbered(path):
+        tail = path.rpartition("atoms.")[2].partition(".")[2]
+        like = [r for r in rows if (at := _atom_paths.split(_bare(r))) and at.rest == tail]
+        return (f"{path!r} names an atom by its place in the list, and a path names it "
+                f"by its label{f', as {_some(like)}' if like else ''}. {table}")
     known = [*rows, *(p for sr in result.stages or []
                       for p in (*sr.held, *sr.fixed, *sr.blocked_by_hold))]
     # `cell_volumes` has one entry per phase of the model, in every mode

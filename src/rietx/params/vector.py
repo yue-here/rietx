@@ -5237,6 +5237,7 @@ class ParameterTable:
         # ``vary=True`` is a claim rather than a broad sweep, and is refused
         # loudly instead — at the solve, by
         # :meth:`check_wavelength_against_cell`.
+        self.refuse_numbered(path_globs)
         lam_paths = self._wavelength_paths()
         globs = _split_globs(path_globs)
         if self._origin_held:
@@ -5269,6 +5270,17 @@ class ParameterTable:
         if vary and self._distortion:
             self._refuse_unseeded_distortion()
         return hits
+
+    def refuse_numbered(self, path_globs: Iterable[str], *, past_end: bool = False) -> None:
+        """Refuse a path or glob that names an atom by its place (WP-2140).
+
+        A verb and a plan ask before any work.  Asked again here, since every
+        plan frees through this table and a place would match nothing without a
+        word.  A place past the end is a path the model lacks, for a plan's
+        ``STAGE_PATH_UNKNOWN`` to report.
+        """
+        _atom_paths.refuse_numbered(
+            path_globs, [p[2] for p in self.numbered_from.phases], past_end=past_end)
 
     @staticmethod
     def _glob_reaches(e: Entry, globs: _Globs, vary: bool) -> bool:
@@ -5337,6 +5349,7 @@ class ParameterTable:
         about any other family gets exactly ``set_vary``'s answer (WP-1343,
         for a plan check that runs before the stage does).
         """
+        self.refuse_numbered(path_globs)
         globs = _split_globs(path_globs)
         return [e.path for e in self._reachable_rows(globs)
                 if self._glob_reaches(e, globs, True)

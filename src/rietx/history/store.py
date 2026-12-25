@@ -30,7 +30,7 @@ import numpy as np
 from .._writer import ProjectInUseError, project_root_of
 from ..schemas.common import STORED_DOCUMENT, complaint
 from ..schemas.history import HistoryRecord
-from ..schemas.migrate import migrate_document_text
+from ..schemas.migrate import counts_atoms, migrate_document_text
 
 try:  # pragma: no cover - platform dependent
     # by name: JupyterLite's Pyodide kernel puts an empty `fcntl` module in
@@ -226,6 +226,7 @@ def read_records(path: str | Path) -> Iterator[HistoryRecord]:
 
 
 def read_numbered_records(path: str | Path, *, end: LogEnd | None = None,
+                          by_place: set[int] | None = None,
                           ) -> Iterator[tuple[int, HistoryRecord]]:
     """:func:`read_records` with each record's 1-based line number beside it.
 
@@ -234,6 +235,11 @@ def read_numbered_records(path: str | Path, *, end: LogEnd | None = None,
     while it wrote that line.  Half a record is bytes with no newline after
     them that are not JSON.  A bad line anywhere else, and any other bad last
     line, raises.
+
+    ``by_place`` gains the number of each line that names an atom by its place,
+    as one written before :data:`~rietx.schemas.migrate.LABEL_PATHS_SINCE` does.
+    Each record is yielded as stored: reading a place onto a label needs the
+    step it was counted in (``RefinementTree.load``).
     """
     with Path(path).open("rb") as fh, _locked(fh, shared=True):
         raw = fh.read()
@@ -254,6 +260,8 @@ def read_numbered_records(path: str | Path, *, end: LogEnd | None = None,
             # in ``free_paths`` and in the stage globs it recorded; repaired
             # here rather than per-field (schemas/migrate.py's docstring)
             line, _ = migrate_document_text(data.decode("utf-8").strip())
+            if by_place is not None and counts_atoms(line):
+                by_place.add(lineno)
             # and a field a release made required reads at its old
             # placeholder (``STORED_DOCUMENT_READ_POINTS``)
             record = HistoryRecord.model_validate_json(line, context=STORED_DOCUMENT)

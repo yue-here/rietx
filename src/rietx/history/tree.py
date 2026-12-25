@@ -23,8 +23,10 @@ from ..crystallography.twins import (
     carry_action_constraints,
     carry_state_constraints,
     labels_renamed,
+    matched_labels,
     merge_site_twins,
     numbering_moves,
+    renamed_labels,
 )
 from ..schemas.common import SCHEMA_VERSION, Diagnostic
 from ..schemas.history import (
@@ -38,13 +40,17 @@ from ..schemas.history import (
     TreeHeader,
 )
 from ..schemas.migrate import (
+    LABEL_PATHS_SINCE,
     UNSTAMPED_SCHEMA,
+    AtomNumbering,
     declared_range_repairs,
     newest_declared_since,
+    respelled,
     restore_declared_ranges,
     schema_key,
 )
 from ..schemas.pattern import PatternData
+from ..schemas.structure import Phase
 from .store import (
     LogEnd,
     append_record,
@@ -278,42 +284,164 @@ def _merge_stored_twins(pending: Sequence[Any]) -> list[Diagnostic]:
     return out
 
 
-def _stored_labels_renamed(pending: Sequence[Any]) -> list[Diagnostic]:
-    """Say which atoms a stored phase's read renamed, once per phase and renaming.
+def _parent_first(steps: Sequence[HistoryNode]) -> list[HistoryNode]:
+    """``steps`` with each after its first parent, which a clashing log can hold later."""
+    by_id = {node.id: node for node in steps}
+    done: dict[str, HistoryNode] = {}
+    for node in steps:
+        line = []
+        while node is not None and node.id not in done and node not in line:
+            line.append(node)
+            node = by_id.get(node.parents[0]) if node.parents else None
+        done.update((n.id, n) for n in reversed(line))
+    return list(done.values())
 
-    A history written before labels were unique can hold two atoms named
-    ``O1`` and a restraint that numbers one of them.  The read puts restraints
-    on labels, so it gives each repeat its own
-    (``Phase._restraints_by_label``, WP-2140).  In memory only: the log keeps
-    what it held.
+
+def _labels_of(phase: Phase, parent: tuple[list[str], list[str]] | None,
+               ) -> tuple[list[str], list[str]]:
+    """A stored phase's atom labels, as its log holds them and as they are read.
+
+    A label a phase now refuses is renamed (:func:`~.crystallography.twins.
+    renamed_labels`; Yue's ruling of 2026-12-11).  An atom the ``parent`` step's
+    phase holds takes the name it was given there, so one atom keeps one name
+    down a history.
     """
-    found: dict[tuple, list[HistoryNode]] = {}
-    for item in pending:
-        if not isinstance(item, HistoryNode):
+    held = [a.label for a in phase.atoms]
+    for k, old, _ in phase._labels_from_indices:
+        held[k] = old
+    read = list(held)
+    for k, _, new in renamed_labels(held, [a.species for a in phase.atoms]):
+        read[k] = new
+    if parent is not None and read != held:
+        given = dict(matched_labels(parent[0], held))
+        there = {k: parent[1][j] for j, k in given.items()}
+        if len({there.get(k, x) for k, x in enumerate(read)}) == len(read):
+            read = [there.get(k, x) for k, x in enumerate(read)]
+    return held, read
+
+
+def _paths_on_labels(steps: Sequence[HistoryNode], header: TreeHeader, written: str,
+                     numbered: set[str]) -> list[Diagnostic]:
+    """Read every atom a stored step names by its place onto its label (WP-2140).
+
+    A path numbered its atom until :data:`~.schemas.migrate.LABEL_PATHS_SINCE`.
+    A step's state counts its own atoms and its action the atoms of the state it
+    acted on, its parent's.  The header's plan counts the first step's.  In
+    memory only: the log keeps what it held, and no number moves.  ``numbered``
+    holds the steps whose line names an atom by its place, so a log written
+    since costs no walk.
+
+    Before the paths, each atom whose label a phase now refuses takes one it can
+    hold, in the atom, the restraints and the rigid bodies of its phase, and
+    that is said once per phase and renaming (``ATOM_LABELS_RENAMED``).
+    """
+    cache: dict[tuple, AtomNumbering] = {}
+    labels: dict[str, list[tuple[list[str], list[str]]]] = {}
+    phase_names: dict[str, list[str]] = {}
+    renamed: dict[tuple, list[HistoryNode]] = {}
+    lost: dict[str, None] = {}
+
+    def on_labels(owner, fields: Sequence[str], count: AtomNumbering, places: bool) -> None:
+        for field in fields:
+            globs = getattr(owner, field)
+            gone: list[str] = []
+            now = count.globs(globs, places=places, lost=gone)
+            lost.update(dict.fromkeys(gone))
+            if now != globs:
+                setattr(owner, field, now)
+
+    for item in _parent_first(steps):
+        places = schema_key(item.schema_version or written) < schema_key(LABEL_PATHS_SINCE)
+        phases = list(item.state.structure.phases)
+        before = dict(zip(phase_names.get(item.parents[0], ()), labels[item.parents[0]],
+                          strict=True)) if item.parents and item.parents[0] in labels else {}
+        phase_names[item.id] = [ph.name for ph in phases]
+        names = labels[item.id] = [_labels_of(ph, before.get(ph.name)) for ph in phases]
+        for i, (ph, (held, read)) in enumerate(zip(phases, names, strict=True)):
+            if read == held:
+                continue
+            renames = tuple((k, a, b) for k, (a, b) in
+                            enumerate(zip(held, read, strict=True)) if a != b)
+            phases[i] = ph._with_labels(read)
+            renamed.setdefault((i, ph.name, renames), []).append(item)
+        if any(read != held for held, read in names):
+            item.state.structure = item.state.structure.model_copy(update={"phases": phases})
+        if not places and item.id not in numbered:
             continue
-        for ip, phase in enumerate(item.state.structure.phases):
-            if phase._labels_from_indices:
-                found.setdefault((ip, phase.name, phase._labels_from_indices),
-                                 []).append(item)
+        key = tuple(tuple(read) for _, read in names)
+        count = cache.setdefault(key, AtomNumbering(key))
+        acted_on = count
+        if item.parents and item.parents[0] in labels:
+            parent = tuple(tuple(read) for _, read in labels[item.parents[0]])
+            acted_on = cache.setdefault(parent, AtomNumbering(parent))
+        action = item.action
+        on_labels(action, ("turn_on", "turn_off", "unset", "untied", "held", "unheld"),
+                  acted_on, places)
+        # both hold frozen parts a caller may share, so each is replaced whole
+        item.action = respelled(action, acted_on.text)
+        item.state = respelled(item.state, count.text)
+        item.metrics = respelled(item.metrics, count.text)
+        item.diagnostics = respelled(item.diagnostics, count.text)
+        item.notes = respelled(item.notes, count.text)
+    if header.plan is not None and steps:
+        root = tuple(tuple(read) for _, read in labels[steps[0].id])
+        count = cache.setdefault(root, AtomNumbering(root))
+        for stage in header.plan.stages:
+            on_labels(stage, ("turn_on", "turn_off"), count,
+                      schema_key(written) < schema_key(LABEL_PATHS_SINCE))
     out: list[Diagnostic] = []
-    for (ip, name, renames), steps in found.items():
-        atoms = steps[0].state.structure.phases[ip].atoms
-        note = labels_renamed("this history", name, renames, atoms, f"phases.{ip}")
-        held = "" if len(steps) == 1 else f" (stored in {len(steps)} nodes)"
+    for (ip, name, renames), nodes in renamed.items():
+        note = labels_renamed("this history", name, renames,
+                              nodes[0].state.structure.phases[ip].atoms, f"phases.{ip}")
+        held_in = "" if len(nodes) == 1 else f" (stored in {len(nodes)} nodes)"
         out.append(note.model_copy(update={
-            "message": note.message + held,
+            "message": note.message + held_in,
             "suggestion": "Refer to these atoms by their new labels."}))
+    if lost:
+        out.append(Diagnostic(
+            level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
+            message=(f"this history records {len(lost)} stage pattern(s) that counted "
+                     f"atoms by their place and reached none: {', '.join(lost)}. "
+                     "Each is left out, since the atom labels now in a path would "
+                     "make it reach some."),
+            suggestion="Nothing the history fitted changes.",
+            value=float(len(lost))))
     return out
+
+
+def _stored_places_kept(steps: Sequence[HistoryNode]) -> list[Diagnostic]:
+    """Name each stored path that counts an atom its structure does not have.
+
+    An earlier release kept such a path and it reached nothing; it still does,
+    so it stops no fit (WP-2140).
+    """
+    found: dict[str, None] = {}
+
+    def look(text: str) -> str:
+        if _atom_paths.is_numbered(text):
+            found[text] = None
+        return text
+
+    for item in steps:
+        for part in (item.action, item.state.free_paths, item.state.holds, item.state.ties):
+            respelled(part, look)
+    if not found:
+        return []
+    return [Diagnostic(
+        level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
+        message=(f"this history holds {len(found)} path(s) counting an atom past the "
+                 f"end of the list, which reach nothing: {', '.join(found)}."),
+        suggestion="Nothing to do: a fit passes over them.",
+        value=float(len(found)))]
 
 
 def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     """Say where a stored structure names its atoms as construction now refuses.
 
-    Construction refuses a repeated atom label within a phase, a label that
-    cannot be a path segment, and a restraint naming an atom the phase lacks
-    (WP-2140).  A history written before either
-    rule may hold one, and an old file always opens, so its reader skips both
-    checks (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
+    Construction refuses a restraint naming an atom the phase lacks
+    (WP-2140).  A history written before the
+    rule may hold one, and an old file always opens, so its reader skips the
+    check (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
     once per finding, as ``HISTORY_ATOM_REFERENCES_KEPT``.  Nothing is
     repaired and no number moves.  The next edit refuses until the structure is
     put right, and so does a Rietveld fit where a restraint names no atom, which the
@@ -336,9 +464,7 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
             level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
             message=(f"this history's structure in {held} breaks a rule a new "
                      f"structure is held to, and is read as stored: {message}."),
-            suggestion=("To edit this structure, first give each atom of a "
-                        "phase its own label, one that can be a path segment, "
-                        "and point each restraint at an "
+            suggestion=("To edit this structure, first point each restraint at an "
                         "atom the phase has, then apply it with "
                         "Refinement.edit, which refuses until then."),
             value=float(len(nodes))))
@@ -618,7 +744,8 @@ class RefinementTree:
         held: dict[str, list[tuple[int, HistoryNode]]] = {}
         earlier: list[tuple[TreeHeader, int, int, int]] = []
         last_line = 0
-        for lineno, rec in read_numbered_records(path, end=end):
+        by_place: set[int] = set()
+        for lineno, rec in read_numbered_records(path, end=end, by_place=by_place):
             if rec.record == "header" and rec.header is not None:
                 if header is not None:
                     earlier.append((header, header_line, last_line, sum(
@@ -646,6 +773,10 @@ class RefinementTree:
         # the release that began it (``HistoryNode.schema_version``)
         written = (header.schema_version if "schema_version" in header.model_fields_set
                    else UNSTAMPED_SCHEMA)
+        # first, so that every repair below reads and says labels
+        on_labels = _paths_on_labels(steps, header, written, {
+            node.id for rows in held.values() for line, node in rows[-1:]
+            if line in by_place})
         found: dict[str, list[tuple[str, dict]]] = {}
         if schema_key(written) < newest_declared_since():
             for item in steps:
@@ -660,8 +791,10 @@ class RefinementTree:
         notes.extend(restore_declared_ranges(found, "this history"))
         notes.extend(_tie_stored_cells(steps))
         notes.extend(_merge_stored_twins(steps))
-        notes.extend(_stored_labels_renamed(steps))
+        notes.extend(on_labels)
         notes.extend(_stored_atom_references(steps))
+        if by_place:
+            notes.extend(_stored_places_kept(steps))
 
         tree = cls(header, path=path)
         tree._end = end
