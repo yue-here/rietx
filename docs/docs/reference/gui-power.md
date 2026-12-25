@@ -82,7 +82,7 @@ Document-level keywords:
 | `pattern` | the data file name, quoted; the comment beside it carries the reader, digest, point count and range |
 | `mode` | `rietveld`, `lebail` or `pawley` |
 | `limits` | the fitted 2θ range, or `none` |
-| `excluded` | one excluded region, low then high; repeatable |
+| `excluded` | the excluded regions, each low then high, or `none`; repeatable, and the lines add up |
 | `plan` | the plan preset name, or `custom` for any other plan |
 | `tolerance` | the intermediate-stage convergence tolerance, or `none` |
 | `passes` | the Le Bail cap (`lebail_passes`); written only above 1, and absent means one pass |
@@ -131,7 +131,7 @@ less precision than the project. That is safe, because a typed number is compare
 value rather than the stored one. Apply an untouched document and it emits no
 verbs at all. Only a row whose text you actually changed becomes a call.
 
-Four consequences:
+Five consequences:
 
 - A read-only field is an error only when it differs. Everything can be shown
   without a "look, don't touch" syntax, because leaving it alone is not an edit.
@@ -140,6 +140,9 @@ Four consequences:
 - A word rietx does not know is refused with the word it is close to. On a
   `stage` line every word before the first key has to be a parameter path or a
   glob, so a misspelled key there is refused too.
+- A keyword, a phase block or a parameter row written twice is refused, with
+  the number of the line that already has it. `excluded` and `stage` lines
+  repeat, and `plan` follows the rule above.
 - A glob line is bulk sugar. Writing `profile.* @` frees everything the glob
   matches; the next render expands it into one line per parameter.
 
