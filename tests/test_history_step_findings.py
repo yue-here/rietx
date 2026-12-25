@@ -466,3 +466,62 @@ def test_a_joint_fit_names_the_bare_species_on_its_x_ray_pattern_once():
     assert not _moment_codes(result.diagnostics)
     assert [[c for c, *_ in _moment_codes(p.diagnostics)] for p in result.patterns] == [
         [CHARGE], []]
+
+
+# ------------------------------------------- what an evaluation says of a plan
+
+
+def _said(result) -> set[str]:
+    return {d.code for d in result.diagnostics}
+
+
+def test_evaluate_does_not_call_a_fitted_variable_unfitted():
+    structure, ins = perturbed_models()
+    ref = rx.Refinement(structure, ins)
+    ref.add_variable("b", 0.5, min=0.0, max=3.0)
+    ref.tie("phases.0.atoms.0.biso", "vars.b")
+    data = synthesize()
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+        rx.Stage("biso", ["vars.*"])])
+    fit = ref.fit(data, plan=plan)
+    assert "vars.b" in {r.path for r in fit.parameters}
+    assert "VARIABLE_NOT_FREED" not in _said(fit) | _said(ref.evaluate(data))
+
+
+def test_evaluate_reads_no_plan_for_a_moment():
+    data, ref = _on(rx.Instrument.constant_wavelength_neutron(1.54, fwhm_deg=0.2))
+    stage = rx.Stage("moment", ["phases.*.scale", "phases.*.moment.*"])
+    fit = ref.fit(data, plan=rx.RefinementPlan(stages=[stage]))
+    assert [r.path for r in fit.parameters if ".moment." in r.path]
+    assert UNMOVED not in _said(fit) | _said(ref.evaluate(data))
+
+
+def test_evaluate_calls_a_harmonic_held_only_where_no_fit_refined_it():
+    structure, _ = perturbed_models()
+    ins = rx.Instrument.constant_wavelength_neutron(1.54, fwhm_deg=0.2, harmonics=[2])
+    weight = "instrument.source.lines.1.weight"
+    x = np.arange(20.0, 90.0, 0.05)
+    y = np.asarray(rx.Refinement(structure, ins).predict(x)) + 50.0
+    data = rx.PatternData(two_theta=x.tolist(), intensity=y.tolist())
+    ref = rx.Refinement(structure, ins)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])]))
+    assert "HARMONIC_HELD" in _said(ref.evaluate(data))
+    fit = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale"]), rx.Stage("harmonic", [weight])]))
+    assert "HARMONIC_HELD" not in _said(fit) | _said(ref.evaluate(data))
+    assert "HARMONIC_HELD" not in _said(replay(ref.history, ref._head_id, data))
+
+
+def test_replay_does_not_call_a_held_parameter_refined(absent):
+    """A node keeps the plan's free set, and the stage held the absent phase's
+    columns in it (WP-1301)."""
+    ref, data, fit = absent
+    assert "were held for stage" in _phase_message(fit)
+    said = _phase_message(replay(ref.history, ref._head_id, data))
+    assert "Its plan freed" in said and "refined without signal" not in said
+
+
+def _phase_message(result) -> str:
+    (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    return told.message

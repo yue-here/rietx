@@ -4030,6 +4030,9 @@ class Refinement:
         self._auto_intervals = True
         #: a trial that evaluates and refines nothing (:meth:`_evaluated`)
         self._evaluating = False
+        #: what the fit behind such a trial's values refined, for a finding
+        #: that says whether a value was
+        self._evaluated_free: tuple[str, ...] = ()
         #: the rows a package trial holds fixed, each on its own (WP-2341,
         #: A9; :meth:`_pin`).  Empty on every tree a caller holds.
         self._pins: tuple[str, ...] = ()
@@ -9726,7 +9729,9 @@ class Refinement:
             # WP-1418: a moment no stage frees is decided by the plan before any
             # stage, and nothing after the answer can say it.  The plan is on no
             # step, so the fit's last one stores this (#1075)
-            unmoved = _held_moment_diagnostics(plan, table, self.structure, mode)
+            # An evaluation has no plan to read
+            unmoved = ([] if self._evaluating else
+                       _held_moment_diagnostics(plan, table, self.structure, mode))
             # a plan read too, and here for the same reason: a literal a
             # stage cannot free is decided by the model before any stage
             declined = _declined_path_diagnostics(plan.stages, table, self._ties)
@@ -9803,7 +9808,8 @@ class Refinement:
                 declared_wavelengths=declared_wavelengths,
                 cell_runaway=answer_runaway,
                 significance=answer_significance,
-                phase_support_sigma=plan.phase_support_sigma, curves=curves)
+                phase_support_sigma=plan.phase_support_sigma, curves=curves,
+                evaluated_free=self._evaluated_free)
             # both rungs of a width-holding plan, no verdict (#1075)
             self.result_.magnetic_width_rungs = width_rungs
             self.result_.fit_range = _fit_range(
@@ -10199,7 +10205,12 @@ class Refinement:
 
     def _plan_diagnostics(self, stage_results: list[StageResult],
                           table: ParameterTable, mode: Mode) -> list[Diagnostic]:
-        """What a fit says of its plan as a whole, on the result and the last step."""
+        """What a fit says of its plan as a whole, on the result and the last step.
+
+        Nothing where :meth:`evaluate` runs the empty stage: the plan is not the
+        caller's, and the fit behind the values may have freed what it leaves."""
+        if self._evaluating:
+            return []
         return ([] if self._wavelength_note is None else [self._wavelength_note]) + (
             _variable_not_freed_diagnostics(
                 stage_results, table, phase_modes(self.structure, mode)))
@@ -10860,6 +10871,9 @@ class Refinement:
         trial = self._trial(record=False)
         # it frees nothing, so no setting is asked of it
         trial._evaluating = True
+        if cut:                     # else a set_vary made the free set, and no fit
+            trial._evaluated_free = tuple(
+                p for p in self._free_paths if p not in self._held)
         trial.fit(data, mode=mode or self._mode,
                   **window_kw(data.axis,
                               self._limits if limits is None else limits),
@@ -15136,6 +15150,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                   with_geometry: bool = True,
                   curves: tuple[np.ndarray, np.ndarray] | None = None,
                   background_esd: np.ndarray | None = None,
+                  evaluated_free: Sequence[str] = (),
                   ) -> RefinementResult:
     values = table.decode(theta)
     stats, y_calc, y_bkg = _answer_statistics(model, table, values, curves,
@@ -15271,8 +15286,12 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # WP-2056: the lowest lines the data sees are magnetic-only, so no
     # nuclear line in this sample checks the low-angle asymmetry; reports
     # their position shifts and decides nothing (issue #1090)
+    # an evaluation refines nothing, so whether a value was refined is asked of
+    # the fit behind it
+    refined = {q for p in evaluated_free
+               for q in table.entry_reach().get(p, [p])} if evaluated_free else set()
     diagnostics = diagnostics + low_angle_asymmetry_findings(
-        model, values, y_calc=y_calc, moving=table.moving_paths)
+        model, values, y_calc=y_calc, moving=refined.union(table.moving_paths))
 
     # WP-1929: the moment angles the answer stage's covariance left out at a
     # stationary direction, read off its own record.  Their moduli carry no
@@ -15324,7 +15343,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # fundamental it refined to.  Empty unless the source declared one, so this
     # is silent on every model built before harmonics existed.
     diagnostics = diagnostics + _harmonic_diagnostics(
-        model, values, set(table.free_paths), stderr_phys)
+        model, values, refined.union(table.free_paths), stderr_phys)
 
     # A refined wavelength, reported in ppm against its declared value — the
     # single-pattern twin of the joint diagnostic in ``joint.py`` (WP-1134),
@@ -17987,7 +18006,12 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
             clauses.append("It has no weight fraction"
                            + (", and the other fractions are relative to the "
                               "phases seen in range." if n_phases > 1 else "."))
-        if unconstrained:
+        if unconstrained and not stage_results:
+            # a step drawn again: its free set names a column its stage held too
+            clauses.append(f"Its plan freed {len(unconstrained)} of its parameters, "
+                           "and the data do not measure "
+                           f"{'it' if len(unconstrained) == 1 else 'them'}.")
+        elif unconstrained:
             clauses.append(f"{len(unconstrained)} of its parameters "
                            f"{'was' if len(unconstrained) == 1 else 'were'} "
                            f"refined without signal.")
