@@ -892,7 +892,8 @@ def test_a_freed_variable_driving_every_candidate_is_reported(zincite_data):
     assert not any(".dof." in p for p in result.stages[0].freed)
     lost = [d for d in result.diagnostics if d.code == "ORIGIN_NOT_FIXED"]
     assert len(lost) == 1 and lost[0].level == "warning"
-    assert lost[0].where == ["phases.0"]
+    # the coordinates that slide, so a purpose reading them hears it
+    assert lost[0].where == ["phases.0.atoms.0.z", "phases.0.atoms.1.z"]
     assert "ORIGIN_FIXED_ON_POLAR_AXIS" not in {d.code for d in result.diagnostics}
 
 
@@ -918,7 +919,7 @@ def test_hold_floating_origin_declines_where_nothing_is_holdable(zincite_data):
     ref = _tied_to_one_variable(_zincite_refinement(zincite_data, origin=None))
     diagnostics = ref.hold_floating_origin()
     assert [(d.code, d.where) for d in diagnostics] == [
-        ("ORIGIN_NOT_FIXED", ["phases.0"])]
+        ("ORIGIN_NOT_FIXED", ["phases.0.atoms.0.z", "phases.0.atoms.1.z"])]
     assert ref.structure.phases[0].floating_origin is None
     assert not ref._working_table().origin_phases
     # and where the caller's own hold fixes it already: nothing, undeclared

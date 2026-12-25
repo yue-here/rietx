@@ -164,6 +164,10 @@ def test_intensities_the_restraint_set_are_named_after_a_move():
     assert "PAWLEY_OFF_DATA_RIDGED" in codes
     redrawn = _redrawn(ref, data, ref._head_id)
     assert _codes(redrawn)["PAWLEY_OFF_DATA_RIDGED"] == codes["PAWLEY_OFF_DATA_RIDGED"]
+    # the infinite esds the step records read back as they were written
+    assert redrawn.overlap_groups == fit.overlap_groups
+    again = replay(ref.history, ref._head_id, data)
+    assert again.statistics.rwp == pytest.approx(fit.statistics.rwp, rel=1e-9)
 
 
 def test_overlapping_groups_are_listed_after_a_move():
@@ -262,8 +266,10 @@ def faulty():
 def test_the_step_a_fit_ends_on_says_what_the_fit_said_of_its_run(faulty):
     ref, data, fit = faulty
     codes = {c for c, *_ in _rows(fit.diagnostics)}
+    # not the cells stage's budget stop, which the later stages solved past
+    # and its own step keeps (WP-2004)
     assert codes == {"HOLD_BLOCKED_PLAN", "STAGE_PATH_UNKNOWN", "STAGE_PATH_NOT_FREE",
-                     "STAGE_MAX_ITER", "VARIABLE_NOT_FREED"}
+                     "VARIABLE_NOT_FREED"}
     again = _redrawn(ref, data, fit.node_id)
     assert sorted(_rows(again.diagnostics)) == sorted(_rows(fit.diagnostics))
     assert _codes(again) == _codes(fit)

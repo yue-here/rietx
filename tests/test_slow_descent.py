@@ -131,13 +131,13 @@ def test_a_stage_the_rule_stopped_is_named_once_and_not_as_out_of_budget():
 
     both = [_stage("biso", "slow_descent"), _stage("profile", "max_nfev"),
             _stage("cell", "slow_descent")]
-    [budget] = _max_iter_diagnostics(both)
-    assert budget.message == "Stage 'profile' stopped on its iteration budget."
+    assert _max_iter_diagnostics(both) == []    # the last stage converged
     [slow] = _slow_descent_diagnostics(both)
     assert slow.message.startswith("Stages 'biso', 'cell' stopped while their χ²")
     assert "so the stages count as converged." in slow.message
 
     # a record stored before the field reads as it did
     [old] = _max_iter_diagnostics([_stage("profile", None)])
-    assert old.message == "Stage 'profile' stopped on its iteration budget."
+    assert old.message == ("Stage 'profile' stopped on its iteration budget, so "
+                           "its values have not converged.")
     assert _slow_descent_diagnostics([_stage("profile", None)]) == []

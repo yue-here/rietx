@@ -917,7 +917,7 @@ land alone before the transform exists.
       `free=` is given and by `write_fullprof_pcr`, which also holds a freed occupancy. The `.prm`
       and `.instprm` writers name theirs.
     - `GSAS2_CIF_FIELD_NOT_WRITTEN` also fires for a preferred orientation at r = 1 and a texture
-      whose coefficients are all 0, where nothing is lost.
+      whose coefficients are all 0, where nothing is lost. Fixed 2026-12-25 (WP-2004).
   - Review: `/code-review high` found one defect, a stale GUI help-key fixture, now fixed. The
     generality judge and an independent check then passed the code and found wrong words: a false
     reason and poor advice for the FullProf background, and a false place for GSAS's texture. The

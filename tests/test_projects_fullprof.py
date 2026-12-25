@@ -2251,6 +2251,9 @@ def test_a_single_site_phase_says_its_occupancy_check_did_not_discriminate(
     assert blind[0].level == "warning"
     assert "single site" in blind[0].message
     assert blind[0].where == ["phases.0.atoms.0.occ"]
+    # the two codes agree: the origin note does not quote the check as support
+    (origin,) = [d for d in diagnostics if d.code == "FULLPROF_ORIGIN_CHOICE"]
+    assert "accepted" not in origin.message
 
 
 def test_a_single_site_phase_with_one_origin_setting_raises_nothing(tmp_path):
@@ -3292,6 +3295,7 @@ def test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes(tmp_path):
     out = tmp_path / "r.pcr"
     write_fullprof_pcr(rx.Structure(phases=[phase]), out, diagnostics=found)
     [note] = [d for d in found if d.code == "FULLPROF_RHOMBOHEDRAL_RESTATED"]
+    assert note.level == "warning" and "is held" in note.message
     assert note.where == ["phases.0"]
     back = to_structure(read_fullprof_pcr(out)).phases[0]
     a, b, c, al, be, ga = back.cell.lengths_angles()

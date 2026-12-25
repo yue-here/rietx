@@ -407,28 +407,6 @@ def test_the_flat_finding_reaches_the_diagnostics():
     assert "ρ=-1.000" in diags[0].message
 
 
-def test_the_two_codes_do_not_evict_each_other_in_the_dedup():
-    """Both are keyed by pair; before WP-1311 the key was the pair alone.
-
-    A flat pair produces one of each, so a pair-only key would have dropped
-    whichever arrived second and the loss would be silent.
-    """
-    from rietx.refine import _dedup_high_correlations
-    from rietx.schemas.results import Diagnostic
-
-    where = ["instrument.profile.axial_sl", "instrument.profile.axial_hl"]
-    hits = {
-        ("HIGH_CORRELATION", frozenset(where)): [
-            ("widths", Diagnostic(level="warning", code="HIGH_CORRELATION",
-                                  message="hi", where=where, value=-1.0))],
-        ("FLAT_DIRECTION", frozenset(where)): [
-            ("widths", Diagnostic(level="warning", code="FLAT_DIRECTION",
-                                  message="flat", where=where, value=-1.0))],
-    }
-    codes = sorted(d.code for d in _dedup_high_correlations(hits))
-    assert codes == ["FLAT_DIRECTION", "HIGH_CORRELATION"]
-
-
 def test_each_pair_keyed_code_is_capped_on_its_own_budget():
     """Finding 9 of this WP's review pass: FLAT_DIRECTION bypassed the cap.
 
@@ -439,7 +417,8 @@ def test_each_pair_keyed_code_is_capped_on_its_own_budget():
     from rietx.schemas.results import (
         HIGH_CORRELATION_MAX,
         Diagnostic,
-        _cap_high_correlation,
+        _cap_pairs,
+        diagnostic_view,
     )
 
     n = HIGH_CORRELATION_MAX + 4
@@ -451,25 +430,23 @@ def test_each_pair_keyed_code_is_capped_on_its_own_budget():
         rows.append(Diagnostic(level="warning", code="FLAT_DIRECTION",
                                message=f"fd{i}", where=pair, value=-1.0))
 
-    capped = _cap_high_correlation(rows)
-    codes = [d.code for d in capped]
+    capped = _cap_pairs(diagnostic_view(rows))
+    lines = [r for r in capped if isinstance(r, str)]
+    codes = [r.diagnostic.code for r in capped if not isinstance(r, str)]
     assert codes.count("HIGH_CORRELATION") == HIGH_CORRELATION_MAX
     assert codes.count("FLAT_DIRECTION") == HIGH_CORRELATION_MAX
-    assert codes.count("HIGH_CORRELATION_OMITTED") == 1
-    assert codes.count("FLAT_DIRECTION_OMITTED") == 1
-
-    omitted = {d.code: d.value for d in capped if d.code.endswith("_OMITTED")}
-    assert omitted["HIGH_CORRELATION_OMITTED"] == pytest.approx(4.0)
-    assert omitted["FLAT_DIRECTION_OMITTED"] == pytest.approx(4.0)
+    assert sorted(ln.split(",")[0] for ln in lines) == [
+        "4 more correlated pairs", "4 more flat directions"]
 
 
 def test_the_cap_leaves_a_short_list_alone():
-    """Below the budget nothing is rewritten, and no OMITTED row appears."""
-    from rietx.schemas.results import Diagnostic, _cap_high_correlation
+    """Below the budget nothing is rewritten, and no counting line appears."""
+    from rietx.schemas.results import Diagnostic, _cap_pairs, diagnostic_view
 
     rows = [Diagnostic(level="warning", code="FLAT_DIRECTION",
                        message="fd", where=["a", "b"], value=-1.0)]
-    assert _cap_high_correlation(rows) == rows
+    view = diagnostic_view(rows)
+    assert _cap_pairs(view) == view
 
 
 # ----------------------------------------------------------------------

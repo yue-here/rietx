@@ -208,7 +208,7 @@ It takes the compiled model, the decoded parameter values and the structure, for
 | `ReflectionRow.two_theta` | the position the model draws the peak at, in degrees |
 | `ReflectionRow.multiplicity` | the Laue-group multiplicity of the orbit |
 | `ReflectionRow.f_squared` | \|F\|², or `None` in Le Bail and Pawley mode and for a phase that states no atoms; read the paragraphs below on a phase with moments |
-| `ReflectionRow.intensity` | the modelled integrated intensity of this row, or `None` where a phase states no atoms and no fit has supplied it |
+| `ReflectionRow.intensity` | the modelled integrated intensity of this row, or `None` where a phase states no atoms and no fit has supplied it, and where a Le Bail or Pawley fit did not measure it (below) |
 | `ReflectionRow.relative_intensity` | `intensity` over the strongest row of the same phase in the table, × 100, or `None` (below) |
 | `ReflectionRow.satellite_order` | the m of Q = H + m·k, with k the propagation vector; 0 on every nuclear reflection |
 | `ReflectionRow.component` | `"total"`, or `"nuclear"` and `"magnetic"` where a magnetic peak width is active |
@@ -226,11 +226,18 @@ The written table has a `tof` column in place of `line`, `wavelength` and `two_t
 The incident spectrum and the channel width multiply the pattern channel by channel, so they are not in it.
 
 `ReflectionRow.relative_intensity` compares the rows of one phase as they stand, without summing coincident reflections or a reflection's nuclear and magnetic rows.
-The fit's rows and a pattern's also list reflections beyond the ends of the data, whose tails reach into it, so the row at 100 may be one of those; a range lists only what lies inside it.
+The fit's rows and a pattern's also list reflections beyond the ends of the data, whose tails reach into it, so in Rietveld mode the row at 100 may be one of those; a range lists only what lies inside it.
 It is `None` where every row of the phase is zero, and where `ReflectionRow.intensity` is `None`.
 
 A cell-only phase has positions and no intensities: in Rietveld mode its `ReflectionRow.f_squared` and `ReflectionRow.intensity` are `None`, and the written table leaves the two cells empty.
 A Le Bail or Pawley fit supplies the intensities.
+
+After a Le Bail or Pawley fit, `ReflectionRow.intensity` is `None` for a reflection with no emission line centred between the ends of the data, and the written table leaves the cell empty.
+Only a tail of such a peak reaches the data, so the number the fit holds for it is no measurement.
+After a Pawley fit `PAWLEY_OFF_DATA_RIDGED` names these reflections.
+A Le Bail fit raises no code for them.
+A wider fitted range measures them.
+A reflection inside an excluded region keeps a number, which no point measured.
 
 `ReflectionRow.intensity` is the whole modelled contribution under the tick.
 In Rietveld mode it is scale × multiplicity × \|F\|² × preferred orientation × line weight × Lp × extinction × absorption × roughness.

@@ -3455,6 +3455,9 @@ def test_every_phase_scope_keyword_has_exactly_one_stance():
     for feat in coverage.FEATURES:
         if feat.stance in (coverage.Stance.REFUSED, coverage.Stance.REPORTED):
             assert feat.why, f"{feat.name} takes a stance without an argument"
+        # and a dropped construct says whether losing it is warned of
+        assert (feat.changes_numbers is not None) == (
+            feat.stance is coverage.Stance.REPORTED), feat.name
 
 
 def test_scanned_is_exactly_the_stances_that_produce_an_outcome():
@@ -3479,23 +3482,26 @@ def test_a_file_this_reader_fully_understands_reports_nothing(tmp_path):
 
 
 def test_a_construct_the_import_drops_is_named_as_a_partial_import(tmp_path):
-    """`REPORTED`: the structure built is right as far as it goes, and one
-    diagnostic says how far. It still builds — a dropped peak shape does not
-    make the atoms wrong."""
+    """`REPORTED`: the structure built is right as far as it goes, and the
+    coverage says how far. It still builds — a dropped peak shape does not make
+    the atoms wrong. A dropped scale modifier changes a number the file states,
+    so that one is warned of as well (WP-2004)."""
     inp = _inp(tmp_path, "profile.inp",
-               _PLAIN + "lor_fwhm = 0.1;\npush_peak 0.01\n")
+               _PLAIN + "lor_fwhm = 0.1;\npush_peak 0.01\nscale_pks = 2;\n")
     diags = []
     model = read_topas_inp(inp, diagnostics=diags)
     assert model.coverage.partial is True
-    (hit,) = model.coverage.reported
+    hit, scale = model.coverage.reported
     assert hit.feature.name == "peak profile"
     assert hit.keywords == ("lor_fwhm", "push_peak")
     assert hit.phases == ("P",)
+    assert scale.feature.name == "phase scaling"
     (report,) = [d for d in diags if d.code == "TOPAS_FEATURES_NOT_IMPORTED"]
-    assert "peak profile" in report.message and "lor_fwhm" in report.message
+    assert "phase scaling" in report.message and "scale_pks" in report.message
+    assert report.where == ["coverage.reported.phase scaling"]
     # The keywords named are the ones the file wrote, not the feature's whole
-    # list: a message naming every convolution TOPAS has is one nobody reads.
-    assert "axial_conv" not in report.message
+    # list: a message naming every modifier TOPAS has is one nobody reads.
+    assert "auto_scale" not in report.message and "lor_fwhm" not in report.message
     assert to_structure(model).phases[0].cell.a.value == pytest.approx(5.0)
 
 
@@ -3634,8 +3640,9 @@ def test_a_library_macro_is_named_as_a_partial_import(
     name = line.split("(")[0]
     assert hit.keywords == (name,)
     assert hit.phases == (("P",) if where == "str" else ())
-    (report,) = [d for d in diags if d.code == "TOPAS_FEATURES_NOT_IMPORTED"]
-    assert name in report.message
+    reports = [d for d in diags if d.code == "TOPAS_FEATURES_NOT_IMPORTED"]
+    assert [name in d.message for d in reports] == (
+        [True] if hit.feature.changes_numbers else [])
     # Reported, never refused: the structure still builds.
     assert to_structure(model).phases[0].cell.a.value == pytest.approx(5.0)
 
@@ -3955,7 +3962,7 @@ def test_write_topas_inp_writes_an_untabulated_ion_as_its_neutral_atom(tmp_path)
     (row,) = [d for d in diagnostics
               if d.code == "TOPAS_SPECIES_WRITTEN_NEUTRAL"]
     # f0(Al, 0) is 12.9986 electrons against the ion's 12
-    assert row.level == "warning" and row.value == pytest.approx(0.0832, abs=1e-4)
+    assert row.level == "info" and row.value == pytest.approx(0.0832, abs=1e-4)
 
 
 def test_write_topas_inp_writes_the_resolved_setting_not_the_bare_symbol(tmp_path):

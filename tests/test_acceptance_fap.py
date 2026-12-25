@@ -221,7 +221,7 @@ def fap_fit(fap_inputs):
 @pytest.mark.parametrize("start", [1e-6, 1.0])
 def test_the_readers_scale_start_is_answer_invariant(fap_fit, start):
     """The GSAS and GSAS-II readers seed a phase scale at 1e-3, a file's own
-    scale being on another code's normalisation (``GSAS_EXP_SCALE_NOT_COMPARABLE``).
+    scale being on another code's normalisation.
     Three orders of magnitude off either way, the protocol reaches the same
     answer (WP-2006 Ruling 20; measured 4e-8 esd at worst, and the same with
     the default plan and with ``seed_phase_scales``' start)."""

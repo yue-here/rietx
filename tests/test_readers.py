@@ -2371,17 +2371,14 @@ def test_listing_scans_of_a_format_that_has_none_is_a_refusal_not_an_empty_list(
         list_scans(DATA / "nist_srm660c_100a.cif")
 
 
-def test_an_attenuator_column_is_reported_and_never_applied():
-    """No specification states whether column 2 is already corrected for it, and
-    applying it twice or not at all are both wrong — so the reader matches the
-    convention the other codes use and says which points it affects."""
+def test_a_constant_attenuator_column_is_read_in_silence():
+    """One factor over the whole scan scales every point alike, so nothing a
+    refinement of the scan reads rests on whether it was applied (WP-2004)."""
     notes: list = []
     data = rx.read_pattern(DATA / "rigaku_three_column.ras", diagnostics=notes)
 
     assert data.intensity == [250.0, 310.5, 480.2, 390.7]     # column 2, untouched
-    found = [d for d in notes if d.code == "RAS_ATTENUATOR_PRESENT"]
-    assert len(found) == 1
-    assert "10–11.5" in found[0].message and found[0].where == ["intensity", "sigma"]
+    assert "RAS_ATTENUATOR_PRESENT" not in [d.code for d in notes]
 
 
 def test_choosing_a_scan_and_enumerating_them_are_two_halves_of_one_fact():
@@ -3322,7 +3319,9 @@ def test_a_zip_that_is_not_a_rasx_is_not_claimed(tmp_path):
 
 def test_the_attenuator_column_is_reported_here_exactly_as_in_ras(tmp_path):
     """One vendor's unstated convention, not one format's — so the two
-    containers share the contract and the code."""
+    containers share the contract and the code.  No specification states whether
+    column 2 is already corrected for the factor, and applying it twice or not at
+    all are both wrong, so the reader says which points a changing one affects."""
     p = write_rasx(tmp_path / "attn.rasx", [dict(
         rows=[(10.0, 5.0, 1.0), (10.02, 6.0, 10.0), (10.04, 7.0, 1.0)])])
 
@@ -3330,7 +3329,9 @@ def test_the_attenuator_column_is_reported_here_exactly_as_in_ras(tmp_path):
     data = rx.read_pattern(p, diagnostics=notes)
 
     assert data.intensity == [5.0, 6.0, 7.0]          # never applied
-    assert "RAS_ATTENUATOR_PRESENT" in [d.code for d in notes]
+    (found,) = [d for d in notes if d.code == "RAS_ATTENUATOR_PRESENT"]
+    assert "10.02" in found.message and "2 values" in found.message
+    assert found.where == ["intensity", "sigma"]
 
 
 def test_a_rocking_curve_in_a_rasx_is_refused_on_the_vendors_vocabulary(tmp_path):

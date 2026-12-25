@@ -1094,6 +1094,9 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     ``.m41`` states no cell for the phase, the ``.m50`` cell is taken
     (``JANA_NOT_CARRIED``).
 
+    **The phase scale is a start value**, 1e-3 on every build.  Jana's, on
+    ``model.scale``, is on its own normalisation and is not copied.
+
     **The refinement keys are parsed and not yet carried** (WP-2341): every
     parameter of the built structure is left to the plan (``vary=None``),
     whatever its key says.  The keys stay on the model, on each atom, on the
@@ -1332,7 +1335,7 @@ def _report_build(model: JanaModel, chosen: JanaPhase, label: str, labels: list[
     ``labels`` are the built atoms' own, and every other list names an atom by
     its index in them.
 
-    Keys on fully fixed sites, the seeded scale and the two print-box repairs
+    Keys on fully fixed sites and the two print-box repairs
     are infos of their own; ``JANA_NOT_CARRIED``
     is left with the omissions that differ from file to file, and is emitted
     only when one is left.
@@ -1384,10 +1387,3 @@ def _report_build(model: JanaModel, chosen: JanaPhase, label: str, labels: list[
             level="info", code="JANA_NOT_CARRIED",
             message=(f"{named}: phase {label!r} was built without: "
                      + "; ".join(not_carried) + ".")))
-    diagnostics.append(Diagnostic(
-        level="info", code="JANA_SCALE_NOT_COMPARABLE",
-        message=(f"{named}: phase {label!r} was built without: the scale, "
-                 f"seeded at 1e-3 (the .m40 states "
-                 f"{model.scale.values if model.scale else None})."),
-        suggestion="Refine the scale before you trust it.",
-        where=["phases.0.scale"]))

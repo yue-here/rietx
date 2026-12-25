@@ -382,10 +382,10 @@ The codes are an open vocabulary on purpose, so a new correction ships with the 
 Read them before the statistics, every time.
 
 A pair that stays correlated through a plan's stages gives one `HIGH_CORRELATION` finding, with the worst |ρ| kept and every stage it fired in named in the message.
-`FLAT_DIRECTION` is merged across stages the same way.
+`FLAT_DIRECTION` is read off the answer alone, since it says not to quote the pair.
 `RefinementResult.diagnostics` keeps every finding.
 A printed result shows at most ten `HIGH_CORRELATION` rows, worst first, and at most ten `FLAT_DIRECTION` rows.
-Past each cap a `HIGH_CORRELATION_OMITTED` or `FLAT_DIRECTION_OMITTED` row gives the omitted count and points at `RefinementResult.diagnostics`, which keeps every row.
+Past each cap one line gives the count left out and points at `RefinementResult.diagnostics`, which keeps every row.
 
 (printing-a-result)=
 

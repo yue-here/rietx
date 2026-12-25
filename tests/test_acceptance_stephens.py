@@ -317,7 +317,7 @@ def test_brucite_improvement_is_justified_but_leaves_the_physical_cone(
     #    cone, and the guard can.
     fired = [d for d in ani.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
     assert fired, "the out-of-cone refinement was not reported"
-    assert fired[-1].where == ["phases.0.microstrain"]
+    assert fired[-1].where == ["phases.0.microstrain", "phases.0.scale"]
     assert not [d for d in iso.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
 
     # the offending direction: hk0 is pushed to zero strain while 00l broadens.

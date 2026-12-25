@@ -1542,7 +1542,7 @@ class CompiledPhase:
     tt_primary: np.ndarray | None = None  # (N,)
     fwhm_primary: np.ndarray | None = None  # (N,)
     # True where no emission line's compile-time centre lies on the fitted
-    # data (``PawleyBlock.off_data``; None outside pawley mode)
+    # data (``PawleyBlock.off_data``; None on a phase fitted from its structure)
     off_data: np.ndarray | None = None  # (N,) bool
     # the reflections whose d agree in every cell of the setting
     # (``symmetry.lattice_coincidences``), local indices: each list is one
@@ -6009,15 +6009,18 @@ class PawleyBlock:
 
     def member_stderr(self, ip: int) -> np.ndarray | None:
         """Phase ip's per-reflection esds: its column's for a reflection alone,
-        ``inf`` for a member of a merged group, whose own value the data never
-        measured (the absent esd's spelling, ``LSQOutcome.discarded``)."""
+        ``inf`` where the data never measured the value (the absent esd's
+        spelling, ``LSQOutcome.discarded``): a member of a merged group, and a
+        reflection centred off the data, whose esd is the ridge's
+        (:attr:`off_data`)."""
         if self.stderr is None:
             return None
         a, b = self.phase_slices[ip]
         r0, r1 = self.refl_slices[ip]
-        sd = np.asarray(self.stderr, dtype=np.float64)
+        sd = np.array(self.stderr, dtype=np.float64)
+        sd[self.off_data] = np.inf
         if r1 - r0 == b - a:
-            return sd[a:b].copy()
+            return sd[a:b]
         out = sd[self.refl_col[r0:r1]].copy()
         out[self.share[r0:r1] != 1.0] = np.inf
         return out
@@ -7474,9 +7477,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             cp.hkl_intensity = np.full(n, flat_intensity_start(y_obs))
             # a Le Bail partition solves each group as one variable (WP-2316)
             cp.lattice_groups = _lattice_merge_groups(group, cp)
+            # what either method leaves unmeasured: Pawley ridges it, Le Bail
+            # leaves it at the flat start or at a tail's share
+            cp.off_data = ~on_data
         if pm == "pawley":
             cp.tt_primary, cp.fwhm_primary = tt_primary, fwhm_primary
-            cp.off_data = ~on_data
         # March-Dollase preferred orientation acts on *calculated* structure-
         # factor intensities, so it is a Rietveld-mode correction only — Le Bail
         # and Pawley intensities are empirical and would absorb it.  Freeze the

@@ -11,6 +11,7 @@ Two structures on purpose:
 
 from __future__ import annotations
 
+import csv
 from pathlib import Path
 
 import numpy as np
@@ -861,7 +862,7 @@ def fap_series(n: int, span: int = 10) -> list[PatternData]:
     return out
 
 
-def test_pawley_intensity_centred_off_the_data_stays_bounded():
+def test_pawley_intensity_centred_off_the_data_stays_bounded(tmp_path):
     """WP-1459 (issue #440): a reflection whose every line is centred past the
     last channel meets the data only through a tail, and as a free linear
     column it refined to 1.45e8 against a median of 81.  The list keeps it
@@ -890,8 +891,7 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
     ridge = R[-len(off_cols):]
     assert (np.count_nonzero(ridge, axis=1) == 1).all()
     assert sorted(np.flatnonzero(ridge.any(axis=0))) == off_cols
-    # ...and the result names them, once for the phase (the review of #453):
-    # a caller exporting intensities must see which ones are the ridge's
+    # ...and the result names them, once for the phase (the review of #453)
     ridged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OFF_DATA_RIDGED"]
     assert len(ridged) == 1 and ridged[0].level == "info"
     name = ref.structure.phases[0].name
@@ -900,6 +900,55 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
                 for c in off_cols]
     assert ridged[0].where == expected
     assert any("(6, 0, 2)" in w for w in ridged[0].where)
+    assert "leaves them blank" in ridged[0].message
+
+    # the table leaves exactly those blank, on every line, and so does its CSV
+    blank = {hkl[k] for k in np.flatnonzero(off)}
+    rows = ref.reflection_table()
+    assert {(r.h, r.k, r.l) for r in rows if r.intensity is None} == blank
+    for r in rows:
+        assert (r.intensity is None) == ((r.h, r.k, r.l) in blank)
+        assert (r.relative_intensity is None) == (r.intensity is None)
+    ref.write_reflection_table(tmp_path / "r.csv")
+    with (tmp_path / "r.csv").open(newline="", encoding="utf-8") as fh:
+        written = list(csv.DictReader(fh))
+    assert {(int(w["h"]), int(w["k"]), int(w["l"])) for w in written
+            if w["intensity"] == w["relative_intensity"] == ""} == blank
+
+    # the history keeps the number a restore starts from, under an infinite
+    # esd, and a stored step reads it back
+    node = ref.history[ref._head_id]
+    state, = type(node).model_validate_json(node.model_dump_json()).state.reflections
+    assert np.isfinite(state.intensity).all()
+    np.testing.assert_array_equal(state.intensity, cp.hkl_intensity)
+    merged = {tuple(h) for g in state.merged_groups for h in g.hkl}
+    assert {tuple(h) for h, sd in zip(state.hkl, state.stderr, strict=True)
+            if np.isinf(sd)} == blank | merged
+    for g in state.merged_groups:
+        assert np.isinf(g.stderr) == (tuple(g.hkl[0]) in blank)
+    assert any(tuple(g.hkl[0]) in blank for g in state.merged_groups)
+
+
+def test_a_le_bail_intensity_centred_off_the_data_is_blank():
+    """Le Bail holds a reflection no line of which is centred on the data at
+    its flat start or at its share of a tail: the fluorapatite (6 0 2) at
+    75.44° read 214 against a phase median of 67, on data ending at 74.99°.
+    The table leaves it blank, as a Pawley fit's does."""
+    from rietx import Structure
+
+    data = fap_series(1)[0]
+    ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False))
+    ref.fit(data, mode="lebail", plan="profile_only")
+    first = {}
+    for r in ref.reflection_table():        # line 0 is the lower 2θ of the two
+        first.setdefault((r.h, r.k, r.l), r)
+    lo, hi = data.two_theta[0], data.two_theta[-1]
+    off = {h for h, r in first.items() if not lo <= r.two_theta <= hi}
+    assert (6, 0, 2) in off
+    assert {(r.h, r.k, r.l) for r in ref.reflection_table()
+            if r.intensity is None} == off
+    state, = ref.history[ref._head_id].state.reflections
+    assert state.stderr is None and np.isfinite(state.intensity).all()
 
 
 @pytest.mark.parametrize("floor", ["binds", "off"])

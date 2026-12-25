@@ -1165,9 +1165,8 @@ def test_the_missing_qpa_arrives_as_a_diagnostic_naming_the_dead_scales(
 
 
 def test_a_stage_that_stopped_on_its_budget_is_surfaced_as_a_diagnostic():
-    # StageResult.status has always carried "max_iter"; what was missing is a
-    # diagnostic, because the *result's* status is the last stage's and can
-    # still read "converged"
+    # the last stage alone: every reported value comes from its solve, and an
+    # earlier stage's stop is StageResult.status (WP-2004)
     from rietx.refine import _max_iter_diagnostics
     from rietx.schemas.results import StageResult
 
@@ -1181,9 +1180,27 @@ def test_a_stage_that_stopped_on_its_budget_is_surfaced_as_a_diagnostic():
                                  stage("profile", "max_iter")])
     assert [d.code for d in one] == ["STAGE_MAX_ITER"]
     assert "'profile'" in one[0].message and "iteration budget" in one[0].message
+    assert _max_iter_diagnostics([stage("scale", "max_iter"),
+                                  stage("profile", "converged")]) == []
 
-    both = _max_iter_diagnostics([stage("scale", "max_iter"),
-                                  stage("profile", "max_iter")])
-    assert "'scale', 'profile'" in both[0].message
-    assert "iteration budgets" in both[0].message
+
+def test_a_budget_stop_is_said_for_the_stage_a_fixed_value_came_from():
+    """A ``turn_off`` leaves a path at the value an earlier stage gave it, and
+    the closing stage fixes it again rather than solving it (WP-2208), so that
+    earlier stage's stop is the answer's (WP-2004)."""
+    from rietx.refine import _answer_stages, _max_iter_diagnostics
+    from rietx.schemas.results import StageResult
+
+    def stage(name, status="converged", freed=(), fixed=()):
+        return StageResult(name=name, status=status, n_iterations=1, cost_initial=1.0,
+                           cost_final=1.0, freed=list(freed), fixed=list(fixed))
+
+    run = [stage("scale", "max_iter", ["s"]), stage("widths", "max_iter", ["w"]),
+           stage("cell", freed=["a"], fixed=["w"]), stage("closing", fixed=["w"])]
+    assert [s.name for s in _answer_stages(run)] == ["widths", "closing"]
+    (d,) = _max_iter_diagnostics(run)
+    assert "'widths'" in d.message and "'scale'" not in d.message
+    # freed again by a later stage, the value is that stage's
+    again = [*run[:3], stage("widths_again", freed=["w"]), stage("closing")]
+    assert _max_iter_diagnostics(again) == []
 

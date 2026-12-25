@@ -384,4 +384,4 @@ def test_the_flat_pair_is_told_to_tie_and_not_to_stage(paths, tie):
     said = next(d for d in _guard_diagnostics(guard)
                 if d.code == "FLAT_DIRECTION").suggestion
     assert ("tie_equal" in said, "unequal values" in said) == (tie, tie)
-    assert ("or free them in different stages" in said) is not tie
+    assert ("Fix one at an independently known value" in said) is not tie

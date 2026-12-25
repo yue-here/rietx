@@ -140,7 +140,7 @@ class Stage:
     #: the measured worst-case trial-point rejection rate so a stage needing
     #: max_iter genuine iterations is never cut short.  A runaway guard, never
     #: a timer: every converging fit measured stays an order of magnitude
-    #: inside it, and a stage that hits it reports STAGE_MAX_ITER.
+    #: inside it, and a stage that hits it says so in its status.
     max_iter: int = 100
     #: this stage's own ftol (relative cost-decrease termination), overriding
     #: whatever schedule the plan sets.  ``None`` = take it from the plan

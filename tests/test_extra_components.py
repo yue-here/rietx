@@ -2209,13 +2209,13 @@ def test_a_declared_peak_the_data_cannot_see_says_so():
                             ["instrument.extra_components.*"])
 
     codes = [d.code for d in result.diagnostics]
-    assert "EXTRA_PEAK_NO_INTENSITY" in codes
     assert "EXTRA_PEAK_ON_REFLECTION" not in codes
 
-    fired = next(d for d in result.diagnostics
-                 if d.code == "EXTRA_PEAK_NO_INTENSITY")
-    assert any(p.endswith(".center") for p in fired.where)
-    assert any(p.endswith(".area") for p in fired.where)
+    # one cause, one finding: the floor's, whose advice names the centre
+    # (WP-2004; ``EXTRA_PEAK_NO_INTENSITY`` was a second one)
+    fired = next(d for d in result.diagnostics if d.code == "FLOOR_HIT"
+                 and d.where == ["instrument.extra_components.0.area"])
+    assert "centre" in fired.suggestion and "Remove the component" in fired.suggestion
 
     rows = {p.path.rsplit(".", 1)[1]: p for p in result.parameters
             if p.path.startswith("instrument.extra_components.0.")}
@@ -2224,34 +2224,24 @@ def test_a_declared_peak_the_data_cannot_see_says_so():
     assert rows["center"].stderr is None          # unmeasured, not precise
 
 
-@pytest.mark.parametrize("area, lo, floored, fires", [
-    (1e-6, 0.0, True, True),      # TRF's stopping point, the floor carried load
-    (1e-6, 0.0, False, False),    # the same number, the bound test declined
-    (0.0, 0.0, False, True),      # stored as zero reads as zero
-    (-2.0, -5.0, False, True),    # off below its identity, not "at" a bound
-    (5.0, 5.0, False, False),     # on a positive bound: BOUND_HIT, counts remain
+@pytest.mark.parametrize("area, floored, says", [
+    (1e-6, True, False),      # TRF's stopping point, the floor carried load
+    (1e-6, False, True),      # the same number, the bound test declined
+    (0.0, False, False),      # nothing drawn, so nothing shares the reflection
 ])
-def test_no_intensity_is_the_bound_tests_floor_and_not_a_distance(
-        area, lo, floored, fires):
-    """WP-2141: ``EXTRA_PEAK_NO_INTENSITY`` reads ``FLOOR_HIT``.
-
-    The default LM driver lands a floored area on 0.0.  ``solver="trf"``
-    stops strictly inside the box, so a distance window of the function's
-    own could disagree with the finding beside it.  The rule is pinned here
-    directly, on numbers no solver chose.
-    """
+def test_a_floored_peak_shares_no_reflection(area, floored, says):
+    """WP-2141: whether a peak is at zero is ``FLOOR_HIT``'s answer, never a
+    distance of this function's own, since ``solver="trf"`` stops strictly
+    inside the box.  Pinned directly, on numbers no solver chose."""
     from rietx.refine import _extra_peak_diagnostics
 
     peak = make_peak(center=40.0, span=0.4, area=Parameter(
-        value=area, min=lo, vary=True, unit="counts*deg"))
+        value=area, min=0.0, vary=True, unit="counts*deg"))
     _s, _i, _d, table, model = _peak_state(peak)
-    values = table.decode(table.x0())
-    area_path = "instrument.extra_components.0.area"
-    floors = {area_path} if floored else set()
-
-    found = _extra_peak_diagnostics(model, values, {}, table, floors=floors)
-    assert [d.code for d in found] == (
-        ["EXTRA_PEAK_NO_INTENSITY"] if fires else [])
+    floors = {"instrument.extra_components.0.area"} if floored else set()
+    found = _extra_peak_diagnostics(model, table.decode(table.x0()),
+                                    {"LaB6": [40.0]}, floors=floors)
+    assert [d.code for d in found] == (["EXTRA_PEAK_ON_REFLECTION"] if says else [])
 
 
 def _floor_plan() -> PlanSpec:
@@ -2279,9 +2269,8 @@ def test_either_driver_reports_a_declared_peak_on_its_floor(solver):
 
     Only the area is freed.  The peak sits on a LaB6 line the phase already
     fits, so the fit drives the area to its floor of zero.  Where TRF stops
-    above that floor moves with platform libm, so the test pins the decision.
-    The code fires exactly where the area is stored at or below zero or
-    ``FLOOR_HIT`` names it, and a replay of the node reads the recorded
+    above that floor moves with platform libm, so the test pins the decision:
+    ``FLOOR_HIT`` names the area, and a replay of the node reads the recorded
     finding the same way.  ``_floor_plan`` says why its stage stops early.
     """
     from rietx.refine import replay
@@ -2298,13 +2287,10 @@ def test_either_driver_reports_a_declared_peak_on_its_floor(solver):
 
     area_path = "instrument.extra_components.0.area"
     for res in (result, again):
-        area = next(p.value for p in res.parameters if p.path == area_path)
         floors = {p for d in res.diagnostics if d.code == "FLOOR_HIT"
                   for p in d.where}
-        fired = any(d.code == "EXTRA_PEAK_NO_INTENSITY"
-                    for d in res.diagnostics)
-        assert fired == (area <= 0.0 or area_path in floors), (solver, area)
-    assert any(d.code == "EXTRA_PEAK_NO_INTENSITY" for d in result.diagnostics)
+        assert floors == {area_path}, solver
+        assert "EXTRA_PEAK_ON_REFLECTION" not in {d.code for d in res.diagnostics}
 
 
 @pytest.mark.parametrize("solver", ["lm", "trf"])
@@ -2335,14 +2321,12 @@ def test_a_joint_fit_judges_a_declared_peak_after_the_bound_test(solver):
 
     floors = {p for d in joint.diagnostics if d.code == "FLOOR_HIT"
               for p in d.where}
-    fired = []
-    for h, hist in enumerate(joint.patterns):
-        scoped = f"pattern.{h}.instrument.extra_components.0.area"
-        area = next(p.value for p in joint.parameters if p.path == scoped)
-        fired.append(any(d.code == "EXTRA_PEAK_NO_INTENSITY"
-                         for d in hist.diagnostics))
-        assert fired[h] == (area <= 0.0 or scoped in floors), (solver, h, area)
-    assert fired == [True, False], solver
+    # the peak that is there shares its counts with the reflection; the floored
+    # one draws nothing to share
+    shares = [any(d.code == "EXTRA_PEAK_ON_REFLECTION" for d in hist.diagnostics)
+              for hist in joint.patterns]
+    assert floors == {"pattern.0.instrument.extra_components.0.area"}, solver
+    assert shares == [False, True], solver
 
 
 def test_a_declared_peak_on_a_predicted_line_is_named_as_a_degeneracy():
@@ -2575,7 +2559,7 @@ def test_a_declared_peak_unclaims_the_two_instrument_paths_it_widens():
 
 
 def test_an_inert_declaration_is_not_reported_as_having_refined_to_nothing():
-    """`EXTRA_PEAK_NO_INTENSITY` is about what the *fit* did.
+    """A finding about a floored area is about what the *fit* did.
 
     A declared peak's area defaults to 0 and stays there unless a stage frees
     it, which is the ordinary case — declare now, free later, or never.  Firing
@@ -2592,8 +2576,8 @@ def test_an_inert_declaration_is_not_reported_as_having_refined_to_nothing():
     result = ref.fit(data, plan=rx.RefinementPlan(stages=[
         rx.Stage(name="bkg", turn_on=["instrument.background.*"], max_iter=2)]))
 
-    assert not [d for d in result.diagnostics
-                if d.code.startswith("EXTRA_PEAK")]
+    assert not [d for d in result.diagnostics if d.code.startswith("EXTRA_PEAK")
+                or any("extra_components" in p for p in d.where)]
 
 
 def test_the_cif_background_description_counts_humps_only():

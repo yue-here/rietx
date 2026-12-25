@@ -323,7 +323,8 @@ class MergedGroup(Base):
     Their d-spacings agree in every cell the space group allows, such as cubic
     (3 3 3) and (5 1 1), or (h k l) and (k h l) under 4/m, so the pattern
     measures only their sum.  ``intensity`` is that sum and ``stderr`` its esd
-    from the fit, ``None`` before one has run.  No member has a measured
+    from the fit, ``None`` before one has run and ``inf`` where the group is
+    centred off the data.  No member has a measured
     intensity of its own.
     """
 
@@ -363,7 +364,12 @@ class ReflectionState(Base):
     satellite_order: list[int] | None = None
     intensity: list[float] = Field(default_factory=list)  # (N,)
     kind: Literal["lebail_extracted", "pawley_refined"] = "lebail_extracted"
-    stderr: list[float] | None = None  # Pawley has esds; Le Bail does not
+    #: Pawley has esds; Le Bail does not.  ``inf`` where the data never measured
+    #: the row: a merged group's member, or a reflection centred off the data,
+    #: whose ``intensity`` is the restraint's and is kept to seed a restore.
+    #: Under Le Bail nothing here marks such a reflection; the reflection
+    #: table leaves it blank
+    stderr: list[float] | None = None
     varied: bool = False  # were these free in θ?
     #: Pawley only: the phase's lattice-merged groups (WP-2315), written by
     #: ``refine._extract_reflections``.  A member's own ``intensity`` row is

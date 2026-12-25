@@ -92,7 +92,10 @@ class ReflectionRow:
     Both are ``None`` on a phase that states a cell and no atoms
     (:func:`~rietx.schemas.structure.lebail_scaffold`), except where a Le Bail
     or Pawley fit supplied the intensity: its positions are right and nothing
-    says how strong its lines are.
+    says how strong its lines are.  ``intensity`` is ``None`` too where a Le
+    Bail or Pawley fit has no emission line of the reflection centred on its
+    data (:attr:`CompiledPhase.off_data`): what the fit holds there is its
+    start, a tail's share or the restraint's pull, and no measurement.
 
     **On a phase carrying moments, ``f_squared`` is not that |F|²** (issue
     #613).  The intensity is built from ⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩, and on a
@@ -239,7 +242,10 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         group_of = _merged_group_numbers(model, ip, len(hkl))
         # computed from the placeholder atom of a cell-only phase, |F|² and the
         # intensity say nothing about any substance
-        unknown = cp.mode == "rietveld" and needs_atoms(structure.phases[ip])
+        unknown = np.full(len(hkl), cp.mode == "rietveld"
+                          and needs_atoms(structure.phases[ip]))
+        if cp.off_data is not None:
+            unknown |= cp.off_data
 
         def _emit(peaks, f2, component: str) -> None:
             # ``f2`` is a list, one array per line, where the lines each have
@@ -256,7 +262,7 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                         d=float(d[j]), two_theta=float(pos[j]),
                         multiplicity=int(mult[j]),
                         f_squared=None if own is None else float(own[j]),
-                        intensity=None if unknown else float(intensity[j]),
+                        intensity=None if unknown[j] else float(intensity[j]),
                         satellite_order=0 if order is None else int(order[j]),
                         component=component, phase_index=ip,
                         merged_group=group_of[j],
@@ -279,7 +285,7 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                 # a satellite carries no nuclear structure factor, and this is
                 # the same masked quantity the forward model folded into the
                 # intensity
-                f2 = (None if unknown
+                f2 = (None if needs_atoms(structure.phases[ip])
                       else model._nuclear_f2(ip, d, values, cell)
                       if cp.line_sites is None
                       else model._line_f2(ip, d, values, cell))

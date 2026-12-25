@@ -270,22 +270,25 @@ def restate_in_hexagonal_axes(phase, fmt: str):
     return phase.model_copy(update=update), True
 
 
-def rhombohedral_restated_diagnostic(where: list[str], code: str,
-                                     program: str) -> Diagnostic:
-    """The report a writer makes for each phase :func:`restate_in_hexagonal_axes` moved."""
+def rhombohedral_restated_diagnostic(*, where: list[str], level: str, code: str,
+                                     program: str, lost: str, line: str,
+                                     suggestion: str = "") -> Diagnostic:
+    """The report a writer makes for each phase :func:`restate_in_hexagonal_axes` moved.
+
+    ``lost`` is what this writer's file does with the restated parameters: a
+    ``.pcr`` states them held, and a phase CIF states no refine flag for any phase.
+    ``line`` is the export dialog's words for the same (WP-2378).
+    """
     from ..io.projects.export_loss import record
 
     for path in where:
-        # the export dialog's line (WP-2378): every value crosses, held
-        record(path, "Rhombohedral axes", "as hexagonal, all held")
+        record(path, "Rhombohedral axes", line)
     return Diagnostic(
-        level="warning", code=code, where=list(where),
+        level=level, code=code, where=list(where),
         message=(f"{len(where)} phase(s) were on rhombohedral axes and are "
                  f"written for {program} in hexagonal axes "
-                 f"(a, a, c, 90, 90, 120). Every lattice parameter and "
-                 f"coordinate is held, and the scale is divided by 9."),
-        suggestion=f"Free the hexagonal parameters you mean to refine in "
-                   f"{program}.")
+                 f"(a, a, c, 90, 90, 120). {lost}"),
+        suggestion=suggestion)
 
 
 def refuse_magnetic_phase(phase, fmt: str, why: str | None = None) -> None:

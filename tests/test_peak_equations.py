@@ -260,7 +260,7 @@ def test_a_fraction_beside_an_intensity_factor_says_it_reads_the_scale_alone():
     (diag,) = _qpa_intensity_factor_diagnostics(structure, values, model, [],
                                                 lambda p: p)
     assert diag.code == "QPA_INTENSITY_FACTOR"
-    assert diag.where == ["phases.0.peak_equations.0"]
+    assert diag.where == ["phases.0.scale"]
     assert "by 0.7 to 1 (mean 0.74)" in diag.message and 0.7 < diag.value < 1.0
     # intensity = scale × factor, so the scale absorbs 1/mean: too high
     assert "too high by about 1/0.74 = 1.4×" in diag.message

@@ -4503,17 +4503,20 @@ def read_topas_inp(path: str | Path, *,
         # structure, and the constructs in between used to be dropped exactly as
         # silently as the ones that do not matter. One diagnostic per stance,
         # not per keyword — a file stating six convolutions is one partial
-        # import, and a caller reading a message wants the feature's name.
-        if model.coverage.reported:
+        # import, and a caller reading a message wants the feature's name. Only
+        # a construct whose loss changes the numbers is warned of: every file
+        # states a peak shape, and rietx fits its own (`Feature.changes_numbers`).
+        lost = tuple(h for h in model.coverage.reported
+                     if h.feature.changes_numbers)
+        if lost:
             diagnostics.append(Diagnostic(
                 level="warning", code="TOPAS_FEATURES_NOT_IMPORTED",
                 message=(f"{path}: this import is partial. The file states "
-                         f"{model.coverage.summary_of(model.coverage.reported)}"
+                         f"{model.coverage.summary_of(lost)}"
                          f", and none of it reaches the built structure."),
-                suggestion="Read model.coverage for the list and "
-                           "model.phases for what the file states.",
-                where=[f"coverage.reported.{h.feature.name}"
-                       for h in model.coverage.reported]))
+                suggestion="Restate each in rietx before you quote a fraction, "
+                           "Biso, occupancy or coordinate as the file's model.",
+                where=[f"coverage.reported.{h.feature.name}" for h in lost]))
         if model.coverage.unread_calls:
             names = ", ".join(f"{n}(…)" for n in model.coverage.unread_calls)
             diagnostics.append(Diagnostic(
@@ -6549,7 +6552,8 @@ def from_structure(structure: Structure, *,
     if diagnostics is not None:
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
-            structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS"))
+            structure, level="info", code="TOPAS_SPECIES_WRITTEN_NEUTRAL",
+            program="TOPAS"))
         diagnostics.extend(_not_written_diagnostics(stated))
         if stated is not structure:
             # the restated copies are written held (WP-1911)
@@ -6769,7 +6773,8 @@ def _refined_diagnostics(structure: Structure, instrument,
     from ...crystallography.scattering import written_neutral_diagnostics
 
     out = written_neutral_diagnostics(
-        structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS")
+        structure, level="info", code="TOPAS_SPECIES_WRITTEN_NEUTRAL",
+        program="TOPAS")
     out += _not_written_diagnostics(structure, whole=instrument is not None)
     if instrument is not None and pattern is None:
         out += _no_pattern_diagnostics(instrument)

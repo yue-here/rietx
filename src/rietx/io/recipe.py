@@ -201,7 +201,7 @@ class Recipe:
                          two_theta_limits=recipe.limits)
 
     ``diagnostics`` carries every field dropped, every convention assumed and
-    every value re-seeded — it is the channel the refusals' quieter half goes
+    every held value re-seeded — it is the channel the refusals' quieter half goes
     down, and a caller that ignores it is not being told what was changed.
     """
 
@@ -302,6 +302,11 @@ def read_recipe(source: str | Path | dict,
     :class:`Recipe` carries them too, so the argument is for a caller
     accumulating across several reads.
 
+    A phase scale is never the recipe's: each program normalises its own, so
+    every scale starts matched to the data's total intensity, split evenly
+    between the phases.  One the recipe holds fixed stays at that start, and
+    ``RECIPE_SCALE_RESEEDED`` warns.
+
     Raises :class:`RecipeError` — a ``ValueError`` — naming the file and the
     field, for anything this package cannot represent.  See the module
     docstring for the list and the reason behind each.
@@ -334,7 +339,7 @@ def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
     version = str(doc.get("schema_version", ""))
     if version not in KNOWN_SCHEMA_VERSIONS:
         diags.append(Diagnostic(
-            level="warning", code="RECIPE_SCHEMA_UNTESTED",
+            level="info", code="RECIPE_SCHEMA_UNTESTED",
             message=(
                 f"The recipe declares schema_version {version!r}, and this "
                 f"reader was checked against "
@@ -1384,10 +1389,11 @@ def _split(key: str, spec: dict | None, block_key: str, magnitude_key: str,
            diags) -> None:
     """One GSAS-II (magnitude, ``LG_eta``) pair → this package's two halves.
 
-    A half that starts at its off state is left **fixed and said**, not freed:
-    the recipe's own η stands, the magnitude refines, and the fit runs one
-    parameter short of the reference with a ``warning`` naming it.  The split
-    is the reason.  The two reference engines disagree about η by more than
+    A half that starts at its off state is left **fixed**, not freed: the
+    recipe's own η stands and the magnitude refines.  Where the recipe flags η
+    too the fit runs one parameter short of the reference, and a ``warning``
+    names it; with the magnitude flagged alone the counts agree.  The split is
+    the reason.  The two reference engines disagree about η by more than
     any fit here would settle (one returns η = 0.078, the other 1.5e4, outside
     [0, 1] entirely), and on the one bundled recipe with such a half the data
     did not resolve it either.  Freed on DRX_33 (WP-1938, macOS arm64), three
@@ -1432,21 +1438,25 @@ def _split(key: str, spec: dict | None, block_key: str, magnitude_key: str,
     lor.vary = free and lor.value > 0.0
     gauss.vary = free and gauss.value > 0.0
     for attr, param in ((lor_attr, lor), (gauss_attr, gauss)):
-        if free and not param.vary:
+        if mag_vary and eta_vary and not param.vary:
             diags.append(Diagnostic(
                 level="warning", code="RECIPE_FLAG_DROPPED",
                 message=(
-                    f"{base} is flagged for refinement, but LG_eta = {share:g} "
-                    f"puts phases.*.{attr} at its off state, so it is held "
-                    f"fixed."),
+                    f"{base} flags the magnitude and LG_eta for refinement, but "
+                    f"LG_eta = {share:g} puts phases.*.{attr} at its off state, "
+                    f"so it is held fixed."),
                 where=[f"phases.*.{attr}"]))
-    if eta_vary and lor.vary and gauss.vary:
+    if lor.vary and gauss.vary:
+        flagged = [k for k, on in ((magnitude_key, mag_vary),
+                                   ("LG_eta", eta_vary)) if on]
         diags.append(Diagnostic(
             level="info", code="RECIPE_FLAG_TRANSLATED",
             message=(
-                f"{base}.LG_eta is flagged for refinement, so the recipe's "
-                f"(magnitude, eta) pair became two free coefficients: "
-                f"phases.*.{lor_attr} and phases.*.{gauss_attr}."),
+                f"{base} flags {' and '.join(flagged)} for refinement, so the "
+                f"recipe's (magnitude, eta) pair became two free coefficients: "
+                f"phases.*.{lor_attr} and phases.*.{gauss_attr}."
+                + ("" if len(flagged) == 2 else
+                   " That is one more than the reference engine frees.")),
             where=[f"phases.*.{lor_attr}", f"phases.*.{gauss_attr}"]))
 
 
@@ -1461,6 +1471,7 @@ def _seed_scales(structure: Structure, instrument: Instrument,
     recipe simply declares ``scale = 1``.  Carrying that 1 across would be a
     number that looks like a measurement and is not one — the
     ``RECIPE_BACKGROUND_RESEEDED`` case again, on the other linear parameter.
+    A flagged scale refines away from its start, so only a held one is said.
     """
     trimmed = pattern
     if limits is not None:
@@ -1473,14 +1484,19 @@ def _seed_scales(structure: Structure, instrument: Instrument,
                 two_theta=tth[keep].tolist(),
                 intensity=np.asarray(pattern.intensity)[keep].tolist(),
                 sigma=sigma)
-    ratio = seed_phase_scales(structure, instrument, trimmed)
-    diags.append(Diagnostic(
-        level="info", code="RECIPE_SCALE_RESEEDED",
-        message=(
-            f"The recipe's phase scale(s) were re-seeded to match the summed "
-            f"calculated intensity to the data (factor {ratio:.4g}, split "
-            f"evenly)."),
-        where=["phases.*.scale"], value=ratio))
+    seed_phase_scales(structure, instrument, trimmed)
+    held = [i for i, ph in enumerate(structure.phases) if not ph.scale.vary]
+    if held:
+        names = ", ".join(structure.phases[i].name for i in held)
+        start = float(structure.phases[held[0]].scale.value)
+        diags.append(Diagnostic(
+            level="warning", code="RECIPE_SCALE_RESEEDED",
+            message=(
+                f"The recipe holds the scale of {names} fixed, at a number in "
+                f"another program's units. It was replaced by {start:.4g}, which "
+                f"matches the data's total intensity split evenly between the "
+                f"phases, and no stage of the recipe's plan refines it."),
+            where=[f"phases.{i}.scale" for i in held], value=start))
 
 
 #: What GSAS-II puts in a size/strain block whose magnitude the recipe leaves

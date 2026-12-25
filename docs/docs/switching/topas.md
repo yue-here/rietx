@@ -316,11 +316,16 @@ apply_ties(ref, cons)
 
 The reader builds a `Structure` alone.
 The wavelength, the emission lines, the background terms and the data file it finds are on `model.stated`, so you can build the `Instrument` to match.
-Both calls that read a file take a `diagnostics=` list, and the reader says what it did not carry:
+`model.stated.coverage` lists what the file states and the import does not carry:
 
-```text
-TOPAS_FEATURES_NOT_IMPORTED | refined.inp: this import is partial. The file states peak profile (Finger_et_al, peak_type, pv_fwhm, pv_lor) [fluorapatite], and none of it reaches the built structure.
+```pycon
+>>> model.stated.coverage.summary()
+'peak profile (Finger_et_al, peak_type, pv_fwhm, pv_lor) [fluorapatite]'
 ```
+
+rietx fits its own peak shape, so nothing is owed here.
+Both calls that read a file also take a `diagnostics=` list.
+`TOPAS_FEATURES_NOT_IMPORTED` warns there of a construct whose loss changes a fraction, a displacement, an occupancy or a coordinate, such as a texture or an absorption correction.
 
 A construct the reader cannot carry without misrepresenting the file is refused by name.
 A rigid body, `occ_merge`, a stacking-fault phase and a time-of-flight dataset are refused, because the numbers read back fine and the model would be wrong.
@@ -340,7 +345,7 @@ The error names one construct and stops there, so it does not list what else the
 These steps port such an input:
 
 1. Call `rx.read_project_model(path, diagnostics=[])`.
-   If it returns, the `TOPAS_FEATURES_NOT_IMPORTED` diagnostics and `model.coverage` list what the import left out.
+   If it returns, `model.stated.coverage` lists what the import left out, and `TOPAS_FEATURES_NOT_IMPORTED` names what of it changes the numbers.
    The ZrMo₂O₈ ramp's input reads this way, as the first of its 68 runs, and `TOPAS_FIRST_RUN_READ` says so.
 2. If it raises, port from the input's text.
    Expand the macros and the loops first.

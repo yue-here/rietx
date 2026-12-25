@@ -1226,7 +1226,7 @@ def test_the_verb_exclusions_are_live_and_reasoned():
 #: reader.  None of them ever reaches ``result.diagnostics``, which is what
 #: makes a table of them a different lookup from the engine's — §7g exists for
 #: exactly that split, and WP-1103 appended two engine rows
-#: (``EXTRA_PEAK_ON_REFLECTION``, ``EXTRA_PEAK_NO_INTENSITY``) to the recipe
+#: (``EXTRA_PEAK_ON_REFLECTION`` one of them) to the recipe
 #: table where nothing caught it: the preamble above a table is prose, so a row
 #: filed under the wrong one is told to a reader in the wrong voice and travels
 #: with the wrong block the next time one moves.
@@ -1317,7 +1317,7 @@ def test_no_code_is_listed_twice_in_one_reference(path: Path):
 UNSOURCED_CLAIMS: dict[str, int] = {
     "SKILL.md": 14, "abstention.md": 14, "batch-operating.md": 3, "batch.md": 2,
     "diagnostics-gsas.md": 3, "diagnostics-indexing.md": 20,
-    "diagnostics-projects.md": 4, "diagnostics-reading.md": 10,
+    "diagnostics-projects.md": 3, "diagnostics-reading.md": 10,
     "diagnostics.md": 22, "history.md": 2, "judging.md": 7,
     "magnetic-interchange.md": 9, "magnetic.md": 11, "numbers.md": 4, "series.md": 12, "surprises.md": 7,
     "tof.md": 3, "watching.md": 7,
