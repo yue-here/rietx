@@ -1,9 +1,8 @@
 # WP-1952 — the xy reader says what it skipped
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — a pdCIF profile is claimed on its content under any suffix (PR #2558); naming pdCIF for the files that claim misses remains
+Milestone: unscheduled · Status: ✅ 2026-12-25 — the column reader reports the lines it skipped, refuses a decimal comma, honours a stated σ and names a powder CIF it cannot read as columns
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-10-11 — a decimal-comma file reads as a different pattern with no word, and a dropped mid-file row goes unreported; a fine step usually trips the duplicate-2θ refusal, and the reporter keeps their own reader
 
 ## Goal
 
@@ -120,10 +119,11 @@ documentation only.
 - [x] The pdCIF naming, the profiles the reader can read (issue #1449): a file of any
       suffix that opens with `data_` and has one loop of a 2θ and an intensity item is
       read by `pdcif` (`io/formats/pdcif.py::_looks_pdcif`, PR #2558).
-- [ ] The pdCIF naming, the rest: a time-of-flight or fixed-step pdCIF, or one whose loop
+- [x] The pdCIF naming, the rest: a time-of-flight or fixed-step pdCIF, or one whose loop
       starts past 64 kB, still reaches this reader under a suffix other than `.cif`.
       Where `xy` already refuses such a file, its message can name pdCIF. Refusing one it
-      reads today as columns is Yue's trigger (docs/rulings.md, 2026-12-22).
+      reads today as columns is Yue's trigger (docs/rulings.md, 2026-12-22). *(2026-12-25: the
+      message names it. What is read or refused is the same.)*
 
 ## Acceptance
 
@@ -143,6 +143,21 @@ same arrays and no new diagnostic.
 - Issue #1448, fixed by PR #1541.
 
 ## Handover log
+
+### 2026-12-25 — the refusal of a powder CIF with no columns names it (ghostshift runner)
+
+A powder CIF saved as `.txt` that holds no row of two numbers was refused with "no line reads as
+a row of numbers". The refusal now says that the file is a powder CIF, by its first `_pd_` item, and
+what to do: rename it to `.cif` if one loop holds 2θ and the intensity, else export it as columns.
+rietx reads no fixed-step or time-of-flight powder CIF.
+
+- *Unchanged.* What is read and what is refused. A time-of-flight powder CIF with plain numbers in its
+  loop still reads as columns under `.txt`, and is then refused for an axis past 180°. Refusing it
+  sooner, as a CIF, is Yue's call (docs/rulings.md, 2026-12-22), and nobody has asked for it.
+- *Test.* `tests/test_readers_robust.py::test_a_powder_cif_with_no_columns_is_named_as_one`: a fixed-step
+  file, a time-of-flight file with esds in parentheses, and a structure CIF, which is not called one.
+
+*Next*: none. Every task is done, so this WP is closed. Branch `small-fixes-b-1225`, no PR of its own.
 
 ### 2026-12-23 — a pdCIF profile is recognised by its content (PR #2558, ghostshift runner)
 

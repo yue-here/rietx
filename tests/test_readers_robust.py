@@ -742,6 +742,28 @@ def test_prose_with_quotes_is_not_called_quoted_fields(tmp_path):
         rx.read_pattern(path)
 
 
+def test_a_powder_cif_with_no_columns_is_named_as_one(tmp_path):
+    """A pdCIF the pdCIF reader does not claim reaches this one under ``.txt``
+    (WP-1952).  Where it has no row of numbers it is refused, naming the CIF."""
+    def refusal(text):
+        path = tmp_path / "profile.txt"
+        path.write_text(text, encoding="utf-8")
+        with pytest.raises(ValueError, match="no numeric data found") as err:
+            rx.read_pattern(path)
+        return str(err.value)
+
+    fixed_step = refusal("# made by hand\ndata_x\n_cell_length_a 4.0\n"
+                         "_pd_meas_2theta_range_min 10\n_pd_meas_2theta_range_max 12\n"
+                         "_pd_meas_2theta_range_inc 1\nloop_\n_pd_meas_counts_total\n10\n12\n9\n")
+    assert "a powder CIF (line 4: '_pd_meas_2theta_range_min')" in fixed_step
+    assert "rename the file to .cif" in fixed_step
+    flight_time = refusal("data_x\nloop_\n_pd_meas_time_of_flight\n"
+                          "_pd_proc_intensity_total\n1000 5(2)\n1100 6(2)\n")
+    assert "a powder CIF (line 3: '_pd_meas_time_of_flight')" in flight_time
+    # a structure CIF holds no powder item, and is not called a powder CIF
+    assert "a powder CIF" not in refusal("data_x\n_cell_length_a 4.0\n_cell_length_b 4.0\n")
+
+
 def test_a_file_of_comments_says_so(tmp_path):
     path = tmp_path / "comments.xy"
     path.write_text("# one\n! two\n' three\n", encoding="utf-8")
