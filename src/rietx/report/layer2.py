@@ -290,7 +290,9 @@ def compare_freed(restricted, full) -> FreedComparison:
 
     Both χ² are read on the peak windows ``full`` ended on, so
     ``chi2_restricted`` can differ by a few units from the χ² ``restricted``
-    reports on its own (:func:`_chi2_read_beside`).
+    reports on its own.  Each is read on its own windows where the two cannot
+    share them: a magnetic phase, a time-of-flight bank, a phase whose space
+    group changed, or peaks too broad for ``full``'s (:func:`_chi2_read_beside`).
 
     ΔBIC is :func:`delta_bic` at N/f², with f the restricted fit's
     ``esd_inflation`` (:func:`~rietx.optimize.statistics.effective_sample_size`),
@@ -353,7 +355,7 @@ def _chi2_read_beside(refinement, other) -> float:
     channel apart puts a peak's height at the cut into one χ² and not the
     other.  On synthetic pairs whose added parameter is truly zero, that alone
     moved the difference by 0.1-1.5 rms and by up to 3.7 (#2648); read on one
-    fit's windows, the same pairs were 0.02-0.6 off, most under 0.2.  One
+    fit's windows, the same pairs were 0.02-0.44 rms off.  One
     evaluation, no fit.  Structure-free intensities are extracted again there,
     as a result's own are.
 
@@ -576,10 +578,13 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
 #: evidence" band of Kass & Raftery (1995, *J. Am. Stat. Assoc.* **90**, 773),
 #: 2 ln B from 2 to 6.  An excess the margin hides is therefore smaller than
 #: the weakest difference that band counts as evidence, and cannot change a
-#: ΔBIC verdict.  Measured stopping noise between two converged fits of one
+#: ΔBIC verdict while χ²_red·f² is near 1 or above: ΔBIC changes by the excess
+#: over it.  Measured stopping noise between two converged fits of one
 #: nested pair is far smaller: 1.1e-7 relative on issue #1685's fixture, about
-#: 0.0006 in χ².  **Known limit:** that noise is relative, so it reaches 2
-#: near a χ² of 10⁷, where a converged pair can read unordered.  Rejected:
+#: 0.0006 in χ².  **Known limits:** a converged pair can read unordered near a
+#: χ² of 10⁷, since that noise is relative, and where a fit's Gaussian width sits
+#: on its floor.  Such fits of the CPD mixtures stopped up to 2.2 above their
+#: minimum and read converged (WP-1955).  Rejected:
 #: the solver's ``optimize.lm.FTOL``, 1e-9 relative, which sits below the
 #: measured noise between independently fitted arms; and GSAS-II's 1e-3
 #: relative stop, about 6 in χ² on that fixture, already "strong"
@@ -1112,7 +1117,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     (:func:`_judged`, WP-2220).
 
     An action none of whose paths can be freed here runs no trial, and
-    ``reason`` says why for each: the caller fixed every match, or the model
+    ``reason`` says why for each: every match is fixed or locked, or the model
     has none.  Beside a path the trial did free, ``reason`` names the pattern
     whose every match the caller fixed, as a plan's ``HOLD_BLOCKED_PLAN`` does.
     A path naming one fixed parameter outright raises.

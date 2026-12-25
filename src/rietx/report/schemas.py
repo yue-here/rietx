@@ -1117,7 +1117,8 @@ class FreedComparison(Base):
     #: the unreduced Σw·Δ² :func:`~rietx.report.delta_bic` takes, both read on
     #: the peak windows the fuller fit ended on.  ``chi2_full`` is that fit's
     #: ``Statistics.chi2`` times its own N − P; ``chi2_restricted`` can differ
-    #: from the restricted fit's by a few units, what its own windows cut
+    #: from the restricted fit's by a few units, what its own windows cut.  Two
+    #: fits that cannot share windows (``compare_freed``) keep their own
     chi2_restricted: float
     chi2_full: float
     esd_inflation: float | None = None
