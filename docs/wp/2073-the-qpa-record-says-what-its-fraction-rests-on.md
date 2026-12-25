@@ -243,9 +243,10 @@ The 1b docs recipe rests on one synthetic family and says so.
       why its esds are `None`, the `run_stage` trap, the values on `ref.structure`).
 - [x] The QPA-at-values API as ruled, documented in the manual partition.
 - [x] Tests (the issue's four cases as fixtures) + obs/calc/diff PNGs to `tests/output/`.
-- [ ] `refine._build_result`'s fallback for `conditional_on`, the recorded `BOUND_HIT` paths
+- [x] `refine._build_result`'s fallback for `conditional_on`, the recorded `BOUND_HIT` paths
       where no guard ran, is reached by no caller in the package (2026-12-23 entry). Remove it,
-      or have `replay` use it.
+      or have `replay` use it. *(2026-12-25: `replay` uses it since WP-1990's `7f2876647a`, for a step
+      drawn with its esds. No test failed without it, so one was added; the code stays.)*
 - [x] `conditional_on` names the phase's own scale where the answer did not refine it, and the
       table and trajectory follow (2026-12-24).
 - [ ] The support reading of a scale column that its phase's cell and width columns reproduce
