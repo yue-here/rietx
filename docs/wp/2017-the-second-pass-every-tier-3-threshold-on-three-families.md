@@ -901,6 +901,22 @@ No row this WP lists still names the second pass as owed.
 
 ## Handover log
 
+### 2026-12-25 (3rd session) — a fraction profile is measured to its end, and the give-up window stays at 100 (ghostshift runner)
+
+Nothing in the code changed. Two calls on `profile_fraction` that the two sessions below left open are settled by Claude, on a blind reading by the `decision-check` agent.
+Branch `slow-refit-1225c`, off `slow-refit-1225b`, merged into stack 14.
+
+- **A profile goes on measuring its range after a refit beats the fit by more than the cut.** Settled under Rule 1 and Rule 5 *Convention*: carry on, flag it with `fit_admissible`, report.
+  The shift lead first picked "finish the coarse grid, and solve no end", to save corundum 11 of its 27 minutes. The checker picked doing nothing, and a measurement on the guide's first NAC + CaF₂ profile reversed the lead's pick.
+  - That profile pins a strain width the fit never freed. The better refit there means a missing parameter, and the range is right: 1.548-1.624 wt %, against 1.552-1.623 once the width is freed.
+  - With the ends left unsolved it reads 1.599 to 1.599 wt %, which is the collapsed range the 24 December change removed. It saves 3 of 9 seconds.
+  - The grid alone does not see the lower minimum at all, and reads `fit_admissible` True.
+  - `profile_interval` does not stop early either. It walks both sides to the end, and the magnetic caller then withholds a modulus's interval.
+  - Alternatives: stop at the first better refit, with no range; finish the coarse grid; do that only where the pinned width was free in the fit, which serves one mixture; return the range as `None`.
+- **The give-up window stays at 100, the slow-descent rule's.** Settled under Rule 5 *Arithmetic accuracy* and *Direction*. A shorter one can drop a width the pattern admits, and on corundum 20 does so more often.
+  Alternatives: a window of 20 for these refits, 6 to 7 minutes faster on fluorite and 4 on zincite; no rule at all; an argument for the caller.
+- *Open, for the maintainer.* Where a refit beats the fit, `QPA_FRACTION_RANGE` advises reading it as an unmodelled background. In the guide's case the remedy is to free the width. He ruled that wording on 2026-11-17, so it stands.
+
 ### 2026-12-25 (2nd session) — corundum's profile, and refits that could not change the answer (ghostshift runner)
 
 `profile_fraction` on cpd-1a's corundum now finishes in 27 minutes. It took 39 before the two sessions, and over an hour after the first.
