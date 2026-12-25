@@ -286,6 +286,30 @@ is within 1 % of the cut. The profile reports how
 far its farthest admissible fraction lies from the fit's, in units of
 $1.96\,\sigma_W$, and no threshold turns that distance into a verdict.
 
+A refit stops when its $\chi^2$ is known well enough for the question. At each
+accepted point the undamped Gauss-Newton step $\Delta$ predicts how far $\chi^2$ can still fall, and
+the refit ends once
+
+```{math}
+:label: est-profile-stop
+
+2\,\Delta^\top b - \Delta^\top A \Delta \;<\; \epsilon^2 \cdot
+\chi^2_{\mathrm{red}} \cdot \chi'^2 / \chi^2,
+```
+
+{source}`rietx.optimize.lm.ProfileStop`
+
+with $A$ the normal matrix and $b$ the downhill gradient. MINUIT stops its fits on the
+same quantity {cite}`james1975`. By the Cauchy-Schwarz inequality, what is left to
+fall can then move no fraction by more than $\epsilon$ of its esd, and
+$\epsilon$ = {{ FRACTION_PROFILE_STOP_ESD }}. A refit also ends when the rest of
+its evaluations, at the rate $\chi^2$ was falling, could not bring it under the cut.
+Its status is then `max_iter`, and its $\chi^2$ is an upper bound.
+
+Each refit holds what the fit held. Where the fit held the instrument's Y
+because every phase's strain was free, pinning one phase's strain would
+otherwise free Y, and Y could cancel the width that was pinned.
+
 The pinned parameter is the width rather than the scale. At a pinned scale the
 refit can reach the hump basin only by broadening the phase below the noise,
 and there the stage holds the phase's structure (a phase the data cannot see

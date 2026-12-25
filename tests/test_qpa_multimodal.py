@@ -351,6 +351,24 @@ def test_a_refit_keeps_what_the_fit_held():
     assert refits and held == {ref.instrument.profile.y.value}
 
 
+def test_a_refit_that_did_not_finish_starts_no_other(control, monkeypatch):
+    """A refit stopped far above the cut can have walked anywhere, so the next
+    width starts from the last one that finished (WP-2017).  A window of three
+    evaluations stops some here."""
+    from rietx.optimize import lm
+
+    monkeypatch.setattr(lm, "_REACH_WINDOW", 3)
+    ref, _, data = control
+    profile = ref.profile_fraction(data, "CaF2", fwhm=[0.0, 0.05, 2.0, 8.0, 30.0])
+    unfinished = {p.node_id for p in profile.points if p.status == "max_iter"}
+    assert unfinished, [p.status for p in profile.points]
+    for p in profile.points:
+        node = ref.history[p.node_id]
+        while node.parents:
+            assert node.parents[0] not in unfinished, p.fwhm
+            node = ref.history[node.parents[0]]
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize(("scale", "hump"), GRID_CASES)
 def test_where_a_refit_stops_moves_no_end(scale, hump, monkeypatch):

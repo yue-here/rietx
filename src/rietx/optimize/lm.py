@@ -206,9 +206,9 @@ _SLOW_DESCENT_WINDOW = 100
 #: reason as the window, so the rule does not depend on ``max_iter``.
 _SLOW_DESCENT_HORIZON = 300
 #: How many residual evaluations a profile refit's rate of fall is read over
-#: before :meth:`ProfileStop.out_of_reach` may end it.  It decides cost: over
-#: every refit of the three cpd-1a fraction profiles, 10, 20, 30 and 50 each end
-#: the same refits' solves above the cut and none that would have come under it.
+#: before :meth:`ProfileStop.out_of_reach` may end it.  It decides cost: 10 and
+#: 40 leave a fraction range's ends where they are
+#: (``tests/test_qpa_multimodal.py``).
 #: *(Chosen: WP-2017, 2026-12-25 — 20, a twentieth of a default stage's 400.)*
 _REACH_WINDOW = 20
 #: relative floor on the *predicted* decrease −Δθᵀb.  Below this the step

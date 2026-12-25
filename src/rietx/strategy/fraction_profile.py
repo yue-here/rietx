@@ -63,7 +63,8 @@ same χ² and fraction at every strain up to 57°.
 no fraction by :data:`~rietx.schemas.fraction.FRACTION_PROFILE_STOP_ESD` of its
 esd, or once the rest of its budget could not bring it under the cut.
 A phase pinned tens of degrees wide leaves χ² thousands of cuts up and still
-creeping, for 400 evaluations over windows as wide as the pattern.
+creeping, for 400 evaluations over windows as wide as the pattern.  A refit
+that ended so is no start for the next width.
 
 **Read-only by construction**: every refit runs on a branch (or on a copy of
 the models where the caller disabled history), with ``telemetry=False``
@@ -488,12 +489,17 @@ def profile_fraction(refinement, data, phase: int | str, *,
 
     with head_restored(refinement):
         for axis in axes:
-            trial = pinned(axis)
+            # each width starts from the last refit that finished.  One stopped
+            # far above the cut can have walked anywhere: cpd-1a's took S/L to 6,
+            # where one evaluation costs seconds, and handed it to every wider one
+            start = refinement
             for f in grid:
-                points.append(refit(trial, axis, f))
-                if fwhm is None:
+                trial = pinned(axis, start)
+                points.append(p := refit(trial, axis, f))
+                if p.weight_fraction is not None:
                     states[axis, f] = trial
-                    trial = pinned(axis, trial)
+                    if p.status == "converged":
+                        start = trial
         if fwhm is None:
             search(cut)
     order = {axis: k for k, axis in enumerate(axes)}
