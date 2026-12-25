@@ -40,14 +40,13 @@ print(result)
 | `check_top` | `None` | how many of the top candidates get the expensive checks; `None` is three |
 | `two_theta_limits` | `None` | the range the validation fits run over |
 | `flag_contamination` | `True` | leaves [Kβ and tungsten lines](peaks.md#kbeta-and-tungsten-lines) out of the search |
-| `size_background` | `False` | [sizes the validation background](../guides/indexing.md#size-the-validation-background) from the data |
 | `formula` | `None` | a chemical formula each candidate's implied Z is checked against ([A volume window from the formula](#a-volume-window-from-the-formula)) |
 | `temperature` | `298.0` | the measurement temperature in K, for the formula's volume |
 | `events` | `None` | an event stream, as `Refinement.fit` takes one |
 | `cancel` | `None` | a `CancelToken`; a cancelled search returns what it has rather than raising |
 
 `index_pattern` raises `ValueError` when it gets neither a peak list nor a `data` and `instrument` pair, for a preset it does not know, for a formula Hofmann's table cannot read (before any peak is picked), for an engine name the registry does not hold, and for a time-of-flight pattern.
-It also refuses `flag_contamination=False` beside `peaks`, which carries its own flags, and `size_background=True` with nothing to size.
+It also refuses `flag_contamination=False` beside `peaks`, which carries its own flags.
 
 A list too short to search, with fewer than four usable lines, is not an error.
 The answer comes back with no candidates, an empty `IndexingResult.engines_run`, and [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient) from the quality report, before any budget is spent.
@@ -471,7 +470,6 @@ The middle one is the classic doubled-cell false positive, which is why validati
 | `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |
 | `PawleyValidation.diagnostics` | findings from the fit; [`INDEX_VALIDATION_FAILED`](diagnostics-indexing.md#index_validation_failed) when it raised |
 | `PawleyValidation.mode` | the decomposition the fit ran: `"pawley"` since 1.11, `"lebail"` before it or on request |
-| `PawleyValidation.background_terms` | the terms `size_background=True` chose |
 
 The fit holds the cell.
 The candidate is the hypothesis under test, and letting it walk would validate a different cell from the one reported.

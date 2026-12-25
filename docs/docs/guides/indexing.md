@@ -135,6 +135,7 @@ Where a steep or curved background outruns the declared Chebyshev terms, the mis
 Each maximum of the band then counts in [`unmatched_observed`](../reference/indexing.md#the-pawley-validation), even for the correct cell.
 Pass `size_background=True` to `index_pattern` or `validate_by_pawley`, or `--size-background` to `rietx index`, to choose the number of terms from the data.
 The fit then never carries fewer terms than you declared.
+`size_background=True` raises `ValueError` where there is nothing to size: a background that is not Chebyshev, terms that are all held, or no validation fit to run.
 It is off by default because it helps with one question and can hide the answer to another.
 
 It helps to reject wrong cells, since the lines a wrong cell misses stand out once the band is gone.
@@ -146,6 +147,7 @@ A broad line in a range of a few degrees can go the same way.
 If you are looking for either, leave the option off, or run both ways and compare the counts.
 
 `PawleyValidation.background_terms` records the number of terms.
+The field is {ref}`provisional by declaration <provisional-by-declaration>`, like the rest of indexing.
 The info finding `BACKGROUND_ORDER_AT_CAP` says that the choice stopped at its limit of 16.
 
 ## Test the cell with a Pawley fit
