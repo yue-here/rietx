@@ -539,7 +539,7 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     # both on the fuller fit's windows (#2648)
     chi2_r, chi2_f = _chi2_read_beside(start, full), _chi2_absolute(fs)
     n_eff = effective_sample_size(rs.n_points, rs.esd_inflation)
-    ordered = _chi2_ordered(restricted, fr)
+    ordered = _chi2_ordered(restricted, fr, (chi2_r, chi2_f))
     short = _comparison_unconverged(
         restricted.status, fr.status, chi2_r, chi2_f, ordered,
         where=[p.path for p in freed])
@@ -577,7 +577,23 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
 NESTED_COST_MARGIN = 2.0
 
 
-def _chi2_ordered(restricted: RefinementResult, full: RefinementResult) -> bool:
+def _minimised_cost(result: RefinementResult, chi2: float | None) -> float:
+    """``result``'s last-stage cost, its data part replaced by ``chi2``.
+
+    ``StageResult.cost_final`` is half the sum of squares the solver
+    minimised: the data χ² on the windows the stage solved on, plus the
+    restraint and penalty rows.  The stage's Rwp is measured on those windows
+    too, so it gives the data part back, rwp²·Σ(y/σ)².
+    """
+    last = result.stages[-1]
+    if chi2 is None:
+        return last.cost_final
+    y = np.asarray(result.y_obs, dtype=np.float64) / np.asarray(result.sig(), dtype=np.float64)
+    return 0.5 * chi2 + max(0.0, last.cost_final - 0.5 * last.rwp ** 2 * float(y @ y))
+
+
+def _chi2_ordered(restricted: RefinementResult, full: RefinementResult,
+                  chi2: tuple[float, float] | None = None) -> bool:
     """Whether a fuller nested fit's cost sits at or below the restricted one's.
 
     A model that contains another can always reproduce it, so at both optima
@@ -588,12 +604,17 @@ def _chi2_ordered(restricted: RefinementResult, full: RefinementResult) -> bool:
     WP-2220).  The fuller cost may exceed the restricted one by up to
     :data:`NESTED_COST_MARGIN`, an absolute margin in cost units, and still
     read as ordered.
+
+    ``chi2`` is the pair's data χ² (restricted, fuller) on one set of peak
+    windows, where the caller has it.  Each stage's own cost is on windows of
+    its own, and those alone can put a converged pair 2 out of order (#2648).
     """
     from ..optimize.statistics import _chi2_absolute
 
     if restricted.stages and full.stages:
-        return (full.stages[-1].cost_final
-                <= restricted.stages[-1].cost_final + NESTED_COST_MARGIN)
+        of_r, of_f = (None, None) if chi2 is None else chi2
+        return (_minimised_cost(full, of_f)
+                <= _minimised_cost(restricted, of_r) + NESTED_COST_MARGIN)
     # a hand-built result records no stage: the data sums are all there is
     return (_chi2_absolute(full.statistics)
             <= _chi2_absolute(restricted.statistics) + NESTED_COST_MARGIN)
@@ -1123,7 +1144,8 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
         comparison = _freed_comparison(restricted, held, trial, refinement)
     except ValueError:      # nothing added: each path was already free or held
         comparison = None
-    ordered = _chi2_ordered(restricted, result)
+    ordered = (_chi2_ordered(restricted, result) if comparison is None
+               else comparison.chi2_ordered)
     accepted, short = _judged(passes, restricted.status, result.status, ordered,
                              names=("caller's", "trial"))
     verdict = ("accepted" if accepted else "rolled back" if accepted is False

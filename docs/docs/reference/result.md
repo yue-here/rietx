@@ -79,6 +79,7 @@ The esds are not re-measured.
 They are the last solve's, read off its Jacobian, and the history node keeps the frozen compile's figures.
 Le Bail and Pawley intensities are extracted once more on the fresh compile, so `evaluate` at the answer gives the same χ².
 Their esds stay the last solve's too.
+A second fit started from that answer can still differ by a unit or more in Σw·Δ², because its windows are sized again ([Comparing two χ² by hand](comparison.md#comparing-two-χ²-by-hand)).
 A joint fit compiles each pattern again at its answer.
 
 The literature is not consistent about which quantity is called χ².

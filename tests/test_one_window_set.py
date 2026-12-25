@@ -117,6 +117,22 @@ def test_share_windows_pairs_reflections_by_index():
     assert np.array_equal(got[:, 1:], first.win[:, 1:])
 
 
+def test_a_line_the_compile_draws_nowhere_stays_undrawn():
+    """A pinned width can leave a line no finite width.  On the fit's window it
+    read as nan, and a profile spent its whole budget on that one value."""
+    ref, data = _pair(1)
+    other = compile_model(ref.structure, ref.instrument, data, window_area_tol=1e-3)
+    model = compile_model(ref.structure, ref.instrument, data, window_area_tol=2e-2)
+    first = model.phases[0]
+    win = first.win.copy()
+    win[:, 2] = 0
+    model = dataclasses.replace(
+        model, phases=[dataclasses.replace(first, win=win), *model.phases[1:]])
+    got = share_windows(model, other).phases[0].win
+    assert np.array_equal(got[:, 2], win[:, 2])
+    assert np.array_equal(np.delete(got, 2, 1), np.delete(other.phases[0].win, 2, 1))
+
+
 def test_a_trial_is_solved_and_read_on_the_windows_of_its_fit():
     ref, data = _pair(1)
     _fit(ref, data, FREE)
@@ -175,6 +191,31 @@ def test_compare_freed_does_not_read_a_window_edge_as_a_parameter():
     print("raw", np.round(raw, 3), "read", np.round(read, 3))
     assert np.max(np.abs(read)) < 0.25
     assert np.max(np.abs(raw)) > 1.0          # what the shared windows remove
+
+
+def test_the_order_of_two_costs_is_read_on_one_window_set():
+    """``chi2_ordered`` allows 2 cost units, and a window edge can use them up.
+
+    The stage's cost comes back as the data χ² it is handed plus the rows the
+    solver added: none here, and a restraint's below."""
+    from rietx.report.layer2 import _chi2_ordered, _minimised_cost
+
+    ref, data = _pair(1)
+    result = _fit(ref, data, FREE)
+    last = result.stages[-1]
+    assert _minimised_cost(result, None) == last.cost_final
+    assert _minimised_cost(result, 5000.0) == pytest.approx(2500.0, abs=1e-6)
+    held = result.model_copy(deep=True)
+    held.stages[-1].cost_final += 7.0         # 14 of restraint rows' squares
+    assert _minimised_cost(held, 5000.0) == pytest.approx(2507.0, abs=1e-6)
+    # own costs out of order by 3, the χ² pair on one window set in order
+    fuller = result.model_copy(deep=True)
+    fuller.stages[-1].cost_final += 3.0
+    y = np.asarray(result.y_obs) / np.asarray(result.sig())
+    fuller.stages[-1].rwp = float(np.sqrt(2.0 * fuller.stages[-1].cost_final / (y @ y)))
+    assert not _chi2_ordered(result, fuller)
+    assert _chi2_ordered(result, fuller, (5000.0, 4999.0))
+    assert not _chi2_ordered(result, fuller, (5000.0, 5005.0))
 
 
 @pytest.mark.slow

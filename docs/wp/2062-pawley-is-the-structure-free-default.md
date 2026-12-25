@@ -893,6 +893,8 @@ Le Bail had the compile already, and its partition adds 1.1, 1.9 and 0.7 %.
 the child with a Pawley phase and 1.54 with Rietveld phases alone. A window's 2 % cut falls on
 another channel when a refit moves a parameter by a tenth of an esd. So the false ΔBIC of the
 issue can still occur at that size, in every mode. The two would have to be measured on one set of windows.
+[WP-2317](2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md)'s entry of the same day does that
+for the comparisons rietx makes.
 
 *Settled by Claude* (blind `decision-check`; its picks matched the author's on all three).
 1. A Pawley result is extracted on the answer's windows. Carrying the solve's intensities

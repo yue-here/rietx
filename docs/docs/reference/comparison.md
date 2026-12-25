@@ -79,6 +79,30 @@ Four are the major phase's sample widths, at absorption values of 0.986 to 0.991
 `phases.1.atoms.0.occ` is refused at 0.973 with a gain of 7840, and `instrument.polarization` at exactly 1.000.
 Nothing is skipped.
 
+## Comparing two χ² by hand
+
+Two fits you run yourself each cut their peaks at their own widths, and χ² depends on where the cut falls.
+Each peak is computed out to where 2 % of its area is left ([The closing stage](refinement.md#the-closing-stage)).
+A width that moves by a tenth of its esd can carry that edge across one channel, and the peak's height there then enters or leaves the residual.
+A refit from a fit's own answer therefore gives a slightly different Σw·Δ², with nothing added to the model.
+
+On simulated pairs whose added parameter is truly zero, the fall in Σw·Δ² was wrong by 0.1 to 1.5 (root mean square over 12 noise seeds), and by 3.7 at worst.
+A likelihood-ratio test at one parameter puts its 95 % point at 3.84, so an error that size can make a result or hide one.
+It grows with the counts and the number of peaks, and a Gaussian peak shape has none of it.
+Refits of fluorapatite and LaB₆ laboratory patterns moved by under 0.1.
+A tighter convergence stop does not remove it.
+In the same tests the refined values moved by under 0.3 esd, and the esds by under 2 %.
+At a million counts in the strongest peak they moved by up to 0.5 esd and 8 %.
+
+Two ways give a difference you can read to about 0.1:
+
+- For nested models, call `rietx.report.compare_freed`. It reads both answers on one fit's windows.
+- For any pair, give both plans a closing stage with `closing_window_tol=1e-3`. The error was then under 0.02 on the same pairs.
+
+The refits rietx runs itself (`profile_interval`, `compare_rivals`, `predict_then_verify`, `distortion_block_tests`) take the windows of the fit they are read against.
+A refit whose peaks outgrow those windows sizes its own.
+Every fit with a magnetic phase, the class fits of the extinction screen, and the runs `rietx compare` draws each size their own.
+
 ## Measuring a freed parameter
 
 `rietx.report.compare_freed(restricted, full)` measures what `suggest` predicted.
@@ -110,13 +134,14 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 | `FreedComparison.n_added` | the difference in free-parameter count | the solver's count, so a tied row adds nothing |
 | `FreedComparison.n_charged` | the parameters ΔBIC charges: those the fuller model frees and the restricted one does not | a parameter a fit's last stage held (`StageResult.held`) counts as one that fit frees, because a hold leaves the model as you stated it. A held moment component is the exception: it is not charged. Equal to `n_added` where neither fit held anything |
 | `FreedComparison.n_points` | the channel count both fits saw | |
-| `FreedComparison.chi2_restricted`, `FreedComparison.chi2_full` | each fit's Σw·Δ², its `Statistics.chi2` times N − P | what ΔBIC takes |
+| `FreedComparison.chi2_full` | the fuller fit's Σw·Δ², its `Statistics.chi2` times N − P | what ΔBIC takes |
+| `FreedComparison.chi2_restricted` | the restricted fit's Σw·Δ², read on the peak windows the fuller fit ended on | what ΔBIC takes; it can differ by a few units from that fit's own `Statistics.chi2` times N − P ([Comparing two χ² by hand](#comparing-two-χ²-by-hand)) |
 | `FreedComparison.esd_inflation` | the restricted fit's Bérar-Lelann factor f | the residual `suggest` measures f on, so a prediction and its refit are charged alike |
 | `FreedComparison.n_effective` | N/f² | `rietx.optimize.statistics.effective_sample_size` |
 | `FreedComparison.delta_bic` | ΔBIC charged at `n_effective` | positive favours the fuller model; `None` where either χ² is not positive, as `delta_bic_raw_n` is |
 | `FreedComparison.delta_bic_raw_n` | the same at the channel count | an upper bound on the evidence, kept so the gap is visible |
 | `FreedComparison.status_restricted`, `FreedComparison.status_full` | each fit's own `status` | a fit not `converged` may not sit at its optimum |
-| `FreedComparison.chi2_ordered` | whether the fuller fit's last `StageResult.cost_final`, the data χ² plus any restraint and penalty rows it minimised, is at or below the restricted fit's plus 2, the absolute margin `rietx.report.layer2.NESTED_COST_MARGIN` in cost units | `False` proves the fuller fit short of its minimum, since a model that contains another cannot fit worse at its optimum |
+| `FreedComparison.chi2_ordered` | whether the fuller fit's last `StageResult.cost_final`, the data χ² plus any restraint and penalty rows it minimised, with both data parts read on the fuller fit's windows, is at or below the restricted fit's plus 2, the absolute margin `rietx.report.layer2.NESTED_COST_MARGIN` in cost units | `False` proves the fuller fit short of its minimum, since a model that contains another cannot fit worse at its optimum |
 | `FreedComparison.n_identified` | the freed parameters with an esd and off their bounds | fewer than `n_charged` means some charged columns carried no information; `delta_bic` still charges them |
 | `FreedComparison.diagnostics` | [`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) when either status is not `converged` or the ordering fails | read it before quoting `delta_bic` |
 

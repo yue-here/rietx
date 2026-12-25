@@ -7910,10 +7910,19 @@ def share_windows(model: CompiledModel, other: CompiledModel) -> CompiledModel:
 
     ``model`` itself comes back where every window is already the same, and
     where the two cannot be paired: another grid, phase count or emission-line
-    count, or a time-of-flight bank, whose windows are sized by another rule.  A reflection ``other`` does not list keeps the
-    window ``model`` sized.  The declared extra peaks keep theirs.
+    count, or a time-of-flight bank, whose windows are sized by another rule.
+    A reflection ``other`` does not list keeps the window ``model`` sized, and
+    one ``model`` draws nowhere stays undrawn.  The declared extra peaks keep
+    theirs.
+
+    A model with a magnetic phase comes back as it is too, so a magnetic fit
+    and its trials size their own windows as before #2648.  That is a choice
+    left open for the magnetic path's owner (docs/rulings.md, 2026-11-04) and
+    not a limit of the method.
     """
     if is_tof_model(model) or is_tof_model(other):
+        return model
+    if any(cp.win_mag is not None for m in (model, other) for cp in m.phases):
         return model
     tt = np.asarray(model.tt, dtype=np.float64)
     if (len(model.phases) != len(other.phases)
@@ -7929,27 +7938,22 @@ def share_windows(model: CompiledModel, other: CompiledModel) -> CompiledModel:
         at = {key: k for k, key in enumerate(keys(ref.reflections))}
         pairs = [(k, at[key]) for k, key in enumerate(keys(cp.reflections)) if key in at]
         mine, theirs = np.array(pairs, dtype=np.intp).reshape(-1, 2).T
-        changed = {}
-        for win, fcj, batch in (("win", "fcj_n", "batch"),
-                                ("win_mag", "fcj_n_mag", "batch_mag")):
-            if getattr(cp, win) is None or getattr(ref, win) is None:
-                continue
-            w, n = getattr(cp, win).copy(), getattr(cp, fcj).copy()
-            w[:, mine], n[:, mine] = getattr(ref, win)[:, theirs], getattr(ref, fcj)[:, theirs]
-            if np.array_equal(w, getattr(cp, win)) and np.array_equal(n, getattr(cp, fcj)):
-                continue
-            changed.update({win: w, fcj: n, batch: _batch_layout(w, n, tt)})
-        if not changed:
+        win, fcj_n = cp.win.copy(), cp.fcj_n.copy()
+        # a line this compile drew nowhere has no finite width or position
+        # here, and a window would put it into the pattern as nan
+        drawn = win[:, mine, 1] > win[:, mine, 0]
+        win[:, mine] = np.where(drawn[..., None], ref.win[:, theirs], win[:, mine])
+        fcj_n[:, mine] = np.where(drawn, ref.fcj_n[:, theirs], fcj_n[:, mine])
+        if np.array_equal(win, cp.win) and np.array_equal(fcj_n, cp.fcj_n):
             phases.append(cp)
             continue
         moved = True
-        nodes = any(changed[f].any() for f in ("fcj_n", "fcj_n_mag") if f in changed)
         phases.append(replace(
-            cp, **changed, scalar_cache={},
+            cp, win=win, fcj_n=fcj_n, batch=_batch_layout(win, fcj_n, tt), scalar_cache={},
             # its own copy: a partition on these windows writes to it
             hkl_intensity=(None if cp.hkl_intensity is None
                            else np.array(cp.hkl_intensity)),
-            fcj_cache={} if (nodes or cp.fcj_cache is not None) else None))
+            fcj_cache={} if (fcj_n.any() or cp.fcj_cache is not None) else None))
     return replace(model, phases=phases) if moved else model
 
 

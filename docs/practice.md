@@ -41,6 +41,11 @@ Surveyed 2026-11-27 for WP-2317 (R4), which replaced the TOPAS, RIETAN-FP, FullP
 
 McCusker et al. (1999) §4, p.42, give a rule of thumb. A peak is at background once it falls below 0.1-1.0 % of its maximum, typically 10-20 FWHM depending on the Lorentzian character, and at least 40 FWHM initially for crystal-analyser synchrotron data (checked (manual)). The powder CIF records the cut as a fraction of the peak maximum (`_pd_proc_ls.peak_cutoff`: "for a value of 0.005, the tails ... are neglected after the intensity has dropped below 0.5%", checked (manual)).
 
+A cut moves χ² by up to a few units between two fits of one model, since its edge falls on another
+channel (WP-2317, 2026-12-25). A web search the same day found no source that measures this in any program. TOPAS users lower
+`ymin_on_ymax` to 1e-5 for sharp synchrotron peaks (LightForm group wiki, TOPAS phase fractions). Whether any program
+tapers a peak at its cut is not checked.
+
 ### Room for a peak to move inside its window
 
 | Program | Slack for movement | Why |
