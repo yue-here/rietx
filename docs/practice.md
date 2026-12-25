@@ -182,6 +182,15 @@ reflections in their output. The literature read (McCusker et al. 1999 §5 and �
 1992; Le Bail 2005; Toby 2006) treats each peak's own cut-off and says nothing about a peak
 centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one either.
 
+**A line an excluded region or a range end cuts** (read 2026-12-25). GSAS-II's Le Bail step
+divides each line by its profile's sum over the points in range, as rietx does, and counts an
+observed value below the background as zero, as rietx does (`GSASIImpsubs.py`,
+`ComputeFobsSqCW`, checked (source)). It drops a reflection only where every one of its points is
+masked, and marks no other. FullProf's `Dum = 3` leaves the reflections within `Wdt` × FWHM of an
+excluded region out of R_Bragg and out of the hkl files. It is opt-in, and it goes by the distance
+from the edge (manual of July 2001, PDF p.68, checked (manual)). TOPAS: the pages a web search
+found say how to exclude a range and nothing on a line it cuts, and the manual was not read again.
+
 ## Staging and what a stage holds
 
 | Program | Staging | Held during a fit |
