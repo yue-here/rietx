@@ -15587,12 +15587,13 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
         # a lattice-merged column is several reflections (WP-2315)
         n_refl[ip] = n_refl.get(ip, 0) + len(members)
     return [Diagnostic(
-        level="warning", code="PAWLEY_OFF_DATA_RIDGED", where=labels,
+        level="info", code="PAWLEY_OFF_DATA_RIDGED", where=labels,
         message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} have "
                  f"no emission line centred on the fitted data, so their "
                  f"intensities come from the restraint."),
-        suggestion="Leave these intensities out of any structure solution or "
-                   "export. Widen the fitted range if you need them.",
+        suggestion="Leave these out if you copy intensities out of the "
+                   "history; extracted_phase and the Fourier maps already do. "
+                   "Widen the fitted range if you need them.",
     ) for ip, labels in by_phase.items()]
 
 
@@ -16248,6 +16249,8 @@ def _extra_peak_diagnostics(model: CompiledModel, values: dict,
     reflection competes with it and this says nothing of it: ``floors`` holds
     the paths whose ``FLOOR_HIT`` fired in the answer-producing stage, closed
     over ties by :func:`~rietx.model.microstructure.floored_paths` (WP-2141).
+    An area a caller's negative ``min`` let refine below zero is its own
+    report, value and esd, and no code is raised for it.
     """
     from .report.layer0 import LAYER0_MATCH_TOL_DEG
 
@@ -16898,14 +16901,15 @@ def _qpa_intensity_factor_diagnostics(structure: Structure,
             ip, values, tt_lines[0], d), dtype=np.float64), tt.shape)[on]
         if not f.size or (f.min() == 1.0 and f.max() == 1.0):
             continue
-        path = cp.peq.equations["intensity_factor"].prefix
         mean = float(f.mean())
         # intensity = scale × factor, so the scale absorbs 1/mean
         bias = (f"too high by about 1/{mean:.2g} = {1.0 / mean:.2g}×"
                 if mean < 1.0 else f"too low by about {mean:.2g}×")
         out.append(Diagnostic(
             level="warning", code="QPA_INTENSITY_FACTOR",
-            where=[where_of(path)], value=mean,
+            # the scale, since that is the number the factor moved: the
+            # equation's own path would bear on every purpose
+            where=[where_of(f"phases.{ip}.scale")], value=mean,
             message=(f"Phase {ip} ({structure.phases[ip].name})'s peak equation "
                      "multiplies its reflection intensities by "
                      f"{f.min():.2g} to {f.max():.2g} (mean {mean:.2g}). Its "
@@ -16977,11 +16981,25 @@ def _qpa_unavailable_diagnostics(structure: Structure,
     )]
 
 
-def _max_iter_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
-    """``STAGE_MAX_ITER``: the answer's stage stopped on its budget.
+def _answer_stages(stage_results: list[StageResult]) -> list[StageResult]:
+    """The stages whose solve a reported value came from, in order: the last,
+    and for each path fixed at the end the one that solved it last (WP-2208:
+    the closing stage frees nothing a ``turn_off`` left fixed)."""
+    owner: dict[str, int] = {}
+    for i, stage in enumerate(stage_results):
+        for path in stage.freed:
+            owner.pop(path, None)
+        for path in stage.fixed:
+            owner.setdefault(path, i - 1)
+    wanted = {len(stage_results) - 1, *owner.values()}
+    return [s for i, s in enumerate(stage_results) if i in wanted]
 
-    Only the last stage is asked, as :func:`_lebail_cap_diagnostics` asks it:
-    every value the result reports comes from that solve.  An earlier stage's
+
+def _max_iter_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
+    """``STAGE_MAX_ITER``: a stage the answer comes from stopped on its budget.
+
+    That is the last stage, and the one that last solved a path a later
+    ``turn_off`` fixed for good (:func:`_answer_stages`).  Any other stage's
     stop is ``StageResult.status`` and its line in the summary.  The closing
     stage refines everything the plan freed, so it seldom shows in the answer:
     of 46 stages cut to one or three iterations on six bundled standards, 40
@@ -17000,12 +17018,15 @@ def _max_iter_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
     A stage the slow-descent rule stopped (WP-1334) is ``converged`` and
     never reaches this code: :func:`_slow_descent_diagnostics` names it.
     """
-    if not stage_results or stage_results[-1].status != "max_iter":
+    hit = [s.name for s in _answer_stages(stage_results) if s.status == "max_iter"]
+    if not hit:
         return []
     return [Diagnostic(
         level="warning", code="STAGE_MAX_ITER",
-        message=(f"The last stage, {stage_results[-1].name!r}, stopped on its "
-                 "iteration budget, so the answer has not converged."),
+        message=((f"Stage {hit[0]!r} stopped on its iteration budget, so its "
+                  if len(hit) == 1 else
+                  f"Stages {', '.join(map(repr, hit))} stopped on their iteration "
+                  "budgets, so their ") + "values have not converged."),
         where=[],
         suggestion="Fit again from this answer, or raise max_iter on the "
                    "stage. If it stops on its budget again, free fewer "

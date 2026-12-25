@@ -239,3 +239,41 @@ LaB6-cBN mixture on APS 11-BM (synchrotron); Co3O4 on ILL D1B and LaMnO3 on NIST
 | `SPECIES_FALLBACK_NEUTRAL` | keep the neutral atom and warn, tier 2. Yue, 2026-12-24: "Ions: I think 1. Presumably careful qpa work will check the ions used" | `docs/practice.md` § An ion missing from the X-ray table | refuse, naming the tabulated species |
 | `PATTERN_DEAD_CHANNELS`, its three `DEAD_LEVEL_*`/`DEAD_WEIGHT_*` limits and its suggestion | the three limits are kept. Yue, 2026-12-24: "Approve dead channels". The code row and its suggestion are not tiered yet | 27 of 58 files with a measured σ, all ILL D1B, all truly dead; no false hit in 1 260 planted trials on seven patterns; silent below about 100 counts of background, and on D1B's second dead pair at 0.8° | list the interval and stay silent |
 | `PAWLEY_OVERLAP_UNRESOLVED` with its 0.3, `HUMP_TOO_NARROW` with its 4 | wait for the maintainer, since the checker chose otherwise | seven simulated structures, 883 overlapped reflections: in a flagged group 46 % are off by over 30 %, in an unflagged one 2 %. Humps on 4 patterns: see the handover entry of 2026-12-24 | |
+
+## The fit codes' responses, settled by Claude, 2026-12-25
+
+WP-2004's row in [generality.md](../../milestones/generality.md) asks every code to declare what
+its reader does. Of the 71 codes with none, 35 are raised by a fit. `HUMP_TOO_NARROW` is Mike's
+since 2026-12-24 and `PATTERN_DEAD_CHANNELS` waits for its row, so this batch is 33. The grounds
+are Rule 1, § The rule's "Attention is a cost" and the 2026-11-16 entry of
+[rulings.md](../../rulings.md). Two blind checks read the evidence and the options without the
+author's picks, and agreed with each pick listed here except `PAWLEY_OFF_DATA_RIDGED`. `generality-review`
+then read the rows and the code. It found that row's missing fact, seven sentences to correct, and a stage
+stop that went silent under a plan with `turn_off`. All were fixed. All data is development data.
+
+| Code | Outcome | Measured | Alternative |
+|---|---|---|---|
+| `STAGE_MAX_ITER` | fires for the last stage, and for the stage that last solved a parameter the plan then fixed (`turn_off`) | 46 earlier stages of six standards cut to 1 or 3 iterations: the last stage converged every time; 40 moved no value by 0.01 esd, two moved one by more than 1 esd (`axial_sl` 2.3 on zincite, V 1.1 on fluorite) | every stage, as it was |
+| `FLAT_DIRECTION` | read at the answer alone; the advice to free the pair in different stages goes, since both are free at the answer | of 16 pairs flat in some stage of five standards: the two flat early only (zero against displacement on zincite and fluorite) read 0.996 and 0.998 at the answer, with finite esds | name the early stages |
+| `COVARIANCE_UNAVAILABLE` | on the result for the last stage alone; an earlier one stays on its node and stage report | none seen | every stage |
+| `EXTRA_PEAK_NO_INTENSITY` | gone; `FLOOR_HIT` on the peak's area says its centre is not measured either | fired once in 227 fits, beside `FLOOR_HIT` on the same path | keep both |
+| `HIGH_CORRELATION_OMITTED`, `FLAT_DIRECTION_OMITTED` | gone; the printed list closes with one plain line | written by the printout, about the printout | info codes |
+| `PAWLEY_OFF_DATA_RIDGED` | stays info | 8 of 227 fits, 6 of them example scripts. `extracted_phase` and the Fourier maps already leave these intensities out, so only a list copied by hand from the history carries them | a warning for a structure caller. Both checkers chose it, from a brief that lacked that fact |
+| `PHASE_UNCONSTRAINED` | stays a warning; its advice says to look near the phase's own tick marks for unexplained peaks | none; an absent phase has no peaks to compare | the old text |
+| `ROUGHNESS_UNCONSTRAINED` | fires only where the fit moved a or b | a block nobody freed has no column in the covariance | every block that is off |
+| `ORIGIN_NOT_FIXED`, `STEPHENS_STRAIN_NOT_POSITIVE` | `where` names the coordinates that slide, and the phase's scale | a purpose reads its level off these paths | the phase, the strain block |
+| `BISO_NEGATIVE` | stays a warning, held and imported values included | 2 of 227 fits | an info row within one esd of zero |
+| the other 21 | the level each had | the counts are in WP-2004's handover | |
+
+**A code's `scope` counts beside its `where`.** Before, a scope was read only where `where` named no
+parameter. So a missing absorption correction (`where` = µR) read as info under every purpose, and
+so did a stage that named a parameter the model lacks. Two codes of other readers widen with the
+rule, each already declared `("all",)`: `FULLPROF_BINDING_LIMIT_NOT_APPLIED` and
+`HISTORY_MOMENT_ION_UNSTATED`. `QPA_INTENSITY_FACTOR` now names the phase's scale, the number its factor moves. A declared hump or extra peak now bears on fractions and
+structures, as the background does. A peak equation's parameter bears on every purpose, as a
+named variable does.
+
+**Known edges.** A flat pair with one member fixed by a later stage is not reported, though its fixed value
+stands; `HIGH_CORRELATION` still names the pair. A declared peak's area that a negative lower limit lets
+below zero raises no code; its value and esd are the report. `CELL_RUNAWAY` still speaks of every stage,
+because the reset is the package's own act, which the maintainer's ruling has said out loud.

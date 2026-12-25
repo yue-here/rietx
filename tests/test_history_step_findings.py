@@ -262,8 +262,10 @@ def faulty():
 def test_the_step_a_fit_ends_on_says_what_the_fit_said_of_its_run(faulty):
     ref, data, fit = faulty
     codes = {c for c, *_ in _rows(fit.diagnostics)}
+    # not the cells stage's budget stop, which the later stages solved past
+    # and its own step keeps (WP-2004)
     assert codes == {"HOLD_BLOCKED_PLAN", "STAGE_PATH_UNKNOWN", "STAGE_PATH_NOT_FREE",
-                     "STAGE_MAX_ITER", "VARIABLE_NOT_FREED"}
+                     "VARIABLE_NOT_FREED"}
     again = _redrawn(ref, data, fit.node_id)
     assert sorted(_rows(again.diagnostics)) == sorted(_rows(fit.diagnostics))
     assert _codes(again) == _codes(fit)

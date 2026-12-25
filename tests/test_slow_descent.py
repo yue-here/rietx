@@ -138,6 +138,6 @@ def test_a_stage_the_rule_stopped_is_named_once_and_not_as_out_of_budget():
 
     # a record stored before the field reads as it did
     [old] = _max_iter_diagnostics([_stage("profile", None)])
-    assert old.message == ("The last stage, 'profile', stopped on its iteration "
-                           "budget, so the answer has not converged.")
+    assert old.message == ("Stage 'profile' stopped on its iteration budget, so "
+                           "its values have not converged.")
     assert _slow_descent_diagnostics([_stage("profile", None)]) == []

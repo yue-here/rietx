@@ -300,8 +300,9 @@ assert stage.lebail_tol == 1e-7
 `Stage.max_iter` bounds the solver's work.
 Both drivers count residual evaluations, so the bound is four evaluations per iteration, the measured worst case.
 A stage that reaches it ends with status `max_iter`, a result to read and not an exception.
-Where the last stage does, the answer has not converged and the fit reports [`STAGE_MAX_ITER`](diagnostics-stages.md#stage_max_iter).
-An earlier stage's stop is in `StageResult.status` and the printed summary alone, because the last stage refines its parameters again.
+Where a stage the answer comes from does, the fit reports [`STAGE_MAX_ITER`](diagnostics-stages.md#stage_max_iter).
+That is the last stage, or the one that last refined a parameter a later `turn_off` fixed.
+Any other stage's stop is in `StageResult.status` and the printed summary alone, because the last stage refines its parameters again.
 
 `Stage.ftol` overrides the plan's schedule for one stage: an early stage whose answer the next is unusually sensitive to, or a one-stage fit that must converge as hard as a last stage.
 

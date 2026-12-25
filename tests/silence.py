@@ -2635,22 +2635,6 @@ def _parametric_unseen(blind: frozenset[int]) -> list:
         SimpleNamespace(parametric=[equation], expressions=[]), {"a": blind})
 
 
-def _pawley_list(end: float) -> list:
-    """Fluorapatite's Pawley list over data ending at ``end``: (6 0 2) sits
-    past 74.99°, and no reflection falls in the margin past 73.5°."""
-    import numpy as np
-
-    from rietx import Structure
-    from rietx.model.forward import compile_model
-    from rietx.refine import _pawley_off_data_diagnostics
-    from tests.test_pawley import FAP_CIF, _fap_instrument
-
-    structure = Structure.from_cif(str(FAP_CIF))
-    model = compile_model(structure, _fap_instrument(False),
-                          _flat(np.arange(15.0, end, 0.02)), mode="pawley")
-    return _pawley_off_data_diagnostics(model, structure)
-
-
 def _phase_support(sigmas: float, **stage) -> list:
     """Four phases, iron's scale ``sigmas`` counting-noise esds from zero."""
     import numpy as np
@@ -2861,8 +2845,6 @@ SILENCE: dict[str, Pair] = {
     "PARAMETRIC_TARGET_UNSEEN": Pair(
         lambda: _parametric_unseen(frozenset({3, 4})),
         lambda: _parametric_unseen(frozenset()), "tests/test_parametric_series.py"),
-    "PAWLEY_OFF_DATA_RIDGED": Pair(
-        lambda: _pawley_list(74.99), lambda: _pawley_list(73.5), "tests/test_pawley.py"),
     "PHASE_UNCONSTRAINED": Pair(
         lambda: _phase_support(0.5, held=["phases.3.cell.a"]),
         lambda: _phase_support(50.0) + _ordinary(),

@@ -5061,8 +5061,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "pulls their intensities towards zero, so the value and its esd come from "
             "the restraint and not from the data, except that under an instrument tail "
             "a line's tail can carry part of its area onto the data, which then share "
-            "in its value. Do not export or use these "
-            "intensities. Widen the fitted range if you need them."
+            "in its value. `extracted_phase` and the Fourier maps leave them out. Leave "
+            "them out too if you copy intensities from the history. Widen the fitted range "
+            "if you need them."
         ),
     ),
     "PEAK_POSITION_AT_BOUND": HelpEntry(
@@ -6009,10 +6010,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "STAGE_MAX_ITER": HelpEntry(
         title="The fit stopped on its iteration limit",
         description=(
-            "The last stage ran out of iterations before it converged, so the values are "
-            "where the solver stood and not the best fit. Fit again from the answer, or "
+            "A stage the answer comes from ran out of iterations before it converged, so "
+            "its values are where the solver stood and not the best fit. That is the last "
+            "stage, or the one that last refined a parameter the plan then fixed. Fit again from the answer, or "
             "raise `max_iter` on that stage. If it stops there again, free fewer "
-            "parameters at once. An earlier stage that stops on its limit is not reported "
+            "parameters at once. Any other stage that stops on its limit is not reported "
             "here, because the last stage refines its parameters again. Its status is in "
             "`StageResult.status` and in the printed summary."
         ),

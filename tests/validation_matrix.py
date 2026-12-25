@@ -928,9 +928,9 @@ CLAIMS: tuple[Claim, ...] = (
                  "never meeting the solver's own convergence test: since "
                  "WP-1334 the slow-descent rule stops it at 123 evaluations "
                  "(STAGE_SLOW_DESCENT), the declared extra_components stage "
-                 "spending its 400 (STAGE_MAX_ITER); GSAS-II's own "
+                 "spending its 400 (its StageResult.status); GSAS-II's own "
                  "committed position 8.77e10 with esd exactly 0",
-        diagnostics=("HIGH_CORRELATION", "STAGE_MAX_ITER", "STAGE_SLOW_DESCENT"),
+        diagnostics=("HIGH_CORRELATION", "STAGE_SLOW_DESCENT"),
         features=("extra_components",),
     ),
     Claim(

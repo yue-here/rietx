@@ -665,9 +665,8 @@ ROWS: tuple[Row, ...] = (
                   "(refine.py _absorption_diagnostics); the record says why; gates nothing")),
     Row("ABSORPTION_MU_R_OUT_OF_RANGE", "code", tier=1, ambiguity=1,
         response="warning",
-        responds=("do not quote a Biso from this fit, or a fraction beside a phase of other "
-                  "absorption; dilute the specimen, use a thinner capillary or measure the "
-                  "transmission"),
+        responds=("do not quote a Biso, or a fraction in a mixture; dilute the specimen, or use "
+                  "a thinner capillary or a shorter wavelength, and measure again"),
         scope=("qpa", "structure", "magnetic", "calibration"),
         evidence=("arithmetic: fires exactly past model.absorption.CYLINDER_MU_R_MAX, the end "
                   "of the correction's fit domain (Rouse, Cooper, York & Chakera 1970, Acta "
@@ -838,8 +837,8 @@ ROWS: tuple[Row, ...] = (
                   "STAGE_SLOW_DESCENT does; settled by Claude 2026-11-17 (WP-2005)")),
     Row("BRINDLEY_OUTSIDE_REGIME", "code", tier=1, ambiguity=1,
         response="warning",
-        responds=("quote the corrected fractions as approximate, or grind finer and measure "
-                  "again; the uncorrected ones are on the result to compare"),
+        responds=("quote the uncorrected fractions and name microabsorption as an error of "
+                  "unknown size, or grind finer and measure again"),
         scope=("qpa",),
         evidence=("arithmetic: fires exactly past optimize.qpa.BRINDLEY_MU_R_FENCE, where "
                   "Brindley's (1945, Phil. Mag. 36, 347) medium-powder class ends at "
@@ -884,9 +883,10 @@ ROWS: tuple[Row, ...] = (
                   "_degenerate_cell_diagnostics); gates nothing")),
     Row("CELL_RUNAWAY", "code", tier=3, ambiguity=1,
         response="warning",
-        responds=("do not quote the named phase's cell, or a fraction or coordinate fitted on it: "
-                  "it went back to where the stage found it; give a better starting cell, or take "
-                  "the phase out"),
+        responds=("where the last stage did it, quote no cell of the named phase, nor a fraction "
+                  "or coordinate fitted on it: it was put back, or left outside its window, as "
+                  "the message says; where an earlier stage did, check the cell the later ones "
+                  "gave"),
         evidence=("WP-1110's trigger: a visible phase sharing its cell with a 2 % trace copy ran "
                   "4.16 -> 3803 A in one stage; fired in none of WP-1523's 104 fits; names what "
                   "StageResult.cell_reset records"),
@@ -3537,10 +3537,9 @@ ROWS: tuple[Row, ...] = (
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "
                   "its sigma")),
     Row("PAWLEY_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
-        response="warning",
-        responds=("leave the named intensities out of any structure solution, Patterson map or "
-                  "export: the restraint set them"),
-        scope=("structure",),
+        response="info",
+        responds=("nothing: extracted_phase and the Fourier maps leave these intensities out; "
+                  "leave them out too if you copy a list from the history"),
         evidence=("arithmetic: a Pawley reflection with no emission line centred inside the "
                   "fitted data has no data column, so only the ridge sets its intensity, "
                   "except where an instrument tail carries part of its area onto the data "
@@ -3680,8 +3679,9 @@ ROWS: tuple[Row, ...] = (
                   "the phase, as the value handed in rather than a measurement")),
     Row("PHASE_UNCONSTRAINED", "code", tier=3, ambiguity=1,
         response="warning",
-        responds=("quote no cell, coordinate, ADP, width or fraction of the named phase; look "
-                  "near its own tick marks for peaks to tell a wrong start from an absent phase"),
+        responds=("quote no cell, coordinate, ADP, width or fraction of the named phase; do what "
+                  "the message says: widen the range, let its scale refine, or look near its "
+                  "tick marks for unexplained peaks"),
         evidence=("voices the absent-phase hold, the package's own act (StageResult.held): "
                   "fires where a phase's scale is under RefinementPlan.phase_support_sigma from "
                   "zero, or no line of the phase lies in the fitted range, and names the paths "
@@ -4468,8 +4468,8 @@ ROWS: tuple[Row, ...] = (
         responds=("the plan did not converge: fit again from the answer, or raise max_iter on "
                   "the last stage, before quoting a value"),
         scope=("all",),
-        evidence=("arithmetic: fires exactly when the last stage's solver stopped at its iteration "
-                  "cap before its convergence test passed; the cap is the stage's max_iter, "
+        evidence=("arithmetic: fires exactly when the solver of the last stage, or of the one that "
+                  "last solved a path a turn_off left fixed (refine._answer_stages), stopped at its cap before its convergence test passed; the cap is the stage's max_iter, "
                   "tiered on its own default row; an earlier stage's stop is StageResult.status "
                   "and its line in the summary since WP-2004 (settled by Claude 2026-12-25, "
                   "checked blind): 46 earlier stages cut to 1 or 3 iterations on six bundled "
@@ -4512,11 +4512,11 @@ ROWS: tuple[Row, ...] = (
                   "excluded")),
     Row("STAGE_PATH_UNKNOWN", "code", tier=1, ambiguity=1,
         response="warning",
-        responds=("the stage did not refine what it named, so the plan fell short: correct the "
-                  "name, or declare the correction it belongs to, and refit"),
+        responds=("the stage did not refine, or did not fix, what it named, so the plan fell "
+                  "short: correct the name, or declare the correction it belongs to, and refit"),
         scope=("all",),
         evidence=("arithmetic: a stage named a path the model's ParameterTable does not "
-                  "hold, so the stage did not refine it; fires exactly then, at three sites "
+                  "hold, so the stage did not refine or fix it; fires exactly then, at three sites "
                   "(a retired spelling, an undeclared opt-in, anything else)")),
     Row("STAGE_SLOW_DESCENT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the stages whose StageResult.termination is "
