@@ -29,9 +29,6 @@ It refuses `instrument_calibrate`: pass that one as `plan=`.
 A plan with no stages is refused, because it frees nothing.
 `Refinement.predict` evaluates the model without refining it.
 
-A setting that decides how every fit in the object is computed belongs to the constructor.
-A setting about one pattern, or one run in flight, belongs to the call.
-
 | Setting | Taken by | Default |
 |---|---|---|
 | `backend`, `solver` | `Refinement(...)` and `refine` | `"numpy"` and `"lm"` |
@@ -175,7 +172,7 @@ plan = rx.RefinementPlan.mccusker_default()
 strict = rx.RefinementPlan(stages=plan.stages, correlation_guard=0.9)
 ```
 
-Lowering `correlation_guard` reports more pairs and leaves the fit unchanged, because the guard measures the fit and constrains nothing.
+Lowering `correlation_guard` reports more pairs and leaves the fit unchanged.
 
 (strategy-harmonics)=
 ### Monochromator harmonic stage
@@ -196,9 +193,8 @@ assert plan.stages[-1].name == "harmonic"
 
 Check for a harmonic whenever the monochromator does not filter its higher orders.
 The harmonic diffracts the same hkl from a smaller d, so its peaks sit at lower 2θ than the fundamental's.
-The signature is extra intensity there, with a goodness of fit worse than a clean pattern of the same specimen, while Rwp may look better.
+The signature is extra intensity there, with a respectable Rwp and a goodness of fit far from 1.
 Rwp is dominated by the strong peaks, and the harmonic's are weak peaks where the model has nothing.
-The goodness of fit measures the misfit against σ, so a fit with a respectable Rwp and a goodness of fit far from 1 is the case to suspect.
 
 The weight is a small fraction, it correlates with the background, and the scale and the displacement parameters can each imitate part of it.
 Freed early, it takes intensity that belongs to the profile, and nothing in the result shows that it did.
@@ -207,9 +203,7 @@ Freed after the profile and the scale have settled, it gets only the intensity n
 The refined weight is the outcome: its value is the fraction of the fundamental, since line 0's weight is held at 1, and it comes back with its esd in `result.parameters`.
 The fractions reported for real instruments are a few per cent, and a fraction far above that usually means the line is absorbing something else: an unindexed impurity, a magnetic contribution or a background too stiff to follow.
 A weight within its esd of zero says the beam carries no measurable order-n component, as a monochromator whose nth order is extinct must give.
-One diagnostic reports a case the parameter list cannot show.
-
-- [`HARMONIC_HELD`](diagnostics-corrections.md#harmonic_held) means the weight was never freed, so the reported fraction is the declared value and is not a result.
+[`HARMONIC_HELD`](diagnostics-corrections.md#harmonic_held) means the weight was never freed, so the reported fraction is the declared value and is not a result.
 
 `diagnose(data)` runs a related check before any fit ([Contamination](pattern-diagnostics.md#contamination)).
 It asks whether several strong reflections carry a Kβ or tungsten Lα line at one common ratio, and needs no structure.
@@ -221,7 +215,7 @@ The harmonic stage needs a converged model, and it finds a contamination whose p
 A plan can end with one more stage than it declares.
 The closing stage compiles the model again at the answer, with peak windows that drop `RefinementPlan.closing_window_tol` of each peak's area, and solves once more with every pattern any declared stage freed.
 The default, `closing_window_tol="auto"`, lets the fit's parameter table decide when the fit starts.
-A fit that frees no magnetic width runs no closing stage, as every fit has since 1.13.
+A fit that frees no magnetic width runs no closing stage.
 A fit whose table frees a [magnetic width](magnetic.md#magnetic-peak-width) runs one at 1e-3.
 The fit records the number its closing stage ran at, never `"auto"`.
 A project file, a `PlanSpec` and the [text document](gui-power.md) spell the default `"auto"` too.
@@ -356,8 +350,8 @@ assert rx.PlanSpec.model_validate(plan) == rx.PlanSpec.from_plan(plan)
 Neither class has a `model_dump`, and asking for one raises an `AttributeError` that names `PlanSpec.from_plan`.
 
 A project file and a history tree store the expanded plan, every stage in full, because that is what runs.
-No field records which preset a plan came from, since such a field could disagree with the stages beside it.
-`PlanSpec.preset_name` answers by comparison instead, returning the preset the plan equals, or `None` once it has been edited:
+No field records which preset a plan came from.
+`PlanSpec.preset_name` compares, and returns the preset the plan equals, or `None` once it has been edited:
 
 ```python
 import rietx as rx
@@ -472,8 +466,6 @@ It never solves a third time.
 `n_iterations` counts both solves, and `cost_initial` is still the cost the stage started at.
 A displacement hold is never lifted within a stage, because a phase with one d-spacing in range keeps it whatever the solve does.
 
-Both lists are empty on every fit whose phases are all visible.
-
 The line between seen and unseen is `RefinementPlan.phase_support_sigma`, mirrored by `PlanSpec.phase_support_sigma`.
 A phase counts as seen when its scale sits at least that many esds from zero, the esd taken against the counting noise.
 Where no stage refines the scale, because the plan frees none or `Refinement.hold` holds it, the test reads the scale the data give: one least-squares step from the stage's answer with the scale freed.
@@ -514,7 +506,7 @@ Nonzero in the last stage, it also raises [`CONSTRAINT_ACTIVE`](diagnostics-refi
 
 `StageResult.n_degenerate_cell_probes` counts trials, never the answer.
 `Cell` declares no bounds, so a poorly determined cell stage can reach a zero- or negative-volume metric while searching.
-Each such trial is pushed back and counted rather than crashing the stage or returning a silent NaN.
+Each such trial is pushed back and counted.
 A nonzero count is the ordinary outcome on a poorly determined cell, and [`CELL_DEGENERATE_PROBE`](diagnostics-refinement.md#cell_degenerate_probe) sums it over the stages that ran.
 
 ## Guards
@@ -550,8 +542,7 @@ instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=-0.997)
 | `GuardFinding.limit` | the bound that held the parameter, such as `("lower", 0.0)`, on a bound finding only |
 | `GuardFinding.bank` | `True` on a hump finding, which only a time-of-flight bank gives and which is stated in µs; `None` on every other kind |
 
-A program reads `paths` to offer a link and `value` to sort, so nothing has to take a string apart.
-Each kind has one constructor, so each format string is written once:
+Each kind has one constructor:
 
 | Constructor | Code | Fires when | `value` |
 |---|---|---|---|

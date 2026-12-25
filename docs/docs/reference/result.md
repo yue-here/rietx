@@ -18,7 +18,7 @@ Each formula this page names is a numbered equation in Theory.
 
 A result carries the abscissa the fit ran on, and says which one it is.
 It uses the same pair of fields `PatternData` carries, for the same reason ([Pattern](data.md#pattern)).
-Degrees and microseconds are related by a per-bank calibration that a result does not hold, so nothing may convert between them behind a reader's back.
+Degrees and microseconds are related by a per-bank calibration that a result does not hold, so nothing converts between them.
 
 | Member | Holds |
 |---|---|
@@ -30,14 +30,12 @@ Degrees and microseconds are related by a per-bank calibration that a result doe
 
 At most one of the two is set, and a result that sets both is refused.
 Unlike a pattern, a result may have neither.
-A result built without curves, read back as a summary or assembled by hand from parameters and statistics, carries no abscissa at all, and `RefinementResult.axis` answers `None` there rather than naming an axis nobody measured.
-So the three answers are degrees, microseconds and no curve, and a consumer that works in only one of them tests `axis` and never the values.
+A result built without curves, read back as a summary or assembled by hand from parameters and statistics, carries no abscissa, and its `RefinementResult.axis` is `None`.
 
 `RefinementResult.ticks` is on the result's own axis too: degrees where `two_theta` is set, microseconds where `tof` is.
-A tick list is a set of positions on the curve beside it, never a second quantity to convert.
 
 `RefinementResult.x` is what axis-blind code wants: plotting, windowing, counting channels.
-Code that does arithmetic on the abscissa branches on `axis` first, so that a path which can only do trigonometry refuses a flight time instead of returning a plausible wrong answer.
+Code that does arithmetic on the abscissa branches on `axis` first.
 
 `PatternResult` carries the same members per pattern ([Joint result](joint.md#joint-result)): `PatternResult.tof`, `PatternResult.axis`, `PatternResult.axis_unit` and `PatternResult.x`.
 A joint fit over banks writes each bank's flight time there, and each constant-wavelength pattern's angle in `two_theta`.
@@ -85,7 +83,6 @@ A joint fit compiles each pattern again at its answer.
 The literature is not consistent about which quantity is called χ².
 The IUCr guidelines {cite}`mccusker1999` write χ² = Rwp/Rexp and say it should approach 1.
 That quantity is `Statistics.gof` here, and `Statistics.chi2` is its square.
-Both conventions say the same thing about a fit, and the naming here follows Toby {cite}`toby2006`.
 A number copied from a paper needs its convention copied with it.
 
 `Statistics.esd_inflation` does not reach 1 even on a perfect fit.
@@ -202,7 +199,6 @@ The raw count is therefore an upper bound on the information, and the ratio buil
 The figure is one Cu Kα LaB6 pattern over 15-140°.
 The cell and the reflection list are held fixed, and the peaks are widened with Lorentzian size broadening alone, so the overlap is the only thing that moves.
 There are 26 reflections throughout, and 22.0 effective observations while the lines are sharp, falling to 3.7 by the time the pattern is one hump.
-The raw count cannot see any of that, so it is the wrong denominator for a parameter ratio.
 
 ### Where in d the overlap sets in
 
@@ -218,8 +214,7 @@ The paper says so, and the IUCr guidelines repeat it: the approach "may not have
 What it gives is a reasonable estimate of how many parameters the data will support.
 Each reflection is judged over ±{{ EFFECTIVE_OBS_ALPHA }} FWHM, and the paper's own check at ±4 FWHM lands 6.5 % lower on average, so the reported figure is a little generous.
 
-Nothing here refuses anything.
-The number is evidence, read beside the fit and never as a gate on it.
+The number gates nothing.
 A ratio below {{ OBS_PER_PARAMETER_MIN }} is a reason to hold parameters, and it does not mean the fit is wrong.
 [Identifiability](#identifiability) answers the sharper question of which parameter is unsupported.
 A ratio below {{ OBS_PER_PARAMETER_MIN }} raises the warning [`DATA_SUPPORT_LOW`](diagnostics-refinement.md#data_support_low).
@@ -228,10 +223,7 @@ A ratio from there up to {{ OBS_PER_PARAMETER_PREFERRED }} raises [`DATA_SUPPORT
 ## Identifiability
 
 `RefinementResult.identifiability` is an `Identifiability` object.
-It exists because these statistics cannot be recovered afterwards.
-They are read off the final Jacobian, an N × P array that is never serialised, since a history node stores state and not curves.
-So they are screened when the fit runs, or lost.
-Rwp and the residual differ, because anyone can recompute them from the arrays already on the result.
+It is computed when the fit runs, from the final Jacobian, an N × P array that no result or history node stores.
 
 | Field | Is | Reads as |
 |---|---|---|

@@ -72,8 +72,7 @@ A pattern needs at least two points, and `sigma` needs one value per point.
 An excluded region whose ends are reversed or equal is refused.
 
 `PatternData.axis` says which abscissa a pattern carries, `"two_theta"` or `"tof"`.
-It is read from the field the reader filled in and never from the values.
-A flight-time range of 1000-10000 µs passes every check that a 10-100° scan passes.
+It is read from which field is set, since a flight-time range of 1000-10000 µs passes every check that a 10-100° scan passes.
 `PatternData.axis_unit` names the unit, for a message or an axis label.
 
 The abscissa must increase strictly, and nothing sorts it for you.
@@ -120,8 +119,7 @@ The floor is a thousandth of the column's median positive esd.
 It scales with the intensity's unit, so one pattern is weighted the same in counts as normalised to 1.
 
 `PatternData.crop` returns a new pattern over an interval of the axis as measured, in degrees or in µs, and keeps the axis kind.
-A cropped pattern has fewer points.
-An excluded region leaves its points in the pattern and out of the residual, so a statistic's point count still describes the file.
+An excluded region instead leaves its points in the pattern and out of the residual, so a statistic's point count still describes the file.
 A project keeps its excluded regions in its own document rather than in the pattern ([About the project](../concepts/project.md)).
 
 Never subtract an estimated background from `intensity`.
@@ -159,10 +157,7 @@ assert fig.get_axes()[0].get_title() == "as read"
 
 This is the 11-BM NAC pattern drawn with `data.plot(wavelength=0.4139090)`.
 A `PatternData` carries no wavelength of its own.
-The 2θ axis label names the radiation when something states it.
-With `model=`, the instrument's source states it.
-Without a model, the anode and wavelength the file recorded in `metadata` do.
-The label then reads `2θ (degrees), Cu Kα, λ = 1.54059 Å`.
+The 2θ axis label names the radiation the `model=` instrument states, or without a model the anode and wavelength the file recorded in `metadata`: `2θ (degrees), Cu Kα, λ = 1.54059 Å`.
 An anode is named only where the source or the file states one, so a neutron or synchrotron source shows λ alone.
 With neither, the label stays `2θ (degrees)`.
 `wavelength=` replaces both.
@@ -196,18 +191,16 @@ The whole moderator spectrum reaches the specimen, and the reflections arrive in
 Positions come from TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d, the profile is a back-to-back exponential pair whose widths are polynomials in d, and the Lorentz factor is d⁴·sin θ ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials)).
 The result carries `RefinementResult.tof` in place of `RefinementResult.two_theta`, and `RefinementResult.axis` says which ([The result](result.md)).
 
-The rest of the package is still angle-shaped, and says so.
 `refine_sequential`, `index_pattern`, `pick_peaks`, `determine_extinction_symbol`, `auto_background`, `diagnose`, `PatternData.plot` and the project container raise on a flight-time axis or a `neutron_tof` instrument.
 The message names the axis, its unit and the entry point.
 Le Bail and Pawley extraction, soft restraints, a magnetic moment and a propagation vector are refused on a bank by name.
-So are March-Dollase preferred orientation and Stephens anisotropic strain, rather than dropped: both are written in degrees 2θ, and on a bank every reflection shares one angle, so each has a different form there and not a different value.
+So are March-Dollase preferred orientation and Stephens anisotropic strain: both are written in degrees 2θ, and on a bank every reflection shares one angle.
 A spherical-harmonics texture is refused because only the constant-wavelength model computes it.
 Specimen absorption and Sabine extinction are not refused.
 They are applied per reflection at its own wavelength, λ = 2·d·sin θ of the bank.
 
-What one channel holds is a declaration too.
 `PatternData.intensity_basis` says whether the stored intensity is the number of neutrons the channel counted, or that number already divided by the channel's own width in µs.
-On a bank the width rises with the flight time, so the two answers differ by a slope that a displacement parameter pays for, not the phase scale.
+On a bank the width rises with the flight time, so the two answers differ by a slope, which a displacement parameter absorbs.
 The readers set the field where the file says so and leave it `None` where nothing does ([What a channel holds](pattern-files.md#what-a-channel-holds)).
 A bank at `None` is not refined: the fit raises a `ValueError` that names the field, its two values and what tells them apart, because a wrong guess returns a plausible but biased Biso.
 The constant-wavelength arm ignores the field: a 2θ step is constant, or nearly so, and folds into the scale.
@@ -235,7 +228,6 @@ assert plan.stage_lorentz_window_tols() == [1e-2, 1e-2, None, None]
 `RefinementPlan.stage_lorentz_window_tols` is parallel to `RefinementPlan.run_stages` and applies the rule `RefinementPlan.stage_ftols` applies ([Stage tolerances](stopping.md)).
 `Stage.lorentz_window_tol` overrides the schedule for one stage.
 The last declared stage, and the closing stage when the plan asks for one, take `None`, the one 1e-4 rule for every component, because they produce the answer.
-The closing stage never takes a coarse value from the stage before it.
 Those answer stages are also the ones that stop on the shift test, unless they declare their own `Stage.ftol` ([The shift test](stopping.md#the-shift-test)), so a bank's coarse windows never meet the test.
 The exponential wings and the Gaussian part keep 1e-4 in every stage, so a bank whose profile is Gaussian compiles the same windows either way, to the bit.
 
@@ -246,7 +238,6 @@ It is `None` on a constant-wavelength stage and on a Gaussian bank, where no Lor
 The GUI's text document has no line for the plan's setting, so applying a document keeps the project's own value, and a stage line takes `lorentz_window_tol` like any other stage field.
 
 On synthetic Si banks the schedule moved no final parameter by more than 0.006 esd and cut the whole fit's cost by 1.2 to 3.6 times, measured before the closing stage existed.
-The cut is not larger because the answer stage, which frees everything at 1e-4, is most of what remains.
 The default is `rietx.schemas.plan.INTERMEDIATE_LORENTZ_WINDOW_TOL`, and `None` restores 1e-4 in every stage.
 
 ### Checking a pattern before a fit
@@ -377,7 +368,7 @@ Take the radius from a micrograph or a particle-size measurement, or leave it `N
 `propagation_vector` adds reflections, where every other phase field changes existing ones.
 Declaring `("0", "0", "1/2")` puts a satellite at Q = H ± k beside every reciprocal-lattice point H of the phase.
 A Le Bail or Pawley stage extracts intensity on the satellites, and a Rietveld stage contributes zero there, because no moment is stated.
-That tests whether unindexed intensity in a neutron pattern indexes as satellites of a k, before any moment is stated.
+That tests whether unindexed intensity in a neutron pattern indexes as satellites of a k.
 
 The field enforces three rules.
 
@@ -389,8 +380,6 @@ On an X-ray pattern the same declaration describes a superstructure reflection r
 The positions are identical, and nothing in the package can tell the two apart.
 
 `magnetic_symmetry` and `Atom.moment` state the magnetic structure that a k only tests for.
-Both default to `None`, which is off.
-A moment needs `magnetic_symmetry` on its phase.
 A moment outside the subspace the site's magnetic symmetry allows is refused, and so is an atom carrying both a moment and an `aniso` block.
 A free moment seeded at exactly zero is refused, because the magnetic intensity goes as m² and its derivative vanishes there.
 
@@ -424,7 +413,7 @@ In a polar space group such as P 6₃ m c, P 4 m m, Cc or P 1, the whole structu
 
 - `"hold"` holds the first atom shift that moves along the direction, unless your own ties or holds already fix it. A tie to another phase can make the two phases slide together, and one hold then fixes both. `Refinement.hold_floating_origin` sets this value on every phase whose group lets the origin float, and `Refinement.unhold` on the held shift sets the field back to `None`.
 - `"centroid"` holds nothing. Each stage that can slide the phase gets one restraint per direction on a weighted centroid of the sites (Flack & Schwarzenbach, 1988), so every coordinate keeps an esd. A joint fit builds the restraint once for a shared structure, with weights from every pattern's data. A tie to another phase that lets the two phases slide only together is refused, because the restraint covers one phase's sites; the error names the fixes: `"hold"` on one of the phases, a hold on one coordinate along the axis, or no tie. `Refinement.hold_floating_origin` leaves a `"centroid"` phase as declared and returns an `ORIGIN_FIXED_ON_POLAR_AXIS` finding that says so.
-- `None` is off, and builds the table every earlier version built.
+- `None` is off.
 
 ## Cell
 
@@ -485,8 +474,8 @@ A bound stated on the parent's cell carries over to the child's `parent_cell.cel
 
 Coordinates do not refine as x, y and z.
 The parameter table refines one shift per direction the site symmetry allows, and ties x, y and z to those shifts.
-A fully fixed special position therefore has no free entry, and `vary=True` on one of its coordinates raises `ValueError` when the fit starts or `Refinement.parameters` is called, with a message that names the atom and says it sits on a fully fixed special position.
-The refusal names every such site at once, a rigid body's origin among them.
+A fully fixed special position therefore has no free entry, and `vary=True` on one of its coordinates raises `ValueError` when the fit starts or `Refinement.parameters` is called.
+The message names every such site, a rigid body's origin among them.
 `Refinement.fix_special_positions` clears `vary` on every such coordinate and returns their names.
 The [parameter map](parameters.md#atoms) gives the names of the shifts.
 
