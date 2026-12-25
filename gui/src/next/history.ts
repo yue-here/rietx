@@ -1,5 +1,5 @@
 /**
- * The History tab's rows, lanes and Restore, as pure functions (WP-2211).
+ * The History tab's rows and lanes, as pure functions (WP-2211).
  *
  * The payload is `GET /api/history` (`session.tree_payload`), whose nodes come
  * in the tree's insertion order, which is topological: a parent is always
@@ -10,7 +10,6 @@
  * ruling of 2026-11-21 on question 1).
  */
 import { edgeSegments, layout, nodeLabel, type Edge, type HistoryNode } from "../lib/history";
-import type { ParamRow } from "../lib/table";
 import type { Turn } from "./agent";
 import { api } from "../api";
 
@@ -162,65 +161,6 @@ export function lanes(nodes: readonly HistoryNode[]): Lanes {
     d: edgePath(e), lane: e.lane, merge: e.merge, key: `${e.from}-${e.to}`,
   }));
   return { dots, paths, width: n * LANE_PX };
-}
-
-// -- Restore --------------------------------------------------------------------
-
-const COORDINATE = /^(phases\.\d+\.atoms\.\w+)\.([xyz])$/;
-/** A site's displacement DOF or a body origin's: *relative*, rederived to zero
- *  on every build, so its value is no state to restore (root CLAUDE.md
- *  § Invariants). Strain, texture and ADP DOFs are absolute and are restored. */
-const ANCHORED_DOF = /\.(atoms\.\w+|origin)\.dof\.\d+$/;
-
-export interface RestorePlan {
-  /** path → the node's value, as the text a typed edit holds */
-  values: Record<string, string>;
-  /** atom path → the axes that differ, as typed position edits */
-  positions: Record<string, Record<string, string>>;
-  /** paths the working state lacks or the node lacks: why the node's values
-   *  cannot be loaded as pending edits */
-  missing: string[];
-}
-
-/**
- * What Restore puts in the pending edits, from `GET /api/history/diff` of the
- * node against the head and the working state's parameter rows.
- *
- * Every differing value goes in, as WP-2211 § Measured decided: a free or
- * fixed row as a value edit, a coordinate as its atom's position edit, since
- * a coordinate reaches the table through its site's directions. A tied or
- * locked row is left out, since it follows what is restored, and so is a
- * site's displacement DOF, which is relative. The free set,
- * ties and holds stay as the working state has them. A path one side lacks
- * means the model itself differs, so nothing can be loaded and `missing`
- * names those paths.
- */
-export function restorePlan(diff: Record<string, Array<number | null>>,
-                            rows: readonly ParamRow[]): RestorePlan {
-  const byPath = new Map(rows.map((r) => [r.path, r]));
-  const out: RestorePlan = { values: {}, positions: {}, missing: [] };
-  for (const [path, pair] of Object.entries(diff)) {
-    const [node, here] = pair;
-    const row = byPath.get(path);
-    if (node == null || here == null || !row) {
-      out.missing.push(path);
-      continue;
-    }
-    const coordinate = COORDINATE.exec(path);
-    if (coordinate) {
-      (out.positions[coordinate[1]] ??= {})[coordinate[2]] = String(node);
-      continue;
-    }
-    if (row.tie || row.locked || ANCHORED_DOF.test(path)) continue;
-    out.values[path] = String(node);
-  }
-  out.missing.sort();
-  return out;
-}
-
-/** How many pending edits a plan makes: one per value and one per atom. */
-export function restoreCount(plan: RestorePlan): number {
-  return Object.keys(plan.values).length + Object.keys(plan.positions).length;
 }
 
 // -- the pane beside the list -------------------------------------------------

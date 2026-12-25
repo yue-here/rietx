@@ -2695,8 +2695,8 @@ class GuiSession:
         or geometry (WP-2369) has changed from ``was``, :meth:`_method_now`'s
         answer before it.
 
-        The plan is a setting, so no checkout restores it, and one expanded
-        for Pawley never frees a Rietveld phase's scale.  Returns the preset it
+        A plan expanded for Pawley never frees a Rietveld phase's scale, and a
+        step from before plans were recorded brings none back.  Returns the preset it
         now is, or ``None`` when the plan did not change.
         """
         mode, geometry = self._method_now(p)
@@ -5490,7 +5490,7 @@ class GuiSession:
         would have it read a step with no fit, and a run could start under the
         redraw.
 
-        The step's excluded regions, range and mode become the project's
+        The step's excluded regions, range, mode and plan become the project's
         (``Project._put_back``), and ``put_back`` is the line that says which
         changed.  ``settings: "keep"`` leaves them: ⌘Z takes back one thing at a
         time, and a change of a range or a region is a step of its own there.
@@ -5521,7 +5521,8 @@ class GuiSession:
         Two settings follow it (WP-2393): a stored preset is expanded for the
         method restored, whose name ``plan`` gives, and a whole-fit mode the
         restored model cannot be fitted under, such as Le Bail over a phase
-        marked Pawley, goes to ``"rietveld"``, which reads the marks.
+        marked Pawley, goes to ``"rietveld"``, which reads the marks.  A plan the
+        step has on record is already the one for its method.
         """
         self._require_idle()
         p = self._need_project()
@@ -5533,10 +5534,8 @@ class GuiSession:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
         # before the mode is looked at: it records what the person had
         self._settings_follow(p, stood, p.refinement._head_id)
-        node, put_back, kept = p.history[p.refinement._head_id], "", []
-        if keep:
-            kept = _calls_setting(p._settings_in_force(), p._step_settings(node))
-        else:
+        node, put_back = p.history[p.refinement._head_id], ""
+        if not keep:
             put_back = p._put_back(node, had)
             if p._settings_in_force() != had:
                 p.save()
@@ -5544,8 +5543,18 @@ class GuiSession:
                 and method_mod.conflict(p.refinement.structure, p.doc.mode)):
             p.doc.mode = "rietveld"
             p.save()
-        self._plan_follows(p, was)
-        plan = (None if p.doc.plan == stored
+        if keep or node.state.settings is None:
+            self._plan_follows(p, was)
+        elif self._method_now(p) != was:
+            # the preset a switch to Pawley set aside is kept beside the plan,
+            # and is read off the plan this move leaves
+            back, p.doc.plan = p.doc.plan, stored
+            self._plan_follows(p, was)
+            p.doc.plan = back
+            p.save()
+        kept = (_calls_setting(p._settings_in_force(), p._step_settings(node),
+                               self._method_now(p)) if keep else [])
+        plan = (None if p.doc.plan == stored or p.doc.plan is None
                 else p.doc.plan.preset_name(*self._method_now(p)))
         # the model is no longer the one the last run left, so neither its
         # record nor its Rwp describes what is on screen (WP-2389)
@@ -6788,12 +6797,24 @@ def _step_content(node) -> str:
         exclude=_AFTER_COMMIT | {"id", "parents", "created_utc", "schema_version"})
 
 
-def _calls_setting(now: tuple, then: tuple) -> list[str]:
-    """The calls that set ``now``'s regions, range and mode over ``then``'s
-    (``Project._settings_in_force``), for the Console."""
+def _calls_setting(now: tuple, then: tuple, method: tuple) -> list[str]:
+    """The calls that set ``now``'s regions, range, mode and plan over
+    ``then``'s (``Project._settings_in_force``), for the Console.  ``method`` is
+    the mode and geometry a preset's name is read under."""
     calls = (f"p.set_excluded_regions({now[0]!r})", f"p.doc.two_theta_limits = {now[1]!r}",
-             f"p.doc.mode = {now[2]!r}")
+             f"p.doc.mode = {now[2]!r}", f"p.doc.plan = {_plan_as_python(now[3], method)}")
     return [call for call, a, b in zip(calls, now, then, strict=True) if a != b]
+
+
+def _plan_as_python(plan: PlanSpec | None, method: tuple) -> str:
+    """An expression that gives ``plan``: a preset by its name, any other whole."""
+    if plan is None:
+        return "None"
+    if name := plan.preset_name(*method):
+        return ("rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan("
+                f"{name!r}, {method[0]!r}, {method[1]!r}))")
+    return ("rx.PlanSpec.model_validate_json("
+            f"{plan.model_dump_json(exclude_defaults=True)!r})")
 
 
 def tree_payload(tree) -> dict:

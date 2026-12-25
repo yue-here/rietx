@@ -2765,7 +2765,7 @@
         {#key opens}
           <History stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
-            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
+            onmoved={historyMoved} />
         {/key}
       </div>
       <div class="pane" class:gone={bottomTab !== "report"}>
