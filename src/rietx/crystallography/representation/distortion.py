@@ -1055,7 +1055,7 @@ DISTORTION_SEED = 0.01
 class HeldVary:
     """One stated ``vary=True`` the statement reset, and what carries it now (WP-1419 C3b, round 4 of #1533).
 
-    ``path`` is the child's row (``phases.0.cell.a``, ``phases.0.atoms.3.x``)
+    ``path`` is the child's row (``phases.0.cell.a``, ``phases.0.atoms.O4.x``)
     whose stored flag was ``True`` and is ``False`` on the returned phase,
     because the row is derived: a cell row from ``Phase.parent_cell``, a
     moved atom's coordinate from the mode amplitudes.  ``carried_by`` names

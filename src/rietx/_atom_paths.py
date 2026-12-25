@@ -9,7 +9,7 @@ on a second spelling anywhere in ``src``.
 
 Until schema 0.64 the segment was the atom's place in ``Phase.atoms``.  A
 stored document is read into labels (``schemas/migrate.py``), and a place a
-caller writes is refused with the label's path (:func:`numbered`).
+caller writes is refused with the label's path (:func:`refuse_numbered`).
 
 **A builder takes the atom list and the place, never the place alone**, since
 only the list turns one into the other.  It holds a phase's atoms, or their
@@ -71,6 +71,14 @@ def place_as_saved(atom: str, atoms: Sequence) -> int | None:
     if atom.isdecimal():
         return int(atom) if int(atom) < len(atoms) else None
     return place(atom, atoms)
+
+
+def as_saved(path: str, phases: Sequence) -> str:
+    """``path`` as an answer saved before schema 0.64 spells it, by place."""
+    if (at := split(path)) is None or (j := place(at.atom, phases[at.phase].atoms)) is None:
+        return path
+    head = f"phases.{at.phase}.atoms.{j}"
+    return f"{head}.{at.rest}" if at.rest else head
 
 
 def local(atoms: Sequence, j: int) -> str:

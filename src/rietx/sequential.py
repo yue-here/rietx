@@ -714,9 +714,9 @@ def _refuse_duplicate_names(structure: Structure, where: str) -> None:
 class _SeriesNumbering:
     """The one numbering of phases and atoms a series reports in (WP-1991).
 
-    A dot-path names a phase and an atom by index, and a ``prepare`` hook may
-    add or remove either part-way through a series, so ``phases.0.atoms.2``
-    can name two atoms in two patterns.  Yue ruled on 2026-11-01 that a
+    A dot-path names a phase by index and an atom by label, and a ``prepare``
+    hook may add or remove a phase part-way through a series, so
+    ``phases.1.atoms.O3`` can name two atoms in two patterns.  Yue ruled on 2026-11-01 that a
     trajectory is keyed by phase name, atom label and parameter.  This is that
     key written as a path: the declared structure's own numbering, which is
     the one a caller's script and ``constrain`` hook already name, extended
@@ -775,10 +775,10 @@ def _into_series_numbering(entry: SeriesEntry, moves: dict[str, str | None]) -> 
 
 def _values_onto(source: tuple[Structure, Instrument],
                  structure: Structure) -> dict[str, float]:
-    """Every entry value of ``source``'s table, keyed in ``structure``'s atom numbering.
+    """Every entry value of ``source``'s table, keyed by ``structure``'s paths.
 
-    The source is a pattern's model *as built*, after its ``prepare``; an
-    atom that hook removed or reordered has another number in ``structure``,
+    The source is a pattern's model *as built*, after its ``prepare``; a
+    phase that hook removed or reordered has another number in ``structure``,
     so each value is read onto the atom it belongs to, and a value on an atom
     ``structure`` lacks is left out (#1264).
     """
@@ -895,7 +895,7 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
     """Run the ``constrain`` hook against the DOF numbering of the series' own structure.
 
     A hook is written once and names DOFs as the declared structure numbers
-    them (``phases.0.atoms.4.dof.2``, z on the general position).  But a
+    them (``phases.0.atoms.O5.dof.2``, z on the general position).  But a
     coordinate DOF's number is the site symmetry's, and pattern n starts
     from pattern n-1's fit: a site that fit left within reach of a special
     position is merged onto it when pattern n's ``Refinement`` is built, and
@@ -1810,8 +1810,8 @@ class SequentialRefinement:
 
                 def constrain(index, ref):
                     ref.add_variable("B_site", 0.5, min=0.0, max=5.0)
-                    ref.tie_equal(["phases.0.atoms.0.biso",
-                                   "phases.0.atoms.1.biso"],
+                    ref.tie_equal(["phases.0.atoms.O1.biso",
+                                   "phases.0.atoms.O2.biso"],
                                   source="vars.B_site")
                     ref.set_vary("phases.0.cell.*", False)
 
@@ -1834,7 +1834,7 @@ class SequentialRefinement:
             pattern has its own table, so re-declaring against it is the only
             spelling that means the same thing on every pattern.
 
-            A coordinate DOF (``phases.0.atoms.4.dof.2``) is named as the
+            A coordinate DOF (``phases.0.atoms.O5.dof.2``) is named as the
             series' own structure numbers it, on every pattern.  Its number
             is the site symmetry's, and a site a fit left within reach of a
             special position is merged onto it when the next pattern's

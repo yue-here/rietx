@@ -433,7 +433,7 @@ class View:
     #: graph with no zoom, so read it with ``graph``.
     two_theta: tuple[float, float] | None
     #: The dot-paths of the parameters and atoms they have selected, as
-    #: ``"phases.0.atoms.4"``.  ``[]``: none.  ``None``: withheld.
+    #: ``"phases.0.atoms.O5"``.  ``[]``: none.  ``None``: withheld.
     selected: list[str] | None
     #: The 2theta of the peak they have selected in the peak list.
     selected_peak: float | None

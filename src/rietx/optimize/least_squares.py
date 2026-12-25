@@ -2731,7 +2731,7 @@ def _column_identities(table: ParameterTable, extras: list[list[str]]
     whole point.  Dispatch is by the free path's *name*, and a variable has a
     name no analytic branch was written for — so ``vars.B_metal`` driving four
     Biso rows fell straight to the whole-model FD column, while the same
-    constraint written with ``phases.0.atoms.0.biso`` as its master took the
+    constraint written with ``phases.0.atoms.O1.biso`` as its master took the
     peak-chain branch.  Measured on a four-site LaB6 fit, that is a column
     8.6e-7 from the analytic one and one extra full residual evaluation per
     Jacobian, for a construct whose whole claim is to be a *renaming*.
@@ -2759,7 +2759,7 @@ def _column_identities(table: ParameterTable, extras: list[list[str]]
     Which of the reached paths *names* the column matters, and it is chosen
     rather than taken.  C's rows are in table order, so the lowest one is an
     accident of where a parameter sits in the model: a variable driving a
-    Wyckoff DOF reaches ``[…atoms.1.x, …atoms.1.dof.0]`` and would be named by
+    Wyckoff DOF reaches ``[…atoms.O2.x, …atoms.O2.dof.0]`` and would be named by
     ``.x``, which matches no structural branch, sending a column that *is* a DOF
     to the peak chain — exact, but the slow way round, and it would make the
     paragraph above false.  So the name is taken from the paths whose **own**

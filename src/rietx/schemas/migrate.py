@@ -169,8 +169,8 @@ LABEL_PATHS_SINCE = "0.64"
 ATOM_PATH_READ_POINTS: tuple[str, ...] = (
     "rietx.history.tree.RefinementTree.load",
     "rietx.project.Project.open",
-    "rietx.gui.textdoc.parse",
-    "rietx.gui.recovery.load",
+    "rietx.gui.textdoc.changes",
+    "rietx.gui.session.GuiSession.recovery",
 )
 
 #: A stored path or a longer text holding one, up to the atom's place.
@@ -240,6 +240,24 @@ class AtomNumbering:
             for now in self._glob(glob, places, lost):
                 if now not in out:
                     out.append(now)
+        return out
+
+    def stages(self, stages: Sequence, *, places: bool, lost: list[str] | None = None) -> list:
+        """Stored ``StageSpec`` s with their globs through :meth:`globs`."""
+        return [stage.model_copy(update={
+            name: self.globs(getattr(stage, name), places=places, lost=lost)
+            for name in ("turn_on", "turn_off")}) for stage in stages]
+
+    def counted(self, globs: Sequence[str]) -> list[str]:
+        """The ``globs`` that would lose their atoms if they had counted places.
+
+        For a document whose stamp does not say which spelling it is in.
+        """
+        out = []
+        for glob in globs:
+            now = self.globs([glob], places=True, lost=[])
+            if now and now != [glob]:
+                out.append(glob)
         return out
 
     def _glob(self, glob: str, places: bool, lost: list[str] | None) -> list[str]:

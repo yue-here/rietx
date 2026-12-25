@@ -84,6 +84,7 @@ from ..refine import (
 from ..report.apply import api_call, describe_action, refusal, stage_for
 from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
+from ..schemas.migrate import AtomNumbering, respelled
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
@@ -1312,8 +1313,31 @@ class GuiSession:
         record = recovery_mod.read(self.state_dir, p.path)
         if record is None:
             return {"draft": None}
-        return {"draft": record["draft"], "saved_utc": record.get("saved_utc"),
+        draft = record["draft"]
+        if record.get("version") == 1:
+            draft = self._draft_on_labels(draft, record.get("head"))
+        return {"draft": draft, "saved_utc": record.get("saved_utc"),
                 "head": record.get("head"), "head_now": p.refinement._head_id}
+
+    def _draft_on_labels(self, draft: dict, head: str | None) -> dict:
+        """A copy whose paths counted atoms, read onto their labels (WP-2140).
+
+        They counted the atoms of the step the edits were made against.  The
+        Text document is kept as typed: its first line says which spelling it
+        is in, and :func:`rietx.gui.textdoc.changes` reads both.
+        """
+        ref = self._need_project().refinement
+        node = ref.history.nodes.get(head)
+        structure = ref.structure if node is None else node.state.structure
+        count = AtomNumbering([ph.atoms for ph in structure.phases])
+        out = {k: v if k == "text" else respelled(v, count.text) for k, v in draft.items()}
+        plan = out.get("plan")
+        if isinstance(plan, dict) and isinstance(plan.get("stages"), list):
+            out["plan"] = {**plan, "stages": [
+                {**s, **{k: count.globs(s[k], places=True) for k in ("turn_on", "turn_off")
+                         if isinstance(s.get(k), list)}} if isinstance(s, dict) else s
+                for s in plan["stages"]]}
+        return out
 
     def recovery_put(self, body: dict) -> dict:
         """Keep a project's pending edits, or drop them with ``draft: null``.
@@ -1813,9 +1837,15 @@ class GuiSession:
             except KeyError as exc:
                 raise GuiError(exc.args[0], code="NOT_FOUND", status=404,
                                where=["saved"]) from None
+            self._refuse_counted_atoms(
+                spec, f"the plan saved as {str(body['saved'])!r}", "saved")
             _refuse_short_budget(spec)
         elif "plan" in body:
             spec = _validate(PlanSpec, body["plan"], "plan")
+            if why := _atom_paths.refusal(
+                    [g for s in spec.stages for g in (*s.turn_on, *s.turn_off)],
+                    p.refinement.structure.phases, past_end=False):
+                raise GuiError(why, where=["plan.stages"])
             _refuse_short_budget(spec)
         else:
             raise GuiError("send {'preset': name}, {'saved': name} or {'plan': {...}}")
@@ -1824,6 +1854,22 @@ class GuiSession:
         p.doc.plan = spec
         p.save()
         return self.plan()
+
+    def _refuse_counted_atoms(self, plan: PlanSpec, what: str, where: str) -> None:
+        """Refuse a plan stored when a path counted its atoms (WP-2140).
+
+        Its file does not say which spelling it is in, and such a pattern would
+        free other atoms now, or none, without a word.
+        """
+        phases = self._need_project().refinement.structure.phases
+        count = AtomNumbering([ph.atoms for ph in phases])
+        globs = [g for s in plan.stages for g in (*s.turn_on, *s.turn_off)]
+        if old := count.counted(globs):
+            now = ", ".join(repr(g) for g in count.globs(old, places=True))
+            raise GuiError(f"{what} names atoms by their place in the list: "
+                           f"{', '.join(map(repr, old))}. A path names an atom by its "
+                           f"label now, which for this model is {now}. Write the plan "
+                           "again with labels", where=[where])
 
     def plans(self) -> dict:
         """The preset registry, quoted through ``capabilities()``.
@@ -4590,6 +4636,8 @@ class GuiSession:
         # a refused list refuses the series whole (WP-2376 § The stored
         # format): its answer stays on disk unread, so every view shows what
         # an empty list shows, as in a project with no series
+        count = AtomNumbering([ph.atoms for ph in p.refinement.structure.phases])
+        old = count.counted([*setup.carry, *setup.held])
         if not notes:
             try:
                 saved = series_store.read_answer(p.path)
@@ -4615,9 +4663,16 @@ class GuiSession:
                 tree = self._series_tree(run, k)
                 if tree is not None:
                     state = tree[row.node_id].state
-                    run["relative"], run["angles"], _ = _series_paths(
-                        state.structure, state.instrument)
+                    run["relative"], run["angles"] = (
+                        # and as an answer saved before labels spells them
+                        paths | {_atom_paths.as_saved(p, state.structure.phases)
+                                 for p in paths} for paths in _series_paths(state.structure, state.instrument)[:2])
                     break
+        if old:
+            notes.append(f"The saved series carries or holds {', '.join(old)}. That "
+                         "counts atoms by their place in the list. A path names an atom "
+                         f"by its label now: {', '.join(count.globs(old, places=True))}. "
+                         "Set it again before the next run.")
         with self._cond:
             self._series = setup
             self._series_run = run
@@ -7044,11 +7099,11 @@ def _locate(message: str, text: str) -> dict:
     """Attach a line number to a verb's refusal by finding the path it names.
 
     The verbs raise in their own words — ``'phases.0.cell.b' follows … as an
-    affine tie``, ``phases.0.atoms.0.biso=999.0 lies outside its bounds`` — and a
+    affine tie``, ``phases.0.atoms.O1.biso=999.0 lies outside its bounds`` — and a
     text editor needs a line, so the **path** is extracted from the message and
     matched against the document instead of the message being rewritten here.
 
-    A row line carries its *local* path (``atoms.0.biso`` inside ``phase 0``), so
+    A row line carries its *local* path (``atoms.O1.biso`` inside ``phase 0``), so
     the match is on a trailing dot-component of a full path, and the longest
     candidate wins: a tie message names both the refused path and its source, and
     the refused one is the one to point at.
@@ -7330,8 +7385,8 @@ def _validate(model, payload, where: str, context=None):
                        where=paths) from None
 
 
-#: The dot-path a ``ParameterTable`` refusal opens with (``phases.0.atoms.3: the
-#: anisotropic tensor …``, ``phases.0.atoms.3 sits on a fully fixed special
+#: The dot-path a ``ParameterTable`` refusal opens with (``phases.0.atoms.O4: the
+#: anisotropic tensor …``, ``phases.0.atoms.O4 sits on a fully fixed special
 #: position``).  ``Refinement.edit`` prefixes its own sentence, so this
 #: *searches* rather than anchors — it is what lets :meth:`GuiSession._edit`
 #: address the field without parsing a sentence it does not own.

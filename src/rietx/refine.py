@@ -4702,9 +4702,9 @@ class Refinement:
         coordinates), and what cannot follow is dropped and named in the
         site's ``SITE_TWINS_MERGED`` message.
 
-        An atom removed, inserted or reordered ahead of a site changes its
-        number whether or not its DOFs moved, so every register is first read
-        into the new structure's atom numbering
+        An edit that renames an atom or moves its phase changes the atom's
+        path whether or not its DOFs moved, so every register is first read
+        onto the new structure's paths
         (:meth:`~.crystallography.twins.NumberingMoves.renumber`), and a
         constraint on an atom the new structure no longer has is dropped and
         named in a warning (#1264).  Without it a hold on the atom after a
@@ -5072,8 +5072,9 @@ class Refinement:
         the label of an atom a geometric restraint names and brings in another
         atom does not say which happened, so it is refused: make one change per
         edit.  An atom's
-        dot-path is its index, so each hold, each tie and the path of a
-        ``ValueRestraint`` is read into the new numbering (#1264, WP-2121).  A
+        dot-path is its label, so each hold, each tie and the path of a
+        ``ValueRestraint`` follows a rename (#1264, WP-2121) and is untouched
+        by a reorder.  A
         value restraint appended after those the structure held was written for
         the new structure and is read as written; one changed in the same edit
         that renumbers its atom could mean either atom list, so it refuses the
@@ -5580,7 +5581,7 @@ class Refinement:
         with the text a stage's ``STAGE_PATH_UNKNOWN`` and
         ``STAGE_PATH_NOT_FREE`` give: a pattern under a retired spelling that
         matches nothing, with its current one, and, when setting ``True``, a
-        phase literal, or a glob naming one site (``phases.0.atoms.0.dof.*``)
+        phase literal, or a glob naming one site (``phases.0.atoms.O1.dof.*``)
         or one phase's cell (``phases.0.cell.b*``), that the model declines.
         """
         if not isinstance(vary, (bool, type(None))):
@@ -6170,9 +6171,9 @@ class Refinement:
         model parameter happened to be nominated as the master::
 
             ref.add_variable("B_metal", 0.7, min=0.0, max=25.0)
-            ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"],
+            ref.tie_equal(["phases.0.atoms.O1.biso", "phases.0.atoms.O2.biso"],
                           source="vars.B_metal")
-            ref.tie("phases.0.atoms.3.biso", "vars.B_metal", scale=2.0)
+            ref.tie("phases.0.atoms.O4.biso", "vars.B_metal", scale=2.0)
             ref.set_vary("vars.*", True)
 
         The path is ``"vars." + name``, and it is an ordinary dot-path from
@@ -6309,7 +6310,7 @@ class Refinement:
         offset=0`` case.  Complementary occupancies on a shared site are the
         other one a powder refinement reaches for often::
 
-            ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ",
+            ref.tie("phases.0.atoms.O2.occ", "phases.0.atoms.O1.occ",
                     scale=-1.0, offset=1.0)
 
         A constraint, not a restraint: ``path`` leaves θ and the freedom stays
@@ -6348,7 +6349,7 @@ class Refinement:
 
             ref.add_variable("B0", 0.5, vary=True, min=0.0)
             ref.add_variable("thD", 400.0, vary=True, min=50.0)
-            ref.tie("phases.0.atoms.0.biso", expression="B0 * debye(thD / 300)")
+            ref.tie("phases.0.atoms.O1.biso", expression="B0 * debye(thD / 300)")
 
         A formula reads **named variables and numbers only**, each name a
         variable from :meth:`add_variable` (the maintainer's ruling of
@@ -6461,8 +6462,8 @@ class Refinement:
         displacement parameters across similar atoms, chemically constrained
         occupancies — spelled the way the recommendation reads::
 
-            ref.tie_equal(["phases.0.atoms.1.biso", "phases.0.atoms.2.biso",
-                           "phases.0.atoms.3.biso"])
+            ref.tie_equal(["phases.0.atoms.O2.biso", "phases.0.atoms.O3.biso",
+                           "phases.0.atoms.O4.biso"])
 
         Dot-path globs with fnmatch semantics, exactly as :meth:`set_vary`
         takes them.  The **first match in table order** carries the freedom and
@@ -13823,7 +13824,7 @@ def _check_declaration(declare, known, instrument, where: str, *,
 
 
 def _owner_words(owner: str) -> str:
-    """``phases.0`` as "phase 0", ``phases.0.atoms.3`` as "atom 3 of phase 0".
+    """``phases.0`` as "phase 0", ``phases.0.atoms.O4`` as "atom O4 of phase 0".
 
     A joint fit's ``pattern.1.`` scope reads as "of pattern 1" after it.
     """
@@ -13866,7 +13867,7 @@ def _fixed_literal_diagnostics(stages, table: ParameterTable, user_ties, *,
     when the model has that row but it is locked or follows a symmetry tie,
     ``set_vary`` declines it in silence: the stage frees nothing for it,
     converges, and the result looks like any other.  The measured case is an
-    oxygen on 16h in I4₁/amd: ``phases.0.atoms.2.x`` is fixed at 0 and ``y``
+    oxygen on 16h in I4₁/amd: ``phases.0.atoms.O3.x`` is fixed at 0 and ``y``
     and ``z`` follow ``…dof.0``/``…dof.1``, so a stage naming a coordinate
     left the site where it started.  The message names the paths that would
     have freed it.
@@ -13991,9 +13992,9 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
     """``STAGE_PATH_NOT_FREE`` — a glob that names one site and frees nothing.
 
     Issue #896: an application frees Ti's position on rutile (P4₂/mnm, Ti on
-    2a) as ``phases.0.atoms.0.dof.*``.  A fully fixed special position has no
+    2a) as ``phases.0.atoms.O1.dof.*``.  A fully fixed special position has no
     ``dof`` rows at all, so the glob matched nothing, the stage froze the site
-    where it started, and nothing said so.  The literal ``phases.0.atoms.0.x``
+    where it started, and nothing said so.  The literal ``phases.0.atoms.O1.x``
     was already reported by :func:`_fixed_literal_diagnostics`.
 
     **Only a glob whose fixed leading segments name one existing site**

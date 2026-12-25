@@ -380,7 +380,7 @@ def site_rows(phase, *, adp: str, types: list[str] | None = None,
     so a reader ignoring the aniso loop still sees its magnitude.  The two
     disorder columns appear only when a site declares one.  ``undetermined``
     names the refined values with no su, as paths below the phase
-    (``atoms.3.x``), whose su items :func:`_undetermined_su` writes.
+    (``atoms.O4.x``), whose su items :func:`_undetermined_su` writes.
     """
     from ...crystallography.adp import U_NAMES, u_equivalent
 
@@ -488,7 +488,7 @@ def write_structure_block(block, phase, *, kind: str = "structure",
     structure does not (decision 6).  ``dispersion`` maps each site's species to
     the (f′, f″, source) a fit computed with, written into the ``_atom_type``
     loop.  ``undetermined`` names the refined values the fit gave no su, as
-    paths below the phase (``cell.a``, ``atoms.3.x``), each written with ``?``
+    paths below the phase (``cell.a``, ``atoms.O4.x``), each written with ``?``
     in its su item (WP-2219, :func:`_undetermined_su`).  A
     magnetic phase adds the magCIF half (:mod:`rietx.crystallography.magcif`)
     and ``cif_mag.dic``, and a nuclear child its parent's two items

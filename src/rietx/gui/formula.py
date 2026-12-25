@@ -18,7 +18,7 @@ parameter's do, so each parameter name is swapped for a stand-in before the
 parse and back after it.  A name is one of these, tried in order:
 
 1. a user variable, by its bare name (``B0``);
-2. a parameter's full dot-path (``phases.0.atoms.3.biso``);
+2. a parameter's full dot-path (``phases.0.atoms.O4.biso``);
 3. a path inside the only phase (``cell.a``, ``scale``);
 4. a path inside the instrument (``zero``, ``profile.w``);
 5. an atom's label and a field (``O5.biso``), the label unique across phases.

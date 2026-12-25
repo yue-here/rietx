@@ -1074,7 +1074,7 @@ def size_cap_hi(name: str, value: float, hi: float, cap: float) -> float:
 
 
 def _tie_text(tie: AffineTie) -> str:
-    """``2·phases.0.atoms.0.biso + 0.5`` — a tie in the spelling a caller wrote."""
+    """``2·phases.0.atoms.O1.biso + 0.5`` — a tie in the spelling a caller wrote."""
     parts = [f"{coeff:g}\u00b7{src}" for src, coeff in tie.terms]
     if tie.const:
         parts.append(f"{tie.const:g}")
@@ -1486,7 +1486,7 @@ class ParameterTable:
         #: beside :class:`Entry` rather than in it, because ``Entry`` mirrors
         #: ``ParameterRow`` field for field.
         self._units: dict[str, str | None] = {}
-        #: atom base path (``phases.0.atoms.2``) → the orthonormal frame of
+        #: atom base path (``phases.0.atoms.O3``) → the orthonormal frame of
         #: that site's allowed moment subspace, in crystal-axis rows.  Built
         #: here from the declared cell, rebuilt at every stage start by
         #: :meth:`reframe_moments` from the cell that stage starts from, and
@@ -3961,7 +3961,7 @@ class ParameterTable:
         """Append a synthetic parameter (e.g. a Wyckoff displacement DOF).
 
         Synthetic paths must not collide with existing entries; pick names
-        outside the model tree, e.g. ``phases.0.atoms.2.dof.0``.  ``unit`` is
+        outside the model tree, e.g. ``phases.0.atoms.O3.dof.0``.  ``unit`` is
         recorded as :meth:`_add` records a model parameter's, so a named
         variable sized like the width it replaces gets that width's floor seed.
         """

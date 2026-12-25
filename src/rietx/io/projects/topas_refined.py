@@ -362,7 +362,7 @@ class RefinedSet:
     def name(self, path: str) -> str:
         """The TOPAS name a free source at ``path`` is written by.
 
-        ``phases.0.atoms.3.biso`` → ``Se2_biso`` (the atom's label), a phase
+        ``phases.0.atoms.Se2.biso`` → ``Se2_biso``, a phase
         quantity → ``p0_scale``, an instrument one → ``zero_shift``, ``u``….
         Characters TOPAS does not take in a name become ``_``; a second phase's
         atoms carry their phase index; a clash gets a numeric suffix.

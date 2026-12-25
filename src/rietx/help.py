@@ -1597,7 +1597,7 @@ def family_matches(path: str, glob: str) -> bool:
     """Whether ``glob``, a :data:`PARAMETER_HELP` key, names ``path`` at its depth.
 
     :func:`fnmatch.fnmatchcase` alone lets ``*`` cross dots, so
-    ``phases.*.extinction`` would claim ``phases.0.atoms.1.extinction``.
+    ``phases.*.extinction`` would claim ``phases.0.atoms.O2.extinction``.
     """
     return path.count(".") == glob.count(".") and fnmatchcase(path, glob)
 
@@ -6115,7 +6115,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "converged. The parameter kept its value. Free the parameter it follows, or "
             "for a coordinate free the directions that the site symmetry allows. If the "
             "model holds it fixed, there is nothing to refine. A pattern that names one "
-            "atom site, such as `phases.0.atoms.0.dof.*`, gets the same report when it "
+            "atom site, such as `phases.0.atoms.O1.dof.*`, gets the same report when it "
             "frees nothing at that site. An atom on a fully fixed special position has "
             "no directions, so its `dof.*` pattern matches no parameter. A pattern "
             "that names one phase's cell, such as `phases.0.cell.*`, gets it too. On "

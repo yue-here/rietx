@@ -73,3 +73,11 @@ Also in 1.8 (WP-2012), unreleased beside it: a persisted plan's stage gained
 refuses the key.  A stored plan without the key keeps ``false``, so its
 ``lines_axial`` stage holds an undeclared H/L at 0 as it did.  The ``.rxt``
 stage line takes ``tie_axial_ratios auto``.
+
+Also in 1.8 (WP-2140), unreleased beside it: the persisted plan's globs name an
+atom by its label (``phases.0.atoms.O1.biso``) where they gave its place in the
+list (``phases.0.atoms.3.biso``).  ``Project.open`` reads an older plan against
+the atoms of the step the project stands at, in memory; the file changes at the
+next save.  A pattern whose wildcard stands in a number (``atoms.1*``) becomes
+one glob per atom it reached.  An older build reads a newer plan's labels as
+paths its model lacks.

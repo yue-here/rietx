@@ -2099,8 +2099,8 @@ def label_segment_fault(label: str) -> str | None:
 
     A segment is ASCII letters, digits and ``_`` only
     (:data:`LABEL_ALLOWED_CHARACTERS`), not empty, and not digits only, since
-    ``phases.0.atoms.3`` names an atom by its index and a label ``3`` would
-    read as one.  Yue's ruling of 2026-12-02 puts every atom reference on its
+    ``phases.0.atoms.3`` named the fourth atom until schema 0.64 and a label
+    ``3`` would read as that place.  Yue's ruling of 2026-12-02 puts every atom reference on its
     label, so a label must be one segment; the allow-list is the ruling of
     2026-12-11.
     """

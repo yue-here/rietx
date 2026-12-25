@@ -327,7 +327,7 @@ _SITE_DOF = re.compile(r"\.(?:dof|adp)\.\d+$")
 
 
 def site_of(path: str) -> str:
-    """The site a :class:`DofMove` key belongs to: ``…atoms.4.adp.3`` → ``…atoms.4``."""
+    """The site a :class:`DofMove` key belongs to: ``…atoms.O5.adp.3`` → ``…atoms.O5``."""
     return _SITE_DOF.sub("", path)
 
 
