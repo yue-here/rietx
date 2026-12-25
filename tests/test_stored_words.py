@@ -372,15 +372,13 @@ def test_every_option_of_every_command_is_offered(command, monkeypatch, capsys):
             cli.main([command])
         except Built:
             pass
-    if command == "html":     # two file names and no option
-        assert built == []
-        return
     (parser,) = built
     options = [o for a in parser._actions for o in a.option_strings if o.startswith("--")]
     for right, wrong in cases(options):
         # argparse reads a unique prefix as the option, before this is reached
         with pytest.raises(SystemExit):
-            parser.parse_args([wrong, *(["f"] if command in ("index", "events") else []),
+            parser.parse_args([wrong, *({"index": ["f"], "events": ["f"],
+                                  "html": ["f", "g"]}.get(command, [])),
                                *(["--wavelength", "1.5"] if command == "index" else [])])
         assert f"did you mean {right!r}" in capsys.readouterr().err
 

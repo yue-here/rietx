@@ -36,7 +36,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `plan` | `fit`, `refine_joint` | `None`: the parameters set to refine ([What refines](#what-refines)) | a preset name, a `RefinementPlan` or its `PlanSpec` |
 | `mode` | `fit`, `refine_joint` | `"rietveld"` | `"rietveld"` or `"pawley"` ([Modes](#modes)); `"lebail"` raises `NotImplementedError` |
 | `two_theta_limits`, `tof_limits`, `d_limits` | `fit`, `refine_joint` | `None` | the fit range in degrees 2θ (scans), µs (time-of-flight banks) or Å (either): one `(low, high)` for every pattern, or a list with one entry per pattern, `None` where the pattern takes another keyword or its whole range |
-| `weights` | `fit`, `refine_joint` | `None`, 1.0 each | one positive relative weight per pattern's residual block; only their ratios matter, and they move the esds ([Pattern weights](#pattern-weights)) |
+| `weights` | `fit`, `refine_joint` | `None`, 1.0 each | one positive relative weight per pattern; the esds hold only where weight × χ²<sub>red</sub> is alike in all ([why](../theory/esds.md#an-interval-from-a-joint-fit)) |
 | `staged` | `fit`, `refine_joint` | `None` | `False` frees everything the fit refines at once, in one stage named `all_at_once`; `None` and `True` free it in stages |
 | `events`, `cancel`, `telemetry`, `label`, `progress` | `fit`, `refine_joint` | `None` | as on `Refinement.fit` ([Events and cancellation](#events-and-cancellation)) |
 
@@ -196,12 +196,11 @@ Two refusals are the joint fit's own.
 One number across patterns is `declare=`, never a tie, so a tie whose source is in another pattern, or a bare target tied to one pattern's row, raises and says so.
 A shared target cannot follow a per-pattern source, which would give it a value per pattern.
 
-`JointRefinement.refit` compiles its stage at the window fraction the answer was solved at, so a converged fit restarted stops after one iteration of that one stage and moves no parameter by more than 0.01 esd (measured on the two LaB6 patterns below: 0.0 esd, in process and from a result saved to JSON).
+`JointRefinement.refit` compiles its stage at the window fraction the answer was solved at, so a converged fit restarted stops after one iteration of that one stage and moves no parameter by more than 0.01 esd (0.0 esd on the two LaB6 patterns below, in process and from saved JSON).
 That is TOPAS's restart from stored values: a hold or a tie declared after the fit is honoured by the restart, so it is how a 100-pattern fit is rerun after one edit without starting again.
 A row held since the fit is left out of the stage, so it stays put and no `HOLD_BLOCKED_PLAN` names the stage `restart`, which the caller did not write.
 The restart runs under the fit's own `weights` and fit ranges unless they are passed, and at the `ftol` and restraint weight c<sub>w</sub> its closing stage ran at.
-`refit(result=)` takes each pattern's weight from the result but not its range, so it raises for a pattern the result fitted on fewer channels than the pattern holds, until the range is passed.
-`PatternResult.fit_range.limits_requested` holds the range a scan was given.
+`refit(result=)` takes the result's weights but not its ranges, so it raises for a pattern the result fitted on fewer channels than the pattern holds, until the range is passed.
 It raises too for a result of another pattern count, since a pattern the result lacks would restart with none of its rows freed.
 
 ## Two radiations
@@ -394,21 +393,18 @@ An empty list means an ordinary single-pattern fit.
 | `PatternResult.phase_agreement` | its R<sub>Bragg</sub> and R<sub>F</sub>, per phase |
 | `PatternResult.diagnostics` | what that pattern reported |
 
-A pooled Rwp is never quoted alone.
-A single pooled number can hide a badly fitting pattern, so each pattern reports its own.
+A pooled Rwp is never quoted alone, because it can hide a badly fitting pattern.
+`print(result)` gives each pattern's Rwp and diagnostic codes below it.
 On two synthetic LaB6 patterns of one crystal, at λ = 0.41390 Å (4200 points) and λ = 0.71070 Å (8000 points), the pooled Rwp was 0.0514 while the two patterns were at 0.0411 and 0.0613.
-The pooled figure describes neither.
 
 `PatternResult.weight` is 1.0 at unit weight, where each point's own esd governs.
-`Provenance.notes` records the weighting under `pattern_weights`, as `unit (each point's esd governs)` or as each pattern's weight, so a non-unit weighting is never silent.
+`Provenance.notes` records the weighting under `pattern_weights`, as `unit (each point's esd governs)` or as each pattern's weight.
 `RefinementResult.data_support` is `None` for a joint fit ([Diagnostic placement](#diagnostic-placement)).
 `RefinementResult.geometry` is `None` for a joint fit, which builds no bonding table ([Rigid bodies](#rigid-bodies)).
 
 `RefinementResult.for_pattern` returns a single-pattern view of one pattern.
 Its curves, statistics, ticks, radiation, phase quantities, absorption record, air-scatter share, fit range and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
-The joint result's own curves are pattern 0's, so its pooled Rwp does not describe them.
-`plot`, `plot_for_vlm`, `write_html`, `write_refinement_cif`, `build_report` and the other readers of one pattern's curves refuse a joint result of several patterns with a `ValueError`, and take the view.
-`print(result)` gives the pooled indices, then one line per pattern with its label, its Rwp and its diagnostic codes, the first and last five of a long list.
+The figure, CIF and report functions take the view and refuse the joint result.
 The view's `parameters` keep the shared rows and that pattern's own rows.
 Its own rows lose their `pattern.<h>.` prefix, and other patterns' rows are dropped.
 `RefinementResult.instrument_at_defaults` follows the same rule: the joint result lists every pattern's held package defaults, a pattern's own under its `pattern.<h>.` path, and the view keeps its own and the shared ones.
@@ -470,16 +466,6 @@ Among them are `LEBAIL_ALTERNATION_STOPPED` (Le Bail is refused) and `WARM_REFIT
 `DATA_SUPPORT_LOW` and `DATA_SUPPORT_BELOW_PREFERRED` are withheld on purpose.
 Its ratio of observations to parameters has no agreed definition across patterns, and one pattern's reflections counted against the shared columns would warn about a fit the other patterns support.
 Its two sibling checks, `PATTERN_UNDERSAMPLED` and `PATTERN_DEAD_CHANNELS`, are about one measurement, so each pattern gets them.
-
-### Pattern weights
-
-`weights=` multiplies each pattern's χ² in the sum the fit minimises.
-A common factor changes nothing: `[3, 3]` gives the values and the esds of unit weight.
-One χ²<sub>red</sub> and one serial-correlation factor scale every esd of the fit.
-So the esds hold where each pattern's own χ²<sub>red</sub> times its weight is about the same.
-Elsewhere they are off by a ratio that differs from parameter to parameter ([An interval from a joint fit](../theory/esds.md#an-interval-from-a-joint-fit)).
-A weight is right for a pattern whose σ is misstated by a known factor g, as 1/g², and it makes the products agree.
-A weight chosen to favour one pattern makes them disagree.
 
 ## Rigid bodies
 

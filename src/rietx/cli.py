@@ -127,7 +127,7 @@ def _html(argv: list[str]) -> int:
         description="Write a saved RefinementResult as a standalone HTML page.")
     p.add_argument("result", help="a RefinementResult saved as JSON")
     p.add_argument("out", help="the HTML file to write")
-    p.add_argument("--pattern", type=int, default=None,
+    p.add_argument("--pattern", type=int, default=None, metavar="N",
                    help="which pattern of a joint fit to draw, counting from 0; "
                         "a joint result of several is refused without it, and "
                         "the refusal lists them")

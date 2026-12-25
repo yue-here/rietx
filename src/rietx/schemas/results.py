@@ -2950,11 +2950,6 @@ def _agreement_line(stats: Statistics) -> str:
     return line
 
 
-#: A joint result's printed view lists this many patterns at each end, a
-#: series' own count (:meth:`~rietx.schemas.sequential.SeriesResult.summary`).
-_PATTERN_LINES = 5
-
-
 def _pattern_codes(diagnostics: list[Diagnostic], deliverable: str | None,
                    levels: dict[str, str] | None) -> list[tuple[str, str]]:
     """``(code, level)`` of each row, in :func:`diagnostic_view`'s order."""
@@ -2963,9 +2958,11 @@ def _pattern_codes(diagnostics: list[Diagnostic], deliverable: str | None,
 
 
 def _pattern_lines(patterns: list[PatternResult], deliverable: str | None = None,
-                   levels: dict[str, str] | None = None) -> list[str]:
+                   levels: dict[str, str] | None = None, *,
+                   max_entries: int = 5) -> list[str]:
     """A joint result's patterns under its pooled agreement line: each one's
-    own Rwp and diagnostic codes, in a series' entry form.
+    own Rwp and diagnostic codes, in a series' entry form and with its elision
+    (:meth:`~rietx.schemas.sequential.SeriesResult.summary`'s ``max_entries``).
 
     The bracketed number is the ``h`` of ``for_pattern(h)``.  A pattern the
     elision leaves out still has its codes in the tally above the rows.
@@ -2974,8 +2971,8 @@ def _pattern_lines(patterns: list[PatternResult], deliverable: str | None = None
     codes = [_pattern_codes(p.diagnostics, deliverable, levels) for p in patterns]
     lines = []
     shown: list[int | None] = list(range(n))
-    if n > 2 * _PATTERN_LINES:
-        shown = [*range(_PATTERN_LINES), None, *range(n - _PATTERN_LINES, n)]
+    if n > 2 * max_entries:
+        shown = [*range(max_entries), None, *range(n - max_entries, n)]
         order = ("error", "warning", "info")
         fired = Counter(key for own in codes for key in dict.fromkeys(own))
         tally = sorted(fired.items(), key=lambda t: (order.index(t[0][1]), -t[1]))
@@ -2984,7 +2981,7 @@ def _pattern_lines(patterns: list[PatternResult], deliverable: str | None = None
                 f"{code} ({level}) {count} of {n}" for (code, level), count in tally))
     for h in shown:
         if h is None:
-            lines.append(f"    … {n - 2 * _PATTERN_LINES} more …")
+            lines.append(f"    … {n - 2 * max_entries} more …")
             continue
         p = patterns[h]
         own = ", ".join(f"{code} ({level}){f' ×{k}' if k > 1 else ''}"

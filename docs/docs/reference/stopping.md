@@ -130,3 +130,22 @@ Two errors reach the answer of a plan without a closing stage:
 
 - The missing tails move refined values. Computed out to 5e-5 of the area, lab answers moved by up to 0.97 esd (the zincite scale on CPD cpd-1a, the Lorentzian size on the GSAS-II fluorapatite), and the background coefficients by 2 to 5 esd.
 - The answer depends on the start. Biso started at 0.5 and at 1.5 Å² on every atom put the fluorapatite's Biso 0.12 esd apart, because each start stopped the early stages elsewhere.
+
+### A GoF raised by the cut tails
+
+A default fit draws each peak until 2 % of its area is left.
+A Lorentzian tail is then still about a thousandth of the peak's height.
+Compare that height, at the strongest peak, with the background's σ, on simulated laboratory patterns fitted with the true model:
+
+| Tail height over the background's σ | GoF, against a fit with 0.1 % left |
+|---|---|
+| 1 | 1 % higher |
+| 3 | 5-9 % higher |
+| 5 to 6 | about 20 % higher |
+| 10 (10⁵ counts over a background of 100) | 1.51 against 1.04 |
+
+In the last row the esds were 3.8 times too large.
+The cell, the positions and Biso stayed inside their esds, and the background rose by 16 counts to stand in for the tails.
+Gaussian peaks showed no change.
+On 19 fits of public measured patterns GoF moved by 4 % at most.
+To test your own fit, set `RefinementPlan.closing_window_tol = 1e-3`, which ends it on windows that leave out 0.1 % ([The closing stage](refinement.md#the-closing-stage)).
