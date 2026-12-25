@@ -3,7 +3,7 @@
 Load it for an in-situ ramp or a parametric sweep, or for several patterns in one
 joint fit.
 
-*A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites.*
+*A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites. The signatures are in [`api-series.md`](api-series.md).*
 
 An in-situ ramp or a parametric sweep is
 `rx.SequentialRefinement` / `rx.refine_sequential`: N separate refinements,
@@ -20,7 +20,7 @@ a_of_T = series.trajectory("phases.0.cell.a")     # x, value, stderr
 ```
 
 `series_sample_refine` frees no instrument path but background and displacement: calibrate
-first (`lab_calibrate`).  Uncalibrated or moved setup: leave `plan=` out.
+first (`instrument_calibrate`).  Uncalibrated or moved setup: `plan="mccusker_default"`.
 
 `to_table`/`write_csv` take the **derived** paths too, resolved the same way
 the plots are: `paths=["qpa.Rutile"]` exports the weight-fraction curve and
@@ -61,7 +61,7 @@ What an operator must know:
   WP-2101.)*
   Steer it like a single fit: `hold`, `tie`/`tie_equal`, `set_values`;
   `refit()` reruns it in one stage.  *(Measured: WP-2103.)*
-- **The default `refit="single"` collapses the plan into one stage** for every
+- **The default (`staged=None`) collapses the plan into one stage** for every
   pattern after the first.  The staged turn-on order exists to keep early
   stages conditioned from a *poor* starting model; a converged neighbour is not
   one.  A warm fit that diverged, raised or carries an `error` code
@@ -79,7 +79,7 @@ What an operator must know:
   seeds no successor and its Rwp is left out of the median, so one failure
   cannot propagate down the chain, but reading its parameters is on you.
 - **Hold a parameter on every pattern with `declare=rx.Declaration(held=[...])`.**
-  `vary=False` on the models does not fix it, since the plan frees it again.
+  `vary=False` on the models you pass in fixes it the same way.
   The hold keeps the value your models carry on every rung, the cold one too,
   and `entry.held_values` records it.  `entry.held_shift_over_esd` says how
   many esds that pattern's data would move each held value if freed, with no

@@ -119,8 +119,9 @@ def cw_declared():
 
 
 def _fit(cw, beta0, plan, *, a0=5.0, intervals=False):
-    """``intervals=True`` keeps the fit's automatic profile interval of each
-    angle it leaves out (WP-2002).  Off by default, because only the row that
+    """``intervals=True`` keeps the fit's automatic profile interval of the
+    modulus beside each angle it leaves out (WP-2060).  Off by default, because
+    only the row that
     reads it should pay for it (WP-2019)."""
     instrument, data, scale = cw
     ref = rx.Refinement(rx.Structure(phases=[_phase(beta0, a=a0, scale=scale)]),
@@ -260,7 +261,7 @@ def cw_seed11():
 #: σ_φ, the zeroed azimuth's standard error on ``cw_seed11``, read from its
 #: profile interval (±0.108 rad at 95 %, 2026-11-20, darwin/arm64).  A named
 #: constant because a zeroed angle has no esd and the row runs without
-#: intervals (D72, 2026-12-03)
+#: intervals (2026-12-03)
 AZIMUTH_SIGMA = 0.055
 
 
@@ -437,7 +438,8 @@ def test_dofs_in_frame_needs_no_cell():
 
 
 def test_an_angle_the_data_cannot_see_stops_its_interval_at_half_a_turn(cw):
-    """WP-2002: the automatic profile interval of a left-out moment angle.
+    """WP-2002: the profile interval of a left-out moment angle, asked for
+    (WP-2354), beside its modulus's automatic one.
 
     This fit ends with the magnetic scale at 0.013(15), so every angle column
     vanishes and the stationary test leaves both angles out.  Before the
@@ -445,9 +447,13 @@ def test_an_angle_the_data_cannot_see_stops_its_interval_at_half_a_turn(cw):
     refit budget, 120 refits an angle (0.08 s of fit, 15.9 s of interval).
     An angle repeats every 2π, so a side still under the threshold half a
     turn away has no end, and says so."""
-    _ref, result = _fit(cw, 103.0, PLAN_2, intervals=True)
+    ref, result = _fit(cw, 103.0, PLAN_2, intervals=True)
+    (passed,) = [t for t in result.stages[-1].moment_angle_tests if t.zeroed]
+    angles = list(passed.half_widths)
+    assert angles, "the stationary test left no angle out on this fit"
     intervals = [p.interval for p in result.parameters if p.interval is not None]
-    assert intervals, "the stationary test left no angle out on this fit"
+    assert not {iv.path for iv in intervals} & set(angles)
+    intervals += [ref.profile_interval(cw[1], path) for path in angles]
     for interval in intervals:
         stops = {interval.lower_stop, interval.upper_stop}
         assert stops <= {"period", "threshold", "bound"}, (interval.path, stops)

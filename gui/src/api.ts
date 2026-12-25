@@ -8,7 +8,12 @@
  * toast) and `NO_RESULT` / `NO_PROJECT` (an empty state, not an error).
  */
 
+import type { OnScreen, Seen } from "./next/agent";
 import { refused } from "./next/inuse";
+
+/** This load of the page, so one tab closing does not withdraw what another
+ *  tab said is on screen (WP-2401). */
+const PAGE = Math.random().toString(36).slice(2);
 
 export class ApiError extends Error {
   code: string;
@@ -383,6 +388,21 @@ export const api = {
   /** `twoTheta` is the range in view, or null at full scale. */
   agentNote: (text: string, twoTheta: [number, number] | null) =>
     call("POST", "/api/agent/note", { text, ...(twoTheta ? { two_theta: twoTheta } : {}) }),
+  /** What is on screen, for an agent asked about "this peak" (WP-2401): null
+   *  as the page closes, so a `keepalive` request, which outlives the page.
+   *  `withhold` keeps what this view has chosen from the agent. Answers what an
+   *  agent reads now, or null where the server took no view. */
+  agentView: async (project: string, view: OnScreen | null, withhold = false): Promise<Seen | null> => {
+    try {
+      const response = await fetch("/api/agent/view", {
+        method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project, page: PAGE, view, withhold }),
+      });
+      return response.ok ? (await response.json()).view : null;
+    } catch {
+      return null; // the server is closing
+    }
+  },
   /** The fit running in the agent's copy; `since` is the curve the page holds. */
   agentLive: (since: number | null) =>
     call("GET", `/api/agent/live${since == null ? "" : `?since=${since}`}`),
@@ -437,8 +457,7 @@ export const api = {
   /** An indexing run on the one run state machine: same worker, same 409, the
    *  engines' own events on the same stream. */
   index: () => call("POST", "/api/index"),
-  /** The last answer with the adopt gate answered per candidate — the button's
-   *  enabled-ness and the route's willingness are one answer, never two. */
+  /** The last answer, with the sentence an adoption of each candidate records. */
   indexResult: () => call("GET", "/api/index/result"),
   /** One candidate's predicted positions, for the plot overlay (WP-1211).  Its
    *  own route rather than an arm of the answer above, because it is a cost the
@@ -450,7 +469,7 @@ export const api = {
     call("POST", "/api/index/adopt", {
       candidate, ...(spaceGroup ? { space_group: spaceGroup } : {}), ...(mode ? { mode } : {}) }),
   /** Rank one candidate's extinction classes — the same run machine, and a
-   *  measurement any candidate may ask for (the gate stays on adopt). */
+   *  measurement any candidate may ask for. */
   screenExtinctions: (candidate: number) =>
     call("POST", "/api/index/extinction", { candidate }),
   extinctionResult: () => call("GET", "/api/index/extinction"),

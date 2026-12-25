@@ -1,0 +1,1 @@
+- `Refinement.reflection_table(two_theta_limits=...)` warns when no reflection lies in the range, and gives the d-spacings the range asks for. d values passed as limits used to return an empty table in silence.

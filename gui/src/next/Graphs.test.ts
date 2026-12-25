@@ -27,7 +27,8 @@ vi.mock("./pattern", () => ({ fetchCurves: async () => payload }));
 const background = vi.fn();
 const answer = {
   header: { head: "n1", kind: "chebyshev", n_free: 3, n_background_free: 3, n_other_free: 0,
-            chi2_red: 1, esd_inflation: 1, band_absent: null, pending_holds: [],
+            chi2_red: 1, esd_inflation: 1, band_from: "working state",
+            band_absent: null, pending_holds: [],
             terms: [0, 1, 2].map((k) => ({ path: `instrument.background.c${k}`, value: 1, esd: 0.1,
                                            vary: true, held: false, refinable: true, held_because: null })) },
   arrays: { two_theta: Float64Array.from([10, 20]), y_obs: Float64Array.from([5, 6]),
@@ -258,7 +259,7 @@ describe("the Background graph (rows 63-68)", () => {
         heights: [90, 80.5, 70].map((value) => ({ value, vary: true })) });
       await settle(() => lines.length > 1);
       expect(lines).toContain(
-        "instrument.background = BackgroundManual.from_points([10.0, 15.0, 20.0], [90.0, 80.5, 70.0])");
+        "instrument.background = BackgroundManual.from_points([10.0, 15.0, 20.0], [90.0, 80.5, 70.0], vary=True)");
     } finally {
       answer.header = saved;
     }
@@ -303,6 +304,51 @@ describe("the Background graph (rows 63-68)", () => {
       expect(onhold).toHaveBeenCalledWith("instrument.background.h2", false, true);
     } finally {
       answer.header = saved;
+    }
+  });
+
+  it("says No band yet on a Pawley fit until the next Refine (Yue, 2026-12-24, WP-2368)", async () => {
+    const saved = answer.header, band = answer.arrays.band_esd;
+    answer.header = { ...saved, band_from: "fit", band_absent: "no finished fit" } as any;
+    (answer.arrays as any).band_esd = null;
+    const show = async (props: Record<string, unknown>, words: string) => {
+      if (app) unmount(app);
+      app = mount(Background, { target: document.body, props: { head: "n1", ...props } });
+      await settle(() => document.querySelectorAll(".chips .term").length === 3);
+      expect(titleText()).toBe(words);
+    };
+    try {
+      await show({}, "No band yet");
+      // the tooltip says the line whole, with the reason
+      expect(document.querySelector(".gtitle")!.getAttribute("title"))
+        .toMatch(/^No band until the next Refine\. /);
+      // a pending hold keeps its Preview alone, and a watching window promises none
+      await show({ holds: new Map([["instrument.background.c1", true]]) }, "Preview");
+      await show({ watching: true }, "");
+      // the fit's own band, once there is one
+      answer.header = { ...saved, band_from: "fit" } as any;
+      answer.arrays.band_esd = band;
+      await show({}, "");
+    } finally {
+      answer.header = saved;
+      answer.arrays.band_esd = band;
+    }
+  });
+
+  it("gives No band yet up to a refused edit", async () => {
+    const saved = answer.header, band = answer.arrays.band_esd;
+    answer.header = { ...saved, band_from: "fit", band_absent: "no finished fit" } as any;
+    (answer.arrays as any).band_esd = null;
+    patchInstrument.mockImplementationOnce(async () => { throw new Error("refused"); });
+    try {
+      app = mount(Background, { target: document.body, props: { head: "n1" } });
+      await settle(() => titleText() === "No band yet");
+      [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Type"] button')]
+        .find((b) => b.textContent === "P-spline")!.click();
+      await settle(() => titleText() === "Edit refused");
+    } finally {
+      answer.header = saved;
+      answer.arrays.band_esd = band;
     }
   });
 

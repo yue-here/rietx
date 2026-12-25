@@ -65,7 +65,7 @@ from pathlib import Path
 
 from .. import runs as runs_mod
 from .._about import DIST_NAME, PROJECT_SUFFIX, RUNS_DIR_NAME, STATE_DIR_NAME
-from .._http import LingeringClose
+from .._http import LingeringClose, LocalServer
 from ..viz import theme as theme_mod
 from ..viz.chart import CHART_DIR, CHART_FILES
 
@@ -906,7 +906,7 @@ def serve(directory: str | Path | None = None, *, port: int = 8899,
                                 scan_root=directory, index=index,
                                 allow_cancel=allow_cancel,
                                 allow_gui=allow_gui)
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+    server = LocalServer(("127.0.0.1", port), handler)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     found = index.runs()
     print(f"rietx watch: {len(found)} run(s) under {directory}")
@@ -940,9 +940,9 @@ def serve(directory: str | Path | None = None, *, port: int = 8899,
 
 
 def main(argv: list[str] | None = None) -> None:
-    import argparse
+    from ..cli import CommandParser
 
-    parser = argparse.ArgumentParser(
+    parser = CommandParser(
         prog="rietx watch",
         description="list and watch the refinement runs under a directory")
     parser.add_argument("directory", nargs="?", default=None,

@@ -121,6 +121,8 @@ CALL_TIME_INPUTS = {
     "shift_from_pairs",              # the screen's own switch, not a control
     "events", "cancel",              # plumbing
     "two_theta_limits",              # the project document owns this fact
+    "flag_contamination",            # a pick's choice: a project stores its picked
+                                     # list, and the GUI switches one line at a time
 }
 #: parameters the controls reach through ``search`` rather than by name
 VIA_SEARCH = {"spec", "preset"}
@@ -172,9 +174,9 @@ def test_the_project_document_round_trips_the_controls():
 # ----------------------------------------------------------------------
 @pytest.mark.parametrize("bad,where", [
     ({"systems": ["cubbic"]}, "cubic"),
-    ({"centrings": {"cubic": ["R"]}}, "P, I, F"),
+    ({"centrings": {"cubic": ["R"]}}, "takes 'P', 'I' or 'F'"),
     ({"centrings": {"cubic": []}}, "empty"),
-    ({"centrings": {"nonagonal": ["P"]}}, "unknown crystal system"),
+    ({"centrings": {"nonagonal": ["P"]}}, "centrings takes 'cubic'"),
     ({"shift_template": "cos"}, "cos_theta"),
     ({"preset": "fast"}, "quick"),
 ])
@@ -275,9 +277,11 @@ def test_a_project_file_keeps_the_formula_and_refuses_a_bad_one(tmp_path,
         raw["indexing"].update({"formula": None, "temperature": None,
                                 **controls})
         doc_path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
-        with pytest.raises(ValidationError) as refused:
+        with pytest.raises(ValueError) as refused:
             rx.Project.open(project.path)
-        assert _model_refusal(refused.value) == _cli_refusal(flags, capsys)
+        # the file and the place in it, then the same words
+        assert str(refused.value) == (
+            f"{doc_path}: indexing: {_cli_refusal(flags, capsys)}")
 
 
 @pytest.mark.xdist_group("search-controls-chairs")

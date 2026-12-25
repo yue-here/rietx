@@ -79,6 +79,7 @@ def _open(browser, url: str):
     page.goto(url)
     page.wait_for_selector("section.graphs .tabs button")
     page.evaluate("document.fonts.ready")
+    page.wait_for_selector("[data-path]")  # the Parameters rows come with their answer
     page.wait_for_timeout(300)
     return page
 
@@ -106,7 +107,13 @@ def test_density_and_numbers_move_the_page_and_are_kept(browser, gui):
     assert (reading["text"], reading["top"], reading["status"]) == ("15px", 40, 32), reading
     _choose(page, "Numbers", "Plain")
     assert page.evaluate(LOOK)["powers"] == 0
-    assert client.get("/api/settings")[1]["ui"] == {"density": "reading", "numbers": "plain"}
+    # each choice is drawn at once and saved behind it
+    kept = lambda: client.get("/api/settings")[1]["ui"]  # noqa: E731
+    for _ in range(100):
+        if kept() == {"density": "reading", "numbers": "plain"}:
+            break
+        page.wait_for_timeout(50)
+    assert kept() == {"density": "reading", "numbers": "plain"}
 
     # a new page starts from what was chosen
     page.close()
@@ -142,8 +149,8 @@ def test_reading_density_moves_the_frames_floor_with_its_words(browser, gui):
     page.get_by_role("button", name="Settings", exact=True).click()
     _choose(page, "Density", "Reading")
     page.keyboard.press("Escape")
-    # Reading's floors sum to 856 px (lib/resize.ts: graphs 398, model 458)
-    for width, stacks in ((860, False), (850, True)):
+    # Reading's floors sum to 890 px (lib/resize.ts: graphs 398, model 492)
+    for width, stacks in ((894, False), (884, True)):
         page.set_viewport_size({"width": width, "height": 900})
         page.wait_for_timeout(400)
         look = page.evaluate(PANELS)

@@ -28,7 +28,7 @@ export interface EngineEvent {
 /** How a fit ran, as the run frame and `GET /api/result` serve it (WP-2227). */
 export interface HowRan {
   ran: "one_stage" | "stages";
-  reason: "converged" | "released" | "fallback" | null;
+  reason: "converged" | "asked" | "released" | "fallback" | null;
   /** the plan line `Refinement.summary()` prints */
   plan_line?: string | null;
   /** the paths the last fit held and this plan frees, under `released` */
@@ -82,7 +82,7 @@ export interface RunState {
   project: string | null;
   /** What an agent's proposals do here, and a count that rises when the page
    *  has something new to ask `GET /api/agent` (WP-2392). */
-  agent?: { mode: "approval" | "auto"; n: number };
+  agent?: { mode: "approval" | "auto"; n: number; attached?: boolean };
   head: string | null;
   /** Set while the window watches another process's project (`next/watch.ts`),
    *  where `head` is the node on screen. */

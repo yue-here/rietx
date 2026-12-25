@@ -44,6 +44,18 @@ CHANNELS = {"two_theta_limits", "excluded_regions"}
 #: its next wait comes after a round of its own.
 WAIT_GRACE = 5.0
 
+#: The fields of a view that name what the person chose, which their × withholds.
+#: Which graph is up is not a choice of data, so an agent always reads it.
+CHOSEN = ("two_theta", "selected", "selected_peak", "pattern_label")
+
+#: The person's setting, a key of the app's own ``ui`` settings: whether an
+#: agent may read what is on their screen.
+AGENT_VIEW = "agent_view"
+
+#: What an agent reads while the person's setting is off: no field says a thing.
+VIEW_OFF = {"graph": None, **dict.fromkeys(CHOSEN),
+            "withheld": ["graph", *CHOSEN], "turned_off": True}
+
 
 class AgentDesk:
     """The messages between the person and their agent, in this window's memory.
@@ -57,6 +69,14 @@ class AgentDesk:
         #: what the person sent, oldest first, and how many the agent was given
         self.sent: list[dict] = []
         self.n_read = 0
+        #: what an agent may read of the person's screen, as their page last
+        #: said it (WP-2401): the fields of :class:`~rietx.gui.attached.View`,
+        #: or ``None``.  What they withheld is not in it.
+        self.view: dict | None = None
+        #: what they withheld, by field, kept to know it when a page says it again
+        self.withheld: dict = {}
+        #: which page said it, since a project can be open in two browser tabs
+        self.view_page: str | None = None
         #: what the agent says it is doing, ``None`` when it has said nothing
         #: since it last waited or proposed
         self.title: str | None = None
@@ -82,6 +102,40 @@ class AgentDesk:
         """The person's notes, each saying whether the agent has been given it."""
         return [{**i, "read": i["id"] < self.n_read}
                 for i in self.sent if i["kind"] == "note"]
+
+    def shows(self, view: dict | None, page: str | None, *, withhold: bool = False) -> None:
+        """Keep what a page says is on screen, less what the person withholds.
+
+        ``withhold`` is the person's ×: what this view has chosen is withheld.
+        It stays so while a page goes on saying the same, over a visit to
+        another tab too, until the person chooses something else in that field.
+        A path is withheld on its own, so adding a second value to a withheld
+        one tells of the second alone.
+        """
+        if view is None:
+            if page == self.view_page:
+                self.view = self.view_page = None
+            return
+        if withhold:
+            self.withheld |= {k: view[k] for k in CHOSEN if view[k]}
+        said, kept_back = dict(view), []
+        for name in CHOSEN:
+            now, was = view[name], self.withheld.get(name)
+            if not now or was is None:
+                continue
+            if name == "selected":
+                shown = [path for path in now if path not in was]
+                if shown:
+                    was = self.withheld[name] = [path for path in was if path in now]
+                hidden = len(shown) < len(now)
+            else:
+                shown, hidden = now, now == was
+            if hidden:
+                said[name] = shown if name == "selected" and shown else None
+                kept_back.append(name)
+            else:
+                del self.withheld[name]
+        self.view, self.view_page = {**said, "withheld": kept_back, "turned_off": False}, page
 
     # -- the agent's side --------------------------------------------------
     def unread(self) -> list[dict]:
@@ -182,8 +236,8 @@ def turns(tree: "RefinementTree", head: str | None) -> list[dict]:
     ``None`` where its fit and the one before counted different channels.
     ``freed`` and ``held`` count the parameters refined after it that were not
     before, and the reverse; a turn that ran no fit and moved no flag has zeros.
-    ``released`` names the holds that were in force before the turn and not
-    after.
+    ``released`` names the rows fixed before the turn and not after: a refine
+    setting of ``False`` (WP-2341), or an older step's hold register.
     """
     groups: list[list] = []
     keys: list[tuple] = []
@@ -203,6 +257,25 @@ def turns(tree: "RefinementTree", head: str | None) -> list[dict]:
     at = {node_id: i for i, node_id in enumerate(tree.order)}
     return [_turn(tree, kind, who, nodes, mine, at)
             for (kind, who, _), nodes in zip(keys, groups, strict=True)]
+
+
+def _fixed(state) -> set[str]:
+    """The rows ``state`` fixes, as :meth:`~rietx.Refinement.parameters` names them.
+
+    Each row whose refine setting is ``False`` on the models or on a named
+    variable (WP-2341), and the hold register a step written before the
+    setting rode on the models kept (``RefinementState.holds``, WP-1435).
+    """
+    from ..params.vector import VAR_PREFIX, ParameterTable
+
+    try:
+        fixed = set(ParameterTable(state.structure, state.instrument)
+                    .paths_with_setting(False))
+    except ValueError:   # a model no table builds fixes nothing it can name
+        fixed = set()
+    fixed |= {VAR_PREFIX + name for name, p in state.variables.items()
+              if p.vary is False}
+    return fixed | set(state.holds)
 
 
 def proposal_of(tree: "RefinementTree") -> dict[str, str]:
@@ -249,7 +322,7 @@ def _turn(tree, kind: str, who: str | None, nodes: list, mine: set[str],
         rwp = [before.metrics.statistics.rwp, after.metrics.statistics.rwp]
     was = set() if parent is None else set(parent.state.free_paths)
     now = set(last.state.free_paths)
-    held_before = [] if parent is None else parent.state.holds
+    held_before = set() if parent is None else _fixed(parent.state)
     out = {"id": first.id, "tip": last.id, "nodes": [n.id for n in nodes],
            "kind": kind, "who": who, "index": at[first.id],
            "name": last.action.name or last.action.kind,
@@ -257,7 +330,7 @@ def _turn(tree, kind: str, who: str | None, nodes: list, mine: set[str],
            "rwp_before": rwp[0], "rwp_after": rwp[1],
            "freed": len(now - was) if parent is not None else 0,
            "held": len(was - now),
-           "released": sorted(set(held_before) - set(last.state.holds)),
+           "released": sorted(held_before - _fixed(last.state)),
            "current": last.id in mine}
     if kind == "proposal":
         notes = last.notes

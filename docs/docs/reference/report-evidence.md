@@ -18,6 +18,8 @@ Every number a reader checks looks better, so the report measures the effect dir
 
 A background too stiff leaves smooth misfit between the peaks.
 Layer 0's regions are peak clusters, so that misfit lands in no region and no attribution reaches it.
+An amorphous hump, a missing broad phase and line tails wider than the drawn profile leave the same numbers, so the report gives them with no suggestion.
+The difference curve tells them apart: tails decay away from each line on both sides, and a hump ignores where the lines are.
 
 [How flexible a background should be](../concepts/parameters.md#how-flexible-a-background-should-be) explains the trade between the two.
 
@@ -132,16 +134,17 @@ An exchange asks whether a parameter you held could be absorbed by the ones you 
 | `ExchangeFinding.held` | the held parameter's dot-path | the subject |
 | `ExchangeFinding.r2` | the block projection R² of its column onto the span of the free columns, measured at fit time | high means its effect is available elsewhere |
 | `ExchangeFinding.partners` | dot-path → loading of that reconstruction over the free parameters | which refined parameters would absorb it |
-| `ExchangeFinding.partner` | the most-loaded partner that has a null value | `None` when no partner has one, and the row can then never be exchangeable |
+| `ExchangeFinding.partner` | the most-loaded partner that has a null value | `None` when no partner has one, and the row then has no significance half |
 | `ExchangeFinding.partner_null` | that null value | where the partner does nothing: 0 for the zero shift, the specimen displacement, the transparency and the two capillary offsets |
 | `ExchangeFinding.partner_value`, `ExchangeFinding.partner_esd` | the partner's fitted value and esd | |
 | `ExchangeFinding.partner_significance` | \|value − null\| / esd | how far the partner moved from doing nothing, in its own esds |
-| `ExchangeFinding.exchangeable` | true when `r2` and `partner_significance` both clear their thresholds in `rietx.report.schemas` | the field to branch on; the data cannot then say which of the two is the physical cause |
 
-Both halves are required.
+Read the two numbers together.
 `ExchangeFinding.r2` alone is a property of the design matrix over the sampled range, and is high on clean fits too: 0.999945 on both a fixture with a planted displacement and its clean reference.
-A reproducible column says nothing until the partner has moved significantly from its null.
-The summary speaks only for the rows where `exchangeable` is true.
+On the displaced fixture the partner stood 128 esds from its null, and on the clean one 1.6.
+With both numbers high, the data support a correction and this fit does not say which of the two parameters it belongs to.
+`rietx.report.compare_rivals` fits each alone, with the other at its null, and gives the ratio of the two χ².
+Do not free both in one fit, because the pair then trades freely.
 
 ## The Le Bail gap
 
@@ -152,19 +155,19 @@ It is `None` outside Rietveld mode, because a Le Bail or Pawley fit already is t
 | Field | Is | Reads as |
 |---|---|---|
 | `LeBailGap.rwp_rietveld` | the fit's own Rwp | |
-| `LeBailGap.rwp_lebail` | Rwp after `n_cycles` of Le Bail intensity partitioning at the converged values | not a Le Bail fit: background, cell, zero and profile are all held, only the per-reflection intensities move, seeded flat, and no refinement runs; the description the positions and profile alone support |
-| `LeBailGap.ratio` | `rwp_rietveld` over `rwp_lebail` | the statistic; neither Rwp is one on its own |
-| `LeBailGap.n_cycles` | the partitioning cycles run, 5 | the measurement's own setting |
+| `LeBailGap.rwp_lebail` | Rwp of a Le Bail intensity partition at the converged values, once that Rwp has settled | not a Le Bail fit: background, cell, zero and profile are all held, only the per-reflection intensities move, seeded flat, and no refinement runs; the description the positions and profile alone support |
+| `LeBailGap.ratio` | `rwp_rietveld` over `rwp_lebail` | the statistic; neither Rwp is one on its own. It stopped within 0.5 % of its settled value on every pattern traced |
+| `LeBailGap.n_cycles` | the cycles the partition ran, a Newton iteration counting as one | a cost, 2 on LaB₆ and over 100 where hundreds of reflections overlap |
+| `LeBailGap.settled` | whether the partition met its stop under the cap of a Le Bail stage, `lebail_cycles` | `False`: the ratio may be far below its settled value; `None` on a report saved before the partition had a stop |
 
 A ratio well above 1 means the partition, free to reassign every intensity, removes most of the misfit.
 Every line is then indexed and the profile is right, and the intensity model is what is wrong: the structure, the contents or the occupancies.
 Phase identification is then safe at any absolute Rwp.
-On a synthetic LaB₆ fixture with a guest scatterer in the data and not in the model, the ratio is 2.89.
+On a synthetic LaB₆ fixture with a guest scatterer in the data and not in the model, the ratio is 2.82.
 On the position and profile controls it is at most 1.00: 0.99 on the converged fit, and 1.00 with a 0.05° zero-point shift or with the cell 200 ppm off.
 A wrong cell or zero displaces the partition's peaks as much as the model's, so the gap stays flat and cannot be mistaken for a position error.
 A ratio near 1 says the intensities are not where the remaining misfit lives, and does not say the fit is good.
 
-The summary quotes the gap when the ratio is notable.
 The IUCr guidelines say a structure-free fit's Rwp is the best profile fit the data allow, and a Rietveld Rwp should approach it {cite}`mccusker1999`.
 The gap measures that distance instead of leaving it to the reader.
-On the NAC Rietveld fit it reads 0.0933 against 0.0806 over five cycles, a ratio of 1.16.
+On the NAC Rietveld fit it reads 0.0933 against 0.0806, a ratio of 1.16.

@@ -215,6 +215,7 @@ FEATURES: dict[str, Feature] = {
         "Anomalous scattering f′ and f″ (Source.dispersion)",
         theory=(
             "intensities § Anomalous scattering and the powder average",
+            "intensities § One structure factor per emission line",
         ),
     ),
     "displacement_parameters": Feature(
@@ -271,6 +272,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Soft restraints",
             "parameterisation § Weighting the restraints",
+            "restraints § A formula",
         ),
     ),
     "primary_extinction": Feature(
@@ -389,6 +391,7 @@ FEATURES: dict[str, Feature] = {
             "microstructure § Stephens anisotropic strain",
             "microstructure § Symmetry and the allowed coefficients",
             "microstructure § The positivity cone, the seed and the guard",
+            "microstructure § The strain surface",
         ),
     ),
     "magnetic_structure": Feature(
@@ -403,6 +406,7 @@ FEATURES: dict[str, Feature] = {
             "intensities § The magnetic structure factor",
             "intensities § The magnetic component's own width",
             "intensities § The dipole approximation",
+            "intensities § When the data support a moment",
             "parameterisation § Magnetic moment constraints",
             "parameterisation § Moment degrees of freedom",
             "esds § A moment angle at a direction the symmetry fixes",
@@ -422,6 +426,14 @@ FEATURES: dict[str, Feature] = {
         "Satellites of a propagation vector (Phase.propagation_vector)",
         theory=(
             "peak-positions § Satellites of a propagation vector",
+        ),
+    ),
+    "propagation_vector_search": Feature(
+        "Propagation vectors ranked against satellite positions (search_kvector)",
+        theory=(
+            "propagation-vector-search § The chance of a match",
+            "propagation-vector-search § The chance level over a grid",
+            "propagation-vector-search § Peaks that crowd the nuclear lines",
         ),
     ),
     "background_curve": Feature(
@@ -576,6 +588,8 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Distortion-mode amplitudes",
             "representation-analysis § The irrep blocks of a child on mode amplitudes",
+            "representation-analysis § Which modes have no first-order term",
+            "representation-analysis § Domains of a child on mode amplitudes",
         ),
     ),
     "subgroup_enumeration": Feature(
@@ -589,6 +603,16 @@ FEATURES: dict[str, Feature] = {
             "subgroups § What the generator is checked against",
             "subgroups § Wyckoff positions from the operations",
             "subgroups § Splitting a Wyckoff position",
+        ),
+    ),
+    "fourier_maps": Feature(
+        "Observed and difference Fourier maps of a Rietveld fit (fourier_maps)",
+        theory=(
+            "fourier § The coefficients",
+            "fourier § The synthesis",
+            "fourier § The phase when f″ is declared",
+            "fourier § Peaks and their significance",
+            "fourier § Model bias",
         ),
     ),
 }

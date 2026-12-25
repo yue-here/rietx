@@ -87,10 +87,11 @@ A line count is a criterion only against the free metric parameters.
 {{ MIN_LINES_PER_DOF }} usable lines per free metric parameter means 20 lines is
 20-fold over-determined for a cubic cell and 3.3-fold for a triclinic one, so
 the data-quality report names the systems it can support instead of answering
-yes or no. Positional precision enters as a resolving power, the median
-$\sigma(Q)/Q$. Above {{ MAX_RELATIVE_SIGMA_Q }} two cells differing by 0.1 % in
-a lattice parameter are indistinguishable, which is the scale at which
-derivative-lattice ambiguity lives.
+yes or no. {{ MIN_LINES_CUBIC }} lines are searched in cubic alone, where a cell
+must index every one of them, and a shorter list is refused. Positional
+precision enters as a resolving power, the median $\sigma(Q)/Q$. Above
+{{ MAX_RELATIVE_SIGMA_Q }} on a fitted list the search runs and every
+candidate's grade is capped, because close cells fit coarse lines alike.
 
 ### Which lines drive the search
 

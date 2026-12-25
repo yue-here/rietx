@@ -40,16 +40,19 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .._about import SERVER_TOKEN, STATE_DIR_ENV, STATE_DIR_NAME
-from .._http import CLIENT_LEFT, LingeringClose
+from .._http import CLIENT_LEFT, LingeringClose, LocalServer
+from .._nearmiss import check_choice
 from .._writer import WRITER_FILE, ProjectInUseError
+from ..backend.api import BACKEND_NAMES
 from ..history.store import _locked
-from ..optimize.least_squares import DEFAULT_SOLVER
+from ..optimize.least_squares import DEFAULT_SOLVER, SOLVERS
 from ..project import HISTORY_FILE, Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
 from . import access, watching
+from .agent import AGENT_VIEW
 from .attached import write_record
-from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS
+from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, over_upload_limit
 from .session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, GuiSession
 
 #: ``compare`` owns 8730 and ``watch`` 8899; the GUI takes the next one up.
@@ -392,6 +395,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     # what the person and the agent say to each other, and the agent's fit as
     # it runs in its copy (WP-2398)
     ("POST", "/api/agent/note"): lambda s, q, b: s.agent_note(b),
+    # what the person has on screen, which `AttachedGui.view` reads (WP-2401)
+    ("POST", "/api/agent/view"): lambda s, q, b: s.agent_view(b),
     ("GET", "/api/agent/live"): lambda s, q, b: s.agent_live(q),
     ("POST", "/api/agent/stop"): lambda s, q, b: s.agent_stop(b),
     ("GET", "/api/agent/wait_for_reply"): lambda s, q, b: s.agent_wait_for_reply(q),
@@ -423,7 +428,17 @@ del _kind
 #: agent that found the route and means no harm.  It is no lock: a program that
 #: holds the key can send the header.
 PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer"),
-                           ("POST", "/api/agent/note"), ("POST", "/api/agent/stop")})
+                           ("POST", "/api/agent/note"), ("POST", "/api/agent/stop"),
+                           ("POST", "/api/agent/view")})
+
+
+def _person_only() -> GuiError:
+    """The answer to a script that asks for what only the person does."""
+    return GuiError(
+        "this is the person's, in the window. A script reads the mode from "
+        "attach().proposal_mode, what they look at from attach().view and their "
+        "answers from attach().wait_for_reply()", code="PERSON_ONLY", status=403)
+
 
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
 #: body is not JSON: a file goes up as its own bytes, and its name and options
@@ -515,9 +530,8 @@ def _handler(session: GuiSession, holder: dict):
             """
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_UPLOAD_BYTES:
-                raise GuiError(
-                    f"{length} bytes is over the {MAX_UPLOAD_BYTES}-byte upload "
-                    "limit", code="UPLOAD_TOO_LARGE", status=413)
+                raise GuiError(over_upload_limit(length),
+                               code="UPLOAD_TOO_LARGE", status=413)
             return self.rfile.read(length) if length else b""
 
         def _gone(self) -> bool:
@@ -628,17 +642,19 @@ def _handler(session: GuiSession, holder: dict):
                         options=_upload_options(query)))
                     return
                 handler = ROUTES.get((method, path))
-                if ((method, path) in PERSON_ROUTES
-                        and not self.headers.get("Origin")):
-                    raise GuiError(
-                        "the person decides this, in the window. A script reads "
-                        "the mode from attach().proposal_mode and the person's "
-                        "answers from attach().wait_for_reply()", code="PERSON_ONLY", status=403)
+                a_page = bool(self.headers.get("Origin"))
+                if (method, path) in PERSON_ROUTES and not a_page:
+                    raise _person_only()
                 if path == "/api/agent/wait_for_reply":
                     self._json(session.agent_wait_for_reply(query, gone=self._gone))
                     return
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
+                    # the setting that lets an agent read their screen (WP-2401),
+                    # which only the body names
+                    if (path == "/api/settings" and not a_page
+                            and isinstance(body.get("ui"), dict) and AGENT_VIEW in body["ui"]):
+                        raise _person_only()
                     answer = handler(session, query, body)
                     if method != "GET":
                         session.wake()
@@ -751,7 +767,7 @@ def _handler(session: GuiSession, holder: dict):
 # ----------------------------------------------------------------------
 # serving
 # ----------------------------------------------------------------------
-class _Server(http.server.ThreadingHTTPServer):
+class _Server(LocalServer):
     # http.server sets allow_reuse_address (SO_REUSEADDR), which on POSIX
     # means "rebind a TIME_WAIT port" — but on Windows it means "bind over a
     # port another process is actively LISTENING on".  With it set there, a
@@ -892,9 +908,9 @@ def scratch_copy(project: str | Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    import argparse
+    from ..cli import CommandParser
 
-    parser = argparse.ArgumentParser(
+    parser = CommandParser(
         prog="rietx gui",
         description="Serve the rietx GUI for a project on localhost.")
     parser.add_argument("project", nargs="?", default=None,
@@ -921,6 +937,13 @@ def main(argv: list[str] | None = None) -> int:
                              f"(default: ${STATE_DIR_ENV}, else "
                              f"~/{STATE_DIR_NAME})")
     args = parser.parse_args(argv)
+    # here and not at the first project: without one the window would open and
+    # then refuse every project it is asked for
+    try:
+        check_choice("backend", args.backend, BACKEND_NAMES)
+        check_choice("solver", args.solver, SOLVERS)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     if args.watch:
         if args.project is None or args.scratch:
@@ -980,12 +1003,6 @@ def main(argv: list[str] | None = None) -> int:
     serve(session, port=args.port, open_browser=args.open_browser,
           machine=args.machine, scratch_of=scratch_of)
     return 0
-
-
-def _free_port() -> int:  # pragma: no cover - helper for scripts and tests
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 # ----------------------------------------------------------------------

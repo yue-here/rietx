@@ -1,6 +1,6 @@
 # Stage tolerances
 
-This page gives when each stage of a plan stops: the tolerance on the fall in cost, and the shift test that ends the last stage.
+This page gives when each stage of a plan stops: the tolerance on the fall in cost, and the shift test that ends the last stage. It ends with what a [closing stage](refinement.md#the-closing-stage) corrects.
 
 `RefinementPlan.stage_ftols` gives the termination tolerance each stage runs at.
 The tolerance is the relative decrease in cost below which the solver stops.
@@ -92,7 +92,7 @@ A series runs the test on every pattern.
 Along both chains the departure did not grow from one pattern to the next, since each pattern is refitted to its own stop.
 
 Three protocols keep the 1e-9 stop, because there an error in one answer carries into every later one.
-`RefinementPlan.lab_calibrate` sets `shift_over_esd_tol` to `None`, since the instrument it calibrates is held through every later fit.
+`RefinementPlan.instrument_calibrate` sets `shift_over_esd_tol` to `None`, since the instrument it calibrates is held through every later fit.
 A series carrying Pawley intensities from pattern to pattern does the same.
 So do the guides whose pages quote numbers.
 To reproduce a number from before 1.13, set it to `None` too:
@@ -123,3 +123,10 @@ assert plan.stage_ftols() == [None] * len(plan.run_stages())
 Every stage then stops at the solver's default.
 With `shift_over_esd_tol` set to `None` as well, a fit stops as every fit before 1.1 did, to the bit.
 Use it for a number going into a paper, for a number reproduced from an earlier release, and in a test that pins a value.
+
+## What the closing stage corrects
+
+Two errors reach the answer of a plan without a closing stage:
+
+- The missing tails move refined values. Computed out to 5e-5 of the area, lab answers moved by up to 0.97 esd (the zincite scale on CPD cpd-1a, the Lorentzian size on the GSAS-II fluorapatite), and the background coefficients by 2 to 5 esd.
+- The answer depends on the start. Biso started at 0.5 and at 1.5 Å² on every atom put the fluorapatite's Biso 0.12 esd apart, because each start stopped the early stages elsewhere.

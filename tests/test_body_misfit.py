@@ -1,16 +1,18 @@
-"""The rigid-body misfit check, ``RIGID_BODY_MISFIT`` (a follow-up to WP-1805).
+"""The rigid-body misfit check, ``Refinement.check_rigid_bodies`` (a follow-up to WP-1805).
 
 Positive arm: a pattern made with WP-1803's C₆Br body, fitted with the same
-body carrying its C–Br bond 0.3 Å too long, must fire and must name that bond
-first.  Negative arm: the right body must not fire.  The statistics are the
-package's own model-comparison functions, pinned rather than re-derived.
+body carrying its C–Br bond 0.3 Å too long, must be rejected by both statistics
+and rank that bond first.  Negative arm: the right body must not be.  The check
+returns numbers and no verdict (WP-2018), so ``rejected`` holds this file's
+bars.  The statistics are the package's own model-comparison functions, pinned
+rather than re-derived.
 
 The released arm with riding hydrogens (WP-1989, #1008) is checked on acridine
 form IX's deposited structure over a synthetic pattern: its parameter count,
 each rider's parent vector, and the check fitting the public builder's arm.
-Then the verdict (WP-1989 part 2): the body with C2–C3 stretched fires and
-names that bond, the same stretch does not fire with every member freed, and
-the deposited body does not fire.
+Then the reading (WP-1989 part 2): the body with C2–C3 stretched is rejected and
+ranks that bond first, the same stretch is not rejected with every member freed,
+and the deposited body is not rejected.
 """
 
 from __future__ import annotations
@@ -24,11 +26,25 @@ from scipy.stats import f as f_dist
 import tests.test_rigid_body as trb
 from rietx import Refinement
 from rietx.optimize.statistics import _chi2_absolute
-from rietx.report.body_misfit import MISFIT_ALPHA, MISFIT_BIC, _element, rigid_body_misfit
+from rietx.report.body_misfit import _element, rigid_body_misfit
 from rietx.report.layer2 import _hamilton_f, delta_bic, hamilton_justified
+from rietx.schemas.structure import Structure
 from rietx.strategy.staged import RefinementPlan, Stage
 
 pytestmark = pytest.mark.xdist_group("body-misfit")
+
+#: The bars these tests hold a wrong and a right body to: the ones the removed
+#: warning fired on.  They are the tests' own and the package has none.
+P_BAR = 1e-3
+BIC_BAR = 10.0
+
+
+def rejected(row) -> bool:
+    """Both statistics favour the released atoms past the bars, between two arms
+    that each reached their optimum."""
+    assert (row.status_body, row.status_released) == ("converged", "converged")
+    assert row.chi2_ordered
+    return row.p_value < P_BAR and row.delta_bic > BIC_BAR
 
 
 def _fitted(stretch: float, **plan_kw):
@@ -78,46 +94,39 @@ def wrong():
     return out, arms
 
 
-def test_a_wrong_body_fires_and_names_its_bond(wrong):
+def test_a_wrong_body_is_rejected_and_its_bond_ranks_first(wrong):
     wrong, _ = wrong
     (row,) = wrong.rows
-    assert row.fires
-    assert row.delta_bic > 10.0 and row.p_value < 1e-3
+    assert rejected(row)
     assert row.chi2_released < row.chi2_body
     label, template, released, dev = row.deviations[0]
     assert label == "C0–Br"
     assert template == pytest.approx(2.20, abs=1e-6)
     # the data pull it most of the way back to the true 1.90 Å
     assert released < 2.0 and dev < -5.0
-    (diag,) = wrong.diagnostics
-    assert diag.code == "RIGID_BODY_MISFIT" and diag.level == "warning"
-    assert "C0–Br" in diag.message and diag.value == pytest.approx(row.delta_bic)
-    assert len(diag.where) == 7
+    # the row says it, and the check warns of nothing
+    assert wrong.diagnostics == []
 
 
-def test_the_right_body_does_not_fire(right):
+def test_the_right_body_is_not_rejected(right):
     right, _ = right
     (row,) = right.rows
-    # a judged silence, not a "not judged" (WP-2220)
-    assert row.fires is False
-    assert (row.status_body, row.status_released) == ("converged", "converged")
-    assert row.chi2_ordered
+    assert not rejected(row)
+    assert row.p_value > P_BAR and row.delta_bic < 0.0
     assert right.diagnostics == []
     # the released atoms stay within their restraint widths of the template
     assert max(abs(d[3]) for d in row.deviations) < 2.0
 
 
-def test_a_silence_from_a_short_refit_is_not_judged():
+def test_a_short_refit_is_reported_beside_its_numbers():
     """One iteration per arm: a released arm stopped on its budget has not
-    shown the body fits, so the row reads ``None`` and says why (WP-2220).
+    shown the body fits, so the row and a warning say it stopped (WP-2220).
     The fit keeps the solver's 1e-9 stop, which its arms inherit: from the
     truth the shift test (WP-2317 R6) would call one iteration converged."""
     ref, pattern = _fitted(0.0, shift_over_esd_tol=None)
     out = ref.check_rigid_bodies(pattern, max_iter=1)
     (row,) = out.rows
-    # a silence stays open only where the released arm stopped short
     assert row.status_released == "max_iter" or not row.chi2_ordered
-    assert row.fires is None
     (diag,) = out.diagnostics
     assert diag.code == "COMPARISON_UNCONVERGED"
     assert diag.message.startswith("Rigid body") and "'max_iter'" in diag.message
@@ -138,6 +147,65 @@ def test_the_statistics_are_the_packages_own(wrong):
     assert hamilton_justified(row.chi2_body, row.chi2_released, row.n_points,
                               row.n_free_body, row.n_added, alpha=1e-3,
                               n_effective=row.n_effective)
+
+
+def test_a_held_body_is_charged_the_parameters_it_released():
+    """A body in a phase the pattern has none of: both arms hold the whole
+    phase, so the solver's counts are equal, and the released arm still states
+    3 per atom less the body's 6 (WP-2018, pair C22)."""
+    from tests.test_schemas import make_lab6
+
+    host = make_lab6()
+    host.phases[0].scale.value = 1e-3
+    pattern = trb.synthesize(host)
+    body = trb.body_structure(trb.Q_TRUE).phases[0]
+    body.scale.value = 1e-9
+    ref = Refinement(Structure(phases=[host.phases[0], body]), trb.INS, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[Stage("body", trb.BODY_GLOBS)]))
+    arms: list = []
+    (row,) = ref.check_rigid_bodies(pattern, on_arm=_png(arms, "body_misfit_held")).rows
+    assert [len(r.stages[-1].held) for _, r in arms] == [6, 21]
+    assert (row.n_added, row.n_charged) == (0, 15)
+    assert row.delta_bic == pytest.approx(delta_bic(
+        row.chi2_body, row.chi2_released, row.n_points, 15, n_effective=row.n_effective))
+    assert row.delta_bic < -15.0 and row.p_value > P_BAR
+
+
+def test_an_undefined_hamilton_test_reads_none(monkeypatch):
+    """With fewer effective observations than parameters F has no degrees of
+    freedom, and a p-value of 1 would read as a body the data accept."""
+    ref, pattern = _fitted(0.3)
+    monkeypatch.setattr("rietx.optimize.statistics.effective_sample_size",
+                        lambda n, inflation: 10.0)
+    (row,) = ref.check_rigid_bodies(pattern, max_iter=1).rows
+    assert row.n_effective == 10.0
+    assert row.f_statistic is None and row.p_value is None
+
+
+def test_an_undefined_delta_bic_reads_none(monkeypatch):
+    """A χ² that is not positive leaves no ratio, and a ΔBIC of 0 would read as
+    data that prefer neither shape."""
+    ref, pattern = _fitted(0.3)
+    monkeypatch.setattr("rietx.optimize.statistics._chi2_absolute", lambda s: 0.0)
+    (row,) = ref.check_rigid_bodies(pattern, max_iter=1).rows
+    assert row.delta_bic is None
+
+
+@pytest.mark.parametrize("keyword, field", [("alpha", "p_value"),
+                                            ("bic_threshold", "delta_bic")])
+def test_a_removed_limit_is_refused_before_any_fit(monkeypatch, keyword, field):
+    """The two limits went with the warning (WP-2018), and the refusal names the
+    field to compare instead."""
+    ref, pattern = _fitted(0.3)
+
+    def no_fit(*a, **k):
+        raise AssertionError("an arm was fitted")
+    monkeypatch.setattr("rietx.report.body_misfit._fit", no_fit)
+    with pytest.raises(TypeError, match=rf"check_rigid_bodies\(\) has no keyword "
+                                        rf"'{keyword}'.*{field}"):
+        ref.check_rigid_bodies(pattern, **{keyword: 1e-3})
+    with pytest.raises(TypeError, match="unexpected keyword argument 'bond_sigm'"):
+        ref.check_rigid_bodies(pattern, bond_sigm=0.02)
 
 
 def test_no_body_no_rows():
@@ -213,7 +281,7 @@ def _chain_structure(stretch: float):
     return trb.Structure(phases=[phase])
 
 
-def test_an_interior_bond_error_fires_and_is_named():
+def test_an_interior_bond_error_is_rejected_and_ranked():
     """The acceptance case (#775): a C–C bond 0.3 Å long, in a molecule where
     its neighbours' restraints share the error."""
     pattern = trb.synthesize(_chain_structure(0.0))
@@ -221,7 +289,7 @@ def test_an_interior_bond_error_fires_and_is_named():
     ref.fit(pattern, plan=RefinementPlan(stages=[
         Stage("body", trb.BODY_GLOBS, max_iter=200)]))
     (row,) = ref.check_rigid_bodies(pattern, on_arm=_png([], "body_misfit_chain")).rows
-    assert row.fires
+    assert rejected(row)
     assert "C0–C6" in [d[0] for d in row.deviations[:3]]
 
 
@@ -401,48 +469,44 @@ def acridine_stretched(acridine):
     return ref, pattern, out
 
 
-def test_a_stretched_body_with_riding_h_fires_and_names_its_bond(acridine_stretched):
-    """#1008's verdict: with each H riding, the stretched body fires on both
-    tests and its stretched bond is named first."""
+def test_a_stretched_body_with_riding_h_is_rejected_and_its_bond_ranks_first(acridine_stretched):
+    """#1008's case: with each H riding, both tests reject the stretched body
+    and its stretched bond ranks first."""
     _, _, out = acridine_stretched
     (row,) = out.rows
     assert row.n_added == 36
-    assert row.fires
-    assert row.p_value < MISFIT_ALPHA and row.delta_bic > MISFIT_BIC
+    assert rejected(row)
     label, template, released, dev = row.deviations[0]
     assert label == "C2–C3"
     assert template == pytest.approx(1.4045 + ACRIDINE_STRETCH, abs=1e-4)
     # the data pull it most of the way back to the deposited 1.405 Å
     assert released < template - ACRIDINE_STRETCH / 2 and dev < -5.0
-    (diag,) = out.diagnostics
-    assert diag.code == "RIGID_BODY_MISFIT" and diag.level == "warning"
-    assert "C2–C3" in diag.message and diag.value == pytest.approx(row.delta_bic)
 
 
-def test_the_stretch_does_not_fire_with_every_member_freed(acridine_stretched):
+def test_the_stretch_is_not_rejected_with_every_member_freed(acridine_stretched):
     """The control for the test above: the arm 1.11.0 fitted, with the H freed
-    too, charges 63 parameters and falls short of the threshold on the same
-    fits, so the verdict is the riding arm's."""
+    too, charges 63 parameters and falls short of the ΔBIC bar on the same
+    fits, so the rejection is the riding arm's."""
     ref, pattern, out = acridine_stretched
     (row,) = out.rows
     arm = ref.released_arm("acridine", freed=ACRIDINE_HEAVY + ACRIDINE_H)
     _, res = _by_hand(ref, pattern, arm, "body_misfit_acridine_stretched_all_freed")
-    # a stalled control would pass the threshold below for the wrong reason
+    # a stalled control would pass the bar below for the wrong reason
     assert res.status == "converged"
     assert _chi2_absolute(res.statistics) < row.chi2_body
     added = res.statistics.n_free_parameters - row.n_free_body
     assert added == 63
     assert delta_bic(row.chi2_body, _chi2_absolute(res.statistics), row.n_points, added,
-                     n_effective=row.n_effective) < MISFIT_BIC
+                     n_effective=row.n_effective) < BIC_BAR
 
 
-def test_the_deposited_body_with_riding_h_does_not_fire(acridine):
-    """The negative arm: the body the pattern was made from stays silent."""
+def test_the_deposited_body_with_riding_h_is_not_rejected(acridine):
+    """The negative arm: the body the pattern was made from is not rejected."""
     _, _, out, _ = acridine
     (row,) = out.rows
     assert row.n_added == 36
-    assert not row.fires and out.diagnostics == []
-    assert row.p_value > MISFIT_ALPHA and row.delta_bic < 0.0
+    assert not rejected(row) and out.diagnostics == []
+    assert row.p_value > P_BAR and row.delta_bic < 0.0
 
 
 # ---------------------------- a rider and its parent on different sites (review)
@@ -562,4 +626,4 @@ def test_the_check_names_a_site_body_image_with_a_prime():
     assert all(abs(r - t) < 0.05 for lab, (t, r) in named.items() if "–" in lab
                and lab.count("–") == 1)
     assert any("′" in lab for lab in named if lab.count("–") == 2)
-    assert not row.fires
+    assert not rejected(row)

@@ -349,16 +349,16 @@ def test_mutating_peak_verbs_refuse_while_a_run_is_in_flight(served, client):
 # indexing: the run machine, the answer, the gate
 # ----------------------------------------------------------------------
 def test_index_rides_the_run_state_machine(served, client):
-    # Flag the list down to four usable lines — below MIN_LINES_PER_DOF in
-    # every system — so the quality gate still abstains and the run completes
+    # Flag the list down to three usable lines — below MIN_LINES_CUBIC, the
+    # fewest any search takes — so the quality gate still abstains and the run completes
     # in one poll.  Since WP-1043 a short-but-searchable list (this pattern's
     # 15 usable lines included) is *searched* over the systems its line count
     # supports; that path belongs to the acceptance suite, not to the run
     # machine, and unbudgeted it would outlive every timeout here.
     _, doc = client.get("/api/peaks")
     usable = [p["index"] for p in doc["peaks"] if p["usable"]]
-    assert len(usable) > 4
-    for i in usable[4:]:
+    assert len(usable) > 3
+    for i in usable[3:]:
         status, _flagged = client.post(
             "/api/peaks/flag", {"index": i, "use_for_indexing": False})
         assert status == 200
@@ -400,15 +400,15 @@ def _answer(*candidates: CellCandidate) -> IndexingResult:
                               created_utc="2026-07-31T00:00:00Z"))
 
 
-def test_any_candidate_can_be_adopted_and_an_unpicked_one_records_why(
+def test_any_candidate_can_be_adopted_and_the_node_records_its_grade(
         served, client):
     """Yue's ruling B (2026-11-08, WP-2124): a person may adopt any candidate.
 
     The medium candidate is the *normal* real-data outcome
     (``shift_allowance_assumed``), and on FAP nothing reaches ``high`` at all,
-    so a gate on Adopt left the right cell unreachable.  The gate is still
-    asked: the arm says the row is not its pick and why, and the adoption
-    writes the same sentence, grade and caveats included, into the node.
+    so a gate on Adopt left the right cell unreachable.  No row is marked as
+    rietx's pick (Yue, 2026-12-22): the arm carries each row's grade and
+    caveats, and the adoption writes the same sentence into the node.
     """
     session, project, _ = served
     medium = _candidate("medium", ["shift_allowance_assumed"])
@@ -418,30 +418,26 @@ def test_any_candidate_can_be_adopted_and_an_unpicked_one_records_why(
     status, answer = client.get("/api/index/result")
     assert status == 200
     why = answer["adopt"][0]["why"]
-    assert answer["adopt"] == [{"picked": False, "why": why}]
-    assert why == ("not best_or_none()'s pick: grade 'medium' "
-                   "(shift_allowance_assumed)")
+    assert answer["adopt"] == [{"why": why}]
+    assert why == "grade 'medium' (shift_allowance_assumed)"
 
     status, adopted = client.post("/api/index/adopt", {"candidate": 0})
     assert status == 200, adopted
-    assert adopted["picked"] is False
+    assert "picked" not in adopted
     node = project.history.nodes[adopted["node_id"]]
     assert node.action.kind == "edit_model"
     assert node.label.startswith("adopted indexed cell 4.1568")
     assert node.label.endswith(f"; {why}")
 
-    # two high candidates: no singleton, so neither is the pick, and the
-    # sentence says why a `high` row was still not picked
+    # two high candidates: the sentence says the grade does not separate them
     with session._cond:
         session._index_result = _answer(_candidate("high", []),
                                         _candidate("high", []))
     _, answer = client.get("/api/index/result")
-    assert [a["picked"] for a in answer["adopt"]] == [False, False]
     assert answer["adopt"][1]["why"] == (
-        "not best_or_none()'s pick: grade 'high'; more than one candidate "
-        "reached 'high'")
+        "grade 'high'; more than one candidate reached 'high'")
     status, adopted = client.post("/api/index/adopt", {"candidate": 1})
-    assert status == 200 and adopted["picked"] is False
+    assert status == 200
     assert project.history.nodes[adopted["node_id"]].label.endswith(
         answer["adopt"][1]["why"])
 
@@ -474,12 +470,11 @@ def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
         session._index_result = _answer(_candidate("high", []))
 
     _, answer = client.get("/api/index/result")
-    assert answer["adopt"] == [{"picked": True, "why": ""}]
+    assert answer["adopt"] == [{"why": "grade 'high'"}]
 
     head_before = project.refinement._head_id
     status, adopted = client.post("/api/index/adopt", {"candidate": 0})
     assert status == 200
-    assert adopted["picked"] is True
     assert adopted["api_call"] == "session.adopt_candidate(0)"
     assert adopted["node_id"] and adopted["node_id"] != head_before
     # a bare cell is a structure-free scaffold: dummy atom, absence-free group,
@@ -491,9 +486,8 @@ def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
     assert len(phase["atoms"]) == 1
     node = project.history.nodes[adopted["node_id"]]
     assert node.action.kind == "edit_model"
-    # the gate's own pick carries no "not picked" sentence
     assert node.label == ("adopted indexed cell 4.1568 4.1568 4.1568 Å "
-                          "(cubic, P m -3 m)")
+                          "(cubic, P m -3 m); grade 'high'")
 
 
 # ----------------------------------------------------------------------
@@ -542,10 +536,8 @@ def test_extinction_screen_rides_the_run_machine_and_ranks_classes(
         # every class lists *all* its space groups — the shape rule: the
         # extinction symbol is measurable, one space group is not
         assert isinstance(cls["space_groups"], list) and cls["space_groups"]
-    # the served best is the package's own gate, or None — never a local pick
-    if answer["best"] is not None:
-        assert 0 <= answer["best"] < len(ranked)
-        assert not ranked[answer["best"]]["refuted"]
+    # the ranking is the answer: no class is served as a pick (WP-2007)
+    assert "best" not in answer
 
 
 def test_extinction_screen_is_cleared_when_the_candidates_renumber(

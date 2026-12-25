@@ -33,7 +33,7 @@ pytestmark = pytest.mark.xdist_group("gui-preview")
 
 def _fitted(tmp_path_factory, name: str):
     project = build_example(name, tmp_path_factory.mktemp(f"preview-{name}"))
-    project.fit()
+    project.fit(plan=project.doc.plan or 'mccusker_default')
     return project
 
 

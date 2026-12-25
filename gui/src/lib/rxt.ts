@@ -48,7 +48,11 @@ export const PAIRS = ["min", "max", "esd"];
  * is derived from `StageSpec`, so a new field lands here and nowhere else. */
 export const STAGE_WORDS = ["free", "max_iter", "ftol", "lebail_cycles", "lebail_tol",
   "seed", "strain_seed", "restraint_weight_scale", "window_slack_deg",
-  "lorentz_window_tol"];
+  "lorentz_window_tol", "tie_axial_ratios"];
+
+/** Of those, the ones that take a word rather than a number, and the words
+ * (WP-2012). `textdoc.STAGE_WORD_KEYS`, pinned from python like the arrays. */
+export const STAGE_WORD_KEYS: Record<string, string[]> = { tie_axial_ratios: ["auto"] };
 
 /** The clause a stage line writes its fixes as (`fix <globs>`, `StageSpec.turn_off`):
  * `textdoc.STAGE_FIX_WORD`, pinned from python like the arrays (WP-2208). It is not a
@@ -165,45 +169,6 @@ function classify(word: string, opening: boolean): Token {
   return "path";
 }
 
-/** The words that open a line of the plan block (`textdoc.py:_plan_lines`). */
-const PLAN_WORDS = "plan|guard|tolerance|passes|support|closing|shift|stage";
-/** A line of the plan block commented out: the server writes these back while
- *  no plan will run, so the `#` is no comment of the person's (WP-2389). */
-const PLAN_COMMENT = new RegExp(`^#\\s?(${PLAN_WORDS})\\b`);
-const PLAN_LINE = new RegExp(`^(#\\s?)*(${PLAN_WORDS})\\b`);
-
-/** Where the plan block stands in a document's lines, from its first comment
- *  to the blank line after it, or null where it has none.
- *
- *  It is made of whole paragraphs of comments and plan lines, so a blank line
- *  typed inside it does not end it, and a comment among the header's lines that
- *  opens as a plan line does is not it. Where several could be it, the one with
- *  a live plan line is. */
-export function planBlock(lines: readonly string[]): { from: number; to: number } | null {
-  const live = (line: string) => !line.startsWith("#");
-  const blocks: { from: number; to: number; live: boolean }[] = [];
-  let joins = false;
-  for (let from = 0; from < lines.length; from += 1) {
-    if (!lines[from].trim()) continue;
-    let to = from;
-    while (to < lines.length && lines[to].trim()) to += 1;
-    const paragraph = lines.slice(from, to);
-    const plan = paragraph.some((line) => PLAN_LINE.test(line))
-      && paragraph.every((line) => !live(line) || PLAN_LINE.test(line));
-    if (plan) {
-      const last = blocks[blocks.length - 1];
-      if (joins) {
-        last.to = to;
-        last.live ||= paragraph.some(live);
-      } else blocks.push({ from, to, live: paragraph.some(live) });
-    }
-    joins = plan;
-    from = to;
-  }
-  const at = blocks.find((block) => block.live) ?? blocks[0];
-  return at ? { from: at.from, to: at.to } : null;
-}
-
 /** How many lines carry a `#` comment — the count the pane warns about.
  *
  * A re-render discards the user's own comments (WP-1009 refused to store them:
@@ -214,8 +179,7 @@ export function planBlock(lines: readonly string[]): { from: number; to: number 
 export function commentLines(text: string): number {
   let n = 0;
   for (const line of text.split("\n")) {
-    const read = PLAN_COMMENT.test(line) ? line.replace(/^#\s?/, "") : line;
-    if (spans(read).some((span) => span.token === "comment")) n += 1;
+    if (spans(line).some((span) => span.token === "comment")) n += 1;
   }
   return n;
 }

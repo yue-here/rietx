@@ -647,6 +647,10 @@ def test_tree_queries(fitted):
     assert tree["start"].id == tree.root.id
     with pytest.raises(KeyError):
         tree["nope"]
+    with pytest.raises(KeyError, match="did you mean 'start'"):
+        tree["strat"]
+    with pytest.raises(KeyError, match="unknown node or ref None"):
+        tree[None]      # a result's node_id with history off
 
 
 def test_tag_cannot_shadow_head(fitted):
@@ -696,21 +700,24 @@ def test_restoring_dropped_paths_warns(pattern):
 
 
 def _lambda_beside_a_free_cell():
-    """λ freed while the cell was held, then the cell: both are recorded."""
+    """A free set naming λ, restored beside a cell the caller set to refine.
+
+    The free set is the plan's (WP-2341, clause 8): a stage left λ free while
+    the cell was held, and a checkout restores that set verbatim.  The cell's
+    setting ``True`` frees it in the same restore, which then declines λ."""
     from tests.test_stephens import brucite
 
     ref = rx.Refinement(rx.Structure(phases=[brucite()]),
                         rx.Instrument.debye_scherrer(wavelength=1.5406),
                         history=False)
-    ref.set_vary("*", False)
     path = "instrument.source.lines.0.wavelength"
-    ref.set_vary(path, True)
     ref.set_vary("phases.0.cell.a", True)
+    ref._free_paths.append(path)
     return ref, path
 
 
 def _edited_from_p1(path):
-    """``path`` freed under P 1, then the phase respaced to its own group."""
+    """``path`` left free under P 1, then the phase respaced to its own group."""
     from tests.test_stephens import brucite
 
     phase = brucite()
@@ -718,8 +725,9 @@ def _edited_from_p1(path):
     ref = rx.Refinement(rx.Structure(phases=[p1]),
                         rx.Instrument.debye_scherrer(wavelength=1.5406),
                         history=False)
-    ref.set_vary("*", False)
-    ref.set_vary(path, True)
+    # the plan's free state, as a stage leaves it (WP-2341, clause 8); a
+    # setting True would be a different claim, refused by D1 at the next fit
+    assert ref._free_again([path]) == [path]
     ref.edit(structure=rx.Structure(phases=[phase]))
     return ref, path
 
@@ -742,7 +750,7 @@ def test_restoring_a_declined_path_says_why_not_that_it_vanished(build):
     said = [str(w.message) for w in caught]
     assert not any("no longer exist" in m for m in said), said
     reason = rows[path].held_because
-    assert reason and not rows[path].vary
+    assert reason and not rows[path].free
     assert any(f"{path} ({reason})" in m and "stay fixed" in m
                for m in said), said
 

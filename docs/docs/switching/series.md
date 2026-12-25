@@ -9,7 +9,7 @@ The typical temperature series runs on an unchanged instrument.
 Each of the three programs runs it the same way: calibrate the instrument, fix its parameters, and refine the specimen on each pattern in turn.
 rietx runs it in three steps:
 
-1. Calibrate the instrument on a standard with `plan="lab_calibrate"`, its certified cell held, or on patterns of the series you choose.
+1. Calibrate the instrument on a standard with `plan="instrument_calibrate"`, its certified cell held, or on patterns of the series you choose.
 2. Pass the calibrated instrument to `rx.refine_sequential` with `plan="series_sample_refine"`.
    The plan refines each pattern's scale, background, lattice parameters and specimen broadening, and on a flat plate the specimen displacement.
    It refines no other instrument parameter, so the zero shift and the profile terms keep the calibrated values on every pattern.
@@ -20,13 +20,12 @@ The default plan refines the zero shift and the profile terms on every pattern t
 
 ## What is different
 
-### The plan sets the flags
+### A fixed parameter stays fixed
 
 In the three programs a parameter's own flag or codeword fixes it, and the series honours that flag on every pattern.
-In rietx a plan's stages free parameters by name, and they replace the `vary` flags.
-So `vary=False` on the instrument does not keep it fixed under a plan that frees it.
-`series_sample_refine` frees no instrument parameter but the background and the specimen displacement, so the calibration needs no flag.
-To hold a parameter whatever the plan frees, declare it: `declare=rx.Declaration(held=["instrument.zero_shift"])`.
+rietx does the same with the refine setting: `vary=False` on the models you pass in keeps a parameter fixed on every pattern, whatever the plan frees.
+`series_sample_refine` frees no instrument parameter but the background and the specimen displacement, so the calibration needs no setting under it.
+A declaration holds a parameter on every pattern too: `declare=rx.Declaration(held=["instrument.zero_shift"])`.
 
 ### Each pattern starts from the one before
 
@@ -58,15 +57,15 @@ Each GSAS-II control has a rietx argument:
 | the refinement flags, the same for every histogram | `plan=`, run whole on the first pattern |
 | instrument parameters read from an `.instprm` or `.prm` file, with no refinement flag set | the file read with `rx.read_gsas2_instprm` or `rx.read_gsas_prm`, or a calibration, passed as `instrument` with `plan="series_sample_refine"` |
 | Copy results to next histogram? | the default, `carry=["*"]`: each pattern starts from the one before |
-| the same box cleared, each histogram from the project's values | `carry=[]` with `refit="stages"`: each pattern starts from the starting models and walks the whole plan. GSAS-II starts a histogram's phase parameters from its own earlier sequential result when one is stored, and rietx keeps none between runs |
+| the same box cleared, each histogram from the project's values | `carry=[]` with `staged=True`: each pattern starts from the starting models and walks the whole plan. GSAS-II starts a histogram's phase parameters from its own earlier sequential result when one is stored, and rietx keeps none between runs |
 | Reverse order? | `direction="backward"`. `direction="both"` runs both orders and lists each parameter's gap between them in `SeriesResult.direction_gaps` |
 | the sequential results table | `series.to_table(paths=[...])` and `series.write_csv(path)`; `series.trajectory("phases.0.cell.a")` for one column |
 | a pseudo-variable over the table's columns | a derived path such as `qpa.<phase>` in `to_table`; other expressions have no rietx counterpart with an esd |
 
-After the first pattern, rietx collapses the plan into one stage by default (`refit="single"`), since a converged neighbour is a good start.
+After the first pattern, rietx collapses the plan into one stage by default, since a converged neighbour is a good start.
 GSAS-II refines every histogram with its whole set of flags at once.
-`refit="stages"` walks the whole plan on every pattern.
-On three patterns of a synthetic LaB₆ ramp, `carry=[]` with `refit="stages"` took 107 iterations against 68 for the default, and both gave the same lattice parameters to 10⁻⁶ Å.
+`staged=True` walks the whole plan on every pattern.
+On three patterns of a synthetic LaB₆ ramp, `carry=[]` with `staged=True` took 107 iterations against 68 for the default, and both gave the same lattice parameters to 10⁻⁶ Å.
 
 ## TOPAS
 

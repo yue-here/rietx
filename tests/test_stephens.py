@@ -248,6 +248,10 @@ def test_dofs_and_ties_follow_the_laue_basis():
     paths = [e.path for e in t.entries]
     assert [p for p in paths if p.startswith("phases.0.microstrain.dof.")] == [
         f"phases.0.microstrain.dof.{k}" for k in range(4)]  # P-3m1 → 4
+    # the isotropic seed leaves the block to the plan (WP-2341), so a glob
+    # frees exactly the four DOFs
+    assert t.free_paths == []
+    t.set_vary(["phases.*.microstrain.dof.*"], True)
     assert t.free_paths == [f"phases.0.microstrain.dof.{k}" for k in range(4)]
     # every component is either tied to the DOFs or locked at zero
     for name in S_NAMES:
@@ -297,6 +301,7 @@ def test_write_back_and_json_round_trip():
     before = np.array(structure.phases[0].microstrain.values())
     inst = Instrument.bragg_brentano()
     t = ParameterTable(structure, inst)
+    t.set_vary(["phases.*.microstrain.dof.*"], True)
     theta = t.x0()
     theta[0] *= 1.5
     t.commit(theta)
@@ -491,7 +496,9 @@ def _brucite_coef(microstrain: float) -> np.ndarray:
     return coef
 
 
-def _strain_from_coef(coef, *, vary: bool = True) -> StephensStrain:
+def _strain_from_coef(coef, *, vary: bool | None = None) -> StephensStrain:
+    # left to the plan by default (WP-2341): ``True`` would be a setting that
+    # every fit must free, refused by a plan with no microstrain stage
     basis = stephens_basis("P -3 m 1").astype(np.float64)
     return StephensStrain.from_values(basis.T @ np.asarray(coef), vary=vary)
 
@@ -799,7 +806,7 @@ def test_layer1_reports_the_width_direction_before_anyone_models_it():
     assert strain.n_patterns == 4               # P-3m1
     assert strain.broadest_hkl[:2] == (0, 0)    # 00l is the injected direction
     assert abs(strain.narrowest_hkl[2]) <= 1    # a low-l one, which is untouched
-    assert strain.separable
+    assert strain.gram_condition < 100
     # the reported ratio must be the truth's ratio *at the pair it named* —
     # a diagnostic that names the right directions and mis-sizes the contrast
     # is still a wrong answer

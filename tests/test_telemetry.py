@@ -81,7 +81,8 @@ def recording(monkeypatch):
 
 def _fit(pattern, **kw):
     structure, ins = perturbed_models()
-    return rx.Refinement(structure, ins, history=False).fit(pattern, **kw)
+    return rx.Refinement(structure, ins, history=False).fit(
+        pattern, **{"plan": "mccusker_default", **kw})
 
 
 # ----------------------------------------------------------------------
@@ -239,7 +240,7 @@ def test_every_verb_that_records_a_run_can_name_it(tmp_path, monkeypatch,
 
     shot_dir = tmp_path / "shot"
     rx.refine(pattern, structure, ins, telemetry=str(shot_dir),
-              label="the one-shot form")
+              label="the one-shot form", plan="mccusker_default")
     (run,) = runs.discover(shot_dir)
     assert run.label == "the one-shot form"
 
@@ -260,7 +261,7 @@ def test_a_project_forwards_the_label_through_its_kw(tmp_path, pattern,
     path = _write_xye(tmp_path / "synth.xye", pattern)
     project = rx.Project.create(tmp_path / "p.rex", pattern=path,
                                 structure=structure, instrument=ins)
-    project.fit(label="the project's own run")
+    project.fit(label="the project's own run", plan="mccusker_default")
 
     (run,) = runs.discover(project.live_dir)
     assert run.label == "the project's own run"
@@ -281,7 +282,7 @@ def test_a_series_names_the_job_and_the_row_still_prefers_the_member(
     structure, ins = perturbed_models()
     series = rx.SequentialRefinement(structure, ins, history=False)
     series.fit([pattern, pattern], x=[300.0, 400.0], x_label="T",
-               labels=["300C", "400C"], label="the ramp of 2026-09-16")
+               labels=["300C", "400C"], label="the ramp of 2026-09-16", plan="mccusker_default")
 
     (run,) = runs.discover(tmp_path)
     assert run.label == "the ramp of 2026-09-16"
@@ -395,6 +396,46 @@ def test_a_callers_event_stream_keeps_its_identity(tmp_path, monkeypatch,
     (run,) = runs.discover(tmp_path)
     ours = [e.kind for e in read_events(run.path / runs.EVENTS_FILE)]
     assert ours == [e["kind"] for e in seen]
+
+
+def _lines_without_clock(path: Path) -> list[str]:
+    """Each event line of a log with its clock taken out, the run header
+    (a fresh id and open time per run) dropped: what one fit wrote."""
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        if record.get("record") == "run":
+            continue
+        record.pop("t")
+        out.append(json.dumps(record))
+    return out
+
+
+def test_a_preview_leaves_every_log_byte_identical(tmp_path, monkeypatch,
+                                                   pattern, recording):
+    """WP-1949: with ``preview=True`` the callback gets the curve and the
+    moving values on accepted evals, while the caller's own file and the run
+    recorder chained onto the stream write exactly the lines they write
+    without it, the clock aside."""
+    logs = {}
+    for preview in (False, True):
+        root = tmp_path / f"preview_{preview}"
+        root.mkdir()
+        monkeypatch.chdir(root)
+        seen = []
+        stream = EventStream(path=root / "mine.jsonl", callback=seen.append,
+                             preview=preview)
+        _fit(pattern, events=stream)
+        stream.close()
+        (run,) = runs.discover(root)
+        logs[preview] = (_lines_without_clock(root / "mine.jsonl"),
+                         _lines_without_clock(run.path / runs.EVENTS_FILE))
+        assert any("preview" in e for e in seen) == preview
+
+    off, on = logs[False], logs[True]
+    assert on[0] == off[0], "the caller's file changed with the preview on"
+    assert on[1] == off[1], "the recorder's log changed with the preview on"
+    assert any('"kind": "eval"' in line for line in on[1])
 
 
 def test_a_callers_callback_exception_still_propagates(tmp_path, monkeypatch,
@@ -526,7 +567,7 @@ def test_a_recorder_that_breaks_mid_run_latches_and_says_why(
     recorder._fh = None                      # what a vanished mount looks like
     with warnings.catch_warnings(record=True):
         warnings.simplefilter("always")
-        result = ref.fit(pattern, events=stream)
+        result = ref.fit(pattern, events=stream, plan="mccusker_default")
         recorder.close()
 
     assert result.status == "converged"
@@ -550,7 +591,8 @@ def test_a_series_records_one_run_and_not_one_per_pattern(
     monkeypatch.chdir(tmp_path)
     structure, ins = perturbed_models()
     series = rx.SequentialRefinement(structure, ins, history=False)
-    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T")
+    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T",
+        plan="mccusker_default")
 
     found = runs.discover(tmp_path)
     assert len(found) == 1, [str(r.path) for r in found]
@@ -570,7 +612,8 @@ def test_the_status_says_which_pattern_a_series_is_on(
     monkeypatch.chdir(tmp_path)
     structure, ins = perturbed_models()
     series = rx.SequentialRefinement(structure, ins, history=False)
-    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T")
+    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T",
+        plan="mccusker_default")
 
     (run,) = runs.discover(tmp_path)
     status = run.status
@@ -580,7 +623,7 @@ def test_the_status_says_which_pattern_a_series_is_on(
               if e.kind == "stage_start"]
     assert status.series_label == starts[-1].data["series_label"]
     # and a single fit claims nothing about a chain it is not in
-    rx.Refinement(*perturbed_models()).fit(pattern)
+    rx.Refinement(*perturbed_models()).fit(pattern, plan="mccusker_default")
     single = [r for r in runs.discover(tmp_path) if r.run_id != run.run_id]
     assert len(single) == 1
     assert single[0].status.series_index is None
@@ -656,7 +699,7 @@ def test_a_series_stays_running_until_the_whole_chain_is_done(
     structure, ins = perturbed_models()
     rx.SequentialRefinement(structure, ins, history=False).fit(
         [pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T",
-        events=watch)
+        events=watch, plan="mccusker_default")
 
     assert len(seen) == 3
     assert seen[:2] == ["running", "running"], seen
@@ -686,7 +729,7 @@ def test_a_trial_the_package_runs_is_not_a_run(tmp_path, monkeypatch, pattern,
     monkeypatch.chdir(tmp_path)
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    ref.fit(pattern)
+    ref.fit(pattern, plan="mccusker_default")
     assert len(runs.discover(tmp_path)) == 1
 
     action = SuggestedAction(
@@ -740,7 +783,8 @@ def test_two_fits_on_one_stream_get_two_clean_runs(tmp_path, monkeypatch,
     stream = EventStream(callback=seen.append)
     for _ in range(2):
         structure, ins = perturbed_models()
-        rx.Refinement(structure, ins, history=False).fit(pattern, events=stream)
+        rx.Refinement(structure, ins, history=False).fit(pattern, events=stream,
+                                                         plan="mccusker_default")
 
     found = runs.discover(tmp_path)
     assert len(found) == 2, [str(r.path) for r in found]
@@ -762,7 +806,7 @@ def test_a_series_with_a_callers_events_still_gets_a_picture(
     structure, ins = perturbed_models()
     rx.SequentialRefinement(structure, ins, history=False).fit(
         [pattern, pattern], x=[300.0, 400.0], x_label="T",
-        events=str(tmp_path / "mine.jsonl"))
+        events=str(tmp_path / "mine.jsonl"), plan="mccusker_default")
     (run,) = runs.discover(tmp_path)
     assert run.has_snapshot is True
 

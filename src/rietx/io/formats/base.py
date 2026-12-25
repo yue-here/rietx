@@ -20,6 +20,7 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import ValidationError as PydanticValidationError
 
+from ..._nearmiss import did_you_mean
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import (
     POISSON_FLOOR_COUNTS,
@@ -332,8 +333,9 @@ def reader_options_for(fmt: PatternFormat, requested: dict[str, Any], *,
     for name, value in requested.items():
         option = READER_OPTIONS.get(name)
         if option is None:
+            hint = did_you_mean(name, READER_OPTIONS, n=1)
             raise ValueError(f"unknown reader option {name!r}; read_pattern takes "
-                             f"{sorted(READER_OPTIONS)}")
+                             f"{sorted(READER_OPTIONS)}" + (f"; {hint}" if hint else ""))
         if value is None:
             continue
         if name not in fmt.options:
@@ -627,6 +629,8 @@ def ascending(x: Any, intensity: Any, sigma: Any = None, *,
                                                     call, not the reader's
     non-constant step               neither         nothing — SRM 660c is 24
                                                     stitched regions and legal
+                                                    (``read_pattern`` reports it
+                                                    in a ``.pks`` or ``.udi``)
     ==============================  ==============  ==========================
 
     The non-monotone refusal names the ``scan`` option **only for a format that
@@ -757,10 +761,10 @@ _US = r"(?:u|micro[-\s]?)s(?:ec(?:onds?|s)?)?\b(?!\s*\^\s*[2-9])"
 #: already divided by the channel width and the flight-time forward model owes
 #: it no factor of W (``schemas.pattern.PatternData.intensity_basis``).  The
 #: time unit is required — this is the whole discrimination, and it is why
-#: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Both of
-#: those divide by a **scalar** (an integrated proton charge, a counting time),
-#: which is exactly degenerate with the phase scale; only a division by the
-#: channel's own width has a shape in flight time.  The µs is a denominator by
+#: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Neither
+#: names the channel's own width, the only division that has a shape in flight
+#: time; what else such a unit divided by is not in the file (the four POWGEN
+#: files we hold that state the first fit as a density, not as a scaled count).  The µs is a denominator by
 #: ``per`` or ``/`` (bracketed or not), by a power of −1 (``us^-1``,
 #: ``us**-1``, ``µs⁻¹``), or by ``·`` after a count.
 _DENSITY_UNIT_RE = re.compile(
@@ -778,10 +782,17 @@ _TIME_WORD_RE = re.compile(
     r"s(?:ec(?:onds?|s)?)?|tof)(?![a-z])"
     r"|time[-\s]*of[-\s]*flight"
     r"|(?:10\s*\^?\s*|1e)-\s*0?[369]\s*s(?![a-z])")
-#: …and one that is a count per channel, however else it is normalised.  Read
-#: after :data:`_DENSITY_UNIT_RE`, so "Counts per microsecond" is a density and
-#: "Counts per microAmp.hour" is a count.
-_COUNTS_UNIT_RE = re.compile(r"\bcounts?\b")
+#: …and one that is a count per channel and **nothing more** (``Counts``,
+#: ``Counts per channel``), matched whole.  A count divided by anything else
+#: (``Counts per microAmp.hour``, ``Counts per second``) is not one: the divisor
+#: is a scalar the file does not tie to the channel, and the four POWGEN files
+#: we hold that state ``Counts per microAmp.hour`` fitted as a density, so the
+#: unit settles neither basis and the reading leaves it ``None``.
+_COUNTS_CORE = (r"(?:raw\s+|neutron\s+)?counts?(?:\s*(?:per|/)\s*"
+                r"(?:(?:channel|bin)s?|\(\s*(?:channel|bin)s?\s*\)))?")
+_COUNTS_UNIT_RE = re.compile(
+    rf"{_COUNTS_CORE}|(?:intensity|y)\s*(?:\(\s*{_COUNTS_CORE}\s*\)"
+    rf"|\[\s*{_COUNTS_CORE}\s*\])")
 #: A unit that is a count over µs **and nothing else** (``counts/us``,
 #: ``counts per (microsecond)``, ``counts us^-1``): the one density whose y·W
 #: is the count, so the one whose σ :func:`sigma_from_density` derives.
@@ -807,16 +818,17 @@ def basis_from_unit(unit: str) -> IntensityBasis | None:
     unit line and an ``hdf5`` signal's ``@units`` (``io/CLAUDE.md`` § The
     intensity basis is never inferred).  A count per unit flight time is a
     density; a unit with a time word this reading does not understand (a µs
-    that is not a denominator, a ms or ns) is undetermined; any other count is
-    a count per channel, however else it is normalised; a unit naming neither
-    leaves the basis undetermined.
+    that is not a denominator, a ms or ns) is undetermined; a unit that is a
+    count per channel and nothing more is a count; a count divided by anything
+    else (a proton charge, a counting time) and a unit naming no count leave the
+    basis undetermined.
     """
     t = _unit_text(unit)
     if _DENSITY_UNIT_RE.search(t):
         return "density"
     if _TIME_WORD_RE.search(t):
         return None
-    if _COUNTS_UNIT_RE.search(t):
+    if _COUNTS_UNIT_RE.fullmatch(t):
         return "counts"
     return None
 
@@ -1052,6 +1064,55 @@ def integral(values: Any) -> bool:
     y = np.asarray(values, dtype=np.float64)
     y = y[np.isfinite(y)]
     return bool(y.size) and bool(np.all(np.abs(y - np.round(y)) < INTEGRAL_TOL))
+
+
+#: A whitespace token of a fixed-format record, for :func:`out_of_columns`.
+_TOKEN = re.compile(r"\S+")
+
+
+@dataclass(frozen=True)
+class ColumnOverrun:
+    """A value out of its columns in a fixed-format record (:func:`out_of_columns`).
+
+    ``start`` and ``end`` are the token's 0-based span, end exclusive;
+    ``boundary`` is the first field boundary it crosses, as a character
+    count; ``by_column`` is the token's characters in each field it touches,
+    which is how a column read splits it.
+    """
+
+    start: int
+    end: int
+    token: str
+    boundary: int
+    by_column: tuple[str, ...]
+
+
+def out_of_columns(text: str, width: int) -> ColumnOverrun | None:
+    """The first value in ``text`` written out of its ``width``-character
+    columns, or ``None`` where every value is in its own.
+
+    A fixed-format record (a Fortran ``nFw.d`` or ``nIw`` edit descriptor)
+    gives each value a field of ``width`` characters.  A value that fills its
+    field leaves no blank before the next one, so two values can fuse into
+    one whitespace token.  That token crosses a boundary and ends on one, and
+    read by column it is the two values the writer wrote.  A token that
+    crosses a boundary and ends inside a later field is a value out of its
+    columns.  A column read and a token read then give different numbers
+    (``1234.5678`` across a boundary is 1234.56 and 78 by column), and the
+    record states no one reading, so the caller refuses it (WP-2338, WP-2353).
+
+    What this cannot see is a value out of its columns that happens to end on
+    a boundary.  Its characters are those of two full-width values fused.
+    """
+    for token in _TOKEN.finditer(text):
+        first, last = token.span()
+        if first // width != (last - 1) // width and last % width:
+            fields = range(first // width, (last - 1) // width + 1)
+            return ColumnOverrun(
+                first, last, token.group(), (first // width + 1) * width,
+                tuple(text[max(i * width, first):min((i + 1) * width, last)]
+                      for i in fields))
+    return None
 
 
 def sigma_by_arithmetic(intensity: Any, count_time_s: float | None,

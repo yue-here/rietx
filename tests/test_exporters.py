@@ -147,10 +147,10 @@ def test_write_reflection_table_csv_round_trips(tmp_path):
     text = out.read_text(encoding="utf-8").splitlines()
     header = text[0].split(",")
     assert header[:6] == ["phase", "line", "wavelength", "h", "k", "l"]
-    assert header[-2:] == ["component", "merged_group"]
+    assert header[-3:] == ["component", "merged_group", "relative_intensity"]
     assert len(text) - 1 == len(rows)                # one data row per reflection row
     for line in text[1:]:
-        assert line.split(",")[-2:] == ["total", ""]  # no magnetic width, no Pawley group
+        assert line.split(",")[-3:-1] == ["total", ""]  # no magnetic width, no Pawley group
 
     # a .tsv suffix switches the delimiter
     out_tsv = tmp_path / "refl.tsv"
@@ -569,7 +569,7 @@ def test_the_atom_types_state_the_dispersion_the_fit_used(fitted_lab6):
                                          "_atom_type_scat_dispersion_real",
                                          "_atom_type_scat_dispersion_imag",
                                          "_atom_type_scat_dispersion_source"])}
-    lam = tuple(line.wavelength.value for line in instrument.source.lines)
+    lam = instrument.source.lines[0].wavelength.value
     for atom in ref.fitted_structure.phases[0].atoms:
         f = resolve([atom.species], lam)[atom.species]
         row = rows[atom.species]

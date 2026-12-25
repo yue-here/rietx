@@ -15,16 +15,16 @@
    * loud"). Then the candidates, ranked by rietx, each a row with its
    * relation to another marked rather than merged (calls 7, 8). A row chooses
    * the candidate and draws its lines on the Pattern graph (call 9). Never a
-   * confident singleton: the list is the answer, and the gate's pick is said
-   * in Judge beside Adopt (`src/rietx/indexing/CLAUDE.md`).
+   * confident singleton: the list is the answer, and no row is marked as
+   * rietx's pick (the maintainer, 2026-12-22).
    *
    * Judge (calls 10-12, 17). One candidate's evidence: its cell with esds,
    * its relation to another row, the grade and its caveats in words (a
    * refuting one in the danger colour), the Pawley check, every figure of
    * merit with its blind spot a click away, and the engines that found it.
    * Screen extinctions ranks the extinction classes by ΔBIC; a refuted class
-   * stays, muted, as evidence, and "rietx's pick" marks the class the gate
-   * names. A class offers its space groups, its representative first. Adopt
+   * stays, muted, as evidence. A class offers its space groups, its
+   * representative first. Adopt
    * takes any candidate (the maintainer's ruling B, 2026-11-08) with its
    * grade and caveats beside it, and is pending until Apply, which adopts the
    * cell as a Pawley start (the maintainer, 2026-11-23: Pawley is the
@@ -107,7 +107,10 @@
 
   const candidates = $derived<Candidate[]>(answer?.result?.candidates ?? []);
   const verdicts = $derived<AdoptVerdict[]>(answer?.adopt ?? []);
-  const indexing = $derived(busy && run?.run?.kind === "index");
+  /** `run` describes a run in flight. While the next one is only asked for,
+   *  `busy` is true and `run` is still the last one's. */
+  const live = $derived(run?.state === "running" || run?.state === "cancelling");
+  const indexing = $derived(live && run?.run?.kind === "index");
   const shortlists = $derived(foldSnapshots(snapshots));
 
   onMount(async () => {
@@ -150,9 +153,9 @@
   /** the last extinction screen, about one candidate (`extinction.candidate`) */
   let extinction = $state.raw<any>(null);
   const screen = $derived(extinction?.candidate === chosen ? extinction?.result ?? null : null);
-  const screening = $derived(busy && run?.run?.kind === "extinction");
-  /** the class and the space group chosen; until then the gate's pick and
-   *  its representative (calls 10, 12) */
+  const screening = $derived(live && run?.run?.kind === "extinction");
+  /** the class and the space group chosen; until then the first class not
+   *  refuted and its representative (calls 10, 12) */
   let chosenClass = $state<number | null>(null);
   let chosenGroup = $state<string | null>(null);
   /** Adopt pressed and not yet applied: the space group it will adopt in */
@@ -179,7 +182,7 @@
       || (x.c.screened ? x.c.delta_bic : Infinity) - (y.c.screened ? y.c.delta_bic : Infinity));
   });
   const activeClass = $derived<number | null>(chosenClass
-    ?? (screen ? extinction?.best ?? classOrder.find((x: any) => !x.c.refuted)?.k ?? null : null));
+    ?? classOrder.find((x: any) => !x.c.refuted)?.k ?? null);
   const activeGroups = $derived.by<string[]>(() => {
     const cls = activeClass === null ? null : screen?.candidates?.[activeClass];
     if (!cls) return [];
@@ -301,9 +304,15 @@
 
   let draft = $state<IndexingControls | null>(null);
   let formError = $state("");
+  /** Saves on their way, sent one at a time so the last press is the one the
+   *  server keeps. Until all are answered the form holds what was pressed: an
+   *  earlier answer would put a later press back (WP-2378). */
+  let saving = $state(0);
+  let wire: Promise<unknown> = Promise.resolve();
   $effect(() => {
     // re-synced from the document whenever it moves, refusals included
-    draft = doc ? clone(controlsFromDoc(doc)) : null;
+    const held = doc;
+    if (!saving) draft = held ? clone(controlsFromDoc(held)) : null;
   });
 
   const caps = $derived(capabilities ?? {});
@@ -328,15 +337,23 @@
     return l[0].toUpperCase() + l.slice(1);
   };
 
-  async function commit() {
+  function commit() {
     if (!draft) return;
     formError = "";
+    saving += 1;
+    const pressed = clone(draft);
+    wire = wire.then(() => save(pressed));
+  }
+
+  async function save(indexing: IndexingControls) {
     try {
-      onproject(await api.patchProject({ indexing: draft }));
+      onproject(await api.patchProject({ indexing }));
     } catch (exc) {
       formError = (exc as Error).message;
       // the document the server kept re-syncs the form
       try { onproject(await api.project()); } catch { /* the next head move does */ }
+    } finally {
+      saving -= 1;
     }
   }
 
@@ -422,6 +439,8 @@
   async function startIndex() {
     failure = "";
     try {
+      // the settings pressed just before are on their way: the search reads them
+      await wire;
       const sent = [...asked];
       await api.index();
       runAsked = sent;
@@ -863,7 +882,7 @@
               <!-- a refuted class stays, muted, as evidence (call 17) -->
               <tr class:off={cls.refuted} class:sel={activeClass === k} data-class={k}
                 onclick={() => { chosenClass = k; chosenGroup = null; pending = null; }}>
-                <td><SpaceGroup symbol={cls.symbol} />{#if extinction?.best === k}<span class="mark">rietx's pick</span>{/if}</td>
+                <td><SpaceGroup symbol={cls.symbol} /></td>
                 <td class="r num">{cls.screened ? cls.delta_bic.toFixed(1) : "–"}</td>
                 <td class="r num">{#if cls.n_absent}{cls.screened ? cls.n_testable ?? "–" : "–"}<span
                   class="u">{" "}of {cls.n_absent}</span>{:else}–{/if}</td>
@@ -905,11 +924,11 @@
       {:else}
         <button disabled={busy} onclick={() => (pending = { index: i, group: activeGroup })} title="Choose this cell. Nothing changes until you apply it."
           >Adopt as a Pawley start</button>
-        <!-- the grade and its caveats beside Adopt, and the gate's own
-             sentence a click away (ruling B, WP-2124) -->
-        <span class="why">{#if verdicts[i]?.picked}rietx's pick, grade {c.confidence}{:else}<Help
+        <!-- the grade and its caveats beside Adopt, and the sentence an
+             adoption records a click away (ruling B, WP-2124) -->
+        <span class="why"><Help
           text={verdicts[i]?.why || "The grade and its caveats are recorded with the adoption."}
-          >Grade {c.confidence}{c.confidence_caveats.length ? `: ${c.confidence_caveats.map(caveat).join(", ")}` : ""}</Help>{/if}</span>
+          >Grade {c.confidence}{c.confidence_caveats.length ? `: ${c.confidence_caveats.map(caveat).join(", ")}` : ""}</Help></span>
       {/if}
     </div>
   {/if}
@@ -1309,12 +1328,6 @@
 
   .classes tr.off td {
     color: var(--muted);
-  }
-
-  /* "rietx's pick": the gate's class, in the accent's text role */
-  .mark {
-    margin-left: 8px;
-    color: var(--accent-ink);
   }
 
   .sgs {

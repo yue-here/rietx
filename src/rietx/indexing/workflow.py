@@ -731,7 +731,10 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
         absent_hkl = [(int(r.h), int(r.k), int(r.l))
                       for r, b in zip(rows, bad, strict=True) if b]
 
-    layer0 = build_layer0(result)
+    # the count asks a residual peak for its height alone, as it always has: the
+    # report's second condition (WP-2004) about halves real patterns' counts,
+    # for right cells and wrong, and what the count should read is Mike's
+    layer0 = build_layer0(result, stands_clear=False)
     unmatched = [u.two_theta for u in layer0.unmatched
                  if u.kind == "unmatched_obs"]
     validation = PawleyValidation(
@@ -816,9 +819,20 @@ def _restrict_to_supported(spec, quality):
     rule as :func:`_adopt_measured_shift`: the quality diagnostics still say
     those systems are under-determined, but an explicit request is not silently
     replaced by an empty search.
+
+    **A list of** :data:`~rietx.schemas.indexing.MIN_LINES_CUBIC` **lines is the
+    exception to both** (Mike, #1059 answer 4): it is searched in cubic alone,
+    and a cell must index every line, whatever count the caller declared.  A
+    request without cubic then searches nothing.
     """
+    from .quality import all_lines_must_fit
+
     if not getattr(quality, "fom_undefined", None):
         return spec
+    if all_lines_must_fit(quality):
+        return replace(spec, n_unindexed=0,
+                       n_search_lines=max(spec.n_search_lines, quality.n_usable),
+                       systems=tuple(s for s in spec.systems if s == "cubic"))
     supported = set(getattr(quality, "systems_supported", ()) or ())
     allowed = tuple(s for s in spec.systems if s in supported)
     if not allowed or allowed == tuple(spec.systems):
@@ -887,6 +901,7 @@ def index_pattern(peaks: PeakList | None = None, *,
                   validate: bool = True,
                   check_top: int | None = None,
                   two_theta_limits: tuple[float, float] | None = None,
+                  flag_contamination: bool = True,
                   formula: str | None = None, temperature: float = 298.0,
                   events=None, cancel=None):
     """Find the unit cell, or say in the shape of the answer that it cannot be found.
@@ -897,6 +912,13 @@ def index_pattern(peaks: PeakList | None = None, *,
     ``"medium"`` and ``INDEX_NOT_VALIDATED`` fires, because the figure-of-merit
     panel is blind to three things only the profile shows
     (:func:`validate_by_pawley`).
+
+    ``flag_contamination`` is handed to :func:`~rietx.indexing.pick_peaks` when
+    the peaks are picked here: ``True`` leaves Kβ and tungsten Lα copies of the
+    strongest lines out of the search, and ``PEAK_CONTAMINATION_LINE`` on the
+    result names each one and its evidence.  Pass ``False`` when the beam
+    cannot carry those lines or a named line is real.  With ``peaks=`` the
+    choice was made when the list was picked, so ``False`` is refused.
 
     ``engines`` names which searches to run, from the **live registry**
     (``engines.engine_names()``); the default is all of them, and that default is
@@ -947,7 +969,7 @@ def index_pattern(peaks: PeakList | None = None, *,
 
     **Abstention is checked before any budget is spent, and it is about
     searchability, not scorability** (WP-1043).  A peak list that cannot support
-    a search *in any system* (``MIN_LINES_PER_DOF``) comes back with the
+    a search *in any system* (fewer than ``MIN_LINES_CUBIC`` usable lines) comes back with the
     candidates empty and ``INDEX_DATA_INSUFFICIENT`` from the quality gate,
     never as an exception and never as a ranked list with nothing behind it.  A
     list that is merely short of the twenty lines the classical figures of
@@ -976,7 +998,12 @@ def index_pattern(peaks: PeakList | None = None, *,
     from ..schemas.common import Provenance
     from ..schemas.indexing import IndexingResult
     from .consensus import CONSENSUS_CHECK_TOP, apply_gate, checked_indices, consensus
-    from .diagnostics import candidate_diagnostics, index_diagnostics
+    from .diagnostics import (
+        assumed_sigma_diagnostics,
+        candidate_diagnostics,
+        contamination_diagnostics,
+        index_diagnostics,
+    )
     from .engines import (
         DEFAULT_SEARCH_PRESET,
         INLIERS,
@@ -999,7 +1026,7 @@ def index_pattern(peaks: PeakList | None = None, *,
         weak_line_retry_diagnostic,
     )
     from .pick import pick_peaks
-    from .quality import assess_peak_list
+    from .quality import all_lines_must_fit, assess_peak_list
 
     # the choices first, before a peak is picked (WP-2302)
     if preset is not None:
@@ -1021,13 +1048,24 @@ def index_pattern(peaks: PeakList | None = None, *,
         # Pawley validation below, so a TOF pattern handed in beside a
         # ready-made PeakList would still reach a whole-pattern fit.
         require_two_theta(data, "index_pattern()", instrument=instrument)
+    if peaks is not None and not flag_contamination:
+        raise ValueError(
+            "index_pattern: flag_contamination=False changes how peaks are "
+            "picked, and peaks= is already picked. Pass "
+            "pick_peaks(data, instrument, flag_contamination=False) as peaks=, "
+            "or leave peaks= out")
     if peaks is None:
         if data is None or instrument is None:
             raise ValueError(
                 "index_pattern needs a PeakList, or a data= + instrument= pair to "
                 "pick one from; it cannot index a pattern whose wavelength and "
                 "profile it does not know")
-        peaks = pick_peaks(data, instrument)
+        peaks = pick_peaks(data, instrument,
+                           flag_contamination=flag_contamination)
+    # which lines the search will not read, said on the result too: with the
+    # peaks picked here the list itself is never handed back (WP-2007)
+    left_out = contamination_diagnostics(peaks)
+    assumed_sigma = assumed_sigma_diagnostics(peaks)
     spec = spec or SearchSpec()
     preset_name = DEFAULT_SEARCH_PRESET if preset is None else preset
     ran_preset = preset_name
@@ -1137,10 +1175,10 @@ def index_pattern(peaks: PeakList | None = None, *,
             wavelength=peaks.wavelength, n_usable_lines=len(peaks.usable()),
             validated=False, provenance=provenance, preset=ran_preset,
             formula=formula, temperature=checked_at,
-            diagnostics=list(quality.diagnostics))
+            diagnostics=assumed_sigma + left_out + list(quality.diagnostics))
         out = result.model_copy(update={
             "diagnostics": list(result.diagnostics)
-            + index_diagnostics(result, instrument)})
+            + index_diagnostics(result)})
         _emit_end(stream, out)
         return out
 
@@ -1282,7 +1320,11 @@ def index_pattern(peaks: PeakList | None = None, *,
                                          pair_seed=spec_caller.seed,
                                          instrument=instrument)
                         if set_aside else None)
-        if kept_quality is not None and kept_quality.supports_indexing:
+        # never on a list short enough that every line must fit: that rule is
+        # for what the pattern shows, and a floor that leaves four lines of a
+        # longer list would let them replace the answer to all of it
+        if kept_quality is not None and kept_quality.supports_indexing \
+                and not all_lines_must_fit(kept_quality):
             kept_spec = _restrict_to_supported(
                 _adopt_measured_shift(spec_caller, kept_quality), kept_quality)
             kept_systems = [s for s in ordered_systems if s in kept_spec.systems]
@@ -1321,7 +1363,8 @@ def index_pattern(peaks: PeakList | None = None, *,
     # unasked
     outcome = consensus(results, peaks, spec=spec, quality=quality, top=top,
                         cancel=run_cancel, priors=prior_cands,
-                        ambiguity=False, screen=pattern_screen)
+                        ambiguity=False, screen=pattern_screen,
+                        requested=names)
     if len(names) == 1:
         outcome.diagnostics.append(single_engine_diagnostic(names[0]))
     if prior_reports:
@@ -1435,11 +1478,12 @@ def index_pattern(peaks: PeakList | None = None, *,
         validated=validated, wavelength=peaks.wavelength,
         n_usable_lines=len(peaks.usable()), provenance=provenance,
         preset=ran_preset, formula=formula, temperature=checked_at,
-        diagnostics=list(quality.diagnostics) + outcome.diagnostics
+        diagnostics=assumed_sigma + left_out + list(quality.diagnostics)
+        + outcome.diagnostics
         + retry_diagnostics + _pair_shift_diagnostics(quality))
     out = result.model_copy(update={
         "diagnostics": list(result.diagnostics)
-        + index_diagnostics(result, instrument)})
+        + index_diagnostics(result)})
     _emit_end(stream, out)
     return out
 
@@ -1447,11 +1491,8 @@ def index_pattern(peaks: PeakList | None = None, *,
 def _emit_end(stream, result) -> None:
     if stream is None:
         return
-    best = result.best_or_none()
     stream.emit("index_end", n_candidates=len(result.candidates),
                 confidence=[c.confidence for c in result.candidates],
-                abstained=best is None,
-                cell=list(best.cell) if best is not None else None,
                 validated=result.validated)
 
 

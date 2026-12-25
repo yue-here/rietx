@@ -144,16 +144,15 @@ A Pawley fit of it then tests the lattice and nothing else:
 Rwp 0.090
 phases.0.cell.a  9.37092(12)
 phases.0.cell.c  6.88532(11)
-unmatched observed peaks 12, on a drawn peak's flank 10
-the others at [129.1, 129.2]
+unmatched observed peaks 8, on a drawn peak's flank 8
+the others at []
 ```
 
 This fit refines the cell, which the validation fit held.
 Its plan and background differ from the validation's too, so its Rwp of 0.090 does not compare with the validation's 0.161.
 
 `FitReport.unmatched` lists each observed peak that no calculated reflection explains.
-Ten of the twelve sit on the flank of a peak the fit draws, where a misfit of peak shape leaves its residual.
-The other two are within a degree of the scan's end at 130°.
+All eight sit on the flank of a peak the fit draws, where a misfit of peak shape leaves its residual.
 A wrong cell, or a second phase, would leave whole peaks away from any drawn one.
 None is left here, so the lattice indexes the pattern.
 

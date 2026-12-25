@@ -130,10 +130,8 @@ def test_undo_takes_a_run_made_in_the_page_back_in_one_step(browser, fitted_one)
     page = _open(browser, url)
     try:
         # the staged plan: a run of several stages, each its own node
-        page.get_by_role("group", name="Refine").get_by_role(
-            "button", name=re.compile(r"^Staged")).click()
         with _run_answered(page):
-            _btn(page, "Refine").click()
+            page.locator(".actions button.plan").click()
         _wait_idle(client)
         ran = _head(client)
         made = client.get("/api/history")[1]["n_nodes"] - n_nodes
@@ -163,7 +161,7 @@ def test_undo_leaves_the_model_alone_while_a_run_is_on_its_way(browser, fitted_o
     try:
         held = []
         page.route("**/api/run", held.append)
-        _btn(page, "Refine").click()
+        _btn(page, "Refine ticked").click()
         end = time.monotonic() + 10
         while not held and time.monotonic() < end:
             page.wait_for_timeout(50)
@@ -251,6 +249,40 @@ def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
             " return r.getBoundingClientRect().width > e.getBoundingClientRect().width + 0.5; })"
             ".map(e => e.textContent)")
         assert not cut, cut
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
+def test_make_current_offers_the_fits_html_report(browser, edited):  # noqa: F811
+    """At a fitted step moved to, ``Export`` offers it; at a step no fit gave,
+    the entry is refused and says why (WP-1990)."""
+    url, client, fit, edit = edited
+    page = _open(browser, url)
+
+    def entry_at(node: str):
+        page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
+        _item(page, "Make current").click()
+        _wait_head(client, node)
+        _curve_is(page, client, node, "Last fit" if node == fit else "Current values")
+        page.locator("header .fm-name").click()
+        _item(page, "Export").first.hover()
+        item = _item(page, "Fit report (HTML)").first
+        item.wait_for(state="visible")
+        return item
+
+    try:
+        _bottom(page, "History")
+        entry_at(fit).click()
+        dialog = page.get_by_role("dialog", name=re.compile(r"^Export"))
+        dialog.wait_for(state="visible")
+        with page.expect_response(re.compile(r"/api/export/html")) as answer:
+            dialog.get_by_role("button", name="Export", exact=True).click()
+        assert answer.value.status == 200, answer.value.text()
+        dialog.wait_for(state="hidden")
+        refused = entry_at(edit)
+        assert not refused.is_enabled()
+        assert refused.get_attribute("title") == "Run a fit first"
         assert not page.errors, page.errors
     finally:
         page.close()

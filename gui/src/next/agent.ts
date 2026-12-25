@@ -5,6 +5,34 @@ import { rwpText, stepName, type HistoryNode } from "./history";
 
 export type AgentMode = "approval" | "auto";
 
+/** What the person has on screen (`rietx.gui.View`, WP-2401). */
+export interface OnScreen {
+  graph: string | null;
+  /** the zoom, null at full scale and on a graph with none */
+  two_theta: [number, number] | null;
+  /** the dot-paths selected */
+  selected: string[];
+  /** the selected picked peak's 2θ */
+  selected_peak: number | null;
+  /** the series' pattern drawn, null for the project's own */
+  pattern_label: string | null;
+}
+
+/** What an agent reads of it, as the server answers each report: less what the
+ *  person withholds. A field named in `withheld` is null, or for `selected`
+ *  holds what they chose since. */
+export interface Seen extends Omit<OnScreen, "selected"> {
+  selected: string[] | null;
+  withheld: string[];
+  turned_off: boolean;
+}
+
+/** A thing selected in a panel: its dot-path, and its name on screen. */
+export interface Picked {
+  path: string;
+  words: string;
+}
+
 /** One row for a stretch of the history (`rietx.gui.agent.turns`). */
 export interface Turn {
   id: string;
@@ -156,6 +184,28 @@ export function feed(turns: readonly Turn[], notes: readonly Note[], rows: reado
 }
 
 export const WHO: Record<string, string> = { agent: "Agent", person: "You" };
+
+/** What an attached agent can see now, for the status bar (WP-2401). `named`
+ *  gives a path its name on screen and `graph` is the name of the tab up. */
+export function seesText(seen: Seen, named: ReadonlyMap<string, string>, graph: string | null): string {
+  const paths = seen.selected ?? [];
+  const chosen = [
+    seen.pattern_label === null ? "" : `pattern ${seen.pattern_label}`,
+    seen.two_theta ? rangeText(seen.two_theta) : "",
+    paths.length > 1 ? `${paths.length} selected` : paths.map((p) => named.get(p) ?? p)[0] ?? "",
+    seen.selected_peak === null ? "" : `peak at ${seen.selected_peak.toFixed(2)}°`,
+  ].filter(Boolean);
+  const range = seen.withheld.includes("two_theta");
+  const rest = seen.withheld.some((name) => name !== "two_theta");
+  const kept = range && rest ? "range and selection withheld" : range ? "range withheld" : rest ? "selection withheld" : "";
+  if (!chosen.length) chosen.push(graph ? `${graph} graph` : "no graph");
+  return `Agent sees: ${[...chosen, kept].filter(Boolean).join(", ")}`;
+}
+
+/** Whether the line names something the person chose, which its × withholds. */
+export function choseSomething(seen: Seen): boolean {
+  return !!(seen.two_theta || seen.selected?.length || seen.selected_peak !== null || seen.pattern_label !== null);
+}
 
 /** What a turn did, in a few words. */
 export function turnTitle(t: Turn, nodes: ReadonlyMap<string, HistoryNode>): string {

@@ -73,6 +73,14 @@ NASA-STD-7009A (2016), Standard for Models and Simulations, via `docs/practice.m
 
 ## Handover log
 
+- **2026-12-23** — merged. PR #1601 is on `main` as `1f9aa8d39`, so CI now fails a pull
+  request that changes the value of an approved audit row under its old date. Docs only, from
+  the 2026-12-23 merge round. The review planted a retune on the merged tree
+  (`AIR_SCATTER_TRIGGER`, 0.3 to 0.25, date unchanged) and the check failed, naming the row, both
+  values, the old date and the `CONTRIBUTING.md` section. *Settled in that review by Claude,
+  under this WP's Goal and `CONTRIBUTING.md` § A heuristic needs its tier:* a retune that also
+  demotes its row still owes a ruling. Next: none; the WP is closed.
+
 - **2026-12-22** — four fixes on PR #1601, from a defect review of the merged tree.
   The value comparison read `repr`: replayed over `main`'s 237 commits that touched the table it
   flagged seven rows, six of them from #1442, which dropped a field of `Parameter` and moved no

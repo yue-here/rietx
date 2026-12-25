@@ -34,7 +34,8 @@ def pattern():
 @pytest.fixture(scope="module")
 def pawley(pattern):
     s, ins = perturbed_models()
-    return Refinement(s, ins, history=False).fit(pattern, mode="pawley", telemetry=False)
+    return Refinement(s, ins, history=False).fit(pattern, mode="pawley", telemetry=False,
+                                                 plan="mccusker_default")
 
 
 def _compiled(pattern, background=None):
@@ -73,7 +74,7 @@ def test_the_field_survives_a_json_round_trip(pawley):
 
 def test_outside_pawley_the_field_is_absent(pattern):
     s, ins = perturbed_models()
-    res = Refinement(s, ins, history=False).fit(pattern, telemetry=False)
+    res = Refinement(s, ins, history=False).fit(pattern, telemetry=False, plan="mccusker_default")
     assert res.y_background_esd is None
 
 
@@ -81,7 +82,8 @@ def test_with_no_free_background_term_it_is_absent(pattern):
     s, ins = perturbed_models()
     r = Refinement(s, ins, history=False)
     r.hold("instrument.background.*")
-    assert r.fit(pattern, mode="pawley", telemetry=False).y_background_esd is None
+    assert r.fit(pattern, mode="pawley", telemetry=False,
+                 plan="mccusker_default").y_background_esd is None
 
 
 def test_it_is_the_esd_a_brute_force_inverse_gives(pattern):

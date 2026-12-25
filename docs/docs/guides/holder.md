@@ -21,7 +21,7 @@ instrument.extra_components = [rx.PeakComponent(
     center=rx.Parameter(value=44.6, min=44.4, max=44.9, unit="deg"),
     area=rx.Parameter(value=10.0, min=0.0, unit="counts*deg"),
     fwhm=rx.Parameter(value=0.1, min=0.02, max=0.4, unit="deg"))]
-assert instrument.extra_components[0].center.vary is False
+assert instrument.extra_components[0].center.vary is None
 ```
 
 `center` is the line's 2θ for Kα1, and `area` its integrated intensity in counts·degrees.
@@ -31,7 +31,7 @@ A wide bound makes a wide window, so give the range you believe.
 `label` is free text, shown in the fit's messages and never part of a parameter's name.
 
 The parameters are named `instrument.extra_components.0.center`, `.area`, `.fwhm` and `.eta`, numbered by the peak's place in the list.
-All four start fixed, and a declared peak with zero area changes nothing.
+All four are left to the plan (`vary=None`), and a declared peak with zero area changes nothing.
 
 The holder diffracts the same Kα2 the sample does, so rietx places an image of the line at each emission line by default.
 Set `all_lines=False` for a line that is not diffraction, such as fluorescence or a detector artefact.
@@ -109,7 +109,7 @@ The fit reports [`EXTRA_PEAK_ON_REFLECTION`](../reference/diagnostics-correction
 
 <!-- output of examples/guides/holder.py -->
 ```text
-warning[EXTRA_PEAK_ON_REFLECTION]: Declared peak 'steel holder 110' sits 0.041 deg from a position this model already predicts.
+info[EXTRA_PEAK_ON_REFLECTION]: Declared peak 'steel holder 110' sits 0.041 deg from a position this model already predicts.
   at: instrument.extra_components.0.center, instrument.extra_components.0.area
   help: If the component stands in for a misfitting reflection, fix the phase's scale, profile and preferred orientation instead.
 ```
@@ -120,7 +120,7 @@ That is expected for a holder line on a sample peak.
 If you declared the peak to cover a reflection the model misfits, fix the model instead.
 
 A declared peak's positions also join the reflection ticks, under the key `"(extra)"` of `result.ticks`.
-The report then stops listing the line among the peaks that match no reflection:
+The report shows where a line is ignored and that declaring it removes the misfit:
 
 ```{literalinclude} ../../../examples/guides/holder.py
 :language: python
@@ -130,12 +130,15 @@ The report then stops listing the line among the peaks that match no reflection:
 
 <!-- output of examples/guides/holder.py -->
 ```text
-ignored   unmatched peaks between 44.3 and 45.1°: [44.78]
-declared  unmatched peaks between 44.3 and 45.1°: []
+ignored   worst region 44.4-45.0°, 12% of χ²; unmatched peaks between 44.3 and 45.1°: []
+declared  worst region 31.5-32.5°, 10% of χ²; unmatched peaks between 44.3 and 45.1°: []
 ```
 
-With the line ignored, the report finds its Kα2 image at 44.78°.
-The report matches an observed peak to a tick within the same {{ LAYER0_MATCH_TOL_DEG }}°, so the Kα1 image, beside the Kα2 tick of (400), is not listed.
+With the line ignored, its place is the worst region of the pattern.
+`FitReport.unmatched` does not list the line in either fit.
+Its Kα1 image at 44.66° sits within {{ LAYER0_MATCH_TOL_DEG }}° of the Kα2 tick of (400), so it counts as matched.
+Its Kα2 image at 44.78° does not stand {{ LAYER0_PEAK_SIGMA }} esds above the residual beside it.
+An empty list therefore does not show that a pattern has no foreign line, so look at the worst regions too.
 
 ## Check a peak the data may not have
 

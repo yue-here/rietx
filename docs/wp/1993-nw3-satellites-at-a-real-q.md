@@ -1,6 +1,6 @@
 # WP-1993 — N-W3: satellites at a real q, to order m, with (h k l m) rows
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — all tasks done: N-W3a (`satellite_positions`) merged as PR #1871, its set follow-up as PR #2254, N-W3b (`satellite_rows`, the (h k l m) rows) as PR #2300; two refusal follow-ups are ready to build, and closing the WP and issue #678's N-W3 chunk waits on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-24 — all tasks done: N-W3a (`satellite_positions`) merged as PR #1871, its set follow-up as PR #2254, N-W3b (`satellite_rows`, the (h k l m) rows) as PR #2300; the refusal follow-ups of #2300 landed as PR #2498, their siblings are in PR #2605, and closing the WP and issue #678's N-W3 chunk waits on the maintainer
 Track: Data and metadata in, a structure out
 Depends on: — (N-W1 landed as PR #682; 1992 soft, the same package)
 Priority: P3 2026-10-16 — library code with a contributor ready to build it; the k-search (#795, WP-1418) and both future forward models read it
@@ -142,6 +142,52 @@ branch merges clean.
 - Issues #678, #258, #795.
 
 ## Handover log
+
+- **2026-12-24** — A refused call now names the function the caller wrote, and an argument that
+  function takes. Three calls used to advise a value they have no argument for. The two
+  follow-ups the 2026-12-22 entry left had already landed, so this session looked for the same
+  fault nearby (a ghostshift runner, PR #2605).
+  - *Already done.* PR #2498 (Michael Gaultois, merged 2026-12-23 as `4895ed56f`) gave the shared
+    readers a caller's name and deleted `_as_named`. `satellite_rows`' refusals name it, and each
+    keeps its cause. That PR wrote no entry here, so the 2026-12-22 *Next* below is out of date.
+  - *Done: siblings of the first follow-up.* `line_irreps` refused in the name of
+    `little_group_on_line`, and `indexing.kvector.score_kvector` in the name of
+    `satellite_d_spacings`. Each now names itself. `satellite_reflections`,
+    `satellite_d_spacings` and `score_kvector` take `k`. For a denominator too large to code they
+    spoke of `q` and advised a float λ, which none of them takes. They now name `k` and ask for a
+    shorter ratio. `_check_code_width` and `_row_orbits` had `satellite_positions` as a default
+    caller, and now require the name.
+  - *Changed with them.* `satellite_d_spacings` checks every k before it builds the parent grid.
+    No number changed, and no exported name.
+  - *Not generalised.* `little_group_on_line` and the other line calls read a bare vector through
+    the superspace parser, whose refusal says "a superspace group needs at least one
+    incommensurate component in q". It names `q`, and no function. A scan of `src/` for refusals
+    that open with another name gave 51 hits outside these modules, some of them field names.
+    The ones in the magnetic modules are mostly private helpers naming the public call they
+    serve. The rest were not read.
+  - *Measured* (Windows 11, Python 3.12, `[dev]`): the satellite, superspace,
+    incommensurate, magnetic-irrep, k-vector and k-search files, slow rows included, gave 792
+    passed and 1 xfailed. The fast suite (`-n 4`, 1 h 4 min, beside other runs) gave 22393
+    passed, 633 skipped, 36 xfailed and 2 failed. Both failures were in
+    `tests/test_validation_matrix.py`: no feature claimed the new manual page's headings. With
+    the feature registered that file gives 1432 passed. The fast suite was not run again after
+    that fix and the merge of `main` that followed it. On the merged tree 15 files (satellite,
+    k-search, manual, audit, help, skill, API-choice and matrix) gave 2416 passed and 1 skipped.
+  - *Next.* Nothing to build here. Issue #2304 waits for the first code that reads a parent index
+    for a structure factor. Closing this WP and issue #678's N-W3 part is the maintainer's.
+
+- **2026-12-22 (2nd entry)** — Fitting an incommensurate structure's cell and repeat vector is
+  now approved work. A full modulated structure is not (docs only, PR #2521).
+  - **Ruled by Yue, 2026-12-22:** "Go with your leans", his answer to a brief on issue #678
+    whose lean was the first step only. The step is N-W4a in the issue's table of 2026-12-17:
+    a profile-only `Phase.modulation`, the cell and the modulation vector refined with esds,
+    Pawley rows at a real q (#1452), and no structural model.
+  - Its stored form holds a list of vectors and refuses more than one by name for now.
+  - Not approved: the waves on `Atom` and what follows them (N-W4b, N-W5, N-W6, N-W10). Mike's
+    correction of 2026-12-22 on #678 says that format still lacks crenel sites, Legendre
+    displacement terms and the stored superspace group. N-W4a stores none of these.
+  - *Next.* N-W4a needs its own WP, cut with its build. No open WP owns it. PR #2333 cuts the
+    forward seam (WP-2380) and the subspace builder (WP-2381), and neither is this step.
 
 - **2026-12-22** — A caller can now give the harmonic orders and the modulation value of a
   satellite call as a Python set. Before, `harmonics={1, 2}` was refused with a message that

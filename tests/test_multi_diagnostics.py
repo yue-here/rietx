@@ -25,7 +25,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.strategy.staged import GuardFinding, GuardReport, RefinementPlan, Stage
+from rietx.strategy.staged import GuardReport, RefinementPlan, Stage
 from tests.test_joint_xray_neutron import _flat, _neutron, _xray, _y_calc, corundum
 
 joint = importlib.import_module("rietx.joint")
@@ -155,7 +155,6 @@ def test_the_joint_path_honours_the_scope(name):
 def _finding_fields() -> set[str]:
     import dataclasses
 
-    from rietx.strategy.staged import GuardReport
     return {f.name for f in dataclasses.fields(GuardReport)
             if str(f.type) == "list[GuardFinding]"}
 
@@ -203,46 +202,13 @@ def test_the_joint_path_fills_each_guard_where_its_scope_says(field):
     assert (field in outside) == bool(set(scopes) & {joint.SPECIMEN, joint.FIT}), field
 
 
-#: A finding for each guard placed on a pattern's list *and* at the top
-#: level: the one exception to the written rule, which the prose must name.
-_ON_BOTH_LISTS = {
-    "background_correlations":
-        lambda: GuardFinding.background_absorption("pattern.0.phases.0.scale", 0.99),
-}
-
-
-def test_a_guard_on_both_lists_is_named_as_the_exception_in_the_prose():
+def test_no_guard_is_on_both_lists():
     """The manual and skill §8.30 say a pattern's finding goes on its
-    pattern's list and a fit's goes at the top level; a guard scoped to
-    both is the exception, so its code must be named in both texts — and a
-    new such row fails here until it is."""
-    both = {f for f, (scopes, _) in joint.GUARD_SCOPES.items()
-            if joint.PATTERN in scopes
-            and set(scopes) & {joint.SPECIMEN, joint.FIT}}
-    assert both == set(_ON_BOTH_LISTS)
-    root = Path(__file__).resolve().parents[1]
-    manual = (root / "docs/docs/reference/joint.md").read_text(encoding="utf-8")
-    skill = (root / "docs/skill/rietx/references/surprises.md").read_text(
-        encoding="utf-8")
-    s830 = skill[skill.index("**8.30 "):].split("\n**8.", 1)[0]
-    for field, finding in _ON_BOTH_LISTS.items():
-        (diag,) = joint._guard_diagnostics(
-            GuardReport(**{field: [finding()]}))
-        for text in (manual, s830):
-            assert _names_as_exception(text, diag.code), (field, diag.code)
-        # anchored on the paragraph, not on the code's first mention: an
-        # earlier passing mention elsewhere in the file must not hide the
-        # exception's own paragraph, and a paragraph without it still fails
-        decoy = f"`{diag.code}` is also mentioned here, in passing.\n\n"
-        assert _names_as_exception(decoy + manual, diag.code)
-        assert not _names_as_exception(
-            manual.replace("both lists", "two lists"), diag.code)
-
-
-def _names_as_exception(text: str, code: str) -> bool:
-    """Some one paragraph of ``text`` names ``code`` and says "both lists"."""
-    return any(code in para and "both lists" in para
-               for para in re.split(r"\n[ \t]*\n", text))
+    pattern's list and a fit's goes at the top level.  ``BACKGROUND_ABSORPTION``
+    was the one exception, named in both, until WP-2005."""
+    assert not [f for f, (scopes, _) in joint.GUARD_SCOPES.items()
+                if joint.PATTERN in scopes
+                and set(scopes) & {joint.SPECIMEN, joint.FIT}]
 
 
 # -------------------------------------------------------- the three codes ---
@@ -287,6 +253,8 @@ ARMS = [
                  id="dispersion-on"),
     pytest.param("NEUTRON_RESONANT_ABSORBER", lambda: _rock_salt("Gd"), _xray,
                  [0, 1], id="resonant-Gd"),
+    pytest.param("NEUTRON_STRONG_ABSORBER", lambda: _rock_salt("Gd"), _xray,
+                 [0, 1], id="strong-Gd"),
     pytest.param("NEUTRON_RESONANT_ABSORBER", corundum, _xray, [0, 0],
                  id="resonant-none"),
     pytest.param("SPECIES_FALLBACK_NEUTRAL", _as3plus_corundum, _xray, [1, 0],
@@ -365,11 +333,11 @@ def test_the_specimen_and_the_fit_are_told_once():
 
 
 def test_the_low_angle_region_is_judged_per_histogram_by_the_single_fits_rule():
-    """``LOW_ANGLE_UNMODELLED`` needs each tick's support, which only the
+    """The low-angle residual needs each tick's support, which only the
     single fit's tick builder had; both now read one rule
     (``refine._reflection_tick_support``), so the two paths quote the same
-    boundary.  An impurity-like bump below corundum's first X-ray line fires
-    on the X-ray pattern alone."""
+    boundary.  An impurity-like bump below corundum's first X-ray line reads
+    high on the X-ray pattern alone."""
     structure = rx.Structure(phases=[corundum()])
     structure.phases[0].scale.value = 1e-4
     rng = np.random.default_rng(1)
@@ -385,14 +353,17 @@ def test_the_low_angle_region_is_judged_per_histogram_by_the_single_fits_rule():
     plan = RefinementPlan(stages=[Stage(
         "scale", ["phases.*.scale", "instrument.background.*"], max_iter=20)])
     joint = rx.refine_joint([xd, nd], structure, [_xray(), _neutron()], plan=plan)
-    fired = [[d for d in h.diagnostics if d.code == "LOW_ANGLE_UNMODELLED"]
-             for h in joint.patterns]
-    assert [len(f) for f in fired] == [1, 0]
+    xray, neutron = (h.low_angle_residual for h in joint.patterns)
+    assert xray.chi2_ratio > 3.0 > neutron.chi2_ratio
+    assert joint.low_angle_residual is None
+    assert joint.for_pattern(0).low_angle_residual == xray
 
     alone = rx.Refinement(structure.model_copy(deep=True), _xray(),
                           history=False).fit(xd, plan=plan)
-    single = [d for d in alone.diagnostics if d.code == "LOW_ANGLE_UNMODELLED"]
-    assert [d.message for d in fired[0]] == [d.message for d in single]
+    single = alone.low_angle_residual
+    assert (xray.first_reflection, xray.below, xray.n_channels) == (
+        single.first_reflection, single.below, single.n_channels)
+    assert xray.chi2_ratio == pytest.approx(single.chi2_ratio, rel=1e-3)
 
 
 def test_a_resolution_guard_is_the_instruments():

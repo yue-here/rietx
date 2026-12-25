@@ -41,11 +41,13 @@ from ..backend import get_backend
 from ..crystallography.lattice import direct_metric_tensor
 from ..optimize import lapack
 from ..params.derived import cartesian_frame
+from ..params.expression import Expression
 from ..schemas.common import Diagnostic
 from ..schemas.structure import (
     AngleRestraint,
     AntiBumpRestraint,
     BondRestraint,
+    ExpressionRestraint,
     PlanarityRestraint,
     TetherRestraint,
     TorsionRestraint,
@@ -125,6 +127,98 @@ class _Value:
 
 
 @dataclass
+class _Linear:
+    """A structure-level row on Σ cₖ·pₖ over entry paths (WP-1942).
+
+    Linear in the physical values, so its partials are the constant
+    coefficients: the shape ``origin.origin_partials`` chains through C,
+    inside the soft-restraint block.  ``index`` is its place in
+    ``Structure.restraints``, the stable key its report row carries
+    (``restraints.<index>``), one row however many paths it reads.
+    """
+
+    index: int
+    paths: tuple
+    coefficients: tuple
+    target: float
+    sigma: float
+    weight: float
+    phase: int | None = None
+
+    @property
+    def key(self) -> str:
+        return f"restraints.{self.index}"
+
+
+@dataclass
+class _Formula:
+    """A structure-level row on a formula over entry paths (WP-1995).
+
+    ``expression`` is the parsed :class:`~rietx.params.expression.Expression`,
+    ``names`` its names and ``paths`` the entry each one reads, in one order.
+    The value is ``Expression.evaluate`` on any backend and the partials are
+    ``Expression.gradient``, exact, one rule per operator.  Two names may read
+    one entry; their partials then add.
+    """
+
+    index: int
+    expression: Expression
+    names: tuple
+    paths: tuple
+    target: float
+    sigma: float
+    weight: float
+    phase: int | None = None
+
+    @property
+    def key(self) -> str:
+        return f"restraints.{self.index}"
+
+    def bindings(self, values: dict) -> dict:
+        """Each name of the expression bound to its entry's value."""
+        return {n: values[p] for n, p in zip(self.names, self.paths, strict=True)}
+
+
+def resolve_structure_restraints(structure) -> list:
+    """The compiled rows of ``structure.restraints``, in list order (WP-1942).
+
+    Nothing is frozen but what the row declares, a ``LinearRestraint``'s
+    coefficients or an ``ExpressionRestraint``'s parsed text (WP-1995): no
+    image, no orbit and no geometry is resolved here, and an empty list
+    compiles to nothing.
+    """
+    def formula(k, r):
+        named = r._name_paths()
+        return _Formula(k, Expression(r.expression), tuple(named),
+                        tuple(named.values()), float(r.target), float(r.sigma),
+                        float(r.weight))
+
+    return [formula(k, r) if isinstance(r, ExpressionRestraint) else
+            _Linear(k, tuple(p for p, _ in r.terms),
+                    tuple(float(c) for _, c in r.terms),
+                    float(r.target), float(r.sigma), float(r.weight))
+            for k, r in enumerate(getattr(structure, "restraints", ()))]
+
+
+def _linear_value(it: "_Linear", values: dict):
+    """Σ cₖ·pₖ, traceable: each coefficient a python float on the left."""
+    total = 0.0
+    for path, c in zip(it.paths, it.coefficients, strict=True):
+        total = total + c * values[_linear_path(it, path, values)]
+    return total
+
+
+def _linear_path(it: "_Linear", path: str, held) -> str:
+    """``path``, or a ``ValueError`` naming the row when ``held`` lacks it."""
+    if path not in held:
+        raise ValueError(
+            f"linear restraint {it.index} names {path}, which this fit's "
+            f"parameter table does not hold; name an entry path "
+            f"(Refinement.parameters() lists them)")
+    return path
+
+
+@dataclass
 class _Plane:
     """A planarity restraint: one row per entry, its distance to the LS plane.
 
@@ -176,12 +270,15 @@ def _item_rows(it) -> int:
 def _item_paths(it) -> tuple[str, ...]:
     """The entry dot-paths an item's rows read: what its value is a function of.
 
-    A value restraint reads its path; every geometric kind reads its phase's
+    A value restraint reads its path, a structure-level row the paths it sums
+    over (WP-1942) or its formula names (WP-1995); every geometric kind reads its phase's
     six cell parameters and the fractional coordinates of its atoms, which is
     the set :func:`restraint_partials` writes partials against.
     """
     if isinstance(it, _Value):
         return (it.path,)
+    if isinstance(it, (_Linear, _Formula)):
+        return tuple(it.paths)    # its own paths, no cell
     atoms = (it.i, it.j) if isinstance(it, _Bond) else (
         (it.i, it.j, it.k) if isinstance(it, _Angle) else tuple(it.atoms))
     ip = it.phase
@@ -556,6 +653,10 @@ def restraint_residual(compiled: CompiledRestraints, values: dict):
             computed, target = _bond_distance(it, values), it.target
         elif isinstance(it, _Angle):
             computed, target = _angle_deg(it, values), it.target_deg
+        elif isinstance(it, _Linear):
+            computed, target = _linear_value(it, values), it.target
+        elif isinstance(it, _Formula):
+            computed, target = it.expression.evaluate(it.bindings(values), xp), it.target
         else:  # _Value
             computed, target = values[it.path], it.target
         dev = computed - target
@@ -755,6 +856,13 @@ def restraint_partials(compiled: CompiledRestraints, values: dict, table,
             _bond_row_partials(r_phys, row, it, values, idx, pref)
         elif isinstance(it, _Angle):
             _angle_row_partials(r_phys, row, it, values, idx, pref)
+        elif isinstance(it, _Linear):  # ∂row/∂pₖ = cₖ·√w/σ, constant
+            for path, c in zip(it.paths, it.coefficients, strict=True):
+                r_phys[row, idx[_linear_path(it, path, idx)]] += c * pref
+        elif isinstance(it, _Formula):  # ∂row/∂pₖ = √w/σ · ∂f/∂pₖ, exact
+            _, grad = it.expression.gradient(it.bindings(values), it.names)
+            for path, g in zip(it.paths, grad, strict=True):
+                r_phys[row, idx[path]] += float(g) * pref
         else:  # _Value: ∂row/∂path = √w/σ
             r_phys[row, idx[it.path]] += pref
         if gross is not None:
@@ -1011,36 +1119,40 @@ def _torsion_row_partials(r_phys, row, it, values, idx, pref, *,
 # ----------------------------------------------------------------------
 def summarise_restraints(compiled: CompiledRestraints | None, values: dict,
                          weight_scale: float = 1.0, *,
-                         keep: list[bool] | None = None):
+                         held_once: tuple[list[bool], dict] | None = None):
     """A :class:`RestraintReport` of computed-vs-target deviations, or None.
 
     Deviations in units of σ are the headline — an over-tight restraint
-    fighting the data shows up as a large ``deviation_over_sigma`` here and,
-    past a threshold, a ``RESTRAINT_TENSION`` diagnostic (never hide a bad
-    sub-fit).  ``restraint_chi2`` = Σ weight·(dev/σ)² is S_G at unit c_w.
+    fighting the data shows up as a large ``deviation_over_sigma`` here
+    (never hide a bad sub-fit).  ``restraint_chi2`` = Σ weight·(dev/σ)² is S_G at unit c_w.
 
     ``weight_scale`` is the stage's c_w (McCusker eq 7), recorded rather than
     applied: it is what turns the reported S_G into the penalty the fit
     actually minimised, and without it a reader of a result — which carries no
     plan — cannot tell a satisfied restraint from a barely-weighted one.
 
-    ``keep``, one flag per compiled item, reports only the items flagged, with
-    ``restraint_chi2`` over their rows: a joint fit's cut into the restraints
-    it holds once and those each pattern holds (``joint._restraint_rows_held``),
-    so the cut is this report and never a second sum beside it.
+    ``held_once`` is a joint fit's ``(shared, values0)``.  Its residual holds a
+    restraint ``shared`` flags once, from pattern 0
+    (:func:`~rietx.optimize.least_squares._joint_restraint_layout`), so that
+    restraint is read at ``values0``, pattern 0's, in every pattern's report,
+    and every other one at ``values``.  The two differ only where a shared
+    column decodes differently per pattern: a size coefficient is pattern 0's
+    column times (λ_h/λ_0)^p in pattern h (WP-1131), and at pattern h's value
+    the row would report a deviation nothing held (#1492 review).  The choice
+    is per restraint, since one held once and one each pattern holds may read
+    the same size (WP-1995).
     """
     if compiled is None:
         return None
     from ..schemas.results import RestraintReport, RestraintRow
 
-    if keep is not None and len(keep) != len(compiled.items):
-        raise ValueError(f"keep has {len(keep)} flags for {len(compiled.items)} "
-                         "compiled restraints; give one per item")
+    shared, values0 = held_once if held_once is not None else ([], values)
+    own = values
+
     rows = []
     chi2 = 0.0
-    for n, it in enumerate(compiled.items):
-        if keep is not None and not keep[n]:
-            continue
+    for k_item, it in enumerate(compiled.items):
+        values = values0 if shared and shared[k_item] else own
         if isinstance(it, _Plane):
             dist, _ = _plane_geometry_np(it, values)
             for k, dk in enumerate(dist):
@@ -1070,6 +1182,12 @@ def summarise_restraints(compiled: CompiledRestraints | None, values: dict,
         elif isinstance(it, _Angle):
             computed, target = _angle_value_np(it, values), it.target_deg
             kind, atoms, path, ph = "angle", [it.i, it.j, it.k], None, it.phase
+        elif isinstance(it, _Linear):
+            computed, target = float(_linear_value(it, values)), it.target
+            kind, atoms, path, ph = "linear", None, it.key, None
+        elif isinstance(it, _Formula):
+            computed, target = float(it.expression.evaluate(it.bindings(values))), it.target
+            kind, atoms, path, ph = "expression", None, it.key, None
         else:  # _Value
             computed, target = float(values[it.path]), it.target
             kind, atoms, path, ph = "value", None, it.path, it.phase
@@ -1403,3 +1521,140 @@ def stale_anti_bump_pairs(phase, *, since=None) -> list[tuple[int, int, float, f
         seen.add(tag)
         out.append((key[0], key[1], d, r0))
     return sorted(out, key=lambda p: p[2] - p[3])
+
+
+# ----------------------------------------------------------------------
+# building a conserved elemental ratio (WP-1942, issue #212)
+# ----------------------------------------------------------------------
+def elemental_ratio_restraint(structure, numerator, denominator, ratio: float,
+                              sigma: float, *, phases=None, weight: float = 1.0,
+                              label: str | None = None):
+    """A :class:`~rietx.schemas.structure.LinearRestraint` holding an elemental ratio.
+
+    The moles of element E in a specimen are proportional to
+    Σ_p S_p·V_p·n_{E,p}, where n_{E,p} is the occupancy-weighted count of E in
+    one cell of phase p: Hill & Howard's (1987, *J. Appl. Cryst.* 20, 467)
+    W_p ∝ S_p·(ZMV)_p, divided by the cell mass (ZM)_p, is the number of cells.
+    So the ratio r = Σ_E∈num / Σ_E∈den is held by the row
+
+        Σ_p a_p·S_p = 0,   a_p = V_p·(n_{num,p} − r·n_{den,p}) / D₀,
+
+    which is linear in the scales, with constant partials.  D₀ =
+    Σ_p S_p·V_p·n_{den,p} at the scales ``structure`` holds now.  The row is
+    (D/D₀)·(r − ``ratio``), so at the declared scales ``sigma`` is a σ on the
+    ratio itself, and away from them a σ of ``sigma``·D₀/D: declare it once
+    the scales are refined, never from placeholder ones, and rebuild it where
+    the scales drift (a series whose overall scale moves).
+
+    ``numerator`` and ``denominator`` are element symbols (a string or an
+    iterable of them); ``phases`` the phase indices the row spans, every
+    phase by default.  Each index is a distinct integer from 0 to
+    ``len(structure.phases) - 1``; any other is refused before anything is
+    read, since a negative one would name a path no table holds.  A phase
+    holding none of the elements has a zero coefficient and leaves the row;
+    an element no spanned phase holds is
+    refused by name, since a misspelt symbol would otherwise build a row that
+    drives the other side's scales to zero.  So is a spanned phase
+    whose ``intensities`` are not ``"structure"``: a Pawley phase's scale is
+    held, an extracted table's is arbitrary, and the atoms of either may be
+    placeholders.  Leave it out with ``phases``.  The cell volumes and the
+    occupancies are read now and frozen.  The row records each occupancy it
+    read (``occupancies``), and a fit whose occupancies have moved from them
+    reports ``LINEAR_RESTRAINT_STALE``; a refined cell volume moves a
+    coefficient by its own relative change and is not reported.  The
+    declared ratio is the caller's input, and no result field stores it as
+    measured.
+
+    The coefficients assume Hill & Howard's relation as written, with no
+    microabsorption correction: under Brindley's correction a phase's
+    fraction is the scale times its τ, and this row does not carry it.
+    """
+    from ..crystallography.species import element_symbol
+    from ..crystallography.symmetry import resolve_group
+    from ..optimize.qpa import phase_zmv
+    from ..schemas.structure import LinearRestraint
+
+    num = {element_symbol(e) for e in
+           ([numerator] if isinstance(numerator, str) else numerator)}
+    den = {element_symbol(e) for e in
+           ([denominator] if isinstance(denominator, str) else denominator)}
+    if not num or not den:
+        raise ValueError("an elemental ratio needs a numerator and a denominator")
+    if num & den:
+        raise ValueError(f"{sorted(num & den)} is on both sides of the ratio")
+    if not (math.isfinite(ratio) and ratio >= 0.0):
+        raise ValueError(f"ratio must be finite and non-negative, got {ratio}")
+    n_phases = len(structure.phases)
+    span = range(n_phases) if phases is None else _phase_span(phases, n_phases)
+    terms: list = []
+    occ: dict = {}
+    held: set = set()
+    d0 = 0.0
+    rows = []
+    for ip in span:
+        phase = structure.phases[ip]
+        if phase.intensities != "structure":
+            raise ValueError(
+                f"phase {ip} ({phase.name!r}) has intensities="
+                f"{phase.intensities!r}: its intensities do not come from its "
+                f"atoms, so its scale does not count its cells and the elements "
+                f"it holds are not known here. Name the other phases with "
+                f"phases=")
+        zmv = phase_zmv(resolve_group(phase.space_group, phase.symmetry_operations),
+                        phase.cell.lengths_angles(),
+                        [(a.species, a.x.value, a.y.value, a.z.value, a.occ.value)
+                         for a in phase.atoms])
+        held |= {e for e, n in zmv.element_counts.items() if n > 0.0}
+        n_num = sum(zmv.element_counts.get(e, 0.0) for e in num)
+        n_den = sum(zmv.element_counts.get(e, 0.0) for e in den)
+        d0 += float(phase.scale.value) * zmv.cell_volume * n_den
+        rows.append((ip, zmv.cell_volume * (n_num - ratio * n_den)))
+        if n_num + n_den > 0.0:
+            occ.update({f"phases.{ip}.atoms.{j}.occ": float(a.occ.value)
+                        for j, a in enumerate(phase.atoms)})
+    missing = sorted((num | den) - held)
+    if missing:
+        raise ValueError(
+            f"no phase spanned holds {missing}; name elements by symbol "
+            f"(the phases hold {sorted(held)})")
+    if not d0 > 0.0:
+        raise ValueError(
+            f"no phase spanned holds {sorted(den)} at a positive scale, so the "
+            f"ratio has no denominator")
+    for ip, a in rows:
+        if a != 0.0:
+            terms.append((f"phases.{ip}.scale", a / d0))
+    if not terms:
+        raise ValueError("every coefficient is zero: no phase spanned holds "
+                         "the elements named")
+    return LinearRestraint(
+        terms=terms, target=0.0, sigma=sigma, weight=weight,
+        label=label or f"{'+'.join(sorted(num))}/({'+'.join(sorted(den))}) = {ratio:g}",
+        occupancies=occ)
+
+
+def _phase_span(phases, n_phases: int) -> list[int]:
+    """``elemental_ratio_restraint``'s ``phases``, checked before any work.
+
+    Each member is a distinct non-negative integer below ``n_phases``.  A
+    negative index is refused rather than read from the end: it would build
+    ``phases.-1.scale``, a path no table holds.
+    """
+    fix = (f"name each phase once by its index, 0 to {n_phases - 1}, or leave "
+           f"phases=None for every phase")
+    try:
+        span = list(phases)
+    except TypeError:
+        raise TypeError(f"phases must be a list of phase indices, got {phases!r}; "
+                        f"{fix}") from None
+    seen: set[int] = set()
+    for k, i in enumerate(span):
+        if isinstance(i, bool) or not isinstance(i, (int, np.integer)):
+            raise TypeError(f"phases[{k}] is {i!r}, not an integer; {fix}")
+        if not 0 <= i < n_phases:
+            raise ValueError(f"phases[{k}] is {int(i)}, but the structure has "
+                             f"{n_phases} phase(s); {fix}")
+        if int(i) in seen:
+            raise ValueError(f"phases names phase {int(i)} twice; {fix}")
+        seen.add(int(i))
+    return [int(i) for i in span]

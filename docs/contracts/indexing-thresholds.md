@@ -258,3 +258,42 @@ list ``pick_peaks`` offers are unchanged, and no threshold here moved.  On the
 16 IUCr round-robin lab patterns eight components carry the flag; seven of them
 are 0.070-0.142 degrees from every lattice line.  Two carry it on SRM 1976a and
 one on #916's flat synthetic silicon (0.095 degrees off its line).
+
+1.14 (issue #2283, Mike's ruling of 2026-12-22), the first change after 1.14.0
+shipped 1.13: ``reduce_cell`` raises ``ValueError`` where the input's volume,
+or that of the cell the reduction comes back as, is not finite and positive; a
+0° or 180° angle counts as no volume.  It returned a cell there, unchanged,
+thousands of Å long, with NaN in it, or, on some oblique cells whose volume
+gemmi rounds to 0 (x86-64), the right one, and on some 0° and 180° angles
+raised gemmi's own ``RuntimeError``.  Candidate dedup
+(``engines.dedup_groups``) drops a candidate whose reduction raises, as it
+already did, so a candidate that meets the new refusal now leaves the
+ranking.  No flag, caveat or threshold moved.
+
+1.15 (WP-2007), after 1.14: two codes are
+withdrawn and one is narrowed; no threshold, grade or rank moves.
+``INDEX_IMPURITY_LINES`` fired on most correct cells of real patterns (10-188
+lines, 0 on SRM 660c), so its count is read from
+``PawleyValidation.unmatched_observed``.
+``INDEX_CELL_SYSTEMATIC_UNQUANTIFIED`` fired on every Bragg-Brentano run, and
+quoted one pattern's 85 ppm as every cell's error.
+``PEAK_POSITION_PRECISION`` now fires on an assumed σ only, at ``info``; a
+fitted list's precision is ``DataQualityReport``'s own fields.
+
+Also 1.15 (#1059, answer 4 of 2026-12-23): two refusals become caps.  A fitted
+list whose median σ(Q)/Q is over ``MAX_RELATIVE_SIGMA_Q`` is searched, and
+every candidate carries the new capping caveat ``position_precision_low``;
+``PEAK_POSITION_PRECISION`` names the number at ``warning``.  A list of
+``MIN_LINES_CUBIC`` (4, new) usable lines is searched in cubic alone, with no
+line left unindexed whatever count the caller declared; ``fom_panel_reduced``
+already caps it.  ``INDEX_DATA_INSUFFICIENT`` now fires under four lines only.
+A list of five lines or more with positions under the bar is unchanged.
+
+Also 1.15 (#1059, answer 7): ``index_pattern`` raises ``PEAK_SIGMA_ASSUMED`` on a
+list that came as positions, once, quoting the median σ(2θ) the list carries.
+``PEAK_POSITION_PRECISION`` no longer says it; that code is the coarse-list
+warning alone.
+
+Also 1.15 (#1059, answer 9): ``INDEX_VOLUME_TOO_SMALL`` says that a lower
+``min_volume`` does not remove it, and no longer reads a small cell as a
+fraction of the true one.  The caveat tested 15 Å³ before and still does.

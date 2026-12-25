@@ -51,7 +51,9 @@ Anywhere else the call is an unknown function.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -105,14 +107,17 @@ class ExpressionError(ValueError):
 
     ``code`` is one of :data:`ERROR_CODES`, the conformance table's error
     column.  ``column`` is the 0-based offset into ``text`` the caret points
-    at, or ``None`` where no one place is to blame.
+    at, or ``None`` where no one place is to blame.  ``dot_path`` is the
+    parameter's path the text spelled out where a name goes, or ``None``; what
+    to write instead depends on who holds the formula (:func:`reading`).
     """
 
     def __init__(self, code: str, message: str, text: str = "",
-                 column: int | None = None):
+                 column: int | None = None, dot_path: str | None = None):
         self.code = code
         self.text = text
         self.column = column
+        self.dot_path = dot_path
         self.reason = message
         if text and column is not None:
             shown = text if len(text) <= 120 else text[:117] + "..."
@@ -209,6 +214,11 @@ class _Tok:
     value: float = 0.0
 
 
+#: a parameter's path written in a formula, ``phases.0.cell.a`` or a glob over
+#: such paths; ``a.5`` is a missing operator, so a later part must be a word
+_DOT_PATH = re.compile(r"[A-Za-z_]\w*(?:\.(?:\w+|\*))+", re.ASCII)
+
+
 def _tokenize(text: str) -> list[_Tok]:
     toks: list[_Tok] = []
     i, n = 0, len(text)
@@ -246,6 +256,11 @@ def _tokenize(text: str) -> list[_Tok]:
             i = j
             continue
         if c.isascii() and (c.isalpha() or c == "_"):
+            path = _DOT_PATH.match(text, i)
+            if path is not None and re.search(r"\.[A-Za-z_]", path[0]):
+                raise ExpressionError(
+                    "syntax", f"{path[0]} is a dotted path, and a name in a "
+                    "formula has no dots", text, i, dot_path=path[0])
             j = i + 1
             while j < n and text[j].isascii() and (text[j].isalnum() or text[j] == "_"):
                 j += 1
@@ -1230,6 +1245,37 @@ class Expression:
         out = [np.array(np.broadcast_to(np.asarray(d.get(k, 0.0)), v.shape),
                         dtype=v.dtype) for k in wrt]
         return v, out
+
+
+@contextmanager
+def reading(remedy: Callable[[str, str], str]):
+    """Say what to write instead when a formula read inside spells out a path.
+
+    The grammar has no dotted name, and the fix is the holder's to know: a
+    restraint maps a short name to the path, a tie reads a variable.  ``remedy(path,
+    name)`` gives it for the path as typed and a short name for it.
+    """
+    try:
+        yield
+    except ExpressionError as exc:
+        if exc.dot_path is None:
+            raise
+        words = [w for w in exc.dot_path.split(".")
+                 if w.isidentifier() and w not in RESERVED]
+        name = words[-1] if words else "p"
+        raise ExpressionError(
+            exc.code, f"{exc.reason}; {remedy(exc.dot_path, name)}", exc.text,
+            exc.column, exc.dot_path) from None
+
+
+def variable_remedy(path: str, name: str) -> str:
+    """:func:`reading`'s remedy for a tie, whose formula reads variables only."""
+    if path == f"vars.{name}":
+        return f"write {name}, the variable's own name"
+    return (f"declare a variable, add_variable({name!r}, value), tie the parameter "
+            f"to it, tie({path!r}, 'vars.{name}'), and write {name} here; the fit "
+            f"then refines vars.{name}. A linear relation takes the path itself, "
+            f"tie(target, {{{path!r}: coefficient}})")
 
 
 class Condition:

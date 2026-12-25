@@ -120,8 +120,7 @@ The zero shift is one number too, because the five patterns come from one instru
 Every parameter under `instrument.` is otherwise one per pattern, so each pattern refines its own area and width for each line.
 `shared=["instrument.profile.*"]` gives the five patterns one instrument profile.
 
-The variables are declared with `vary=False`, so only the stages that name them free them.
-A stage reaching an equation's target would otherwise free every variable its formula names.
+A variable refines when a stage names it, or when a stage reaches the target of a formula that reads it.
 The plan is the single-pattern plan from the first section, reused unchanged.
 
 Every recovered value lies within 1.5 esd of the value the patterns were made with.
