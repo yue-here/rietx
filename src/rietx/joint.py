@@ -3639,7 +3639,7 @@ class JointRefinement:
                 stop_diag = _non_finite_diagnostic(stage.name, outcome)
                 if stop_diag is not None:
                     cell_runaway_diags.append(stop_diag)
-                self.mtable.apply_to_models()
+                self.mtable.apply_to_models(self._solver)
                 # the reset's hold is lifted by the next stage with the others
                 carried_hold = list(held) + reset_hold
                 # the record of the turn (#599), for the sites still held at the

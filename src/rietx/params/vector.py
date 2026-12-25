@@ -3827,7 +3827,10 @@ class ParameterTable:
         An empty intersection is **refused, not clipped**: two declarations that
         cannot both hold is the caller contradicting themselves, and this table
         has no diagnostics channel to say so in (the rule that puts a CIF's
-        angle repair in the reader instead).
+        angle repair in the reader instead).  Limits that meet at the value the
+        source is at contradict nothing, though their arithmetic can cross by a
+        rounding (0.1 against 1 − 0.9): the row has no room, which is the
+        solve's to refuse if it is still free then (:meth:`no_room`).
         """
         # each side carries the dependent that set it, because the fix for a
         # window is almost never on the parameter the window is *on*
@@ -3857,7 +3860,9 @@ class ParameterTable:
         out: dict[int, tuple[float, float]] = {}
         for j, (lo, from_lo, hi, from_hi) in acc.items():
             e = self.entries[j]
-            if max(lo, e.lo) > min(hi, e.hi):
+            if max(lo, e.lo) > min(hi, e.hi) and not (
+                    e.lo <= e.value <= e.hi
+                    and all(self._keeps_its_bounds(p) for p in (from_lo, from_hi))):
                 blame = from_lo if lo > e.lo else from_hi
                 raise ValueError(
                     f"{blame!r} follows {e.path!r}, and staying inside its own "
@@ -4980,6 +4985,39 @@ class ParameterTable:
         e = self.entries[self._paths[path]]
         return landed(const + sum(parts), e.lo, e.hi,
                       abs(const) + sum(map(abs, parts)))
+
+    def _keeps_its_bounds(self, path: str) -> bool:
+        """Whether the tied row ``path`` is inside its bounds at the values the
+        table holds, a rounding past one counting as on it (:func:`landed`)."""
+        e = self.entries[self._paths[path]]
+        return e.lo <= self._implied(e.tie, path) <= e.hi
+
+    def no_room(self, path: str) -> str:
+        """Why the free row ``path``, whose solver bounds meet, cannot move.
+
+        Its own limits, then each tied row that follows it and has a limit,
+        with the rows beside it in that tie: the usual way in is to free one
+        species of a full site and leave the one it trades with fixed.
+        """
+        i = self._paths[path]
+        e = self.entries[i]
+        said, beside = [f"it is at {e.value:g}, with bounds [{e.lo:g}, {e.hi:g}]"], {}
+        for t in self.entries:
+            if t.tie is None or not (math.isfinite(t.lo) or math.isfinite(t.hi)):
+                continue
+            terms = [j for j, c in self._flatten(t.tie, (t.path,))[0] if c]
+            if i in terms:
+                said.append(f"{t.path} follows {_tie_text(t.tie)} and is at "
+                            f"{t.value:g}, with bounds [{t.lo:g}, {t.hi:g}]")
+                beside.update((self.entries[j].path, None) for j in terms
+                              if j != i and not self.entries[j].vary
+                              and not self.entries[j].locked)
+        free = "Widen"
+        if beside:
+            # fixed by the caller, the plan or one of the stage's own holds
+            said.append(f"{', '.join(beside)} is fixed in this stage")
+            free = f"Free {', '.join(beside)} too, widen"
+        return f"{'; '.join(said)}. {free} one of these bounds, or fix {path}"
 
     def _landed(self, e: Entry, value: float, values: Mapping[str, float]) -> float:
         """``value``, which the decoded ``values`` give ``e``, on the bound it
@@ -6586,7 +6624,7 @@ class ParameterTable:
 
     def apply_to_models(self, structure: Structure, instrument: Instrument,
                         stderr: dict[str, float] | None = None, *,
-                        clamp: Iterable[str] = ()) -> None:
+                        clamp: Iterable[str] = (), solver: str | None = None) -> None:
         """Write current table values back into (copies of) the pydantic models.
 
         With ``stderr`` (a path → esd map, e.g. from
@@ -6604,6 +6642,9 @@ class ParameterTable:
         result's rows, and ``PARAMETRIC_OUT_OF_RANGE`` names it (WP-1325,
         settled by Claude 2026-11-09 under the Stephens-cone precedent).
         Every other path is refused as before.
+
+        ``solver`` names the driver whose answer this is, where it is one, so a
+        refusal under ``"trf"`` can say which driver would have held the limit.
         """
         clamped = frozenset(clamp)
         self._refresh_moment_components()
@@ -6628,14 +6669,14 @@ class ParameterTable:
                 put(p, path)
 
         def _refuse(path: str, value: float, exc: Exception | None = None):
-            # A bound broken *here* is one the solver never saw: the box
-            # covers free columns, and this is where a tied value first
-            # meets the schema.  :func:`tie_window` closes the single-source
-            # case exactly, so what survives is a multi-source tie's
-            # infeasible corner — rare, and previously arriving as a bare
-            # pydantic error naming no path, no phase and no tie, *after*
-            # the solve.  Naming all three is the least a caller needs to
-            # know which of their declarations to widen.
+            # A bound broken *here* is one the solver did not hold: the box
+            # covers free columns, and :func:`tie_window` closes the
+            # single-source case exactly.  LM holds a multi-source tie's
+            # bounds in the step (WP-1325), so what survives is that tie's
+            # infeasible corner under TRF, and an expression's target.  It
+            # used to arrive as a bare pydantic error naming no path, no phase
+            # and no tie, *after* the solve.  Naming all three is the least a
+            # caller needs to know which of their declarations to widen.
             # ``ValueError`` rather than re-raising: pydantic's own
             # ValidationError *is* a ValueError, so nothing catching the
             # broad type notices, and nothing in the package catches the
@@ -6643,6 +6684,17 @@ class ParameterTable:
             entry = self.entries[self._paths[path]]
             tie = (f"; it follows {_tie_text(entry.tie)}"
                    if entry.tie is not None else "")
+            # the rows LM holds in the step and TRF cannot
+            # (``least_squares.tied_bound_inequalities``).  A row with one free
+            # source is held by the box in both, and an expression's by neither
+            free = [] if entry.tie is None else [
+                j for j, c in self._flatten(entry.tie, (path,))[0]
+                if c and self.entries[j].vary]
+            if (solver == "trf" and len(set(free)) > 1
+                    and path not in self.derived_paths()):
+                tie += (". solver='trf' cannot hold the limits of a row that "
+                        "follows several free ones, and the default solver "
+                        "does. Refit with solver='lm'")
             raise ValueError(
                 f"writing {path}={value:g} back to the model breaks "
                 f"its own bounds [{entry.lo:g}, {entry.hi:g}]{tie}"
