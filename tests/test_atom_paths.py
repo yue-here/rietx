@@ -30,6 +30,13 @@ def _docstrings(tree: ast.AST) -> set[int]:
     return {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
 
 
+def _of_atoms(tree: ast.AST, node: ast.Subscript) -> bool:
+    """Whether a path's fourth segment is used to index a list of atoms."""
+    return any(isinstance(n, ast.Subscript) and "atoms" in ast.unparse(n.value)
+               and any(child is node for child in ast.walk(n.slice))
+               for n in ast.walk(tree))
+
+
 def _spellings(tree: ast.AST) -> list[int]:
     """The lines of ``tree`` that build an atom's path or match one by digits."""
     prose, lines = _docstrings(tree), []
@@ -44,6 +51,11 @@ def _spellings(tree: ast.AST) -> list[int]:
                         and isinstance(after, ast.FormattedValue)
                         and getattr(after.value, "id", None) != "SEGMENT"):
                     lines.append(node.lineno)
+        elif (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
+              and node.slice.value == 3 and isinstance(node.value, ast.Call)
+              and getattr(node.value.func, "attr", None) == "split"
+              and _of_atoms(tree, node)):
+            lines.append(node.lineno)
         elif (isinstance(node, ast.Constant) and isinstance(node.value, str)
               and id(node) not in prose and _SPELLED.search(node.value)):
             lines.append(node.lineno)
@@ -60,7 +72,8 @@ def test_no_other_module_spells_an_atom_path():
 
 @pytest.mark.parametrize("code", [
     'f"phases.{i}.atoms.{j}.biso"', 'f"{base}.atoms.{j}"',
-    'r"phases\\.\\d+\\.atoms\\.(\\d+)"', '"phases.0.atoms.3.biso"'])
+    'r"phases\\.\\d+\\.atoms\\.(\\d+)"', '"phases.0.atoms.3.biso"',
+    'phase.atoms[int(base.split(".")[3])]'])
 def test_the_scan_sees_each_way_of_spelling_one(code):
     assert _spellings(ast.parse(f"x = {code}")) == [1]
 

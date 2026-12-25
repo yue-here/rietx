@@ -12697,7 +12697,7 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
             continue
         atoms = structure.phases[int(ip)].atoms
         held = ", ".join(
-            f"{atoms[int(b.split('.')[3])].label} "
+            f"{atoms[_atom_paths.locate(b, structure.phases)[1]].label} "
             f"{abs(float(start.get(f'{b}.dof0', 0.0))):.4g} μ_B"
             for b in bases)
         names = sorted({s.path for q, sources in drivers.items()
