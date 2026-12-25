@@ -135,7 +135,12 @@ polynomial spelling already holds. C and D need a measurement.
   - *Also not changed:* the GSAS-II, FullProf and TOPAS writers state the limit, as the model does, and say
     nothing of the value. A phase fraction uses the value the curve was computed with.
     `profile_interval` past a nonlinear formula's limit ends each side on `"error"`.
-  - *Gates:* GATES
+  - *Gates* (Windows, Python 3.12, `[dev]`, other runners on the machine): bounds, ties, formulas, joint, series,
+    history, exporters and tree-wide files, fast rows, 3197 passed and 3 skipped, with one page over its
+    size cap, since cut and green. Slow rows of the same subjects: 36 passed. Goldens, cross-backend, distortion and rigid
+    body, all rows: 2853 passed, 378 skipped, 11 expected failures. The skips include the `darwin/arm64`
+    goldens and every jax and torch row, so those two are not measured here. `tests.reader_output` prints the
+    same as the base. Strict manual build, ruff and Vale are clean. No full suite ran.
 - **2026-12-24** — Filed from the trial. The hold was found missing, and it was already documented,
   so this is an open question and not a defect report. No open WP owns it: 1325, 1964 and 2153 are
   closed, and 1995 owns the soft form alone. The single fit's `ValueError` and the affine case were
