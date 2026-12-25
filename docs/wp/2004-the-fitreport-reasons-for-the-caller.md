@@ -376,7 +376,11 @@ corrections change what a reader sees:
 - A scale held by the caller's own `vary=False` gets an ordinary weight fraction, and `PhaseQuantity.conditional_on` does not name it
   (`refine._phase_conditions` skips every scale path). Read in the code and not measured.
 
-**Gates**: GATES
+**Gates** (Windows, `[dev]` venv). The fast files of both branches with the tree-wide, docs, audit and silence files: 9018 passed, 5 skipped,
+3 xfailed. The slow rows of the report, alarm, absent-phase, Le Bail, history, recipe and FAP files: 47 passed, 214 deselected, 2 xfailed, 42 warnings.
+vitest 1325 passed. Ruff, the audit delta, the skill and rulebook caps, Vale and the manual under `-W` are clean.
+`tests.reader_output` shows one changed line, `RESOLUTION_NOT_POSITIVE` from every purpose to microstructure and calibration, which is the fit
+codes' own change. The full suite did not run. The GUI browser tests did not run, since this venv has no playwright.
 
 ### 2026-12-25 — every reader, importer and writer code says what its reader does (ghostshift runner, branch `responses-io-1225`, on stack 14)
 
