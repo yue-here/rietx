@@ -41,6 +41,7 @@ from .layer1 import (
     maturity_gate,
 )
 from .layer2 import (
+    _veto_by_rows,
     apply_strategy_veto,
     compare_freed,
     compare_rivals,
@@ -411,11 +412,14 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         is Layer 0.
     plan
         The plan the fit ran: a plan, its ``PlanSpec`` or a preset name, read
-        for ``result.mode`` as the fit read it.  A suggested action that the
-        plan already refines is marked inactive.  ``None`` checks no plan.
+        for ``result.mode`` as the fit read it.  With ``free_paths`` it only
+        words the reason a suggested action is inactive.  Without them, an
+        action whose rows the plan would refine is inactive.  ``None`` checks
+        no plan.
     free_paths
-        The parameter paths already free in this fit.  A suggested action on
-        one of them is marked inactive.  ``None`` checks no paths.
+        The parameter paths free in this fit.  A suggested action is marked
+        inactive where every parameter it could move is among them.  ``None``
+        checks no paths.
     structure
         The :class:`~rietx.schemas.structure.Structure` the model was compiled
         from, required with ``model`` unless that is Pawley.  It gives
@@ -661,6 +665,17 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
             model, values, residual_two_theta=tt_res[peak_idx], ticks=sat_ticks,
             structure=structure, residual_height_over_sigma=resid[peak_idx])
 
+    def veto(actions):
+        """The strategy veto, on the models' own rows where they are here."""
+        if structure is None or instrument is None:
+            return apply_strategy_veto(actions, plan, free_paths=free_paths,
+                                       geometry=model.geometry_kind)
+        from ..params.vector import ParameterTable
+
+        return _veto_by_rows(actions, plan, ParameterTable(structure, instrument),
+                             free_paths=free_paths, held=held or (),
+                             ahead=rung or free_paths is None)
+
     reason = maturity_gate(result.statistics.rwp, attributions)
     if reason is not None:
         # Abstain from *parameter-level* statements: keep the per-region
@@ -672,8 +687,7 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         report.abstained_kind = kind
         actions = texture_actions(report.texture, harmonic_phases=harmonic)
         if plan is not None or free_paths is not None:
-            actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
-                                          geometry=model.geometry_kind)
+            actions = veto(actions)
         report.suggested_actions = _stamped(actions)
         report.summary += f"\nLayer 1 abstained ({kind}). {reason}"
         return report
@@ -705,8 +719,7 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
     # estimate covers
     actions += texture_actions(report.texture, harmonic_phases=harmonic)
     if plan is not None or free_paths is not None:
-        actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
-                                      geometry=model.geometry_kind)
+        actions = veto(actions)
     report.suggested_actions = _stamped(actions)
 
     n_active = sum(1 for a in actions if a.active)
