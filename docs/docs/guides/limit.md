@@ -113,6 +113,12 @@ A fit that ends past the limit still finishes, and warns with [`PARAMETRIC_OUT_O
 Its result gives the equation's value.
 The fitted structure, and a CIF written from it, hold the limit instead, with no esd.
 
+Some values are placed by the model itself.
+A rigid body places its atoms, a parent cell places its child's cell, and distortion modes place the coordinates they move.
+Set the limit on the body's origin, on `parent_cell.cell` or on the amplitudes, and the fit holds it.
+A limit set on the placed value may be passed.
+The fit then finishes with the same warning, and the fitted structure keeps the fitted value and loses the limit.
+
 For a formula that is not linear, make the limited value one of its variables, and set the limit on that variable.
 Here a constant expansion coefficient `alpha` gives an exponential in temperature, written around a at 600 K, the hottest pattern.
 `alpha` has a `min` of 0, so no other pattern can have a larger a:

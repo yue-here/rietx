@@ -4156,6 +4156,9 @@ class Refinement:
         #: axial pair, or ``None``.  Such a value declares no slit height
         #: (:func:`~rietx.model.forward.axial_tie_fits`).
         self._carried_axial_hl: float | None = None
+        #: limits the series' warm start opened on this pattern's models
+        #: (:meth:`ParameterTable.reopen_limits`), which its fit still reads
+        self._opened_limits: dict[str, tuple[float, float]] = {}
         #: named variables (WP-1119), bare name → its ``Parameter``.  The one
         #: authority, and one step beyond ``_ties``: a tie is not a property of
         #: the models, and a variable is not *in* them at all — there is no
@@ -5854,9 +5857,14 @@ class Refinement:
         for path, value in values.items():
             by_path[path].value = float(value)
         table.refresh_ties()  # dependents follow their sources (b←a, x←dof)
-        if not past_limits:
+        if past_limits:
+            table.reopen_limits(self._opened_limits)
+            table.holds_answer = True
+        else:
             table.refuse_past_limits(before)
         self._write_back(table)
+        if past_limits:
+            self._opened_limits = table.opened_limits()
         if any(_is_wavelength(p) for p in values):
             self.structure = with_own_width(self.structure, self.instrument.source)
         # a value set next to its own image is the twin case #1007 describes
@@ -9637,6 +9645,7 @@ class Refinement:
         # is built before anything records the plan.  Held for the whole fit:
         # the record, the events and every stage read the settled plan.
         table = self._prepare_table(restore=False)
+        table.reopen_limits(self._opened_limits)
         plan = plan._settled_for(table.would_free(plan._stage_globs()))
         # state summary() reads for the "protocol actually run" section —
         # nothing computes from these, they are only ever printed back
@@ -15422,7 +15431,9 @@ def _stage_run_diagnostics(stages: Sequence[Stage], records: list[StageResult],
             + _hold_diagnostics(records, {*table.origin_holds, *tube})
             + _unknown_path_diagnostics(
                 records, [e.path for e in table.entries], instrument,
-                fixes=_fix_only_globs(stages)))
+                fixes=_fix_only_globs(stages))
+            + _crossed_limit_diagnostics(
+                [(e.path, e, table) for e in table.crossed_limits()]))
 
 
 def _stage_end_diagnostics(records: list[StageResult]) -> list[Diagnostic]:
@@ -15504,6 +15515,44 @@ def _past_limit_diagnostics(
                "the fit frees. If you can, rewrite it with the limited value as "
                "a variable of its own, and set the limit on that variable."]
               if False in held else [])]))]
+
+
+def _crossed_limit_diagnostics(
+        rows: list[tuple[str, Entry, ParameterTable]]) -> list[Diagnostic]:
+    """``PARAMETRIC_OUT_OF_RANGE`` for a row the package places that the solve
+    took past its limit (WP-2156): one finding, naming every such row.
+
+    ``rows`` are read off
+    :meth:`~rietx.params.vector.ParameterTable.crossed_limits`.  The model
+    keeps the answer here and loses the limit, so a step drawn again cannot
+    read this back: the run states it, and the step stores it.
+    """
+    if not rows:
+        return []
+    many = len(rows) > 1
+    placed = [table.what_places(e.path) for _, e, table in rows]
+    shown = "; ".join(
+        f"{name} = {e.value:.6g}, outside [{e.lo:g}, {e.hi:g}], placed by {by}"
+        for (name, e, _), (by, _) in list(zip(rows, placed, strict=True))[:5])
+    more = f" (and {len(rows) - 5} more)" if len(rows) > 5 else ""
+    instead = list(dict.fromkeys(on for _, on in placed if on))
+    held = any(row is not None and row[0] for _, e, table in rows
+               for row in (table.linear_row(e.path, set(table._free_idx)),))
+    return [Diagnostic(
+        level="warning", code="PARAMETRIC_OUT_OF_RANGE",
+        where=[name for name, _, _ in rows], value=float(len(rows)),
+        message=(f"{len(rows)} parameter{'s are' if many else ' is'} "
+                 f"past a limit set on {'them' if many else 'it'}: "
+                 f"{shown}{more}. Rwp, the calculated curve and the model all "
+                 f"belong to {'these values' if many else 'this value'}, so the "
+                 f"model no longer carries the limit{'s' if many else ''}."),
+        suggestion=" ".join([
+            "Do not quote the value as a measurement.",
+            *([f"Set the limit on what places it: {'; '.join(instead)}."]
+              if instead else []),
+            *(["The default solver holds this limit when the fit starts inside "
+               "it. Start inside, set the limit again, and refit with "
+               "solver='lm'."] if held else [])]))]
 
 
 def _moved_paths(table: ParameterTable, freed: Iterable[str]) -> set[str]:
@@ -18798,8 +18847,10 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     # A code the node carries is the fit's reading, taken on the model it solved
     said = {d.code for d in node.diagnostics}
     # read off the values alone, so a replay without esds says it too (WP-2156)
-    again = [d for d in _past_limit_diagnostics(
-        [(e.path, e, table) for e in table.past_limits()]) if d.code not in said]
+    named = {w for d in node.diagnostics
+             if d.code == "PARAMETRIC_OUT_OF_RANGE" for w in d.where}
+    again = _past_limit_diagnostics(
+        [(e.path, e, table) for e in table.past_limits() if e.path not in named])
     absorption: dict = {}
     if record is not None:
         # what the runners add beside a stage's own findings

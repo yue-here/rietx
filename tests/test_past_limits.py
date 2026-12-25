@@ -398,9 +398,10 @@ def test_what_follows_a_clamped_row_is_computed_again():
     ParameterTable(ref.structure, ref.instrument)       # it fits its parent
 
 
-def test_a_row_the_package_places_is_refused_and_not_clamped():
+def test_an_edit_of_what_places_a_row_is_refused_past_its_limit():
     """A rigid body states its own position, so its atom cannot be held at a
-    limit beside it: the refusal names the atom, as before."""
+    limit beside it.  A solve opens the limit (tests/test_placed_limits.py),
+    and values nobody solved for are refused, naming the atom."""
     structure = body_structure(Q_TRUE)
     atom = structure.phases[0].atoms[2]
     atom.x.max = atom.x.value + 1e-3

@@ -1479,6 +1479,12 @@ class ParameterTable:
         #: rows a caller tied (:meth:`set_tie`), beside the ones the symmetry,
         #: a body or a mode ties when the table is built
         self._caller_tied: set[str] = set()
+        #: whether the values are a solve's answer (:meth:`commit`) and not an
+        #: edit's: an answer may open the limit of a row the package places
+        #: (:meth:`crossed_limits`), an edit is refused there
+        self.holds_answer = False
+        #: the rows whose limit :meth:`apply_to_models` opened on the models
+        self._opened: set[str] = set()
         #: path → the unit its :class:`Parameter` declared, for every entry
         #: :meth:`_add` built.  Read by ``optimize.least_squares._fd_typicals``,
         #: which sizes a column's step by unit (WP-1936); kept
@@ -5051,17 +5057,80 @@ class ParameterTable:
         columns (:func:`~rietx.optimize.least_squares.tied_bound_inequalities`).
         What is left is a formula that is not linear, a tie to several sources
         under ``solver="trf"``, and a row that started outside.  A row the
-        package itself computes from several parameters (a coordinate, a rigid
-        body's atom, a child's cell) is none of these: the model states what
-        places it, so it cannot hold a limit instead, and
-        :meth:`apply_to_models` refuses it, as it refuses a value that is not
-        a number.
+        package itself places is none of these (:meth:`crossed_limits`).
         """
         out = [e for e in self.entries if e.value < e.lo or e.value > e.hi]
         if not out:
             return out
         alone = self._follow_alone()
         return [e for e in out if self._head(e.path, alone)[0] in self._declared()]
+
+    def crossed_limits(self) -> list[Entry]:
+        """The rows the package places that a solve took outside their limits.
+
+        A rigid body places its atoms, a parent cell its child's cell, the
+        distortion modes the coordinates they move, the moment's directions
+        its components, and several site directions one coordinate or U^ij.
+        The model states what places such a row, so it cannot hold the limit
+        beside it as it does for a caller's tie (:meth:`past_limits`): an atom
+        moved off its body is a model the next table refuses.  So
+        :meth:`apply_to_models` writes the answer and opens the side of the
+        limit it crossed.  Empty until a solve has answered: an edit that
+        moves such a row past its limit is refused.
+        """
+        if not self.holds_answer:
+            return []
+        out = [e for e in self.entries
+               if (e.value < e.lo or e.value > e.hi) and math.isfinite(e.value)]
+        if not out:
+            return out
+        alone, declared = self._follow_alone(), self._declared()
+        return [e for e in out
+                if (head := self._head(e.path, alone)[0]) not in declared
+                and self._is_placed(head)]
+
+    def _is_placed(self, path: str) -> bool:
+        """Whether several parameters give ``path``, and no one free row."""
+        tie = self.entries[self._paths[path]].tie
+        base, _, name = path.rpartition(".moment.")
+        return (len(tie.terms) > 1 if tie is not None
+                else path in self.derived_paths()
+                or (base in self._moment_frames and name in MOMENT_COMPONENTS))
+
+    def reopen_limits(self, limits: Mapping[str, tuple[float, float]]) -> None:
+        """Give rows an earlier answer opened their ``limits`` back.
+
+        The models hold an answer past them (a series' warm start), so the
+        table reads as that answer's: a fit that ends past one says so, and
+        one that ends inside writes the limit back.
+        """
+        for path, (lo, hi) in limits.items():
+            if path in self._paths:
+                e = self.entries[self._paths[path]]
+                e.lo, e.hi = lo, hi
+                self._opened.add(path)
+                self.holds_answer = True
+
+    def opened_limits(self) -> dict[str, tuple[float, float]]:
+        """``{path: (min, max)}`` of the rows whose limit the models lost."""
+        return {p: (e.lo, e.hi) for p in sorted(self._opened)
+                for e in (self.entries[self._paths[p]],)}
+
+    def what_places(self, path: str) -> tuple[str, str]:
+        """What places ``path``, and the parameters a limit belongs on instead."""
+        path = self._head(path, self._follow_alone())[0]
+        phase = ".".join(path.split(".")[:2])
+        for base, name, block in self._bodies:
+            if path in block.outputs:
+                return f"rigid body {name!r}", f"{base}.origin.x, y and z"
+        if path in self.derived_paths():
+            return "the parent's cell", (f"{phase}.parent_cell.cell and "
+                                         f"{phase}.parent_cell.strain")
+        tie = self.entries[self._paths[path]].tie
+        if tie is not None and any(".distortion_modes." in q for q, _ in tie.terms):
+            return ("the distortion modes",
+                    f"{phase}.distortion_modes.modes.*.amplitude")
+        return "its site's directions", ""
 
     def _declared(self) -> set[str]:
         """The rows a caller's tie or formula sets."""
@@ -5876,6 +5945,7 @@ class ParameterTable:
         values = self.decode(theta)
         if self._bodies:
             before = self._commit_state()
+        self.holds_answer = True
         for e in self.entries:
             e.value = self._landed(e, values[e.path], values)
         signs = self._canonicalise_moment_dofs()
@@ -6816,12 +6886,17 @@ class ParameterTable:
         it, so a fit that ends there finishes (WP-1325 for a joint fit's
         equations, WP-2156 for every computed row).  An edit that would put a
         row there is refused by its verb, before this is called
-        (:meth:`refuse_past_limits`).  A row the table does not compute is
-        refused here.
+        (:meth:`refuse_past_limits`).
+
+        **A row the package places is written at the answer, and the side of
+        its limit that the solve crossed is opened** (:meth:`crossed_limits`).
+        A later write from this table that finds the row inside again gives the
+        limit back.  Any other row past its limits is refused here.
         """
         self._refresh_moment_components()
         self._refresh_derived()
         values = self.model_values()
+        crossed = {e.path: e for e in self.crossed_limits()}
         #: Every (parameter, path) the walk below reaches, written only once the
         #: walk is complete.  **The write is all-or-nothing**: the bound refusal
         #: under ``_write`` raises part-way through a tree of hundreds of
@@ -6849,10 +6924,18 @@ class ParameterTable:
 
         def _write(p: Parameter, path: str) -> None:
             before = p.value
+            if (e := crossed.get(path)) is not None:
+                p.min = -math.inf if e.value < e.lo else e.lo
+                p.max = math.inf if e.value > e.hi else e.hi
+                self._opened.add(path)
             try:
                 p.value = values[path]
             except ValidationError as exc:
                 _refuse(path, exc)
+            if path in self._opened and path not in crossed:
+                e = self.entries[self._paths[path]]
+                p.min, p.max = e.lo, e.hi
+                self._opened.discard(path)
             if stderr is not None:
                 # an esd belongs to the value the table holds, so a model
                 # that holds a limit instead gets none
@@ -6880,7 +6963,7 @@ class ParameterTable:
         # as it found them; the assignment pass keeps the guard as a backstop
         # for anything the check does not model.
         for p, path in pending:
-            if not (p.min <= values[path] <= p.max):
+            if path not in crossed and not (p.min <= values[path] <= p.max):
                 _refuse(path)
         for p, path in pending:
             _write(p, path)

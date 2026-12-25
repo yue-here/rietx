@@ -788,7 +788,8 @@ def _values_onto(source: tuple[Structure, Instrument],
 
 def _carry_into(structure: Structure, instrument: Instrument,
                 source: tuple[Structure, Instrument],
-                carry: Sequence[str]) -> list[str]:
+                carry: Sequence[str],
+                opened: dict[str, tuple[float, float]] | None = None) -> list[str]:
     """Overwrite ``structure``/``instrument`` values from a fitted pair, in place.
 
     Only paths matching one of the ``carry`` globs move; everything else keeps
@@ -806,7 +807,8 @@ def _carry_into(structure: Structure, instrument: Instrument,
     at a time, so a glob naming only ``x`` still moves every row the site
     ties to it.  Returns the DOF paths it displaced, which
     :func:`_reanchor_carried` needs once the caller's hook has tied any of
-    them.
+    them.  ``opened`` takes the limits of the placed rows the carried answer is
+    past (``ParameterTable.opened_limits``), for this pattern's fit to read.
 
     The knob is a control, not a tuning parameter — and the measurement says
     so.  It was built expecting that chaining a phase scale across mixtures
@@ -861,7 +863,12 @@ def _carry_into(structure: Structure, instrument: Instrument,
     resolved = table.decode(np.zeros(0))
     for e in table.entries:
         e.value = table._landed(e, resolved[e.path], resolved)
+    # the values are the last answer's, which may hold a placed row past a
+    # limit declared here (``ParameterTable.crossed_limits``)
+    table.holds_answer = True
     table.apply_to_models(structure, instrument)
+    if opened is not None:
+        opened.update(table.opened_limits())
     return displaced
 
 
@@ -2665,8 +2672,10 @@ class SequentialRefinement:
         structure = self.structure.model_copy(deep=True)
         instrument = self.instrument.model_copy(deep=True)
         displaced: list[str] = []
+        opened: dict[str, tuple[float, float]] = {}
         if previous is not None:
-            displaced = _carry_into(structure, instrument, previous, self.carry)
+            displaced = _carry_into(structure, instrument, previous, self.carry,
+                                    opened)
         if prepare is not None:
             # the images are judged against the warm start, so a site the
             # previous fit landed on a mirror is not blamed on the hook
@@ -2698,6 +2707,10 @@ class SequentialRefinement:
             ref = Refinement(structure, instrument, backend=self._backend,
                              solver=self._solver,
                              history=self._history_spec(label + history_suffix))
+        # in the atom numbering ``ref`` was built with, as its table reads it
+        moves = numbering_moves(self.structure, ref.structure)
+        ref._opened_limits = {new: lim for p, lim in opened.items()
+                              if (new := renumber_path(p, moves)) is not None}
         # A tie never crosses a pattern, and this pattern's own stage makes it
         # again.  Told apart from a height the caller declares, which
         # ``prepare`` may just have done, by where the value came from (WP-2012)

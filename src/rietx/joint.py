@@ -142,6 +142,7 @@ from .refine import (
     _composed_phases,
     _constraint_diagnostics,
     _covariance_diagnostics,
+    _crossed_limit_diagnostics,
     _data_support_diagnostics,
     _declared_wavelengths,
     _degenerate_cell_diagnostics,
@@ -5465,13 +5466,17 @@ def _joint_past_limit_diagnostics(mtable) -> list[Diagnostic]:
     patterns share once and bare (:func:`rietx.refine._past_limit_diagnostics`).
     What a declared equation sets is :func:`_parametric_range_diagnostics`'."""
     rows: dict[str, tuple] = {}
+    crossed: dict[str, tuple] = {}
     for h, table in enumerate(mtable.tables):
         targets = mtable.equation_targets(h)
-        for e in table.past_limits():
-            if e.path not in targets:
-                name = e.path if _row_shared(mtable, e) else f"pattern.{h}.{e.path}"
-                rows.setdefault(name, (name, e, table))
-    return _past_limit_diagnostics(list(rows.values()))
+        for e in (e for e in table.past_limits() if e.path not in targets):
+            name = e.path if _row_shared(mtable, e) else f"pattern.{h}.{e.path}"
+            rows.setdefault(name, (name, e, table))
+        for e in table.crossed_limits():
+            name = e.path if _row_shared(mtable, e) else f"pattern.{h}.{e.path}"
+            crossed.setdefault(name, (name, e, table))
+    return (_past_limit_diagnostics(list(rows.values()))
+            + _crossed_limit_diagnostics(list(crossed.values())))
 
 
 def _equation_rows(mtable) -> dict[str, list[str]]:
