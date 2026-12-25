@@ -364,7 +364,8 @@ def test_a_package_stage_frees_only_the_variables_its_rows_follow():
 def test_a_released_start_keeps_a_coordinate_on_its_variable(monkeypatch):
     """The one-site start moves the variable and the coordinate together, and
     the released one starts from there: ``x`` minus the variable is the tie, so
-    it is the same number in every fit of the solve."""
+    it is the same number in every fit of the solve, the descent audit's refit
+    included (here of the first class, whatever its group)."""
     truth = S.candidate_named("P n m a", S.MN_SITE, (0, 0, 0), S.A_TYPE_BNS)
     ops, cent = truth.group.xyz_strings()
     def model(**magnetic):
@@ -393,7 +394,10 @@ def test_a_released_start_keeps_a_coordinate_on_its_variable(monkeypatch):
         return fit, result
 
     monkeypatch.setattr(M, "_fit", spy)
+    monkeypatch.setattr(M, "_maximal_subgroups",
+                        lambda _winner, classes: [(0, *classes[0])])
     solution = rx.solve_magnetic(ref, data, sites=["Mn1", "Mn2"], ion="Mn3+", k=(0, 0, 0))
+    assert [a.status for a in solution.subgroup_audit] == ["refined"]
     assert max(t.n_starts or 0 for t in solution.trials) == 3
     assert apart == pytest.approx([S.two_site().atoms[2].x.value] * len(apart), abs=1e-9)
 
@@ -439,6 +443,25 @@ def test_a_tie_on_a_cell_length_holds_in_the_doubled_cell(doubled, references, h
         assert mn.cell.c.value == pytest.approx(2 * 4.2 / 4.05 * al.cell.a.value, abs=1e-9)
         assert al.cell.a.value != ref.fitted_structure.phases[0].cell.a.value
         assert (mn.cell.a.value == stated.a.value) is held
+
+
+@pytest.mark.xdist_group("solve-keeps-ties-k")
+def test_a_plan_that_names_the_tied_cell_by_its_phase_refines_it(doubled, references):
+    """The child's own cell rows follow the parent's, so ``phases.1.cell.*``
+    names those."""
+    data, _truth = doubled
+    ref = tied_fit(data, lambda r: r.tie("phases.1.cell.c", "phases.1.cell.a", scale=1.05),
+                   [aluminium(0.3), K.tetragonal()])
+    solution = rx.solve_magnetic(
+        ref, data, phase=1, sites=["Mn1"], ion="Mn3+", k=HALF,
+        plan=rx.RefinementPlan(closing_window_tol=None, stages=[rx.Stage("all", [
+            "phases.*.scale", "instrument.background.c*", "phases.1.cell.*",
+            "phases.*.atoms.*.moment.dof*"])]))
+    fits = [t._result for t in solution.trials] + [r.result_ for r in references]
+    assert len(fits) > len(solution.trials)
+    for result in fits:
+        assert "phases.1.parent_cell.cell.a" in result.stages[-1].freed
+    assert not [c for c in solution.caveats if "phases.1.cell" in c]
 
 
 @pytest.mark.xdist_group("solve-keeps-ties-k")

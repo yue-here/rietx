@@ -140,6 +140,20 @@ def with_drivers(paths: list[str], carried: CarriedTies) -> list[str]:
     return out
 
 
+def on_parent_cell(plan, ip: int):
+    """``plan`` with the cell rows it names of phase ``ip`` named in the
+    parent's cell, which a tied child's cell follows.  ``phases.*.cell.*``
+    matches both as it is."""
+    own = f"phases.{ip}.cell."
+
+    def moved(paths):
+        return [f"phases.{ip}.parent_cell.cell.{p.removeprefix(own)}"
+                if p.startswith(own) else p for p in paths]
+    return replace(plan, stages=[
+        replace(s, turn_on=moved(s.turn_on), turn_off=moved(s.turn_off))
+        for s in plan.stages])
+
+
 def _refusal(target: str, spec: TieSpec, why: str) -> TieNotCarried:
     return TieNotCarried(
         f"solve_magnetic(): the nuclear refinement ties {target} = "

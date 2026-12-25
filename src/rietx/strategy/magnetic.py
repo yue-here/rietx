@@ -166,6 +166,7 @@ from .tie_carry import (
     CarriedTies,
     TieNotCarried,
     declared_ties,
+    on_parent_cell,
     refuse_unapplied,
     refuse_uncarried,
     ties_on_child,
@@ -1503,6 +1504,12 @@ def _descend(parent, winner_trial: "MagneticTrial",
                     "warm-started from the winner today"), ()
     ip = winner_trial._phase_index
     winner_structure = winner_trial._structure
+    # a coordinate tied to a variable stands where the winner's variables put it
+    if carried.names_coordinates(ip):
+        parent = parent.model_copy(update={"atoms": [
+            a.model_copy(update={c: getattr(w, c) for c in "xyz"})
+            for a, w in zip(parent.atoms, winner_structure.phases[ip].atoms,
+                            strict=True)]})
     maximal = _maximal_subgroups(winner_candidate, classes)
     if not maximal:
         return (), (f"no subgroup supported at ΔBIC < {tie_width:.1f} (none "
@@ -3502,6 +3509,13 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     #: child cell happened to be built first
     reference_of: dict[tuple, tuple] = {}
 
+    def plan_for(stages, child_structure, extra_ties) -> RefinementPlan:
+        """``stages`` in the rows of this child."""
+        if child_structure.phases[phase].parent_cell is not None:
+            stages = on_parent_cell(stages, phase)
+        return (stages if extra_ties is None
+                else _without_cell(stages, other_cells))
+
     def reference_for(child_structure, extra_ties=None,
                       carried: CarriedTies = declared) -> tuple:
         child = child_structure.phases[phase]
@@ -3517,8 +3531,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             ref_plan = _reference_closing(nuclear_plan, plan, child_structure,
                                           instrument, carried, phase)
             _r, res = _fit(bare, instrument, data,
-                           ref_plan if extra_ties is None
-                           else _without_cell(ref_plan, other_cells),
+                           plan_for(ref_plan, child_structure, extra_ties),
                            list(extra_ties or ()) or None, limits=limits,
                            hold=() if extra_ties is None else _cell_hold(phase),
                            carried=carried, ip=phase)
@@ -3683,7 +3696,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             try:
                 fits = _plan_fits_a_moment(
                     child_structure, instrument,
-                    plan if extra is None else _without_cell(plan, other_cells),
+                    plan_for(plan, child_structure, extra),
                     zero, extra, phase, carried)
             except Exception:     # noqa: BLE001 - its trial meets it again
                 continue
@@ -3701,8 +3714,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             drift = None
             try:
                 child_structure, extra, carried = stated(kk, index, candidate)
-                trial_plan = (plan if extra is None
-                              else _without_cell(plan, other_cells))
+                trial_plan = plan_for(plan, child_structure, extra)
                 reference_of[(kk, index)] = reference_for(child_structure, extra,
                                                             carried)
                 chi2_ref, p_ref = reference_of[(kk, index)][:2]
@@ -3731,6 +3743,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 # tie whose row moved with its source
                 written = {g for stage in plan.stages for g in stage.turn_on}
                 moved = [p.path for p in result.parameters if p.path in carried.ties]
+                # and the cell a tied parent's cell gives this child
+                own = f"phases.{phase}."
+                moved += [own + path.removeprefix(own + "parent_cell.")
+                          for stage in result.stages for path in stage.freed
+                          if path.startswith(own + "parent_cell.cell.")]
                 dead = [g for g in dead
                         if g in written and not fnmatch.filter(moved, g)]
                 # a glob whose every row is held, tied or fixed did match

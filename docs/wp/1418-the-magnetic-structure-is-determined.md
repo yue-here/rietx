@@ -1261,7 +1261,9 @@ Without a caller's plan, a stage also frees the named variables that drive the r
 a tied scale kept the nuclear fit's value and 3.0 μ_B read 2.942(7). The left-out comparison names
 the phase of each line (`ReflectionDifference.phase`), now that an impurity can be in the models.
 A released start takes the variables of the one-site fit it starts from, with its structure: from
-the nuclear fit's values, a coordinate tied to a variable moved off it, by 0.003 at most seen.
+the nuclear fit's values, a coordinate tied to a variable moved off it, by 0.003 at most seen. The
+descent audit's refit takes the winner's variables and coordinates the same way. A plan that names
+the magnetic phase's cell by its index reaches the parent's cell of a tied child.
 
 *Ambiguity, first kind.* A refiner who wants the variable to stand still fixes it
 (`set_vary("vars.X", False)`), and the solve keeps that. One who tied a row to a product of two
@@ -1275,8 +1277,8 @@ restated, equals the child moved through its own ties, to 1e-9, on both nuclear 
 cannot be kept refuses the whole solve, and that it binds every atom of a split site, extend it.
 
 *Open.* Two atoms on one position cannot be stated at k ≠ 0 at all (#1832), so a tie between them
-is reached at k = 0 only. The descent audit's refit takes the winner's variables too, which no test
-reaches with a subgroup to refit.
+is reached at k = 0 only. A variable set `vary=True` that drives only a row no package stage names refuses
+every class, as such a row itself does.
 
 *Audit.* One row added, `strategy.tie_carry._ROUNDING`, tier 1.
 
