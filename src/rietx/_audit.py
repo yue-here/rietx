@@ -4965,8 +4965,9 @@ ROWS: tuple[Row, ...] = (
                   "short: correct the name, or declare the correction it belongs to, and refit"),
         scope=("all",),
         evidence=("arithmetic: a stage named a path the model's ParameterTable does not "
-                  "hold, so the stage did not refine or fix it; fires exactly then, at three sites "
-                  "(a retired spelling, an undeclared opt-in, anything else)")),
+                  "hold, so the stage did not refine or fix it; fires exactly then, at four sites "
+                  "(a retired spelling, a name a time-of-flight bank carries under another, an "
+                  "undeclared opt-in, anything else)")),
     Row("STAGE_SLOW_DESCENT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the stages whose StageResult.termination is "
                   "'slow_descent', the LM driver's stop under SLOW_DESCENT_ESD (WP-1334); "
@@ -16089,9 +16090,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the paths that are free in place of the one asked for (the "
                   "tie's sources, the site's dof rows, the body's own rows, the parent's edges), or "
                   "the table that says why none is")),
-    Row("STAGE_PATH_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=1, value=3,
-        evidence=("arithmetic: names the current spelling, the declaration, or the table "
-                  "that lists every path")),
+    Row("STAGE_PATH_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=1, value=4,
+        evidence=("arithmetic: names the current spelling, the bank's own parameters, the "
+                  "declaration, or the table that lists every path")),
     Row("STAGE_SLOW_DESCENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the findings that name a shallow direction, "
                   "HIGH_CORRELATION and a bound hit; picks no lever and claims no outcome, as "

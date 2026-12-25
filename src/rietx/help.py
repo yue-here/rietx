@@ -6133,8 +6133,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A stage named a parameter the model lacks",
         description=(
             "A stage asked to refine a parameter by a name that no parameter of the "
-            "model has. The usual causes are a typing slip, a retired spelling and an "
-            "opt-in correction the model does not declare. Nothing "
+            "model has. The usual causes are a typing slip, a retired spelling, an "
+            "opt-in correction the model does not declare, and a constant-wavelength "
+            "zero or width asked of a time-of-flight bank. Nothing "
             "was freed, yet the fit converged. A wildcard pattern that matches nothing "
             "stays silent, because some models lack a component. Correct the name, "
             "declare the correction, or use a wildcard if the stage should reach a "
