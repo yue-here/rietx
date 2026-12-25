@@ -200,7 +200,10 @@ A non-2θ scan parses cleanly and refines to a wrong cell, so a format that stat
 - any other recognisable axis, such as a q or d axis, a rocking curve or a pole-figure ring, is refused, naming what the file holds;
 - an axis the reader cannot identify is read as 2θ, with [`PATTERN_X_AXIS_ASSUMED`](diagnostics-files.md#pattern_x_axis_assumed) quoting what the file says.
 
-A format that states no axis at all, `.udf` and an `.xy` file with no unit comment, is read as 2θ without a diagnostic, unless `axis="tof"` declares an `.xy` file's x column a flight time.
+A plain two- or three-column file states its axis in a unit comment or in the column heading above its data.
+pyFAI and Dioptas write the heading: `q_nm^-1`, `q_A^-1`, `2th_rad` and `r_mm` are refused, and `2th_deg` is read.
+Q is pyFAI's default, so integrate with `unit="2th_deg"`, or convert the column with the wavelength.
+A format that states no axis at all, `.udf` and an `.xy` file with no unit comment or heading, is read as 2θ without a diagnostic, unless `axis="tof"` declares an `.xy` file's x column a flight time.
 A flight-time axis is taken only from a statement of the unit, never from the size of the numbers.
 A range of 1000 to 10000 µs passes every check a 10-100° scan passes.
 

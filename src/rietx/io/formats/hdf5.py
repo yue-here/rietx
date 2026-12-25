@@ -208,6 +208,9 @@ _Q = ("a momentum transfer Q, which becomes 2θ only through a wavelength this "
 _OTHER_NAMES: dict[str, str] = {
     "q": _Q, "qq": _Q, "momentumtransfer": _Q,
     "d": "a d-spacing", "dspacing": "a d-spacing",
+    # pyFAI's other radial units, ``r_mm``, ``r_m`` and ``d*2_A^-2``
+    "r": "a detector coordinate", "radius": "a detector coordinate",
+    "d2": "a reciprocal spacing squared, 1/d²",
     "omega": "a rocking curve about ω, which measures crystal misorientation "
              "at one fixed 2θ",
     "phi": "a φ rotation — one ring of a pole figure",

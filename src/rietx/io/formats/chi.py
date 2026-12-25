@@ -22,33 +22,19 @@ or on d, and the file says which only in prose that no one standardised.
 Reading a q axis as 2θ produces a confident wrong cell from values that parse
 perfectly, so a recognisably non-2θ axis is **refused** rather than converted:
 the conversion needs a wavelength this reader has not been given, and inventing
-one is the failure this package exists to avoid.  The label patterns below are
-this format's share of that; :func:`base.check_axis` decides.
+one is the failure this package exists to avoid.  :func:`base.axis_label` reads
+the label and :func:`base.check_axis` decides.
 """
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import numpy as np
 
 from ...schemas.common import Diagnostic
 from ...schemas.pattern import PatternData
-from .base import PatternFormat, ascending, check_axis, head, pattern_data
-
-#: Labels that are recognisably 2θ.  Checked first, because "2-Theta Angle
-#: (Degrees)" must not be read as a d axis by the ``d`` in "Degrees".
-_TWO_THETA = re.compile(r"2\s*[-_]?\s*theta|\btth\b|\b2th\b|θ", re.I)
-
-#: Labels that are recognisably **not** 2θ, with what each one is, so the
-#: refusal can say what the file actually holds rather than only what it lacks.
-_OTHER_AXES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"\bq\b|\bq[\s_\-]*\(|q_?(nm|a|å)", re.I), "a scattering vector q"),
-    (re.compile(r"\bd\b[\s_\-]*\(|\bd[\s_\-]*spacing\b|\bd\b\s*$", re.I),
-     "a d-spacing"),
-    (re.compile(r"\bradial|\bpixel|\bchannel\b", re.I), "a detector coordinate"),
-)
+from .base import PatternFormat, ascending, axis_label, check_axis, head, pattern_data
 
 
 def read_chi(path: str | Path, *,
@@ -60,10 +46,9 @@ def read_chi(path: str | Path, *,
                          f"one point; this file has {len(lines)} line(s)")
 
     x_label = lines[1].strip()
-    is_two_theta = bool(_TWO_THETA.search(x_label))
-    other = next((what for label, what in _OTHER_AXES if label.search(x_label)), None)
+    is_two_theta, other = axis_label(x_label)
     check_axis(x_label, path=p, field="the x-axis label on line 2",
-               two_theta=is_two_theta, other=None if is_two_theta else other,
+               two_theta=is_two_theta, other=other,
                remedy=("Converting it needs the wavelength it was integrated at, "
                        "which this file does not carry — so re-integrate on 2θ, "
                        "or convert the axis yourself and write a two-column "

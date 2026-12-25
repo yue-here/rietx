@@ -221,7 +221,8 @@ authority differs per format and is always the field that *means* the axis
 (`.chi`'s line-2 label, `.ras`'s `*MEAS_SCAN_AXIS_X`, `.uxd`'s `_DRIVE`,
 `.xrdml`'s `scan/@scanAxis`, `.raw`'s flagged drive record). So each format
 classifies for itself and passes the verdict in; a sixth adds a vocabulary,
-never a row to a shared table. And where a format states the axis **twice**,
+never a row to a shared table. The two whose field is a line of words, `.chi`'s
+label and `.xy`'s column heading, share `base.axis_label`: one program writes both. And where a format states the axis **twice**,
 both statements are asked and have to agree: `.raw`'s scanned drive is the record that is flagged *and* parked at the
 range's start angle, neither being trusted alone (WP-1047).
 

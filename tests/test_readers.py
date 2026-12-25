@@ -280,6 +280,10 @@ def test_the_chi_point_count_line_is_no_longer_read_as_a_data_point(tmp_path):
     ("Q_A^-1", "scattering vector"),
     ("d (Angstrom)", "d-spacing"),
     ("d-spacing", "d-spacing"),
+    ("2th_rad", "radians"),
+    (r"Scattering angle $2\theta$ ($rad$)", "radians"),
+    ("r_mm", "detector coordinate"),
+    ("Azimuthal Angle (Degrees)", "azimuth"),
 ])
 def test_an_axis_that_is_recognisably_not_two_theta_is_refused(tmp_path, label, what):
     """Reading a q axis as 2θ gives a confident wrong cell from values that
@@ -312,6 +316,92 @@ def test_an_unrecognisable_axis_is_read_as_two_theta_and_says_so(tmp_path):
     assert [d.code for d in notes] == ["PATTERN_X_AXIS_ASSUMED"]
     assert "'Angle'" in notes[0].message
     assert data.metadata["x_label"] == "Angle"   # verbatim, never normalised
+
+
+def _pyfai(path, unit, x, y, *, heading=None):
+    """pyFAI's ``save1D`` layout (``pyFAI/io/integration_writer/default.py``):
+    ``#`` lines on the geometry, the file's own name, the column heading."""
+    lines = ["# == pyFAI calibration ==", "# Distance Sample to Detector: 0.2 m",
+             "# Wavelength: 7.000000e-11 m", "# Mask applied: False",
+             "# Polarization factor: None", "# Normalization factor: 1.0",
+             f"# --> {path.name}",
+             heading or f"#{unit:>14}  {'I':>14}  {'sigma':>14}"]
+    lines += [f"{a:14.6e}  {b:14.6e} {b ** 0.5:14.6e}" for a, b in zip(x, y)]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("unit, what", [
+    ("q_nm^-1", "scattering vector"), ("q_A^-1", "scattering vector"),
+    ("2th_rad", "radians"), ("r_mm", "detector coordinate"),
+    ("d_A", "d-spacing"), ("d*2_A^-2", "1/d²"),
+    ("log10(q.m)_None", "scattering vector"), ("chi_deg", "azimuth"),
+])
+def test_a_pyfai_text_file_not_in_two_theta_is_refused(tmp_path, unit, what):
+    """Q is the default unit of pyFAI's ``integrate1d``, and its text file was
+    read as 2θ with no message: a peak at 20° was read at 31.17°."""
+    x = np.linspace(7.8, 61.4, 50)
+    p = _pyfai(tmp_path / "int.dat", unit, x, np.full(50, 100.0))
+    with pytest.raises(ValueError, match="column heading") as exc:
+        rx.read_pattern(p)
+    assert repr(unit) in str(exc.value) and what in str(exc.value)
+
+
+def test_a_pyfai_text_file_in_degrees_reads_and_an_unknown_unit_says_so(tmp_path):
+    x, y = np.linspace(5.0, 40.0, 50), np.arange(50.0) + 100.0
+    notes: list = []
+    data = rx.read_pattern(_pyfai(tmp_path / "a.dat", "2th_deg", x, y),
+                           diagnostics=notes)
+    assert notes == [] and data.two_theta[-1] == 40.0
+
+    # pyFAI 2025.12 to 2026.9 write the heading's format string where the file
+    # has a σ column, so the unit is in no line of the file
+    lost = "#{str(dim1_unit):14s}  {'I':14s}  {'sigma':14s}"
+    for heading, unit in ((lost, "dim1_unit"), (None, "qip_nm^-1")):
+        notes = []
+        rx.read_pattern(_pyfai(tmp_path / "b.dat", "qip_nm^-1", x, y,
+                               heading=heading), diagnostics=notes)
+        assert [d.code for d in notes] == ["PATTERN_X_AXIS_ASSUMED"]
+        assert unit in notes[0].message
+        # the caller's word settles an unreadable heading
+        notes = []
+        rx.read_pattern(tmp_path / "b.dat", axis="two_theta", diagnostics=notes)
+        assert notes == []
+
+
+@pytest.mark.parametrize("heading, what", [
+    ("# Q (1/A)  I", "scattering vector"), ("Q[nm-1],I(q)", "scattering vector"),
+    ("# d-spacing (A) I", "d-spacing"), ("# 2theta (rad)", "radians"),
+    ("# Q\tI\n# 1/A\tcounts", "scattering vector"),
+    ("# theta I", None), ("# Position\tCounts", None),
+])
+def test_a_column_heading_states_the_axis(tmp_path, heading, what):
+    p = tmp_path / "h.xy"
+    p.write_text(heading + "\n1.0 10\n1.1 12\n1.2 11\n", encoding="utf-8")
+    notes: list = []
+    if what is None:
+        rx.read_pattern(p, diagnostics=notes)
+        assert "PATTERN_X_AXIS_ASSUMED" in [d.code for d in notes]
+        return
+    with pytest.raises(ValueError, match=what):
+        rx.read_pattern(p, diagnostics=notes)
+    with pytest.raises(ValueError, match="contradict"):
+        rx.read_pattern(p, axis="two_theta")
+
+
+@pytest.mark.parametrize("header", [
+    "# 2theta I", "# 2Theta (deg), Intensity (counts)", "# x y", "# Angle Intensity",
+    "# Raw counts", "# Q range 1 to 5 A-1, I think", "# Sample (batch 3)",
+    "# d = 1.54 I = 100", "/*\n# PWDR a.xye Bank 1\n*/",
+    "# Q was not used\n# 2theta  I  esd",
+])
+def test_a_heading_in_two_theta_and_prose_above_the_data_read_in_silence(
+        tmp_path, header):
+    p = tmp_path / "h.xy"
+    p.write_text(header + "\n10.0 10\n10.1 12\n10.2 11\n", encoding="utf-8")
+    notes: list = []
+    assert rx.read_pattern(p, diagnostics=notes).two_theta == [10.0, 10.1, 10.2]
+    assert notes == []
 
 
 def test_the_count_gate_is_what_keeps_an_xy_with_a_prose_header_out(tmp_path):
