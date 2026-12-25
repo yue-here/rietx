@@ -475,6 +475,7 @@ A node that ran no fit replays with status `converged`.
 The channels are the node's own: its range, and the regions it left out.
 A node that does not record its regions is replayed on the ones `data` keeps.
 Where its fit counted others, the result carries `HISTORY_OTHER_CHANNELS`, which gives both Rwp values.
+`RefinementResult.fit_range` is the [record](fit-range.md) that fit made, and `None` where the channels differ or the node ran no fit.
 
 The model is compiled afresh at the node's own values, so the statistics can differ from the node's as-optimised `NodeMetrics.statistics`.
 On the walkthrough's last node the replayed Rwp is 0.0933034 against the node's 0.0933036, a difference of 2.4e-7.

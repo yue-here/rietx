@@ -7708,9 +7708,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "its largest excess over the background envelope, and the "
             "reflections the model put in it or within 3 of their own FWHM of its "
             "edge (`straddle_fwhm`). Facts, with no "
-            "threshold: nothing reads them to decide anything. `None` when the "
-            "result did not come from `fit` or `run_stage`, or came from a "
-            "time-of-flight bank (its cuts are in microseconds)."
+            "threshold: nothing reads them to decide anything. A joint fit has "
+            "one per pattern, on `PatternResult.fit_range`, and `None` here. `None` "
+            "too for a time-of-flight bank (its cuts are in microseconds) and for a "
+            "result no fit made."
         ),
     ),
     "RefinementResult.microstructure": HelpEntry(

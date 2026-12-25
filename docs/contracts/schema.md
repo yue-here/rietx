@@ -1494,3 +1494,8 @@ Also in 0.64 (WP-2073, #1653): ``QPATrajectory`` gains ``mole_fraction``,
 ``element_counts``, one value per point.  The fractions and esds are percentages, the
 unit of ``value``.  Additive and defaulted to empty.  An older build refuses a stored
 trajectory carrying the keys.
+
+Also in 0.64 (#1481): ``PatternResult.fit_range`` is new, the ``FitRange`` record of a joint
+fit's pattern, where ``RefinementResult.fit_range`` stays ``None``.  Additive and defaulted to
+``None``, the 0.25 → 0.26 rule.  An older build refuses a result carrying the key.  ``replay``
+fills ``RefinementResult.fit_range``, which it left ``None``.
