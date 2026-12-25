@@ -250,6 +250,21 @@ Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
 
 ## Handover log
 
+- **2026-12-25** (joint and replayed results, #1481 item 3) — Each pattern of a joint fit now says
+  which part of its file it fitted, and so does a replayed step. A ghostshift runner, on branch
+  `joint-range-1225`.
+  - `PatternResult.fit_range` is the single fit's record under the single fit's name, on the class
+    that holds a joint result's other per-pattern facts. The joint top level stays `None`, as
+    `sigma_rule` and `absorption` do. `for_pattern` carries it, and a CIF written from a joint
+    result with no pattern states the measured range.
+  - A joint fit of one pattern gives the single fit's record to 1e-6, reflections and spans
+    included (`tests/test_joint_fit_range.py`).
+  - `rx.replay` gives the record of the fit that made the step, by the check the GUI's redrawn step
+    already used: the step's R_exp must come out of the channels drawn. It is `None` on an edit
+    node, and on a step older than `RefinementState.excluded_regions` whose channels differ now.
+  - A bank has none in a joint fit, as alone: the record's fields are in degrees 2θ. A record in µs
+    needs new field names, and time of flight is Mike's.
+  *Next:* #1481 items 1 and 2, and task 5 only if ruled.
 - **2026-12-25** — The fit range now has one keyword per unit, as ruled on 2026-12-12 (#2174).
   A time-of-flight bank takes `tof_limits` in µs, any pattern takes `d_limits` in Å, and
   `two_theta_limits` on a bank is refused before any work with the other two named. A ghostshift

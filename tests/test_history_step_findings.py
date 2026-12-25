@@ -162,7 +162,7 @@ def test_replay_says_when_the_channels_changed(absent):
 def test_replay_answers_as_before(absent):
     ref, data, fit = absent
     result = replay(ref.history, ref._head_id, data)
-    assert result.stages == [] and result.fit_range is None
+    assert result.stages == [] and result.fit_range == fit.fit_range
     assert all(r.at_bound is None and r.stderr is None for r in result.parameters)
     # its rows are the declared free set, the held cell included
     assert "phases.1.cell.a" in {r.path for r in result.parameters}

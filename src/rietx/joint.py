@@ -151,6 +151,7 @@ from .refine import (
     _escaped_cell_paths,
     _every_phase_unseen,
     _extra_peak_diagnostics,
+    _fit_range,
     _fitted_scale_theta,
     _fixed_literal_diagnostics,
     _flag_plan,
@@ -2856,6 +2857,15 @@ class JointRefinement:
                                                plan.phase_support_sigma,
                                                significance=significance,
                                                curves=curves)
+            # each pattern's own, as the single fit's: here, where the whole
+            # pattern is at hand (#1481)
+            for h, (hr, theta) in enumerate(zip(
+                    self.result_.patterns, self.mtable.split(outcome.theta),
+                    strict=True)):
+                hr.fit_range = _fit_range(
+                    data[h], limits[h], models[h],
+                    self.mtable.tables[h].decode(theta), hr,
+                    self.mtable.structures[h])
             if leave_one_out and n > 1:
                 self.result_ = self.result_.model_copy(update={
                     "diagnostics": self.result_.diagnostics

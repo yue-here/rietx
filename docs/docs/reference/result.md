@@ -345,6 +345,7 @@ Measured against synthetic refits, the bias a fit absorbs runs 1.06 to 1.5 times
 ## Fit range
 
 A result holds only the channels it fitted. `RefinementResult.fit_range` is a `FitRange` record that says what the limits and excluded regions cut, and its fields are on [The fit range record](fit-range.md).
+A joint fit records one per pattern, on `PatternResult.fit_range`, and leaves the top-level field `None`.
 
 ## Diagnostics
 

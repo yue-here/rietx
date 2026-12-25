@@ -389,6 +389,7 @@ An empty list means an ordinary single-pattern fit.
 | `PatternResult.hump_width_ratios` | each of its declared humps' width in its own instrument's peak widths ([Hump widths](instrument.md#hump-widths)) |
 | `PatternResult.low_angle_residual` | its own residual below the first reflection ([Residual below the first reflection](pattern-diagnostics.md#residual-below-the-first-reflection)) |
 | `PatternResult.overlap_groups` | in a Pawley fit, its own overlapping reflections ([Overlapping reflections of a Pawley fit](derived.md#overlapping-reflections-of-a-pawley-fit)) |
+| `PatternResult.fit_range` | which part of its own file was fitted, and what its limits and excluded regions cut ([The fit range record](fit-range.md)); `None` for a time-of-flight bank |
 | `PatternResult.restraints` | its copy of the structure against every soft restraint ([Soft restraints](#soft-restraints)) |
 | `PatternResult.phase_agreement` | its R<sub>Bragg</sub> and R<sub>F</sub>, per phase |
 | `PatternResult.diagnostics` | what that pattern reported |
@@ -404,7 +405,7 @@ The pooled figure describes neither.
 `RefinementResult.geometry` is `None` for a joint fit, which builds no bonding table ([Rigid bodies](#rigid-bodies)).
 
 `RefinementResult.for_pattern` returns a single-pattern view of one pattern.
-Its curves, statistics, ticks, radiation, phase quantities, absorption record, air-scatter share and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
+Its curves, statistics, ticks, radiation, phase quantities, absorption record, air-scatter share, fit range and diagnostics move to the top level and `patterns` is cleared, so `result.for_pattern(0).plot()` and a report built from it work per pattern.
 The view's `parameters` keep the shared rows and that pattern's own rows.
 Its own rows lose their `pattern.<h>.` prefix, so they are spelled as a single fit spells them.
 Every other pattern's rows are dropped.

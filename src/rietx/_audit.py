@@ -6163,6 +6163,8 @@ ROWS: tuple[Row, ...] = (
                   "cut (sigma_rule.n_nonpositive_excluded counts those channels); "
                   "for d_limits it holds the degrees schemas.pattern.fit_window made of them, "
                   "and the Å are not kept; a time-of-flight bank has no such record; "
+                  "a joint fit writes the same record per pattern "
+                  "(PatternResult.fit_range, #1481), and a replayed step's is its fit's; "
                   "the record moves no value and gates nothing. The file's range, the limits "
                   "and regions as asked and as applied, and each unfitted span's share of "
                   "the file's counts are arithmetic on the pattern")),
