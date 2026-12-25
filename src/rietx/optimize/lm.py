@@ -234,6 +234,8 @@ _ON_FACE = 1e-9
 #: (W's floor and the Γ_G² row at U = V = 0).  Anything larger takes the exact
 #: constrained step.  Seven decades under the guards' own tolerance
 #: (``strategy.staged.STEPHENS_CONE_TOL``, ``RESOLUTION_CONE_TOL``, 1e-9).
+#: ``params.vector.landed`` reads it too: a tied value a solve leaves this
+#: little past its bound is stored on the bound.
 _ROW_ROUNDING = 1e-12
 #: the fraction of the way to its face a step may take an
 #: :attr:`LinearInequality.interior` row, from a point inside it: the

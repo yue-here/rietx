@@ -74,6 +74,7 @@ from .vector import (
     check_wavelength_freedom,
     is_literal_path,
     is_variable_path,
+    landed,
     unknown_paths_among,
 )
 
@@ -2115,7 +2116,9 @@ class MultiParameterTable:
             for h, (t, pairs) in by_h.items():
                 e = self._entry(h, t)
                 k = const * self._scale(h, t)
-                implied = k + sum(c * self._entry(h, s).value for s, c in pairs)
+                parts = [c * self._entry(h, s).value for s, c in pairs]
+                implied = landed(k + sum(parts), e.lo, e.hi,
+                                 abs(k) + sum(map(abs, parts)))
                 if not (e.lo <= implied <= e.hi):
                     f = self._scale(h, t)
                     raise ValueError(f"the tie puts {target}={implied / f:g} outside "
@@ -2250,9 +2253,12 @@ class MultiParameterTable:
                     f"{target!r} is shared and the formula reads a variable per "
                     "pattern; make the target a row per pattern too with "
                     "Declaration(per_pattern=[...])")
-            value = float(expr.evaluate(
-                {n: self._entry(h, f"vars.{n}").value for n in expr.names}))
+            at = {n: self._entry(h, f"vars.{n}").value for n in expr.names}
+            value, slopes = expr.gradient(at, list(expr.names))
             e = self._entry(h, t)
+            value = landed(float(value), e.lo, e.hi, sum(
+                abs(float(g) * at[n])
+                for g, n in zip(slopes, expr.names, strict=True)))
             if not math.isfinite(value):
                 raise ValueError(f"the expression {text!r} gives {target}={value} "
                                  "at the variables' present values; set them "

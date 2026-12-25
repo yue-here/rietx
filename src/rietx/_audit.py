@@ -11053,7 +11053,10 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-05"),
     Row("rietx.optimize.lm._ROW_ROUNDING", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: rounding of the row's own evaluation, 4.5e3 eps, seven decades "
-                  "under the guards' 1e-9 (docstring)")),
+                  "under the guards' 1e-9 (docstring). Second use (WP-2018, 2026-12-25): "
+                  "params.vector.landed stores a tied value on the bound it crossed by at most "
+                  "this times the sum of its terms' sizes; of 48000 synthetic constrained solves "
+                  "started on a face the farthest past it was 1.2e-14 of that sum")),
     Row("rietx.optimize.qpa.BRINDLEY_MU_R_FENCE", "constant", tier=2, value=0.05,
         evidence=("Brindley (1945) Phil. Mag. 36, 347: medium powders mu*D <= 0.1, D = 2R; FullProf"
                   " manual's QPA section gives the same classes (checked: FullProf_Manual.pdf, 0.01"

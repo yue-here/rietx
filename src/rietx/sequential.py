@@ -859,7 +859,7 @@ def _carry_into(structure: Structure, instrument: Instrument,
     table.set_vary(["*"], False)
     resolved = table.decode(np.zeros(0))
     for e in table.entries:
-        e.value = resolved[e.path]
+        e.value = table._landed(e, resolved[e.path], resolved)
     table.apply_to_models(structure, instrument)
     return displaced
 

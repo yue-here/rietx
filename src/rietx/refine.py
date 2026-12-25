@@ -184,6 +184,7 @@ from .params.vector import (
     cell_ran_away,
     is_literal_path,
     is_variable_path,
+    landed,
     retired_spelling,
 )
 from .report.distortion import distortion_totals as _distortion_totals
@@ -6838,7 +6839,7 @@ class Refinement:
         table = self._working_table()
         for path, (terms, offset) in spec.items():
             entry = self._tie_entry(table, path, role="target")
-            implied = offset
+            implied, size = offset, abs(offset)
             for source, scale in terms:
                 if path == source:
                     raise ValueError(f"{path!r} cannot be tied to itself")
@@ -6852,8 +6853,9 @@ class Refinement:
                         if len(terms) == 1 else
                         f"the term on {source!r} has coefficient 0, so this "
                         f"tie does not depend on it; drop the term")
-                implied += scale * self._tie_entry(
-                    table, source, role="source").value
+                term = scale * self._tie_entry(table, source, role="source").value
+                implied, size = implied + term, size + abs(term)
+            implied = landed(implied, entry.lo, entry.hi, size)
             if not (entry.lo <= implied <= entry.hi):
                 raise ValueError(
                     f"the tie puts {path}={implied:g} outside its bounds "
