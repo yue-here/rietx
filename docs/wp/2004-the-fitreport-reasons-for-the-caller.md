@@ -369,6 +369,7 @@ changed. The records that said `FLOOR_HIT` always fires there are corrected. WP-
 - *Seen, not changed.* `profile_interval` on such an area takes the two-sided threshold, so its upper limit is a
   little larger than on a floor that `at_bound` reports.
 - *Data.* Synthetic, and one start of nine on GSAS-II's fluorapatite. The guide's start moves to 60.1° on `ahead-offset-presets`.
+- *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite): docs, audit, manual, skill, extra-peak and bound files, 1167 passed, 2 skipped. CI's lints pass and `tests.reader_output` is unchanged against stack 16.
 
 
 ### 2026-12-25 (strain stop) — the strain check stops later, for about the same wait (ghostshift runner, branch `partly-covered-1225`, on stack 14)
