@@ -19,6 +19,10 @@ sign, so a bound that held the answer read ``at_bound=False``.  Checked here:
 * a tied occupancy that rounds past its limit is stored on the limit, from an
   ordinary fit, a fit started again, a joint one, a series and a declaration,
   and one past it by more than rounding is refused as before;
+* ``solver="trf"`` holds no limit of a tie with several sources, and its refusal
+  names the solver that does;
+* a free row whose limits leave it one value is refused by name before the
+  solve, whichever way the limits round, and never from ``set_vary``;
 * an undetermined limit reads ``at_bound=None`` in a result, a joint one and a
   history step, and raises no finding.
 """
@@ -562,3 +566,132 @@ def test_a_value_past_its_limit_by_more_than_rounding_is_refused():
     _fill(ref)
     with pytest.raises(ValueError, match="its own bounds"):
         ref.set_values({OCC.format(0): 0.5 + 1e-10})
+
+
+def _half_and_half():
+    """Zr and Ca half each, with noise that puts Zn 5 % under 0."""
+    tt = np.arange(8, 90, 0.03)
+    y0 = np.asarray(rx.Refinement(_site((0.5, 0, 0.5)), _xray(),
+                                  history=False).predict(tt))
+    k = 2e4 / y0.max()
+    y = np.random.default_rng(0).poisson(y0 * k + 100) / k
+    return rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
+                          sigma=(np.sqrt(np.maximum(y * k, 1)) / k).tolist())
+
+
+def _sum_to_one(occ, solver, free, fit=rx.Refinement, instrument=None):
+    """Zn = 1 - Zr - Ca, each species' floor 0, and a plan whose second stage
+    frees the species ``free``."""
+    structure = _site(occ)
+    for atom in structure.phases[0].atoms[:3]:
+        atom.occ.min = 0.0
+    ref = fit(structure, instrument or _xray(), solver=solver)
+    ref.tie(OCC.format(1), {OCC.format(0): -1.0, OCC.format(2): -1.0}, offset=1.0)
+    return ref, rx.RefinementPlan(stages=[
+        rx.Stage("s", BASE), rx.Stage("o", BASE + [OCC.format(j) for j in free])])
+
+
+def _joint(occ, solver, free):
+    return _sum_to_one(occ, solver, free, rx.joint.JointRefinement,
+                       [_xray(), _xray()])
+
+
+def _stages(ref):
+    return [n.action.name for n in ref.history.nodes.values()
+            if n.action.kind == "stage"]
+
+
+def test_trf_refuses_past_a_shared_limit_and_names_the_solver_that_holds_it():
+    data, start = _half_and_half(), (0.34, 0.33, 0.33)
+    ref, plan = _sum_to_one(start, "trf", (0, 2))
+    with pytest.raises(ValueError, match="its own bounds.*Refit with solver='lm'"):
+        ref.fit(data, plan=plan, telemetry=False)
+    # the stage before it is kept, in the model and in the history
+    assert _stages(ref) == ["s"]
+    assert ref.structure.phases[0].scale.value != 1.0
+    assert ref.structure.phases[0].atoms[0].occ.value == 0.34
+
+    joint, plan = _joint(start, "trf", (0, 2))
+    with pytest.raises(ValueError, match="Refit with solver='lm'"):
+        joint.fit([data, data], plan=plan)
+
+    ref, plan = _sum_to_one(start, "lm", (0, 2))        # what it says to do
+    zn = ref.fit(data, plan=plan, telemetry=False).parameter(OCC.format(1))
+    assert 0.0 <= zn.value < 1e-8 and zn.at_bound is True
+
+
+def test_a_refusal_the_other_solver_would_not_avoid_names_none():
+    # an edit is no solver's answer
+    ref, _ = _sum_to_one((0.5, 0.0, 0.5), "trf", (0, 2))
+    ref.set_vary([OCC.format(0), OCC.format(2)], True)
+    with pytest.raises(ValueError, match="its own bounds") as said:
+        ref.set_values({OCC.format(0): 0.6})
+    assert "solver" not in str(said.value)
+
+    # a tie with one free source is held by the box in both
+    structure = _site((0.1, 0.0, 0.1))
+    table = ParameterTable(structure, _xray())
+    table.set_vary([OCC.format(2)], True)
+    table.set_tie(OCC.format(0), AffineTie(terms=((OCC.format(2), -1.0),), const=0.2))
+    table.entries[table._paths[OCC.format(0)]].value = -0.1
+    with pytest.raises(ValueError, match="its own bounds") as said:
+        table.apply_to_models(structure, _xray(), solver="trf")
+    assert "solver" not in str(said.value)
+
+
+@pytest.mark.parametrize("solver", ["lm", "trf"])
+def test_a_free_row_with_no_room_is_refused_by_name(solver):
+    data = _counted()
+    # a full site of Zr, and the stage frees Ca without it
+    ref, plan = _sum_to_one((1.0, 0.0, 0.0), solver, (2,))
+    with pytest.raises(ValueError) as said:
+        ref.fit(data, plan=plan, telemetry=False)
+    text = str(said.value)
+    assert text.startswith(f"stage 'o' frees {OCC.format(2)}, whose limits leave it")
+    assert f"{OCC.format(0)} is fixed in this stage. Free {OCC.format(0)} too" in text
+    assert _stages(ref) == ["s"]
+
+    joint, plan = _joint((1.0, 0.0, 0.0), solver, (2,))
+    with pytest.raises(ValueError, match=f"frees {OCC.format(2)}.*in pattern 0"):
+        joint.fit([data, data], plan=plan)
+
+    # no tie, and equal limits
+    ref = rx.Refinement(_site((0.5, 0, 0.5)), _xray(), history=False, solver=solver)
+    ref.structure.phases[0].cell.a = rx.Parameter(value=4.2, min=4.2, max=4.2)
+    with pytest.raises(ValueError, match=r"cell\.a, .*\[4\.2, 4\.2\]\. Widen"):
+        ref.fit(data, plan=rx.RefinementPlan(stages=[
+            rx.Stage("c", BASE + ["phases.*.cell.*"])]), telemetry=False)
+
+
+def test_freeing_the_partner_gives_the_row_its_room():
+    ref, plan = _sum_to_one((1.0, 0.0, 0.0), "lm", (0, 2))
+    result = ref.fit(_counted(), plan=plan, telemetry=False)
+    assert result.parameter(OCC.format(2)).value > 0.99
+
+
+def _meeting(z, *, zn_floor=0.0):
+    """Zr at ``z`` on a floor of ``z``, Ca at 1 - z, and Zn what they leave."""
+    table = ParameterTable(_site((z, 0.0, 1.0 - z)), _xray())
+    for j, floor in enumerate((z, zn_floor, 0.0)):
+        table.entries[table._paths[OCC.format(j)]].lo = floor
+    table.set_tie(OCC.format(1), AffineTie(
+        terms=((OCC.format(0), -1.0), (OCC.format(2), -1.0)), const=1.0))
+    return table
+
+
+def test_limits_that_meet_contradict_nothing_whichever_way_they_round():
+    """A rounding made the two limits cross for some of these, and ``set_vary``
+    then called them irreconcilable, before Ca could be freed too."""
+    crossed = 0
+    for z in np.arange(1, 100) / 100:
+        crossed += z > 1.0 - (1.0 - z)
+        table = _meeting(float(z))
+        table.set_vary([OCC.format(0)], True)
+        (lo,), (hi,) = table.bounds()
+        assert lo <= z <= hi and hi - lo < 1e-15
+        table.set_vary([OCC.format(2)], True)
+        assert table.bounds()[1][0] == pytest.approx(1.0)
+    assert crossed
+
+    with pytest.raises(ValueError, match="cannot be reconciled"):
+        _meeting(0.4, zn_floor=0.1).set_vary([OCC.format(0)], True)

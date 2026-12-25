@@ -160,9 +160,11 @@ The anchor is the coordinate as it stood when the tie was declared.
 That holds at every rebuild for as long as the tie is declared, so a second `Refinement.fit` reports the amplitude the first one did.
 
 A dependent's bounds carry onto its source exactly where the tie has one source, which is every tie rietx derives and most that anyone writes.
-With several sources the allowed region is a slanted boundary, and the solver can only be given a range.
-It is given the smallest range containing every allowed point, which rules out no answer you asked for and can leave a corner where two sources together push the dependent outside its bounds.
-If a fit lands in that corner, writing the values back to the models refuses, naming the parameter, its bounds and the tie that drove it.
+With several sources the default solver holds the dependent's bounds inside each step.
+`solver="trf"` cannot, so two sources together can push the dependent outside, and the fit then refuses to write the values back.
+The refusal names the parameter, its bounds, the tie and the solver.
+A stage that frees a row whose limits leave it one value is refused before its solve: free the row it trades with too, widen a bound, or fix it.
+The default solver keeps such a row at that value instead when the stage frees more than 128 columns.
 
 ## A child refined on its mode amplitudes
 

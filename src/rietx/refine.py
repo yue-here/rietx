@@ -5901,7 +5901,7 @@ class Refinement:
             table.add_parameter(f"{VAR_PREFIX}{name}", prm.value, vary=prm.vary,
                                 lo=prm.min, hi=prm.max, unit=prm.unit)
 
-    def _write_back(self, table: ParameterTable) -> None:
+    def _write_back(self, table: ParameterTable, solver: str | None = None) -> None:
         """``apply_to_models``, plus the one thing it structurally cannot do.
 
         ``ParameterTable.apply_to_models`` writes values back by walking the
@@ -5923,9 +5923,12 @@ class Refinement:
         path, so a second copy on the register would have no reader.  A
         parameter nothing writes is the shape WP-1076 removes, and one added
         here would fail no test.
+
+        ``solver`` is the driver whose answer ``table`` holds, for a refusal's
+        message.
         """
         before = coordinate_snapshot(self.structure)
-        table.apply_to_models(self.structure, self.instrument)
+        table.apply_to_models(self.structure, self.instrument, solver=solver)
         # a coordinate written within reach of a special position renumbers
         # its DOFs, and the constraints must follow wherever it was written
         # (#1014, round 5)
@@ -7653,7 +7656,7 @@ class Refinement:
         here too, a held z read as y and was dropped (WP-2418).
         """
         held = list(self._held)
-        self._write_back(table)
+        self._write_back(table, self._solver)
         self._held = held
         self._record_free_paths(table)
 
@@ -8155,7 +8158,8 @@ class Refinement:
         # its windows sized from the block it will start at.
         strain_moved: dict[str, float] = {}
         while True:
-            self._write_back(table)
+            # the last stage's answer too, where no history step wrote it back
+            self._write_back(table, self._solver)
             # the moment frames are frozen per stage like the rest, and from the
             # cell this stage starts at: a β the last stage moved leaves the table
             # reading the moment DOFs in the old frame and the compile building a

@@ -1113,6 +1113,33 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-25 (two refusals over tied limits, a ghostshift runner)** — The two points the next entry left
+  open now say what to do. No fit that finished changes. Branch `trf-ties-1225`, on `tied-bound-1225`.
+  - *What trf did.* Zr and Ca half each, with Zn = 1 - Zr - Ca: noise put Zn at -0.014 to -0.050 in 4 of 5
+    fits, and the write-back refused each. Fits whose answer is inside the limits agree with LM. The message
+    named the row, the limit and the tie, and nothing of the solver. The earlier stages are kept, in the
+    model and the history. A joint fit raises too, and a series drops the pattern.
+  - *Now* it adds that trf cannot hold that limit and the default can. The sentence comes only for a row LM
+    would hold: never for an edit, a tie with one free source or a formula.
+  - *What a row with no room did.* A stage that frees Ca on a site full of Zr, with Zr fixed, was refused in
+    one of three wordings, by solver and rounding, and most named no parameter. `min == max` does the same.
+    One message now names the stage, the row, the limits and the fixed row it trades with.
+  - *Where it asks.* `least_squares._refuse_no_room`, at the start of the solve, with the drivers' own test,
+    so it adds no threshold. Two limits that meet no longer raise from `set_vary` when they round past each
+    other (2 of 9 splits), which stopped a caller who would free the partner next.
+  - *Settled by Claude, blind check agreed on both.* (1) Say it better. Refusing every such trf fit before
+    work (WP-2302) would also refuse the ones that finish. Finishing with a warning, as the Stephens block
+    does, needs a model that can hold the value, and a `Parameter` checks its bounds. scipy's TRF takes only
+    a box, and a change of variables would move the numbers it is kept to reproduce. (2) Refuse by name.
+    The alternative was to hold the row and record it. The likeliest way in is a forgotten partner, and a
+    held row would hide that. Refusing before the first stage saves little, since earlier stages are kept.
+  - *Differs from the check:* it would also refuse the one LM fit in nine that finishes because its two
+    limits round 5.6e-17 apart. That fit is left alone.
+  - *Open:* past 128 free columns the default solver takes a row with equal limits and finishes, and a tied one
+    reads `at_bound=False` with an esd, though its limits set it. Shown by lowering the cut; no real fit seen.
+  - *Manual:* `parameter-table.md` said no solver holds a tie with several sources, stale since WP-1325.
+  - *Gates:* GATES
+
 - **2026-12-25 (a tied value a rounding past its limit, a ghostshift runner)** — A fit no longer dies on its
   own rounding where a tied parameter ends on its limit. Branch `tied-bound-1225`, on `small-defects-1225`.
   - *The point that showed it.* `profile_fraction`'s fourth point in the two-phase fit of the entry below now
@@ -1137,9 +1164,9 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
   - *`at_bound` reads the same.* Starts that round either side of the limit give the same flag and finding.
   - *One warning goes with it.* `PARAMETRIC_OUT_OF_RANGE` no longer names a linear equation's or a formula's
     target that crossed its range by rounding, since that value now sits on the limit.
-  - *Open, not rounding:* `solver="trf"` holds no limit of a tie with several sources. In that corner its answer
+  - *Not rounding, answered in the entry above:* `solver="trf"` holds no limit of a tie with several sources. In that corner its answer
     ends 1e-11 to 0.7 past, and the fit is refused after the solve (64 of 72 with unit coefficients).
-  - *Open, not rounding:* a stage that frees a parameter its ties leave no room raises before the solve, under
+  - *Not rounding, answered in the entry above:* a stage that frees a parameter its ties leave no room raises before the solve, under
     both solvers ("cannot be reconciled", or scipy's "strictly less"). Example: Zr on a floor of 0.4 with Ca
     held at 0.6 and the site full.
   - *A limit on a formula's row still ends a profile's side on `"error"`.* The reach of a pin is a linear

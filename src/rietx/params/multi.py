@@ -2948,19 +2948,34 @@ class MultiParameterTable:
                                             else chart)
         return combined
 
-    def apply_to_models(self) -> None:
+    def no_room(self, path: str) -> str:
+        """:meth:`ParameterTable.no_room` for a joint column, read from a
+        pattern whose own table leaves the row none, else from the first that
+        holds it."""
+        held = [(h, self._unscope(h, path)) for h in range(len(self.tables))]
+        held = [(h, p) for h, p in held if p in self.tables[h].free_paths]
+        for h, p in held:
+            lo, hi = self.tables[h].free_bounds()[p]
+            if lo >= hi:
+                break
+        else:
+            h, p = held[0]
+        return f"in pattern {h}, {self.tables[h].no_room(p)}"
+
+    def apply_to_models(self, solver: str | None = None) -> None:
         """Each pattern's table into its own model copies.
 
         A parametric or expression target the coefficients put past its own
         bounds is written at the bound it crossed (``clamp``): the fit
         finishes, and ``PARAMETRIC_OUT_OF_RANGE`` reports the value the
-        equation gave it, which this table keeps (WP-1325).
+        equation gave it, which this table keeps (WP-1325).  ``solver`` is
+        :meth:`ParameterTable.apply_to_models`'s.
         """
         for h, table in enumerate(self.tables):
             targets = {r.target for r in (*self.parametric, *self.expressions)
                        if h in r.patterns}
             table.apply_to_models(self.structures[h], self.instruments[h],
-                                  clamp=targets)
+                                  clamp=targets, solver=solver)
 
     def reframe_moments(self) -> list[str]:
         """:meth:`ParameterTable.reframe_moments` per pattern, at a stage start.
