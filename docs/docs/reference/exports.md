@@ -122,12 +122,16 @@ pawley = refinement.evaluate(data, mode="pawley")
 ```
 
 Unasked, `mode` is the refinement's own: the last fit's, or Rietveld before one.
-So is `two_theta_limits`: the last fit's range, or the whole pattern before a fit, as `Refinement.run_stage` reads it, so the statistics are comparable with the fit's own.
+So is the range: the last fit's, or the whole pattern before a fit, as `Refinement.run_stage` reads it, so the statistics are comparable with the fit's own.
+It takes [the three range keywords `fit` takes](../guides/range.md), `two_theta_limits`, `tof_limits` and `d_limits`.
 To evaluate the whole pattern after a restricted fit, pass its two ends.
 It runs the plan of one stage that frees nothing, `RefinementPlan(stages=[Stage("evaluate", [])])`, on a private copy of the refinement.
 Calling `Refinement.fit` with that plan gives the same answer, but it writes history nodes and replaces `result_`.
 In Le Bail and Pawley mode the intensities are still extracted at the current cell and profile, because nothing else supplies them.
 Under Pawley the intensity block is free during that extraction, so `Statistics.n_free_parameters` counts it.
+
+A time-of-flight bank is evaluated the same way, in Rietveld mode only.
+Its pattern must state its `intensity_basis`, as for a fit.
 
 A phase that states a cell and no atoms has no intensities in Rietveld mode, so `Refinement.evaluate`, `Refinement.predict`, `replay` and every fit refuse it by name.
 Pass `mode="pawley"` or `mode="lebail"`, or call `Refinement.reflection_table` with the pattern for the positions alone.
@@ -156,7 +160,7 @@ background = refinement.background(data)
 `Refinement.reflection_table` returns one row per emission line and reflection of every phase.
 With no argument it lists the last fit's rows.
 Given a pattern, `refinement.reflection_table(data)`, it needs no fit: the rows are those of `Refinement.evaluate` on that pattern, so a tick list before a fit needs no extinction rule of its own.
-It takes the same `mode` and `two_theta_limits` as `Refinement.evaluate`, with the same defaults, so after a fit both forms list the reflections of the fitted range; it writes nothing.
+It takes `mode`, `two_theta_limits` and `tof_limits` as `Refinement.evaluate` does, with the same defaults, so after a fit both forms list the reflections of the fitted range; it writes nothing.
 
 Given a range and no pattern, it lists where a structure's reflections fall and how strong they are, for instance to lay a candidate phase's ticks over a pattern before adding it:
 
@@ -189,7 +193,7 @@ The call raises `ValueError` before any work in these cases.
 | the mode is Le Bail or Pawley, given or left by the last fit | `mode="rietveld"` lists what the atoms give; the pattern, or no argument, gives the fitted intensities |
 | a phase has `intensities="pawley"` | set it to `"structure"`, or pass the pattern |
 | a cell-only phase from `lebail_scaffold`, whose one atom is a placeholder | give it its atoms, or pass the pattern with `mode="lebail"` |
-| a time-of-flight instrument | the rows of a fit on the bank |
+| a time-of-flight instrument | pass the bank's pattern |
 
 A phase holding extracted intensities with no value for some reflection of the range is refused too: ask for a range inside the one they were extracted over.
 A range with no reflection returns an empty list and warns.

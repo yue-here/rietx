@@ -1444,6 +1444,8 @@ def _two_arm_entries(tof_pattern, structure, instrument):
          lambda: ref.run_stage(tof_pattern, rx.Stage(name="s", turn_on=["*.scale"]))),
         ("Refinement.predict()", lambda: ref.predict(tof_pattern)),
         ("Refinement.suggest()", lambda: ref.suggest(tof_pattern)),
+        ("Refinement.evaluate()", lambda: ref.evaluate(tof_pattern)),
+        ("Refinement.reflection_table()", lambda: ref.reflection_table(tof_pattern)),
         ("Refinement.cherry_pick()", lambda: ref.cherry_pick("n0001", tof_pattern)),
         ("write_refinement_cif()",
          lambda: rx.write_refinement_cif(None, structure, instrument, "never.cif",

@@ -328,10 +328,10 @@ pull `alpha1` down.
       runs each post-fit verb on a fitted bank.
       *(2026-12-09, this WP's second PR: `ReflectionRow.tof`, a bank's own
       CSV columns, and `plot_result(x_axis=None)` reading `result.axis`.)*
-- [ ] `Refinement.evaluate(data)` and `reflection_table(data)` on a bank's
-      pattern, with no fit. Both refuse it by name today (`require_two_theta`).
-      A fit's own empty stage already evaluates a bank, so the door is what
-      is left. *(Found 2026-12-22, PR #2135.)*
+- [x] `Refinement.evaluate(data)` and `reflection_table(data)` on a bank's
+      pattern, with no fit. Both refused it by name (`require_two_theta`).
+      A fit's own empty stage already evaluates a bank, so the door was what
+      was left. *(Found 2026-12-22, PR #2135; built 2026-12-25.)*
 - [x] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
       (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
       *(PR #2079, Mike's: an `ESD` record states no basis.)*
@@ -388,6 +388,22 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-25** — A starting model on a time-of-flight bank can now be looked at without fitting
+  it. `Refinement.evaluate(data)` and `reflection_table(data)` refused a bank's pattern, and now
+  give what they give on a scan (branch `tof-evaluate-1225`, a ghostshift runner).
+  *How.* Both ask for a matched pair and a stated `intensity_basis`, as `fit` does, and run the
+  empty stage a fit already ran on a bank. Both take `tof_limits`.
+  *Checked.* At a fit's answer the curve, σ, the ticks, the rows and every statistic that does
+  not count the free parameters are equal, to the bit. That holds with and without a history, for both bases, a limited range,
+  an excluded region, a Lorentzian profile, a declared window slack, and absorption with extinction.
+  *One number moved.* With `history=False` and a last stage declaring `window_slack_deg`,
+  `predict(data)` dropped the slack and missed `y_calc` by up to 0.0064 counts. It no longer does.
+  *Still refused on a bank:* `background(data)`, `qpa(data)`, and `reflection_table` over a range
+  with no pattern. The joint fit has no `evaluate` for a scan or a bank.
+  Gates (Windows x86-64, py3.12 `[dev]`, no full suite): the time-of-flight files, the files that read an
+  evaluation, a table, a report or a suggestion, slow rows included, and the tree-wide checks: 4352 passed,
+  11 skipped. CI's lints pass and the manual builds.
 
 - **2026-12-25** — A time-of-flight fit refused for too many reflections now says so in flight
   times. The message printed a wavelength and a 2θ the user never set, and advised changing them.

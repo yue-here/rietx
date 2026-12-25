@@ -455,6 +455,8 @@ def test_an_undeclared_bank_is_refused_before_any_work(tmp_path):
              "Refinement.predict() on a bare flight-time array with no "
              "fitted pattern to take a basis from")
     _refused(lambda: ref.suggest(data), "Refinement.suggest()")
+    _refused(lambda: ref.evaluate(data), "Refinement.evaluate()")
+    _refused(lambda: ref.reflection_table(data), "Refinement.reflection_table()")
     _refused(lambda: compile_tof_model(silicon(), bank(), data),
              "compile_tof_model()")
 

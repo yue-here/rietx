@@ -3734,11 +3734,12 @@ def _compile_cut(model: CompiledModel) -> dict[str, float]:
     """``model``'s peak cut and restraint weight as ``compile_model`` keywords:
     the area fraction its windows drop and their slack, as the compile resolved
     them, and c_w.  A time-of-flight bank has no such cut (its windows are
-    sized per side by the compiler, in every stage), so it records the weight
-    alone and a grid compiles at the bank's own defaults."""
+    sized per side by the compiler, in every stage), so it records the weight,
+    and the slack in µs where a stage declared one."""
     weight = {"restraint_weight_scale": model.restraint_weight_scale}
     if _is_tof(model):
-        return weight
+        return weight if model.window_slack_us is None else {
+            "window_slack_deg": model.window_slack_us, **weight}
     return {"window_area_tol": model.window_area_tol,
             "window_slack_deg": model.window_slack_deg, **weight}
 
@@ -10732,6 +10733,7 @@ class Refinement:
     # ------------------------------------------------------------------
     def evaluate(self, data: PatternData, *, mode: Mode | None = None,
                  two_theta_limits: tuple[float, float] | None = None,
+                 tof_limits: tuple[float, float] | None = None,
                  d_limits: tuple[float, float] | None = None
                  ) -> RefinementResult:
         """The result a fit would report at the current values, without a fit.
@@ -10739,15 +10741,19 @@ class Refinement:
         Parameters
         ----------
         data
-            The pattern to evaluate the model on. It needs a 2θ column.
+            The pattern to evaluate the model on: a 2θ scan, or a time-of-flight
+            bank's with a ``neutron_tof`` instrument.
         mode
             ``"rietveld"``, ``"lebail"`` or ``"pawley"``. ``None`` is the working
             state's: the last run's, the checked-out node's, or ``"rietveld"``
             before any.
         two_theta_limits
-            ``(low, high)`` in degrees 2θ, the range the statistics cover. With
-            ``d_limits`` ``None`` too it is the working state's: the last run's, the
+            ``(low, high)`` in degrees 2θ, the range the statistics cover. With no
+            range given it is the working state's: the last run's, the
             checked-out node's, or the whole pattern before any.
+        tof_limits
+            The same in µs, for a time-of-flight bank, which refuses
+            ``two_theta_limits``.
         d_limits
             The same in Å (:meth:`fit`).
 
@@ -10800,12 +10806,15 @@ class Refinement:
         """
         if mode is not None:
             check_mode(mode)
-        require_two_theta(data, "Refinement.evaluate()", instrument=self.instrument)
+        require_matched_axis(data, "Refinement.evaluate()",
+                             instrument=self.instrument)
+        require_intensity_basis(data, "Refinement.evaluate()")
         _refuse_without_phases(self.structure, "evaluate")
         _refuse_without_atoms(self.structure, mode or self._mode, "evaluate()")
         limits = fit_window(data, "Refinement.evaluate()",
                             instrument=self.instrument,
-                            two_theta_limits=two_theta_limits, d_limits=d_limits)
+                            two_theta_limits=two_theta_limits,
+                            tof_limits=tof_limits, d_limits=d_limits)
         return self._evaluated(data, mode, limits).result_
 
     def _evaluated(self, data: PatternData, mode: Mode | None,
@@ -11664,7 +11673,8 @@ class Refinement:
 
     def reflection_table(self, data: PatternData | None = None, *,
                          mode: Mode | None = None,
-                         two_theta_limits: tuple[float, float] | None = None
+                         two_theta_limits: tuple[float, float] | None = None,
+                         tof_limits: tuple[float, float] | None = None
                          ) -> list["ReflectionRow"]:
         """Every (emission line, reflection) as typed rows: a fit's, a pattern's or a 2θ range's.
 
@@ -11681,6 +11691,9 @@ class Refinement:
             ``(low, high)`` in degrees 2θ. With ``data`` it is read as
             :meth:`evaluate` reads it. Alone, it lists the reflections in that
             range at the current values, with no pattern and no fit needed.
+        tof_limits
+            ``(low, high)`` in µs, for a time-of-flight bank's ``data``, read as
+            :meth:`evaluate` reads it. A bank lists no range without a pattern.
 
         Notes
         -----
@@ -11716,9 +11729,8 @@ class Refinement:
         reflections just outside the data, whose tails reach it, so in Rietveld
         mode the row at 100 may be one of those.  Coincident reflections stay
         separate rows.
-        Nothing on this refinement is written or replaced.  Both argument forms
-        are a scan's: a bank's is refused by name, as :meth:`evaluate` refuses
-        it.
+        Nothing on this refinement is written or replaced.  A range with no
+        pattern is a scan's: a bank is refused by name, and takes its pattern.
         """
         from .io.exporters import reflection_table
 
@@ -11729,13 +11741,23 @@ class Refinement:
                 f"reflection_table() takes a PatternData first, not "
                 f"{type(data).__name__}. A 2θ range is passed by name: "
                 f"reflection_table(two_theta_limits=(low, high)).")
+        if data is None and tof_limits is not None:
+            raise ValueError(
+                "Refinement.reflection_table(): tof_limits needs the bank's "
+                "pattern: ref.reflection_table(data, tof_limits=(low, high)). "
+                "With no argument the rows are the last fit's.")
         if data is None and two_theta_limits is not None:
             return self._rows_in_range(mode, two_theta_limits)
         if data is not None:
-            require_two_theta(data, "Refinement.reflection_table()",
-                              instrument=self.instrument)
+            require_matched_axis(data, "Refinement.reflection_table()",
+                                 instrument=self.instrument)
+            require_intensity_basis(data, "Refinement.reflection_table()")
             _refuse_without_phases(self.structure, "reflection_table")
-            return self._evaluated(data, mode, two_theta_limits).reflection_table()
+            # no instrument, so a refusal offers no d_limits: this call takes none
+            limits = fit_window(data, "Refinement.reflection_table()",
+                                two_theta_limits=two_theta_limits,
+                                tof_limits=tof_limits)
+            return self._evaluated(data, mode, limits).reflection_table()
         if mode is not None:
             raise ValueError(
                 "reflection_table(mode=...) with no range would need the pattern "
@@ -11764,8 +11786,13 @@ class Refinement:
         """
         from .io.exporters import _with_relative_intensity, reflection_table
 
-        require_two_theta(None, "Refinement.reflection_table()",
-                          instrument=self.instrument)
+        if self.instrument.source.kind == "neutron_tof":
+            raise ValueError(
+                "Refinement.reflection_table(): two_theta_limits is a window in "
+                "degrees 2θ, and this instrument is a time-of-flight bank, whose "
+                "reflections are placed by flight time. Pass the bank's pattern: "
+                "ref.reflection_table(data), or ref.reflection_table(data, "
+                "tof_limits=(low, high)) in µs.")
         _refuse_without_phases(self.structure, "reflection_table")
         try:
             lo, hi = (float(x) for x in limits)

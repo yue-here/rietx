@@ -463,6 +463,10 @@ class CompiledTOFModel:
     #: tolerance a stage **ran** at, read off the model it ran on.
     lorentz_window_tol: float | None = None
 
+    #: The slack in µs a caller declared for every window side, or ``None`` for
+    #: the per-reflection default, so a later compile can take the same.
+    window_slack_us: float | None = None
+
     restraints: object | None = None
     restraint_weight_scale: float = 1.0
     #: Pawley is not wired on this arm (see :func:`compile_tof_model`); the
@@ -1743,6 +1747,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         lorentz_window_tol=(None if profile_kind == "gaussian"
                             else TOF_WINDOW_AREA_TOL if lorentz_tol is None
                             else lorentz_tol),
+        window_slack_us=(None if window_slack_us is None
+                         else float(window_slack_us)),
     )
 
 

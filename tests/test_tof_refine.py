@@ -1470,6 +1470,122 @@ def test_every_post_fit_verb_runs_on_a_fitted_bank(tof_fit, tmp_path):
                for s in block.find_loop("_atom_type_scat_source"))
 
 
+# ------------------------------------- the model read at its values (WP-2328)
+def _start_models():
+    """The fit's starting models: cell 0.5 % out, half the scale."""
+    structure = silicon(a=A_GEN * 1.005)
+    structure.phases[0].scale.value = 6.0
+    instrument = bank(tzero=TZERO_GEN - 20.0)
+    instrument.background.coefficients[0].value = 40.0
+    return structure, instrument
+
+
+#: ``Statistics`` fields that count the free parameters, so a fit's differ from
+#: an evaluation's on a scan too.  Every other field must be equal.
+_COUNT_THE_FREE = {"rexp", "chi2", "gof", "rwp_without_phases",
+                   "n_free_parameters", "max_shift_over_esd"}
+
+
+def test_a_bank_is_evaluated_before_any_fit(tmp_path):
+    """``evaluate(data)`` and ``reflection_table(data)`` on a bank are an empty
+    stage's answer, as on a scan, and leave the refinement as it was."""
+    from pathlib import Path
+
+    data = _synthetic_pattern()
+    ref = rx.Refinement(*_start_models(), history=tmp_path / "h.jsonl")
+    before = [(p.path, p.value, p.vary) for p in ref.parameters()]
+    result, rows = ref.evaluate(data), ref.reflection_table(data)
+    assert [(p.path, p.value, p.vary) for p in ref.parameters()] == before
+    assert ref.result_ is None and ref.history is None
+    assert not (tmp_path / "h.jsonl").exists()
+
+    fitted_ref = rx.Refinement(*_start_models(), history=False)
+    fitted = fitted_ref.fit(
+        data, plan=rx.RefinementPlan(stages=[rx.Stage("evaluate", [])]),
+        telemetry=False)
+    assert result.axis == "tof" and result.tof == data.tof
+    assert result.two_theta is None
+    for name in ("statistics", "y_calc", "y_background", "sigma", "ticks",
+                 "tick_hkl", "parameters"):
+        assert getattr(result, name) == getattr(fitted, name), name
+    assert result.statistics.n_free_parameters == 0
+    assert all(p.esd is None for p in result.parameters)
+    # the starting model is far off, so an evaluation that had fitted would show
+    assert result.statistics.rwp > 0.5
+    assert rows and rows == fitted_ref.reflection_table()
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    result.plot(out / "evaluate_a_bank_before_any_fit.png")
+
+
+@pytest.mark.parametrize("case", ["density", "counts", "limits", "excluded",
+                                  "lorentzian", "slack", "absorbing"])
+@pytest.mark.parametrize("history", [False, True])
+def test_a_bank_evaluated_at_a_fits_answer_is_the_fit(case, history):
+    """Equal, never close: the curve, σ, the ticks, every statistic that does
+    not count the free parameters, and the reflection rows."""
+    data, kw = _synthetic_pattern(), {}
+    structure, instrument = _start_models()
+    plan = _tof_plan()
+    if case in ("counts", "excluded", "absorbing"):
+        data = data.model_copy(update={"intensity_basis": "counts"})
+    if case == "limits":
+        kw["tof_limits"] = (12000.0, 40000.0)
+    elif case == "excluded":
+        data.excluded_regions = [(21000.0, 22000.0)]
+    elif case == "lorentzian":
+        instrument.source.profile_tof.gam1.value = 8.0
+        # a coarse answer stage: a result is still measured on 1e-4 windows
+        plan.stages[-1].lorentz_window_tol = 1e-2
+    elif case == "slack":
+        # without a history this slack was dropped, by predict on a grid too
+        plan.stages[-1].window_slack_deg = 300.0
+    elif case == "absorbing":
+        instrument.geometry.capillary_radius_mm = 3.0
+        structure.phases[0].extinction = P(value=50.0, min=0.0)
+        plan.stages[-1].turn_on.append("phases.*.extinction")
+    ref = rx.Refinement(structure, instrument, history=history)
+    fitted = ref.fit(data, plan=plan, telemetry=False, **kw)
+    result = ref.evaluate(data)
+    assert ref.result_ is fitted
+    for name in ("tof", "y_calc", "y_background", "sigma", "ticks", "tick_hkl"):
+        assert getattr(result, name) == getattr(fitted, name), name
+    ours, theirs = result.statistics.model_dump(), fitted.statistics.model_dump()
+    assert {k for k in ours if ours[k] != theirs[k]} <= _COUNT_THE_FREE
+    assert ref.reflection_table(data) == ref.reflection_table()
+    if case != "excluded":    # a bare grid with a gap reads a wide channel (#2594)
+        assert ref.predict(np.array(fitted.tof)).tolist() == fitted.y_calc
+
+
+def test_a_banks_evaluation_takes_its_window_in_microseconds(tof_fit):
+    ref, _result = tof_fit
+    data = _synthetic_pattern()
+    limits = (12000.0, 30000.0)
+    inside = ref.evaluate(data, tof_limits=limits)
+    assert (inside.tof[0], inside.tof[-1]) == limits
+    source = ref.instrument.source
+    d = tuple((t - source.tzero.value) / source.difc.value for t in limits)
+    assert ref.evaluate(data, d_limits=d).statistics.n_points == pytest.approx(
+        inside.statistics.n_points, abs=1)
+    rows = ref.reflection_table(data, tof_limits=limits)
+    assert 0 < len(rows) < len(ref.reflection_table(data))
+    degrees = {"two_theta_limits": (20.0, 120.0)}
+    with pytest.raises(ValueError) as caught:
+        ref.evaluate(data, **degrees)
+    assert str(caught.value) == (f"Refinement.evaluate(): {_DEGREES_ON_A_BANK}, "
+                                 "or d_limits=(low, high) in Å.")
+    # this call takes no window in Å, so its refusal offers none
+    with pytest.raises(ValueError) as caught:
+        ref.reflection_table(data, **degrees)
+    assert str(caught.value) == (
+        f"Refinement.reflection_table(): {_DEGREES_ON_A_BANK}.")
+    # and a window with no pattern is a scan's: a bank's needs its channels
+    for window in (degrees, {"tof_limits": limits}):
+        with pytest.raises(ValueError, match=r"ref\.reflection_table\(data"):
+            ref.reflection_table(**window)
+
+
 def test_predict_evaluates_on_a_flight_time_grid(tof_fit):
     ref, result = tof_fit
     grid = np.linspace(TOF_LO, TOF_HI, 500)
