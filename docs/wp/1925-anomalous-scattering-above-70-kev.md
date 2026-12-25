@@ -202,6 +202,12 @@ names the workaround, and the 3-70 keV tests are unchanged.
   table for the other elements, which moves the fraction further off in four of the five cases, because the
   errors no longer partly cancel; refuse the recipe, which would refuse a file main reads today.
 
+  *Generality review:* the row is now of the third kind (the missing pair is a fact outside the file), and says what
+  the synthetic runs do not show: no measured pattern, and no cost outside 3 to 200 keV.
+
+  *For the maintainer.* What the reader does on an edge is unchanged and stays open: f = f₀ for every element, the table
+  kept for the other elements, or a refusal. A measured pattern of a weighed mixture on an edge would decide it.
+
 - **2026-12-25** — f′ and f″ reach 200 keV, on branch `dispersion-high-1225` off
   `stack/2026-12-25-c4aacd-16`, by a ghostshift runner. The ghostshift lead opens the PR.
 

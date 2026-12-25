@@ -4147,7 +4147,7 @@ ROWS: tuple[Row, ...] = (
         grounds='The same split GSAS-II makes in its own profile evaluation.',
         response='info',
         responds='note the axial apertures are the even split, as GSAS-II evaluates them'),
-    Row("RECIPE_DISPERSION_DECLINED", "code", tier=1, ambiguity=1,
+    Row("RECIPE_DISPERSION_DECLINED", "code", tier=1, ambiguity=3,
         evidence=('read recipe._decline_dispersion_off_table: fires only when dispersion(sym, lam) raises '
                   'ValueError for a species of the structure (the bundled table spans 3-200 keV, '
                   'WP-1925, and holds no value inside an absorption-edge interval) and sets '
@@ -4160,15 +4160,20 @@ ROWS: tuple[Row, ...] = (
                   'edge of the first phase (2026-12-25, an estimated pair for that element as the '
                   'truth): bcc Fe beside NiO reads 5.2 wt% for a true 10.8, or 7.1 with Biso free '
                   '(2.2 for a true 0.5 A^2, GoF 1.09); CoO beside Cu 48.8 for 65.9, LaB6 beside BaO '
-                  '10.7 for 12.3, W beside NiO 30.5 for 34.9. The pair given restores each to 0.1 '
-                  'wt%. Keeping the table for the other elements, with f = f0 on the edge one, '
-                  'moves the fraction further off in 4 of 5 cases, so the reader does not '
+                  '10.7 for 12.3, W beside NiO 30.5 for 34.9, W beside Pb 9.1 for 10.4. The pair '
+                  'that made each pattern restores it, which checks the way back and nothing more. '
+                  'Keeping the table for the other elements, with f = f0 on the edge one, moves the '
+                  'fraction further off in 4 of the 5, where two errors no longer partly cancel. No '
+                  'measured pattern was tried, and no cost outside 3-200 keV was measured '
                   '(tests/test_recipe.py::test_dispersion_is_declined_off_the_table_and_said, '
                   '::test_dispersion_is_declined_on_an_absorption_edge, '
                   '::test_the_way_back_from_an_absorption_edge_is_the_one_named, '
                   '::test_dispersion_stays_on_inside_the_table)'),
-        grounds=("No tabulated value exists there; the decline is exactly the table's own "
-                 'exception.'),
+        grounds=("That the table has no value is exact: the code fires on the table's own "
+                 'exception. The missing pair is a fact outside the file, so the recipe is read with '
+                 'f = f0 and the cost is stated. A refiner with the pair would supply it, and a '
+                 "direct fit refuses. Turning the covered elements off too is rietx's own choice, "
+                 'and rests on the five synthetic mixtures.'),
         response='warning',
         responds=("supply f' and f'' through Dispersion.overrides, as the message spells out, "
                   'before quoting a weight fraction, scale, occupancy or Biso'),
