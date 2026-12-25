@@ -322,7 +322,9 @@ unrelated cubic one.
 *Waiting on Mike:* scale it as ruled, scale it but never under half the line width, or keep 0.08° and say where the
 count holds. The lean is the second. The half is rietx's own number, and nothing between a half and a whole was tried.
 
-*Not run:* the benchmark. No engine, gate or rank moved.
+*Gates* on stack 14 at `20aced86b` (Windows, `[dev]`): 5662 passed, 10 skipped and 5 xfailed in the fast rows of the indexing,
+bank, report, magnetic, Pawley, tree-wide and docs files. CI's lints pass.
+*Not run:* the slow rows of `test_acceptance_indexing.py`, and the benchmark. No engine, gate or rank moved.
 
 ### 2026-12-24 — four of Mike's rulings built: coarse and four-line lists are searched
 
