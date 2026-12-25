@@ -21,6 +21,9 @@ profile the two-sided interval is then the fitted value ± √c esd.
 
 - **Interior row**: two-sided, c = χ²₁ quantile at ``level`` (3.84 at 95 %),
   one end on each side.
+- **Row in a tie with bounded dependents**: a side also ends where no values
+  of the rows beside it keep every dependent inside its bounds, and each refit
+  starts from values that do (:mod:`.pinned_start`, WP-2018).
 - **Row on its bound**: one-sided.  The bound is one end.  The other is where
   Δχ² reaches c = χ²₁ quantile at 2·``level`` − 1 (2.71 at 95 %), because
   under Self & Liang's mixture P(T > c) = ½·P(χ²₁ > c).  A row that reads
@@ -94,6 +97,7 @@ from ..schemas.interval import (
     ParameterIntervalPoint,
 )
 from .fraction_profile import data_chi2, head_restored
+from .pinned_start import pinned_start, shares_a_bound, tied_reach
 from .staged import BOUND_HIT_ESD_FRAC
 
 #: A moment's two angle DOFs (polar, azimuth): the paths whose interval walk
@@ -311,7 +315,9 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
           points: list[ParameterIntervalPoint], *, record: bool = True,
           cancel=None, limit_stop: IntervalStop = "bound",
           frozen: tuple[str, ...] = (), split_turn: str | None = None,
-          displacement: bool = False) -> tuple[float | None, IntervalStop]:
+          displacement: bool = False,
+          esd: dict[str, float | None] | None = None
+          ) -> tuple[float | None, IntervalStop]:
     """One side: bracket the root by doubling steps, then solve it with Brent.
 
     ``record`` is :meth:`~rietx.refine.Refinement._trial`'s: ``False`` refits
@@ -329,6 +335,9 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
     to zero.  A probe then writes the difference from where the trial stands:
     writing the value itself adds the fit's own step, and each earlier
     probe's, to the coordinate again (WP-2418).
+    ``esd``, the fit's esd per path, is given where ``path`` shares a tie with a
+    bounded dependent: a refit then starts with the rows beside it moved too,
+    where the bound needs that (:func:`~.pinned_start.pinned_start`).
 
     **A first probe already past the threshold steps back in** (WP-2060).
     The step is the esd, and an esd measures the curvature at the fit, which
@@ -394,7 +403,9 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             # leave the atom where the last probe moved it.
             trial, at = fresh(), start
         try:
-            trial.set_values({path: v - at if displacement else v})
+            to = v - at if displacement else v
+            trial.set_values({path: to} if esd is None
+                             else pinned_start(trial, path, to, esd))
             at = v
         except ProjectInUseError:
             raise                     # says nothing about this value
@@ -609,8 +620,20 @@ def profile_interval(refinement, data, path: str, *,
     # what the fit's answer stage held, kept held by every refit
     frozen = tuple(p for p in held if p != here)
     split_turn = _pinned_turn(table, here, frozen)
+    # the limit its ties leave the row, where that is nearer than its own.  The
+    # solver stops a tied row a rounding inside its bound, so the fit can stand
+    # that much past the limit read here, and is then on it
+    limits = {-1: lo, 1: hi}
+    shares = shares_a_bound(table, here)
+    for sign in (-1, 1):
+        if sign in ends or not shares:
+            continue
+        move = max(sign * tied_reach(table, here, sign, unit=step, held=frozen), 0.0)
+        if move < sign * (limits[sign] - row.value):
+            limits[sign] = row.value + sign * move
+            half_turn.discard(sign)
     with head_restored(refinement, writes=record):
-        for sign, limit in ((-1, lo), (1, hi)):
+        for sign, limit in limits.items():
             if sign in ends:
                 continue
             ends[sign] = _walk(refinement, data, here, row.value, sign, limit,
@@ -620,7 +643,9 @@ def profile_interval(refinement, data, path: str, *,
                                frozen=frozen, split_turn=split_turn,
                                displacement=(here in table.anchored_dof_paths
                                              or table._body_increment_kind(here)
-                                             is not None))
+                                             is not None),
+                               esd=({p.path: p.stderr for p in result.parameters}
+                                    if shares else None))
 
     lowest = min([chi2_fit, *(p.chi2 for p in points if p.chi2 is not None)])
     (lower, lower_stop), (upper, upper_stop) = ends[-1], ends[1]

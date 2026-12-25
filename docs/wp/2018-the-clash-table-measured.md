@@ -83,9 +83,9 @@ measuring, and drop a pair one of these changes dissolved, saying why.
   *Judged on stack 14* (`generality-review`): `BOUND_HIT_COS_MIN` and `BOUND_HIT_ESD_FRAC` hold. `lm._ON_FACE` has a
   second use here, the zero test on a multiplier, which its audit row did not say and nobody had measured. On 2987
   random corners no flag moves between 1e-12 and 1e-7, one moves at 1e-6 and 50 at 1e-4. The row says so now.
-  *Not fixed:* `profile_interval` finds no far end for a species in such a three-way tie. A probe
-  starts with the other two where the fit left them, so the tied one starts below its floor, and the
-  refit refuses it (`upper_stop="error"`).
+  *Left open there, fixed 2026-12-25:* `profile_interval` found no far end for a species in such a
+  three-way tie. A probe started with the other two where the fit left them, so the tied one started
+  below its floor, and the refit refused it (`upper_stop="error"`). § Handover log, 2026-12-25.
 - **2026-12-23, on PR #2523: the rigid-body check counts the parameters that were held.** Its
   Hamilton test takes that count in the number of parameters added and in its denominator, so
   `RIGID_BODY_MISFIT` can fire where it did not. No case in the test suite does. The PR's own entry
@@ -1112,6 +1112,30 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 - `docs/milestones/generality.md`, the plan review's clash-table requirement.
 
 ## Handover log
+
+- **2026-12-25 (the interval of a parameter in a three-way tie, a ghostshift runner)** — Three occupancies
+  tied to fill one site now each get both ends from `profile_interval`. Branch `small-defects-1225`.
+  - *Two causes.* (1) A refit pinned one species and started the others where the last solve left them. With
+    Zn = 1 − Zr − Ca at its floor of 0, raising Zr made Zn negative, and the model refused it. (2) Nothing
+    knew that Zr's floor and Zn's floor also stop Ca at 0.9, so a probe above that was refused too.
+  - *Fix.* `strategy/pinned_start.py`. A pin that would push a tied row past its bound also moves the free
+    rows it shares the tie with, by the least number of esds that keeps every bound. The limit a tie leaves a
+    parameter ends its side with `"bound"`. Any other pin starts as it did.
+  - *Known answer.* Which species is tied is bookkeeping, and tying Ca already worked. The two agree on the
+    far end: 0.1007772 both ways for Zr, on a floor of 0.1. Over 12 noise draws and both floors they differ by
+    at most 8e-4 of the interval, and no side ends on an error.
+  - *Sibling fixed.* `profile_fraction` pins a width the same way. In a two-phase fit with a width tied to two
+    others, the point at 0.1° had an error and now has a fraction. *Read and left:* `compare_rivals` and the
+    co-sited moment tests set a null or their own starts.
+  - *Seen, not touched.* A solve that starts on a tied row's bound can end 5.6e-17 past it, and the write-back
+    then refuses the answer (`writing … back to the model breaks its own bounds`). It cost one other point of
+    that same `profile_fraction`, before and after. `tied_bound_inequalities` drops its margin for a start
+    inside it, so an ordinary fit restarted from such an answer could raise the same way.
+  - *Settled by Claude:* `"bound"` covers a limit set by a tie, with no new word in `IntervalStop`. The
+    alternative was an error that says why. No threshold and no public name is added. A blind check agreed,
+    provided the manual says what is not covered: a tie written with `expression=`. The same limit ends a
+    side with `"bound"` when the tie is linear and with `"error"` when it is an expression (measured).
+  - *Not run:* `generality-review`. No audit row changed, and the new module has no constant.
 
 - **2026-12-24 (PR #2268 merged, by Mike, in PR #2615)** — A phase the data cannot see now gets one
   warning, and a width that a constraint holds is named. #2268 was the last of the four follow-ups

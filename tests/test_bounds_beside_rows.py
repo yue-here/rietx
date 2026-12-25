@@ -11,7 +11,9 @@ sign, so a bound that held the answer read ``at_bound=False``.  Checked here:
 * a row the limits already imply leaves the limits' own answer alone;
 * a site whose three occupancies are tied to fill it, with only one species in
   the data: the free species on its limit is reported whichever is tied, and
-  its profile interval opens on the right side;
+  its profile interval has both ends, the ones the same site gives with Ca tied;
+* a species that others' limits stop ends its interval there, and a profile's
+  refit starts with every occupancy inside its limits;
 * a step returned to in the history gives every interval the fit gave, a held
   phase's among them;
 * an undetermined limit reads ``at_bound=None`` in a result, a joint one and a
@@ -29,6 +31,7 @@ import pytest
 
 import rietx as rx
 from rietx.optimize import lm
+from rietx.strategy.pinned_start import pinned_start, tied_reach
 
 OUT = Path(__file__).parent / "output"
 
@@ -182,9 +185,10 @@ def _counted():
                           sigma=(np.sqrt(np.maximum(y * k, 1)) / k).tolist())
 
 
-def _tied_to_fill(tied, *, beside=(), history=False):
+def _tied_to_fill(tied, *, floored=None, beside=(), history=False):
     """The refinement with species ``tied`` making up the site, its plan, and
-    the free species' occupancies, the one not in the data first."""
+    the free species' occupancies, the one not in the data first.  ``floored``
+    is the species kept above ``FLOOR``, that one by default."""
     tied = SPECIES.index(tied)
     free = [j for j in range(3) if j != tied]
     structure = _site((0.34, 0.33, 0.33))
@@ -192,7 +196,8 @@ def _tied_to_fill(tied, *, beside=(), history=False):
     ref = rx.Refinement(structure, _xray(), history=history)
     for j in range(3):
         ref.structure.phases[0].atoms[j].occ.min = 0.0
-    ref.structure.phases[0].atoms[free[0]].occ.min = FLOOR
+    floor = free[0] if floored is None else SPECIES.index(floored)
+    ref.structure.phases[0].atoms[floor].occ.min = FLOOR
     ref.tie(OCC.format(tied), {OCC.format(j): -1.0 for j in free}, offset=1.0)
     base = ["phases.*.scale", "instrument.background.c*",
             *(f"phases.{i}.cell.*" for i in range(1, 1 + len(beside)))]
@@ -221,16 +226,95 @@ def test_the_free_species_on_its_limit_is_reported_whichever_is_tied(site):
     assert hit.where == [path] and hit.value > 0.0
 
 
-def test_its_profile_interval_opens_away_from_the_limit(site):
-    ref, _, data, path = site
+def test_its_profile_interval_has_the_end_the_site_gives_with_ca_tied(site):
+    """Which species is tied is bookkeeping: the three sum to one either way.
+    With Ca tied, raising the limited species lowers Ca and meets no limit.
+    With another tied, that one is on its floor and Ca is a free row beside it,
+    so a refit from the fit's own values started below the floor and was
+    refused: the side ended on ``"error"``."""
+    ref, result, data, path = site
     interval = ref.profile_interval(data, path)
-    assert interval.one_sided
+    assert interval.one_sided and all(p.error is None for p in interval.points)
     assert interval.lower == FLOOR and interval.lower_stop == "bound"
-    # the other end is looked for above.  A probe starts with the other two
-    # occupancies where the fit left them, summing past one, so the tied one
-    # starts below its floor, the refit refuses it and no end is found
-    assert interval.points and all(p.value > FLOOR for p in interval.points)
-    assert interval.upper_stop != "bound"
+    assert interval.upper_stop == "threshold" and interval.fit_is_minimum
+
+    j = next(k for k in range(3) if OCC.format(k) == path)
+    twin, plan, _ = _tied_to_fill("Ca", floored=SPECIES[j])
+    twin.fit(data, plan=plan, telemetry=False)
+    same = twin.profile_interval(data, path)
+    assert same.upper_stop == "threshold"
+    # over 12 noise draws the two differ by at most 8e-4 of the interval
+    assert interval.upper - FLOOR == pytest.approx(same.upper - FLOOR, rel=1e-2)
+
+
+def test_a_side_the_ties_stop_ends_on_their_limit(site):
+    """Ca is at 0.9 with the other two on their limits, so it can go no higher.
+    Its own ``max`` says nothing of that, and the pin above it was refused."""
+    ref, result, data, _ = site
+    interval = ref.profile_interval(data, OCC.format(2))
+    assert interval.lower_stop == "threshold" and interval.upper_stop == "bound"
+    assert interval.upper == pytest.approx(1.0 - FLOOR, abs=1e-8)
+    assert interval.upper >= interval.value
+    assert all(p.error is None for p in interval.points)
+
+
+def test_a_side_walks_to_the_limit_its_ties_set():
+    """Ca may not go under 0.8995, so the limited species stops at 0.1005, short
+    of the 0.10078 where the data would stop it."""
+    data = _counted()
+    ref, plan, (path, ca) = _tied_to_fill("Zn")
+    ref.structure.phases[0].atoms[2].occ = rx.Parameter(value=0.9, min=0.8995)
+    for atom, occ in zip(ref.structure.phases[0].atoms, (FLOOR, 0.0), strict=False):
+        atom.occ.value = occ
+    ref.fit(data, plan=plan, telemetry=False)
+    interval = ref.profile_interval(data, path)
+    assert interval.upper_stop == "bound"
+    assert interval.upper == pytest.approx(0.1005, abs=1e-8)
+    (probe,) = interval.points
+    assert probe.value == interval.upper
+    assert 0.0 < probe.delta_chi2 < interval.delta_chi2_cut
+
+
+def _unfitted():
+    """Zr at 0.34 and Ca at 0.33, both free, with Zn = 1 - Zr - Ca."""
+    ref, _, (path, ca) = _tied_to_fill("Zn")
+    ref.set_vary([path, ca], True)
+    return ref, path, ca
+
+
+def test_the_reach_of_a_pin_is_what_the_others_leave_it():
+    ref, path, ca = _unfitted()
+    table = ref._working_table()
+    # up to a full site, with Zn and Ca both at 0.  Down there is no tied limit
+    # but Zn's own max, which nobody set
+    assert tied_reach(table, path, 1, unit=0.01) == pytest.approx(0.66, abs=1e-8)
+    assert tied_reach(table, path, -1, unit=0.01) == -np.inf
+    # with Ca kept fixed, Zn alone gives way
+    assert tied_reach(table, path, 1, unit=0.01, held=[ca]) == pytest.approx(0.33, abs=1e-8)
+    # a row in no tie has none
+    assert tied_reach(table, "phases.0.scale", 1, unit=1.0) == np.inf
+
+
+def test_a_pins_neighbours_move_only_where_a_limit_needs_them_to():
+    ref, path, ca = _unfitted()
+    trial = ref._trial()
+    trial._pin([path])
+    assert pinned_start(trial, path, 0.6, {}) == {path: 0.6}     # Zn takes it
+    start = pinned_start(trial, path, 0.9, {})
+    assert start == {path: 0.9, ca: pytest.approx(0.1, abs=1e-8)}
+    trial.set_values(start)                 # every occupancy inside its limits
+    zn = trial.structure.phases[0].atoms[1].occ.value
+    assert 0.0 <= zn < 1e-8
+    # with Ca pinned too, no free row is left to move
+    trial = ref._trial()
+    trial._pin([path, ca])
+    assert pinned_start(trial, path, 0.9, {}) == {path: 0.9}
+    # nothing leaves room for 1.2, and the refusal is the model's as before
+    trial = ref._trial()
+    trial._pin([path])
+    assert pinned_start(trial, path, 1.2, {}) == {path: 1.2}
+    with pytest.raises(ValueError, match="its own bounds"):
+        trial.set_values({path: 1.2})
 
 
 def test_a_step_returned_to_gives_the_intervals_the_fit_gave():

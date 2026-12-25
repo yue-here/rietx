@@ -511,6 +511,8 @@ The two factors put the threshold on the scale of the esds, so on a quadratic pr
 
 Each side steps out by 1, 2, 4, … esd until χ² passes the threshold, then solves for the end to a thousandth of an esd.
 A side that reaches the parameter's own limit first reports the limit as its end.
+A tied dependent's limits count too: with three occupancies tied to fill one site, a species cannot rise past the point where the others are at their floors.
+The limits of a row that follows an expression are not counted, so a side that breaks one stops on `"error"`.
 Each pinned value is refitted until its χ² stops falling, up to four times, because a stage keeps the peak windows it sized when it started.
 `max_refits` caps each side at {{ PARAMETER_INTERVAL_MAX_REFITS }} refits by default.
 Every refit runs on a branch, so the working state, `Refinement.result_` and the history's head are left as they were.
@@ -547,7 +549,7 @@ A fit must have run, and the path must have been free in it; a tied, locked or f
 | Stop | Means |
 |---|---|
 | `"threshold"` | χ² rose by the threshold, and the end is that point |
-| `"bound"` | the side reached the parameter's own limit first, and the end is the limit; a one-sided interval's bounded end reads this |
+| `"bound"` | the side reached the parameter's own limit first, or the one its ties leave it, and the end is the limit; a one-sided interval's bounded end reads this |
 | `"refits"` | the side ran out of refits, and has no end |
 | `"error"` | a refit raised, and the side has no end |
 

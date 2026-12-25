@@ -77,9 +77,10 @@ PARAMETER_INTERVAL_STOP_TOL = 0.1 * PARAMETER_INTERVAL_CHI2_TOL
 
 #: Why one side of the interval stopped.  ``"threshold"``: the data's χ² rose
 #: by the threshold, and the end is that root.  ``"bound"``: the side reached
-#: the parameter's own limit first, so the end is the limit; a one-sided
-#: interval's bounded end always reads this.  ``"refits"``: the side spent
-#: its refit budget before it could say either, and has no end.
+#: the parameter's own limit first, or the one a tie's bounded dependent leaves
+#: it, so the end is the limit; a one-sided interval's bounded end always reads
+#: this.  ``"refits"``: the side spent its refit budget before it could say
+#: either, and has no end.
 #: ``"error"``: a refit raised, or the refits stepping back toward the fit
 #: did not come back down to its χ² (WP-2060), and the side has no end; the
 #: last point's ``error`` says which.  ``"period"``: a
