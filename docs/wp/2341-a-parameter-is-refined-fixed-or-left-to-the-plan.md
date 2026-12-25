@@ -1156,6 +1156,8 @@ The trial now frees it, as the caller's next stage does.
   to offer. A blind check, given the evidence without a pick, chose the same and found the glob and the button. It hangs on `run_stage`
   counting as a plan, which waits on Yue: a "no" there reverses this too.
 - *Seen, not changed.* A glob whose every match the caller fixed is not refused. The trial frees nothing and reports no gain.
+- *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite): flags, suggestions, refits, reports, the GUI server and the tree-wide
+  checks, slow rows included: 4472 passed, 5 skipped. CI's lints pass, the manual builds, and `tests.reader_output` is unchanged.
 
 ### 2026-12-25 (fourth, ghostshift runner) — a profile interval writes no step for a file's flags
 
