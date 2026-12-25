@@ -19,6 +19,22 @@ correction is included** — they showed Cromer-Liberman's relativistic term
 Cromer-Liberman with the same correction from an independent code path, and
 agrees with this table to 1e-4 e in f′ for every element checked including U.
 
+**Above 70 keV**, where the Cromer-Liberman tabulation ends, the values come
+from ``f1f2_EPDL2025_high.dat`` and reach 200 keV (WP-1925).  f″ there is the
+optical theorem applied to the photoelectric cross section of EPDL2025, the
+photon library of Lawrence Livermore National Laboratory.  f′ is its
+Kramers-Kronig integral, subtracted once at 70 keV::
+
+    f″(E) = σ_photo(E) / (2·r_e·λ)
+    f′(E) = f′_CL(E₀) + K(E) − K(E₀),   E₀ = 70 keV
+    K(E)  = (2/π) P∫ ω·f″(ω) / (E² − ω²) dω
+
+The constant is the last Cromer-Liberman row, so f′ has no step at 70 keV and
+carries the same Kissel-Pratt limit on both sides.  Kissel's S-matrix factors,
+an independent calculation, agree to 1.0 % in f″ and, away from an edge, to
+0.12 e in f′ over Z = 3-92 (``tests/test_dispersion_high_energy.py``).  No
+measured f′ or f″ above 70 keV has been compared.
+
 Cromer-Liberman is chosen for two reasons, neither of which is "best
 available".  It is the crystallographic *reference* calculation — what
 *International Tables* Vol. C §4.2.6 tabulates and what GSAS-II computes at
@@ -39,8 +55,7 @@ Its known weaknesses, recorded so they are not rediscovered as bugs:
   caller who wants to ask.
 * **It produces occasional spurious f′** at the extremes of its range;
   xraylarch, which ships both, recommends Chantler over it wherever the two
-  differ.  Between edges in the 3–70 keV powder band the two agree closely,
-  which is the regime this package models.
+  differ.  Between edges in the 3–70 keV powder band the two agree closely.
 
 **Edges are not interpolated across.**  f″ falls smoothly with energy between
 edges and jumps by nearly an order of magnitude at one (Fe K: 0.47 → 3.95 e
@@ -53,6 +68,10 @@ Reference
 Cromer, D. T. & Liberman, D. (1970). *J. Chem. Phys.* **53**, 1891–1898.
 Cromer, D. T. & Liberman, D. (1981). *Acta Cryst.* **A37**, 267–268.
 Kissel, L. & Pratt, R. H. (1990). *Acta Cryst.* **A46**, 170–175.
+Kissel, L., Zhou, B., Roy, S. C., Sen Gupta, S. K. & Pratt, R. H. (1995).
+*Acta Cryst.* **A51**, 271–288 (the dispersion integral and its limit).
+Cullen, D. E., Hubbell, J. H. & Kissel, L. (1997). *EPDL97*, UCRL-50400 vol. 6
+rev. 5; the data used are EPDL2025, <https://nuclear.llnl.gov/EPICS/>.
 """
 
 from __future__ import annotations
@@ -66,7 +85,9 @@ import numpy as np
 from .._about import DATA_PACKAGE as _DATA_PACKAGE
 from .attenuation import _HC_EV_ANGSTROM
 
-_DATA_FILE = "f1f2_CromerLiberman.dat"
+#: In energy order: the second file continues each element's grid above the
+#: first's last row, 70 keV.
+_DATA_FILES = ("f1f2_CromerLiberman.dat", "f1f2_EPDL2025_high.dat")
 
 #: Z = 1, 2 are absent from the Cromer-Liberman tabulation.  Hydrogen and
 #: helium have no absorption edge anywhere in the X-ray band (the H K edge is
@@ -82,18 +103,17 @@ _ZERO_DISPERSION = frozenset({"H", "D", "He"})
 #: declines and says so) strips it with ``str.removesuffix``.  The cost of
 #: the escape is stated as it is: ``refine._dispersion_diagnostics`` reads
 #: this same table, so out of band DISPERSION_NEGLECTED names every element
-#: and sizes none (WP-2005; the table's extension is WP-1925's).
+#: and sizes none (WP-2005).
 OUT_OF_BAND_ESCAPE = (
     "; set `instrument.source.dispersion = None` to use f = f0 there "
     "(DISPERSION_NEGLECTED then names the elements and cannot size the "
-    "neglect: it reads this same table, WP-1925), or supply a measured pair "
+    "neglect: it reads this same table), or supply a measured pair "
     "through the source's dispersion overrides")
 
 
-@lru_cache(maxsize=1)
-def _load_table() -> dict[str, np.ndarray]:
-    """Parse the DABAX extract into {element: (n, 3) [E_eV, f′, f″]}."""
-    text = (resources.files(_DATA_PACKAGE) / _DATA_FILE).read_text(encoding="utf-8")
+def _read_blocks(name: str) -> dict[str, np.ndarray]:
+    """Parse one DABAX-layout file into {element: (n, 3) [E_eV, f′, f″]}."""
+    text = (resources.files(_DATA_PACKAGE) / name).read_text(encoding="utf-8")
     table: dict[str, np.ndarray] = {}
     element: str | None = None
     rows: list[list[float]] = []
@@ -109,8 +129,15 @@ def _load_table() -> dict[str, np.ndarray]:
     if element is not None and rows:
         table[element] = np.array(rows, dtype=np.float64)
     if not table:
-        raise RuntimeError("failed to parse the Cromer-Liberman f′/f″ table")
+        raise RuntimeError(f"failed to parse the f′/f″ table {name}")
     return table
+
+
+@lru_cache(maxsize=1)
+def _load_table() -> dict[str, np.ndarray]:
+    """{element: (n, 3) [E_eV, f′, f″]} over 3-200 keV, the two files joined."""
+    low, high = map(_read_blocks, _DATA_FILES)
+    return {sym: np.vstack([grid, high[sym]]) for sym, grid in low.items()}
 
 
 def normalize_element(species: str) -> str:
@@ -162,8 +189,8 @@ def _table_for(sym: str) -> np.ndarray:
     table = _load_table()
     if sym not in table:
         raise KeyError(
-            f"no Cromer-Liberman dispersion data for element {sym!r} "
-            f"(the tabulation covers Z = 3-98)")
+            f"no tabulated f'/f'' for element {sym!r} "
+            f"(the Cromer-Liberman tabulation and its continuation above 70 keV cover Z = 3-98)")
     return table[sym]
 
 
