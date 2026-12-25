@@ -212,6 +212,9 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   goes back to him on the issue): whether k = 0 also joins the tested k's in that case. WP-1326's
   reason against it stands, that such an excess alone cannot tell a nuclear misfit from a k = 0
   structure.
+  *Text done 2026-12-25*, as Mike agreed on the issue (2026-12-22). He ruled that k = 0 does not
+  join the tested k's yet: he is measuring how often a k = 0 solve offers a moment on a
+  paramagnetic pattern, and brings the numbers to #2457.
 
 - **2026-12-20, from the issue triage (#724): the default question has a
   ruling from Mike, and the 2026-10-08 entry's "Open" line is stale.** On #724
@@ -1237,8 +1240,9 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
       Added 2026-12-20 by the issue triage, which found the box the
       2026-10-21 entry asked for missing.
 - [ ] #2467: `solve_magnetic` refuses, or refits for, a `data` that is not the pattern the
-      nuclear fit saw; #2457: the k step's reasons name an untested k = 0 (Inherited,
-      2026-12-22; the choices are Mike's).
+      nuclear fit saw (Inherited, 2026-12-22; the choice is Mike's).
+- [x] #2457, the words: both of the k step's reasons name an untested k = 0. Whether k = 0
+      joins the tested k's stays open on the issue, on Mike's measurement.
 - [ ] Manual Part 2: the projection operator, the return-vector phase, the
       powder-equivalence criterion, each with a *Source* line; Part 1 chapter
       under the magnetic one.
@@ -1284,6 +1288,21 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-25 — the k step says when k = 0 went untested (#2457, words only)
+
+Where residual peaks sit on nuclear lines and a stray peak sends the k step to the satellite
+ranking, or to no candidate at all, the reason now ends: "A further 5 residual peak(s) sit on
+nuclear lines: that is a nuclear misfit or a k = 0 structure, and k = 0 was not tested.
+k=(0, 0, 0) tests it".
+
+- *Done.* `_untested_k0` in `strategy/magnetic.py` writes it for both reasons. It is empty where no
+  peak sits on a nuclear line, or where a caller's `generator=` put k = 0 among the k's handed on.
+  The routes and the k's do not change. The test in `test_magnetic_k_trials.py` failed on both
+  routes before the change.
+- *Left alone.* The "nothing to solve" reason already names both readings. It does not name the call.
+  Mike agreed the text for the other two only.
+- *Next.* #2457 stays open for Mike's measurement.
 
 ### 2026-12-24 (3rd session) — a mixed position's direction lines are tested, and the Status names #1692 again (PR #2638)
 

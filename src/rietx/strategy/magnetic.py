@@ -1273,6 +1273,11 @@ def _k_from_the_report(evidence, top_k: int):
     **first** and short-circuits the candidate ranking entirely: that excess is
     the k = 0 signature and scoring it against a candidate k would rank a
     hypothesis against evidence that is not about it.
+
+    An excess on nuclear lines beside an unexplained peak changes no route and
+    adds no k: a nuclear misfit leaves the same excess, so k = 0 stays the
+    caller's call.  Both reasons that can carry it say so
+    (:func:`_untested_k0`, #2457).
     """
     if evidence is None:
         return [], "no satellite arm", (
@@ -1287,11 +1292,11 @@ def _k_from_the_report(evidence, top_k: int):
             f"candidate-k ranking is not consulted")
     scored = [c for c in evidence.candidates if c.matched > 0]
     if scored:
-        return ([tuple(Fraction(v) for v in c.k) for c in scored[:top_k]],
-                "satellite ranking",
+        ks = [tuple(Fraction(v) for v in c.k) for c in scored[:top_k]]
+        return (ks, "satellite ranking",
                 f"{evidence.n_unexplained} unexplained peak(s); the top "
                 f"candidate {scored[0].vector} accounts for {scored[0].matched} "
-                f"of them ({evidence.generator})")
+                f"of them ({evidence.generator})" + _untested_k0(evidence, ks))
     if evidence.n_unexplained == 0 and evidence.excess_on_nuclear_lines == 0:
         return [], "nothing to solve", (
             f"{evidence.n_residual_peaks} positive residual peak(s) and none of "
@@ -1310,7 +1315,21 @@ def _k_from_the_report(evidence, top_k: int):
         f"{evidence.generator} indexes any of them. The candidate set is "
         f"enumerated, so an incommensurate k, or any commensurate k the "
         f"generator does not list, is outside it by construction — pass k= or "
-        f"another generator=")
+        f"another generator=" + _untested_k0(evidence, []))
+
+
+def _untested_k0(evidence, ks: list) -> str:
+    """What a k reason adds when residual peaks also sit on nuclear lines.
+
+    Empty when none does, or when a caller's generator put k = 0 among ``ks``,
+    the k's this step hands on.
+    """
+    n = evidence.excess_on_nuclear_lines
+    if not n or any(not any(k) for k in ks):
+        return ""
+    return (f". A further {n} residual peak(s) sit on nuclear lines: that is a "
+            f"nuclear misfit or a k = 0 structure, and k = 0 was not tested. "
+            f"k=(0, 0, 0) tests it")
 
 
 def _seed(group, position, cell, magnitude):

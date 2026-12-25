@@ -30,6 +30,7 @@ from rietx.strategy.magnetic import (
     MagneticTrial,
     MomentRow,
     _best_eligible_delta_bic,
+    _k_from_the_report,
     _score_k_trials,
     _within_k_offset_margin,
 )
@@ -372,3 +373,37 @@ def test_score_k_trials_single_k_run_reports_nothing_extra():
     assert len(rows) == 1
     assert not diagnostics
     assert not caveats
+
+
+def _evidence(on_lines, ks, unexplained=1):
+    """The counts of #2457, with a candidate at each of ``ks`` that matches."""
+    return SatelliteEvidence(
+        phase_index=0, radiation="neutron",
+        n_residual_peaks=on_lines + unexplained, n_unexplained=unexplained,
+        excess_on_nuclear_lines=on_lines, excess_on_absent_lattice_lines=0,
+        generator="test_fake",
+        candidates=[SatelliteCandidate(
+            k=list(k), name="k", vector=f"({' '.join(k)})", n_satellites=11,
+            matched=1, matched_fraction=1.0, worst_offset_deg=0.1) for k in ks],
+        note="fake evidence")
+
+
+@pytest.mark.parametrize("ks, route", [
+    ([("1/2", "1/2", "1/2")], "satellite ranking"), ([], "no candidate k")])
+def test_the_k_step_says_when_k_0_went_untested(ks, route):
+    """Five residual peaks on nuclear lines and one stray: the step goes by the
+    stray, so both reasons it can give name the five, both readings of them, and
+    the call that tests k = 0 (#2457).  The k's handed on do not change."""
+    got, took, reason = _k_from_the_report(_evidence(5, ks), SOLVE_TOP_K)
+    assert took == route
+    said = ("5 residual peak(s) sit on nuclear lines: that is a nuclear misfit "
+            "or a k = 0 structure, and k = 0 was not tested. k=(0, 0, 0) tests it")
+    assert said in reason
+    plain_ks, plain_route, plain = _k_from_the_report(_evidence(0, ks), SOLVE_TOP_K)
+    assert (got, took) == (plain_ks, plain_route)
+    assert "nuclear lines" not in plain and "k = 0" not in plain
+    # a generator of the caller's that hands on k = 0 leaves nothing untested
+    if ks:
+        *_, listed = _k_from_the_report(
+            _evidence(5, [*ks, ("0", "0", "0")]), SOLVE_TOP_K)
+        assert "was not tested" not in listed
