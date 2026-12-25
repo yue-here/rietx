@@ -287,7 +287,7 @@ describe("the compare table's numbers", () => {
   it("writes a family at one width, so its decimal points line up", () => {
     expect(formatSide("phases.0.cell.a", 4.1566)).toBe("4.15660");
     expect(formatSide("phases.0.cell.a", 4.1568)).toBe("4.15680");
-    expect(formatSide("phases.0.atoms.0.biso", 0.5)).toBe("0.500");
+    expect(formatSide("phases.0.atoms.Ca1.biso", 0.5)).toBe("0.500");
     expect(formatSide("phases.0.scale", 0.000123456)).toBe("1.2346e-4");
     expect(formatSide("phases.0.cell.a", null)).toBe("—");
     expect(formatSide("instrument.profile.w", -Infinity)).toBe("-Infinity");

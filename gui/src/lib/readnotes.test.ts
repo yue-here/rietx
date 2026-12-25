@@ -28,8 +28,8 @@ describe("a file's notes as short lines (Yue, 2026-12-23)", () => {
 
   it("says a code once however many things it is about", () => {
     const structure = { phases: [{ atoms: [{ label: "Ti1" }, { label: "O1" }] }] };
-    expect(text([note("CIF_ANISO_COLLAPSED", ["phases.0.atoms.0.aniso"]),
-                 note("CIF_ANISO_COLLAPSED", ["phases.0.atoms.1.aniso"])], structure))
+    expect(text([note("CIF_ANISO_COLLAPSED", ["phases.0.atoms.Ti1.aniso"]),
+                 note("CIF_ANISO_COLLAPSED", ["phases.0.atoms.O1.aniso"])], structure))
       .toEqual(["Ti1, O1: ADP read as isotropic"]);   // an acronym keeps its capitals
   });
 

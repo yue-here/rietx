@@ -21,9 +21,9 @@ const ROWS: ParamRow[] = [
   r("phases.0.cell.alpha", { ...locked, value: 90 }), r("phases.0.cell.beta", { ...locked, value: 90 }),
   r("phases.0.cell.gamma", { ...locked, value: 120 }),
   r("phases.0.scale"), r("phases.0.lor_size"), r("phases.0.gauss_strain"),
-  r("phases.0.atoms.0.x", locked), r("phases.0.atoms.0.y", locked),
-  r("phases.0.atoms.0.z", tied("phases.0.atoms.0.dof.0")), r("phases.0.atoms.0.dof.0"),
-  r("phases.0.atoms.0.occ"), r("phases.0.atoms.0.biso"),
+  r("phases.0.atoms.CA1.x", locked), r("phases.0.atoms.CA1.y", locked),
+  r("phases.0.atoms.CA1.z", tied("phases.0.atoms.CA1.dof.0")), r("phases.0.atoms.CA1.dof.0"),
+  r("phases.0.atoms.CA1.occ"), r("phases.0.atoms.CA1.biso"),
   r("phases.0.preferred_orientation.r", { help_key: "phases.*.preferred_orientation.r" }),
   r("instrument.zero_shift"), r("instrument.profile.u"), r("instrument.profile.w"),
   r("instrument.background.c0"), r("instrument.background.c1"), r("instrument.polarization"),
@@ -33,9 +33,9 @@ const INFO = {
   phases: [{ name: "fluorapatite", space_group: "P 63/m", crystal_system: "hexagonal",
              ties: { b: "a" }, fixed_angles: { alpha: 90, beta: 90, gamma: 120 },
              atoms: [{ label: "CA1", species: "Ca" }] }],
-  sites: [{ path: "phases.0.atoms.0", dof_paths: ["phases.0.atoms.0.dof.0"],
+  sites: [{ path: "phases.0.atoms.CA1", dof_paths: ["phases.0.atoms.CA1.dof.0"],
             dof_directions: [[0, 0, 1]] }],
-  letters: [{ path: "phases.0.atoms.0", wyckoff: "4f", multiplicity: 4, site_symmetry: "3.." }],
+  letters: [{ path: "phases.0.atoms.CA1", wyckoff: "4f", multiplicity: 4, site_symmetry: "3.." }],
   titleOf: (key: string | null) => (key ? "March-Dollase r" : null),
 };
 
@@ -87,8 +87,8 @@ describe("the Parameters panel tree (WP-2126)", () => {
       .toEqual(["CA1", "Ca", "4f", 4]);
     expect(atom.x.dof).toBeNull();
     expect(atom.y.dof).toBeNull();
-    expect(atom.z.dof?.path).toBe("phases.0.atoms.0.dof.0");
-    expect(atom.dofs.map((d) => d.path)).toEqual(["phases.0.atoms.0.dof.0"]);
+    expect(atom.z.dof?.path).toBe("phases.0.atoms.CA1.dof.0");
+    expect(atom.dofs.map((d) => d.path)).toEqual(["phases.0.atoms.CA1.dof.0"]);
   });
 
   it("tells two members of one family apart by the index their path names", () => {
@@ -125,7 +125,7 @@ describe("an anisotropic atom's U^ij lines (WP-2378, inventory row 130)", () => 
     ...Array.from({ length: dofs }, (_, k) => r(`${base}.adp.${k}`, { help_key: "phases.*.atoms.*.adp.*" })),
   ];
   const aniso = (patterns: number[][], zero: string[]) => {
-    const base = "phases.0.atoms.0";
+    const base = "phases.0.atoms.CA1";
     const rows = [...ROWS.filter((x) => !x.path.startsWith(`${base}.biso`)),
                   r(`${base}.biso`, locked), ...tensor(base, patterns.length, zero)];
     const info = { ...INFO, sites: [{ ...INFO.sites[0],
@@ -152,7 +152,7 @@ describe("an anisotropic atom's U^ij lines (WP-2378, inventory row 130)", () => 
       ["", "= U₁₁", "0"],
       ["", "", "U₃₃:adp.0"]]);
     // the free elements in reading order: what a shift-range runs over
-    expect(atom.adp!.dofs.map((d) => d.path)).toEqual(["phases.0.atoms.0.adp.1", "phases.0.atoms.0.adp.0"]);
+    expect(atom.adp!.dofs.map((d) => d.path)).toEqual(["phases.0.atoms.CA1.adp.1", "phases.0.atoms.CA1.adp.0"]);
     // none of the tensor's rows lands anywhere but under its atom
     const elsewhere = tree.flatMap((s) => s.items).filter((it) => it.kind !== "atoms")
       .flatMap((it) => (it.kind === "row" ? [it.row.path] : it.kind === "group"
@@ -178,7 +178,7 @@ describe("an anisotropic atom's U^ij lines (WP-2378, inventory row 130)", () => 
   });
 
   it("calls no element zero that a filtered-out DOF moves", () => {
-    const base = "phases.0.atoms.0";
+    const base = "phases.0.atoms.CA1";
     const rows = [...ROWS.filter((x) => !x.path.startsWith(`${base}.biso`)),
                   r(`${base}.biso`, locked), ...tensor(base, 2, ["u13", "u23"])];
     const info = { ...INFO, keep: (p: string) => !p.endsWith(".adp.0"), sites: [{ ...INFO.sites[0],
@@ -191,7 +191,7 @@ describe("an anisotropic atom's U^ij lines (WP-2378, inventory row 130)", () => 
   });
 
   it("places the tensor's rows by family while the site's ADP facts are absent", () => {
-    const base = "phases.0.atoms.0";
+    const base = "phases.0.atoms.CA1";
     const rows = [...ROWS, ...tensor(base, 1, ["u12", "u13", "u23"])];
     const tree = buildTree(rows, INFO);
     expect((tree[0].items.at(-1) as AtomTable).atoms[0].adp).toBeNull();

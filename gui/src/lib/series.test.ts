@@ -279,7 +279,7 @@ describe("a trajectory's axis title", () => {
     // matplotlib's 24-character cut — came out as `aes.0.cell.a`.  The full path
     // is the heading above the plot.
     expect(axisTitle(traj({ path: "phases.0.cell.a" }))).toBe("a");
-    expect(axisTitle(traj({ path: "phases.0.atoms.3.adp.2" }))).toBe("2");
+    expect(axisTitle(traj({ path: "phases.0.atoms.O3.adp.2" }))).toBe("2");
     expect(axisTitle(traj({ path: "instrument.background.c11" }))).toBe("c11");
   });
 });

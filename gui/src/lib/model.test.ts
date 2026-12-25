@@ -81,11 +81,11 @@ function structure(): any {
 }
 
 const SITES: Site[] = [
-  { path: "phases.0.atoms.0", phase: 0, atom: 0, site_symmetry_order: 48,
+  { path: "phases.0.atoms.La", phase: 0, atom: 0, site_symmetry_order: 48,
     special: true, dof_paths: [], dof_directions: [], adp_paths: [],
     adp_patterns: [[1, 1, 1, 0, 0, 0]], aniso: false },
-  { path: "phases.0.atoms.1", phase: 0, atom: 1, site_symmetry_order: 8,
-    special: true, dof_paths: ["phases.0.atoms.1.dof.0"],
+  { path: "phases.0.atoms.B", phase: 0, atom: 1, site_symmetry_order: 8,
+    special: true, dof_paths: ["phases.0.atoms.B.dof.0"],
     dof_directions: [[1, 0, 0]], adp_paths: [], adp_patterns: [], aniso: false },
 ];
 
@@ -113,7 +113,7 @@ describe("validateField", () => {
   const optional: Field = { path: "geometry.mu_t", label: "µt", kind: "optnumber" };
   const choice: Field = { path: "geometry.kind", label: "geometry", kind: "choice",
                           choices: ["debye_scherrer", "bragg_brentano"] };
-  const text: Field = { path: "phases.0.atoms.0.species", label: "species",
+  const text: Field = { path: "phases.0.atoms.La.species", label: "species",
                         kind: "text" };
 
   it("refuses what the server would refuse, and allows an empty optional", () => {
@@ -378,8 +378,8 @@ describe("editableValue", () => {
 });
 
 describe("atomRows", () => {
-  const rows = [row("phases.0.atoms.1.dof.0"), row("phases.0.atoms.0.biso"),
-                row("phases.0.atoms.1.biso")];
+  const rows = [row("phases.0.atoms.B.dof.0"), row("phases.0.atoms.La.biso"),
+                row("phases.0.atoms.B.biso")];
 
   it("gives a fixed special position no coordinate control and a reason", () => {
     const [la, b] = atomRows(structure(), SITES, rows);
@@ -387,7 +387,7 @@ describe("atomRows", () => {
     expect(la.frozen).toMatch(/fully fixed special position/);
     expect(la.frozen).toContain("48");
     expect(b.frozen).toBe("");
-    expect(b.dofs.map((r) => r.path)).toEqual(["phases.0.atoms.1.dof.0"]);
+    expect(b.dofs.map((r) => r.path)).toEqual(["phases.0.atoms.B.dof.0"]);
     expect(b.xyz).toEqual([0.1993, 0.5, 0.5]);
   });
 
@@ -407,9 +407,9 @@ describe("positionEdits", () => {
     // the route takes a whole position because the projection is a whole
     // position: a `[1 1 0]` site cannot answer "what should x be" without y
     const delta = positionEdits(structure(), 0,
-                                edits({ "phases.0.atoms.1.x": "0.21" }));
+                                edits({ "phases.0.atoms.B.x": "0.21" }));
     expect(delta.moves).toEqual([
-      { atom: "phases.0.atoms.1", xyz: [0.21, 0.5, 0.5] }]);
+      { atom: "phases.0.atoms.B", xyz: [0.21, 0.5, 0.5] }]);
     expect(delta.touched).toBe(1);
     expect(delta.invalid).toEqual([]);
   });
@@ -418,7 +418,7 @@ describe("positionEdits", () => {
     // against what the cell *shows*, like `splitEdits` — otherwise every
     // rounded display would send a tiny move on Apply
     const delta = positionEdits(structure(), 0,
-                                edits({ "phases.0.atoms.1.x": xyzText(0.1993) }));
+                                edits({ "phases.0.atoms.B.x": xyzText(0.1993) }));
     expect(delta.moves).toEqual([]);
     expect(delta.touched).toBe(1);      // …but it *was* touched
     expect(xyzText(0.1993)).toBe("0.19930");
@@ -434,45 +434,45 @@ describe("positionEdits", () => {
     s.phases[0].atoms[1].x.value = 0.199317;
     expect(xyzText(0.199317)).toBe("0.19932");
     const delta = positionEdits(s, 0, edits({
-      "phases.0.atoms.1.x": "0.19932", "phases.0.atoms.1.z": "0.55",
+      "phases.0.atoms.B.x": "0.19932", "phases.0.atoms.B.z": "0.55",
     }));
     expect(delta.moves).toEqual([
-      { atom: "phases.0.atoms.1", xyz: [0.199317, 0.5, 0.55] }]);
+      { atom: "phases.0.atoms.B", xyz: [0.199317, 0.5, 0.55] }]);
   });
 
   it("groups three typed axes into one move, in atom order", () => {
     const delta = positionEdits(structure(), 0, edits({
-      "phases.0.atoms.1.z": "0.55",
-      "phases.0.atoms.0.x": "0.01",
-      "phases.0.atoms.1.x": "0.21",
-      "phases.0.atoms.1.y": "0.52",
+      "phases.0.atoms.B.z": "0.55",
+      "phases.0.atoms.La.x": "0.01",
+      "phases.0.atoms.B.x": "0.21",
+      "phases.0.atoms.B.y": "0.52",
     }));
     expect(delta.moves).toEqual([
-      { atom: "phases.0.atoms.0", xyz: [0.01, 0, 0] },
-      { atom: "phases.0.atoms.1", xyz: [0.21, 0.52, 0.55] },
+      { atom: "phases.0.atoms.La", xyz: [0.01, 0, 0] },
+      { atom: "phases.0.atoms.B", xyz: [0.21, 0.52, 0.55] },
     ]);
     expect(delta.touched).toBe(4);
   });
 
   it("refuses text that is not a number, and sends nothing for that atom", () => {
     const delta = positionEdits(structure(), 0, edits({
-      "phases.0.atoms.1.x": "0.21", "phases.0.atoms.1.y": "half",
+      "phases.0.atoms.B.x": "0.21", "phases.0.atoms.B.y": "half",
     }));
     expect(delta.moves).toEqual([]);            // the whole position, or none
     expect(delta.invalid).toEqual([
-      { path: "phases.0.atoms.1.y", why: "a coordinate is a number" }]);
+      { path: "phases.0.atoms.B.y", why: "a coordinate is a number" }]);
     expect(delta.touched).toBe(2);
     // an emptied cell is the same refusal — a blank is not zero
     expect(positionEdits(structure(), 0,
-                         edits({ "phases.0.atoms.1.x": "  " })).invalid)
+                         edits({ "phases.0.atoms.B.x": "  " })).invalid)
       .toHaveLength(1);
   });
 
   it("ignores edits belonging to another phase, and to an atom that is gone", () => {
     const delta = positionEdits(structure(), 0, edits({
-      "phases.1.atoms.0.x": "0.3",       // another phase
-      "phases.0.atoms.9.x": "0.3",       // removed since it was typed
-      "phases.0.atoms.1.biso": "0.4",    // not a coordinate at all
+      "phases.1.atoms.La.x": "0.3",       // another phase
+      "phases.0.atoms.Gone.x": "0.3",       // removed since it was typed
+      "phases.0.atoms.B.biso": "0.4",    // not a coordinate at all
     }));
     expect(delta.moves).toEqual([]);
     expect(delta.touched).toBe(0);
@@ -484,9 +484,9 @@ describe("positionEdits", () => {
     // still sends it, because the refusal that comes back names the nearest
     // reachable position and this could not
     const delta = positionEdits(structure(), 0,
-                                edits({ "phases.0.atoms.1.y": "0.6" }));
+                                edits({ "phases.0.atoms.B.y": "0.6" }));
     expect(delta.moves).toEqual([
-      { atom: "phases.0.atoms.1", xyz: [0.1993, 0.6, 0.5] }]);
+      { atom: "phases.0.atoms.B", xyz: [0.1993, 0.6, 0.5] }]);
   });
 });
 

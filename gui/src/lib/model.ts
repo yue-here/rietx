@@ -25,6 +25,7 @@
  */
 
 import type { InstrumentEdit } from "../api";
+import { atomBase, atomIndex, splitAtom } from "./atompath";
 import { formatValue, num, type ParamRow } from "./table";
 import { py } from "./py";
 // the two geometry fields both forms offer: one wording, so the wizard and the
@@ -98,12 +99,18 @@ export interface InstrumentField extends Field {
   startsRow?: boolean;
 }
 
+/** One segment down: a list item by its place, an atom by its label. */
+function step(node: any, part: string): any {
+  return Array.isArray(node) && !/^\d+$/.test(part)
+    ? node.find((item) => item.label === part) : node?.[part];
+}
+
 /** Walk a dot-path, returning the node or `undefined`. */
 export function at(model: any, path: string): any {
   let node = model;
   for (const part of path.split(".")) {
     if (node == null) return undefined;
-    node = node[part];
+    node = step(node, part);
   }
   return node;
 }
@@ -161,7 +168,7 @@ export function writeField(model: any, field: Field, text: string): void {
   const parts = field.path.split(".");
   const leaf = parts.pop() as string;
   let node = model;
-  for (const part of parts) node = node?.[part];
+  for (const part of parts) node = step(node, part);
   if (node == null) return;
   const current = node[leaf];
   if (isParameter(current)) current.value = coerce(field, text);
@@ -509,7 +516,7 @@ export function atomRows(structure: any, sites: readonly Site[],
   const bySite = new Map(sites.map((site) => [site.path, site]));
   const atoms = structure?.phases?.[phase]?.atoms ?? [];
   return atoms.map((atom: any, index: number) => {
-    const base = `phases.${phase}.atoms.${index}`;
+    const base = atomBase(phase, atom.label);
     const site = bySite.get(base) ?? null;
     const pick = (paths: string[]) =>
       paths.map((path) => byPath.get(path)).filter(Boolean) as ParamRow[];
@@ -570,16 +577,16 @@ export function positionEdits(structure: any, phase: number,
   const atoms = structure?.phases?.[phase]?.atoms ?? [];
   const byAtom = new Map<number, Map<string, string>>();
   for (const [path, text] of edits) {
-    const match = /^phases\.(\d+)\.atoms\.(\d+)\.([xyz])$/.exec(path);
-    if (!match || Number(match[1]) !== phase) continue;
-    const index = Number(match[2]);
-    if (!atoms[index]) continue;
+    const at = splitAtom(path);
+    if (!at || at.phase !== phase || !/^[xyz]$/.test(at.rest)) continue;
+    const index = atomIndex(atoms, at.label);
+    if (index < 0) continue;
     if (!byAtom.has(index)) byAtom.set(index, new Map());
-    byAtom.get(index)!.set(match[3], text);
+    byAtom.get(index)!.set(at.rest, text);
   }
   for (const [index, typed] of [...byAtom].sort((a, b) => a[0] - b[0])) {
     const atom = atoms[index];
-    const base = `phases.${phase}.atoms.${index}`;
+    const base = atomBase(phase, atom.label);
     const xyz: number[] = [];
     let bad = false;
     let moved = false;
@@ -667,8 +674,8 @@ export function structureFields(structure: any): Field[] {
                  unit: "°" });
     }
     out.push(...phaseFields(i));
-    (phase.atoms ?? []).forEach((_: unknown, j: number) => {
-      out.push(...atomFields(i, j), ...atomParamFields(i, j));
+    (phase.atoms ?? []).forEach((atom: { label: string }) => {
+      out.push(...atomFields(i, atom.label), ...atomParamFields(i, atom.label));
     });
   });
   return out;
@@ -704,19 +711,19 @@ export function phaseFields(phase: number): Field[] {
 }
 
 /** The atom fields this editor types directly — the ones that are not in θ. */
-export function atomFields(phase: number, index: number): Field[] {
+export function atomFields(phase: number, label: string): Field[] {
   return [
-    { path: `phases.${phase}.atoms.${index}.label`, label: "label", kind: "text" },
-    { path: `phases.${phase}.atoms.${index}.species`, label: "species", kind: "text",
+    { path: `${atomBase(phase, label)}.label`, label: "label", kind: "text" },
+    { path: `${atomBase(phase, label)}.species`, label: "species", kind: "text",
       title: "scattering species — an ion falls back to the neutral atom" },
   ];
 }
 
 /** …and the ones it types *through the parameter table*. */
-export function atomParamFields(phase: number, index: number): Field[] {
+export function atomParamFields(phase: number, label: string): Field[] {
   return [
-    { path: `phases.${phase}.atoms.${index}.occ`, label: "occ", kind: "number" },
-    { path: `phases.${phase}.atoms.${index}.biso`, label: "Biso", kind: "number",
+    { path: `${atomBase(phase, label)}.occ`, label: "occ", kind: "number" },
+    { path: `${atomBase(phase, label)}.biso`, label: "Biso", kind: "number",
       unit: "Å²" },
   ];
 }

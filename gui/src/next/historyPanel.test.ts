@@ -24,7 +24,7 @@ const NODES = [
   n_diagnostics: 0, diagnostics: [], tags: id === "n0003" ? ["first try"] : [], scores: {}, notes: {},
 }));
 const diff = vi.fn(async (a: string, _b: string) => (a === "n0001"
-  ? { diff: { "phases.0.atoms.3.biso": [0.5, null], "phases.0.scale": [2, 1] } }
+  ? { diff: { "phases.0.atoms.O3.biso": [0.5, null], "phases.0.scale": [2, 1] } }
   : { diff: { "phases.0.scale": [2, 1], "phases.0.cell.a": [9.37, 9.38] } }));
 const checkout = vi.fn(async (_id: string) => ({}));
 const annotate = vi.fn(async (_id: string, _body: unknown) => ({}));
@@ -160,7 +160,7 @@ describe("the History tab", () => {
     await settle();
     expect(calls.restored).toBeNull();
     const note = document.querySelector(".hnote")!;
-    expect(text(note)).toContain("phases.0.atoms.3.biso");
+    expect(text(note)).toContain("phases.0.atoms.O3.biso");
     [...note.querySelectorAll("button")].find((b) => b.textContent === "Make current")!.click();
     await settle();
     expect(checkout).toHaveBeenCalledWith("n0001");
@@ -211,7 +211,7 @@ describe("the History tab", () => {
     const saved = NODES[2];
     NODES[2] = { ...saved, label: "size and strain freed", n_diagnostics: 1,
                  diagnostics: [{ level: "warning", code: "FLOOR_HIT", message: "biso rests on its floor",
-                                 where: ["phases.0.atoms.1.biso"] }] } as any;
+                                 where: ["phases.0.atoms.O1.biso"] }] } as any;
     try {
       open({ view: "table" });
       await settle();
@@ -219,7 +219,7 @@ describe("the History tab", () => {
       await settle();
       const pane = document.querySelector('aside[aria-label="Node details"]')!;
       expect(text(pane)).toContain("Note: size and strain freed");
-      expect(text(pane.querySelector(".dg"))).toBe("FLOOR_HIT biso rests on its floor phases.0.atoms.1.biso");
+      expect(text(pane.querySelector(".dg"))).toBe("FLOOR_HIT biso rests on its floor phases.0.atoms.O1.biso");
       expect(pane.querySelector(".code")!.getAttribute("data-level")).toBe("warning");
     } finally {
       NODES[2] = saved;

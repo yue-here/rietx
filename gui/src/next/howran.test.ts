@@ -24,7 +24,7 @@ const ONE: HowRan = { ran: "one_stage", reason: "converged",
 const released = (families: string[]): HowRan => ({
   ran: "stages", reason: "released", families,
   released: families.map((f) => f.replace("*", "0").replace("*", "1")),
-  plan_line: "plan: scale_bkg, cell, positions, in stages, because this fit frees phases.0.atoms.1.dof.0, which the last fit held.",
+  plan_line: "plan: scale_bkg, cell, positions, in stages, because this fit frees phases.0.atoms.O1.dof.0, which the last fit held.",
 });
 const frame = (kind: string, how: HowRan | null): RunState => ({
   state: "idle", project: "/p.rex", head: "n9",

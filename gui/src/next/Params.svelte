@@ -81,6 +81,7 @@
            tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
            type NameContext, type ResolveContext } from "./formula";
   import { tip } from "../lib/keys";
+  import { atomAt, atomBase, atomIndex, splitAtom } from "../lib/atompath";
 
   let {
     head = null,
@@ -656,7 +657,8 @@
       say("call", `ref.remove_variable(${JSON.stringify(name)})`);
     }
     const renamed = [...went.names].flatMap(([atom, fields]) => {
-      const [, phase, , j] = atom.split(".");
+      const { phase, label } = splitAtom(atom)!;
+      const j = atomIndex(structure?.phases?.[phase]?.atoms, label);
       return Object.entries(fields).map(([field, text]) =>
         `structure.phases[${phase}].atoms[${j}].${field} = ${JSON.stringify(text)}`);
     });
@@ -908,7 +910,7 @@
   }
 
   /** Every U^ij DOF of an atom, filtered or not: exactly what the site
-   *  symmetry lets move (`phases.i.atoms.j.adp.*`), which the matrix's one
+   *  symmetry lets move (`phases.0.atoms.O1.adp.*`), which the matrix's one
    *  box frees or fixes together. */
   function adpRows(atom: AtomRow): ParamRow[] {
     const prefix = `${atom.path}.adp.`;
@@ -934,7 +936,8 @@
     query.trim() ? `${verb} ${n} matching` : `${verb} all ${n}`;
 
   function siteOf(phase: number, atom: number): any {
-    return sites.find((s: any) => s.path === `phases.${phase}.atoms.${atom}`) ?? null;
+    const label = structure?.phases?.[phase]?.atoms?.[atom]?.label;
+    return sites.find((s: any) => s.path === atomBase(phase, label)) ?? null;
   }
 
   const menuItems = $derived.by<MenuEntry[]>(() => {
@@ -1036,7 +1039,7 @@
     const a = structure?.phases?.[phase]?.atoms?.[atom];
     if (!a) return;
     if (id === "aniso") {
-      void toggleAniso(`phases.${phase}.atoms.${atom}`, !(siteOf(phase, atom)?.aniso ?? false));
+      void toggleAniso(atomBase(phase, a.label), !(siteOf(phase, atom)?.aniso ?? false));
     } else if (id === "delete") {
       void deleteAtom(phase, atom, a.label);
     }
@@ -1070,7 +1073,7 @@
     return editStructure((s, read) => {
       const atoms = s.phases[phase].atoms;
       // the first atom of a phase with none takes the placeholder's place
-      if (read.placeholders?.includes(`phases.${phase}.atoms.0`)) atoms.length = 0;
+      if (atoms[0] && read.placeholders?.includes(atomBase(phase, atoms[0].label))) atoms.length = 0;
       atoms.push(atom);
     }, `added ${label}`,
       `structure.phases[${phase}].atoms.append(Atom(${JSON.stringify(label)}, ${JSON.stringify(species)}, ${xyz.join(", ")}))`);
@@ -1092,8 +1095,8 @@
    *  added, or the atom row. An undo or a checkout can take a selected row
    *  away, and a path the model no longer has is not said. */
   export function selectedItems(): Picked[] {
-    const at = selectedAtom && byPath.has(`${selectedAtom}.x`) ? /^phases\.(\d+)\.atoms\.(\d+)$/.exec(selectedAtom) : null;
-    return [...(at ? [{ path: at[0], words: `atom ${names.labels[Number(at[1])]?.[Number(at[2])] ?? at[0]}` }] : []),
+    const at = selectedAtom && byPath.has(`${selectedAtom}.x`) ? splitAtom(selectedAtom) : null;
+    return [...(at ? [{ path: at.base, words: `atom ${at.label}` }] : []),
             ...[...picked].filter((path) => byPath.has(path)).map((path) => ({ path, words: describe(path) }))];
   }
 
@@ -1206,10 +1209,10 @@
 
   // ---------------------------------------------------------------- display
 
-  const COORD = /^(phases\.\d+\.atoms\.\d+)\.(x|y|z)$/;
+  const COORD = /^(phases\.\d+\.atoms\.\w+)\.(x|y|z)$/;
 
   /** a U^ij element, as its component or its DOF */
-  const U_PATH = /^phases\.\d+\.atoms\.\d+\.(u\d\d|adp\.\d+)$/;
+  const U_PATH = /^phases\.\d+\.atoms\.\w+\.(u\d\d|adp\.\d+)$/;
 
   function pendingText(key: string): string | undefined {
     const m = COORD.exec(key);
@@ -1510,15 +1513,15 @@
   }
 
   type NameField = "label" | "species";
-  const NAME = /^(phases\.(\d+)\.atoms\.(\d+))\.(label|species)$/;
+  const NAME = /^(phases\.\d+\.atoms\.\w+)\.(label|species)$/;
   /** the editor is on an atom's label or species */
   const nameOpen = $derived(!!editor && NAME.test(editor.keys[0]));
 
   /** The pending names with `text` typed into `key`; the stored text is no edit. */
   function withName(key: string, text: string): Map<string, AtomNames> {
-    const [, atom, phase, j, field] = NAME.exec(key)!;
+    const [, atom, field] = NAME.exec(key)!;
     const fields: AtomNames = { ...(nameEdits.get(atom) ?? {}) };
-    if (text === structure?.phases?.[+phase]?.atoms?.[+j]?.[field]
+    if (text === atomAt(structure, atom)?.[field]
         && !(field in (sent?.names.get(atom) ?? {}))) delete fields[field as NameField];
     else fields[field as NameField] = text;
     const next = new Map(nameEdits);
@@ -1570,9 +1573,9 @@
   function currentText(key: string): string {
     const name = NAME.exec(key);
     if (name) {
-      const field = name[4] as NameField;
+      const field = name[2] as NameField;
       return nameEdits.get(name[1])?.[field]
-        ?? structure?.phases?.[+name[2]]?.atoms?.[+name[3]]?.[field] ?? "";
+        ?? atomAt(structure, name[1])?.[field] ?? "";
     }
     const source = equalEdits.get(key);
     if (source !== undefined) return `= ${formulaName(source, names)}`;
@@ -2110,9 +2113,8 @@
    *  else by its help title, else the name a formula writes. */
   function describe(path: string): string {
     if (path.startsWith("vars.")) return path.slice(5);
-    const atom = /^phases\.(\d+)\.atoms\.(\d+)\.(\w+)$/.exec(path);
-    const label = atom ? names.labels[Number(atom[1])]?.[Number(atom[2])] : undefined;
-    if (atom && label) return `${label} ${FIELD[atom[3]] ?? atom[3]}`;
+    const atom = splitAtom(path);
+    if (atom && /^\w+$/.test(atom.rest)) return `${atom.label} ${FIELD[atom.rest] ?? atom.rest}`;
     const entry = resolve(corpus, paramKey(byPath.get(path)?.help_key ?? null) ?? "");
     return entry?.title ? shortTitle(entry.title) : formulaName(path, names);
   }
@@ -2722,7 +2724,7 @@
     style:height="{editor.height}px"
     onkeydown={editorKey} onblur={editorBlur} oninput={editorInputEvent}
     onkeyup={editorMoved} onclick={editorMoved} autocomplete="off" spellcheck="false"
-    aria-label={nameOpen ? NAME.exec(editor.keys[0])![4] : "value"}
+    aria-label={nameOpen ? NAME.exec(editor.keys[0])![2] : "value"}
     title={tip("Type a value, or = and a formula", "enter")} />
   <!-- an atom's name has no settings, so its popover holds a refusal alone -->
   {#if !nameOpen || editor.error}

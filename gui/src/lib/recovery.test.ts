@@ -4,7 +4,7 @@ import { type Draft, RecoveryWriter, combine, keptParts, movedText, offerText, r
 const PARAMS = { edits: { "phases.0.cell.a": "5.4312" }, vary: {}, hold: {}, limits: {},
                  restraints: {}, positions: {} };
 const DRAFT: Draft = { count: 1, params: PARAMS, interactive: null, plan: null, text: null };
-const TEXT = { buffer: 'rxt 1\nproject "lab6"\n# my note\n', revision: "r1" };
+const TEXT = { buffer: 'rxt 2\nproject "lab6"\n# my note\n', revision: "r1" };
 const MODEL = { count: 2, edits: { "phases.0.cell.a": "4.2" }, params: {}, positions: {},
                 vary: { "phases.0.cell.a": true }, atom: null };
 

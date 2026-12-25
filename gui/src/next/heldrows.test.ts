@@ -21,7 +21,7 @@ vi.mock("../api", () => ({
   api: {
     spacegroups: async () => ({ space_groups: [] }),
     params: async () => ({ parameters: ROWS, n_free: 0, live: false }),
-    structure: async () => ({ structure: STRUCTURE, symmetry: [], methods: [], placeholders: [], sites: [0, 1].map((j) => ({
+    structure: async () => ({ structure: STRUCTURE, symmetry: [], methods: [], placeholders: [], sites: ["Zn1", "O1"].map((j) => ({
       path: `phases.0.atoms.${j}`, aniso: false, dof_paths: [0, 1].map((k) => `phases.0.atoms.${j}.dof.${k}`),
       dof_directions: [[1, 0, 0], [0, 0, 1]] })) }),
     symmetry: async () => ({ letters: [] }),
@@ -87,7 +87,7 @@ describe("the box over a group with padlocked rows", () => {
 });
 
 describe("the atom table's column boxes", () => {
-  const atom = (j: number, field: string) => `phases.0.atoms.${j}.${field}`;
+  const atom = (j: number, field: string) => `phases.0.atoms.${["Zn1", "O1"][j]}.${field}`;
   const atoms = (held: string[]) => [0, 1].flatMap((j) => ["x", "y", "z", "occ", "biso", "dof.0", "dof.1"]
     .map((f) => row(atom(j, f), held.includes(atom(j, f)),
       /^[xyz]$/.test(f) ? { refinable: false, tie: {} } : {})));
@@ -114,7 +114,7 @@ describe("the atom table's column boxes", () => {
     const rows = atoms([atom(0, "dof.1")]);
     rows.find((r) => r.path === atom(0, "dof.1"))!.refinable = false;
     await show(rows);
-    const cells = [...document.querySelectorAll(`[data-atom="phases.0.atoms.0"] td.pos`)];
+    const cells = [...document.querySelectorAll(`[data-atom="phases.0.atoms.Zn1"] td.pos`)];
     expect(cells.map((c) => [!!box(c), !!lock(c)])).toEqual([[true, false], [false, false], [false, true]]);
     const all = labelled("refine every position")!;
     click(all);
@@ -125,7 +125,7 @@ describe("the atom table's column boxes", () => {
 
   it("take an atom's positions back once its padlock is released", async () => {
     await show(atoms([atom(0, "dof.0"), atom(0, "dof.1")]));
-    const line = document.querySelector(`[data-atom="phases.0.atoms.0"]`)!;
+    const line = document.querySelector(`[data-atom="phases.0.atoms.Zn1"]`)!;
     expect(line.querySelectorAll("td.pos input.vary").length).toBe(0);
     click(line.querySelector<HTMLButtonElement>("td.lk button.lock")!);
     expect(line.querySelectorAll("td.pos input.vary").length).toBe(2);

@@ -66,17 +66,19 @@ export function answerOf(payload: any): SeriesAnswer {
 /** A group's heading: a phase by its name, an atom by its phase and label,
  *  anything else by its dot-path (the parameter table's headings). */
 export function groupTitle(group: string, a: Pick<SeriesAnswer, "phaseNames" | "atomLabels">): string {
-  const m = /^phases\.(\d+)(?:\.atoms\.(\d+))?$/.exec(group);
+  const m = /^phases\.(\d+)(?:\.atoms\.(\w+))?$/.exec(group);
   if (!m) return group;
   const phase = a.phaseNames?.[Number(m[1])] ?? `phases.${m[1]}`;
   if (m[2] === undefined) return phase;
-  return `${phase} ${a.atomLabels?.[Number(m[1])]?.[Number(m[2])] ?? `atoms.${m[2]}`}`;
+  // an answer saved before a path held the label counted its atoms (WP-2140)
+  const label = /^\d+$/.test(m[2]) ? a.atomLabels?.[Number(m[1])]?.[Number(m[2])] ?? `atoms.${m[2]}` : m[2];
+  return `${phase} ${label}`;
 }
 
 /** The group a trajectory's path sits under: an atom, a phase, or the
  *  path's first word (`instrument`, and the `qpa`/`r_bragg` metrics). */
 export function groupOfPath(path: string): string {
-  const m = /^phases\.\d+(?:\.atoms\.\d+)?/.exec(path);
+  const m = /^phases\.\d+(?:\.atoms\.\w+)?/.exec(path);
   return m ? m[0] : path.split(".")[0];
 }
 
@@ -99,7 +101,7 @@ export function nameParts(path: string, a: Pick<SeriesAnswer, "phaseNames" | "at
     { owner: string; rest: string } {
   const group = groupOfPath(path);
   if (path === group) return { owner: "", rest: path };
-  const atom = /^(phases\.\d+)\.atoms\.\d+$/.exec(group);
+  const atom = /^(phases\.\d+)\.atoms\.\w+$/.exec(group);
   if (!atom) return { owner: groupTitle(group, a), rest: leafOf(path) };
   const owner = groupTitle(atom[1], a);
   return { owner, rest: `${groupTitle(group, a).slice(owner.length + 1)} ${leafOf(path)}` };

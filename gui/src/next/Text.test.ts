@@ -7,7 +7,7 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const DOC = "rxt 1\nproject \"fap\"\n";
+const DOC = "rxt 2\nproject \"fap\"\n";
 let revision = "r1";
 const putTextdoc = vi.fn(async (text: string, _rev: string, validateOnly: boolean) =>
   validateOnly ? { would_change: true }
@@ -158,7 +158,7 @@ describe("the Text tab", () => {
     const pending = vi.fn();
     app = mount(Text, { target: document.body, props: { active: true, name: "fap", onpending: pending } });
     await settle();
-    putTextdoc.mockRejectedValueOnce(Object.assign(new (ApiError as any)("the document is not rxt 1"),
+    putTextdoc.mockRejectedValueOnce(Object.assign(new (ApiError as any)("the document is not rxt 2"),
                                                    { code: "TEXTDOC_INVALID", details: [] }));
     typed!("rxt 2\n");
     await new Promise((r) => setTimeout(r, 350));
@@ -176,7 +176,7 @@ describe("the Text tab", () => {
     textdoc.mockImplementationOnce(() => new Promise((r) => { late = r; }) as any);
     const reading = app.revert();
     app.forget();
-    late({ text: "rxt 1\nproject \"other\"\n", revision: "rX" });
+    late({ text: "rxt 2\nproject \"other\"\n", revision: "rX" });
     await reading;
     await settle();
     expect(app.draft()).toBeNull();
@@ -187,7 +187,7 @@ describe("the Text tab", () => {
     const onpreview = vi.fn();
     app = mount(Text, { target: document.body, props: { active: true, name: "fap", onpreview } });
     await settle();
-    const values = { "phases.0.atoms.0.biso": 2.5 };
+    const values = { "phases.0.atoms.Ca1.biso": 2.5 };
     putTextdoc.mockResolvedValueOnce({ would_change: true, delta: { values } } as any);
     typed!(DOC + "biso 2.5\n");
     await new Promise((r) => setTimeout(r, 350));
