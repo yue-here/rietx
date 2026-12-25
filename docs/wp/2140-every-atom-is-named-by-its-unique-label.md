@@ -240,6 +240,68 @@ accepted:
   result is an answer already given, and `schemas/migrate.py` leaves `RefinementResult` outside
   `READ_POINTS` on purpose. Alternative: a fourth read point that migrates it like a project.
 
+## Design: restraints on labels (task 4, first half, 2026-12-25)
+
+Written before the code. Six of the seven kinds hold atoms: `BondRestraint`, `TetherRestraint`,
+`AntiBumpRestraint` (`atom_i`, `atom_j`), `AngleRestraint` (`atom_i`, `atom_j` the vertex,
+`atom_k`), `PlanarityRestraint` and `TorsionRestraint` (`atoms`). The seventh, `ValueRestraint`,
+holds a dot-path. It moves with the dot-paths in the next leg, as do `LinearRestraint` and
+`ExpressionRestraint`.
+
+**Names and types.** The ruling: "labels for everything, and make sure they're unique" (Yue,
+2026-11-09). The task as approved on 2026-12-11 (question 1, option a) reads "the seven restraint
+kinds on labels (fields typed `str`, a `mode="before"` validator reading the sibling atom list for
+old documents, the schema bump)". So the field names stay and the type changes: `int` to `str`,
+`list[int]` to `list[str]`. No new public name.
+
+| Where | Before | After |
+|---|---|---|
+| Python | `BondRestraint(atom_i=2, atom_j=4, target=1.54, sigma=0.01)` | `BondRestraint(atom_i="C1", atom_j="F1", target=1.54, sigma=0.01)` |
+| Python | `TorsionRestraint(atoms=[0, 1, 2, 3], target_deg=180, sigma=1)` | `TorsionRestraint(atoms=["C1", "C2", "C3", "C4"], target_deg=180, sigma=1)` |
+| Saved history (`history.jsonl`) | `"atom_i": 2, "atom_j": 4` | `"atom_i": "C1", "atom_j": "F1"` |
+| Value restraint, every surface | `phases.0.atoms.2.occ` | unchanged; next leg |
+| `project.json`, `.rxt` | hold no geometric restraint | unchanged, so neither format's version moves |
+| GUI model editor | draws no geometric restraint; it carries them through a structure edit | carries labels; nothing visible changes |
+| A result's `RestraintRow.atoms` | `[2, 4]` | `["C1", "F1"]` |
+
+**Practice** (`docs/practice.md` § Naming an atom). TOPAS restrains by site name
+(`Distance_Restrain`, `Angle_Restrain`, `Flatten`). GSAS-II's scripting `addDistRestraint` takes an
+atom object, an index or a label. FullProf's soft distance constraints are lines after `NDIST`, and
+a worked line on the SDPD mailing list (2004, msg00103) starts with the two atoms' labels; its
+manual's own field table was not reached.
+
+**An old file.** An atom field holding an integer can only be the old spelling, since a label is
+text. `Phase` reads it against the `atoms` list of the same document and writes the label
+(`schemas.structure._restraints_named_by_index`). The compiled rows hold the same indices as
+before, so no fit moves. The read happens for every document, a stored history or a dict the caller
+hands back, with one exception: an edit candidate, whose sender may count a list it is editing away
+from, is refused.
+
+Two old files need more:
+
+- *Two atoms share a label and a restraint numbers one of them.* The repeat is renamed as a
+  structure reader renames it (`O1` to `O1_2`), in memory only, and `ATOM_LABELS_RENAMED` says so
+  once per history. A repeated label no restraint numbers stays as stored.
+- *A number past the end of the list.* It is kept as the text `index 7`, which no label can be, and
+  `HISTORY_ATOM_REFERENCES_KEPT` names it. The next fit and the next edit refuse. The fit raised a
+  bare `IndexError` before.
+
+A saved `RefinementResult` holds no structure, so a `RestraintRow.atoms` of integers stays integers.
+
+**An index from a caller.** `BondRestraint(atom_i=2, ...)` raises where it is built. The message
+says that a restraint names its atom by label and shows `phase.atoms[2].label`.
+
+**A removed or renamed atom.** Removed by `Refinement.edit`: the restraint is dropped with a
+warning, as today (§ Tasks, "The GUI upload and `edit()` agree"). Renamed in place: the restraint
+follows its atom, and a warning now says so. Its label gone while another atom arrives: the edit is
+refused, since a rename and a removal read the same there, and the message asks for one change per
+edit.
+
+**What the next leg finds.** `Phase.atoms` order still carries `ValueRestraint.path`, the paths of
+`Structure.restraints`, ties, plan globs and dot-paths. `twins.carry_restraints` renumbers the first
+two alone. An edit that takes a tied atom's label away beside an arrival should be refused the same
+way.
+
 ## Non-goals
 
 - Phase keys. Phases are matched by name where unique (WP-1991), and `phases.0` stays an index
