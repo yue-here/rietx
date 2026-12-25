@@ -865,6 +865,45 @@ every shipped fixture are bit-identical.
 
 ## Handover log
 
+### 2026-12-25 — a block test refits under the settings of the fit it is read against (PR #2647)
+
+The test that asks whether a distortion is needed no longer reports a tilt that is not there after a
+fit with its own peak windows or restraint weight. It holds the distortion at 0, refits, and compares
+the two χ². The refit ran at the default windows and weight whatever the fit had used, and the
+difference was counted as the tilt's. Four kinds of fit were affected: another window width on the
+last stage, another restraint weight there, a closing stage asked for, and a magnetic width freed,
+which runs a closing stage unasked. A nuclear fit at the default settings gives the numbers it gave
+before.
+
+- *Done.* The test's three refits (block held, restart, reduced child) take the stage WP-2418's
+  `refit_stage` builds, in the one-stage `_RestartPlan` that `Refinement.evaluate` runs. They do
+  not take a coarse `ftol` or `lorentz_window_tol` from the fit's last stage. Neither enters how a χ²
+  is measured, and a restart has to finish what they left short of the minimum. PR #2629 left this
+  file to us.
+- *Measured* (simulated neutron patterns of SrTiO₃'s I 4/m c m child with no tilt, three seeds, macOS,
+  Python 3.12, on `main` `89a9936e1`). ΔBIC of the tilt, which should be about −ln N_eff:
+
+  | the fit's plan | before | after |
+  |---|---|---|
+  | `mccusker_structural` | −7.6 to −7.8 | the same |
+  | with `closing_window_tol=1e-3` | 58.9 to 106.3 | −7.4 to −7.8 |
+  | last stage `window_slack_deg=0.5` | 9.0 to 38.4 | −7.4 to −7.7 |
+  | last stage `window_slack_deg=3` | 53.8 to 109.8 | −7.4 to −7.8 |
+
+  With a restraint on one Biso and the last stage at `restraint_weight_scale=0`, one of the patterns
+  read +73.6 before and −7.7 after.
+
+  A real block stays found: LaMnO₃'s Γ child with planted modes and the closing stage read 115.8 to
+  118.4 before and 106.5 to 114.7 after. A refit that frees nothing now has the fit's own χ² to
+  1e-12 (`tests/test_distortion_block_machinery.py`). Ten default calls on four children give the
+  same numbers as before.
+- *Found, not changed.* With a Pawley phase fitted beside the child, a refit that frees nothing misses
+  the fit's χ² by up to 14, before and after this change, and `evaluate` misses it in the same way.
+  On two of four simulated patterns with no tilt, ΔBIC then read +0.4 and +2.0. The cause is not
+  known.
+- *Left.* `solve_magnetic` builds its reference fit with a bare stage too. That fix is a pull request
+  of its own, since the magnetic solver is being changed elsewhere. Task 2 is unchanged.
+
 ### 2026-12-23 — a parent whose atoms carry an irrep only as a translation is answered (#2509)
 
 `distortion_candidates` now answers for apatite's Ca site at k = 0, where it used to stop
