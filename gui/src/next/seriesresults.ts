@@ -18,6 +18,8 @@ export interface SeriesAnswer {
    *  first walk and in the second */
   failures?: SeriesFailure[];
   backFailures?: SeriesFailure[];
+  /** the second walk's fits, where one ran */
+  backEntries?: SeriesEntry[];
   trajectories: Trajectory[];
   steps: SeriesStep[] | null;
   gaps: DirectionGap[] | null;
@@ -48,7 +50,8 @@ function percent(t: Trajectory): Trajectory {
   if (!/^r_(bragg|f)\./.test(t.path)) return t;
   const by100 = (v: number | null) => (v == null ? v : v * 100);
   return { ...t, value: t.value.map(by100) as number[],
-           backward: t.backward?.map(by100) as number[] ?? null };
+           backward: t.backward?.map(by100) ?? null,
+           backward_only: t.backward_only?.map((p) => ({ ...p, value: p.value * 100 })) };
 }
 
 /** The answer route's payload, narrowed to what the step reads. */
@@ -58,6 +61,7 @@ export function answerOf(payload: any): SeriesAnswer {
     entries: r.entries ?? [],
     failures: r.failures ?? [],
     backFailures: r.backward?.failures ?? [],
+    backEntries: r.backward?.entries ?? [],
     trajectories: (payload?.trajectories ?? []).map(percent),
     steps: r.steps ?? null,
     gaps: r.direction_gaps ?? null,
@@ -118,7 +122,11 @@ export function nameParts(path: string, a: Pick<SeriesAnswer, "phaseNames" | "at
  *  maintainer, 2026-12-16). One phase alone needs no number. */
 export function valueTag(path: string, a: Pick<SeriesAnswer, "phaseNames" | "atomLabels">): string {
   const m = /^phases\.(\d+)\./.exec(path);
-  if (!m) return pathName(path, a);
+  if (!m) {
+    // a weight fraction's path holds the phase's name
+    const k = path.startsWith("qpa.") ? a.phaseNames?.indexOf(path.slice(4)) ?? -1 : -1;
+    return k >= 0 ? `phase ${k + 1} qpa` : pathName(path, a);
+  }
   const { rest } = nameParts(path, a);
   return a.phaseNames?.length === 1 ? rest : `phase ${Number(m[1]) + 1} ${rest}`;
 }

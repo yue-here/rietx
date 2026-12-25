@@ -1109,6 +1109,50 @@ def test_a_failed_pattern_says_so_and_why(browser, failed_gui):
     page.close()
 
 
+#: The pixels of a canvas's plot area in the ink its points are drawn in.
+INKED = """(cv) => {
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.fillStyle = getComputedStyle(cv).getPropertyValue('--plot-obs').trim();
+  probe.fillRect(0, 0, 1, 1);
+  const ink = probe.getImageData(0, 0, 1, 1).data, left = 64 * (devicePixelRatio || 1);
+  const d = cv.getContext('2d').getImageData(left, 0, cv.width - left, cv.height).data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4)
+    if (d[i + 3] === 255 && d[i] === ink[0] && d[i + 1] === ink[1] && d[i + 2] === ink[2]) n++;
+  return n;
+}"""
+
+
+def test_trends_rings_the_second_walk_on_every_panel(browser, failed_gui):
+    """The Rwp, weight fraction and R_Bragg panels drew the first walk alone of a
+    series run both ways. With First walk off, a panel's rings are its only ink."""
+    url, _ = failed_gui
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Results").click()
+    page.get_by_role("tab", name="Trends", exact=True).click()
+    for name in ("qpa LaB6", "r_bragg LaB6"):
+        page.get_by_label(f"Plot {name}", exact=True).click()
+    figures = page.locator("figure:has(canvas)")
+    titles = [t.split("\n")[0] for t in figures.locator("figcaption").all_inner_texts()]
+    shown = {want: k for want in ("Rwp", "qpa", "r_bragg") for k, t in enumerate(titles) if want in t}
+    assert len(shown) == 3, titles
+    page.get_by_role("button", name="First walk", exact=True).click()
+    _frames(page)
+    for want, k in shown.items():
+        assert figures.nth(k).locator("canvas").evaluate(INKED) > 0, want
+    page.get_by_role("button", name="Second walk", exact=True).click()
+    _frames(page)
+    assert figures.nth(shown["Rwp"]).locator("canvas").evaluate(INKED) == 0
+    # no size in esds where the values have none; one phase alone is 100 %, with
+    # no esd either
+    captions = figures.locator("figcaption").all_inner_texts()
+    assert not any("esd" in captions[k] for k in shown.values()), captions
+    assert not page.errors, page.errors
+    page.close()
+
+
 @pytest.fixture(scope="module")
 def refused_gui(tmp_path_factory, files):
     """A series run in one session, its ``series.json`` then made unreadable,

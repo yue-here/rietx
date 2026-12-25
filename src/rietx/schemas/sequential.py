@@ -717,6 +717,8 @@ class DirectionGap(Base):
     well as the order.
     """
 
+    #: a parameter's dot-path, or ``qpa.<phase>`` for a weight fraction, whose
+    #: values are percent (:meth:`SeriesResult.qpa_trajectory`)
     path: str
     #: the pattern's label, the key both chains share
     label: str
@@ -730,7 +732,9 @@ class DirectionGap(Base):
     gap: float
     #: :attr:`gap` over the combined esd, √(σ_f² + σ_b²), signed.  ``None``
     #: where either chain measured no esd at this pattern: a gap against one
-    #: side's esd is a significance the other side never earned.  0 under the
+    #: side's esd is a significance the other side never earned.  ``None`` too
+    #: on a weight fraction whose two fits left different phases out of their
+    #: sum, which makes two different fractions.  0 under the
     #: trajectory's noise floor (``sequential.NOISE_FLOOR_REL``).  The list
     #: sorts ``None`` after every number.
     gap_esd: float | None = None
@@ -1633,21 +1637,20 @@ class SeriesResult(Base):
 
     def is_derived_path(self, path: str) -> bool:
         """Whether the dot-path ``path`` names a *derived* curve rather than a refined
-        parameter — a QPA or one of the McCusker agreement indices.
+        parameter: a weight fraction, a McCusker agreement index or a moment.
 
-        The one question the two layers outside this class need to put to the
-        prefix set: the GUI's forward/backward guard (a derived curve gets no
-        backward chain, since its gap would divide by a σ a residual does
-        not have) and the server test that skips those rows.  They ask this
-        rather than reading :attr:`_TRAJECTORY_PREFIXES`, so the tuple stays a
-        private detail of the dispatch and this class stays its one authority.
+        The one question a caller needs to put to the prefix set, asked here
+        rather than by reading :attr:`_TRAJECTORY_PREFIXES`, so the tuple stays
+        a private detail of the dispatch.  It says nothing of an esd: a weight
+        fraction and a moment carry a propagated one, an agreement index has
+        none by construction.
         """
         return path.startswith(self._TRAJECTORY_PREFIXES)
 
     def agreement_phases(self) -> list[str]:
         """Phase names carrying an agreement index, in first-seen order.
 
-        The peer of the inline QPA-phase gather in ``gui/series.py``; a series
+        The peer of ``_qpa_phases``; a series
         may report agreement for a phase that has no QPA at all, since QPA
         needs Z and a molar mass and a structure R does not.
         """
@@ -1655,6 +1658,15 @@ class SeriesResult(Base):
         for e in self.entries:
             for row in e.phase_agreement:
                 if row.name not in out:
+                    out.append(row.name)
+        return out
+
+    def _qpa_phases(self) -> list[str]:
+        """Phase names with a weight fraction on some pattern, in first-seen order."""
+        out: list[str] = []
+        for e in self.entries:
+            for row in (e.qpa.phases if e.qpa is not None else []):
+                if row.weight_fraction is not None and row.name not in out:
                     out.append(row.name)
         return out
 

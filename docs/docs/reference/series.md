@@ -571,9 +571,12 @@ A pattern no attempt fits better than the background alone is stepped over the s
 `SeriesResult.entries` are the forward ones.
 `SeriesResult.direction_gaps` lists each path's gap at each pattern, one `DirectionGap` each, largest first ([How to check a series for path dependence](../guides/path.md)).
 `DirectionGap.path`, `DirectionGap.label` and `DirectionGap.index` name the parameter and the pattern.
+A weight fraction has rows too, as a percentage under `qpa.<phase>`.
 `DirectionGap.forward` and `DirectionGap.backward` are the two values, and `DirectionGap.gap` is their signed difference.
 `DirectionGap.forward_rung` and `DirectionGap.backward_rung` are the rungs each chain kept.
 `DirectionGap.gap_esd` is the gap over the two esds combined in quadrature, 0 under the noise floor and `None` where either chain has no esd.
+It is `None` as well on a weight fraction whose two fits left different phases out of the sum, since the two are then fractions of different totals.
+An agreement index has no esd, so it has no row.
 No gap is called a verdict, and the summary line names the largest.
 
 It is the only check that separates a measured trajectory from an ordering artefact.

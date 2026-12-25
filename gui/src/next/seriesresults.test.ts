@@ -122,6 +122,19 @@ describe("the Results step's helpers", () => {
   });
 });
 
+describe("a weight fraction's second walk", () => {
+  it("scales an agreement index's to percent, and names a fraction by its phase's number", () => {
+    const t = { ...traj("r_bragg.LaB6", ["T0"], [0.05], []), backward: [0.07, null],
+                backward_only: [{ index: 2, value: 0.5 }] };
+    const a = answerOf({ result: { phase_names: ["LaB6", "a long phase name"], backward: { entries: [entry(0, 0.2)] } },
+                         trajectories: [t] });
+    expect(a.trajectories[0].backward!.map((v) => v && Math.round(v))).toEqual([7, null]);
+    expect(a.trajectories[0].backward_only).toEqual([{ index: 2, value: 50 }]);
+    expect(a.backEntries).toHaveLength(1);
+    expect(valueTag("qpa.a long phase name", a)).toBe("phase 2 qpa");
+  });
+});
+
 describe("a pattern that failed", () => {
   const fail = (index: number, exception: string) => ({ index, label: `T${index}`, exception });
 

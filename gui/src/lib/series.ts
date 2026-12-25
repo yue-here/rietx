@@ -176,8 +176,11 @@ export interface Trajectory {
   value: number[];
   stderr: Array<number | null>;
   labels: string[];
-  /** the backward chain's values, aligned with `x`, when `direction="both"` ran */
-  backward: number[] | null;
+  /** the backward chain's values, aligned with `x`, when `direction="both"`
+   *  ran; `null` on a pattern that chain has no value for */
+  backward: Array<number | null> | null;
+  /** its values on the patterns the forward chain has none for */
+  backward_only?: Array<{ index: number; value: number }>;
   /** the largest forward/backward gap in combined esds; `null` when the
    *  comparison did not run or no gap of this path has an esd on both sides */
   n_sigma: number | null;
@@ -501,7 +504,7 @@ export function stepCells(s: SeriesStep): { between: string; step: string;
 export function pointText(traj: Trajectory, i: number,
                           chain: "forward" | "backward"): string {
   const where = `${traj.labels[i] ?? i} at ${sig(traj.x[i], 6)}`;
-  if (chain === "backward") return `${where}: ${sig(traj.backward![i], 6)} (backward)`;
+  if (chain === "backward") return `${where}: ${sig(traj.backward![i]!, 6)} (backward)`;
   const e = traj.stderr[i];
   const esd = typeof e === "number" && Number.isFinite(e) ? ` ± ${sig(e, 2)}` : "";
   return `${where}: ${sig(traj.value[i], 6)}${esd}`;

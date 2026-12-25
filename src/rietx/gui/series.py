@@ -595,17 +595,11 @@ def shown_paths(series: SeriesResult) -> list[str]:
     One list, so the saved table holds what the step shows.  A derived curve
     with no point on any pattern is left out, since ``to_table`` refuses it.
     """
-    names = series.paths()
-    phases: list[str] = []
-    for entry in series.entries:
-        for row in (entry.qpa.phases if entry.qpa is not None else []):
-            if row.name not in phases:
-                phases.append(row.name)
     # R_Bragg is gathered apart from the fractions: QPA needs Z and a molar
     # mass, a structure R does not, so a phase can carry one without the other
-    derived = [f"qpa.{name}" for name in phases]
+    derived = [f"qpa.{name}" for name in series._qpa_phases()]
     derived += [f"r_bragg.{name}" for name in series.agreement_phases()]
-    return names + [p for p in derived if len(series.resolve_trajectory(p))]
+    return series.paths() + [p for p in derived if len(series.resolve_trajectory(p))]
 
 
 def trajectories(series: SeriesResult,
@@ -622,7 +616,12 @@ def trajectories(series: SeriesResult,
     pattern that gap sits at and the rung each chain kept there, so a panel
     can say when the two chains kept different attempts and the gap measures
     the ladder as well as the order.  It is ``None`` exactly where
-    ``n_sigma`` is.  The steps between neighbouring patterns are not repeated
+    ``n_sigma`` is.  ``backward`` is the second walk's value at each of the
+    curve's patterns, ``None`` where that walk has none, and
+    ``backward_only`` its points on the patterns the first walk has no value
+    for.  Both are served for every curve: an agreement index has no esd, which
+    leaves its gap without a size and says nothing against its values.  The
+    steps between neighbouring patterns are not repeated
     here: they are ``SeriesResult.steps``, served whole in ``result``.
 
     ``relative`` paths keep their backward values and get no ``n_sigma``,
@@ -644,17 +643,20 @@ def trajectories(series: SeriesResult,
         row = {"path": path, "x": list(traj.x), "x_label": traj.x_label,
                "value": list(traj.value), "stderr": list(traj.stderr),
                "labels": list(traj.labels),
-               "backward": None, "n_sigma": None, "gap_at": None}
-        # Only an ordinary parameter path gets a forward/backward comparison.
-        # A prefixed one is derived, not refined: a QPA's esd is a propagated
-        # one while an agreement index has none at all, so a gap would be a
-        # different question wearing the same answer's shape.
-        if backward is not None and not series.is_derived_path(path):
-            other = backward._points(path)
-            # the drawn curve needs the two walks point for point; the gap
-            # does not, the record having paired them by label
-            if len(other) == len(traj):
-                row["backward"] = list(other.value)
+               "backward": None, "backward_only": [], "n_sigma": None,
+               "gap_at": None}
+        if backward is not None:
+            other = (backward.resolve_trajectory(path) if series.is_derived_path(path)
+                     else backward._points(path))
+            # paired by the pattern, never by position: a walk skips a pattern
+            # on which the value was held or the fit failed
+            second = {backward.entries[p].index: v
+                      for p, v in zip(other.positions, other.value, strict=True)}
+            if second:
+                first = [series.entries[p].index for p in traj.positions]
+                row["backward"] = [second.pop(i, None) for i in first]
+                row["backward_only"] = [{"index": i, "value": second[i]}
+                                        for i in sorted(second)]
             top = largest.get(path)
             if path not in relative and top is not None:
                 row["n_sigma"] = abs(top.gap_esd)

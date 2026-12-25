@@ -6022,7 +6022,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.sequential.SeriesResult.direction_gaps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: under direction='both', every path's forward-minus-backward value "
                   "at every pattern both chains fitted, over the combined esd sqrt(sf^2 + sb^2), "
-                  "None where either chain measured no esd, largest first and no threshold, with "
+                  "None where either chain measured no esd, largest first and no threshold, a "
+                  "weight fraction's included in percent and None where the two fits left "
+                  "different phases out of the sum (2026-12-25, WP-2243, settled by Claude with a "
+                  "blind check: one authority per number), with "
                   "each walk's kept rung beside each gap (sequential.py _direction_gaps; X15: a "
                   "pattern kept cold in one walk and warm in the other measures the ladder). It "
                   "replaces SEQUENTIAL_PATH_DEPENDENT and PATH_DEPENDENCE_SIGMA, a 3-sigma bar with "

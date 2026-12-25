@@ -1506,3 +1506,7 @@ Also in 0.64 (WP-2243): ``SeriesFailure.x`` is new, the series coordinate of a p
 which every attempt raised.  It is ``None`` where the series was given none, and in a
 document stored before the field.  ``SeriesResult.to_table`` gives such a pattern a row of
 status ``failed``.  An older build refuses a series holding the key.
+
+Also in 0.64 (WP-2243): ``SeriesResult.direction_gaps`` has rows for each phase's weight
+fraction, ``DirectionGap.path`` being ``qpa.<phase>`` and the values percent, where it held
+refined parameters alone.  No field changes.

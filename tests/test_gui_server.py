@@ -4084,7 +4084,7 @@ def exports_at(tmp_path_factory, pattern_file):
     # the series export's own gate, which the drawn curve plays no part in
     session._need_series_answer = lambda: SimpleNamespace(
         write_csv=lambda path, paths: Path(path).write_text("a series\n", encoding="utf-8"),
-        paths=lambda: [], entries=[], agreement_phases=lambda: [])
+        paths=lambda: [], agreement_phases=lambda: [], _qpa_phases=lambda: [])
 
     def write() -> dict:
         out = {}
@@ -5631,16 +5631,16 @@ def test_the_backward_chain_travels_as_a_number_not_a_footnote(series):
     backward = session._series_run["backward"]
     assert backward is not None
     for path, row in served.items():
-        # A prefixed path names a derived curve (a QPA, an agreement index),
-        # not a refined parameter, and only refined ones get a backward chain.
-        # Asked via ``is_derived_path`` rather than spelled here, or this test
-        # keeps a second copy of which prefixes exist.
-        if backward.is_derived_path(path):
-            continue
-        assert row["backward"] == list(backward.trajectory(path).value), path
+        # a derived curve (a weight fraction, an agreement index) too: the
+        # values are recorded, whether or not a gap between them has an esd
+        assert row["backward"] == list(backward.resolve_trajectory(path).value), path
+        assert row["backward_only"] == [], path
         # the served number is the record's, never this layer's arithmetic
         assert "path_dependent" not in row
         assert row["n_sigma"] == largest.get(path), path
+    assert served["qpa.LaB6"]["n_sigma"] is not None or "qpa.LaB6" in {
+        g.path for g in session._series_run["result"].direction_gaps}
+    assert served["r_bragg.LaB6"]["n_sigma"] is None
 
 
 def test_the_steps_travel_in_the_result_as_the_record_wrote_them(series):
@@ -5912,12 +5912,11 @@ def test_the_gap_names_its_pattern_and_the_rung_each_chain_kept():
 
 
 def test_the_gap_is_served_when_one_chain_lacks_the_path_at_a_pattern():
-    """The record pairs the two walks by label, so its gap stands where the
-    drawn curves cannot be paired point for point.
+    """One pattern without a value in one walk costs that point alone.
 
     The backward chain is missing the path at one pattern, so its trajectory
-    is one point shorter.  The backward curve is withheld (it would be drawn
-    against the wrong x), and the largest gap is still served.
+    is one point shorter.  Its other values sit on their own patterns, where
+    the whole second walk was once withheld, and the largest gap is served.
     """
     from rietx.gui import series as series_mod
 
@@ -5927,9 +5926,53 @@ def test_the_gap_is_served_when_one_chain_lacks_the_path_at_a_pattern():
     top = forward.direction_gaps[0]
     backward.entries[0].parameters = []
     row, = series_mod.trajectories(forward, backward)
-    assert row["backward"] is None
+    assert row["backward"] == [None, 4.158, 4.1607]
+    assert row["backward_only"] == []
     assert row["n_sigma"] == abs(top.gap_esd)
     assert row["gap_at"]["label"] == "T500"
+
+    # the other way round, and equal lengths over different patterns, which a
+    # pairing by position would draw each on its neighbour
+    forward.entries[2].parameters = []
+    row, = series_mod.trajectories(forward, backward)
+    assert (row["value"], row["backward"]) == ([4.156, 4.158], [None, 4.158])
+    assert row["backward_only"] == [{"index": 2, "value": 4.1607}]
+
+
+def _with_fraction(entries, fractions, esd=0.002, r_bragg=0.05):
+    """``entries`` with a two-phase weight fraction and an R_Bragg on each."""
+    from rietx.schemas.results import (
+        PhaseAgreement,
+        PhaseQuantity,
+        QuantitativePhaseAnalysis,
+    )
+
+    for e, w in zip(entries, fractions, strict=True):
+        e.qpa = QuantitativePhaseAnalysis(phases=[
+            PhaseQuantity(name=name, scale=1.0, z=1.0, molar_mass=100.0, cell_mass=100.0, zmv=1.0,
+                          cell_volume=70.0, weight_fraction=v, weight_fraction_stderr=esd)
+            for name, v in (("LaB6", w), ("CaF2", 1.0 - w))])
+        e.phase_agreement = [PhaseAgreement(name="LaB6", r_bragg=r_bragg, r_f=r_bragg)]
+
+
+def test_a_derived_curve_carries_its_second_walk():
+    """A weight fraction and an R_Bragg drew one walk of a series run both ways.
+
+    A fraction has an esd, so its gap has a size in the record. An agreement
+    index has none, so its two values travel and no size does.
+    """
+    from rietx.gui import series as series_mod
+
+    forward, backward = _series_pair([4.156, 4.158, 4.160], [4.156, 4.158, 4.160])
+    _with_fraction(forward.entries, [0.9, 0.5, 0.11])
+    _with_fraction(backward.entries, [0.9, 0.5, 0.0], r_bragg=0.07)
+    rows = {r["path"]: r for r in series_mod.trajectories(_with_gaps(forward, backward), backward)}
+    assert rows["qpa.LaB6"]["backward"] == [90.0, 50.0, 0.0]
+    # 11 points of percent over √2 · 0.2
+    assert rows["qpa.LaB6"]["n_sigma"] == pytest.approx(11 / (0.2 * 2 ** 0.5))
+    assert rows["qpa.LaB6"]["gap_at"]["label"] == "T500"
+    assert rows["r_bragg.LaB6"]["backward"] == [0.07] * 3
+    assert rows["r_bragg.LaB6"]["n_sigma"] is None
 
 
 def test_rejected_is_the_librarys_quarantine_test_not_a_status_read():
