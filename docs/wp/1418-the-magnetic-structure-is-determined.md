@@ -1,6 +1,6 @@
 # WP-1418 — the magnetic structure is determined, not only stated
 
-Milestone: magnetic · Status: 🔄 2026-12-24 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), #2510 and #1851 (PR #2543), #724's hold on the fallback route (PR #2327), and M-8's K1b `search_kvector` (PR #1912, merged through #2598); M-8's K2 and K3, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
+Milestone: magnetic · Status: 🔄 2026-12-24 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), #2510 and #1851 (PR #2543), #724's hold on the fallback route (PR #2327), M-8's K1b `search_kvector` (PR #1912, merged through #2598), and #1692's moment per position (PR #1725; #1692 stays open for the two follow-ups Mike ruled there on 2026-12-23); M-8's K2 and K3, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
 Depends on: PR #290's `crystallography.magnetic` (landed 2026-09-10);
 1326 (the k candidates) for the k-search rung; 1327 (the moment, the hold)
 for the determination verb. The irrep and isotropy rungs depend on nothing
@@ -124,6 +124,19 @@ either is named; `Magnetic-V` (Mn₃O₄, POWGEN) is TOF and stays fenced.
 MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
+
+- **2026-12-24, from PR #2638's tests: on a joint fit, a mixed position's stationary-angle finding
+  contradicts its own report row. For Mike.** `MOMENT_ANGLE_STATIONARY` can say "The data do not
+  support the moment of phases.0.atoms.0.moment.dof0 (MOMENT_UNSUPPORTED), so its angles give no
+  direction" where no `MOMENT_UNSUPPORTED` fired and the row says the position's support was not
+  tested. `joint.py`'s call of `moment_angle_stationary_diagnostics` passes no `positions=`, so each
+  atom's modulus is judged alone on its own esd. Measured on `main` at `ed1a60830` (win32, `[dev]`):
+  the NiO `R -3 m:R` child with Ni and Co half and half, 1.0 and 2.0 μ_B along [1 1 1], two
+  simulated neutron patterns (1.886 and 1.6 Å), Ni's angles free and Co's fixed. Ni's modulus reads
+  0.56 ± 0.82 μ_B, and the position reads 1.505 μ_B against a truth of 1.5. The first form
+  `refine._build_result` writes has the same gap. A single fit then replaces it with one that knows
+  the positions, unless its interval refits are off or were cancelled (the cancelled case is read,
+  not run). No number moves. Not fixed here.
 
 - **2026-12-24, from the issue triage in PR #2595 (#2585, a bug): at k ≠ 0 `solve_magnetic` refines the cell
   and Biso the caller fixed.** Checked at `0b6208092` (Windows, `[dev]`) with the issue's script: after
@@ -1271,6 +1284,26 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-24 (3rd session) — a mixed position's direction lines are tested, and the Status names #1692 again (PR #2638)
+
+Two small things left by PR #1725's merge (a ghostshift runner). Where two magnetic atoms share a
+position, a test now checks that the report names the direction of the atom it tested. Nothing was
+wrong there on a single fit. A joint fit has a wrong sentence, filed under `### Inherited`.
+
+- *Done.* The Status line lists #1692's moment per position again. The branch of #1725 lost it when it
+  merged `main` on 2026-12-23 (`77bd307b7`). #1692 is open and is Mike's to close.
+- *Done.* Two tests in `tests/test_unnamed_group_report.py`, each run with either atom as the tested
+  one. The first gives the atoms different directions, lets one atom's angles leave the covariance,
+  and reads that atom's own direction in the parent's frame. The second reads the flat-rotation sentence
+  of a mixed position's row, the combination #1725's last merge settled by hand with no test. Three
+  planted errors each fail them: the direction read from atom 0, the axis in crystal axes, and the
+  sentence on every row.
+- *Checked by whole fits, not kept as tests* (30 to 61 s each). Ni/Co on the NiO child, one atom fixed on
+  [1 1 1] and the other free, both ways round: the finding names the free atom and [1, 1, 1] of the
+  parent. With one atom's polar angle free and no azimuth, the flat-rotation sentence is on that atom's
+  row alone.
+- *Next.* Mike's two follow-ups on #1692, and the joint fit's sentence.
 
 ### 2026-12-24 (2nd session) — the k-search states its chance level in the manual, and its records say what was measured (PR #2605)
 
