@@ -1283,9 +1283,7 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
             suggestion=(("Extend the 2θ range or measure narrower peaks, so that "
                          "more forbidden positions stand clear of their "
                          "neighbours. Count longer only to look for a weak line "
-                         "where the leading classes disagree: a position that "
-                         "stays empty adds nothing more, and the neighbours' "
-                         "tails rise with the counts.")
+                         "where the leading classes disagree.")
                         if not failed or len(reasons) > 1 else
                         ("Run the screen again. If the same fit raises, check "
                          "the cell and 2θ range it ran at."))))

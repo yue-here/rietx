@@ -62,7 +62,7 @@ different hypotheses about *this* cell, and both are enumerated.
    generalisation rather than a second opinion.
 
    **Where something *is* predicted nearby, swapping the null model is not
-   enough — the position is not evidence at all** (WP-1077).  A window filled by
+   enough — the position is no evidence for an absence** (WP-1077).  A window filled by
    a neighbour's tail measures the accuracy of that tail, and a profile model is
    wrong there in a way counting statistics do not describe.  Measured on the
    round-robin corundum pattern (``tests/data/qarr/corundum.prn``, a corundum
@@ -79,6 +79,14 @@ different hypotheses about *this* cell, and both are enumerated.
    total one — can manufacture a refutation.  Corundum's two flagged positions
    carry 20.0 σ and 25.7 σ of predicted neighbour tail; the seven the screen
    already read as absent carry 0.2-3.4 σ.
+
+   **A filled window can still refute, past twice its tail** (WP-1910).  Left
+   unread, it let a class forbidding a PbSO₄ line seen at 598 σ over a 7 σ tail
+   lead at 10⁵ counts.  :func:`_carries_intensity` counts the calculated tail
+   twice there, which is a tail wrong by all of itself, so the bound above
+   holds.  That bound is on a tail the model *draws*: one cut short is wrong by
+   more than all of itself, so the class fits end at
+   :data:`~rietx.schemas.plan.CLOSING_WINDOW_TOL` (:func:`_screen_plan`).
 
 **Scoring is a nested model comparison, not lowest Rwp.**  A class with fewer
 absences has more reflections and always fits at least as well, so Rwp ranks the
@@ -926,7 +934,9 @@ def _model_is_quiet(two_theta: np.ndarray, y_calc: np.ndarray,
     pair one test rather than two thresholds.  Read the criterion as its
     consequence: a position survives only when a **total** failure of the
     neighbour's tail could not by itself clear the detection threshold, so no
-    refutation this screen reports can be manufactured by the profile.
+    refutation this screen reports can be manufactured by the profile.  A window
+    that fails it earns the class nothing and is read by
+    :func:`_carries_intensity` against twice the tail.
 
     The scaling is right rather than convenient.  The model's error in a tail is
     a fraction of that tail's intensity while the noise it is measured against
@@ -1146,8 +1156,8 @@ def _prefit(data: PatternData, candidate: CellCandidate, instrument: Instrument,
     ref = Refinement(structure_from_candidate(candidate, space_group=symbol),
                      ins, history=False)
     # the prefit's answer is the cell and widths every class is then compared
-    # at, so it pays for no closing stage either (WP-2002, the sixth round's
-    # Q1 and Q2; the screen's own fits and the validation's run without one).
+    # at, so it pays for no closing stage (WP-2002, the sixth round's Q1 and
+    # Q2), unlike the class fits, whose tails the absence test reads
     # Pawley, like the screen's own fits (WP-2062, ruled 2026-12-02).  On the
     # eleven screens WP-2076 settled the partition on, ten answered as under Le
     # Bail and the synthetic P 2₁/c started 0.5 % long abstains where Le Bail
@@ -1253,10 +1263,11 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
        own fit charged it, or credited it, for lines its ``n_testable`` does
        not count: on round-robin corundum the reference's untestable lines soak
        up neighbouring tails, and Pawley alone then lost ``R - c -`` (WP-2076);
-    4. **the absence test** at each class's own testable forbidden positions,
+    4. **the absence test** at each class's own forbidden positions,
        read against **that class's own calculated pattern** — one position
        carrying intensity the class cannot account for refutes it, with the hkl
-       named.
+       named.  Where a neighbour's tail fills the window, that tail is counted
+       twice first, and the position is not among the testable ones.
 
     ``candidate.system`` is taken as given, deliberately: when the Bravais screen
     reported ``INDEX_BRAVAIS_AMBIGUOUS`` its ``system`` is the *conservative*
