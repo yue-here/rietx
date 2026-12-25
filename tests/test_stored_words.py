@@ -444,24 +444,18 @@ def test_monoclinic_i_is_searched_when_asked_for_and_never_by_default(cls):
     assert {s: default.centrings_for(s) for s in SYSTEM_ORDER} == CENTRINGS
     assert CENTRINGS["monoclinic"] == ("P", "C")
     assert {(s, c) for s in SYSTEM_ORDER for c in ASKABLE_CENTRINGS[s]
-            if c not in CENTRINGS[s]} == {("monoclinic", "I")}
+            if c not in CENTRINGS[s]} == {
+                ("monoclinic", "A"), ("monoclinic", "I"),
+                ("orthorhombic", "A"), ("orthorhombic", "B")}
 
 
 @pytest.mark.parametrize("cls", [SearchSpec, SearchSpecSpec])
-def test_an_a_or_b_centring_is_refused_and_sent_to_c(cls):
-    """The search re-sets these to C axes and keeps the letter (#2635)."""
-    for system, letter in (("monoclinic", "A"), ("orthorhombic", "A"),
-                           ("orthorhombic", "B")):
-        with pytest.raises(ValueError, match=re.escape(
-                f"not {letter!r}; asking for 'C' finds that lattice in its C setting")):
-            cls(centrings={system: (letter,)})
-    # these end in "unknown space group symbol" in mid-search, and C is no
-    # answer for them
+def test_a_centring_its_system_cannot_have_is_refused(cls):
+    """These end in "unknown space group symbol" in mid-search."""
     for system, letter in (("cubic", "C"), ("tetragonal", "C"),
                            ("hexagonal", "R"), ("monoclinic", "B")):
-        with pytest.raises(ValueError, match=f"unknown centrings.*{letter!r}") as caught:
+        with pytest.raises(ValueError, match=f"unknown centrings.*{letter!r}"):
             cls(centrings={system: (letter,)})
-        assert "asking for" not in str(caught.value)
 
 
 def test_a_search_refuses_one_system_typed_as_a_bare_string():

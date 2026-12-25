@@ -52,6 +52,7 @@ from .engines import (
     trial_hkl,
 )
 from .qspace import af_from_cell, refine_candidate, sigma_effective
+from .reduce import af_map, conventional_setting
 
 # The finder name a prior-confirmed candidate carries in ``found_by`` —
 # imported for this module's own use; the one public spelling is
@@ -160,10 +161,28 @@ def prior_systems(spec: SearchSpec) -> list[str]:
     return [s for s in SYSTEM_ORDER if s in named and s in spec.systems]
 
 
-def prior_seed_afs(spec: SearchSpec, system: str) -> list[np.ndarray]:
-    """The A..F metrics to seed a stochastic search of ``system`` with."""
-    return [af_from_cell(tuple(cell)) for cell in spec.prior_cells
-            if system in cell_systems(cell)]
+def prior_seed_afs(spec: SearchSpec, system: str, centring: str
+                   ) -> list[np.ndarray]:
+    """The A..F metrics to seed a stochastic search of ``system`` with, in the
+    axes ``centring`` is searched in.
+
+    A prior is stated in the axes of a letter the caller asked for.  Where that
+    letter is searched as another (``SearchSpec.search_centrings``: A as C) the
+    metric is re-set with it, or the start pairs one setting's axes with the
+    other's reflections (#2635).
+    """
+    out = []
+    for cell in spec.prior_cells:
+        if system not in cell_systems(cell):
+            continue
+        for letter in spec.centrings_for(system):
+            if spec.searched_as(system, letter) != centring:
+                continue
+            af = af_from_cell(tuple(cell))
+            change = (None if letter == centring
+                      else conventional_setting(af, system, letter, c_asked=True))
+            out.append(af if change is None else af_map(change) @ af)
+    return out
 
 
 @dataclass

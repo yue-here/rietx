@@ -251,7 +251,7 @@ roughly the shift.
   a C lattice whose every C setting was pruned came back as P at twice its volume,
   called complete. The leaf replays the images `axis_swaps` maps C onto
   (`dichotomy._swap_images`, derived, never tabulated) and re-sets an accepted one to C
-  (`conventional_fit`). `_accept` anneals on the driven lines; only its closing passes
+  (`conventional_candidate`). `_accept` anneals on the driven lines; only its closing passes
   at σ see every line.
 - Read a `predicted_but_absent` firing as "this cell predicts lines the pattern lacks",
   **never** "this cell is too big", and since C3 **it caps; the lattice statement that
@@ -294,8 +294,8 @@ roughly the shift.
   two reduced vectors, which splits one lattice (#834). The
   Selling gate selects and the χ² decides; a distance over its esd is not that χ².
 - **A candidate is reported in its conventional setting, at `to_cell_candidate`**
-  (WP-1923): `engines.conventional_fit` re-sets af, `cov_af`, cell and esds in one map. A
-  new surface showing an engine's cell goes through it too, or one search speaks two.
+  (WP-1923): `engines.conventional_candidate` re-sets fit, hkl and centring letter in one
+  step (#2635). A new surface showing an engine's cell goes through it too.
 - **A metric direction no line constrains is refused, never marked** (WP-1915): a dead
   cross term enters every length.
 - **Coarse or few lines cap; only under four is refused** (#1059; four: cubic, all
