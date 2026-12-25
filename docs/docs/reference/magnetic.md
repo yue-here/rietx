@@ -306,7 +306,7 @@ solution.write_magcifs("candidates/")
 | `tie_width` | 6.0 | the ΔBIC gap below which two classes are tied |
 | `generator` | `zone_boundary_candidates` | the candidate k set |
 | `nuclear_group` | `"parent"` | the group a k ≠ 0 supercell's atom positions refine under |
-| `tie_to_parent` | `False` | hold the magnetic phase's cell at the parent's in a k ≠ 0 trial and tie together the child Biso of one parent atom, in trial and reference, reported as [`SOLVE_B_TIED_PER_PARENT_SITE`](diagnostics-structures.md#solve_b_tied_per_parent_site); a class the parent's group cannot state (a k that lowers the crystal class, say) is held whatever it says. With `False`, `nuclear_group="magnetic"` ranks it untied, and also lowers the nuclear group of the classes the parent's group can state |
+| `tie_to_parent` | `False` | hold the magnetic phase's cell at the parent's in a k ≠ 0 trial and tie together the child Biso of one parent atom, in trial and reference, reported as [`SOLVE_B_TIED_PER_PARENT_SITE`](diagnostics-structures.md#solve_b_tied_per_parent_site); a class the parent's group cannot state (a k that lowers the crystal class, say) is always held. With `False`, `nuclear_group="magnetic"` ranks it untied, and also lowers the nuclear group of the classes the parent's group can state |
 | `cif_dir` | `None` | a directory to write one magCIF per refined class into |
 
 ### Steps
@@ -381,10 +381,10 @@ A `plan` you pass keeps its own `closing_window_tol` for every fit, the winner's
 
 `solve_magnetic` refuses a pattern that is not constant-wavelength neutron, a refinement that has not fitted, a `JointRefinement`, and a phase that already declares a magnetic space group or a propagation vector.
 It refuses a pattern the nuclear fit did not use, and names `data.excluded_regions` where only the channels left out differ.
-It refuses a Le Bail or Pawley fit of several phases, because a trial is a Rietveld fit; there, give an impurity of unknown atoms `Phase.intensities = "pawley"`.
+It refuses a Le Bail or Pawley fit of several phases; in a Rietveld fit, an impurity of unknown atoms can take `Phase.intensities = "pawley"`.
 At k ≠ 0 it refuses an anisotropic displacement block on the magnetic phase.
 Every trial and its reference keep every tie of the nuclear refinement.
-At k ≠ 0 a tie binds every atom its parent atom becomes; one the magnetic cell cannot state, on a microstrain coefficient say, is refused by name before any fit.
+At k ≠ 0 a tie binds every atom its parent atom becomes; one the magnetic cell cannot state is refused by name before any fit.
 Everything else, such as no unexplained intensity or a tie at the top, is reported.
 
 The nuclear model it starts from is the one in the refinement you hand it, fitted without a moment.

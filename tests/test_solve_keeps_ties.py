@@ -112,10 +112,11 @@ def moved(parent, row: str, by: float) -> Phase:
     x = {e.path: e.value for e in table.entries}
     table.set_vary(["*"], False)
     table.set_vary([row], True)
-    values = table.decode(table.x0() + np.array([by]))
-    assert values[row] == pytest.approx(x[row] + by)
+    table.commit(table.x0() + np.array([by]))
+    after = {e.path: e.value for e in table.entries}
+    assert after[row] == pytest.approx(x[row] + by)
     structure = rx.Structure(phases=[parent.model_copy(deep=True)])
-    table.apply_to_models(values, structure, S.neutron())
+    table.apply_to_models(structure, S.neutron())
     return structure.phases[0]
 
 
@@ -165,9 +166,9 @@ def test_a_carried_tie_moves_the_child_as_the_moved_parent_restates_it(
     table = trial._table_for(trial.structure)
     table.set_vary(["*"], False)
     table.set_vary([f"phases.0.{first}"], True)
-    values = table.decode(table.x0() + np.array([factor * by]))
+    table.commit(table.x0() + np.array([factor * by]))
     structure = rx.Structure(phases=[statement.phase.model_copy(deep=True)])
-    table.apply_to_models(values, structure, S.neutron())
+    table.apply_to_models(structure, S.neutron())
 
     # and the parent moved the same way, its target with it, then restated
     other = moved(moved(parent, f"phases.0.{source}", by), f"phases.0.{target}", scale * by)
@@ -179,9 +180,11 @@ def test_a_carried_tie_moves_the_child_as_the_moved_parent_restates_it(
 
 
 def test_every_child_atom_of_a_split_site_follows_the_tie():
-    """In the orthorhombic child of k = (0, 1/2, 1/2) O1 splits, and the tie
-    binds each of its atoms, whichever end of it O1 is."""
+    """In the orthorhombic child of k = (0, 1/2, 1/2) the two images of
+    (1/2, 0, 0) are two sites, and the tie binds each, whichever end it is."""
     parent = K.tetragonal()
+    parent = parent.model_copy(update={"atoms": [
+        parent.atoms[0], S._atom("O1", "O", (0.5, 0.0, 0.0))]})
     statement = restated(parent, (0, "1/2", "1/2"), "magnetic")(parent)
     split = next(j for j in (0, 1) if sum(s == j for s, _ in statement.site_map) > 1)
     other = 1 - split
@@ -368,7 +371,7 @@ def test_a_displacement_that_mixes_the_childs_own_is_refused(monkeypatch):
         raise AssertionError("a fit ran before the refusal")
     monkeypatch.setattr(M, "_fit", reached)
     with pytest.raises(T.TieNotCarried, match=r"phases\.0\.atoms\.3\.dof\.0 = .*mixes "
-                                              r"several of O2.*own directions"):
+                                              r"several of F2.*own directions"):
         rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+", k=(0, "1/2", 0))
 
 
