@@ -31,6 +31,7 @@ from ..superspace.constraints import (
     _require_kind,
     _require_position,
     _site_frame,
+    _warn_bare_symbol,
 )
 from ..superspace.operators import SuperspaceGroup
 from ..symmetry import _COINCIDENCE_TOL, SiteOrbit, as_group, site_orbit
@@ -187,7 +188,9 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     """The (magnetic) superspace groups the small irreps on a line give, with
     the free-parameter counts each allows on each site.  No pick.
 
-    ``space_group`` is the parent (any symbol gemmi resolves); ``q`` the
+    ``space_group`` is the parent (any symbol gemmi resolves; one that names no
+    setting where the tables hold several, such as ``"P 4/n m m"``, is read in
+    the first, with a warning that names the others); ``q`` the
     declared line (``"(0,β,0)"`` or a :class:`.ModulationVector`); ``lambdas``
     the position on it, which the little group needs to be built at (the
     groups do not depend on it); ``kind`` one of :data:`WAVE_KINDS` (a moment
@@ -233,6 +236,7 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
         labelled = dict(enumerate(seq))
     positions = {label: _require_position(pos, f"site {label!r}")
                  for label, pos in labelled.items()}
+    _warn_bare_symbol(space_group, positions.values(), caller="candidate_groups")
     parity = "magnetic" if kind == "magnetic" else "displacive"
     irreps = line_irreps(space_group, q, lambdas)
     parents = {label: site_orbit(as_group(space_group), pos)
