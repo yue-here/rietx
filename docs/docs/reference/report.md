@@ -147,6 +147,7 @@ The off-region numbers of `BackgroundEvidence` then hold both those flanks and t
 The tops are read off the compiled model, which `Refinement.report()` has and `build_report(result)` without `model=` and `values=` has not.
 The second lists the same residual peaks.
 Each then names the reflection nearest in flight time, and its position and distance are `None`.
+Where lines crowd or phases overlap, that can be another reflection, or another phase, than `Refinement.report()` names.
 It cuts no regions, so its empty `FitReport.tof_regions` means "not computed".
 `FitReport.abstained_reason` is set on every bank report, and names `Refinement.report()` as the call to make where the regions were not cut.
 

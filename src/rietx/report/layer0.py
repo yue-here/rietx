@@ -399,8 +399,11 @@ TOF_LAYER0_ABSTENTION = (
     "built from the result alone does not have; Refinement.report(), or "
     "build_report with model= and values=, fills FitReport.tof_regions and "
     "each residual peak's distance to its reflection. The residual peaks are "
-    "in FitReport.tof_residual_peaks, in µs, and the residual statistics, the "
-    "background evidence and the identifiability section did run")
+    "in FitReport.tof_residual_peaks, in µs. Each names the reflection nearest "
+    "in flight time; where lines crowd or phases overlap, that can be another "
+    "one, or another phase, than the full report names. The residual "
+    "statistics, the background evidence and the identifiability section did "
+    "run")
 
 #: The reason a bank's report gives when its Layer 0 ran (#1978): Layer 1
 #: and Layer 2 do not run on a bank (``build_report``'s time-of-flight arm

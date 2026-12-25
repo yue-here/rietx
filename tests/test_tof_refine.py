@@ -1238,6 +1238,8 @@ def test_a_bank_report_built_from_the_result_alone_lists_its_peaks(
     assert report.tof_regions == []
     assert report.abstained_reason == TOF_LAYER0_ABSTENTION
     assert "Refinement.report()" in report.abstained_reason
+    # the name goes by flight time, and the report says so (Mike, #2584)
+    assert "nearest in flight time" in report.abstained_reason
     assert "Refinement.report() cuts them" in report.summary
     assert TOF_NOT_EVALUATED not in report.summary
 
