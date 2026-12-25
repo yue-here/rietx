@@ -843,9 +843,11 @@ def test_a_wavelength_freed_after_the_cell_is_fixed_moves_what_follows_it(no_fit
         rx.solve_magnetic(ref, data, plan=plan, **kw)
 
 
-@pytest.mark.parametrize("held", [False, True])
-@pytest.mark.parametrize("named", [False, True])
-def test_a_tie_only_the_cell_could_move_stands_where_the_cell_is_held(named, held, no_fit):
+@pytest.mark.parametrize("named, held, vary", [
+    (False, False, False), (True, False, False), (False, True, False),
+    (True, True, False), (True, True, True)])
+def test_a_tie_only_the_cell_could_move_stands_where_the_cell_is_held(
+        named, held, vary, no_fit):
     """Read per class: with the cell free the microstrain that follows it moves."""
     def parent(named):
         phase = K.tetragonal() if named else unnamed()
@@ -863,6 +865,8 @@ def test_a_tie_only_the_cell_could_move_stands_where_the_cell_is_held(named, hel
             ref.tie("phases.0.cell.c", source)
         ref.tie("phases.0.microstrain.dof.0", source, scale=strain.s400.value / value)
     ref = tied_fit(data, tie, [parent(named)])
+    if vary:
+        ref.set_vary("phases.0.cell.a", True)
     kw = dict(sites=["Mn1"], ion="Mn3+", k=HALF, tie_to_parent=held)
     if not held:
         no_fit()

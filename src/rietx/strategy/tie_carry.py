@@ -67,8 +67,8 @@ class CarriedTies:
     #: on a child: a target there → the declared target it was carried from
     declared: dict[str, str] = field(default_factory=dict)
     #: the rows of the nuclear fit that are set to refine (``vary=True``), or
-    #: that move with one that is → that one
-    refining: dict[str, str] = field(default_factory=dict)
+    #: that move with one that is → those that are
+    refining: dict[str, list[str]] = field(default_factory=dict)
     #: on a child: a declared target whose tie its rows cannot state →
     #: (why, the globs of the rows the tie is about there)
     unstated: dict[str, tuple[str, tuple[str, ...]]] = field(default_factory=dict)
@@ -127,26 +127,29 @@ def declared_ties(refinement) -> CarriedTies:
                            refinement._table_for(refinement.structure)))
 
 
-def _moved_by(table, paths) -> dict[str, str]:
-    """Each row that moves where ``paths`` refine → the one that moves it.
+def _moved_by(table, paths) -> dict[str, list[str]]:
+    """Each row that moves where ``paths`` refine → those that move it.
 
-    Asked of each path alone and of all together, the state ``table`` is left
-    in.  Alone too, because one free row can keep another from being a column:
-    a wavelength steps aside for a free cell, and a later stage that fixes the
-    cell frees it.
+    Asked of all together, the state ``table`` is left in, and of the
+    wavelengths without the rest: a wavelength steps aside for a free cell
+    (``ParameterTable.set_vary``), and a later stage that fixes the cell frees
+    it.  No other row's freedom depends on what else is free.
     """
-    found: dict[str, str] = {}
-    for part in (*([p] for p in paths), paths):
+    waves = [p for p in paths if p in table._wavelength_paths()]
+    found: dict[str, list[str]] = {}
+    for part in ((waves, paths) if waves else (paths,)):
         table.set_vary(["*"], False)
         table.set_vary(part, True)
         for column, rows in table.column_reach().items():
             for row in rows:
-                found.setdefault(row, column)
+                movers = found.setdefault(row, [])
+                if column not in movers:
+                    movers.append(column)
     return found
 
 
-def _set_to_refine(table) -> dict[str, str]:
-    """Each row that ``vary=True`` lets move → the row so set."""
+def _set_to_refine(table) -> dict[str, list[str]]:
+    """Each row that ``vary=True`` lets move → the rows so set."""
     return _moved_by(table, table.paths_with_setting(True))
 
 
@@ -179,7 +182,7 @@ def why_it_moves(table, stages, globs) -> str | None:
     refining = _set_to_refine(table)
     row = matched(refining)
     if row is not None:
-        return _asked(row, refining[row])
+        return _asked(row, refining[row][0])
     free = list(table.free_paths)
     for stage in stages:
         free = list(dict.fromkeys(
@@ -189,7 +192,7 @@ def why_it_moves(table, stages, globs) -> str | None:
             sl, hl = AXIAL_PATHS      # from here on H/L follows S/L
             table.set_tie(hl, AffineTie(terms=((sl, 1.0),), const=0.0))
             table.refresh_ties()
-            moved |= _moved_by(table, free)
+            moved = {**moved, **_moved_by(table, free)}
         row = matched([*free, *moved])
         if row is not None:
             return f"stage {stage.name!r} moves {row}"
@@ -521,13 +524,15 @@ def refuse_unkept(carried: CarriedTies, stated: CarriedTies, trial_with, stages,
     paths = [e.path for e in table.entries]
     for target, (why, globs) in loose.items():
         spec = carried.ties[target]
-        asked = next((p for p in (target, *spec.sources) if p in carried.refining
-                      and not any(fnmatch.fnmatchcase(p, g) for g in hold)), None)
+        # a row the class holds moves nothing, whatever its setting
+        asked = next((_asked(p, by) for p in (target, *spec.sources)
+                      for by in carried.refining.get(p, ())
+                      if not any(fnmatch.fnmatchcase(by, g) for g in hold)), None)
         # a block the child has no row of may be moved by some other row
         gone = next((g for g in globs if ".atoms." not in g
                      and not fnmatch.filter(paths, g)
                      and not g.endswith("parent_cell*")), None)
-        moves = (_asked(asked, carried.refining[asked]) if asked is not None else
+        moves = (asked if asked is not None else
                  f"whether the solve moves it cannot be told, since the trial has "
                  f"no row {gone}" if gone is not None else
                  why_it_moves(table, stages, globs))
