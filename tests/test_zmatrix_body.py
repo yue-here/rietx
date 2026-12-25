@@ -46,7 +46,7 @@ from rietx.schemas.structure import (
     zmatrix_template,
 )
 from rietx.strategy.staged import RefinementPlan, Stage
-from tests.test_rigid_body import INS, _cell, synthesize
+from tests.test_rigid_body import INS, OUT, _cell, _save_fit_png, synthesize
 
 P = Parameter
 B0 = "phases.0.rigid_bodies.0"
@@ -389,8 +389,11 @@ def test_an_internal_and_its_own_geometry_carry_one_esd():
                     abs(value - want_v) < 1e-12, (k, name, value, want_v)
                 assert sigma == pytest.approx(want_s, rel=1e-9), (k, name)
                 seen[name].add(k)
-    # every line's bond and angle is a bonded row; dihedrals where the chain is
-    assert (len(seen["r"]), len(seen["angle"])) == (7, 6) and len(seen["dihedral"]) >= 2, seen
+    # every line's bond and angle is a bonded row; dihedrals where the chain is:
+    # lines 3 and 5 take as d an atom placed from their b, not their c, so no
+    # bonded chain runs A–b–c–d
+    assert seen == {"r": set(range(1, 8)), "angle": set(range(2, 8)),
+                    "dihedral": {4, 6, 7}}, seen
 
 
 def test_the_composed_block_matches_central_differences_and_its_reach():
@@ -535,6 +538,204 @@ def test_an_internal_that_moves_only_dummies_is_refused():
     _refusal(s, [f"{B0}.zmatrix.7.*"])
 
 
+def test_a_direction_dummys_length_is_refused_though_its_reach_is_not_empty():
+    """#1665 round 3: dummy line 8 sits off C0, and line 9 (H9) is placed from
+    C0 with the dummy as its angle and dihedral reference only.  The dummy's
+    ``r`` slides it along the ray from C0, so H9's direction never changes and
+    the column is zero, though the reach pattern says it reaches H9.  The
+    dummy's angle turns that ray, so it moves H9 and stays free."""
+    s = zbody_structure([*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0),
+                         ("H", 0, 1.0, 8, 109.5, 1, 60.0)], dummies=(8,))
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .* line 8 \(dummy\)'s r .* "
+                       r"moves nothing: the atoms it reaches \(H9\) take the dummy"):
+        _refusal(s, [f"{B0}.zmatrix.8.r"])
+    _refusal(s, [f"{B0}.zmatrix.8.angle", f"{B0}.zmatrix.8.dihedral", f"{B0}.zmatrix.9.*"])
+    # in a flat group an in-plane dummy used only as a d turns nothing by its
+    # angle either, until the group leaves the plane
+    for turn, inert in ((180.0, True), (160.0, False)):
+        s = zbody_structure([("C",), ("C", 0, 1.4), ("C", 1, 1.4, 0, 120.0),
+                             ("X", 0, 1.0, 1, 90.0, 2, turn), ("C", 2, 1.4, 1, 120.0, 3, 0.0)],
+                            dummies=(3,))
+        if inert:
+            with pytest.raises(ValueError, match="does not turn at this geometry"):
+                _refusal(s, [f"{B0}.zmatrix.3.angle"])
+        else:
+            _refusal(s, [f"{B0}.zmatrix.3.angle"])
+
+
+def test_an_inert_length_tied_to_a_variable_is_refused():
+    """#2235 round 1: a tied internal has no column of its own, and its
+    variable's row in **C** is not something the model reads.  Both kinds of
+    inert length are refused through the variable, and the fix names it:
+    holding the tied row would leave the variable free."""
+    for dummies, lines, why in (
+            ((8,), [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0)], "every line it places"),
+            ((8,), [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0),
+                    ("H", 0, 1.0, 8, 109.5, 1, 60.0)], "only as a direction")):
+        ref = _tied_to_a_variable(lines, dummies)
+        with pytest.raises(ValueError, match=rf"^RIGID_BODY_INERT_INTERNAL: .*{why}.* "
+                           r"hold it \(Refinement\.hold\('vars\.L'\)\)$"):
+            _fit_the_variable(ref)
+
+
+def test_a_variable_that_also_moves_something_is_not_inert():
+    """The dead length is one row of the column.  An atom's length in the same
+    body, or an expression tie reading the variable, gives the column a
+    gradient, so neither is refused."""
+    lines = [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0)]
+    ref = _tied_to_a_variable(lines, (8,))
+    ref.tie(f"{B0}.zmatrix.7.r", "vars.L")
+    _save_fit_png(_fit_the_variable(ref), "zmatrix_inert_tied_to_live")
+    for n, dummies_lines in enumerate(
+            (lines, [*lines, ("H", 0, 1.0, 8, 109.5, 1, 60.0)])):
+        ref = _tied_to_a_variable(dummies_lines, (8,))
+        ref.tie("phases.0.atoms.0.biso", expression="2 * L")
+        _save_fit_png(_fit_the_variable(ref), f"zmatrix_inert_read_{n}")
+
+
+def test_a_column_that_moves_nothing_is_refused_whatever_shares_its_internals():
+    """Judged per column: two bodies' dead lengths on one variable, and a
+    dead variable beside a live one on the same internal."""
+    lines = [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0)]
+    ref = Refinement(_two_bodies(lines, (8,)), INS, history=False)
+    ref.add_variable("L", 1.0, vary=True)
+    for b in (0, 1):
+        ref.tie(f"phases.0.rigid_bodies.{b}.zmatrix.8.r", "vars.L")
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .* hold it "
+                       r"\(Refinement\.hold\('vars\.L'\)\)$"):
+        _fit_the_variable(ref)
+
+    ref = Refinement(zbody_structure(lines, dummies=(8,)), INS, history=False)
+    ref.add_variable("L", 0.5, vary=True)
+    ref.add_variable("M", 0.5, vary=True)
+    ref.tie(f"{B0}.zmatrix.8.r", {"vars.L": 1.0, "vars.M": 1.0})
+    ref.tie(f"{B0}.zmatrix.7.r", "vars.M")
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .* vars\.L, which drives "
+                       r"it, moves nothing.* hold it \(Refinement\.hold\('vars\.L'\)\)$"):
+        ref.fit(synthesize(ref.structure), plan=RefinementPlan(stages=[
+            Stage("LM", ["vars.L", "vars.M"], max_iter=2)]))
+
+
+def test_a_joint_fit_judges_a_variable_over_every_pattern():
+    """The variable also drives a background row only pattern 1 has, so
+    pattern 0's table alone sees a dead column."""
+    from rietx.joint import JointRefinement
+
+    lines = [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0), ("H", 0, 1.0, 8, 109.5, 1, 60.0)]
+    s = zbody_structure(lines, dummies=(8,))
+    joint = JointRefinement(s, [INS, INS.model_copy(deep=True)])
+    joint.add_variable("L", 1.0, vary=True)
+    joint.tie(f"{B0}.zmatrix.8.r", "vars.L")
+    data = [synthesize(s), synthesize(s, seed=4)]
+    plan = RefinementPlan(stages=[Stage("L", ["vars.L"], max_iter=2)])
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .*JointRefinement\.hold"):
+        joint.fit(data, plan=plan)
+    joint.tie("pattern.1.instrument.background.c0", "vars.L", scale=50.0)
+    result = joint.fit(data, plan=plan)
+    for h in (0, 1):
+        _save_fit_png(result.for_pattern(h), f"zmatrix_joint_variable_{h}")
+
+
+def test_a_joint_fit_keeps_a_length_that_moves_an_atom_in_one_pattern():
+    """``vars.L`` drives the dummy's shared length, inert by itself, and an
+    atom's length that pattern 1 declares its own."""
+    from rietx import Declaration
+    from rietx.joint import JointRefinement
+
+    s = zbody_structure([*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0),
+                         ("H", 0, 1.0, 8, 109.5, 1, 60.0)], dummies=(8,))
+    joint = JointRefinement(s, [INS, INS.model_copy(deep=True)],
+                            declare=Declaration(per_pattern=[f"{B0}.zmatrix.7.r"]))
+    joint.add_variable("L", 0.96, vary=True)
+    joint.tie(f"{B0}.zmatrix.8.r", "vars.L")
+    joint.tie(f"pattern.1.{B0}.zmatrix.7.r", "vars.L")
+    result = joint.fit([synthesize(s), synthesize(s, seed=4)],
+              plan=RefinementPlan(stages=[Stage("L", ["phases.*.scale", "vars.L"],
+                                                max_iter=2)]))
+    for h in (0, 1):
+        _save_fit_png(result.for_pattern(h), f"zmatrix_joint_one_pattern_{h}")
+    esd = {r.path: r.esd for r in joint.parameters()}["vars.L"]
+    assert esd is not None and esd > 0.0
+
+
+def test_a_joint_fit_refuses_one_patterns_dead_length():
+    """Two per-pattern columns share a bare path; pattern 1's drives its
+    background and pattern 0's moves nothing."""
+    from rietx import Declaration
+    from rietx.joint import JointRefinement
+
+    s = zbody_structure([*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0),
+                         ("H", 0, 1.0, 8, 109.5, 1, 60.0)], dummies=(8,))
+    joint = JointRefinement(s, [INS, INS.model_copy(deep=True)],
+                            declare=Declaration(per_pattern=[f"{B0}.zmatrix.8.r"]))
+    joint.tie("pattern.1.instrument.background.c0", f"pattern.1.{B0}.zmatrix.8.r",
+              scale=50.0)
+    plan = RefinementPlan(stages=[Stage("r", ["phases.*.scale", f"{B0}.zmatrix.8.r"],
+                                        max_iter=2)])
+    data = [synthesize(s), synthesize(s, seed=4)]
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .*"
+                       r"hold it \(JointRefinement\.hold\('pattern\.0\.phases"):
+        joint.fit(data, plan=plan)
+    joint.hold(f"pattern.0.{B0}.zmatrix.8.r")
+    result = joint.fit(data, plan=plan)
+    for h in (0, 1):
+        _save_fit_png(result.for_pattern(h), f"zmatrix_joint_held_{h}")
+
+
+def test_a_joint_fit_asks_a_pattern_with_no_body_what_a_variable_moves():
+    """Pattern 1 declares its own atoms and has no rigid body; the variable
+    drives its background."""
+    from rietx import Declaration
+    from rietx.joint import JointRefinement
+
+    lines = [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0), ("H", 0, 1.0, 8, 109.5, 1, 60.0)]
+    s = zbody_structure(lines, dummies=(8,))
+    bare = s.phases[0].model_dump()
+    bare["rigid_bodies"] = []
+    both = [s, Structure(phases=[Phase.model_validate(bare)])]
+    joint = JointRefinement(both, [INS, INS.model_copy(deep=True)], declare=Declaration(
+        per_pattern=["phases.0.rigid_bodies.*", "phases.0.atoms.*"]))
+    joint.add_variable("L", 1.0, vary=True)
+    joint.tie(f"pattern.0.{B0}.zmatrix.8.r", "vars.L")
+    joint.tie("pattern.1.instrument.background.c0", "vars.L", scale=50.0)
+    result = joint.fit([synthesize(both[0]), synthesize(both[1], seed=4)],
+                       plan=RefinementPlan(stages=[Stage("L", ["phases.*.scale", "vars.L"],
+                                                         max_iter=2)]))
+    for h in (0, 1):
+        _save_fit_png(result.for_pattern(h), f"zmatrix_joint_no_body_{h}")
+    esd = {r.path: r.esd for r in joint.parameters()}["vars.L"]
+    assert esd is not None and esd > 0.0
+
+
+def _two_bodies(lines, dummies) -> Structure:
+    phase = zbody_structure(lines, dummies=dummies).phases[0].model_dump()
+    other = zbody_structure(lines, dummies=dummies,
+                            origin=(0.8, 0.1, 0.75)).phases[0].model_dump()
+    body = other["rigid_bodies"][0]
+    for atom in other["atoms"]:
+        atom["label"] += "b"
+    body["name"] = "zb2"
+    body["atoms"] = [a + "b" for a in body["atoms"]]
+    for line in body["zmatrix"]:
+        if line["atom"]:
+            line["atom"] += "b"
+    phase["atoms"] += other["atoms"]
+    phase["rigid_bodies"].append(body)
+    return Structure(phases=[Phase.model_validate(phase)])
+
+
+def _tied_to_a_variable(lines, dummies):
+    ref = Refinement(zbody_structure(lines, dummies=dummies), INS, history=False)
+    ref.add_variable("L", 1.0, vary=True)
+    ref.tie(f"{B0}.zmatrix.8.r", "vars.L")
+    return ref
+
+
+def _fit_the_variable(ref):
+    return ref.fit(synthesize(ref.structure),
+                   plan=RefinementPlan(stages=[Stage("L", ["vars.L"], max_iter=2)]))
+
+
 def test_a_site_body_may_not_move_an_atom_on_its_site():
     """M14 (1807's torsion rule): PbSO₄'s SO₄ on the Pnma mirror, rooted at S2.
     O3 is on the mirror; O5 is general and its image is the space group's."""
@@ -613,6 +814,28 @@ def test_a_free_internal_may_not_part_an_image_standin_from_its_image():
     table.refuse_free_internals()
 
 
+def test_a_stand_in_taken_only_as_a_direction_may_be_tied_to_its_image():
+    """The stand-in's own length moves no atom when N4 takes it only as ``c``,
+    but the tie the drift refusal asks for makes it one column with C1's, and
+    that column moves C1.  Judged alone the length would be refused as inert,
+    and C1's length could not be refined at all: free alone it parts the
+    stand-in from the image."""
+    from rietx.params.vector import AffineTie
+
+    site = [*SITE[:4], ("N", 0, 1.9, 3, 60.0, 2, 40.0), SITE[5],
+            ("N", 0, 1.9, 1, 60.0, 5, -40.0)]
+    with pytest.warns(UserWarning, match="special position"):
+        s = zbody_structure(site, dummies=(0,), origin=(0.0, 0.0, 0.0))
+    kept, standin = f"{B0}.zmatrix.1.r", f"{B0}.zmatrix.3.r"
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_NOT_INVARIANT: .* tie the internals"):
+        _refusal(s, [kept])
+    table = _table(s, [kept])
+    table.set_tie(standin, AffineTie.identity(kept))
+    table.refuse_free_internals()
+    with pytest.raises(ValueError, match="^RIGID_BODY_INERT_INTERNAL: "):
+        _refusal(s, [standin])                              # untied, it is inert
+
+
 def test_the_joint_runner_refuses_a_free_internal_that_parts_a_stand_in():
     """Round 5, follow-up 1: ``JointRefinement`` has its own stage loop, so the
     refusal must be called there too.  Freeing line 1's length without its
@@ -625,7 +848,8 @@ def test_the_joint_runner_refuses_a_free_internal_that_parts_a_stand_in():
     data = [synthesize(s), synthesize(s, seed=4)]
     joint = JointRefinement(s, [INS, INS.model_copy(deep=True)])
     plan = RefinementPlan(stages=[Stage("z", [f"{B0}.zmatrix.1.r"])])
-    with pytest.raises(ValueError, match=r"^RIGID_BODY_NOT_INVARIANT: .* line 3 \(dummy\)"):
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_NOT_INVARIANT: .* line 3 \(dummy\).* "
+                       r"hold it \(JointRefinement\.hold\('phases"):
         joint.fit(data, plan=plan)
 
 
@@ -640,6 +864,26 @@ def test_the_refusals_run_at_stage_start_for_a_glob():
     with pytest.raises(ValueError, match="RIGID_BODY_RIDING_INTERNAL"):
         ref.fit(pattern, plan=RefinementPlan(stages=[
             Stage("z", ["phases.*.scale", f"{B0}.zmatrix.*"], max_iter=5)]))
+
+
+def test_a_series_takes_its_three_path_sets_from_one_table(monkeypatch):
+    """#1665 follow-up: ``_series_paths`` builds one ``ParameterTable`` where the
+    three single-set functions built one each, and returns what they do."""
+    from rietx import sequential
+
+    s = zbody_structure()
+    want = (sequential._relative_paths(s, INS), sequential._angle_paths(s, INS),
+            sequential._dihedral_paths(s, INS))
+    assert want[0] and want[2], want  # the body's rotations; its dihedrals
+    builds = []
+
+    class Counted(ParameterTable):
+        def __init__(self, *a, **k):
+            builds.append(1)
+            super().__init__(*a, **k)
+    monkeypatch.setattr(sequential, "ParameterTable", Counted)
+    assert sequential._series_paths(s, INS) == want
+    assert len(builds) == 1
 
 
 # ----------------------------------------------------------- T6b, M24, M30
@@ -794,6 +1038,8 @@ def _recovery(monkeypatch, brk: str | None) -> list[str]:
         res = ref.fit(pattern, plan=RefinementPlan(stages=[Stage(
             "z", ["phases.*.scale", f"{B0}.zmatrix.3.r", f"{B0}.zmatrix.4.dihedral"],
             max_iter=60)], closing_window_tol=None))
+        # obs/calc/diff to tests/output/, as every test refinement does
+        _save_fit_png(res, f"zmatrix_recovery_{brk or 'clean'}")
         body = ref.fitted_structure.phases[0].rigid_bodies[0]
     except ValueError as exc:
         return [f"raised: {str(exc)[:80]}"]
@@ -819,6 +1065,11 @@ def _recovery(monkeypatch, brk: str | None) -> list[str]:
 def test_a_planted_length_and_dihedral_are_recovered_and_each_break_is_caught(
         monkeypatch, brk):
     """T6c: the recovery holds, and fails with the tangents zeroed, the
-    template write-back skipped, or the commit's wrap skipped."""
+    template write-back skipped, or the commit's wrap skipped.  Each fit
+    leaves its obs/calc/diff PNG in ``tests/output/``."""
+    png = OUT / f"zmatrix_recovery_{brk or 'clean'}.png"
+    png.unlink(missing_ok=True)
     failed = _recovery(monkeypatch, brk)
+    # a fit that raised drew nothing; every other one drew its PNG
+    assert png.is_file() != any(f.startswith("raised") for f in failed), failed
     assert (not failed) if brk is None else bool(failed), failed

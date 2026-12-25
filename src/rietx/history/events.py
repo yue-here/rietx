@@ -80,8 +80,10 @@ Event kinds (closed set, versioned with the schema):
   run (#562 S2b, WP-1997; ``solve.workflow.solve_structure``).  The
   pair is indexing's for the same reason: a search has no mode, no Rwp and no
   history node.  Its units — a race round of a site-class assignment, a seed,
-  a prior-off control seed, and a ``consensus:<space group>`` unit after each
-  group — ride ``stage_start``/``stage_end`` with ``index``/``n_stages``
+  a prior-off control seed, a ``score`` unit (a placement with no free
+  parameter, scored once with no search), and a ``consensus:<space group>``
+  unit after each group — ride ``stage_start``/``stage_end`` with
+  ``index``/``n_stages``
   exactly as indexing's do, so ``rietx watch`` draws the ladder with no new
   case.  ``solve_step`` is the heartbeat **inside** a unit, every
   ``heartbeat_sweeps`` sweeps: the leader (its J and χ²/χ²_floor), whether it
