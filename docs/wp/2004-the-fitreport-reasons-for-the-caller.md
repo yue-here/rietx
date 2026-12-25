@@ -346,6 +346,23 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-25 (fourth) — stack 14 takes the message codes, and a blank inside an excluded region (ghostshift runner, `stack/2026-12-24-c4aacd-14`)
+
+Merges stack 13 (#2640, #2642) and `messages-1225` into stack 14. Neither merge changes a number a fit refines.
+
+**The writers' notes had changed on both sides.** WP-1911 had them name rigid bodies, peak equations and `"pawley"`/`"extracted"`
+intensities. The message branch had given them levels, an off-state test and responses. Both are kept. An `.instprm` and a `.prm` no longer
+name a refine flag, since neither file ever holds one. `EXPORT_FIELD_NOT_WRITTEN`, `TOPAS_FIELD_NOT_WRITTEN` and
+`GSAS2_CIF_FIELD_NOT_WRITTEN` declare `("all",)` as their scope: a note on `phases.0.intensities` read as info for a caller who quotes a
+weight fraction, though the other program computes that phase from atoms the fit did not use.
+
+**An intensity inside an excluded region is blank**, the gap the entry below left. The rule and what it was measured on are in
+[2005-batch/rulings.md](2005-batch/rulings.md) § The fit codes' responses. `CompiledPhase.unmeasured` is the mask.
+`Refinement.extracted_phase` had put Pawley's start value into its |F|² table for such a line, and leaves it out now.
+
+**Seen and left.** A line whose centre is excluded and whose flank is fitted keeps its number. Under Le Bail nothing says how poor it is
+(5943 where the whole pattern gives 1065). The other entry left below, a held scale that its fraction's row does not name, is fixed by #2640.
+
 ### 2026-12-25 (third) — the two halves together, and the judge's second pass (ghostshift runner, branch `messages-1225`)
 
 Merges `responses-io-1225` into `responses-fit-1225`. `RESPONSE_BASELINE` ends at 57 names, 128 less the 33 and the 38 that left it.

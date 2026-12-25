@@ -11799,8 +11799,8 @@ class Refinement:
         orientation or texture block, which the extracting fit never applied.
         It covers the reflections this fit put on its data, so a later fit
         whose data reaches one it lacks is refused; a reflection only its
-        margin generated had an intensity the data never measured, and is left
-        out.  A negative refined intensity, which an unresolved overlap
+        margin generated, or one inside an excluded region, had an intensity
+        the data never measured, and is left out.  A negative refined intensity, which an unresolved overlap
         can leave, is stored as zero and warned about.  Needs a prior fit.
         Next: fit a mixture of known composition holding a standard, then
         :meth:`calibrate_cell_mass`.
@@ -11845,8 +11845,8 @@ class Refinement:
                 "are held at zero", stacklevel=2)
             f2 = np.maximum(f2, 0.0)
         source = self._answer["structure"].phases[ip]
-        keep = (np.ones(len(f2), dtype=bool) if cp.off_data is None
-                else ~np.asarray(cp.off_data, dtype=bool))
+        keep = (np.ones(len(f2), dtype=bool) if cp.unmeasured is None
+                else ~np.asarray(cp.unmeasured, dtype=bool))
         table = ExtractedIntensities(
             hkl=[tuple(int(v) for v in h)
                  for h, k in zip(cp.reflections.hkl, keep, strict=True) if k],
@@ -15479,8 +15479,8 @@ def _merged_group_states(pb, ip: int, cp) -> list[MergedGroup]:
     Each group is one Pawley column (``PawleyBlock.merged``), so its summed
     intensity is the column's value and its esd is the column's esd.  The
     members' own intensities in ``ReflectionState.intensity`` are shares of
-    that sum and carry an infinite esd.  So does the sum of a group centred
-    off the data, which the ridge set (``PawleyBlock.off_data``).
+    that sum and carry an infinite esd.  So does the sum of a group the data
+    did not measure (``PawleyBlock.unmeasured``).
     """
     r0, r1 = pb.refl_slices[ip]
     hkl = cp.reflections.hkl
@@ -15490,7 +15490,7 @@ def _merged_group_states(pb, ip: int, cp) -> list[MergedGroup]:
             continue
         local = [int(r) - r0 for r in g]
         col = int(pb.refl_col[g[0]])
-        sd = (None if pb.stderr is None else float("inf") if col in pb.off_data
+        sd = (None if pb.stderr is None else float("inf") if col in pb.unmeasured
               else float(pb.stderr[col]))
         out.append(MergedGroup(
             hkl=[[int(v) for v in hkl[k]] for k in local],
@@ -15642,6 +15642,8 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
     (:meth:`CompiledModel.build_pawley_restraint`, WP-1459).  Its intensity is
     then the ridge's answer and no measurement, so the reflection table leaves
     it blank and the history gives it an infinite esd; this names the blanks.
+    One inside an excluded region is blank too and is not named: no ridge acts
+    on it, and the caller declared the region.
     """
     pb = model.pawley
     if pb is None or not pb.off_data:

@@ -237,7 +237,10 @@ Only a tail of such a peak reaches the data, so the number the fit holds for it 
 After a Pawley fit `PAWLEY_OFF_DATA_RIDGED` names these reflections.
 A Le Bail fit raises no code for them.
 A wider fitted range measures them.
-A reflection inside an excluded region keeps a number, which no point measured.
+
+The same holds for a reflection inside an excluded region, where no fitted point lies under any of its lines.
+No code names it in either mode, since the region is yours.
+A reflection whose peak the region covers in part keeps its number, which rests on the points that are left: after a Pawley fit read its esd in the history.
 
 `ReflectionRow.intensity` is the whole modelled contribution under the tick.
 In Rietveld mode it is scale × multiplicity × \|F\|² × preferred orientation × line weight × Lp × extinction × absorption × roughness.

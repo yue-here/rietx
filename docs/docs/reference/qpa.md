@@ -360,7 +360,7 @@ Each refined intensity is divided by the phase's scale and by what a Rietveld ph
 At the extracting fit's values the held phase draws the same pattern, and from then on its scale, cell and widths refine while the table stays fixed.
 Its atoms and its extinction are force-fixed.
 The table holds the specimen's texture, so the copy drops the phase's extinction, preferred orientation and texture blocks, which the extracting fit never applied.
-The table covers the reflections whose peaks lay on that fit's data.
+The table covers the reflections whose peaks lay on that fit's data, so one wholly inside an excluded region has no row.
 A later fit whose data reaches a reflection the table lacks is refused, naming it.
 A negative refined intensity, which an unresolved overlap can leave, is held at zero with a warning.
 

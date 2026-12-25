@@ -364,6 +364,27 @@ def test_the_table_holds_only_what_the_data_measured():
         compile_model(s2, ins2, longer, mode="rietveld")
 
 
+def test_a_line_inside_an_excluded_region_has_no_row_in_the_table():
+    """The extracting fit held LaB6 (2 0 0) at its flat start, and the table
+    carried that as |F|².  It is left out now.  A refit under the same excluded
+    region draws it at zero, and one that fits those points is refused."""
+    full = _pattern(*TRUE_SCALES, seed=1)
+    gap = full.model_copy(update={"excluded_regions": [(42.5, 44.5)]})
+    s, ins = _models(a_lab6=4.1580, a_si=5.4295)
+    ref = Refinement(s, ins)
+    ref.fit(gap, mode="rietveld", plan="mccusker_default")
+    held = ref.extracted_phase("LaB6")
+    assert (2, 0, 0) not in held.extracted_intensities.hkl
+    assert (2, 1, 0) in held.extracted_intensities.hkl
+
+    s2, ins2 = _with(held)
+    model = compile_model(s2, ins2, gap, mode="rietveld")
+    k = [tuple(h) for h in model.phases[0].reflections.hkl.tolist()].index((2, 0, 0))
+    assert model.phases[0].f2_table[k] == 0.0
+    with pytest.raises(ValueError, match=r"no row for 1 reflection.*\(2, 0, 0\)"):
+        compile_model(s2, ins2, full, mode="rietveld")
+
+
 @pytest.mark.parametrize("shift,end", [(0.1, 43.55), (-0.1, 43.45),
                                        (0.1, 43.45), (-0.1, 43.55)])
 def test_a_refit_of_the_extracting_data_is_never_refused(shift, end):

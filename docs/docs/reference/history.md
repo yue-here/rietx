@@ -240,7 +240,7 @@ The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ ag
 |---|---|
 | `MergedGroup.hkl` | the member reflections, one triple each |
 | `MergedGroup.intensity` | the group's summed intensity, which the data measure |
-| `MergedGroup.stderr` | the esd of that sum, infinite where the group is centred off the data, or `None` before a fit |
+| `MergedGroup.stderr` | the esd of that sum, infinite where the data did not measure it (below), or `None` before a fit |
 
 Le Bail intensities start flat and are refined by a fixed-point loop, so they depend on the path the fit took.
 The structure, the instrument and the pattern cannot reproduce them, so a Le Bail checkpoint can be restored only because the node stores them.
@@ -249,7 +249,8 @@ A phase whose model reads the indices keeps one intensity per reflection, since 
 The pattern measures only their sum, which `MergedGroup.intensity` records with its esd.
 Each member's row in `ReflectionState.intensity` is its share of the sum by multiplicity, and its `ReflectionState.stderr` row is infinite, because no member's own intensity is measured.
 A Pawley reflection with no emission line centred between the ends of the data has an infinite `ReflectionState.stderr` too.
-Its intensity came from a restraint, and it is kept because a restored fit starts from it.
+So has one with no fitted point under any of its lines, as inside an excluded region.
+The intensity of the first came from a restraint and that of the second is the fit's start, and both are kept because a restored fit starts from them.
 A Le Bail fit has no esds, so nothing on the step marks such a reflection: read `Refinement.reflection_table`, which leaves it blank.
 
 In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Pawley node carries 129 refined intensities, among them 37 merged groups, and the Rietveld nodes carry none.

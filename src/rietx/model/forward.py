@@ -115,6 +115,7 @@ from ..crystallography.symmetry import (
     resolve_group,
 )
 from ..optimize import lapack
+from ..optimize.statistics import measured_mask
 from ..schemas.common import Mode, phase_modes
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
@@ -1544,6 +1545,10 @@ class CompiledPhase:
     # True where no emission line's compile-time centre lies on the fitted
     # data (``PawleyBlock.off_data``; None on a phase fitted from its structure)
     off_data: np.ndarray | None = None  # (N,) bool
+    # ``off_data``, and every reflection with no fitted point in any of its
+    # windows, which an excluded region can leave inside the range: the fit
+    # holds a number for it that no point measured.  None as ``off_data`` is.
+    unmeasured: np.ndarray | None = None  # (N,) bool
     # the reflections whose d agree in every cell of the setting
     # (``symmetry.lattice_coincidences``), local indices: each list is one
     # Pawley column (WP-2315, ruling R5 (b)) and one variable of a Le Bail
@@ -5863,6 +5868,10 @@ class PawleyBlock:
     phase_slices: list[tuple[int, int]]      # (start, stop) into the column vector
     groups: list[list[int]]                  # overlapped groups (column idx), size ≥ 2
     off_data: list[int] = field(default_factory=list)  # centred off the data (column idx)
+    #: ``off_data`` and the columns no fitted point reaches (column idx,
+    #: ``CompiledPhase.unmeasured``).  Only the reports read it: a column of
+    #: zeros needs no ridge, since nothing moves it.
+    unmeasured: list[int] = field(default_factory=list)
     restraint: np.ndarray | None = None      # (n_rows, n) √λ-scaled restraint rows
     #: Wright's (2004) penalty on the size of the intensities (WP-2368), built
     #: by :meth:`CompiledModel.build_pawley_restraint` when a caller weights
@@ -6010,15 +6019,15 @@ class PawleyBlock:
     def member_stderr(self, ip: int) -> np.ndarray | None:
         """Phase ip's per-reflection esds: its column's for a reflection alone,
         ``inf`` where the data never measured the value (the absent esd's
-        spelling, ``LSQOutcome.discarded``): a member of a merged group, and a
-        reflection centred off the data, whose esd is the ridge's
-        (:attr:`off_data`)."""
+        spelling, ``LSQOutcome.discarded``): a member of a merged group, a
+        reflection centred off the data, whose esd is the ridge's, and one no
+        fitted point reaches (:attr:`unmeasured`)."""
         if self.stderr is None:
             return None
         a, b = self.phase_slices[ip]
         r0, r1 = self.refl_slices[ip]
         sd = np.array(self.stderr, dtype=np.float64)
-        sd[self.off_data] = np.inf
+        sd[self.unmeasured] = np.inf
         if r1 - r0 == b - a:
             return sd[a:b]
         out = sd[self.refl_col[r0:r1]].copy()
@@ -7193,6 +7202,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         fcj_n = np.zeros((n_lines, n), dtype=np.int64)
         tt_primary = fwhm_primary = None
         on_data = np.zeros(n, dtype=bool)
+        on_top = np.zeros(n, dtype=bool)
         # Stephens anisotropic strain: freeze the quartic monomials and take
         # the width estimate *with* Λ, so a direction that is three times
         # broader than the isotropic average still gets a wide enough window.
@@ -7330,6 +7340,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                     # tail on the data while its phase's strongest line
                     # stays on (WP-2351, docs/wp/2351-measure/ridge_reach.py)
                     on_data[:] |= (pos >= tt_min) & (pos <= tt_max)
+                    on_top[:] |= measured_mask(tt, pos, gamma_est)
                 if move_families is None:
                     slack = (WINDOW_MIN_DEG if window_slack_deg is None
                              else window_slack_deg)
@@ -7470,7 +7481,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         cp.scalar_cache = {}
         cp.mode = pm
         if extracted:
-            cp.f2_table = _extracted_f2(phase, ip, refl, on_data, tt_primary)
+            cp.f2_table = _extracted_f2(phase, ip, refl, on_data & on_top,
+                                        tt_primary)
         if pm in ("lebail", "pawley"):
             # a flat start: Le Bail's first partition replaces it, and it is
             # Pawley's start, refined in the first solve (WP-2062)
@@ -7480,6 +7492,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             # what either method leaves unmeasured: Pawley ridges it, Le Bail
             # leaves it at the flat start or at a tail's share
             cp.off_data = ~on_data
+            cp.unmeasured = ~(on_data & (win[:, :, 1] > win[:, :, 0]).any(axis=0))
         if pm == "pawley":
             cp.tt_primary, cp.fwhm_primary = tt_primary, fwhm_primary
         # March-Dollase preferred orientation acts on *calculated* structure-
@@ -7709,12 +7722,14 @@ def _extracted_f2(phase, ip: int, refl, on_data: np.ndarray,
 
     Matched by hkl as the phase's own reflection list writes it.  A reflection
     the table lacks is refused where ``on_data`` holds, since its intensity is
-    unknown there.  ``on_data`` is the compile's own mask, any emission line's
-    shifted centre inside the fitted range, which a Pawley phase stores
-    inverted as ``off_data`` and ``Refinement.extracted_phase`` drops from the
-    table; one mask on both sides, so a refit of the extracting data never
-    refuses a row the extraction left out.  A reflection only the margin
-    generated (a peak whose tail reaches in) is drawn at zero.
+    unknown there: any emission line's shifted centre lies inside the fitted
+    range with a fitted channel within half its FWHM
+    (:func:`~rietx.optimize.statistics.measured_mask`).
+    ``Refinement.extracted_phase`` leaves out what a fit did not measure
+    (``CompiledPhase.unmeasured``), every row of which is further from the data
+    than that, so a refit of the extracting data does not refuse a row the
+    extraction left out.  A reflection only the margin generated, or centred
+    in an excluded region (a peak whose tail reaches in), is drawn at zero.
     """
     table = phase.extracted_intensities
     lookup = {tuple(int(v) for v in h): float(f)
@@ -8035,6 +8050,7 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
     refl_slices: list[tuple[int, int]] = []
     groups: list[list[int]] = []
     off_data: list[int] = []
+    unmeasured: list[int] = []
     merged: list[list[int]] = []
     refl_col: list[np.ndarray] = []
     shares: list[np.ndarray] = []
@@ -8071,6 +8087,9 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
                                cp.off_data)
         groups.extend(g)
         off_data.extend(o)
+        if cp.unmeasured is not None:
+            # a merged group's members share one position, so one mask value
+            unmeasured.extend(np.unique((offset + local)[cp.unmeasured]).tolist())
         offset += n_col
         r_offset += n
     def cat(parts, dt):
@@ -8078,7 +8097,8 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
 
     refl_col_all = cat(refl_col, np.intp)
     return PawleyBlock(n=offset, phase_slices=phase_slices, groups=groups,
-                       off_data=off_data, refl_slices=refl_slices,
+                       off_data=off_data, unmeasured=unmeasured,
+                       refl_slices=refl_slices,
                        refl_col=refl_col_all, share=cat(shares, np.float64),
                        col_mult=cat(col_mult, np.float64), merged=merged,
                        cross_groups=_cross_phase_groups(phases, refl_col_all,

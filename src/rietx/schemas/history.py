@@ -323,9 +323,9 @@ class MergedGroup(Base):
     Their d-spacings agree in every cell the space group allows, such as cubic
     (3 3 3) and (5 1 1), or (h k l) and (k h l) under 4/m, so the pattern
     measures only their sum.  ``intensity`` is that sum and ``stderr`` its esd
-    from the fit, ``None`` before one has run and ``inf`` where the group is
-    centred off the data.  No member has a measured
-    intensity of its own.
+    from the fit, ``None`` before one has run and ``inf`` where the data did
+    not measure the group: it is centred off the data, or no fitted point lies
+    under it.  No member has a measured intensity of its own.
     """
 
     hkl: list[list[int]]  # the members, (M, 3)
@@ -365,8 +365,10 @@ class ReflectionState(Base):
     intensity: list[float] = Field(default_factory=list)  # (N,)
     kind: Literal["lebail_extracted", "pawley_refined"] = "lebail_extracted"
     #: Pawley has esds; Le Bail does not.  ``inf`` where the data never measured
-    #: the row: a merged group's member, or a reflection centred off the data,
-    #: whose ``intensity`` is the restraint's and is kept to seed a restore.
+    #: the row: a merged group's member, a reflection centred off the data,
+    #: whose ``intensity`` is the restraint's, or one no fitted point reaches
+    #: (an excluded region), whose ``intensity`` is the fit's start.  Both are
+    #: kept to seed a restore.
     #: Under Le Bail nothing here marks such a reflection; the reflection
     #: table leaves it blank
     stderr: list[float] | None = None

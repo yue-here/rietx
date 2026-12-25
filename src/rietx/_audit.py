@@ -1762,7 +1762,8 @@ ROWS: tuple[Row, ...] = (
         responds=("hold back a scale, Biso, width or weight fraction the other "
                   "program refines from this file until the suggestion is followed "
                   "there, since its pattern differs from rietx's or, for restraints, "
-                  "rigid bodies and refine flags, it refines without them")),
+                  "rigid bodies and refine flags, it refines without them"),
+        scope=('all',)),
     Row("EXPORT_NOT_READ_BACK", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write did: fires only under a writer's "
                   "strict=False (io/projects/export_loss.py) where the file states a "
@@ -1976,7 +1977,8 @@ ROWS: tuple[Row, ...] = (
                  'comparison of the model with the file shows.'),
         response="warning",
         responds=("set the named terms in GSAS-II before quoting a scale, fraction, coordinate or "
-                  "width it refines from this file")),
+                  "width it refines from this file"),
+        scope=('all',)),
     Row("GSAS2_CIF_RHOMBOHEDRAL_RESTATED", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from symmetry.rhombohedral_restated_diagnostic (called at "
                   "the end of the phase-CIF text): a rhombohedral-axes phase is "
@@ -5040,7 +5042,8 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("state the named terms in TOPAS before quoting a scale, Biso, width or fraction "
                   "it refines from this file; restraints, rigid bodies and refine flags leave the "
-                  "pattern alone, and TOPAS refines without them")),
+                  "pattern alone, and TOPAS refines without them"),
+        scope=('all',)),
     Row("TOPAS_FIRST_RUN_READ", "code", tier=1, ambiguity=1,
         evidence=('read topas.read_topas_inp: fires when a #if or #elseif tests Run_Number '
                   'and the file states num_runs other than 1 (or one the reader cannot '

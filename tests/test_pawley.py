@@ -951,6 +951,57 @@ def test_a_le_bail_intensity_centred_off_the_data_is_blank():
     assert state.stderr is None and np.isfinite(state.intensity).all()
 
 
+@pytest.mark.parametrize("mode", ["pawley", "lebail"])
+def test_an_intensity_inside_an_excluded_region_is_blank(mode, tmp_path):
+    """No fitted point lies under either line of the fluorapatite (4 0 1) and
+    (4 -2 2), at 46.6° and 46.9°, once 46 to 48° is excluded.  Both modes held
+    them at the flat start, 215, where the whole pattern gives 14 and 1262.
+    Excluding 39 to 41° takes the points of (4 -1 0) at 40.0° and leaves the
+    flank of (4 -2 1) at 40.6°, which keeps its number."""
+    from rietx import Structure
+
+    data = fap_series(1)[0].model_copy(deep=True)
+    data.excluded_regions = [(39.0, 41.0), (46.0, 48.0)]
+    ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False))
+    ref.fit(data, mode=mode, plan="profile_only")
+    first = {}
+    for r in ref.reflection_table():        # line 0 is the lower 2θ of the two
+        first.setdefault((r.h, r.k, r.l), r)
+    lo, hi = data.two_theta[0], data.two_theta[-1]
+    past = {h for h, r in first.items() if not lo <= r.two_theta <= hi}
+    hidden = {(4, -1, 0), (4, -3, 0), (4, 0, 1), (4, -2, 2)}
+    assert past and all(39.0 < first[h].two_theta < 41.0
+                        or 46.0 < first[h].two_theta < 48.0 for h in hidden)
+    rows = ref.reflection_table()
+    assert {(r.h, r.k, r.l) for r in rows if r.intensity is None} == past | hidden
+    assert all((r.relative_intensity is None) == (r.intensity is None) for r in rows)
+    assert 40.5 < first[4, -2, 1].two_theta < 41.0
+    assert first[4, -2, 1].intensity is not None
+    ref.write_reflection_table(tmp_path / "r.csv")
+    with (tmp_path / "r.csv").open(newline="", encoding="utf-8") as fh:
+        assert {(int(w["h"]), int(w["k"]), int(w["l"])) for w in csv.DictReader(fh)
+                if w["intensity"] == w["relative_intensity"] == ""} == past | hidden
+
+    # the step keeps the number a restore starts from
+    state, = ref.history[ref._head_id].state.reflections
+    assert np.isfinite(state.intensity).all()
+    if mode == "lebail":
+        assert state.stderr is None
+        return
+    merged = {tuple(h) for g in state.merged_groups for h in g.hkl}
+    unmeasured = {tuple(h) for h, sd in zip(state.hkl, state.stderr, strict=True)
+                  if np.isinf(sd)}
+    assert past | hidden <= unmeasured <= past | hidden | merged | {(3, -1, 2), (3, -2, 2)}
+    for g in state.merged_groups:
+        if tuple(g.hkl[0]) in past | hidden:
+            assert np.isinf(g.stderr)
+    # an esd a caller's penalty would give them is not the data's either
+    pb = ref._model.pawley
+    pb.stderr = np.ones(pb.n)
+    own = dict(zip(map(tuple, state.hkl), pb.member_stderr(0), strict=True))
+    assert {h for h, sd in own.items() if np.isinf(sd)} == past | hidden | merged
+
+
 @pytest.mark.parametrize("floor", ["binds", "off"])
 def test_a_one_stage_pawley_fit_reads_the_flat_start_floor_nowhere(floor, monkeypatch):
     """WP-2062.  A Pawley block starts flat at ``flat_intensity_start``, the

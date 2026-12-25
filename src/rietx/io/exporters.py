@@ -93,9 +93,11 @@ class ReflectionRow:
     (:func:`~rietx.schemas.structure.lebail_scaffold`), except where a Le Bail
     or Pawley fit supplied the intensity: its positions are right and nothing
     says how strong its lines are.  ``intensity`` is ``None`` too where a Le
-    Bail or Pawley fit has no emission line of the reflection centred on its
-    data (:attr:`CompiledPhase.off_data`): what the fit holds there is its
-    start, a tail's share or the restraint's pull, and no measurement.
+    Bail or Pawley fit has no emission line of the reflection centred between
+    the ends of its data, or no fitted point under any of its lines, as inside
+    an excluded region (:attr:`CompiledPhase.unmeasured`): what the fit holds
+    there is its start, a tail's share or the restraint's pull, and no
+    measurement.
 
     **On a phase carrying moments, ``f_squared`` is not that |F|²** (issue
     #613).  The intensity is built from ⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩, and on a
@@ -244,8 +246,8 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         # intensity say nothing about any substance
         unknown = np.full(len(hkl), cp.mode == "rietveld"
                           and needs_atoms(structure.phases[ip]))
-        if cp.off_data is not None:
-            unknown |= cp.off_data
+        if cp.unmeasured is not None:
+            unknown |= cp.unmeasured
 
         def _emit(peaks, f2, component: str) -> None:
             # ``f2`` is a list, one array per line, where the lines each have
