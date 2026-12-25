@@ -701,8 +701,8 @@ def test_refit_restarts_under_the_fits_own_limits(pair):
         len(h.two_theta) for h in first.patterns]
     assert _max_move(first, again) < 0.01
     saved = RefinementResult.model_validate_json(first.model_dump_json())
-    with pytest.raises(ValueError, match="pattern 0 on .* pass the ones it "
-                                         "was fitted with"):
+    with pytest.raises(ValueError, match="pattern 0 on .* pass "
+                                         "two_theta_limits as it was fitted with"):
         _ref().refit(pair, result=saved, telemetry=False)
     restarted = _ref().refit(pair, result=saved, two_theta_limits=limits,
                              telemetry=False)

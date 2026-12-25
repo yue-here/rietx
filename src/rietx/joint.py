@@ -262,7 +262,13 @@ from .schemas.parametric import (
     RefinedParametricEquation,
 )
 from .schemas.params import ParameterRow, TieSpec
-from .schemas.pattern import PatternData, require_counts, require_matched_axis
+from .schemas.pattern import (
+    WINDOW_KEYWORDS,
+    PatternData,
+    fit_window,
+    require_counts,
+    require_matched_axis,
+)
 from .schemas.plan import PlanSpec, check_phase_support_sigma
 from .schemas.results import (
     Identifiability,
@@ -678,36 +684,57 @@ GUARD_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
 }
 
 
-def _refuse_one_window_across_axes(ttl, data: list[PatternData]) -> None:
-    """One ``(lo, hi)`` over patterns that do not share an abscissa (T-5c).
+def _is_pair(limits) -> bool:
+    return (isinstance(limits, tuple) and len(limits) == 2
+            and all(isinstance(x, (int, float)) for x in limits))
 
-    The window is on each pattern's own axis, degrees on a scan and µs on a
-    bank, so a single pair applied to both would ask for 10-90 µs of a bank.
-    Refused rather than broadcast: the alternative fits an empty grid.
+
+def _pattern_windows(data: list[PatternData], instruments, where: str,
+                     **asked) -> list[tuple[float, float] | None]:
+    """Each pattern's fit window on its own axis, from a joint fit's three
+    keywords (WP-2075, #2174).
+
+    A ``(low, high)`` pair is every pattern's.  A list holds one entry per
+    pattern, ``None`` to leave that pattern to another keyword or fit it whole.
+    So one pair in degrees or in µs is refused where the patterns do not share
+    an abscissa (T-5c), and one pair of ``d_limits`` never is.  The rest is
+    :func:`~rietx.schemas.pattern.fit_window`'s, asked of each pattern.
     """
-    if not (isinstance(ttl, tuple) and len(ttl) == 2
-            and all(isinstance(x, (int, float)) for x in ttl)):
-        return
+    n = len(data)
     axes = sorted({d.axis for d in data})
-    if len(axes) > 1:
-        raise ValueError(
-            f"two_theta_limits={ttl!r} is one window and these patterns do not "
-            f"share an abscissa ({', '.join(axes)}): each window is on its "
-            f"pattern's own axis, degrees on a scan and microseconds on a bank. "
-            f"Pass one window per pattern (a list of {len(data)}, None to fit "
-            f"one whole).")
+    per: dict[str, list] = {}
+    for name, limits in asked.items():
+        if limits is None:
+            continue
+        if not _is_pair(limits):
+            per[name] = list(limits)
+            if len(per[name]) != n:
+                raise ValueError(
+                    f"{name} has {len(per[name])} entries for {n} patterns")
+            continue
+        if name != "d_limits" and len(axes) > 1:
+            raise ValueError(
+                f"{where}: {name}={limits!r} is one window for every pattern, and "
+                f"these patterns do not share an abscissa ({', '.join(axes)}). "
+                f"Pass a list of {n}, one window per pattern: two_theta_limits "
+                f"for the scans and tof_limits for the time-of-flight banks, "
+                f"each with None in the other's places. Or pass one "
+                f"d_limits=(low, high) in Å for all of them.")
+        per[name] = [limits] * n
+    return [fit_window(d, f"{where}, pattern {i} of {n}", instrument=ins,
+                       **{name: limits[i] for name, limits in per.items()})
+            for i, (d, ins) in enumerate(zip(data, instruments, strict=True))]
 
 
-def _normalize_limits(ttl, n: int) -> list[tuple[float, float] | None]:
-    if ttl is None:
-        return [None] * n
-    if (isinstance(ttl, tuple) and len(ttl) == 2
-            and all(isinstance(x, (int, float)) for x in ttl)):
-        return [ttl] * n  # one range applied to every pattern
-    ttl = list(ttl)
-    if len(ttl) != n:
-        raise ValueError(f"two_theta_limits has {len(ttl)} entries for {n} patterns")
-    return ttl
+def _windows_by_axis(limits: list, data: list[PatternData]) -> dict[str, list]:
+    """Windows on each pattern's own axis as the keywords a joint fit takes."""
+    return {name: [lim if d.axis == axis else None
+                   for lim, d in zip(limits, data, strict=False)]
+            for axis, name in WINDOW_KEYWORDS.items()}
+
+
+#: a joint fit's window keywords
+_WINDOWS = (*WINDOW_KEYWORDS.values(), "d_limits")
 
 
 def _joint_unsupported_phases(models, mtable,
@@ -2055,7 +2082,8 @@ class JointRefinement:
         #: each pattern's orbit split, given to a leave-one-out refit so it
         #: counts every site as the answer did; ``None`` decides them afresh
         self._orbit_splits: list | None = None
-        #: the 2θ limits ``result_`` was fitted under, per pattern, which
+        #: the fit window ``result_`` was fitted under, per pattern and on its
+        #: own axis, which
         #: :meth:`refit` restarts it under (WP-2103); a result keeps its
         #: weights but not its limits
         self._fit_limits: list[tuple[float, float] | None] | None = None
@@ -2533,10 +2561,10 @@ class JointRefinement:
         row the result did not refine keeps the constructor's value.
 
         The restart runs under the fit's own ``weights`` (each
-        ``PatternResult.weight``) and ``two_theta_limits``, unless they are
-        passed.  A result does not keep its limits, so under ``result=`` a
-        pattern the result fitted on fewer channels than this one has raises
-        until ``two_theta_limits`` is passed.
+        ``PatternResult.weight``) and fit windows, unless they are passed.  A
+        result does not keep its windows, so under ``result=`` a pattern the
+        result fitted on fewer channels than this one has raises until
+        ``two_theta_limits``, ``tof_limits`` or ``d_limits`` is passed.
 
         The stage solves as the fit's closing stage did: at its ``ftol``
         (``StageResult.ftol``) and at the restraint weight c_w the result
@@ -2569,7 +2597,8 @@ class JointRefinement:
             _refuse_restart_shape(result, self.n_patterns, data, kw)
             self.mtable.write_values(_restart_values(self.mtable, result), record=False)
         else:
-            kw.setdefault("two_theta_limits", self._fit_limits)
+            if self._fit_limits is not None and not any(k in kw for k in _WINDOWS):
+                kw.update(_windows_by_axis(self._fit_limits, data))
         # a row the caller holds stays out of the stage the caller did not
         # write, rather than being freed there and reported as blocked
         free = [p.path for p in start.parameters
@@ -2589,7 +2618,8 @@ class JointRefinement:
     # ------------------------------------------------------------------
     def fit(self, data: list[PatternData], *, mode: str = "rietveld",
             plan: RefinementPlan | PlanSpec | str | None = None,
-            two_theta_limits=None, weights: list[float] | None = None,
+            two_theta_limits=None, tof_limits=None, d_limits=None,
+            weights: list[float] | None = None,
             events=None, cancel=None, telemetry=None, label: str | None = None,
             progress=None, staged: bool | None = None,
             leave_one_out: bool = False) -> RefinementResult:
@@ -2601,6 +2631,13 @@ class JointRefinement:
         the models before building the fit, or with :meth:`set_vary` and
         :meth:`use_preset`.  A row each pattern has takes its own pattern's
         setting; a column the patterns share takes the one they agree on.
+
+        ``two_theta_limits`` (degrees 2θ, for the scans), ``tof_limits`` (µs, for
+        the time-of-flight banks) and ``d_limits`` (Å, for either) set the fit
+        range as on :meth:`Refinement.fit <rietx.refine.Refinement.fit>`.  A
+        ``(low, high)`` pair is every pattern's; a list has one entry per
+        pattern, ``None`` for none.  A pair in degrees or in µs is refused where
+        the patterns do not share an axis.  A pattern takes one window at most.
 
         ``staged=False`` frees everything the fit refines at once, in one
         solve (WP-2341).  ``None`` and ``True`` both free it in stages:
@@ -2762,12 +2799,14 @@ class JointRefinement:
         self._refuse_unhonoured_settings(plan, mode)
         if staged is False:
             plan = _all_at_once(plan)
-        _refuse_one_window_across_axes(two_theta_limits, data)
-        limits = _normalize_limits(two_theta_limits, n)
+        limits = _pattern_windows(data, self.mtable.instruments,
+                                  "JointRefinement.fit()",
+                                  two_theta_limits=two_theta_limits,
+                                  tof_limits=tof_limits, d_limits=d_limits)
         # every pattern, since each has its own Rwp beside the pooled one
         for i, (d, lim) in enumerate(zip(data, limits, strict=True)):
             require_counts(d, f"JointRefinement.fit(), pattern "
-                              f"{i} of {n}", two_theta_limits=lim)
+                              f"{i} of {n}", limits=lim)
         weights = [1.0] * n if weights is None else list(weights)
         if len(weights) != n or any(w <= 0 for w in weights):
             raise ValueError("weights must be one positive number per pattern")
@@ -2958,7 +2997,7 @@ class JointRefinement:
             "[stage])), and it starts from the values the object holds. It "
             "frees that stage's globs alone: add the earlier stages' globs to "
             "turn_on to keep refining those rows, and pass mode, "
-            "two_theta_limits and weights again if the last fit set them. To "
+            "the fit limits and weights again if the last fit set them. To "
             "solve again from the last fit's answer, freeing what that fit "
             "refined, call refit(data).")
 
@@ -4581,7 +4620,8 @@ class JointRefinement:
                 continue
             try:
                 r = sub.fit([data[h] for h in keep], plan=one,
-                            two_theta_limits=[limits[h] for h in keep],
+                            **_windows_by_axis([limits[h] for h in keep],
+                                               [data[h] for h in keep]),
                             weights=[weights[h] for h in keep],
                             events=None if stream is None else _SeriesStream(
                                 stream, refit="leave_one_out", left_out=drop),
@@ -4728,9 +4768,9 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
     the shared rows after it (a two-pattern LaB6 fit refitted with a third:
     pattern 0's Rwp went from 0.04 to 0.75, under ``converged``).
 
-    **The 2θ limits.**  The result keeps each pattern's weight but not the
-    limits it was fitted under, only the channels they kept.  Without
-    ``two_theta_limits=`` a pattern whose result holds fewer channels than
+    **The fit window.**  The result keeps each pattern's weight but not the
+    window it was fitted under, only the channels it kept.  Without one of the
+    window keywords a pattern whose result holds fewer channels than
     this restart would fit was range-limited, and fitting its whole range
     would move the answer: refused, with the range it was fitted over.
     """
@@ -4749,7 +4789,7 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
             f"result= was fitted on {k} patterns and this joint fit has {n}: "
             f"{why}; build the object from the inputs (patterns and declaration) "
             "the result was fitted with, or fit() this one with a plan")
-    if "two_theta_limits" in kw or len(data) != n:
+    if any(k in kw for k in _WINDOWS) or len(data) != n:
         return  # the caller's limits, or fit()'s refusal of the data
     for h, (hist, d) in enumerate(zip(result.patterns, data, strict=True)):
         # a bank's result carries ``tof`` and no ``two_theta``: read the
@@ -4762,7 +4802,8 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
                 f"result= fitted pattern {h} on {kept} channels, "
                 f"{x[0]:g}-{x[-1]:g} {unit}, and this "
                 "pattern has more: a result keeps its weights but not its "
-                "two_theta_limits, so pass the ones it was fitted with")
+                f"fit window, so pass {WINDOW_KEYWORDS[d.axis]} as it was "
+                "fitted with")
 
 
 def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:
@@ -6183,7 +6224,7 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
                  declare: Declaration | None = None,
                  coordinates: CoordinateTable | None = None,
                  variables: dict[str, Parameter] | None = None,
-                 two_theta_limits=None,
+                 two_theta_limits=None, tof_limits=None, d_limits=None,
                  weights: list[float] | None = None,
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
                  events=None, cancel=None, telemetry=None,
@@ -6200,6 +6241,13 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
 
     Parameters
     ----------
+    two_theta_limits
+        ``(low, high)`` in degrees 2θ for every pattern, or a list with one entry per
+        pattern, ``None`` for one it does not set. Refused on a time-of-flight bank.
+    tof_limits
+        The same in µs, for time-of-flight banks.
+    d_limits
+        The same in Å, for scans and banks: one pair serves patterns on both axes.
     staged
         ``False`` frees everything the fit refines at once, and is refused for a
         plan with a ``turn_off`` stage. ``None``, the default, and ``True`` both
@@ -6211,6 +6259,6 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
                           coordinates=coordinates, variables=variables,
                           backend=backend, solver=solver)
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
-                   weights=weights,
+                   tof_limits=tof_limits, d_limits=d_limits, weights=weights,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,
                    progress=progress, staged=staged)

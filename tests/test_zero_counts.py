@@ -81,7 +81,7 @@ def test_each_way_a_channel_leaves_the_fit_is_named_only_when_it_did():
                        match=r"widen two_theta_limits=\(3\.0, 19\.0\) and "
                              r"narrow the excluded regions\.$"):
         require_counts(_pattern(y, excluded_regions=[(19.5, 24.0)]), "here",
-                       two_theta_limits=(3.0, 19.0))
+                       limits=(3.0, 19.0))
 
 
 def test_a_refused_fit_keeps_the_refit_state():
@@ -97,7 +97,7 @@ def test_a_refused_fit_keeps_the_refit_state():
 def test_a_pattern_with_counts_in_range_passes():
     y = np.where(TT > 20.0, 100.0, 0.0)
     require_counts(_pattern(y), "here")
-    require_counts(_pattern(y), "here", two_theta_limits=(19.0, 24.0))
+    require_counts(_pattern(y), "here", limits=(19.0, 24.0))
     # a negative count is a count: a background-subtracted file can hold one
     require_counts(_pattern(np.where(TT > 20.0, -1.0, 0.0)), "here")
 

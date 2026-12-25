@@ -657,7 +657,7 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
     restricted.set_values({p: 0.0 for p in paths})
     t0 = time.perf_counter()
     _fit_one_stage(restricted, data, [p for p in free if p not in set(paths)],
-                   mode=result.mode, limits=full._two_theta_limits, name="restricted")
+                   mode=result.mode, limits=full._limits, name="restricted")
     wall = time.perf_counter() - t0
     cmp = compare_freed(restricted, full)
     fs = result.statistics
@@ -698,7 +698,7 @@ def _restart(full, restricted, data, phase: int, keys: list[BlockKey]):
     new = restricted._trial(record=False)
     new.set_values(seed)
     _fit_one_stage(new, data, _free_paths(full.result_), mode=full.result_.mode,
-                   limits=full._two_theta_limits, name="restart")
+                   limits=full._limits, name="restart")
     return new
 
 
@@ -758,7 +758,7 @@ def _reduce(full, data, phase: int, members: list[BlockKey]):
     child._pin(sorted(paths))
     child.set_values(dict.fromkeys(sorted(paths), 0.0))
     _fit_one_stage(child, data, [p for p in _free_paths(full.result_) if p not in paths],
-                   mode=full.result_.mode, limits=full._two_theta_limits, name="reduced")
+                   mode=full.result_.mode, limits=full._limits, name="reduced")
     return child
 
 

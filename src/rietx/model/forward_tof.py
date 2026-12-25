@@ -1428,17 +1428,16 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                "so set nonpositive_sigma='poisson' or sigma=None to weight them")
     if (tof_limits is not None and x_all.size
             and (tof_limits[1] < x_all.min() or tof_limits[0] > x_all.max())):
-        # the public keyword is ``two_theta_limits``, and a caller who wrote
-        # degrees misses the bank altogether: say the unit and where the
-        # bank's channels are, so the next call can be written (#2135's
-        # review, item 5).  Asked of the window and not of the count: a window
-        # in µs that holds too few channels is already in the right unit, and
-        # what it needs is to be wider (#2175's review)
-        why += (f". On a time-of-flight bank two_theta_limits are flight "
+        # a caller who wrote degrees misses the bank altogether: say the unit
+        # and where the bank's channels are, so the next call can be written
+        # (#2135's review, item 5).  Asked of the window and not of the count:
+        # a window in µs that holds too few channels is already in the right
+        # unit, and what it needs is to be wider (#2175's review)
+        why += (f". tof_limits are flight "
                 f"times in µs, so {tuple(tof_limits)} was read as "
                 f"{tof_limits[0]:g} to {tof_limits[1]:g} µs, and this bank's "
                 f"channels run from {float(x_all.min()):g} to "
-                f"{float(x_all.max()):g} µs. Pass two_theta_limits in µs "
+                f"{float(x_all.max()):g} µs. Pass tof_limits in µs "
                 f"inside that range")
     _require(len(tof) >= 10, f"fewer than 10 points remain in the fit range{why}")
     tof_min, tof_max = float(tof[0]), float(tof[-1])

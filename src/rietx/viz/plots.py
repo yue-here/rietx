@@ -62,6 +62,7 @@ from pathlib import Path
 import numpy as np
 
 from .._about import DIST_NAME
+from ..schemas.pattern import WINDOW_KEYWORDS, fit_window
 from ..schemas.results import RefinementResult
 from ..schemas.sequential import _rejected
 from ._page import DPI, FONT_SIZE, WIDTH, check_annotate
@@ -919,6 +920,7 @@ def _intensity_axis(ax, y_scale: str, forward, inverse, base: float, top: float,
 
 def plot_result(result: RefinementResult, *,
                 two_theta_limits: tuple[float, float] | None = None,
+                tof_limits: tuple[float, float] | None = None,
                 show_background: bool = True, weighted: bool = False,
                 wavelength: float | None = None,
                 x_axis: str | None = None, y_scale: str = "linear",
@@ -931,6 +933,12 @@ def plot_result(result: RefinementResult, *,
 
     Parameters
     ----------
+    two_theta_limits
+        ``(low, high)`` in degrees 2θ, for a scan: only the channels between them are
+        drawn. ``None`` draws them all.
+    tof_limits
+        The same in µs, for a time-of-flight bank, which refuses
+        ``two_theta_limits``.
     annotate
         ``False`` leaves out the line with Rwp and GoF, for a figure whose
         caption gives them ([figures](figures.md)).
@@ -975,13 +983,14 @@ def plot_result(result: RefinementResult, *,
     ``"curve"`` puts each name level with where its curve ends, which reads
     better when the curves stay apart.
 
-    ``two_theta_limits`` is a window on the pattern, not a crop of a whole-range
+    ``two_theta_limits`` (degrees 2θ, on a scan) and ``tof_limits`` (µs, on a
+    time-of-flight bank) are a window on the pattern, not a crop of a whole-range
     figure: the intensity scale, the residual offset and the tick rows are all
     built from what the window contains, so a zoom is a figure of its own data.
-    It is in the pattern's own abscissa unit, degrees 2θ on a scan and µs on a
-    time-of-flight bank, whatever ``x_axis`` is, because it selects channels
-    rather than describing the drawing.  The name says *limits* because it requests a window;
-    a field named ``two_theta_range`` describes the span something covers
+    It keeps that unit whatever ``x_axis`` is, because it selects channels
+    rather than describing the drawing, and the other axis's keyword is refused.
+    The name says *limits* because it requests a window; a field named
+    ``two_theta_range`` describes the span something covers
     (``DataRef.two_theta_range``).
 
     The 2θ axis names the radiation the fit used, which
@@ -1059,22 +1068,13 @@ def plot_result(result: RefinementResult, *,
     y_calc = np.asarray(result.y_calc, dtype=float)
     y_bkg = np.asarray(result.y_background, dtype=float)
     sigma = result.sig()
-    if two_theta_limits is not None:
-        keep = (tt >= two_theta_limits[0]) & (tt <= two_theta_limits[1])
+    limits = None if axis is None else fit_window(
+        result, "plot_result()", two_theta_limits=two_theta_limits,
+        tof_limits=tof_limits)
+    if limits is not None:
+        keep = (tt >= limits[0]) & (tt <= limits[1])
         if not keep.any():
-            bank = ""
-            if axis == "tof" and tt.size and (max(two_theta_limits) < tt.min()
-                                              or min(two_theta_limits) > tt.max()):
-                # the keyword says 2θ and a bank's channels are flight times:
-                # name the unit and the range the next call can choose from.
-                # A window between two channels, or written high to low over
-                # the bank, is in the right unit already
-                bank = (f". On a time-of-flight bank the limits are flight "
-                        f"times in µs, and this result's channels run from "
-                        f"{float(tt.min()):g} to {float(tt.max()):g} µs. Pass "
-                        f"two_theta_limits in µs inside that range")
-            raise ValueError(
-                f"two_theta_limits {two_theta_limits} contains no points{bank}")
+            raise ValueError(f"{WINDOW_KEYWORDS[axis]} {limits} contains no points")
         tt, y_obs, y_calc = tt[keep], y_obs[keep], y_calc[keep]
         sigma = sigma[keep]
         y_bkg = y_bkg[keep] if y_bkg.size == keep.size else y_bkg[:0]

@@ -900,7 +900,7 @@ def test_settings_drive_the_convenience_verbs(tmp_path, pattern_file):
     result = project.fit(plan=project.doc.plan or 'mccusker_default')
 
     assert [s.name for s in result.stages] == ["scale_bkg"]   # no closing stage (WP-2222)
-    assert project.refinement._two_theta_limits == (4.0, 20.0)
+    assert project.refinement._limits == (4.0, 20.0)
 
 
 def test_run_stage_uses_the_documents_mode_before_any_fit(tmp_path, pattern_file):

@@ -55,7 +55,7 @@ from .schemas.common import Diagnostic, Mode, check_mode, complaint
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
 from .schemas.migrate import migrate_document_text
-from .schemas.pattern import PatternData, require_two_theta
+from .schemas.pattern import WINDOW_KEYWORDS, PatternData, require_two_theta
 from .schemas.plan import PlanSpec
 from .schemas.project import PROJECT_FORMAT_VERSION, DataRef, ProjectDoc, check_interval
 from .schemas.structure import Structure
@@ -595,6 +595,14 @@ class Project:
         kw.setdefault("mode", self.doc.mode)
         return self.refinement.parameters(**kw)
 
+    def _default_window(self, kw: dict) -> bool:
+        """Give ``kw`` the document's 2θ range where the call names no window of
+        its own; whether the run has one."""
+        named = [k for k in ("tof_limits", "d_limits") if kw.get(k) is not None]
+        if not named:
+            kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
+        return bool(named) or kw["two_theta_limits"] is not None
+
     def fit(self, **kw):
         """:meth:`Refinement.fit` on this project's data, mode and limits.
 
@@ -613,7 +621,7 @@ class Project:
         """
         self._refuse_read_only("fit")
         kw.setdefault("mode", self.doc.mode)
-        kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
+        self._default_window(kw)
         kw.setdefault("telemetry", self.live_dir)
         if (kw.get("plan") is None and self.doc.plan is not None
                 and not self.refinement._table_for(self.refinement.structure)
@@ -635,12 +643,11 @@ class Project:
         """
         self._refuse_read_only("run_stage")
         kw.setdefault("mode", self.doc.mode)
-        kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
-        if kw["two_theta_limits"] is None:
+        if not self._default_window(kw):
             # the whole pattern, as ``fit`` reads it.  ``Refinement.run_stage``
             # reads None as the range it carries, which a step moved to by ⌘Z
             # can hold while the project's is off (WP-1990)
-            self.refinement._two_theta_limits = None
+            self.refinement._limits = None
         kw.setdefault("telemetry", self.live_dir)
         if self.doc.plan is not None:
             # the stored plan's absent-phase hold and correlation guard, which
@@ -660,8 +667,7 @@ class Project:
 
 
 # ----------------------------------------------------------------------
-def fitted_mask(data: PatternData,
-                two_theta_limits: tuple[float, float] | None):
+def fitted_mask(data: PatternData, limits: tuple[float, float] | None):
     """Which of ``data``'s channels a run under these limits would fit.
 
     :meth:`Project.fitted_mask`'s arithmetic, taking the pattern explicitly so
@@ -669,17 +675,17 @@ def fitted_mask(data: PatternData,
     because it has a second caller (the GUI's series window) and because a third
     open-coding of ``in_range_mask() & limits`` is the drift WP-1033 measured.
 
-    The limits are on the pattern's own abscissa — degrees on a 2θ pattern,
-    µs on a bank — as they are for :meth:`Refinement.fit`, which is the run
-    this answers for.
+    The limits are on the pattern's own abscissa, degrees on a 2θ pattern and
+    µs on a bank: what :func:`~rietx.schemas.pattern.fit_window` makes of a
+    fit's keyword.
     """
     import numpy as np
 
     mask = data.in_range_mask()
-    if two_theta_limits is not None:
-        lo, hi = two_theta_limits
+    if limits is not None:
+        lo, hi = limits
         # compile_model refuses these limits, so this answer must too (WP-1986)
-        check_interval("two_theta_limits", lo, hi)
+        check_interval(WINDOW_KEYWORDS[data.axis], lo, hi)
         x = data.x()
         mask &= (x >= lo) & (x <= hi)
     return np.asarray(mask, dtype=bool)

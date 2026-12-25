@@ -193,7 +193,7 @@ def test_every_call_that_only_compiles_reads_the_fits_settings(fitted):
                                   np.asarray(fit.y_calc))
     table = ref._probe_table("rietveld")
     _, resid, n_data, _, model = ref._probe_state(
-        table, data, "rietveld", ref._two_theta_limits)
+        table, data, "rietveld", ref._limits)
     assert float(resid[:n_data] @ resid[:n_data]) == pytest.approx(
         data_chi2(fit.statistics), rel=1e-12)
     assert model.restraint_weight_scale == ref._answer_stage.restraint_weight_scale
@@ -312,7 +312,7 @@ def test_the_same_counts_with_other_esds_are_weighed_by_those(fitted):
     assert data_chi2(ref.evaluate(doubled).statistics) == pytest.approx(
         chi2 / 4.0, rel=1e-12)
     _, resid, n_data, _, _ = ref._probe_state(
-        ref._probe_table("rietveld"), doubled, "rietveld", ref._two_theta_limits)
+        ref._probe_table("rietveld"), doubled, "rietveld", ref._limits)
     assert float(resid[:n_data] @ resid[:n_data]) == pytest.approx(
         chi2 / 4.0, rel=1e-12)
 

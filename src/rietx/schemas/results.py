@@ -3028,7 +3028,8 @@ class FitRange(Base):
 
     The caller's own act, restated: the file's range and point count
     (``file_range``, ``n_file``), the 2θ limits asked for
-    (``limits_requested``, the ``two_theta_limits`` handed to ``fit``) and the
+    (``limits_requested``, the ``two_theta_limits`` handed to ``fit``, or the
+    degrees its ``d_limits`` became) and the
     span they left after clipping to the file (``limits_applied``), the
     excluded regions on the pattern (``excluded_declared``) and those that
     removed a channel the limits kept (``excluded_applied``, each clipped to

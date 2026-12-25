@@ -60,7 +60,7 @@ each line's own Lp, which Le Bail and Pawley do not apply (Lp(Kα₂)/Lp(Kα₁)
 runs from −0.6 % to +1.3 % over 17–128° on the FAP pattern), and multi-line
 data is supported.  Two private members are read,
 :meth:`~rietx.model.forward.CompiledModel._line_f2` and
-``Refinement._two_theta_limits``, so a rename of either fails this module's
+``Refinement._limits``, so a rename of either fails this module's
 tests.
 
 **Refusals** (:class:`ExtractionRefused`, by ``reason``): no fit; a
@@ -692,7 +692,7 @@ class SolveCost:
         # the dummy-atom compile drops every moment, so ask the fitted one
         _refuse_magnetic_model(compile_model(
             refinement.fitted_structure, instrument, data, mode="rietveld",
-            two_theta_limits=refinement._two_theta_limits,
+            two_theta_limits=refinement._limits,
             window_area_tol=WINDOW_AREA_TOL))
         result = getattr(refinement, "result_", None)
         if result is None:
@@ -721,7 +721,7 @@ class SolveCost:
         # those keep M0 banded, and at 1e-3 NAC's grew a third denser, so the
         # floor is this model's and can sit above the extraction's own χ²
         model = compile_model(structure, instrument, data, mode="rietveld",
-                              two_theta_limits=refinement._two_theta_limits,
+                              two_theta_limits=refinement._limits,
                               window_area_tol=WINDOW_AREA_TOL)
         if len(model.tt) != result.statistics.n_points:
             raise ValueError(

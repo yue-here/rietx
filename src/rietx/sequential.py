@@ -242,7 +242,7 @@ from .schemas.common import Diagnostic, Mode, Parameter, Provenance, check_mode
 from .schemas.declaration import Declaration, _not_a_declaration
 from .schemas.history import ReflectionState
 from .schemas.instrument import Instrument
-from .schemas.pattern import PatternData, require_two_theta
+from .schemas.pattern import PatternData, fit_window, require_two_theta
 from .schemas.plan import CLOSING_WINDOW_TOL, PlanSpec
 from .schemas.results import RefinementResult
 from .schemas.sequential import (
@@ -1627,6 +1627,7 @@ class SequentialRefinement:
             plan: RefinementPlan | PlanSpec | str | None = None,
             staged: bool | None = None,
             two_theta_limits: tuple[float, float] | None = None,
+            d_limits: tuple[float, float] | None = None,
             direction: str = "forward",
             reseed: bool = True,
             reseed_factor: float | None = None,
@@ -1682,6 +1683,11 @@ class SequentialRefinement:
             1.04-1.29× above ``staged=True`` with no reseed, and what named it was
             ``RESOLUTION_UNCONSTRAINED`` on U, V and W in most patterns, now
             counted on ``SeriesResult.code_counts`` (issue #475, WP-1469).
+        two_theta_limits, d_limits:
+            The fit range of every pattern, ``(low, high)`` in degrees 2θ or in
+            Å; one at most.  ``d_limits`` becomes degrees once, for the whole
+            series, at the primary wavelength of the instrument it was built
+            with (:func:`~rietx.schemas.pattern.fit_window`).
         direction:
             ``"forward"``, ``"backward"`` (chain from the last pattern), or
             ``"both"``, which runs it each way and records every path's gap
@@ -1908,6 +1914,10 @@ class SequentialRefinement:
         for i, pat in enumerate(patterns):
             require_two_theta(pat, f"refine_sequential(), pattern {i} of "
                                    f"{len(patterns)}", instrument=self.instrument)
+        # one window for the whole series, and in degrees from here
+        two_theta_limits = fit_window(
+            patterns[0], "refine_sequential()", instrument=self.instrument,
+            two_theta_limits=two_theta_limits, d_limits=d_limits, reaches=False)
         check_mode(mode)
         self.structure._refuse_unstated_moment_ions()
         if prepare is None and constrain is None and declare is None:

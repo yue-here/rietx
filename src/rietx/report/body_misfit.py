@@ -464,7 +464,7 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
         for path, source in ties.items():
             trial.tie(path, source)
     res = trial.fit(data, mode=ref._mode, telemetry=False,
-                    two_theta_limits=ref._two_theta_limits,
+                    two_theta_limits=ref._limits,
                     plan=RefinementPlan(stages=[
                         Stage("misfit_check", list(globs), max_iter=max_iter)],
                         # the plan settings the caller's fit ran with

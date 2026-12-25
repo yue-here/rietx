@@ -314,7 +314,7 @@ def evaluate(project, body: Any) -> Packed:
     # Rwp below (WP-2334)
     try:
         require_counts(project.data, project.data_ref.filename,
-                       two_theta_limits=project.doc.two_theta_limits)
+                       limits=project.doc.two_theta_limits)
     except ValueError as exc:
         raise GuiError(str(exc)) from None
     base = _base(project)
