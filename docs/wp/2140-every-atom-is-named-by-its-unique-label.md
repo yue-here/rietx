@@ -508,6 +508,11 @@ npm --prefix gui test
   was missing, "no phase has it" is "its phase lacks it", and a stored pattern that is left out was not stated. Fixed in the
   rows and the help. An old `phases.*.cell.*` is no longer left out where an atom is labelled `cell`. A test covers the note on a place past
   the end. The refusal of a counted atom holds.
+  *Merged with it:* the Restore fix of `gui-server-1225` (`48e453927b`). Restore refused every step before an atom's
+  rename. It is Make current now, and a step stores its mode and plan (`RefinementState.settings`).
+  *Waits on Yue:* whether his ruling of 2026-12-24, that going back restores the previous state in full, covers the Restore
+  button and the plan. That it does is Claude's reading, and it changes his answer of 2026-11-21, "both verbs" (WP-2211,
+  Question 2). Built, not approved.
   *Listed, not fixed:* `*` crosses a dot, so a preset's `phases.*.cell.*` also reaches the rows of an atom labelled `cell`.
   A plan written in code with `atoms.[0-3].biso` matches nothing and nothing says so; the release note does.
 
