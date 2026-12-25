@@ -1,0 +1,572 @@
+{
+ "nodes": {
+  "n0000": {
+   "labels": [
+    [
+     "Pb1",
+     "S2",
+     "O3",
+     "O4",
+     "O5"
+    ]
+   ],
+   "free_paths": [],
+   "holds": [],
+   "ties": {},
+   "values": {
+    "0.Pb1.x": 0.18764050737702812,
+    "0.Pb1.y": 0.25,
+    "0.Pb1.z": 0.16721106596616025,
+    "0.Pb1.occ": 1.0,
+    "0.Pb1.biso": 1.714173056824926,
+    "0.S2.x": 0.0651619194267896,
+    "0.S2.y": 0.25,
+    "0.S2.z": 0.6841888386558098,
+    "0.S2.occ": 1.0,
+    "0.S2.biso": 0.6984894742056983,
+    "0.O3.x": -0.09220745508333736,
+    "0.O3.y": 0.25,
+    "0.O3.z": 0.5953673285497689,
+    "0.O3.occ": 1.0,
+    "0.O3.biso": 2.004478844232668,
+    "0.O4.x": 0.1931473961135696,
+    "0.O4.y": 0.25,
+    "0.O4.z": 0.5422843627847473,
+    "0.O4.occ": 1.0,
+    "0.O4.biso": 1.473565616741534,
+    "0.O5.x": 0.08093826327545195,
+    "0.O5.y": 0.027286472244891363,
+    "0.O5.z": 0.8085804252126108,
+    "0.O5.occ": 1.0,
+    "0.O5.biso": 1.421761747375596
+   }
+  },
+  "n0001": {
+   "labels": [
+    [
+     "Pb1",
+     "S2",
+     "O3",
+     "O4",
+     "O5"
+    ]
+   ],
+   "free_paths": [
+    "phases.0.cell.a",
+    "phases.0.cell.b",
+    "phases.0.cell.c",
+    "phases.0.atoms.0.dof.0",
+    "phases.0.atoms.0.dof.1",
+    "phases.0.atoms.0.biso",
+    "phases.0.atoms.1.dof.0",
+    "phases.0.atoms.1.dof.1",
+    "phases.0.atoms.1.biso",
+    "phases.0.atoms.2.dof.0",
+    "phases.0.atoms.2.dof.1",
+    "phases.0.atoms.2.biso",
+    "phases.0.atoms.3.dof.0",
+    "phases.0.atoms.3.dof.1",
+    "phases.0.atoms.4.dof.0",
+    "phases.0.atoms.4.dof.1",
+    "phases.0.atoms.4.dof.2",
+    "phases.0.atoms.4.biso"
+   ],
+   "holds": [],
+   "ties": {
+    "phases.0.atoms.3.biso": [
+     "phases.0.atoms.2.biso"
+    ]
+   },
+   "values": {
+    "0.Pb1.x": 0.18764050737702812,
+    "0.Pb1.y": 0.25,
+    "0.Pb1.z": 0.16721106596616025,
+    "0.Pb1.occ": 1.0,
+    "0.Pb1.biso": 1.714173056824926,
+    "0.S2.x": 0.0651619194267896,
+    "0.S2.y": 0.25,
+    "0.S2.z": 0.6841888386558098,
+    "0.S2.occ": 1.0,
+    "0.S2.biso": 0.6984894742056983,
+    "0.O3.x": -0.09220745508333736,
+    "0.O3.y": 0.25,
+    "0.O3.z": 0.5953673285497689,
+    "0.O3.occ": 1.0,
+    "0.O3.biso": 2.004478844232668,
+    "0.O4.x": 0.1931473961135696,
+    "0.O4.y": 0.25,
+    "0.O4.z": 0.5422843627847473,
+    "0.O4.occ": 1.0,
+    "0.O4.biso": 2.004478844232668,
+    "0.O5.x": 0.08093826327545195,
+    "0.O5.y": 0.027286472244891363,
+    "0.O5.z": 0.8085804252126108,
+    "0.O5.occ": 1.0,
+    "0.O5.biso": 1.421761747375596
+   }
+  },
+  "n0002": {
+   "labels": [
+    [
+     "Pb1",
+     "S2",
+     "O3",
+     "O4",
+     "O5"
+    ]
+   ],
+   "free_paths": [
+    "phases.0.cell.a",
+    "phases.0.cell.b",
+    "phases.0.cell.c",
+    "phases.0.atoms.0.dof.0",
+    "phases.0.atoms.0.dof.1",
+    "phases.0.atoms.0.biso",
+    "phases.0.atoms.1.dof.0",
+    "phases.0.atoms.1.dof.1",
+    "phases.0.atoms.2.dof.0",
+    "phases.0.atoms.2.dof.1",
+    "phases.0.atoms.2.biso",
+    "phases.0.atoms.3.dof.0",
+    "phases.0.atoms.3.dof.1",
+    "phases.0.atoms.4.dof.0",
+    "phases.0.atoms.4.dof.1",
+    "phases.0.atoms.4.dof.2",
+    "phases.0.atoms.4.biso"
+   ],
+   "holds": [
+    "phases.0.atoms.1.biso"
+   ],
+   "ties": {
+    "phases.0.atoms.3.biso": [
+     "phases.0.atoms.2.biso"
+    ]
+   },
+   "values": {
+    "0.Pb1.x": 0.18764050737702812,
+    "0.Pb1.y": 0.25,
+    "0.Pb1.z": 0.16721106596616025,
+    "0.Pb1.occ": 1.0,
+    "0.Pb1.biso": 1.714173056824926,
+    "0.S2.x": 0.0651619194267896,
+    "0.S2.y": 0.25,
+    "0.S2.z": 0.6841888386558098,
+    "0.S2.occ": 1.0,
+    "0.S2.biso": 0.6984894742056983,
+    "0.O3.x": -0.09220745508333736,
+    "0.O3.y": 0.25,
+    "0.O3.z": 0.5953673285497689,
+    "0.O3.occ": 1.0,
+    "0.O3.biso": 2.004478844232668,
+    "0.O4.x": 0.1931473961135696,
+    "0.O4.y": 0.25,
+    "0.O4.z": 0.5422843627847473,
+    "0.O4.occ": 1.0,
+    "0.O4.biso": 2.004478844232668,
+    "0.O5.x": 0.08093826327545195,
+    "0.O5.y": 0.027286472244891363,
+    "0.O5.z": 0.8085804252126108,
+    "0.O5.occ": 1.0,
+    "0.O5.biso": 1.421761747375596
+   }
+  },
+  "n0003": {
+   "labels": [
+    [
+     "Pb1",
+     "S2",
+     "O3",
+     "O4",
+     "O5"
+    ]
+   ],
+   "free_paths": [
+    "phases.0.cell.a",
+    "phases.0.cell.b",
+    "phases.0.cell.c",
+    "phases.0.atoms.0.dof.0",
+    "phases.0.atoms.0.dof.1",
+    "phases.0.atoms.0.biso",
+    "phases.0.atoms.1.dof.0",
+    "phases.0.atoms.1.dof.1",
+    "phases.0.atoms.2.dof.0",
+    "phases.0.atoms.2.dof.1",
+    "phases.0.atoms.2.biso",
+    "phases.0.atoms.3.dof.0",
+    "phases.0.atoms.3.dof.1",
+    "phases.0.atoms.4.dof.0",
+    "phases.0.atoms.4.dof.1",
+    "phases.0.atoms.4.dof.2",
+    "phases.0.atoms.4.biso"
+   ],
+   "holds": [
+    "phases.0.atoms.1.biso"
+   ],
+   "ties": {
+    "phases.0.atoms.3.biso": [
+     "phases.0.atoms.2.biso"
+    ]
+   },
+   "values": {
+    "0.Pb1.x": 0.18764050737702812,
+    "0.Pb1.y": 0.25,
+    "0.Pb1.z": 0.16721106596616025,
+    "0.Pb1.occ": 1.0,
+    "0.Pb1.biso": 1.714173056824926,
+    "0.S2.x": 0.0651619194267896,
+    "0.S2.y": 0.25,
+    "0.S2.z": 0.6841888386558098,
+    "0.S2.occ": 1.0,
+    "0.S2.biso": 0.6984894742056983,
+    "0.O3.x": -0.09220745508333736,
+    "0.O3.y": 0.25,
+    "0.O3.z": 0.5953673285497689,
+    "0.O3.occ": 1.0,
+    "0.O3.biso": 2.004478844232668,
+    "0.O4.x": 0.1931473961135696,
+    "0.O4.y": 0.25,
+    "0.O4.z": 0.5422843627847473,
+    "0.O4.occ": 1.0,
+    "0.O4.biso": 2.004478844232668,
+    "0.O5.x": 0.08093826327545195,
+    "0.O5.y": 0.027286472244891363,
+    "0.O5.z": 0.8085804252126108,
+    "0.O5.occ": 0.98,
+    "0.O5.biso": 1.421761747375596
+   }
+  },
+  "n0004": {
+   "labels": [
+    [
+     "Pb1",
+     "S2",
+     "O3",
+     "O4",
+     "O5"
+    ]
+   ],
+   "free_paths": [
+    "phases.0.cell.a",
+    "phases.0.cell.b",
+    "phases.0.cell.c",
+    "phases.0.scale",
+    "phases.0.atoms.0.dof.0",
+    "phases.0.atoms.0.dof.1",
+    "phases.0.atoms.0.biso",
+    "phases.0.atoms.1.dof.0",
+    "phases.0.atoms.1.dof.1",
+    "phases.0.atoms.2.dof.0",
+    "phases.0.atoms.2.dof.1",
+    "phases.0.atoms.2.biso",
+    "phases.0.atoms.3.dof.0",
+    "phases.0.atoms.3.dof.1",
+    "phases.0.atoms.4.dof.0",
+    "phases.0.atoms.4.dof.1",
+    "phases.0.atoms.4.dof.2",
+    "phases.0.atoms.4.biso",
+    "instrument.background.c0",
+    "instrument.background.c1",
+    "instrument.background.c2",
+    "instrument.background.c3"
+   ],
+   "holds": [
+    "phases.0.atoms.1.biso"
+   ],
+   "ties": {
+    "phases.0.atoms.3.biso": [
+     "phases.0.atoms.2.biso"
+    ]
+   },
+   "values": {
+    "0.Pb1.x": 0.1877464700833084,
+    "0.Pb1.y": 0.25,
+    "0.Pb1.z": 0.1671400340063954,
+    "0.Pb1.occ": 1.0,
+    "0.Pb1.biso": 1.7750001835592735,
+    "0.S2.x": 0.06510087147097823,
+    "0.S2.y": 0.25,
+    "0.S2.z": 0.6846942528742462,
+    "0.S2.occ": 1.0,
+    "0.S2.biso": 0.6984894742056983,
+    "0.O3.x": -0.09198461788993004,
+    "0.O3.y": 0.25,
+    "0.O3.z": 0.5953160402404789,
+    "0.O3.occ": 1.0,
+    "0.O3.biso": 1.7660946547701863,
+    "0.O4.x": 0.19330833707416104,
+    "0.O4.y": 0.25,
+    "0.O4.z": 0.5421762673106245,
+    "0.O4.occ": 1.0,
+    "0.O4.biso": 1.7660946547701863,
+    "0.O5.x": 0.08094466665323823,
+    "0.O5.y": 0.027714754859543788,
+    "0.O5.z": 0.8089604426767923,
+    "0.O5.occ": 0.98,
+    "0.O5.biso": 1.2933343679680205
+   }
+  },
+  "n0005": {
+   "labels": [
+    [
+     "O5",
+     "Pb1",
+     "S2",
+     "O3",
+     "O4"
+    ]
+   ],
+   "free_paths": [
+    "phases.0.cell.a",
+    "phases.0.cell.b",
+    "phases.0.cell.c",
+    "phases.0.scale",
+    "phases.0.atoms.1.dof.0",
+    "phases.0.atoms.1.dof.1",
+    "phases.0.atoms.1.biso",
+    "phases.0.atoms.2.dof.0",
+    "phases.0.atoms.2.dof.1",
+    "phases.0.atoms.3.dof.0",
+    "phases.0.atoms.3.dof.1",
+    "phases.0.atoms.3.biso",
+    "phases.0.atoms.4.dof.0",
+    "phases.0.atoms.4.dof.1",
+    "phases.0.atoms.0.dof.0",
+    "phases.0.atoms.0.dof.1",
+    "phases.0.atoms.0.dof.2",
+    "phases.0.atoms.0.biso",
+    "instrument.background.c0",
+    "instrument.background.c1",
+    "instrument.background.c2",
+    "instrument.background.c3"
+   ],
+   "holds": [
+    "phases.0.atoms.2.biso"
+   ],
+   "ties": {
+    "phases.0.atoms.4.biso": [
+     "phases.0.atoms.3.biso"
+    ]
+   },
+   "values": {
+    "0.O5.x": 0.08094466665323823,
+    "0.O5.y": 0.027714754859543788,
+    "0.O5.z": 0.8089604426767923,
+    "0.O5.occ": 0.98,
+    "0.O5.biso": 1.2933343679680205,
+    "0.Pb1.x": 0.1877464700833084,
+    "0.Pb1.y": 0.25,
+    "0.Pb1.z": 0.1671400340063954,
+    "0.Pb1.occ": 1.0,
+    "0.Pb1.biso": 1.7750001835592735,
+    "0.S2.x": 0.06510087147097823,
+    "0.S2.y": 0.25,
+    "0.S2.z": 0.6846942528742462,
+    "0.S2.occ": 1.0,
+    "0.S2.biso": 0.6984894742056983,
+    "0.O3.x": -0.09198461788993004,
+    "0.O3.y": 0.25,
+    "0.O3.z": 0.5953160402404789,
+    "0.O3.occ": 1.0,
+    "0.O3.biso": 1.7660946547701863,
+    "0.O4.x": 0.19330833707416104,
+    "0.O4.y": 0.25,
+    "0.O4.z": 0.5421762673106245,
+    "0.O4.occ": 1.0,
+    "0.O4.biso": 1.7660946547701863
+   }
+  },
+  "n0006": {
+   "labels": [
+    [
+     "O5",
+     "Pb1",
+     "S2",
+     "O3",
+     "O4"
+    ]
+   ],
+   "free_paths": [
+    "phases.0.cell.a",
+    "phases.0.cell.b",
+    "phases.0.cell.c",
+    "phases.0.scale",
+    "phases.0.atoms.0.dof.0",
+    "phases.0.atoms.0.dof.1",
+    "phases.0.atoms.0.dof.2",
+    "phases.0.atoms.0.biso",
+    "phases.0.atoms.1.dof.0",
+    "phases.0.atoms.1.dof.1",
+    "phases.0.atoms.1.biso",
+    "phases.0.atoms.2.dof.0",
+    "phases.0.atoms.2.dof.1",
+    "phases.0.atoms.3.dof.0",
+    "phases.0.atoms.3.dof.1",
+    "phases.0.atoms.3.biso",
+    "phases.0.atoms.4.dof.0",
+    "phases.0.atoms.4.dof.1",
+    "instrument.background.c0",
+    "instrument.background.c1",
+    "instrument.background.c2",
+    "instrument.background.c3"
+   ],
+   "holds": [
+    "phases.0.atoms.2.biso"
+   ],
+   "ties": {
+    "phases.0.atoms.4.biso": [
+     "phases.0.atoms.3.biso"
+    ]
+   },
+   "values": {
+    "0.O5.x": 0.08094466665323823,
+    "0.O5.y": 0.027714754859543788,
+    "0.O5.z": 0.8089604426767923,
+    "0.O5.occ": 0.98,
+    "0.O5.biso": 1.2933343679680205,
+    "0.Pb1.x": 0.1877464700833084,
+    "0.Pb1.y": 0.25,
+    "0.Pb1.z": 0.1671400340063954,
+    "0.Pb1.occ": 1.0,
+    "0.Pb1.biso": 1.7750001835592735,
+    "0.S2.x": 0.06510087147097823,
+    "0.S2.y": 0.25,
+    "0.S2.z": 0.6846942528742462,
+    "0.S2.occ": 1.0,
+    "0.S2.biso": 0.6984894742056983,
+    "0.O3.x": -0.09198461788993004,
+    "0.O3.y": 0.25,
+    "0.O3.z": 0.5953160402404789,
+    "0.O3.occ": 1.0,
+    "0.O3.biso": 1.7660946547701863,
+    "0.O4.x": 0.19330833707416104,
+    "0.O4.y": 0.25,
+    "0.O4.z": 0.5421762673106245,
+    "0.O4.occ": 1.0,
+    "0.O4.biso": 1.7660946547701863
+   }
+  }
+ },
+ "refit": {
+  "labels": [
+   [
+    "O5",
+    "Pb1",
+    "S2",
+    "O3",
+    "O4"
+   ]
+  ],
+  "rwp": 0.0314278424129781,
+  "freed": {
+   "scale": [
+    "phases.0.scale",
+    "instrument.background.c0",
+    "instrument.background.c1",
+    "instrument.background.c2",
+    "instrument.background.c3"
+   ],
+   "literal": [
+    "phases.0.atoms.0.biso",
+    "phases.0.atoms.3.biso"
+   ],
+   "mixed": [
+    "phases.0.atoms.0.dof.0",
+    "phases.0.atoms.0.dof.1",
+    "phases.0.atoms.0.dof.2",
+    "phases.0.atoms.1.dof.0",
+    "phases.0.atoms.1.dof.1"
+   ],
+   "none": [
+    "phases.0.cell.a",
+    "phases.0.cell.b",
+    "phases.0.cell.c"
+   ]
+  },
+  "parameters": {
+   "phases.0.cell.a": [
+    8.480425661367002,
+    7.723470833636196e-06
+   ],
+   "phases.0.cell.b": [
+    5.398636988121021,
+    6.8664596698339975e-06
+   ],
+   "phases.0.cell.c": [
+    6.960116810832104,
+    6.951371917226046e-06
+   ],
+   "phases.0.scale": [
+    1.0090448636444962,
+    0.0026880894105387543
+   ],
+   "phases.0.atoms.0.x": [
+    0.08094470916992717,
+    9.569050870103762e-05
+   ],
+   "phases.0.atoms.0.y": [
+    0.027714815312535127,
+    0.00014848956647404808
+   ],
+   "phases.0.atoms.0.z": [
+    0.8089606870487742,
+    0.00012927442999083135
+   ],
+   "phases.0.atoms.0.dof.0": [
+    4.251668895241273e-08,
+    9.569050870103762e-05
+   ],
+   "phases.0.atoms.0.dof.1": [
+    6.045299133801605e-08,
+    0.00014848956647404808
+   ],
+   "phases.0.atoms.0.dof.2": [
+    2.443719818491908e-07,
+    0.00012927442999083135
+   ],
+   "phases.0.atoms.0.biso": [
+    1.2934049379055739,
+    0.018663514277002063
+   ],
+   "phases.0.atoms.1.x": [
+    0.18774656408818932,
+    7.813475152048303e-05
+   ],
+   "phases.0.atoms.1.z": [
+    0.16714043049324048,
+    0.00011692088308327186
+   ],
+   "phases.0.atoms.1.dof.0": [
+    9.400488092422855e-08,
+    7.813475152048303e-05
+   ],
+   "phases.0.atoms.1.dof.1": [
+    3.964868450783141e-07,
+    0.00011692088308327186
+   ],
+   "phases.0.atoms.3.biso": [
+    1.7661503311152644,
+    0.021526029385940882
+   ],
+   "phases.0.atoms.4.biso": [
+    1.7661503311152644,
+    0.021526029385940882
+   ],
+   "instrument.background.c0": [
+    130.20988262300025,
+    9.584860009950656
+   ],
+   "instrument.background.c1": [
+    22.941324208249,
+    16.15673942391133
+   ],
+   "instrument.background.c2": [
+    -3.756710009208979,
+    13.286247854038022
+   ],
+   "instrument.background.c3": [
+    7.3499536489002075,
+    12.960448835412013
+   ]
+  }
+ }
+}

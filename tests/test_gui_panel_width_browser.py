@@ -77,7 +77,7 @@ def _serve(tmp_path_factory, name: str, *, aniso: bool):
     status, doc = client.post("/api/examples/open", {"name": "fap"})
     assert status == 200, doc
     if aniso:
-        status, out = client.post("/api/structure/aniso", {"path": "phases.0.atoms.0", "on": True})
+        status, out = client.post("/api/structure/aniso", {"path": "phases.0.atoms.CA1", "on": True})
         assert status == 200, out
     return httpd, client
 
@@ -159,9 +159,9 @@ def test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement(
         page = _open(browser, httpd.link)
         opened = page.evaluate(MEASURE)["model"]
         atoms = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
-        for j in range(len(atoms)):
+        for atom in atoms:
             assert client.post("/api/structure/aniso",
-                               {"path": f"phases.0.atoms.{j}", "on": True})[0] == 200
+                               {"path": f"phases.0.atoms.{atom['label']}", "on": True})[0] == 200
         page.wait_for_function(
             "(n) => document.querySelectorAll('tr.uij').length === 3 * n", arg=len(atoms))
         _frames(page)

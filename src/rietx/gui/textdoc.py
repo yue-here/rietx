@@ -7,7 +7,7 @@ and its purpose is the edit that a form cannot express: change forty vary flags
 with a rectangular selection, read the whole model in one screen, diff two
 protocols by eye.
 
-    rxt 1
+    rxt 2
     project "nac"
     pattern "11BM_NAC.fxye"          # fxye, sha256 9f3ac2…, 45001 pts, 3–155°, σ from file
     mode rietveld
@@ -23,7 +23,7 @@ protocols by eye.
       cell.a        @ 10.251285      min 10.1  max 10.4  esd 3.1e-05
       cell.b          10.251285      = cell.a
       scale         @ 1.234e-06      min 0
-      atoms.0.biso  @ 0.52           min 0  max 25            # Na1 Na
+      atoms.Na1.biso  @ 0.52           min 0  max 25            # Na1 Na
     instrument
       zero_shift    @ 0.0021
       background.c0 @ 118.4
@@ -77,8 +77,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass, field
-from fnmatch import fnmatch
+from dataclasses import dataclass, field, replace
+from fnmatch import fnmatchcase
 from typing import Any, get_args
 
 from pydantic import BaseModel, ValidationError
@@ -88,7 +88,7 @@ from .._about import TEXTDOC_MAGIC
 from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode, Parameter, legacy_transform_bounds
 from ..schemas.indexing import PeakFlag
-from ..schemas.migrate import migrate_document_text
+from ..schemas.migrate import AtomNumbering, migrate_document_text, respelled
 from ..schemas.plan import (
     PlanSpec,
     StageSpec,
@@ -108,7 +108,12 @@ from . import method as method_mod
 #: the comment says what changed — no classification, no digest (WP-1117).
 #: WP-1017 injects this into the manual as a fenced constant, so a bump that
 #: misses the manual fails the docs build.
-FORMAT_VERSION = "1"
+#: "2" (WP-2140): a row and a stage name an atom by its label (``atoms.O1.biso``).
+FORMAT_VERSION = "2"
+
+#: The version that named an atom by its place in the list (``atoms.0.biso``).
+#: :func:`changes` still reads one, against the live model's atoms.
+_PLACES_VERSION = "1"
 
 #: Significant digits every value renders at.  See the module docstring: the
 #: document is a lossy view and ``changes`` is what makes that safe.
@@ -206,7 +211,7 @@ _LEGACY_TRANSFORM_WORDS = ("softplus", "logit")
 #: read-only check below cannot disagree about what an annotation *is*.
 #:
 #: ``tie`` is **last**, and that is a grammar decision rather than taste: a tie
-#: reads ``= 0.1993 + 1·phases.0.atoms.1.dof.0`` — spaces and all — so ``=``
+#: reads ``= 0.1993 + 1·phases.0.atoms.O2.dof.0`` — spaces and all — so ``=``
 #: has to run to the end of the line to be unambiguous.  Rendering it in the
 #: middle produced a document this module's own parser could not read back, which
 #: is what the round-trip test exists to catch.
@@ -821,7 +826,7 @@ def parse(text: str) -> ParsedDocument:
 
         if keyword == TEXTDOC_MAGIC:
             doc.version = rest[0] if rest else ""
-            if doc.version != FORMAT_VERSION:
+            if doc.version not in (FORMAT_VERSION, _PLACES_VERSION):
                 fail(n, f"this build reads {TEXTDOC_MAGIC} {FORMAT_VERSION}, the "
                         f"document says {doc.version or '(nothing)'!r}", raw,
                      TEXTDOC_MAGIC)
@@ -1131,7 +1136,9 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
     def fail(line: int, message: str, where: str = "", text: str = "") -> None:
         errors.append(TextError(line=line, message=message, where=where, text=text))
 
-    if parsed.version != FORMAT_VERSION and not any(
+    if parsed.version == _PLACES_VERSION:
+        parsed = _on_labels(parsed, project.refinement.structure.phases)
+    elif parsed.version != FORMAT_VERSION and not any(
             e.where == TEXTDOC_MAGIC for e in errors):
         fail(1, f"the document must start with '{TEXTDOC_MAGIC} {FORMAT_VERSION}'",
              TEXTDOC_MAGIC)
@@ -1160,6 +1167,11 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
             doc.excluded_regions):
         delta.settings["excluded_regions"] = [list(r) for r in parsed.excluded]
 
+    for line, stage in zip(parsed.stage_lines, parsed.stages, strict=True):
+        if numbered := _atom_paths.refusal(
+                [*stage.turn_on, *stage.turn_off],
+                project.refinement.structure.phases, past_end=False):
+            fail(line, numbered, stage.name)
     _plan_changes(parsed, doc, delta, fail,
                   project.refinement.instrument.geometry.kind,
                   method_mod.plan_mode(project.refinement.structure, doc.mode))
@@ -1194,6 +1206,18 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
     _row_changes(parsed, rows, models, delta, fail, orphaned)
     _peak_changes(parsed, project, delta, fail)
     return delta, errors
+
+
+def _on_labels(parsed: ParsedDocument, phases) -> ParsedDocument:
+    """A version 1 document read as this version: each atom's place in the live
+    model's list becomes its label (WP-2140)."""
+    count = AtomNumbering([ph.atoms for ph in phases])
+    rows = [replace(row, path=path, local=row.local if path == row.path else path,
+                    annotations=respelled(row.annotations, count.text))
+            for row in parsed.rows
+            for path in (count.globs([row.path], places=True) or [row.path])]
+    return replace(parsed, version=FORMAT_VERSION, rows=rows,
+                   stages=count.stages(parsed.stages, places=True))
 
 
 def _line_of(parsed: ParsedDocument, keyword: str) -> int:
@@ -1338,11 +1362,12 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
         if any(row.path.startswith(prefix) for prefix in orphaned):
             continue  # its block already failed; see the note in ``changes``
         if row.is_glob:
-            _glob_row(row, rows, delta, fail)
+            _glob_row(row, rows, delta, fail, models["phases"])
             continue
         live = rows.get(row.path)
         if live is None:
-            fail(row.line, _hinted(f"unknown parameter {row.path!r}", row.path, rows),
+            fail(row.line, _atom_paths.refusal([row.path], models["phases"])
+                 or _hinted(f"unknown parameter {row.path!r}", row.path, rows),
                  row.path, row.text)
             continue
         memo: list[dict[str, float]] = []
@@ -1386,7 +1411,7 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
         _check_annotations(row, live, fail, kept)
 
 
-def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
+def _glob_row(row: Row, rows: dict, delta: Delta, fail, phases) -> None:
     """A glob line is bulk vary-flag sugar, and nothing else.
 
     Normalised away on the next render — canonical output is one line per
@@ -1397,9 +1422,10 @@ def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
         fail(row.line, f"{row.local!r} is a glob, so it sets vary flags only; a "
                        "value needs one line per parameter", row.path, row.text)
         return
-    matched = [path for path in rows if fnmatch(path, row.path)]
+    matched = [path for path in rows if fnmatchcase(path, row.path)]
     if not matched:
-        fail(row.line, _hinted(f"no parameter matches {row.path!r}", row.path, rows),
+        fail(row.line, _atom_paths.refusal([row.path], phases)
+             or _hinted(f"no parameter matches {row.path!r}", row.path, rows),
              row.path, row.text)
         return
     eligible = [path for path in matched if rows[path].refinable]

@@ -324,9 +324,9 @@ def test_a_plan_that_frees_the_lattice_strain_moves_no_held_cell(p1_solved):
 @pytest.mark.xdist_group("magnetic-p1-fallback")
 def test_a_tied_row_a_plan_names_is_not_called_a_glob_that_matches_nothing(
         p1_solved):
-    """``phases.*.atoms.1.biso`` names a row the tie drives: the caveat says so."""
+    """``phases.*.atoms.W1_2.biso`` names a row the tie drives: the caveat says so."""
     ref, data = p1_solved[0], p1_solved[3]
-    named, typo = "phases.*.atoms.1.biso", "phases.*.atoms.*.bisso"
+    named, typo = "phases.*.atoms.W1_2.biso", "phases.*.atoms.*.bisso"
     plan = rx.RefinementPlan(stages=[rx.Stage("all", [
         "phases.*.scale", named, typo, "phases.*.atoms.*.moment.dof*"])])
     solution = rx.solve_magnetic(ref, data, sites=["Cr1"], ion="Cr3+", k=K,

@@ -66,7 +66,7 @@ def test_the_project_opens_and_one_diagnostic_names_the_site_and_the_call(projec
     notes: list = []
     tree = RefinementTree.load(project_dir / "history.jsonl", diagnostics=notes)
     (note,) = [d for d in notes if d.code == "HISTORY_MOMENT_ION_UNSTATED"]
-    assert note.level == "warning" and note.where == ["phases.0.atoms.0.moment.ion"]
+    assert note.level == "warning" and note.where == ["phases.0.atoms.Fe.moment.ion"]
     for part in ("site 'Fe'", "phases[0].atoms[0]", "the bare 'Fe'", "2 nodes", "the next fit, and every other Refinement.edit, refuses",
                  "Release 1.14.0 fitted that label as 'Fe3+'; a release before it did not read a bare label that way",
                  "'Fe3+'", "'Fe2+'", "'Fe0' for the neutral atom"):
@@ -86,7 +86,7 @@ def test_a_record_that_shows_the_ion_1_14_0_used_names_it_as_information_only(pr
         if rec["record"] == "node" and rec["node"]["action"]["kind"] == "stage":
             rec["node"]["diagnostics"] = [{
                 "level": "warning", "code": "MAGNETIC_ION_ASSUMED", "message": NOTE_1_14_0,
-                "where": ["phases.0.atoms.0.moment.ion"], "suggestion": None}]
+                "where": ["phases.0.atoms.Fe.moment.ion"], "suggestion": None}]
         lines.append(json.dumps(rec))
     log.write_text("\n".join(lines) + "\n", encoding="utf-8")
     notes: list = []

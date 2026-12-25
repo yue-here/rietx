@@ -683,6 +683,28 @@ def _label_not_index(value: Any) -> Any:
 AtomLabel = Annotated[str, BeforeValidator(_label_not_index)]
 
 
+def _path_not_numbered(value: Any, info: ValidationInfo) -> Any:
+    """Refuse a restraint's path that names an atom by its place (WP-2140).
+
+    A restraint alone holds no atom list, so the message says where the label
+    is.  A stored document is read onto labels after it is parsed
+    (``RefinementTree.load``) and a structure document before
+    (:meth:`Structure._restraint_paths_on_labels`).
+    """
+    if (isinstance(value, str) and _atom_paths.is_numbered(value)
+            and not reading_stored_document(info)):
+        j = value.split("atoms.")[1].split(".")[0]
+        raise ValueError(
+            f"a parameter path names an atom by its label, not by its place in the "
+            f"list: {value!r} should have the label phase.atoms[{j}].label holds in "
+            f"place of {j}")
+    return value
+
+
+#: A parameter's dot-path in a restraint, its atom named by label.
+AtomPath = Annotated[str, BeforeValidator(_path_not_numbered)]
+
+
 class BondRestraint(Base):
     """A soft restraint on the distance between two atoms of one phase.
 
@@ -740,11 +762,11 @@ class AngleRestraint(Base):
 class ValueRestraint(Base):
     """A soft restraint pulling a single parameter toward ``target``.
 
-    ``path`` is any dot-path in the model tree (e.g. ``phases.0.atoms.1.occ``);
+    ``path`` is any dot-path in the model tree (e.g. ``phases.0.atoms.O1.occ``);
     the row is √weight·(value − target)/sigma, linear in the physical value.
     """
 
-    path: str
+    path: AtomPath
     target: float
     sigma: float = Field(gt=0.0)
     weight: float = Field(default=1.0, ge=0.0)
@@ -780,12 +802,12 @@ class LinearRestraint(Base):
     (``LINEAR_RESTRAINT_STALE``) rather than staying silent.
     """
 
-    terms: list[tuple[str, float]] = Field(min_length=1)
+    terms: list[tuple[AtomPath, float]] = Field(min_length=1)
     target: float = 0.0
     sigma: float = Field(gt=0.0)
     weight: float = Field(default=1.0, ge=0.0)
     label: str | None = None
-    occupancies: dict[str, float] = Field(default_factory=dict)
+    occupancies: dict[AtomPath, float] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _terms_are_a_row(self) -> "LinearRestraint":
@@ -809,7 +831,7 @@ class LinearRestraint(Base):
             raise ValueError("a linear restraint's target must be finite")
         if any(not _OCC_PATH.match(p) for p in self.occupancies):
             raise ValueError(
-                f"occupancies keys are occupancy paths (phases.i.atoms.j.occ): "
+                f"occupancies keys are occupancy paths (phases.0.atoms.O1.occ): "
                 f"{sorted(self.occupancies)}")
         return self
 
@@ -867,7 +889,7 @@ class ExpressionRestraint(Base):
     """
 
     expression: str
-    paths: dict[str, str] = Field(default_factory=dict)
+    paths: dict[str, AtomPath] = Field(default_factory=dict)
     target: float = 0.0
     sigma: float = Field(gt=0.0)
     weight: float = Field(default=1.0, ge=0.0)
@@ -2077,8 +2099,8 @@ def label_segment_fault(label: str) -> str | None:
 
     A segment is ASCII letters, digits and ``_`` only
     (:data:`LABEL_ALLOWED_CHARACTERS`), not empty, and not digits only, since
-    ``phases.0.atoms.3`` names an atom by its index and a label ``3`` would
-    read as one.  Yue's ruling of 2026-12-02 puts every atom reference on its
+    ``phases.0.atoms.3`` named the fourth atom until schema 0.64 and a label
+    ``3`` would read as that place.  Yue's ruling of 2026-12-02 puts every atom reference on its
     label, so a label must be one segment; the allow-list is the ruling of
     2026-12-11.
     """
@@ -2838,6 +2860,29 @@ class Phase(_InheritsDeclaredDefaults):
             out._labels_from_indices = tuple(renames)
         return out
 
+    def _with_labels(self, labels: Sequence[str]) -> "Phase":
+        """This phase with its atoms' labels replaced, and each restraint and
+        rigid body on the atoms it named.  Unvalidated, as a stored document's
+        reader needs (WP-2140)."""
+        was = [a.label for a in self.atoms]
+        once = {old: new for old, new in zip(was, labels, strict=True)
+                if old != new and was.count(old) == 1}
+
+        def named(names):
+            return type(names)(once.get(x, x) for x in names)
+
+        bodies = [b.model_copy(update={
+            "atoms": named(b.atoms), "riding": named(b.riding),
+            "torsions": [t.model_copy(update={"axis": named(t.axis), "moves": named(t.moves)})
+                         for t in b.torsions],
+            "zmatrix": [z.model_copy(update={"atom": once.get(z.atom, z.atom)})
+                        for z in b.zmatrix]}) for b in self.rigid_bodies]
+        return self.model_copy(update={
+            "atoms": [a if a.label == new else a.model_copy(update={"label": new})
+                      for a, new in zip(self.atoms, labels, strict=True)],
+            "restraints": [restraint_on(r, once) for r in self.restraints],
+            "rigid_bodies": bodies})
+
     @model_validator(mode="after")
     def _valid_restraints(self, info: ValidationInfo) -> "Phase":
         if not (reading_stored_document(info) or validating_edit_candidate(info)):
@@ -2959,6 +3004,38 @@ class Structure(Base):
     #: phase's ``restraints``.
     restraints: list[LinearRestraint | ExpressionRestraint] = Field(
         default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _restraint_paths_on_labels(cls, data: Any, info: ValidationInfo) -> Any:
+        """Read a structure document's restraint paths that number an atom onto labels.
+
+        A structure dumped before schema 0.64 holds ``phases.0.atoms.3.occ``
+        beside the list that number counts, and no label is all digits, so the
+        read needs no version, as :meth:`Phase._restraints_by_label`'s does not
+        (WP-2140).  A stored history is read as a whole by its own reader.
+        """
+        if (not isinstance(data, Mapping) or reading_stored_document(info)
+                or validating_edit_candidate(info)):
+            return data
+        phases = data.get("phases")
+        rows = [data.get("restraints"), *(p.get("restraints") for p in phases
+                                          if isinstance(p, Mapping))
+                ] if isinstance(phases, (list, tuple)) else []
+        if not any(isinstance(row, Mapping) for some in rows for row in some or ()):
+            return data
+        from .migrate import AtomNumbering, respelled
+
+        atoms = [p.get("atoms") if isinstance(p, Mapping) else getattr(p, "atoms", None)
+                 for p in phases]
+        if not all(isinstance(x, (list, tuple)) and all(
+                isinstance(a.get("label") if isinstance(a, Mapping) else a.label, str)
+                for a in x) for x in atoms):
+            return data              # the atoms' own refusal says what is wrong
+        text = AtomNumbering(atoms).text
+        return {**data, "restraints": respelled(data.get("restraints") or [], text),
+                "phases": [{**p, "restraints": respelled(p.get("restraints") or [], text)}
+                           if isinstance(p, Mapping) else p for p in phases]}
 
     @model_validator(mode="after")
     def _rows_name_phases_it_has(self) -> "Structure":

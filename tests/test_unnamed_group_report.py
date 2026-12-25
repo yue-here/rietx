@@ -326,7 +326,7 @@ def test_a_parent_cell_moment_is_stated_in_the_parents_frame():
     from rietx.crystallography.adp import cartesian_basis
 
     ref, result = _nio_moment_fit()
-    site = "phases.0.atoms.0"
+    site = "phases.0.atoms.Ni"
     stage = result.stages[-1]
     assert site in stage.moment_flat_axes and stage.moment_turned == [site]
     row = ref.report().magnetic[0]
@@ -355,7 +355,7 @@ AXIS = "about [1, 1, 1] of the R -3 m:R parent ([-0.5, 1, 1] in this cell)"
 
 def _direction_line(message: str) -> tuple[np.ndarray, np.ndarray, str]:
     """(parent's [uvw], this cell's, the tail) of the finding's direction line."""
-    found = re.search(r"On phases\.0\.atoms\.0 that direction is \[(.*?)\] of the "
+    found = re.search(r"On phases\.0\.atoms\.Ni that direction is \[(.*?)\] of the "
                       r"R -3 m:R parent \(\[(.*?)\] in this cell\)(.*?)\. ", message)
     assert found, message
     return (*(np.array([float(c) for c in g.split(",")]) for g in found.groups()[:2]),
@@ -424,7 +424,7 @@ def test_the_direction_says_where_the_other_angle_stands(case, tail):
     from rietx.report.magnetic import moment_angle_stationary_diagnostics
     from rietx.schemas.results import MomentAngleTest, RefinedParameter
 
-    polar, azimuth = (f"phases.0.atoms.0.moment.dof{k}" for k in (1, 2))
+    polar, azimuth = (f"phases.0.atoms.Ni.moment.dof{k}" for k in (1, 2))
     test = MomentAngleTest(paths=[polar], reached=True, statistic=0.1, cut=2.71,
                            zeroed=True, stationary_at={polar: 1.0})
     rows = [RefinedParameter(path=polar, value=1.0)]
@@ -465,7 +465,7 @@ def test_the_direction_is_the_same_from_every_image_of_the_angles(image):
         return {"same": (t, f), "flipped": (-t, f + np.pi),
                 "minus": (np.pi + t, f), "both": (np.pi - t, f + np.pi)}[image]
 
-    site = "phases.0.atoms.0"
+    site = "phases.0.atoms.Ni"
     paths = [f"{site}.moment.dof1", f"{site}.moment.dof2"]
     fitted = as_image(theta, phi)
     test = MomentAngleTest(
@@ -505,7 +505,7 @@ def _shared_position():
     """A supported position of ``_mixed_nio``: atoms 0 and 1, 2 μ_B together."""
     from rietx.report.magnetic import CositedMoment, PositionNull
 
-    paths = tuple(f"phases.0.atoms.{j}.moment.dof0" for j in (0, 1))
+    paths = tuple(f"phases.0.atoms.{label}.moment.dof0" for label in ("Ni", "Co"))
     return CositedMoment(paths=paths, magnitude=2.0, esd=0.02, null=PositionNull(
         paths=paths, chi2_fit=1000.0, scale=1.0, cut=3.84, chi2_zero=1500.0))
 
@@ -532,7 +532,7 @@ def test_a_mixed_position_names_the_direction_of_the_site_it_tested(site, other)
     for j, atom in enumerate(phase.atoms[:2]):
         frame = moment_frame(phase.magnetic_symmetry.group().allowed_moment_basis(
             (atom.x.value, atom.y.value, atom.z.value)), cell)
-        base = f"phases.0.atoms.{j}.moment"
+        base = f"phases.0.atoms.{atom.label}.moment"
         dofs = dofs_from_moment(frame, cell, atom.moment.values())
         rows += [RefinedParameter(path=f"{base}.dof{k}", value=float(v), vary=True,
                                   stderr=0.01) for k, v in enumerate(dofs)]
@@ -544,14 +544,14 @@ def test_a_mixed_position_names_the_direction_of_the_site_it_tested(site, other)
         SimpleNamespace(moment_angle_tests=[test]), rows,
         positions=dict.fromkeys(position.paths, position),
         structure=Structure(phases=[phase]))
-    lines = re.findall(r"On phases\.0\.atoms\.(\d) that direction is \[(.*?)\] of the "
+    lines = re.findall(r"On phases\.0\.atoms\.(\w+) that direction is \[(.*?)\] of the "
                        r"R -3 m:R parent", finding.message)
-    assert [int(j) for j, _ in lines] == [site], finding.message
+    assert [label for label, _ in lines] == [phase.atoms[site].label], finding.message
     printed = np.array([float(c) for c in lines[0][1].split(",")])
     assert printed == pytest.approx(uvw[site], abs=1e-4)
     assert np.abs(printed - uvw[other]).max() > 0.5
     assert finding.message.count("share one position") == 1
-    assert f"phases.0.atoms.{other}.moment.dof1" not in finding.message
+    assert f"phases.0.atoms.{phase.atoms[other].label}.moment.dof1" not in finding.message
 
 
 @pytest.mark.parametrize("site, other", [(0, 1), (1, 0)])
@@ -570,7 +570,7 @@ def test_a_mixed_positions_note_names_the_parents_axis_on_its_own_row(site, othe
     # [1 1 1] of the parent in this cell's unit-axis components
     axis = np.linalg.solve(_transform_matrix(phase), np.ones(3)) * np.array(
         phase.cell.lengths_angles()[:3])
-    name = f"phases.0.atoms.{site}"
+    name = f"phases.0.atoms.{phase.atoms[site].label}"
     check = FlatRotationCheck(site=name, axis=axis.tolist(), sin_psi=0.5,
                               overlap=1.0, fired=True)
     position = _shared_position()

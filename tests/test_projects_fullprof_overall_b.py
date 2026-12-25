@@ -55,7 +55,7 @@ def test_a_nuclear_phase_s_overall_b_joins_every_atom(tmp_path):
     assert _b(warm) == pytest.approx([b + BOV for b in _b(plain)], abs=1e-12)
     (row,) = [d for d in found if d.code == ADDED]
     assert row.level == "info" and row.value == BOV
-    assert row.where == [f"phases.0.atoms.{j}.biso" for j in range(4)]
+    assert row.where == [f"phases.0.atoms.{a.label}.biso" for a in warm.phases[0].atoms]
     assert "'Trirutile'" in row.message and "Bov = 0.52" in row.message
     assert not [d for d in found if d.code == "FULLPROF_TIE_DROPPED"]
     assert not [d for d in silent if "OVERALL_B" in d.code]
@@ -167,7 +167,7 @@ def test_a_scaled_biso_tie_is_told_the_offset_that_keeps_its_values(tmp_path):
     assert "offset=path's value - m*source's value" in row.suggestion
     before = _b(structure)
     ref = rx.Refinement(structure, rx.Instrument.bragg_brentano(), history=False)
-    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso", scale=0.5,
+    ref.tie("phases.0.atoms.W.biso", "phases.0.atoms.Cr.biso", scale=0.5,
             offset=before[1] - 0.5 * before[0])
     assert _b(ref.structure) == pytest.approx(before, abs=1e-12)
 
@@ -177,7 +177,7 @@ def test_a_refined_overall_b_is_a_constraint_that_did_not_come_over(tmp_path, bo
     structure, found = _build(tmp_path, _with_bov(_phase(), bov, 121.0))
     (row,) = [d for d in found if d.code == "FULLPROF_TIE_DROPPED"]
     assert row.level == "warning" and "Bov" in row.message
-    assert row.where == [f"phases.0.atoms.{j}.biso" for j in range(4)]
+    assert row.where == [f"phases.0.atoms.{a.label}.biso" for a in structure.phases[0].atoms]
     before = _b(structure)
     ref = rx.Refinement(structure, rx.Instrument.bragg_brentano(), history=False)
     for path, b in zip(row.where[1:], before[1:], strict=True):

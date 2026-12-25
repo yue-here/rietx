@@ -120,7 +120,7 @@ def test_the_fixed_point_holds_over_the_shapes_that_broke_it(tmp_path,
     assert rows["phases.0.scale"].annotations["min"] == 0.0
     # lebail force-fixes every atom path, and the row says so rather than
     # looking editable (the Le Bail dummy-atom trap, WP-1004)
-    assert rows["phases.0.atoms.0.biso"].annotations["mode-fixed"] is True
+    assert rows["phases.0.atoms.La.biso"].annotations["mode-fixed"] is True
 
     delta, errors = td.changes(td.parse(text), project)
     assert (errors, delta.is_empty()) == ([], True)
@@ -268,23 +268,23 @@ def test_a_user_tie_renders_as_a_tie_and_stays_read_only(project):
     run-to-end-of-line rule exists for.
     """
     ref = project.refinement
-    ref.set_values({"phases.0.atoms.0.occ": 0.6})
-    ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ", scale=-1.0, offset=1.0)
+    ref.set_values({"phases.0.atoms.La.occ": 0.6})
+    ref.tie("phases.0.atoms.B.occ", "phases.0.atoms.La.occ", scale=-1.0, offset=1.0)
     text = td.render(project)
     parsed = td.parse(text)
     assert parsed.errors == []
-    row = {r.path: r for r in parsed.rows}["phases.0.atoms.1.occ"]
-    assert row.annotations["tie"] == "1 + -1·phases.0.atoms.0.occ"
+    row = {r.path: r for r in parsed.rows}["phases.0.atoms.B.occ"]
+    assert row.annotations["tie"] == "1 + -1·phases.0.atoms.La.occ"
     assert row.value == pytest.approx(0.4)
     # still a fixed point, and still refused as an edit — in the verb's words
     delta, errors = td.changes(parsed, project)
     assert (errors, delta.is_empty()) == ([], True)
-    edited = _edit(text, "atoms.1.occ", "  atoms.1.occ  @ 0.9")
+    edited = _edit(text, "atoms.B.occ", "  atoms.B.occ  @ 0.9")
     _, errors = td.changes(td.parse(edited), project)
     assert [e.message for e in errors] == [
-        "phases.0.atoms.1.occ cannot be set — tied: = 1 + -1·phases.0.atoms.0.occ"
-        "; set phases.0.atoms.0.occ instead",
-        "phases.0.atoms.1.occ cannot be freed: tied: = 1 + -1·phases.0.atoms.0.occ"]
+        "phases.0.atoms.B.occ cannot be set — tied: = 1 + -1·phases.0.atoms.La.occ"
+        "; set phases.0.atoms.La.occ instead",
+        "phases.0.atoms.B.occ cannot be freed: tied: = 1 + -1·phases.0.atoms.La.occ"]
 
 
 def test_the_phase_header_states_its_symmetry_and_stays_read_only(project):
@@ -299,7 +299,7 @@ def test_the_phase_header_states_its_symmetry_and_stays_read_only(project):
     text = td.render(project)
     header = next(line for line in text.splitlines() if line.startswith("phase 0"))
     assert "# P m -3 m (No. 221), cubic, Laue m-3m" in header
-    assert td.FORMAT_VERSION == "1"
+    assert td.FORMAT_VERSION == "2"
 
     parsed = td.parse(text)
     assert parsed.errors == []
@@ -416,14 +416,14 @@ def test_values_and_flags_become_the_verbs_a_form_would_have_called(project):
     _cell_and_background_free(project)
     text = td.render(project)
     edited = _edit(text, "cell.a", "  cell.a        @ 4.15678")
-    edited = _edit(edited, "atoms.0.biso", "  atoms.0.biso    @ 0.61")
+    edited = _edit(edited, "atoms.La.biso", "  atoms.La.biso    @ 0.61")
     edited = _edit(edited, "background.c1", "  background.c1     0")
 
     delta, errors = _changes(edited, project)
     assert errors == []
     assert delta.values == {"phases.0.cell.a": 4.15678,
-                            "phases.0.atoms.0.biso": 0.61}
-    assert delta.vary == {"phases.0.atoms.0.biso": True,
+                            "phases.0.atoms.La.biso": 0.61}
+    assert delta.vary == {"phases.0.atoms.La.biso": True,
                           "instrument.background.c1": False}
 
     before = len(project.history)
@@ -687,7 +687,7 @@ def test_a_plain_stage_name_renders_as_it_always_did(project):
     project.doc.plan = PlanSpec(stages=[StageSpec(name="cell", turn_on=["phases.*.cell.*"])])
     assert "\nstage cell  free phases.*.cell.*\n" in td.render(project)
     # a name typed with an odd quote in it is still one bare word
-    assert [s.name for s in td.parse('rxt 1\nstage a"b  free x.y\n').stages] == ['a"b']
+    assert [s.name for s in td.parse('rxt 2\nstage a"b  free x.y\n').stages] == ['a"b']
 
 
 def test_the_tolerance_line_is_always_shown_and_switches_the_schedule(project):
@@ -903,7 +903,7 @@ def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
 def test_every_error_carries_a_line_number_and_a_path(project):
     text = td.render(project)
     edited = _edit(text, "cell.b", "  cell.b   4.2  = 1·phases.0.cell.a")
-    edited = _edit(edited, "atoms.0.occ", "  atoms.0.occ  1  min 0  max 9.9")
+    edited = _edit(edited, "atoms.La.occ", "  atoms.La.occ  1  min 0  max 9.9")
     edited = _edit(edited, "mode", "mode wandering")
     edited += "  nonsense.path  1\nfoo bar\n"
 
@@ -917,7 +917,7 @@ def test_every_error_carries_a_line_number_and_a_path(project):
     assert "tied" in tied.message and "phases.0.cell.a instead" in tied.message
     assert td.render(project).splitlines()[tied.line - 1].strip().startswith("cell.b")
     # an edited bound says where bounds come from
-    assert "bounds come from the schema" in by_where["phases.0.atoms.0.occ"].message
+    assert "bounds come from the schema" in by_where["phases.0.atoms.La.occ"].message
     assert "unknown mode" in by_where["mode"].message
     assert "unknown parameter" in by_where["instrument.nonsense.path"].message
     assert "unknown keyword 'foo'" in by_where["foo"].message
@@ -926,7 +926,7 @@ def test_every_error_carries_a_line_number_and_a_path(project):
 def test_a_wrong_format_version_and_the_emptied_reservations_say_so(project):
     text = td.render(project)
     _, errors = _changes(_edit(text, "rxt", "rxt 99"), project)
-    assert "reads rxt 1" in errors[0].message and errors[0].line == 1
+    assert "reads rxt 2" in errors[0].message and errors[0].line == 1
 
     # WP-1027 filled in `peaks`, the last reserved block; the block now parses,
     # and on a project with no stored list it is a semantic error naming the
@@ -954,7 +954,7 @@ def test_read_only_identity_lines_are_errors_only_when_they_differ(project):
 
 
 def test_an_indented_line_outside_a_block_is_an_error(project):
-    _, errors = _changes("rxt 1\n  cell.a @ 4.1\n", project)
+    _, errors = _changes("rxt 2\n  cell.a @ 4.1\n", project)
     assert "before any 'phase' or 'instrument' block" in errors[0].message
     assert errors[0].line == 2
 
@@ -1040,14 +1040,14 @@ def test_a_refusal_raised_by_the_verb_still_gets_a_line_number(session, project)
     doc = session.textdoc()
     # an occupancy below the floor of 0 the schema declares (B has had no bound
     # since WP-1534, and occ no ceiling since WP-2002)
-    bad = _edit(doc["text"], "atoms.0.occ", "  atoms.0.occ   @ -1")
+    bad = _edit(doc["text"], "atoms.La.occ", "  atoms.La.occ   @ -1")
     with pytest.raises(rx.gui.GuiError) as excinfo:
         session.textdoc_put({"text": bad})
     detail = excinfo.value.details[0]
     assert "lies outside its bounds" in detail["message"]
-    assert detail["where"] == "phases.0.atoms.0.occ"
+    assert detail["where"] == "phases.0.atoms.La.occ"
     assert detail["line"] >= 1
-    assert bad.splitlines()[detail["line"] - 1].strip().startswith("atoms.0.occ")
+    assert bad.splitlines()[detail["line"] - 1].strip().startswith("atoms.La.occ")
     # nothing was applied: set_values validates every path before writing one
     assert project.refinement.structure.phases[0].atoms[0].biso.value != 999.0
 

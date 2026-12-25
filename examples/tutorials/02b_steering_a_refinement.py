@@ -48,9 +48,9 @@ result.status
 
 # %%
 OXYGENS = [
-    "phases.0.atoms.4.biso",
-    "phases.0.atoms.5.biso",
-    "phases.0.atoms.6.biso",
+    "phases.0.atoms.O5.biso",
+    "phases.0.atoms.O6.biso",
+    "phases.0.atoms.O7.biso",
 ]
 [result.parameter(path) for path in OXYGENS]
 

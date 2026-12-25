@@ -882,9 +882,9 @@ ROWS: tuple[Row, ...] = (
                   "moment row naming it), or a label that cannot be a dot-path segment "
                   "(empty, holding a character other than an ASCII letter, a digit or _, "
                   "or digits only; those readers and a CIF, renamed "
-                  "in every loop naming it), or a history node whose restraint "
-                  "numbers one of two atoms sharing a label (Phase._restraints_by_label under "
-                  "STORED_DOCUMENT: the number says which atom, so nothing is guessed); renaming changes no "
+                  "in every loop naming it), or a history node holding such "
+                  "a label (history.tree._paths_on_labels: a stored path or restraint "
+                  "numbers its atom, so nothing is guessed); renaming changes no "
                   "number, and "
                   "a phase refuses either label otherwise (WP-2140; label paths "
                   "ruled by Yue 2026-12-02, rename at read settled by Claude the same "
@@ -2624,14 +2624,14 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-23"),
     Row("HISTORY_ATOM_REFERENCES_KEPT", "code", tier=1, ambiguity=1,
         response="info",
-        responds=("nothing: the node reads as stored and no number moves; rename the atom "
-                  "or repoint the restraint before an edit, which refuses until then, as a "
+        responds=("nothing: the node reads as stored and no number moves; repoint the "
+                  "restraint before an edit, which refuses until then, as a "
                   "Rietveld fit does where the restraint names no atom"),
         scope=("all",),
         evidence=("a statement about the file: fires exactly when a stored node's structure "
                   "fails Structure._check_atom_references, the check construction now runs "
-                  "(a repeated label, a label that cannot be a path segment, or a "
-                  "restraint naming an atom the phase lacks); the "
+                  "(a restraint naming an atom the phase lacks), or a stored path or "
+                  "stage pattern counts an atom past the end of its list; the "
                   "node is read as stored and nothing moves (WP-2140). info where a fit "
                   "refuses too: that refusal names the restraint, so no number is ever "
                   "quoted that this note guards")),
@@ -4969,7 +4969,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: a stage named a path the model's ParameterTable does not "
                   "hold, so the stage did not refine or fix it; fires exactly then, at four sites "
                   "(a retired spelling, a name a time-of-flight bank carries under another, an "
-                  "undeclared opt-in, anything else)")),
+                  "undeclared opt-in, anything else); a pattern counts as "
+                  "a path where it names one atom outright and no phase has it (WP-2140)")),
     Row("STAGE_SLOW_DESCENT", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the stages whose StageResult.termination is "
                   "'slow_descent', the LM driver's stop under SLOW_DESCENT_ESD (WP-1334); "
@@ -15445,9 +15446,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("read instrument_profile.py:690: 'Name the set with read_gsas_prm(..., "
                   "profile_set=N)', the argument that overrides the default")),
     Row("HISTORY_ATOM_REFERENCES_KEPT.suggestion", "suggestion", tier=1, ambiguity=1,
-        value=1,
-        evidence=("arithmetic: names the two repairs the message's finding admits and "
-                  "the verb that refuses until they are made; picks neither")),
+        value=4,
+        evidence=("arithmetic: names the repair the message's finding admits and "
+                  "the verb that refuses until it is made, or says nothing is owed; "
+                  "picks nothing")),
     Row("HISTORY_MOMENT_ION_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the one call that states the ion, with the ion left as a "

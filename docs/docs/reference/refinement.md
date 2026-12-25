@@ -424,20 +424,22 @@ If the model has no such parameter the plan is wrong, through a typo or a rename
 It is a diagnostic and not an exception, because one plan runs every pattern of a series.
 The built-in plans name widths and a zero that only a constant-wavelength pattern has.
 On a time-of-flight bank one row lists them together and says where the bank keeps its own.
+A pattern over one named atom that the model lacks (`phases.0.atoms.O5.dof.*`) is reported the same way, since a saved plan holds one after the atom is renamed or removed.
 A wrongly spelt family name inside a pattern looks like one that correctly matched nothing, so no rule can report it, and `freed` is the place to look.
 
 A pattern under a spelling a release retired is reported too.
 A saved project, history tree or `.rxt` file is migrated as it is read, but a plan built in code is not.
 A pattern under the instrument's `background_peaks`, the name up to v1.2, matches nothing and leaves a declared hump at its start value.
 `STAGE_PATH_UNKNOWN` gives its current spelling, `instrument.extra_components.*`.
+A stage that names an atom by its place in the list (`phases.0.atoms.3.biso`) is refused before the fit starts, and the message gives the name with the atom's label.
 
 A literal phase name can also name a parameter the model will not free.
-An atom's coordinates refine along the directions its site symmetry allows, as `phases.0.atoms.2.dof.*`, and its `x`, `y` and `z` are each fixed or follow those directions.
+An atom's coordinates refine along the directions its site symmetry allows, as `phases.0.atoms.O1.dof.*`, and its `x`, `y` and `z` are each fixed or follow those directions.
 A cubic cell's `b` follows `a`.
 A stage naming such a parameter frees nothing for it, so [`STAGE_PATH_NOT_FREE`](diagnostics-stages.md#stage_path_not_free) reports it at `warning` before the first stage runs, with the names that would free it.
-For an oxygen on 16h in I4<sub>1</sub>/amd, `phases.0.atoms.2.x` is fixed at 0, and `y` and `z` follow `dof.0` and `dof.1`.
+For an oxygen on 16h in I4<sub>1</sub>/amd, `phases.0.atoms.O1.x` is fixed at 0, and `y` and `z` follow `dof.0` and `dof.1`.
 A name you tied yourself is not reported, and neither is an instrument name: the built-in plans name `instrument.geometry.sample_displacement`, which a capillary geometry locks.
-A pattern can reach too far the other way: `phases.0.atoms.2.*` frees the site's `occ` and `biso` beside its directions, so write `phases.0.atoms.2.dof.*` for the position alone.
+A pattern can reach too far the other way: `phases.0.atoms.O1.*` frees the site's `occ` and `biso` beside its directions, so write `phases.0.atoms.O1.dof.*` for the position alone.
 
 A joint fit has one more way to do nothing, which is to do it on one pattern only ([How to fit an X-ray and a neutron pattern together](../guides/joint.md)).
 A pattern written for one instrument's parameter names reaches only the patterns that have them.

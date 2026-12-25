@@ -393,7 +393,7 @@ def test_biso_is_positive_and_agrees_with_xnd(full):
     (the prior bad-intensity-model attempt drove it negative) and within a
     fraction of a combined σ of XND's 0.4390 Å².
     """
-    b = full.parameter("phases.0.atoms.0.biso")
+    b = full.parameter("phases.0.atoms.Si.biso")
     assert b.value > 0.0
     comb_sd = math.hypot(b.stderr, XND["biso_sd"])
     sigma_dist = abs(b.value - XND["biso"]) / comb_sd
@@ -737,7 +737,7 @@ def test_the_peak_is_diffuse_by_three_orders_and_frees_the_structural_esd(
     assert res.hump_width_ratios == {fwhm.path: pytest.approx(
         fwhm.value / inst, rel=1e-6)}
 
-    for path, floor in (("phases.0.atoms.0.biso", 4.0),
+    for path, floor in (("phases.0.atoms.Si.biso", 4.0),
                         ("instrument.source.lines.0.wavelength", 4.0)):
         wide, tight = cheb3.result.parameter(path), res.parameter(path)
         assert wide.stderr is not None and tight.stderr is not None
@@ -1225,7 +1225,7 @@ def test_refined_points_across_the_halo_follow_the_measured_blank(
     halo = _in_halo(rows)
     assert np.abs(halo).max() < 0.10, f"halo bins {np.round(halo, 3)}"
 
-    b, b_ref = (r.parameter("phases.0.atoms.0.biso") for r in (res, ref))
+    b, b_ref = (r.parameter("phases.0.atoms.Si.biso") for r in (res, ref))
     assert abs(b.value - b_ref.value) < b.stderr, (
         f"Biso {b.value:.4f}({b.stderr:.4f}) against the blank arm's "
         f"{b_ref.value:.4f}({b_ref.stderr:.4f})")
@@ -1257,7 +1257,7 @@ def test_evenly_spaced_points_miss_the_halo_and_inflate_the_esds(
     assert np.abs(_in_halo(rows_even)).max() > 0.15
     assert _rms(_in_halo(rows_even)) > 2.0 * _rms(_in_halo(rows_halo))
 
-    b_even, b_halo, b_ref = (r.parameter("phases.0.atoms.0.biso")
+    b_even, b_halo, b_ref = (r.parameter("phases.0.atoms.Si.biso")
                              for r in (even, halo, blank_free.result))
     assert abs(b_even.value - b_ref.value) < b_even.stderr
     assert b_even.stderr > 3.0 * b_halo.stderr, (
@@ -1303,7 +1303,7 @@ def test_held_clicked_points_are_read_and_none_is_named(
         readings.append(float(w.mean() * np.sqrt(w.size)))
     assert min(readings) > -3.0, f"readings {np.round(readings, 1)}"
 
-    b, b_ref = (r.parameter("phases.0.atoms.0.biso")
+    b, b_ref = (r.parameter("phases.0.atoms.Si.biso")
                 for r in (res, blank_free.result))
     assert abs(b.value - b_ref.value) < b.stderr
 

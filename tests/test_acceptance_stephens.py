@@ -163,7 +163,7 @@ def _plan(*, texture: bool, stephens: bool) -> rx.RefinementPlan:
     stages.append(rx.Stage("sample_broadening", broadening,
                            seed=1e-4, strain_seed=800.0))
     stages.append(
-        rx.Stage("biso", ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]))
+        rx.Stage("biso", ["phases.0.atoms.Al.biso", "phases.0.atoms.O.biso"]))
     plan = rx.RefinementPlan(stages=stages)
     # WP-1123: the shipped convergence schedule, named rather than inherited.
     # Every stage but the last stops at 1e-6 and the last at the solver's own

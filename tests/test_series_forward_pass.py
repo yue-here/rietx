@@ -219,20 +219,20 @@ def test_a_step_path_is_not_ranked_and_an_angle_moves_modulo_a_turn():
     its spread is not a movement; a moment angle at +3.13 then −3.14 rad moved
     0.01 rad, not 6.27 (#604).
     """
-    dof = "phases.0.atoms.0.dof.0"
-    phi = "phases.0.atoms.0.moment.dof.1"
+    dof = "phases.0.atoms.La.dof.0"
+    phi = "phases.0.atoms.La.moment.dof.1"
     s = _series({
         dof: [(0.0, 1e-4), (0.01, 1e-4), (-0.01, 1e-4)],
         phi: [(3.13, 0.01), (-3.14, 0.01), (3.12, 0.01)],
-        "phases.0.atoms.0.x": [(0.10, 1e-4), (0.11, 1e-4), (0.10, 1e-4)],
+        "phases.0.atoms.La.x": [(0.10, 1e-4), (0.11, 1e-4), (0.10, 1e-4)],
     }, relative=[dof], angles=[phi])
     # x moved 0.01 on 1e-4 (100σ); φ's shortest covering arc is 3.12 →
     # 3.13 → −3.14 + 2π = 3.1432, 0.0232 rad on 0.01 (2.3σ)
-    assert s.moved_paths(min_sigma=0.0) == ["phases.0.atoms.0.x", phi]
-    assert s.moved_paths() == ["phases.0.atoms.0.x"]
+    assert s.moved_paths(min_sigma=0.0) == ["phases.0.atoms.La.x", phi]
+    assert s.moved_paths() == ["phases.0.atoms.La.x"]
     assert s.moved_paths(min_sigma=2.0 * math.pi / 0.01) == []
-    assert s.moved_paths(min_sigma=2.2) == ["phases.0.atoms.0.x", phi]
-    assert s.moved_paths(min_sigma=2.4) == ["phases.0.atoms.0.x"]
+    assert s.moved_paths(min_sigma=2.2) == ["phases.0.atoms.La.x", phi]
+    assert s.moved_paths(min_sigma=2.4) == ["phases.0.atoms.La.x"]
 
 
 def test_a_weight_fraction_is_ranked_beside_the_parameters():

@@ -12,9 +12,12 @@ const row = (path: string, value = 0.5) => ({
   path, value, esd: null, lo: -Infinity, hi: Infinity, vary: false, refinable: true, locked: false,
   tie: null, held: false, held_because: "", help_key: "", mode_fixed: false, needs_held_cell: false,
 });
-const ROWS = ["instrument.background.c4", "instrument.background.c5", "phases.0.atoms.0.x",
-              "phases.0.atoms.1.x", "phases.0.atoms.1.y", "phases.0.atoms.1.z",
-              "phases.0.atoms.1.biso"].map((path) => row(path));
+const ROWS = ["instrument.background.c4", "instrument.background.c5", "phases.0.atoms.Ca1.x",
+              "phases.0.atoms.O1.x", "phases.0.atoms.O1.y", "phases.0.atoms.O1.z",
+              "phases.0.atoms.O1.biso"].map((path) => row(path));
+
+/** What `GET /api/params` answers, for a test whose Apply changes the paths. */
+const SERVED = { rows: ROWS };
 
 const p = (value: number, vary = false) => ({ value, vary });
 /** A Cu doublet on a flat plate, as `GET /api/instrument` sends one. */
@@ -42,7 +45,7 @@ vi.mock("../api", async (original) => {
   return {
     ...real,
     api: {
-      params: async () => ({ parameters: ROWS, n_free: 0 }),
+      params: async () => ({ parameters: SERVED.rows, n_free: 0 }),
       structure: async () => ({ structure: { phases: [] }, sites: [], symmetry: [] }),
       symmetry: async () => ({ letters: [] }),
       instrument: async () => ({ instrument: LAB }),
@@ -69,6 +72,7 @@ afterEach(() => {
   if (app) unmount(app);
   app = null;
   document.body.innerHTML = "";
+  SERVED.rows = ROWS;
   patchInstrument.mockClear();
   patchParams.mockClear();
 });
@@ -86,20 +90,20 @@ describe("the Parameters panel's pending edits (WP-2229 case 3)", () => {
       hold: { "instrument.background.c5": true },
       limits: { "instrument.background.c5": [0, 10] },
       restraints: { "instrument.background.c5": { target: 1, sigma: 0.1 },
-                    "phases.0.atoms.1.biso": { target: 1, sigma: 0.1 } },
-      positions: { "phases.0.atoms.1": { x: "0.25" }, "phases.0.atoms.0": { x: "0.1" } },
+                    "phases.0.atoms.O1.biso": { target: 1, sigma: 0.1 } },
+      positions: { "phases.0.atoms.O1": { x: "0.25" }, "phases.0.atoms.Ca1": { x: "0.1" } },
     });
     flushSync();
     // the cut of c5 and the removal of atom 1, as an edit elsewhere ends them
-    const gone = (key: string) => key === "instrument.background.c5" || key.startsWith("phases.0.atoms.1.");
+    const gone = (key: string) => key === "instrument.background.c5" || key.startsWith("phases.0.atoms.O1.");
     const dropped = panel.dropPending(gone);
     expect([...new Set(dropped)].sort()).toEqual(
-      ["instrument.background.c5", "phases.0.atoms.1", "phases.0.atoms.1.biso"]);
+      ["instrument.background.c5", "phases.0.atoms.O1", "phases.0.atoms.O1.biso"]);
     const left = panel.draft();
     expect(left.edits).toEqual({ "instrument.background.c4": "2" });
     expect([left.vary, left.hold, left.limits]).toEqual([{}, {}, {}]);
     expect(left.restraints).toEqual({});
-    expect(left.positions).toEqual({ "phases.0.atoms.0": { x: "0.1" } });
+    expect(left.positions).toEqual({ "phases.0.atoms.Ca1": { x: "0.1" } });
     expect(lines.at(-1)).toContain("pending edits dropped");
   });
 
@@ -108,12 +112,12 @@ describe("the Parameters panel's pending edits (WP-2229 case 3)", () => {
     await settle();
     const panel = app as any;
     panel.restoreDraft({ edits: {}, vary: {}, hold: {}, limits: {}, restraints: {},
-                         positions: { "phases.0.atoms.1": { y: "0.3" } } });
+                         positions: { "phases.0.atoms.O1": { y: "0.3" } } });
     flushSync();
     // the reload's own question: is the key's path among the rows?
     const known = ROWS.map((r) => r.path);
     expect(panel.dropPending((key: string) => !known.includes(key))).toEqual([]);
-    expect(panel.draft().positions).toEqual({ "phases.0.atoms.1": { y: "0.3" } });
+    expect(panel.draft().positions).toEqual({ "phases.0.atoms.O1": { y: "0.3" } });
   });
 });
 
@@ -196,9 +200,9 @@ describe("the Parameters Apply is one request (WP-2248)", () => {
       head: "n1", onmoved: () => {}, say: (_kind: string, line: string) => lines.push(line) } });
     await settle();
     const panel = app as any;
-    panel.restoreDraft({ edits: { "phases.0.atoms.1.biso": "0.77" }, vary: {}, hold: {},
+    panel.restoreDraft({ edits: { "phases.0.atoms.O1.biso": "0.77" }, vary: {}, hold: {},
                          limits: {}, restraints: {},
-                         positions: { "phases.0.atoms.1": { y: "0.3" } } });
+                         positions: { "phases.0.atoms.O1": { y: "0.3" } } });
     flushSync();
     return panel;
   }
@@ -206,16 +210,16 @@ describe("the Parameters Apply is one request (WP-2248)", () => {
   it("sends the values and the typed position in one PATCH, an untyped axis as null", async () => {
     const lines: string[] = [];
     patchParams.mockResolvedValueOnce({ parameters: ROWS, n_free: 0, changed: {
-      positions: { "phases.0.atoms.1": { "phases.0.atoms.1.dof.0": -0.2 } } } } as any);
+      positions: { "phases.0.atoms.O1": { "phases.0.atoms.O1.dof.0": -0.2 } } } } as any);
     const panel = await twoEdits(lines);
     expect(await panel.apply()).toBe(true);
     expect(patchParams).toHaveBeenCalledTimes(1);
     expect(patchParams.mock.calls[0][0]).toMatchObject({
-      values: { "phases.0.atoms.1.biso": 0.77 },
-      positions: { "phases.0.atoms.1": [null, 0.3, null] } });
+      values: { "phases.0.atoms.O1.biso": 0.77 },
+      positions: { "phases.0.atoms.O1": [null, 0.3, null] } });
     // the console repeats what landed: one set_values for the position's node
-    expect(lines.some((l) => l.includes("phases.0.atoms.1.dof.0")
-      && l.includes("phases.0.atoms.1 to"))).toBe(true);
+    expect(lines.some((l) => l.includes("phases.0.atoms.O1.dof.0")
+      && l.includes("phases.0.atoms.O1 to"))).toBe(true);
     expect(panel.draft()).toBeNull();
   });
 
@@ -226,26 +230,48 @@ describe("the Parameters Apply is one request (WP-2248)", () => {
     const panel = await twoEdits(lines);
     const done = panel.apply();
     await settle();
-    panel.restoreDraft({ edits: { "phases.0.atoms.1.biso": "0.77", "phases.0.atoms.0.x": "0.6" }, vary: {},
+    panel.restoreDraft({ edits: { "phases.0.atoms.O1.biso": "0.77", "phases.0.atoms.Ca1.x": "0.6" }, vary: {},
                          hold: {}, limits: {}, restraints: {},
-                         positions: { "phases.0.atoms.1": { y: "0.4" } } });
+                         positions: { "phases.0.atoms.O1": { y: "0.4" } } });
     flushSync();
     answer({ parameters: ROWS, n_free: 0, changed: {} });
     expect(await done).toBe(true);
-    expect(panel.draft()).toMatchObject({ edits: { "phases.0.atoms.0.x": "0.6" },
-                                          positions: { "phases.0.atoms.1": { y: "0.4" } } });
-    expect(Object.keys(panel.draft().edits)).toEqual(["phases.0.atoms.0.x"]);
+    expect(panel.draft()).toMatchObject({ edits: { "phases.0.atoms.Ca1.x": "0.6" },
+                                          positions: { "phases.0.atoms.O1": { y: "0.4" } } });
+    expect(Object.keys(panel.draft().edits)).toEqual(["phases.0.atoms.Ca1.x"]);
     expect(lines.some((l) => l.includes("0.6"))).toBe(false);
+  });
+
+  it("carries an edit made meanwhile onto the atom's new label (WP-2140)", async () => {
+    const lines: string[] = [];
+    let answer!: (value: any) => void;
+    patchParams.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const panel = await twoEdits(lines);
+    const names = { "phases.0.atoms.O1": { label: "O9" } };
+    panel.restoreDraft({ ...panel.draft(), atoms: names });
+    flushSync();
+    const done = panel.apply();
+    await settle();
+    panel.restoreDraft({ ...panel.draft(), edits: { "phases.0.atoms.O1.biso": "0.9" } });
+    flushSync();
+    // the answer's rows are named by the new label
+    const rows = ROWS.map((r) => ({ ...r, path: r.path.replace(".O1.", ".O9.") }));
+    SERVED.rows = rows;
+    answer({ parameters: rows, n_free: 0, changed: {
+      positions: { "phases.0.atoms.O1": { "phases.0.atoms.O1.dof.0": -0.2 } } } });
+    expect(await done).toBe(true);
+    expect(panel.draft()).toMatchObject({ edits: { "phases.0.atoms.O9.biso": "0.9" } });
+    expect(lines.find((l) => l.includes("phases.0.atoms.O1 to"))).toContain("[0.5, 0.5, 0.5]");
   });
 
   it("keeps every edit and echoes nothing when the PATCH is refused", async () => {
     const lines: string[] = [];
-    patchParams.mockRejectedValueOnce(new Error("phases.0.atoms.1 moves only along [1 0 0]"));
+    patchParams.mockRejectedValueOnce(new Error("phases.0.atoms.O1 moves only along [1 0 0]"));
     const panel = await twoEdits(lines);
     expect(await panel.apply()).toBe(false);
     expect(patchParams).toHaveBeenCalledTimes(1);
-    expect(panel.draft()).toMatchObject({ edits: { "phases.0.atoms.1.biso": "0.77" },
-                                          positions: { "phases.0.atoms.1": { y: "0.3" } } });
+    expect(panel.draft()).toMatchObject({ edits: { "phases.0.atoms.O1.biso": "0.77" },
+                                          positions: { "phases.0.atoms.O1": { y: "0.3" } } });
     expect(lines.filter((l) => l.startsWith("ref."))).toEqual([]);
   });
 });

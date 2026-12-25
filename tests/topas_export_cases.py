@@ -154,12 +154,12 @@ def case_child_magnetic():
     ref = rx.Refinement(rx.Structure(phases=[child]), inst, history=False)
     for t, so, sc, off in anti_translation_ties(child):
         ref.tie(t, so, scale=sc, offset=off)
-    groups: dict[str, list[int]] = {}
-    for j, a in enumerate(child.atoms):
-        groups.setdefault(a.label.rsplit("_", 1)[0], []).append(j)
-    for js in groups.values():
-        if len(js) > 1:
-            ref.tie_equal([f"phases.0.atoms.{j}.biso" for j in js])
+    groups: dict[str, list[str]] = {}
+    for a in child.atoms:
+        groups.setdefault(a.label.rsplit("_", 1)[0], []).append(a.label)
+    for labels in groups.values():
+        if len(labels) > 1:
+            ref.tie_equal([f"phases.0.atoms.{label}.biso" for label in labels])
     rows = {r.path: r for r in ref.parameters()}
     free = ["phases.0.scale", "phases.0.magnetic_lor_strain"] + [
         p for p, r in rows.items()

@@ -216,7 +216,7 @@ def test_the_gui_refuses_the_same_edit_in_the_same_words(tmp_path):
 
     project = build_example("nac", tmp_path)
     ref = project.refinement
-    path = "phases.0.atoms.0.biso"
+    path = "phases.0.atoms.Ca1.biso"
     ref.add_variable("half", 0.2)
     structure = ref.structure.model_copy(deep=True)
     structure.phases[0].atoms[0].biso.max = 1.0
@@ -412,6 +412,6 @@ def test_an_edit_of_what_places_a_row_is_refused_past_its_limit():
             e.value += 0.05
     table.refresh_ties()
     assert table.past_limits() == []
-    with pytest.raises(ValueError, match=r"atoms\.2\.x=.*its own bounds"):
+    with pytest.raises(ValueError, match=r"atoms\.C2\.x=.*its own bounds"):
         table.apply_to_models(structure, BODY_INSTRUMENT)
     assert atom.x.value == before

@@ -1819,6 +1819,8 @@ def _hold_declared(mtable: MultiParameterTable, declare: Declaration) -> None:
     """
     known = {e.path for table in mtable.tables for e in table.entries}
     targets = [d.target for d in declare.parametric if d.target is not None]
+    mtable.refuse_numbered([*declare.per_pattern, *declare.shared, *declare.held],
+                           past_end=True)
     held = _check_declaration(declare, known, mtable.instruments[0],
                               "refine_joint", targets=targets, stacklevel=5,
                               variables_known=True)
@@ -2406,7 +2408,7 @@ class JointRefinement:
           per pattern is each pattern's own, so with each site's ``biso`` per
           pattern (``Declaration(per_pattern=["phases.0.atoms.*.biso"])``)::
 
-              ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
+              ref.tie("phases.0.atoms.O2.biso", "phases.0.atoms.O1.biso")
 
           gives one B per pattern, WP-1325's WO₃ protocol;
         * ``pattern.<h>.<path>`` ties pattern ``h``'s row alone, to a source in
@@ -5100,6 +5102,8 @@ def _resolve_joint_plan(plan: RefinementPlan | PlanSpec | str, mode: str,
                                 mtable)
     built = {k: resolve_plan(plan, mode, k) for k in dict.fromkeys(kinds)}
     plans = [built[k] for k in kinds]
+    mtable.refuse_numbered(g for p in built.values() for s in p.stages
+                           for g in (*s.turn_on, *(s.turn_off or ())))
     if all(p == plans[0] for p in plans):
         return plans[0]
     stages = []
@@ -5264,7 +5268,7 @@ def _specimen_path(mtable, h: int, path: str) -> str:
 
     A shared path is bare and a per-pattern one ``pattern.h.``-scoped
     (:meth:`~rietx.params.multi.MultiParameterTable._canonical`).  An ADP
-    finding names its site (``phases.0.atoms.1``), which is no table entry:
+    finding names its site (``phases.0.atoms.O2``), which is no table entry:
     the site is the pattern's own when **any** entry that moves it is
     (``adp.k`` is the column a joint fit frees, ``u11`` only its follower).
     A texture finding names its block (``phases.0.texture``) the same way, and
@@ -6308,7 +6312,7 @@ def _unreached_pattern_diagnostics(stage_results: list[StageResult],
 def _row_name(mtable, h: int, table, path: str) -> str:
     """``path`` in pattern ``h`` as the joint result spells it: an entry by
     :meth:`~rietx.params.multi.MultiParameterTable.row_path`, anything else
-    (a site, ``phases.0.atoms.1``) by its own path's sharing."""
+    (a site, ``phases.0.atoms.O2``) by its own path's sharing."""
     i = table._paths.get(path)
     return (mtable._canonical(h, path) if i is None
             else mtable.row_path(h, table.entries[i]))

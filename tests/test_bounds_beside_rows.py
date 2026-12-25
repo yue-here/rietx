@@ -206,12 +206,12 @@ def _tied_to_fill(tied, *, floored=None, beside=(), history=False):
         ref.structure.phases[0].atoms[j].occ.min = 0.0
     floor = free[0] if floored is None else SPECIES.index(floored)
     ref.structure.phases[0].atoms[floor].occ.min = FLOOR
-    ref.tie(OCC.format(tied), {OCC.format(j): -1.0 for j in free}, offset=1.0)
+    ref.tie(OCC.format(SPECIES[tied]), {OCC.format(SPECIES[j]): -1.0 for j in free}, offset=1.0)
     base = ["phases.*.scale", "instrument.background.c*",
             *(f"phases.{i}.cell.*" for i in range(1, 1 + len(beside)))]
     plan = rx.RefinementPlan(stages=[
-        rx.Stage("s", base), rx.Stage("o", base + [OCC.format(j) for j in free])])
-    return ref, plan, [OCC.format(j) for j in free]
+        rx.Stage("s", base), rx.Stage("o", base + [OCC.format(SPECIES[j]) for j in free])])
+    return ref, plan, [OCC.format(SPECIES[j]) for j in free]
 
 
 @pytest.fixture(scope="module", params=["Zn", "Zr"], ids=lambda s: f"{s} tied")
@@ -246,8 +246,8 @@ def test_its_profile_interval_has_the_end_the_site_gives_with_ca_tied(site):
     assert interval.lower == FLOOR and interval.lower_stop == "bound"
     assert interval.upper_stop == "threshold" and interval.fit_is_minimum
 
-    j = next(k for k in range(3) if OCC.format(k) == path)
-    twin, plan, _ = _tied_to_fill("Ca", floored=SPECIES[j])
+    label = next(e for e in SPECIES if OCC.format(e) == path)
+    twin, plan, _ = _tied_to_fill("Ca", floored=label)
     twin.fit(data, plan=plan, telemetry=False)
     same = twin.profile_interval(data, path)
     assert same.upper_stop == "threshold"
@@ -259,7 +259,7 @@ def test_a_side_the_ties_stop_ends_on_their_limit(site):
     """Ca is at 0.9 with the other two on their limits, so it can go no higher.
     Its own ``max`` says nothing of that, and the pin above it was refused."""
     ref, result, data, _ = site
-    interval = ref.profile_interval(data, OCC.format(2))
+    interval = ref.profile_interval(data, OCC.format("Ca"))
     assert interval.lower_stop == "threshold" and interval.upper_stop == "bound"
     assert interval.upper == pytest.approx(1.0 - FLOOR, abs=1e-8)
     assert interval.upper >= interval.value
@@ -446,13 +446,13 @@ def _full_site(zr):
 
 
 def _fill(ref, offset=1.0):
-    ref.tie(OCC.format(1), {OCC.format(0): -COEFFS[0], OCC.format(2): -COEFFS[1]},
+    ref.tie(OCC.format("Zn"), {OCC.format("Zr"): -COEFFS[0], OCC.format("Ca"): -COEFFS[1]},
             offset=offset)
 
 
 BASE = ["phases.*.scale", "instrument.background.c*"]
 FULL_PLAN = rx.RefinementPlan(stages=[
-    rx.Stage("s", BASE), rx.Stage("o", BASE + [OCC.format(0), OCC.format(2)])])
+    rx.Stage("s", BASE), rx.Stage("o", BASE + [OCC.format("Zr"), OCC.format("Ca")])])
 
 
 @pytest.fixture
@@ -464,8 +464,8 @@ def rounded_past(monkeypatch):
     def past(table, theta):
         def decode(at):
             values = ParameterTable.decode(table, at)
-            if abs(values.get(OCC.format(1), 1.0)) < 1e-8:
-                values[OCC.format(1)] = -(2.0 ** -54)
+            if abs(values.get(OCC.format("Zn"), 1.0)) < 1e-8:
+                values[OCC.format("Zn")] = -(2.0 ** -54)
                 tables.append(table)
             return values
 
@@ -486,13 +486,13 @@ def _ends_on_its_floor(data):
         _fill(ref)
         for _ in range(2):
             result = ref.fit(data, plan=FULL_PLAN, telemetry=False)
-            zn = result.parameter(OCC.format(1))
+            zn = result.parameter(OCC.format("Zn"))
             assert ref.structure.phases[0].atoms[1].occ.value == zn.value
             assert 0.0 <= zn.value < 1e-8
             # the limit is reported the same whichever side the rounding fell
             assert zn.at_bound is True
             assert "FLOOR_HIT" in {d.code for d in result.diagnostics
-                                   if OCC.format(1) in d.where}
+                                   if OCC.format("Zn") in d.where}
             yield zn.value
 
 
@@ -516,10 +516,10 @@ def test_a_source_on_the_end_of_its_window_puts_the_tied_value_on_its_limit():
         structure = _site((0.1, 0.0, 0.1))
         structure.phases[0].atoms[0].occ.min = 0.0
         table = ParameterTable(structure, _xray())
-        table.set_vary([OCC.format(2)], True)
-        table.set_tie(OCC.format(0), AffineTie(terms=((OCC.format(2), -c),), const=0.2))
+        table.set_vary([OCC.format("Ca")], True)
+        table.set_tie(OCC.format("Zr"), AffineTie(terms=((OCC.format("Ca"), -c),), const=0.2))
         theta = table.bounds()[1]
-        past += table.decode(theta)[OCC.format(0)] < 0.0
+        past += table.decode(theta)[OCC.format("Zr")] < 0.0
         table.commit(theta)
         table.apply_to_models(structure, _xray())
         assert 0.0 <= structure.phases[0].atoms[0].occ.value < 1e-15
@@ -530,12 +530,12 @@ def _joint_and_series(data):
     """Zn of a joint fit, then of each pattern of a series."""
     joint = rx.joint.JointRefinement(_full_site(STARTS[0]), [_xray(), _xray()])
     _fill(joint)
-    yield joint.fit([data, data], plan=FULL_PLAN).parameter(OCC.format(1)).value
+    yield joint.fit([data, data], plan=FULL_PLAN).parameter(OCC.format("Zn")).value
 
     series = rx.SequentialRefinement(_full_site(STARTS[0]), _xray()).fit(
         [data] * 3, plan=FULL_PLAN, constrain=lambda i, ref: _fill(ref))
     assert [e.status for e in series.entries] == ["converged"] * 3
-    yield from series.trajectory(OCC.format(1)).value
+    yield from series.trajectory(OCC.format("Zn")).value
 
 
 def test_a_joint_fit_and_a_series_end_on_a_tied_limit_too():
@@ -562,7 +562,7 @@ def test_a_full_site_takes_its_tie_whatever_the_split_rounds_to():
         ref = rx.Refinement(_site((float(zr), 0.0, ca)), _xray(), history=False)
         for atom in ref.structure.phases[0].atoms[:3]:
             atom.occ.min = 0.0
-        ref.tie(OCC.format(1), {OCC.format(0): -1.0, OCC.format(2): -1.0}, offset=1.0)
+        ref.tie(OCC.format("Zn"), {OCC.format("Zr"): -1.0, OCC.format("Ca"): -1.0}, offset=1.0)
         assert 0.0 <= ref.structure.phases[0].atoms[1].occ.value < 1e-15
     assert under > 20
 
@@ -570,7 +570,7 @@ def test_a_full_site_takes_its_tie_whatever_the_split_rounds_to():
     ref.structure.phases[0].atoms[1].occ.min = 0.0
     ref.add_variable("a", 0.3)
     ref.add_variable("b", 0.3)
-    ref.tie(OCC.format(1), expression="1 - a - b")
+    ref.tie(OCC.format("Zn"), expression="1 - a - b")
     for a in np.arange(1, 100) / 100:
         ref.set_values({"vars.a": float(a), "vars.b": round(1.0 - a, 2)})
         assert 0.0 <= ref.structure.phases[0].atoms[1].occ.value < 1e-15
@@ -591,7 +591,7 @@ def test_a_value_past_its_limit_by_more_than_rounding_is_refused():
         _fill(ref, offset=1.0 - 1e-11)
     _fill(ref)
     with pytest.raises(ValueError, match="its own bounds"):
-        ref.set_values({OCC.format(0): 0.5 + 1e-10})
+        ref.set_values({OCC.format("Zr"): 0.5 + 1e-10})
 
 
 def _half_and_half():
@@ -612,9 +612,9 @@ def _sum_to_one(occ, solver, free, fit=rx.Refinement, instrument=None):
     for atom in structure.phases[0].atoms[:3]:
         atom.occ.min = 0.0
     ref = fit(structure, instrument or _xray(), solver=solver)
-    ref.tie(OCC.format(1), {OCC.format(0): -1.0, OCC.format(2): -1.0}, offset=1.0)
+    ref.tie(OCC.format("Zn"), {OCC.format("Zr"): -1.0, OCC.format("Ca"): -1.0}, offset=1.0)
     return ref, rx.RefinementPlan(stages=[
-        rx.Stage("s", BASE), rx.Stage("o", BASE + [OCC.format(j) for j in free])])
+        rx.Stage("s", BASE), rx.Stage("o", BASE + [OCC.format(SPECIES[j]) for j in free])])
 
 
 def _joint(occ, solver, free):
@@ -637,23 +637,23 @@ def test_trf_finishes_past_a_shared_limit_and_says_which_solver_holds_it():
 
     joint, plan = _joint(start, "trf", (0, 2))
     for result in (single, joint.fit([data, data], plan=plan)):
-        zn = result.parameter(OCC.format(1))
+        zn = result.parameter(OCC.format("Zn"))
         assert zn.value < -0.01 and zn.stderr > 0
         (said,) = [d for d in result.diagnostics if d.code == "PARAMETRIC_OUT_OF_RANGE"]
-        assert said.where == [OCC.format(1)] and "solver='lm'" in said.suggestion
+        assert said.where == [OCC.format("Zn")] and "solver='lm'" in said.suggestion
         assert "variable of its own" not in said.suggestion
 
     ref, plan = _sum_to_one(start, "lm", (0, 2))        # what it says to do
-    zn = ref.fit(data, plan=plan, telemetry=False).parameter(OCC.format(1))
+    zn = ref.fit(data, plan=plan, telemetry=False).parameter(OCC.format("Zn"))
     assert 0.0 <= zn.value < 1e-8 and zn.at_bound is True
 
 
 def test_an_edit_past_a_shared_limit_is_refused():
     ref, _ = _sum_to_one((0.5, 0.0, 0.5), "trf", (0, 2))
-    ref.set_vary([OCC.format(0), OCC.format(2)], True)
+    ref.set_vary([OCC.format("Zr"), OCC.format("Ca")], True)
     with pytest.raises(ValueError, match="its own bounds") as said:
-        ref.set_values({OCC.format(0): 0.6})
-    assert OCC.format(1) in str(said.value)
+        ref.set_values({OCC.format("Zr"): 0.6})
+    assert OCC.format("Zn") in str(said.value)
     assert ref.structure.phases[0].atoms[0].occ.value == 0.5
 
 
@@ -669,12 +669,12 @@ def test_a_free_row_with_no_room_is_refused_by_name(solver, exact, monkeypatch):
     with pytest.raises(ValueError) as said:
         ref.fit(data, plan=plan, telemetry=False)
     text = str(said.value)
-    assert text.startswith(f"stage 'o' frees {OCC.format(2)}, whose limits leave it")
-    assert f"{OCC.format(0)} is fixed in this stage. Free {OCC.format(0)} too" in text
+    assert text.startswith(f"stage 'o' frees {OCC.format('Ca')}, whose limits leave it")
+    assert f"{OCC.format('Zr')} is fixed in this stage. Free {OCC.format('Zr')} too" in text
     assert _stages(ref) == ["s"]
 
     joint, plan = _joint((1.0, 0.0, 0.0), solver, (2,))
-    with pytest.raises(ValueError, match=f"frees {OCC.format(2)}.*in pattern 0"):
+    with pytest.raises(ValueError, match=f"frees {OCC.format('Ca')}.*in pattern 0"):
         joint.fit([data, data], plan=plan)
 
     # no tie, and equal limits
@@ -688,16 +688,16 @@ def test_a_free_row_with_no_room_is_refused_by_name(solver, exact, monkeypatch):
 def test_freeing_the_partner_gives_the_row_its_room():
     ref, plan = _sum_to_one((1.0, 0.0, 0.0), "lm", (0, 2))
     result = ref.fit(_counted(), plan=plan, telemetry=False)
-    assert result.parameter(OCC.format(2)).value > 0.99
+    assert result.parameter(OCC.format("Ca")).value > 0.99
 
 
 def _meeting(z, *, zn_floor=0.0):
     """Zr at ``z`` on a floor of ``z``, Ca at 1 - z, and Zn what they leave."""
     table = ParameterTable(_site((z, 0.0, 1.0 - z)), _xray())
     for j, floor in enumerate((z, zn_floor, 0.0)):
-        table.entries[table._paths[OCC.format(j)]].lo = floor
-    table.set_tie(OCC.format(1), AffineTie(
-        terms=((OCC.format(0), -1.0), (OCC.format(2), -1.0)), const=1.0))
+        table.entries[table._paths[OCC.format(SPECIES[j])]].lo = floor
+    table.set_tie(OCC.format("Zn"), AffineTie(
+        terms=((OCC.format("Zr"), -1.0), (OCC.format("Ca"), -1.0)), const=1.0))
     return table
 
 
@@ -708,12 +708,12 @@ def test_limits_that_meet_contradict_nothing_whichever_way_they_round():
     for z in np.arange(1, 100) / 100:
         crossed += z > 1.0 - (1.0 - z)
         table = _meeting(float(z))
-        table.set_vary([OCC.format(0)], True)
+        table.set_vary([OCC.format("Zr")], True)
         (lo,), (hi,) = table.bounds()
         assert lo <= z <= hi and hi - lo < 1e-15
-        table.set_vary([OCC.format(2)], True)
+        table.set_vary([OCC.format("Ca")], True)
         assert table.bounds()[1][0] == pytest.approx(1.0)
     assert crossed
 
     with pytest.raises(ValueError, match="cannot be reconciled"):
-        _meeting(0.4, zn_floor=0.1).set_vary([OCC.format(0)], True)
+        _meeting(0.4, zn_floor=0.1).set_vary([OCC.format("Zr")], True)

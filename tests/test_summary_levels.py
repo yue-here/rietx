@@ -26,7 +26,7 @@ def _d(code: str, where: list[str], level: str = "warning") -> Diagnostic:
 
 FAP = {
     "SITE_SNAPPED_TO_SPECIAL_POSITION": _d("SITE_SNAPPED_TO_SPECIAL_POSITION",
-                                           ["phases.0.atoms.0"]),
+                                           ["phases.0.atoms.Ca1"]),
     "FLOOR_HIT": _d("FLOOR_HIT", ["phases.0.extinction"]),
     "RESOLUTION_UNCONSTRAINED": _d("RESOLUTION_UNCONSTRAINED",
                                    ["instrument.profile.u", "instrument.profile.v",
@@ -130,7 +130,7 @@ def test_a_space_group_bears_on_every_purpose_and_a_species_on_its_sites():
                  "FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED"):
         d = _d(code, ["phases.0.space_group"])
         assert {level_under(d, p) for p in PURPOSES} == {"warning"}, code
-    site = _d("FLOOR_HIT", ["phases.0.atoms.1.species"])
+    site = _d("FLOOR_HIT", ["phases.0.atoms.Ca2.species"])
     assert level_under(site, "qpa") == "warning"
     assert level_under(site, "microstructure") == "info"
 
@@ -211,7 +211,7 @@ def test_with_no_deliverable_every_row_is_one_line_and_the_rule_closes_it():
     """examples.md § 1."""
     assert _view_lines(list(FAP.values())) == [
         "  diagnostics: 4 rows, 0 errors; no deliverable given, so none is printed in full",
-        "    SITE_SNAPPED_TO_SPECIAL_POSITION at phases.0.atoms.0: "
+        "    SITE_SNAPPED_TO_SPECIAL_POSITION at phases.0.atoms.Ca1: "
         "warning under qpa, structure, magnetic",
         "    FLOOR_HIT at phases.0.extinction: warning under qpa, structure, magnetic",
         "    RESOLUTION_UNCONSTRAINED at instrument.profile.u, .v, .w: "
@@ -228,7 +228,7 @@ def test_under_structure_its_warnings_print_in_full_and_the_rest_one_line():
     assert _view_lines(list(FAP.values()), "structure") == [
         "  diagnostics under structure: 3 warnings, 0 errors, 1 info",
         "    warning[SITE_SNAPPED_TO_SPECIAL_POSITION]: m",
-        "      at: phases.0.atoms.0",
+        "      at: phases.0.atoms.Ca1",
         "    warning[FLOOR_HIT]: m",
         "      at: phases.0.extinction",
         "    warning[PATTERN_UNDERSAMPLED]: m",
@@ -242,7 +242,7 @@ def test_under_cell_every_fap_row_is_one_line():
     lines = _view_lines(list(FAP.values()), "cell")
     assert lines[0] == "  diagnostics under cell: 0 warnings, 0 errors, 4 info"
     assert lines[1:] == [
-        "    info: SITE_SNAPPED_TO_SPECIAL_POSITION at phases.0.atoms.0 "
+        "    info: SITE_SNAPPED_TO_SPECIAL_POSITION at phases.0.atoms.Ca1 "
         "(warning under qpa, structure, magnetic)",
         "    info: FLOOR_HIT at phases.0.extinction (warning under qpa, structure, magnetic)",
         "    info: RESOLUTION_UNCONSTRAINED at instrument.profile.u, .v, .w "

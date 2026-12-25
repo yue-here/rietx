@@ -86,8 +86,8 @@ def test_after_a_fit_a_range_lists_the_fits_rows_and_writes_nothing():
 def test_a_range_reads_the_current_values_and_the_declared_ties():
     structure = _structure("cod_1000236.cif")
     ref = _ref(structure)
-    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso", scale=3.0)
-    ref.set_values({"phases.0.atoms.0.biso": 1.5})
+    ref.tie("phases.0.atoms.Al1.biso", "phases.0.atoms.Ca1.biso", scale=3.0)
+    ref.set_values({"phases.0.atoms.Ca1.biso": 1.5})
     lo, hi = 20.0, 60.0
     rows = ref.reflection_table(two_theta_limits=(lo, hi))
     data = _inside(ref.reflection_table(_pattern(lo, hi)), lo, hi)

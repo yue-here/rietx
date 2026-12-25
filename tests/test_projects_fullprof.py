@@ -1175,7 +1175,7 @@ def test_to_structure_reports_a_species_rewrite_through_diagnostics(
     assert [d.code for d in diagnostics] == ["FULLPROF_SPECIES_NORMALISED"]
     (recorded,) = diagnostics
     assert recorded.level == "info"
-    assert recorded.where == ["phases.0.atoms.0.species"]
+    assert recorded.where == ["phases.0.atoms.Cr.species"]
     assert "'CR'" in recorded.message and "'Cr'" in recorded.message
     assert structure.phases[0].atoms[0].species == "Cr"
     # No list is the same build, and it is silent — the repair is opt-in to see,
@@ -1268,8 +1268,8 @@ def test_an_occ_off_by_less_than_half_a_percent_is_read_and_warns(tmp_path, occ,
     assert row.value == pytest.approx(off, rel=1e-3)
     # the sites that differ from the largest ratio: Cr where it is the low one,
     # the other three where Cr is the high one
-    assert row.where == ([f"phases.0.atoms.{j}.occ" for j in (1, 2, 3)]
-                         if float(occ) > 0.5 else ["phases.0.atoms.0.occ"])
+    assert row.where == ([f"phases.0.atoms.{label}.occ" for label in ("W", "O1", "O2")]
+                         if float(occ) > 0.5 else ["phases.0.atoms.Cr.occ"])
     assert "built fully occupied" in row.message
     assert "vacant" in row.suggestion and "digits" in row.suggestion
 
@@ -1288,7 +1288,7 @@ def test_a_coarsely_printed_site_hides_no_difference_between_the_others(tmp_path
     diagnostics: list = []
     to_structure(model, diagnostics=diagnostics)
     (row,) = [d for d in diagnostics if d.code == "FULLPROF_OCCUPANCY_UNEQUAL"]
-    assert row.where == [f"phases.0.atoms.{order.index(0)}.occ"]
+    assert row.where == ["phases.0.atoms.Cr.occ"]
     assert row.value == pytest.approx(0.004, rel=1e-3)
 
 
@@ -1681,8 +1681,8 @@ def test_a_recoverable_cross_atom_tie_reports_rather_than_refusing(tmp_path):
     refinement = rx.Refinement(
         structure, rx.Instrument(source=NeutronSource(wavelength=1.5406)))
     assert refinement.tie_equal(
-        ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]) == [
-            "phases.0.atoms.1.biso"]
+        ["phases.0.atoms.Cr.biso", "phases.0.atoms.W.biso"]) == [
+            "phases.0.atoms.W.biso"]
 
 
 #: A coordinate codeword shared by two sites that each have **exactly one** DOF,
@@ -1709,7 +1709,7 @@ def test_a_recoverable_coordinate_tie_restores_on_the_dof_path(tmp_path):
 
     Round five found that the restoring call this arm promises is not writable
     as a reader would naturally write it: the group description says ``Cr.z,
-    W.z``, but ``Refinement.tie_equal`` **refuses** ``phases.0.atoms.1.z``
+    W.z``, but ``Refinement.tie_equal`` **refuses** ``phases.0.atoms.W.z``
     because a coordinate column already follows its own ``dof`` by site
     symmetry, and symmetry outranks a user tie.  Only the ``dof.k`` spelling
     works.  No fixture reached this branch before — the one test that *makes*
@@ -1749,12 +1749,12 @@ def test_a_recoverable_coordinate_tie_restores_on_the_dof_path(tmp_path):
     with pytest.raises(ValueError, match="symmetry outranks a user tie"):
         rx.Refinement(structure.model_copy(deep=True),
                       instrument.model_copy(deep=True)).tie_equal(
-            ["phases.0.atoms.0.z", "phases.0.atoms.1.z"])
+            ["phases.0.atoms.Cr.z", "phases.0.atoms.W.z"])
     # ...and the one the message names works.
     assert rx.Refinement(
         structure.model_copy(deep=True), instrument.model_copy(deep=True)
-    ).tie_equal(["phases.0.atoms.0.dof.0",
-                 "phases.0.atoms.1.dof.0"]) == ["phases.0.atoms.1.dof.0"]
+    ).tie_equal(["phases.0.atoms.Cr.dof.0",
+                 "phases.0.atoms.W.dof.0"]) == ["phases.0.atoms.W.dof.0"]
 
 
 def test_an_ambiguous_cross_atom_tie_still_refuses(tmp_path):
@@ -2270,7 +2270,7 @@ def test_a_single_site_phase_says_its_occupancy_check_did_not_discriminate(
     assert len(blind) == 1
     assert blind[0].level == "warning"
     assert "single site" in blind[0].message
-    assert blind[0].where == ["phases.0.atoms.0.occ"]
+    assert blind[0].where == ["phases.0.atoms.Co1.occ"]
     # the two codes agree: the origin note does not quote the check as support
     (origin,) = [d for d in diagnostics if d.code == "FULLPROF_ORIGIN_CHOICE"]
     assert "accepted" not in origin.message
@@ -2974,7 +2974,7 @@ def test_fullprofs_own_lookup_reads_the_written_typ_as_rietxs_species(
         f"{species!r} written as Typ {typ!r}: no LINE-12 dispersion row names "
         f"it ({sorted(dispersion)})")
     written_neutral = species.endswith(("+", "-")) and resolved[1] == 0
-    assert said == ([["phases.0.atoms.0.species"]] if written_neutral else [])
+    assert said == ([["phases.0.atoms.A0.species"]] if written_neutral else [])
 
 
 # -- #568 review: every value written is guarded, and what is dropped is dropped
@@ -3283,7 +3283,7 @@ def test_a_written_ion_reads_back_and_a_substitution_is_named(tmp_path,
     rows = [d for d in diagnostics
             if d.code == "FULLPROF_SPECIES_WRITTEN_NEUTRAL"]
     assert [d.where for d in rows] == (
-        [["phases.0.atoms.1.species"]] if named else [])
+        [["phases.0.atoms.A1.species"]] if named else [])
 
 
 # ------------------------- a rhombohedral-axes phase: FullProf has no such axes
@@ -3557,7 +3557,7 @@ def test_pcr_stored_flags_refuse_a_fixed_site_asked_to_vary():
     from tests.test_topas_refined import _tetragonal
 
     with pytest.raises(ValueError, match="fully fixed special position"):
-        from_structure(_tetragonal("atoms.0.x"))
+        from_structure(_tetragonal("atoms.Sr1.x"))
 
 
 def test_pcr_stored_flags_tie_a_special_position(tmp_path):
@@ -3567,7 +3567,7 @@ def test_pcr_stored_flags_tie_a_special_position(tmp_path):
 
     # a DOF is fixed when any source it moves is fixed (WP-2341), and the
     # fixture fixes every unnamed flag, so O1's x and y are both named
-    text = from_structure(_tetragonal("atoms.1.x", "atoms.1.y", "atoms.2.x"))
+    text = from_structure(_tetragonal("atoms.O1.x", "atoms.O1.y", "atoms.O2.x"))
     lines = _codeword_lines(text)
     assert lines["Sr1"] == "0.0 0.0 0.0 0.0 0.0"
     assert lines["O1"] == "11.0 11.0 0.0 0.0 0.0"

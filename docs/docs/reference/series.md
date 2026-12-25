@@ -176,7 +176,7 @@ No `carry` glob reaches them, and `prepare` runs before that `Refinement` exists
 ```python
 def constrain(index, ref):
     ref.add_variable("B_site", 0.5, min=0.0, max=5.0)
-    ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"],
+    ref.tie_equal(["phases.0.atoms.La.biso", "phases.0.atoms.B.biso"],
                   source="vars.B_site")
     ref.hold("phases.0.cell.*")
 
@@ -337,7 +337,7 @@ It rings a point refitted from the starting models, crosses a `SEQUENTIAL_UNRECO
 ### Phases and atoms added or removed
 
 `prepare` may add or remove a phase or an atom.
-Every path reads the numbering of the structure you gave, so a trajectory follows one atom by name.
+Every path reads the phase numbers of the structure you gave and names an atom by its label, so a trajectory follows one atom.
 A repeated phase name, or atom label within a phase, raises `ValueError`.
 
 ### Paths to plot

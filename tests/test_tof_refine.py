@@ -304,6 +304,9 @@ def test_a_tof_table_round_trips_values_and_esds_through_apply_to_models():
 #: the phase declares ``extinction=0.0`` (an opt-in block since WP-1944) and the
 #: hump states ``position`` (required since WP-2013), each at the value the
 #: field defaulted to before, so the four tables are the same rows as before.
+#: Re-pinned 2026-12-25 (WP-2140), when a path took its atom's label for its
+#: place.  With each label put back to its place the hash is the old one,
+#: ``14eb70c8…``, so nothing but the spelling moved.
 #:
 #: A hash rather than a list because the claim is *nothing moved*: a list would
 #: have to be regenerated to be read, and regenerating it is exactly the act
@@ -312,7 +315,7 @@ def test_a_tof_table_round_trips_values_and_esds_through_apply_to_models():
 #: a constant-wavelength row (WP-1454 made the P-spline's air term optional,
 #: one row fewer here) re-measures it there, on the parent, never on this tree.
 CW_TABLE_ROWS = 289
-CW_TABLE_HASH = "14eb70c8c7279662ce610d19af8641c7641461f9e06fad81bdad1b5a2c2a58e4"
+CW_TABLE_HASH = "b30fdfc3e5e8a580f8458e0c45eb92964476820eb73624046617eb93cb2c9395"
 
 
 def _cw_models():
@@ -653,7 +656,7 @@ def test_a_bank_refines_through_run_least_squares():
     instrument.background.coefficients[0].value = 40.0
     table = ParameterTable(structure, instrument)
     table.set_vary(["phases.0.cell.a", "phases.0.scale",
-                    "phases.0.atoms.0.biso", "instrument.source.tzero",
+                    "phases.0.atoms.Si.biso", "instrument.source.tzero",
                     "instrument.source.profile_tof.alpha1",
                     "instrument.source.profile_tof.beta0",
                     "instrument.source.profile_tof.sig1",
@@ -1528,7 +1531,7 @@ def test_every_post_fit_verb_runs_on_a_fitted_bank(tof_fit, tmp_path):
     assert rows and all(r.tof is not None and r.two_theta is None
                         and r.wavelength is None for r in rows)
 
-    biso = result.parameter("phases.0.atoms.0.biso").value
+    biso = result.parameter("phases.0.atoms.Si.biso").value
     scale = result.parameter("phases.0.scale").value
     for r in rows:
         t2 = math.exp(-2.0 * biso / (2.0 * r.d) ** 2)

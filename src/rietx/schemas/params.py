@@ -116,7 +116,7 @@ class TieSpec(Base):
         return [p for p, _ in self.terms]
 
     def describe(self) -> str:
-        """Human-readable right-hand side, e.g. ``0.1993 + 1·phases.0.atoms.1.dof.0``.
+        """Human-readable right-hand side, e.g. ``0.1993 + 1·phases.0.atoms.O2.dof.0``.
 
         A formula reads as the text it was declared with.
         """

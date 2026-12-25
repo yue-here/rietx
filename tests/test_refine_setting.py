@@ -78,7 +78,7 @@ def test_a_derived_row_takes_its_setting_from_the_sources_it_moves(settings, exp
     """Fixed if any source is fixed, refined if any is set to refine and none
     is fixed, else left to the plan (§ Rows that have no ``Parameter``)."""
     table = ParameterTable(_body_diagonal(*settings), Instrument.debye_scherrer(wavelength=1.5406))
-    dof = "phases.0.atoms.0.dof.0"
+    dof = "phases.0.atoms.O.dof.0"
     assert table.setting(dof) is expected
     entry = table.entries[table._paths[dof]]
     assert entry.vary is (expected is True)
@@ -89,11 +89,11 @@ def test_each_dof_reads_only_the_coordinates_it_moves():
     """Fixing x fixes the DOF moving x and leaves the others alone."""
     table = ParameterTable(_general_site(x=False, y=True, z=None),
                            Instrument.debye_scherrer(wavelength=1.5406))
-    assert [table.setting(f"phases.0.atoms.0.dof.{k}") for k in range(3)] == [
+    assert [table.setting(f"phases.0.atoms.O.dof.{k}") for k in range(3)] == [
         False, True, None]
-    dofs = {f"phases.0.atoms.0.dof.{k}" for k in range(3)}
-    assert dofs & set(table.paths_with_setting(True)) == {"phases.0.atoms.0.dof.1"}
-    assert dofs & set(table.paths_with_setting(False)) == {"phases.0.atoms.0.dof.0"}
+    dofs = {f"phases.0.atoms.O.dof.{k}" for k in range(3)}
+    assert dofs & set(table.paths_with_setting(True)) == {"phases.0.atoms.O.dof.1"}
+    assert dofs & set(table.paths_with_setting(False)) == {"phases.0.atoms.O.dof.0"}
 
 
 def test_a_fixed_row_is_held_and_a_glob_skips_it():
@@ -240,8 +240,8 @@ def test_a_row_set_to_refine_that_the_mode_fixes_is_recorded(data):
         rx.Stage("one", ["phases.*.scale", "instrument.background.*",
                          "phases.*.atoms.*.biso"])])
     result = ref.run_stage(data, plan.stages[0], mode="lebail", telemetry=False)
-    assert result.stages[-1].fixed_by_mode == ["phases.0.atoms.0.biso"]
-    assert "phases.0.atoms.0.biso" not in {p.path for p in result.parameters}
+    assert result.stages[-1].fixed_by_mode == ["phases.0.atoms.La.biso"]
+    assert "phases.0.atoms.La.biso" not in {p.path for p in result.parameters}
 
 
 _STRUCTURE = ["phases.*.scale", "phases.*.atoms.*.biso"]
@@ -343,13 +343,13 @@ def test_a_dof_writes_through_to_the_coordinates_it_moves_one_dof_at_a_time():
     """§ Rows that have no ``Parameter``: fixing one DOF does not fix the site."""
     ref = rx.Refinement(_general_site(), Instrument.debye_scherrer(wavelength=1.5406),
                         history=False)
-    assert ref.set_vary("phases.0.atoms.0.dof.1", False) == ["phases.0.atoms.0.dof.1"]
+    assert ref.set_vary("phases.0.atoms.O.dof.1", False) == ["phases.0.atoms.O.dof.1"]
     atom = ref.structure.phases[0].atoms[0]
     assert (atom.x.vary, atom.y.vary, atom.z.vary) == (None, False, None)
     # an (x, x, x) site: its one DOF moves all three coordinates
     diag = rx.Refinement(_body_diagonal(), Instrument.debye_scherrer(wavelength=1.5406),
                          history=False)
-    diag.set_vary("phases.0.atoms.0.dof.0", True)
+    diag.set_vary("phases.0.atoms.O.dof.0", True)
     atom = diag.structure.phases[0].atoms[0]
     assert (atom.x.vary, atom.y.vary, atom.z.vary) == (True, True, True)
 
@@ -387,8 +387,8 @@ def test_a_coordinate_takes_a_setting_and_a_symmetry_tie_does_not():
     takes none (measured 2026-12-07: ``set_vary(x, True)`` returned ``[]``)."""
     ref = rx.Refinement(_general_site(), Instrument.debye_scherrer(wavelength=1.5406),
                         history=False)
-    hits = ref.set_vary("phases.0.atoms.0.x", True)
-    assert hits == ["phases.0.atoms.0.x", "phases.0.atoms.0.dof.0"]
+    hits = ref.set_vary("phases.0.atoms.O.x", True)
+    assert hits == ["phases.0.atoms.O.x", "phases.0.atoms.O.dof.0"]
     assert ref.structure.phases[0].atoms[0].x.vary is True
     cubic = rx.Refinement(_body_diagonal(), Instrument.debye_scherrer(wavelength=1.5406),
                           history=False)
@@ -418,8 +418,8 @@ def test_unhold_still_withdraws_a_floating_origin():
     ref.hold_floating_origin()
     assert ref.structure.phases[0].floating_origin == "hold"
     with pytest.raises(ValueError, match="floating origin"):
-        ref.set_vary("phases.0.atoms.0.dof.0", True)
-    assert ref.unhold("phases.0.atoms.0.dof.0") == ["phases.0.atoms.0.dof.0"]
+        ref.set_vary("phases.0.atoms.Zn.dof.0", True)
+    assert ref.unhold("phases.0.atoms.Zn.dof.0") == ["phases.0.atoms.Zn.dof.0"]
     assert ref.structure.phases[0].floating_origin is None
 
 
@@ -515,7 +515,7 @@ def test_a_trial_pin_holds_its_row_alone_and_outranks_a_setting():
     tree carries no pin, and a tree built from the trial starts with none."""
     _, ins = perturbed_models()
     ref = rx.Refinement(_general_site(True, True, True), ins, history=False)
-    dofs = [f"phases.0.atoms.0.dof.{k}" for k in range(3)]
+    dofs = [f"phases.0.atoms.O.dof.{k}" for k in range(3)]
     trial = ref._trial(record=False)
     trial._pin([dofs[0]])
     free = set(trial._working_table().free_paths)
@@ -563,7 +563,7 @@ def test_a_verify_trial_names_a_glob_whose_every_match_the_caller_fixed(data):
             kind="refine_biso", confidence=0.9, rationale="test",
             parameter_paths=list(globs)))
 
-    ref.set_vary("phases.0.atoms.0.biso", False)
+    ref.set_vary("phases.0.atoms.La.biso", False)
     assert biso not in reason(biso).reason
     ref.set_vary(biso, False)
     out = reason(biso)
@@ -735,7 +735,7 @@ def test_a_row_set_to_refine_that_the_plan_never_frees_is_refused_on_nac(nac_dat
     """D1, ruled 2026-12-07: no join rule; the refusal names the row and the
     fix, before any work.  No preset frees a site occupancy."""
     ref = rx.Refinement(*_nac())
-    path = "phases.0.atoms.0.occ"
+    path = "phases.0.atoms.Ca1.occ"
     assert ref.set_vary(path, True) == [path]
     if plan == "custom":
         plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])

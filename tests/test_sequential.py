@@ -257,7 +257,7 @@ def test_an_entry_carries_the_records_a_removed_warning_left(thermal_patterns):
     and the entry had no ``restraints``."""
     structure, ins = _start_models()
     structure.phases[0].restraints = [rx.ValueRestraint(
-        path="phases.0.atoms.0.biso", target=3.0, sigma=0.01)]
+        path="phases.0.atoms.La.biso", target=3.0, sigma=0.01)]
     ins.geometry.capillary_radius_mm = 0.15
     series = rx.refine_sequential(thermal_patterns[:2], structure, ins,
                                   plan="mccusker_structural")
@@ -266,7 +266,7 @@ def test_an_entry_carries_the_records_a_removed_warning_left(thermal_patterns):
         assert abs(row.deviation_over_sigma) > 3.0
         assert row.computed == pytest.approx(
             next(p.value for p in entry.parameters
-                 if p.path == "phases.0.atoms.0.biso"))
+                 if p.path == "phases.0.atoms.La.biso"))
         assert entry.absorption is not None and entry.microstructure
     again = type(series).model_validate_json(series.model_dump_json())
     assert again.entries[1].restraints == series.entries[1].restraints
@@ -380,8 +380,8 @@ def test_carrying_every_entry_equals_carrying_the_refined_ones(thermal_patterns,
 
 # -- a refined coordinate crosses the boundary (WP-1333) ------------------
 
-B_X = "phases.0.atoms.1.x"
-B_DOF = "phases.0.atoms.1.dof.0"
+B_X = "phases.0.atoms.B.x"
+B_DOF = "phases.0.atoms.B.dof.0"
 
 
 def test_a_refined_coordinate_is_carried_as_its_sites_displacement():
@@ -435,7 +435,7 @@ def test_a_site_moves_as_a_site_whatever_the_glob_names():
     """
     start_s, start_i = _with_an_8g_atom(0.30, 0.30, 0.30)
     _carry_into(start_s, start_i, _with_an_8g_atom(0.32, 0.32, 0.32),
-                ["phases.*.atoms.2.x"])
+                ["phases.*.atoms.O.x"])
     oxygen = start_s.phases[0].atoms[2]
     assert [oxygen.x.value, oxygen.y.value, oxygen.z.value] == pytest.approx(
         [0.32] * 3, abs=1e-15)
@@ -446,8 +446,8 @@ def test_a_site_moves_as_a_site_whatever_the_glob_names():
     assert [oxygen.x.value, oxygen.y.value, oxygen.z.value] == pytest.approx(
         [0.32] * 3, abs=1e-15)
     dofs = [e.path for e in ParameterTable(start_s, start_i).entries
-            if e.path.startswith("phases.0.atoms.2.dof.")]
-    assert dofs == ["phases.0.atoms.2.dof.0"]
+            if e.path.startswith("phases.0.atoms.O.dof.")]
+    assert dofs == ["phases.0.atoms.O.dof.0"]
 
 
 def test_a_carried_anchor_is_reanchored_once_per_table():
@@ -578,9 +578,9 @@ def test_a_tie_declared_in_constrain_holds_on_every_pattern(thermal_patterns):
     assert len(series) == 3
     for entry in series.entries:
         values = {p.path: p.value for p in entry.parameters}
-        assert values["phases.0.atoms.0.biso"] == values["phases.0.atoms.1.biso"]
+        assert values["phases.0.atoms.La.biso"] == values["phases.0.atoms.B.biso"]
         # and both are the variable driving them, not merely each other
-        assert values["vars.B_all"] == values["phases.0.atoms.0.biso"]
+        assert values["vars.B_all"] == values["phases.0.atoms.La.biso"]
 
     # obs/calc/diff PNGs to tests/output/ (gitignored), full range and a
     # low-angle zoom — house convention, and a tied fit is exactly the kind
@@ -993,7 +993,7 @@ def test_an_untied_series_leaves_the_same_pair_free_and_unequal(thermal_patterns
                                plan=_TIED)
     for entry in series.entries:
         values = {p.path: p.value for p in entry.parameters}
-        assert values["phases.0.atoms.0.biso"] != values["phases.0.atoms.1.biso"]
+        assert values["phases.0.atoms.La.biso"] != values["phases.0.atoms.B.biso"]
         assert "vars.B_all" not in values
 
 

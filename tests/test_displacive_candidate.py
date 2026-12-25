@@ -569,8 +569,8 @@ def test_an_imported_childs_free_flags_come_back_held_and_recorded():
     assert statement.held == (
         *(D.HeldVary(f"phases.0.cell.{n}", CARRIERS) for n in ("a", "b", "c")),
         *(D.HeldVary(f"phases.0.cell.{n}", ()) for n in ("alpha", "beta", "gamma")),
-        D.HeldVary("phases.0.atoms.3.x", (amp,)), D.HeldVary("phases.0.atoms.3.y", (amp,)),
-        D.HeldVary("phases.0.atoms.3.z", ()))
+        D.HeldVary("phases.0.atoms.O2.x", (amp,)), D.HeldVary("phases.0.atoms.O2.y", (amp,)),
+        D.HeldVary("phases.0.atoms.O2.z", ()))
     (note,) = statement.diagnostics
     assert (note.level, note.code) == ("info", "CHILD_VARY_RESET")
     assert note.where == [h.path for h in statement.held] and note.value == 9.0
@@ -581,7 +581,7 @@ def test_an_imported_childs_free_flags_come_back_held_and_recorded():
     # angles read "nothing moves it"; O2's z is the one a mode would move but the group fixes
     assert ("phases.0.cell.alpha, phases.0.cell.beta, phases.0.cell.gamma "
             "(fixed by the child's group: nothing moves it); "
-            "phases.0.atoms.3.z (fixed by the child's group: no mode moves it)") in note.message
+            "phases.0.atoms.O2.z (fixed by the child's group: no mode moves it)") in note.message
     assert note.message.count("fixed by the child's group") == 2
     # the suggestion says "each row that has a carrier", since three reset rows have none
     assert "Free what carries each row that has a carrier instead" in note.suggestion
@@ -605,7 +605,7 @@ def test_the_reset_note_reads_true_for_one_row_and_for_rows_that_all_have_a_carr
     (note,) = D.displacive_statement(natao3_parent(), only_z, NATAO3_T).diagnostics
     assert note.suggestion == (
         "Nothing carries this row: the child's group fixes it, so there is nothing to free.")
-    assert "phases.0.atoms.3.z (fixed by the child's group: no mode moves it)" in note.message
+    assert "phases.0.atoms.O2.z (fixed by the child's group: no mode moves it)" in note.message
     only_abc = child.model_copy(update={"cell": child.cell.model_copy(update={
         n: getattr(child.cell, n).model_copy(update={"vary": True}) for n in ("a", "b", "c")})})
     (note,) = D.displacive_statement(natao3_parent(), only_abc, NATAO3_T).diagnostics
@@ -642,7 +642,7 @@ def test_held_because_names_what_carries_a_reset_cell_row_and_a_moved_coordinate
         angle = rows[f"phases.0.cell.{name}"]
         assert not angle.refinable and angle.carried_by == ()
         assert angle.held_because == "structurally fixed by symmetry or by the model"
-    x = rows["phases.0.atoms.3.x"]
+    x = rows["phases.0.atoms.O2.x"]
     assert not x.refinable and x.carried_by is None
     assert "phases.0.distortion_modes.modes.0.amplitude" in x.held_because
     assert rows["phases.0.parent_cell.cell.a"].carried_by is None
@@ -665,7 +665,7 @@ def test_a_parent_stated_by_its_operations_keeps_the_childs_cell_flags():
     statement = D.displacive_statement(listed, child, NATAO3_T)
     assert statement.phase.parent_cell is None
     assert statement.phase.cell == child.cell
-    assert all(h.path.startswith("phases.0.atoms.3.") for h in statement.held)
+    assert all(h.path.startswith("phases.0.atoms.O2.") for h in statement.held)
     (note,) = statement.diagnostics
     assert "phases.0.cell" not in note.message
     rows = {r.path: r for r in rx.Refinement(
@@ -721,7 +721,7 @@ def test_the_suggestion_names_only_what_carries_a_reset_row():
         a.model_copy(update={"z": a.z.model_copy(update={"vary": True})}) if j == 3 else a
         for j, a in enumerate(own.atoms)]})
     statement = D.displacive_statement(natao3_parent(), z_only, NATAO3_T)
-    assert statement.held == (D.HeldVary("phases.0.atoms.3.z", ()),)
+    assert statement.held == (D.HeldVary("phases.0.atoms.O2.z", ()),)
     (note,) = statement.diagnostics
     assert "nothing to free" in note.suggestion and "phases.*" not in note.suggestion
     assert "fixed by the child's group" in note.message

@@ -20,6 +20,7 @@ import rietx as rx
 from rietx import Parameter
 from rietx.history.store import fingerprint
 from rietx.project import PROJECT_JSON, fitted_mask
+from rietx.schemas.project import PROJECT_FORMAT_VERSION
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
 OUT = Path(__file__).parent / "output"
@@ -197,7 +198,7 @@ def test_a_user_tie_survives_the_round_trip_without_a_save(tmp_path, pattern_fil
     and every esd it quoted afterwards would be the wrong one.
     """
     project = _create(tmp_path / "tied.rex", pattern_file)
-    bisos = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    bisos = ["phases.0.atoms.La.biso", "phases.0.atoms.B.biso"]
     project.refinement.tie_equal(bisos)
     project.refinement.set_vary(["phases.0.atoms.*.biso"])
 
@@ -473,7 +474,7 @@ def test_a_log_written_before_206_opens_with_its_declared_bounds_back(
     per parameter, naming the atom and both ranges; the value stays put.
     """
     project = _create(tmp_path / "s.rex", pattern_file)
-    project.refinement.set_values({"phases.0.atoms.1.occ": 0.7})   # a second node
+    project.refinement.set_values({"phases.0.atoms.B.occ": 0.7})   # a second node
     _age_log(project, "0.16", _bare_occ())
 
     reopened = rx.Project.open(project.path)
@@ -485,7 +486,7 @@ def test_a_log_written_before_206_opens_with_its_declared_bounds_back(
 
     [note] = reopened.history_diagnostics
     assert (note.code, note.level, note.where) == (
-        "DECLARED_RANGE_RESTORED", "info", ["phases.0.atoms.1.occ"])
+        "DECLARED_RANGE_RESTORED", "info", ["phases.0.atoms.B.occ"])
     assert "(atom B)" in note.message
     assert "[-inf, inf]" in note.message
     assert "[0.0, inf]" in note.message
@@ -574,7 +575,7 @@ def test_a_log_written_with_transforms_opens_unchanged_in_meaning(
     want["cell"]["a"]["min"] = max(want["cell"]["a"]["min"], 0.0)
     assert got.model_dump() == want      # every value, and every other bound
     rows = {r.path: r for r in reopened.refinement.parameters()}
-    assert (rows["phases.0.atoms.0.occ"].lo, rows["phases.0.atoms.0.occ"].hi) == (0.0, 1.0)
+    assert (rows["phases.0.atoms.La.occ"].lo, rows["phases.0.atoms.La.occ"].hi) == (0.0, 1.0)
 
 
 def _settings(obj) -> list:
@@ -685,7 +686,7 @@ def test_a_stored_value_outside_the_declared_range_is_left_and_reported(
     assert (occ.value, occ.min, occ.max) == (-2.0, float("-inf"), float("inf"))
     [note] = reopened.history_diagnostics
     assert (note.code, note.level, note.where, note.value) == (
-        "DECLARED_RANGE_NOT_RESTORED", "warning", ["phases.0.atoms.1.occ"], -2.0)
+        "DECLARED_RANGE_NOT_RESTORED", "warning", ["phases.0.atoms.B.occ"], -2.0)
     assert "-2.0 in n0000" in note.message and "[0.0, inf]" in note.message
 
 
@@ -694,7 +695,7 @@ def test_a_parameter_is_restored_in_every_node_or_in_none(tmp_path, pattern_file
     first alone would hand a checkout of it a range the other refutes, so
     neither is restored and the note counts both."""
     project = _create(tmp_path / "s.rex", pattern_file)
-    project.refinement.set_values({"phases.0.atoms.1.occ": 0.7})
+    project.refinement.set_values({"phases.0.atoms.B.occ": 0.7})
     values = iter([0.5, -3.0])
 
     def edit(state):
@@ -723,7 +724,7 @@ def test_a_node_this_release_appends_to_an_old_log_is_read_at_its_own_version(
     reopened.refinement.structure.phases[0].atoms[1].occ = Parameter(
         value=0.6, min=float("-inf"), max=float("inf"), unit=None,
         transform="identity")
-    reopened.refinement.set_values({"phases.0.atoms.1.occ": 0.6})
+    reopened.refinement.set_values({"phases.0.atoms.B.occ": 0.6})
 
     again = rx.Project.open(project.path)
     old, new = (again.history.nodes[n] for n in again.history.order)
@@ -816,12 +817,15 @@ def test_a_project_written_before_the_bump_still_opens(tmp_path, pattern_file):
     doc_path.write_text(json.dumps(raw), encoding="utf-8")
 
     reopened = rx.Project.open(project.path)
-    assert reopened.doc.format_version == "1.2"     # read back, not rewritten
+    # read into the document as it is now, and the file left as it was (WP-2140)
+    assert reopened.doc.format_version == PROJECT_FORMAT_VERSION
+    assert json.loads(doc_path.read_text(encoding="utf-8")) == raw
     assert len(reopened.refinement.structure.phases) == 1
     # …and 1.0, the version every earlier project carries
     raw["format_version"] = "1.0"
     doc_path.write_text(json.dumps(raw), encoding="utf-8")
-    assert rx.Project.open(project.path).doc.format_version == "1.0"
+    assert len(rx.Project.open(project.path).refinement.structure.phases) == 1
+    assert json.loads(doc_path.read_text(encoding="utf-8")) == raw
 
 
 def test_a_pattern_only_project_is_created_saved_and_reopened(tmp_path, pattern_file):

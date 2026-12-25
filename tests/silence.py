@@ -661,7 +661,7 @@ def _renumbered(y: float, *, carry: bool) -> list:
     from tests.test_site_twins_merged import INSTRUMENT, _o5
     structure = _pbso4()
     j = _o5(structure.phases[0])
-    site = f"phases.0.atoms.{j}"
+    site = "phases.0.atoms.O5"
     ref = rx.Refinement(structure, INSTRUMENT, history=False)
     if carry:
         ref._free_paths = [f"{site}.dof.2"]
@@ -860,11 +860,11 @@ def _not_freed(freed: list[str]) -> list:
     ref = rx.Refinement(make_lab6(), rx.Instrument.bragg_brentano(radiation="CuKa"))
     ref.add_variable("B", 0.5, vary=True)
     ref.add_variable("spare", 1.0, vary=True)
-    ref.tie("phases.0.atoms.0.biso", "vars.B")
-    ref.tie("phases.0.atoms.1.biso", expression="2 * B")
+    ref.tie("phases.0.atoms.La.biso", "vars.B")
+    ref.tie("phases.0.atoms.B.biso", expression="2 * B")
     stage = StageResult(name="s", status="converged", n_iterations=1, cost_initial=1.0,
                         cost_final=1.0, freed=freed)
-    line = SimpleNamespace(name="b", target="phases.0.atoms.0.biso",
+    line = SimpleNamespace(name="b", target="phases.0.atoms.La.biso",
                            equation=SimpleNamespace(basis="polynomial"))
     rows = [ParametricCoefficient(equation="b", target=line.target, term=term,
                                   path=f"vars.b_{j}", value=0.4 * (1 - j), esd=None,
@@ -1296,7 +1296,7 @@ def _linear_stale(occupancy: float) -> list:
                                  y=P(value=0.0), z=P(value=0.0), biso=P(value=0.5))],
                      scale=P(value=1.0, min=0.0))
 
-    occ = "phases.0.atoms.0.occ"
+    occ = "phases.0.atoms.Cu.occ"
     row = LinearRestraint(terms=[("phases.0.scale", 1.0), ("phases.1.scale", -1.0)],
                           sigma=0.01, occupancies={occ: 1.0})
     structure = Structure(phases=[fcc("Cu"), fcc("Ni")], restraints=[row])
@@ -1411,7 +1411,7 @@ def _moduli(*rows: tuple[float, float | None]) -> list:
     from rietx.schemas.results import RefinedParameter
 
     return moment_unsupported_diagnostics([
-        RefinedParameter(path=f"phases.0.atoms.{i}.moment.dof0", value=value,
+        RefinedParameter(path=f"phases.0.atoms.Fe{i}.moment.dof0", value=value,
                          stderr=esd, vary=True)
         for i, (value, esd) in enumerate(rows)])
 
@@ -1451,7 +1451,7 @@ def _flat_rotation_fires() -> list:
     """#1576 Q6: the azimuth left out of the stage's plan, so the polar angle
     slides along a rotation the powder cannot see and stops 27.84 deg from
     [111]."""
-    base = "phases.0.atoms.0.moment"
+    base = "phases.0.atoms.M.moment"
     return _flat_rotation_fit((1.5, 2.0, 3.0), f"{base}.dof0", f"{base}.dof1")
 
 
@@ -1953,7 +1953,7 @@ def _comparison(status_r: str, status_f: str, chi2_r: float, chi2_f: float) -> l
     restricted, full = fit(status_r, chi2_r), fit(status_f, chi2_f)
     found = _comparison_unconverged(
         restricted.status, full.status, chi2_r, chi2_f,
-        _chi2_ordered(restricted, full), where=["phases.0.atoms.0.biso"])
+        _chi2_ordered(restricted, full), where=["phases.0.atoms.La.biso"])
     return [] if found is None else [found]
 
 
@@ -2537,7 +2537,7 @@ def _biso_at(value: float) -> list:
     from tests.test_walking_bounds import _state
 
     table, model = _state()
-    table.entries[table._paths["phases.0.atoms.1.biso"]].value = value
+    table.entries[table._paths["phases.0.atoms.B.biso"]].value = value
     return _guard(negative_biso=check_biso_negative(table, model))
 
 
@@ -2575,7 +2575,7 @@ def _discarded(third) -> list:
     jac = _jac()
     jac[:, 4] = third(jac)
     return _guard(discarded_directions=check_discarded_directions(
-        jac, [f"phases.0.atoms.{i}.biso" for i in range(5)], []))
+        jac, [f"phases.0.atoms.O{i}.biso" for i in range(5)], []))
 
 
 def _covariance(error: str | None) -> list:
@@ -3616,10 +3616,10 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_stage_solve, nan_column=False),
         "tests/test_non_finite_stage.py"),
     "STAGE_PATH_NOT_FREE": Pair(
-        functools.partial(_site_glob, ["phases.0.atoms.0.dof.*"]),
-        functools.partial(_site_glob, ["phases.0.atoms.1.dof.*"],
+        functools.partial(_site_glob, ["phases.0.atoms.La.dof.*"]),
+        functools.partial(_site_glob, ["phases.0.atoms.B.dof.*"],
                           ["phases.*.atoms.*.dof.*"],
-                          ["phases.0.atoms.0.biso", "phases.0.atoms.0.adp.*"]),
+                          ["phases.0.atoms.La.biso", "phases.0.atoms.La.adp.*"]),
         "tests/test_params_surface.py"),
     "STAGE_WINDOWS_STALE": Pair(
         functools.partial(_windows_stale, 0.3), functools.partial(_windows_stale, None),

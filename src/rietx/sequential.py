@@ -203,7 +203,6 @@ from .backend.api import backend_dtype_note
 from .crystallography.adp import U_NAMES
 from .crystallography.symmetry import resolve_group, site_stabilizer_indices, site_twin_merge
 from .crystallography.twins import (
-    CoordinateSnapshot,
     _fixed_by_symmetry,
     atom_moves,
     carry_restraints,
@@ -237,6 +236,7 @@ from .refine import (
     _refuse_without_atoms,
     _refuse_without_phases,
     _utcnow,
+    refuse_numbered_stages,
 )
 from .report.schemas import THRESHOLDS_VERSION, MomentEvidence
 from .schemas.common import Diagnostic, Mode, Parameter, Provenance, check_mode
@@ -247,7 +247,6 @@ from .schemas.pattern import PatternData, fit_window, require_two_theta
 from .schemas.plan import CLOSING_WINDOW_TOL, PlanSpec
 from .schemas.results import RefinementResult
 from .schemas.sequential import (
-    _NAMED_PATH,
     DirectionCost,
     DirectionGap,
     SeriesCodeCount,
@@ -711,20 +710,20 @@ def _refuse_duplicate_names(structure: Structure, where: str) -> None:
 
 
 class _SeriesNumbering:
-    """The one numbering of phases and atoms a series reports in (WP-1991).
+    """The one numbering of phases a series reports in (WP-1991).
 
-    A dot-path names a phase and an atom by index, and a ``prepare`` hook may
-    add or remove either part-way through a series, so ``phases.0.atoms.2``
-    can name two atoms in two patterns.  Yue ruled on 2026-11-01 that a
+    A dot-path names a phase by index and an atom by label, and a ``prepare``
+    hook may add or remove a phase part-way through a series, so
+    ``phases.1.atoms.O3`` can name two atoms in two patterns.  Yue ruled on 2026-11-01 that a
     trajectory is keyed by phase name, atom label and parameter.  This is that
     key written as a path: the declared structure's own numbering, which is
     the one a caller's script and ``constrain`` hook already name, extended
-    by each phase or atom no earlier pattern held, in the order the walk meets
+    by each phase no earlier pattern held, in the order the walk meets
     them.  One object serves both chains of ``direction="both"``, so the
     reverse chain reads the forward chain's numbering.  Matching is by name
-    alone, since :func:`_refuse_duplicate_names` has refused a repeat and every
-    name of a pattern is in the reference it is matched against
-    (:func:`~.crystallography.twins.atom_moves`).
+    alone, since :func:`_refuse_duplicate_names` has refused a repeat.  Each
+    phase's atom labels are listed for
+    :attr:`~.schemas.sequential.SeriesResult.atom_labels`; no path counts them.
     """
 
     def __init__(self, structure: Structure) -> None:
@@ -737,7 +736,9 @@ class _SeriesNumbering:
                 "atom_labels": [list(labels) for _, labels in self.phases]}
 
     def moves(self, built: Structure) -> dict[str, str | None]:
-        """``atom_moves`` from ``built`` into this numbering, first adding what it lacks."""
+        """``{phases.i: phases.k}`` for each phase of ``built`` numbered otherwise
+        here, for :func:`~.crystallography.twins.renumber_path`, first adding
+        what this numbering lacks."""
         at = {name: i for i, (name, _) in enumerate(self.phases)}
         for ph in built.phases:
             if ph.name not in at:
@@ -745,11 +746,8 @@ class _SeriesNumbering:
                 self.phases.append((ph.name, []))
             labels = self.phases[at[ph.name]][1]
             labels.extend(a.label for a in ph.atoms if a.label not in labels)
-        reference = CoordinateSnapshot(
-            tuple(("", None, tuple(labels), np.zeros((len(labels), 3)))
-                  for _, labels in self.phases),
-            tuple(name for name, _ in self.phases))
-        return atom_moves(built, reference)
+        return {f"phases.{i}": f"phases.{at[ph.name]}"
+                for i, ph in enumerate(built.phases) if at[ph.name] != i}
 
 
 def _into_series_numbering(entry: SeriesEntry, moves: dict[str, str | None]) -> None:
@@ -774,10 +772,10 @@ def _into_series_numbering(entry: SeriesEntry, moves: dict[str, str | None]) -> 
 
 def _values_onto(source: tuple[Structure, Instrument],
                  structure: Structure) -> dict[str, float]:
-    """Every entry value of ``source``'s table, keyed in ``structure``'s atom numbering.
+    """Every entry value of ``source``'s table, keyed by ``structure``'s paths.
 
-    The source is a pattern's model *as built*, after its ``prepare``; an
-    atom that hook removed or reordered has another number in ``structure``,
+    The source is a pattern's model *as built*, after its ``prepare``; a
+    phase that hook removed or reordered has another number in ``structure``,
     so each value is read onto the atom it belongs to, and a value on an atom
     ``structure`` lacks is left out (#1264).
     """
@@ -901,7 +899,7 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
     """Run the ``constrain`` hook against the DOF numbering of the series' own structure.
 
     A hook is written once and names DOFs as the declared structure numbers
-    them (``phases.0.atoms.4.dof.2``, z on the general position).  But a
+    them (``phases.0.atoms.O5.dof.2``, z on the general position).  But a
     coordinate DOF's number is the site symmetry's, and pattern n starts
     from pattern n-1's fit: a site that fit left within reach of a special
     position is merged onto it when pattern n's ``Refinement`` is built, and
@@ -1143,9 +1141,10 @@ def _displaced_as_built(displaced: Sequence[str], moves) -> list[str]:
     A DOF the site's renumbering moves follows it (:class:`~.DofMove`'s
     ``path``); one with no parallel direction on the new position is gone and
     drops out, since nothing can tie it there.  A path of a site that did not
-    renumber still follows its atom, whose number changes when ``prepare``
-    removed or reordered one ahead of it (:meth:`~.NumberingMoves.renumber`),
-    and drops out with an atom that hook removed (#1264).
+    renumber still follows its atom, whose path changes when ``prepare``
+    renamed it or gave its phase another number
+    (:meth:`~.NumberingMoves.renumber`), and drops out with an atom that hook
+    removed (#1264).
     """
     out: list[str] = []
     for path in displaced:
@@ -1184,7 +1183,7 @@ def _reanchor_carried(ref: Refinement, displaced: Sequence[str],
     tied = [p for p in displaced if p in ref._ties]
     if not tied:
         return
-    # in this pattern's atom numbering, as ``displaced`` already is (#1264)
+    # on this pattern's own paths, as ``displaced`` already is (#1264)
     absorbed = _values_onto(source, ref.structure)
     absorbed.update({f"{VAR_PREFIX}{name}": value
                      for name, value in previous_vars.items()})
@@ -1210,6 +1209,7 @@ def _carry_findings(structure: Structure, instrument: Instrument,
     under its ``vars.`` name, so a pattern reaching one only through a
     leading ``*`` (``*B_site``) is judged against the model and warns.
     """
+    _atom_paths.refuse_numbered(carry, structure.phases)
     known = {e.path for model in (structure, merge_site_twins(structure))
              for e in ParameterTable(model, instrument).entries}
     return _empty_match_findings(
@@ -1815,8 +1815,8 @@ class SequentialRefinement:
 
                 def constrain(index, ref):
                     ref.add_variable("B_site", 0.5, min=0.0, max=5.0)
-                    ref.tie_equal(["phases.0.atoms.0.biso",
-                                   "phases.0.atoms.1.biso"],
+                    ref.tie_equal(["phases.0.atoms.O1.biso",
+                                   "phases.0.atoms.O2.biso"],
                                   source="vars.B_site")
                     ref.set_vary("phases.0.cell.*", False)
 
@@ -1839,7 +1839,7 @@ class SequentialRefinement:
             pattern has its own table, so re-declaring against it is the only
             spelling that means the same thing on every pattern.
 
-            A coordinate DOF (``phases.0.atoms.4.dof.2``) is named as the
+            A coordinate DOF (``phases.0.atoms.O5.dof.2``) is named as the
             series' own structure numbers it, on every pattern.  Its number
             is the site symmetry's, and a site a fit left within reach of a
             special position is merged onto it when the next pattern's
@@ -1850,12 +1850,10 @@ class SequentialRefinement:
             the hook writes there wins over the warm start, by ``set_values``
             or by ``edit``, and a ``dof.k`` is a step from the coordinate the
             hook reads on ``ref``.  One the merged position does not allow is
-            dropped and named on the same finding.  The *atom* number is
-            the built model's: a `prepare` that removes or reorders atoms
-            changes it, so a hook beside one finds its atom by label, as
-            ``[a.label for a in ref.structure.phases[0].atoms].index("O3")``
-            does.  The carry itself follows each atom by label across that
-            change (#1264).
+            dropped and named on the same finding.  The *phase* number is
+            the built model's: a `prepare` that adds or removes a phase
+            changes it.  The carry itself follows each phase by name across
+            that change (#1264).
 
             Every rung of the ladder is a fresh ``Refinement`` and gets the
             hook, as do the cold refits `verify_steps` runs — a
@@ -1958,6 +1956,7 @@ class SequentialRefinement:
         self._wavelength_note = None
         if plan is not None:
             base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+            refuse_numbered_stages(base_plan.stages, self.structure)
             # asked once, of the models every pattern starts from, so the series
             # says it once and every pattern runs one plan
             # (a tube's fixed line stays in the plan, and each pattern's own fit
@@ -2929,6 +2928,8 @@ class SequentialRefinement:
         # the numbering every pattern's hook runs in (``_constrain_in_declared_numbering``)
         known = {e.path for e in ParameterTable(merge_site_twins(self.structure),
                                                 self.instrument).entries}
+        _atom_paths.refuse_numbered(
+            [*declare.per_pattern, *declare.held], self.structure.phases)
         _check_declaration(declare, known, self.instrument, "refine_sequential",
                            stacklevel=4)
         # a glob the check warned about would warn again on every pattern
@@ -3707,25 +3708,17 @@ def _where_in_series_numbering(entry: SeriesEntry, path: str) -> str:
     """A diagnostic's ``where`` path read into the series numbering (WP-1991).
 
     A pattern's diagnostics name its own model, so a ``prepare`` hook that
-    removed an atom ahead of this one gives the same atom another number here.
-    Counted as written, one atom's finding would split into two counts that
-    each miss half the series.  The atom (or phase) prefix is read off
+    removed a phase ahead of this one gives the same phase another number here.
+    Counted as written, one phase's finding would split into two counts that
+    each miss half the series.  The phase's number is read off
     :attr:`SeriesEntry.pattern_paths`, so a path that is not itself a
-    parameter row still follows.  An atom none of whose rows was reported
+    parameter row still follows.  A phase none of whose rows was reported
     keeps its own number, there being nothing to read the move off.
     """
-    own = entry.pattern_paths
-    m = _NAMED_PATH.match(path)
-    if not own or m is None:
-        return path
-    prefixes: dict[str, str] = {}
-    for series_path, own_path in own.items():
-        ms, mo = _NAMED_PATH.match(series_path), _NAMED_PATH.match(own_path)
-        if ms is not None and mo is not None:
-            prefixes[mo.group(0)] = ms.group(0)
-            prefixes.setdefault(f"phases.{mo.group(1)}", f"phases.{ms.group(1)}")
-    key = m.group(0)
-    return prefixes[key] + path[len(key):] if key in prefixes else path
+    phases = {tuple(own.split(".")[:2]): series_path.split(".")[:2]
+              for series_path, own in (entry.pattern_paths or {}).items()}
+    head, tail = path.split(".")[:2], path.split(".")[2:]
+    return ".".join([*phases.get(tuple(head), head), *tail])
 
 
 def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:

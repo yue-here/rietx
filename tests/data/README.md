@@ -2249,6 +2249,15 @@ with the words exact and the numbers to 1e-9; after a deliberate change to the
 writer, regenerate it with the call that test's docstring names and read the
 diff.
 
+## `stored_1_14_0_atom_places/` — a project a 1.14.0 source wrote, whose paths count atoms
+
+`project.json`, `history.jsonl`, `pbso4.xye` and `saved.rxt` written by the source tree of tag `v1.14.0` (its `src/`
+exported alone, so the version stamp reads the installed one): PbSO₄ from `gsas2_pbso4.gpx` with a synthetic
+neutron pattern at λ = 1.5 Å computed by that same source. It holds a tie (O4's Biso on O3's), a hold (S2's Biso),
+a `ValueRestraint` on O5's Biso, a stage, an edit that moves O5 to the front of the list, and a second stage. Its
+saved plan holds a literal, a set (`atoms.[01]`) and a wildcard that reached nothing (`atoms.O*`). `expected.json`
+is what 1.14.0 held at each node and what its fit of that plan gave. `tests/test_stored_atom_places.py` opens it.
+
 ## `stored_1_14_0_bare_ion/` — a project a 1.14.0 source wrote, with `Moment(ion="Fe")`
 
 `project.json`, `history.jsonl` and `fef2.xye` of a project written by the source tree of tag `v1.14.0`

@@ -266,7 +266,7 @@ def test_what_sharing_costs_over_every_anode_and_host(monkeypatch):
     assert len(pairs) == 69
     perovskites = [host for host in HOSTS if host.endswith("O3")]
     for free, hosts in ((FREE, list(HOSTS)),
-                        ((*FREE, "phases.*.atoms.1.occ"), perovskites)):
+                        ((*FREE, "phases.*.atoms.A1.occ"), perovskites)):
         for el, anode in pairs:
             for host in hosts:
                 _assert_under_the_bar(
@@ -382,8 +382,8 @@ def test_a_fit_recovers_the_truth_and_records_the_pairs():
     assert result.status == "converged"
     row = {p.path: p for p in result.parameters}
     for path, truth, bar in (("phases.0.scale", 1e-3, 1e-6),
-                             ("phases.0.atoms.0.biso", 0.35, 0.003),
-                             ("phases.0.atoms.1.biso", 0.5, 0.01),
+                             ("phases.0.atoms.Ni.biso", 0.35, 0.003),
+                             ("phases.0.atoms.O.biso", 0.5, 0.01),
                              ("phases.0.cell.a", 4.1771, 2e-5),
                              ("instrument.source.lines.2.weight", 0.2, 1e-3)):
         assert abs(row[path].value - truth) < bar, path

@@ -2348,7 +2348,7 @@ def _dead_globs(plan, result) -> tuple[str, ...]:
     dead = []
     for stage in plan.stages:
         for glob in stage.turn_on:
-            if not any(fnmatch.fnmatch(path, glob) for path in freed):
+            if not any(fnmatch.fnmatchcase(path, glob) for path in freed):
                 dead.append(glob)
     return tuple(dict.fromkeys(dead))
 
@@ -3041,6 +3041,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     instrument = refinement.fitted_instrument
     parent = structure.phases[phase]
     _refuse_non_neutron(instrument, parent.name)
+    if plan is not None:
+        # here once: each class's own fit would refuse it, and read as a class refused
+        _atom_paths.refuse_numbered(
+            [g for s in plan.stages for g in (*s.turn_on, *(s.turn_off or ()))],
+            structure.phases)
     # An unnamed (bracketed-label) parent used to be refused here
     # by name, on the grounds that
     # the small representations of a k-vector come from tables keyed on the
@@ -3474,7 +3479,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 # a glob whose every row is held, tied or fixed did match
                 rows = [r.path for r in ref.parameters()] if dead else []
                 blocked = [g for g in dead
-                           if any(fnmatch.fnmatch(path, g) for path in rows)]
+                           if any(fnmatch.fnmatchcase(path, g) for path in rows)]
                 dead = [g for g in dead if g not in blocked]
                 if blocked:
                     caveats.append(

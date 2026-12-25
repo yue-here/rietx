@@ -53,7 +53,8 @@ RECORD_TAG = "gui_recovery"
 
 #: The copy's own layout.  The ``draft`` dict inside it is the client's and
 #: moves without a bump, as ``ProjectDoc.ui`` does.
-FORMAT_VERSION = 1
+#: 2 (WP-2140): the draft's paths name an atom by its label.
+FORMAT_VERSION = 2
 
 #: The largest draft accepted, in bytes of JSON.  A pending-edit set is a few
 #: kilobytes: every free parameter of a four-phase model typed by hand is under

@@ -1,10 +1,12 @@
 """Read-side repairs for documents written by an earlier release.
 
-Two repairs, each one authority with its own list of the places it is
+Three repairs, each one authority with its own list of the places it is
 applied: a renamed dot-path, repaired on the document *text*
-(:func:`migrate_document_text`, :data:`READ_POINTS`), and a declared range a
+(:func:`migrate_document_text`, :data:`READ_POINTS`), a declared range a
 release dropped from a caller's own ``Parameter``, repaired on the parsed
-models (:func:`restore_declared_ranges`, :data:`DECLARED_RANGE_READ_POINTS`).
+models (:func:`restore_declared_ranges`, :data:`DECLARED_RANGE_READ_POINTS`),
+and an atom a path names by its place, read onto its label
+(:class:`AtomNumbering`, :data:`ATOM_PATH_READ_POINTS`).
 
 A vanished *field* is neither: no dot-path names it, so it is folded or
 dropped by a ``mode="before"`` validator on the schema that lost it, which
@@ -42,7 +44,12 @@ handles the first.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Sequence
+from fnmatch import fnmatchcase
+from functools import cache
+from itertools import product
 
+from .. import _atom_paths
 from .._atom_paths import segment
 from .common import (
     BARE_PARAMETER_ATTRS,
@@ -142,6 +149,180 @@ def migrate_document_text(text: str) -> tuple[str, bool]:
     out = _LEGACY_NAME.sub("extra_components", text)
     return out, out != text
 
+
+
+# ---------------------------------------------------------------------------
+# An atom's place in a path, read onto its label (WP-2140)
+# ---------------------------------------------------------------------------
+
+#: The schema a path names an atom by its label since.  A document stamped
+#: earlier counted places, so a glob mixing digits and wildcards in it
+#: (``atoms.1*``) is read as counting them.  A segment of digits alone is a
+#: place whatever the stamp, since no label is all digits.
+LABEL_PATHS_SINCE = "0.64"
+
+#: Where a stored document holding atom paths is read onto labels.  A place
+#: needs the atom list it counts, which only these readers hold: a history has
+#: one per node, and the others are read into a project that has one.
+#: ``RefinementResult`` and ``live/events.jsonl`` are outside it on purpose and
+#: keep the spelling they were written in: an answer already given.
+ATOM_PATH_READ_POINTS: tuple[str, ...] = (
+    "rietx.history.tree.RefinementTree.load",
+    "rietx.project.Project.open",
+    "rietx.gui.textdoc.changes",
+    "rietx.gui.session.GuiSession.recovery",
+)
+
+#: A stored path or a longer text holding one, up to the atom's place.
+_PLACE_IN_TEXT = re.compile(r"\bphases\.(\d+)\.atoms\.(\d+)(?![A-Za-z0-9_*?\[])")
+
+#: What a glob needs to hold before it can tell a place from a label.
+_WILDCARD = re.compile(r"[*?\[]")
+
+
+def counts_atoms(text: str) -> bool:
+    """Whether a document's text names an atom by its place anywhere."""
+    return re.search(r"\batoms\.\d+(?![A-Za-z0-9_])", text) is not None
+
+
+@cache
+def _atom_tails() -> tuple[str, ...]:
+    """What may follow an atom in a parameter path, each family written out."""
+    from ..help import PARAMETER_HELP
+
+    head = "phases.*.atoms.*."
+    fill = {"*": [str(k) for k in range(6)], "dof*": [f"dof{k}" for k in range(3)],
+            "crystalaxis_*": [f"crystalaxis_{x}" for x in "xyz"]}
+    out: list[str] = []
+    for key in PARAMETER_HELP:
+        if key.startswith(head):
+            words = [fill.get(w, [w]) for w in key[len(head):].split(".")]
+            out.extend(".".join(w) for w in product(*words))
+    return tuple(out)
+
+
+class AtomNumbering:
+    """The places a stored document's paths count, and the labels they become.
+
+    ``phases`` holds each phase's atoms, or their labels, in the order the
+    document counted them.
+    """
+
+    def __init__(self, phases: Sequence[Sequence]) -> None:
+        self.phases = [[segment(atoms, j) for j in range(len(atoms))] for atoms in phases]
+        self._read: dict[str, list[str] | None] = {}
+
+    def text(self, text: str) -> str:
+        """``text`` with each ``phases.0.atoms.3`` in it on its label.  A place
+        past the end of the list is left as written."""
+        def named(m: re.Match) -> str:
+            i, j = int(m[1]), int(m[2])
+            if i >= len(self.phases) or j >= len(self.phases[i]):
+                return m[0]
+            return _atom_paths.base(i, self.phases[i], j)
+
+        return _PLACE_IN_TEXT.sub(named, text)
+
+    def globs(self, globs: Sequence[str], *, places: bool,
+              lost: list[str] | None = None) -> list[str]:
+        """A stage's ``globs`` reaching the atoms they reached (WP-2140).
+
+        A path goes through :meth:`text`.  With ``places``, for a document
+        written before :data:`LABEL_PATHS_SINCE`, a pattern whose wildcard
+        stands in a number (``phases.0.atoms.1*.biso``) is matched against the
+        document's own paths in both spellings.  It stays where it reaches the
+        same atoms in each and becomes one glob per atom where it does not.
+        One that reached no atom and would reach some now is left out and named
+        in ``lost``.
+        """
+        out: list[str] = []
+        for glob in globs:
+            for now in self._glob(glob, places, lost):
+                if now not in out:
+                    out.append(now)
+        return out
+
+    def stages(self, stages: Sequence, *, places: bool, lost: list[str] | None = None) -> list:
+        """Stored ``StageSpec`` s with their globs through :meth:`globs`."""
+        return [stage.model_copy(update={
+            name: self.globs(getattr(stage, name), places=places, lost=lost)
+            for name in ("turn_on", "turn_off")}) for stage in stages]
+
+    def counted(self, globs: Sequence[str]) -> list[str]:
+        """The ``globs`` that would lose their atoms if they had counted places.
+
+        For a document whose stamp does not say which spelling it is in.
+        """
+        out = []
+        for glob in globs:
+            now = self.globs([glob], places=True, lost=[])
+            if now and now != [glob]:
+                out.append(glob)
+        return out
+
+    def _glob(self, glob: str, places: bool, lost: list[str] | None) -> list[str]:
+        if not _WILDCARD.search(glob):
+            return [self.text(glob)]
+        if _atom_paths.is_numbered(glob):
+            return _atom_paths.on_labels(glob, self.phases) or [glob]
+        head, sep, rest = glob.partition(".atoms.")
+        atom, _, tail = rest.partition(".")
+        if not places or atom == "*":
+            return [glob]
+        if glob not in self._read:
+            self._read[glob] = self._by_place(glob, bool(sep), tail or "*")
+        now = self._read[glob]
+        if now is None:
+            if lost is not None:
+                lost.append(glob)
+            return []
+        return now
+
+    def _by_place(self, glob: str, names_atoms: bool, tail: str) -> list[str] | None:
+        """A pattern matched against paths that counted places; ``None`` drops it."""
+        was, now = self._reached(glob, numbered=True), self._reached(glob, numbered=False)
+        if was == now:
+            return [glob]
+        if not was:
+            return None
+        if names_atoms:
+            return [f"{_atom_paths.base(i, self.phases[i], j)}.{tail}"
+                    for i, j in sorted({at[:2] for at in was})]
+        # the pattern reaches its atoms across a dot (``phases.0.*1.biso``)
+        missing = sorted(was - now if now <= was else was)
+        exact = [f"{_atom_paths.base(i, self.phases[i], j)}.{t}" for i, j, t in missing]
+        return [glob, *exact] if now <= was else exact
+
+    def _reached(self, glob: str, *, numbered: bool) -> set[tuple[int, int, str]]:
+        return {(i, j, tail) for i, atoms in enumerate(self.phases)
+                for j, label in enumerate(atoms) for tail in _atom_tails()
+                if fnmatchcase(f"phases.{i}.atoms.{j if numbered else label}.{tail}", glob)}
+
+
+def respelled(obj, respell: Callable[[str], str]):
+    """``obj``, a parsed document or part of one, with every text through ``respell``.
+
+    Every text, a mapping's keys included, for the reason the rename above is
+    textual: a path is not confined to the fields that are meant to hold one.
+    ``obj`` itself where nothing changed.  No validator runs.
+    """
+    if isinstance(obj, str):
+        new = respell(obj)
+        return obj if new == obj else new
+    if isinstance(obj, Base):
+        changed = {name: new for name in type(obj).model_fields
+                   if (new := respelled(old := getattr(obj, name), respell)) is not old}
+        return obj.model_copy(update=changed) if changed else obj
+    if isinstance(obj, dict):
+        items = {respelled(k, respell): respelled(v, respell) for k, v in obj.items()}
+        same = all(k is k2 and obj[k] is v2 for k, (k2, v2) in zip(obj, items.items(), strict=True)
+                   ) if len(items) == len(obj) else False
+        return obj if same else items
+    if isinstance(obj, (list, tuple)):
+        new = [respelled(v, respell) for v in obj]
+        return (obj if all(a is b for a, b in zip(obj, new, strict=True))
+                else type(obj)(new))
+    return obj
 
 
 # ---------------------------------------------------------------------------

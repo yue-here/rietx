@@ -118,9 +118,9 @@ def test_a_wavelength_is_held_by_the_cell_and_says_so():
 
 
 def test_tie_spec_describes_its_right_hand_side():
-    tie = TieSpec(terms=[("phases.0.atoms.1.dof.0", 1.0)], const=0.1993)
-    assert tie.sources == ["phases.0.atoms.1.dof.0"]
-    assert tie.describe() == "0.1993 + 1·phases.0.atoms.1.dof.0"
+    tie = TieSpec(terms=[("phases.0.atoms.B.dof.0", 1.0)], const=0.1993)
+    assert tie.sources == ["phases.0.atoms.B.dof.0"]
+    assert tie.describe() == "0.1993 + 1·phases.0.atoms.B.dof.0"
     assert TieSpec(terms=[], const=0.0).describe() == "0"
 
 
@@ -173,9 +173,9 @@ def test_lebail_mode_marks_the_dummy_atom_not_editable(ref, pattern):
     """
     ref.fit(pattern, mode="lebail", plan="profile_only")
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.atoms.0.biso"].mode_fixed
-    assert not rows["phases.0.atoms.0.biso"].refinable
-    assert "mode" in rows["phases.0.atoms.0.biso"].held_because
+    assert rows["phases.0.atoms.La.biso"].mode_fixed
+    assert not rows["phases.0.atoms.La.biso"].refinable
+    assert "mode" in rows["phases.0.atoms.La.biso"].held_because
     assert rows["phases.0.scale"].mode_fixed  # degenerate with the intensities
     # ...and it is not *locked*: switching back to rietveld frees it again
     assert not rows["phases.0.scale"].locked
@@ -450,33 +450,33 @@ def test_a_state_without_free_declared_reads_as_not_declared():
 
 
 # ------------------------------------------------- user constraints (WP-1070)
-BISOS = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+BISOS = ["phases.0.atoms.La.biso", "phases.0.atoms.B.biso"]
 
 
 def test_tie_equal_makes_one_parameter_of_a_group(ref):
     """The verb §7 asks for: the first match carries the freedom, rest follow."""
-    assert ref.tie_equal(BISOS) == ["phases.0.atoms.1.biso"]
+    assert ref.tie_equal(BISOS) == ["phases.0.atoms.B.biso"]
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.atoms.1.biso"].tie.sources == ["phases.0.atoms.0.biso"]
-    assert not rows["phases.0.atoms.1.biso"].refinable
-    assert rows["phases.0.atoms.0.biso"].refinable, "the source keeps the freedom"
+    assert rows["phases.0.atoms.B.biso"].tie.sources == ["phases.0.atoms.La.biso"]
+    assert not rows["phases.0.atoms.B.biso"].refinable
+    assert rows["phases.0.atoms.La.biso"].refinable, "the source keeps the freedom"
     # the dependent takes the source's value at once, so nothing is left
     # describing the pre-tie state
-    ref.set_values({"phases.0.atoms.0.biso": 0.71})
+    ref.set_values({"phases.0.atoms.La.biso": 0.71})
     assert ref.structure.phases[0].atoms[1].biso.value == 0.71
     # ...and the constraint is a *reduction*: one fewer column in θ
-    assert ref.set_vary(["phases.0.atoms.*.biso"]) == ["phases.0.atoms.0.biso"]
+    assert ref.set_vary(["phases.0.atoms.*.biso"]) == ["phases.0.atoms.La.biso"]
 
 
 def test_tie_is_the_general_affine_form(ref):
     """Complementary occupancies: occ₁ = 1 − occ₀, the other case §7 names."""
-    ref.set_values({"phases.0.atoms.0.occ": 0.6})
-    ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ", scale=-1.0, offset=1.0)
+    ref.set_values({"phases.0.atoms.La.occ": 0.6})
+    ref.tie("phases.0.atoms.B.occ", "phases.0.atoms.La.occ", scale=-1.0, offset=1.0)
     assert ref.structure.phases[0].atoms[1].occ.value == pytest.approx(0.4)
-    ref.set_values({"phases.0.atoms.0.occ": 0.75})
+    ref.set_values({"phases.0.atoms.La.occ": 0.75})
     assert ref.structure.phases[0].atoms[1].occ.value == pytest.approx(0.25)
-    row = {r.path: r for r in ref.parameters()}["phases.0.atoms.1.occ"]
-    assert row.held_because == "tied: = 1 + -1·phases.0.atoms.0.occ"
+    row = {r.path: r for r in ref.parameters()}["phases.0.atoms.B.occ"]
+    assert row.held_because == "tied: = 1 + -1·phases.0.atoms.La.occ"
 
 
 def test_a_tied_row_says_whose_tie_holds_it(ref):
@@ -488,38 +488,38 @@ def test_a_tied_row_says_whose_tie_holds_it(ref):
     """
     ref.tie_equal(BISOS)
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.atoms.1.biso"].tie.user
+    assert rows["phases.0.atoms.B.biso"].tie.user
     assert not rows["phases.0.cell.b"].tie.user, "a cell tie is the space group's"
 
 
 def test_a_tie_refuses_and_names_the_holder(ref):
     with pytest.raises(ValueError, match="unknown parameter path"):
-        ref.tie("phases.0.atoms.9.biso", "phases.0.atoms.0.biso")
+        ref.tie("phases.0.atoms.X9.biso", "phases.0.atoms.La.biso")
     with pytest.raises(ValueError, match="structurally fixed"):
         ref.tie("phases.0.cell.alpha", "phases.0.cell.a")
     with pytest.raises(ValueError, match="symmetry outranks a user tie"):
         ref.tie("phases.0.cell.b", "phases.0.cell.a")
     with pytest.raises(ValueError, match="carries no freedom of its own"):
-        ref.tie("phases.0.atoms.0.biso", "phases.0.cell.b")
+        ref.tie("phases.0.atoms.La.biso", "phases.0.cell.b")
     with pytest.raises(ValueError, match="cannot be tied to itself"):
-        ref.tie("phases.0.atoms.0.biso", "phases.0.atoms.0.biso")
+        ref.tie("phases.0.atoms.La.biso", "phases.0.atoms.La.biso")
     with pytest.raises(ValueError, match="that is set_values"):
         ref.tie(*BISOS, scale=0.0)
     with pytest.raises(ValueError, match="outside its bounds"):
         # Atom.occ declares a floor of 0; B had [0, 25] until WP-1534
-        ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ", scale=-1.0)
+        ref.tie("phases.0.atoms.B.occ", "phases.0.atoms.La.occ", scale=-1.0)
     # a refused call changes nothing — not the table, not the models
-    assert {r.path: r for r in ref.parameters()}["phases.0.atoms.0.biso"].refinable
+    assert {r.path: r for r in ref.parameters()}["phases.0.atoms.La.biso"].refinable
     assert ref.history is None or len(ref.history) == 0
 
 
 def test_a_tie_refuses_a_chain_naming_what_to_tie_to_instead(ref):
     ref.tie_equal(BISOS)
-    with pytest.raises(ValueError, match=r"follows 'phases\.0\.atoms\.0\.biso' "
+    with pytest.raises(ValueError, match=r"follows 'phases\.0\.atoms\.La\.biso' "
                                          r"\(a user tie\)"):
-        ref.tie("phases.0.atoms.0.occ", "phases.0.atoms.1.biso")
+        ref.tie("phases.0.atoms.La.occ", "phases.0.atoms.B.biso")
     with pytest.raises(ValueError, match="untie it first"):
-        ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.occ")
+        ref.tie("phases.0.atoms.B.biso", "phases.0.atoms.La.occ")
 
 
 def test_a_tie_past_a_coordinates_bound_refuses_in_ties_voice_and_leaves_nothing():
@@ -545,17 +545,17 @@ def test_a_tie_past_a_coordinates_bound_refuses_in_ties_voice_and_leaves_nothing
             getattr(atom, name).min, getattr(atom, name).max = 0.0, 1.0
     ref = rx.Refinement(s, rx.Instrument.debye_scherrer(wavelength=1.5406))
     with pytest.raises(ValueError) as refused:
-        ref.tie("phases.0.atoms.1.dof.0", "phases.0.atoms.0.dof.0", offset=3.0)
+        ref.tie("phases.0.atoms.O1.dof.0", "phases.0.atoms.Al1.dof.0", offset=3.0)
     message = str(refused.value)
-    assert message.startswith("tying phases.0.atoms.1.dof.0 to "
-                              "1\u00b7phases.0.atoms.0.dof.0 + 3 implies ")
-    assert "phases.0.atoms.1.x=3.2482" in message
+    assert message.startswith("tying phases.0.atoms.O1.dof.0 to "
+                              "1\u00b7phases.0.atoms.Al1.dof.0 + 3 implies ")
+    assert "phases.0.atoms.O1.x=3.2482" in message
     assert "atom O1 of phase X" in message
     assert "outside its bounds [0, 1]" in message
     assert ref._ties == {}
-    assert {r.path: r for r in ref.parameters()}["phases.0.atoms.1.dof.0"].tie is None
+    assert {r.path: r for r in ref.parameters()}["phases.0.atoms.O1.dof.0"].tie is None
     assert ref.structure.phases[0].atoms[1].x.value == 0.2482
-    ref.tie("phases.0.atoms.1.dof.0", "phases.0.atoms.0.dof.0")   # the corrected retry
+    ref.tie("phases.0.atoms.O1.dof.0", "phases.0.atoms.Al1.dof.0")   # the corrected retry
 
 
 def test_tie_equal_is_all_or_nothing(ref):
@@ -568,24 +568,24 @@ def test_tie_equal_is_all_or_nothing(ref):
         ref.tie_equal("phases.0.cell.*")
     assert {r.path: r.tie for r in ref.parameters()}["phases.0.cell.c"].user is False
     with pytest.raises(ValueError, match="an equality group needs at least two"):
-        ref.tie_equal("phases.0.atoms.0.biso")
+        ref.tie_equal("phases.0.atoms.La.biso")
 
 
 def test_untie_releases_only_this_refinements_ties(ref):
     ref.tie_equal(BISOS)
-    assert ref.untie("phases.0.atoms.*.biso") == ["phases.0.atoms.1.biso"]
+    assert ref.untie("phases.0.atoms.*.biso") == ["phases.0.atoms.B.biso"]
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.atoms.1.biso"].tie is None
+    assert rows["phases.0.atoms.B.biso"].tie is None
     # released, not freed: that decision belongs to set_vary
-    assert not rows["phases.0.atoms.1.biso"].vary
-    assert rows["phases.0.atoms.1.biso"].refinable
+    assert not rows["phases.0.atoms.B.biso"].vary
+    assert rows["phases.0.atoms.B.biso"].refinable
     # a glob sweeping symmetry ties leaves them alone...
     assert ref.untie("phases.0.cell.*") == []
     # ...but naming one is a request that has to be refused, not a no-op
     with pytest.raises(ValueError, match="tied by symmetry"):
         ref.untie("phases.0.cell.b")
     with pytest.raises(ValueError, match="is not tied"):
-        ref.untie("phases.0.atoms.0.biso")
+        ref.untie("phases.0.atoms.La.biso")
 
 
 #: One structure-free stage, then a Rietveld one that frees both Biso.
@@ -706,11 +706,11 @@ def test_a_tie_after_a_pawley_fit_still_refuses_what_symmetry_holds(ref, pattern
     """Only the mode's refusal went.  A row the space group fixes or ties is
     refused by name in the same state, and the call leaves no tie behind."""
     ref.fit(pattern, mode="pawley", plan=_PROFILE)
-    with pytest.raises(ValueError, match=r"'phases\.0\.atoms\.0\.x' is structurally fixed"):
-        ref.tie("phases.0.atoms.0.x", "phases.0.atoms.0.biso")
-    with pytest.raises(ValueError, match=r"'phases\.0\.atoms\.1\.x' already follows "
-                                         r"'phases\.0\.atoms\.1\.dof\.0' \(symmetry\)"):
-        ref.tie("phases.0.atoms.1.x", "phases.0.atoms.0.biso")
+    with pytest.raises(ValueError, match=r"'phases\.0\.atoms\.La\.x' is structurally fixed"):
+        ref.tie("phases.0.atoms.La.x", "phases.0.atoms.La.biso")
+    with pytest.raises(ValueError, match=r"'phases\.0\.atoms\.B\.x' already follows "
+                                         r"'phases\.0\.atoms\.B\.dof\.0' \(symmetry\)"):
+        ref.tie("phases.0.atoms.B.x", "phases.0.atoms.La.biso")
     assert ref._ties == {}
 
 
@@ -721,14 +721,14 @@ def test_the_esd_of_a_tied_row_is_its_sources(ref, pattern):
     source esd exactly and an affine one scales it.  Pinned against the derived
     tie beside it so the two can never drift into separate policies.
     """
-    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso", scale=2.0)
+    ref.tie("phases.0.atoms.B.biso", "phases.0.atoms.La.biso", scale=2.0)
     ref.fit(pattern, plan=rx.RefinementPlan(stages=[
         rx.Stage("biso", ["phases.*.scale", "phases.*.cell.*",
                           "phases.*.atoms.*.biso"], max_iter=20)]))
     rows = {r.path: r for r in ref.parameters()}
-    source = rows["phases.0.atoms.0.biso"].esd
+    source = rows["phases.0.atoms.La.biso"].esd
     assert source is not None and source > 0
-    assert rows["phases.0.atoms.1.biso"].esd == pytest.approx(2.0 * source)
+    assert rows["phases.0.atoms.B.biso"].esd == pytest.approx(2.0 * source)
     # the derived tie beside it, on the same fit, with the same rule
     assert rows["phases.0.cell.b"].esd == pytest.approx(rows["phases.0.cell.a"].esd)
 
@@ -737,31 +737,31 @@ def test_tie_verbs_record_a_set_tie_node(ref, pattern):
     ref.fit(pattern, plan=SHORT)
     n_before = len(ref.history)
     ref.tie_equal(BISOS)
-    ref.untie("phases.0.atoms.1.biso")
+    ref.untie("phases.0.atoms.B.biso")
     kinds = [ref.history[i].action.kind for i in ref.history.order[n_before:]]
     assert kinds == ["set_tie", "set_tie"]
     declared, released = (ref.history[i] for i in ref.history.order[n_before:])
-    assert declared.action.ties["phases.0.atoms.1.biso"].sources == [BISOS[0]]
-    assert released.action.untied == ["phases.0.atoms.1.biso"]
+    assert declared.action.ties["phases.0.atoms.B.biso"].sources == [BISOS[0]]
+    assert released.action.untied == ["phases.0.atoms.B.biso"]
     # the *state* carries the register, which is what a checkout restores
-    assert declared.state.ties["phases.0.atoms.1.biso"].const == 0.0
+    assert declared.state.ties["phases.0.atoms.B.biso"].const == 0.0
     assert released.state.ties == {}
 
 
 def test_a_tie_node_renders_an_api_call_that_runs(ref, pattern):
     ref.fit(pattern, plan=SHORT)
-    ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ", scale=-1.0, offset=1.0)
-    ref.untie("phases.0.atoms.1.occ")
+    ref.tie("phases.0.atoms.B.occ", "phases.0.atoms.La.occ", scale=-1.0, offset=1.0)
+    ref.untie("phases.0.atoms.B.occ")
     calls = [ref.history[i].action.api_call() for i in ref.history.order[-2:]]
     assert calls == [
-        "ref.tie('phases.0.atoms.1.occ', 'phases.0.atoms.0.occ', scale=-1.0, "
+        "ref.tie('phases.0.atoms.B.occ', 'phases.0.atoms.La.occ', scale=-1.0, "
         "offset=1.0)",
-        "ref.untie(['phases.0.atoms.1.occ'])"]
+        "ref.untie(['phases.0.atoms.B.occ'])"]
     structure, ins = perturbed_models()
     replayed = rx.Refinement(structure, ins)
     for call in calls:
         eval(call, {"ref": replayed, "rx": rx})  # noqa: S307
-    assert {r.path: r for r in replayed.parameters()}["phases.0.atoms.1.occ"].tie is None
+    assert {r.path: r for r in replayed.parameters()}["phases.0.atoms.B.occ"].tie is None
 
 
 def test_a_checkout_restores_the_parameter_count_the_node_had(ref, pattern):
@@ -777,16 +777,16 @@ def test_a_checkout_restores_the_parameter_count_the_node_had(ref, pattern):
     ref.tie_equal(BISOS)
     ref.set_vary(["phases.0.atoms.*.biso"])
     tied_node = ref.history.head
-    assert "phases.0.atoms.1.biso" not in ref.history[tied_node].state.free_paths
+    assert "phases.0.atoms.B.biso" not in ref.history[tied_node].state.free_paths
 
     ref.checkout(before)
     assert ref._ties == {}
-    assert {r.path: r for r in ref.parameters()}["phases.0.atoms.1.biso"].tie is None
+    assert {r.path: r for r in ref.parameters()}["phases.0.atoms.B.biso"].tie is None
 
     ref.checkout(tied_node)
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.atoms.1.biso"].tie.user
-    assert rows["phases.0.atoms.0.biso"].vary and not rows["phases.0.atoms.1.biso"].vary
+    assert rows["phases.0.atoms.B.biso"].tie.user
+    assert rows["phases.0.atoms.La.biso"].vary and not rows["phases.0.atoms.B.biso"].vary
 
 
 def test_ties_survive_a_history_file_round_trip(ref, pattern, tmp_path):
@@ -796,7 +796,7 @@ def test_ties_survive_a_history_file_round_trip(ref, pattern, tmp_path):
     ref.tie_equal(BISOS)
     reopened = rx.Refinement.from_node(
         rx.RefinementTree.load(tmp_path / "h.jsonl"), "head")
-    row = {r.path: r for r in reopened.parameters()}["phases.0.atoms.1.biso"]
+    row = {r.path: r for r in reopened.parameters()}["phases.0.atoms.B.biso"]
     assert row.tie is not None and row.tie.user
 
 
@@ -949,7 +949,7 @@ def test_a_later_set_vary_replaces_a_fix_by_pattern_or_literal(ref):
 def test_unhold_gives_it_back_fixed_rather_than_free(ref):
     ref.hold(CELL)
     with pytest.raises(ValueError, match="is not held"):
-        ref.unhold("phases.0.atoms.0.biso")
+        ref.unhold("phases.0.atoms.La.biso")
     with pytest.raises(ValueError, match="unknown parameter path"):
         ref.unhold("phases.0.cell.nonsense")
     assert ref.unhold("phases.*.cell.*") == [CELL]
@@ -1026,7 +1026,7 @@ def test_a_fix_on_an_atom_an_edit_removed_goes_with_it(ref):
     import warnings
 
     before = ref.structure.model_copy(deep=True)
-    ref.hold("phases.0.atoms.1.biso")
+    ref.hold("phases.0.atoms.B.biso")
     thinner = ref.structure.model_copy(deep=True)
     del thinner.phases[0].atoms[1]
     with warnings.catch_warnings():
@@ -1048,7 +1048,7 @@ def test_hold_without_history_still_edits():
 def test_tie_without_history_still_edits():
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    assert ref.tie_equal(BISOS) == ["phases.0.atoms.1.biso"]
+    assert ref.tie_equal(BISOS) == ["phases.0.atoms.B.biso"]
     assert ref.history is None
     assert ref.structure.phases[0].atoms[1].biso.value == pytest.approx(
         ref.structure.phases[0].atoms[0].biso.value)
@@ -1179,17 +1179,17 @@ def test_a_single_stage_run_says_it_too(ref, pattern):
 
 @pytest.mark.parametrize("path, says", [
     # B on 6f (x, 1/2, 1/2): x follows the site's one direction, y is fixed
-    ("phases.0.atoms.1.x", "follows phases.0.atoms.1.dof.0"),
-    ("phases.0.atoms.1.y", "is fixed by symmetry or by the model"),
+    ("phases.0.atoms.B.x", "follows phases.0.atoms.B.dof.0"),
+    ("phases.0.atoms.B.y", "is fixed by symmetry or by the model"),
     # La on 1a: no direction at all
-    ("phases.0.atoms.0.z", "is fixed by symmetry or by the model"),
+    ("phases.0.atoms.La.z", "is fixed by symmetry or by the model"),
     ("phases.0.cell.b", "follows phases.0.cell.a"),
 ])
 def test_a_literal_the_model_will_not_free_says_which_path_would(pattern, path, says):
     """``STAGE_PATH_UNKNOWN``'s other half: the row exists and is declined.
 
     The measured case was an oxygen on 16h in I4₁/amd, named as
-    ``atoms.2.x``: the stage froze the site at its start and said nothing.
+    ``atoms.O1.x``: the stage froze the site at its start and said nothing.
     """
     ref = rx.Refinement(*perturbed_models(), history=False)
     result = ref.fit(pattern, plan=rx.RefinementPlan(stages=[
@@ -1199,10 +1199,10 @@ def test_a_literal_the_model_will_not_free_says_which_path_would(pattern, path, 
     assert len(found) == 1 and found[0].level == "warning"
     assert found[0].where == [path]
     assert f"Stage 'only' asked for {path}, which {says}" in found[0].message
-    if path == "phases.0.atoms.1.x" or path == "phases.0.atoms.1.y":
+    if path == "phases.0.atoms.B.x" or path == "phases.0.atoms.B.y":
         assert found[0].suggestion.startswith(
-            "Free phases.0.atoms.1.dof.* (phases.0.atoms.1.dof.0)")
-    elif path == "phases.0.atoms.0.z":
+            "Free phases.0.atoms.B.dof.* (phases.0.atoms.B.dof.0)")
+    elif path == "phases.0.atoms.La.z":
         assert found[0].suggestion is None
     else:
         assert found[0].suggestion.startswith("Free phases.0.cell.a instead")
@@ -1211,7 +1211,7 @@ def test_a_literal_the_model_will_not_free_says_which_path_would(pattern, path, 
 
 @pytest.mark.parametrize("turn_on", [
     # the positive arm: the path the warning suggests frees the site
-    ["phases.0.atoms.1.dof.*"],
+    ["phases.0.atoms.B.dof.*"],
     # a pattern is a sweep, and a sweep declining rows is how plans work
     ["phases.*.atoms.*.x"],
     # the shipped presets name it, and a capillary locks it
@@ -1222,21 +1222,21 @@ def test_a_path_that_is_free_or_not_a_phase_literal_stays_silent(pattern, turn_o
     result = ref.fit(pattern, plan=rx.RefinementPlan(stages=[
         rx.Stage("only", ["phases.*.scale", *turn_on], max_iter=5)]))
     assert "STAGE_PATH_NOT_FREE" not in {d.code for d in result.diagnostics}
-    if turn_on == ["phases.0.atoms.1.dof.*"]:
-        assert "phases.0.atoms.1.dof.0" in result.stages[0].freed
+    if turn_on == ["phases.0.atoms.B.dof.*"]:
+        assert "phases.0.atoms.B.dof.0" in result.stages[0].freed
 
 
 #: LaB6 (``perturbed_models``): La on 1a has no ``dof`` rows, and B on 6f has
 #: one, which ``x`` follows while ``y`` and ``z`` are fixed
 SITE_GLOBS = [
-    ("phases.0.atoms.0.dof.*", "which matches no parameter, so nothing was freed "
-     "for it. Every coordinate of phases.0.atoms.0 is fixed by its site "
+    ("phases.0.atoms.La.dof.*", "which matches no parameter, so nothing was freed "
+     "for it. Every coordinate of phases.0.atoms.La is fixed by its site "
      "symmetry, so the site has no dof rows.", None),
-    ("phases.0.atoms.1.?", "which matches only rows the model fixes or ties "
-     "(phases.0.atoms.1.x, phases.0.atoms.1.y, phases.0.atoms.1.z), so nothing "
-     "was freed for it.", "Free phases.0.atoms.1.dof.* (phases.0.atoms.1.dof.0) "
+    ("phases.0.atoms.B.?", "which matches only rows the model fixes or ties "
+     "(phases.0.atoms.B.x, phases.0.atoms.B.y, phases.0.atoms.B.z), so nothing "
+     "was freed for it.", "Free phases.0.atoms.B.dof.* (phases.0.atoms.B.dof.0) "
      "instead."),
-    ("phases.0.atoms.0.adp.*", "which matches no parameter, so nothing was "
+    ("phases.0.atoms.La.adp.*", "which matches no parameter, so nothing was "
      "freed for it.", "ref.parameters() lists every path this site has."),
 ]
 
@@ -1270,15 +1270,15 @@ def test_a_glob_naming_one_site_that_frees_nothing_says_why(pattern, glob, says,
     ["phases.*.atoms.*.dof.*"],
     ["phases.0.atoms.*.adp.*"],
     # a site glob that frees one row of the site has done what it said
-    ["phases.0.atoms.0.*"],
-    ["phases.0.atoms.1.dof.*"],
+    ["phases.0.atoms.La.*"],
+    ["phases.0.atoms.B.dof.*"],
     # a symmetry tie whose source the same stage frees
-    ["phases.0.atoms.1.x", "phases.0.atoms.1.dof.*"],
+    ["phases.0.atoms.B.x", "phases.0.atoms.B.dof.*"],
     # a site the model does not have is a typo of the index, not this rule's
-    ["phases.0.atoms.7.dof.*"],
+    ["phases.0.atoms.X7.dof.*"],
     # the displacement stages' pair, copied for one isotropic atom: the
     # biso it freed answers the adp.* that matched nothing
-    ["phases.0.atoms.0.biso", "phases.0.atoms.0.adp.*"],
+    ["phases.0.atoms.La.biso", "phases.0.atoms.La.adp.*"],
 ], ids=["wildcard-index", "wildcard-atom", "site-frees-biso", "site-dof",
         "tie-and-source", "no-such-site", "biso-or-adp"])
 def test_a_site_glob_that_frees_something_or_names_no_site_stays_silent(
@@ -1298,13 +1298,13 @@ def test_ti_on_rutile_reports_its_site_symmetry():
     structure.phases[0].scale.value = 8.0e-3
     ref = rx.Refinement(structure, ins, history=False)
     result = ref.fit(synthesize_rutile(), plan=rx.RefinementPlan(stages=[
-        rx.Stage("xyz", ["phases.*.scale", "phases.0.atoms.0.dof.*"], max_iter=5),
+        rx.Stage("xyz", ["phases.*.scale", "phases.0.atoms.Ti.dof.*"], max_iter=5),
         rx.Stage("all", ["phases.*.scale", "phases.*.atoms.*.dof.*"], max_iter=5)]))
     found = [d for d in result.diagnostics if d.code == "STAGE_PATH_NOT_FREE"]
-    assert [d.where for d in found] == [["phases.0.atoms.0.dof.*"]]
+    assert [d.where for d in found] == [["phases.0.atoms.Ti.dof.*"]]
     assert "Stage 'xyz' asked" in found[0].message
     assert "fixed by its site symmetry" in found[0].message
-    assert "phases.0.atoms.1.dof.0" in result.stages[1].freed
+    assert "phases.0.atoms.O.dof.0" in result.stages[1].freed
 
 
 def test_no_preset_names_one_site():
@@ -1320,8 +1320,8 @@ def test_no_preset_names_one_site():
 @pytest.mark.parametrize("args, says", [
     (("instrument.background_peaks.*",), "It is a spelling retired after v1.2, "
      "now spelled 'instrument.extra_components.*'."),
-    (("phases.0.atoms.0.dof.*",), "A set_vary call asked for "
-     "phases.0.atoms.0.dof.*, which matches no parameter"),
+    (("phases.0.atoms.La.dof.*",), "A set_vary call asked for "
+     "phases.0.atoms.La.dof.*, which matches no parameter"),
     (("phases.0.cell.b",), "A set_vary call asked for phases.0.cell.b, which "
      "follows phases.0.cell.a, so nothing was freed for it. Free phases.0.cell.a "
      "instead."),
@@ -1337,7 +1337,7 @@ def test_set_vary_warns_on_a_request_that_changes_nothing(args, says):
 
 @pytest.mark.parametrize("args", [
     ("phases.*.atoms.*.dof.*",), ("phases.*.cell.*",),
-    (["phases.0.cell.a", "phases.0.cell.b"],), ("phases.0.atoms.0.x", False),
+    (["phases.0.cell.a", "phases.0.cell.b"],), ("phases.0.atoms.La.x", False),
 ])
 def test_set_vary_is_silent_on_a_sweep_or_a_request_it_honoured(args):
     import warnings
@@ -1355,8 +1355,8 @@ def test_set_vary_commits_before_it_warns():
     ref = rx.Refinement(*perturbed_models(), history=False)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        with pytest.raises(UserWarning, match="phases.0.atoms.0.dof"):
-            ref.set_vary(["phases.*.cell.*", "phases.0.atoms.0.dof.*"])
+        with pytest.raises(UserWarning, match="phases.0.atoms.La.dof"):
+            ref.set_vary(["phases.*.cell.*", "phases.0.atoms.La.dof.*"])
     assert {r.path for r in ref.parameters() if r.vary} >= {"phases.0.cell.a"}
 
 
@@ -1469,8 +1469,8 @@ def test_tie_equal_refuses_an_unknown_literal_as_its_siblings_do():
     where it dropped out of the group in silence (WP-1951's rule)."""
     ref = rx.Refinement(*perturbed_models(), history=False)
     with pytest.raises(ValueError, match=r"unknown parameter path: "
-                       r"'phases\.0\.atoms\.9\.biso'"):
-        ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.9.biso"])
+                       r"'phases\.0\.atoms\.X9\.biso'"):
+        ref.tie_equal(["phases.0.atoms.La.biso", "phases.0.atoms.X9.biso"])
     assert ref._ties == {}
 
 
@@ -1501,8 +1501,8 @@ def test_a_verb_refusing_an_unknown_path_names_the_nearest(verb, arg):
     ("phases.0.extinction",
      "; it is a parameter of extinction, which phase 0 does not declare. "
      "Declare it with phase.extinction = 0.0."),
-    ("phases.0.atoms.1.u11",
-     "; it is a parameter of an anisotropic displacement tensor, which atom 1 "
+    ("phases.0.atoms.B.u11",
+     "; it is a parameter of an anisotropic displacement tensor, which atom B "
      "of phase 0 does not declare. Declare it with atom.biso.vary = False; "
      "atom.aniso = AnisoU.isotropic(atom.biso.value / (8 * math.pi**2), "
      "phase.cell)."),
@@ -1589,9 +1589,9 @@ def test_a_declined_literal_is_one_finding_naming_its_stages_and_run_stage_says_
     assert len(found) == 1
     assert found[0].message.startswith("Stages 'first', 'second' asked for")
 
-    single = ref.run_stage(pattern, rx.Stage("x", ["phases.0.atoms.1.x"], max_iter=5))
+    single = ref.run_stage(pattern, rx.Stage("x", ["phases.0.atoms.B.x"], max_iter=5))
     assert [d.where for d in single.diagnostics
-            if d.code == "STAGE_PATH_NOT_FREE"] == [["phases.0.atoms.1.x"]]
+            if d.code == "STAGE_PATH_NOT_FREE"] == [["phases.0.atoms.B.x"]]
 
 
 #: the hump family under WP-1102's name and under the one it retired
@@ -1729,14 +1729,14 @@ def test_a_user_tie_whose_source_an_edit_locks_is_dropped_not_raised():
     structure.phases[0].space_group = "P 1"
     ref = rx.Refinement(structure, ins, history=False)
     # alpha is free under P 1 and locked at 90° under P m -3 m
-    ref.tie("phases.0.atoms.1.biso", "phases.0.cell.alpha")
+    ref.tie("phases.0.atoms.B.biso", "phases.0.cell.alpha")
     cubic = ref.structure.model_copy(deep=True)
     cubic.phases[0].space_group = "P m -3 m"
-    with pytest.warns(UserWarning, match=r"atoms\.1\.biso.*source "
+    with pytest.warns(UserWarning, match=r"atoms\.B\.biso.*source "
                                          r"phases\.0\.cell\.alpha now structurally fixed"):
         ref.edit(structure=cubic)
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.atoms.1.biso"].tie is None
+    assert rows["phases.0.atoms.B.biso"].tie is None
     assert ref._ties == {}
 
 
@@ -1755,7 +1755,7 @@ def test_replay_skips_a_recorded_tie_whose_source_is_now_fixed(pattern):
     ref = rx.Refinement(structure, ins)
     ref.fit(pattern, plan=rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale"], max_iter=5)]))
-    ref.tie("phases.0.atoms.1.biso", "phases.0.cell.alpha")
+    ref.tie("phases.0.atoms.B.biso", "phases.0.cell.alpha")
     node = ref.history[ref.history.order[-1]]
     cubic = node.state.structure.model_copy(deep=True)
     cubic.phases[0].space_group = "P m -3 m"
@@ -1763,7 +1763,7 @@ def test_replay_skips_a_recorded_tie_whose_source_is_now_fixed(pattern):
     node.state = node.state.model_copy(
         update={"structure": cubic, "ties": dict(ref._ties)})
     assert node.state.ties
-    with pytest.warns(UserWarning, match=r"atoms\.1\.biso.*source "
+    with pytest.warns(UserWarning, match=r"atoms\.B\.biso.*source "
                                          r"phases\.0\.cell\.alpha now structurally fixed") as caught:
         result = replay(ref.history, node.id, pattern)
     # the warning points at the caller's line, not at rietx's

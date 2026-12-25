@@ -109,8 +109,8 @@ def _ratio_row(cells, ratio, sigma):
 def test_the_row_round_trips_through_json():
     row = LinearRestraint(terms=[("phases.0.scale", 1.0), ("phases.1.scale", -2.5)],
                           target=0.1, sigma=0.02, weight=3.0, label="Cu/Ni",
-                          occupancies={"phases.0.atoms.0.occ": 1.0,
-                                       "phases.1.atoms.0.occ": 0.5})
+                          occupancies={"phases.0.atoms.Cu.occ": 1.0,
+                                       "phases.1.atoms.Ni.occ": 0.5})
     s = _pair(FLAT, restraints=[row])
     back = Structure.model_validate_json(s.model_dump_json())
     assert back == s and back.restraints == [row]
@@ -231,8 +231,8 @@ def test_the_ratio_row_reads_the_ratio_minus_its_target_at_the_declared_scales()
     w, ratio = _truth(SEPARATE)
     s = _pair(SEPARATE)
     row = elemental_ratio_restraint(s, "Cu", "Ni", 1.5, 0.02)
-    assert row.occupancies == {"phases.0.atoms.0.occ": 1.0,
-                               "phases.1.atoms.0.occ": 1.0}
+    assert row.occupancies == {"phases.0.atoms.Cu.occ": 1.0,
+                               "phases.1.atoms.Ni.occ": 1.0}
     value = sum(c * s.phases[int(p.split(".")[1])].scale.value for p, c in row.terms)
     assert value == pytest.approx(ratio - 1.5, rel=1e-12)
     assert row.label == "Cu/(Ni) = 1.5"
@@ -338,10 +338,10 @@ def test_freeing_an_occupancy_the_coefficients_read_is_reported(separate_pattern
     ref = Refinement(_pair(SEPARATE, (8e-4, 8e-4), [_ratio_row(SEPARATE, ratio, 0.02)]),
                      _instrument(), history=False)
     res = ref.run_stage(separate_pattern,
-                        Stage("occ", [*STAGE, "phases.1.atoms.0.occ"]))
+                        Stage("occ", [*STAGE, "phases.1.atoms.Ni.occ"]))
     (d,) = [d for d in res.diagnostics if d.code == "LINEAR_RESTRAINT_STALE"]
-    assert d.where == ["restraints.0", "phases.1.atoms.0.occ"]
-    assert "phases.1.atoms.0.occ 1 -> " in d.message
+    assert d.where == ["restraints.0", "phases.1.atoms.Ni.occ"]
+    assert "phases.1.atoms.Ni.occ 1 -> " in d.message
     quiet = _fit(SEPARATE, separate_pattern, [_ratio_row(SEPARATE, ratio, 0.02)])
     assert not [d for d in quiet.diagnostics if d.code == "LINEAR_RESTRAINT_STALE"]
 
@@ -351,9 +351,9 @@ def test_a_small_move_prints_two_numbers_that_differ():
     from tests.silence import _linear_stale
 
     (d,) = _linear_stale(1.0 - 3e-6)
-    assert "phases.0.atoms.0.occ 1 -> 0.999997)" in d.message
+    assert "phases.0.atoms.Cu.occ 1 -> 0.999997)" in d.message
     (d,) = _linear_stale(0.9)
-    assert "phases.0.atoms.0.occ 1 -> 0.9)" in d.message
+    assert "phases.0.atoms.Cu.occ 1 -> 0.9)" in d.message
 
 
 def test_an_occupancy_an_earlier_stage_moved_is_still_reported(separate_pattern):
@@ -362,7 +362,7 @@ def test_an_occupancy_an_earlier_stage_moved_is_still_reported(separate_pattern)
     _, ratio = _truth(SEPARATE)
     ref = Refinement(_pair(SEPARATE, (8e-4, 8e-4), [_ratio_row(SEPARATE, ratio, 0.02)]),
                      _instrument(), history=False)
-    ref.run_stage(separate_pattern, Stage("occ", [*STAGE, "phases.1.atoms.0.occ"]))
+    ref.run_stage(separate_pattern, Stage("occ", [*STAGE, "phases.1.atoms.Ni.occ"]))
     res = ref.run_stage(separate_pattern, Stage("scales", STAGE))
     assert [d.code for d in res.diagnostics].count("LINEAR_RESTRAINT_STALE") == 1
 
@@ -462,17 +462,17 @@ def test_a_tied_occupancy_that_did_not_move_is_not_stale(separate_pattern, cu):
         biso=P(value=0.5), occ=P(value=round(1.0 - cu, 6))))
     s.restraints = [elemental_ratio_restraint(s, "Cu", "Ni", 1.5, sigma=0.05)]
     ref = Refinement(s, _instrument(), history=False)
-    ref.tie("phases.0.atoms.1.occ", {"phases.0.atoms.0.occ": -1.0}, offset=1.0)
+    ref.tie("phases.0.atoms.Ni2.occ", {"phases.0.atoms.Cu.occ": -1.0}, offset=1.0)
     assert _stale(ref.run_stage(separate_pattern, Stage("scales", STAGE))) == []
     # the same tie, its source refined: both occupancies moved and are named
     (d,) = _stale(ref.run_stage(separate_pattern, Stage(
-        "occ", [*STAGE, "phases.0.atoms.0.occ"])))
-    assert d.where == ["restraints.0", "phases.0.atoms.0.occ", "phases.0.atoms.1.occ"]
+        "occ", [*STAGE, "phases.0.atoms.Cu.occ"])))
+    assert d.where == ["restraints.0", "phases.0.atoms.Cu.occ", "phases.0.atoms.Ni2.occ"]
 
 
 def test_a_row_of_weight_zero_held_nothing_and_is_not_stale(separate_pattern):
     """The finding says the fit was held to the row; at weight 0 it was not."""
-    stage = Stage("occ", [*STAGE, "phases.0.atoms.0.occ"])
+    stage = Stage("occ", [*STAGE, "phases.0.atoms.Cu.occ"])
     for weight, n in ((0.0, 0), (1.0, 1)):
         row = elemental_ratio_restraint(_pair(SEPARATE), "Cu", "Ni", 1.5, 0.05,
                                         weight=weight)
@@ -509,10 +509,10 @@ def test_a_joint_fit_tells_a_stale_row_on_each_patterns_own_list(separate_patter
         return JointRefinement(s, [_instrument(), _instrument()]).fit(
             [separate_pattern, separate_pattern], plan=plan, telemetry=False)
 
-    moved = joint([*STAGE, "phases.1.atoms.0.occ"])
+    moved = joint([*STAGE, "phases.1.atoms.Ni.occ"])
     for h in moved.patterns:
         (d,) = [d for d in h.diagnostics if d.code == "LINEAR_RESTRAINT_STALE"]
-        assert d.where[0] == "restraints.0" and "phases.1.atoms.0.occ" in d.where[1:]
+        assert d.where[0] == "restraints.0" and "phases.1.atoms.Ni.occ" in d.where[1:]
     quiet = joint(STAGE)
     assert not [d for h in quiet.patterns for d in h.diagnostics
                 if d.code == "LINEAR_RESTRAINT_STALE"]
@@ -536,7 +536,7 @@ def test_a_time_of_flight_bank_refuses_a_structure_level_row():
 def _held_pair() -> Structure:
     return _pair(SEPARATE, restraints=[LinearRestraint(
         terms=[("phases.0.scale", 1.0), ("phases.1.scale", -1.0)], sigma=1e-4,
-        occupancies={"phases.1.atoms.0.occ": 1.0})])
+        occupancies={"phases.1.atoms.Ni.occ": 1.0})])
 
 
 def _beside_a_pawley_phase(terms, **row) -> Refinement:
@@ -592,7 +592,7 @@ def test_the_way_out_of_a_held_row_runs_as_printed(separate_pattern, held):
     """The two fields change together or not at all: ``intensities`` alone raised
     on a phase that still carried its table, in either order."""
     s = _pair(SEPARATE, (8e-4, 8e-4), [LinearRestraint(
-        terms=[("phases.0.atoms.0.occ", 1.0)], target=1.0, sigma=1e-3)])
+        terms=[("phases.0.atoms.Cu.occ", 1.0)], target=1.0, sigma=1e-3)])
     s.phases[0] = s.phases[0].model_copy(update={
         "intensities": held, "extracted_intensities": ExtractedIntensities(
             hkl=[(1, 1, 1)], f_squared=[10.0]) if held == "extracted" else None})
@@ -645,9 +645,9 @@ def test_a_scale_that_follows_a_value_nothing_refines_is_as_held(separate_patter
 
     # the source a stage frees by glob and fixes again by name is not refined
     ref = _tied_then_pawley(
-        [("phases.0.scale", 1.0), ("phases.1.atoms.0.occ", -1.0)],
+        [("phases.0.scale", 1.0), ("phases.1.atoms.Ni.occ", -1.0)],
         lambda ref: ref.tie("phases.0.scale", "phases.1.scale", scale=1.0))
-    stage = Stage("s", [*STAGE, "phases.1.atoms.0.occ"], turn_off=["phases.1.scale"])
+    stage = Stage("s", [*STAGE, "phases.1.atoms.Ni.occ"], turn_off=["phases.1.scale"])
     with pytest.raises(ValueError, match="names phases.0.scale, which this fit holds"):
         ref.run_stage(separate_pattern, stage)
 

@@ -51,7 +51,7 @@ def fit_with(n_terms, humps):
 bisos = {}
 for label, n_terms, humps in [("3 terms", 3, []), ("3 terms + hump", 3, [halo()]),
                               ("6 terms", 6, [])]:
-    biso = bisos[label] = fit_with(n_terms, humps).parameter("phases.0.atoms.0.biso")
+    biso = bisos[label] = fit_with(n_terms, humps).parameter("phases.0.atoms.Si.biso")
     print(f"{label:<15} Biso {biso.value:.3f} ± {biso.stderr:.3f} Å²")
 # guide: end
 

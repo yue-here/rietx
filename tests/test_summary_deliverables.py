@@ -139,7 +139,7 @@ def test_magnetic_says_when_the_fit_refined_no_moment(fitted):
 
 def test_magnetic_prints_the_moment_rows_and_the_stage_holds(fitted):
     _ref, result, _report = fitted
-    site = "phases.0.atoms.0"
+    site = "phases.0.atoms.La"
     moments = [RefinedParameter(path=f"{site}.moment.dof0", value=3.09, stderr=0.01),
                RefinedParameter(path=f"{site}.moment.dof1", value=0.95, stderr=0.02)]
     last = result.stages[-1].model_copy(update={
@@ -160,7 +160,7 @@ def test_cell_reads_only_the_exchange_rows_that_name_a_cell(fitted):
     from rietx.schemas.results import ExchangeRow
 
     _ref, result, _report = fitted
-    rows = [ExchangeRow(held="phases.0.atoms.0.biso", r2=0.99,
+    rows = [ExchangeRow(held="phases.0.atoms.La.biso", r2=0.99,
                         partners={"phases.0.scale": 0.9}),
             ExchangeRow(held="instrument.geometry.sample_displacement", r2=0.98,
                         partners={"phases.0.cell.a": 0.9, "instrument.zero_shift": 0.8})]

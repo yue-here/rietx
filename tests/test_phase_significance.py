@@ -480,9 +480,9 @@ def test_only_the_partner_scales_leave_the_marginal():
     beside it or not; one moving this phase's scale too stays, and so does
     every other kind of column."""
     free = ["phases.0.scale", "phases.1.scale", "phases.1.cell.a", "vars.s",
-            "phases.0.atoms.0.biso", "vars.k"]
+            "phases.0.atoms.La.biso", "vars.k"]
     reach = {"vars.s": ["phases.0.scale", "phases.1.scale"],
-             "vars.k": ["phases.0.atoms.0.biso", "phases.2.scale"]}
+             "vars.k": ["phases.0.atoms.La.biso", "phases.2.scale"]}
     assert _refine._significance_columns(free, [], reach, 0) == [
         "phases.0.scale", "phases.1.cell.a", "vars.s"]
     assert _refine._significance_columns(free, [], reach, 1) == [

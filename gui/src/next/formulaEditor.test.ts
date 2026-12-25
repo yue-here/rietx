@@ -16,11 +16,11 @@ const row = (path: string, value: number, extra: Record<string, unknown> = {}) =
 });
 const ROWS = [
   row("phases.0.scale", 1.2),
-  row("phases.0.atoms.0.biso", 0.31),
-  row("phases.0.atoms.1.biso", 0.4, {
+  row("phases.0.atoms.La.biso", 0.31),
+  row("phases.0.atoms.B.biso", 0.4, {
     tie: { terms: [["vars.Bm", 1]], const: 0, user: true, expression: null },
     refinable: false, held_because: "tied" }),
-  row("phases.0.atoms.1.occ", 1.0),
+  row("phases.0.atoms.B.occ", 1.0),
   row("vars.Bm", 0.4, { lo: 0, hi: 5 }),
 ];
 const STRUCTURE = { phases: [{ name: "LaB6", space_group: "P m -3 m",
@@ -135,12 +135,12 @@ describe("the formula editor (WP-2378 row 94)", () => {
     await panel();
     await open("phases.0.scale");
     await type("= 2*");
-    ink("phases.0.atoms.0.biso").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    ink("phases.0.atoms.0.biso").click();
+    ink("phases.0.atoms.La.biso").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    ink("phases.0.atoms.La.biso").click();
     await settle();
     expect(editor().value).toBe("= 2*La.biso");
-    expect(ink("phases.0.atoms.0.biso").classList.contains("ref")).toBe(true);
-    expect(ink("phases.0.atoms.1.occ").classList.contains("ref")).toBe(false);
+    expect(ink("phases.0.atoms.La.biso").classList.contains("ref")).toBe(true);
+    expect(ink("phases.0.atoms.B.occ").classList.contains("ref")).toBe(false);
     expect(document.querySelector("section.params")!.classList.contains("fxmode")).toBe(true);
   });
 
@@ -167,7 +167,7 @@ describe("the formula editor (WP-2378 row 94)", () => {
     checkFormula.mockRejectedValueOnce(new ApiError(400, { error: {
       code: "PARAMETER_IN_FORMULA",
       message: "La.biso is a parameter. A formula that is not linear may name user variables only.",
-      where: ["phases.0.scale", "phases.0.atoms.0.biso"] } }));
+      where: ["phases.0.scale", "phases.0.atoms.La.biso"] } }));
     await type("= La.biso * La.biso");
     await key("Enter");
     button(popover(), "Make La.biso a user variable").click();
@@ -176,7 +176,7 @@ describe("the formula editor (WP-2378 row 94)", () => {
                                                   { La_biso: { value: 0.31 } });
     expect((app as any).draft()).toMatchObject({
       variables: { La_biso: { value: 0.31 } },
-      ties: { "phases.0.atoms.0.biso": "= La_biso", "phases.0.scale": "= La_biso * La_biso" } });
+      ties: { "phases.0.atoms.La.biso": "= La_biso", "phases.0.scale": "= La_biso * La_biso" } });
   });
 
   it("makes several picked values equal, the first in table order the source", async () => {
@@ -188,22 +188,22 @@ describe("the formula editor (WP-2378 row 94)", () => {
       ink(path).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, ctrlKey: true }));
       ink(path).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
     };
-    pick("phases.0.atoms.1.occ");
-    pick("phases.0.atoms.0.biso");
+    pick("phases.0.atoms.B.occ");
+    pick("phases.0.atoms.La.biso");
     await settle();
-    await open("phases.0.atoms.0.biso");
+    await open("phases.0.atoms.La.biso");
     expect(popover().textContent).toContain("2 values");
     button(popover(), "Make equal").click();
     await settle();
-    expect(p.draft().equal).toEqual({ "phases.0.atoms.1.occ": "phases.0.atoms.0.biso" });
+    expect(p.draft().equal).toEqual({ "phases.0.atoms.B.occ": "phases.0.atoms.La.biso" });
     // the follower shows its source's value until Apply
-    expect(ink("phases.0.atoms.1.occ").textContent!.replace(/\s/g, "")).toBe("0.31");
+    expect(ink("phases.0.atoms.B.occ").textContent!.replace(/\s/g, "")).toBe("0.31");
     patchParams.mockResolvedValueOnce({ parameters: ROWS, n_free: 0, changed: { equal: [
-      { source: "phases.0.atoms.0.biso", followers: ["phases.0.atoms.1.occ"], untied: [] }] } });
+      { source: "phases.0.atoms.La.biso", followers: ["phases.0.atoms.B.occ"], untied: [] }] } });
     expect(await p.apply()).toBe(true);
     expect(patchParams.mock.calls[0][0]).toMatchObject({
-      equal: [["phases.0.atoms.0.biso", "phases.0.atoms.1.occ"]] });
-    expect(lines).toContain('ref.tie_equal(["phases.0.atoms.1.occ"], source="phases.0.atoms.0.biso")');
+      equal: [["phases.0.atoms.La.biso", "phases.0.atoms.B.occ"]] });
+    expect(lines).toContain('ref.tie_equal(["phases.0.atoms.B.occ"], source="phases.0.atoms.La.biso")');
   });
 
   it("says who follows a value, and how many values use a variable", async () => {

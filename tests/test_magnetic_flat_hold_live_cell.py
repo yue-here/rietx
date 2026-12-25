@@ -52,7 +52,7 @@ from rietx.schemas.structure import Atom, Cell, Moment, Phase
 
 LAM = 1.886
 TT = np.arange(5.0, 160.0, 0.05)
-SITE = "phases.0.atoms.0"
+SITE = "phases.0.atoms.Ni"
 MOMENT = f"{SITE}.moment"
 A = "phases.0.parent_cell.cell.a"
 ALPHA = "phases.0.parent_cell.cell.alpha"

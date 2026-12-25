@@ -151,7 +151,7 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
 
 ## The `.rxt` document
 
-`src/rietx/gui/textdoc.py` (`rxt 1`), `lib/rxt.ts`, `lib/sync.ts`, `next/Text.svelte`.
+`src/rietx/gui/textdoc.py` (`rxt 2`), `lib/rxt.ts`, `lib/sync.ts`, `next/Text.svelte`.
 
 - **A delta is diffed against the live project, never against the old text** (WP-1009).
   `render` → `parse` → `changes` → `apply`. An untouched document emits no verbs. A
@@ -428,7 +428,7 @@ Each was found in a browser, and jsdom cannot see it.
 - **A flag is set beside the value it is about** (WP-1214), in the same
   `PATCH /api/params` as the value edits and before the model patches.
 - **A vary key is a path or a glob** (WP-1215): a site's DOFs are freed together as
-  `phases.i.atoms.j.dof.*`, one node; a group that disagrees draws `indeterminate`.
+  `phases.0.atoms.O1.dof.*`, one node; a group that disagrees draws `indeterminate`.
 - **A field's parameter path is not always its model path prefixed** (WP-1214):
   `Field.param` carries it and `fieldParam` is what every lookup asks.
 - **The plan resolution is the real verb** (WP-1208): `GET /api/plan/resolve` runs

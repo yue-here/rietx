@@ -324,7 +324,7 @@ def test_a_plan_freeing_what_the_converged_fit_held_runs_staged(zincite):
         res = zincite.ref.fit(zincite.inputs.data, plan=plan, **zincite.kw)
     assert _declared(res) == [s.name for s in plan.stages]
     line = _summary_plan_line(zincite.ref)
-    assert "in stages, because this fit frees phases.0.atoms.0.dof.0" in line, line
+    assert "in stages, because this fit frees phases.0.atoms.O.dof.0" in line, line
     assert "which the last fit held" in line
 
     # that answer freed the coordinates, so fitting it again is a re-fit

@@ -88,8 +88,8 @@ def test_a_step_writes_the_files_its_fit_wrote(build, mode, stages, tmp_path):
 def test_a_tie_and_a_fixed_parameter_come_back_in_the_files(tmp_path):
     structure, instrument, data = _inputs(build_fap_inputs)
     ref = rx.Refinement(structure, instrument)
-    ref.tie_equal(["phases.0.atoms.5.biso", "phases.0.atoms.6.biso"])
-    ref.set_vary("phases.0.atoms.0.biso", False)
+    ref.tie_equal(["phases.0.atoms.O6.biso", "phases.0.atoms.O7.biso"])
+    ref.set_vary("phases.0.atoms.CA1.biso", False)
     ref.fit(data, plan="mccusker_default")
     distances = ref.geometry().distances
     wrote = _files(ref, tmp_path)

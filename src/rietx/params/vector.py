@@ -576,9 +576,12 @@ def retired_spelling(path: str) -> str | None:
 def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]:
     """The ``turn_on`` entries that name nothing in ``known`` and can be wrong.
 
-    Two kinds, both the caller's mistake and never a healthy plan's miss
-    (WP-1414): a literal no entry has (:func:`is_literal_path`), and a pattern
-    under a retired spelling (:func:`retired_spelling`) that matches nothing.
+    Three kinds, each the caller's mistake and never a healthy plan's miss
+    (WP-1414): a literal no entry has (:func:`is_literal_path`), a pattern
+    under a retired spelling (:func:`retired_spelling`) that matches nothing,
+    and a pattern over one named atom that no phase has
+    (``phases.0.atoms.O5.dof.*``), which a plan holds after the atom was
+    renamed or removed (WP-2140).
     Any other pattern matching nothing stays out, because that is how the
     shipped plans reach a component a model may not declare.  A retired
     pattern that does match something (a ``vars.background_peaks`` the
@@ -591,6 +594,8 @@ def unknown_paths_among(path_globs: Iterable[str], known: set[str]) -> list[str]
     def unknown(g: str) -> bool:
         if is_literal_path(g):
             return g not in known
+        if (atom := _atom_paths.head(g)) is not None:
+            return not any(p.startswith(atom + ".") for p in known)
         return (retired_spelling(g) is not None
                 and not any(fnmatch.fnmatchcase(p, g) for p in known))
 
@@ -1079,7 +1084,7 @@ def size_cap_hi(name: str, value: float, hi: float, cap: float) -> float:
 
 
 def _tie_text(tie: AffineTie) -> str:
-    """``2·phases.0.atoms.0.biso + 0.5`` — a tie in the spelling a caller wrote."""
+    """``2·phases.0.atoms.O1.biso + 0.5`` — a tie in the spelling a caller wrote."""
     parts = [f"{coeff:g}\u00b7{src}" for src, coeff in tie.terms]
     if tie.const:
         parts.append(f"{tie.const:g}")
@@ -1429,6 +1434,10 @@ class ParameterTable:
     def __init__(self, structure: Structure, instrument: Instrument, *,
                  joint: bool = False,
                  site_positions: Mapping[str, np.ndarray] | None = None):
+        # a label assigned in place (``phase.atoms[4].label = "O3"``) runs no
+        # validator, and two atoms on one path would share every edit (WP-2140)
+        for phase in structure.phases:
+            phase._refuse_repeated_labels()
         #: atom base path → the position its site symmetry is read at, for an
         #: atom whose stored coordinates say another.  A fit builds one table,
         #: at its start, so an atom it carried onto a special position keeps
@@ -1497,7 +1506,7 @@ class ParameterTable:
         #: beside :class:`Entry` rather than in it, because ``Entry`` mirrors
         #: ``ParameterRow`` field for field.
         self._units: dict[str, str | None] = {}
-        #: atom base path (``phases.0.atoms.2``) → the orthonormal frame of
+        #: atom base path (``phases.0.atoms.O3``) → the orthonormal frame of
         #: that site's allowed moment subspace, in crystal-axis rows.  Built
         #: here from the declared cell, rebuilt at every stage start by
         #: :meth:`reframe_moments` from the cell that stage starts from, and
@@ -3973,7 +3982,7 @@ class ParameterTable:
         """Append a synthetic parameter (e.g. a Wyckoff displacement DOF).
 
         Synthetic paths must not collide with existing entries; pick names
-        outside the model tree, e.g. ``phases.0.atoms.2.dof.0``.  ``unit`` is
+        outside the model tree, e.g. ``phases.0.atoms.O3.dof.0``.  ``unit`` is
         recorded as :meth:`_add` records a model parameter's, so a named
         variable sized like the width it replaces gets that width's floor seed.
         """
@@ -5360,6 +5369,7 @@ class ParameterTable:
         # ``vary=True`` is a claim rather than a broad sweep, and is refused
         # loudly instead — at the solve, by
         # :meth:`check_wavelength_against_cell`.
+        self.refuse_numbered(path_globs)
         lam_paths = self._wavelength_paths()
         globs = _split_globs(path_globs)
         if self._origin_held:
@@ -5392,6 +5402,17 @@ class ParameterTable:
         if vary and self._distortion:
             self._refuse_unseeded_distortion()
         return hits
+
+    def refuse_numbered(self, path_globs: Iterable[str], *, past_end: bool = False) -> None:
+        """Refuse a path or glob that names an atom by its place (WP-2140).
+
+        A verb and a plan ask before any work.  Asked again here, since every
+        plan frees through this table and a place would match nothing without a
+        word.  A place past the end is a path the model lacks, for a plan's
+        ``STAGE_PATH_UNKNOWN`` to report.
+        """
+        _atom_paths.refuse_numbered(
+            path_globs, [p[2] for p in self.numbered_from.phases], past_end=past_end)
 
     @staticmethod
     def _glob_reaches(e: Entry, globs: _Globs, vary: bool) -> bool:
@@ -5460,6 +5481,7 @@ class ParameterTable:
         about any other family gets exactly ``set_vary``'s answer (WP-1343,
         for a plan check that runs before the stage does).
         """
+        self.refuse_numbered(path_globs)
         globs = _split_globs(path_globs)
         return [e.path for e in self._reachable_rows(globs)
                 if self._glob_reaches(e, globs, True)
@@ -5496,8 +5518,8 @@ class ParameterTable:
         answers "what did this free", and an empty list is the same answer for
         a pattern that legitimately matched nothing, for a row declined as
         locked, tied or held, and for a path that does not exist.  Only the
-        last is the caller's mistake, and only a literal or a retired spelling
-        can be seen to make it (:func:`unknown_paths_among`), so this reports
+        last is the caller's mistake, and only a literal, a retired spelling
+        or a named atom can be seen to make it (:func:`unknown_paths_among`), so this reports
         exactly those: a declined row *was* found, and
         ``ParameterRow.held_because`` says why.
 

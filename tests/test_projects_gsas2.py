@@ -240,7 +240,7 @@ def test_the_x_flag_is_read_through_the_site_symmetry(pbso4):
     assert pb.x.vary is None and pb.z.vary is None
     refinement = rx.Refinement(structure, rx.Instrument.bragg_brentano())
     free = {row.path for row in refinement.parameters() if row.refinable}
-    assert any(p.startswith("phases.0.atoms.0.dof") for p in free)
+    assert any(p.startswith("phases.0.atoms.Pb1.dof") for p in free)
 
 
 def test_the_phase_scale_is_a_start_value_and_the_file_s_stays_on_the_model(pbso4):
@@ -1072,7 +1072,7 @@ def test_a_substituted_ion_is_written_neutral_and_named(tmp_path, species,
     assert rx.Structure.from_cif(out).phases[0].atoms[0].species == back
     rows = [d for d in found if d.code == "GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL"]
     assert [d.where for d in rows] == (
-        [["phases.0.atoms.0.species"]] if named else [])
+        [["phases.0.atoms.A1.species"]] if named else [])
 
 
 @pytest.mark.parametrize("species, respelled", [
@@ -1089,7 +1089,7 @@ def test_a_deuterium_site_is_named_with_gsas2s_own_b(species, respelled):
         assert rows == []
         return
     (row,) = rows
-    assert row.level == "info" and row.where == ["phases.0.atoms.0"]
+    assert row.level == "info" and row.where == ["phases.0.atoms.A1"]
     assert "6.681" in row.message and "6.671" in row.message
     assert ("respelled from 2H" in row.message) is respelled
 
@@ -1102,7 +1102,7 @@ def test_a_species_gsas2_would_import_as_another_element_is_refused(tmp_path,
                                                                     species, match):
     with pytest.raises(ValueError, match=match) as exc:
         rx.write_gsas2_phase_cif(_one_site(species), tmp_path / "bad.cif")
-    assert "phases.0.atoms.0 ('A1')" in str(exc.value)
+    assert "phases.0.atoms.A1 ('A1')" in str(exc.value)
     if "isotope" in match:
         assert "General" in str(exc.value) and "Isotope" in str(exc.value)
     assert not (tmp_path / "bad.cif").exists()

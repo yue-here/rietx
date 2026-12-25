@@ -22,7 +22,7 @@ structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 structure.phases[0].restraints = [
     BondRestraint(atom_i="P3", atom_j="O5", target=1.54, sigma=0.01),
     AngleRestraint(atom_i="O5", atom_j="P3", atom_k="O6", target_deg=109.47, sigma=1.0),
-    ValueRestraint(path="phases.0.atoms.3.biso", target=1.0, sigma=0.2),
+    ValueRestraint(path="phases.0.atoms.F4.biso", target=1.0, sigma=0.2),
 ]
 ```
 
@@ -34,8 +34,8 @@ structure.phases[0].restraints = [
 
 The atom fields are site labels, `Atom.label`, so a restraint stays on its atoms when the atom list changes.
 A label the phase does not have is refused, and the message names the closest one.
-A parameter's name still counts the atom from 0: `phases.0.atoms.3.biso` belongs to the fourth atom of the list.
-A file saved while restraints numbered their atoms opens with the labels in place.
+A parameter's name holds the label too: `phases.0.atoms.F4.biso` is the Biso of the atom labelled F4.
+A file saved while restraints and names numbered their atoms opens with the labels in place.
 
 ## Choose sigma
 

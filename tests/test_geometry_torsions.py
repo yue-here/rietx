@@ -80,8 +80,8 @@ def dihedral_from_values(values: dict, ip: int, rows) -> float:
     """
     cell = gemmi.UnitCell(*(values[f"phases.{ip}.cell.{k}"] for k in CELL_NAMES))
     pts = []
-    for j, (rot, tran) in rows:
-        frac = np.array([values[f"phases.{ip}.atoms.{j}.{c}"] for c in "xyz"])
+    for lab, (rot, tran) in rows:
+        frac = np.array([values[f"phases.{ip}.atoms.{lab}.{c}"] for c in "xyz"])
         img = rot @ frac + tran
         pts.append(np.array(cell.orthogonalize(gemmi.Fractional(*img)).tolist()))
     b1, b2, b3 = pts[1] - pts[0], pts[2] - pts[1], pts[3] - pts[2]
@@ -152,8 +152,6 @@ def _torsion_mc(structure, table, theta, sd, corr, request, seed, n_draws):
     symops = [(np.array(op.rot, float) / gemmi.Op.DEN,
                np.array(op.tran, float) / gemmi.Op.DEN)
               for op in gemmi.SpaceGroup(structure.phases[0].space_group).operations()]
-    phase = structure.phases[0]
-    labels = [a.label for a in phase.atoms]
 
     def rows_of(entry):
         out = []
@@ -165,7 +163,7 @@ def _torsion_mc(structure, table, theta, sd, corr, request, seed, n_draws):
                 k, klm = code.split("_")
                 rot, tran = symops[int(k) - 1]
                 tran = tran + np.array([int(ch) - 5 for ch in klm], float)
-            out.append((labels.index(lab), (rot, tran)))
+            out.append((lab, (rot, tran)))
         return out
 
     entries = [rows_of(e) for e in request.torsions]
@@ -481,7 +479,7 @@ def test_a_torsion_esd_does_not_depend_on_the_order_atoms_are_listed():
         table.set_vary(["*"], False)
         table.set_vary(["phases.0.atoms.*.dof.*"], True)
         # one physical covariance: σ per atom label, so reordering moves it
-        sd = np.array([1e-3 * (1 + order[int(p.split(".")[3])] % 3)
+        sd = np.array([1e-3 * (1 + labs.index(p.split(".")[3]) % 3)
                        for p in table.free_paths])
         sites = [compile_phase_sites(p) for p in structure.phases]
         req = GeometryRequest(torsions=[("A", "B", "C", "D")])

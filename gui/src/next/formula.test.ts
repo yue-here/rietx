@@ -9,27 +9,27 @@ const two = { labels: [["La", "O1"], ["O1", "Si"]], variables: new Set<string>()
 
 describe("the hint's examples (the maintainer's question of 2026-12-17)", () => {
   it("names another atom of the phase, since a value cannot follow itself", () => {
-    expect(formulaExamples("phases.0.atoms.0.biso", one)).toEqual(["2*B.biso", "1 - B.occ"]);
-    expect(formulaExamples("phases.0.atoms.1.occ", one)).toEqual(["2*La.biso", "1 - La.occ"]);
+    expect(formulaExamples("phases.0.atoms.La.biso", one)).toEqual(["2*B.biso", "1 - B.occ"]);
+    expect(formulaExamples("phases.0.atoms.B.occ", one)).toEqual(["2*La.biso", "1 - La.occ"]);
   });
 
   it("names the phase's first atom for any other value, as the reader names it", () => {
     expect(formulaExamples("phases.0.cell.a", one))
       .toEqual(["2*La.biso", "(La.biso + B.biso)/2", "1 - La.occ"]);
-    expect(formulaExamples("phases.1.atoms.0.biso", two))
+    expect(formulaExamples("phases.1.atoms.O1.biso", two))
       .toEqual(["2*Si.biso", "1 - Si.occ"]);
   });
 
   it("shows a sum of two parameters where the phase has two other atoms (round 3)", () => {
     const three = { labels: [["CA1", "CA2", "P3"]], variables: new Set<string>() };
-    expect(formulaExamples("phases.0.atoms.2.biso", three))
+    expect(formulaExamples("phases.0.atoms.P3.biso", three))
       .toEqual(["2*CA1.biso", "(CA1.biso + CA2.biso)/2", "1 - CA1.occ"]);
-    expect(formulaExamples("phases.0.atoms.0.occ", three))
+    expect(formulaExamples("phases.0.atoms.CA1.occ", three))
       .toEqual(["2*CA2.biso", "(CA2.biso + P3.biso)/2", "1 - CA2.occ"]);
   });
 
   it("gives none where there is no other atom to name", () => {
-    expect(formulaExamples("phases.0.atoms.0.biso", { labels: [["La"]], variables: new Set<string>() }))
+    expect(formulaExamples("phases.0.atoms.La.biso", { labels: [["La"]], variables: new Set<string>() }))
       .toBeNull();
     expect(formulaExamples("instrument.zero", { labels: [], variables: new Set<string>() })).toBeNull();
   });
@@ -38,19 +38,19 @@ describe("the hint's examples (the maintainer's question of 2026-12-17)", () => 
 describe("the names a formula uses (WP-2378 row 94)", () => {
   it("writes the shortest name the server's reader takes back", () => {
     expect(formulaName("vars.Bm", one)).toBe("Bm");
-    expect(formulaName("phases.0.atoms.0.biso", one)).toBe("La.biso");
+    expect(formulaName("phases.0.atoms.La.biso", one)).toBe("La.biso");
     expect(formulaName("phases.0.cell.a", one)).toBe("cell.a");
     expect(formulaName("instrument.zero", one)).toBe("instrument.zero");
   });
 
   it("keeps the full path where a short name is ambiguous", () => {
     // O1 is in both phases, and with two phases nothing drops its prefix
-    expect(formulaName("phases.1.atoms.0.occ", two)).toBe("phases.1.atoms.0.occ");
-    expect(formulaName("phases.1.atoms.1.occ", two)).toBe("Si.occ");
+    expect(formulaName("phases.1.atoms.O1.occ", two)).toBe("phases.1.atoms.O1.occ");
+    expect(formulaName("phases.1.atoms.Si.occ", two)).toBe("Si.occ");
     expect(formulaName("phases.0.scale", two)).toBe("phases.0.scale");
     // a label that is not one word cannot be read back as a name
-    expect(formulaName("phases.0.atoms.0.biso", { labels: [["O1'"]], variables: new Set<string>() }))
-      .toBe("atoms.0.biso");
+    expect(formulaName("phases.0.atoms.1a.biso", { labels: [["1a"]], variables: new Set<string>() }))
+      .toBe("atoms.1a.biso");
     // a bare word that is a variable's name would read as the variable
     expect(formulaName("phases.0.scale", { ...one, variables: new Set(["scale"]) }))
       .toBe("phases.0.scale");
@@ -95,9 +95,9 @@ describe("an instrument value's short name (Yue, 2026-12-18)", () => {
 describe("a stored tie, written back as its formula", () => {
   it("spells each tie the way a person would type it", () => {
     expect(tieFormula({ terms: [["vars.Bm", 1]], const: 0 }, one)).toBe("= Bm");
-    expect(tieFormula({ terms: [["phases.0.atoms.0.occ", -1]], const: 1 }, one))
+    expect(tieFormula({ terms: [["phases.0.atoms.La.occ", -1]], const: 1 }, one))
       .toBe("= 1 - La.occ");
-    expect(tieFormula({ terms: [["vars.Bm", 2], ["phases.0.atoms.0.biso", -0.5]], const: 0 }, one))
+    expect(tieFormula({ terms: [["vars.Bm", 2], ["phases.0.atoms.La.biso", -0.5]], const: 0 }, one))
       .toBe("= 2*Bm - 0.5*La.biso");
     expect(tieFormula({ expression: "Bm * exp(Bm)" }, one)).toBe("= Bm * exp(Bm)");
   });
@@ -113,7 +113,7 @@ describe("a stored tie, written back as its formula", () => {
 });
 
 describe("the formula editor's names (WP-2378, the prototype's round 10b)", () => {
-  const known = new Set(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso", "phases.0.atoms.1.occ",
+  const known = new Set(["phases.0.atoms.La.biso", "phases.0.atoms.B.biso", "phases.0.atoms.B.occ",
                          "phases.0.cell.a", "phases.0.scale", "instrument.zero", "vars.Bm"]);
   const ctx = { ...one, known };
 
@@ -122,25 +122,25 @@ describe("the formula editor's names (WP-2378, the prototype's round 10b)", () =
     expect(resolveName("phases.0.cell.a", ctx)).toBe("phases.0.cell.a");
     expect(resolveName("cell.a", ctx)).toBe("phases.0.cell.a");
     expect(resolveName("zero", ctx)).toBe("instrument.zero");
-    expect(resolveName("La.biso", ctx)).toBe("phases.0.atoms.0.biso");
-    expect(resolveName("la.biso", ctx)).toBe("phases.0.atoms.0.biso");   // case, where unique
+    expect(resolveName("La.biso", ctx)).toBe("phases.0.atoms.La.biso");
+    expect(resolveName("la.biso", ctx)).toBe("phases.0.atoms.La.biso");   // case, where unique
     expect(resolveName("Q.biso", ctx)).toBeNull();
     expect(resolveName("nothing", ctx)).toBeNull();
     // a label in two phases means nothing without its path
-    const both = { ...two, known: new Set(["phases.0.atoms.1.occ", "phases.1.atoms.0.occ"]) };
+    const both = { ...two, known: new Set(["phases.0.atoms.O1.occ", "phases.1.atoms.O1.occ"]) };
     expect(resolveName("O1.occ", both)).toBeNull();
   });
 
   it("finds the values a formula names, never a function's name", () => {
     expect([...namedPaths("= 1 - B.occ + 2*Bm", ctx)].sort())
-      .toEqual(["phases.0.atoms.1.occ", "vars.Bm"]);
+      .toEqual(["phases.0.atoms.B.occ", "vars.Bm"]);
     expect([...namedPaths("= exp(Bm)", ctx)]).toEqual(["vars.Bm"]);
     expect(namedPaths("0.5", ctx).size).toBe(0);   // a number names nothing
   });
 
   it("reads what a stored tie follows", () => {
-    expect([...tieSources({ terms: [["phases.0.atoms.0.biso", 1]] }, one.variables)])
-      .toEqual(["phases.0.atoms.0.biso"]);
+    expect([...tieSources({ terms: [["phases.0.atoms.La.biso", 1]] }, one.variables)])
+      .toEqual(["phases.0.atoms.La.biso"]);
     expect([...tieSources({ expression: "Bm * exp(Bm) + Bo" }, one.variables)]).toEqual(["vars.Bm"]);
   });
 
@@ -177,8 +177,8 @@ describe("the formula editor's names (WP-2378, the prototype's round 10b)", () =
     expect(variableFor("La.biso", new Set(["La_biso"]), new Set())).toBe("La_biso_");
     expect(variableFor("exp", new Set(), new Set(["exp"]))).toBe("exp_");
     // every spelling of the parameter, never a longer name nor a function
-    expect(renamePath("= La.biso * la.biso + phases.0.atoms.0.biso + La.biso2",
-                      "phases.0.atoms.0.biso", "La_biso", ctx))
+    expect(renamePath("= La.biso * la.biso + phases.0.atoms.La.biso + La.biso2",
+                      "phases.0.atoms.La.biso", "La_biso", ctx))
       .toBe("= La_biso * La_biso + La_biso + La.biso2");
     expect(renamePath("= exp(Bm)", "vars.Bm", "x", ctx)).toBe("= exp(x)");
     expect(hintValue(0.312345)).toBe("0.3123");

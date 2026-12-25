@@ -1,0 +1,131 @@
+{
+  "format_version": "1.7",
+  "package_version": "1.15.0.dev0",
+  "created_utc": "2026-12-25T16:08:45Z",
+  "updated_utc": "2026-12-25T16:08:45Z",
+  "patterns": [
+    {
+      "filename": "pbso4.xye",
+      "sha256": "b0aea3b6650fd73f90e36ad2e62aa930acd24756b2a001310af03cb80af6edf2",
+      "fingerprint": "eca3e996d7f95f51638e69bcef72bc39",
+      "reader": "xy",
+      "options": {},
+      "n_points": 500,
+      "two_theta_range": [
+        15.0,
+        94.84
+      ],
+      "has_sigma": true
+    }
+  ],
+  "plan": {
+    "stages": [
+      {
+        "name": "scale",
+        "turn_on": [
+          "phases.*.scale",
+          "instrument.background.*"
+        ],
+        "turn_off": [],
+        "max_iter": 100,
+        "ftol": null,
+        "lebail_cycles": 25000,
+        "lebail_tol": 1e-7,
+        "seed": 0.0,
+        "strain_seed": 0.0,
+        "restraint_weight_scale": 1.0,
+        "window_slack_deg": null,
+        "lorentz_window_tol": null
+      },
+      {
+        "name": "literal",
+        "turn_on": [
+          "phases.0.atoms.0.biso",
+          "phases.0.atoms.3.biso"
+        ],
+        "turn_off": [],
+        "max_iter": 100,
+        "ftol": null,
+        "lebail_cycles": 25000,
+        "lebail_tol": 1e-7,
+        "seed": 0.0,
+        "strain_seed": 0.0,
+        "restraint_weight_scale": 1.0,
+        "window_slack_deg": null,
+        "lorentz_window_tol": null
+      },
+      {
+        "name": "mixed",
+        "turn_on": [
+          "phases.0.atoms.[01].dof.*"
+        ],
+        "turn_off": [],
+        "max_iter": 100,
+        "ftol": null,
+        "lebail_cycles": 25000,
+        "lebail_tol": 1e-7,
+        "seed": 0.0,
+        "strain_seed": 0.0,
+        "restraint_weight_scale": 1.0,
+        "window_slack_deg": null,
+        "lorentz_window_tol": null
+      },
+      {
+        "name": "none",
+        "turn_on": [
+          "phases.0.atoms.O*.occ",
+          "phases.*.cell.*"
+        ],
+        "turn_off": [],
+        "max_iter": 100,
+        "ftol": null,
+        "lebail_cycles": 25000,
+        "lebail_tol": 1e-7,
+        "seed": 0.0,
+        "strain_seed": 0.0,
+        "restraint_weight_scale": 1.0,
+        "window_slack_deg": null,
+        "lorentz_window_tol": null
+      }
+    ],
+    "correlation_guard": 0.98,
+    "intermediate_ftol": 1e-6,
+    "lebail_passes": 1,
+    "phase_support_sigma": 3.0,
+    "closing_window_tol": null,
+    "shift_over_esd_tol": 0.1,
+    "intermediate_lorentz_window_tol": 0.01
+  },
+  "mode": "rietveld",
+  "two_theta_limits": null,
+  "excluded_regions": [],
+  "indexing": {
+    "search": {
+      "systems": null,
+      "centrings": null,
+      "min_d_axis": 2.0,
+      "max_d_axis": 25.0,
+      "min_volume": 15.0,
+      "max_volume": null,
+      "n_unindexed": null,
+      "n_search_lines": 20,
+      "k_sigma": 3.0,
+      "shift_allowance_deg": 0.0,
+      "shift_template": null,
+      "budget_seconds": 30.0,
+      "total_budget_seconds": null,
+      "preset": null,
+      "max_candidates": 12,
+      "seed": 0,
+      "prior_cells": null,
+      "prior_spacegroups": null
+    },
+    "engines": null,
+    "validate_candidates": true,
+    "check_top": null,
+    "formula": null,
+    "temperature": null
+  },
+  "history_file": "history.jsonl",
+  "ui": {}
+}

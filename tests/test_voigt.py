@@ -496,14 +496,14 @@ MANUAL_PATTERN_BIAS = {
     ("sample", 1e4): {
         "pct": {"phases.0.lor_size": -1.4, "phases.0.scale": 0.54},
         "esd": {"phases.0.lor_size": -2.1, "phases.0.scale": 1.6},
-        "below": {"phases.0.cell.a": 0.5, "phases.0.atoms.0.biso": 0.5,
-                  "phases.0.atoms.1.biso": 0.5},
+        "below": {"phases.0.cell.a": 0.5, "phases.0.atoms.La.biso": 0.5,
+                  "phases.0.atoms.B.biso": 0.5},
     },
     ("calib", 1e4): {
         "pct": {"instrument.profile.x": -5.8, "instrument.profile.w": 5.8},
-        "abs": {"instrument.profile.y": 0.0032, "phases.0.atoms.0.biso": -0.0090},
+        "abs": {"instrument.profile.y": 0.0032, "phases.0.atoms.La.biso": -0.0090},
         "esd": {"instrument.profile.x": -2.5, "instrument.profile.y": 1.7},
-        "below": {"instrument.profile.w": 1.0, "phases.0.atoms.0.biso": 1.0},
+        "below": {"instrument.profile.w": 1.0, "phases.0.atoms.La.biso": 1.0},
     },
     ("sample", 1e6): {
         "pct": {"phases.0.lor_size": -2.8},
@@ -573,7 +573,7 @@ def _tch_bias_on_a_voigt_pattern(case: str, counts: float):
                           sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
 
     truth = {"phases.0.scale": 5e-5 * k, "phases.0.cell.a": 4.1568,
-             "phases.0.atoms.0.biso": 0.36, "phases.0.atoms.1.biso": 0.28}
+             "phases.0.atoms.La.biso": 0.36, "phases.0.atoms.B.biso": 0.28}
     free = ["phases.*.scale", "phases.*.atoms.*.biso", "instrument.background.*"]
     if case == "sample":
         truth["phases.0.lor_size"] = _BIAS_LOR

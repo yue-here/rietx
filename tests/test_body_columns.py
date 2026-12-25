@@ -88,7 +88,7 @@ def test_a_body_column_meets_the_converged_difference(name):
 def _block(template, torsions=()):
     return RigidBodyBlock(
         phase_base="phases.0", body_base="phases.0.rigid_bodies.0",
-        atom_bases=[f"phases.0.atoms.{i}" for i in range(len(template))],
+        atom_bases=[f"phases.0.atoms.A{i}" for i in range(len(template))],
         template=np.asarray(template, dtype=np.float64), q0=np.array([1.0, 0, 0, 0]),
         torsions=torsions, angles=[0.0] * len(torsions))
 

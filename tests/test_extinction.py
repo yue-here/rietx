@@ -351,9 +351,9 @@ def test_jacobian_dof_adp_extinction_columns_match_fd_with_extinction_on():
 
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    free = ["phases.0.extinction", "phases.0.atoms.1.dof.0",
-            "phases.0.atoms.0.adp.0", "phases.0.atoms.0.adp.1",
-            "phases.0.atoms.1.adp.0", "phases.0.scale", "phases.0.cell.a"]
+    free = ["phases.0.extinction", "phases.0.atoms.O.dof.0",
+            "phases.0.atoms.Ti.adp.0", "phases.0.atoms.Ti.adp.1",
+            "phases.0.atoms.O.adp.0", "phases.0.scale", "phases.0.cell.a"]
     for p in free:
         assert table.set_vary([p], True), p
     model = compile_model(structure, ins, pattern, mode="rietveld",
@@ -970,7 +970,7 @@ def test_gating_leaves_the_structural_and_po_columns_bit_identical():
 
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    for path in ("phases.0.atoms.1.dof.0", "phases.0.atoms.0.adp.0",
+    for path in ("phases.0.atoms.O.dof.0", "phases.0.atoms.Ti.adp.0",
                  "phases.0.preferred_orientation.r"):
         assert table.set_vary([path], True), path
 
@@ -1206,8 +1206,8 @@ def test_the_forward_model_passes_the_phase_radiation(monkeypatch, neutron):
                           intensity=np.zeros_like(grid).tolist())
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    for p in ("phases.0.extinction", "phases.0.atoms.1.dof.0",
-              "phases.0.atoms.0.adp.0", "phases.0.scale",
+    for p in ("phases.0.extinction", "phases.0.atoms.O.dof.0",
+              "phases.0.atoms.Ti.adp.0", "phases.0.scale",
               "phases.0.preferred_orientation.r"):
         assert table.set_vary([p], True), p
     model = compile_model(structure, ins, pattern, mode="rietveld",

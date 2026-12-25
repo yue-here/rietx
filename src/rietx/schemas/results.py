@@ -2045,7 +2045,8 @@ class StageResult(Base):
     #: because that is how the shipped plans reach components a model may not
     #: declare, unless it is written under a spelling a release retired
     #: (``instrument.background_peaks.*``, WP-1102), which can only be a
-    #: rename the plan missed; nor is a row that exists and was declined (locked, tied or
+    #: rename the plan missed, or names one atom no phase has
+    #: (``phases.0.atoms.O5.dof.*``, WP-2140); nor is a row that exists and was declined (locked, tied or
     #: held), which :attr:`freed` omits and ``ParameterRow.held_because``
     #: explains.  On a joint fit, known means a bare path of some pattern or
     #: a scoped ``pattern.h.…`` one.  It feeds ``STAGE_PATH_UNKNOWN``.
@@ -2486,7 +2487,7 @@ _PATH_ROOTS = ("phases.", "instrument.", "vars.", "pattern.")
 
 def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
     """Whether a ``where`` path names a parameter one of ``globs`` matches, or
-    an object holding one: ``phases.0.atoms.0`` is the whole site, so a glob
+    an object holding one: ``phases.0.atoms.O1`` is the whole site, so a glob
     over its coordinates matches it once cut to the path's own depth.  A
     ``vars.`` name bears on every purpose, because which paths it drives is
     a fact of the table, not of the record (WP-1342's blind spot).  So does a

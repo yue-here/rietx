@@ -459,8 +459,8 @@ def test_every_analytic_column_matches_fd_with_roughness_on(block):
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
     free = ["phases.0.scale", "phases.0.cell.a",
-            "phases.0.atoms.1.dof.0", "phases.0.atoms.0.adp.0",
-            "phases.0.atoms.0.adp.1", "phases.0.atoms.1.adp.0",
+            "phases.0.atoms.O.dof.0", "phases.0.atoms.Ti.adp.0",
+            "phases.0.atoms.Ti.adp.1", "phases.0.atoms.O.adp.0",
             "phases.0.preferred_orientation.r",
             "instrument.geometry.surface_roughness."
             + ("b" if block.kind == "suortti" else "c"),
@@ -697,7 +697,7 @@ def test_the_roughness_screen_reaches_a_single_and_a_joint_result():
         "phases.*.scale", "phases.*.atoms.*.biso", "instrument.background.c*",
         "instrument.geometry.surface_roughness.*"], max_iter=15)])
     keys = {f"instrument.geometry.surface_roughness.{k}" for k in "ab"} | {
-        f"phases.0.atoms.{j}.biso" for j in (0, 1)}
+        f"phases.0.atoms.{label}.biso" for label in ("La", "B")}
 
     def inputs(block):
         structure = make_lab6()

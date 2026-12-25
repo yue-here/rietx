@@ -69,13 +69,12 @@ The script fits the pattern three ways and compares each with the fit to the pat
 
 <!-- output of examples/guides/holder.py -->
 ```text
-ignored   largest move 1.90 esd, phases.0.atoms.6.x
-excluded  largest move 0.25 esd, phases.0.atoms.6.x
-declared  largest move 0.22 esd, phases.0.atoms.6.x
+ignored   largest move 1.90 esd, phases.0.atoms.O7.x
+excluded  largest move 0.25 esd, phases.0.atoms.O7.x
+declared  largest move 0.22 esd, phases.0.atoms.O7.x
 ```
 
-`phases.0.atoms.6.x` is the x coordinate of O7.
-Ignored, the line pulls it 1.9 esd.
+Ignored, the steel line pulls the x coordinate of O7 1.9 esd.
 Excluding 44.3-45.1° removes the line and fluorapatite's (400) with it, and every esd grows by at most 4 %.
 This pattern has hundreds of other reflections, so losing one changes little.
 Declare the line when the reflection under it matters more, such as the strongest line of a minor phase.

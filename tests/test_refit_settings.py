@@ -239,7 +239,7 @@ def test_a_coordinate_has_the_interval_its_covariance_gives(data):
     structure, instrument = _models()
     structure.phases[0].atoms[1].x.value = 0.1985         # the truth is 0.1993
     ref = rx.Refinement(structure, instrument, history=False)
-    path = "phases.0.atoms.1.dof.0"
+    path = "phases.0.atoms.B.dof.0"
     ref.fit(data, telemetry=False, plan=RefinementPlan(
         stages=[Stage("all", [*FREE, path])], shift_over_esd_tol=None,
         closing_window_tol=1e-3))

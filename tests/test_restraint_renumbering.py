@@ -67,7 +67,7 @@ def _restraint(kind: str, on: list[str]):
     if kind == "torsion":
         return TorsionRestraint(atoms=j, target_deg=60.0, sigma=5.0)
     assert kind == "value"
-    return ValueRestraint(path=f"phases.0.atoms.{LABELS.index(j[0])}.biso", target=0.5, sigma=0.1)
+    return ValueRestraint(path=f"phases.0.atoms.{j[0]}.biso", target=0.5, sigma=0.1)
 
 
 #: each kind with the atoms it names; O3 is never one of them, so removing it
@@ -86,7 +86,7 @@ KINDS = {
 def _named(phase: rx.Phase, r) -> list[str]:
     """The labels of the atoms restraint ``r`` names in ``phase``."""
     if isinstance(r, ValueRestraint):
-        return [phase.atoms[int(r.path.split(".")[3])].label]
+        return [r.path.split(".")[3]]
     return [label for _, label in restraint_atoms(r)]
 
 
@@ -177,31 +177,18 @@ def test_the_swapped_bond_restrains_the_distance_it_was_written_for(pbso4):
     assert (labels[bond.i], labels[bond.j]) == ("S2", "O5")
 
 
-def test_a_value_restraint_written_for_the_new_numbering_is_taken_as_written(pbso4):
-    """A path the old phase did not hold was written against the new atom list, so
-    it is read as written while the carried one beside it moves.  The two are equal
-    in every field; the fresh one's place after the carried rows says it is new."""
-    carried = _restraint("value", ["O5"])
-    ref = _refinement(pbso4, carried)
-    candidate = _swapped(ref, "O3", "O5")
-    candidate.phases[0].restraints.append(carried.model_copy())       # O3, new list
-    _edit_quietly(ref, candidate)
-    phase = ref.structure.phases[0]
-    assert [_named(phase, r) for r in phase.restraints] == [["O5"], ["O3"]]
-
-
-def test_a_value_restraint_renumbered_by_hand_in_the_same_edit_refuses_it(pbso4):
-    """Each path now differs from the one held at its place and names another atom in
-    each numbering, so which list it was written against cannot be told, and the
-    edit is refused with the way to split it."""
+def test_value_restraints_edited_beside_an_atom_change_are_taken_as_written(pbso4):
+    """The list reversed and one row added while O3 and O5 trade places.  A path
+    names its atom by label, so each is read as written (WP-2140).  While a path
+    counted atoms the reversed list was refused, since which atom list it was
+    written against could not be told."""
     o3, o5 = _restraint("value", ["O3"]), _restraint("value", ["O5"])
     ref = _refinement(pbso4, o3, o5)
     candidate = _swapped(ref, "O3", "O5")
-    candidate.phases[0].restraints = [o5, o3]                          # renumbered by hand
-    with pytest.raises(ValueError, match="refused rather than recorded.*restraint 0.*"
-                                         "Make the atom change alone"):
-        ref.edit(structure=candidate)
-    assert [a.label for a in ref.structure.phases[0].atoms] == LABELS  # untouched
+    candidate.phases[0].restraints = [o5, o3, _restraint("value", ["S2"])]
+    _edit_quietly(ref, candidate)
+    phase = ref.structure.phases[0]
+    assert [_named(phase, r) for r in phase.restraints] == [["O5"], ["O3"], ["S2"]]
 
 
 def test_a_restraint_edited_in_the_same_edit_that_moves_its_atoms_is_taken_as_written(pbso4):
@@ -265,8 +252,8 @@ def test_a_restraint_stays_on_its_atoms_when_the_structure_is_changed_in_place(p
     assert _named(phase, phase.restraints[0]) == KINDS[kind]
     model = compile_model(ref.structure, INSTRUMENT, _pattern(ref), mode="rietveld")
     (item,) = model.restraints.items
-    places = {p.split(".")[3] for p in _item_paths(item) if ".atoms." in p}
-    assert {phase.atoms[int(j)].label for j in places} == set(KINDS[kind])
+    named = {p.split(".")[3] for p in _item_paths(item) if ".atoms." in p}
+    assert named == set(KINDS[kind])
 
 
 def test_an_atom_removed_in_place_is_named_at_the_fit(pbso4):
@@ -312,7 +299,7 @@ def test_a_value_restraint_follows_its_phase_when_a_phase_is_inserted_ahead(pbso
     """A value restraint's path is a whole-model path.  A second phase put ahead of
     PbSO₄ makes it phase 1, matched by name, and the path moves with it, while the
     bond restraint's atom labels stay as they were."""
-    value = ValueRestraint(path="phases.0.atoms.4.biso", target=0.5, sigma=0.1)
+    value = ValueRestraint(path="phases.0.atoms.O5.biso", target=0.5, sigma=0.1)
     ref = _refinement(pbso4, value, _restraint("bond", ["S2", "O5"]))
     other = pbso4.model_copy(update={"name": "PBSO4-B", "restraints": []}, deep=True)
     candidate = ref.structure.model_copy(deep=True)
@@ -320,7 +307,7 @@ def test_a_value_restraint_follows_its_phase_when_a_phase_is_inserted_ahead(pbso
     _edit_quietly(ref, candidate)
     moved = ref.structure.phases[1]
     assert moved.name == pbso4.name
-    assert moved.restraints[0].path == "phases.1.atoms.4.biso"
+    assert moved.restraints[0].path == "phases.1.atoms.O5.biso"
     assert _named(moved, moved.restraints[1]) == ["S2", "O5"]
     assert ref.structure.phases[0].restraints == []
 
@@ -347,10 +334,10 @@ def test_a_value_restraint_on_an_atom_the_model_lacks_refuses_the_edit(pbso4):
     ref = _refinement(pbso4)
     candidate = ref.structure.model_copy(deep=True)
     candidate.phases[0].restraints.append(
-        ValueRestraint(path="phases.0.atoms.9.biso", target=0.5, sigma=0.1))
-    with pytest.raises(ValueError, match="refused rather than recorded.*phases.0.atoms.9.biso"):
+        ValueRestraint(path="phases.0.atoms.X9.biso", target=0.5, sigma=0.1))
+    with pytest.raises(ValueError, match="refused rather than recorded.*phases.0.atoms.X9.biso"):
         ref.edit(structure=candidate)
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.9\.biso"):
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.X9\.biso"):
         Structure.model_validate(candidate.model_dump())
     Structure.model_validate(candidate.model_dump(),
                              context=STORED_DOCUMENT)                 # still opens
@@ -447,7 +434,7 @@ def test_the_tie_refusal_names_where_each_tie_comes_from(tmp_path):
     from tests.test_refine_synthetic import synthesize
     from tests.test_textdoc import _edit, _project
     project = _project(tmp_path / "doc.rex", _write_xye(tmp_path / "p.xye", synthesize()))
-    project.refinement.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ", scale=-1.0,
+    project.refinement.tie("phases.0.atoms.B.occ", "phases.0.atoms.La.occ", scale=-1.0,
                            offset=1.0)
     text = td.render(project)
 
@@ -456,7 +443,7 @@ def test_the_tie_refusal_names_where_each_tie_comes_from(tmp_path):
         (message,) = [e.message for e in errors if e.message.startswith("tie on")]
         return message
 
-    user = refusal("atoms.1.occ", "  atoms.1.occ  0  min 0  = 1·phases.0.atoms.0.occ")
+    user = refusal("atoms.B.occ", "  atoms.B.occ  0  min 0  = 1·phases.0.atoms.La.occ")
     assert "ref.untie" in user and "crystal system" not in user
     symmetry = refusal("cell.b", "  cell.b  4.1606  = 2·phases.0.cell.a")
     assert "crystal system" in symmetry and "ref.untie" not in symmetry

@@ -1597,7 +1597,7 @@ def family_matches(path: str, glob: str) -> bool:
     """Whether ``glob``, a :data:`PARAMETER_HELP` key, names ``path`` at its depth.
 
     :func:`fnmatch.fnmatchcase` alone lets ``*`` cross dots, so
-    ``phases.*.extinction`` would claim ``phases.0.atoms.1.extinction``.
+    ``phases.*.extinction`` would claim ``phases.0.atoms.O2.extinction``.
     """
     return path.count(".") == glob.count(".") and fnmatchcase(path, glob)
 
@@ -2225,7 +2225,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "that cannot be a segment has each other character replaced by _ "
             "(O(1) becomes O_1_; a space or a non-ASCII letter becomes _ too), "
             "and a digits-only label takes its element in front (3 on an iron "
-            "site becomes Fe3). No position, occupancy or displacement changes."
+            "site becomes Fe3). A history saved by an earlier release is read the same "
+            "way. No position, occupancy or displacement changes."
         ),
     ),
     "BACKGROUND_ORDER_AT_CAP": HelpEntry(
@@ -3784,15 +3785,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
-        title="Stored structure breaks an atom-naming rule",
+        title="Stored reference names no atom",
         description=(
-            "A new structure must give each atom of a phase its own label, and "
-            "each restraint must name an atom the phase has. A history written "
-            "by an earlier release can hold a structure that breaks one of these "
-            "rules. Loading reads it as stored. A restraint that numbered an atom "
+            "Each restraint of a structure must name an atom the phase has. A "
+            "history written by an earlier release can hold a restraint that "
+            "names none. Loading reads it as stored. A restraint that numbered an atom "
             "the phase lacks is kept under the name 'index 7', where 7 is that "
             "number, and a Rietveld fit from it is refused. The next edit refuses the "
-            "structure until the label or the restraint is put right."
+            "structure until the restraint is put right. A stored parameter name or "
+            "stage pattern may number such an atom too, since a name held the "
+            "atom's place in the list up to release 1.14. It reached nothing then "
+            "and reaches nothing now, and it stops no fit."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
@@ -6121,7 +6124,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "converged. The parameter kept its value. Free the parameter it follows, or "
             "for a coordinate free the directions that the site symmetry allows. If the "
             "model holds it fixed, there is nothing to refine. A pattern that names one "
-            "atom site, such as `phases.0.atoms.0.dof.*`, gets the same report when it "
+            "atom site, such as `phases.0.atoms.O1.dof.*`, gets the same report when it "
             "frees nothing at that site. An atom on a fully fixed special position has "
             "no directions, so its `dof.*` pattern matches no parameter. A pattern "
             "that names one phase's cell, such as `phases.0.cell.*`, gets it too. On "
@@ -6137,7 +6140,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "opt-in correction the model does not declare, and a constant-wavelength "
             "zero or width asked of a time-of-flight bank. Nothing "
             "was freed, yet the fit converged. A wildcard pattern that matches nothing "
-            "stays silent, because some models lack a component. Correct the name, "
+            "stays silent, because some models lack a component, unless it names one atom "
+            "the model lacks, as a plan does after that atom was renamed. Correct the name, "
             "declare the correction, or use a wildcard if the stage should reach a "
             "component that only some models declare."
         ),
@@ -8704,9 +8708,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "SeriesResult.atom_labels": HelpEntry(
         title="Series atom labels",
         description=(
-            "The atom each path of the series names by number: atom `j` of phase `i` is "
-            "`atom_labels[i][j]`, numbered as `phase_names` is. `None` in a series saved "
-            "before 1.11."
+            "The atom labels of each phase of the series: `atom_labels[i]` belongs to "
+            "`phase_names[i]`, and holds each atom any pattern had. In a series saved "
+            "before 1.15 a path names atom `j` of phase `i` by number, `atom_labels[i][j]`. "
+            "`None` in a series saved before 1.11."
         ),
     ),
     "SeriesResult.failures": HelpEntry(

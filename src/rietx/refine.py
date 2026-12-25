@@ -4727,9 +4727,9 @@ class Refinement:
         coordinates), and what cannot follow is dropped and named in the
         site's ``SITE_TWINS_MERGED`` message.
 
-        An atom removed, inserted or reordered ahead of a site changes its
-        number whether or not its DOFs moved, so every register is first read
-        into the new structure's atom numbering
+        An edit that renames an atom or moves its phase changes the atom's
+        path whether or not its DOFs moved, so every register is first read
+        onto the new structure's paths
         (:meth:`~.crystallography.twins.NumberingMoves.renumber`), and a
         constraint on an atom the new structure no longer has is dropped and
         named in a warning (#1264).  Without it a hold on the atom after a
@@ -4778,7 +4778,7 @@ class Refinement:
 
     def _renumber_registers(self, renumber: Callable[[str], str | None],
                             what: str, *, stacklevel: int = 4) -> None:
-        """Read every constraint register through ``renumber``, a new numbering.
+        """Read every constraint register through ``renumber``, onto its new paths.
 
         ``renumber`` is :meth:`NumberingMoves.renumber` for atoms and phases,
         or :func:`~.crystallography.twins.renumber_entry` for the lists whose
@@ -5139,12 +5139,14 @@ class Refinement:
         the label of an atom a geometric restraint names and brings in another
         atom does not say which happened, so it is refused: make one change per
         edit.  An atom's
-        dot-path is its index, so each hold, each tie and the path of a
-        ``ValueRestraint`` is read into the new numbering (#1264, WP-2121).  A
+        dot-path is its label, so each hold, each tie and the path of a
+        ``ValueRestraint`` follows a rename (#1264, WP-2121) and is untouched
+        by a reorder.  A
         value restraint appended after those the structure held was written for
         the new structure and is read as written; one changed in the same edit
-        that renumbers its atom could mean either atom list, so it refuses the
-        edit: change the atoms alone, then the restraint.  A restraint, rigid body or
+        that renames or removes its atom or renumbers its phase could mean
+        either structure, so it refuses the edit: change the atoms alone, then
+        the restraint.  A restraint, rigid body or
         distortion-mode record that names an atom the new structure lacks
         refuses the edit, since a list changed in place re-ran no check.
         A carried restraint whose ``op_index`` numbers an orbit the edit
@@ -5189,7 +5191,7 @@ class Refinement:
         if structure is not None:
             candidate = merge_site_twins(candidate, diagnostics=merged)
             # A restraint follows an atom the edit renamed and goes with one it
-            # removed; a value restraint's path is renumbered.  They live on the
+            # removed, and a value restraint's path its phase.  They live on the
             # structure, out of reach of the registers ``_carry_twin_moves``
             # renumbers below, and a list changed in place re-ran no phase
             # validator (WP-2121).  The two refusals say different things: the
@@ -5311,7 +5313,7 @@ class Refinement:
         changed into a new entry, and nothing says which.  Dropping a tie on
         one would drop a constraint its caller declared, if the entry is still
         there, and carrying it would guess.  So the edit is refused and names
-        the fix, as one that changes a restraint while renumbering its atoms is
+        the fix, as one that changes a restraint while moving its path is
         (WP-2121).  A fix is not asked about: it is the entry's own refine
         setting, carried in the model the edit supplies (WP-2341).
         """
@@ -5647,7 +5649,7 @@ class Refinement:
         with the text a stage's ``STAGE_PATH_UNKNOWN`` and
         ``STAGE_PATH_NOT_FREE`` give: a pattern under a retired spelling that
         matches nothing, with its current one, and, when setting ``True``, a
-        phase literal, or a glob naming one site (``phases.0.atoms.0.dof.*``)
+        phase literal, or a glob naming one site (``phases.0.atoms.O1.dof.*``)
         or one phase's cell (``phases.0.cell.b*``), that the model declines.
         """
         if not isinstance(vary, (bool, type(None))):
@@ -5835,6 +5837,7 @@ class Refinement:
         before applying any, so one typo leaves every request unapplied.
         """
         table = self._working_table() if table is None else table
+        table.refuse_numbered(globs, past_end=True)
         known = {e.path for e in table.entries}
         if unknown := [g for g in dict.fromkeys(globs)
                        if is_literal_path(g) and g not in known]:
@@ -5955,6 +5958,7 @@ class Refinement:
         sentences.  Raises ``ValueError`` on the first refusal.
         """
         by_path = {e.path: e for e in table.entries}
+        table.refuse_numbered(values, past_end=True)
         unknown = [p for p in values if p not in by_path]
         if unknown:
             raise ValueError(f"unknown parameter path(s): {sorted(unknown)}" + "".join(
@@ -6162,6 +6166,7 @@ class Refinement:
         by_path = {e.path: e for e in table.entries}
         entry = by_path.get(path)
         if entry is None:
+            table.refuse_numbered([path], past_end=True)
             raise _unknown_path_error(path, by_path, self.instrument)
         user = (self._ties.get(path) if path in self._applied_ties else None)
         if user is not None and entry.locked:
@@ -6239,9 +6244,9 @@ class Refinement:
         model parameter happened to be nominated as the master::
 
             ref.add_variable("B_metal", 0.7, min=0.0, max=25.0)
-            ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"],
+            ref.tie_equal(["phases.0.atoms.O1.biso", "phases.0.atoms.O2.biso"],
                           source="vars.B_metal")
-            ref.tie("phases.0.atoms.3.biso", "vars.B_metal", scale=2.0)
+            ref.tie("phases.0.atoms.O4.biso", "vars.B_metal", scale=2.0)
             ref.set_vary("vars.*", True)
 
         The path is ``"vars." + name``, and it is an ordinary dot-path from
@@ -6378,7 +6383,7 @@ class Refinement:
         offset=0`` case.  Complementary occupancies on a shared site are the
         other one a powder refinement reaches for often::
 
-            ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ",
+            ref.tie("phases.0.atoms.O2.occ", "phases.0.atoms.O1.occ",
                     scale=-1.0, offset=1.0)
 
         A constraint, not a restraint: ``path`` leaves θ and the freedom stays
@@ -6417,7 +6422,7 @@ class Refinement:
 
             ref.add_variable("B0", 0.5, vary=True, min=0.0)
             ref.add_variable("thD", 400.0, vary=True, min=50.0)
-            ref.tie("phases.0.atoms.0.biso", expression="B0 * debye(thD / 300)")
+            ref.tie("phases.0.atoms.O1.biso", expression="B0 * debye(thD / 300)")
 
         A formula reads **named variables and numbers only**, each name a
         variable from :meth:`add_variable` (the maintainer's ruling of
@@ -6530,8 +6535,8 @@ class Refinement:
         displacement parameters across similar atoms, chemically constrained
         occupancies — spelled the way the recommendation reads::
 
-            ref.tie_equal(["phases.0.atoms.1.biso", "phases.0.atoms.2.biso",
-                           "phases.0.atoms.3.biso"])
+            ref.tie_equal(["phases.0.atoms.O2.biso", "phases.0.atoms.O3.biso",
+                           "phases.0.atoms.O4.biso"])
 
         Dot-path globs with fnmatch semantics, exactly as :meth:`set_vary`
         takes them.  The **first match in table order** carries the freedom and
@@ -6603,6 +6608,7 @@ class Refinement:
         hits = [p for p in self._ties
                 if any(fnmatch.fnmatchcase(p, g) for g in globs)]
         table = self._working_table()
+        table.refuse_numbered(globs, past_end=True)
         known = {e.path: e for e in table.entries}
         for glob in globs:
             if not is_literal_path(glob) or glob in hits:
@@ -6688,6 +6694,7 @@ class Refinement:
         self._before_write()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
+        table.refuse_numbered(globs, past_end=True)
         known = {e.path for e in table.entries}
         for glob in globs:
             if not is_literal_path(glob) or glob in known:
@@ -6865,6 +6872,7 @@ class Refinement:
                     if table.held_by(p) == "origin"
                     and any(fnmatch.fnmatchcase(p, g) for g in globs)}
         origin_hits = sorted(p for p, (ip, _) in origin.items() if ip in released)
+        _atom_paths.refuse_numbered(globs, self.structure.phases)
         literals = [g for g in globs
                     if is_literal_path(g) and g not in hits
                     and g not in origin_hits]
@@ -7218,6 +7226,7 @@ class Refinement:
         # a bare string is one pattern, as ``include`` takes it: split into
         # characters, its ``*`` excluded every candidate
         excludes = [exclude] if isinstance(exclude, str) else list(exclude)
+        _atom_paths.refuse_numbered([*includes, *excludes], self.structure.phases)
         rows = self.parameters(mode=mode)
         # Rule 4's empty match (WP-2303): a misspelt include scores nothing
         # and a misspelt exclude lets its candidates through, both silently
@@ -7682,8 +7691,8 @@ class Refinement:
             if moves or moves.atoms:
                 action = action.model_copy(deep=True)
                 if moves.atoms:
-                    # an atom added or removed since gives its neighbours other
-                    # numbers, read first and once for the whole action, as
+                    # an atom renamed or removed since, or a phase with another
+                    # number, read first and once for the whole action, as
                     # ``_carry_twin_moves`` reads the registers (#1264)
                     named = [*action.turn_on, *action.turn_off]
                     gone = [p for p in named if moves.renumber(p) is None]
@@ -9096,6 +9105,7 @@ class Refinement:
         self._retry_specimen_absorption()
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
+        refuse_numbered_stages(plan.stages, self.structure)
         plan, self._wavelength_note, self._tube_wavelength = settle_wavelength(
             plan, self._working_table(), self.instrument)
         check_staged(staged, plan)
@@ -10533,6 +10543,7 @@ class Refinement:
         at.
         """
         _refuse_read_only(self._read_only, "run_stage")
+        refuse_numbered_stages([stage], self.structure)
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
@@ -13859,6 +13870,18 @@ def _asked_of_a_bank(unknown: str, known) -> bool:
             and ".".join([*scope, "instrument.source.tzero"]) in known)
 
 
+def refuse_numbered_stages(stages, structure: Structure) -> None:
+    """Refuse a stage whose globs name an atom by its place, before any work.
+
+    Only where ``structure`` has the atom, whose label the message gives: past
+    the end the path names nothing here, and the fit says so as it does for any
+    other (``STAGE_PATH_UNKNOWN``; WP-2140).
+    """
+    _atom_paths.refuse_numbered(
+        [g for s in stages for g in (*s.turn_on, *(s.turn_off or ()))],
+        structure.phases, past_end=False)
+
+
 def _retired_words(current: str) -> str:
     """The clause naming a retired spelling's current one, for an unknown path."""
     return f"it is a spelling retired after v1.2, now spelled {current!r}."
@@ -13976,7 +13999,7 @@ def _check_declaration(declare, known, instrument, where: str, *,
 
 
 def _owner_words(owner: str) -> str:
-    """``phases.0`` as "phase 0", ``phases.0.atoms.3`` as "atom 3 of phase 0".
+    """``phases.0`` as "phase 0", ``phases.0.atoms.O4`` as "atom O4 of phase 0".
 
     A joint fit's ``pattern.1.`` scope reads as "of pattern 1" after it.
     """
@@ -14019,7 +14042,7 @@ def _fixed_literal_diagnostics(stages, table: ParameterTable, user_ties, *,
     when the model has that row but it is locked or follows a symmetry tie,
     ``set_vary`` declines it in silence: the stage frees nothing for it,
     converges, and the result looks like any other.  The measured case is an
-    oxygen on 16h in I4₁/amd: ``phases.0.atoms.2.x`` is fixed at 0 and ``y``
+    oxygen on 16h in I4₁/amd: ``phases.0.atoms.O3.x`` is fixed at 0 and ``y``
     and ``z`` follow ``…dof.0``/``…dof.1``, so a stage naming a coordinate
     left the site where it started.  The message names the paths that would
     have freed it.
@@ -14144,9 +14167,9 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
     """``STAGE_PATH_NOT_FREE`` — a glob that names one site and frees nothing.
 
     Issue #896: an application frees Ti's position on rutile (P4₂/mnm, Ti on
-    2a) as ``phases.0.atoms.0.dof.*``.  A fully fixed special position has no
+    2a) as ``phases.0.atoms.O1.dof.*``.  A fully fixed special position has no
     ``dof`` rows at all, so the glob matched nothing, the stage froze the site
-    where it started, and nothing said so.  The literal ``phases.0.atoms.0.x``
+    where it started, and nothing said so.  The literal ``phases.0.atoms.O1.x``
     was already reported by :func:`_fixed_literal_diagnostics`.
 
     **Only a glob whose fixed leading segments name one existing site**
@@ -14389,7 +14412,9 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
     :mod:`rietx.schemas.migrate`'s to know
     (:func:`~rietx.params.vector.retired_spelling`), and such a path is named
     here with its current spelling in place of the nearest-path guess, which
-    for that literal was ``instrument.background.c0``.
+    for that literal was ``instrument.background.c0``.  So can one over a single
+    atom no phase has (``phases.0.atoms.O5.dof.*``): a rename leaves it in a
+    saved plan, and the atom stopped refining without a word (WP-2140).
 
     ``warning``, where :func:`_hold_diagnostics` is ``info``: that one
     reports the run doing what the caller declared, and this one the caller

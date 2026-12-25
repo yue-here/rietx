@@ -56,7 +56,8 @@ PLAN = rx.RefinementPlan(stages=[
     rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
     # only the moduli: the stated direction is held on both atoms
     rx.Stage("moment", ["phases.*.atoms.*.moment.dof0"])])
-PAIR = ("phases.0.atoms.0.moment.dof0", "phases.0.atoms.1.moment.dof0")
+PAIR = ("phases.0.atoms.Fe1.moment.dof0", "phases.0.atoms.Cr2.moment.dof0")
+MN_PAIR = ("phases.0.atoms.Mn1.moment.dof0", "phases.0.atoms.Mn2.moment.dof0")
 
 
 def _cell():
@@ -210,7 +211,7 @@ def test_the_moment_per_position_is_the_linear_sum_with_its_propagated_esd(m1, m
                                    directions=((1, 0, 0), (0.6, 0.8, 0))))
     truth = np.linalg.norm(occ[0] * m1 * np.array([1, 0, 0])
                            + occ[1] * m2 * np.array([0.6, 0.8, 0]))
-    paths = [f"phases.0.atoms.{j}.{q}" for j in (0, 1)
+    paths = [f"phases.0.atoms.{j}.{q}" for j in ("Fe1", "Cr2")
              for q in ("moment.dof0", "moment.dof1", "moment.dof2", "occ")]
     rng = np.random.default_rng(7)
     a = rng.normal(size=(len(paths), len(paths)))
@@ -369,16 +370,16 @@ def test_a_position_with_no_moment_fails_and_no_atom_carries_an_esd(null_mn_mn):
     one (it is not separately determined); only the position's combined moment
     does, and that is what fails on a pattern with no magnetic intensity."""
     rows = _rows(null_mn_mn)
-    assert all(rows[p].magnitude_esd is None for p in PAIR)
-    assert all(rows[p].supported is False for p in PAIR)
+    assert all(rows[p].magnitude_esd is None for p in MN_PAIR)
+    assert all(rows[p].supported is False for p in MN_PAIR)
     assert all(rows[p].cosited_delta_chi2_zero < COSITED_SUPPORT_DELTA_CHI2
-               for p in PAIR)
+               for p in MN_PAIR)
     assert not _trial(null_mn_mn).supported
     _o, _t, verdict, reason = _rank([_trial(null_mn_mn)], 6.0)
     assert verdict == "nothing to solve"
     assert "mixed-occupancy position's moment" in reason
     (d,) = [d for d in null_mn_mn.result_.diagnostics if d.code == "MOMENT_UNSUPPORTED"]
-    assert set(d.where) == set(PAIR)
+    assert set(d.where) == set(MN_PAIR)
     assert "share one position" in d.message
 
 
@@ -394,9 +395,9 @@ def test_the_series_reads_the_position_verdict(null_mn_mn, weak_fe_cr):
     supported one whose atoms each fail."""
     from rietx.sequential import _moment_evidence
 
-    for ref, verdict in ((null_mn_mn, False), (weak_fe_cr, True)):
+    for ref, pair, verdict in ((null_mn_mn, MN_PAIR, False), (weak_fe_cr, PAIR, True)):
         rows = {r.path: r for r in _moment_evidence(ref, ref.result_)}
-        assert all(rows[p].supported is verdict for p in PAIR)
+        assert all(rows[p].supported is verdict for p in pair)
 
 
 # ============================================== the arithmetic of the verdict
@@ -438,7 +439,7 @@ def test_the_suggestion_points_a_shared_position_to_the_interval_on_its_row():
     (group,) = moment_unsupported_diagnostics([], [bad])
     assert "RefinedParameter.interval" in group.suggestion
     assert "profile_interval" not in group.suggestion
-    alone = RefinedParameter(path="phases.0.atoms.2.moment.dof0", value=0.5,
+    alone = RefinedParameter(path="phases.0.atoms.O1.moment.dof0", value=0.5,
                              stderr=0.2, vary=True)
     (single,) = moment_unsupported_diagnostics([alone], [])
     assert "Refinement.profile_interval(data, path)" in single.suggestion
@@ -456,7 +457,7 @@ def test_the_row_the_suggestion_names_carries_that_interval(null_mn_mn):
     (d,) = [d for d in null_mn_mn.result_.diagnostics if d.code == "MOMENT_UNSUPPORTED"]
     assert "profile_interval" not in d.suggestion
     rows = {p.path: p for p in null_mn_mn.result_.parameters}
-    for p in PAIR:
+    for p in MN_PAIR:
         iv = rows[p].interval
         assert iv is not None and iv.lower == 0.0 and iv.upper > 0.0
 
@@ -488,7 +489,7 @@ def test_a_withheld_verdict_is_not_tested_and_says_where_to_refit():
     from rietx.report.magnetic import CositedMoment, _position_note
     from rietx.strategy.magnetic import MomentRow
 
-    null = _null(-25.0, start={"phases.0.atoms.0.moment.dof0": 0.41})
+    null = _null(-25.0, start={"phases.0.atoms.Fe1.moment.dof0": 0.41})
     c = CositedMoment(PAIR, 0.8, 0.01, null)
     assert c.supported is None and null.withheld
     note = _position_note(c)
@@ -767,13 +768,13 @@ def test_the_zero_moment_refit_pins_the_position_at_zero(weak_fe_cr):
     (g,) = _groups(weak_fe_cr._model)
     head = weak_fe_cr._head_id
     trial = weak_fe_cr._trial(record=False)
-    trial.tie("phases.0.atoms.1.moment.dof0", "phases.0.atoms.0.moment.dof0",
+    trial.tie("phases.0.atoms.Cr2.moment.dof0", "phases.0.atoms.Fe1.moment.dof0",
               scale=-1.0)
     for k in (1, 2):
-        trial.tie(f"phases.0.atoms.1.moment.dof{k}", f"phases.0.atoms.0.moment.dof{k}")
+        trial.tie(f"phases.0.atoms.Cr2.moment.dof{k}", f"phases.0.atoms.Fe1.moment.dof{k}")
     rows = {r.path: r.value for r in trial.parameters()}
     c = [_coefficients(np.array([rows[f"phases.0.atoms.{j}.moment.dof{k}"]
-                                 for k in range(3)])) for j in (0, 1)]
+                                 for k in range(3)])) for j in ("Fe1", "Cr2")]
     assert np.abs(0.5 * c[0] + 0.5 * c[1]).max() <= 1e-15
     null = weak_fe_cr._position_nulls[1][g.dof0]
     assert null.n_refits >= 2 and null.reason is None
@@ -798,8 +799,8 @@ def test_the_profile_base_returns_to_the_fit_at_its_own_moment(axis_fe_cr):
     ref = axis_fe_cr
     (g,) = _groups(ref._model)
     values = ref._answer["values"]
-    d0 = np.array([values[f"phases.0.atoms.0.moment.dof{k}"] for k in range(3)])
-    d1 = np.array([values[f"phases.0.atoms.1.moment.dof{k}"] for k in range(3)])
+    d0 = np.array([values[f"phases.0.atoms.Fe1.moment.dof{k}"] for k in range(3)])
+    d1 = np.array([values[f"phases.0.atoms.Cr2.moment.dof{k}"] for k in range(3)])
     total = 0.5 * _coefficients(d0) + 0.5 * _coefficients(d1)
     free = {r.path for r in ref.result_.parameters if r.vary}
     base, starts = _profile_base(ref, g, 0.5, 0.5, d0, total, free)
@@ -863,8 +864,8 @@ def test_an_occupancy_tied_to_a_variable_leaves_the_position_untested():
     the occupancy named.  Red on a ``vary``-only test of the occupancy."""
     ref = rx.Refinement(rx.Structure(phases=[mixed(2.0, 1.0)]), neutron())
     ref.add_variable("x", 0.5, vary=True)
-    ref.tie("phases.0.atoms.0.occ", "vars.x")
-    ref.tie("phases.0.atoms.1.occ", expression="1 - x")
+    ref.tie("phases.0.atoms.Fe1.occ", "vars.x")
+    ref.tie("phases.0.atoms.Cr2.occ", expression="1 - x")
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
         rx.Stage("moment", ["phases.*.atoms.*.moment.dof0", "vars.x"])])
@@ -882,8 +883,8 @@ def test_a_modulus_tied_to_the_other_is_said_tied_not_unrefined(weak_fe_cr):
     from rietx.strategy.cosited_support import _groups, _not_pinnable
 
     (g,) = _groups(weak_fe_cr._model)
-    paths = [f"phases.0.atoms.{k}.moment.dof0" for k in range(2)]
-    values = {"phases.0.atoms.0.occ": 0.5, "phases.0.atoms.1.occ": 0.5, **{p: 1.0 for p in paths}}
+    paths = [f"phases.0.atoms.{k}.moment.dof0" for k in ("Fe1", "Cr2")]
+    values = {"phases.0.atoms.Fe1.occ": 0.5, "phases.0.atoms.Cr2.occ": 0.5, **{p: 1.0 for p in paths}}
     assert "tied" in _not_pinnable(g, {paths[0]}, set(paths), values)
     assert "was not refined" in _not_pinnable(g, {paths[0]}, {paths[0]}, values)
 
@@ -898,8 +899,8 @@ def test_the_profile_holds_the_directions_the_fit_held(weak_fe_cr, axis_fe_cr):
     def refinable(ref):
         (g,) = _groups(ref._model)
         values = ref._answer["values"]
-        d0 = np.array([values[f"phases.0.atoms.0.moment.dof{k}"] for k in range(g.n)])
-        d1 = np.array([values[f"phases.0.atoms.1.moment.dof{k}"] for k in range(g.n)])
+        d0 = np.array([values[f"phases.0.atoms.Fe1.moment.dof{k}"] for k in range(g.n)])
+        d1 = np.array([values[f"phases.0.atoms.Cr2.moment.dof{k}"] for k in range(g.n)])
         total = 0.5 * _coefficients(d0) + 0.5 * _coefficients(d1)
         free = {r.path for r in ref.result_.parameters if r.vary}
         base, starts = _profile_base(ref, g, 0.5, 0.5, d0, total, free)

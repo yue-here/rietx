@@ -398,7 +398,7 @@ def test_the_cell_belongs_to_the_synchrotron(solo_xray, joint_neutron_free):
     assert joint == pytest.approx(_cell(solo_xray), rel=5e-6)
     assert joint == pytest.approx(A_PUBLISHED, rel=2e-4)
     x_o = next(p.value for p in joint_neutron_free.parameters
-               if p.path.endswith("atoms.2.x"))
+               if p.path.endswith("atoms.O1.x"))
     assert x_o == pytest.approx(X_O_PUBLISHED, abs=1e-3)
 
 
@@ -430,9 +430,9 @@ def test_swapping_which_wavelength_is_held_measures_the_same_ratio(
                 == pytest.approx(
                     joint_neutron_free.patterns[h].statistics.rwp, rel=2e-3))
     x_free_n = next(p.value for p in joint_neutron_free.parameters
-                    if p.path.endswith("atoms.2.x"))
+                    if p.path.endswith("atoms.O1.x"))
     x_free_x = next(p.value for p in joint_xray_free.parameters
-                    if p.path.endswith("atoms.2.x"))
+                    if p.path.endswith("atoms.O1.x"))
     assert x_free_n == pytest.approx(x_free_x, abs=1e-5)
 
 

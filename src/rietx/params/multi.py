@@ -32,6 +32,7 @@ import copy
 import fnmatch
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -1838,8 +1839,17 @@ class MultiParameterTable:
                     hits.setdefault(row, []).append((h, e.path))
         return hits
 
+    def refuse_numbered(self, path_globs: Iterable[str], *, past_end: bool = False) -> None:
+        """:meth:`ParameterTable.refuse_numbered`, asked of every pattern's atoms."""
+        globs = list(path_globs)
+        for table in self.tables:
+            table.refuse_numbered(globs)
+        if past_end:
+            self.tables[0].refuse_numbered(globs, past_end=True)
+
     def _refuse_unknown_literals(self, globs: list[str]) -> None:
         """An unknown literal is a typo, refused as the single fit refuses it."""
+        self.refuse_numbered(globs, past_end=True)
         known = self.known_paths()
         for glob in globs:
             if is_literal_path(glob) and glob not in known:
@@ -1858,6 +1868,7 @@ class MultiParameterTable:
         name the spelling that is.  ``every`` reads a bare per-pattern path as
         every pattern's row, which is what a tie declared once means.
         """
+        self.refuse_numbered([name], past_end=True)
         if name.startswith("pattern."):
             parts = name.split(".", 2)
             h = int(parts[1]) if len(parts) == 3 and parts[1].isdigit() else -1
@@ -2611,6 +2622,7 @@ class MultiParameterTable:
         some pattern or a scoped one (``pattern.1.instrument.zero_shift``), so
         ``pattern.7.…`` on a three-pattern fit is unknown however real its tail.
         """
+        self.refuse_numbered(path_globs)
         return unknown_paths_among(path_globs, self.known_paths())
 
     def unreached_patterns(self, path_globs: list[str]) -> dict[int, list[str]]:

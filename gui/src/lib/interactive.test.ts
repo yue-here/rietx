@@ -300,7 +300,7 @@ describe("which parameters get a slider", () => {
     const rows = [
       row("phases.0.cell.a", 9.4), row("phases.0.cell.b", 9.4, { refinable: false }),
       row("phases.0.scale", 2), row("instrument.profile.u", 0.01),
-      row("phases.0.atoms.0.biso", 0.5), row("instrument.zero_shift", 0),
+      row("phases.0.atoms.Ca1.biso", 0.5), row("instrument.zero_shift", 0),
     ];
     const s = buildSliders(rows, null, CTX, ["fluorapatite"]);
     expect(s.map((x) => x.path)).toEqual([

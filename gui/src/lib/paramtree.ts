@@ -16,6 +16,7 @@
  * old table becomes unreachable.
  */
 import { leafName, type ParamRow } from "./table";
+import { atomBase, atomIndex, splitAtom } from "./atompath";
 
 export interface PhaseInfo {
   name: string;
@@ -128,7 +129,7 @@ export const MATRIX: ReadonlyArray<ReadonlyArray<number | null>> = [
 
 export interface AtomRow {
   key: string;
-  /** `phases.i.atoms.j` */
+  /** `phases.0.atoms.O1` */
   path: string;
   index: number;
   label: string;
@@ -327,19 +328,23 @@ export function atomAdp(path: string, fields: Map<string, ParamRow>,
 }
 
 function atomTable(phase: number, rows: ParamRow[], info: TreeInfo): AtomTable | null {
-  const byAtom = new Map<number, Map<string, ParamRow>>();
+  const byAtom = new Map<string, Map<string, ParamRow>>();
   for (const row of rows) {
-    const m = /^phases\.\d+\.atoms\.(\d+)\.(.+)$/.exec(row.path);
-    if (!m) continue;
-    const j = Number(m[1]);
-    if (!byAtom.has(j)) byAtom.set(j, new Map());
-    byAtom.get(j)!.set(m[2], row);
+    const at = splitAtom(row.path);
+    if (!at?.rest) continue;
+    if (!byAtom.has(at.label)) byAtom.set(at.label, new Map());
+    byAtom.get(at.label)!.set(at.rest, row);
   }
   if (!byAtom.size) return null;
   const pinfo = info.phases[phase];
   const atoms: AtomRow[] = [];
-  for (const [j, fields] of [...byAtom].sort((a, b) => a[0] - b[0])) {
-    const path = `phases.${phase}.atoms.${j}`;
+  const placed = [...byAtom].map(([label, fields]) =>
+    ({ label, fields, j: atomIndex(pinfo?.atoms, label) }));
+  // the model's order; an atom the read model lacks yet (a rename whose
+  // structure is still on its way) stays where its rows are
+  if (placed.every((a) => a.j >= 0)) placed.sort((a, b) => a.j - b.j);
+  for (const { label, fields, j } of placed) {
+    const path = atomBase(phase, label);
     const site = info.sites.find((s) => s.path === path);
     const letter = info.letters.find((l) => l.path === path);
     const cells: Record<string, AtomCell> = {
@@ -362,7 +367,7 @@ function atomTable(phase: number, rows: ParamRow[], info: TreeInfo): AtomTable |
     });
     atoms.push({
       key: path, path, index: j,
-      label: pinfo?.atoms[j]?.label ?? `atom ${j}`,
+      label,
       species: pinfo?.atoms[j]?.species ?? "",
       wyckoff: letter?.wyckoff ?? "",
       siteSymmetry: letter?.site_symmetry ?? "",
@@ -379,9 +384,9 @@ function atomTable(phase: number, rows: ParamRow[], info: TreeInfo): AtomTable |
 
 /** The atom table's own fields, the U^ij lines under an anisotropic atom
  *  among them; anything else under an atom is placed by family. */
-const ATOM_FIELDS = /^phases\.\d+\.atoms\.\d+\.(x|y|z|occ|biso|dof\.\d+|u(11|22|33|12|13|23)|adp\.\d+)$/;
+const ATOM_FIELDS = /^phases\.\d+\.atoms\.\w+\.(x|y|z|occ|biso|dof\.\d+|u(11|22|33|12|13|23)|adp\.\d+)$/;
 /** A U^ij component or an ADP DOF, with its atom's path. */
-const ADP_FIELD = /^(phases\.\d+\.atoms\.\d+)\.(u(11|22|33|12|13|23)|adp\.\d+)$/;
+const ADP_FIELD = /^(phases\.\d+\.atoms\.\w+)\.(u(11|22|33|12|13|23)|adp\.\d+)$/;
 
 /** What the page calls phase `i`: the model's own name, or "Phase 1" where it
  *  has none. Every place that names a phase reads the structure through this,

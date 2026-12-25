@@ -145,7 +145,7 @@ def test_a_written_ion_reads_back_and_a_substitution_is_named(tmp_path):
     back = to_structure(read_topas_inp(tmp_path / "syn.inp"))
     assert [a.species for a in back.phases[0].atoms] == ["Cu1+", "Fe"]
     [named] = [d for d in diags if d.code == "TOPAS_SPECIES_WRITTEN_NEUTRAL"]
-    assert named.where == ["phases.0.atoms.1.species"]
+    assert named.where == ["phases.0.atoms.A2.species"]
     assert "'Fe+'" in named.message and "neutral Fe" in named.message
 
 
@@ -190,7 +190,7 @@ def test_diagnostics_surface_the_species_and_origin_repairs(tmp_path):
               if d.code == "TOPAS_SPECIES_NORMALISED"}
     la = by_raw[True]
     assert "La+3" in la.message and "La3+" in la.message
-    assert la.where == ["phases.0.atoms.0.species", "phases.0.atoms.1.species"]
+    assert la.where == ["phases.0.atoms.La1.species", "phases.0.atoms.La2.species"]
     assert origin[0].where == ["phases.cu2o.space_group"]
     assert "Pn-3mZ" in origin[0].message and "Pn-3m:2" in origin[0].message
     assert all(d.level == "info" for d in diags)
@@ -4010,6 +4010,11 @@ def test_write_topas_inp_refuses_a_label_or_species_with_whitespace(tmp_path):
     species would be read back as an extra, silently dropped token."""
     structure = _cubic_al()
     structure.phases[0].atoms[0].label = "Al 1"
+    # every label is refused before the writer reads it (WP-2140)
+    with pytest.raises(ValueError, match="holds ' '"):
+        from_structure(structure)
+    structure = _cubic_al()
+    structure.phases[0].atoms[0].species = "Al 3+"
     with pytest.raises(ValueError, match="whitespace"):
         from_structure(structure)
 
@@ -4034,6 +4039,10 @@ def test_write_topas_inp_refuses_a_single_quote_in_a_label(tmp_path):
     drop x/y/z/occ/beq for that site rather than surviving as a character."""
     structure = _cubic_al()
     structure.phases[0].atoms[0].label = "O'Brien"
+    with pytest.raises(ValueError, match="""holds "'\""""):
+        from_structure(structure)
+    structure = _cubic_al()
+    structure.phases[0].atoms[0].species = "Al'"
     with pytest.raises(ValueError, match="single quote"):
         from_structure(structure)
 

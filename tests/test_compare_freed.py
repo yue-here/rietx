@@ -60,9 +60,9 @@ def test_the_fixture_is_as_correlated_as_the_issue_s_patterns(correlated):
 def test_a_parameter_within_two_sigma_is_decisive_at_raw_n_and_not_at_n_eff(
         correlated):
     ref, data = correlated
-    c = _freed(ref, data, "phases.0.atoms.1.biso")
+    c = _freed(ref, data, "phases.0.atoms.B.biso")
     [p] = c.freed
-    assert p.path == "phases.0.atoms.1.biso" and p.held_at == 0.5
+    assert p.path == "phases.0.atoms.B.biso" and p.held_at == 0.5
     assert abs(p.t_ratio) < 2.0
     assert c.delta_bic_raw_n > 10.0      # #270: raw N blesses it
     assert c.delta_bic < 0.0
@@ -105,8 +105,8 @@ def test_a_coordinate_dof_is_measured_on_its_coordinate_row(truth):
 
     c = compare_freed(restricted, full)
     [p] = c.freed
-    assert p.path == "phases.0.atoms.1.dof.0"
-    x = full.result_.parameter("phases.0.atoms.1.x")
+    assert p.path == "phases.0.atoms.B.dof.0"
+    x = full.result_.parameter("phases.0.atoms.B.x")
     assert p.t_ratio == pytest.approx((x.value - 0.205) / x.stderr, rel=1e-9)
     assert p.held_at == pytest.approx(-0.005, abs=1e-12)
 
@@ -117,7 +117,7 @@ def test_a_step_of_the_history_is_refused_since_it_keeps_no_stage_record(truth):
     structure, ins, data = truth
     restricted = _fit(structure, ins.model_copy(deep=True), data)
     full = _fit(structure, ins.model_copy(deep=True), data,
-                extra=["phases.0.atoms.1.biso"])
+                extra=["phases.0.atoms.B.biso"])
     assert compare_freed(restricted, full).n_added == 1
     full.checkout(full._head_id)
     full.report()
@@ -129,7 +129,7 @@ def test_what_is_not_nested_is_refused(truth):
     structure, ins, data = truth
     ref = _fit(structure, ins.model_copy(deep=True), data)
     trial = ref.branch()
-    trial.run_stage(data, rx.Stage("add", ["phases.0.atoms.1.biso"]),
+    trial.run_stage(data, rx.Stage("add", ["phases.0.atoms.B.biso"]),
                     telemetry=False)
     with pytest.raises(ValueError, match="nothing added"):
         compare_freed(ref, ref)
@@ -137,7 +137,7 @@ def test_what_is_not_nested_is_refused(truth):
         compare_freed(trial, ref)
     # another pattern on the same grid, as two members of a series are
     s2, i2, other = _truth(seed=18)
-    elsewhere = _fit(s2, i2, other, extra=["phases.0.atoms.1.biso"])
+    elsewhere = _fit(s2, i2, other, extra=["phases.0.atoms.B.biso"])
     with pytest.raises(ValueError, match="different intensities"):
         compare_freed(ref, elsewhere)
     # a moved value drops the result, so held values are never read off a
@@ -192,7 +192,7 @@ def _plot(result, name):
     plot_result(result, path=str(out / f"compare_freed_{name}.png"))
 
 
-BISO = "phases.0.atoms.0.biso"
+BISO = "phases.0.atoms.La.biso"
 
 
 @pytest.fixture(scope="module")
@@ -402,7 +402,7 @@ def test_a_freed_column_the_fuller_fit_held_is_charged(absent_phase):
     fuller model is still charged for it."""
     ref, data = absent_phase
     full = ref.branch()
-    full.run_stage(data, rx.Stage("add", ["phases.1.cell.a", "phases.0.atoms.0.biso"]),
+    full.run_stage(data, rx.Stage("add", ["phases.1.cell.a", "phases.0.atoms.La.biso"]),
                    telemetry=False)
     _plot(full.result_, "wp2018_held")
     assert "phases.1.cell.a" in full.result_.stages[-1].held
@@ -410,7 +410,7 @@ def test_a_freed_column_the_fuller_fit_held_is_charged(absent_phase):
     assert (c.n_added, c.n_charged) == (1, 2)
     assert c.delta_bic == pytest.approx(_priced(c), rel=1e-12)
     rows = {p.path: p for p in c.freed}
-    assert set(rows) == {"phases.1.cell.a", "phases.0.atoms.0.biso"}
+    assert set(rows) == {"phases.1.cell.a", "phases.0.atoms.La.biso"}
     cell = rows["phases.1.cell.a"]
     assert cell.value == cell.held_at == 5.2
     assert cell.esd is None and cell.t_ratio is None and "held it" in cell.t_reason
@@ -439,9 +439,9 @@ def test_a_column_the_restricted_fit_held_is_not_charged_to_the_fuller():
         phase_support_sigma=1e9))
     assert ref.result_.stages[-1].held == ["phases.0.cell.a"]
     full = ref.branch()
-    full.run_stage(data, rx.Stage("add", ["phases.0.atoms.0.biso"]), telemetry=False)
+    full.run_stage(data, rx.Stage("add", ["phases.0.atoms.La.biso"]), telemetry=False)
     c = compare_freed(ref, full)
-    assert {p.path for p in c.freed} == {"phases.0.cell.a", "phases.0.atoms.0.biso"}
+    assert {p.path for p in c.freed} == {"phases.0.cell.a", "phases.0.atoms.La.biso"}
     assert (c.n_added, c.n_charged) == (2, 1)
     assert c.delta_bic == pytest.approx(_priced(c), rel=1e-12)
     # the same model again, with its cell now refined: nothing is added
@@ -462,7 +462,7 @@ def test_a_column_only_the_restricted_fit_stated_is_not_nested():
     assert held.result_.stages[-1].held == ["phases.0.cell.a"]
     other = rx.Refinement(structure, ins)
     other.fit(data, plan=rx.RefinementPlan(
-        stages=[rx.Stage("all", [*BASE[:2], "phases.0.atoms.0.biso"])]))
+        stages=[rx.Stage("all", [*BASE[:2], "phases.0.atoms.La.biso"])]))
     with pytest.raises(ValueError, match=r"not nested.*cell\.a.*held it"):
         compare_freed(held, other)
 

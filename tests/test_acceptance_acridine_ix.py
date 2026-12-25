@@ -307,14 +307,12 @@ def _fit(structure: Structure, pattern: rx.PatternData, free: tuple[str, ...] = 
     body is the free-atom control and refines the heavy atoms' coordinates,
     each H riding on its carrier."""
     ref = rx.Refinement(structure, _instrument(), history=False)
-    atoms = structure.phases[0].atoms
-    idx = {a.label: i for i, a in enumerate(atoms)}
-    heavy = [f"phases.0.atoms.{idx[lab]}.biso" for lab in HEAVY]
+    heavy = [f"phases.0.atoms.{lab}.biso" for lab in HEAVY]
     # named: tie_equal's default source is the first match in *table* order,
     # and the H ties and the biso stage below both lean on heavy[0] being it
     ref.tie_equal(heavy, source=heavy[0])
     for h in HYDROGENS:
-        ref.tie(f"phases.0.atoms.{idx[h]}.biso", heavy[0], scale=1.5)
+        ref.tie(f"phases.0.atoms.{h}.biso", heavy[0], scale=1.5)
     if structure.phases[0].rigid_bodies:
         moving, stage = [*_POSE, *free], "pose"
     else:
@@ -322,9 +320,9 @@ def _fit(structure: Structure, pattern: rx.PatternData, free: tuple[str, ...] = 
         # so it starts where the body put it and keeps the C-H vector
         for h in HYDROGENS:
             for k in range(3):
-                ref.tie(f"phases.0.atoms.{idx[h]}.dof.{k}",
-                        f"phases.0.atoms.{idx[RIDES_ON[h]]}.dof.{k}")
-        moving, stage = [f"phases.0.atoms.{idx[lab]}.dof.*" for lab in HEAVY], "atoms"
+                ref.tie(f"phases.0.atoms.{h}.dof.{k}",
+                        f"phases.0.atoms.{RIDES_ON[h]}.dof.{k}")
+        moving, stage = [f"phases.0.atoms.{lab}.dof.*" for lab in HEAVY], "atoms"
     stages = [rx.Stage("scale_bkg", _BKG, max_iter=200),
               rx.Stage("profile_cell", _BKG + _PROFILE, max_iter=300, strain_seed=1000.0),
               rx.Stage(stage, _BKG + _PROFILE + moving, max_iter=2000),
@@ -400,7 +398,7 @@ def _mean_position(ref, result) -> list[tuple[float, float]]:
     w = np.full(len(heavy), 1.0 / len(heavy))
     out = []
     for c in "xyz":
-        paths = [f"phases.0.atoms.{i}.{c}" for i, _ in heavy]
+        paths = [f"phases.0.atoms.{a.label}.{c}" for _, a in heavy]
         # a column that measured nothing is zeroed in the covariance, which
         # would understate the variance rather than make it absent
         assert not table.unmeasured_rows(theta, stderr_internal,

@@ -24,8 +24,8 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 from tests.test_watch_browser import _chromium  # noqa: E402
 
-BISO = "phases.0.atoms.1.biso"
-X1 = "phases.0.atoms.2"
+BISO = "phases.0.atoms.B.biso"
+X1 = "phases.0.atoms.X1"
 
 
 @pytest.fixture(scope="module")

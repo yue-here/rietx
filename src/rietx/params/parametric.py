@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy import linalg
 
+from .. import _atom_paths
 from ..optimize import lapack
 from ..optimize.blocked import added_columns_gain, held_projection
 from ..optimize.statistics import PINV_RCOND
@@ -200,6 +201,10 @@ def expand_glob(equation: ParametricEquation, paths: list[str],
     glob = equation.target
     matched = [p for p in paths if fnmatch.fnmatchcase(p, glob)]
     if not matched:
+        if _atom_paths.is_numbered(glob):
+            raise ValueError(
+                f"parametric equation {equation.name!r}: target glob {glob!r} names an "
+                "atom by its place in the list; write its label")
         raise ValueError(
             f"parametric equation {equation.name!r}: target glob {glob!r} matches no "
             "parameter of the model")

@@ -137,8 +137,8 @@ def _cpd2_qpa():
     instrument = qarr_instrument()
     seed_scales(structure, instrument, data)
     biso = ("phases.0.atoms.*.biso", "phases.1.atoms.*.biso",
-            "phases.2.atoms.*.biso", "phases.3.atoms.0.biso",
-            "phases.3.atoms.1.biso")
+            "phases.2.atoms.*.biso", "phases.3.atoms.Mg.biso",
+            "phases.3.atoms.O.biso")
     plan = qpa_plan(biso_globs=biso, texture=True)
     for stage in plan.stages:
         stage.max_iter = 400

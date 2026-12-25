@@ -890,8 +890,8 @@ def test_a_spherical_rows_su_is_named_where_it_is_not_carried(tmp_path):
     assert "Mn1" in named.message
     assert "2.910(5)" in named.message and "90.0(3)" in named.message
     assert "azimuthal = 90.0" not in named.message     # no su, nothing dropped
-    j = next(i for i, a in enumerate(read.phases[0].atoms) if a.moment)
-    assert named.where == [f"phases.0.atoms.{j}.moment"]
+    label = next(a.label for a in read.phases[0].atoms if a.moment)
+    assert named.where == [f"phases.0.atoms.{label}.moment"]
 
     both = _moment_loop([("Mn1", "1.6801", "3.3602", "0.0",
                           "2.910(5)", "90.0(3)", "90.0")],
@@ -3131,7 +3131,7 @@ def test_a_refined_lande_g_is_reported_held(tmp_path, mg, refined):
         return
     (d,) = held
     assert d.level == "warning"
-    assert d.where == ["phases.0.atoms.0.moment.g"]
+    assert d.where == ["phases.0.atoms.Cr1.moment.g"]
     assert "'Cr1' (g = 1.9)" in d.message and "held" in d.message
 
 
@@ -3885,7 +3885,7 @@ def test_a_direction_the_fit_held_keeps_its_component_su_unwritten(tmp_path):
     for k, start in enumerate(((2.0, 0.5, 0.5), (0.5, 0.5, 2.0))):
         ref, result = _fit(_cubic_phase((3.0, 0.0, 0.0)), _cubic_phase(start))
         assert set(result.stages[-1].held) == {
-            "phases.0.atoms.0.moment.dof1", "phases.0.atoms.0.moment.dof2"}
+            "phases.0.atoms.M.moment.dof1", "phases.0.atoms.M.moment.dof2"}
         out = tmp_path / f"cubic{k}.cif"
         ref.write_cif(str(out))
         row = _moment_row(out)
@@ -3981,7 +3981,7 @@ def test_a_fixed_moment_beside_a_refined_one_reads_back(tmp_path):
         assert got.moment.values() == want.moment.values()
     assert [d.where for d in diagnostics
             if d.code == "CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED"] == [
-        ["phases.0.atoms.0.moment"]]
+        ["phases.0.atoms.Fe1.moment"]]
     assert _stored(first.phases[0]) == _stored(phase)
     assert first.model_dump() == second.model_dump() == third.model_dump()
     assert out1.read_bytes() == out2.read_bytes()
@@ -4033,13 +4033,13 @@ def test_the_modulus_esd_comes_from_the_dof_row_and_nowhere_else(tmp_path):
             self.path, self.stderr = path, stderr
 
     class _Result:
-        parameters = [_Row("phases.0.atoms.1.moment.dof0", 0.3275),
-                      _Row("phases.0.atoms.1.dof.0", 0.001)]
+        parameters = [_Row("phases.0.atoms.Mn1.moment.dof0", 0.3275),
+                      _Row("phases.0.atoms.Mn1.dof.0", 0.001)]
 
     assert _moment_esds(_Result(), 0, phase) == {"Mn1": pytest.approx(0.3275)}
 
     class _NoEsd:
-        parameters = [_Row("phases.0.atoms.1.moment.dof0", None)]
+        parameters = [_Row("phases.0.atoms.Mn1.moment.dof0", None)]
 
     assert _moment_esds(_NoEsd(), 0, phase) == {}
     assert magcif._number_or_dot(None) == "."

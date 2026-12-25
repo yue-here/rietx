@@ -294,11 +294,11 @@ def test_the_values_header_names_a_formula_tie_s_row(tmp_path_factory):
     tie, and it moves with the variable it reads."""
     project = build_example("nac", tmp_path_factory.mktemp("preview-formula"))
     r = project.refinement
-    biso = preview._base(project).values["phases.0.atoms.0.biso"]
+    biso = preview._base(project).values["phases.0.atoms.Ca1.biso"]
     r.add_variable("half_b", biso / 2)
-    r.tie("phases.0.atoms.0.biso", expression="2*half_b")
+    r.tie("phases.0.atoms.Ca1.biso", expression="2*half_b")
     answer = preview.evaluate(project, {"values": {"vars.half_b": biso / 2 + 0.1}})
-    assert answer.header["values"]["phases.0.atoms.0.biso"] == pytest.approx(biso + 0.2)
+    assert answer.header["values"]["phases.0.atoms.Ca1.biso"] == pytest.approx(biso + 0.2)
 
 
 # ---------------------------------------------------------------- nothing written

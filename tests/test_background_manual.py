@@ -278,8 +278,8 @@ def test_refined_points_recover_the_structure_on_broad_peaks():
     _ref, res, k, _pts = _fit(BROAD)
     _plot(res, "manual_background_broad_refined")
     P = {p.path: p for p in res.parameters}
-    for i, label in enumerate(BISO):
-        b = P[f"phases.0.atoms.{i}.biso"]
+    for label in BISO:
+        b = P[f"phases.0.atoms.{label}.biso"]
         assert abs(b.value - BISO[label]) < 2.0 * b.stderr, (label, b.value, b.stderr)
     assert abs(P["phases.0.scale"].value / k - 1) < 0.01
     assert not _codes(res, "BACKGROUND_POINTS_HELD")
@@ -293,7 +293,7 @@ def test_held_points_bias_broad_peaks_and_the_check_names_them():
     _ref, res, k, (xs, _hs) = _fit(BROAD, hold=["instrument.background.h*"])
     _plot(res, "manual_background_broad_held")
     P = {p.path: p for p in res.parameters}
-    assert P["phases.0.atoms.0.biso"].value - BISO["La"] > 0.3
+    assert P["phases.0.atoms.La.biso"].value - BISO["La"] > 0.3
     assert P["phases.0.scale"].value / k - 1 < -0.03
     held = _codes(res, "BACKGROUND_POINTS_HELD")
     assert len(held) == 1 and len(held[0].where) == 12

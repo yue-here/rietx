@@ -266,7 +266,7 @@ structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
 ref = rx.Refinement(structure, instrument)
 ref.set_vary(["phases.0.cell.*", "phases.0.atoms.*.biso"], True)
-ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"])
+ref.tie_equal(["phases.0.atoms.Ca1.biso", "phases.0.atoms.Ca2.biso"])
 path = Path(tempfile.mkdtemp()) / "fap.inp"
 rx.write_topas_inp(ref.fitted_structure, path, free=ref)
 
@@ -277,7 +277,7 @@ print(cons.skipped)
 ```
 
 ```text
-['phases.0.atoms.1.biso']
+['phases.0.atoms.Ca2.biso']
 ['phases.0.cell.b: not applied, already tied (symmetry or an earlier tie)']
 ```
 

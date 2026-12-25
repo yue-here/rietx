@@ -301,7 +301,7 @@ def test_fap_lab_rietveld_matches_gsas(fap_inputs, fap_fit):
 #: order).  One chemical environment — the corners of the PO₄ tetrahedron —
 #: which is what §7's "constrain the thermal parameters of similar atoms to be
 #: equal" is about; the Ca, P and F sites are deliberately left free.
-PHOSPHATE_OXYGENS = [f"phases.0.atoms.{i}.biso" for i in (4, 5, 6)]
+PHOSPHATE_OXYGENS = [f"phases.0.atoms.{label}.biso" for label in ("O5", "O6", "O7")]
 
 
 def test_tying_the_similar_atoms_bisos_buys_precision(fap_inputs, fap_fit):
@@ -375,8 +375,8 @@ def test_tying_the_similar_atoms_bisos_buys_precision(fap_inputs, fap_fit):
 
     # the sites left free are undisturbed — the constraint acts where it was
     # declared and nowhere else
-    for i in (0, 1, 2, 3):
-        path = f"phases.0.atoms.{i}.biso"
+    for label in ("CA1", "CA2", "P3", "F4"):
+        path = f"phases.0.atoms.{label}.biso"
         p = free.parameter(path)
         assert abs(rows[path].value - p.value) < 0.5 * p.stderr, path
 

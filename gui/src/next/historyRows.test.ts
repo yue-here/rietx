@@ -98,35 +98,35 @@ describe("Restore", () => {
   const rows = [
     row("phases.0.cell.a"),
     row("phases.0.cell.b", { tie: { terms: [["phases.0.cell.a", 1]], const: 0 } as any }),
-    row("phases.0.scale"), row("phases.0.atoms.1.x"), row("phases.0.atoms.1.y"),
-    row("phases.0.atoms.1.dof.0"), row("phases.0.cell.alpha", { locked: true }),
+    row("phases.0.scale"), row("phases.0.atoms.O1.x"), row("phases.0.atoms.O1.y"),
+    row("phases.0.atoms.O1.dof.0"), row("phases.0.cell.alpha", { locked: true }),
   ];
 
   it("loads values, positions by atom, and leaves out what follows", () => {
     const plan = restorePlan({
       "phases.0.cell.a": [9.37, 9.38], "phases.0.cell.b": [9.37, 9.38],
-      "phases.0.scale": [1.5, 1.4], "phases.0.atoms.1.x": [0.25, 0.26],
+      "phases.0.scale": [1.5, 1.4], "phases.0.atoms.O1.x": [0.25, 0.26],
       "phases.0.cell.alpha": [90, 90.1],
     }, rows);
     expect(plan.values).toEqual({ "phases.0.cell.a": "9.37", "phases.0.scale": "1.5" });
-    expect(plan.positions).toEqual({ "phases.0.atoms.1": { x: "0.25" } });
+    expect(plan.positions).toEqual({ "phases.0.atoms.O1": { x: "0.25" } });
     expect(plan.missing).toEqual([]);
     expect(restoreCount(plan)).toBe(3);
   });
 
   it("restores an absolute DOF and leaves out a site's relative one", () => {
     const plan = restorePlan({
-      "phases.0.microstrain.dof.0": [12, 10], "phases.0.atoms.1.dof.0": [0.01, 0],
+      "phases.0.microstrain.dof.0": [12, 10], "phases.0.atoms.O1.dof.0": [0.01, 0],
     }, [...rows, row("phases.0.microstrain.dof.0")]);
     expect(plan.values).toEqual({ "phases.0.microstrain.dof.0": "12" });
   });
 
   it("names the paths either side lacks: the model itself differs", () => {
     const plan = restorePlan({
-      "phases.0.atoms.4.biso": [0.5, null], "phases.0.scale": [1.5, 1.4],
+      "phases.0.atoms.O4.biso": [0.5, null], "phases.0.scale": [1.5, 1.4],
       "instrument.background.c9": [null, 2],
     }, rows);
-    expect(plan.missing).toEqual(["instrument.background.c9", "phases.0.atoms.4.biso"]);
+    expect(plan.missing).toEqual(["instrument.background.c9", "phases.0.atoms.O4.biso"]);
   });
 });
 

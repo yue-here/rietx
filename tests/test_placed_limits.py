@@ -23,7 +23,7 @@ from tests import test_parent_cell as child
 from tests.test_rigid_body import BODY_GLOBS, INS, Q_TRUE, body_structure, synthesize
 
 CODE = "PARAMETRIC_OUT_OF_RANGE"
-X = "phases.0.atoms.6.x"
+X = "phases.0.atoms.Br.x"
 ORIGIN = "phases.0.rigid_bodies.0.origin.x"
 #: the origin's x at the data's answer and at the start; the limit on the
 #: bromine's x is half-way
@@ -160,7 +160,7 @@ def test_a_coordinate_the_modes_move_is_held_by_lm_and_finishes_under_trf(solver
     result = ref.fit(modes.simulate(truth, seed=11), telemetry=False,
                      plan=rx.RefinementPlan(stages=[rx.Stage("modes", [
                          "phases.*.scale", "phases.*.distortion_modes.modes.*.amplitude"])]))
-    row, held = result.parameter(f"phases.0.atoms.{j}.z"), ref.structure.phases[0].atoms[j].z
+    row, held = result.parameter(f"phases.0.atoms.{phase.atoms[j].label}.z"), ref.structure.phases[0].atoms[j].z
     said = _finding(result)
     if solver == "lm":
         assert said is None and row.at_bound is True
@@ -190,7 +190,7 @@ def test_the_step_keeps_the_finding_and_the_earlier_step_the_limit(past, data):
 
 def test_an_edit_past_the_limit_is_still_refused():
     ref = rx.Refinement(_body(), INS, history=False)
-    with pytest.raises(ValueError, match=r"atoms\.6\.x=.*its own bounds"):
+    with pytest.raises(ValueError, match=r"atoms\.Br\.x=.*its own bounds"):
         ref.set_values({"phases.0.rigid_bodies.0.origin.dof.0": TRUE_X - START_X})
     assert _x(ref.structure).min == _limit()
 
@@ -244,7 +244,7 @@ def test_an_edit_after_a_joint_fit_is_refused_past_the_limit(data):
     limit = x[0].value - 1e-3
     for p, table in zip(x, joint.mtable.tables, strict=True):
         p.min = table.entries[table._paths[X]].lo = limit
-    with pytest.raises(ValueError, match=r"atoms\.6\.x=.*its own bounds"):
+    with pytest.raises(ValueError, match=r"atoms\.Br\.x=.*its own bounds"):
         joint.set_values({"phases.0.rigid_bodies.0.origin.dof.0": -0.01})
     assert [(p.min, p.value) for p in x] == [(limit, result.parameter(X).value)] * 2
 
@@ -312,11 +312,11 @@ def test_a_moment_component_past_its_limit_finishes():
     setattr(p, side, limit)
     instrument = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.25)
     table = ParameterTable(structure, instrument)
-    k = table._paths[f"phases.0.atoms.{j}.moment.dof0"]
+    k = table._paths[f"phases.0.atoms.{phase.atoms[j].label}.moment.dof0"]
     table.set_vary([table.entries[k].path], True)
     table.commit(table.x0() * 1.05)
     table.apply_to_models(structure, instrument)
-    assert [e.path for e in table.crossed_limits()] == [f"phases.0.atoms.{j}.moment.{name}"]
+    assert [e.path for e in table.crossed_limits()] == [f"phases.0.atoms.{phase.atoms[j].label}.moment.{name}"]
     assert abs(p.value) > abs(limit) and math.isinf(getattr(p, side))
     (said,) = _crossed_limit_diagnostics(
         [(e.path, e, table) for e in table.crossed_limits()])

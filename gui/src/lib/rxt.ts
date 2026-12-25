@@ -85,7 +85,7 @@ export interface Span {
 // like it names a parameter called `inf`.
 const NON_FINITE = /^[-+]?(?:inf|nan)(?![A-Za-z0-9_])/i;
 const NUMBER = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/;
-// dot-paths and globs are one word: `phases.*.atoms.0.dof.1` must not colour as
+// dot-paths and globs are one word: `phases.*.atoms.O1.dof.1` must not colour as
 // six things, and `mode-fixed` is hyphenated
 const WORD = /^[A-Za-z_][A-Za-z0-9_.*?-]*/;
 const OPERATORS = "=+·,";

@@ -156,12 +156,12 @@ def test_wrong_frees_globbing_and_last_successful_call(tmp_path):
         _call(parameters=[_param("instrument.zero_shift", 0.0)],
               freed=["instrument.zero_shift", "phases.0.cell.a",
                      "instrument.background.c1", "phases.0.scale",
-                     "phases.0.atoms.0.biso"]),
+                     "phases.0.atoms.La.biso"]),
         _call(ok=False),
     ], {"verdict": "converged", "summary": ""})
     card = score_episode(edir, truth)
     # scale is ALWAYS_LEGIT (textbook stage 1), biso is a genuine wrong-free
-    assert card["wrong_frees"] == ["phases.0.atoms.0.biso"]
+    assert card["wrong_frees"] == ["phases.0.atoms.La.biso"]
     assert card["n_failed_calls"] == 1
     assert card["passed"]  # graded on the successful call, not the failure
 

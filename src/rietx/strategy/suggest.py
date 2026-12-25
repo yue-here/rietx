@@ -84,7 +84,7 @@ from ..schemas.suggest import (
 # (7 348) at the top.  On Si 640c it put ``instrument.profile.x`` (1 465)
 # and ``profile.y`` (1 228) there.  Freed and refitted, every one of them
 # stayed on its floor and χ² did not move (Δχ² = 0.000).  Unseeded, the top
-# suggestion on BT-1 X-ray is ``phases.0.atoms.2.occ`` (predicted gain
+# suggestion on BT-1 X-ray is ``phases.0.atoms.O3.occ`` (predicted gain
 # 946.6, refitted Δχ² −945.5) and on Si 640c ``phases.0.extinction``
 # (predicted 757.9, refitted −2478.9).
 #

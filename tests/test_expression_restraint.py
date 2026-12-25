@@ -95,7 +95,7 @@ def test_a_malformed_row_is_refused(kw, match):
 
 @pytest.mark.parametrize("text, fix", [
     ("max(0, phases.0.cell.a - 9.4)", "paths={'a': 'phases.0.cell.a'}"),
-    ("phases.0.atoms.1.biso", "paths={'biso': 'phases.0.atoms.1.biso'}"),
+    ("phases.0.atoms.B.biso", "paths={'biso': 'phases.0.atoms.B.biso'}"),
     ("vars.mu - 1", "write mu: "),
     ("phases.*.cell.a", "paths={'a': 'phases.0.cell.a'} (one entry, not a glob)"),
     ("pattern.3.phases.0.cell.a", "paths={'a': 'phases.0.cell.a'}. A joint fit reads"),
@@ -120,8 +120,8 @@ def test_a_row_naming_a_phase_the_structure_lacks_is_refused():
 
 
 def test_a_row_naming_an_atom_the_structure_lacks_is_refused(pattern):
-    row = _row("b", paths={"b": "phases.0.atoms.4.biso"})
-    with pytest.raises(ValueError, match="phases.0.atoms.4.biso"):
+    row = _row("b", paths={"b": "phases.0.atoms.O4.biso"})
+    with pytest.raises(ValueError, match="phases.0.atoms.O4.biso"):
         _ref([row]).run_stage(pattern, SCALES)
 
 
@@ -389,7 +389,7 @@ def test_a_p1_restatement_refuses_a_row_on_an_atom_and_keeps_one_on_a_cell():
 
     keep = _row("a", paths={"a": A0})
     assert restate_in_p1(_pair(SEPARATE, restraints=[keep])).restraints == [keep]
-    atom = _row("b", paths={"b": "phases.0.atoms.0.biso"})
+    atom = _row("b", paths={"b": "phases.0.atoms.Ni.biso"})
     with pytest.raises(ValueError, match=r"restraint\(s\) 0"):
         restate_in_p1(_pair(SEPARATE, restraints=[atom]))
 

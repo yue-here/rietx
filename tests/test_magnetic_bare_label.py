@@ -65,7 +65,7 @@ def test_the_xray_info_row_fires_on_a_moment_site_with_a_bare_species_only():
     bare = rx.Structure(phases=[_rutile("Fe", "Fe3+", FEF2_CELL)])
     (hit,) = _charge_not_stated_diagnostics(bare, _xray())
     assert hit.code == "MAGNETIC_SITE_CHARGE_NOT_STATED" and hit.level == "info"
-    assert hit.where == ["phases.0.atoms.0.species"]
+    assert hit.where == ["phases.0.atoms.Fe.species"]
     assert "'Fe' (Fe)" in hit.message and "neutral atom" in hit.message
     assert _charge_not_stated_diagnostics(bare, rx.Instrument.constant_wavelength_neutron(2.4)) == []
     charged = bare.model_copy(update={"phases": [bare.phases[0].model_copy(update={"atoms": [

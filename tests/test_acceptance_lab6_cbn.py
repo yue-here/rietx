@@ -340,7 +340,7 @@ def test_the_cbn_cell_agrees_with_topas_to_better_than_50_ppm(shared):
 def test_the_one_free_coordinate_agrees(shared):
     """LaB6's B x is the only free positional parameter in either phase, so it
     is the whole structural content of the fit rather than a detail."""
-    x = next(p for p in shared.parameters if p.path == "phases.0.atoms.1.x")
+    x = next(p for p in shared.parameters if p.path == "phases.0.atoms.B1.x")
     assert x.value == pytest.approx(TOPAS["x_b_lab6"], abs=2e-3)
 
 

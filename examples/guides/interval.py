@@ -31,7 +31,7 @@ print(f"one-sided {interval.one_sided}: {interval.lower:.3f} to {interval.upper:
 # guide: interval end
 
 # guide: biso start
-biso = ref.profile_interval(data, "phases.0.atoms.0.biso")
+biso = ref.profile_interval(data, "phases.0.atoms.Ca1.biso")
 print(f"{biso.value:.3f} ± {biso.stderr:.3f}  "
       f"one-sided {biso.one_sided}: {biso.lower:.3f} to {biso.upper:.3f}")
 # guide: biso end
@@ -47,7 +47,7 @@ plan = rx.RefinementPlan.mccusker_structural()
 plan.stages.append(rx.Stage("wavelength", ["pattern.1.instrument.source.lines.0.wavelength"]))
 joint.fit(patterns, plan=plan)
 both = joint.refit(patterns)
-oxygen = joint.profile_interval(patterns, "phases.0.atoms.1.biso")
+oxygen = joint.profile_interval(patterns, "phases.0.atoms.O.biso")
 print(f"{oxygen.value:.3f} ± {oxygen.stderr:.3f}  {oxygen.lower:.3f} to {oxygen.upper:.3f}  "
       f"{oxygen.n_refits} refits")
 # guide: joint end

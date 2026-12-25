@@ -183,7 +183,7 @@ def test_a_side_stops_where_a_tie_leaves_the_row_in_every_pattern():
         phase.atoms[0].occ = rx.Parameter(value=0.99, min=0.0)
         phase.atoms[1].occ = rx.Parameter(value=0.01, min=0.0)
     joint = rx.JointRefinement(structures, _instruments())
-    ti, zr = "phases.0.atoms.0.occ", "phases.0.atoms.1.occ"
+    ti, zr = "phases.0.atoms.Ti.occ", "phases.0.atoms.Zr.occ"
     joint.tie(zr, {ti: -1.0}, offset=1.0)
     joint.fit(patterns, telemetry=False, plan=rx.RefinementPlan(stages=[
         rx.Stage("cell", FREE[:4]), rx.Stage("all", [*FREE[:4], ti])]))

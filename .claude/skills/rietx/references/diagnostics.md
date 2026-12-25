@@ -112,7 +112,7 @@ diagnostic.
 
 ```python
 bg = report.background                      # None only if no background curve
-bg.worst_absorption, bg.worst_absorption_path    # 0.46, "…atoms.0.biso"; None = not measured
+bg.worst_absorption, bg.worst_absorption_path    # 0.46, "…atoms.O1.biso"; None = not measured
 bg.absorption                                    # every screened path → R²
 bg.off_region_chi2_reduced, bg.off_region_durbin_watson   # 12.6, 0.19
 ```

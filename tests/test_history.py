@@ -1011,15 +1011,15 @@ def test_replay_restores_the_ties_the_node_was_recorded_under(pattern):
         rx.Stage("biso", ["phases.*.atoms.*.biso"], max_iter=40)])
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins)
-    ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso", scale=2.0)
+    ref.tie("phases.0.atoms.B.biso", "phases.0.atoms.La.biso", scale=2.0)
     ref.fit(pattern, plan=plan)
 
     node = ref.history[ref.history.order[-1]]
-    assert node.state.ties["phases.0.atoms.1.biso"].terms == [
-        ("phases.0.atoms.0.biso", 2.0)]
+    assert node.state.ties["phases.0.atoms.B.biso"].terms == [
+        ("phases.0.atoms.La.biso", 2.0)]
     # the source carries the freedom; the dependent is not in θ
-    assert node.state.free_paths.count("phases.0.atoms.0.biso") == 1
-    assert "phases.0.atoms.1.biso" not in node.state.free_paths
+    assert node.state.free_paths.count("phases.0.atoms.La.biso") == 1
+    assert "phases.0.atoms.B.biso" not in node.state.free_paths
 
     again = replay(ref.history, node.id, pattern)
     assert again.statistics.rwp == pytest.approx(
@@ -1028,8 +1028,8 @@ def test_replay_restores_the_ties_the_node_was_recorded_under(pattern):
         node.metrics.statistics.n_free_parameters
     # the constraint is live in the replayed model, not merely recorded
     values = {p.path: p.value for p in again.parameters}
-    assert values["phases.0.atoms.1.biso"] == pytest.approx(
-        2.0 * values["phases.0.atoms.0.biso"])
+    assert values["phases.0.atoms.B.biso"] == pytest.approx(
+        2.0 * values["phases.0.atoms.La.biso"])
 
 
 def test_a_branch_carries_the_ties_of_the_working_tree(pattern):
@@ -1043,14 +1043,14 @@ def test_a_branch_carries_the_ties_of_the_working_tree(pattern):
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins)
     ref.fit(pattern, plan=SHORT)
-    ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"])
+    ref.tie_equal(["phases.0.atoms.La.biso", "phases.0.atoms.B.biso"])
 
     rival = ref.branch()
-    row = {r.path: r for r in rival.parameters()}["phases.0.atoms.1.biso"]
+    row = {r.path: r for r in rival.parameters()}["phases.0.atoms.B.biso"]
     assert row.tie is not None and row.tie.user
     # and it is a copy: releasing it on the rival leaves the original tied
-    rival.untie("phases.0.atoms.1.biso")
-    assert {r.path: r for r in ref.parameters()}["phases.0.atoms.1.biso"].tie is not None
+    rival.untie("phases.0.atoms.B.biso")
+    assert {r.path: r for r in ref.parameters()}["phases.0.atoms.B.biso"].tie is not None
 
 
 def test_a_set_tie_node_cannot_be_cherry_picked(pattern):
@@ -1058,7 +1058,7 @@ def test_a_set_tie_node_cannot_be_cherry_picked(pattern):
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins)
     ref.fit(pattern, plan=SHORT)
-    ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"])
+    ref.tie_equal(["phases.0.atoms.La.biso", "phases.0.atoms.B.biso"])
     with pytest.raises(ValueError, match="records a 'set_tie' action"):
         ref.cherry_pick(ref.history.order[-1], pattern)
 

@@ -1499,3 +1499,12 @@ Also in 0.64 (#1481): ``PatternResult.fit_range`` is new, the ``FitRange`` recor
 fit's pattern, where ``RefinementResult.fit_range`` stays ``None``.  Additive and defaulted to
 ``None``, the 0.25 → 0.26 rule.  An older build refuses a result carrying the key.  ``replay``
 fills ``RefinementResult.fit_range``, which it left ``None``.
+
+Also in 0.64 (WP-2140, Yue's rulings of 2026-12-02 and 2026-12-11): a path names an atom by
+its label, ``phases.0.atoms.O1.biso``, where it gave the atom's place in ``Phase.atoms``,
+``phases.0.atoms.3.biso``.  No field changes.  A history is read onto labels when it is
+loaded, each step's state by its own atoms and its action by its parent's, and the log keeps
+what it held.  A ``Structure`` dump's restraint paths are read the same way.  A saved
+``RefinementResult``, ``SeriesResult`` and ``events.jsonl`` keep the spelling they were
+written with.  A place written by a caller is refused, and the message gives the path with
+the label.  An older build opens a newer history and finds no atom by its labels.

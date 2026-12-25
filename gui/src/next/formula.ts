@@ -13,6 +13,7 @@
  */
 
 import { plainFigures, powerText, wantsSci } from "../lib/numslot";
+import { atomBase, splitAtom } from "../lib/atompath";
 
 export interface TieLike {
   terms?: readonly (readonly [string, number])[] | null;
@@ -30,20 +31,19 @@ export interface NameContext {
   known?: ReadonlySet<string>;
 }
 
-const ATOM = /^phases\.(\d+)\.atoms\.(\d+)\.(.+)$/;
 /** one word as the server's formula reader takes it */
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** The shortest name the server's formula reader takes back to `path`. */
 export function formulaName(path: string, ctx: NameContext): string {
   if (path.startsWith("vars.")) return path.slice(5);
-  const m = ATOM.exec(path);
-  if (m) {
-    const label = ctx.labels[Number(m[1])]?.[Number(m[2])];
+  const at = splitAtom(path);
+  if (at?.rest && ctx.labels[at.phase]?.includes(at.label)) {
+    const label = at.label;
     const count = ctx.labels.flat().filter((l) => l === label).length;
-    const short = `${label}.${m[3]}`;
+    const short = `${label}.${at.rest}`;
     // a label the reader cannot take as a name (`O1'`, `Ca-2`) keeps the path
-    if (label && count === 1 && NAME.test(label) && !ctx.variables.has(short)) return short;
+    if (count === 1 && NAME.test(label) && !ctx.variables.has(short)) return short;
   }
   if (ctx.labels.length === 1 && path.startsWith("phases.0.")) {
     const short = path.slice(9);
@@ -70,13 +70,12 @@ export function formulaName(path: string, ctx: NameContext): string {
  *  2026-12-18), and is left out where the phase has one other atom.
  *  `null` where the project has no atom to name. */
 export function formulaExamples(path: string, ctx: NameContext): string[] | null {
-  const m = ATOM.exec(path);
-  const phase = m ? Number(m[1]) : ctx.labels.findIndex((p) => p.length > 0);
+  const at = splitAtom(path);
+  const phase = at ? at.phase : ctx.labels.findIndex((p) => p.length > 0);
   if (phase < 0 || !ctx.labels[phase]?.length) return null;
-  const own = m ? Number(m[2]) : -1;
-  const others = ctx.labels[phase].map((_, j) => j).filter((j) => j !== own);
+  const others = ctx.labels[phase].filter((l) => l !== at?.label);
   if (!others.length) return null;
-  const name = (j: number, field: string) => formulaName(`phases.${phase}.atoms.${j}.${field}`, ctx);
+  const name = (label: string, field: string) => formulaName(`${atomBase(phase, label)}.${field}`, ctx);
   const [a, b] = others;
   return [`2*${name(a, "biso")}`,
           ...(b === undefined ? [] : [`(${name(a, "biso")} + ${name(b, "biso")})/2`]),
@@ -158,8 +157,8 @@ export function resolveName(name: string, ctx: ResolveContext): string | null {
   }
   if (want === null) return null;
   const hits: string[] = [];
-  ctx.labels.forEach((labels, i) => labels.forEach((l, j) => {
-    const path = `phases.${i}.atoms.${j}.${rest}`;
+  ctx.labels.forEach((labels, i) => labels.forEach((l) => {
+    const path = `${atomBase(i, l)}.${rest}`;
     if (l === want && ctx.known.has(path)) hits.push(path);
   }));
   return hits.length === 1 ? hits[0] : null;

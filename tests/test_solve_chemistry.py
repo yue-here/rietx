@@ -94,8 +94,8 @@ def _xyz(phase):
 def test_contact_set_is_the_geometry_tables(row):
     phase = _measured(row)
     sites = compile_phase_sites(phase)
-    values = {f"phases.0.atoms.{j}.{c}": getattr(a, c).value
-              for j, a in enumerate(phase.atoms) for c in "xyz"}
+    values = {f"phases.0.atoms.{a.label}.{c}": getattr(a, c).value
+              for a in phase.atoms for c in "xyz"}
     g = _metric_g(row["cell"])
     shifts = _shell(g, CONTACT_MAX_ANG)
     chem = ch.compile_chemistry(phase, _sp())

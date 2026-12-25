@@ -676,7 +676,7 @@ def test_the_preset_refines_the_moment_in_its_width_stage_and_says_so():
     start = _mnf2(moment=(0.0, 0.0, 4.0))
     start.scale.value = 0.02
     starts: dict = {}
-    moment = "phases.0.atoms.0.moment.dof0"
+    moment = "phases.0.atoms.Mn.moment.dof0"
 
     def on_event(event):
         if event["kind"] == "stage_start":
@@ -961,7 +961,7 @@ def test_a_planted_magnetic_width_and_moment_are_recovered():
     res = ref.fit(data, plan=plan)
     rows = {p.path: p for p in res.parameters}
     w = rows["phases.0.magnetic_lor_size"]
-    m = rows["phases.0.atoms.0.moment.dof0"]
+    m = rows["phases.0.atoms.Mn.moment.dof0"]
     assert w.stderr is not None and m.stderr is not None
     assert abs(w.value - truth_size) < 2.0 * w.stderr
     assert abs(w.value - truth_size) < 0.05 * truth_size
@@ -973,7 +973,7 @@ def test_a_planted_magnetic_width_and_moment_are_recovered():
                          ins.model_copy(deep=True))
     ref0.structure.phases[0].scale.value = 0.02
     res0 = ref0.fit(data, plan=rx.RefinementPlan(stages=[plan.stages[0]]))
-    m0 = {p.path: p for p in res0.parameters}["phases.0.atoms.0.moment.dof0"]
+    m0 = {p.path: p for p in res0.parameters}["phases.0.atoms.Mn.moment.dof0"]
     assert abs(m0.value) < truth_moment - m0.stderr
     assert "MAGNETIC_WIDTH_UNMODELLED" in {d.code for d in res0.diagnostics}
 
@@ -1014,7 +1014,7 @@ def test_the_preset_run_records_both_rungs_and_raises_neither_width_code():
     ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
     ins.background = rx.BackgroundChebyshev.with_terms(2)
     ins.background.coefficients[0].value = 20.0
-    moment = "phases.0.atoms.0.moment.dof0"
+    moment = "phases.0.atoms.Mn.moment.dof0"
     widths = {"phases.0.magnetic_lor_size", "phases.0.magnetic_lor_strain"}
     for size in (0.22, 0.0):
         start = _mnf2()
@@ -1131,7 +1131,7 @@ def test_each_moment_is_recorded_from_the_stages_that_refined_it():
     first = rx.Stage("first", ["phases.0.atoms.*.moment.dof*"])
     second = rx.Stage("second", ["phases.1.atoms.*.moment.dof*"])
     widths = rx.Stage("widths", _WIDTHS)
-    a, b = (f"phases.{k}.atoms.0.moment.dof0" for k in (0, 1))
+    a, b = (f"phases.{k}.atoms.Mn.moment.dof0" for k in (0, 1))
     _res, rows = _rungs_of(_two_magnetic_phases(0.0, (3.0, 2.0)), data,
                            first, second, widths)
     assert set(rows) == {a, b}
@@ -1155,11 +1155,11 @@ def test_the_free_rung_is_the_last_stage_with_a_width_free():
                           rx.Stage("moment", ["phases.*.atoms.*.moment.dof*"]),
                           rx.Stage("widths", _WIDTHS),
                           rx.Stage("biso", ["phases.*.atoms.*.biso"]))
-    path = "phases.0.atoms.0.moment.dof0"
+    path = "phases.0.atoms.Mn.moment.dof0"
     row, out = rows[path], {p.path: p for p in res.parameters}
     assert (row.held_stage, row.free_stage) == ("moment", "biso")
     assert row.free_moment == pytest.approx(abs(out[path].value), rel=1e-12)
-    assert row.freed_between == ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    assert row.freed_between == ["phases.0.atoms.F.biso", "phases.0.atoms.Mn.biso"]
 
 
 def test_a_moment_first_refined_with_a_width_free_has_no_held_rung():
@@ -1186,7 +1186,7 @@ _MOMENT = ["phases.*.atoms.*.moment.dof*"]
 _BISO = ["phases.*.atoms.*.biso"]
 _SIZE_PATH = "phases.0.magnetic_lor_size"
 _STRAIN_PATH = "phases.0.magnetic_lor_strain"
-_MODULUS = "phases.0.atoms.0.moment.dof0"
+_MODULUS = "phases.0.atoms.Mn.moment.dof0"
 
 
 def _broad_mnf2(*stages, setup=None):
@@ -1285,7 +1285,7 @@ def _tie_moduli(ties):
         ref.add_variable("a", 4.0)
         ref.add_variable("b", 0.3)
         for k, terms in ties.items():
-            ref.tie(f"phases.{k}.atoms.0.moment.dof0", terms)
+            ref.tie(f"phases.{k}.atoms.Mn.moment.dof0", terms)
     return setup
 
 
@@ -1293,8 +1293,8 @@ def _tie_moduli(ties):
     # one column, two moments: one measurement, so one row
     ({0: {"vars.a": 1.0}, 1: {"vars.a": 0.8}}, ["vars.a"], {0}),
     # the free modulus is the row even where its follower comes first
-    ({0: {"phases.1.atoms.0.moment.dof0": 1.2}},
-     ["phases.1.atoms.0.moment.dof0"], {1}),
+    ({0: {"phases.1.atoms.Mn.moment.dof0": 1.2}},
+     ["phases.1.atoms.Mn.moment.dof0"], {1}),
     # two columns, two moments: a sum and a difference are two measurements
     ({0: {"vars.a": 1.0, "vars.b": 1.0}, 1: {"vars.a": 1.0, "vars.b": -1.0}},
      ["vars.a", "vars.b"], {0, 1}),
@@ -1306,7 +1306,7 @@ def test_moments_on_one_column_share_a_row(ties, stage, expected):
     _res, rows = _rungs_of(_two_magnetic_phases(0.0, (4.0, 3.5)),
                            _two_phase_pattern(), rx.Stage("moment", stage),
                            rx.Stage("widths", _WIDTHS), setup=_tie_moduli(ties))
-    assert set(rows) == {f"phases.{k}.atoms.0.moment.dof0" for k in expected}
+    assert set(rows) == {f"phases.{k}.atoms.Mn.moment.dof0" for k in expected}
     assert all(r.freed_between == [] for r in rows.values())
 
 
@@ -1319,7 +1319,7 @@ def test_moments_that_parted_between_the_two_fits_keep_a_row_each():
         rx.Stage("a", ["vars.a"]), rx.Stage("b", ["vars.b"]),
         rx.Stage("widths", _WIDTHS, turn_off=["vars.b"]),
         setup=_tie_moduli({0: {"vars.a": 1.0}, 1: {"vars.a": 1.0, "vars.b": 1.0}}))
-    a, b = (f"phases.{k}.atoms.0.moment.dof0" for k in (0, 1))
+    a, b = (f"phases.{k}.atoms.Mn.moment.dof0" for k in (0, 1))
     assert set(rows) == {a, b}
     assert rows[b].delta_moment != pytest.approx(rows[a].delta_moment, abs=0.05)
     assert rows[a].freed_between == rows[b].freed_between == ["vars.b"]
@@ -1359,7 +1359,7 @@ def test_freed_between_reads_what_each_stage_left_free():
     in the held one.  Read off everything freed by then, it missed a path
     refined, fixed in the held stage and freed again; taking only the held
     stage's own set from that would list a path fixed ever since."""
-    biso = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    biso = ["phases.0.atoms.F.biso", "phases.0.atoms.Mn.biso"]
     first = rx.Stage("biso", _BISO)
     held = rx.Stage("moment", _MOMENT, turn_off=_BISO)
     # refined, fixed in the held stage, free again beside the widths

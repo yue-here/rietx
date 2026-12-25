@@ -166,11 +166,11 @@ export function lanes(nodes: readonly HistoryNode[]): Lanes {
 
 // -- Restore --------------------------------------------------------------------
 
-const COORDINATE = /^(phases\.\d+\.atoms\.\d+)\.([xyz])$/;
+const COORDINATE = /^(phases\.\d+\.atoms\.\w+)\.([xyz])$/;
 /** A site's displacement DOF or a body origin's: *relative*, rederived to zero
  *  on every build, so its value is no state to restore (root CLAUDE.md
  *  § Invariants). Strain, texture and ADP DOFs are absolute and are restored. */
-const ANCHORED_DOF = /\.(atoms\.\d+|origin)\.dof\.\d+$/;
+const ANCHORED_DOF = /\.(atoms\.\w+|origin)\.dof\.\d+$/;
 
 export interface RestorePlan {
   /** path → the node's value, as the text a typed edit holds */

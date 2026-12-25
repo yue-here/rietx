@@ -41,7 +41,7 @@ Pass `two_theta_limits` to each `refit` if the fit had them, because a restart d
 
 Name the row as `JointRefinement.parameters()` prints it.
 A shared path moves in every pattern, and a `pattern.{h}.` path moves in one pattern only, a different experiment.
-A row that follows another cannot be set, and the refusal names the row to scan instead: an atom's `phases.0.atoms.0.z` follows `phases.0.atoms.0.dof.0`.
+A row that follows another cannot be set, and the refusal names the row to scan instead: an atom's `phases.0.atoms.Al.z` follows `phases.0.atoms.Al.dof.0`.
 
 ## Read the curve
 

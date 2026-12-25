@@ -99,7 +99,7 @@ def test_each_mount_recovers_its_own_march_r(two_mounts):
         OUTPUT.mkdir(exist_ok=True)
         result.for_pattern(h).plot(OUTPUT / f"joint_orientation_h{h}.png")
     # the structure is still one
-    assert "phases.0.atoms.0.biso" in {p.path for p in result.parameters}
+    assert "phases.0.atoms.Ca.biso" in {p.path for p in result.parameters}
 
 
 @pytest.mark.xdist_group("joint-orientation")
@@ -176,7 +176,7 @@ def test_the_default_split_names_orientation_and_nothing_else_of_the_specimen():
     default = SharingMap()
     assert not default.is_shared(MARCH) and not default.is_shared(C20)
     assert not default.is_shared("phases.12.texture.c4_neg2")
-    for path in ("phases.0.cell.a", "phases.0.atoms.0.biso", "phases.0.lor_size",
+    for path in ("phases.0.cell.a", "phases.0.atoms.Ca.biso", "phases.0.lor_size",
                  "phases.0.microstrain.dof.0", "phases.0.extinction"):
         assert default.is_shared(path)
     pooled = SharingMap(shared=["phases.*.texture.*"])

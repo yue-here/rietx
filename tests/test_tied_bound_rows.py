@@ -64,28 +64,28 @@ def test_a_default_table_builds_no_row():
 
 def test_a_one_source_tie_is_held_by_its_window_and_takes_no_row():
     table = make_bounded_table()                 # biso in [0, 25]
-    table.set_vary(["phases.0.atoms.0.biso"], True)
-    table.set_tie("phases.0.atoms.1.biso",
-                  AffineTie(terms=(("phases.0.atoms.0.biso", 2.0),)))
+    table.set_vary(["phases.0.atoms.La.biso"], True)
+    table.set_tie("phases.0.atoms.B.biso",
+                  AffineTie(terms=(("phases.0.atoms.La.biso", 2.0),)))
     assert _rows(table) == []                    # [0, 12.5] on the source says it all
 
 
 def test_a_two_source_tie_takes_the_rows_its_outer_box_cannot_hold():
     table = make_bounded_table()
     table.add_parameter("synthetic.u", 0.0, vary=True)          # unbounded
-    table.set_vary(["phases.0.atoms.0.biso"], True)
-    table.set_tie("phases.0.atoms.1.biso",
-                  AffineTie(terms=(("phases.0.atoms.0.biso", 1.0),
+    table.set_vary(["phases.0.atoms.La.biso"], True)
+    table.set_tie("phases.0.atoms.B.biso",
+                  AffineTie(terms=(("phases.0.atoms.La.biso", 1.0),
                                    ("synthetic.u", 1.0))))
     (block,) = _rows(table)
-    assert block.label == "phases.0.atoms.1.biso bounds"
-    k = table.free_paths.index("phases.0.atoms.0.biso")
+    assert block.label == "phases.0.atoms.B.biso bounds"
+    k = table.free_paths.index("phases.0.atoms.La.biso")
     j = table.free_paths.index("synthetic.u")
     # biso_B = s + u in [0, 25]: s + u ≥ 0 and 25 − s − u ≥ 0
     assert block.T.shape == (2, len(table.free_paths))
     assert block.T[0, k] == block.T[0, j] == 1.0
     assert block.T[1, k] == block.T[1, j] == -1.0
-    v = table.entries[table._paths["phases.0.atoms.1.biso"]].value
+    v = table.entries[table._paths["phases.0.atoms.B.biso"]].value
     np.testing.assert_allclose(block.slack(table.x0()), [v, 25.0 - v])
     # each face a margin inside its bound, never on it: the write-back after
     # the solve checks the bounds exactly (TIED_BOUND_MARGIN)
@@ -100,9 +100,9 @@ def test_a_two_source_tie_takes_the_rows_its_outer_box_cannot_hold():
 def test_a_row_the_start_breaks_is_left_out():
     table = make_bounded_table()
     table.add_parameter("synthetic.u", -5.0, vary=True)
-    table.set_vary(["phases.0.atoms.0.biso"], True)
-    table.set_tie("phases.0.atoms.1.biso",
-                  AffineTie(terms=(("phases.0.atoms.0.biso", 1.0),
+    table.set_vary(["phases.0.atoms.La.biso"], True)
+    table.set_tie("phases.0.atoms.B.biso",
+                  AffineTie(terms=(("phases.0.atoms.La.biso", 1.0),
                                    ("synthetic.u", 1.0))))
     # biso_B starts at 0.4 − 5 < 0: the floor row is dropped, the ceiling kept
     (block,) = _rows(table)
@@ -147,23 +147,23 @@ def test_lm_holds_a_two_source_dependent_on_its_floor():
     ins.background = BackgroundChebyshev.with_terms(3)
     ref = rx.Refinement(structure, ins)
     ref.add_variable("d", 0.0, vary=True)
-    ref.tie("phases.0.atoms.1.biso", {"phases.0.atoms.0.biso": 1.0, "vars.d": 1.0})
+    ref.tie("phases.0.atoms.B.biso", {"phases.0.atoms.La.biso": 1.0, "vars.d": 1.0})
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
-        rx.Stage("biso", ["phases.0.atoms.0.biso", "vars.d"])])
+        rx.Stage("biso", ["phases.0.atoms.La.biso", "vars.d"])])
     result = ref.fit(pattern, plan=plan)       # LM, the default driver
     OUT.mkdir(exist_ok=True)
     result.plot(OUT / "tied_bound_rows_single.png")
     b = ref.structure.phases[0].atoms[1].biso.value
     assert 0.0 <= b < 1e-8, b
     (d,) = [d for d in result.diagnostics if d.code == "CONSTRAINT_ACTIVE"]
-    assert "phases.0.atoms.1.biso bounds" in d.message
+    assert "phases.0.atoms.B.biso bounds" in d.message
     # the held value is reported as a free column on its floor is
     (f,) = [d for d in result.diagnostics if d.code == "FLOOR_HIT"]
-    assert f.level == "warning" and f.where == ["phases.0.atoms.1.biso"]
+    assert f.level == "warning" and f.where == ["phases.0.atoms.B.biso"]
     assert "a tied value, held there inside the step" in f.message
     rows = {p.path: p for p in result.parameters}
-    assert rows["phases.0.atoms.1.biso"].at_bound is True
+    assert rows["phases.0.atoms.B.biso"].at_bound is True
 
 
 def test_a_tied_width_held_on_its_floor_reads_at_zero_in_the_microstructure_block():
@@ -232,7 +232,7 @@ def _biso_ramp(solver: str):
         solver=solver,
         declare=rx.Declaration(
             shared=["instrument.zero_shift", "instrument.profile.*"],
-            parametric=[ParametricEquation(name="b", target="phases.0.atoms.0.biso",
+            parametric=[ParametricEquation(name="b", target="phases.0.atoms.La.biso",
                                            basis="polynomial", terms=[[], ["T"]])]),
         coordinates=CoordinateTable(columns={"T": _TEMPS}, units={"T": "K"}))
 
@@ -246,22 +246,22 @@ def test_lm_holds_a_parametric_target_inside_its_bounds_in_every_pattern():
     values = []
     for h in range(len(_TEMPS)):
         rows = {p.path: p.value for p in result.for_pattern(h).parameters}
-        values.append(rows["phases.0.atoms.0.biso"])
+        values.append(rows["phases.0.atoms.La.biso"])
     assert min(values) >= 0.0 and values[0] < 1e-8, values   # held on the floor at 300 K
     assert all(b > a for a, b in zip(values, values[1:])), values
     codes = [d.code for d in result.diagnostics]
     assert "PARAMETRIC_OUT_OF_RANGE" not in codes
     (d,) = [d for d in result.diagnostics if d.code == "CONSTRAINT_ACTIVE"]
     # one block for the equation across its five patterns, never one per pattern
-    assert "parametric equation 'b' (phases.0.atoms.0.biso bounds)" in d.message
+    assert "parametric equation 'b' (phases.0.atoms.La.biso bounds)" in d.message
     assert "pattern." not in d.message
     # the pattern held on the floor, by path, as a free column there would be
     floors = [d for d in result.diagnostics if d.code == "FLOOR_HIT"
-              and any("atoms.0.biso" in w for w in d.where)]
-    assert [d.where for d in floors] == [["pattern.0.phases.0.atoms.0.biso"]], floors
+              and any("atoms.La.biso" in w for w in d.where)]
+    assert [d.where for d in floors] == [["pattern.0.phases.0.atoms.La.biso"]], floors
     assert floors[0].level == "warning"
     rows = {p.path: p for p in result.parameters}
-    assert rows["pattern.0.phases.0.atoms.0.biso"].at_bound is True
+    assert rows["pattern.0.phases.0.atoms.La.biso"].at_bound is True
 
 
 @pytest.mark.xdist_group("tied-bound-rows")
@@ -273,12 +273,12 @@ def test_trf_takes_no_rows_and_finishes_with_the_range_warning():
     OUT.mkdir(exist_ok=True)
     result.for_pattern(0).plot(OUT / "tied_bound_rows_joint_trf_h0.png")
     rows = {p.path: p.value for p in result.for_pattern(0).parameters}
-    assert rows["phases.0.atoms.0.biso"] < 0.0        # the equation's value, kept
+    assert rows["phases.0.atoms.La.biso"] < 0.0        # the equation's value, kept
     (d,) = [d for d in result.diagnostics if d.code == "PARAMETRIC_OUT_OF_RANGE"]
-    assert d.level == "warning" and d.where == ["pattern.0.phases.0.atoms.0.biso"]
+    assert d.level == "warning" and d.where == ["pattern.0.phases.0.atoms.La.biso"]
     assert d.value == 1.0 and "pattern 0" in d.message
     assert "FLOOR_HIT" not in {d.code for d in result.diagnostics
-                               if "atoms.0.biso" in " ".join(d.where)}
+                               if "atoms.La.biso" in " ".join(d.where)}
 
 
 # -- the readers ---------------------------------------------------------------
@@ -297,5 +297,5 @@ def test_the_gaussian_floor_sentence_reads_past_a_histogram_prefix_and_no_furthe
     (d,) = _constraint_diagnostics(
         "s", _Outcome({"instrument.profile Lorentzian (phases.0)": 2}))
     assert d.suggestion is None                  # no advice for these (WP-2005)
-    (d,) = _constraint_diagnostics("s", _Outcome({"phases.0.atoms.1.biso bounds": 1}))
-    assert d.suggestion is None and "phases.0.atoms.1.biso bounds: 1" in d.message
+    (d,) = _constraint_diagnostics("s", _Outcome({"phases.0.atoms.B.biso bounds": 1}))
+    assert d.suggestion is None and "phases.0.atoms.B.biso bounds: 1" in d.message

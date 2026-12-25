@@ -700,9 +700,9 @@ RENDERINGS = [
                               "instrument.geometry.sample_displacement", 0.99987),
      "instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=+1.000)"),
     (GuardFinding.correlation("a", "b", -0.9912), "a ~ b (ρ=-0.991)"),
-    (GuardFinding.at_bound("phases.0.atoms.0.biso"), "phases.0.atoms.0.biso"),
-    (GuardFinding.nonpositive_adp("phases.0.atoms.0", -1.234e-3),
-     "phases.0.atoms.0 (min eigenvalue -1.23e-03 Å²)"),
+    (GuardFinding.at_bound("phases.0.atoms.O1.biso"), "phases.0.atoms.O1.biso"),
+    (GuardFinding.nonpositive_adp("phases.0.atoms.O1", -1.234e-3),
+     "phases.0.atoms.O1 (min eigenvalue -1.23e-03 Å²)"),
     (GuardFinding.nonpositive_strain("phases.0.microstrain", 12, 43,
                                      -5.6789e-5, (0, 0, 2)),
      "phases.0.microstrain (12 of 43 reflections, worst σ²(M) -5.68e-05 at (0, 0, 2))"),
@@ -740,7 +740,7 @@ def test_diagnostics_keep_their_messages_and_gain_their_paths():
             "instrument.zero_shift", "instrument.geometry.sample_displacement",
             0.99987)],
         at_bounds=[GuardFinding.at_bound("phases.0.scale")],
-        nonpositive_adps=[GuardFinding.nonpositive_adp("phases.0.atoms.0", -1.2e-3)],
+        nonpositive_adps=[GuardFinding.nonpositive_adp("phases.0.atoms.O1", -1.2e-3)],
     )
     diags = _guard_diagnostics(report)
     assert [d.code for d in diags] == [
@@ -753,7 +753,7 @@ def test_diagnostics_keep_their_messages_and_gain_their_paths():
                           "instrument.geometry.sample_displacement"]
     assert diags[1].where == ["phases.0.scale"]
     assert diags[1].message == "phases.0.scale stopped on its limit."
-    assert diags[2].where == ["phases.0.atoms.0"]
+    assert diags[2].where == ["phases.0.atoms.O1"]
     assert "not positive definite" in diags[2].message
 
     # every finding reaches a diagnostic, and the codes are one vocabulary

@@ -212,11 +212,11 @@ def test_the_corpus_exercises_both_answers_for_every_pattern():
 def test_the_vocabulary_carries_the_path_shapes_the_grouping_rule_bends_for():
     """The indexed-leaf shapes — an ADP component, a Stephens DOF, a line weight.
 
-    ``lib/table.ts`` groups ``phases.0.atoms.3.adp.1`` under the *atom* rather
+    ``lib/table.ts`` groups ``phases.0.atoms.O1.adp.1`` under the *atom* rather
     than under a heading called ``adp``, which is a rule with nothing to test
     against if the corpus has no such path.
     """
     paths = json.loads(FIXTURE.read_text(encoding="utf-8"))["paths"]
-    for shape in ("phases.0.atoms.0.adp.0", "phases.0.microstrain.dof.0",
-                  "instrument.source.lines.1.weight", "phases.0.atoms.1.dof.0"):
+    for shape in ("phases.0.atoms.Mg.adp.0", "phases.0.microstrain.dof.0",
+                  "instrument.source.lines.1.weight", "phases.0.atoms.B.dof.0"):
         assert shape in paths

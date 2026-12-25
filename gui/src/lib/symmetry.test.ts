@@ -80,7 +80,7 @@ describe("entryLines", () => {
   });
 
   it("truncates the paths and never the count", () => {
-    const added = ["a", "b", "c", "d", "e", "f"].map((n) => `phases.0.atoms.0.${n}`);
+    const added = ["a", "b", "c", "d", "e", "f"].map((n) => `phases.0.atoms.La.${n}`);
     const [line] = entryLines({ added });
     expect(line.startsWith("6 parameter(s) appear: ")).toBe(true);
     expect(line.endsWith(" … +2")).toBe(true);
@@ -119,16 +119,16 @@ describe("siteLines", () => {
 
 describe("wyckoffLabel", () => {
   const letters = [
-    { path: "phases.0.atoms.0", atom: 0, label: "La", wyckoff: "1a",
+    { path: "phases.0.atoms.La", atom: 0, label: "La", wyckoff: "1a",
       site_symmetry: "m-3m", multiplicity: 1 },
-    { path: "phases.0.atoms.1", atom: 1, label: "B", error: "spglib disagreed" },
+    { path: "phases.0.atoms.B", atom: 1, label: "B", error: "spglib disagreed" },
   ];
 
   it("is empty until the letters are fetched, and stays empty on a failure", () => {
-    expect(wyckoffLabel(letters, "phases.0.atoms.0")).toBe("1a, m-3m");
-    expect(wyckoffLabel(letters, "phases.0.atoms.1")).toBe("");
-    expect(wyckoffLabel(letters, "phases.0.atoms.9")).toBe("");
-    expect(wyckoffLabel(undefined, "phases.0.atoms.0")).toBe("");
+    expect(wyckoffLabel(letters, "phases.0.atoms.La")).toBe("1a, m-3m");
+    expect(wyckoffLabel(letters, "phases.0.atoms.B")).toBe("");
+    expect(wyckoffLabel(letters, "phases.0.atoms.Gone")).toBe("");
+    expect(wyckoffLabel(undefined, "phases.0.atoms.La")).toBe("");
   });
 });
 
@@ -147,7 +147,7 @@ describe("symbolChanged", () => {
 
 describe("shortPath", () => {
   it("drops the prefix the panel is already inside", () => {
-    expect(shortPath("phases.0.atoms.1.dof.0")).toBe("atoms.1.dof.0");
+    expect(shortPath("phases.0.atoms.B.dof.0")).toBe("atoms.B.dof.0");
     expect(shortPath("instrument.profile.w")).toBe("profile.w");
     expect(shortPath("phases.12.cell.c")).toBe("cell.c");
   });
