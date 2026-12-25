@@ -45,7 +45,7 @@ The diagonal is 1.
 Four cases keep a number that is not a measurement.
 Two parameters of the same unresolved direction keep the solver's ρ, which is near ±1, or any value where their esds are `None`.
 A Pawley fit's matrix is the solver's own, so a ρ against an unresolved direction is set by rounding there.
-A cell parameter that the last stage put back (`StageResult.cell_reset`) has no esd, and its ρ is that of the value where the solve stopped, not of the one returned.
+A cell parameter that the last stage put back after its final solve (`StageResult.cell_reset`) has no esd, and its ρ is that of the value where the solve stopped, not of the one returned. One put back and held for a second solve has no row.
 A Stephens strain coefficient whose esd is missing because an internal floor sets it (`STEPHENS_ESD_UNAVAILABLE`) keeps a ρ that rests on the same floor.
 
 The matrix is on the result only: a history node does not carry it, because 300 parameters make 45 150 numbers.

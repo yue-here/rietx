@@ -465,8 +465,9 @@ class CorrelationMatrix(Base):
     covariance discarded the direction and their esds are ``None``, any value.
     A Pawley fit's matrix is the solver's own, not resolved, so a ρ against
     such a direction is set by rounding there.  A cell parameter that the last
-    stage put back (``StageResult.cell_reset``) has no esd, and its ρ is that of
-    the value where the solve stopped.  A Stephens coefficient whose esd is absent because
+    stage put back after its final solve (``StageResult.cell_reset``) has no
+    esd, and its ρ is that of the value where the solve stopped; one held for a
+    second solve has no row.  A Stephens coefficient whose esd is absent because
     a floor sets it (``STEPHENS_ESD_UNAVAILABLE``) keeps a ρ that rests on the
     same floor.
 
