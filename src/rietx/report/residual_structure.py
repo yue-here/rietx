@@ -500,11 +500,13 @@ def background_bulge(result) -> BackgroundBulge:
     features are part of that curve and read here too: on 11-BM Si 640c with
     the empty Kapton capillary held, the halo at 5.1° reads 184 % above the
     hull and 0.59° wide, about sixty line widths, while five spikes of the
-    blank's noise, 0.001-0.004° wide, go to ``narrow`` (WP-2074).  One
-    blind spot: a feature is read from its stretch's highest point, so a
-    sharp line sitting on a broad hump takes the reading, and a tall one
-    puts the hump in ``narrow`` (a 30-count halo under a 100-count line reads
-    no feature; WP-2074 keeps the fix open).  Raises
+    blank's noise, 0.001-0.004° wide, go to ``narrow`` (WP-2074).
+
+    Over a held blank with counting noise, or a sharp line on a broad hump, a
+    height is not the hump's own.  The hull runs along the lowest channels and
+    a stretch is read from its highest: 20 counts added over 6° to that blank's
+    24 read 333 %, where the smoothed curve reads 80 %, and a 30-count halo
+    under a 100-count line goes to ``narrow``.  Raises
     where the result carries no background curve.
     """
     tt, _, y_calc, bkg, _ = _arrays(result, "background_bulge")
