@@ -169,7 +169,7 @@ Some numbers in a recipe describe another engine's state, and the reader replace
 - Anomalous dispersion is switched off where the wavelength lies outside the bundled table's 3-70 keV band (`RECIPE_DISPERSION_DECLINED`). Both committed recipes are at 0.1665 Å (74.5 keV).
 
 An X-ray recipe with no `Polariz.` gets a polarisation fraction of 0.99, a synchrotron's, and `RECIPE_VALUE_DEFAULTED` warns.
-On a laboratory tube with no monochromator, set `instrument.source.polarization.value` to 0.5, because a wrong fraction moves every Biso.
+On a laboratory tube with no monochromator, set `instrument.polarization` to 0.5 before the fit, because a wrong fraction moves every Biso.
 
 A `min` or `max` the recipe states is applied, and `RECIPE_BOUND_HONOURED` says so.
 PowderLine documents these limits as not implemented in GSAS-II, so a parameter that ends on one is a difference from that engine.

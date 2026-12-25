@@ -3125,9 +3125,10 @@ def _exp_whole() -> list:
     return found
 
 
-def _recipe_doc(example: str, *held: str, omit: str | None = None) -> list:
+def _recipe_doc(example: str, *held: str, no_k: bool = False) -> list:
     """A bundled recipe's diagnostics, every refine flag under ``held`` cleared
-    (``"*"`` for all of them), and the instrument item ``omit`` left out."""
+    (``"*"`` for all of them), and with ``no_k`` the polarisation left out
+    of both places a recipe states it."""
     import json
 
     from rietx.io.recipe import read_recipe
@@ -3149,8 +3150,10 @@ def _recipe_doc(example: str, *held: str, omit: str | None = None) -> list:
                 walk(value, off)
 
     walk(doc["payload"], "*" in held)
-    if omit is not None:
-        del doc["payload"]["instrument"]["initialization"][0][omit]
+    if no_k:
+        instrument = doc["payload"]["instrument"]
+        del instrument["initialization"][0]["Polariz."]
+        del instrument["parameterization"]["polarization"]
     return list(read_recipe(doc).diagnostics)
 
 
@@ -3404,7 +3407,7 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_recipe_doc, "example_DRX_33", "scale"), functools.partial(_recipe_doc, "example_DRX_33"),
         "tests/test_recipe.py::test_a_held_scale_is_reseeded_and_warned_about"),
     "RECIPE_VALUE_DEFAULTED": Pair(
-        functools.partial(_recipe_doc, "example_LaB6", omit="Polariz."),
+        functools.partial(_recipe_doc, "example_LaB6", no_k=True),
         functools.partial(_recipe_doc, "example_LaB6"),
         "tests/test_recipe.py::test_an_absent_polarization_is_reported"),
     "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": Pair(

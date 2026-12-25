@@ -5460,9 +5460,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A combined divergence value was halved",
         description=(
             "The recipe states axial divergence as one combined number, and this package "
-            "holds two. The number was halved between them, the symmetric reading. No "
-            "recipe available can tell that apart from an uneven split, so treat the two "
-            "values as assumed and not measured. Where the recipe flags the number for "
+            "holds two. The number was halved between them. No recipe available can tell "
+            "that apart from an uneven split, so the two values are assumed. Where the recipe flags the number for "
             "refinement, only `axial_sl` is freed and `axial_hl` holds its half: swapping "
             "the two gives the same pattern, so a fit freeing both could return either."
         ),
@@ -5573,11 +5572,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "RECIPE_VALUE_DEFAULTED": HelpEntry(
         title="The recipe states no polarisation",
         description=(
-            "The recipe leaves out `Polariz.`, so the polarisation factor K is this "
-            "package's 0.99, a synchrotron's value. A wrong K moves every Biso and "
-            "leaves the cell alone, and a short scan's fit does not show it. For a "
-            "laboratory tube with no monochromator, set `instrument.polarization` to "
-            "0.5 before the fit."
+            "The recipe leaves out `Polariz.`, so the polarisation factor K is 0.99, a "
+            "synchrotron's. A wrong K moves every Biso. For a laboratory tube with no "
+            "monochromator, set `instrument.polarization` to 0.5 before the fit."
         ),
     ),
     "RECIPE_ZERO_WEIGHT_EXCLUDED": HelpEntry(
