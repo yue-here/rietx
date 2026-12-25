@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SeriesEntry, Trajectory } from "../lib/series";
 import {
-  answerOf, countText, gapAt, groupOfPath, largestGap, nameParts, pathName, seriesWarnings, sizedSteps,
+  answerOf, countText, failedText, failureAt, failureLines, failureText, gapAt, groupOfPath, largestGap, nameParts, pathName, seriesWarnings, sizedSteps,
   valueGroups, valueTag, warningsOf,
 } from "./seriesresults";
 
@@ -119,6 +119,32 @@ describe("the Results step's helpers", () => {
     expect(warningsOf(a.entries[0])).toEqual([]);
     expect(seriesWarnings(a.codes).map((c) => [c.code, countText(c)]))
       .toEqual([["BOUND_HIT", "1 of 2"], ["FLAT_DIRECTION", "every pattern"]]);
+  });
+});
+
+describe("a pattern that failed", () => {
+  const fail = (index: number, exception: string) => ({ index, label: `T${index}`, exception });
+
+  it("is told from one the run never reached, in either walk", () => {
+    const a = answerOf({ result: { entries: [entry(0, 0.05)], failures: [fail(1, "ValueError('every count is zero')")],
+                                   backward: { failures: [fail(0, "LinAlgError('SVD did not converge')")] } } });
+    expect(failureAt(a.failures, 1)?.label).toBe("T1");
+    expect(failureAt(a.failures, 2)).toBeNull();
+    expect(failureLines(a, 1)).toEqual(["every count is zero"]);
+    expect(failureLines(a, 0)).toEqual(["Second walk: SVD did not converge"]);
+    expect(failureLines(a, 2)).toEqual([]);
+    // both walks raising one thing on it is one reason
+    a.backFailures = a.failures;
+    expect(failureLines(a, 1)).toEqual(["every count is zero"]);
+    expect([failedText(a.failures), failedText([]), failedText(undefined)]).toEqual([", 1 failed", "", ""]);
+  });
+
+  it("gives a sentence without its class, and keeps what says nothing alone", () => {
+    expect(failureText(fail(0, `ValueError("the file's range is empty")`))).toBe("the file's range is empty");
+    expect(failureText(fail(0, "ValueError('it\\'s \"empty\"')"))).toBe(`it's "empty"`);
+    expect(failureText(fail(0, "KeyError('phases')"))).toBe("KeyError('phases')");
+    expect(failureText(fail(0, "RuntimeError()"))).toBe("RuntimeError()");
+    expect(failureText(fail(0, "OSError(2, 'No such file')"))).toBe("OSError(2, 'No such file')");
   });
 });
 

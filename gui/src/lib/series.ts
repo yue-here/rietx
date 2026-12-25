@@ -208,6 +208,14 @@ export interface SeriesEntry {
   diagnostics: Array<{ level: string; code: string; message: string }>;
 }
 
+/** One row of `SeriesResult.failures`: a pattern on which every attempt
+ *  raised, so it has no entry. `exception` is the last one, as `repr` wrote it. */
+export interface SeriesFailure {
+  index: number;
+  label: string;
+  exception: string;
+}
+
 /** What the panel sends as one member of the list. */
 export function asRequest(patterns: SeriesPattern[]): Array<Record<string, unknown>> {
   return patterns.map((p) => ({

@@ -5089,10 +5089,12 @@ class GuiSession:
         self._series_reads = reads
         data = [reads[k] for k in keys]
         fits, rwp, pending = {}, {}, 0
+        failed: frozenset[int] = frozenset()
         staged = [(m.token, dict(m.options)) for m in setup.members]
         if (entry is not None and not running
                 and [(m["upload"], m["reader_options"]) for m in entry["members"]]
                 == staged):
+            failed = frozenset(f.index for f in entry["result"].failures)
             # a saved series' fits are replayed for as long as one answer
             # may take, and the rest are counted as pending, so the page
             # draws what it has and asks again (WP-2376 task 3); one replay
@@ -5114,6 +5116,7 @@ class GuiSession:
                     rwp[row.index] = (row.statistics.rwp
                                       if row.statistics is not None else None)
         return series_mod.map_payload(setup, data, fits, running=running, rwp=rwp,
+                                      failed=failed,
                                       pending=pending)
 
     def series_history(self, index: int) -> dict:

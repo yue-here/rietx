@@ -221,7 +221,9 @@ joined no median.
 
 ### Results
 
-`Converged` counts the fits. `Largest walk gap` gives the largest disagreement
+`Converged` counts the fits. A pattern on which every attempt stopped with an error
+is `failed`, and selecting it gives the reason where the others give their
+warnings; `not fitted` is one a stopped run never reached. `Largest walk gap` gives the largest disagreement
 between the two walks in esds (the two walks' esds combined), with the value and
 pattern it sits at, and `Largest step` the largest change between neighbours.
 `Plot` beside either draws it on `Trends`. The `Patterns` table gives each

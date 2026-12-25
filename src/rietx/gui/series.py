@@ -770,7 +770,8 @@ def binned(tt: np.ndarray, values: np.ndarray, edges: np.ndarray) -> np.ndarray:
 
 def map_payload(setup: SeriesSetup, data: list[PatternData],
                 fits: dict[int, Any], *, running: bool,
-                rwp: dict[int, float | None], pending: int = 0) -> Packed:
+                rwp: dict[int, float | None], pending: int = 0,
+                failed: frozenset[int] = frozenset()) -> Packed:
     """Every staged member's counts, and each fitted one's difference, on one grid.
 
     The Map graph draws each pattern as a row (WP-2243 task 7), and before a
@@ -788,7 +789,9 @@ def map_payload(setup: SeriesSetup, data: list[PatternData],
     ``fits`` maps a member's position to its result. ``rwp`` maps it to the
     Rwp its entry records, for the hover readout. ``pending`` counts the
     fitted rows whose fit a saved series has not yet recomputed (WP-2376),
-    so the page asks again while it is above zero.
+    so the page asks again while it is above zero.  ``failed`` holds the
+    members on which every attempt raised, so the page never calls one
+    unfitted "yet".
     """
     tts = [d.tt() for d in data]
     grid, edges = map_grid(tts, len(data))
@@ -807,6 +810,7 @@ def map_payload(setup: SeriesSetup, data: list[PatternData],
         "labels": setup.labels, "x": [m.x for m in setup.members],
         "axis": setup.axis_label,
         "fitted": [i in fits for i in range(len(data))],
+        "failed": [i in failed for i in range(len(data))],
         "rwp": [rwp.get(i) for i in range(len(data))],
         "channels": [len(tt) for tt in tts],
         "running": running,

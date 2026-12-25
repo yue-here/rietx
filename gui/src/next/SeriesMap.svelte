@@ -60,6 +60,8 @@
     x: (number | null)[];
     axis: string;
     fitted: boolean[];
+    /** the rows on which every attempt raised */
+    failed?: boolean[];
     rwp: (number | null)[];
     running: boolean;
     /** fits a saved series has still to recompute (WP-2376): asked again
@@ -447,7 +449,8 @@
       if (diff && !these.length) {
         ctx.fillStyle = tok("--muted");
         ctx.textAlign = "left";
-        ctx.fillText("Not fitted yet", Lm + 8, pT + 18);
+        ctx.fillText(averaged.length && averaged.every((i) => h.failed?.[i]) ? "Failed" : "Not fitted yet",
+                     Lm + 8, pT + 18);
       } else if (cells) {
         const per = these.map((i) => rowColumns(cells, i * m, cssRanges, diff));
         const lo = new Float64Array(w).fill(NaN), hi = new Float64Array(w).fill(NaN);
@@ -824,6 +827,8 @@
     }
     const rwp = h.rwp[row];
     if (rwp != null) items.push({ id: "rwp", label: "Rwp", value: `${(rwp * 100).toFixed(2)} %`, slot: 7 });
+    // the word the strip's readout gives it
+    if (h.failed?.[row]) items.push({ id: "marks", label: "Flagged", value: "failed", slot: 7, left: true });
     return { items, dropOrder: ["rwp", "x"] };
   }
 </script>

@@ -60,7 +60,7 @@
   import ReadNotes from "../panels/ReadNotes.svelte";
   import type { Say } from "./console";
   import {
-    answerOf, countText, gapAt, largestGap, nameParts, pathName, seriesWarnings, sizedSteps, valueGroups,
+    answerOf, countText, failedText, failureAt, failureLines, gapAt, largestGap, nameParts, pathName, seriesWarnings, sizedSteps, valueGroups,
     valueTag, warningsOf, type SeriesAnswer,
   } from "./seriesresults";
   import { esdText } from "../lib/series";
@@ -644,8 +644,9 @@
     if (awaiting) return "Reading the results…";
     const short = cutShort(watch, nDone, nFits);
     if (short) return short;
-    if (cancelled) return `Stopped after ${nDone} of ${nFits} fits`;
-    if (entries) return `Finished, ${nConverged} of ${rows.length} converged`;
+    const failed = failedText(answer?.failures);
+    if (cancelled) return `Stopped after ${nDone} of ${nFits} fits${failed}`;
+    if (entries) return `Finished, ${nConverged} of ${rows.length} converged${failed}`;
     return "";
   });
   // -- the selected pattern (seriespattern.ts) ---------------------------
@@ -745,6 +746,8 @@
     return x === null ? `#${index + 1}` : coordText(x, axis);
   };
   const atX = $derived(at === null ? null : xOf(at));
+  /** why the pattern failed, in either walk */
+  const atFailed = $derived(answer ? failureLines(answer, at) : []);
   const atName = $derived(atEntry ? `${atEntry.label}${atX == null ? "" : `, ${coordText(atX, axis)}`}` : "");
   const view = $derived.by((): SeriesView | null => {
     if (!drawn) return null;
@@ -769,7 +772,7 @@
                 load: () => wire.then(() => loadMember(() => api.seriesPattern(index, of), !!fit)) },
       name: p.label,
       sub: subText(of === "run" ? xOf(index) : p.x, index, list.length, fit?.rwp ?? own?.rwp,
-                   busyHere, axis),
+                   busyHere, axis, of === "run" && !!failureAt(answer?.failures, index)),
       canPrev: index > 0,
       canNext: index < list.length - 1,
       together: drawn.also ? rowsOf(drawn).map((k): Member => ({
@@ -1098,9 +1101,10 @@
                 {#if secondPass}
                   {@const back = progress.fits[secondPass]?.[i]}
                   <!-- as its fit lands or from the record -->
-                  <td class="r num">{back ? rwpText(back.rwp) || "✓" : cur === secondPass ? "…" : ""}</td>
+                  <td class="r" class:num={!!back}>{back ? rwpText(back.rwp) || "✓" : cur === secondPass ? "…"
+                    : failureAt(answer?.backFailures, i) ? "failed" : ""}</td>
                 {/if}
-                <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
+                <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : failureAt(answer?.failures, i) ? "failed" : ""}</td>
                 {#if secondPass}
                   <!-- once the record is read -->
                   <td class="r num" style:padding-right="calc(var(--cell) + {gapPads[i]}ch)">{gapTexts[i]}</td>
@@ -1140,7 +1144,7 @@
       <div class="body" bind:this={body}>
         <dl class="kv summary">
           <dt>Converged</dt>
-          <dd><span class="num">{nConverged}</span> of <span class="num">{a.entries.length}</span>{#if a.entries.length < rows.length}{" "}fitted{/if}</dd>
+          <dd><span class="num">{nConverged}</span> of <span class="num">{a.entries.length}</span>{#if a.entries.length < rows.length}{" "}fitted{/if}{failedText(a.failures)}</dd>
           {#if gap}
             <dt>Largest walk gap</dt>
             <dd>{@render named(gap.path, a)} at {xAt(gap.index)}, <span class="num">{esdText(gap.gap_esd!)}</span> esd
@@ -1172,7 +1176,7 @@
                 <td class="r num" style:padding-right="calc(var(--cell) + {xPads[i]}ch)">{xText(e?.x ?? p.x)}</td>
                 <td class="r num">{e?.statistics ? rwpText(e.statistics.rwp) : "—"}</td>
                 <td class="r num">{e?.statistics ? e.statistics.gof.toFixed(2) : ""}</td>
-                <td>{e ? startedFromAt(e.rung, ranFromFirst) : "not fitted"}</td>
+                <td>{e ? startedFromAt(e.rung, ranFromFirst) : failureAt(a.failures, i) ? "failed" : "not fitted"}</td>
                 <td class="r num">{nw || ""}</td>
               </tr>
             {/each}
@@ -1198,12 +1202,16 @@
             {/each}
           </tbody>
         </table>
-        {#if atEntry}
-          <h3>{atEntry.label}{#if atX != null}<span class="nt">{atX}</span>{/if}</h3>
+        {#if at !== null && (atEntry || atFailed.length)}
+          <h3>{atEntry?.label ?? rows[at]?.label}{#if atX != null}<span class="nt">{atX}</span>{/if}</h3>
+          <!-- why a pattern failed, where its warnings would be -->
+          {#each atFailed as why, k (k)}
+            <p class="dg"><b>SERIES_PATTERN_FAILED</b> {why}</p>
+          {/each}
           {#each warningsOf(atEntry) as d, k (k)}
             <p class="dg"><b>{d.code}</b> {d.message}</p>
           {:else}
-            <p class="muted">No warnings.</p>
+            {#if !atFailed.length}<p class="muted">No warnings.</p>{/if}
           {/each}
         {/if}
         {#if seriesWarnings(a.codes).length}

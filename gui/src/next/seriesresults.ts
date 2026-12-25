@@ -9,11 +9,15 @@
  * call 11): the step prints the size and stops.
  */
 import { numText } from "../lib/numslot";
-import type { DirectionGap, SeriesEntry, SeriesStep, Trace, Trajectory } from "../lib/series";
+import type { DirectionGap, SeriesEntry, SeriesFailure, SeriesStep, Trace, Trajectory } from "../lib/series";
 
 /** What the Results step reads off `GET /api/series/result`. */
 export interface SeriesAnswer {
   entries: SeriesEntry[];
+  /** the patterns with no entry because every attempt on them raised, in the
+   *  first walk and in the second */
+  failures?: SeriesFailure[];
+  backFailures?: SeriesFailure[];
   trajectories: Trajectory[];
   steps: SeriesStep[] | null;
   gaps: DirectionGap[] | null;
@@ -52,6 +56,8 @@ export function answerOf(payload: any): SeriesAnswer {
   const r = payload?.result ?? {};
   return {
     entries: r.entries ?? [],
+    failures: r.failures ?? [],
+    backFailures: r.backward?.failures ?? [],
     trajectories: (payload?.trajectories ?? []).map(percent),
     steps: r.steps ?? null,
     gaps: r.direction_gaps ?? null,
@@ -200,6 +206,32 @@ export function sizedSteps(steps: SeriesStep[] | null): SeriesStep[] {
 export function warningsOf(entry: SeriesEntry | null | undefined) {
   return (entry?.diagnostics ?? []).filter((d) => d.level === "warning" || d.level === "error");
 }
+
+/** The record's failure for pattern `index` in a walk's list, or null: a
+ *  pattern that failed is told from one a stopped run never reached. */
+export const failureAt = (list: SeriesFailure[] | null | undefined, index: number | null) =>
+  list?.find((f) => f.index === index) ?? null;
+
+/** Why a pattern failed, in the exception's own words. `repr` wraps a message
+ *  in its class (`ValueError('…')`); a sentence reads without the class, and
+ *  anything else (`KeyError('phases')`) says nothing without it. */
+export function failureText(f: SeriesFailure): string {
+  const m = /^\w+\((['"])([\s\S]*)\1\)$/.exec(f.exception);
+  if (!m || !/\s/.test(m[2])) return f.exception;
+  return m[2].replace(/\\(['"\\n])/g, (_, c) => (c === "n" ? "\n" : c));
+}
+
+/** What pattern `index` says of its failures, where its warnings are: the
+ *  first walk's, then the second's where it is another. */
+export function failureLines(a: SeriesAnswer, index: number | null): string[] {
+  const first = failureAt(a.failures, index), second = failureAt(a.backFailures, index);
+  return [...(first ? [failureText(first)] : []),
+          ...(second && second.exception !== first?.exception ? [`Second walk: ${failureText(second)}`] : [])];
+}
+
+/** `, 1 failed` after a count of patterns, or nothing. */
+export const failedText = (failures: SeriesFailure[] | null | undefined) =>
+  (failures?.length ? `, ${failures.length} failed` : "");
 
 /** The series' warnings, in the record's order: every code that is not info,
  *  counted over the patterns. */

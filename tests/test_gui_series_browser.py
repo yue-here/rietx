@@ -1052,6 +1052,64 @@ def test_a_reopened_project_brings_back_its_series_and_redraws_its_fits(browser,
 
 
 @pytest.fixture(scope="module")
+def failed_gui(tmp_path_factory, files):
+    """The ramp walked both ways with a fourth file that holds no count.
+
+    Every attempt on that file raises, so the answer has a failure for it."""
+    from tests.test_gui_series_store import _run, _stage
+    from tests.test_gui_server import Client
+
+    root = tmp_path_factory.mktemp("failed-proj")
+    rows = [line.split() for line in files[0].read_text(encoding="utf-8").splitlines()
+            if line.strip() and line.split()[0][0].isdigit()]
+    empty = root / "empty.xy"
+    empty.write_text("".join(f"{r[0]} 0\n" for r in rows), encoding="utf-8")
+    session = GuiSession(_project(root / "ramp.rex", files[0]),
+                         state_dir=tmp_path_factory.mktemp("failed-state"))
+    httpd = _start(session)
+    try:
+        client = Client(httpd.server_address[1], httpd.key.value)
+        _stage(client, [*files, empty], direction="both")
+        _run(client)
+        yield httpd.link, session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_failed_pattern_says_so_and_why(browser, failed_gui):
+    """A pattern on which every attempt raised read "not fitted" in the table and
+    in the graph's title, as one the run never reached does, and no text on the
+    page gave its reason."""
+    url, session = failed_gui
+    failure, = session._series_run["result"].failures
+    assert failure.index == 3
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Results").click()
+    row = page.locator(".wfsteps table.places tbody tr").nth(3)
+    assert row.locator("td").nth(4).inner_text() == "failed"
+    assert page.locator(".summary dd").first.inner_text() == "3 of 3 fitted, 1 failed"
+    row.click()
+    page.wait_for_function(
+        "document.querySelector('.pattern .gtitle')?.textContent.includes('4 of 4, failed')")
+    why = page.locator(".wfsteps .dg", has_text="SERIES_PATTERN_FAILED").first
+    why.scroll_into_view_if_needed()
+    assert "every count" in why.inner_text() or "zero" in why.inner_text(), why.inner_text()
+    # the Map names it in the status bar, where a fitted row gives its Rwp
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent.startsWith('T')")
+    canvas = page.locator(".mapgraph canvas")
+    frame, box = page.evaluate(MAP_FRAME, canvas.element_handle()), canvas.bounding_box()
+    page.mouse.move(box["x"] + 200, box["y"] + frame["T"] + frame["Hm"] * 3.5 / 4)
+    page.wait_for_function(
+        "document.querySelector('footer.statusbar .right')?.textContent.includes('failed')")
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.fixture(scope="module")
 def refused_gui(tmp_path_factory, files):
     """A series run in one session, its ``series.json`` then made unreadable,
     and the project served by another (WP-2376): the saved list is refused,
