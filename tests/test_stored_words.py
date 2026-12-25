@@ -28,6 +28,7 @@ from rietx import cli, skill
 from rietx._nearmiss import near_misses
 from rietx.gui import textdoc as td
 from rietx.indexing.engines import (
+    ASKABLE_CENTRINGS,
     CENTRINGS,
     SHIFT_TEMPLATES,
     SYSTEM_ORDER,
@@ -426,9 +427,41 @@ def test_a_search_and_its_stored_form_refuse_the_same_words(cls):
             cls(shift_template=wrong)
     with pytest.raises(ValueError, match="takes 'P', 'I' or 'F'"):
         cls(centrings={"cubic": ("R",)})
-    good = cls(systems=SYSTEM_ORDER, centrings=CENTRINGS)
+    good = cls(systems=SYSTEM_ORDER, centrings=ASKABLE_CENTRINGS)
     assert tuple(good.systems) == tuple(SYSTEM_ORDER)
     assert all(cls(shift_template=t).shift_template == t for t in SHIFT_TEMPLATES)
+
+
+@pytest.mark.parametrize("cls", [SearchSpec, SearchSpecSpec])
+def test_monoclinic_i_is_searched_when_asked_for_and_never_by_default(cls):
+    """Mike, 2026-12-25 (PR #2616): the default stays P and C."""
+    asked = cls(centrings={"monoclinic": ("I",)})
+    default = cls()
+    if cls is SearchSpecSpec:
+        assert cls.model_validate_json(asked.model_dump_json()) == asked
+        asked, default = asked.to_spec(), default.to_spec()
+    assert asked.centrings_for("monoclinic") == ("I",)
+    assert {s: default.centrings_for(s) for s in SYSTEM_ORDER} == CENTRINGS
+    assert CENTRINGS["monoclinic"] == ("P", "C")
+    assert {(s, c) for s in SYSTEM_ORDER for c in ASKABLE_CENTRINGS[s]
+            if c not in CENTRINGS[s]} == {("monoclinic", "I")}
+
+
+@pytest.mark.parametrize("cls", [SearchSpec, SearchSpecSpec])
+def test_an_a_or_b_centring_is_refused_and_sent_to_c(cls):
+    """The search re-sets these to C axes and keeps the letter (#2635)."""
+    for system, letter in (("monoclinic", "A"), ("orthorhombic", "A"),
+                           ("orthorhombic", "B")):
+        with pytest.raises(ValueError, match=re.escape(
+                f"not {letter!r}; asking for 'C' finds that lattice in its C setting")):
+            cls(centrings={system: (letter,)})
+    # these end in "unknown space group symbol" in mid-search, and C is no
+    # answer for them
+    for system, letter in (("cubic", "C"), ("tetragonal", "C"),
+                           ("hexagonal", "R"), ("monoclinic", "B")):
+        with pytest.raises(ValueError, match=f"unknown centrings.*{letter!r}") as caught:
+            cls(centrings={system: (letter,)})
+        assert "asking for" not in str(caught.value)
 
 
 def test_a_search_refuses_one_system_typed_as_a_bare_string():
