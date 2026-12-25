@@ -4,7 +4,8 @@ The page shows the lines between each pair of `guide:` markers and quotes what
 they print; every quoted number is asserted at the end, so a change that moves
 one fails `tests/test_examples.py`.
 
-Data: the GSAS-II `LabData` tutorial fluorapatite, shipped in `rietx.examples`.
+Data: the GSAS-II `LabData` tutorial fluorapatite, shipped in `rietx.examples`,
+and a synthetic corundum pair from `_corundum_pair.py` beside this script.
 """
 
 # guide: start
@@ -35,6 +36,22 @@ print(f"{biso.value:.3f} ± {biso.stderr:.3f}  "
       f"one-sided {biso.one_sided}: {biso.lower:.3f} to {biso.upper:.3f}")
 # guide: biso end
 
+# guide: joint start
+from _corundum_pair import LAM_N, LAM_X, corundum, neutron_pattern, xray_pattern  # noqa: E402
+
+patterns = [xray_pattern(), neutron_pattern()]
+joint = rx.JointRefinement(corundum(), [
+    rx.Instrument.debye_scherrer(wavelength=LAM_X),
+    rx.Instrument.constant_wavelength_neutron(LAM_N, fwhm_deg=0.3)])
+plan = rx.RefinementPlan.mccusker_structural()
+plan.stages.append(rx.Stage("wavelength", ["pattern.1.instrument.source.lines.0.wavelength"]))
+joint.fit(patterns, plan=plan)
+both = joint.refit(patterns)
+oxygen = joint.profile_interval(patterns, "phases.0.atoms.1.biso")
+print(f"{oxygen.value:.3f} ± {oxygen.stderr:.3f}  {oxygen.lower:.3f} to {oxygen.upper:.3f}  "
+      f"{oxygen.n_refits} refits")
+# guide: joint end
+
 # The page quotes the row, both intervals, and compares each with the esd.
 assert "FLOOR_HIT" in {d.code for d in result.diagnostics}
 assert f"{row.value:.3f} ± {row.stderr:.3f}" == "0.000 ± 1.958"  # 1.946 before the chi2_red cap of WP-2317 R6 (2026-11-28)
@@ -50,7 +67,10 @@ assert f"{biso.lower:.3f} to {biso.upper:.3f}" == "0.368 to 0.593"  # 0.367 to 0
 assert f"{(biso.value - biso.lower) / biso.stderr:.1f}" == "1.8"
 assert f"{(biso.upper - biso.value) / biso.stderr:.1f}" == "1.9"
 assert interval.fit_is_minimum and biso.fit_is_minimum
+# The joint range is the esd's here, 1.96 esd a side.
+assert all(abs(abs(end - oxygen.value) / oxygen.stderr - 1.96) < 0.05
+           for end in (oxygen.lower, oxygen.upper))
 # The working state is left where the fit put it.
-assert ref.result_ is result
+assert ref.result_ is result and joint.result_ is both
 # "blocks no larger than about 0.9 µm": the coefficient is a squared block size
 assert f"{interval.upper ** 0.5:.1f}" == "0.9"

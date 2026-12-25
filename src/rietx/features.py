@@ -545,6 +545,7 @@ FEATURES: dict[str, Feature] = {
             "esds § Esds and the Bérar-Lelann inflation",
             "esds § A derived esd describes one basin",
             "esds § An interval for a parameter on its bound",
+            "esds § An interval from a joint fit",
             "esds § A scale and a B the range cannot separate",
             "esds § A combination of three or more",
             "esds § Why the uncorrected esd is too small",

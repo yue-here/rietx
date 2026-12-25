@@ -652,6 +652,8 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                    "list of per-stage findings to merge"),
     "_lebail_stop_diagnostic": (
         (ABSENT,), "a joint fit refuses lebail, so it runs no alternation"),
+    "_lebail_at_cap": (
+        (ABSENT,), "a joint fit refuses lebail, so it runs no partition"),
 }
 
 #: The same rule one rank down, over :class:`~rietx.strategy.staged.GuardReport`'s
@@ -2712,7 +2714,7 @@ class JointRefinement:
         <rietx.refine.Refinement.profile_interval>` on the joint solve: the
         same search, answer and refusals.  It pins ``path``, refits everything
         else the fit freed in every pattern, and finds where χ² has risen by
-        the threshold for ``level``.  ``path`` is a row as the result names it:
+        the threshold for ``level``.  ``path`` is a dot-path as the result names it:
         a shared one bare, a pattern's own as ``pattern.<h>.<path>``.
         ``data`` is the patterns the fit had, in its order.
 

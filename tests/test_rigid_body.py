@@ -1390,20 +1390,21 @@ def test_a_pinned_turn_direction_names_every_body_it_splits():
     shared equal turn names both bodies, and a turn tied to one axis, or a
     pin off the turn, leaves every turn whole."""
     from rietx.strategy.parameter_interval import _pinned_turn
+    from rietx.strategy.pinned_start import ScanTable
 
     build, tie = _shared_turn(np.eye(3))
     table = ParameterTable(build(None), INS)
     table.set_vary(ORIGIN_GLOBS, True)
     tie(table)
-    reason = _pinned_turn(table, f"{ROT}.0", ())
+    reason = _pinned_turn([ScanTable(table)], f"{ROT}.0", ())
     assert ("rigid body 'A' free to turn in 2 of its 3 directions and rigid body 'B' "
             "free to turn in 2 of its 3") in reason
-    assert _pinned_turn(table, "phases.0.rigid_bodies.0.origin.dof.0", ()) is None
+    assert _pinned_turn([ScanTable(table)], "phases.0.rigid_bodies.0.origin.dof.0", ()) is None
     one_axis = ParameterTable(body_structure(Q_TRUE), INS)
     one_axis.set_vary(BODY_GLOBS, True)
     for k in (1, 2):
         one_axis.set_tie(f"{ROT}.{k}", AffineTie(terms=((f"{ROT}.0", 1.0),)))
-    assert _pinned_turn(one_axis, f"{ROT}.0", ()) is None
+    assert _pinned_turn([ScanTable(one_axis)], f"{ROT}.0", ()) is None
 
 
 def test_unsupported_advice_never_names_the_refused_hold():

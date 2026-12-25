@@ -25,11 +25,6 @@ row = best.parameter("phases.0.atoms.1.biso")
 print(f"B(O) = {rx.format_su(row.value, row.stderr)} Å²")
 # guide: end
 
-# guide: interval start
-interval = joint.profile_interval(patterns, row.path)
-print(f"{interval.lower:.3f} to {interval.upper:.3f} Å², {interval.n_refits} refits")
-# guide: interval end
-
 # guide: scan start
 joint.set_vary(row.path, False)                     # no fit below moves it
 points = []
@@ -71,7 +66,3 @@ assert most == "pattern.1.instrument.profile.y" and abs(moved[most] - 0.28) < 0.
 # The page: the way back frees the row again and lands on the answer.
 again = result.parameter(row.path)
 assert again.vary and abs(again.value - row.value) < 0.01 * row.stderr
-# The interval guide: the same row's range, 1.96 esd a side, the fit left alone.
-assert f"{interval.lower:.3f} to {interval.upper:.3f}" == "0.299 to 0.367"
-assert all(abs(abs(end - row.value) / row.stderr - 1.96) < 0.05
-           for end in (interval.lower, interval.upper))

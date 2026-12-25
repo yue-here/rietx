@@ -175,7 +175,14 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
     20 refits and 1.0-1.1 s for a two-sided interval, 14 parameters and 4000 points. A single
     fit's two intervals are bit-identical to the base's.
   - *Not built.* A joint fit computes no interval unasked beside a moment angle. That is Mike's.
-  - *Gates.* @GATES
+  - *Gates.* Joint, multi, comparison, interval, window, limits, bounds and example files with slow
+    rows: 1059 passed, 9 xfailed, 2 failed. Tree-wide, manual, audit, skill, QPA, moment and
+    rigid files, fast rows: 2783 passed, 69 skipped, 5 failed. All seven were fixed and passed on
+    a rerun. One was not this change's: `_lebail_at_cap` (`refit-scatter-1225`) had no row
+    in `joint.DIAGNOSTIC_SCOPES`, added here. Not run: the full suite. The printout is unchanged
+    against the base. Sphinx `-W -E`, ruff, Vale and CI's delta checks are clean.
+  - *Next.* Nothing here. Whether the joint esd should take a scale per parameter is written up
+    for Yue, with a pick of no change.
 
 - **2026-12-25** — A joint fit can now take back a formula tie and a named variable, as a
   single fit can. Before, the caller had to build the fit again. Issue #1649 item 2, by a

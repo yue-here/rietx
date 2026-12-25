@@ -72,15 +72,15 @@ Profile a row away from its bounds when it is strongly correlated with a row tha
 `JointRefinement.profile_interval` takes the list of patterns the fit had and refits all of them at each pinned value.
 This is the oxygen B of the corundum pair from [the scan guide](scan.md), an X-ray and a neutron pattern of one structure:
 
-```{literalinclude} ../../../examples/guides/scan.py
+```{literalinclude} ../../../examples/guides/interval.py
 :language: python
-:start-after: "# guide: interval start"
-:end-before: "# guide: interval end"
+:start-after: "# guide: joint start"
+:end-before: "# guide: joint end"
 ```
 
-<!-- output of examples/guides/scan.py -->
+<!-- output of examples/guides/interval.py -->
 ```text
-0.299 to 0.367 Å², 20 refits
+0.333 ± 0.017  0.299 to 0.367  20 refits
 ```
 
 Name the row as the result prints it.
@@ -88,8 +88,8 @@ A shared parameter has a bare path, and one pattern's own starts with `pattern.{
 χ² here is the sum over the patterns, each one's own times its `weights` entry, and χ²<sub>red</sub> and f² are those of that sum.
 
 We measured how often the 95 % interval holds the true value on simulated X-ray and neutron patterns of rutile, 100 noise draws a row.
-The first number is over five parameters away from any bound: the cell a, the oxygen B and x, and each pattern's zero shift.
-The second is for a Lorentzian size width whose true value is its floor of 0.
+The first column is the mean over five parameters away from any bound: the cell a, the oxygen B and x, and each pattern's zero shift.
+The second column is a Lorentzian size width whose true value is its floor of 0.
 
 | Case | Away from a bound | On its floor |
 |---|---|---|
