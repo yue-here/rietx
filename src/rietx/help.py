@@ -3120,6 +3120,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "when called with strict=False, as the GUI's export does."
         ),
     ),
+    "FULLPROF_COORDINATES_SYMMETRY_FIXED": HelpEntry(
+        title="A codeword sits on a fixed site",
+        description=(
+            "Symmetry fixes these sites, so nothing of them could move in the file's own "
+            "refinement either. The reader holds the coordinates. The parameter count matches "
+            "the file's."
+        ),
+    ),
     "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
         title="A bound was not written to the FullProf file",
         description=(
@@ -5506,6 +5514,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Check it against the reference engine's count before you compare any Rwp."
         ),
     ),
+    "RECIPE_COORDINATES_SYMMETRY_FIXED": HelpEntry(
+        title="A recipe flag sits on a fixed site",
+        description=(
+            "Symmetry fixes these sites, so nothing of them could move in the file's own "
+            "refinement either. The reader holds the coordinates. The parameter count matches "
+            "the file's."
+        ),
+    ),
     "RECIPE_FLAG_DROPPED": HelpEntry(
         title="A recipe refine flag was not honoured",
         description=(
@@ -6212,6 +6228,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "group does not tie the two edges either, so they can refine apart. That is "
             "a different refinement from the one in the file. Tie the edges on the "
             "refinement before you fit."
+        ),
+    ),
+    "TOPAS_COORDINATES_SYMMETRY_FIXED": HelpEntry(
+        title="A TOPAS flag sits on a fixed site",
+        description=(
+            "Symmetry fixes these sites, so nothing of them could move in the file's own "
+            "refinement either. The reader holds the coordinates. The parameter count matches "
+            "the file's."
         ),
     ),
     "TOPAS_FEATURES_NOT_IMPORTED": HelpEntry(

@@ -106,8 +106,10 @@ def _fixed_by_symmetry(atom, sg, position: np.ndarray, diagnostics_note: list[st
         param = getattr(atom, n).model_copy(update={"value": float(v)})
         coords[n] = param
     if len(coordinate_basis(rotations)) == 0 and any(p.vary for p in coords.values()):
+        from_file = all(p.vary_from_file for p in coords.values() if p.vary)
         for p in coords.values():
             p.vary = False
+            p.vary_from_file = from_file
         diagnostics_note.append(
             "Its coordinates were set to vary=False: the position allows no "
             "positional freedom.")

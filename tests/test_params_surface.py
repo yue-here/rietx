@@ -62,7 +62,7 @@ SHORT = rx.RefinementPlan(stages=[
 #: ``rietx.help`` family that describes the path, which is a fact about the
 #: path's *shape* and so belongs to no single entry.
 DELIBERATE_EXTRAS = {"esd", "mode_fixed", "needs_held_cell", "help_key", "body",
-                     "origin_axis", "carried_by", "free"}
+                     "origin_axis", "carried_by", "free", "vary_from_file"}
 
 
 @pytest.fixture(scope="module")

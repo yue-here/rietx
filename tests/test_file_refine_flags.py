@@ -1,0 +1,328 @@
+"""Refine flags read from another program's file (WP-2341 D2, tasks B2, B3 and B6).
+
+A fit that names no plan refines what the file's author refined.  A named plan
+replaces those flags, and a setting made in rietx holds through any plan."""
+
+import copy
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx import Parameter
+from rietx.crystallography.setting import change_basis
+from rietx.io.projects.fullprof import from_structure as to_pcr
+from rietx.io.projects.fullprof import read_fullprof_pcr
+from rietx.io.projects.fullprof import to_structure as from_pcr
+from rietx.io.projects.topas import from_structure as to_inp
+from rietx.io.projects.topas import read_topas_inp
+from rietx.io.projects.topas import to_structure as from_inp
+from rietx.schemas.common import file_setting, file_settings, mark_file_settings
+from tests.test_refine_synthetic import perturbed_models, synthesize
+
+ZERO = "instrument.zero_shift"
+BKG = "instrument.background.*"
+SCALE = "phases.0.scale"
+A = "phases.0.cell.a"
+B0 = "phases.0.atoms.0.biso"
+B1 = "phases.0.atoms.1.biso"
+
+
+def _imported():
+    """A model as a reader hands it over: scale, cell and one B refined, the other B not."""
+    structure, instrument = perturbed_models()
+    phase = structure.phases[0]
+    phase.scale.vary = phase.cell.a.vary = phase.atoms[0].biso.vary = True
+    phase.atoms[1].biso.vary = False
+    mark_file_settings(structure)
+    for c in instrument.background.coefficients:     # the caller's own, as fit() asks
+        c.vary = True
+    return structure, instrument
+
+
+def _refined(result):
+    return {p.path for p in result.parameters if p.vary}
+
+
+def _structural(result):
+    return {p for p in _refined(result) if p.startswith("phases.")}
+
+
+FILE_ROWS = {SCALE, A, B0}
+
+
+# ------------------------------------------------------------------ the field
+
+def test_the_mark_goes_with_the_flag_and_not_with_a_callers():
+    p = Parameter(value=1.0, **file_setting(False))
+    assert (p.vary, p.vary_from_file) == (False, True)
+    assert Parameter(value=1.0, **file_setting(None)).vary_from_file is False
+    assert copy.deepcopy(p).vary_from_file
+    assert p.model_copy(update={"value": 2.0}).vary_from_file
+    assert not p.model_copy(update={"vary": False}).vary_from_file
+    p.vary = False                  # the same word, now the caller's
+    assert not p.vary_from_file
+
+
+def test_only_a_marked_parameter_stores_the_key():
+    """A model nobody imported is stored byte for byte as it was."""
+    plain, marked = Parameter(value=1.0, vary=False), Parameter(value=1.0, **file_setting(False))
+    assert "vary_from_file" not in plain.model_dump_json()
+    assert "vary_from_file" not in plain.model_dump()
+    for p in (plain, marked):
+        assert Parameter.model_validate_json(p.model_dump_json()) == p
+    structure, _ = _imported()
+    back = rx.Structure.model_validate_json(structure.model_dump_json())
+    assert back == structure and len(file_settings(back)) == 4
+
+
+# ------------------------------------------------------------------- one fit
+
+def test_a_bare_fit_refines_what_the_file_refined():
+    ref = rx.Refinement(*_imported())
+    assert _structural(ref.fit(synthesize(), telemetry=False)) == FILE_ROWS
+
+
+def test_a_named_plan_replaces_the_files_flags_and_keeps_the_callers():
+    data = synthesize()
+    ref = rx.Refinement(*_imported())
+    ref.set_vary(ZERO, False)
+    result = ref.fit(data, plan="mccusker_default", telemetry=False)
+    plan = rx.Refinement(*perturbed_models())
+    plan.set_vary(ZERO, False)
+    plan.set_vary(BKG, True)
+    want = plan.fit(data, plan="mccusker_default", telemetry=False)
+    assert _refined(result) == _refined(want) and ZERO not in _refined(result)
+    assert result.statistics.rwp == want.statistics.rwp
+    rows = {r.path: r.vary for r in ref.parameters()}
+    assert [rows[p] for p in (SCALE, A, B0, B1, ZERO)] == [None] * 4 + [False]
+
+
+def test_a_setting_made_after_the_import_is_the_callers():
+    """``False`` over the file's own ``False`` changes no word and still counts."""
+    ref = rx.Refinement(*_imported())
+    ref.set_vary(B1, False)
+    result = ref.fit(synthesize(), plan="mccusker_structural", telemetry=False)
+    assert B0 in _refined(result) and B1 not in _refined(result)
+
+
+def test_a_refused_fit_leaves_the_files_flags():
+    ref = rx.Refinement(*_imported())
+    ref.set_vary("phases.0.lor_strain", True)     # the default plan frees no strain
+    with pytest.raises(ValueError, match="freed by no stage"):
+        ref.fit(synthesize(), plan="mccusker_default", telemetry=False)
+    assert len(file_settings(ref.structure)) == 4
+
+
+def test_going_back_to_the_import_brings_the_files_flags_back():
+    data = synthesize()
+    ref = rx.Refinement(*_imported())
+    ref.fit(data, plan="mccusker_default", telemetry=False)
+    root, cleared = list(ref.history.nodes.values())[:2]
+    assert (cleared.action.kind, set(cleared.action.unset)) == ("set_vary", FILE_ROWS | {B1})
+    ref.checkout(root.id)
+    assert len(file_settings(ref.structure)) == 4
+    assert _structural(ref.fit(data, telemetry=False)) == FILE_ROWS
+
+
+def test_a_refit_is_recognised_after_the_flags_are_cleared():
+    """Where a flag came from moves no value, so it is not in a re-fit's key."""
+    from rietx.refine import _refit_key
+
+    data = synthesize()
+    ref = rx.Refinement(*_imported())
+    before = _refit_key(ref, data, "rietveld", None)
+    ref.set_vary("*", None)
+    assert _refit_key(ref, data, "rietveld", None) == before
+
+
+def test_a_stage_and_a_preset_replace_the_files_flags_too():
+    ref = rx.Refinement(*_imported())
+    ref.run_stage(synthesize(), rx.Stage("scale", [SCALE]))
+    assert not file_settings(ref.structure)
+    rows = {r.path: r.free for r in ref.parameters()}
+    assert rows[SCALE] and not rows[B0]
+
+    ref = rx.Refinement(*_imported())
+    assert B1 in ref.use_preset("mccusker_structural")
+    assert not file_settings(ref.structure)
+
+
+def test_suggest_offers_a_row_the_file_left_unrefined():
+    ref = rx.Refinement(*_imported())
+    ref.fit(synthesize(), telemetry=False)
+
+    def offered():
+        found = ref.suggest(synthesize(), top_n=50, include=B1)
+        return B1 in found.model_dump_json()
+
+    before = offered()
+    ref.set_vary(B1, False)
+    assert before and not offered()
+
+
+# --------------------------------------------------------- series and joint
+
+@pytest.mark.parametrize("plan", [None, "mccusker_default"])
+def test_a_series_treats_the_files_flags_as_one_fit_does(plan):
+    data = [synthesize()] * 2
+    structure, instrument = _imported()
+    result = rx.refine_sequential(data, structure, instrument, plan=plan, telemetry=False)
+    single = rx.Refinement(*_imported()).fit(data[0], plan=plan, telemetry=False)
+    for entry in result.entries:
+        assert {p.path for p in entry.parameters if p.vary
+                and p.path.startswith("phases.")} == _structural(single)
+    assert len(file_settings(structure)) == 4         # the caller's models are untouched
+    assert all(e.held_values is None or B1 not in e.held_values for e in result.entries)
+
+
+def test_a_models_own_fix_holds_on_every_pattern_and_rung_of_a_series():
+    """B4: the caller's ``False`` on the models, against a plan that frees it."""
+    data = [synthesize()] * 2
+    structure, instrument = _imported()
+    instrument.zero_shift.vary = False
+    for factor in (None, 1e-9):             # the second sends every pattern up the rungs
+        result = rx.refine_sequential(data, structure, instrument, plan="mccusker_default",
+                                      reseed_factor=factor, telemetry=False)
+        assert not any(p.path == ZERO and p.vary for e in result.entries for p in e.parameters)
+        assert any(p.path == A and p.vary for p in result.entries[1].parameters)
+
+
+def test_a_joint_fit_treats_the_files_flags_as_one_fit_does():
+    data = [synthesize()] * 2
+    structure, instrument = _imported()
+    pair = [instrument, instrument.model_copy(deep=True)]
+
+    def fitted(plan):
+        ref = rx.JointRefinement(copy.deepcopy(structure), copy.deepcopy(pair))
+        paths = _refined(ref.fit(data, plan=plan, telemetry=False))
+        return {p.split("pattern.0.")[-1] for p in paths if "pattern.1." not in p}
+
+    by_flag, by_plan = fitted(None), fitted("mccusker_default")
+    assert {p for p in by_flag if p.startswith("phases.")} == FILE_ROWS
+    assert ZERO not in by_flag and ZERO in by_plan and B0 not in by_plan
+
+
+# --------------------------------------------------- a model that is rewritten
+
+def test_a_change_of_setting_carries_the_mark():
+    cell = rx.Cell(**{n: Parameter(value=v, **file_setting(f)) for n, v, f in (
+        ("a", 5.0, True), ("b", 6.0, False), ("c", 7.0, True),
+        ("alpha", 90.0, False), ("beta", 90.0, False), ("gamma", 90.0, False))})
+    phase = rx.Phase(name="p", space_group="P 2 2 2", cell=cell, atoms=[rx.Atom(
+        label="A", species="Fe", x=Parameter(value=0.1, **file_setting(True)),
+        y=Parameter(value=0.2, vary=False), z=Parameter(value=0.3))])
+    out = change_basis(phase, [[0, 1, 0], [0, 0, 1], [1, 0, 0]])
+    new = {round(getattr(out.cell, n).value): getattr(out.cell, n) for n in "abc"}
+    assert [(new[k].vary, new[k].vary_from_file) for k in (5, 6, 7)] == [
+        (True, True), (False, True), (True, True)]
+    xyz = {round(getattr(out.atoms[0], n).value, 1): getattr(out.atoms[0], n) for n in "xyz"}
+    assert [(xyz[k].vary, xyz[k].vary_from_file) for k in (0.1, 0.2, 0.3)] == [
+        (True, True), (False, False), (None, False)]
+
+
+# ------------------------------------------------------------------ the files
+
+INP = '''r_exp 1
+str
+  phase_name "NaCl"
+  space_group "Fm-3m"
+  scale 0.5
+  a @ 5.64
+  site Na x @ 0 y @ 0 z @ 0 occ Na+1 1 beq !b1 0.5
+  site Cl x 0.5 y 0.5 z 0.5 occ Cl-1 1 beq = 1.2/2;
+'''
+
+
+def test_a_topas_number_with_no_name_is_a_constant(tmp_path):
+    """Technical Reference § 2.1: a parameter is refined where it has a name or an
+    ``@``.  A plain number is a constant, and an equation is a constraint."""
+    path = tmp_path / "a.inp"
+    path.write_text(INP, encoding="utf-8")
+    diags = []
+    phase = from_inp(read_topas_inp(path), diagnostics=diags).phases[0]
+    na, cl = phase.atoms
+    assert phase.scale.vary is False and phase.scale.vary_from_file
+    assert phase.cell.a.vary is True and phase.cell.b.vary is None    # b is not stated
+    assert na.biso.vary is False and cl.biso.vary is None
+    assert (cl.x.vary, na.occ.vary) == (False, False)
+
+
+def test_a_flag_on_a_fixed_site_is_held_and_said(tmp_path):
+    """The origin of Fm-3m has nowhere to go.  The table refuses a caller's flag
+    there, so without this no such file could be refined."""
+    path = tmp_path / "a.inp"
+    path.write_text(INP, encoding="utf-8")
+    diags = []
+    structure = from_inp(read_topas_inp(path), diagnostics=diags)
+    (said,) = [d for d in diags if d.code == "TOPAS_COORDINATES_SYMMETRY_FIXED"]
+    assert "(Na)" in said.message and said.where == ["phases.0.atoms.0.x"]
+    x = structure.phases[0].atoms[0].x
+    assert (x.vary, x.vary_from_file) == (False, True)
+    rx.Refinement(structure, rx.Instrument.bragg_brentano()).parameters()
+
+
+def _flagged_nacl():
+    return rx.Structure(phases=[rx.Phase(
+        name="NaCl", space_group="F m -3 m", cell=rx.Cell.cubic(5.64, vary=True),
+        atoms=[rx.Atom(label="Na", species="Na+", x=Parameter(value=0.0),
+                       y=Parameter(value=0.0), z=Parameter(value=0.0),
+                       biso=Parameter(value=0.5, vary=True)),
+               rx.Atom(label="Cl", species="Cl-", x=Parameter(value=0.5),
+                       y=Parameter(value=0.5), z=Parameter(value=0.5),
+                       biso=Parameter(value=0.6))],
+        scale=Parameter(value=1e-3, min=0.0, vary=True))])
+
+
+def test_a_codeword_on_a_fixed_site_is_held_and_said(tmp_path):
+    path = tmp_path / "a.pcr"
+    text = to_pcr(_flagged_nacl())
+    path.write_text(text, encoding="utf-8")
+    model = read_fullprof_pcr(path)
+    atom = model.phases[0].atoms[0]
+    coded = type(atom.values["x"])(value=0.0, codeword=91.0)
+    atom.values["x"] = coded
+    diags = []
+    structure = from_pcr(model, diagnostics=diags)
+    assert [d.where for d in diags if d.code == "FULLPROF_COORDINATES_SYMMETRY_FIXED"] == [
+        ["phases.0.atoms.0.x"]]
+    assert structure.phases[0].atoms[0].x.vary is False
+
+
+@pytest.mark.parametrize("write, read, suffix", [
+    (to_inp, lambda p: from_inp(read_topas_inp(p)), "inp"),
+    (to_pcr, lambda p: from_pcr(read_fullprof_pcr(p)), "pcr")])
+def test_a_row_left_to_the_plan_is_written_unrefined(tmp_path, write, read, suffix):
+    """Neither format can say "undecided", so ``None`` is written as not refined
+    and reads back ``False`` (B6).  A named plan replaces it like any flag."""
+    path = tmp_path / f"a.{suffix}"
+    path.write_text(write(_flagged_nacl()), encoding="utf-8")
+    na, cl = read(path).phases[0].atoms
+    assert (na.biso.vary, na.biso.vary_from_file) == (True, True)
+    assert (cl.biso.vary, cl.biso.vary_from_file) == (False, True)
+
+
+def test_the_recipes_flags_and_its_plan_free_the_same_rows():
+    from tests.test_recipe import DRX
+
+    recipe = rx.read_recipe(DRX / "input.json")
+    ref = rx.Refinement(copy.deepcopy(recipe.structure), copy.deepcopy(recipe.instrument))
+    table = ref._working_table()
+    flagged = set(table.would_free(table.paths_with_setting(True)))
+    planned = set()
+    ref._clear_file_settings()
+    bare = ref._working_table()
+    for stage in recipe.plan.stages:
+        planned |= set(bare.would_free(stage.turn_on))
+    assert flagged == planned and flagged
+    assert not file_settings(ref.structure) and np.isfinite(recipe.pattern.intensity).all()
+
+
+def test_a_row_says_the_file_left_it_and_that_a_plan_may_free_it():
+    ref = rx.Refinement(*_imported())
+    row = {r.path: r for r in ref.parameters()}[B1]
+    assert row.vary_from_file and row.refinable
+    assert "imported file" in row.held_because and "names a plan" in row.held_because
+    ref.set_vary(B1, False)
+    row = {r.path: r for r in ref.parameters()}[B1]
+    assert not row.vary_from_file and "no stage's turn_on frees it" in row.held_because

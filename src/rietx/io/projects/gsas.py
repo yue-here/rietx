@@ -91,7 +91,7 @@ from typing import TYPE_CHECKING
 from ...crystallography.symmetry import setting_diagnostics
 from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
-from ...schemas.common import Diagnostic
+from ...schemas.common import Diagnostic, file_setting
 
 if TYPE_CHECKING:
     from ...schemas import Structure
@@ -1443,12 +1443,11 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                  diagnostics: list[Diagnostic] | None = None):
     """Build a :class:`~rietx.schemas.Structure` from a parsed ``.EXP``.
 
-    **The refine flags are parsed and not yet carried** (WP-2341): the cell's
-    single ``ABC`` flag and each site's ``X`` and ``U`` letters are read, and
-    every parameter arrives left to the plan (``vary=None``).  ``vary`` is now
-    the caller's setting, and a flag from a file needs a record that it came
-    from one before a plan can replace it, as ruled 2026-12-07 (WP-2341 task
-    B2).  Until then the file's flags would read as the caller's own fixes.
+    **The refine flags are the file's** (WP-2341): the cell's single ``ABC``
+    flag and each site's ``X``, ``F`` and ``U`` letters set ``vary``, ``True``
+    where GSAS refined the value and ``False`` where it did not, each marked
+    ``vary_from_file``.  A fit that names no plan follows them; a named plan
+    replaces them.  What the ``.EXP`` says nothing about stays ``None``.
 
     ``Uiso`` becomes ``Biso`` through :data:`EIGHT_PI_SQUARED`.  Species are
     title-cased to IUCr spelling (``CA`` → ``Ca``), reported as
@@ -1457,7 +1456,9 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
 
     **The phase scale is a start value**, 1e-3 on every build.  GSAS's
     ``model.histograms[...].scale`` and ``model.hap[...].phase_fraction`` are
-    on its own normalisation, so neither is copied.
+    on its own normalisation, so neither is copied.  The scale is set to refine
+    where the file refines either, and left undecided where it holds both,
+    since the value held is not here.
 
     ``phase`` picks one of a multi-phase file; with several phases and none
     named this raises rather than taking the first, following ``read_pattern``'s
@@ -1606,26 +1607,35 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
         diagnostics.append(labels_renamed(
             model.path or "<model>", chosen.name or f"phase {chosen.number}",
             renames))
+    cell_flag = file_setting(cell.refined)
+    # GSAS splits the phase's scale into the histogram's and the fraction, and
+    # either one refined refines it.  Neither value is carried, so a scale the
+    # file holds is left to the plan and never held at the start value.
+    refines_scale = any(h.refine_scale for h in model.histograms) or any(
+        hap.refine_phase_fraction for (ip, _), hap in model.hap.items()
+        if ip == chosen.number)
     try:
         structure = rx.Structure(phases=[rx.Phase(
             name=chosen.name or f"phase {chosen.number}",
             space_group=chosen.space_group,
             cell=rx.Cell(
-                a=rx.Parameter(value=cell.a, min=1.0),
-                b=rx.Parameter(value=cell.b, min=1.0),
-                c=rx.Parameter(value=cell.c, min=1.0),
-                alpha=rx.Parameter(value=cell.alpha),
-                beta=rx.Parameter(value=cell.beta),
-                gamma=rx.Parameter(value=cell.gamma)),
+                a=rx.Parameter(value=cell.a, min=1.0, **cell_flag),
+                b=rx.Parameter(value=cell.b, min=1.0, **cell_flag),
+                c=rx.Parameter(value=cell.c, min=1.0, **cell_flag),
+                alpha=rx.Parameter(value=cell.alpha, **cell_flag),
+                beta=rx.Parameter(value=cell.beta, **cell_flag),
+                gamma=rx.Parameter(value=cell.gamma, **cell_flag)),
             atoms=[rx.Atom(
                 label=site["label"], species=site["species"],
-                x=rx.Parameter(value=site["xyz"][0]),
-                y=rx.Parameter(value=site["xyz"][1]),
-                z=rx.Parameter(value=site["xyz"][2]),
-                occ=rx.Parameter(value=site["occupancy"], min=0.0),
-                biso=rx.Parameter(value=site["biso"]))
+                **{axis: rx.Parameter(value=v, **file_setting(site["vary_xyz"]))
+                   for axis, v in zip("xyz", site["xyz"], strict=True)},
+                occ=rx.Parameter(value=site["occupancy"], min=0.0,
+                                 **file_setting(site["vary_occupancy"])),
+                biso=rx.Parameter(value=site["biso"],
+                                  **file_setting(site["vary_biso"])))
                 for site in sites],
-            scale=rx.Parameter(value=1e-3, min=0.0))])
+            scale=rx.Parameter(value=1e-3, min=0.0,
+                               **file_setting(refines_scale or None)))])
     except ValueError as exc:
         raise GsasExpError(
             f"{model.path or '<model>'}: phase {chosen.number} "
@@ -1937,7 +1947,8 @@ def from_structure(structure: Structure, *, title: str = "",
     flag and a site's coordinates under one letter, so writing back the six and
     the three ``vary`` values is a merge (:func:`_merged_flag`): the flag is
     set where any member varies, and a group whose members disagree is named,
-    ``GSAS_EXP_REFINE_FLAG_MERGED``.
+    ``GSAS_EXP_REFINE_FLAG_MERGED``.  A parameter left to the plan
+    (``vary=None``) is written unflagged.
 
     Space groups are written ``get_spacegroup(phase.space_group).xhm()``, never
     the phase's stored spelling, so a setting a reader *resolved* is not

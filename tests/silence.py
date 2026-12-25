@@ -3001,6 +3001,20 @@ def _topas_plain(extra: str = "") -> list:
     return _topas_read(_PLAIN + extra)
 
 
+def _topas_flagged_site(x: str, space_group: str) -> list:
+    """What building ``_PLAIN`` says with its one site at ``x @ <x>``."""
+    from rietx.io.projects.topas import read_topas_inp, to_structure
+    from tests.test_projects_topas import _PLAIN
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "s.inp"
+        path.write_text(_PLAIN.replace("P 1", space_group).replace("x 0 y", f"x @ {x} y"),
+                        encoding="utf-8", newline="\n")
+        to_structure(read_topas_inp(path), diagnostics=found)
+    return found
+
+
 def _topas_features_silent() -> list:
     """A peak shape, a size, a zero error and the ``num_posns`` TOPAS writes back,
     which every refined file states and rietx fits or derives for itself."""
@@ -3070,6 +3084,17 @@ def _pcr_shared_biso() -> list:
     return _pcr_built(atoms=_SHARED_BISO_SITES)
 
 
+def _pcr_flagged_site(code: str) -> list:
+    """The one-phase ``.pcr`` with ``code`` as the codeword of the W site's ``x``,
+    the origin of P 4₂/m n m."""
+    from tests.test_projects_fullprof import _PHASE_SITES
+
+    lines = _PHASE_SITES.split("\n")
+    assert lines[2].startswith("W ") and lines[3].split()[0] == "0.00"
+    lines[3] = lines[3].replace("0.00", code, 1)
+    return _pcr_built(atoms="\n".join(lines))
+
+
 def _gpx(*trees) -> list:
     """What reading and building each ``.gpx`` tree says, read and build in one list."""
     from rietx.io.projects.gsas2 import read_gsas2_gpx, to_structure
@@ -3123,6 +3148,18 @@ def _exp_whole() -> list:
     found: list = []
     read_gsas_exp(ROOT / "tests" / "data" / "FAP.EXP", diagnostics=found)
     return found
+
+
+def _recipe_flagged_site(flag: bool) -> list:
+    """The bundled LaB6 recipe with the La site's ``x`` flagged or not."""
+    import json
+
+    from rietx.io.recipe import read_recipe
+
+    path = ROOT / "tests" / "data" / "powderline" / "example_LaB6" / "input.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["payload"]["phases"]["LaB6"]["parameterization"]["atoms"]["La"]["x"][1] = flag
+    return list(read_recipe(doc).diagnostics)
 
 
 def _recipe_doc(example: str, *held: str, no_k: bool = False) -> list:
@@ -3397,6 +3434,15 @@ SILENCE: dict[str, Pair] = {
     "RAS_ATTENUATOR_PRESENT": Pair(
         functools.partial(_rasx_attenuator, 1.0, 10.0, 1.0), _rasx_attenuator_silent,
         "tests/test_readers.py::test_the_attenuator_column_is_reported_here_exactly_as_in_ras"),
+    "FULLPROF_COORDINATES_SYMMETRY_FIXED": Pair(
+        functools.partial(_pcr_flagged_site, "91.00"), functools.partial(_pcr_flagged_site, "0.00"),
+        "tests/test_file_refine_flags.py::test_a_codeword_on_a_fixed_site_is_held_and_said"),
+    "TOPAS_COORDINATES_SYMMETRY_FIXED": Pair(
+        functools.partial(_topas_flagged_site, "0", "P -1"), functools.partial(_topas_flagged_site, "0.1", "P -1"),
+        "tests/test_file_refine_flags.py::test_a_flag_on_a_fixed_site_is_held_and_said"),
+    "RECIPE_COORDINATES_SYMMETRY_FIXED": Pair(
+        functools.partial(_recipe_flagged_site, True), functools.partial(_recipe_flagged_site, False),
+        "tests/test_file_refine_flags.py::test_a_flag_on_a_fixed_site_is_held_and_said"),
     "RECIPE_FLAG_DROPPED": Pair(
         functools.partial(_recipe_doc, "example_LaB6"), functools.partial(_recipe_doc, "example_LaB6", "instrument", "background"),
         "tests/test_recipe.py::test_a_non_zero_z_is_refused_and_a_zero_one_is_dropped"),

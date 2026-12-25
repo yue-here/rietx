@@ -119,7 +119,7 @@ from ..model.profiles.caglioti import (
     lorentzian_negative_above,
 )
 from ..params.vector import background_parameters, extra_component_parameters
-from ..schemas.common import Diagnostic, Parameter, leave_to_plan
+from ..schemas.common import Diagnostic, Parameter, mark_file_settings
 from ..schemas.instrument import (
     DEBYE_SCHERRER_POLARIZATION,
     TCHZ_BOUNDS,
@@ -142,6 +142,7 @@ from ..schemas.structure import (
     label_segment_fault,
 )
 from ..strategy.staged import RefinementPlan, Stage
+from .projects.fixed_sites import hold_fixed_sites
 
 __all__ = ["Recipe", "RecipeError", "read_recipe", "write_recipe_tables"]
 
@@ -224,7 +225,7 @@ class Recipe:
 # --- the [value, refine_flag, min, max] 4-tuple ------------------------------
 
 
-def _spec(entry: Any, path: str) -> tuple[float | None, bool, float | None,
+def _spec(entry: Any, path: str) -> tuple[float | None, bool | None, float | None,
                                           float | None]:
     """One ``[value, refine_flag, min, max]`` entry, or the all-absent state.
 
@@ -232,10 +233,11 @@ def _spec(entry: Any, path: str) -> tuple[float | None, bool, float | None,
     "this parameter is not spoken about" — the recipes use them
     interchangeably.  A ``value`` of ``None`` beside ``refine_flag=true`` means
     "refine, from whatever the structure or the instrument block already says",
-    which is how every committed recipe spells a freed cell parameter.
+    which is how every committed recipe spells a freed cell parameter.  The flag
+    of an absent entry, or a ``null`` one, is ``None``: the recipe states none.
     """
     if entry is None:
-        return (None, False, None, None)
+        return (None, None, None, None)
     if not isinstance(entry, (list, tuple)) or len(entry) != 4:
         raise RecipeError(
             f"{path}: a refinement parameter is [value, refine_flag, min, max], "
@@ -244,7 +246,7 @@ def _spec(entry: Any, path: str) -> tuple[float | None, bool, float | None,
     if flag is not None and not isinstance(flag, bool):
         raise RecipeError(
             f"{path}: refine_flag must be true, false or null; got {flag!r}")
-    return (None if value is None else float(value), bool(flag),
+    return (None if value is None else float(value), flag,
             None if lo is None else float(lo),
             None if hi is None else float(hi))
 
@@ -357,10 +359,10 @@ def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
     _decline_dispersion_off_table(instrument, structure, diags)
     _seed_scales(structure, instrument, pattern, limits, diags)
     plan = _read_plan(payload, structure, instrument, diags)
-    # the recipe's flags are its plan now, which names each flagged path; on the
-    # model they would read as the caller's own settings (WP-2341)
-    leave_to_plan(structure)
-    leave_to_plan(instrument)
+    # a fit with no plan follows the recipe's flags; its own plan, or any other,
+    # replaces them (WP-2341, D2)
+    mark_file_settings(structure)
+    mark_file_settings(instrument)
 
     _refuse_single_peak_fitting(payload, diags)
     for block in blocks:
@@ -1068,7 +1070,7 @@ def _read_background(payload: dict, pattern: PatternData,
                 f"{len(values)}, or give {n} coefficients")
         if all(v is None for v in values):
             values = None
-        vary = bool(cheb.get("refine_flag", False))
+        vary = cheb.get("refine_flag")
         instrument.background = BackgroundChebyshev.with_terms(n, vary=vary)
         if values is None and not vary:
             diags.append(Diagnostic(
@@ -1244,6 +1246,12 @@ def _read_phases(payload: dict, instrument: Instrument,
         built.append(phase)
         names.append(name)
     structure = Structure(phases=built)
+    # before the scale is seeded, whose table refuses such a flag
+    said, where = hold_fixed_sites(structure)
+    if said:
+        diags.append(Diagnostic(
+            level="info", code="RECIPE_COORDINATES_SYMMETRY_FIXED",
+            message=f"payload.phases: {said}", where=where))
     return structure, names
 
 

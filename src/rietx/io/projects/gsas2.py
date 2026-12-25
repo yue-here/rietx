@@ -88,7 +88,7 @@ import numpy as np
 
 from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
-from ...schemas.common import Diagnostic
+from ...schemas.common import Diagnostic, file_setting
 from .coverage import Stance
 
 #: Which description of the format this reader was written against.  Stated
@@ -1833,13 +1833,12 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                  diagnostics: list[Diagnostic] | None = None):
     """Build a :class:`~rietx.schemas.Structure` from a parsed ``.gpx``.
 
-    **The refine flags are parsed and not yet carried** (WP-2341): the cell's
-    single ``Cell[0]`` flag and each site's ``X``, ``F`` and ``U`` letters are
-    read, and every parameter arrives left to the plan (``vary=None``).
-    ``vary`` is now the caller's setting, and a flag from a file needs a record
-    that it came from one before a plan can replace it, as ruled 2026-12-07
-    (WP-2341 task B2).  Until then the file's flags would read as the caller's
-    own fixes.
+    **The refine flags are the file's** (WP-2341): the cell's single
+    ``Cell[0]`` flag, each site's ``X``, ``F`` and ``U`` letters and a carried
+    texture's flag set ``vary``, ``True`` where GSAS-II refined the value and
+    ``False`` where it did not, each marked ``vary_from_file``.  A fit that
+    names no plan follows them; a named plan replaces them.  What the ``.gpx``
+    says nothing about stays ``None``.
 
     ``Uiso`` becomes ``Biso`` through :data:`EIGHT_PI_SQUARED`.  Species are
     normalised to IUCr spelling (``Mn+3`` → ``Mn3+``), and a type the phase's
@@ -1850,7 +1849,8 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     **The phase scale is a start value**, 1e-3 on every build.  GSAS-II splits
     its scale between ``model.histograms[...].sample['Scale']`` and
     ``model.hap[...].scale`` on a normalisation of its own, so neither is
-    copied.
+    copied.  The scale is set to refine where the file refines either, and left
+    undecided where it holds both, since the value held is not here.
 
     ``phase`` picks one of a multi-phase file by name or by GSAS-II's own phase
     number; with several phases and none named this raises rather than taking
@@ -1991,31 +1991,42 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
         sites[k]["label"] = new
     if renames and diagnostics is not None:
         diagnostics.append(labels_renamed(named, chosen.name or "phase", renames))
+    cell_flag = file_setting(chosen.refine_cell)
+    # GSAS-II splits the phase's scale into the histogram's and the phase's
+    # own, and either one refined refines it.  Neither value is carried, so a
+    # scale the file holds is left to the plan, never held at the start value.
+    pairs = [hap for hap in model.hap.values()
+             if hap.phase == chosen.name and hap.used]
+    refines_scale = any(hap.scale is not None and hap.scale.refined for hap in pairs) or any(
+        h.sample["Scale"].refined for h in model.histograms
+        if "Scale" in h.sample and h.name in {hap.histogram for hap in pairs})
     try:
         a, b, c, alpha, beta, gamma = chosen.cell
         structure = rx.Structure(phases=[rx.Phase(
             name=chosen.name or "phase",
             space_group=symbol,
             cell=rx.Cell(
-                a=rx.Parameter(value=a, min=1.0),
-                b=rx.Parameter(value=b, min=1.0),
-                c=rx.Parameter(value=c, min=1.0),
-                alpha=rx.Parameter(value=alpha),
-                beta=rx.Parameter(value=beta),
-                gamma=rx.Parameter(value=gamma)),
+                a=rx.Parameter(value=a, min=1.0, **cell_flag),
+                b=rx.Parameter(value=b, min=1.0, **cell_flag),
+                c=rx.Parameter(value=c, min=1.0, **cell_flag),
+                alpha=rx.Parameter(value=alpha, **cell_flag),
+                beta=rx.Parameter(value=beta, **cell_flag),
+                gamma=rx.Parameter(value=gamma, **cell_flag)),
             atoms=[rx.Atom(
                 label=site["label"], species=site["species"],
-                x=rx.Parameter(value=site["xyz"][0]),
-                y=rx.Parameter(value=site["xyz"][1]),
-                z=rx.Parameter(value=site["xyz"][2]),
-                occ=rx.Parameter(value=site["occupancy"], min=0.0),
-                biso=rx.Parameter(value=site["biso"]))
+                **{axis: rx.Parameter(value=v, **file_setting(site["vary_xyz"]))
+                   for axis, v in zip("xyz", site["xyz"], strict=True)},
+                occ=rx.Parameter(value=site["occupancy"], min=0.0,
+                                 **file_setting(site["vary_occupancy"])),
+                biso=rx.Parameter(value=site["biso"],
+                                  **file_setting(site["vary_biso"])))
                 for site in sites],
             texture=None if carried is None else rx.SphericalHarmonicTexture(
                 order=carried[0],
-                coefficients={name: rx.Parameter(value=c)
+                coefficients={name: rx.Parameter(value=c, **file_setting(carried[2]))
                               for name, c in carried[1].items()}),
-            scale=rx.Parameter(value=1e-3, min=0.0))])
+            scale=rx.Parameter(value=1e-3, min=0.0,
+                               **file_setting(refines_scale or None)))])
     except ValueError as exc:
         raise Gsas2GpxError(
             f"{named}: phase {chosen.name!r} states values this build's "

@@ -86,7 +86,7 @@ import numpy as np
 # `.inp` carries exactly the Γ and η the model computes.
 from ...model.forward_tof import TOF_WINDOW_AREA_TOL
 from ...model.profiles.pseudovoigt import _TCH_ETA, _TCH_GAMMA, tch_gamma_eta
-from ...schemas.common import Parameter
+from ...schemas.common import Parameter, file_setting
 from . import topas as _topas
 from .topas import TopasInpError
 
@@ -559,9 +559,7 @@ def _named_read(name: str) -> "_topas._Read":
 
 
 def _param(read, unit: str | None = None) -> Parameter:
-    # the file's flag is parsed and not carried until a setting can record
-    # that it came from a file (WP-2341 B2): left to the plan
-    return Parameter(value=float(read.value), unit=unit)
+    return Parameter(value=float(read.value), unit=unit, **file_setting(False if read.constant else read.vary))
 
 
 def _keyword_values(text: str, keyword: str) -> list[str]:
@@ -924,7 +922,8 @@ def _read_bank(k, constructs, span, bodies, in_file,
         bank.tof_lam = float(m[1])
     if m := re.search(rf"\bbkg\s*(?P<flag>[@!])?(?P<vals>(?:\s*{_topas._NUM}`?(?:_{_topas._NUM})?)+)", head):
         # `[bkg [@] # # #...]`: one flag for every coefficient (reference § 5.1)
-        bank.background = [Parameter(value=float(v)) for v in re.findall(
+        flag = file_setting(m["flag"] == "@" or "`" in m["vals"])
+        bank.background = [Parameter(value=float(v), **flag) for v in re.findall(
             rf"({_topas._NUM})`?(?:_{_topas._NUM})?", m["vals"])]
     return bank
 
@@ -982,7 +981,7 @@ def _read_calibration(bank, text, names, symbols, reads) -> None:
                     read.value, c, rel_tol=_EXACT, abs_tol=_EXACT):
                 # the declared number, which the evaluation has just confirmed
                 bank.calibration[key] = Parameter(value=float(read.value),
-                                                  unit=unit)
+                                                  unit=unit, **file_setting(False if read.constant else read.vary))
             else:
                 bank.calibration[key] = Parameter(value=float(c), unit=unit)
                 # a term the file refines through an expression this reader
@@ -1177,7 +1176,7 @@ def _profile_flags(bank, scopes) -> None:
     for the build to report."""
     out = {}
     for key, value in bank.profile.items():
-        vary = False
+        vary = None
         candidates = [(n, r) for scope in scopes for n, r in scope.items()]
         for name, read in candidates:
             if (name.startswith(key + "_") and read.value is not None
@@ -1186,9 +1185,9 @@ def _profile_flags(bank, scopes) -> None:
                 # the file's own number for it, which evaluation has just
                 # confirmed: the law sampled and fitted agrees to rounding, and
                 # the declaration *is* the statement
-                value, vary = float(read.value), bool(read.vary)
+                value, vary = float(read.value), read.vary
                 break
-        out[key] = Parameter(value=value)  # the flag waits for WP-2341 B2
+        out[key] = Parameter(value=value, **file_setting(vary))
         group = "exponentials" if key.startswith(("alpha", "beta")) else "widths"
         if not vary and value != 0.0 and bank.flagged.get(group):
             bank.held.append((f"instrument.source.profile_tof.{key}",
@@ -1344,7 +1343,7 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
         difb=cal["difb"].value, profile=profile)
     src = instrument.source
     instrument = instrument.model_copy(update={"source": src.model_copy(update={
-        key: getattr(src, key).model_copy(update={"vary": cal[key].vary})
+        key: getattr(src, key).model_copy(update=file_setting(cal[key].vary))
         for key in ("difc", "difa", "tzero", "difb")})})
     if bank.background:
         instrument = instrument.model_copy(update={"background": BackgroundChebyshev(

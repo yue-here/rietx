@@ -1323,11 +1323,12 @@ def _fixed_by_setting(table: ParameterTable) -> set[str]:
     What the hold register held before the setting replaced it: a row set
     ``False`` that a stage's glob cannot free (``ParameterTable.held_by_setting``),
     with a coordinate, U^ij or S_HKL set ``False`` among them, whose DOFs are the
-    rows that hold.
+    rows that hold.  A row another program's file left unrefined is not one.
     """
     return {e.path for e in table.entries
-            if table.held_by_setting(e.path)
-            or (table.setting(e.path) is False and table.takes_setting(e.path))}
+            if (table.held_by_setting(e.path)
+                or (table.setting(e.path) is False and table.takes_setting(e.path)))
+            and not table.setting_from_file(e.path)}
 
 
 def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, float] | None:
@@ -2738,6 +2739,7 @@ class SequentialRefinement:
             # to answer, never a rung that lost
             try:
                 plan = plan.build(ref, mode)
+                ref._plan_is_flags = True   # a file's flags are what it runs
             except ValueError as exc:
                 raise ValueError(f"pattern {index} ({label!r}): {exc}") from None
         try:
@@ -2755,6 +2757,8 @@ class SequentialRefinement:
             # the fit is the rung; everything above this line is the caller's
             # and propagates as itself (see _PatternRaised)
             raise _PatternRaised(exc) from exc
+        finally:
+            ref._plan_is_flags = False
         _link_history(ref, position, label, previous_tag)
         return ref, result
 

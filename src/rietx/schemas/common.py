@@ -9,12 +9,20 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from functools import lru_cache
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, get_args, get_origin
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    model_serializer,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from .._nearmiss import check_choice, did_you_mean, quoted
@@ -402,6 +410,11 @@ class Parameter(Base):
         fixes it: no stage frees it.  ``None``, the default, leaves it to
         the plan.  Whether a row is free in the working table now is a
         different fact, ``ParameterRow.free``.
+    vary_from_file:
+        Whether ``vary`` was read from another program's file (WP-2341).  A
+        fit that names a plan sets such a row back to ``None`` first; a
+        setting made in rietx holds through any plan.  Assigning ``vary``
+        makes it ``False``.  Written to JSON only where it is ``True``.
     min, max:
         Inclusive bounds passed to the bounded minimiser, which refines the
         value in these units (WP-1938).  A ``transform`` written before
@@ -413,10 +426,31 @@ class Parameter(Base):
 
     value: float
     vary: bool | None = None
+    vary_from_file: bool = False
     min: float = -math.inf
     max: float = math.inf
     unit: str | None = None
     stderr: float | None = None
+
+    @model_serializer(mode="wrap")
+    def _dump_the_mark_only_where_set(self, handler):
+        """A model no file set a flag on is stored as it was before the mark."""
+        out = handler(self)
+        if not self.vary_from_file:
+            out.pop("vary_from_file", None)
+        return out
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        super().__setattr__(name, value)
+        if name == "vary" and self.vary_from_file:
+            super().__setattr__("vary_from_file", False)
+
+    def model_copy(self, *, update: Mapping[str, Any] | None = None,
+                   deep: bool = False) -> "Parameter":
+        """Pydantic's; an ``update`` of ``vary`` alone is the caller's setting."""
+        if update and "vary" in update and "vary_from_file" not in update:
+            update = {**update, "vary_from_file": False}
+        return super().model_copy(update=update, deep=deep)
 
     @model_validator(mode="before")
     @classmethod
@@ -488,6 +522,45 @@ class Parameter(Base):
         return cls(value=value, vary=vary, min=0.0, max=max, unit=unit)
 
 
+def file_setting(vary: bool | None) -> dict[str, bool | None]:
+    """The ``Parameter`` keywords of a refine flag another program's file states.
+
+    ``None`` is a parameter the file says nothing about: it is left to the
+    plan and carries no mark (WP-2341, D2).
+    """
+    return {"vary": vary, "vary_from_file": vary is not None}
+
+
+def _parameters_in(model: object) -> Iterator["Parameter"]:
+    """Every ``Parameter`` in ``model``, through nested schemas, lists and dicts."""
+    if isinstance(model, Parameter):
+        yield model
+    elif isinstance(model, BaseModel):
+        for name in type(model).model_fields:
+            yield from _parameters_in(getattr(model, name))
+    elif isinstance(model, (list, tuple)):
+        for item in model:
+            yield from _parameters_in(item)
+    elif isinstance(model, dict):
+        for item in model.values():
+            yield from _parameters_in(item)
+
+
+def file_settings(model: object) -> list["Parameter"]:
+    """Every ``Parameter`` in ``model`` whose setting came from a file (WP-2341)."""
+    return [p for p in _parameters_in(model) if p.vary_from_file]
+
+
+def mark_file_settings(model: object) -> None:
+    """Mark every setting in ``model`` as a file's, in place (WP-2341).
+
+    For a reader that builds its whole model from one file and writes ``vary``
+    as it goes (the recipe reader).
+    """
+    for p in _parameters_in(model):
+        p.vary_from_file = p.vary is not None
+
+
 def combined_setting(settings) -> bool | None:
     """One refine setting from several, the rule a derived row follows (WP-2341).
 
@@ -555,32 +628,6 @@ def read_flags_as_unset(data: object) -> object:
     if isinstance(data, list):
         return [read_flags_as_unset(v) for v in data]
     return data
-
-
-def leave_to_plan(model: object) -> None:
-    """Set every refine setting in a built model to ``None``, in place (WP-2341).
-
-    The schema-object twin of :func:`read_flags_as_unset`, for a reader that
-    builds its model from a file's flags and has used them (the recipe reader
-    turns them into its plan).  Walks nested schemas, lists and dict values.
-    """
-    if isinstance(model, Parameter):
-        if model.vary is not None:
-            model.vary = None
-        return
-    if isinstance(model, BaseModel):
-        for name in type(model).model_fields:
-            if name in _SETTING_KEYS:
-                if getattr(model, name) is not None:
-                    setattr(model, name, None)
-                continue
-            leave_to_plan(getattr(model, name))
-    elif isinstance(model, (list, tuple)):
-        for item in model:
-            leave_to_plan(item)
-    elif isinstance(model, dict):
-        for item in model.values():
-            leave_to_plan(item)
 
 
 def stamp_model(data: object) -> object:

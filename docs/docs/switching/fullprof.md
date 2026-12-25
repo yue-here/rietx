@@ -49,8 +49,8 @@ The parameter b carries the codeword of a, because the hexagonal cell ties b to 
 FullProf applies the cell constraints of the Laue class itself as well.
 Run on a file that gave b no codeword, FullProf 8.20 (February 2025) reports `Cell constraints according to Laue symmetry: 6/m` and gives b and γ the codeword of a.
 Files written by hand often give a and b the same codeword, and the reader accepts both forms.
-The reader decodes each codeword and keeps it on `model.stated`.
-The structure it builds leaves every parameter to the plan (`vary=None`):
+The reader decodes each codeword.
+A non-zero codeword sets the parameter to refine, and a codeword of 0 leaves it unrefined:
 
 <!-- api-doc: no-exec — reads the flags.pcr the previous block writes; examples/switching.py runs both and asserts the free set -->
 ```python
@@ -59,15 +59,16 @@ ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation
 ```
 
 ```text
->>> [r.path for r in ref.parameters() if r.vary is not None]
-['instrument.source.lines.0.wavelength', 'instrument.source.lines.1.wavelength']
+>>> [r.path for r in ref.parameters() if r.vary and r.refinable]
+['phases.0.cell.a', 'phases.0.cell.c', 'phases.0.scale', 'phases.0.atoms.0.biso', 'phases.0.atoms.6.dof.2']
 >>> {k: v.vary for k, v in model.stated.phases[0].cell.items()}
 {'a': True, 'b': True, 'c': True, 'alpha': False, 'beta': False, 'gamma': False}
 >>> [k for k, v in model.stated.phases[0].atoms[6].values.items() if v.vary]
 ['z']
 ```
 
-Both rows are the tube's Kα1 and Kα2 wavelengths, which naming the anode fixes.
+`phases.0.atoms.6.dof.2` is the z of O7, one of the three directions that site can move in.
+`Refinement.fit` with no plan refines these five once you have [chosen a background](../reference/foreign-files.md#a-files-refine-flags), and a fit that names a plan sets the file's codewords aside.
 
 When a file shares one codeword across atoms, the reader drops the tie and reports it as `FULLPROF_TIE_DROPPED`.
 The message names the `Refinement.tie_equal` or `Refinement.tie` call that restores it.

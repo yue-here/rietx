@@ -1,9 +1,10 @@
 """What a written TOPAS ``.inp`` refines, how its numbers are tied, and its scale.
 
 :func:`~rietx.io.projects.topas.write_topas_inp` writes each ``Parameter``'s own
-``vary``, and a plan-driven fit leaves every stored flag ``False`` (a plan
-*replaces* the flags per stage; the free set lives in ``Refinement.parameters()``
-and ``RefinementResult.parameters``, not on the models). Issue #722. Ties
+``vary``, which has no word for ``None``: a parameter left to the plan is
+written as not refined. A plan-driven fit sets no flag on the models (the free
+set lives in ``Refinement.parameters()`` and ``RefinementResult.parameters``),
+so ``free=`` is how a file states what a fit refined. Issue #722. Ties
 (``Refinement.tie``/``tie_equal``, the symmetry ties of a special position, the
 anti-translation partners of a supercell) have no written form either, so every
 copy of a tied value would refine as its own parameter (#721 item 3).
