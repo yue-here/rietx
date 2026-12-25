@@ -160,7 +160,7 @@ the reference. It answers by kind 3: report the number with its meaning.
   `indexing_silicon_steep_{validation_sized,planted_validation}.png`). The module table re-measured unchanged;
   its wrong-metric absent count was misquoted as 14/28 and reads 14/30 either way.
 
-  *Measured* (`[dev]` venv, macOS arm64; pearl asleep, `wsjob.sh up` and `wake_pearl.py 120` got no answer, so
+  *Measured* (`[dev]` venv, macOS arm64; the workstation did not answer, so
   the Mac). `tests/test_acceptance_indexing.py` on the tip: 45 passed (780 s, `-n 4`, alone). Control arm, the
   same file on base `5ae35232c` in a detached tree with its own venv: 45 passed (1022 s). Ranked-first
   candidate, base → tip, from the gallery sidecars: brucite unmatched 11 → 7, corundum 34 → 31, corundum_shift
