@@ -560,8 +560,8 @@ class SearchSpec:
         ask for the same lattices, and an engine searches them once, as C.
         Searched as A, the dichotomy's axis-swap prune lost those whose every
         A description lay in the half it drops (#2635).  Monoclinic I names
-        those lattices too: asked for with C it is searched as C, and alone it
-        is searched and reported as I.
+        those lattices too.  Asked for with C it is searched as C, so the axis
+        range bounds the C axes; without C it is searched and reported as I.
         """
         return tuple(dict.fromkeys(self.searched_as(system, letter)
                                    for letter in self.centrings_for(system)))
@@ -569,9 +569,13 @@ class SearchSpec:
     def searched_as(self, system: str, letter: str) -> str:
         """The letter an engine searches for one of :meth:`centrings_for`'s."""
         from .reduce import conventional_centring
-        return conventional_centring(system, letter, c_asked=any(
-            conventional_centring(system, asked) == "C"
-            for asked in self.centrings_for(system)))
+        return conventional_centring(system, letter, c_asked=self.asks_c(system))
+
+    def asks_c(self, system: str) -> bool:
+        """Is C among the letters searched, under any letter reported as C?"""
+        from .reduce import conventional_centring
+        return any(conventional_centring(system, letter) == "C"
+                   for letter in self.centrings_for(system))
 
     @property
     def inliers(self) -> bool:
@@ -1707,6 +1711,7 @@ def to_cell_candidate(cand: EngineCandidate, peaks: PeakList, *,
                       diagnostics: Sequence[Diagnostic] = (),
                       q_match: np.ndarray | None = None,
                       search: np.ndarray | None = None,
+                      c_asked: bool = False,
                       ) -> CellCandidate:
     """Score a candidate with the whole FoM panel and pack it for reporting.
 
@@ -1719,10 +1724,11 @@ def to_cell_candidate(cand: EngineCandidate, peaks: PeakList, *,
     ``search`` is the driven set (:func:`search_line_order`); given it and the
     engine's assignment, the candidate carries what the inlier rule leaves —
     ``n_search_unindexed`` and the residue ``unindexed_two_theta``.
+    ``c_asked`` says the search asked for C (:meth:`SearchSpec.asks_c`).
     """
     n_unindexed = _panel_trim(n_unindexed)
     engine_fit = cand.fit
-    cand, change = conventional_candidate(cand)
+    cand, change = conventional_candidate(cand, c_asked=c_asked)
     fit = cand.fit
     tt_esd = peaks.two_theta_esd()
     q_esd = peaks.q_esd()
@@ -1982,6 +1988,13 @@ def dedup_groups(cands: Sequence[EngineCandidate], *, cancel=None,
     return _dedup_groups(cands, fast=True, cancel=cancel, keep=keep)
 
 
+def _family(cand: EngineCandidate) -> str:
+    """The letter a merge compares: C for every letter that names C's lattices.
+    An I candidate meets a C one only where the search asked for both."""
+    from .reduce import conventional_centring
+    return conventional_centring(cand.system, cand.centring, c_asked=True)
+
+
 def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
                   cancel=None, keep: int = 0) -> list[list[EngineCandidate]]:
     """:func:`dedup_groups`, with its caches and volume index switchable."""
@@ -1990,7 +2003,6 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
 
     from .reduce import (
         _gate_inputs,
-        conventional_centring,
         equal_reduced,
         reduced_covariance,
         reduction,
@@ -2020,8 +2032,7 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
                    else np.asarray(cov, dtype=np.float64).tobytes())
         red_cov = reduced_covariance(cov, t)
         prepared.append((cand, red, volume,
-                         (af_key, cov_key, cand.system,
-                          conventional_centring(cand.system, cand.centring)),
+                         (af_key, cov_key, cand.system, _family(cand)),
                          red_cov,
                          _gate_inputs(red, red_cov) if fast and red_cov is not None
                          else None))
@@ -2044,7 +2055,7 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
             break
         if fast:
             vols, ids, unbounded = by_volume.setdefault(
-                (cand.system, conventional_centring(cand.system, cand.centring)),
+                (cand.system, _family(cand)),
                 ([], [], []))
             if np.isfinite(volume) and rtol < 1.0:
                 # |v − o| ≤ rtol·max(v, o) ⇔ v(1 − rtol) ≤ o ≤ v/(1 − rtol),
@@ -2093,7 +2104,7 @@ def _dedup_groups(cands: Sequence[EngineCandidate], *, fast: bool,
 
 def _dedup_admits(cand: EngineCandidate, volume: float, entry: tuple) -> bool:
     """Whether dedup's walk asks the χ² test of ``cand`` against a kept group."""
-    from .reduce import conventional_centring, same_face_centred_lattice
+    from .reduce import same_face_centred_lattice
 
     group, _red, other_volume, _cov = entry
     # volume gate first: two lattices whose reduced volumes differ by more
@@ -2106,12 +2117,12 @@ def _dedup_admits(cand: EngineCandidate, volume: float, entry: tuple) -> bool:
         return False
     if other.centring == cand.centring:
         return True
-    if (conventional_centring(other.system, other.centring)
-            != conventional_centring(cand.system, cand.centring)):
+    if _family(other) != _family(cand):
         return False
     # one letter only once both are re-set, and the metrics the χ² test reads
     # do not show which face is centred: A and C on the same axes are two lattices
-    a, b = (conventional_fit(c.fit, c.system, c.centring)[0] for c in (other, cand))
+    a, b = (conventional_fit(c.fit, c.system, c.centring, c_asked=True)[0]
+            for c in (other, cand))
     try:
         return same_face_centred_lattice(a.af, b.af, cov_a=a.cov_af, cov_b=b.cov_af)
     except (ValueError, np.linalg.LinAlgError, RuntimeError):

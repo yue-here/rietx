@@ -313,9 +313,11 @@ def test_monoclinic_i_is_searched_once_and_as_c_where_c_is_asked_too():
 def test_a_prior_in_an_i_setting_is_the_c_lattice_where_c_is_asked_too(
         cell, monkeypatch):
     """The stated I cell is checked as I and seeds the search of C.  The two
-    are one row, in C, with both finders."""
+    are one row, in C, with both finders.  An engine's C cell on the stated
+    axes centres another face, so it stays a row of its own."""
     from rietx.indexing import svd
     from rietx.indexing.consensus import consensus
+    from rietx.indexing.engines import dedup_groups
     from rietx.indexing.priors import build_prior_candidates
     from rietx.indexing.quality import assess_peak_list
 
@@ -327,7 +329,7 @@ def test_a_prior_in_an_i_setting_is_the_c_lattice_where_c_is_asked_too(
                       centrings={"monoclinic": ("I", "C")}, max_volume=2000.0)
     (prior,), _reports = build_prior_candidates(peaks, spec,
                                                 assess_peak_list(peaks))
-    assert prior.centring == "C"
+    assert prior.centring == "I"
     found = get_engine("svd")(peaks, spec=spec)
     rows = [c for c in consensus([found], peaks, spec=spec,
                                  priors=[prior]).candidates
@@ -335,4 +337,13 @@ def test_a_prior_in_an_i_setting_is_the_c_lattice_where_c_is_asked_too(
     assert [(c.centring, set(c.found_by)) for c in rows] == [
         ("C", {"prior", "svd"})]
     _assert_one_lattice(rows[0].cell, "monoclinic", "C", q,
+                        cell_volume(*cell) / 2.0, 1e-5)
+
+    other, _peaks_c, _q = _engine_candidate("monoclinic", "C", cell)
+    assert len(dedup_groups([other, prior])) == 2
+    # no engine found it: still C, and the stated cell is on record
+    (alone,) = consensus([], peaks, spec=spec, priors=[prior]).candidates
+    assert alone.centring == "C" and alone.found_by == ["prior"]
+    assert alone.engine_cell == pytest.approx(cell, abs=1e-3)
+    _assert_one_lattice(alone.cell, "monoclinic", "C", q,
                         cell_volume(*cell) / 2.0, 1e-5)

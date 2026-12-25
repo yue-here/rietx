@@ -637,7 +637,8 @@ def af_map(change: Sequence[Sequence[int]]) -> np.ndarray:
 
 #: Gauss steps a monoclinic re-set may take before it is declared stuck.  One
 #: step at least halves |a·c| or shortens a vector, so a cell needing more
-#: than this is not a metric any engine returns.
+#: than this is not a metric any engine returns.  An I re-set takes about
+#: a/|a + c| steps where a + c is short, and 200 covers a = 400 Å on 3 Å.
 _SETTING_STEPS = 200
 
 #: Relative size below which a·c, or a² − c², is rounding rather than a

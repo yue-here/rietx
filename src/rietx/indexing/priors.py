@@ -43,7 +43,6 @@ from .engines import (
     EngineCandidate,
     SearchSpec,
     assign_lines,
-    conventional_candidate,
     effective_shift_allowance,
     indexes_the_search_lines,
     refine_with_shift,
@@ -296,10 +295,6 @@ def build_prior_candidates(peaks: PeakList, spec: SearchSpec, quality
                 f"{PRIOR_DRIFT_MAX:.0%} in volume, and the engines find a "
                 "cell that drifts further)")
         else:
-            if best.centring == "I" != spec.searched_as(best.system, "I"):
-                # C was asked for too: one lattice, named once, as the engines
-                # name it (#2635).  The report's label keeps the stated cell.
-                best, _change = conventional_candidate(best, c_asked=True)
             report.candidate = best
             out.append(best)
     return out, reports
