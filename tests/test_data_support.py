@@ -791,8 +791,8 @@ def test_the_glob_reaches_every_kind_of_atom_parameter():
     profile, background and scale do not — the split the docstring claims."""
     import fnmatch
 
-    inside = ["phases.0.atoms.1.dof.0", "phases.0.atoms.1.occ",
-              "phases.2.atoms.11.biso", "phases.0.atoms.0.adp.3"]
+    inside = ["phases.0.atoms.O1.dof.0", "phases.0.atoms.O1.occ",
+              "phases.2.atoms.O11.biso", "phases.0.atoms.Ti.adp.3"]
     outside = ["phases.0.cell.a", "phases.0.scale", "phases.0.extinction",
                "phases.0.preferred_orientation.r", "phases.0.lor_size",
                "phases.0.microstrain.dof.0", "instrument.profile.w",
@@ -1313,21 +1313,21 @@ def test_the_count_reads_what_a_column_reaches(state, expected):
         d = Diagnostic(level="warning", code="FLOOR_HIT", message="m", where=[path])
         return {p for p in PURPOSES if level_under(d, p) == "warning"}
 
-    coordinate = warned("phases.0.atoms.0.x")
+    coordinate = warned("phases.0.atoms.La.x")
     paths = [p for p in structural_free_paths(table) if ".atoms." not in p]
     assert paths
     assert {p: sorted(coordinate - warned(p)) for p in paths} == {p: [] for p in paths}
 
 
 def test_a_variable_on_a_coordinate_dof_is_the_parameter_counted():
-    """``vars.D`` tied to ``atoms.1.dof.0`` is the free column, and the DOF it
+    """``vars.D`` tied to ``atoms.B.dof.0`` is the free column, and the DOF it
     drives is not free, so the name test counted neither (#1250's sibling).
 
     The negative arm sits in the same table: ``vars.S`` drives the phase scale,
     which §9 leaves out, so it is not counted however it is spelled.
     """
     _, table, _ = _cross_backend_state("_state_families_variable")
-    assert "phases.0.atoms.1.dof.0" not in table.free_paths
+    assert "phases.0.atoms.B.dof.0" not in table.free_paths
     assert structural_free_paths(table) == ["vars.B", "vars.D"]
 
 

@@ -103,15 +103,15 @@ def test_a_body_over_placed_atoms_decodes_them_back():
     s = Structure(phases=[phase.model_copy(update={"rigid_bodies": [body]})])
     table = ParameterTable(s, INS)
     values = table.decode(table.x0())
-    for j, atom in enumerate(phase.atoms):
+    for atom in phase.atoms:
         for c in "xyz":
-            assert abs(values[f"phases.0.atoms.{j}.{c}"] - getattr(atom, c).value) < 1e-12
+            assert abs(values[f"phases.0.atoms.{atom.label}.{c}"] - getattr(atom, c).value) < 1e-12
     paths = {e.path: e for e in table.entries}
-    assert paths["phases.0.atoms.2.x"].locked
-    assert "phases.0.atoms.2.dof.0" not in paths
+    assert paths["phases.0.atoms.A2.x"].locked
+    assert "phases.0.atoms.A2.dof.0" not in paths
     assert {f"phases.0.rigid_bodies.0.rotation.{k}" for k in range(3)} <= set(paths)
     assert {f"phases.0.rigid_bodies.0.origin.dof.{k}" for k in range(3)} <= set(paths)
-    assert table.body_rows()["phases.0.atoms.4.z"] == "five"
+    assert table.body_rows()["phases.0.atoms.A4.z"] == "five"
 
 
 def test_a_body_atom_refuses_vary_and_shared_membership():
@@ -215,8 +215,8 @@ def test_a_body_atom_on_a_special_position_is_refused_naming_it(build, atom, ord
 def test_parameter_rows_say_which_body_holds_a_coordinate():
     ref = Refinement(body_structure(Q_TRUE), INS, history=False)
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.atoms.0.x"].body == "c6br"
-    assert "rigid body 'c6br'" in rows["phases.0.atoms.0.x"].held_because
+    assert rows["phases.0.atoms.C0.x"].body == "c6br"
+    assert "rigid body 'c6br'" in rows["phases.0.atoms.C0.x"].held_because
     assert rows["phases.0.rigid_bodies.0.rotation.0"].refinable
 
 
@@ -237,7 +237,7 @@ def test_body_esds_equal_the_central_fd_chain():
     corr = cov / np.outer(np.sqrt(np.diag(cov)), np.sqrt(np.diag(cov)))
     esd = table.stderr_physical(theta, s_int, corr)
     h = 1e-6
-    rows = [f"phases.0.atoms.{j}.{c}" for j in range(7) for c in "xyz"]
+    rows = [f"phases.0.atoms.{a.label}.{c}" for a in s.phases[0].atoms for c in "xyz"]
     jac = np.zeros((len(rows), len(theta)))
     for col in range(len(theta)):
         tp, tm = theta.copy(), theta.copy()
@@ -322,14 +322,14 @@ def test_ties_onto_a_body_row_or_from_an_increment_are_refused():
     s = body_structure(Q_TRUE)
     table = ParameterTable(s, INS)
     with pytest.raises(ValueError, match="locked"):
-        table.set_tie("phases.0.atoms.0.x",
+        table.set_tie("phases.0.atoms.C0.x",
                       AffineTie(terms=(("phases.0.scale", 1.0),)))
     with pytest.raises(ValueError, match="rotation.*restart"):
-        table.set_tie("phases.0.atoms.0.occ",
+        table.set_tie("phases.0.atoms.C0.occ",
                       AffineTie(terms=(("phases.0.rigid_bodies.0.rotation.0", 1.0),)))
     with pytest.raises(ValueError, match="restart"):
         table.set_tie("phases.0.rigid_bodies.0.rotation.0",
-                      AffineTie(terms=(("phases.0.atoms.0.occ", 1.0),)))
+                      AffineTie(terms=(("phases.0.atoms.C0.occ", 1.0),)))
     # one increment may follow another of its own kind
     table.set_tie("phases.0.rigid_bodies.0.rotation.1",
                   AffineTie(terms=(("phases.0.rigid_bodies.0.rotation.0", 1.0),)))
@@ -554,7 +554,7 @@ def test_the_series_fences_skip_the_rotation_increment():
 
     rel = _relative_paths(body_structure(Q_TRUE), INS)
     assert {f"phases.0.rigid_bodies.0.rotation.{k}" for k in range(3)} <= rel
-    assert "phases.0.atoms.0.x" not in rel
+    assert "phases.0.atoms.C0.x" not in rel
 
 
 # ------------------------------------------- the #773 follow-ups, in a body
@@ -584,7 +584,7 @@ def test_a_variable_driving_a_body_phase_cell_takes_an_exact_column():
     col = table.free_paths.index("vars.a")
     path, extras, _ = _column_identities(table, _column_extras(table))[col]
     assert path == "phases.0.cell.a"
-    assert "phases.0.atoms.3.y" in extras
+    assert "phases.0.atoms.C3.y" in extras
     model = compile_model(s, INS, pattern, mode="rietveld",
                           moving_paths=set(table.moving_paths))
     theta = table.x0()
@@ -606,14 +606,14 @@ def test_a_seeded_cell_length_moves_the_body_atoms_with_it():
     s = body_structure(Q_TRUE)
     s.phases[0].cell.a = Parameter(value=CELL[0], min=CELL[0])
     table = ParameterTable(s, INS)
-    before = table.decode(table.x0())["phases.0.atoms.0.x"]
+    before = table.decode(table.x0())["phases.0.atoms.C0.x"]
     table.set_vary(["phases.0.cell.a"], True)
     assert table.seed_floored(["phases.0.cell.a"], CELL[0] + 0.5)
     stored = {e.path: e.value for e in table.entries}
     block = table.derived[0]
     placed = block.evaluate(np.array([stored[q] for q in block.inputs]))
     assert np.array_equal(np.array([stored[q] for q in block.outputs]), placed)
-    assert stored["phases.0.atoms.0.x"] != before
+    assert stored["phases.0.atoms.C0.x"] != before
 
 
 def test_add_derived_checks_the_reach_shape_before_registering():
@@ -773,7 +773,7 @@ def test_a_dof_the_pattern_cannot_see_is_named_rigid_body_unsupported():
 def test_a_hold_on_a_body_atom_row_raises_and_on_a_body_dof_holds():
     ref = Refinement(body_structure(Q_TRUE), INS, history=False)
     with pytest.raises(ValueError, match="placed by rigid body 'c6br'"):
-        ref.hold("phases.0.atoms.2.x")
+        ref.hold("phases.0.atoms.C2.x")
     with pytest.raises(ValueError, match="hold the body's own"):
         ref.hold("phases.0.atoms.*.y")
     # a twist is a body DOF too (WP-1808): the refusal names its glob, for
@@ -806,10 +806,10 @@ def test_a_site_glob_on_a_body_atom_names_the_owning_body_dofs():
     pattern = synthesize(body_structure(Q_TRUE))
     ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
     result = ref.fit(pattern, plan=RefinementPlan(stages=[
-        Stage("body", [*BODY_GLOBS, "phases.0.atoms.2.dof.*"])]))
+        Stage("body", [*BODY_GLOBS, "phases.0.atoms.C2.dof.*"])]))
     found = [d for d in result.diagnostics if d.code == "STAGE_PATH_NOT_FREE"]
-    assert [d.where for d in found] == [["phases.0.atoms.2.dof.*"]]
-    assert "Rigid body 'c6br' places phases.0.atoms.2." in found[0].message
+    assert [d.where for d in found] == [["phases.0.atoms.C2.dof.*"]]
+    assert "Rigid body 'c6br' places phases.0.atoms.C2." in found[0].message
     assert found[0].suggestion == (
         "Free the body's own origin, rotation and torsions instead "
         "(phases.0.rigid_bodies.0.origin.dof.*, phases.0.rigid_bodies.0.rotation.*, "
@@ -818,10 +818,10 @@ def test_a_site_glob_on_a_body_atom_names_the_owning_body_dofs():
 
 def test_the_public_tie_verb_refuses_a_body_row_and_a_rotation_source():
     ref = Refinement(body_structure(Q_TRUE), INS, history=False)
-    with pytest.raises(ValueError, match="phases.0.atoms.0.x"):
-        ref.tie("phases.0.atoms.0.x", "phases.0.scale")
+    with pytest.raises(ValueError, match="phases.0.atoms.C0.x"):
+        ref.tie("phases.0.atoms.C0.x", "phases.0.scale")
     with pytest.raises(ValueError, match="phases.0.rigid_bodies.0.rotation.0"):
-        ref.tie("phases.0.atoms.0.occ", "phases.0.rigid_bodies.0.rotation.0")
+        ref.tie("phases.0.atoms.C0.occ", "phases.0.rigid_bodies.0.rotation.0")
 
 
 def test_replay_reproduces_the_body():
@@ -831,9 +831,9 @@ def test_replay_reproduces_the_body():
     ref = Refinement(body_structure(_turned(Q_TRUE, 3.0)), INS)
     result = ref.fit(pattern, plan=RefinementPlan(stages=[Stage("body", BODY_GLOBS)]))
     again = replay(ref.history, ref.history.head, pattern)
-    for j in range(7):
+    for atom in ref.structure.phases[0].atoms:
         for c in "xyz":
-            p = f"phases.0.atoms.{j}.{c}"
+            p = f"phases.0.atoms.{atom.label}.{c}"
             assert again.parameter(p).value == pytest.approx(
                 result.parameter(p).value, abs=1e-12)
     assert again.statistics.rwp == pytest.approx(result.statistics.rwp, rel=1e-6)
@@ -920,7 +920,7 @@ def test_a_variable_at_a_non_unit_coefficient_takes_an_exact_column(target, c):
     v0 = table.decode(table.x0())[target]
     table.add_parameter("vars.b", v0 / c, vary=True)
     table.set_tie(target, AffineTie(terms=(("vars.b", c),)))
-    table.set_vary(["phases.0.atoms.0.biso"], True)
+    table.set_vary(["phases.0.atoms.C0.biso"], True)
     col = table.free_paths.index("vars.b")
     model = compile_model(s, ins, pattern, mode="rietveld",
                           moving_paths=set(table.moving_paths))
@@ -1018,9 +1018,9 @@ def test_a_body_atom_under_le_bail_names_the_mode():
     the mode is the reason that would still hold (#801)."""
     ref = Refinement(body_structure(Q_TRUE), INS, history=False)
     for mode in ("lebail", "pawley"):
-        row = {r.path: r for r in ref.parameters(mode=mode)}["phases.0.atoms.2.x"]
+        row = {r.path: r for r in ref.parameters(mode=mode)}["phases.0.atoms.C2.x"]
         assert row.held_because == "force-fixed by the intensity mode (lebail/pawley)"
-    row = {r.path: r for r in ref.parameters(mode="rietveld")}["phases.0.atoms.2.x"]
+    row = {r.path: r for r in ref.parameters(mode="rietveld")}["phases.0.atoms.C2.x"]
     assert row.held_because.startswith("placed by rigid body 'c6br'")
 
 
@@ -1300,7 +1300,7 @@ def test_a_shared_turn_a_late_hold_could_split_is_refused_at_stage_start():
     for path in table.free_paths:
         if ".rotation." in path:
             moved = {p.split(".")[3] for p in reach[path] if ".atoms." in p}
-            assert moved == {str(j) for j in range(14)}, path
+            assert len(moved) == 14, path
 
 
 def test_a_fit_refuses_a_shared_turn_before_writing_anything():

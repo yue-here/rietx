@@ -128,8 +128,8 @@ def _complementary_occupancy():
     from tests.test_refine_synthetic import perturbed_models
 
     ref = rx.Refinement(*perturbed_models())
-    ref.set_values({"phases.0.atoms.0.occ": 0.7})
-    ref.tie("phases.0.atoms.1.occ", "phases.0.atoms.0.occ", scale=-1, offset=1)
+    ref.set_values({"phases.0.atoms.La.occ": 0.7})
+    ref.tie("phases.0.atoms.B.occ", "phases.0.atoms.La.occ", scale=-1, offset=1)
     assert ref.structure.phases[0].atoms[1].occ.value == pytest.approx(0.3)
 
 

@@ -3041,6 +3041,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     instrument = refinement.fitted_instrument
     parent = structure.phases[phase]
     _refuse_non_neutron(instrument, parent.name)
+    if plan is not None:
+        # here once: each class's own fit would refuse it, and read as a class refused
+        _atom_paths.refuse_numbered(
+            [g for s in plan.stages for g in (*s.turn_on, *(s.turn_off or ()))],
+            structure.phases)
     # An unnamed (bracketed-label) parent used to be refused here
     # by name, on the grounds that
     # the small representations of a k-vector come from tables keyed on the

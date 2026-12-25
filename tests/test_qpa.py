@@ -817,7 +817,7 @@ def test_element_counts_are_the_refined_cells_atoms_per_cell():
     lab6, caf2 = qpa.phases
     assert lab6.element_counts == pytest.approx({"La": 1.0, "B": 6.0})
     assert caf2.element_counts == pytest.approx({"Ca": 4.0, "F": 8.0})
-    occ = next(k for k in values if k.startswith("phases.1.atoms.1.occ"))
+    occ = next(k for k in values if k.startswith("phases.1.atoms.F.occ"))
     values = {**values, occ: 0.5}
     assert compute_qpa(structure, values).phases[1].element_counts == \
         pytest.approx({"Ca": 4.0, "F": 4.0})
@@ -1060,8 +1060,8 @@ def test_an_empty_phase_has_no_mole_fraction_and_withholds_nothing():
         _perovskite("empty", [("La", 1.0)])])
     table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
     values = table.decode(table.x0())
-    for j, _atom in enumerate(structure.phases[2].atoms):
-        values[f"phases.2.atoms.{j}.occ"] = 0.0
+    for atom in structure.phases[2].atoms:
+        values[f"phases.2.atoms.{atom.label}.occ"] = 0.0
     qpa = compute_qpa(structure, values, unmeasured=[1])
     pure, _, empty = qpa.phases
     assert empty.weight_fraction == 0.0
@@ -1300,7 +1300,7 @@ def test_fractions_at_given_values_through_the_empty_stage_route():
 
     _, _, fitted = _i1213_fit("real weak")
     values = {p.path: p.value for p in fitted.parameters
-              if not any(x in p.path for x in (".cell.b", ".cell.c", "atoms.1.x"))}
+              if not any(x in p.path for x in (".cell.b", ".cell.c", "atoms.B.x"))}
     data, s, ins = _i1213_case("real weak")
     seed = s.phases[1].scale.value
     ref = Refinement(s, ins)
@@ -1474,8 +1474,8 @@ def test_phase_conditions_reads_the_answer_stage_the_bound_test_and_the_histogra
                        held=["phases.1.lor_strain", "phases.1.scale", "vars.A",
                              "pattern.1.phases.0.lor_size"],
                        held_reach={"vars.A": ["phases.0.cell.a"]})
-    got = _phase_conditions([early, last], ["phases.0.atoms.0.biso"], 2)
-    assert got == [["phases.0.atoms.0.biso", "vars.A"], ["phases.1.lor_strain"]]
+    got = _phase_conditions([early, last], ["phases.0.atoms.La.biso"], 2)
+    assert got == [["phases.0.atoms.La.biso", "vars.A"], ["phases.1.lor_strain"]]
     h0 = _phase_conditions([last], [], 2, hist=0)
     h1 = _phase_conditions([last], [], 2, hist=1, where_of=lambda p: f"H.{p}")
     assert "H.phases.0.lor_size" in h1[0] and "phases.0.lor_size" not in h0[0]

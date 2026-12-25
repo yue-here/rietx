@@ -79,7 +79,7 @@ def test_a_stated_multiplicity_puts_a_rounded_site_on_its_position(tmp_path):
     assert (o.x.value + o.y.value) % 1.0 == pytest.approx(0.5, abs=1e-12)
     assert o.z.value == 0.25
     [snap] = [d for d in found if d.code == "SITE_SNAPPED_TO_SPECIAL_POSITION"]
-    assert snap.level == "warning" and snap.where == ["phases.0.atoms.1"]
+    assert snap.level == "warning" and snap.where == ["phases.0.atoms.O1"]
     assert "O1" in snap.message and "multiplicity 6" in snap.message
 
 
@@ -91,7 +91,7 @@ def test_without_a_stated_multiplicity_the_snap_is_not_the_one_that_acts(tmp_pat
     phase, found = _read(tmp_path, _cif([FE, O_ROUNDED]))
     assert not [d for d in found if "SNAPPED" in d.code]
     [merged] = [d for d in found if d.code == "CIF_SITE_TWINS_MERGED"]
-    assert merged.where == ["phases.0.atoms.1"]
+    assert merged.where == ["phases.0.atoms.O1"]
     assert _multiplicity(phase, "O1") == 6
 
 
@@ -117,7 +117,7 @@ def test_a_stated_multiplicity_the_coordinates_cannot_reach_is_named(tmp_path):
     phase, found = _read(tmp_path, _cif([FE, O_FAR], {MULT: ["4", "6"]}))
     assert _multiplicity(phase, "O1") == 12
     [d] = [d for d in found if d.code == "CIF_SITE_MULTIPLICITY_DISAGREES"]
-    assert d.where == ["phases.0.atoms.1"]
+    assert d.where == ["phases.0.atoms.O1"]
     assert "file 6, computed 12" in d.message
 
 
@@ -269,7 +269,7 @@ def test_a_snap_past_the_files_printed_rounding_is_still_reported(tmp_path):
     it as ``CIF_SITE_TWINS_MERGED``.)"""
     phase, found = _fap_with_ca1(tmp_path, "0.33334", "0.66667")
     [snap] = [d for d in found if d.code == "SITE_SNAPPED_TO_SPECIAL_POSITION"]
-    assert snap.where == ["phases.0.atoms.0"] and "Ca1" in snap.message
+    assert snap.where == ["phases.0.atoms.Ca1"] and "Ca1" in snap.message
     assert _multiplicity(phase, "Ca1") == 4
 
 

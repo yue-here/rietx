@@ -146,7 +146,7 @@ def test_a_jbt1_phase_in_its_magnetic_cell_is_read_onto_its_nuclear_phase(
     assert read.level == "info"
     assert "moments on 1 of 2 sites" in read.message
     assert read.where == ["phases.0.magnetic_symmetry",
-                          "phases.0.atoms.0.moment"]
+                          "phases.0.atoms.Fe.moment"]
     assert not [d for d in diags if d.code == "FULLPROF_MAGNETIC_PHASE_OMITTED"]
 
 
@@ -400,7 +400,7 @@ def test_jbt_10_reads_to_the_structure_of_its_jbt_0_plus_jbt_1_pair(tmp_path):
     assert phase.atoms[0].species == "Fe" and model.phases[0].atoms[0].species_raw == "MFE3"
     (read,) = [d for d in diags if d.code == "FULLPROF_MAGNETIC_PHASE_READ"]
     assert "one nuclear phase carrying its own moments" in read.message
-    assert read.where == ["phases.0.magnetic_symmetry", "phases.0.atoms.0.moment"]
+    assert read.where == ["phases.0.magnetic_symmetry", "phases.0.atoms.Fe.moment"]
 
 
 def test_jbt_minus_10_reads_the_spherical_moment_as_its_jbt_minus_1_pair(tmp_path):

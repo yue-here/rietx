@@ -45,8 +45,8 @@ OUT = Path(__file__).parent / "output"
 #: the module, which ``rietx.refine`` (the function) shadows as an attribute
 refine_module = sys.modules["rietx.refine"]
 
-B_BISO = "phases.0.atoms.1.biso"
-LA_BISO = "phases.0.atoms.0.biso"
+B_BISO = "phases.0.atoms.B.biso"
+LA_BISO = "phases.0.atoms.La.biso"
 #: 6h²/(m_u k_B) in Å²·K: h = 6.62607015e-34 J s, k_B = 1.380649e-23 J/K,
 #: m_u = 1.66053907e-27 kg (CODATA 2018), so 2.634239e-66 / 2.292622e-50 m²K
 DEBYE_CONST = 11490.1
@@ -168,17 +168,17 @@ def test_a_formula_on_a_cubic_edge_carries_the_two_it_ties(ref):
     (lambda r: r.tie(B_BISO, expression="thD", scale=2.0), "into the expression"),
     (lambda r: r.tie(B_BISO), "needs a source"),
     (lambda r: r.tie(B_BISO, expression=f"2 * {LA_BISO}"),
-     r"add_variable\('biso', value\).*tie\('phases\.0\.atoms\.0\.biso', 'vars\.biso'\)"),
+     r"add_variable\('biso', value\).*tie\('phases\.0\.atoms\.La\.biso', 'vars\.biso'\)"),
     (lambda r: r.tie(B_BISO, expression="2 * vars.thD"), "write thD, the variable's own"),
     (lambda r: r.tie(B_BISO, expression="thD *"), "operand"),
-    (lambda r: r.tie("phases.0.atoms.1.occ", expression="0 - thD / 1000"),
+    (lambda r: r.tie("phases.0.atoms.B.occ", expression="0 - thD / 1000"),
      "outside its bounds"),
     (lambda r: r.tie(B_BISO, expression="log(0 - thD)"), "nan"),
     (lambda r: r.tie("phases.0.cell.b", expression="thD / 200"),
      "symmetry outranks a user tie"),
     (lambda r: r.tie("phases.0.cell.alpha", expression="thD / 10"),
      "structurally fixed"),
-    (lambda r: r.tie("phases.0.atoms.1.dof.0", expression="thD / 1e4"),
+    (lambda r: r.tie("phases.0.atoms.B.dof.0", expression="thD / 1e4"),
      "displacement from where the fit began"),
     (lambda r: r.tie("vars.thD", expression="thD + 1"), "own expression"),
 ])
@@ -291,7 +291,7 @@ def test_the_project_document_reads_back_a_formula_with_its_own_spacing(ref):
     ref.tie(B_BISO, expression="thD  /  2000")
     row = _rows(ref)[B_BISO]
     errors = []
-    body = f"atoms.1.biso {row.value} {textdoc._render_annotations(row)}"
+    body = f"atoms.B.biso {row.value} {textdoc._render_annotations(row)}"
     parsed = textdoc._parse_row(1, body, "phases.0.", body,
                                 lambda *a: errors.append(a))
     assert not errors
@@ -481,7 +481,7 @@ def _mnf2_pattern():
 
 
 @pytest.mark.parametrize("target, start, moment", [
-    ("phases.0.atoms.0.moment.dof0", 4.0, 4.0),
+    ("phases.0.atoms.Mn.moment.dof0", 4.0, 4.0),
     ("instrument.background.c0", 6.0, 4.6),
 ])
 def test_a_formula_refines_what_a_linear_tie_refines(target, start, moment):

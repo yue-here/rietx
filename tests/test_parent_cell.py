@@ -1367,4 +1367,4 @@ def test_zero_is_stationary_only_while_the_atoms_keep_the_parents_symmetry():
                 / pattern(0.0, extra).max())
 
     assert odd({}) < 1e-10
-    assert odd({"phases.0.atoms.2.dof.2": 0.01}) > 1e-4
+    assert odd({"phases.0.atoms.La1_3.dof.2": 0.01}) > 1e-4

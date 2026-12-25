@@ -84,7 +84,7 @@ def test_a_magnetic_fit_names_its_group_by_bns_og_and_uni(fitted):
     lines = text.splitlines()
     head = lines.index("  deliverable: magnetic")
     assert lines[head + 1] == MNF2_LINE
-    assert lines[head + 2].startswith("    phases.0.atoms.0.moment.dof0")
+    assert lines[head + 2].startswith("    phases.0.atoms.Mn.moment.dof0")
 
 
 @pytest.mark.parametrize("spec", [1159, "136.499", "136.5.1156"])

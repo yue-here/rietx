@@ -250,7 +250,7 @@ def test_the_sharing_defaults_are_the_practice_split(two_bank_fit):
                  "instrument.source.profile_tof.alpha1",
                  "instrument.source.profile_tof.sig1"):
         assert not sharing.is_shared(path), path
-    for path in ("phases.0.cell.a", "phases.0.atoms.0.biso",
+    for path in ("phases.0.cell.a", "phases.0.atoms.Si.biso",
                  "phases.0.extinction", "phases.0.lor_size",
                  "phases.0.gauss_strain"):
         assert sharing.is_shared(path), path
@@ -952,7 +952,7 @@ def test_leave_one_out_frees_the_answers_free_set_whatever_is_set_to_refine(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
     plan = _position_plan([])
     ref.fit(offset_patterns, plan=plan, telemetry=False)
-    ref.mtable.write_settings(["phases.0.atoms.0.occ"], True)
+    ref.mtable.write_settings(["phases.0.atoms.Si.occ"], True)
     before = [t.paths_with_setting(True) for t in ref.mtable.tables]
     assert any(before)
     rows = ref._leave_one_out(offset_patterns, [None, None], [1.0, 1.0], None, None,

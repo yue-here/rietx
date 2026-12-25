@@ -719,7 +719,7 @@ def test_a_dead_glob_is_detected_and_a_live_one_is_not():
 
     class _R:
         parameters = [_P("phases.0.scale", True),
-                      _P("phases.0.atoms.0.moment.dof0", True),
+                      _P("phases.0.atoms.Mn1.moment.dof0", True),
                       _P("phases.0.lor_size", False)]
 
     plan = rx.RefinementPlan(stages=[
@@ -2184,7 +2184,7 @@ def _paired_trial(index, *, delta_bic, m, esd, pair_m, pair_esd, bns="1.1"):
     rows = tuple(
         MomentRow(label=lb, ion="Mn3+", magnitude=m, esd=esd,
                   crystalaxis=(m, 0.0, 0.0), supported=m > 3.0 * esd,
-                  paired_with=(f"phases.0.atoms.{1 - i}.moment.dof0",),
+                  paired_with=(f"phases.0.atoms.{('Mn2', 'Mn1')[i]}.moment.dof0",),
                   paired_magnitude=pair_m, paired_magnitude_esd=pair_esd)
         for i, lb in enumerate(("Mn1", "Mn2")))
     return MagneticTrial(
@@ -2317,7 +2317,7 @@ def test_a_modulus_with_no_esd_keeps_none_on_its_row(monkeypatch):
 
     untested = MomentEvidence(
         phase="p", atom="Mn1", ion="Mn3+",
-        path="phases.0.atoms.0.moment.dof0", magnitude=2.5,
+        path="phases.0.atoms.Mn1.moment.dof0", magnitude=2.5,
         magnitude_esd=None, crystalaxis=[2.5, 0.0, 0.0],
         approximation="test", supported=None)
     monkeypatch.setattr(report_magnetic, "analyse_moments",
@@ -2445,7 +2445,7 @@ def _turned_off():
 @pytest.mark.parametrize("plan, k, tie", [
     (_plan(), (0, 0, 0), False),                                  # no moment stage
     (_plan("phases.*.atoms.*.moments.dof*"), (0, 0, 0), False),   # matches nothing
-    (_plan("phases.*.atoms.0.moment.dof*"), (0, 0, 0), False),    # not a magnetic atom
+    (_plan("phases.*.atoms.A1.moment.dof*"), (0, 0, 0), False),   # not a magnetic atom
     (_turned_off(), (0, 0, 0), False),                            # freed, then fixed
     (_plan(), (0, 0, "1/2"), True),                               # a child cell, tied
 ], ids=["no stage", "typo", "other atom", "turned off", "k and tie_to_parent"])
@@ -2463,13 +2463,22 @@ def test_a_plan_that_fits_no_moment_is_refused_before_any_fit(
     assert PACKAGE_MOMENTS in str(err.value)
 
 
+def test_a_plan_that_numbers_an_atom_is_refused_before_any_fit(monkeypatch):
+    """Each class's own fit refused it, so the answer read as four classes
+    refused and no moment found (WP-2140)."""
+    monkeypatch.setattr(_magnetic_module, "_fit",
+                        lambda *a, **kw: pytest.fail("a fit ran"))
+    with pytest.raises(ValueError, match=r"is now 'phases\.0\.atoms\.Mn1\.moment\.dof\*'"):
+        _solve_with_plan(perovskite(), _plan("phases.*.atoms.1.moment.dof*"))
+
+
 def test_a_plan_that_fits_a_moment_in_some_classes_only_is_refused(monkeypatch):
     """A class held at its starting moments cannot win and would be ranked, a
     guess, beside fits.  The refusal names those classes and no other."""
     monkeypatch.setattr(_magnetic_module, "_fit",
                         lambda *a, **kw: pytest.fail("a fit ran"))
     with pytest.raises(ValueError, match="candidate classes: class") as err:
-        _solve_with_plan(_mn_fe(), _plan("phases.*.atoms.0.moment.dof*"),
+        _solve_with_plan(_mn_fe(), _plan("phases.*.atoms.Mn1.moment.dof*"),
                          sites=("Mn1", "Fe1"))
     text = str(err.value)
     on_mn = {c.bns_number for c in candidates("P n m a", MN_SITE, (0, 0, 0))}
@@ -2486,7 +2495,7 @@ def test_a_plan_that_fits_a_moment_in_some_classes_only_is_refused(monkeypatch):
     (perovskite, ("Mn1",), _plan(PACKAGE_MOMENTS)),
     (_mn_fe, ("Mn1", "Fe1"), _plan(PACKAGE_MOMENTS)),
     (perovskite, ("Mn1",), _plan("phases.*.atoms.*.moment.dof0")),
-    (_two_mn, ("Mn1", "Mn2"), _plan("phases.*.atoms.0.moment.dof*")),
+    (_two_mn, ("Mn1", "Mn2"), _plan("phases.*.atoms.Mn1.moment.dof*")),
 ], ids=["built-in", "built-in, two sites", "every moment", "every moment, two sites",
         "angles held", "one site held"])
 def test_a_plan_that_fits_some_moment_of_every_class_reaches_the_fits(
@@ -2551,10 +2560,10 @@ def _cr2wo6_pair_fit(rho_final):
     from rietx.schemas.common import Diagnostic
     from rietx.schemas.results import CorrelationPair
 
-    a, b = "phases.0.atoms.0.moment.dof0", "phases.0.atoms.1.moment.dof0"
+    a, b = "phases.0.atoms.Cr1.moment.dof0", "phases.0.atoms.Cr2.moment.dof0"
     sa, sb = _CR2WO6_SIGMA
-    top = [CorrelationPair(path_a=f"phases.0.atoms.{i}.biso",
-                           path_b=f"phases.0.atoms.{i + 1}.biso", rho=1.0)
+    top = [CorrelationPair(path_a=f"phases.0.atoms.X{i}.biso",
+                           path_b=f"phases.0.atoms.X{i + 1}.biso", rho=1.0)
            for i in range(2, 7)]
     stale = Diagnostic(
         level="warning", code="HIGH_CORRELATION",
@@ -2566,7 +2575,7 @@ def _cr2wo6_pair_fit(rho_final):
         parameters=[SimpleNamespace(path=a, vary=True, stderr=sa),
                     SimpleNamespace(path=b, vary=True, stderr=sb),
                     # a tied partner correlates at ±1 by construction
-                    SimpleNamespace(path="phases.0.atoms.2.moment.dof0",
+                    SimpleNamespace(path="phases.0.atoms.Cr3.moment.dof0",
                                     vary=False, stderr=sa)])
     cov = np.array([[sa * sa, rho_final * sa * sb],
                     [rho_final * sa * sb, sb * sb]])

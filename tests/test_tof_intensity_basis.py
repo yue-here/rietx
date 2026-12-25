@@ -537,8 +537,8 @@ def test_leaving_out_the_channel_width_biases_biso_and_costs_rwp():
     right = _refit(silicon(1.0), bank(), data)
     wrong = _refit(silicon(1.0), bank(),
                    data.model_copy(update={"intensity_basis": "density"}))
-    b_right = {p.path: p for p in right.parameters}["phases.0.atoms.0.biso"]
-    b_wrong = {p.path: p for p in wrong.parameters}["phases.0.atoms.0.biso"]
+    b_right = {p.path: p for p in right.parameters}["phases.0.atoms.Si.biso"]
+    b_wrong = {p.path: p for p in wrong.parameters}["phases.0.atoms.Si.biso"]
 
     assert abs(b_right.value - generated_biso) < 3.0 * b_right.stderr
     assert b_wrong.value > generated_biso + 0.1
@@ -554,8 +554,8 @@ def test_declaring_counts_on_a_density_pattern_is_the_same_error_reversed():
     right = _refit(silicon(1.0), bank(), data)
     twice = _refit(silicon(1.0), bank(),
                    data.model_copy(update={"intensity_basis": "counts"}))
-    b_right = {p.path: p for p in right.parameters}["phases.0.atoms.0.biso"]
-    b_twice = {p.path: p for p in twice.parameters}["phases.0.atoms.0.biso"]
+    b_right = {p.path: p for p in right.parameters}["phases.0.atoms.Si.biso"]
+    b_twice = {p.path: p for p in twice.parameters}["phases.0.atoms.Si.biso"]
     assert abs(b_right.value - generated_biso) < 3.0 * b_right.stderr
     assert b_twice.value < generated_biso - 0.1
     assert twice.statistics.rwp > 1.2 * right.statistics.rwp

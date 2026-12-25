@@ -41,15 +41,15 @@ NUCLEAR = f'''str
 def test_a_shared_name_is_one_parameter(tmp_path):
     s, cons = _read(tmp_path, "prm bQ 1.2\n" + NUCLEAR)
     ties = {t.path: t for t in cons.ties}
-    assert ties["phases.0.atoms.1.biso"].terms == [("phases.0.atoms.0.biso", 1.0)]
-    assert cons.free["phases.0.atoms.0.biso"] is True
+    assert ties["phases.0.atoms.A2.biso"].terms == [("phases.0.atoms.A1.biso", 1.0)]
+    assert cons.free["phases.0.atoms.A1.biso"] is True
 
 
 def test_an_affine_equation_is_a_tie_on_the_value_carrying_its_name(tmp_path):
     s, cons = _read(tmp_path, "prm bQ 1.2\n" + NUCLEAR)
     ties = {t.path: t for t in cons.ties}
-    t = ties["phases.0.atoms.2.biso"]
-    assert t.terms == [("phases.0.atoms.0.biso", 2.0)] and t.const == pytest.approx(-0.4)
+    t = ties["phases.0.atoms.A3.biso"]
+    assert t.terms == [("phases.0.atoms.A1.biso", 2.0)] and t.const == pytest.approx(-0.4)
     assert s.phases[0].atoms[2].biso.value == pytest.approx(2 * 0.7 - 0.4)
 
 
@@ -57,8 +57,8 @@ def test_a_name_no_value_carries_is_carried_by_its_first_equation(tmp_path):
     """``bQ`` is only declared (``prm``): A4's equation carries it, nothing
     else uses it, so it is A4's own free parameter, not a tie."""
     s, cons = _read(tmp_path, "prm bQ 1.2\n" + NUCLEAR)
-    assert "phases.0.atoms.3.biso" not in {t.path for t in cons.ties}
-    assert cons.free["phases.0.atoms.3.biso"] is True
+    assert "phases.0.atoms.A4.biso" not in {t.path for t in cons.ties}
+    assert cons.free["phases.0.atoms.A4.biso"] is True
 
 
 def test_without_constraints_the_numbers_are_unchanged(tmp_path):
@@ -149,21 +149,21 @@ def test_a_part_that_is_not_all_mag_only_stays_refused(tmp_path):
 def test_one_moment_name_is_one_moment_parameter(tmp_path):
     s, cons = _read(tmp_path, _magnetic(PART))
     moment = [t for t in cons.ties if ".moment." in t.path]
-    assert {t.path for t in moment} == {f"phases.0.atoms.1.moment.dof{k}" for k in range(3)}
-    assert cons.free["phases.0.atoms.0.moment.dof0"] is True
-    assert cons.free["phases.0.atoms.0.moment.dof1"] is False
+    assert {t.path for t in moment} == {f"phases.0.atoms.Fe2.moment.dof{k}" for k in range(3)}
+    assert cons.free["phases.0.atoms.Fe1.moment.dof0"] is True
+    assert cons.free["phases.0.atoms.Fe1.moment.dof1"] is False
     ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(2.4), history=False)
     grid = np.arange(10.0, 100.0, 0.05)
     before = np.asarray(ref.predict(grid))
     apply_ties(ref, cons)
     assert np.abs(np.asarray(ref.predict(grid)) - before).max() < 1e-9 * before.max()
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.atoms.1.moment.dof0"].tie is not None
-    assert rows["phases.0.atoms.1.biso"].tie is not None
+    assert rows["phases.0.atoms.Fe2.moment.dof0"].tie is not None
+    assert rows["phases.0.atoms.Fe2.biso"].tie is not None
     free = sorted(r.path for r in ref.parameters() if r.free and r.tie is None
                   and not r.path.startswith("instrument."))
     # WP-2341 B2: the reader carries the file's flag again
-    assert free == ["phases.0.atoms.0.biso", "phases.0.atoms.0.moment.dof0",
+    assert free == ["phases.0.atoms.Fe1.biso", "phases.0.atoms.Fe1.moment.dof0",
                     "phases.0.scale"]
 
 
@@ -205,12 +205,12 @@ def test_a_name_stated_at_two_values_is_refused(tmp_path):
 def test_apply_ties_says_what_it_did_not_apply(tmp_path):
     s, cons = _read(tmp_path, "prm bQ 1.2\n" + NUCLEAR)
     ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(2.4), history=False)
-    ref.tie("phases.0.atoms.1.biso", {"phases.0.atoms.3.biso": 1.0})   # already tied
+    ref.tie("phases.0.atoms.A2.biso", {"phases.0.atoms.A4.biso": 1.0})   # already tied
     cons.ties.append(TopasTie("phases.9.scale", [("phases.0.scale", 1.0)]))
     n = len(cons.skipped)
     apply_ties(ref, cons)
     said = " ".join(cons.skipped[n:])
-    assert "phases.0.atoms.1.biso" in said and "already tied" in said
+    assert "phases.0.atoms.A2.biso" in said and "already tied" in said
     assert "phases.9.scale" in said and "no such parameter" in said
 
 
@@ -266,12 +266,12 @@ def test_each_reserved_phase_term_read_is_reported(tmp_path):
 def test_apply_ties_names_a_held_path_instead_of_aborting(tmp_path):
     s, cons = _read(tmp_path, "prm bQ 1.2\n" + NUCLEAR)
     ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(2.4), history=False)
-    ref.hold("phases.0.atoms.0.biso")
+    ref.hold("phases.0.atoms.A1.biso")
     n = len(cons.skipped)
     tied = apply_ties(ref, cons)                       # raised ValueError before
     said = " ".join(cons.skipped[n:])
-    assert "phases.0.atoms.0.biso" in said and "holds it" in said
-    assert "phases.0.atoms.1.biso" in tied             # the ties were still declared
+    assert "phases.0.atoms.A1.biso" in said and "holds it" in said
+    assert "phases.0.atoms.A2.biso" in tied             # the ties were still declared
 
 
 def test_a_moment_name_stated_at_two_values_is_refused(tmp_path):
@@ -340,10 +340,10 @@ def test_a_chain_affine_in_one_name_is_a_tie_over_that_name(tmp_path, held, free
     s, cons = _read(tmp_path, CHAIN.format(held=held))
     assert s.phases[0].atoms[0].biso.value == pytest.approx(0.85)
     assert s.phases[0].atoms[1].biso.value == pytest.approx(0.425)
-    assert cons.free == {"phases.0.atoms.0.biso": free}
+    assert cons.free == {"phases.0.atoms.A1.biso": free}
     [tie] = cons.ties
-    assert tie.path == "phases.0.atoms.1.biso"
-    assert tie.terms == [("phases.0.atoms.0.biso", pytest.approx(0.5))]
+    assert tie.path == "phases.0.atoms.A2.biso"
+    assert tie.terms == [("phases.0.atoms.A1.biso", pytest.approx(0.5))]
     assert tie.const == pytest.approx(0.0) and tie.names == ("k",)
     assert cons.skipped == []
 
@@ -356,7 +356,7 @@ def test_a_chain_that_is_not_affine_is_reported_written_out(tmp_path):
     s, cons = _read(tmp_path, text)
     assert s.phases[0].atoms[0].biso.value == pytest.approx(
         (4.8e-5 * 573.15 - 1.5e-2) * 1.1)
-    [msg] = [m for m in cons.skipped if m.startswith("phases.0.atoms.0.biso")]
+    [msg] = [m for m in cons.skipped if m.startswith("phases.0.atoms.A1.biso")]
     assert "'= u;'" in msg and "(4.8e-5*(T+273.15) - 1.5e-2)*k" in msg
     assert "not affine" in msg
 
@@ -370,9 +370,9 @@ def test_an_anisotropic_component_stated_as_an_equation_is_a_statement(tmp_path)
     path.write_text(text, encoding="utf-8")
     cons = TopasConstraints()
     topas.to_structure(topas.read_topas_inp(path), constraints=cons, aniso=True)
-    assert cons.free["phases.0.atoms.0.u11"] is True
+    assert cons.free["phases.0.atoms.A1.u11"] is True
     ties = {t.path: t for t in cons.ties}
-    assert ties["phases.0.atoms.0.u22"].terms == [("phases.0.atoms.0.u11", 1.0)]
+    assert ties["phases.0.atoms.A1.u22"].terms == [("phases.0.atoms.A1.u11", 1.0)]
     # A2's B is over the same `k`, so it is tied to the carrier too.
-    assert ties["phases.0.atoms.1.biso"].terms == [
-        ("phases.0.atoms.0.u11", pytest.approx(0.25 / 0.006))]
+    assert ties["phases.0.atoms.A2.biso"].terms == [
+        ("phases.0.atoms.A1.u11", pytest.approx(0.25 / 0.006))]

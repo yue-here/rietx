@@ -479,7 +479,7 @@ def test_ties_from_a_twist_are_refused_and_twist_to_twist_is_allowed():
     s = Structure(phases=[phase.model_copy(update={"rigid_bodies": [body]})])
     table = ParameterTable(s, INS)
     with pytest.raises(ValueError, match="restart"):
-        table.set_tie("phases.0.atoms.0.occ", AffineTie(terms=((TWIST, 1.0),)))
+        table.set_tie("phases.0.atoms.C0.occ", AffineTie(terms=((TWIST, 1.0),)))
     with pytest.raises(ValueError, match="restart"):
         table.set_tie(TWIST, AffineTie(terms=(("phases.0.rigid_bodies.0.rotation.0", 1.0),)))
     table.set_tie("phases.0.rigid_bodies.0.torsions.1.twist",

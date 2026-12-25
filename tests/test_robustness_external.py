@@ -111,7 +111,7 @@ def test_site_label_type_symbols_normalise_at_read(tmp_path):
     assert {d.code for d in diags} == {"CIF_SPECIES_NORMALISED"}
     assert all(d.level == "info" for d in diags)
     where = sorted(w for d in diags for w in d.where)
-    assert where == ["phases.0.atoms.0.species", "phases.0.atoms.1.species"]
+    assert where == ["phases.0.atoms.Cl1.species", "phases.0.atoms.Na1.species"]
 
 
 def test_sign_first_charges_normalise_keeping_the_ion(tmp_path):

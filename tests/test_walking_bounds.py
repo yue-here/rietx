@@ -255,7 +255,7 @@ def test_an_ordinary_biso_is_silent_and_a_molten_one_is_reported():
     # the fixture's own starting B, an ordinary 0.5 Å²
     assert check_biso_plausible(table, model) == []
 
-    path = "phases.0.atoms.0.biso"
+    path = "phases.0.atoms.La.biso"
     table.entries[table._paths[path]].value = 1.5 * bound
     findings = check_biso_plausible(table, model)
     assert [f.code for f in findings] == ["BISO_UNUSUALLY_LARGE"]
@@ -285,7 +285,7 @@ def test_with_no_ceiling_the_melting_bound_is_what_flags_a_large_b():
 def test_the_biso_guard_is_silent_without_a_model():
     """The ``check_stephens_positive`` convention, again: no model, no claim."""
     table, _model = _state()
-    table.entries[table._paths["phases.0.atoms.0.biso"]].value = 50.0
+    table.entries[table._paths["phases.0.atoms.La.biso"]].value = 50.0
     assert check_biso_plausible(table, None) == []
 
 
@@ -294,7 +294,7 @@ def test_the_biso_finding_reaches_the_diagnostics():
     from rietx.strategy.staged import GuardReport
 
     table, model = _state()
-    table.entries[table._paths["phases.0.atoms.0.biso"]].value = 50.0
+    table.entries[table._paths["phases.0.atoms.La.biso"]].value = 50.0
     report = GuardReport()
     report.large_biso = check_biso_plausible(table, model)
 
@@ -302,7 +302,7 @@ def test_the_biso_finding_reaches_the_diagnostics():
              if d.code == "BISO_UNUSUALLY_LARGE"]
     assert len(diags) == 1
     assert diags[0].level == "info"      # WP-2005: the value is quoted anyway
-    assert diags[0].where == ["phases.0.atoms.0.biso"]
+    assert diags[0].where == ["phases.0.atoms.La.biso"]
     assert diags[0].value == pytest.approx(50.0)
 
 
@@ -313,7 +313,7 @@ def test_a_negative_biso_is_reported_and_zero_is_not():
     from rietx.strategy.staged import GuardReport, check_biso_negative
 
     table, model = _state()
-    path = "phases.0.atoms.0.biso"
+    path = "phases.0.atoms.La.biso"
     table.entries[table._paths[path]].value = 0.0
     assert check_biso_negative(table, model) == []
     assert check_biso_negative(table, None) == []
@@ -626,15 +626,15 @@ def test_an_occupancy_above_one_refines_and_is_reported():
     ref, data = _lab6_with_occupancy(2.2)
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
-        rx.Stage("occ", ["phases.0.atoms.0.occ"])])
+        rx.Stage("occ", ["phases.0.atoms.La.occ"])])
     result = ref.fit(data, plan=plan)
-    occ = result.parameter("phases.0.atoms.0.occ")
+    occ = result.parameter("phases.0.atoms.La.occ")
     assert occ.value > 1.5 and occ.at_bound is not True
     assert occ.value == pytest.approx(2.2, abs=4 * occ.stderr)
     [flag] = [d for d in result.diagnostics if d.code == "OCCUPANCY_ABOVE_ONE"]
     # an info record: noise alone puts a free full site above 1 half the time
     assert (flag.level, flag.where, flag.value) == (
-        "info", ["phases.0.atoms.0.occ"], occ.value)
+        "info", ["phases.0.atoms.La.occ"], occ.value)
     assert "esd above a full site" in flag.message
     assert "site scattering" in flag.suggestion
 
@@ -645,7 +645,7 @@ def test_the_occupancy_flag_is_silent_at_one_and_on_a_held_value():
     from rietx.refine import _occupancy_flag_diagnostics
 
     structure = make_lab6()
-    path = "phases.0.atoms.0.occ"
+    path = "phases.0.atoms.La.occ"
     assert _occupancy_flag_diagnostics({path: 1.0}, {path}, structure) == []
     assert _occupancy_flag_diagnostics({path: 1.2}, set(), structure) == []
     [above] = _occupancy_flag_diagnostics({path: 1.2}, {path}, structure,

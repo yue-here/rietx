@@ -22,8 +22,8 @@ from rietx.schemas.structure import MagneticSymmetry, Moment
 def _pair() -> Diagnostic:
     return Diagnostic(level="info", code="MOMENT_PAIR_DEGENERATE",
                       message="a and b are a powder-degenerate moment pair",
-                      where=["phases.0.atoms.0.moment.dof0",
-                             "phases.0.atoms.1.moment.dof0"], value=3.5)
+                      where=["phases.0.atoms.Mn1.moment.dof0",
+                             "phases.0.atoms.Mn2.moment.dof0"], value=3.5)
 
 
 def test_the_message_opens_with_the_class_and_nothing_else_moves():
@@ -141,8 +141,8 @@ def test_the_two_site_winner_measures_the_sum_and_difference(monkeypatch):
     (tie,) = [d for d in solution.diagnostics if d.code == "MOMENT_MINIMA_TIED"
               and d.message.startswith("class 0:")]
     assert tie.level == "warning"
-    assert tie.where == ["phases.0.atoms.0.moment.dof0",
-                         "phases.0.atoms.1.moment.dof0"]
+    assert tie.where == ["phases.0.atoms.Mn1.moment.dof0",
+                         "phases.0.atoms.Mn2.moment.dof0"]
     assert 0.0 <= tie.value <= solution.tie_width
     assert tie.message.count(" μ_B (from ") == 2, tie.message
     assert "N/f² of this class's own fit" in tie.message
@@ -421,7 +421,7 @@ def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
 
 
 _TRUTH, _SWAP = {"Mn1": 3.5, "Mn2": 0.7}, {"Mn1": 0.7, "Mn2": 3.5}
-_WHERE = [f"phases.0.atoms.{j}.moment.dof0" for j in range(4)]
+_WHERE = [f"phases.0.atoms.Mn{j}.moment.dof0" for j in range(1, 5)]
 
 
 def test_minima_within_the_tie_width_are_reported_as_a_set():
@@ -670,7 +670,7 @@ def test_a_tie_counts_parent_sites_not_the_atoms_k_splits_them_into():
 
     found = _tie(("flat", 1000.0, child(3.5, 0.7)),
                  ("swap", 1000.1, child(0.7, 3.5)), owners=("Mn1", "Mn2"))
-    assert found.where == _WHERE
+    assert found.where == [f"phases.0.atoms.{s}.moment.dof0" for s in child(0, 0)]
     assert ("Mn1 3.500 ± 0.010, Mn2 0.700 ± 0.010 μ_B (from 'flat', the lowest)"
             in found.message)
     assert ("|m(Mn1_1) + m(Mn2_1)| = 4.20 and difference |m(Mn1_1) − m(Mn2_1)| = 2.80"

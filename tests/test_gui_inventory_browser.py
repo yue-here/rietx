@@ -991,7 +991,7 @@ def params_probes(state):
         # a user variable at La Biso's own value, so the walk leaves the
         # model as it found it, from the section's own line
         start = next(r for r in client.get("/api/params")[1]["parameters"]
-                     if r["path"] == "phases.0.atoms.0.biso")["value"]
+                     if r["path"] == "phases.0.atoms.La.biso")["value"]
         add = _btn(p.locator("section.model"), "Add user variable")
         add.scroll_into_view_if_needed()
         p.wait_for_timeout(900)
@@ -1002,7 +1002,7 @@ def params_probes(state):
         _see(p.locator("section.model .row[data-row='vars.Bm']"))
         # La's Biso follows it: the = button, the variable's name, Enter
         open_band(p, "LaB6")
-        biso = p.locator("section.model button.ink[data-path='phases.0.atoms.0.biso']")
+        biso = p.locator("section.model button.ink[data-path='phases.0.atoms.La.biso']")
         biso.scroll_into_view_if_needed()
         p.wait_for_timeout(900)
         biso.click()
@@ -1046,7 +1046,7 @@ def params_probes(state):
         p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
         applied()
         tie = next(r for r in client.get("/api/params")[1]["parameters"]
-                   if r["path"] == "phases.0.atoms.0.biso")["tie"]
+                   if r["path"] == "phases.0.atoms.La.biso")["tie"]
         assert tie and tie["user"] and tie["terms"] == [["vars.Bm", 1.0]], tie
         _formula_editor(p, applied, start)
         # shown as tied: it opens as its formula, with Untie beside the =
@@ -1062,7 +1062,7 @@ def params_probes(state):
         _btn(p.locator("#value-popover"), "Untie").click()
         applied()
         tie = next(r for r in client.get("/api/params")[1]["parameters"]
-                   if r["path"] == "phases.0.atoms.0.biso")["tie"]
+                   if r["path"] == "phases.0.atoms.La.biso")["tie"]
         assert tie is None, tie
         # the variable goes too, from its own popover
         var = p.locator("section.model button.ink[data-path='vars.Bm']")
@@ -1073,7 +1073,7 @@ def params_probes(state):
         applied()
         rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
         assert "vars.Bm" not in rows
-        assert rows["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
+        assert rows["phases.0.atoms.La.biso"]["value"] == pytest.approx(start)
 
     def _formula_editor(p, applied, start):
         """Row 94's rest (the prototype's rounds 10 and 10b), with La Biso
@@ -1105,12 +1105,12 @@ def params_probes(state):
         applied()
         now = rows()
         assert (now["vars.Bm"]["lo"], now["vars.Bm"]["hi"]) == (0.0, 10.0), now["vars.Bm"]
-        assert now["phases.0.atoms.0.biso"]["tie"]["terms"] == [["vars.Bm", 1.0]]
-        assert now["phases.0.atoms.0.biso"]["value"] == pytest.approx(start)
+        assert now["phases.0.atoms.La.biso"]["tie"]["terms"] == [["vars.Bm", 1.0]]
+        assert now["phases.0.atoms.La.biso"]["value"] == pytest.approx(start)
 
         # point mode: a click on another value inserts its name, and the
         # values the formula names are outlined
-        click_value("phases.0.atoms.1.biso")
+        click_value("phases.0.atoms.B.biso")
         _btn(pop, "Use a formula").click()
         p.keyboard.type("2*")
         # the pane scrolls to the value, and the formula stays open
@@ -1123,7 +1123,7 @@ def params_probes(state):
         assert not p.locator("section.model button.ink.ref").count()
 
         # Create on a name nothing defines: it is declared, pending
-        click_value("phases.0.atoms.1.biso")
+        click_value("phases.0.atoms.B.biso")
         _btn(pop, "Use a formula").click()
         p.keyboard.type("Bq")
         p.keyboard.press("Enter")
@@ -1135,7 +1135,7 @@ def params_probes(state):
 
         # a parameter in a formula that is not linear: made a
         # user variable, tied, and the formula reads the variable
-        click_value("phases.0.atoms.1.biso")
+        click_value("phases.0.atoms.B.biso")
         _btn(pop, "Use a formula").click()
         p.keyboard.type("exp(phases.0.scale)")
         p.keyboard.press("Enter")
@@ -1145,9 +1145,9 @@ def params_probes(state):
         _revert(p)
 
         # Make equal: two values picked with ⌘, one popover, one tie_equal
-        follower = "phases.1.atoms.1.biso"
+        follower = "phases.1.atoms.B.biso"
         was = rows()[follower]["value"]
-        for path in ("phases.0.atoms.1.biso", follower):
+        for path in ("phases.0.atoms.B.biso", follower):
             ink = p.locator(f"section.model button.ink[data-path='{path}']")
             ink.scroll_into_view_if_needed()
             p.wait_for_timeout(900)
@@ -1156,7 +1156,7 @@ def params_probes(state):
         _see(pop.get_by_text("2 values"))
         _btn(pop, "Make equal").click()
         applied()
-        assert rows()[follower]["tie"]["terms"] == [["phases.0.atoms.1.biso", 1.0]]
+        assert rows()[follower]["tie"]["terms"] == [["phases.0.atoms.B.biso", 1.0]]
         # a number typed over the tie unties it and puts the value back
         click_value(follower)
         editor.fill(repr(was))
@@ -1175,12 +1175,12 @@ def params_probes(state):
         assert hint.inner_text().startswith("A linear formula may name parameters, such as 2*"), \
             hint.inner_text()
         assert "Any other formula may name user variables only." in hint.inner_text()
-        p.keyboard.type("2*phases.0.atoms.1.biso")
+        p.keyboard.type("2*phases.0.atoms.B.biso")
         p.keyboard.press("Enter")
         p.wait_for_function("!document.querySelector('#value-popover')", timeout=10_000)
         applied()
         tie = rows()[follower]["tie"]
-        assert tie and tie["user"] and tie["terms"] == [["phases.0.atoms.1.biso", 2.0]], tie
+        assert tie and tie["user"] and tie["terms"] == [["phases.0.atoms.B.biso", 2.0]], tie
         click_value(follower)
         editor.fill(repr(was))
         p.keyboard.press("Enter")
@@ -1274,7 +1274,7 @@ def params_probes(state):
         # typed in the row since WP-2388, where the menu held both
         open_band(p, "LaB6")
         for field, text in (("label", "La"), ("species", "La")):
-            p.locator(f'.atomtab [data-path="phases.0.atoms.0.{field}"]').click()
+            p.locator(f'.atomtab [data-path="phases.0.atoms.La.{field}"]').click()
             editor = p.locator("input.editor")
             _see(editor)
             assert editor.get_attribute("aria-label") == field
@@ -1321,7 +1321,7 @@ def params_probes(state):
                             timeout=15_000)
         _wait_idle(client)
         free = {r["path"]: r["vary"] for r in client.get("/api/params")[1]["parameters"]
-                if r["path"].startswith("phases.0.atoms.0.adp.")}
+                if r["path"].startswith("phases.0.atoms.La.adp.")}
         assert free and all(free.values()), free
         # the matrix's ⋯ lists the free element; unticking it fixes the tensor
         more = _btn(p, "La Uij actions")

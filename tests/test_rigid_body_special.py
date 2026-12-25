@@ -99,9 +99,9 @@ def _xyz(phase: Phase) -> np.ndarray:
     return np.array([[a.x.value, a.y.value, a.z.value] for a in phase.atoms])
 
 
-def _decoded_xyz(table: ParameterTable, values, n: int) -> np.ndarray:
-    return np.array([[values[f"phases.0.atoms.{j}.{c}"] for c in "xyz"]
-                     for j in range(n)])
+def _decoded_xyz(values, phase: Phase) -> np.ndarray:
+    return np.array([[values[f"phases.0.atoms.{a.label}.{c}"] for c in "xyz"]
+                     for a in phase.atoms])
 
 
 def _cart(frac: np.ndarray, cell) -> np.ndarray:
@@ -257,11 +257,10 @@ def test_diacetylene_builds_on_the_mirror_with_two_plus_one_dofs():
     s = _with_body(phase, _diacetylene_body(phase, rotation_vary=True))
     table = ParameterTable(s, LAB)
     assert _dofs(table) == (2, 1)
-    n = len(phase.atoms)
     theta = table.x0()
-    assert np.abs(_decoded_xyz(table, table.decode(theta), n) - _xyz(phase)).max() < 1e-12
+    assert np.abs(_decoded_xyz(table.decode(theta), phase) - _xyz(phase)).max() < 1e-12
     theta[table.free_paths.index("phases.0.rigid_bodies.0.rotation.0")] = math.radians(3.0)
-    turned = _decoded_xyz(table, table.decode(theta), n)
+    turned = _decoded_xyz(table.decode(theta), phase)
     assert np.abs(turned[:, 1] - 0.75).max() < 1e-12
     cell = phase.cell.lengths_angles()
     d0 = _distances(_cart(_xyz(phase), cell))
@@ -313,7 +312,7 @@ _PROFILE = ["instrument.profile.u", "instrument.profile.v", "instrument.profile.
 def _diacetylene_plan() -> RefinementPlan:
     b = ["phases.*.scale", "instrument.background.*"]
     late = b + ["phases.*.cell.*", "instrument.zero_shift", *_PROFILE,
-                "phases.0.atoms.0.biso", *BODY]
+                "phases.0.atoms.Na.biso", *BODY]
     return RefinementPlan(stages=[
         Stage("scale_bkg", b, max_iter=100),
         Stage("cell_zero", b + ["phases.*.cell.*", "instrument.zero_shift"], max_iter=100),
@@ -353,7 +352,7 @@ def test_diacetylene_origin_matches_the_deposited_model_on_its_wombat_profile():
     assert origin.y.value == 0.75
     assert all(abs(a.y.value - 0.75) < 1e-12 for a in fitted.atoms)
     table = ParameterTable(ref.fitted_structure, ref.fitted_instrument)
-    y = _decoded_xyz(table, table.decode(table.x0()), len(fitted.atoms))[:, 1]
+    y = _decoded_xyz(table.decode(table.x0()), fitted)[:, 1]
     assert np.abs(y - 0.75).max() < 1e-12
     assert _counts(fitted) == {"C": 16.0, "H": 8.0}
 
@@ -505,10 +504,10 @@ def test_a_body_on_the_c2c_two_fold_stays_on_its_axis_as_the_cell_moves():
         theta[table.free_paths.index("phases.0.rigid_bodies.0.rotation.0")] = 0.2
         values = table.decode(theta)
         assert values["phases.0.cell.beta"] == pytest.approx(104.0 + dbeta)
-        for j in (1, 2):                                     # N and O
-            n = [values[f"phases.0.atoms.{j}.{c}"] for c in "xyz"]
+        for label in ("N", "O"):
+            n = [values[f"phases.0.atoms.{label}.{c}"] for c in "xyz"]
             assert abs(n[0]) < 1e-12 and abs(n[2] - 0.25) < 1e-12
-        c = [values[f"phases.0.atoms.3.{k}"] for k in "xyz"]
+        c = [values[f"phases.0.atoms.C.{k}"] for k in "xyz"]
         assert abs(c[0] - phase.atoms[3].x.value) > 1e-3       # C did turn
 
 
@@ -659,7 +658,7 @@ def test_the_hkust1_linker_on_its_3m_site_has_no_rotation_at_all():
     table = ParameterTable(s, LAB)
     assert _dofs(table) == (1, 0)
     values = table.decode(table.x0())
-    assert np.abs(_decoded_xyz(table, values, len(phase.atoms)) - _xyz(phase)).max() < 1e-12
+    assert np.abs(_decoded_xyz(values, phase) - _xyz(phase)).max() < 1e-12
     assert _counts(phase) == {"Cu": 48.0, "O": 192.0, "C": 288.0, "H": 96.0}
 
 

@@ -569,7 +569,7 @@ def test_suggestion_result_json_round_trip():
         non_separable=[_candidate("phases.0.scale", 5.0, absorption=0.99)],
         bound_limited=[_candidate("phases.0.extinction", 0.0,
                                   gain_unbounded=96.1)],
-        below_floor=[_candidate("phases.0.atoms.0.occ", 3.0)],
+        below_floor=[_candidate("phases.0.atoms.La.occ", 3.0)],
         skipped=["phases.0.biso"], n_evaluated=5)
     back = SuggestionResult.model_validate_json(res.model_dump_json())
     assert back == res

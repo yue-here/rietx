@@ -863,7 +863,7 @@ def test_compare_runs_a_real_standard():
 
     def biso_o(record):
         return next(p["value"] for p in record.parameters
-                    if p["path"] == "phases.0.atoms.1.biso")
+                    if p["path"] == "phases.0.atoms.O.biso")
 
     assert abs(disp.rwp - base.rwp) < 0.005          # Rwp barely moves…
     assert biso_o(base) < 0.1                        # …and B(O) is absorbing f′

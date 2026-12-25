@@ -97,7 +97,7 @@ def test_a_split_pair_that_lands_on_its_mirror_keeps_its_atoms(truth):
     assert o1.biso.value == pytest.approx(0.6, abs=1e-4)
     assert _fitted_oxygen(ref) == pytest.approx(12.0)
     kept = [d for d in res.diagnostics if d.code == "SITE_MULTIPLICITY_KEPT"]
-    assert [d.where for d in kept] == [[f"phases.0.atoms.{O1}"]]
+    assert [d.where for d in kept] == [["phases.0.atoms.O1"]]
     assert kept[0].value == pytest.approx(2.0)      # 0.5 × (8 - 4) atoms
     assert "8 × 0.5 = 4 atoms per cell" in kept[0].message
     assert "4 × 0.5 = 2 atoms per cell" in kept[0].message
@@ -124,7 +124,7 @@ def test_stage_boundaries_keep_the_split_too(truth):
         rx.Stage("scale", ["phases.*.scale"]),
         rx.Stage("xyz", ["phases.*.scale", "phases.*.atoms.*.dof.*"]),
         ALL,
-        rx.Stage("occ", [*ALL.turn_on, f"phases.*.atoms.{O1}.occ"]))]
+        rx.Stage("occ", [*ALL.turn_on, "phases.*.atoms.O1.occ"]))]
     ref, res = _split_pair_fit(truth, stages)
     o1 = ref.structure.phases[0].atoms[O1]
     assert abs(o1.y.value - 0.25) < 1e-3          # no walk
@@ -152,7 +152,7 @@ def test_a_joint_fit_keeps_the_split_too(truth):
     assert abs(o1.y.value - 0.25) < 5e-5
     assert res.statistics.chi2 < 1e-6
     kept = [d for d in res.diagnostics if d.code == "SITE_MULTIPLICITY_KEPT"]
-    assert [d.where for d in kept] == [[f"phases.0.atoms.{O1}"]]
+    assert [d.where for d in kept] == [["phases.0.atoms.O1"]]
     # the next joint fit decides afresh, and the message says so
     assert "A later fit" in kept[0].message
     assert "later calls on this Refinement" not in kept[0].message
@@ -248,7 +248,7 @@ def test_the_one_atom_reading_is_offered_only_where_it_fits():
     phase.atoms[O1].y.value = 0.25 + 1e-6      # past the construction gate
     found = _multiplicity_kept_diagnostics(rx.Structure.model_construct(
         phases=[phase]), split)
-    assert [d.where for d in found] == [[f"phases.0.atoms.{O1}"]]
+    assert [d.where for d in found] == [["phases.0.atoms.O1"]]
     assert "occupancy 2" not in found[0].suggestion
     assert "8 atoms per cell" in found[0].suggestion
 
@@ -358,7 +358,7 @@ def test_a_step_whose_site_a_return_merges_is_drawn_as_fitted_and_writes_no_file
         d.code for d in ref.result_.diagnostics}
     # its directions are numbered again, so no esd of an old one is quoted
     assert [p.stderr for p in ref.result_.parameters
-            if p.path.startswith(f"phases.0.atoms.{O1}.dof.")] == [None, None]
+            if p.path.startswith("phases.0.atoms.O1.dof.")] == [None, None]
 
 
 def test_a_count_no_earlier_step_reproduces_is_never_written(truth, tmp_path):
@@ -422,8 +422,8 @@ def test_what_reads_the_fitted_model_reads_its_count(truth, collapsed):
     assert len(orbit_split_of(model)[0][O1][0]) == 8
 
 
-@pytest.mark.parametrize("path", ["phases.0.atoms.2.biso",
-                                  "phases.0.atoms.2.dof.0"])
+@pytest.mark.parametrize("path", ["phases.0.atoms.O1.biso",
+                                  "phases.0.atoms.O1.dof.0"])
 def test_an_interval_after_a_collapse_has_two_ends(truth, path):
     """The reviewer's case (WP-2354): no refit came back to the fit's χ², so
     both sides stopped on ``"error"``.  The second path is a coordinate, which
@@ -460,7 +460,7 @@ def test_the_callers_statement_of_a_site_is_read_afresh(truth, collapsed):
     Kept at the fitted eight positions it would hold 8 O there.
     """
     ref, _ = collapsed
-    ref.set_values({f"phases.0.atoms.{O1}.occ": 1.0})
+    ref.set_values({"phases.0.atoms.O1.occ": 1.0})
     assert [len(r) for r, _ in ref._split_now()[0]][O1] == 4
     ref.evaluate(truth)
     model = ref._evaluated(truth, None, None)._model
@@ -502,7 +502,7 @@ def noisy(truth):
 def test_a_refit_after_a_return_counts_as_the_step_did(noisy, tmp_path):
     log = tmp_path / "h.jsonl"
     ref, fit = _refined_split_pair(noisy, log)
-    path = f"phases.0.atoms.{O1}.biso"
+    path = "phases.0.atoms.O1.biso"
     live = ref.profile_interval(noisy, path)
     assert (live.lower_stop, live.upper_stop) == ("threshold", "threshold")
     ref.edit(structure=ref.structure.model_copy(deep=True))      # drops the count
@@ -540,7 +540,7 @@ def test_a_refit_after_a_return_takes_the_callers_site(truth):
     """One atom on the mirror at occupancy 1, stated after the return."""
     ref, fit = _refined_split_pair(truth)
     ref.checkout(fit.node_id)
-    ref.set_values({f"phases.0.atoms.{O1}.occ": 1.0})
+    ref.set_values({"phases.0.atoms.O1.occ": 1.0})
     assert len(ref._split_now()[0][O1][0]) == 4
 
 
@@ -641,7 +641,7 @@ def test_a_count_the_history_cannot_tell_is_said_once(truth):
 
     # the caller's own statement of the site is no guess
     ref.checkout(node)
-    ref.set_values({f"phases.0.atoms.{O1}.occ": 1.0})
+    ref.set_values({"phases.0.atoms.O1.occ": 1.0})
     assert said(stage) == []
 
 
@@ -651,7 +651,7 @@ def test_a_count_the_history_cannot_tell_is_said_once(truth):
 # ``dof.0-1`` on it, so a name kept across the collapse can be another
 # direction's.  Freed by name here: ``dof.*`` frees the same rows either way.
 
-DOF = f"phases.0.atoms.{O1}.dof."
+DOF = "phases.0.atoms.O1.dof."
 
 
 def _named_fit(data, *stages, noise=False):
@@ -728,17 +728,17 @@ def test_a_recorded_stage_names_what_its_parent_names(truth):
     assert _dofs(p.path for p in res.parameters) == []
     assert ref.structure.phases[0].atoms[O1].z.value == held
     (said,) = [d for d in res.diagnostics if d.code == "SITE_DOFS_RENUMBERED"]
-    assert "turn_on on phases.0.atoms.2.dof.1 was dropped" in said.message
+    assert "turn_on on phases.0.atoms.O1.dof.1 was dropped" in said.message
     ref.checkout(root)
     res = ref.cherry_pick(z, truth)                 # z, onto the general site
     assert _dofs(p.path for p in res.parameters) == ["2"]
 
 
 def test_a_cherry_pick_reads_the_atoms_numbers_first(truth):
-    """An atom added ahead of the site renumbers every path on it, and an atom
+    """An atom added ahead of the site leaves every path on it alone, and an atom
     removed takes its paths with it."""
     ref, _, _ = _named_fit(truth, rx.Stage(
-        "xy", ["phases.*.scale", DOF + "0", DOF + "1", "phases.0.atoms.0.biso"]))
+        "xy", ["phases.*.scale", DOF + "0", DOF + "1", "phases.0.atoms.A.biso"]))
     node, (phase,) = ref.history.head, ref.structure.phases
     a, bs, o1, o2 = phase.atoms
 
@@ -754,10 +754,10 @@ def test_a_cherry_pick_reads_the_atoms_numbers_first(truth):
 
     new = a.model_copy(update={"label": "New"})
     assert atoms(new, a, bs, o1, o2) == (
-        ["phases.*.scale", "phases.0.atoms.3.dof.0", "phases.0.atoms.1.biso"], [])
+        ["phases.*.scale", "phases.0.atoms.O1.dof.0", "phases.0.atoms.A.biso"], [])
     turn_on, (said,) = atoms(bs, o1, o2)
-    assert turn_on == ["phases.*.scale", "phases.0.atoms.1.dof.0"]
-    assert "phases.0.atoms.0.biso" in said
+    assert turn_on == ["phases.*.scale", "phases.0.atoms.O1.dof.0"]
+    assert "phases.0.atoms.A.biso" in said
 
 
 def test_the_plan_panel_reads_a_stage_after_a_collapse(truth):

@@ -805,7 +805,7 @@ PATHS = ["phases.0.distortion_modes.modes.0.amplitude",
          "phases.0.distortion_modes.modes.1.amplitude",
          "phases.0.distortion_modes.modes.2.amplitude",
          "phases.0.distortion_modes.modes.3.amplitude",
-         "phases.0.atoms.0.biso", "phases.0.scale", "instrument.zero_shift", "phases.0.cell.a"]
+         "phases.0.atoms.Ti.biso", "phases.0.scale", "instrument.zero_shift", "phases.0.cell.a"]
 BLOCK = PATHS[:3]
 
 
@@ -831,7 +831,7 @@ def test_the_collinearity_number_is_the_canonical_r2_and_its_partners_the_stated
     expected = sorted(((PATHS[j], _partner_r2(cov, b, j)) for j in rest), key=lambda x: -x[1])[:3]
     assert [p for p, _ in partners] == [p for p, _ in expected]
     assert [r for _, r in partners] == pytest.approx([r for _, r in expected], abs=1e-12)
-    for partner in ("phases.0.atoms.0.biso", "phases.0.distortion_modes.modes.3.amplitude"):
+    for partner in ("phases.0.atoms.Ti.biso", "phases.0.distortion_modes.modes.3.amplitude"):
         # a Gram matrix whose partner column nearly repeats mode 0's
         j = PATHS.index(partner)
         v = rng.normal(size=(len(PATHS), 40))
@@ -993,7 +993,7 @@ def test_after_a_restart_each_row_reads_the_restarted_fits_covariance(seed, monk
 
 def _record():
     row = _row("A", -1.0, 0.5).model_copy(update={
-        "collinearity": 0.97, "collinearity_partners": [("phases.0.atoms.0.biso", 0.9)]})
+        "collinearity": 0.97, "collinearity_partners": [("phases.0.atoms.Ti.biso", 0.9)]})
     nested = DistortionBlockTests(tests=[row], reduced_to=[K["A"], K["D"]])
     return DistortionBlockTests(
         tests=[row],

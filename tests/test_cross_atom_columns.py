@@ -33,7 +33,7 @@ from tests.test_structural_hoist import count_site_expansions
 
 #: C (atom 1) and N (atom 3) are general positions, O (atom 2) is general
 #: and anisotropic; ``_structure``'s P2₁/c
-C_DOFS = tuple(f"phases.0.atoms.1.dof.{k}" for k in range(3))
+C_DOFS = tuple(f"phases.0.atoms.C.dof.{k}" for k in range(3))
 
 
 @pytest.fixture(autouse=True)
@@ -73,23 +73,23 @@ def cross_atom_state(*, ties: bool = True, dispersion: bool = True,
     table.set_vary(["*"], False)
     if ties:
         for k in range(3):
-            table.set_tie(f"phases.0.atoms.3.dof.{k}", AffineTie.identity(C_DOFS[k]))
+            table.set_tie(f"phases.0.atoms.N.dof.{k}", AffineTie.identity(C_DOFS[k]))
         table.add_parameter(f"{VAR_PREFIX}D", 0.0, vary=True, lo=-1.0, hi=1.0)
-        table.set_tie("phases.0.atoms.2.dof.0", AffineTie(
+        table.set_tie("phases.0.atoms.O.dof.0", AffineTie(
             terms=((f"{VAR_PREFIX}D", 1.0),), const=0.0))
-        table.set_tie("phases.0.atoms.2.adp.0", AffineTie(
+        table.set_tie("phases.0.atoms.O.adp.0", AffineTie(
             terms=((f"{VAR_PREFIX}D", 0.01),),
-            const=float(table.entries[table._paths["phases.0.atoms.2.adp.0"]].value)))
+            const=float(table.entries[table._paths["phases.0.atoms.O.adp.0"]].value)))
         table.add_parameter(f"{VAR_PREFIX}S", 0.6, vary=True, lo=0.0, hi=2.0)
-        table.set_tie("phases.0.atoms.1.biso", AffineTie.identity(f"{VAR_PREFIX}S"))
-        table.set_tie("phases.0.atoms.2.occ", AffineTie(
+        table.set_tie("phases.0.atoms.C.biso", AffineTie.identity(f"{VAR_PREFIX}S"))
+        table.set_tie("phases.0.atoms.O.occ", AffineTie(
             terms=((f"{VAR_PREFIX}S", 0.5),), const=0.7))
         table.refresh_ties()
         free = C_DOFS
     else:
-        free = (*C_DOFS, *(f"phases.0.atoms.3.dof.{k}" for k in range(3)),
-                "phases.0.atoms.2.dof.0", "phases.0.atoms.2.adp.0",
-                "phases.0.atoms.1.biso", "phases.0.atoms.2.occ")
+        free = (*C_DOFS, *(f"phases.0.atoms.N.dof.{k}" for k in range(3)),
+                "phases.0.atoms.O.dof.0", "phases.0.atoms.O.adp.0",
+                "phases.0.atoms.C.biso", "phases.0.atoms.O.occ")
     for glob in free:
         assert table.set_vary([glob], True), glob
     table.apply_to_models(structure, ins)
@@ -120,7 +120,8 @@ def _claimed(monkeypatch) -> list[int]:
 def _row_column(model, values, bases, q: str) -> np.ndarray:
     """∂y_calc/∂p_q for one site row, by the single-atom kernel (no cache)."""
     m = LS._SITE_ROW_PATH.match(q)
-    ip, j, name = int(m.group(1)), int(m.group(2)), m.group(3)
+    ip, name = int(m.group(1)), m.group(3)
+    j = model.phases[ip].atom_bases.index(q.rpartition(".")[0])
     if name in ("x", "y", "z"):
         e = np.zeros(3)
         e[("x", "y", "z").index(name)] = 1.0
@@ -215,7 +216,7 @@ def test_a_tied_column_is_the_sum_of_its_untied_columns():
     Jf = _make_jacobian(free_model, free)(theta_f)
     for k in range(3):
         want = (Jf[:, free.free_paths.index(C_DOFS[k])]
-                + Jf[:, free.free_paths.index(f"phases.0.atoms.3.dof.{k}")])
+                + Jf[:, free.free_paths.index(f"phases.0.atoms.N.dof.{k}")])
         got = Jt[:, tied.free_paths.index(C_DOFS[k])]
         assert np.linalg.norm(got - want) <= 1e-12 * np.linalg.norm(want), k
 
@@ -254,7 +255,7 @@ def test_a_reach_past_the_site_rows_takes_the_peak_chain(monkeypatch):
                           intensity=np.zeros_like(grid).tolist())
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    table.set_tie("phases.0.atoms.3.dof.0", AffineTie.identity(C_DOFS[0]))
+    table.set_tie("phases.0.atoms.N.dof.0", AffineTie.identity(C_DOFS[0]))
     table.set_tie("phases.0.cell.c",
                   AffineTie(terms=((C_DOFS[0], 0.01),), const=7.8))
     table.refresh_ties()

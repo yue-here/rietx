@@ -290,7 +290,7 @@ def test_unreachable_globs_separate_absent_from_held():
     A Le Bail project's ``biso`` is *present and held*, and the reason is
     ``held_because`` verbatim rather than a guess between three possibilities.
     """
-    held = {"phases.0.atoms.0.biso":
+    held = {"phases.0.atoms.La.biso":
             "force-fixed by the intensity mode (lebail/pawley)",
             "phases.0.cell.a": ""}
 

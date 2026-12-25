@@ -137,7 +137,7 @@ def _rel(y, y_ref) -> float:
 
 def _dof_value(result, k: int) -> float:
     return next(p.value for p in result.parameters
-                if p.path == f"phases.0.atoms.0.moment.dof{k}")
+                if p.path == f"phases.0.atoms.Mn.moment.dof{k}")
 
 
 def _dof0(result) -> float:
@@ -294,7 +294,7 @@ def test_a_minimum_on_the_symmetric_direction_is_not_pushed_off(cw_seed11, beta0
             CompiledModel.moment_grad_supported = real
         # every entry, so the row still reports an azimuth no stage freed
         azimuth = next(p.value for p in ref.parameters()
-                       if p.path == "phases.0.atoms.0.moment.dof2")
+                       if p.path == "phases.0.atoms.Mn.moment.dof2")
         zeroed = {q for st in result.stages
                   for t in (st.moment_angle_tests or []) if t.zeroed
                   for q in t.paths}
@@ -314,7 +314,7 @@ def test_a_minimum_on_the_symmetric_direction_is_not_pushed_off(cw_seed11, beta0
         assert result.status == "converged", message
     assert abs(a[1]) < 0.1 * AZIMUTH_SIGMA, message
     for _result, _azimuth, zeroed in (a, b):
-        assert "phases.0.atoms.0.moment.dof2" in zeroed, message
+        assert "phases.0.atoms.Mn.moment.dof2" in zeroed, message
 
 
 # --------------------------------------------------------------------------
@@ -358,7 +358,7 @@ def test_the_joint_path_writes_back_the_moment_it_fitted(monkeypatch):
     # compile the table's frames alone makes the two readings agree, but in a
     # frame orthonormal at β = 103°, where the modulus is not |m|
     esd = next(p.stderr for p in result.parameters
-               if p.path == "phases.0.atoms.0.moment.dof0")
+               if p.path == "phases.0.atoms.Mn.moment.dof0")
     cell = ref.fitted_structures[0].phases[0].cell.lengths_angles()
     assert abs(moment_magnitude(m0, cell) - abs(dofs[0])) < 0.1 * esd
 
@@ -374,22 +374,22 @@ def _table(beta, m=TRUE_M, **kw):
 
 def _components(table):
     by = {e.path: e.value for e in table.entries}
-    return np.array([by[f"phases.0.atoms.0.moment.{n}"]
+    return np.array([by[f"phases.0.atoms.Mn.moment.{n}"]
                      for n in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z")])
 
 
 def _dofs(table):
     by = {e.path: e.value for e in table.entries}
-    return np.array([by[f"phases.0.atoms.0.moment.dof{k}"] for k in range(3)])
+    return np.array([by[f"phases.0.atoms.Mn.moment.dof{k}"] for k in range(3)])
 
 
 def test_reframe_keeps_the_components_and_moves_the_dofs():
     structure, table = _table(103.0)
     before = _components(table)
     structure.phases[0].cell.beta.value = 101.0
-    assert table.reframe_moments(structure) == ["phases.0.atoms.0"]
+    assert table.reframe_moments(structure) == ["phases.0.atoms.Mn"]
     cell = structure.phases[0].cell.lengths_angles()
-    frame = table.moment_frames()["phases.0.atoms.0"]
+    frame = table.moment_frames()["phases.0.atoms.Mn"]
     np.testing.assert_array_equal(
         frame, moment_frame(np.eye(3, dtype=int), cell))
     np.testing.assert_allclose(_components(table), before, atol=1e-14)
@@ -415,12 +415,12 @@ def test_reframe_keeps_a_zero_moment_s_angles():
     """Components that are all zero carry no direction, so the DOFs stay put."""
     structure, table = _table(103.0)
     for e in table.entries:
-        if e.path == "phases.0.atoms.0.moment.dof0":
+        if e.path == "phases.0.atoms.Mn.moment.dof0":
             e.value = 0.0
     table._rebuild()
     angles = _dofs(table)[1:].copy()
     structure.phases[0].cell.beta.value = 101.0
-    assert table.reframe_moments(structure) == ["phases.0.atoms.0"]
+    assert table.reframe_moments(structure) == ["phases.0.atoms.Mn"]
     np.testing.assert_array_equal(_dofs(table)[1:], angles)
 
 
@@ -473,8 +473,8 @@ def _two_site_table(beta, ties=False):
     instrument = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.25)
     table = ParameterTable(structure, instrument)
     if ties:
-        table.set_tie("phases.0.atoms.1.moment.dof0",
-                      AffineTie(terms=(("phases.0.atoms.0.moment.dof0", 1.0),)))
+        table.set_tie("phases.0.atoms.Mn2.moment.dof0",
+                      AffineTie(terms=(("phases.0.atoms.Mn.moment.dof0", 1.0),)))
     return structure, table
 
 
@@ -482,16 +482,16 @@ def test_reframe_leaves_a_tied_moment_dof_to_its_source():
     """Two sites with tied moduli, and a β that moves: the tied entry follows its
     source, so the write-back and the compile hold one moment for it."""
     structure, table = _two_site_table(103.0, ties=True)
-    table.set_vary(["phases.0.atoms.0.moment.dof*"], True)
+    table.set_vary(["phases.0.atoms.Mn.moment.dof*"], True)
     structure.phases[0].cell.beta.value = 98.0
     assert len(table.reframe_moments(structure)) == 2
     by = {e.path: e.value for e in table.entries}
-    mu_a = by["phases.0.atoms.0.moment.dof0"]
-    assert by["phases.0.atoms.1.moment.dof0"] == mu_a
+    mu_a = by["phases.0.atoms.Mn.moment.dof0"]
+    assert by["phases.0.atoms.Mn2.moment.dof0"] == mu_a
     # the components written back are those the compile decodes: B's frame, its
     # re-seeded angles and the *source's* modulus
     decoded = table.decode(table.x0())
-    for base in ("phases.0.atoms.0", "phases.0.atoms.1"):
+    for base in ("phases.0.atoms.Mn", "phases.0.atoms.Mn2"):
         dofs = [decoded[f"{base}.moment.dof{k}"] for k in range(3)]
         expect = moment_from_dofs(table.moment_frames()[base], dofs)
         got = [by[f"{base}.moment.crystalaxis_{n}"] for n in "xyz"]
@@ -504,7 +504,7 @@ def test_a_shared_moment_over_a_per_histogram_cell_is_refused():
     structure = rx.Structure(phases=[_phase(103.0)])
     from rietx.params.multi import MultiParameterTable, SharingMap
 
-    with pytest.raises(ValueError, match="moment of phases.0.atoms.0 is shared"):
+    with pytest.raises(ValueError, match="moment of phases.0.atoms.Mn is shared"):
         MultiParameterTable(structure, instruments,
                             sharing=SharingMap(per_histogram=["phases.*.cell.*"]))
     # positive arms: the moment per-pattern as well, or the default sharing

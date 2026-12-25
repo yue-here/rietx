@@ -39,8 +39,8 @@ from tests.test_gui_layout_browser import _retype_line  # noqa: E402
 
 pytestmark = pytest.mark.xdist_group("gui-in-flight")
 
-BISO = "phases.0.atoms.0.biso"
-OTHER = "phases.0.atoms.1.biso"
+BISO = "phases.0.atoms.La.biso"
+OTHER = "phases.0.atoms.B.biso"
 STRAIN = "phases.0.gauss_strain"
 
 
@@ -364,7 +364,7 @@ def test_text_typed_during_an_apply_is_an_edit_of_the_new_text(page, served, ans
     client.patch("/api/params", {"values": {BISO: round(_value(client, BISO) + 0.01, 3)}})
     biso, late = round(_value(client, BISO) + 0.21, 3), round(_value(client, STRAIN) + 0.001, 4)
     text = _text(page)
-    _retype_line(page, text.locator(".cm-line", has_text="atoms.0.biso"), f"atoms.0.biso {biso}")
+    _retype_line(page, text.locator(".cm-line", has_text="atoms.La.biso"), f"atoms.La.biso {biso}")
     _sync(page, "edited")
     held = Held(page, "**/api/textdoc", "PUT", answered=answered,
                 only=lambda r: '"validate_only":false' in (r.post_data or "").replace(" ", ""))

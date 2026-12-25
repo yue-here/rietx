@@ -50,7 +50,7 @@ COEFFS = ((1.0, 0.0), (1.0, 0.0), (2.0, 0.0), (1.0, 0.5))
 #: leaves it at the schema's 25.
 MASTER_MAX = 12.0
 
-BISOS = [f"phases.0.atoms.{j}.biso" for j in range(4)]
+BISOS = [f"phases.0.atoms.{label}.biso" for label in ("La", "B", "B2", "B3")]
 
 #: Every test refinement writes its obs/calc/diff for visual inspection
 #: (`tests/CLAUDE.md`), because Rwp hides a locally bad fit — and here the two
@@ -107,7 +107,7 @@ def four_site_pattern() -> PatternData:
 
 
 def dot_path_arm(*, master_max: float = 25.0) -> rx.Refinement:
-    """The constraint spelled with ``atoms.0.biso`` nominated as the master."""
+    """The constraint spelled with ``atoms.La.biso`` nominated as the master."""
     ref = rx.Refinement(*four_site_models(true=False, master_max=master_max))
     for j, (scale, offset) in enumerate(COEFFS):
         if j == 0:
@@ -168,10 +168,10 @@ def test_add_variable_refuses_a_name_a_glob_could_not_reach(ref):
 
 def test_remove_variable_refuses_under_a_dependent_and_names_it(ref):
     ref.add_variable("A", 0.7, min=0.0, max=25.0)
-    ref.tie("phases.0.atoms.0.biso", "vars.A")
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.0\.biso"):
+    ref.tie("phases.0.atoms.La.biso", "vars.A")
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.La\.biso"):
         ref.remove_variable("A")
-    ref.untie("phases.0.atoms.0.biso")
+    ref.untie("phases.0.atoms.La.biso")
     assert ref.remove_variable("A") == "vars.A"
     assert "vars.A" not in {r.path for r in ref.parameters()}
     with pytest.raises(ValueError, match="no variable named"):
@@ -182,23 +182,23 @@ def test_remove_variable_refuses_under_a_dependent_and_names_it(ref):
 def test_tie_takes_several_sources_and_scale_multiplies_every_term(ref):
     ref.add_variable("A", 0.4, min=0.0, max=25.0)
     ref.add_variable("C", 0.3, min=0.0, max=25.0)
-    ref.tie("phases.0.atoms.0.biso", {"vars.A": 1.0, "vars.C": 1.0})
+    ref.tie("phases.0.atoms.La.biso", {"vars.A": 1.0, "vars.C": 1.0})
     rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.atoms.0.biso"].tie.terms == [("vars.A", 1.0), ("vars.C", 1.0)]
-    assert rows["phases.0.atoms.0.biso"].value == pytest.approx(0.7)
+    assert rows["phases.0.atoms.La.biso"].tie.terms == [("vars.A", 1.0), ("vars.C", 1.0)]
+    assert rows["phases.0.atoms.La.biso"].value == pytest.approx(0.7)
 
     # the pair-sequence spelling, and scale on every term
-    ref.tie("phases.0.atoms.1.biso", [("vars.A", 1.0), ("vars.C", 2.0)], scale=2.0)
-    tie = {r.path: r for r in ref.parameters()}["phases.0.atoms.1.biso"].tie
+    ref.tie("phases.0.atoms.B.biso", [("vars.A", 1.0), ("vars.C", 2.0)], scale=2.0)
+    tie = {r.path: r for r in ref.parameters()}["phases.0.atoms.B.biso"].tie
     assert tie.terms == [("vars.A", 2.0), ("vars.C", 4.0)]
 
 
 def test_a_repeated_source_is_refused_rather_than_summed(ref):
     ref.add_variable("A", 0.4, min=0.0, max=25.0)
     with pytest.raises(ValueError, match="appears twice"):
-        ref.tie("phases.0.atoms.0.biso", [("vars.A", 1.0), ("vars.A", 2.0)])
+        ref.tie("phases.0.atoms.La.biso", [("vars.A", 1.0), ("vars.A", 2.0)])
     with pytest.raises(ValueError, match="at least one source"):
-        ref.tie("phases.0.atoms.0.biso", {})
+        ref.tie("phases.0.atoms.La.biso", {})
 
 
 # ------------------------------------------------------------- the chain rule
@@ -214,20 +214,20 @@ def test_a_variable_may_follow_variables_and_a_model_path_may_not(ref):
     ref.add_variable("C", 0.3, min=0.0, max=25.0)
     ref.add_variable("B", 0.0, min=0.0, max=25.0)
     ref.tie("vars.B", {"vars.A": 1.0, "vars.C": 1.0})
-    ref.tie("phases.0.atoms.0.biso", "vars.B")     # follows a tied variable
+    ref.tie("phases.0.atoms.La.biso", "vars.B")     # follows a tied variable
     ref.set_vary(["vars.A", "vars.C"], True)
 
     table = ref._working_table()
     paths = [e.path for e in table.entries]
     C, d = table.constraint_block()
-    row = C.toarray()[paths.index("phases.0.atoms.0.biso")]
+    row = C.toarray()[paths.index("phases.0.atoms.La.biso")]
     columns = dict(zip(table.free_paths, row, strict=True))
     assert columns["vars.A"] == 1.0 and columns["vars.C"] == 1.0
-    assert d[paths.index("phases.0.atoms.0.biso")] == 0.0
-    assert {e.path: e.value for e in table.entries}["phases.0.atoms.0.biso"] == 0.7
+    assert d[paths.index("phases.0.atoms.La.biso")] == 0.0
+    assert {e.path: e.value for e in table.entries}["phases.0.atoms.La.biso"] == 0.7
 
     with pytest.raises(ValueError, match="carries no freedom of its own"):
-        ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
+        ref.tie("phases.0.atoms.B.biso", "phases.0.atoms.La.biso")
 
 
 def test_a_cycle_between_variables_is_refused(ref):
@@ -396,7 +396,7 @@ def test_the_parameter_count_drops_by_the_number_of_dependents(ref, pattern):
     assert freed == before + 2
 
     ref.add_variable("B_all", 0.7, min=0.0, max=25.0, vary=True)
-    for path in ("phases.0.atoms.0.biso", "phases.0.atoms.1.biso"):
+    for path in ("phases.0.atoms.La.biso", "phases.0.atoms.B.biso"):
         ref.tie(path, "vars.B_all")
     after = ref._working_table().free_paths
     assert len(after) == freed - 2 + 1
@@ -435,8 +435,8 @@ def test_a_variable_survives_a_history_checkout_with_its_parameter_count(
     before = ref.history.head
 
     ref.add_variable("B_all", 0.7, min=0.0, max=25.0, vary=True)
-    ref.tie("phases.0.atoms.0.biso", "vars.B_all")
-    ref.tie("phases.0.atoms.1.biso", "vars.B_all", scale=2.0)
+    ref.tie("phases.0.atoms.La.biso", "vars.B_all")
+    ref.tie("phases.0.atoms.B.biso", "vars.B_all", scale=2.0)
     declared = ref.history.head
     n_with = len(ref._working_table().free_paths)
 
@@ -447,7 +447,7 @@ def test_a_variable_survives_a_history_checkout_with_its_parameter_count(
     ref.checkout(declared)
     rows = {r.path: r for r in ref.parameters()}
     assert rows["vars.B_all"].vary
-    assert rows["phases.0.atoms.1.biso"].tie.terms == [("vars.B_all", 2.0)]
+    assert rows["phases.0.atoms.B.biso"].tie.terms == [("vars.B_all", 2.0)]
     assert len(ref._working_table().free_paths) == n_with
 
 
@@ -460,22 +460,22 @@ def test_a_set_variable_node_renders_an_api_call_that_runs(ref, pattern):
     # a one-entry dict *is* a one-source tie, and renders as the spelling that
     # says so; only a genuinely multi-source tie takes the mapping form, which
     # is the call WP-1119 gave the verb and the comment it replaced
-    ref.tie("phases.0.atoms.0.biso", {"vars.B_all": 1.0})
-    ref.tie("phases.0.atoms.1.biso", {"vars.B_all": 1.0, "vars.B_extra": 2.0})
+    ref.tie("phases.0.atoms.La.biso", {"vars.B_all": 1.0})
+    ref.tie("phases.0.atoms.B.biso", {"vars.B_all": 1.0, "vars.B_extra": 2.0})
     calls = [n.action.api_call() for n in ref.history.nodes.values()
              if n.action.kind in ("set_variable", "set_tie")]
     assert calls == [
         "ref.add_variable('B_all', 0.7, vary=True, min=0.0, max=25.0)",
         "ref.add_variable('B_extra', 0.1, min=0.0, max=25.0)",
-        "ref.tie('phases.0.atoms.0.biso', 'vars.B_all')",
-        "ref.tie('phases.0.atoms.1.biso', "
+        "ref.tie('phases.0.atoms.La.biso', 'vars.B_all')",
+        "ref.tie('phases.0.atoms.B.biso', "
         "{'vars.B_all': 1.0, 'vars.B_extra': 2.0})",
     ]
     # the rendered calls run, and reproduce the state they describe
     replay = rx.Refinement(*perturbed_models())
     for call in calls:
         eval(compile(call, "<api_call>", "eval"), {"ref": replay, "rx": rx})
-    assert ({r.path: r for r in replay.parameters()}["phases.0.atoms.0.biso"]
+    assert ({r.path: r for r in replay.parameters()}["phases.0.atoms.La.biso"]
             .tie.terms == [("vars.B_all", 1.0)])
 
 
@@ -485,14 +485,14 @@ def test_a_variable_survives_a_history_file_round_trip(ref, pattern, tmp_path):
     ref.fit(pattern, plan=rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale"], max_iter=5)]))
     ref.add_variable("B_all", 0.7, min=0.0, max=25.0, vary=True)
-    ref.tie("phases.0.atoms.0.biso", "vars.B_all")
+    ref.tie("phases.0.atoms.La.biso", "vars.B_all")
     head = ref.history.head
 
     reloaded = rx.RefinementTree.load(path)
     state = reloaded[head].state
     assert state.variables["B_all"].value == 0.7
     assert state.variables["B_all"].max == 25.0
-    assert state.ties["phases.0.atoms.0.biso"].terms == [("vars.B_all", 1.0)]
+    assert state.ties["phases.0.atoms.La.biso"].terms == [("vars.B_all", 1.0)]
 
 
 def test_a_dependent_that_becomes_symmetry_tied_is_reported_and_dropped(ref):
@@ -636,8 +636,8 @@ def test_a_tie_holds_its_source_where_the_dependents_ceiling_is(four_site_patter
 #: LaB6's B site is 6f — one site-symmetry-allowed direction, so one DOF — and
 #: ``perturbed_models`` stores its x there.  The anchor is what every assertion
 #: below is written against: the coordinate the tie was declared over.
-B_X = "phases.0.atoms.1.x"
-B_DOF = "phases.0.atoms.1.dof.0"
+B_X = "phases.0.atoms.B.x"
+B_DOF = "phases.0.atoms.B.dof.0"
 B_X0 = 0.1993
 
 #: Ten write-throughs, which is WP-1432's acceptance.  The defect added the
@@ -736,13 +736,13 @@ def test_a_coordinate_dof_following_another_is_the_control(ref_two_sites):
     values the model stores.  This is the arm that stays bit-identical through
     the repair — the fix is about a source that does *not* reset.
     """
-    ref_two_sites.tie("phases.0.atoms.2.dof.0", B_DOF)
+    ref_two_sites.tie("phases.0.atoms.B2.dof.0", B_DOF)
     before = values(ref_two_sites)
 
     for _ in range(WRITE_THROUGHS):
         write_through(ref_two_sites)
         rows = values(ref_two_sites)
-        for path in (B_X, B_DOF, "phases.0.atoms.2.x", "phases.0.atoms.2.dof.0"):
+        for path in (B_X, B_DOF, "phases.0.atoms.B2.x", "phases.0.atoms.B2.dof.0"):
             assert rows[path] == before[path]
 
 
@@ -779,7 +779,7 @@ def test_a_second_fit_reports_what_the_first_one_did(ref, pattern):
 
 
 #: The antiphase pair: one variable, two sites, opposite signs.
-ANTIPHASE = ((B_DOF, 1.0), ("phases.0.atoms.2.dof.0", -1.0))
+ANTIPHASE = ((B_DOF, 1.0), ("phases.0.atoms.B2.dof.0", -1.0))
 
 #: What the pair is seeded at, and therefore what each site's displacement must
 #: read the moment both ties are declared.
@@ -904,7 +904,7 @@ def _lebail_fit(tied: bool):
     glob = "phases.*.atoms.*.biso"
     if tied:
         ref.add_variable("B", 0.7, min=0.0, max=25.0)
-        ref.tie("phases.0.atoms.0.biso", "vars.B")
+        ref.tie("phases.0.atoms.La.biso", "vars.B")
         glob = "vars.*"
     result = ref.fit(synthesize(), mode="lebail", plan=_lebail_plan(glob),
                      telemetry=False)
@@ -962,7 +962,7 @@ def test_a_column_driving_one_fixed_and_one_live_path_stays_free():
                         rx.Instrument.debye_scherrer(wavelength=WAVELENGTH),
                         history=False)
     ref.add_variable("M", 0.01, min=-1.0, max=1.0)
-    ref.tie("phases.0.atoms.0.biso", "vars.M", scale=10.0, offset=0.5)
+    ref.tie("phases.0.atoms.La.biso", "vars.M", scale=10.0, offset=0.5)
     ref.tie("instrument.zero_shift", "vars.M")
 
     result = ref.fit(synthesize(), mode="lebail",

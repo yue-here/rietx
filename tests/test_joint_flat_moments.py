@@ -30,7 +30,7 @@ from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import MagneticSymmetry, Moment
 
 LAM_X, LAM_N = 1.5406, 2.4
-BASE = "phases.0.atoms.0.moment"
+BASE = "phases.0.atoms.Mn.moment"
 CELLS = {"P m -3 m": (4.0, 4.0, 4.0, 90.0, 90.0, 90.0),
          "R -3 m:R": (4.0, 4.0, 4.0, 70.0, 70.0, 70.0),
          "P m m m": (4.0, 4.4, 5.0, 90.0, 90.0, 90.0)}
@@ -127,7 +127,7 @@ def test_the_joint_fit_holds_a_flat_rotation_across_two_angles():
     # the record #624 added, filled on this path too: the flat axis is [111]
     # in crystal-axis components, and the moment was turned onto its meridian
     stage = result.stages[-1]
-    site = "phases.0.atoms.0"
+    site = "phases.0.atoms.Mn"
     assert set(stage.moment_flat_axes) == {site}
     axis = np.asarray(stage.moment_flat_axes[site])
     # unit in the magCIF unit-vector metric, so the components are not 1/√3
@@ -210,7 +210,7 @@ def test_a_turn_after_the_solve_reads_the_answers_angle_not_the_stage_starts():
     started = psi(mtable.decode(stage_start)[0])
     assert abs(answer - started) > 1.0, "the solve must have moved the angle"
 
-    assert _turn_flat_axes_multi(models, mtable, axes) == ["phases.0.atoms.0"]
+    assert _turn_flat_axes_multi(models, mtable, axes) == ["phases.0.atoms.Mn"]
     # the turn is an unseen rotation about the axis: it keeps the angle to it
     for table in mtable.tables:
         assert psi(own(table)) == pytest.approx(answer, abs=1e-6)

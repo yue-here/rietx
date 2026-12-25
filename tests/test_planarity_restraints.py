@@ -223,7 +223,7 @@ def test_the_restraint_flattens_a_ring_the_data_hold_buckled():
     plan = RefinementPlan(stages=[
         Stage("scale", ["phases.*.scale", "instrument.background.*"], max_iter=50),
         Stage("xyz", ["phases.*.scale", "instrument.background.*",
-                      "phases.*.atoms.[0-5].dof.*"], max_iter=200)])
+                      "phases.*.atoms.C?.dof.*"], max_iter=200)])
     rms = {}
     for restrained in (False, True):
         ref = Refinement(_ring(0.15, restrained), ins, history=False)
@@ -332,7 +332,7 @@ def test_the_plan_end_names_a_pair_that_entered_from_outside_the_list(listed_o2)
     result = ref.fit(pattern, plan=RefinementPlan(stages=[
         Stage("scale", ["phases.*.scale", "instrument.background.*"], max_iter=50),
         Stage("xyz", ["phases.*.scale", "instrument.background.*",
-                      "phases.*.atoms.2.dof.0"], max_iter=100)]))
+                      "phases.*.atoms.O2.dof.0"], max_iter=100)]))
     li_o2 = abs(ref.structure.phases[0].atoms[2].x.value - 0.20) * 6.0
     assert li_o2 < 2.0, li_o2                     # the pair did enter r₀
     _save_fit_png(result, f"planarity_restraints_stale_{int(listed_o2)}")
@@ -374,7 +374,7 @@ def test_a_joint_fit_names_a_pair_that_entered_from_outside_the_list(listed_o2):
     result = joint.fit(patterns, telemetry=False, plan=RefinementPlan(stages=[
         Stage("scale", ["phases.*.scale", "instrument.background.*"], max_iter=50),
         Stage("xyz", ["phases.*.scale", "instrument.background.*",
-                      "phases.*.atoms.2.dof.0"], max_iter=100)]))
+                      "phases.*.atoms.O2.dof.0"], max_iter=100)]))
     li_o2 = abs(joint.fitted_structures[0].phases[0].atoms[2].x.value - 0.20) * 6.0
     assert li_o2 < 2.0, li_o2                     # the pair did enter r₀
     stale = [d for d in result.diagnostics if d.code == "RESTRAINT_PAIRS_STALE"]
@@ -486,7 +486,7 @@ def test_run_stage_names_a_pair_that_entered_from_outside_the_list():
     ref = Refinement(_li_o_o(2.3, False), ins, history=False)
     result = ref.run_stage(pattern, Stage(
         "xyz", ["phases.*.scale", "instrument.background.*",
-                "phases.*.atoms.2.dof.0"], max_iter=100))
+                "phases.*.atoms.O2.dof.0"], max_iter=100))
     stale = [d for d in result.diagnostics if d.code == "RESTRAINT_PAIRS_STALE"]
     assert len(stale) == 1 and stale[0].where == ["p Li1", "p O2"]
     _save_fit_png(result, "planarity_restraints_run_stage")
@@ -630,7 +630,7 @@ def _ring_plan():
     return RefinementPlan(stages=[
         Stage("scale", ["phases.*.scale", "instrument.background.*"], max_iter=50),
         Stage("xyz", ["phases.*.scale", "instrument.background.*",
-                      "phases.*.atoms.[0-5].dof.*"], max_iter=200),
+                      "phases.*.atoms.C?.dof.*"], max_iter=200),
         # c_w = 0 silences the rows without removing them
         Stage("silent", ["phases.*.scale", "instrument.background.*"], max_iter=20,
               restraint_weight_scale=0.0)])
@@ -682,7 +682,7 @@ def test_a_stale_contact_warns_where_a_coordinate_is_quoted(code):
     (row,) = [r for r in _audit.ROWS if r.name == code]
     reads_coordinates = {name for name, p in PURPOSES.items()
                          if p.depends != ("*",)
-                         and any(fnmatchcase("phases.0.atoms.0.x", g) for g in p.depends)}
+                         and any(fnmatchcase("phases.0.atoms.C1.x", g) for g in p.depends)}
     assert set(row.scope) == reads_coordinates
     d = Diagnostic(level="warning", code=code,
                    where=["p Li1", "p O2"], value=1.0, message="m", suggestion="s")
@@ -720,7 +720,7 @@ def test_a_run_that_moves_no_atom_and_no_cell_runs_no_contact_search(monkeypatch
     assert calls == []
     moved = ref.fit(pattern, plan=RefinementPlan(stages=[scale, Stage(
         "xyz", ["phases.*.scale", "instrument.background.*",
-                "phases.*.atoms.2.dof.0"], max_iter=100)]))
+                "phases.*.atoms.O2.dof.0"], max_iter=100)]))
     assert sorted(calls) == ["anti_bump_contact_keys", "stale_anti_bump_pairs"]
     assert [d.where for d in moved.diagnostics
             if d.code == "RESTRAINT_PAIRS_STALE"] == [["p Li1", "p O2"]]

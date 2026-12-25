@@ -114,10 +114,10 @@ def _no_su_rows(structure: rx.Structure) -> list:
 
     phase = structure.phases[0]
     paths = [f"cell.{n}" for n in ("a", "b", "c", "alpha", "beta", "gamma")]
-    for j, a in enumerate(phase.atoms):
-        paths += [f"atoms.{j}.{n}" for n in ("x", "y", "z", "occ")]
-        paths += ([f"atoms.{j}.biso"] if a.aniso is None
-                  else [f"atoms.{j}.{n}" for n in U_NAMES])
+    for a in phase.atoms:
+        paths += [f"atoms.{a.label}.{n}" for n in ("x", "y", "z", "occ")]
+        paths += ([f"atoms.{a.label}.biso"] if a.aniso is None
+                  else [f"atoms.{a.label}.{n}" for n in U_NAMES])
     return [RefinedParameter(path=f"phases.0.{p}", value=0.0) for p in paths]
 
 

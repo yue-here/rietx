@@ -335,7 +335,7 @@ def test_a_view_spells_its_own_rows_as_a_single_fit_does(two_patterns):
     Layer 2's freed-parameter rows), so a view carrying ``pattern.1.…`` missed
     them, and carried pattern 0's rows beside its own.
     """
-    biso = "phases.0.atoms.0.biso"
+    biso = "phases.0.atoms.La.biso"
     structure, instruments = perturbed_inputs()
     ref = JointRefinement(
         structure, instruments,
@@ -514,9 +514,9 @@ def _one_stage(patterns, turn_on, *, declare=None):
 
 @pytest.mark.parametrize("path, says", [
     # test_params_surface's four, on the same LaB6: B on 6f, La on 1a
-    ("phases.0.atoms.1.x", "follows phases.0.atoms.1.dof.0"),
-    ("phases.0.atoms.1.y", "is fixed by symmetry or by the model"),
-    ("phases.0.atoms.0.z", "is fixed by symmetry or by the model"),
+    ("phases.0.atoms.B.x", "follows phases.0.atoms.B.dof.0"),
+    ("phases.0.atoms.B.y", "is fixed by symmetry or by the model"),
+    ("phases.0.atoms.La.z", "is fixed by symmetry or by the model"),
     ("phases.0.cell.b", "follows phases.0.cell.a"),
 ])
 def test_a_joint_plan_naming_a_fixed_literal_says_so(two_patterns, path, says):
@@ -539,7 +539,7 @@ def test_a_joint_plan_naming_a_fixed_literal_says_so(two_patterns, path, says):
 
 
 @pytest.mark.parametrize("turn_on", [
-    ["phases.0.atoms.1.dof.*"],
+    ["phases.0.atoms.B.dof.*"],
     ["phases.*.atoms.*.x"],
     ["instrument.geometry.sample_displacement"],
     ["phases.0.cell.a", "phases.0.cell.b"],
@@ -568,16 +568,16 @@ def test_a_per_histogram_row_is_reported_on_its_own_histogram(two_patterns):
 
 def test_a_joint_site_glob_that_frees_nothing_says_so(two_patterns):
     """Issue #896's glob on a joint fit (WP-2028): La sits on 1a, every
-    coordinate fixed, so ``…atoms.0.dof.*`` matches nothing in any pattern.
+    coordinate fixed, so ``…atoms.La.dof.*`` matches nothing in any pattern.
     The glob matched no row anywhere, so ``STAGE_FREED_NOTHING`` stays silent
     and this is the one finding."""
-    result = _one_stage(two_patterns, ["phases.0.atoms.0.dof.*"])
+    result = _one_stage(two_patterns, ["phases.0.atoms.La.dof.*"])
     (found,) = _codes(result, "STAGE_PATH_NOT_FREE")
-    assert found.where == ["phases.0.atoms.0.dof.*"]
+    assert found.where == ["phases.0.atoms.La.dof.*"]
     assert found.message == (
-        "Stage 'only' asked for phases.0.atoms.0.dof.*, which matches no "
+        "Stage 'only' asked for phases.0.atoms.La.dof.*, which matches no "
         "parameter, so nothing was freed for it in every pattern. Every "
-        "coordinate of phases.0.atoms.0 is fixed by its site symmetry, so the "
+        "coordinate of phases.0.atoms.La is fixed by its site symmetry, so the "
         "site has no dof rows.")
     assert not _codes(result, "STAGE_FREED_NOTHING")
 
@@ -588,19 +588,19 @@ def test_a_scoped_site_glob_is_answered_as_the_glob_addresses_it(two_patterns):
     site matches no row, since a shared row goes by its bare name alone, and
     the fix names that bare glob."""
     declare = Declaration(per_pattern=["phases.0.atoms.*"])
-    scoped = _one_stage(two_patterns, ["pattern.1.phases.0.atoms.1.?"],
+    scoped = _one_stage(two_patterns, ["pattern.1.phases.0.atoms.B.?"],
                         declare=declare)
     (found,) = _codes(scoped, "STAGE_PATH_NOT_FREE")
     assert found.message.endswith("so nothing was freed for it in pattern 1.")
-    assert "(pattern.1.phases.0.atoms.1.x, " in found.message
-    assert found.suggestion == ("Free pattern.1.phases.0.atoms.1.dof.* "
-                                "(pattern.1.phases.0.atoms.1.dof.0) instead.")
+    assert "(pattern.1.phases.0.atoms.B.x, " in found.message
+    assert found.suggestion == ("Free pattern.1.phases.0.atoms.B.dof.* "
+                                "(pattern.1.phases.0.atoms.B.dof.0) instead.")
 
-    shared = _one_stage(two_patterns, ["pattern.1.phases.0.atoms.1.dof.*"])
+    shared = _one_stage(two_patterns, ["pattern.1.phases.0.atoms.B.dof.*"])
     (found,) = _codes(shared, "STAGE_PATH_NOT_FREE")
     assert "matches no parameter" in found.message
-    assert found.suggestion == ("Free phases.0.atoms.1.dof.* "
-                                "(phases.0.atoms.1.dof.0) instead.")
+    assert found.suggestion == ("Free phases.0.atoms.B.dof.* "
+                                "(phases.0.atoms.B.dof.0) instead.")
 
 
 def test_a_scoped_fix_follows_the_rows_it_frees(two_patterns):
@@ -610,9 +610,9 @@ def test_a_scoped_fix_follows_the_rows_it_frees(two_patterns):
     ref = JointRefinement(structure, instruments, declare=Declaration(
         per_pattern=["phases.*.atoms.*.dof.*"]))
     (found,) = _joint_site_globs(
-        [Stage("only", ["pattern.1.phases.0.atoms.1.?"])], ref.mtable)
-    assert found.suggestion == ("Free pattern.1.phases.0.atoms.1.dof.* "
-                                "(pattern.1.phases.0.atoms.1.dof.0) instead.")
+        [Stage("only", ["pattern.1.phases.0.atoms.B.?"])], ref.mtable)
+    assert found.suggestion == ("Free pattern.1.phases.0.atoms.B.dof.* "
+                                "(pattern.1.phases.0.atoms.B.dof.0) instead.")
 
 
 def test_a_caller_tie_is_spared_by_the_joint_plan_reads():
@@ -622,8 +622,8 @@ def test_a_caller_tie_is_spared_by_the_joint_plan_reads():
     structure, instruments = perturbed_inputs()
     ref = JointRefinement(structure, instruments)
     ref.add_variable("b", 0.5)
-    ref.tie("phases.0.atoms.1.biso", "vars.b")
-    for glob in ("phases.0.atoms.1.bis?", "phases.0.atoms.1.biso"):
+    ref.tie("phases.0.atoms.B.biso", "vars.b")
+    for glob in ("phases.0.atoms.B.bis?", "phases.0.atoms.B.biso"):
         stages = [Stage("only", [glob])]
         assert not (_joint_site_globs(stages, ref.mtable)
                     + _joint_fixed_literals(stages, ref.mtable))
@@ -631,8 +631,8 @@ def test_a_caller_tie_is_spared_by_the_joint_plan_reads():
 
 def test_a_joint_site_glob_that_frees_its_site_stays_silent(two_patterns):
     declare = Declaration(per_pattern=["phases.0.atoms.*"])
-    for turn_on, dec in ((["phases.0.atoms.1.dof.*"], None),
-                         (["pattern.1.phases.0.atoms.1.dof.*"], declare)):
+    for turn_on, dec in ((["phases.0.atoms.B.dof.*"], None),
+                         (["pattern.1.phases.0.atoms.B.dof.*"], declare)):
         assert not _codes(_one_stage(two_patterns, turn_on, declare=dec),
                           "STAGE_PATH_NOT_FREE")
 
@@ -660,13 +660,13 @@ def _biso_fit(patterns, b0, b1, *, per_histogram=True):
 
 @pytest.mark.parametrize("b0, b1, code, where", [
     # the WP's test: the bad value in pattern 1 alone
-    (0.5, -0.5, "BISO_NEGATIVE", ["pattern.1.phases.0.atoms.0.biso"]),
-    (0.5, 60.0, "BISO_UNUSUALLY_LARGE", ["pattern.1.phases.0.atoms.0.biso"]),
+    (0.5, -0.5, "BISO_NEGATIVE", ["pattern.1.phases.0.atoms.La.biso"]),
+    (0.5, 60.0, "BISO_UNUSUALLY_LARGE", ["pattern.1.phases.0.atoms.La.biso"]),
     # the positive arm: pattern 0 alone, which main already read
-    (-0.5, 0.5, "BISO_NEGATIVE", ["pattern.0.phases.0.atoms.0.biso"]),
+    (-0.5, 0.5, "BISO_NEGATIVE", ["pattern.0.phases.0.atoms.La.biso"]),
     # both: one finding per path, so two here
-    (-0.5, -0.4, "BISO_NEGATIVE", ["pattern.0.phases.0.atoms.0.biso",
-                                   "pattern.1.phases.0.atoms.0.biso"]),
+    (-0.5, -0.4, "BISO_NEGATIVE", ["pattern.0.phases.0.atoms.La.biso",
+                                   "pattern.1.phases.0.atoms.La.biso"]),
 ], ids=["negative-in-1", "large-in-1", "negative-in-0", "negative-in-both"])
 def test_a_specimen_guard_fires_on_the_histogram_that_holds_the_value(
         two_patterns, b0, b1, code, where):
@@ -679,7 +679,7 @@ def test_a_specimen_guard_fires_on_the_histogram_that_holds_the_value(
 def test_a_shared_biso_is_named_once_and_a_clean_pair_names_nothing(two_patterns):
     shared = _biso_fit(two_patterns, -0.5, -0.5, per_histogram=False)
     (found,) = _codes(shared, "BISO_NEGATIVE")
-    assert found.where == ["phases.0.atoms.0.biso"]
+    assert found.where == ["phases.0.atoms.La.biso"]
     clean = _biso_fit(two_patterns, 0.5, 0.5)
     assert not _codes(clean, "BISO_NEGATIVE")
     assert not _codes(clean, "BISO_UNUSUALLY_LARGE")
@@ -715,7 +715,7 @@ def test_a_shared_biso_is_tested_against_the_loosest_cell(two_patterns):
     assert not _codes(admitted, "BISO_UNUSUALLY_LARGE")
     past = _shared_biso_two_cells(two_patterns, 400.0, 1.5)
     (found,) = _codes(past, "BISO_UNUSUALLY_LARGE")
-    assert found.where == ["phases.0.atoms.0.biso"]
+    assert found.where == ["phases.0.atoms.La.biso"]
     assert "loosest of 2" in found.message
     assert "pattern 1" in found.message
 
@@ -950,7 +950,7 @@ def test_the_ridge_exclusion_reads_the_displacement_columns_refine_does(
         leaf, ridge_phases, fires):
     from rietx.joint import _per_pattern_hold_diagnostics
 
-    held = [f"pattern.0.phases.0.atoms.0.{leaf}"]
+    held = [f"pattern.0.phases.0.atoms.La.{leaf}"]
     stages, table, structure = _hold_stub(held, ridge_phases, 3)
     assert bool(_per_pattern_hold_diagnostics(stages, table, structure)) is fires
 
@@ -963,12 +963,12 @@ def test_an_adp_site_is_scoped_by_the_columns_that_move_it():
     from rietx.joint import _row_shared, _specimen_path
 
     per_adp = NS(sharing=SharingMap(per_histogram=["phases.*.atoms.*.adp.*"]))
-    assert _specimen_path(per_adp, 1, "phases.0.atoms.0") == "pattern.1.phases.0.atoms.0"
+    assert _specimen_path(per_adp, 1, "phases.0.atoms.La") == "pattern.1.phases.0.atoms.La"
     plain = NS(sharing=SharingMap())
-    assert _specimen_path(plain, 1, "phases.0.atoms.0") == "phases.0.atoms.0"
+    assert _specimen_path(plain, 1, "phases.0.atoms.La") == "phases.0.atoms.La"
     # a follower row is its source's, not its own name's
-    u11 = NS(path="phases.0.atoms.0.u11",
-             tie=NS(terms=(("phases.0.atoms.0.adp.0", 1.0),)))
+    u11 = NS(path="phases.0.atoms.La.u11",
+             tie=NS(terms=(("phases.0.atoms.La.adp.0", 1.0),)))
     assert not _row_shared(per_adp, u11)
     assert _row_shared(plain, u11)
     assert _row_shared(plain, NS(path="phases.0.cell.a", tie=None))
@@ -987,11 +987,11 @@ def test_an_occupancy_above_one_in_one_histograms_copy_is_named(two_patterns):
             instruments, declare=declare)
         return ref.fit(two_patterns, plan=RefinementPlan(stages=[
             Stage("occ", ["phases.*.scale", "instrument.background.*",
-                          "phases.0.atoms.0.occ"], max_iter=2)]))
+                          "phases.0.atoms.La.occ"], max_iter=2)]))
 
     own = fit(Declaration(per_pattern=["phases.0.atoms.*.occ"]))
     (found,) = _codes(own, "OCCUPANCY_ABOVE_ONE")
-    assert found.where == ["pattern.1.phases.0.atoms.0.occ"]
+    assert found.where == ["pattern.1.phases.0.atoms.La.occ"]
     assert "pattern 1" in found.message
 
 
@@ -1153,7 +1153,7 @@ def test_every_joint_parameter_row_round_trips_through_the_joint_names(declare):
             assert set(r.tie.sources) <= set(paths), r.path
         assert r.esd is None            # no fit yet
     # shared once, per-pattern once per pattern
-    assert paths.count("phases.0.atoms.0.biso") == 1
+    assert paths.count("phases.0.atoms.La.biso") == 1
     assert "instrument.zero_shift" not in paths
     assert {"pattern.0.instrument.zero_shift", "pattern.1.instrument.zero_shift"} <= set(paths)
     if declare is PER_A:

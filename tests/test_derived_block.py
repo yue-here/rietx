@@ -149,9 +149,9 @@ def _build_block(flip=False, r0=None, origin=(0.31, 0.42, 0.27), restraint=False
     outs = []
     for i in range(len(tmpl)):
         for c in "xyz":
-            e = table.entries[table._paths[f"phases.0.atoms.{i}.{c}"]]
+            e = table.entries[table._paths[f"phases.0.atoms.B{i}.{c}"]]
             e.tie, e.locked, e.vary = None, True, False
-            outs.append(f"phases.0.atoms.{i}.{c}")
+            outs.append(f"phases.0.atoms.B{i}.{c}")
     table._rebuild()
     block = _PoseBlock(
         tmpl, np.eye(3) if r0 is None else r0,
@@ -268,7 +268,7 @@ def test_decode_applies_the_block_and_commit_keeps_it_rigid():
     values = table.decode(theta)
     tmpl = _c6br_template()
     m = np.asarray(cartesian_frame(CELL))
-    xyz = np.array([[values[f"phases.0.atoms.{i}.{c}"] for c in "xyz"]
+    xyz = np.array([[values[f"phases.0.atoms.B{i}.{c}"] for c in "xyz"]
                     for i in range(len(tmpl))])
     cart = (m @ xyz.T).T
     for i in range(len(tmpl)):
@@ -278,7 +278,7 @@ def test_decode_applies_the_block_and_commit_keeps_it_rigid():
     table.commit(theta)
     for i in range(len(tmpl)):
         for c in "xyz":
-            p = f"phases.0.atoms.{i}.{c}"
+            p = f"phases.0.atoms.B{i}.{c}"
             assert table.entries[table._paths[p]].value == values[p]
 
 
@@ -293,7 +293,7 @@ def test_body_esds_equal_central_fd_chain_and_a_planted_sign_fails():
     cov = corr * np.outer(s, s)
     var_fd = np.einsum("ij,jk,ik->i", jac_fd, cov, jac_fd)
     esd = table.stderr_physical(theta, s, corr)
-    body_rows = [f"phases.0.atoms.{i}.{c}" for i in range(7) for c in "xyz"]
+    body_rows = [f"phases.0.atoms.B{i}.{c}" for i in range(7) for c in "xyz"]
     for p in body_rows:
         i = table._paths[p]
         assert esd[p] == pytest.approx(math.sqrt(var_fd[i]), rel=1e-9), p
@@ -311,7 +311,7 @@ def test_physical_covariance_uses_the_local_jacobian():
     table, _ = _with_block()
     theta = _theta_at(table)
     s, corr = _random_covariance(len(theta))
-    paths = ["phases.0.atoms.6.x", "phases.0.atoms.6.y", "phases.0.atoms.7.x"]
+    paths = ["phases.0.atoms.B6.x", "phases.0.atoms.B6.y", "phases.0.atoms.Li.x"]
     jac_fd = _fd_jacobian(table, theta)[[table._paths[p] for p in paths]]
     expected = jac_fd @ (corr * np.outer(s, s)) @ jac_fd.T
     got = table.physical_covariance(theta, s, corr, paths)
@@ -330,16 +330,16 @@ def test_reach_is_declared_not_numeric():
     theta = table.x0()
     jac = table.local_jacobian(theta).toarray()
     rot0 = table.free_paths.index("phases.0.rigid_bodies.0.rotation.0")
-    pivot_rows = [table._paths[f"phases.0.atoms.0.{c}"] for c in "xyz"]
+    pivot_rows = [table._paths[f"phases.0.atoms.B0.{c}"] for c in "xyz"]
     assert np.all(jac[pivot_rows, rot0] == 0.0)          # numerically still
     reach = table.column_reach()["phases.0.rigid_bodies.0.rotation.0"]
-    assert {f"phases.0.atoms.0.{c}" for c in "xyz"} <= set(reach)
+    assert {f"phases.0.atoms.B0.{c}" for c in "xyz"} <= set(reach)
     assert len([p for p in reach if ".atoms." in p]) == 21
     moving = set(table.moving_paths)
-    assert {f"phases.0.atoms.{i}.{c}" for i in range(7) for c in "xyz"} <= moving
+    assert {f"phases.0.atoms.B{i}.{c}" for i in range(7) for c in "xyz"} <= moving
     # the cell reaches every body row (the cell is live in the map)
     assert set(table.column_reach()["phases.0.cell.a"]) >= {
-        f"phases.0.atoms.{i}.{c}" for i in range(7) for c in "xyz"}
+        f"phases.0.atoms.B{i}.{c}" for i in range(7) for c in "xyz"}
     # entry_reach agrees with column_reach on every free path
     er = table.entry_reach()
     for p, rows in table.column_reach().items():
@@ -353,15 +353,15 @@ def test_unmeasured_column_blinds_the_body_rows():
     s = s.copy()
     s[table.free_paths.index("phases.0.rigid_bodies.0.rotation.1")] = np.inf
     esd = table.stderr_physical(theta, s, corr)
-    assert "phases.0.atoms.3.x" not in esd           # absent, never zero
-    assert "phases.0.atoms.7.x" in esd               # the free Li is untouched
+    assert "phases.0.atoms.B3.x" not in esd           # absent, never zero
+    assert "phases.0.atoms.Li.x" in esd               # the free Li is untouched
 
 
 def test_set_tie_refuses_a_derived_or_locked_source():
     table, _ = _with_block()
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.7\.x.*phases\.0\.atoms\.2\.x"):
-        table.set_tie("phases.0.atoms.7.x",
-                      AffineTie(terms=(("phases.0.atoms.2.x", 1.0),)))
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.Li\.x.*phases\.0\.atoms\.B2\.x"):
+        table.set_tie("phases.0.atoms.Li.x",
+                      AffineTie(terms=(("phases.0.atoms.B2.x", 1.0),)))
     s = Structure(phases=[Phase(
         name="cub", space_group="F m -3 m", cell=Cell.cubic(5.43),
         atoms=[Atom(label="Si", species="Si", x=Parameter(value=0.0),
@@ -369,8 +369,8 @@ def test_set_tie_refuses_a_derived_or_locked_source():
                Atom(label="Li", species="Li", x=Parameter(value=0.1),
                     y=Parameter(value=0.2), z=Parameter(value=0.3))])])
     plain = ParameterTable(s, LAB)
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.1\.occ.*phases\.0\.cell\.alpha"):
-        plain.set_tie("phases.0.atoms.1.occ",
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.Li\.occ.*phases\.0\.cell\.alpha"):
+        plain.set_tie("phases.0.atoms.Li.occ",
                       AffineTie(terms=(("phases.0.cell.alpha", 0.01),)))
 
 
@@ -383,23 +383,23 @@ def test_set_tie_refuses_a_source_tied_onto_a_derived_or_locked_row():
     out empty: frozen, with no error.
     """
     table, _ = _with_block()
-    table.entries[table._paths["phases.0.atoms.7.y"]].tie = AffineTie(
-        terms=(("phases.0.atoms.2.x", 1.0),))
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.7\.y.*derived row "
-                                         r"'phases\.0\.atoms\.2\.x'"):
-        table.set_tie("phases.0.atoms.7.z",
-                      AffineTie(terms=(("phases.0.atoms.7.y", 1.0),)))
+    table.entries[table._paths["phases.0.atoms.Li.y"]].tie = AffineTie(
+        terms=(("phases.0.atoms.B2.x", 1.0),))
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.Li\.y.*derived row "
+                                         r"'phases\.0\.atoms\.B2\.x'"):
+        table.set_tie("phases.0.atoms.Li.z",
+                      AffineTie(terms=(("phases.0.atoms.Li.y", 1.0),)))
     s = Structure(phases=[Phase(
         name="cub", space_group="F m -3 m", cell=Cell.cubic(5.43),
         atoms=[Atom(label="Li", species="Li", x=Parameter(value=0.1),
                     y=Parameter(value=0.2), z=Parameter(value=0.3))])])
     plain = ParameterTable(s, LAB)
-    plain.entries[plain._paths["phases.0.atoms.0.occ"]].tie = AffineTie(
+    plain.entries[plain._paths["phases.0.atoms.Li.occ"]].tie = AffineTie(
         terms=(("phases.0.cell.alpha", 0.01),))
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.0\.occ.*locked row "
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.Li\.occ.*locked row "
                                          r"'phases\.0\.cell\.alpha'"):
-        plain.set_tie("phases.0.atoms.0.biso",
-                      AffineTie(terms=(("phases.0.atoms.0.occ", 1.0),)))
+        plain.set_tie("phases.0.atoms.Li.biso",
+                      AffineTie(terms=(("phases.0.atoms.Li.occ", 1.0),)))
 
 
 def test_add_derived_refuses_an_unlocked_output():
@@ -409,7 +409,7 @@ def test_add_derived_refuses_an_unlocked_output():
 
     class _One(DerivedBlock):
         inputs = ("phases.0.rigid_bodies.0.origin.x",)
-        outputs = ("phases.0.atoms.2.x",)          # the free Li: not locked
+        outputs = ("phases.0.atoms.Li.x",)          # the free Li: not locked
 
         def evaluate(self, x):
             return np.asarray(x)
@@ -467,7 +467,7 @@ def test_traced_decode_applies_the_block_and_matches_the_local_jacobian():
     theta = _theta_at(table)
     xp = resolve_backend("jax")
     decode = make_traced_decode(table, xp)
-    body = [f"phases.0.atoms.{i}.{c}" for i in range(7) for c in "xyz"]
+    body = [f"phases.0.atoms.B{i}.{c}" for i in range(7) for c in "xyz"]
     with active(xp):
         th = xp.asarray(theta)
         traced = decode(th)
@@ -504,9 +504,9 @@ def test_column_extras_read_the_declared_reach_not_c():
                  "phases.0.rigid_bodies.0.rotation.1",
                  "phases.0.cell.a"):
         got = set(extras[table.free_paths.index(path)])
-        assert {f"phases.0.atoms.{i}.{c}" for i in range(7) for c in "xyz"} <= got, path
+        assert {f"phases.0.atoms.B{i}.{c}" for i in range(7) for c in "xyz"} <= got, path
     # the free Li is not a body row: nothing extra on its own column
-    assert extras[table.free_paths.index("phases.0.atoms.7.dof.0")] == ["phases.0.atoms.7.x"]
+    assert extras[table.free_paths.index("phases.0.atoms.Li.dof.0")] == ["phases.0.atoms.Li.x"]
 
 
 def test_restraint_rows_of_the_analytic_jacobian_chain_through_the_block():
@@ -737,7 +737,7 @@ def test_a_follower_tied_to_the_target_and_to_another_parameter_is_refused():
     table = ParameterTable(structure, ins)
     table.add_parameter("vars.c0", 4.15, vary=True)
     table.add_parameter("vars.k", 0.1, vary=True)
-    table.set_tie("phases.0.atoms.0.biso",
+    table.set_tie("phases.0.atoms.La.biso",
                   AffineTie(terms=(("phases.0.cell.a", 1.0), ("vars.k", 1.0))))
     with pytest.raises(ValueError, match="tied to 'phases.0.cell.a' and to another"):
         table.add_expression("phases.0.cell.a", "c0", variables={"c0": "vars.c0"})

@@ -115,8 +115,8 @@ def values_of(structure: Structure, instrument: Instrument) -> dict:
         for k in ("a", "b", "c", "alpha", "beta", "gamma"):
             v[f"phases.{ip}.cell.{k}"] = getattr(ph.cell, k).value
         v[f"phases.{ip}.scale"] = ph.scale.value
-        for j, at in enumerate(ph.atoms):
-            b = f"phases.{ip}.atoms.{j}."
+        for at in ph.atoms:
+            b = f"phases.{ip}.atoms.{at.label}."
             v[b + "x"], v[b + "y"], v[b + "z"] = at.x.value, at.y.value, at.z.value
             v[b + "occ"], v[b + "biso"] = at.occ.value, at.biso.value
     return v
@@ -370,12 +370,12 @@ def test_the_batched_scatter_equals_the_reflection_loop_bit_for_bit():
 # ----------------------------------------------------------------------
 # D. the synthetic round trip -- the positive arm
 # ----------------------------------------------------------------------
-RECOVER_FREE = ["phases.0.scale", "phases.0.cell.a", "phases.0.atoms.0.biso",
+RECOVER_FREE = ["phases.0.scale", "phases.0.cell.a", "phases.0.atoms.Si1.biso",
                 "instrument.source.tzero", P + "alpha1", P + "beta0",
                 P + "sig1", "instrument.background.c0",
                 "instrument.background.c1", "instrument.background.c2"]
 RECOVER_BOUNDS = {"phases.0.scale": (0.0, np.inf),
-                  "phases.0.atoms.0.biso": (0.0, 5.0),
+                  "phases.0.atoms.Si1.biso": (0.0, 5.0),
                   P + "alpha1": (1e-9, 10.0), P + "beta0": (1e-4, 1.0),
                   P + "sig1": (0.0, 1e5),
                   "instrument.source.tzero": (-400.0, 400.0),
@@ -408,7 +408,7 @@ def _recover(pattern, *, a0, tzero0, scale0, lorentz_power=4.0, rounds=3,
     v = None
     for _ in range(rounds):
         st = silicon(a=(v["phases.0.cell.a"] if v else a0),
-                     biso=(v["phases.0.atoms.0.biso"] if v else 0.5),
+                     biso=(v["phases.0.atoms.Si1.biso"] if v else 0.5),
                      scale=(v["phases.0.scale"] if v else scale0))
         ins = bank(profile=(dict(PROFILE) if v is None
                             else {n: v[P + n] for n in PROF_NAMES}),
@@ -464,7 +464,7 @@ def test_a_perturbed_start_recovers_the_generating_parameters():
     v, r, chi2, esd = _recover(pattern, a0=SI_A * 1.005, tzero0=TZERO + 20.0,
                                scale0=2.0 * SCALE)
     truth = {"phases.0.cell.a": SI_A, "phases.0.scale": SCALE,
-             "phases.0.atoms.0.biso": 0.5,
+             "phases.0.atoms.Si1.biso": 0.5,
              "instrument.source.tzero": TZERO,
              P + "alpha1": PROFILE["alpha1"], P + "beta0": PROFILE["beta0"],
              P + "sig1": PROFILE["sig1"]}
@@ -507,8 +507,8 @@ def test_a_wrong_lorentz_exponent_is_visible_in_the_fit(power):
     print(f"\n  arm E(i) d^{power:g}: Rwp {r_good:.4f} -> {r_bad:.4f}, "
           f"a {good['phases.0.cell.a']:.7f} -> {bad['phases.0.cell.a']:.7f} "
           f"+- {esd_bad['phases.0.cell.a']:.1e} ({dev:.1f} esd from the "
-          f"generating value), Biso {good['phases.0.atoms.0.biso']:.3f} -> "
-          f"{bad['phases.0.atoms.0.biso']:.3f}")
+          f"generating value), Biso {good['phases.0.atoms.Si1.biso']:.3f} -> "
+          f"{bad['phases.0.atoms.Si1.biso']:.3f}")
     assert r_bad > 1.5 * r_good or dev > 3.0
 
 

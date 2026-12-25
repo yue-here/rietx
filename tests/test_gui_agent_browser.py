@@ -617,10 +617,10 @@ def test_an_agent_reads_the_zoom_and_the_row_the_person_has(window):
     lo, hi = _view_is(state, graph="pattern", two_theta=any).two_theta
     assert 30 < lo < hi < 100
 
-    atom = page.locator("tr[data-atom='phases.0.atoms.0']")
+    atom = page.locator("tr[data-atom='phases.0.atoms.CA1']")
     atom.locator("td").nth(2).click()  # its Wyckoff letter, which is no control
     expect(atom).to_have_attribute("aria-selected", "true")
-    _view_is(state, two_theta=(lo, hi), selected=["phases.0.atoms.0"])
+    _view_is(state, two_theta=(lo, hi), selected=["phases.0.atoms.CA1"])
     # the person goes to their agent's window to ask about it
     cdp = page.context.new_cdp_session(page)
     cdp.send("Emulation.setFocusEmulationEnabled", {"enabled": False})
@@ -628,7 +628,7 @@ def test_an_agent_reads_the_zoom_and_the_row_the_person_has(window):
     other.bring_to_front()
     page.wait_for_function("!document.hasFocus()")
     time.sleep(0.6)  # past the page's own wait, so a cleared row would be told
-    _view_is(state, selected=["phases.0.atoms.0"])
+    _view_is(state, selected=["phases.0.atoms.CA1"])
     expect(atom).to_have_attribute("aria-selected", "true")
     other.close()
     page.bring_to_front()
@@ -677,7 +677,7 @@ def test_an_agent_reads_the_atom_the_point_and_the_peak_picked_on_a_graph(window
     assert bar.count(), "no atom under any click"
     atom, = _view_is(state, graph="structure", selected=any).selected
     assert atom.startswith("phases.0.atoms.") and f"{atom}.x" in paths
-    label = session.project.refinement.structure.phases[0].atoms[int(atom.split(".")[-1])].label
+    label = atom.split(".")[-1]
     assert label in bar.inner_text()
 
     page.locator("button.mbtn.wf").click()
@@ -706,8 +706,7 @@ def test_a_selection_an_undo_removes_is_not_told(window):
     session, state, page = window
     _fit_on_screen(session, page)
     page.get_by_role("tab", name="Parameters", exact=True).click()
-    n = len(session.project.refinement.structure.phases[0].atoms)
-    new = f"phases.0.atoms.{n}"
+    new = "phases.0.atoms.O9"
     page.get_by_role("button", name="fluorapatite actions", exact=True).click()
     page.get_by_role("menuitem", name="Add atom").click()
     form = page.locator('form[aria-label="Add an atom"]')
@@ -733,7 +732,7 @@ def test_a_selected_atom_an_agent_removes_meanwhile_is_not_told(window):
     _choose(page, "Auto")
     page.get_by_role("tab", name="Parameters", exact=True).click()
     atoms = session.project.refinement.structure.phases[0].atoms
-    last = f"phases.0.atoms.{len(atoms) - 1}"
+    last = f"phases.0.atoms.{atoms[-1].label}"
     row = page.locator(f"tr[data-atom='{last}']")
     row.locator("td").nth(2).click()
     _view_is(state, selected=[last])
@@ -760,14 +759,14 @@ def test_the_person_sees_what_the_agent_sees_and_withholds_it(window):
     session, state, page = window
     _fit_on_screen(session, page)
     _drag(page, 0.3, 0.5)
-    rows = [page.locator(f"tr[data-atom='phases.0.atoms.{k}']") for k in (0, 1)]
     labels = [a.label for a in session.project.refinement.structure.phases[0].atoms]
+    rows = [page.locator(f"tr[data-atom='phases.0.atoms.{label}']") for label in labels[:2]]
     rows[0].locator("td").nth(2).click()
     line = page.locator("footer .sees .words")
     time.sleep(0.6)  # past the page's own wait
     expect(line).to_have_count(0)  # no agent is attached
 
-    lo, hi = _view_is(state, selected=["phases.0.atoms.0"]).two_theta
+    lo, hi = _view_is(state, selected=["phases.0.atoms.CA1"]).two_theta
     zoom = f"{lo:.1f}–{hi:.1f}° 2θ"
     expect(line).to_have_text(f"Agent sees: {zoom}, atom {labels[0]}")
     keep = page.get_by_role("button", name="Withhold from the agent")
@@ -785,7 +784,7 @@ def test_the_person_sees_what_the_agent_sees_and_withholds_it(window):
     rows[0].locator("td").nth(2).click()
     _view_is(state, selected=None)
     rows[1].locator("td").nth(2).click()
-    _view_is(state, two_theta=None, selected=["phases.0.atoms.1"])
+    _view_is(state, two_theta=None, selected=["phases.0.atoms.CA2"])
     expect(line).to_have_text(f"Agent sees: atom {labels[1]}, range withheld")
 
     # a narrow bar shortens the words and keeps the × whole

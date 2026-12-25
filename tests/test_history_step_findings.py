@@ -259,7 +259,7 @@ def _rows(diagnostics) -> list[tuple]:
 #: row, and spend their budget: four findings no step's state could give back.
 FAULTS = [("scales", ["phases.*.scale", "instrument.background.*"]),
           ("cells", ["phases.0.cell.a", "phases.0.cell.b_", "instrument.zero_shift"]),
-          ("widths", ["instrument.profile.w", "phases.0.atoms.0.x"])]
+          ("widths", ["instrument.profile.w", "phases.0.atoms.La.x"])]
 
 
 @pytest.fixture(scope="module")
@@ -268,7 +268,7 @@ def faulty():
     ref = rx.Refinement(*perturbed_models())
     ref.hold("instrument.zero_shift")
     ref.add_variable("idle", 0.5)
-    ref.tie("phases.0.atoms.1.biso", "vars.idle")
+    ref.tie("phases.0.atoms.B.biso", "vars.idle")
     plan = rx.PlanSpec(stages=[
         rx.StageSpec(name=n, turn_on=t, max_iter=1 if n == "cells" else 100)
         for n, t in FAULTS])

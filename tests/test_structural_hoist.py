@@ -291,7 +291,7 @@ def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
     """
     calls = count_site_expansions(monkeypatch, globals())
     counts = {}
-    for name, free in (("one", ("phases.0.atoms.1.dof.0",)),
+    for name, free in (("one", ("phases.0.atoms.C.dof.0",)),
                        ("all", ("phases.0.atoms.*.dof.*", "phases.0.atoms.*.adp.*"))):
         model, table = _model_and_table(True, free)
         jacobian = _make_jacobian(model, table)

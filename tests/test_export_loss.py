@@ -146,7 +146,7 @@ def test_axial_divergence_is_written_as_s_l_d_l_and_named(tmp_path):
     (lambda st, i: setattr(st.phases[0], "extinction", rx.Parameter(value=50.0, min=0.0)),
      "phases.0.extinction", "warning"),
     (lambda st, i: setattr(st.phases[0].atoms[0].occ, "value", 0.5),
-     "phases.0.atoms.0.occ", "info"),
+     "phases.0.atoms.A0.occ", "info"),
     (lambda st, i: setattr(i.geometry, "mu_t", 0.4), "instrument.geometry", "warning"),
     (lambda st, i: setattr(i, "zero_shift", rx.Parameter(value=0.01)),
      "instrument.zero_shift", "warning"),
@@ -279,7 +279,7 @@ def test_an_anisotropic_site_is_written_as_its_equivalent_biso():
         from_structure(st, instrument=_xray(1.54))
     d = []
     text = from_structure(st, instrument=_xray(1.54), diagnostics=d, strict=False)
-    assert [x.where for x in _changed(d)] == [["phases.0.atoms.0.aniso"]]
+    assert [x.where for x in _changed(d)] == [["phases.0.atoms.A0.aniso"]]
     atom = next(line for line in text.splitlines() if line.startswith("A0 "))
     b = 8 * math.pi**2 * u_equivalent(u6, st.phases[0].cell.lengths_angles())
     assert float(atom.split()[5]) == pytest.approx(b, rel=1e-9)
@@ -323,7 +323,7 @@ def test_a_rhombohedral_phase_keeps_its_texture_axis_and_its_aniso_site(tmp_path
         write_fullprof_pcr(rx.Structure(phases=[phase]), out)
     d = []
     write_fullprof_pcr(rx.Structure(phases=[phase]), out, diagnostics=d, strict=False)
-    assert ["phases.0.atoms.0.aniso"] in [x.where for x in _changed(d)]
+    assert ["phases.0.atoms.M1.aniso"] in [x.where for x in _changed(d)]
 
 
 # --- the export dialog's compact form (WP-2378) -------------------------------
@@ -342,7 +342,7 @@ def test_a_lost_setting_is_recorded_for_the_dialog_only_while_collecting():
                         message="m", setting="Exact Voigt peak shape",
                         instead="as TCH pseudo-Voigt")
         # exact for the other program, declined only by rietx's reader: no line
-        setting_changed(False, notes, "refused", where="phases.0.atoms.0.occ",
+        setting_changed(False, notes, "refused", where="phases.0.atoms.Fe1.occ",
                         message="m", level="info")
     assert losses == [Loss(("instrument.profile.shape",), "Exact Voigt peak shape",
                            "as TCH pseudo-Voigt")]
@@ -1008,7 +1008,7 @@ def test_fullprof_names_an_occupancy_flag_on_a_restated_phase():
     from_structure(st, instrument=_xray(1.54), diagnostics=d)
     assert "FULLPROF_RHOMBOHEDRAL_RESTATED" in [n.code for n in d]
     (note,) = [n for n in _not_written(d) if "refine flag" in n.message]
-    assert note.where == ["phases.0.atoms.0.occ"]
+    assert note.where == ["phases.0.atoms.Al.occ"]
 
 
 def _flag_note(diagnostics):
@@ -1149,7 +1149,7 @@ def test_a_bare_p1_list_names_the_flags_it_holds(tmp_path):
     (held,) = note()
     assert held.code == "TOPAS_FIELD_NOT_WRITTEN"
     assert "@" not in (tmp_path / "a.inp").read_text(encoding="utf-8")
-    assert {"phases.0.cell.a", "phases.0.atoms.0.moment.dof0"} <= set(held.where)
+    assert {"phases.0.cell.a", "phases.0.atoms.Fe1.moment.dof0"} <= set(held.where)
     assert note(scale="rietx") == []
 
 

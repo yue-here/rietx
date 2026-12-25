@@ -66,26 +66,26 @@ def test_site_dofs_wired_from_symmetry():
     table = ParameterTable(make_lab6(), Instrument.debye_scherrer(wavelength=0.4139))
     paths = {e.path: e for e in table.entries}
     # La 1a: fully fixed, no DOFs, coordinates locked against globs
-    assert paths["phases.0.atoms.0.x"].locked
-    assert "phases.0.atoms.0.dof.0" not in paths
+    assert paths["phases.0.atoms.La.x"].locked
+    assert "phases.0.atoms.La.dof.0" not in paths
     # B 6f (x, ½, ½): exactly one DOF; x tied to it, y and z locked
-    assert "phases.0.atoms.1.dof.0" in paths
-    assert "phases.0.atoms.1.dof.1" not in paths
-    assert paths["phases.0.atoms.1.x"].tie is not None
-    assert paths["phases.0.atoms.1.y"].locked
+    assert "phases.0.atoms.B.dof.0" in paths
+    assert "phases.0.atoms.B.dof.1" not in paths
+    assert paths["phases.0.atoms.B.x"].tie is not None
+    assert paths["phases.0.atoms.B.y"].locked
     assert not table.set_vary(["phases.0.atoms.*.x"], True)  # tied/locked: no hits
-    assert table.set_vary(["phases.0.atoms.*.dof.*"], True) == ["phases.0.atoms.1.dof.0"]
+    assert table.set_vary(["phases.0.atoms.*.dof.*"], True) == ["phases.0.atoms.B.dof.0"]
 
 
 def test_rutile_o_site_shares_one_dof():
     table = ParameterTable(make_rutile(), Instrument.debye_scherrer(wavelength=1.5406))
     paths = {e.path: e for e in table.entries}
-    assert "phases.0.atoms.1.dof.0" in paths
-    assert "phases.0.atoms.1.dof.1" not in paths
-    x, y = paths["phases.0.atoms.1.x"], paths["phases.0.atoms.1.y"]
-    assert x.tie.terms == (("phases.0.atoms.1.dof.0", 1.0),)
-    assert y.tie.terms == (("phases.0.atoms.1.dof.0", 1.0),)
-    assert paths["phases.0.atoms.1.z"].locked
+    assert "phases.0.atoms.O.dof.0" in paths
+    assert "phases.0.atoms.O.dof.1" not in paths
+    x, y = paths["phases.0.atoms.O.x"], paths["phases.0.atoms.O.y"]
+    assert x.tie.terms == (("phases.0.atoms.O.dof.0", 1.0),)
+    assert y.tie.terms == (("phases.0.atoms.O.dof.0", 1.0),)
+    assert paths["phases.0.atoms.O.z"].locked
 
 
 def test_vary_on_fixed_site_raises():
@@ -98,7 +98,7 @@ def test_vary_on_fixed_site_raises():
 def test_vary_flag_seeds_dof():
     structure = make_rutile(vary_coords=True)
     table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
-    assert "phases.0.atoms.1.dof.0" in table.free_paths
+    assert "phases.0.atoms.O.dof.0" in table.free_paths
 
 
 # -- stage-boundary write-back -----------------------------------------
@@ -110,7 +110,7 @@ def test_coordinate_write_back_survives_stage_boundary():
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    table.set_vary(["phases.0.atoms.1.dof.0"], True)
+    table.set_vary(["phases.0.atoms.O.dof.0"], True)
 
     theta = table.x0()
     theta[0] = 0.007  # displace the O site along [1, 1, 0]
@@ -134,8 +134,8 @@ def test_coordinate_write_back_survives_stage_boundary():
     # a fresh table re-anchors at the committed position (θ = 0)
     table2 = ParameterTable(structure, ins)
     v = table2.decode(table2.x0())
-    assert v["phases.0.atoms.1.x"] == pytest.approx(RUTILE_OX + 0.007, abs=1e-12)
-    assert v["phases.0.atoms.1.dof.0"] == 0.0
+    assert v["phases.0.atoms.O.x"] == pytest.approx(RUTILE_OX + 0.007, abs=1e-12)
+    assert v["phases.0.atoms.O.dof.0"] == 0.0
 
 
 # -- round trip --------------------------------------------------------
@@ -156,7 +156,7 @@ def test_round_trip_rutile_coordinate(tmp_path):
     assert result.statistics.gof < 1.3
 
     o = ref.fitted_structure.phases[0].atoms[1]
-    x_par = result.parameter("phases.0.atoms.1.x")
+    x_par = result.parameter("phases.0.atoms.O.x")
     assert x_par.stderr is not None and x_par.stderr > 0
     assert o.x.value == pytest.approx(RUTILE_OX, abs=max(5 * x_par.stderr, 5e-4))
     assert o.y.value == o.x.value  # constraint held through the whole run

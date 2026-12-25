@@ -294,8 +294,8 @@ def test_k0_the_planted_width_comes_back_with_a_wide_esd_not_a_small_one(arms):
     the same specimen and counts, and it covers the planted value."""
     w0 = _rows(arms["k0_broad"])["phases.0.magnetic_lor_size"]
     wh = _rows(arms["kh_broad"])["phases.0.magnetic_lor_size"]
-    m0 = _rows(arms["k0_broad"])["phases.0.atoms.0.moment.dof0"]
-    mh = _rows(arms["kh_broad"])["phases.0.atoms.0.moment.dof0"]
+    m0 = _rows(arms["k0_broad"])["phases.0.atoms.Cr.moment.dof0"]
+    mh = _rows(arms["kh_broad"])["phases.0.atoms.Cr_1.moment.dof0"]
     print(f"k=0 size {w0.value:.4f}+-{w0.stderr:.4f}, k=1/2 +-{wh.stderr:.4f} "
           f"({w0.stderr / wh.stderr:.1f}x); |d|/esd "
           f"{abs(w0.value - TRUTH_SIZE) / w0.stderr:.2f}; moment "
@@ -337,7 +337,7 @@ def test_each_regime_names_exactly_the_widths_it_cannot_measure(arms, arm):
 def test_k0_without_the_width_the_moment_is_biased_low(arms):
     """The moment pays for the width at k = 0 too: 25 % low, at least 8.1
     esd over the 30 scratch draws."""
-    m = _rows(arms["k0_held"])["phases.0.atoms.0.moment.dof0"]
+    m = _rows(arms["k0_held"])["phases.0.atoms.Cr.moment.dof0"]
     bias = (TRUTH_M - abs(m.value)) / TRUTH_M
     print(f"k=0 held moment {abs(m.value):.3f}+-{m.stderr:.3f}, "
           f"{100 * bias:.1f} % low")

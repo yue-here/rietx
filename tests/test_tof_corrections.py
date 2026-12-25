@@ -601,8 +601,8 @@ def test_leaving_out_a_real_absorber_biases_biso_and_costs_rwp():
     with_it = _refit(cobalt(1.0), bank(capillary_radius_mm=CO_RADIUS_MM), data)
     without = _refit(cobalt(1.0), bank(), data)
 
-    b_with = {p.path: p for p in with_it.parameters}["phases.0.atoms.0.biso"]
-    b_without = {p.path: p for p in without.parameters}["phases.0.atoms.0.biso"]
+    b_with = {p.path: p for p in with_it.parameters}["phases.0.atoms.Co.biso"]
+    b_without = {p.path: p for p in without.parameters}["phases.0.atoms.Co.biso"]
 
     # recovered where the correction is in the model, biased low where it is not
     assert abs(b_with.value - generated_biso) < 3.0 * b_with.stderr
@@ -852,8 +852,8 @@ def test_leaving_out_a_real_extinction_biases_the_strongest_reflections():
     with_it = fit(start(TOF_EXT), free_ext=True)
     without = fit(start(0.0), free_ext=False)
 
-    b_with = {p.path: p for p in with_it.parameters}["phases.0.atoms.0.biso"]
-    b_without = {p.path: p for p in without.parameters}["phases.0.atoms.0.biso"]
+    b_with = {p.path: p for p in with_it.parameters}["phases.0.atoms.Si.biso"]
+    b_without = {p.path: p for p in without.parameters}["phases.0.atoms.Si.biso"]
     assert abs(b_with.value - generated_biso) < 5.0 * b_with.stderr
     assert abs(b_without.value - generated_biso) > 10.0 * b_without.stderr
     assert without.statistics.rwp > 1.5 * with_it.statistics.rwp

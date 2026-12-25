@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import _atom_paths
 from ..schemas.common import Diagnostic
 from ..schemas.pattern import is_tof_model
 from ..schemas.structure import MOMENT_FLOOR_MU_B
@@ -911,7 +912,7 @@ def _stationary_direction(structure, site: str, passed, rows, held) -> str | Non
         return None
     if any(is_variable_path(p) for p in passed.paths):
         return None
-    atom = phase.atoms[int(site.rsplit(".", 1)[1])]
+    atom = phase.atoms[_atom_paths.locate(site, structure.phases)[1]]
     if atom.moment is None:
         return None
     cell = phase.cell.lengths_angles()

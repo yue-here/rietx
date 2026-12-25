@@ -600,7 +600,7 @@ def test_findings_are_in_the_diagnostic_emission_order():
     r = GuardReport()
     narrow = GuardFinding.narrow_hump(
         "instrument.extra_components.0.fwhm", 0.2, 0.1, 30.0)
-    large = GuardFinding.large_biso("phases.0.atoms.0.biso", 40.0, 20.0)
+    large = GuardFinding.large_biso("phases.0.atoms.La.biso", 40.0, 20.0)
     r.narrow_humps = [narrow]
     r.large_biso = [large]
     flat = r.findings()
@@ -778,7 +778,7 @@ def test_a_hump_is_a_roughness_nuisance_too():
     assert _roughness_nuisance("instrument.extra_components.3.position", none)
     assert _roughness_nuisance("instrument.background.c2", none)
     assert _roughness_nuisance("phases.0.scale", none)
-    assert not _roughness_nuisance("phases.0.atoms.0.biso", none)
+    assert not _roughness_nuisance("phases.0.atoms.La.biso", none)
     assert not _roughness_nuisance(
         "instrument.geometry.surface_roughness.suortti_b", none)
 

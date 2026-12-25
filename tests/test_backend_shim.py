@@ -184,7 +184,7 @@ def _state_nac():
         "phases.0.cell.a", "phases.1.cell.a", "instrument.zero_shift",
         "instrument.profile.w", "instrument.profile.x",
         "phases.0.atoms.*.dof.*",
-        "phases.0.atoms.0.biso", "phases.1.atoms.0.biso",
+        "phases.0.atoms.Ca1.biso", "phases.1.atoms.Ca.biso",
     ])
     model = compile_model(structure, instrument, data, mode="rietveld",
                           two_theta_limits=(2.0, 24.0),
@@ -361,13 +361,13 @@ def _state_toy_restraints():
         BondRestraint(atom_i="Ti", atom_j="O", target=1.95, sigma=0.01),
         AngleRestraint(atom_i="O", atom_j="Ti", atom_k="O", target_deg=90.0, sigma=1.5,
                        op_index_i=0, op_index_k=1),
-        ValueRestraint(path="phases.0.atoms.1.occ", target=0.95, sigma=0.03),
+        ValueRestraint(path="phases.0.atoms.O.occ", target=0.95, sigma=0.03),
     ]
     instrument.background = BackgroundChebyshev.with_terms(4)
     table = ParameterTable(structure, instrument)
     _free(table, [
         "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale",
-        "phases.0.atoms.1.dof.0", "phases.0.atoms.1.occ",
+        "phases.0.atoms.O.dof.0", "phases.0.atoms.O.occ",
         "instrument.zero_shift", "instrument.background.*",
     ])
     model = compile_model(structure, instrument, pattern, mode="rietveld",
@@ -501,8 +501,8 @@ def _state_toy_anomalous():
     table = ParameterTable(structure, instrument)
     _free(table, [
         "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale",
-        "phases.0.atoms.*.dof.*", "phases.0.atoms.0.adp.*",
-        "phases.0.atoms.1.biso", "instrument.zero_shift",
+        "phases.0.atoms.*.dof.*", "phases.0.atoms.Zn.adp.*",
+        "phases.0.atoms.O.biso", "instrument.zero_shift",
         "instrument.background.*",
     ])
     model = compile_model(structure, instrument, pattern, mode="rietveld",
@@ -547,7 +547,7 @@ def _state_toy_roughness():
     table = ParameterTable(structure, instrument)
     _free(table, [
         "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale",
-        "phases.0.atoms.1.dof.0", "phases.0.atoms.0.biso",
+        "phases.0.atoms.O.dof.0", "phases.0.atoms.Ti.biso",
         "instrument.geometry.surface_roughness.*",
         "instrument.zero_shift", "instrument.background.*",
     ])

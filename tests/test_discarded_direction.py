@@ -262,12 +262,12 @@ def test_a_refined_value_with_no_esd_writes_an_unknown_su(tmp_path):
     ref = Refinement(structure, ins)
     for name in ("ba", "bb", "bc"):
         ref.add_variable(name, 0.15, vary=True)
-    ref.tie("phases.0.atoms.2.biso", {"vars.ba": 1.0, "vars.bb": 1.0, "vars.bc": 1.0})
+    ref.tie("phases.0.atoms.Gh.biso", {"vars.ba": 1.0, "vars.bb": 1.0, "vars.bc": 1.0})
     result = ref.fit(synthesize(), plan=RefinementPlan(stages=[
         Stage(name="scale+bkg", turn_on=["phases.*.scale", "instrument.background.*"]),
         Stage(name="cell", turn_on=["phases.*.cell.*", "vars.*"])]))
     rows = {p.path: p for p in result.parameters}
-    assert rows["phases.0.atoms.2.biso"].stderr is None
+    assert rows["phases.0.atoms.Gh.biso"].stderr is None
     assert rows["phases.0.cell.a"].stderr > 0.0
     ref.write_cif(tmp_path / "r.cif")
     block = gemmi.cif.read(str(tmp_path / "r.cif"))[0]

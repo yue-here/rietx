@@ -127,7 +127,7 @@ def test_bond_restraint_recovers_perturbed_coordinate():
     assert abs(row.deviation_over_sigma) < 3.0, "restraint left unsatisfied"
 
     o = ref.fitted_structure.phases[0].atoms[1]
-    x_par = result.parameter("phases.0.atoms.1.x")
+    x_par = result.parameter("phases.0.atoms.O.x")
     assert x_par.stderr is not None and x_par.stderr > 0
     assert o.x.value == pytest.approx(RUTILE_OX, abs=max(5 * x_par.stderr, 5e-4))
     assert o.y.value == o.x.value  # site-symmetry [110] tie held throughout
@@ -147,12 +147,12 @@ def test_bond_restraint_has_teeth():
     free = make_rutile(RUTILE_OX, vary_coords=True)
     free.phases[0].scale.value = 8e-3
     x_free = Refinement(free, ins, history=False).fit(
-        pattern, plan="mccusker_structural").parameter("phases.0.atoms.1.x").value
+        pattern, plan="mccusker_structural").parameter("phases.0.atoms.O.x").value
 
     pulled_struct = _rutile_with_bond(RUTILE_OX, target=_true_ti_o_bond() + 0.05, sigma=0.003)
     pulled_struct.phases[0].scale.value = 8e-3
     x_pulled = Refinement(pulled_struct, ins, history=False).fit(
-        pattern, plan="mccusker_structural").parameter("phases.0.atoms.1.x").value
+        pattern, plan="mccusker_structural").parameter("phases.0.atoms.O.x").value
     assert abs(x_pulled - x_free) > 1e-3, "restraint had no effect on the coordinate"
 
 
@@ -165,7 +165,7 @@ def test_restraint_jacobian_matches_fd_per_kind():
         BondRestraint(atom_i="A", atom_j="B", target=2.0, sigma=0.02, op_index=0),
         AngleRestraint(atom_i="B", atom_j="A", atom_k="C", target_deg=100.0, sigma=1.0,
                        op_index_i=0, op_index_k=0),
-        ValueRestraint(path="phases.0.atoms.1.occ", target=0.9, sigma=0.05),
+        ValueRestraint(path="phases.0.atoms.B.occ", target=0.9, sigma=0.05),
     ])
     model = compile_model(s, LAB, _blank(20.0, 90.0, 0.1), mode="rietveld",
                           moving_paths=set(table.moving_paths))
@@ -203,7 +203,7 @@ def test_data_row_statistics_bit_identical_to_no_restraint():
     s_r = make_rutile(RUTILE_OX, vary_coords=True)
     s_r.phases[0].restraints = [
         BondRestraint(atom_i="Ti", atom_j="O", target=1.90, sigma=0.01),
-        ValueRestraint(path="phases.0.atoms.1.occ", target=0.8, sigma=0.02)]
+        ValueRestraint(path="phases.0.atoms.O.occ", target=0.8, sigma=0.02)]
 
     m0 = compile_model(s0, LAB, pattern, mode="rietveld")
     mr = compile_model(s_r, LAB, pattern, mode="rietveld")
@@ -233,7 +233,7 @@ def test_schema_json_round_trip():
     s.phases[0].restraints += [
         AngleRestraint(atom_i="O", atom_j="Ti", atom_k="O", target_deg=90.0, sigma=2.0,
                        op_index_k=1, translation_k=(0, -1, 0)),
-        ValueRestraint(path="phases.0.atoms.1.occ", target=1.0, sigma=0.05)]
+        ValueRestraint(path="phases.0.atoms.O.occ", target=1.0, sigma=0.05)]
     back = Structure.model_validate_json(s.model_dump_json())
     assert back == s
     kinds = [type(r).__name__ for r in back.phases[0].restraints]
@@ -474,7 +474,7 @@ def _scaled_triclinic(c_w: float):
         BondRestraint(atom_i="A", atom_j="B", target=2.0, sigma=0.02, op_index=0),
         AngleRestraint(atom_i="B", atom_j="A", atom_k="C", target_deg=100.0, sigma=1.0,
                        op_index_i=0, op_index_k=0),
-        ValueRestraint(path="phases.0.atoms.1.occ", target=0.9, sigma=0.05),
+        ValueRestraint(path="phases.0.atoms.B.occ", target=0.9, sigma=0.05),
     ])
     model = compile_model(s, LAB, _blank(20.0, 90.0, 0.1), mode="rietveld",
                           moving_paths=set(table.moving_paths),
@@ -519,7 +519,7 @@ def test_identity_default_is_the_pre_schedule_row():
     target)/σ, the WP-0406 formula, with no √1.0 round trip in between."""
     s, table = _triclinic([
         BondRestraint(atom_i="A", atom_j="B", target=2.0, sigma=0.02, op_index=0),
-        ValueRestraint(path="phases.0.atoms.1.occ", target=0.9, sigma=0.05),
+        ValueRestraint(path="phases.0.atoms.B.occ", target=0.9, sigma=0.05),
     ])
     # compiled without the argument at all — the pre-WP-1074 call
     m = compile_model(s, LAB, _blank(20.0, 90.0, 0.1), mode="rietveld",
@@ -631,7 +631,7 @@ _SCHED_TRUE = {1: (0.2600, 0.1450, 0.1200), 2: (-0.1400, 0.2300, 0.1550)}
 #: direction it went, and starts of this size in other directions converge fine.
 _SCHED_START = {1: (0.545729, -0.212793, 0.178534),
                 2: (-0.219488, 0.166629, 0.124816)}
-_SCHED_FREE = ["phases.0.atoms.1.dof.*", "phases.0.atoms.2.dof.*"]
+_SCHED_FREE = ["phases.0.atoms.O1.dof.*", "phases.0.atoms.O2.dof.*"]
 
 
 def _sched_structure(coords, restraints=()) -> Structure:
@@ -711,7 +711,7 @@ def _sched_run(pattern, bonds, c_w_first, c_w_second):
 
 
 def _sched_coords(result):
-    return {i: np.array([result.parameter(f"phases.0.atoms.{i}.{c}").value
+    return {i: np.array([result.parameter(f"phases.0.atoms.O{i}.{c}").value
                          for c in "xyz"]) for i in _SCHED_TRUE}
 
 
@@ -800,7 +800,7 @@ def _every_kind_model():
     restraints = [
         BondRestraint(atom_i="C0", atom_j="C1", target=1.5, sigma=0.01),
         AngleRestraint(atom_i="C0", atom_j="C1", atom_k="C2", target_deg=109.5, sigma=1.0),
-        ValueRestraint(path="phases.0.atoms.4.occ", target=0.9, sigma=0.05),
+        ValueRestraint(path="phases.0.atoms.C4.occ", target=0.9, sigma=0.05),
         # active on both sides: 0–2 is ~2.4 Å, 0–4 ~3.7 Å
         TetherRestraint(atom_i="C0", atom_j="C2", max_distance=1.0, sigma=0.01),
         AntiBumpRestraint(atom_i="C0", atom_j="C4", min_distance=5.0, sigma=0.01),
@@ -949,7 +949,7 @@ def _joint_rutile(restraints, n: int = 2):
 
 def _o_x(result) -> float:
     return next(p.value for p in result.parameters
-                if p.path == "phases.0.atoms.1.x")
+                if p.path == "phases.0.atoms.O.x")
 
 
 def test_a_joint_fit_of_one_pattern_twice_is_the_single_fit():

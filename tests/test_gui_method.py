@@ -254,9 +254,10 @@ def test_a_row_held_since_is_not_ticked_again(opened, fitted):
     # set ``False`` and back to ``None``)
     ref.set_vary("phases.0.atoms.*.biso", False)
     ref.set_vary("phases.0.atoms.*.biso", None)
-    ref.hold("phases.0.atoms.0.biso")
+    ref.hold("phases.0.atoms.CA1.biso")
     out = _switch(session, "rietveld")
-    assert out["ticks"] == [f"phases.0.atoms.{j}.biso" for j in range(1, 7)]
+    assert out["ticks"] == sorted(
+        f"phases.0.atoms.{a.label}.biso" for a in ref.structure.phases[0].atoms[1:])
 
 
 # ----------------------------------------------------------------------
@@ -638,7 +639,7 @@ def test_the_structure_route_names_the_placeholder_and_no_other_atom(opened, bui
     assert session.structure()["placeholders"] == []
     _adopt(session)
     n = len(session.project.refinement.structure.phases)
-    assert session.structure()["placeholders"] == [f"phases.{n - 1}.atoms.0"]
+    assert session.structure()["placeholders"] == [f"phases.{n - 1}.atoms.X"]
 
 
 def test_a_stored_preset_follows_the_geometry_and_an_edited_plan_does_not(opened, built):

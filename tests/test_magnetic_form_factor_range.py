@@ -381,7 +381,7 @@ def test_a_fit_past_browns_range_carries_one_diagnostic():
     assert len(hits) == 1
     (hit,) = hits
     assert hit.level == "info"
-    assert hit.where == ["phases.0.atoms.0.moment.dof0"]
+    assert hit.where == ["phases.0.atoms.Fe.moment.dof0"]
     assert 1.5 < hit.value < 1.0 / 0.55
     assert "Fe2+ ⟨j0⟩" in hit.message and "Brown's fit ends at 1.5" in hit.message
     assert "not peer-reviewed" in hit.message

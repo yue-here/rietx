@@ -277,8 +277,8 @@ def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
              "/api/spacegroup": "?space_group=P%20m%20-3%20m"}
     bodies = {"/api/watch/show": {"node_id": node}, "/api/settings": {"ui": {"theme": "dark"}},
               "/api/preview": {"values": {"phases.0.cell.a": 4.16}},
-              "/api/params/formula": {"path": "phases.0.atoms.0.biso",
-                                      "formula": "= phases.0.atoms.1.biso"},
+              "/api/params/formula": {"path": "phases.0.atoms.La.biso",
+                                      "formula": "= phases.0.atoms.B.biso"},
               "/api/structure/symmetry/preview": {"space_group": "P m m m"},
               "/api/agent/view": {"project": str(root), "view": None}}
     answered = set()

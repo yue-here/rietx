@@ -1258,7 +1258,7 @@ def _atom_names(browser, url, client):
     def cell(path):
         return page.locator(f'.atomtab [data-path="{path}"]')
 
-    first, second = "phases.0.atoms.0", "phases.0.atoms.1"
+    first, second = "phases.0.atoms.La", "phases.0.atoms.B"
     taken = cell(f"{first}.label").inner_text()
     _frames(page)
     before = page.evaluate(SNAP, landmarks)
@@ -2114,11 +2114,11 @@ def test_the_rebuilt_plan_picker_adds_a_chip_and_moves_nothing(browser, next_pla
     # typed into it and entered as itself
     assert dialog.count()
     search = dialog.get_by_role("textbox", name="Search parameters", exact=True)
-    search.fill("phases.*.atoms.0.*")
+    search.fill("phases.*.atoms.La.*")
     search.press("Enter")
     _frames(page)
     assert free.evaluate_all("els => els.map(e => e.title)") == [
-        "phases.*.cell.*", "instrument.zero_shift", "phases.*.atoms.0.*"]
+        "phases.*.cell.*", "instrument.zero_shift", "phases.*.atoms.La.*"]
     page.keyboard.press("Escape")
     _frames(page)
     moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
@@ -2131,7 +2131,7 @@ def test_the_rebuilt_plan_picker_adds_a_chip_and_moves_nothing(browser, next_pla
 
 def _biso(client) -> float:
     rows = client.get("/api/params")[1]["parameters"]
-    return next(r["value"] for r in rows if r["path"] == "phases.0.atoms.0.biso")
+    return next(r["value"] for r in rows if r["path"] == "phases.0.atoms.La.biso")
 
 
 def _retype_line(page, line, text: str) -> None:
@@ -2164,19 +2164,19 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
         assert text.locator(".bar .file").text_content() == "sample.rxt"
         assert not text.get_by_role("button").count()
         # ⌘⏎ in the editor is its Apply, so with nothing typed it refines nothing
-        text.locator(".cm-line", has_text="atoms.0.biso").click()
+        text.locator(".cm-line", has_text="atoms.La.biso").click()
         page.keyboard.press("ControlOrMeta+Enter")
         _frames(page)
         assert not runs, runs
         before = page.evaluate(SNAP, WINDOW_LANDMARKS)
 
-        line = text.locator(".cm-line", has_text="atoms.0.biso")
-        _retype_line(page, line, "atoms.0.biso 0.7")
+        line = text.locator(".cm-line", has_text="atoms.La.biso")
+        _retype_line(page, line, "atoms.La.biso 0.7")
         page.wait_for_function(
             "() => document.querySelector('section[aria-label=text] .sync')?.textContent === 'edited'")
         _frames(page)
         assert page.locator(".actions .pending").text_content().strip() == "1 pending"
-        assert "atoms.0.biso 0.7" in text.locator(".cm-edited").all_text_contents()[0]
+        assert "atoms.La.biso 0.7" in text.locator(".cm-edited").all_text_contents()[0]
         moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
 
         page.get_by_role("button", name="Apply", exact=True).click()
@@ -2187,7 +2187,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
         assert page.locator(".actions .pending").text_content().strip() == ""
         assert not text.locator(".cm-edited").count()
 
-        _retype_line(page, text.locator(".cm-line", has_text="atoms.0.biso"), "atoms.0.biso 0.8")
+        _retype_line(page, text.locator(".cm-line", has_text="atoms.La.biso"), "atoms.La.biso 0.8")
         page.wait_for_function(
             "() => document.querySelector('section[aria-label=text] .sync')?.textContent === 'edited'")
         page.keyboard.press("ControlOrMeta+Enter")

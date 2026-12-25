@@ -412,7 +412,7 @@ def _stub_findings(monkeypatch, rows, merged=()):
 
     phase = SimpleNamespace(magnetic=SimpleNamespace(n_dofs=lambda j: 3),
                             sites=SimpleNamespace(n_asym=1),
-                            atom_bases=("phases.0.atoms.0",))
+                            atom_bases=("phases.0.atoms.Ni",))
     tt = np.linspace(5.0, 150.0, 11)
     model = SimpleNamespace(phases=[phase], tt=tt, sigma=np.ones_like(tt),
                             y_obs=np.zeros_like(tt))

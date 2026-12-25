@@ -41,6 +41,13 @@ def _of_atoms(tree: ast.AST, node: ast.Subscript) -> bool:
                for n in ast.walk(tree))
 
 
+def _counts_atoms(node: ast.AST) -> bool:
+    """Whether ``node`` indexes a list of atoms with a number read out of a text."""
+    return (isinstance(node, ast.Subscript) and re.search(r"\batoms$", ast.unparse(node.value))
+            and any(isinstance(n, ast.Call) and getattr(n.func, "id", None) == "int"
+                    for n in ast.walk(node.slice)))
+
+
 def _spellings(tree: ast.AST) -> list[int]:
     """The lines of ``tree`` that build an atom's path or match one by digits."""
     prose, lines = _docstrings(tree), []
@@ -60,10 +67,12 @@ def _spellings(tree: ast.AST) -> list[int]:
               and getattr(node.value.func, "attr", None) == "split"
               and _of_atoms(tree, node)):
             lines.append(node.lineno)
+        elif _counts_atoms(node):
+            lines.append(node.lineno)
         elif (isinstance(node, ast.Constant) and isinstance(node.value, str)
               and id(node) not in prose and _SPELLED.search(node.value)):
             lines.append(node.lineno)
-    return lines
+    return sorted(set(lines))
 
 
 def test_no_other_module_spells_an_atom_path():
@@ -78,7 +87,7 @@ def test_no_other_module_spells_an_atom_path():
     'f"phases.{i}.atoms.{j}.biso"', 'f"{base}.atoms.{j}"',
     'r"phases\\.\\d+\\.atoms\\.(\\d+)"', '"phases.0.atoms.3.biso"',
     'phase.atoms[int(base.split(".")[3])]', 'f"{path}.atoms.0.occ"',
-    '"phases.{}.atoms.0.biso"'])
+    '"phases.{}.atoms.0.biso"', 'phase.atoms[int(site.rsplit(".", 1)[1])]'])
 def test_the_scan_sees_each_way_of_spelling_one(code):
     assert _spellings(ast.parse(f"x = {code}")) == [1]
 

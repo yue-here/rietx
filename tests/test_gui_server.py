@@ -624,7 +624,7 @@ def test_a_species_refused_in_a_list_names_its_place_in_the_project(
         "instrument": {"preset": "debye_scherrer", "wavelength": 0.4139}})
     assert status == 400, payload
     assert payload["error"]["code"] == "UNKNOWN_SPECIES"
-    assert payload["error"]["where"] == ["phases.1.atoms.0.species"]
+    assert payload["error"]["where"] == ["phases.1.atoms.X.species"]
     assert not (tmp_path / "species.rex").exists()   # refused before anything is made
 
 
@@ -740,7 +740,7 @@ def test_open_says_what_the_readers_repaired(blank, tmp_path, pattern_file):
     left = by_code["DECLARED_RANGE_NOT_RESTORED"]
     assert (restored["level"], restored["where"]) == ("info", ["phases.0.scale"])
     assert (left["level"], left["where"], left["value"]) == (
-        "warning", ["phases.0.atoms.1.occ"], -2.0)
+        "warning", ["phases.0.atoms.B.occ"], -2.0)
     assert "-2.0 in n0000" in left["message"]
 
     # each row says how it prints, from the filter the result's rows go
@@ -1029,7 +1029,7 @@ def test_a_typed_cell_creates_a_project_that_fits(blank, tmp_path, pattern_file)
     # the mandatory dummy atom is *mode-fixed*, not locked — the distinction the
     # parameter surface exists to make (WP-1004)
     rows = {row["path"]: row for row in client.get("/api/params")[1]["parameters"]}
-    atom = rows["phases.0.atoms.0.biso"]
+    atom = rows["phases.0.atoms.X.biso"]
     assert atom["refinable"] is False and atom["mode_fixed"] is True
     assert atom["locked"] is False
 
@@ -1457,7 +1457,7 @@ def test_an_unknown_scattering_species_is_refused_where_it_is_typed(blank, tmp_p
     status, payload = client.patch("/api/structure", {"structure": structure})
     assert status == 400, payload
     assert payload["error"]["code"] == "UNKNOWN_SPECIES"
-    assert payload["error"]["where"] == ["phases.0.atoms.0.species"]
+    assert payload["error"]["where"] == ["phases.0.atoms.La.species"]
     assert "Xx" in payload["error"]["message"]
     # an ion the table lacks is *not* refused: it falls back to the neutral atom
     structure["phases"][0]["atoms"][0]["species"] = "La7+"
@@ -1474,11 +1474,11 @@ def test_structure_says_what_site_symmetry_allows_each_atom(blank, tmp_path,
     sites = {row["path"]: row for row in payload["sites"]}
     free = {row.path for row in session.project.parameters()}
 
-    la = sites["phases.0.atoms.0"]          # La at 1a: m-3m, nothing to move
+    la = sites["phases.0.atoms.La"]          # La at 1a: m-3m, nothing to move
     assert la["dof_paths"] == [] and la["special"] is True
     assert la["site_symmetry_order"] == 48
-    b = sites["phases.0.atoms.1"]           # B at 6f (x, ½, ½): one DOF, along x
-    assert b["dof_paths"] == ["phases.0.atoms.1.dof.0"]
+    b = sites["phases.0.atoms.B"]           # B at 6f (x, ½, ½): one DOF, along x
+    assert b["dof_paths"] == ["phases.0.atoms.B.dof.0"]
     assert b["dof_directions"] == [[1, 0, 0]]
     assert b["site_symmetry_order"] == 8
     # every path this arm names is a path the parameter table has
@@ -1513,7 +1513,7 @@ def test_a_typed_coordinate_is_solved_back_onto_the_sites_own_dofs(
     # B at 6f (x, ½, ½): one DOF, along [1 0 0]
     before = _atom(client.get("/api/structure")[1], 1)
     status, out = client.post("/api/structure/position",
-                              {"atom": "phases.0.atoms.1",
+                              {"atom": "phases.0.atoms.B",
                                "xyz": [0.21, 0.5, 0.5]})
     assert status == 200 and out["changed"] is True
     assert _atom(out, 1) == pytest.approx([0.21, 0.5, 0.5], abs=1e-12)
@@ -1523,20 +1523,20 @@ def test_a_typed_coordinate_is_solved_back_onto_the_sites_own_dofs(
     assert node.action.kind == "set_value"
     # the *displacement*, keyed by the DOF — not the coordinate, which has no
     # column of its own to set
-    assert set(node.action.values) == {"phases.0.atoms.1.dof.0"}
-    assert node.action.values["phases.0.atoms.1.dof.0"] == pytest.approx(
+    assert set(node.action.values) == {"phases.0.atoms.B.dof.0"}
+    assert node.action.values["phases.0.atoms.B.dof.0"] == pytest.approx(
         0.21 - before[0], abs=1e-12)
 
     # …and the DOF reads 0 again, because the next table anchors on the new x
     rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
-    assert rows["phases.0.atoms.1.dof.0"]["value"] == 0.0
-    assert rows["phases.0.atoms.1.x"]["value"] == pytest.approx(0.21, abs=1e-12)
+    assert rows["phases.0.atoms.B.dof.0"]["value"] == 0.0
+    assert rows["phases.0.atoms.B.x"]["value"] == pytest.approx(0.21, abs=1e-12)
 
     # a coordinate retyped where it already is records nothing: `set_values`
     # would commit a node saying nothing
     head = session.project.refinement._head_id
     status, out = client.post("/api/structure/position",
-                              {"atom": "phases.0.atoms.1",
+                              {"atom": "phases.0.atoms.B",
                                "xyz": [0.21, 0.5, 0.5]})
     assert status == 200 and out["changed"] is False and out["node_id"] is None
     assert session.project.refinement._head_id == head
@@ -1557,7 +1557,7 @@ def test_a_position_the_site_cannot_reach_is_refused_with_the_one_it_can(
 
     # B at 6f: y and z are locked on the mirror, so only x is reachable
     status, out = client.post("/api/structure/position",
-                              {"atom": "phases.0.atoms.1",
+                              {"atom": "phases.0.atoms.B",
                                "xyz": [0.21, 0.6, 0.5]})
     assert status == 400 and out["error"]["code"] == "MODEL_REFUSED"
     message = out["error"]["message"]
@@ -1568,23 +1568,23 @@ def test_a_position_the_site_cannot_reach_is_refused_with_the_one_it_can(
     # La at 1a has no DOFs at all, so there is nothing to grey out — there is
     # nothing to offer, and the sentence says so instead
     status, out = client.post("/api/structure/position",
-                              {"atom": "phases.0.atoms.0",
+                              {"atom": "phases.0.atoms.La",
                                "xyz": [0.01, 0.0, 0.0]})
     assert status == 400
     assert "fully fixed special position" in out["error"]["message"]
     assert "order 48" in out["error"]["message"]
     # …but retyping where it is is not a refusal, on a fixed site as on any other
     assert client.post("/api/structure/position",
-                       {"atom": "phases.0.atoms.0",
+                       {"atom": "phases.0.atoms.La",
                         "xyz": [0.0, 0.0, 0.0]})[1]["changed"] is False
 
     # a malformed path is a different repair from an atom that is not there
     assert client.post("/api/structure/position",
                        {"atom": "phases.0.atom.1", "xyz": [0, 0, 0]})[0] == 400
     assert client.post("/api/structure/position",
-                       {"atom": "phases.0.atoms.9", "xyz": [0, 0, 0]})[0] == 404
+                       {"atom": "phases.0.atoms.X9", "xyz": [0, 0, 0]})[0] == 404
     assert client.post("/api/structure/position",
-                       {"atom": "phases.0.atoms.1", "xyz": [0.2, 0.5]})[0] == 400
+                       {"atom": "phases.0.atoms.B", "xyz": [0.2, 0.5]})[0] == 400
 
     assert session.project.refinement._head_id == head   # nothing was recorded
 
@@ -1609,20 +1609,20 @@ def test_a_general_position_takes_all_three_coordinates(blank, tmp_path,
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
 
     status, out = client.post("/api/structure/position",
-                              {"atom": "phases.0.atoms.2",
+                              {"atom": "phases.0.atoms.X1",
                                "xyz": [0.3, 0.2, 0.1]})
     assert status == 400
     assert "moves only along [1 0 0] and [0 1 0]" in out["error"]["message"]
 
     # in the plane both directions are reachable, and both DOFs are set
     status, out = client.post("/api/structure/position",
-                              {"atom": "phases.0.atoms.2",
+                              {"atom": "phases.0.atoms.X1",
                                "xyz": [0.31, 0.22, 0.0]})
     assert status == 200
     assert _atom(out, 2) == pytest.approx([0.31, 0.22, 0.0], abs=1e-12)
     node = session.project.refinement.history[out["node_id"]]
-    assert set(node.action.values) == {"phases.0.atoms.2.dof.0",
-                                       "phases.0.atoms.2.dof.1"}
+    assert set(node.action.values) == {"phases.0.atoms.X1.dof.0",
+                                       "phases.0.atoms.X1.dof.1"}
 
     # …and with no symmetry at all every target is reachable, the third
     # coordinate included
@@ -1630,14 +1630,14 @@ def test_a_general_position_takes_all_three_coordinates(blank, tmp_path,
     structure["phases"][0]["space_group"] = "P 1"
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     status, out = client.post("/api/structure/position",
-                              {"atom": "phases.0.atoms.0",
+                              {"atom": "phases.0.atoms.La",
                                "xyz": [0.11, 0.22, 0.33]})
     assert status == 200
     assert _atom(out, 0) == pytest.approx([0.11, 0.22, 0.33], abs=1e-12)
     assert set(session.project.refinement.history[
         out["node_id"]].action.values) == {
-            "phases.0.atoms.0.dof.0", "phases.0.atoms.0.dof.1",
-            "phases.0.atoms.0.dof.2"}
+            "phases.0.atoms.La.dof.0", "phases.0.atoms.La.dof.1",
+            "phases.0.atoms.La.dof.2"}
 
 def test_structure3d_serves_geometry_the_model_dump_cannot(blank, tmp_path,
                                                            pattern_file):
@@ -1653,8 +1653,8 @@ def test_structure3d_serves_geometry_the_model_dump_cannot(blank, tmp_path,
     _open(session, tmp_path / "viewer.rex", pattern_file)
     status, payload = client.get("/api/structure3d")
     assert status == 200, payload
-    assert [s["path"] for s in payload["sites"]] == ["phases.0.atoms.0",
-                                                     "phases.0.atoms.1"]
+    assert [s["path"] for s in payload["sites"]] == ["phases.0.atoms.La",
+                                                     "phases.0.atoms.B"]
     assert len(payload["edges"]) == 12
     assert payload["probability"] == 0.5
     assert payload["bond_tolerance"] == pytest.approx(1.15)
@@ -1690,37 +1690,37 @@ def test_the_aniso_toggle_seeds_and_unseeds_through_the_metric(blank, tmp_path,
     session, client = blank
     _open(session, tmp_path / "aniso.rex", pattern_file)
     before = client.get("/api/params")[1]["parameters"]
-    assert not [r for r in before if r["path"].startswith("phases.0.atoms.0.adp")]
+    assert not [r for r in before if r["path"].startswith("phases.0.atoms.La.adp")]
 
     status, payload = client.post("/api/structure/aniso",
-                                  {"path": "phases.0.atoms.0", "on": True})
+                                  {"path": "phases.0.atoms.La", "on": True})
     assert status == 200, payload
     assert payload["changed"] is True
     atom = payload["structure"]["phases"][0]["atoms"][0]
     uiso = 0.5 / (8.0 * math.pi ** 2)                 # the seed Biso, as Uiso
     assert atom["aniso"]["u11"]["value"] == pytest.approx(uiso)
     assert atom["aniso"]["u12"]["value"] == pytest.approx(0.0)   # cubic: no shear
-    site = next(s for s in payload["sites"] if s["path"] == "phases.0.atoms.0")
-    assert site["adp_paths"] == ["phases.0.atoms.0.adp.0"]       # m-3m: one pattern
+    site = next(s for s in payload["sites"] if s["path"] == "phases.0.atoms.La")
+    assert site["adp_paths"] == ["phases.0.atoms.La.adp.0"]       # m-3m: one pattern
 
     # the table's shape moved with it: the DOF exists and biso is now locked
     rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
-    assert "phases.0.atoms.0.adp.0" in rows
-    assert rows["phases.0.atoms.0.biso"]["locked"] is True
+    assert "phases.0.atoms.La.adp.0" in rows
+    assert rows["phases.0.atoms.La.biso"]["locked"] is True
     assert session.project.history[payload["node_id"]].action.kind == "edit_model"
 
     # …and back, with biso restored from U_eq rather than from memory
     payload = client.post("/api/structure/aniso",
-                          {"path": "phases.0.atoms.0", "on": False})[1]
+                          {"path": "phases.0.atoms.La", "on": False})[1]
     atom = payload["structure"]["phases"][0]["atoms"][0]
     assert atom["aniso"] is None
     assert atom["biso"]["value"] == pytest.approx(0.5)
     # a second toggle in the same direction is a no-op, not a node
     assert client.post("/api/structure/aniso",
-                       {"path": "phases.0.atoms.0", "on": False})[1]["changed"] is False
+                       {"path": "phases.0.atoms.La", "on": False})[1]["changed"] is False
     assert client.post("/api/structure/aniso", {"path": "phases.0"})[0] == 400
     assert client.post("/api/structure/aniso",
-                       {"path": "phases.0.atoms.9"})[0] == 404
+                       {"path": "phases.0.atoms.X9"})[0] == 404
 
 
 # ----------------------------------------------------------------------
@@ -1755,8 +1755,8 @@ def test_symmetry_rides_free_on_the_structure_route_and_names_its_effects(
         assert "P m -3 m is cubic" in causes[path]
     assert "b follows a" in causes["phases.0.cell.b"]
     assert "β is fixed at 90°" in causes["phases.0.cell.beta"]
-    assert "fully fixed special position" in causes["phases.0.atoms.0.x"]
-    assert "dof.*" in causes["phases.0.atoms.1.x"]
+    assert "fully fixed special position" in causes["phases.0.atoms.La.x"]
+    assert "dof.*" in causes["phases.0.atoms.B.x"]
     # …and it stays silent where symmetry is not the subject: the line-0 emission
     # weight and a mode-fixed row are held by something else entirely
     assert "instrument.source.lines.0.weight" not in causes
@@ -1765,14 +1765,14 @@ def test_symmetry_rides_free_on_the_structure_route_and_names_its_effects(
 
     # the same, over the branch with the most keys — an aniso site contributes a
     # sentence per U^ij component plus the biso the tensor displaces
-    client.post("/api/structure/aniso", {"path": "phases.0.atoms.0", "on": True})
+    client.post("/api/structure/aniso", {"path": "phases.0.atoms.La", "on": True})
     payload = client.get("/api/structure")[1]
     rows = {r["path"] for r in client.get("/api/params")[1]["parameters"]}
     causes = payload["causes"]
     assert set(causes) <= rows
-    assert "U12 to zero" in causes["phases.0.atoms.0.u12"]        # cubic: no shear
-    assert "U11 follows phases.0.atoms.0.adp.*" in causes["phases.0.atoms.0.u11"]
-    assert "anisotropic tensor" in causes["phases.0.atoms.0.biso"]
+    assert "U12 to zero" in causes["phases.0.atoms.La.u12"]        # cubic: no shear
+    assert "U11 follows phases.0.atoms.La.adp.*" in causes["phases.0.atoms.La.u11"]
+    assert "anisotropic tensor" in causes["phases.0.atoms.La.biso"]
 
 
 def test_the_wyckoff_letter_is_bought_on_a_route_that_was_opened_for_it(
@@ -1796,11 +1796,11 @@ def test_the_wyckoff_letter_is_bought_on_a_route_that_was_opened_for_it(
     status, payload = client.get("/api/structure/symmetry?phase=0")
     assert status == 200, payload
     letters = {row["path"]: row for row in payload["letters"]}
-    assert letters["phases.0.atoms.0"]["wyckoff"] == "1a"       # La
-    assert letters["phases.0.atoms.0"]["site_symmetry"] == "m-3m"
-    assert letters["phases.0.atoms.1"]["wyckoff"] == "6f"       # B at (x, ½, ½)
-    assert letters["phases.0.atoms.1"]["site_symmetry"] == "4m.m"
-    assert payload["causes"]["phases.0.atoms.1.x"].startswith(
+    assert letters["phases.0.atoms.La"]["wyckoff"] == "1a"       # La
+    assert letters["phases.0.atoms.La"]["site_symmetry"] == "m-3m"
+    assert letters["phases.0.atoms.B"]["wyckoff"] == "6f"       # B at (x, ½, ½)
+    assert letters["phases.0.atoms.B"]["site_symmetry"] == "4m.m"
+    assert payload["causes"]["phases.0.atoms.B.x"].startswith(
         "Wyckoff 6f, site symmetry 4m.m")
     assert client.get("/api/structure/symmetry?phase=7")[0] == 404
 
@@ -1852,13 +1852,13 @@ def test_the_letters_are_recomputed_only_when_the_structure_changes(
 
     # …and one that does move an atom: a different structure, paid for again
     assert client.post("/api/structure/position",
-                       {"atom": "phases.0.atoms.1",
+                       {"atom": "phases.0.atoms.B",
                         "xyz": [0.21, 0.5, 0.5]})[0] == 200
     status, payload = client.get("/api/structure/symmetry?phase=0")
     assert status == 200
     assert len(calls) == 2 * n_atoms
     letters = {row["path"]: row for row in payload["letters"]}
-    assert letters["phases.0.atoms.1"]["wyckoff"] == "6f"   # still 6f at (x,½,½)
+    assert letters["phases.0.atoms.B"]["wyckoff"] == "6f"   # still 6f at (x,½,½)
 
     # a relabel is not a structure change as far as a letter is concerned
     structure = client.get("/api/structure")[1]["structure"]
@@ -1869,7 +1869,7 @@ def test_the_letters_are_recomputed_only_when_the_structure_changes(
     # …and the label the row carries is the new one, because it is put back
     # outside the cache rather than keyed into it
     assert {row["path"]: row["label"] for row in payload["letters"]
-            }["phases.0.atoms.1"] == "B1"
+            }["phases.0.atoms.B1"] == "B1"
 
 def test_a_symmetry_change_is_previewed_out_of_the_rules_that_would_refuse_it(
         blank, tmp_path, pattern_file):
@@ -1897,11 +1897,11 @@ def test_a_symmetry_change_is_previewed_out_of_the_rules_that_would_refuse_it(
     # cubic → triclinic: every coordinate becomes free, in DOFs that did not exist
     out = client.post("/api/structure/symmetry/preview",
                       {"phase": 0, "space_group": "P 1"})[1]
-    assert out["entries"]["added"] == ["phases.0.atoms.0.dof.0",
-                                       "phases.0.atoms.0.dof.1",
-                                       "phases.0.atoms.0.dof.2",
-                                       "phases.0.atoms.1.dof.1",
-                                       "phases.0.atoms.1.dof.2"]
+    assert out["entries"]["added"] == ["phases.0.atoms.B.dof.1",
+                                       "phases.0.atoms.B.dof.2",
+                                       "phases.0.atoms.La.dof.0",
+                                       "phases.0.atoms.La.dof.1",
+                                       "phases.0.atoms.La.dof.2"]
     assert "phases.0.cell.alpha" in out["entries"]["unlocked"]
 
     # a cell that cannot carry the symbol is refused in check_cell_angles' words
@@ -1932,7 +1932,7 @@ def test_the_preview_reports_every_bad_atom_not_only_the_first(blank, tmp_path,
     each time, which is why the message carries the nearest allowed tensor."""
     session, client = blank
     _open(session, tmp_path / "everybad.rex", pattern_file)
-    for path in ("phases.0.atoms.0", "phases.0.atoms.1"):
+    for path in ("phases.0.atoms.La", "phases.0.atoms.B"):
         assert client.post("/api/structure/aniso", {"path": path, "on": True})[0] == 200
     structure = client.get("/api/structure")[1]["structure"]
     for atom in structure["phases"][0]["atoms"]:
@@ -1944,8 +1944,8 @@ def test_the_preview_reports_every_bad_atom_not_only_the_first(blank, tmp_path,
 
     out = client.post("/api/structure/symmetry/preview",
                       {"phase": 0, "space_group": "P m -3 m"})[1]
-    assert [r["where"] for r in out["refusals"]] == ["phases.0.atoms.0",
-                                                     "phases.0.atoms.1"]
+    assert [r["where"] for r in out["refusals"]] == ["phases.0.atoms.La",
+                                                     "phases.0.atoms.B"]
     for refusal in out["refusals"]:
         assert "nearest allowed tensor" in refusal["message"]
         # the probe is numbered from zero; the path quoted is the caller's
@@ -1976,8 +1976,8 @@ def test_the_three_silent_failures_are_previewed_rather_than_discovered(
     out = client.post("/api/structure/symmetry/preview",
                       {"phase": 0, "space_group": "P 1 2/m 1"})[1]
     kinds = {n["kind"]: n for n in out["notes"]}
-    assert kinds["free_paths_dropped"]["where"] == ["phases.0.atoms.1.dof.2"]
-    assert kinds["free_paths_renumbered"]["where"] == ["phases.0.atoms.1.dof.1"]
+    assert kinds["free_paths_dropped"]["where"] == ["phases.0.atoms.B.dof.2"]
+    assert kinds["free_paths_renumbered"]["where"] == ["phases.0.atoms.B.dof.1"]
     assert "positional" in kinds["free_paths_renumbered"]["message"]
 
 
@@ -2036,7 +2036,7 @@ def test_an_orbit_collision_blocks_only_when_the_occupancies_say_it_is_one(
     out = client.post("/api/structure/symmetry/preview",
                       {"phase": 0, "space_group": "P m -3 m"})[1]
     note = next(n for n in out["notes"] if n["kind"] == "orbit_collision")
-    assert note["where"] == ["phases.0.atoms.2", "phases.0.atoms.3"]
+    assert note["where"] == ["phases.0.atoms.X1", "phases.0.atoms.X2"]
     assert "occupancies sum to 2" in note["message"]
     assert out["blocked"] is True and not out["refusals"]
 
@@ -2112,21 +2112,21 @@ def test_how_far_off_its_site_a_typed_position_may_sit():
 
     structure = perturbed_models()[0]            # B on 6f, (x, 1/2, 1/2)
     x = structure.phases[0].atoms[1].x.value
-    near = position_values(structure, "phases.0.atoms.1", [x + 0.01, 0.5 + 5e-7, 0.5])
+    near = position_values(structure, "phases.0.atoms.B", [x + 0.01, 0.5 + 5e-7, 0.5])
     assert list(near["values"].values()) == pytest.approx([0.01], abs=1e-12)
     with pytest.raises(ValueError, match="cannot reach"):
-        position_values(structure, "phases.0.atoms.1", [x + 0.01, 0.5 + 2e-6, 0.5])
+        position_values(structure, "phases.0.atoms.B", [x + 0.01, 0.5 + 2e-6, 0.5])
     # a site with nothing free: the same bar
-    assert position_values(structure, "phases.0.atoms.0", [5e-7, 0.0, 0.0])["values"] == {}
+    assert position_values(structure, "phases.0.atoms.La", [5e-7, 0.0, 0.0])["values"] == {}
     with pytest.raises(ValueError, match="fully fixed"):
-        position_values(structure, "phases.0.atoms.0", [2e-6, 0.0, 0.0])
+        position_values(structure, "phases.0.atoms.La", [2e-6, 0.0, 0.0])
 
     seen = 0
     for name, structure in _committed_structures():
         for i, phase in enumerate(structure.phases):
-            for j, atom in enumerate(phase.atoms):
+            for atom in phase.atoms:
                 xyz = [atom.x.value, atom.y.value, atom.z.value]
-                out = position_values(structure, f"phases.{i}.atoms.{j}", xyz)
+                out = position_values(structure, f"phases.{i}.atoms.{atom.label}", xyz)
                 assert out == {"values": {}, "nearest": xyz}, (name, atom.label)
                 seen += 1
     assert seen > 100
@@ -2196,7 +2196,7 @@ def test_an_operation_list_phase_resolves_its_list_on_every_symmetry_route(
     out = client.post("/api/structure/symmetry/preview",
                       {"phase": 0, "space_group": "P m -3 m"})[1]
     note = next(n for n in out["notes"] if n["kind"] == "orbit_collision")
-    assert note["where"] == ["phases.0.atoms.2", "phases.0.atoms.3"]
+    assert note["where"] == ["phases.0.atoms.X1", "phases.0.atoms.X2"]
     assert out["blocked"] is True and not out["refusals"]
     assert "setting_change" not in [n["kind"] for n in out["notes"]]
     sites = {s["label"]: s for s in out["sites"]}
@@ -2234,8 +2234,8 @@ def test_a_shared_site_is_judged_as_a_group_and_never_as_pairs(blank, tmp_path,
     out = client.post("/api/structure/symmetry/preview",
                       {"phase": 0, "space_group": "P m -3 m"})[1]
     note = next(n for n in out["notes"] if n["kind"] == "orbit_collision")
-    assert note["where"] == ["phases.0.atoms.2", "phases.0.atoms.3",
-                             "phases.0.atoms.4"]
+    assert note["where"] == ["phases.0.atoms.X1", "phases.0.atoms.X2",
+                             "phases.0.atoms.X3"]
     assert "X1, X2 and X3" in note["message"]
     assert "occupancies sum to 1.2" in note["message"]
     assert "one atom of the 3" in note["message"]
@@ -2266,7 +2266,7 @@ def test_an_incompatible_model_is_refused_before_any_history_node_is_written(
     """
     session, client = blank
     project = _open(session, tmp_path / "gate.rex", pattern_file)
-    client.post("/api/structure/aniso", {"path": "phases.0.atoms.0", "on": True})
+    client.post("/api/structure/aniso", {"path": "phases.0.atoms.La", "on": True})
     head = client.get("/api/history")[1]["head"]
 
     structure = client.get("/api/structure")[1]["structure"]
@@ -2274,7 +2274,7 @@ def test_an_incompatible_model_is_refused_before_any_history_node_is_written(
     status, payload = client.patch("/api/structure", {"structure": structure})
     assert status == 400, payload
     assert payload["error"]["code"] == "MODEL_REFUSED"
-    assert payload["error"]["where"] == ["phases.0.atoms.0"]
+    assert payload["error"]["where"] == ["phases.0.atoms.La"]
     assert "nearest allowed tensor" in payload["error"]["message"]
 
     assert client.get("/api/history")[1]["head"] == head      # nothing committed
@@ -2912,7 +2912,7 @@ def test_freeing_a_parameter_does_not_wipe_the_stage_rwp(blank, tmp_path,
     assert [s["rwp"] for s in _ladder(client)["stages"]] == before
     # …and a value edit on top of it, so the *run* of transparent nodes is
     # covered rather than only a single one
-    assert client.patch("/api/params", {"values": {"phases.0.atoms.0.biso": 0.6}})[0] == 200
+    assert client.patch("/api/params", {"values": {"phases.0.atoms.La.biso": 0.6}})[0] == 200
     assert [s["rwp"] for s in _ladder(client)["stages"]] == before
 
     structure = project.refinement.structure.model_copy(deep=True)
@@ -4238,10 +4238,10 @@ def test_patching_vary_on_a_held_path_is_a_refusal_rather_than_a_crash(
     project.refinement.hold("phases.0.cell.a")
 
     status, payload = client.patch("/api/params",
-                                   {"vary": {"phases.0.atoms.9.biso": True}})
+                                   {"vary": {"phases.0.atoms.X9.biso": True}})
     assert status == 400, payload
-    assert "phases.0.atoms.9.biso" in payload["error"]["message"]
-    assert payload["error"]["where"] == ["phases.0.atoms.9.biso"]
+    assert "phases.0.atoms.X9.biso" in payload["error"]["message"]
+    assert payload["error"]["where"] == ["phases.0.atoms.X9.biso"]
 
     status, payload = client.patch("/api/params",
                                    {"vary": {"phases.0.cell.a": True}})
@@ -5602,7 +5602,7 @@ def test_the_series_is_not_in_the_project_document(series):
 def test_a_series_refused_for_a_tick_offers_only_what_a_series_has(series):
     """A series runs a plan and has no Together (WP-2341)."""
     session, client, _ = series
-    assert client.patch("/api/params", {"vary": {"phases.0.atoms.0.occ": True}})[0] == 200
+    assert client.patch("/api/params", {"vary": {"phases.0.atoms.La.occ": True}})[0] == 200
     for kind in ("series", "series_first"):
         status, reply = client.post("/api/run", {"kind": kind})
         assert status == 400 and reply["error"]["code"] == "PLAN_LEAVES_TICKED", reply
@@ -6443,7 +6443,7 @@ def test_plan_resolve_force_fixes_a_column_a_tie_drives(blank, tmp_path,
 
     ref = session.project.refinement
     ref.add_variable("B", 0.7, min=0.0, max=25.0)
-    ref.tie("phases.0.atoms.0.biso", "vars.B")
+    ref.tie("phases.0.atoms.La.biso", "vars.B")
     assert client.put("/api/plan", {"plan": {"stages": [
         {"name": "bkg", "turn_on": ["instrument.background.*"]},
         {"name": "displ", "turn_on": ["instrument.background.*", "vars.*"]},
@@ -6522,7 +6522,7 @@ def test_a_limit_the_model_cannot_store_is_refused_by_name(blank, tmp_path,
     assert "above the upper" in payload["error"]["message"]
     assert payload["error"]["where"] == ["phases.0.cell.a"]
     status, payload = client.patch("/api/params",
-                                   {"limits": {"phases.0.atoms.9.biso": [0, 1]}})
+                                   {"limits": {"phases.0.atoms.X9.biso": [0, 1]}})
     assert status == 400, payload
     assert "stores no limits" in payload["error"]["message"]
     # a word where a number goes, and a list where a map goes, are 400s too
@@ -6563,12 +6563,12 @@ def test_a_refused_params_patch_applies_none_of_its_arms(blank, tmp_path,
     """
     session, client = blank
     project = _open(session, tmp_path / "whole.rex", pattern_file)
-    held = "phases.0.atoms.0.biso"
+    held = "phases.0.atoms.La.biso"
     assert client.patch("/api/params", {"hold": {held: True}})[0] == 200
     before = _untouched(project)
 
     # the value lands first, then a literal the model lacks refuses
-    unknown = "phases.0.atoms.9.biso"
+    unknown = "phases.0.atoms.X9.biso"
     status, payload = client.patch("/api/params", {
         "values": {"phases.0.cell.a": 4.17}, "vary": {unknown: True}})
     assert status == 400, payload
@@ -6627,24 +6627,24 @@ def test_a_refused_position_refuses_the_whole_params_patch(blank, tmp_path,
 
     # x alone leaves the [1 1 1] line: the site's sentence, naming the atom
     status, payload = client.patch("/api/params", {
-        "values": {"phases.0.atoms.1.biso": 0.77},
+        "values": {"phases.0.atoms.B.biso": 0.77},
         "vary": {"phases.0.cell.a": True},
-        "positions": {"phases.0.atoms.2": [0.31, 0.3, 0.3]}})
+        "positions": {"phases.0.atoms.X1": [0.31, 0.3, 0.3]}})
     assert status == 400, payload
     assert payload["error"]["code"] == "MODEL_REFUSED"
-    assert "phases.0.atoms.2 moves only along [1 1 1]" in payload["error"]["message"]
+    assert "phases.0.atoms.X1 moves only along [1 1 1]" in payload["error"]["message"]
     assert payload["error"]["details"][0] == {
-        "arm": "positions", "where": ["phases.0.atoms.2", "xyz"]}
+        "arm": "positions", "where": ["phases.0.atoms.X1", "xyz"]}
     assert _untouched(project) == before
 
     # an atom that is not there is a 404 pinned on the key, a short list a 400
     status, payload = client.patch("/api/params", {
-        "values": {"phases.0.atoms.1.biso": 0.77},
-        "positions": {"phases.0.atoms.9": [0.1, 0.1, 0.1]}})
+        "values": {"phases.0.atoms.B.biso": 0.77},
+        "positions": {"phases.0.atoms.X9": [0.1, 0.1, 0.1]}})
     assert status == 404, payload
-    assert payload["error"]["where"] == ["phases.0.atoms.9"]
+    assert payload["error"]["where"] == ["phases.0.atoms.X9"]
     assert client.patch("/api/params", {
-        "positions": {"phases.0.atoms.2": [0.31, 0.31]}})[0] == 400
+        "positions": {"phases.0.atoms.X1": [0.31, 0.31]}})[0] == 400
     assert client.patch("/api/params", {"positions": [0.31, 0.31, 0.31]})[0] == 400
     assert _untouched(project) == before
 
@@ -6659,15 +6659,15 @@ def test_positions_land_as_one_node_after_the_values(blank, tmp_path, pattern_fi
     n = len(project.history)
 
     status, out = client.patch("/api/params", {
-        "values": {"phases.0.atoms.1.biso": 0.77},
+        "values": {"phases.0.atoms.B.biso": 0.77},
         "vary": {"phases.0.cell.a": True},
-        "positions": {"phases.0.atoms.1": [0.21, 0.5, 0.5],
-                      "phases.0.atoms.2": [0.31, 0.31, 0.31],
-                      "phases.0.atoms.0": [0.0, 0.0, 0.0]}})
+        "positions": {"phases.0.atoms.B": [0.21, 0.5, 0.5],
+                      "phases.0.atoms.X1": [0.31, 0.31, 0.31],
+                      "phases.0.atoms.La": [0.0, 0.0, 0.0]}})
     assert status == 200, out
-    assert set(out["changed"]["positions"]) == {"phases.0.atoms.1", "phases.0.atoms.2"}
-    assert set(out["changed"]["positions"]["phases.0.atoms.2"]) == {
-        "phases.0.atoms.2.dof.0"}
+    assert set(out["changed"]["positions"]) == {"phases.0.atoms.B", "phases.0.atoms.X1"}
+    assert set(out["changed"]["positions"]["phases.0.atoms.X1"]) == {
+        "phases.0.atoms.X1.dof.0"}
     assert len(project.history) == n + 3
     kinds = [node.action.kind
              for node in project.history.lineage(project.refinement._head_id)[-3:]]
@@ -6677,13 +6677,13 @@ def test_positions_land_as_one_node_after_the_values(blank, tmp_path, pattern_fi
     assert _atom(structure, 1) == pytest.approx([0.21, 0.5, 0.5], abs=1e-12)
     assert _atom(structure, 2) == pytest.approx([0.31, 0.31, 0.31], abs=1e-12)
     rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
-    assert rows["phases.0.atoms.1.biso"]["value"] == 0.77
-    assert rows["phases.0.atoms.2.dof.0"]["value"] == 0.0   # re-anchored
+    assert rows["phases.0.atoms.B.biso"]["value"] == 0.77
+    assert rows["phases.0.atoms.X1.dof.0"]["value"] == 0.0   # re-anchored
 
     # a position retyped where it is: no node
     n = len(project.history)
     status, out = client.patch("/api/params", {
-        "positions": {"phases.0.atoms.2": [0.31, 0.31, 0.31]}})
+        "positions": {"phases.0.atoms.X1": [0.31, 0.31, 0.31]}})
     assert status == 200 and out["changed"]["positions"] == {}
     assert len(project.history) == n
 
@@ -6691,8 +6691,8 @@ def test_positions_land_as_one_node_after_the_values(blank, tmp_path, pattern_fi
     # it, so a value moving X1 along [1 1 1] carries y and z with it, where
     # the client's older copy (0.31) would have been refused as off the line
     status, out = client.patch("/api/params", {
-        "values": {"phases.0.atoms.2.dof.0": 0.01},
-        "positions": {"phases.0.atoms.2": [0.32, None, None]}})
+        "values": {"phases.0.atoms.X1.dof.0": 0.01},
+        "positions": {"phases.0.atoms.X1": [0.32, None, None]}})
     assert status == 200, out
     assert out["changed"]["positions"] == {}
     assert len(project.history) == n + 1
@@ -6758,12 +6758,12 @@ def test_a_refused_text_apply_runs_none_of_its_verbs(blank, tmp_path,
 
     session, client = blank
     project = _open(session, tmp_path / "text.rex", pattern_file)
-    held = "phases.0.atoms.0.biso"
+    held = "phases.0.atoms.La.biso"
     assert client.patch("/api/params", {"hold": {held: True}})[0] == 200
     before = _untouched(project)
     delta = td.Delta(values={"phases.0.cell.a": 4.17},
-                     vary={"phases.0.atoms.9.biso": True})  # no such atom
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.9\.biso"):
+                     vary={"phases.0.atoms.X9.biso": True})  # no such atom
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.X9\.biso"):
         td.apply(project, delta)
     assert _untouched(project) == before
 
@@ -6935,17 +6935,17 @@ def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
     ref.add_variable("B0", 0.7)
     read = formula.read
 
-    assert read(ref, "phases.0.atoms.1.biso", "= 2*0.25").kind == "value"
-    one = read(ref, "phases.0.atoms.1.biso", "= La.biso")
+    assert read(ref, "phases.0.atoms.B.biso", "= 2*0.25").kind == "value"
+    one = read(ref, "phases.0.atoms.B.biso", "= La.biso")
     assert (one.kind, one.terms, one.offset) == (
-        "linear", {"phases.0.atoms.0.biso": 1.0}, 0.0)
-    assert read(ref, "phases.0.atoms.1.occ", "1 - phases.0.atoms.0.occ").terms == {
-        "phases.0.atoms.0.occ": -1.0}
-    assert read(ref, "phases.0.atoms.1.biso", "= 2*B0 + 0.1").terms == {"vars.B0": 2.0}
-    assert read(ref, "phases.0.atoms.1.occ", "= scale").terms == {"phases.0.scale": 1.0}
-    curve = read(ref, "phases.0.atoms.1.biso", "= B0 * exp(B0)")
+        "linear", {"phases.0.atoms.La.biso": 1.0}, 0.0)
+    assert read(ref, "phases.0.atoms.B.occ", "1 - phases.0.atoms.La.occ").terms == {
+        "phases.0.atoms.La.occ": -1.0}
+    assert read(ref, "phases.0.atoms.B.biso", "= 2*B0 + 0.1").terms == {"vars.B0": 2.0}
+    assert read(ref, "phases.0.atoms.B.occ", "= scale").terms == {"phases.0.scale": 1.0}
+    curve = read(ref, "phases.0.atoms.B.biso", "= B0 * exp(B0)")
     assert (curve.kind, curve.expression) == ("expression", "B0 * exp(B0)")
-    assert curve.call() == 'ref.tie("phases.0.atoms.1.biso", expression="B0 * exp(B0)")'
+    assert curve.call() == 'ref.tie("phases.0.atoms.B.biso", expression="B0 * exp(B0)")'
 
     for text, words in [("= La.biso * La.biso", "may name user variables only"),
                         ("= nothing", "no user variable called nothing"),
@@ -6955,7 +6955,7 @@ def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
                         ("=", "Type a formula"),
                         ("= B.biso + 1", "can't follow itself")]:
         with pytest.raises(formula.FormulaRefused, match=words):
-            read(ref, "phases.0.atoms.1.biso", text)
+            read(ref, "phases.0.atoms.B.biso", text)
 
     # a sum of two parameters is a linear tie with two sources (the
     # maintainer's round-3 question, 2026-12-18); a bare label names no
@@ -6963,8 +6963,8 @@ def test_a_typed_formula_reads_as_a_value_a_linear_tie_or_a_formula_tie(
     # variable called after an atom
     two = read(ref, "phases.0.scale", "= (La.biso + B.biso)/2")
     assert (two.kind, two.terms) == (
-        "linear", {"phases.0.atoms.0.biso": 0.5, "phases.0.atoms.1.biso": 0.5})
-    for path, field in [("phases.0.atoms.1.occ", "occ"), ("phases.0.atoms.1.biso", "biso"),
+        "linear", {"phases.0.atoms.La.biso": 0.5, "phases.0.atoms.B.biso": 0.5})
+    for path, field in [("phases.0.atoms.B.occ", "occ"), ("phases.0.atoms.B.biso", "biso"),
                         ("phases.0.scale", "occ")]:
         with pytest.raises(formula.FormulaRefused) as refused:
             read(ref, path, "= 1 - La")
@@ -6991,7 +6991,7 @@ def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
     nodes = len(project.history.nodes)
 
     status, payload = client.post("/api/params/formula", {
-        "path": "phases.0.atoms.1.biso", "formula": "= Bm",
+        "path": "phases.0.atoms.B.biso", "formula": "= Bm",
         "variables": {"Bm": {"value": 0.9}}})
     assert status == 200, payload
     assert payload["kind"] == "linear" and payload["value"] == pytest.approx(0.9)
@@ -6999,49 +6999,49 @@ def test_the_popover_ties_a_value_to_a_new_variable_and_unties_it(
 
     status, payload = client.patch("/api/params", {
         "variables": {"Bm": {"value": 0.9}},
-        "ties": {"phases.0.atoms.1.biso": "= Bm"},
+        "ties": {"phases.0.atoms.B.biso": "= Bm"},
         "vary": {"vars.Bm": True}})
     assert status == 200, payload
     rows = {r["path"]: r for r in payload["parameters"]}
     assert rows["vars.Bm"]["vary"]
-    tie = rows["phases.0.atoms.1.biso"]["tie"]
+    tie = rows["phases.0.atoms.B.biso"]["tie"]
     assert tie["user"] and tie["terms"] == [["vars.Bm", 1.0]]
-    assert rows["phases.0.atoms.1.biso"]["value"] == pytest.approx(0.9)
-    assert payload["changed"]["ties"]["phases.0.atoms.1.biso"]["call"] == (
-        'ref.tie("phases.0.atoms.1.biso", "vars.Bm")')
+    assert rows["phases.0.atoms.B.biso"]["value"] == pytest.approx(0.9)
+    assert payload["changed"]["ties"]["phases.0.atoms.B.biso"]["call"] == (
+        'ref.tie("phases.0.atoms.B.biso", "vars.Bm")')
     kinds = [n.action.kind for n in project.history.nodes.values()][nodes:]
     assert kinds[:2] == ["set_variable", "set_tie"], kinds
 
     # a formula typed over a user tie replaces it, at the check and at Apply
     status, payload = client.post("/api/params/formula", {
-        "path": "phases.0.atoms.1.biso", "formula": "= 2*Bm"})
+        "path": "phases.0.atoms.B.biso", "formula": "= 2*Bm"})
     assert status == 200 and payload["value"] == pytest.approx(1.8), payload
     status, payload = client.patch("/api/params", {
-        "ties": {"phases.0.atoms.1.biso": "= 2*Bm"}})
+        "ties": {"phases.0.atoms.B.biso": "= 2*Bm"}})
     assert status == 200, payload
-    assert payload["changed"]["ties"]["phases.0.atoms.1.biso"]["untied"]
+    assert payload["changed"]["ties"]["phases.0.atoms.B.biso"]["untied"]
     rows = {r["path"]: r for r in payload["parameters"]}
-    assert rows["phases.0.atoms.1.biso"]["tie"]["terms"] == [["vars.Bm", 2.0]]
+    assert rows["phases.0.atoms.B.biso"]["tie"]["terms"] == [["vars.Bm", 2.0]]
     status, payload = client.post("/api/params/formula", {
-        "path": "phases.0.atoms.2.biso", "formula": "= 10^400"})
+        "path": "phases.0.atoms.X1.biso", "formula": "= 10^400"})
     assert status == 400 and "no finite" in payload["error"]["message"], payload
 
     head = project.refinement._head_id
     status, payload = client.patch("/api/params", {
-        "ties": {"phases.0.atoms.0.biso": "= Bm * Bm + phases.0.atoms.0.occ"}})
+        "ties": {"phases.0.atoms.La.biso": "= Bm * Bm + phases.0.atoms.La.occ"}})
     assert status == 400, payload
     assert "may name user variables only" in payload["error"]["message"]
     # the parameter it names is the second path at fault, the one the
     # popover's "Make … a user variable" makes a variable
     assert payload["error"]["code"] == "PARAMETER_IN_FORMULA"
-    assert payload["error"]["where"] == ["phases.0.atoms.0.biso", "phases.0.atoms.0.occ"]
+    assert payload["error"]["where"] == ["phases.0.atoms.La.biso", "phases.0.atoms.La.occ"]
     assert project.refinement._head_id == head
 
     status, payload = client.patch("/api/params", {
-        "variables": {"Bm": None}, "ties": {"phases.0.atoms.1.biso": None}})
+        "variables": {"Bm": None}, "ties": {"phases.0.atoms.B.biso": None}})
     assert status == 200, payload
     rows = {r["path"]: r for r in payload["parameters"]}
-    assert "vars.Bm" not in rows and rows["phases.0.atoms.1.biso"]["tie"] is None
+    assert "vars.Bm" not in rows and rows["phases.0.atoms.B.biso"]["tie"] is None
 
 
 def test_a_formula_naming_nothing_offers_the_variable_it_would_create(
@@ -7055,15 +7055,15 @@ def test_a_formula_naming_nothing_offers_the_variable_it_would_create(
     session, client = blank
     _open(session, tmp_path / "unknown.rex", pattern_file)
     status, payload = client.post("/api/params/formula", {
-        "path": "phases.0.atoms.1.biso", "formula": "= 2*Bnew"})
+        "path": "phases.0.atoms.B.biso", "formula": "= 2*Bnew"})
     assert status == 400, payload
     assert payload["error"]["code"] == "UNKNOWN_VARIABLE"
     assert payload["error"]["message"] == "There is no user variable called Bnew."
-    assert payload["error"]["where"] == ["phases.0.atoms.1.biso", "vars.Bnew"]
+    assert payload["error"]["where"] == ["phases.0.atoms.B.biso", "vars.Bnew"]
     status, payload = client.post("/api/params/formula", {
-        "path": "phases.0.atoms.1.biso", "formula": "= Q.biso"})
+        "path": "phases.0.atoms.B.biso", "formula": "= Q.biso"})
     assert status == 400 and payload["error"]["code"] == "MODEL_REFUSED", payload
-    assert payload["error"]["where"] == ["phases.0.atoms.1.biso"]
+    assert payload["error"]["where"] == ["phases.0.atoms.B.biso"]
     functions = client.get("/api/params")[1]["functions"]
     assert {"exp", "sqrt", "debye"} <= set(functions)
     assert not {"harmonic", "orbit_mean"} & set(functions)   # a peak equation's own
@@ -7081,30 +7081,30 @@ def test_make_equal_ties_a_group_to_its_first_path_in_one_node(
     project = _open(session, tmp_path / "equal.rex", pattern_file)
     status, payload = client.patch("/api/params", {
         "variables": {"Bm": {"value": 0.5}},
-        "ties": {"phases.0.atoms.1.biso": "= Bm"}})
+        "ties": {"phases.0.atoms.B.biso": "= Bm"}})
     assert status == 200, payload
     nodes = len(project.history.nodes)
     status, payload = client.patch("/api/params", {
-        "values": {"phases.0.atoms.0.biso": 0.4},
-        "equal": [["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]]})
+        "values": {"phases.0.atoms.La.biso": 0.4},
+        "equal": [["phases.0.atoms.La.biso", "phases.0.atoms.B.biso"]]})
     assert status == 200, payload
     rows = {r["path"]: r for r in payload["parameters"]}
-    tie = rows["phases.0.atoms.1.biso"]["tie"]
-    assert tie["user"] and tie["terms"] == [["phases.0.atoms.0.biso", 1.0]], tie
-    assert rows["phases.0.atoms.1.biso"]["value"] == pytest.approx(0.4)
+    tie = rows["phases.0.atoms.B.biso"]["tie"]
+    assert tie["user"] and tie["terms"] == [["phases.0.atoms.La.biso", 1.0]], tie
+    assert rows["phases.0.atoms.B.biso"]["value"] == pytest.approx(0.4)
     assert payload["changed"]["equal"] == [{
-        "source": "phases.0.atoms.0.biso", "followers": ["phases.0.atoms.1.biso"],
-        "untied": ["phases.0.atoms.1.biso"]}]
+        "source": "phases.0.atoms.La.biso", "followers": ["phases.0.atoms.B.biso"],
+        "untied": ["phases.0.atoms.B.biso"]}]
     kinds = [n.action.kind for n in project.history.nodes.values()][nodes:]
     assert kinds == ["set_value", "set_tie", "set_tie"], kinds   # values, untie, the group
 
     head = project.refinement._head_id
     # a source that itself follows a tie carries no freedom of its own
     status, payload = client.patch("/api/params", {
-        "equal": [["phases.0.atoms.1.biso", "phases.0.atoms.0.occ"]]})
+        "equal": [["phases.0.atoms.B.biso", "phases.0.atoms.La.occ"]]})
     assert status == 400, payload
     assert project.refinement._head_id == head
-    status, payload = client.patch("/api/params", {"equal": [["phases.0.atoms.0.biso"]]})
+    status, payload = client.patch("/api/params", {"equal": [["phases.0.atoms.La.biso"]]})
     assert status == 400 and "source first" in payload["error"]["message"], payload
 
 
@@ -7120,8 +7120,8 @@ def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_
     project = _open(session, tmp_path / "varlimits.rex", pattern_file)
     status, payload = client.patch("/api/params", {
         "variables": {"Bm": {"value": 0.5}, "Bo": {"value": 0.25, "min": 0.0}},
-        "ties": {"phases.0.atoms.1.biso": "= 2*Bm + 0.1",
-                 "phases.0.atoms.0.biso": "= Bm * exp(Bo)"},
+        "ties": {"phases.0.atoms.B.biso": "= 2*Bm + 0.1",
+                 "phases.0.atoms.La.biso": "= Bm * exp(Bo)"},
         "vary": {"vars.Bm": True}})
     assert status == 200, payload
     ref = project.refinement
@@ -7141,7 +7141,7 @@ def test_a_variables_limits_change_keeps_what_reads_it(blank, tmp_path, pattern_
         b, a = before["variables"][name], after["variables"][name]
         assert {k: v for k, v in a.items() if k not in ("min", "max")} == \
                {k: v for k, v in b.items() if k not in ("min", "max")}, name
-    for path in ("phases.0.atoms.0.biso", "phases.0.atoms.1.biso"):
+    for path in ("phases.0.atoms.La.biso", "phases.0.atoms.B.biso"):
         assert rows[path]["value"] == pytest.approx(rows_before[path]["value"])
         assert rows[path]["tie"] == rows_before[path]["tie"]
     assert set(after["free_paths"]) == set(before["free_paths"])
@@ -7188,23 +7188,24 @@ def test_typed_names_land_with_the_rest_of_the_apply(blank, tmp_path, pattern_fi
     """
     session, client = blank
     project = _open(session, tmp_path / "names.rex", pattern_file)
-    biso = "phases.0.atoms.1.biso"
+    biso = "phases.0.atoms.B.biso"
     assert client.patch("/api/params", {
-        "ties": {biso: "= phases.0.atoms.0.biso"},
-        "hold": {"phases.0.atoms.1.occ": True}})[0] == 200
+        "ties": {biso: "= phases.0.atoms.La.biso"},
+        "hold": {"phases.0.atoms.B.occ": True}})[0] == 200
     nodes = len(project.history.nodes)
 
     status, out = client.patch("/api/params", {
-        "values": {"phases.0.atoms.0.biso": 0.41},
-        "atoms": {"phases.0.atoms.1": {"label": " B2 ", "species": "C"}}})
+        "values": {"phases.0.atoms.La.biso": 0.41},
+        "atoms": {"phases.0.atoms.B": {"label": " B2 ", "species": "C"}}})
     assert status == 200, out
     assert out["changed"]["atoms"] == {
-        "phases.0.atoms.1": {"label": " B2 ", "species": "C"}}
+        "phases.0.atoms.B": {"label": " B2 ", "species": "C"}}
     assert [n.action.kind for n in project.history.nodes.values()][nodes:] == [
         "set_value", "edit_model"]
     atom = project.refinement.structure.phases[0].atoms[1]
     assert (atom.label, atom.species) == ("B2", "C")
     rows = {r["path"]: r for r in out["parameters"]}
+    biso = "phases.0.atoms.B2.biso"                      # the row took the new name
     assert rows[biso]["tie"]["user"] and rows[biso]["value"] == pytest.approx(0.41)
     # the hold is the atom's own refine setting, ``False`` (WP-2341)
     assert atom.occ.vary is False
@@ -7228,13 +7229,13 @@ def test_a_refused_name_is_refused_at_the_check_and_at_apply(
     project = _open(session, tmp_path / "refused.rex", pattern_file)
     before = _untouched(project)
     assert project.refinement.structure.phases[0].atoms[0].label == "La"
-    atoms = {"phases.0.atoms.1": {field: text}}
+    atoms = {"phases.0.atoms.B": {field: text}}
     for status, payload in (client.post("/api/params/atoms", {"atoms": atoms}),
                             client.patch("/api/params", {"atoms": atoms, "values": {
-                                "phases.0.atoms.0.biso": 0.41}})):
+                                "phases.0.atoms.La.biso": 0.41}})):
         assert status == 400, payload
         assert says in payload["error"]["message"]
-        assert payload["error"]["where"] == [f"phases.0.atoms.1.{field}"]
+        assert payload["error"]["where"] == [f"phases.0.atoms.B.{field}"]
         assert payload["error"]["details"][0]["arm"] == "atoms"
     assert _untouched(project) == before
 
@@ -7245,15 +7246,15 @@ def test_the_name_check_commits_nothing_and_refuses_what_it_cannot_read(
     project = _open(session, tmp_path / "check.rex", pattern_file)
     before = _untouched(project)
     assert client.post("/api/params/atoms", {
-        "atoms": {"phases.0.atoms.1": {"label": "B9", "species": "B3+"}}})[0] == 200
+        "atoms": {"phases.0.atoms.B": {"label": "B9", "species": "B3+"}}})[0] == 200
     assert client.post("/api/params/atoms", {
-        "atoms": {"phases.0.atoms.9": {"label": "B9"}}})[0] == 404
-    for bad in ({"phases.0.atoms.1": {"x": "0.1"}}, {"phases.0.atoms.1": {}},
-                {"phases.0.atoms.1": "B9"}, {"phases.0.atoms.1": {"label": 3}}):
+        "atoms": {"phases.0.atoms.X9": {"label": "B9"}}})[0] == 404
+    for bad in ({"phases.0.atoms.B": {"x": "0.1"}}, {"phases.0.atoms.B": {}},
+                {"phases.0.atoms.B": "B9"}, {"phases.0.atoms.B": {"label": 3}}):
         assert client.post("/api/params/atoms", {"atoms": bad})[0] == 400
     # a swap in one edit would carry each atom's holds and ties to the other
     assert client.post("/api/params/atoms", {"atoms": {
-        "phases.0.atoms.0": {"label": "B"}, "phases.0.atoms.1": {"label": "La"}}})[0] == 400
+        "phases.0.atoms.La": {"label": "B"}, "phases.0.atoms.B": {"label": "La"}}})[0] == 400
     assert _untouched(project) == before
 
 
@@ -7275,7 +7276,7 @@ def test_a_rename_reaches_the_records_that_name_atoms_by_label():
     body.torsions = [BodyTorsion(name="t", axis=("B1", "B2"), moves=["B3"])]
     phase.rigid_bodies = [body]
     renamed = _named_structure(SimpleNamespace(structure=structure, instrument=instrument), {
-        "phases.0.atoms.1": {"label": "C1"}, "phases.0.atoms.3": {"label": "C3"}})
+        "phases.0.atoms.B1": {"label": "C1"}, "phases.0.atoms.B3": {"label": "C3"}})
     moved = renamed.phases[0].rigid_bodies[0]
     assert moved.atoms == ["C1", "B2", "C3", "B4"]
     assert moved.torsions[0].axis == ("C1", "B2") and moved.torsions[0].moves == ["C3"]
@@ -7296,7 +7297,7 @@ def test_a_species_is_looked_up_for_the_projects_own_radiation(text, xray, neutr
     for kind, takes in (("xray_cw", xray), ("neutron_cw", neutron), ("neutron_tof", neutron)):
         ref = SimpleNamespace(structure=structure, instrument=SimpleNamespace(
             source=SimpleNamespace(kind=kind)))
-        typed = {"phases.0.atoms.1": {"species": text}}
+        typed = {"phases.0.atoms.B": {"species": text}}
         if takes:
             assert _named_structure(ref, typed).phases[0].atoms[1].species == text
         else:

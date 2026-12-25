@@ -209,7 +209,7 @@ def test_the_structure_carries_occupancy_and_symmetry(tmp_path):
     assert [getattr(cell, n).value for n in ("a", "b", "c", "alpha", "beta", "gamma")] \
         == [8.11, 9.21, 4.31, 90.0, 90.0, 90.0]
     (fixed,) = [d for d in diags if d.code == "JANA_COORDINATES_SYMMETRY_FIXED"]
-    assert "Ba1" in fixed.message and fixed.where == ["phases.0.atoms.0.x"]
+    assert "Ba1" in fixed.message and fixed.where == ["phases.0.atoms.Ba1.x"]
 
 
 def test_the_cubic_phase_reads_its_setting_from_the_operators(tmp_path):
@@ -250,7 +250,7 @@ def test_a_parameter_keyed_zero_is_left_to_the_plan_and_a_preset_frees_it(tmp_pa
     assert {p.vary for p in _parameters(s)} == {None}
     ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(1.0))
     freed = ref.use_preset("mccusker_structural")
-    assert {"phases.0.atoms.3.dof.0", "phases.0.atoms.3.biso"} <= set(freed)
+    assert {"phases.0.atoms.O2.dof.0", "phases.0.atoms.O2.biso"} <= set(freed)
 
 
 def test_several_phases_and_none_chosen_is_refused(tmp_path):
@@ -510,9 +510,9 @@ def test_a_tied_tensor_rounded_in_its_last_digit_is_read_on_the_site(tmp_path):
     assert aniso.u13.value == 0.0 and aniso.u33.value == 0.015
     (info,) = [d for d in diags if d.code == "JANA_PRINTED_DIGIT_REPAIRED"]
     assert "U^ij of Mg1" in info.message
-    assert any(w.startswith("phases.0.atoms.0.aniso.") for w in info.where)
+    assert any(w.startswith("phases.0.atoms.Mg1.aniso.") for w in info.where)
     # the snapped ai (1/12 printed 0.083333) points at the occupancy
-    assert "phases.0.atoms.0.occ" in info.where
+    assert "phases.0.atoms.Mg1.occ" in info.where
 
 
 def test_a_tied_tensor_off_by_more_than_its_print_is_still_refused(tmp_path):
@@ -595,7 +595,7 @@ def test_ai_is_read_to_its_own_last_printed_digit(tmp_path):
         tmp_path, (0.012347, 0.012347, 0.015, 0.006174, 0, 0), ai_text="0.083")),
         diagnostics=diags)
     assert s.phases[0].atoms[0].occ.value == 1.0
-    assert "phases.0.atoms.0.occ" in _info(diags, "JANA_PRINTED_DIGIT_REPAIRED").where
+    assert "phases.0.atoms.Mg1.occ" in _info(diags, "JANA_PRINTED_DIGIT_REPAIRED").where
 
 
 def test_a_uij_is_moved_within_its_own_last_printed_digit(tmp_path):
@@ -669,7 +669,7 @@ def test_a_build_says_each_kind_under_its_own_code(tmp_path):
     assert _codes(diags) == ["JANA_PRINTED_DIGIT_REPAIRED"]
     repaired = _info(diags, "JANA_PRINTED_DIGIT_REPAIRED")
     assert "ai of Na1, Cl1 read as fully occupied" in repaired.message
-    assert repaired.where == ["phases.0.atoms.0.occ", "phases.0.atoms.1.occ"]
+    assert repaired.where == ["phases.0.atoms.Na1.occ", "phases.0.atoms.Cl1.occ"]
 
 
 def test_clauses_that_read_the_same_on_every_file_are_cut(tmp_path):
@@ -883,7 +883,7 @@ def test_labels_a_phase_cannot_hold_are_renamed_and_said(tmp_path):
     s, diags = _build(tmp_path, m40=text)
     assert len({a.label for a in s.atoms}) == 4
     assert _info(diags, "ATOM_LABELS_RENAMED").where == [
-        "phases.0.atoms.2.label", "phases.0.atoms.3.label"]
+        "phases.0.atoms.O_1_.label", "phases.0.atoms.O_1__2.label"]
 
 
 @pytest.mark.parametrize("symbol", ["Ba+2", "Xq"])

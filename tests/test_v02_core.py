@@ -461,7 +461,7 @@ def test_a_loaded_profile_holds_every_calibrated_term(tmp_path, which):
 
 ANALYTIC_FAMILIES = [
     "phases.0.cell.a", "phases.0.scale", "phases.0.lor_size", "phases.0.lor_strain",
-    "phases.0.atoms.0.occ", "phases.0.atoms.0.biso",
+    "phases.0.atoms.La.occ", "phases.0.atoms.La.biso",
     "instrument.zero_shift", "instrument.polarization",
     "instrument.geometry.sample_displacement", "instrument.geometry.sample_transparency",
     "instrument.geometry.axial_sl", "instrument.geometry.axial_hl",

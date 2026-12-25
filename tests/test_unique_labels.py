@@ -167,8 +167,8 @@ def test_a_value_restraint_names_an_atom_at_construction():
     phase = rx.Phase.model_validate(_phase_dict())
     data = phase.model_dump(mode="json")
     data["restraints"] = [ValueRestraint(
-        path="phases.0.atoms.7.biso", target=0.5, sigma=0.1).model_dump(mode="json")]
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.7\.biso"):
+        path="phases.0.atoms.X7.biso", target=0.5, sigma=0.1).model_dump(mode="json")]
+    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.X7\.biso"):
         rx.Structure.model_validate({"phases": [data]})
 
 
@@ -211,33 +211,35 @@ def _brackets_in_a_label(phase: dict) -> None:
     phase["atoms"][1]["label"] = "O(1)"
 
 
-@pytest.mark.parametrize("edit, said", [
-    (_repeat_a_label, "more than once"),
-    (_dot_in_a_label, "segment of a parameter path"),
-    (_brackets_in_a_label, "segment of a parameter path"),
-    (_tether_past_the_end, "names atom 'index 2' as atom_j"),
+@pytest.mark.parametrize("edit, code, said", [
+    (_repeat_a_label, "ATOM_LABELS_RENAMED", "'La' → 'La_2'"),
+    (_dot_in_a_label, "ATOM_LABELS_RENAMED", "'O1.a' → 'O1_a'"),
+    (_brackets_in_a_label, "ATOM_LABELS_RENAMED", "'O(1)' → 'O_1_'"),
+    (_tether_past_the_end, "HISTORY_ATOM_REFERENCES_KEPT", "names atom 'index 2' as atom_j"),
 ])
-def test_a_stored_history_breaking_the_rule_opens_with_a_warning(
-        tmp_path, pattern_file, edit, said):
+def test_a_stored_history_breaking_the_rule_opens_with_a_note(
+        tmp_path, pattern_file, edit, code, said):
+    """A label no path can carry gets one at read, in memory (Yue, 2026-12-11)."""
     path = _project_with_stored(tmp_path, pattern_file, edit)
     notes: list = []
     tree = rx.RefinementTree.load(path / "history.jsonl", diagnostics=notes)
-    (note,) = [d for d in notes if d.code == "HISTORY_ATOM_REFERENCES_KEPT"]
+    (note,) = [d for d in notes if d.code in ("ATOM_LABELS_RENAMED",
+                                              "HISTORY_ATOM_REFERENCES_KEPT")]
+    assert note.code == code
     assert note.level == "info" and said in note.message
     assert tree.head is not None
 
 
-def test_a_label_off_the_allow_list_in_a_stored_history_takes_values_not_edits(
+def test_a_label_off_the_allow_list_in_a_stored_history_takes_values_and_edits(
         tmp_path, pattern_file):
-    """A project written before the allow-list keeps ``O(1)``: a value and a
-    vary flag still change, and a structure edit refuses, naming the label,
-    until it is renamed (only a new write is refused; Yue, 2026-11-03)."""
+    """A project written before the allow-list held ``O(1)``.  It is read as
+    ``O_1_``, since a path names the atom by its label (WP-2140), so a value and
+    a structure edit both go through.  An edit was refused until the atom was renamed."""
     path = _project_with_stored(tmp_path, pattern_file, _brackets_in_a_label)
     ref = rx.Project.open(path).refinement
-    ref.set_values({"phases.0.atoms.1.biso": 0.7})
+    ref.set_values({"phases.0.atoms.O_1_.biso": 0.7})
     assert ref.structure.phases[0].atoms[1].biso.value == pytest.approx(0.7)
-    with pytest.raises(ValueError, match=r"'O\(1\)' holds '\(' '\)'"):
-        ref.edit(structure=ref.structure.model_copy(deep=True))
+    ref.edit(structure=ref.structure.model_copy(deep=True))
     renamed = ref.structure.model_copy(deep=True)
     renamed.phases[0].atoms[1].label = "O1"
     ref.edit(structure=renamed)
@@ -382,7 +384,7 @@ def test_a_cif_repeating_a_label_reads_with_the_repeat_renamed(tmp_path):
     assert atoms[2].y.value == pytest.approx(0.5)
     (note,) = _renamed(notes)
     assert note.level == "info" and "'O1' → 'O1_3'" in note.message
-    assert note.where == ["phases.0.atoms.2.label"]
+    assert note.where == ["phases.0.atoms.O1_3.label"]
 
 
 def test_a_cif_whose_aniso_loop_names_a_repeated_label_is_refused(tmp_path):
@@ -415,7 +417,7 @@ def test_a_gsas_project_repeating_a_label_builds_with_the_repeat_renamed(reader,
                                 diagnostics=notes).phases[0].atoms
     assert [a.label for a in atoms[:2]] == [first, f"{first}_2"]
     (note,) = _renamed(notes)
-    assert note.where == ["phases.0.atoms.1.label"]
+    assert note.where == [f"phases.0.atoms.{first}_2.label"]
 
 
 def test_a_pcr_repeating_a_label_builds_with_the_repeat_renamed(tmp_path):
@@ -548,7 +550,7 @@ def test_a_cif_label_that_cannot_be_a_segment_is_renamed_in_every_loop(tmp_path)
     assert atoms[1].aniso is not None and atoms[2].aniso is None
     (note,) = _renamed(notes)
     assert "'3' → 'Fe3'" in note.message and "'O1.a' → 'O1_a'" in note.message
-    assert note.where == ["phases.0.atoms.0.label", "phases.0.atoms.1.label"]
+    assert note.where == ["phases.0.atoms.Fe3.label", "phases.0.atoms.O1_a.label"]
 
 
 _CIF_OFF_THE_LIST = """data_off
@@ -594,7 +596,7 @@ def test_a_cif_label_off_the_allow_list_is_renamed_in_every_loop(tmp_path):
     assert atoms[1].aniso is not None and atoms[0].aniso is None
     (note,) = _renamed(notes)
     assert repr("C1'") + " → 'C1_'" in note.message and "'\u00d61' → '_1'" in note.message
-    assert note.where == [f"phases.0.atoms.{k}.label" for k in range(4)]
+    assert note.where == [f"phases.0.atoms.{a.label}.label" for a in atoms]
 
 
 def test_a_gsas2_project_label_that_cannot_be_a_segment_is_renamed():
@@ -605,7 +607,7 @@ def test_a_gsas2_project_label_that_cannot_be_a_segment_is_renamed():
                          diagnostics=notes).phases[0].atoms
     assert atoms[1].label == "S_2"
     (note,) = _renamed(notes)
-    assert note.where == ["phases.0.atoms.1.label"]
+    assert note.where == ["phases.0.atoms.S_2.label"]
 
 
 def test_a_recipe_site_key_that_cannot_be_a_segment_is_refused():

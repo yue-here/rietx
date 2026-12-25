@@ -303,7 +303,7 @@ def _path(key: str) -> str:
     if key.startswith("cell."):
         return f"phases.0.{key}"
     atom, field = key.split(".")
-    return f"phases.0.atoms.{ATOMS.index(atom)}.{field}"
+    return f"phases.0.atoms.{atom}.{field}"
 
 
 def _value(result, key: str) -> float:

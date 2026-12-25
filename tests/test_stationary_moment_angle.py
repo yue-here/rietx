@@ -29,7 +29,7 @@ import rietx as rx
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import MagneticSymmetry, Moment
 
-MN1, MN2 = "phases.0.atoms.0.moment", "phases.0.atoms.1.moment"
+MN1, MN2 = "phases.0.atoms.Mn1.moment", "phases.0.atoms.Mn2.moment"
 ANGLES = [f"{MN1}.dof1", f"{MN1}.dof2", f"{MN2}.dof1", f"{MN2}.dof2"]
 
 
@@ -394,7 +394,7 @@ def test_an_angle_column_is_read_off_what_it_moves():
     """
     from rietx.optimize.least_squares import _moment_angle_columns
 
-    mn3 = "phases.0.atoms.2.moment"
+    mn3 = "phases.0.atoms.O1.moment"
     entries = [
         {(0, f"{MN1}.dof0"): 1.0, (1, f"{MN1}.dof0"): 1.0},
         {(0, "vars.m"): 1.0, (0, f"{MN2}.dof0"): 1.0},
@@ -403,7 +403,7 @@ def test_an_angle_column_is_read_off_what_it_moves():
         {(0, "vars.half"): 1.0, (0, f"{MN2}.dof1"): 2.0},
         {(0, "vars.mixed"): 1.0, (0, f"{MN1}.dof2"): 1.0, (0, f"{MN2}.dof1"): 2.0},
         {(0, "vars.wide"): 1.0, (0, f"{MN1}.dof1"): 1.0,
-         (0, "phases.0.atoms.0.biso"): 1.0},
+         (0, "phases.0.atoms.Mn1.biso"): 1.0},
         {(0, f"{mn3}.dof1"): 1.0},
         {(1, f"{MN1}.dof2"): 1.0},
         {(1, f"{MN2}.dof2"): 1.0},

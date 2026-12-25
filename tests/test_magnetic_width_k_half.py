@@ -244,7 +244,7 @@ def test_a1_the_planted_width_and_moment_are_recovered(arms):
     rows = _rows(res)
     w = rows["phases.0.magnetic_lor_size"]
     t = rows["phases.0.magnetic_lor_strain"]
-    m = rows["phases.0.atoms.0.moment.dof0"]            # the untied dof0
+    m = rows["phases.0.atoms.Cr_1.moment.dof0"]            # the untied dof0
     assert w.stderr is not None and m.stderr is not None
     print(f"A1 size {w.value:.4f}+-{w.stderr:.4f} "
           f"(|d|/s = {abs(w.value - TRUTH_SIZE) / w.stderr:.2f}); "
@@ -266,7 +266,7 @@ def test_a1_prime_releasing_the_width_moves_the_moment(arms):
     broad one's height."""
     _ref, res = arms["a1"]
     rows = {r.path: r for r in res.magnetic_width_rungs or []}
-    row = rows["phases.0.atoms.0.moment.dof0"]            # the untied dof0
+    row = rows["phases.0.atoms.Cr_1.moment.dof0"]            # the untied dof0
     print(f"A1' |m| {row.held_moment:.4f}+-{row.held_esd:.4f} held -> "
           f"{row.free_moment:.4f}+-{row.free_esd:.4f} free")
     assert row.delta_moment > 0.0
@@ -279,7 +279,7 @@ def test_a1_prime_releasing_the_width_moves_the_moment(arms):
 
 def test_a2_without_the_width_the_moment_is_biased_low(arms):
     _ref, res = arms["a2"]
-    m = _rows(res)["phases.0.atoms.0.moment.dof0"]
+    m = _rows(res)["phases.0.atoms.Cr_1.moment.dof0"]
     bias = (TRUTH_M - abs(m.value)) / TRUTH_M
     print(f"A2 moment {abs(m.value):.3f}+-{m.stderr:.3f}, {100 * bias:.1f} % low")
     assert abs(m.value) < TRUTH_M - 3.0 * m.stderr
@@ -301,7 +301,7 @@ def test_a2_4x_the_diagnostic_fires_at_four_times_the_counts(arms):
     """Same arm, 4x counts, seed 1343 (z = 17.0).  Gives up the truncation-floor
     argument for this arm only; no recovery is asserted here."""
     _ref, res = arms["a2_4x"]
-    m = _rows(res)["phases.0.atoms.0.moment.dof0"]
+    m = _rows(res)["phases.0.atoms.Cr_1.moment.dof0"]
     print(f"A2-4x moment {abs(m.value):.3f}+-{m.stderr:.3f} "
           f"({100 * (TRUTH_M - abs(m.value)) / TRUTH_M:.1f} % low)")
     assert abs(m.value) < TRUTH_M - 3.0 * m.stderr
@@ -315,7 +315,7 @@ def test_a2_4x_the_diagnostic_fires_at_four_times_the_counts(arms):
 
 def test_c1a_the_sharp_twin_is_silent_and_unbiased(arms):
     _ref, res = arms["c1a"]
-    m = _rows(res)["phases.0.atoms.0.moment.dof0"]
+    m = _rows(res)["phases.0.atoms.Cr_1.moment.dof0"]
     assert UNMODELLED not in _codes(res)
     assert abs(abs(m.value) - TRUTH_M) < 2.0 * m.stderr
     assert abs(abs(m.value) - TRUTH_M) < 0.05 * TRUTH_M

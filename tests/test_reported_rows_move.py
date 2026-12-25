@@ -172,12 +172,12 @@ def test_the_cif_still_states_every_row_the_answer_dropped(certified_fit, tmp_pa
     by_label = {row[0]: row for row in sites}
     assert set(by_label) == {a.label for a in phase.atoms}
     dropped = 0
-    for j, atom in enumerate(phase.atoms):
+    for atom in phase.atoms:
         for k, axis in enumerate("xyz", start=1):
             text = by_label[atom.label][k]
             assert float(text.split("(")[0]) == pytest.approx(
                 getattr(atom, axis).value, abs=1e-6), (atom.label, axis)
-            if f"phases.0.atoms.{j}.{axis}" not in reported:
+            if f"phases.0.atoms.{atom.label}.{axis}" not in reported:
                 dropped += 1
                 assert "(" not in text, (atom.label, axis, text)
     assert dropped == 6    # no stage of instrument_calibrate frees a site DOF
@@ -199,7 +199,7 @@ def default_fit():
 
 def test_a_coordinate_no_stage_freed_is_not_reported(default_fit):
     """A coordinate is tied to its site DOFs, so it moves only when they do."""
-    x = "phases.0.atoms.1.x"
+    x = "phases.0.atoms.B.x"
     _ref, default = default_fit
     assert x not in _paths(default)
     _every_fixed_row_follows_a_free_one(default)
@@ -303,7 +303,7 @@ def test_a_fixed_row_says_who_fixed_it(certified_fit, default_fit):
     # the calibration plan asks for no cell, so no stage recorded the hold
     assert "what it is tied to, fixed" in _why(certified_fit[1], "phases.0.cell.b")
     # no stage named it: fixed, or absent from this model
-    message = _why(default_fit[1], "phases.0.atoms.1.x")
+    message = _why(default_fit[1], "phases.0.atoms.B.x")
     assert "kept it" in message and "no such parameter" in message
     assert "did you mean" not in message
 
@@ -327,7 +327,7 @@ def test_a_fixed_row_says_who_fixed_it(certified_fit, default_fit):
     pawley = Refinement(structure, ins, history=False).fit(
         synthesize(), plan=RefinementPlan(stages=[
             Stage("biso", ["instrument.background.*", "phases.*.atoms.*.biso"])]))
-    message = _why(pawley, "phases.0.atoms.0.biso")
+    message = _why(pawley, "phases.0.atoms.La.biso")
     assert "intensities setting keeps it fixed" in message and "mode=" not in message
 
 

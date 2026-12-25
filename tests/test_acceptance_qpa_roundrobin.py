@@ -424,8 +424,8 @@ def test_sample2_brucite_march_dollase():
     ``brucite_phase``); brucite index 3 in the phase list below."""
     _require_data()
     biso = ("phases.0.atoms.*.biso", "phases.1.atoms.*.biso",
-            "phases.2.atoms.*.biso", "phases.3.atoms.0.biso",
-            "phases.3.atoms.1.biso")
+            "phases.2.atoms.*.biso", "phases.3.atoms.Mg.biso",
+            "phases.3.atoms.O.biso")
     ref, result = _fit(
         "cpd-2",
         [corundum_phase(), zincite_phase(), fluorite_phase(),
@@ -470,8 +470,8 @@ def test_sample2_brucite_spherical_harmonics(order):
     in the frame of WP-1960 D2 (ψ = 0 on a reflection plate) is positive."""
     _require_data()
     biso = ("phases.0.atoms.*.biso", "phases.1.atoms.*.biso",
-            "phases.2.atoms.*.biso", "phases.3.atoms.0.biso",
-            "phases.3.atoms.1.biso")
+            "phases.2.atoms.*.biso", "phases.3.atoms.Mg.biso",
+            "phases.3.atoms.O.biso")
     _ref, result = _fit(
         "cpd-2",
         [corundum_phase(), zincite_phase(), fluorite_phase(),

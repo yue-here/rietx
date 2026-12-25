@@ -228,7 +228,7 @@ def test_the_rows_stay_in_a_staged_fit_whichever_side_they_end_on():
     result = ref.fit(pattern, plan=RefinementPlan(stages=[
         Stage("scale", ["phases.*.scale", "instrument.background.*"], max_iter=50),
         Stage("xyz", ["phases.*.scale", "instrument.background.*",
-                      "phases.*.atoms.1.dof.0"], max_iter=100)]))
+                      "phases.*.atoms.O1.dof.0"], max_iter=100)]))
     rep = result.restraints
     assert rep is not None and rep.n_restraints == 2
     assert [r.kind for r in rep.rows] == ["anti_bump", "tether"]

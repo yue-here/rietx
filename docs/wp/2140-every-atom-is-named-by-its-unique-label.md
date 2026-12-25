@@ -378,6 +378,25 @@ without the picks and chose the same option on all six.
 project, `.rxt` and GUI-recovery formats. The saved plans (`plans.json`) and a saved series
 (`series.json` and `run.json`, whose `carry`, `held` and `plan` hold globs) came later.
 
+The last commit of leg 2's branch builds both, and it stands alone so that it can be dropped.
+Each format goes from `"1"` to `"2"`, and a `"1"` file is still read. An entry of `plans.json`
+gains `counts_atoms`, true for one a `"1"` file held, since only the project it is loaded into
+says which atom a place is. `series.json` is read against the project's head and `run.json`
+against the models that run fitted. Without that commit, loading such a plan is refused and
+such a series says that its paths count atoms. Neither format is in a release.
+
+**Found while building leg 2** (2026-12-25), each fixed there.
+
+- *A file read against the head goes stale at the next step.* `project.json` counted the atoms
+  of the step the project stood at, and opening writes nothing. An edit that reorders atoms,
+  then a reopen with no save between, read the plan against the new order. So the file is
+  written on labels before the first step this build appends
+  (`RefinementTree._before_append`, `Project._write_as_read`). Settings nobody saved stay unsaved.
+- *A project opened and saved kept format 1.7*, so its label globs were read as counted ones at
+  the next open. `Project.open` now sets the version of the document it holds.
+- *A rename changes the paths of the atom it renames.* An edit typed in the GUI while a rename is
+  on its way follows its atom (`Params.svelte`, `follow`).
+
 ## Non-goals
 
 - Phase keys. Phases are matched by name where unique (WP-1991), and `phases.0` stays an index
@@ -425,15 +444,18 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
       Split into three legs in § Design: paths on labels:
   - [x] **One module builds and reads an atom's path**, the index still in it. (2026-12-25,
         `rietx._atom_paths`, held by `tests/test_atom_paths.py`.)
-  - [ ] **The switch to the label**, with the migration, the format bumps, the tests, docs, skill
-        and GUI below, in one change. An index a caller writes is refused.
+  - [x] **The switch to the label**, with the migration, the format bumps, the tests, docs, skill
+        and GUI below, in one change. An index a caller writes is refused. (2026-12-25.)
   - [ ] **The renumbering the switch makes dead goes.**
-- [ ] **Migration at read.** Every old index-keyed file opens: projects, histories, saved plans,
+- [x] **Migration at read.** Every old index-keyed file opens: projects, histories, saved plans,
       `.rxt`. A test opens a project saved before the change and fits from its head.
       (2026-12-25: histories and structure documents whose geometric restraints hold integers,
-      `Phase._restraints_by_label`.)
+      `Phase._restraints_by_label`. Then every path: `schemas.migrate.AtomNumbering`, and
+      `tests/test_stored_atom_places.py` opens a project 1.14.0 wrote.)
 - [ ] **Stored-format version bump** on each format touched, with the bump comment that is the
       changelog, and the change staged in the release record and notes on the day it lands.
+      (2026-12-25: history, project 1.8, `.rxt` 2 and GUI recovery 2. Saved plans and saved
+      series wait on Yue, § Design.)
 - [ ] **The renumbering record** for whatever keeps an index (Context, folded from WP-2121).
 - [x] **Construction checks every atom a restraint names**, and a saved history holding a bad
       reference opens with a warning (Context). (2026-12-02, #1956: all seven kinds, the
@@ -445,10 +467,10 @@ bumps and the renumbering record) and the path-segment task no longer wait on an
 - [x] **`op_index` re-read** when an edit moves a restrained atom onto or off a special
       position, or a refusal that names the restraint. (2026-12-11: the refusal,
       `twins.restraint_images_moved`, called by `Refinement.edit` after the carry.)
-- [ ] Tests: a reorder, an insertion and a removal through each reference kind, an in-place
+- [x] Tests: a reorder, an insertion and a removal through each reference kind, an in-place
       mutation of `ref.structure`, a literal-index plan glob, a duplicate label at construction
-      and at read, an old project opening.
-- [ ] Skill: the path form an agent writes in a plan, tie or hold, if it changes; the uniqueness
+      and at read, an old project opening. (`tests/test_atom_paths.py`.)
+- [x] Skill: the path form an agent writes in a plan, tie or hold, if it changes; the uniqueness
       refusal's suggestion carries the rest.
 
 ## Acceptance

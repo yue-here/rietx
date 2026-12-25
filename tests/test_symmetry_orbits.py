@@ -199,7 +199,7 @@ def test_snap_is_reported_with_site_shift_and_multiplicity() -> None:
     d = found[0]
     assert d.code == "SITE_SNAPPED_TO_SPECIAL_POSITION"
     assert d.level == "warning"
-    assert d.where == ["phases.0.atoms.0"]
+    assert d.where == ["phases.0.atoms.B11"]
     assert "B11" in d.message
     assert "5.0e-05" in d.message          # the shift
     assert "multiplicity 18" in d.message  # what it bought
@@ -217,7 +217,7 @@ def test_a_long_snap_list_is_cut_in_the_message_and_whole_in_where() -> None:
     assert "more" not in four.message and "X3" in four.message
 
     [d] = snap_diagnostics(sg, sites, source="phase 'p'", prefix="phases.0")
-    assert d.where == [f"phases.0.atoms.{k}" for k in range(5)]
+    assert d.where == [f"phases.0.atoms.X{k}" for k in range(5)]
     assert d.message.startswith("5 site(s)")
     assert "X3" in d.message and "X4" not in d.message and ", and 1 more" in d.message
     assert "The largest shift is 4.00e-05" in d.message

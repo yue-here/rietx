@@ -280,7 +280,7 @@ def test_the_peak_width_start_does_not_change_the_answer():
     assert WIDTH_STARTS["narrow"]["w"] < fitted_w < WIDTH_STARTS["wide"]["w"]
 
     widths = {f"instrument.profile.{name}" for name in TCHZ_DEFAULTS}
-    assert widths | {"phases.0.atoms.0.biso", "phases.0.atoms.1.biso",
+    assert widths | {"phases.0.atoms.La.biso", "phases.0.atoms.B.biso",
                      "phases.0.scale", "phases.0.cell.a", SL} <= set(reference)
     assert HL not in reference, "the protocol holds H/L (WP-2012)"
     for tag in ("narrow", "wide"):

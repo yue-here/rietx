@@ -514,7 +514,7 @@ def test_the_profile_does_not_depend_on_its_far_probe(monkeypatch):
         site(S._vec(3.3, 0.04, 0.03), S._vec(0.75, 0.03, 0.03), True)]), instrument)
     ref._auto_intervals = False
     result = ref.fit(data, plan=S._plan(), telemetry=False)
-    path = "phases.0.atoms.0.moment.dof1"
+    path = "phases.0.atoms.Mn1.moment.dof1"
     unit = pi._stationary_half_width(result, path)
     ends = {}
     for growth in (2.0, 3.0):

@@ -465,9 +465,9 @@ def test_the_statements_biso_ties_are_the_one_helpers():
     """O2 follows O1 (one parent O) in NaTaO₃; O4 follows O3 in LaMnO₃."""
     for parent, child, transform, want in (
             (natao3_parent(), natao3_child(), NATAO3_T,
-             (("phases.0.atoms.3.biso", "phases.0.atoms.2.biso", 1.0, 0.0),)),
+             (("phases.0.atoms.O2.biso", "phases.0.atoms.O1.biso", 1.0, 0.0),)),
             (lamno3_parent(), lamno3_child(), LAMNO3_T,
-             (("phases.0.atoms.3.biso", "phases.0.atoms.2.biso", 1.0, 0.0),))):
+             (("phases.0.atoms.O4.biso", "phases.0.atoms.O3.biso", 1.0, 0.0),))):
         statement = D.displacive_statement(parent, child, transform)
         assert statement.biso_ties == D.parent_site_ties(
             statement.site_map, child.atoms) == want
@@ -484,14 +484,15 @@ def test_solve_magnetics_ties_are_byte_identical_after_the_move():
     statement = magnetic_supercell(tetragonal(), truth, magnetic_species=["Mn1"],
                                    ion={"Mn1": "Mn3+"}, magnitude=3.0)
     # the body as it stood on main before the move, verbatim
+    labels = [a.label for a in statement.phase.atoms]
     first: dict[int, int] = {}
     before = []
     for i, (parent_atom, _coset) in enumerate(statement.site_map):
         if parent_atom not in first:
             first[parent_atom] = i
             continue
-        before.append((f"phases.0.atoms.{i}.biso",
-                       f"phases.0.atoms.{first[parent_atom]}.biso", 1.0, 0.0))
+        before.append((f"phases.0.atoms.{labels[i]}.biso",
+                       f"phases.0.atoms.{labels[first[parent_atom]]}.biso", 1.0, 0.0))
     assert repr(_parent_site_ties(statement)) == repr(tuple(before))
     assert before
 
@@ -542,8 +543,8 @@ def test_ten_unrelated_writes_leave_an_antiphase_pair_where_its_amplitude_put_it
     monkeypatch.setattr(Table, "rebase_anchored_dofs", lambda self, paths: [])
     drift = rx.Refinement(Structure(phases=[child]), neutron(), history=False)
     drift.add_variable("A", 0.01, min=-0.5, max=0.5)
-    drift.tie("phases.0.atoms.0.dof.2", "vars.A")
-    drift.tie("phases.0.atoms.1.dof.2", "vars.A", scale=-1.0)
+    drift.tie("phases.0.atoms.Sr1.dof.2", "vars.A")
+    drift.tie("phases.0.atoms.Sr2.dof.2", "vars.A", scale=-1.0)
     for _ in range(10):
         drift.set_values({"phases.0.scale": 0.02})
     moved = _pair_offsets(drift)
@@ -569,8 +570,8 @@ def test_a_second_fit_reports_the_amplitude_the_first_left(natao3_fit, natao3_da
     replayed = rx.replay(ref.history, two.node_id, natao3_data)
     rows = {p.path: p.value for p in replayed.parameters}
     o2 = ref.fitted_structure.phases[0].atoms[3]
-    assert rows["phases.0.atoms.3.x"] == pytest.approx(o2.x.value, abs=1e-14)
-    assert rows["phases.0.atoms.3.y"] == pytest.approx(o2.y.value, abs=1e-14)
+    assert rows["phases.0.atoms.O2.x"] == pytest.approx(o2.x.value, abs=1e-14)
+    assert rows["phases.0.atoms.O2.y"] == pytest.approx(o2.y.value, abs=1e-14)
 
 
 # --------------------------------------------------------------------------
@@ -916,7 +917,7 @@ def test_the_shipped_bt1_pattern_refines_alike_on_coordinates_and_on_modes(bt1):
     assert res_m.statistics.rwp == pytest.approx(res_c.statistics.rwp, rel=1e-9)
     rows_c = {p.path: p for p in ref_c.parameters()}
     rows_m = {p.path: p for p in ref_m.parameters()}
-    for j in range(4):
+    for j in (a.label for a in ref_c.structure.phases[0].atoms[:4]):
         for c in "xyz":
             path = f"phases.0.atoms.{j}.{c}"
             assert rows_m[path].value == pytest.approx(rows_c[path].value, abs=1e-7), path
@@ -942,8 +943,8 @@ def test_a_mode_driven_coordinates_esd_is_its_amplitudes_through_the_vector(nata
     ((_, esd),) = amplitudes(result).values()
     v = statement.phase.distortion_modes.modes[0].vectors[3]
     rows = {p.path: p for p in ref.parameters()}
-    assert rows["phases.0.atoms.3.x"].esd == pytest.approx(abs(v[0]) * esd, rel=1e-12)
-    assert rows["phases.0.atoms.3.y"].esd == pytest.approx(abs(v[1]) * esd, rel=1e-12)
+    assert rows["phases.0.atoms.O2.x"].esd == pytest.approx(abs(v[0]) * esd, rel=1e-12)
+    assert rows["phases.0.atoms.O2.y"].esd == pytest.approx(abs(v[1]) * esd, rel=1e-12)
 
 
 # --------------------------------------------------------------------------

@@ -243,12 +243,12 @@ def _moved(values, structure, rng):
     """``values`` with every coordinate, site degree of freedom and Biso of
     phase 0 moved at random: the atoms change, the frozen profile does not."""
     w = dict(values)
-    for ia in range(len(structure.phases[0].atoms)):
+    for atom in structure.phases[0].atoms:
         for q in ("x", "y", "z", "dof.0", "dof.1", "dof.2"):
-            key = f"phases.0.atoms.{ia}.{q}"
+            key = f"phases.0.atoms.{atom.label}.{q}"
             if key in w:
                 w[key] += rng.normal(scale=0.02)
-        key = f"phases.0.atoms.{ia}.biso"
+        key = f"phases.0.atoms.{atom.label}.biso"
         if key in w:
             w[key] = abs(w[key] + rng.normal(scale=0.3))
     return w

@@ -990,7 +990,7 @@ def test_a_parameter_with_no_default_says_so_rather_than_guessing():
     The WP-1076 shape: a defaulted number would read as an answer about a
     parameter that has none.
     """
-    for path in ("phases.0.cell.a", "phases.0.cell.beta", "phases.0.atoms.0.x"):
+    for path in ("phases.0.cell.a", "phases.0.cell.beta", "phases.0.atoms.La.x"):
         assert rx.help_for(path).default is None, path
 
 
