@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 // The History tab at /next (WP-2211): a branched tree's rows, oldest first, in
 // the Graph view by default and the Table view on request; Compare hands the
-// node's replayed curve up; Restore hands its values up as pending edits, and a
-// node with another model is refused with Make current offered; the node's
-// menu speaks the ruled words. That no click moves the layout is a real
+// node's replayed curve up; Restore makes the node current, whatever its
+// model; the node's menu speaks the ruled words. That no click moves the layout is a real
 // browser's question (`tests/test_gui_layout_browser.py`).
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -58,13 +57,12 @@ async function settle() {
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 function open(props: Record<string, unknown> = {}) {
-  const calls = { count: 0, compared: undefined as any, restored: null as any, moved: 0, said: [] as string[],
+  const calls = { count: 0, compared: undefined as any, moved: 0, said: [] as string[],
                   movedArgs: [] as unknown[] };
   app = mount(History, { target: document.body, props: {
     head: "n0004", say: (_kind: string, l: string) => calls.said.push(l),
     oncount: (n: number) => (calls.count = n),
     oncompare: (c: any) => (calls.compared = c),
-    onrestore: (p: any) => (calls.restored = p),
     onmoved: (...args: unknown[]) => { calls.moved += 1; calls.movedArgs = args; },
     ...props,
   } });
@@ -141,28 +139,14 @@ describe("the History tab", () => {
     expect(calls.compared).toBeNull();
   });
 
-  it("loads a node's values as pending edits on Restore", async () => {
-    const calls = open();
-    await settle();
-    const row = document.querySelector('[data-node="n0002"]')!;
-    [...row.querySelectorAll("button")].find((b) => b.textContent === "Restore")!.click();
-    await settle();
-    expect(diff).toHaveBeenCalledWith("n0002", "n0004");
-    expect(calls.restored.values).toEqual({ "phases.0.scale": "2", "phases.0.cell.a": "9.37" });
-    expect(calls.said[0]).toMatch(/^# n0002's values loaded as 2 pending edits/);
-  });
-
-  it("refuses a node with another model and offers Make current", async () => {
+  it("goes back to a node on Restore, though its model has other parameters", async () => {
     const calls = open();
     await settle();
     const row = document.querySelector('[data-node="n0001"]')!;
     [...row.querySelectorAll("button")].find((b) => b.textContent === "Restore")!.click();
     await settle();
-    expect(calls.restored).toBeNull();
-    const note = document.querySelector(".hnote")!;
-    expect(text(note)).toContain("phases.0.atoms.O3.biso");
-    [...note.querySelectorAll("button")].find((b) => b.textContent === "Make current")!.click();
-    await settle();
+    expect(document.querySelector(".hnote")).toBeNull();
+    expect(diff).not.toHaveBeenCalled();
     expect(checkout).toHaveBeenCalledWith("n0001");
     expect(calls.said).toContain('ref.checkout("n0001")');
     expect(calls.moved).toBe(1);

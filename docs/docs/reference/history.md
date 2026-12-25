@@ -186,12 +186,18 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.free_declared` | read from an old log and ignored |
 | `RefinementState.two_theta_limits`, `RefinementState.tof_limits` | the fitted range, in degrees 2θ for a scan or in µs for a time-of-flight bank; both `None` for the whole pattern |
 | `RefinementState.excluded_regions` | the regions left out, as `(low, high)` pairs. An empty list says nothing was excluded. `None` is a node that does not record them, from rietx 1.14 or earlier |
+| `RefinementState.settings` | in a project, the mode and the plan the node was made under, as a `StepSettings`. `None` outside a project, and on a node from rietx 1.14 or earlier |
 | `RefinementState.ties` | the ties you declared, by dependent path |
 | `RefinementState.variables` | the named variables, by bare name |
 | `RefinementState.holds` | an old log's held paths, written onto the models as `False` at a checkout |
 | `RefinementState.reflections` | the intensities of each Le Bail or Pawley phase |
 
-The models do not hold the last six fields, so the node carries them.
+| Field | Holds |
+|---|---|
+| `StepSettings.mode` | the project's mode, which at an edit can differ from `RefinementState.mode`, the last fit's |
+| `StepSettings.plan` | the project's stored plan, or `None` where none was chosen |
+
+The models do not hold the last seven fields of the state, so the node carries them.
 A refine setting survives in the models, but the free set a plan's globs produced does not.
 A symmetry tie is derived again from the space group on every table build.
 A tie you declared follows from nothing in the models.
@@ -212,12 +218,12 @@ At a node a fit ended on, `Refinement.report`, `Refinement.summary`, `Refinement
 The result is computed on the regions the node's fit left out.
 At a node that does not record them, these calls raise `RuntimeError` where the pattern's regions have changed since the fit, because its Rwp counts other points.
 
-On a project's refinement a checkout also puts back the project's excluded regions, 2θ range and mode, for the next `Project.fit` or `Project.run_stage`.
-A node no fit ran at, such as an edit, records the regions and the range in force when it was made.
-Its mode is that of the last fit before it, and a node before any fit leaves the project's mode alone.
+On a project's refinement a checkout also puts back the project's excluded regions, 2θ range, mode and plan, for the next `Project.fit` or `Project.run_stage`.
+A node no fit ran at, such as an edit, records the settings in force when it was made.
 A `UserWarning` says what changed.
 `Refinement.branch` with a node id does the same, since it moves the project's history to that node.
-The plan stays, and `Refinement.merge` changes no setting.
+A node from rietx 1.14 or earlier records no plan, so the project's stays.
+`Refinement.merge` changes no setting.
 `Project.save` writes the settings put back to the project's file.
 The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ against stay the ones the `Refinement` was built with.
 

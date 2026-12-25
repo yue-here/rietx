@@ -532,27 +532,34 @@ class Project:
         self.data.excluded_regions = list(self.doc.excluded_regions)
 
     def _settings_in_force(self) -> tuple:
-        """What the next run uses: the excluded regions, the 2θ range, the mode."""
+        """What the next run uses: the excluded regions, the 2θ range, the mode
+        and the stored plan."""
         limits = self.doc.two_theta_limits
         return ([tuple(r) for r in self.doc.excluded_regions],
-                None if limits is None else tuple(limits), self.doc.mode)
+                None if limits is None else tuple(limits), self.doc.mode, self.doc.plan)
 
     def _step_settings(self, node) -> tuple:
         """:meth:`_settings_in_force` as ``node`` has them on record, today's
         standing in for each it has not.
 
         A step records its regions since WP-1990.  Its range and mode are the
-        last fit's, so before any fit an older step's range is no record, and
-        no step's mode is.
+        last fit's, so before any fit an older step's range is no record.  An
+        older step's mode is the last fit's too, and its plan is not on record.
         """
-        regions, limits, mode = self._settings_in_force()
+        regions, limits, mode, plan = self._settings_in_force()
         state, ran = node.state, self._last_run(node)
         if state.excluded_regions is not None:
             regions = [tuple(r) for r in state.excluded_regions]
         if state.excluded_regions is not None or ran is not None:
             limits = (None if state.two_theta_limits is None
                       else tuple(state.two_theta_limits))
-        return regions, limits, mode if ran is None else state.mode
+        if ran is not None:
+            mode = state.mode
+        if state.settings is not None:
+            plan = state.settings.plan
+            if ran is not node:
+                mode = state.settings.mode
+        return regions, limits, mode, plan
 
     def _last_run(self, node):
         """The last fitted step on ``node``'s line, itself included, or ``None``."""
@@ -565,13 +572,14 @@ class Project:
         Going back in the history restores the state as it was then, as undo
         does in any program (the maintainer's ruling of 2026-12-24, WP-1990).
         ``was`` are the settings to compare with, where the caller has moved one
-        already.  Empty where nothing changed.  The plan is no part of it.
+        already.  Empty where nothing changed.
         """
         was = was or self._settings_in_force()
-        regions, limits, mode = now = self._step_settings(node)
+        regions, limits, mode, plan = now = self._step_settings(node)
         if now != self._settings_in_force():
             self.set_excluded_regions(regions)
             self.doc.two_theta_limits, self.doc.mode = limits, mode
+            self.doc.plan = plan and plan.model_copy(deep=True)
         said = []
         if regions != was[0]:
             said.append(f"Excluded regions put back: {_ranges(regions) or 'none'}.")
@@ -586,7 +594,19 @@ class Project:
         if mode != was[2]:
             names = {"rietveld": "Rietveld", "lebail": "Le Bail", "pawley": "Pawley"}
             said.append(f"Fit mode put back: {names[mode]}.")
+        if plan != was[3]:
+            said.append(f"Plan put back: {self._plan_in_words(plan)}.")
         return " ".join(said)
+
+    def _plan_in_words(self, plan: PlanSpec | None) -> str:
+        """A preset's name, else the names of the stages."""
+        if plan is None:
+            return "the default"
+        geometry = self.refinement.instrument.geometry.kind
+        names = (plan.preset_name(mode, geometry)
+                 for mode in (self.doc.mode, "rietveld", "pawley", "lebail"))
+        return next(filter(None, names), None) or (
+            "the stages " + ", ".join(s.name for s in plan.stages))
 
     def _regions_unknown(self, node) -> bool:
         """Whether ``node`` may have been made under other regions than today's

@@ -2325,38 +2325,31 @@ def test_compare_draws_the_node_s_curve_and_moves_nothing(browser, tmp_path_fact
         httpd.shutdown()
 
 
-PENDING = "() => /\\d+ pending/.test(document.querySelector('.actions .pending')?.textContent ?? '')"
-NONE_PENDING = "() => (document.querySelector('.actions .pending')?.textContent ?? '').trim() === ''"
-
-
-def test_restore_then_apply_reaches_the_node_and_revert_changes_nothing(
-        browser, tmp_path_factory):
-    """Restore loads an earlier node's values as pending edits, moving nothing;
-    Revert drops them and the head stays; Restore then Apply lands the node's
-    values, every one, on a new head."""
+def test_restore_goes_back_past_a_renamed_atom(browser, tmp_path_factory):
+    """Restore brings the step back whole and nothing refuses it, though the
+    rename left the working model with other parameter names."""
     httpd, client, page = _history_window(browser, tmp_path_factory)
     try:
         nodes = client.get("/api/history")[1]
-        head = nodes["head"]
         scale = next(n["id"] for n in nodes["nodes"] if n["name"] == "scale")
-        assert client.get(f"/api/history/diff?a={scale}&b={head}")[1]["diff"]
-
+        atoms = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
+        status, out = client.patch("/api/params", {
+            "atoms": {f"phases.0.atoms.{atoms[0]['label']}": {"label": "Zz9"}}})
+        assert status == 200, out
+        current = "(id) => document.querySelector('table.hist .cur')?.dataset.node === id"
+        page.wait_for_function(current, arg=client.get("/api/history")[1]["head"])
+        _frames(page)
         before = page.evaluate(SNAP, HISTORY_LANDMARKS)
         _row(page, "scale").get_by_role("button", name="Restore", exact=True).click()
-        page.wait_for_function(PENDING)
+        page.wait_for_function(current, arg=scale)
         _frames(page)
-        moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
-        page.get_by_role("button", name="Revert", exact=True).click()
-        page.wait_for_function(NONE_PENDING)
-        assert client.get("/api/history")[1]["head"] == head
-
-        _row(page, "scale").get_by_role("button", name="Restore", exact=True).click()
-        page.wait_for_function(PENDING)
-        page.get_by_role("button", name="Apply", exact=True).click()
-        page.wait_for_function(NONE_PENDING)
-        after = client.get("/api/history")[1]["head"]
-        assert after != head
-        assert client.get(f"/api/history/diff?a={scale}&b={after}")[1]["diff"] == {}
+        # the status bar's words on the last run go with the run
+        moved = [m for m in _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
+                 if not m.startswith("footer.statusbar")]
+        assert client.get("/api/history")[1]["head"] == scale
+        now = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
+        assert [a["label"] for a in now] == [a["label"] for a in atoms]
+        assert page.locator(".hnote").count() == 0
         assert not page.errors, page.errors
         assert not moved, moved
     finally:

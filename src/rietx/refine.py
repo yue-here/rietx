@@ -221,6 +221,7 @@ from .schemas.history import (
     NodeMetrics,
     RefinementState,
     ReflectionState,
+    StepSettings,
     window_of,
 )
 from .schemas.instrument import (
@@ -4620,13 +4621,20 @@ class Refinement:
 
         In a project it takes the range and the excluded regions in force, so
         going back to it brings those (WP-1990); the last fit's can be older.
-        The mode stays the last fit's, since it says how the stored
-        intensities are read.
+        ``state.mode`` stays the last fit's, since it says how the stored
+        intensities are read, and the project's is in ``state.settings``.
         """
-        state = self.snapshot()
+        state = self._made_under(self.snapshot())
         if self._project is not None:
-            regions, limits, _ = self._project._settings_in_force()
+            regions, limits, *_ = self._project._settings_in_force()
             state.excluded_regions, state.two_theta_limits = list(regions), limits
+        return state
+
+    def _made_under(self, state: RefinementState) -> RefinementState:
+        """``state`` with the project's mode and plan on record, in a project."""
+        if self._project is not None:
+            *_, mode, plan = self._project._settings_in_force()
+            state.settings = StepSettings(mode=mode, plan=plan and plan.model_copy(deep=True))
         return state
 
     def _record(self, tree: RefinementTree, action: NodeAction, model: CompiledModel,
@@ -4654,7 +4662,7 @@ class Refinement:
             window_loss=stages[-1].window_loss)
         node = tree.add(
             parents=[self._head_id] if self._head_id else [],
-            action=action, state=self.snapshot(model=model), metrics=metrics,
+            action=action, state=self._made_under(self.snapshot(model=model)), metrics=metrics,
             # :func:`_build_result` states how a stage ended off the stages'
             # records, and a step drawn again has none (WP-1990)
             diagnostics=[*diagnostics, *_stage_end_diagnostics(stages)])
@@ -4673,12 +4681,13 @@ class Refinement:
         a step without moving to it, take ``history[node_id].state``.
 
         On a project's refinement it also puts back the project's settings the
-        step was made under: its excluded regions, its 2θ range and its mode
-        (WP-1990).  The next ``Project.fit`` or ``Project.run_stage`` uses them.
+        step was made under: its excluded regions, its 2θ range, its mode and its
+        plan (WP-1990).  The next ``Project.fit`` or ``Project.run_stage`` uses them.
         One ``UserWarning`` says what changed, and none is raised where nothing
         did.  A step from before regions were recorded leaves the project's, and
-        the warning says so.  The project's plan stays.  ``Project.save`` keeps
-        the settings, as after any change to them.
+        the warning says so.  One from before the plan was recorded leaves the
+        project's plan.  ``Project.save`` keeps the settings, as after any change
+        to them.
         """
         self._move_to(node_id)
         if self._project is not None:

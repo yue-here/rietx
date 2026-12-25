@@ -1,12 +1,11 @@
 // The History tab's pure half (WP-2211): the table's words, the Graph view's
-// lanes with rounded turns, and what Restore loads. The panel's mount cases
+// lanes with rounded turns. The panel's mount cases
 // are `historyPanel.test.ts` (a separate name: macOS folds case, so
 // `History.test.ts` and `history.test.ts` are one file there).
 import { describe, expect, it } from "vitest";
-import type { ParamRow } from "../lib/table";
 import {
-  DETAILS_W, DIFF_W, diffMetrics, edgePath, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount,
-  restorePlan, roundedPolyline, rwpText, stepName, utcText, whenText, type HistoryNode,
+  DETAILS_W, DIFF_W, diffMetrics, edgePath, freeText, gofText, lanes, nodeFacts, paneSpot,
+  roundedPolyline, rwpText, stepName, utcText, whenText, type HistoryNode,
 } from "./history";
 import { layout } from "../lib/history";
 
@@ -83,50 +82,6 @@ describe("the Graph view's lanes", () => {
 
   it("rounds a corner no wider than half its shorter side", () => {
     expect(roundedPolyline([[0, 0], [4, 0], [4, 30]], 6)).toBe("M0 0 L2 0 Q4 0 4 2 L4 30");
-  });
-});
-
-function row(path: string, extra: Partial<ParamRow> = {}): ParamRow {
-  return {
-    path, value: 0, vary: false, lo: -Infinity, hi: Infinity, tie: null, locked: false,
-    held: false, esd: null, mode_fixed: false, needs_held_cell: false, refinable: true,
-    held_because: "", help_key: null, ...extra,
-  };
-}
-
-describe("Restore", () => {
-  const rows = [
-    row("phases.0.cell.a"),
-    row("phases.0.cell.b", { tie: { terms: [["phases.0.cell.a", 1]], const: 0 } as any }),
-    row("phases.0.scale"), row("phases.0.atoms.O1.x"), row("phases.0.atoms.O1.y"),
-    row("phases.0.atoms.O1.dof.0"), row("phases.0.cell.alpha", { locked: true }),
-  ];
-
-  it("loads values, positions by atom, and leaves out what follows", () => {
-    const plan = restorePlan({
-      "phases.0.cell.a": [9.37, 9.38], "phases.0.cell.b": [9.37, 9.38],
-      "phases.0.scale": [1.5, 1.4], "phases.0.atoms.O1.x": [0.25, 0.26],
-      "phases.0.cell.alpha": [90, 90.1],
-    }, rows);
-    expect(plan.values).toEqual({ "phases.0.cell.a": "9.37", "phases.0.scale": "1.5" });
-    expect(plan.positions).toEqual({ "phases.0.atoms.O1": { x: "0.25" } });
-    expect(plan.missing).toEqual([]);
-    expect(restoreCount(plan)).toBe(3);
-  });
-
-  it("restores an absolute DOF and leaves out a site's relative one", () => {
-    const plan = restorePlan({
-      "phases.0.microstrain.dof.0": [12, 10], "phases.0.atoms.O1.dof.0": [0.01, 0],
-    }, [...rows, row("phases.0.microstrain.dof.0")]);
-    expect(plan.values).toEqual({ "phases.0.microstrain.dof.0": "12" });
-  });
-
-  it("names the paths either side lacks: the model itself differs", () => {
-    const plan = restorePlan({
-      "phases.0.atoms.O4.biso": [0.5, null], "phases.0.scale": [1.5, 1.4],
-      "instrument.background.c9": [null, 2],
-    }, rows);
-    expect(plan.missing).toEqual(["instrument.background.c9", "phases.0.atoms.O4.biso"]);
   });
 });
 

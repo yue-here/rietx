@@ -13,7 +13,10 @@ import pytest
 
 import rietx as rx
 from rietx.gui import GuiSession
+from rietx.schemas.common import Parameter
 from rietx.schemas.history import RefinementState
+from rietx.schemas.plan import PlanSpec
+from rietx.strategy.staged import resolve_plan
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
 pytestmark = pytest.mark.xdist_group("put-back")
@@ -46,8 +49,9 @@ def _said(project, node):
 
 
 def _older(project, node):
-    """``node`` as a release before steps recorded their regions wrote it."""
+    """``node`` as a release before steps recorded their settings wrote it."""
     project.history[node].state.excluded_regions = None
+    project.history[node].state.settings = None
 
 
 @pytest.fixture
@@ -63,7 +67,6 @@ def two(tmp_path):
 
 def test_a_round_trip_puts_every_setting_back_and_the_next_run_uses_it(two):
     project, a, b = two
-    plan = project.doc.plan
     assert _said(project, a.node_id) == (
         "Excluded regions put back: none. 2θ range put back: the whole pattern. "
         "Fit mode put back: Rietveld.")
@@ -79,7 +82,6 @@ def test_a_round_trip_puts_every_setting_back_and_the_next_run_uses_it(two):
     again = project.run_stage(rx.Stage("bkg", ["instrument.background.*"]))
     assert again.statistics.n_points == b.statistics.n_points
     assert _said(project, b.node_id) == ""              # nothing changed
-    assert project.doc.plan == plan
 
 
 def test_an_edits_step_brings_the_settings_in_force_when_it_was_made(two):
@@ -101,7 +103,6 @@ def test_the_start_of_a_project_brings_the_range_it_was_made_with(tmp_path):
     project.doc.two_theta_limits = None
     assert _said(project, project.history.root.id) == (
         "Excluded regions put back: 10-11°. 2θ range put back: 5-20°.")
-    # no fit stands there, so no mode is on record
     assert project.doc.mode == "lebail"
 
 
@@ -209,5 +210,105 @@ def test_the_windows_undo_takes_back_one_thing_at_a_time(two, tmp_path):
         assert out["put_back"] == "Excluded regions put back: none."
         assert out["kept"] == [] and session.result()["result"]["other_channels"] is False
         assert rx.Project.open(project.path, read_only=True).doc.excluded_regions == []
+    finally:
+        session.close()
+
+
+def test_the_plan_comes_back_with_the_step(two):
+    """The plan stored when the step was made, and none where none was."""
+    project, a, _ = two
+    project.doc.mode = "rietveld"
+    mine = PlanSpec.from_plan(rx.RefinementPlan([SCALE]))
+    project.doc.plan = mine
+    c = project.run_stage(SCALE)
+    project.doc.plan = PlanSpec.from_plan(resolve_plan("mccusker_structural", "rietveld"))
+    d = project.refinement.set_vary(["phases.0.scale"], False) and project.refinement._head_id
+    assert "Plan put back: the default." in _said(project, a.node_id)
+    assert project.doc.plan is None
+    assert "Plan put back: the stages scale." in _said(project, c.node_id)
+    assert project.doc.plan == mine and project.doc.plan is not mine
+    assert "Plan put back: mccusker_structural." in _said(project, d)
+    # a step from before the plan was recorded leaves the project's
+    project.history[c.node_id].state.settings = None
+    assert "Plan" not in _said(project, c.node_id)
+    assert project.doc.plan.preset_name("rietveld") == "mccusker_structural"
+
+
+def test_an_edits_step_brings_the_mode_in_force_when_it_was_made(two):
+    """Its own ``mode`` is the last fit's, which says how the intensities it
+    carries are read, and was all a step held."""
+    project, a, _ = two
+    project.refinement.checkout(a.node_id)
+    project.doc.mode = "lebail"
+    project.refinement.set_vary(["phases.0.scale"], False)
+    edit = project.refinement._head_id
+    assert project.history[edit].state.mode == "rietveld"
+    project.refinement.checkout(a.node_id)
+    assert project.doc.mode == "rietveld"
+    project.refinement.checkout(edit)
+    assert project.doc.mode == "lebail"
+
+
+def _rename(s):
+    s.phases[0].atoms[1].label = "O9"
+
+
+def _add(s):
+    s.phases[0].atoms.append(s.phases[0].atoms[1].model_copy(
+        deep=True, update={"label": "New"}))
+    s.phases[0].atoms[-1].x.value += 0.2
+
+
+def _remove(s):
+    del s.phases[0].atoms[1]
+
+
+def _replace(s):
+    s.phases[0].atoms[1] = rx.Atom(
+        label="F1", species="F", x=Parameter(value=0.1), y=Parameter(value=0.2),
+        z=Parameter(value=0.3))
+
+
+def _phase(s):
+    s.phases[0].name = "renamed"
+    s.phases.append(s.phases[0].model_copy(deep=True, update={"name": "second"}))
+
+
+def _group(s):
+    s.phases[0].space_group = "P 1"
+
+
+@pytest.mark.parametrize("change", [_rename, _add, _remove, _replace, _phase, _group])
+@pytest.mark.parametrize("window", [False, True])
+def test_every_step_before_a_change_of_model_comes_back_whole(tmp_path, change, window):
+    """Labels, values, ties, holds and restraints, through both doors."""
+    project = _project(tmp_path)
+    ref = project.refinement
+    start = ref.structure.model_copy(deep=True)
+    c, b = (a.label for a in start.phases[0].atoms)
+    start.phases[0].restraints = [rx.ValueRestraint(
+        path=f"phases.0.atoms.{b}.biso", target=0.6, sigma=0.1)]
+    ref.edit(structure=start)
+    ref.tie(f"phases.0.atoms.{c}.biso", f"phases.0.atoms.{b}.biso", scale=2.0)
+    ref.set_vary([f"phases.0.atoms.{b}.occ"], False)
+    before = ref._head_id
+    want, rows = ref._edit_state(), ref.parameters()
+    changed = ref.structure.model_copy(deep=True)
+    change(changed)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        ref.edit(structure=changed)
+    after, then = ref._head_id, ref._edit_state()
+    assert then.structure != want.structure
+    session = GuiSession(project, state_dir=tmp_path / "state")
+    try:
+        go = ((lambda n: session.history_checkout({"node_id": n})) if window
+              else ref.checkout)
+        go(before)
+        assert ref._edit_state() == want
+        assert ref.parameters() == rows
+        # and forward again
+        go(after)
+        assert ref._edit_state() == then
     finally:
         session.close()
