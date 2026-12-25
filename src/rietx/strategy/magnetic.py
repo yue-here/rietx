@@ -1535,7 +1535,8 @@ def _descend(parent, winner_trial: "MagneticTrial",
             # the other phases as the winner left them, warm like the moments
             child_structure = _with_phase(winner_structure, ip, child)
             starts = _starts(child_structure, instrument, data, plan, True,
-                             owners, limits, ip=ip, carried=carried)
+                             owners, limits, ip=ip,
+                             carried=carried.at(winner_trial._refinement))
             (_start, ref, result), _n_starts, minima = _best_start(starts, ip)
             stops = {name: (r.fitted_structure, res.status)
                      for name, r, res in starts}
@@ -2073,9 +2074,11 @@ def _starts(child_structure, instrument, data, plan, zero: bool,
         leg, _first = _fit(reduced, instrument, data, plan, cut_ties, limits,
                            hold, carried, ip)
         released = _release(leg.fitted_structure, child_structure, ip)
+        # a coordinate follows a variable from where the two stand together,
+        # so the leg's structure goes with the leg's variables
         out.append((f"{keep} only, then released",
                     *_fit(released, instrument, data, plan, ties, limits, hold,
-                          carried, ip)))
+                          carried.at(leg), ip)))
     return out
 
 
@@ -3603,7 +3606,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     " and the child "
                     "takes one Biso per parent atom, in the trial and in its "
                     "nuclear reference. Coordinates move only if plan= frees "
-                    "them")
+                    "them" + (" or a tie of the nuclear fit moves them"
+                              if declared.names_coordinates(phase) else ""))
             child_structure = _with_phase(structure, phase, statement.phase)
             # A fallback child always takes the parent's nuclear freedom: its
             # class is a magnetic hypothesis on one nuclear model, the
@@ -3639,7 +3643,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                             "ties the child Biso of one parent atom to "
                             "one another, in the trial and in its "
                             "nuclear reference. Coordinates move only if "
-                            "plan= frees them."
+                            "plan= frees them"
+                            + (" or a tie of the nuclear fit moves them"
+                               if declared.names_coordinates(phase) else "")
+                            + "."
                             + ("" if tie_to_parent else
                                " tie_to_parent=False does not undo "
                                "this. The fallback chose "

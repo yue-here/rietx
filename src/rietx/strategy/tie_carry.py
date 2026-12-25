@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -72,9 +72,21 @@ class CarriedTies:
 
     def names_cell(self, ip: int) -> bool:
         """Whether a tie names a cell row of phase ``ip``."""
-        own = f"phases.{ip}.cell."
-        return any(p.startswith(own) for t, spec in self.ties.items()
+        return self._names(f"phases.{ip}.cell.*")
+
+    def names_coordinates(self, ip: int) -> bool:
+        """Whether a tie names a displacement of an atom of phase ``ip``."""
+        return self._names(f"phases.{ip}.atoms.*.dof.*")
+
+    def _names(self, glob: str) -> bool:
+        return any(fnmatch.fnmatchcase(p, glob) for t, spec in self.ties.items()
                    for p in (t, *(q for q, _c in spec.terms)))
+
+    def at(self, refinement) -> "CarriedTies":
+        """These ties with the variables where ``refinement``'s fit left them,
+        for a fit that starts from its structure."""
+        return replace(self, variables={n: refinement._variables[n]
+                                        for n in self.variables})
 
     def key(self) -> tuple:
         """Hashable, for a cache of fits that differ by their ties."""
@@ -104,7 +116,7 @@ def declared_ties(refinement) -> CarriedTies:
 
 def with_drivers(paths: list[str], carried: CarriedTies) -> list[str]:
     """``paths``, a stage's globs, with the named variables that drive a row
-    they name, directly or through other variables.
+    they name, directly or through other ties.
 
     For a plan the package chose: its globs name the rows and no variable, so
     a tied row it means to refine would stand still.  A variable that drives
@@ -121,11 +133,9 @@ def with_drivers(paths: list[str], carried: CarriedTies) -> list[str]:
         sources = ([p for p, _c in spec.terms] if spec.expression is None else
                    [f"{VAR_PREFIX}{n}" for n in Expression(spec.expression).names])
         for path in sources:
-            if not is_variable_path(path):
-                continue
             if path in carried.ties:
                 todo.append(path)
-            elif path not in out:
+            elif is_variable_path(path) and path not in out:
                 out.append(path)
     return out
 

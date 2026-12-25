@@ -1260,6 +1260,13 @@ name before any fit (`TieNotCarried`, a `ValueError`). A `JointRefinement` is re
 Without a caller's plan, a stage also frees the named variables that drive the rows it names: held,
 a tied scale kept the nuclear fit's value and 3.0 μ_B read 2.942(7). The left-out comparison names
 the phase of each line (`ReflectionDifference.phase`), now that an impurity can be in the models.
+A released start takes the variables of the one-site fit it starts from, with its structure: from
+the nuclear fit's values, a coordinate tied to a variable moved off it, by 0.003 at most seen.
+
+*Ambiguity, first kind.* A refiner who wants the variable to stand still fixes it
+(`set_vary("vars.X", False)`), and the solve keeps that. One who tied a row to a product of two
+variables and freed one gets both freed, and neither has an esd; the row and the moment are
+unaffected. The stages' `freed` lists record it.
 
 *Checked.* The carried rows against the builder: a parent whose tied rows are moved together, then
 restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes.
@@ -1268,7 +1275,12 @@ restated, equals the child moved through its own ties, to 1e-9, on both nuclear 
 cannot be kept refuses the whole solve, and that it binds every atom of a split site, extend it.
 
 *Open.* Two atoms on one position cannot be stated at k ≠ 0 at all (#1832), so a tie between them
-is reached at k = 0 only.
+is reached at k = 0 only. The descent audit's refit takes the winner's variables too, which no test
+reaches with a subgroup to refit.
+
+*Audit.* One row added, `strategy.tie_carry._ROUNDING`, tier 1.
+
+*Next.* #2585, a row the caller fixed with `set_vary`, which a k ≠ 0 trial still refines.
 
 ### 2026-12-24 — a solve keeps every phase of the nuclear fit, and refuses another pattern (issues #2485 and #2467)
 

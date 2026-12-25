@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
+from rietx import MagneticSymmetry, Moment
 from rietx.crystallography.magnetic.isotropy import candidates
 from rietx.crystallography.magnetic.supercell import magnetic_supercell
 from rietx.schemas.common import Parameter
@@ -353,6 +354,48 @@ def test_a_package_stage_frees_only_the_variables_its_rows_follow():
     declared = T.declared_ties(ref)
     assert T.with_drivers(["phases.*.scale"], declared) == ["phases.*.scale", "vars.root"]
     assert T.with_drivers(["phases.*.cell.*"], declared) == ["phases.*.cell.*"]
+    # and through a plain row that is itself tied
+    ref.tie("phases.0.atoms.0.biso", "phases.0.atoms.0.occ", scale=0.4)
+    ref.tie("phases.0.atoms.0.occ", "vars.x", offset=1.0)
+    assert T.with_drivers(["phases.*.atoms.*.biso"], T.declared_ties(ref)) == [
+        "phases.*.atoms.*.biso", "vars.x"]
+
+
+def test_a_released_start_keeps_a_coordinate_on_its_variable(monkeypatch):
+    """The one-site start moves the variable and the coordinate together, and
+    the released one starts from there: ``x`` minus the variable is the tie, so
+    it is the same number in every fit of the solve."""
+    truth = S.candidate_named("P n m a", S.MN_SITE, (0, 0, 0), S.A_TYPE_BNS)
+    ops, cent = truth.group.xyz_strings()
+    def model(**magnetic):
+        phase = S.two_site(**magnetic)
+        if magnetic:
+            phase.atoms[2].x.value += 0.004
+            phase.atoms[2].biso.value += 0.08
+        return phase
+    data = pattern([model(
+        m1=Moment.from_values((1.0, 0.0, 0.0), "Mn3+"),
+        m2=Moment.from_values((1.0, 0.0, 0.0), "Mn3+"),
+        magnetic=MagneticSymmetry(operations=list(ops), centerings=list(cent)))])
+    ref = rx.Refinement(rx.Structure(phases=[model()]), S.neutron())
+    ref.add_variable("x", 0.0)
+    ref.tie("phases.0.atoms.2.dof.0", "vars.x")
+    ref.tie("phases.0.atoms.2.biso", "vars.x", scale=20.0, offset=0.4)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", [
+        "phases.*.scale", "instrument.background.c*", "phases.*.cell.*",
+        "phases.*.atoms.*.biso", "vars.*"])], closing_window_tol=None))
+    apart, real = [], M._fit
+
+    def spy(*args, **kw):
+        fit, result = real(*args, **kw)
+        apart.append(fit.fitted_structure.phases[0].atoms[2].x.value
+                     - fit._variables["x"].value)
+        return fit, result
+
+    monkeypatch.setattr(M, "_fit", spy)
+    solution = rx.solve_magnetic(ref, data, sites=["Mn1", "Mn2"], ion="Mn3+", k=(0, 0, 0))
+    assert max(t.n_starts or 0 for t in solution.trials) == 3
+    assert apart == pytest.approx([S.two_site().atoms[2].x.value] * len(apart), abs=1e-9)
 
 
 def test_a_tie_that_reaches_the_solved_phase_through_a_variable_is_kept():

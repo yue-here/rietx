@@ -60,9 +60,9 @@ class ReflectionDifference:
     #: model whose cell ``hkl`` is stated in: the leader's, or the rival's for
     #: a line the leader does not list
     cell_of: int
-    #: the name of the phase the line belongs to, whose cell ``hkl`` is in: the
-    #: solved phase, or another one the fit holds, which two models can also
-    #: refine differently
+    #: the name of the phase the line belongs to and whose cell ``hkl`` is in,
+    #: with its index where two phases share the name: the solved phase, or
+    #: another one the fit holds, which two models can also refine differently
     phase: str
 
 
@@ -187,7 +187,10 @@ class _Curves:
         self.index = trial.class_index
         #: each phase's cell before any fit, the parent's exactly
         self.stated = [p.cell.lengths_angles() for p in trial._stated.phases]
-        self.names = [p.name for p in structure.phases]
+        names = [p.name for p in structure.phases]
+        #: with its index where two phases share a name
+        self.names = [n if names.count(n) == 1 else f"{n} (phases.{i})"
+                      for i, n in enumerate(names)]
 
     def reflections(self, wanted: np.ndarray) -> list[tuple]:
         """``(phase, emission line, d, hkl, 2θ, first channel, profile)`` of

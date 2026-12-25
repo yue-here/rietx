@@ -2,6 +2,7 @@
 # Magnetic solution
 
 [`solve_magnetic`](magnetic.md#solve_magnetic) returns a `MagneticSolution`.
+Like the verb, it is {ref}`provisional by declaration <provisional-by-declaration>`: the ranking criterion is expected to change.
 Its fields come first, then those of a `MagneticTrial`, one per class of models the powder cannot separate, and of a `MomentRow`, one per magnetic site.
 
 ## The solution

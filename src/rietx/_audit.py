@@ -12859,6 +12859,13 @@ ROWS: tuple[Row, ...] = (
                  "with the pick; kept at the measured value, untested beyond its one family (B12, "
                  "ruled 2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.strategy.tie_carry._ROUNDING", "constant", tier=1, value=1e-09,
+        evidence=("numerical setting: tells a displacement the child's site allows from one it "
+                  "does not, and a zero coefficient from one, both on exact rationals. Measured "
+                  "over 1540 atom maps (P n m a, P 63/m m c, P 42/m n m, C 2/c, C m c m, "
+                  "I 4/m m m at six k, both nuclear routes): residuals 4.4e-16 at most, "
+                  "zeros 1.0e-16 at most, the smallest coefficient kept 0.25. "
+                  "tests/test_solve_keeps_ties.py::test_a_coordinate_tie_is_carried_into_every_class")),
     Row("rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC", "constant", tier=3, value=6.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: 2 ln B 6-10 'strong' "
                   "(docstring); at N/f² (WP-2002 B12) the winner's lead is 143 on Cr2WO6 4 K "

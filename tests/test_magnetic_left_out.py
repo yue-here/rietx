@@ -464,6 +464,7 @@ def test_the_printed_line_says_whose_cell_and_which_emission_line():
     text = str(solution)
     assert "class 1: 100 in the channels left out, 7 in the fitted" in text
     assert "(0 1 0) of phase Al at 17.93 deg (60)" in text
+    assert "of phase p" not in text
     assert "(2 0 1) of class 1's cell at 48.91 deg (30)" in text
     assert "(0 2 0), emission line 1, at 18.02 deg (10)" in text
 
