@@ -1152,6 +1152,8 @@ file's flags now writes the same history steps as one after a fit that followed 
 - *Measured* on synthetic LaB6: 36 steps for 24 refits with either kind of flag, where a file's gave 44. The interval is equal to the last digit.
 - *Seen, not changed.* `suggest` offers a row the file left unrefined, and `predict_then_verify` then refuses it as
   fixed. Its message names the fix, `set_vary(path, None)`.
+- *Gates* (Windows x86-64, py3.12 `[dev]`, no full suite): docs, audit, manual, skill and file flags, 1207 passed, 2 skipped. The files whose fits
+  use these refits, slow rows included: 1299 passed, 7 skipped, 1 xfailed. CI's lints pass and `tests.reader_output` is unchanged against its base.
 
 
 ### 2026-12-25 (third, ghostshift runner) — part B on the day's stack, its open calls checked
