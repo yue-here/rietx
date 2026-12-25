@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-24 — the three briefs are answered; three suggestions and sixteen limits are gone, the nine gates stay, and 13 constants wait for a measurement or a fix (`2004-batch/rows.json` says which)
+Milestone: generality · Status: 🔄 2026-12-25 — Mike's answers on a bank's list are recorded; the three briefs are answered; three suggestions and sixteen limits are gone, the nine gates stay, and 13 constants wait for a measurement or a fix (`2004-batch/rows.json` says which)
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -348,7 +348,7 @@ split) and the version bump's diff.
 
 ### 2026-12-25 (fourth) — stack 14 takes the message codes, and a blank inside an excluded region (ghostshift runner, `stack/2026-12-24-c4aacd-14`)
 
-Merges stack 13 (#2640, #2642) and `messages-1225` into stack 14. Neither merge changes a number a fit refines.
+Merges stack 13 (#2640, #2642), `messages-1225` and `mike-answers-1225` into stack 14. No merge changes a number a fit refines.
 
 **The writers' notes had changed on both sides.** WP-1911 had them name rigid bodies, peak equations and `"pawley"`/`"extracted"`
 intensities. The message branch had given them levels, an off-state test and responses. Both are kept. An `.instprm` and a `.prm` no longer
@@ -365,6 +365,19 @@ now, and corrected five sentences.
 
 **Seen and left.** A line whose centre is excluded and whose flank is fitted keeps its number. Under Le Bail nothing says how poor it is
 (5943 where the whole pattern gives 1065). The other entry left below, a held scale that its fraction's row does not name, is fixed by #2640.
+
+### 2026-12-25 — Mike's answers on the bank's list, and the clause they asked for (ghostshift runner, branch `mike-answers-1225`, on stack 14)
+
+**Ruled by Mike on issue #2584, 2026-12-25**, on the three points of the eleventh entry below.
+- *A bank's list keeps the rule that a peak stands clear on both its sides.* Mike ran the branch on 20 measured banks from five instruments. On the two published sets
+  (POWGEN Mn₃O₄, 2 banks; WISH MnNdMnSbO₆, 5 banks, Edinburgh DataShare 1408) it lists 1885 of the 2009 planted foreign lines that height alone finds. Every lost line but one
+  sat beside a strong misfit, and each stays inside a listed region. Of the real magnetic lines, low-temperature data against the paramagnetic model, it lists 41 of 41 on WISH
+  and 65 of 66 on POWGEN. `main` listed 1433 planted lines, and 6 and 31 magnetic ones. `LAYER0_PEAK_SIGMA`'s audit row has it.
+- *A report built from the result alone is right, with one more clause.* On those two sets its name differs from the full report's on 4 of 263 rows. Where lines crowd or phases
+  overlap it differs more often and can name the other phase. `abstained_reason` now says that the name goes by flight time and can be another one. The manual says so too.
+- *No migration for old files.* Mike holds none. A constant-wavelength report a development build saved since 15 December holds `tof_unmatched` as an empty list, and is refused too.
+
+**Ruled by Mike on issue #1059, 2026-12-25:** the indexing validation's count keeps asking for the height alone. WP-2007 § Rulings has it, with the count's 0.08°.
 
 ### 2026-12-25 (third) — the two halves together, and the judge's second pass (ghostshift runner, branch `messages-1225`)
 

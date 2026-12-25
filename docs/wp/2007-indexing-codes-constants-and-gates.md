@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-24 — Mike's answers 4, 7, 9 and the per-cell record of 5 are on `main` (PR #2615); his own branches hold 1, 2, 3, 6, 8 and #2525; 119 names left
+Milestone: generality · Status: 🔄 2026-12-25 — the validation count's tolerance at short wavelength waits for Mike's choice; Mike's answers 4, 7, 9 and the per-cell record of 5 are on `main` (PR #2615); his own branches hold 1, 2, 3, 6, 8 and #2525; 119 names left
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -194,7 +194,7 @@ and 9; then 8; then 4.
    read as validated.
 3. `fom_panel_disagrees` caps.
 4. Coarse lines are searched and capped. Four lines are searched in cubic only, and fewer are refused.
-   *Built 2026-12-24. The bar's value, 1e-3, is not ruled.*
+   *Built 2026-12-24. The bar's value, 1e-3, stays, and its row stays open (2026-12-25, below).*
 5. The `quick` budgets hold at tier 3 once #2525 is fixed. The ranking order stays, and each cell records
    which engines never finished its system. *The record is built 2026-12-24.*
 6. `MIN_AGREEMENT` stays 2, at tier 3, provisional until #2476. *Entered 2026-12-23.*
@@ -206,6 +206,19 @@ and 9; then 8; then 4.
 9. A lowered `min_volume` does not silence `INDEX_VOLUME_TOO_SMALL`. *Built 2026-12-24.*
 
 Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker reflections (#2522).
+
+**2026-12-25, Mike, on #1059**, on three later questions.
+
+1. *The coarse-line bar stays at a median σ(Q)/Q of 1e-3, and its audit row stays open.* The cap changed none
+   of 232 grades in Mike's runs. It is taken up again when a real list holds a correct cell at `medium` by
+   `position_precision_low` alone. The five readings of answer 4 and 7 in the 2026-12-24 entry are what Mike
+   meant, and both names stay.
+2. *`PawleyValidation.unmatched_observed` counts by height alone.* The fit report's second condition, that a
+   peak stands clear on both its sides, does not reach it.
+3. *Its 0.08° scales with wavelength, never above 0.08°*, inside `_unmatched_observed` and not in
+   `LAYER0_MATCH_TOL_DEG`. It stays a printed number that no gate, caveat or rank reads. Mike asked for a
+   count on broad peaks at Mo or Ag Kα as well. *Counted 2026-12-25 and not built: it misleads there on one
+   kind of pattern (the entry of that date), and the numbers go back to Mike.*
 
 ## Non-goals
 
@@ -248,6 +261,8 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
       `INDEX_IMPURITY_LINES` and `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` withdrawn to fields,
       `PEAK_POSITION_PRECISION` narrowed. *2026-12-24:* answer 4 is built, so only a list under four lines is refused.
       Answers 1 to 3 are on Mike's branch.
+- [ ] The validation count's tolerance at short wavelength (ruling 3 of 2026-12-25). It waits for Mike's
+      choice between three forms, which the 2026-12-25 entry gives.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the
       final tree, its ranking recorded against the last nightly's.
 - [ ] Tests; the fast count moved by exactly the tests added.
@@ -271,6 +286,45 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+### 2026-12-25 — Mike's three rulings recorded; the wavelength scaling is counted and not built (ghostshift runner, branch `mike-answers-1225`)
+
+The validation fit of a candidate cell counts the observed peaks that lie more than 0.08° from every line.
+At short wavelength 0.08° is a wide window, so a cell 0.5 % off reads like the right one. Mike ruled that the
+window scales with wavelength, and asked for a count where peaks are broad. That count found a pattern on
+which the scaled window counts more leftovers for the right cell than for two wrong ones. No code moved.
+
+*Measured* (this Windows desktop, `[dev]`, development data). Leftover peaks more than the tolerance from every
+line. The scaled tolerance is 0.08° × λ/1.5405, at most 0.08°. The wrong cells are 0.5 % and 1 % too large, and an
+unrelated cubic one.
+
+| pattern | line width | tolerance | right | wrong |
+|---|---|---|---|---|
+| CeO₂, broad, 0.70 Å, measured | 0.14° | 0.08° | 25 | 76, 78, 99 |
+| | | scaled | 26 | 81, 82, 102 |
+| CeO₂, broad, 0.40 Å, measured | 0.08° | 0.08° | 68 | 92, 113, 106 |
+| | | scaled | 71 | 109, 122, 114 |
+| LaB₆, 0.1665 Å, measured | 0.03° | 0.08° | 0 | 0, 8, 12 |
+| | | scaled | 0 | 29, 31, 28 |
+| NAC, Ag Kα, simulated, S/L = H/L = 0.03 | 0.1° | 0.08° | 19 | 69, 30, 29 |
+| | | scaled | 101 | 121, 81, 75 |
+| | | scaled, at least half a width | 20 | 69, 31, 38 |
+
+- Broad peaks alone do no harm. The failing pattern has an axial tail its instrument does not declare. It leaves
+  peaks 0.03° to 0.08° from a correct line. SRM 660c on a laboratory diffractometer refines to 0.037 and 0.025,
+  so the tail is an ordinary one. At S/L = H/L = 0.02 the scaled window still separates the cells (53 against 84).
+- At Mo Kα the same pattern reads 77 against 83, where 0.08° reads 14 against 36.
+- With lines of 0.2° and the same tail no window separates the cells at Ag Kα: 22 against 18 at 0.08°, 53 against 46 scaled.
+  Nor does any on the two-phase `example_DRX_33` at 0.1665 Å, where every cell fits at Rwp 0.32.
+- The reference is 1.5405 Å, since every tabulated Cu Kα₁ is at or above it and Cu then keeps 0.08° exactly.
+- A tolerance of one whole line width fails on LaB₆ (0 against 0 for the cell 0.5 % off).
+
+*Waiting on Mike:* scale it as ruled, scale it but never under half the line width, or keep 0.08° and say where the
+count holds. The lean is the second. The half is rietx's own number, and nothing between a half and a whole was tried.
+
+*Gates* on stack 14 at `20aced86b` (Windows, `[dev]`): 5662 passed, 10 skipped and 5 xfailed in the fast rows of the indexing,
+bank, report, magnetic, Pawley, tree-wide and docs files. CI's lints pass.
+*Not run:* the slow rows of `test_acceptance_indexing.py`, and the benchmark. No engine, gate or rank moved.
 
 ### 2026-12-24 — four of Mike's rulings built: coarse and four-line lists are searched
 
