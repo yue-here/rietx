@@ -1086,6 +1086,28 @@ measured number.
 
 ## Handover log
 
+### 2026-12-25 (ghostshift runner, first half of B2) — a file's refine flags are carried, and a plan replaces them
+
+Branch `refine-flags-b2`, no PR. Unfinished: 15 reader tests fail and no wide gate has run.
+
+- **The record, a new stored field: `Parameter.vary_from_file`** (`bool`, default `False`). A
+  reader sets it beside `vary`. Assigning `vary` clears it, so a setting made in rietx is the
+  caller's. Every stored parameter gains the key. Yue sees the name and the format before a merge.
+- **How a plan replaces the flags.** `fit(plan=...)`, `run_stage`, `use_preset` and a joint fit's
+  named plan set each marked flag back to `None` on the models before their checks. The history
+  records it as a `set_vary` step with `unset`, after a root that still holds the file's flags. A
+  fit refused before any work puts them back. A bare `fit()`, single, series or joint, follows them.
+- **A row the file leaves unrefined** is still a candidate of `suggest`, and is not one of a
+  series' held values, because the file cannot say its author chose it.
+- **The phase scale** is carried `True` where GSAS or GSAS-II refines either of its two scales, and
+  stays `None` where both are held, since the value held is not copied. FullProf and TOPAS state
+  the value, so both flags are carried.
+- **Left `None`:** moments (Mike's), FullProf's occupancy, Jana's keys, and what a file does not state.
+- **Not yet settled by a blind check**: replacing on the models over treating the flags as `None`
+  during the plan; `run_stage` and `use_preset` counting as a plan; the scale rule.
+- **Next**, in order: `CHECKPOINT.md` in the shift's scratch lists the 15 tests, the recipe
+  reader, `apply_ties`, B1 and B3 to B6, the per-format table, the measurement and the gates.
+
 ### 2026-12-24 (second, ghostshift runner) — the exchange scan reads a fixed row again
 
 PR #2621. `report.identifiability.exchanges` is where a reader learns that a parameter held in the fit

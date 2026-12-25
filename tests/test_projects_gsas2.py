@@ -208,13 +208,10 @@ def test_to_structure_carries_the_flags_across(pbso4):
     assert phase.name == "PBSO4"
     assert phase.space_group == "P n m a"
     assert phase.cell.a.value == pytest.approx(8.4804429, abs=1e-6)
-    # WP-2341 B2: the reader carries the file's flag again
-    assert phase.cell.a.vary is None and phase.cell.b.vary is None and phase.cell.c.vary is None
+    assert phase.cell.a.vary and phase.cell.b.vary and phase.cell.c.vary
     assert len(phase.atoms) == 5
-    # WP-2341 B2: the reader carries the file's flag again
-    assert all(a.biso.vary is None for a in phase.atoms)
-    # WP-2341 B2: the reader carries the file's flag again
-    assert all(a.occ.vary is None for a in phase.atoms)
+    assert all(a.biso.vary for a in phase.atoms)
+    assert not any(a.occ.vary for a in phase.atoms)
 
 
 def test_uiso_becomes_biso(pbso4):
@@ -236,8 +233,7 @@ def test_the_x_flag_is_read_through_the_site_symmetry(pbso4):
     """
     structure = to_structure(pbso4)
     pb = structure.phases[0].atoms[0]
-    # WP-2341 B2: the reader carries the file's flag again
-    assert pb.x.vary is None and pb.z.vary is None
+    assert pb.x.vary and pb.z.vary
     refinement = rx.Refinement(structure, rx.Instrument.bragg_brentano())
     free = {row.path for row in refinement.parameters() if row.refinable}
     assert any(p.startswith("phases.0.atoms.0.dof") for p in free)
@@ -1275,8 +1271,7 @@ def test_a_carried_texture_is_gsas2s_multiplier(tmp_path, case):
         assert named == set(case["noninvariant"])
         return
     assert "GSAS2_GPX_TEXTURE_CONVERTED" in {d.code for d in notes}
-    # WP-2341 B2: the reader carries the file's flag again
-    assert all(p.vary is None for p in phase.texture.coefficients.values())
+    assert all(p.vary for p in phase.texture.coefficients.values())
     p = _carried_p(phase, case["hkl"], cell)
     assert np.allclose(p, case["p"]["Bragg"], atol=2e-5)
     assert np.max(np.abs(p - 1.0)) > 1e-3  # the texture moved P, 50× the tolerance
@@ -1322,9 +1317,7 @@ def test_two_histograms_stating_one_texture_carry_it(tmp_path):
         "PWDR b.xye": ("Bragg-Brentano", _sh(4, {"C(2,0)": 0.3}, refined=True))})
     structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "two.gpx", tree)))
     (c,) = structure.phases[0].texture.coefficients.values()
-    assert c.value == pytest.approx(-0.15)
-    # WP-2341 B2: the reader carries the file's flag again
-    assert c.vary is None
+    assert c.value == pytest.approx(-0.15) and c.vary
 
 
 def test_a_numpy_integer_order_is_read(tmp_path):
