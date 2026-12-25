@@ -232,11 +232,12 @@ TOF_WINDOW_AREA_TOL = 1e-4
 #: long, and list 2.0 to 2.4 times the lines on two POWGEN banks.
 #:
 #: The number is ours, ruled 2026-12-25 (2 % and 1 % were tried).  On six real
-#: banks, cut just past strong lines as well as whole, the lines it leaves off
-#: move no parameter by more than 0.06 esd.  The worst case found is simulated:
-#: wide peaks, 30 000 counts and a strong line just past the reach move the
-#: scale by 1.3 esd (0.23 %) with two background terms, and by 0.6 esd with
-#: three.  ``docs/practice.md`` § Reflections past the fitted range has
+#: banks, to first order, the lines it leaves off move no parameter but the
+#: background by more than 0.04 esd as measured, and 0.22 esd where the data
+#: are cut just past the reach of a strong line.  The worst case found is
+#: simulated: wide peaks, 30 000 counts and such a line move the scale by 1.3
+#: esd (0.23 %) and Biso by 1.4 with two background terms, and either by 0.6
+#: with three.  ``docs/practice.md`` § Reflections past the fitted range has
 #: the other values.
 TOF_LIST_AREA_TOL = 5e-3
 

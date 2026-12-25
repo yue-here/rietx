@@ -156,17 +156,18 @@ fundamental-parameters route. GSAS-II models only the shift that transparency ca
 | BGMN | about the Kα₁-Kα₂ split, 0.05° at 30° to 0.6° at 150° (ran) |
 
 The bank's 0.5 % is rietx's own number (#2531, ruled 2026-12-25), read on both sides of the peak together.
-The table gives what the lines left off move, in esds, at the three values tried.
+The table gives the most that the lines left off move a parameter, in esds, at the three values tried.
 
 | Case | 2 % | 1 % | 0.5 % |
 |---|---|---|---|
-| six real banks as measured, any parameter but the background | 0.04 | 0.04 | 0.04 |
-| the same banks cut just past a strong line | 0.46 | 0.25 | 0.06 |
-| worst simulated case, the scale, two background terms | 4.8 | 2.8 | 1.3 |
-| the same, three background terms | 2.1 | 1.1 | 0.6 |
+| six real banks as measured, any parameter but the background (to first order) | 0.04 | 0.04 | 0.04 |
+| the same banks, the data cut just past the reach of a strong line | 0.49 | 0.28 | 0.22 |
+| simulated wide peaks, cut the same way, two background terms: scale | 4.8 | 2.8 | 1.3 |
+| the same: Biso, the peak widths held | 5.1 | 2.8 | 1.4 |
+| the same, three background terms: scale | 2.1 | 1.1 | 0.6 |
 
-In the simulated case the peaks are wide, the strongest has 30 000 counts, and the data end just past the reach of a strong line at the value in question.
-Against 2 %, 0.5 % lists up to 1.25 times the lines on two POWGEN banks, and the bank windows' own 1e-4 lists 2.2 to 2.8 times.
+The reach is the one at the value in question, so each column has its own cut. The strongest simulated peak has 30 000 counts, and each row takes the worst of six peak widths.
+Against 2 %, 0.5 % lists up to 1.5 times the lines on the six real banks, and the bank windows' own 1e-4 up to 3.7 times.
 
 The two cuts agree only for a pure Lorentzian. For a mixed peak, the height cut keeps more
 tail than rietx's area cut. At 0.001 of the peak's height the window is ±1.6 FWHM at η = 0,

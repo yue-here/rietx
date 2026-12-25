@@ -7216,10 +7216,11 @@ ROWS: tuple[Row, ...] = (
                   "stops there, with no message, when it lists the lines past a "
                   "bank's margin, and forward_tof.listed_extent, read by the TOPAS "
                   "export, passes over a phase whose fitted range alone is past it. A "
-                  "decay a tenth as long as the first flight time reaches it once the "
-                  "fitted range alone needs about 8 % of the limit, a longer one sooner "
-                  "(tests/test_tof_list_reach.py::test_a_list_the_grid_limit_"
-                  "stops_still_reaches_the_answer)"),
+                  "decay a tenth as long as the first flight time ends its list at 0.42 of the "
+                  "range's shortest d (from the d^4 share), so it reaches the limit once the "
+                  "range alone needs about 8 % of it, a longer one sooner; that a fit still "
+                  "ends there is tested (tests/test_tof_list_reach.py::test_a_list_the_grid_"
+                  "limit_stops_still_reaches_the_answer)"),
         grounds=("A memory bound whose failing side is a named refusal before "
                  "allocation, the shape of the approved caps "
                  "indexing.dichotomy.MAX_GRID_BYTES and "
@@ -9126,7 +9127,7 @@ ROWS: tuple[Row, ...] = (
                  "the Lorentzian tail's cost is bought back by a stated schedule "
                  "(INTERMEDIATE_LORENTZ_WINDOW_TOL), never by a cap on this. "
                  "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
-                 "(issuecomment-6963317985)."),
+                 "(issuecomment-6963317985), older than the second use."),
         approved="2026-11-17"),
     Row("rietx.model.forward_tof.TOF_LIST_AREA_TOL", "constant", tier=3, value=0.005,
         evidence=("the fraction of a Lorentzian peak's area, both sides together, left outside "
@@ -9137,14 +9138,16 @@ ROWS: tuple[Row, ...] = (
                   "Real data: six banks of two instruments (four of SNS NOMAD silicon, two of "
                   "SNS POWGEN Mn3O4), each parameter but the background against a list reaching "
                   "to 1e-4 a side, to first order, the fit's own parameters free.  As measured "
-                  "at most 0.04 esd at 2 %, 1 % and 0.5 % alike; in 33 cuts just past a strong "
-                  "line at most 0.46, 0.25 and 0.06 esd.  Simulated, the worst case found: "
+                  "at most 0.04 esd at 2 %, 1 % and 0.5 % alike; with the data cut just past the "
+                  "reach of a strong line at each value, at most 0.49, 0.28 and 0.22 esd (in 33 "
+                  "cuts at one fixed distance, 0.46, 0.25 and 0.06).  Simulated, the worst case: "
                   "#2531's wide-peak bank at 0.25 to 3 times its Lorentzian width, 30 000 counts "
                   "at the strongest peak, the data ending just past the reach of a strong line "
                   "at the value in question, each of four noise seeds fitted with the line and "
                   "without.  With two background terms the scale moves by up to 4.8 esd at 2 %, "
                   "2.8 at 1 % and 1.3 at 0.5 % (0.83, 0.47 and 0.23 % of it), with three by 2.1, "
-                  "1.1 and 0.6.  Cost against 2 % on the six real banks: up to 1.21 times the "
+                  "1.1 and 0.6; Biso, the peak widths held, by 5.1, 2.8 and 1.4 with two terms.  "
+                  "Cost against 2 % on the six real banks: up to 1.21 times the "
                   "lines and 1.29 times the time of an evaluation as measured, 1.5 and 1.4 "
                   "times when cut.  Untested beyond these banks"),
         grounds=("A numerical setting with no source of its own, in a default whose ambiguity is "
@@ -9157,7 +9160,7 @@ ROWS: tuple[Row, ...] = (
                  "refiner was found who defends that where the tail shows.  Not the scan "
                  "windows' 2 % (forward.WINDOW_AREA_TOL), which lists fewer lines for the larger "
                  "shifts above, nor the bank windows' own 1e-4, which lists 2.0 to 2.4 times the "
-                 "lines on the POWGEN banks. Ruled by Mike on PR #2549."),
+                 "lines on the POWGEN banks and up to 3 times on NOMAD. Ruled by Mike on PR #2549."),
         approved="2026-12-25"),
     Row("rietx.model.forward_tof.WINDOW_MIN_US", "constant", tier=3, value=3.0,
         evidence=("absolute window half-width slack, movement headroom beside "
