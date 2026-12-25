@@ -47,6 +47,7 @@ import numpy as np
 import scipy.linalg as sla
 import scipy.sparse as sp
 
+from .. import _atom_paths
 from ..backend import get_backend
 from ..background.models import (
     bspline_design_matrix,
@@ -1510,6 +1511,9 @@ class RowBlock:
 class CompiledPhase:
     reflections: ReflectionSet
     sites: PhaseSites
+    # each atom's path base (``_atom_paths.bases``), in ``sites``' order: what
+    # a decoded value of that atom is looked up under
+    atom_bases: tuple[str, ...]
     # frozen evaluation windows, one (start, stop) point-index pair per
     # (emission line, reflection)
     win: np.ndarray  # (n_lines, N, 2) int
@@ -1558,6 +1562,13 @@ class CompiledPhase:
     # partition's Newton solve (WP-2316).  Empty in Rietveld mode and on a
     # phase whose model can tell the members apart (``_lattice_merge_groups``).
     lattice_groups: list[list[int]] = field(default_factory=list)
+    # each atom's place in ``sites``, keyed by its segment of a path: what a
+    # reader of a dot-path turns ``phases.0.atoms.<atom>.x`` into a row with
+    atom_places: dict[str, int] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self.atom_places = {base.rpartition(".")[2]: j
+                            for j, base in enumerate(self.atom_bases)}
     # March-Dollase preferred orientation: the frozen symmetry orbit of every
     # reflection (flattened; see preferred_orientation.orbit_layout) plus the
     # fixed integer axis.  None unless the phase carries a PO block in Rietveld
@@ -2767,7 +2778,7 @@ class CompiledModel:
         n = cp.sites.n_asym
         out: list[float] = []
         for j in range(n):
-            base = f"phases.{ip}.atoms.{j}."
+            base = cp.atom_bases[j] + "."
             out.append(float(values[base + "x"]))
             out.append(float(values[base + "y"]))
             out.append(float(values[base + "z"]))
@@ -2798,16 +2809,15 @@ class CompiledModel:
         selects); a* moves with the cell, so it is recomputed per call.
         """
         xp = get_backend()
-        sites = self.phases[ip].sites
-        n = sites.n_asym
-        xyz = xp.stack([xp.stack([values[f"phases.{ip}.atoms.{j}.{c}"]
-                                  for c in ("x", "y", "z")]) for j in range(n)])
-        occ = xp.stack([values[f"phases.{ip}.atoms.{j}.occ"] for j in range(n)])
-        biso = xp.stack([values[f"phases.{ip}.atoms.{j}.biso"] for j in range(n)])
+        sites, bases = self.phases[ip].sites, self.phases[ip].atom_bases
+        xyz = xp.stack([xp.stack([values[f"{base}.{c}"] for c in ("x", "y", "z")])
+                        for base in bases])
+        occ = xp.stack([values[f"{base}.occ"] for base in bases])
+        biso = xp.stack([values[f"{base}.biso"] for base in bases])
         if not sites.any_aniso:
             return xyz, occ, biso, None, None
-        uaniso = xp.stack([xp.stack([values.get(f"phases.{ip}.atoms.{j}.{u}", 0.0)
-                                     for u in U_NAMES]) for j in range(n)])
+        uaniso = xp.stack([xp.stack([values.get(f"{base}.{u}", 0.0)
+                                     for u in U_NAMES]) for base in bases])
         return xyz, occ, biso, uaniso, reciprocal_axis_lengths(*cell)
 
     def _rows(self, ip: int) -> RowBlock:
@@ -2956,10 +2966,10 @@ class CompiledModel:
     def _moment_dofs(self, ip: int, values: dict[str, float]) -> list:
         """Each atom's moment DOF vector, decoded — empty where there is none."""
         cp = self.phases[ip]
-        return [np.array([values[f"phases.{ip}.atoms.{j}.moment.dof{k}"]
+        return [np.array([values[f"{base}.moment.dof{k}"]
                           for k in range(cp.magnetic.n_dofs(j))],
                          dtype=np.float64)
-                for j in range(cp.sites.n_asym)]
+                for j, base in enumerate(cp.atom_bases)]
 
     def _magnetic_structure_f2(self, ip: int, d, values: dict[str, float],
                                cell: tuple):
@@ -7421,7 +7431,9 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                          max(phase.magnetic_lor_strain.value, floor_e),
                          primary=False)
 
-        cp = CompiledPhase(reflections=refl, sites=sites, win=win, fcj_n=fcj_n,
+        cp = CompiledPhase(reflections=refl, sites=sites,
+                           atom_bases=_atom_paths.bases(ip, phase.atoms),
+                           win=win, fcj_n=fcj_n,
                            line_sites=line_sites,
                            strain_monomials=strain_monomials,
                            satellites=satellites,

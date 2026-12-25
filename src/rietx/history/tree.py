@@ -16,7 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import _writer
+from .. import _atom_paths, _writer
+from .._atom_paths import SEGMENT
 from .._nearmiss import check_choice, did_you_mean
 from ..crystallography.twins import (
     carry_action_constraints,
@@ -92,7 +93,7 @@ def model_read_from(read: FilesRead) -> Iterator[None]:
         _FILES_READ.reset(token)
 
 
-_PHASE_PATH = re.compile(r"^phases\.(\d+)(?:\.atoms\.(\d+))?")
+_PHASE_PATH = re.compile(rf"^phases\.(\d+)(?:\.atoms\.({SEGMENT}))?")
 
 
 def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
@@ -133,8 +134,8 @@ def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
             return None
         if m[2] is None:
             return f"phases.{k}{path[m.end():]}"
-        j = atom_now(had[i], has[k], int(m[2]))
-        return None if j is None else f"phases.{k}.atoms.{j}{path[m.end():]}"
+        j = atom_now(had[i], has[k], _atom_paths.place(m[2], had[i]))
+        return None if j is None else _atom_paths.base(k, has[k], j) + path[m.end():]
 
     out = []
     for d in rows:
@@ -286,18 +287,19 @@ def _stored_labels_renamed(pending: Sequence[Any]) -> list[Diagnostic]:
     (``Phase._restraints_by_label``, WP-2140).  In memory only: the log keeps
     what it held.
     """
-    found: dict[tuple, list[str]] = {}
+    found: dict[tuple, list[HistoryNode]] = {}
     for item in pending:
         if not isinstance(item, HistoryNode):
             continue
         for ip, phase in enumerate(item.state.structure.phases):
             if phase._labels_from_indices:
                 found.setdefault((ip, phase.name, phase._labels_from_indices),
-                                 []).append(item.id)
+                                 []).append(item)
     out: list[Diagnostic] = []
-    for (ip, name, renames), nodes in found.items():
-        note = labels_renamed("this history", name, renames, f"phases.{ip}")
-        held = "" if len(nodes) == 1 else f" (stored in {len(nodes)} nodes)"
+    for (ip, name, renames), steps in found.items():
+        atoms = steps[0].state.structure.phases[ip].atoms
+        note = labels_renamed("this history", name, renames, atoms, f"phases.{ip}")
+        held = "" if len(steps) == 1 else f" (stored in {len(steps)} nodes)"
         out.append(note.model_copy(update={
             "message": note.message + held,
             "suggestion": "Refer to these atoms by their new labels."}))
@@ -367,19 +369,21 @@ def _stored_moment_ions(pending: Sequence[Any], head: str | None) -> list[Diagno
     """
     from ..crystallography.magnetic.form_factor import bare_label_error, stored_bare_ion
 
-    sites: dict[tuple[int, int, str, str], list[str]] = {}
+    sites: dict[tuple[int, int, str, str, str], list[str]] = {}
     said: dict[tuple[int, int], str] = {}
     for item in pending:
         if not isinstance(item, HistoryNode):
             continue
+        phases = item.state.structure.phases
         for ip, j, label, ion in item.state.structure._unstated_moment_ions():
-            sites.setdefault((ip, j, label, ion), []).append(item.id)
+            path = f"{_atom_paths.base(ip, phases[ip].atoms, j)}.moment.ion"
+            sites.setdefault((ip, j, label, ion, path), []).append(item.id)
             for d in item.diagnostics:
                 if (d.code == "MAGNETIC_ION_ASSUMED"
-                        and d.where == [f"phases.{ip}.atoms.{j}.moment.ion"]):
+                        and d.where == [path]):
                     said.setdefault((ip, j), d.message)
     out: list[Diagnostic] = []
-    for (ip, j, label, ion), nodes in sites.items():
+    for (ip, j, label, ion, path), nodes in sites.items():
         if head not in nodes:
             continue
         held = (f"node {nodes[0]}" if len(nodes) == 1 else
@@ -393,7 +397,7 @@ def _stored_moment_ions(pending: Sequence[Any], head: str | None) -> list[Diagno
                 f"it did not read a bare label that way.")
         out.append(Diagnostic(
             level="warning", code="HISTORY_MOMENT_ION_UNSTATED",
-            where=[f"phases.{ip}.atoms.{j}.moment.ion"],
+            where=[path],
             message=(f"site {label!r} (phases[{ip}].atoms[{j}]) in {held} states its "
                      f"moment's ion as the bare {ion!r}, which this release refuses "
                      f"and picks no ion for. The history opens as stored and its "

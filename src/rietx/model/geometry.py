@@ -57,6 +57,7 @@ import math
 import gemmi
 import numpy as np
 
+from .. import _atom_paths
 from ..crystallography.symmetry import as_group, resolve_group
 from ..params.derived import cartesian_frame
 from .restraints import (
@@ -267,7 +268,7 @@ def _code_of(symops, rot: np.ndarray, tran: np.ndarray) -> str | None:
     return None
 
 
-def _neighbours(sites, values, ip: int, i: int, g: np.ndarray,
+def _neighbours(sites, values, bases: tuple[str, ...], i: int, g: np.ndarray,
                 shifts: np.ndarray, cutoff: float) -> list[tuple]:
     """``(j, R, t, n, d)`` for every image within ``cutoff`` of atom ``i``.
 
@@ -277,11 +278,11 @@ def _neighbours(sites, values, ip: int, i: int, g: np.ndarray,
     only has to cover the cutoff rather than wherever the stored coordinates
     happen to sit.
     """
-    x_i = _xyz_np(values, ip, i)
+    x_i = _xyz_np(values, bases, i)
     out = []
     for j in range(sites.n_asym):
         ops_r, ops_t = sites.ops[j]
-        x_j = _xyz_np(values, ip, j)
+        x_j = _xyz_np(values, bases, j)
         img0 = np.einsum("mab,b->ma", ops_r, x_j) + ops_t          # (m, 3)
         base = np.round(x_i - img0)                                # (m, 3)
         dx = (img0 + base)[:, None, :] + shifts[None, :, :] - x_i  # (m, s, 3)
@@ -321,10 +322,10 @@ def _angle_degrees(item: _Angle, values: dict) -> float:
     """
     ip = item.phase
     g = _metric_g(tuple(values[f"phases.{ip}.cell.{k}"] for k in _CELL_NAMES))
-    u = item.Ri @ _xyz_np(values, ip, item.i) + item.ti + item.ni \
-        - _xyz_np(values, ip, item.j)
-    v = item.Rk @ _xyz_np(values, ip, item.k) + item.tk + item.nk \
-        - _xyz_np(values, ip, item.j)
+    u = item.Ri @ _xyz_np(values, item.bases, item.i) + item.ti + item.ni \
+        - _xyz_np(values, item.bases, item.j)
+    v = item.Rk @ _xyz_np(values, item.bases, item.k) + item.tk + item.nk \
+        - _xyz_np(values, item.bases, item.j)
 
     def norm(w):
         return math.sqrt(max(float(w @ (g @ w)), 0.0))
@@ -352,6 +353,7 @@ def _phase_items(phase, sites, values, ip: int, notes: list[str]):
     radii = [float(e.covalent_r) for e in elements]
     metal = [bool(e.is_metal) for e in elements]
     labels = [a.label for a in phase.atoms]
+    bases = _atom_paths.bases(ip, phase.atoms)
     # the longest pair the radii could call a bond, past the contact radius
     # for heavy atoms (Cs: 2.44 Å)
     longest = max(radii, default=0.0)
@@ -364,7 +366,7 @@ def _phase_items(phase, sites, values, ip: int, notes: list[str]):
         # sized per atom, so a light atom beside a heavy one searches the
         # contact radius's shell rather than the heavy atom's
         reach = max(CONTACT_MAX_ANG, radii[i] + longest + BOND_SLACK_ANG)
-        for j, rot, tran, shift, d in _neighbours(sites, values, ip, i, g,
+        for j, rot, tran, shift, d in _neighbours(sites, values, bases, i, g,
                                                   _shell(g, reach), reach):
             entry = (j, rot, tran, shift, d,
                      _symmetry_code(_symop_index(symops, rot, tran), shift))
@@ -454,7 +456,8 @@ def _torsion_chains(phase, ip: int, values, bonded_of, symops,
     thousands of chains (LaB₆: 4 566) and this runs at fit close.
     """
     eye, zero = np.eye(3), np.zeros(3)
-    x = [_xyz_np(values, ip, j) for j in range(len(bonded_of))]
+    bases = _atom_paths.bases(ip, phase.atoms)
+    x = [_xyz_np(values, bases, j) for j in range(len(bonded_of))]
     amat = np.asarray(cartesian_frame(tuple(values[f"phases.{ip}.cell.{k}"]
                                             for k in _CELL_NAMES)), dtype=np.float64)
     # per atom: its bonded images' atoms, maps and positions, in table order
@@ -514,7 +517,7 @@ def _torsion_chains(phase, ip: int, values, bonded_of, symops,
                     ra, ta = nb_map[b][ia]
                     rd, td = nb_map[c][id_]
                     r_cd, t_cd = rc @ rd, rc @ td + tc
-                    item = _Torsion(ip, [ea[0], b, c, ed[0]],
+                    item = _Torsion(ip, bases, [ea[0], b, c, ed[0]],
                                     [ra, eye, rc, r_cd], [ta, zero, tc, t_cd],
                                     [zero, zero, zero, zero], 0.0, 1.0, 1.0)
                     out.append((item, (ea[5], ".", ec[5],
@@ -528,15 +531,15 @@ def _torsion_chains(phase, ip: int, values, bonded_of, symops,
     return out
 
 
-def _bond_item(ip: int, i: int, entry) -> _Bond:
+def _bond_item(ip: int, bases: tuple[str, ...], i: int, entry) -> _Bond:
     j, rot, tran, shift, _d, _code = entry
-    return _Bond(ip, i, j, rot, tran, shift, target=0.0, sigma=1.0, weight=1.0)
+    return _Bond(ip, bases, i, j, rot, tran, shift, target=0.0, sigma=1.0, weight=1.0)
 
 
-def _angle_item(ip: int, vertex: int, first, second) -> _Angle:
+def _angle_item(ip: int, bases: tuple[str, ...], vertex: int, first, second) -> _Angle:
     ja, rot_a, tran_a, shift_a, _da, _ca = first
     jb, rot_b, tran_b, shift_b, _db, _cb = second
-    return _Angle(ip, ja, vertex, jb, rot_a, tran_a, shift_a,
+    return _Angle(ip, bases, ja, vertex, jb, rot_a, tran_a, shift_a,
                   rot_b, tran_b, shift_b,
                   target_deg=0.0, sigma=1.0, weight=1.0)
 
@@ -544,13 +547,14 @@ def _angle_item(ip: int, vertex: int, first, second) -> _Angle:
 # ----------------------------------------------------------------------
 # esds: J·Cov·Jᵀ through the full covariance (McCusker §10)
 # ----------------------------------------------------------------------
-def _phase_paths(ip: int, n_atoms: int) -> list[str]:
+def _phase_paths(ip: int, bases: tuple[str, ...]) -> list[str]:
     """Every table entry a distance or angle of phase ``ip`` can touch."""
-    return ([f"phases.{ip}.atoms.{j}.{c}" for j in range(n_atoms) for c in _XYZ]
+    return ([f"{base}.{c}" for base in bases for c in _XYZ]
             + [f"phases.{ip}.cell.{k}" for k in _CELL_NAMES])
 
 
-def _sigmas(items, values, table, ip: int, n_atoms: int, cov) -> list[tuple]:
+def _sigmas(items, values, table, ip: int, bases: tuple[str, ...],
+            cov) -> list[tuple]:
     """``(σ_full, σ_diagonal)`` per item, or ``(None, None)`` without a covariance.
 
     σ² = gᵀ·Cov·g with g the row of ∂(value)/∂p over the phase's coordinate and
@@ -603,7 +607,7 @@ def _sigmas(items, values, table, ip: int, n_atoms: int, cov) -> list[tuple]:
     compiled = CompiledRestraints(items=items)
     gross_rows = np.zeros((compiled.n_rows, len(table.entries)), dtype=np.float64)
     rows = restraint_partials(compiled, values, table, gross=gross_rows)
-    cols = [table._paths[p] for p in _phase_paths(ip, n_atoms)]
+    cols = [table._paths[p] for p in _phase_paths(ip, bases)]
     g = rows[:, cols]
     var_full = np.einsum("ra,ab,rb->r", g, cov_full, g)
     var_diag = np.einsum("ra,ab,rb->r", g, cov_diag, g)
@@ -633,7 +637,7 @@ def _sigmas(items, values, table, ip: int, n_atoms: int, cov) -> list[tuple]:
                                       kept, strict=True)]
 
 
-def _covariance(table, theta, ip: int, n_atoms: int, stderr_internal,
+def _covariance(table, theta, ip: int, bases: tuple[str, ...], stderr_internal,
                 correlation, discarded=None):
     """``(full, diagonal-only, blind, functions, kept)`` over phase ``ip``'s
     entries, or None.  ``functions`` and ``kept``, the pseudo-inverse's
@@ -641,7 +645,7 @@ def _covariance(table, theta, ip: int, n_atoms: int, stderr_internal,
     subspace (WP-2230; :func:`_sigmas`)."""
     if stderr_internal is None:
         return None
-    paths = _phase_paths(ip, n_atoms)
+    paths = _phase_paths(ip, bases)
     rows = [table._paths[q] for q in paths]
     functions = cov_kept = None
     if discarded is not None and correlation is not None:
@@ -700,8 +704,8 @@ def geometry_from_sites(sites_of, table, theta: np.ndarray, structure, *,
     ``compile_phase_sites`` of the phase where there is not
     (:meth:`~rietx.Refinement.geometry` with no live fit).
     """
-    def covariance(ip: int, n_atoms: int):
-        return _covariance(table, theta, ip, n_atoms, stderr_internal, correlation,
+    def covariance(ip: int, bases: tuple[str, ...]):
+        return _covariance(table, theta, ip, bases, stderr_internal, correlation,
                            discarded)
 
     return _assemble(sites_of, table.decode(theta), structure.phases, table,
@@ -712,7 +716,7 @@ def _assemble(sites_of, values: dict, phases, table, covariance, *,
               capped: bool = True):
     """The table over ``values`` (a decoded dict: cell and x/y/z per atom).
 
-    ``covariance(ip, n_atoms)`` is :func:`_covariance`'s answer for phase
+    ``covariance(ip, bases)`` is :func:`_covariance`'s answer for phase
     ``ip``, or ``None``; ``table`` is read only where it is not ``None``.  ``capped`` False lifts
     :data:`MAX_ASYM_ATOMS` (the explicit census call, which was asked for).
     ``None`` where every phase states a cell and no atoms.
@@ -739,14 +743,14 @@ def _assemble(sites_of, values: dict, phases, table, covariance, *,
             continue
         labels, bonds, contacts, angle_rows, torsion_rows = _phase_items(
             phase, sites, values, ip, notes)
-        n_atoms = len(phase.atoms)
-        cov = covariance(ip, n_atoms)
+        bases = _atom_paths.bases(ip, phase.atoms)
+        cov = covariance(ip, bases)
         pairs = ([(i, e, True) for i, e in bonds]
                  + [(i, e, False) for i, e in contacts])
-        pair_items = [_bond_item(ip, i, e) for i, e, _ in pairs]
-        angle_items = [_angle_item(ip, v, a, b) for v, a, b in angle_rows]
-        pair_sigma = _sigmas(pair_items, values, table, ip, n_atoms, cov)
-        angle_sigma = _sigmas(angle_items, values, table, ip, n_atoms, cov)
+        pair_items = [_bond_item(ip, bases, i, e) for i, e, _ in pairs]
+        angle_items = [_angle_item(ip, bases, v, a, b) for v, a, b in angle_rows]
+        pair_sigma = _sigmas(pair_items, values, table, ip, bases, cov)
+        angle_sigma = _sigmas(angle_items, values, table, ip, bases, cov)
         for (i, entry, is_bond), (sig, sig_d) in zip(pairs, pair_sigma,
                                                      strict=True):
             j, _rot, _tran, _shift, d, code = entry
@@ -767,7 +771,7 @@ def _assemble(sites_of, values: dict, phases, table, covariance, *,
                 stderr=sig, stderr_diagonal=sig_d,
                 symmetry_1=a[5], symmetry_3=b[5]))
         torsion_sigma = _sigmas([it for it, _ in torsion_rows], values, table,
-                                ip, n_atoms, cov)
+                                ip, bases, cov)
         for (item, codes), sigma in zip(torsion_rows, torsion_sigma, strict=True):
             torsions.append(_torsion_row(ip, labels, item, codes, values, sigma))
     return GeometryTable(distances=distances, angles=angles, torsions=torsions,
@@ -889,12 +893,13 @@ def geometry_table(structure, coordinates=None):
             cell[dependent] = cell[source]
         for k in _CELL_NAMES:
             values[f"phases.{ip}.cell.{k}"] = cell[k]
-        for j, atom in enumerate(phase.atoms):
+        for base, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                              strict=True):
             for c in _XYZ:
-                values[f"phases.{ip}.atoms.{j}.{c}"] = float(getattr(atom, c).value)
+                values[f"{base}.{c}"] = float(getattr(atom, c).value)
     sites_of = [PhaseSites(ops=phase_orbit_split(p),
                            species=[a.species for a in p.atoms]) for p in phases]
-    table = _assemble(sites_of, values, phases, None, lambda ip, n_atoms: None,
+    table = _assemble(sites_of, values, phases, None, lambda ip, bases: None,
                       capped=False)
     if table is not None and merged:
         table = table.model_copy(update={"notes": [d.message for d in merged]
@@ -1117,7 +1122,8 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
     elements = [_element(a.species) for a in phase.atoms]
     radii = [float(e.covalent_r) for e in elements]
     metal = [bool(e.is_metal) for e in elements]
-    x = [_xyz_np(values, ip, j) for j in range(len(labels))]
+    bases = _atom_paths.bases(ip, phase.atoms)
+    x = [_xyz_np(values, bases, j) for j in range(len(labels))]
 
     def atom_of(ref, what: str) -> tuple[int, str | None]:
         lab, code = (ref, None) if isinstance(ref, str) else ref
@@ -1152,8 +1158,7 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
     def pos(p):
         return p[1] @ x[p[0]] + p[2]
 
-    n_atoms = len(phase.atoms)
-    cov = _covariance(table, theta, ip, n_atoms, stderr_internal, correlation,
+    cov = _covariance(table, theta, ip, bases, stderr_internal, correlation,
                       discarded)
     notes: list[str] = []
     zero = np.zeros(3)
@@ -1165,11 +1170,11 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
         p2 = place(r2, pos(p1), what)
         rot, tran = relative(p1, p2)
         pairs.append((p1, p2))
-        pair_items.append(_Bond(ip, p1[0], p2[0], rot, tran, zero,
+        pair_items.append(_Bond(ip, bases, p1[0], p2[0], rot, tran, zero,
                                 target=0.0, sigma=1.0, weight=1.0))
     distances = []
     for (p1, p2), item, (sig, sig_d) in zip(
-            pairs, pair_items, _sigmas(pair_items, values, table, ip, n_atoms, cov),
+            pairs, pair_items, _sigmas(pair_items, values, table, ip, bases, cov),
             strict=True):
         i, j = p1[0], p2[0]
         d = math.sqrt(max(float((pos(p2) - pos(p1)) @ g @ (pos(p2) - pos(p1))), 0.0))
@@ -1188,13 +1193,13 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
         p3 = place(r3, pos(pv), what)
         (r_1, t_1), (r_3, t_3) = relative(pv, p1), relative(pv, p3)
         triples.append((p1, pv, p3))
-        angle_items.append(_Angle(ip, p1[0], pv[0], p3[0], r_1, t_1, zero,
-                                  r_3, t_3, zero, target_deg=0.0, sigma=1.0,
+        angle_items.append(_Angle(ip, bases, p1[0], pv[0], p3[0],
+                                  r_1, t_1, zero, r_3, t_3, zero, target_deg=0.0, sigma=1.0,
                                   weight=1.0))
     angles = []
     for (p1, pv, p3), item, (sig, sig_d) in zip(
             triples, angle_items,
-            _sigmas(angle_items, values, table, ip, n_atoms, cov), strict=True):
+            _sigmas(angle_items, values, table, ip, bases, cov), strict=True):
         degrees = _angle_degrees(item, values)
         if min(degrees, 180.0 - degrees) < ANGLE_LINEARISATION_LIMIT_DEG:
             sig = sig_d = None
@@ -1210,8 +1215,8 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
         placed = [place(refs[0], None, what)]
         for ref in refs[1:]:
             placed.append(place(ref, pos(placed[-1]), what))
-        item = _Torsion(ip, [p[0] for p in placed], [p[1] for p in placed],
-                        [p[2] for p in placed], [zero] * 4, 0.0, 1.0, 1.0)
+        item = _Torsion(ip, bases, [p[0] for p in placed],
+                        [p[1] for p in placed], [p[2] for p in placed], [zero] * 4, 0.0, 1.0, 1.0)
         if not _torsion_defined(item, values):
             notes.append(f"{what} ({'-'.join(labels[p[0]] for p in placed)}): a "
                          "bond angle of the chain is straight, so it has no "
@@ -1222,7 +1227,7 @@ def request_table(request, sites_of, table, theta: np.ndarray, structure, *,
         _torsion_row(ip, labels, item, codes, values, sigma)
         for (item, codes), sigma in zip(
             torsion_rows,
-            _sigmas([it for it, _ in torsion_rows], values, table, ip, n_atoms, cov),
+            _sigmas([it for it, _ in torsion_rows], values, table, ip, bases, cov),
             strict=True)]
     return GeometryTable(distances=distances, angles=angles, torsions=torsions,
                          bond_slack=BOND_SLACK_ANG, contact_max=CONTACT_MAX_ANG,

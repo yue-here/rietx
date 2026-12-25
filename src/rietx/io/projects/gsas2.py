@@ -86,6 +86,7 @@ from typing import Any
 
 import numpy as np
 
+from ... import _atom_paths
 from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_labels
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
@@ -1952,14 +1953,13 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
             f"({exc}).  The cell and sites are on `model.phases`") from exc
     carried, texture_notes = _gsas2_texture(model, chosen, sg, named)
 
-    rewrites: dict[str, tuple[str, list[str]]] = {}
+    rewrites: dict[str, tuple[str, list[int]]] = {}
     frozen: list[int] = []
     sites: list[dict] = []
     for i, atom in enumerate(chosen.atoms):
         species = _isotope_species(chosen, atom.species, named)
         if species != atom.species:
-            rewrites.setdefault(atom.species, (species, []))[1].append(
-                f"phases.0.atoms.{i}.species")
+            rewrites.setdefault(atom.species, (species, []))[1].append(i)
         # GSAS-II's X flag means "refine as permitted by symmetry", and rietx
         # models exactly that: coordinates enter θ as site-symmetry DOFs and a
         # site with none of them refuses a vary request outright.  So the flag
@@ -1989,8 +1989,9 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                              [site["species"] for site in sites])
     for k, _, new in renames:
         sites[k]["label"] = new
+    labels = [site["label"] for site in sites]
     if renames and diagnostics is not None:
-        diagnostics.append(labels_renamed(named, chosen.name or "phase", renames))
+        diagnostics.append(labels_renamed(named, chosen.name or "phase", renames, labels))
     try:
         a, b, c, alpha, beta, gamma = chosen.cell
         structure = rx.Structure(phases=[rx.Phase(
@@ -2032,7 +2033,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     structure = merge_site_twins(structure, diagnostics=diagnostics,
                                  source=named)
     if diagnostics is not None:
-        for raw, (canonical, wheres) in rewrites.items():
+        for raw, (canonical, places) in rewrites.items():
             choice = chosen.isotope.get(raw, _NATURAL)
             why = (f"The phase's General['Isotope'] sets isotope {choice} "
                    f"for that type."
@@ -2042,7 +2043,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                 level="info", code="GSAS2_GPX_SPECIES_NORMALISED",
                 message=f"Species {raw!r} in {named} was read as "
                         f"{canonical!r}. {why}",
-                where=wheres))
+                where=[f"{_atom_paths.base(0, labels, i)}.species" for i in places]))
         if frozen:
             diagnostics.append(Diagnostic(
                 level="info", code="GSAS2_GPX_COORDINATES_SYMMETRY_FIXED",
@@ -2050,7 +2051,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                     f"{named}: {len(frozen)} site(s) carry GSAS-II's X refine "
                     f"flag but sit on fully fixed special positions "
                     f"({', '.join(sites[i]['label'] for i in frozen)})."),
-                where=[f"phases.0.atoms.{i}.x" for i in frozen]))
+                where=[f"{_atom_paths.base(0, labels, i)}.x" for i in frozen]))
         diagnostics.extend(texture_notes)
     return structure
 
@@ -2167,9 +2168,9 @@ def from_structure(structure, *,
                 typed.append(gsas2_cif_species(atom.species))
             except ValueError as exc:
                 raise ValueError(
-                    f"phases.{index}.atoms.{j} ({atom.label!r}) in phase "
+                    f"{_atom_paths.base(index, phase.atoms, j)} ({atom.label!r}) in phase "
                     f"{phase.name!r}: {exc}") from None
-        deuterium.extend((f"phases.{index}.atoms.{j}", atom.species.strip())
+        deuterium.extend((_atom_paths.base(index, phase.atoms, j), atom.species.strip())
                          for j, (atom, sp) in enumerate(
                              zip(phase.atoms, typed, strict=True))
                          if sp == "D")
@@ -2280,8 +2281,9 @@ def _refuse_unquotable(phase, index: int) -> None:
     shape by name, for the same reason one rank over.
     """
     for j, atom in enumerate(phase.atoms):
-        for what, text in ((f"phases.{index}.atoms.{j}.label", atom.label),
-                           (f"phases.{index}.atoms.{j}.species", atom.species)):
+        site = _atom_paths.base(index, phase.atoms, j)
+        for what, text in ((f"{site}.label", atom.label),
+                           (f"{site}.species", atom.species)):
             if not text.strip() or any(ch.isspace() for ch in text):
                 raise ValueError(
                     f"{what} is {text!r}, and a CIF loop carries a label and a "
@@ -2301,12 +2303,12 @@ def _refuse_non_finite(phase, index: int) -> None:
     numbers = [(f"phases.{index}.cell.{n}", getattr(phase.cell, n).value)
                for n in ("a", "b", "c", "alpha", "beta", "gamma")]
     for j, atom in enumerate(phase.atoms):
+        site = _atom_paths.base(index, phase.atoms, j)
         for name in ("x", "y", "z", "occ", "biso"):
-            numbers.append((f"phases.{index}.atoms.{j}.{name}",
-                            getattr(atom, name).value))
+            numbers.append((f"{site}.{name}", getattr(atom, name).value))
         if atom.aniso is not None:
             numbers.extend(
-                (f"phases.{index}.atoms.{j}.aniso.{n}", v)
+                (f"{site}.aniso.{n}", v)
                 for n, v in zip(("u11", "u22", "u33", "u12", "u13", "u23"),
                                 atom.aniso.values(), strict=True))
     for path, value in numbers:

@@ -108,6 +108,7 @@ from typing import Any
 
 import numpy as np
 
+from .. import _atom_paths
 from .._nearmiss import near_misses
 from ..crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
 from ..crystallography.lattice import cell_volume
@@ -1719,13 +1720,14 @@ def _flagged_paths(structure: Structure, instrument: Instrument) -> set[str]:
         for attr in ("lor_size", "lor_strain", "gauss_size", "gauss_strain"):
             if getattr(phase, attr).vary:
                 paths.add(f"phases.{ip}.{attr}")
-        for ia, atom in enumerate(phase.atoms):
+        for site, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                              strict=True):
             if atom.occ.vary:
-                paths.add(f"phases.{ip}.atoms.{ia}.occ")
+                paths.add(f"{site}.occ")
             if atom.biso.vary:
-                paths.add(f"phases.{ip}.atoms.{ia}.biso")
+                paths.add(f"{site}.biso")
             if atom.x.vary or atom.y.vary or atom.z.vary:
-                paths.add(f"phases.{ip}.atoms.{ia}.dof.*")
+                paths.add(f"{site}.dof.*")
     return paths
 
 
@@ -1926,8 +1928,8 @@ def _describe(path: str, structure: Structure):
     phase_name = phase.name if phase is not None else ""
     atom_name, atom_idx = "", None
     if len(parts) > 3 and parts[2] == "atoms":
-        atom_idx = int(parts[3])
-        if phase is not None and atom_idx < len(phase.atoms):
+        atom_idx = None if phase is None else _atom_paths.place(parts[3], phase.atoms)
+        if atom_idx is not None:
             atom_name = phase.atoms[atom_idx].label
     tail = parts[2] if len(parts) > 2 else ""
     sub = parts[-1]

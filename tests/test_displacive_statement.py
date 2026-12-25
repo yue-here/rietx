@@ -469,7 +469,8 @@ def test_the_statements_biso_ties_are_the_one_helpers():
             (lamno3_parent(), lamno3_child(), LAMNO3_T,
              (("phases.0.atoms.3.biso", "phases.0.atoms.2.biso", 1.0, 0.0),))):
         statement = D.displacive_statement(parent, child, transform)
-        assert statement.biso_ties == D.parent_site_ties(statement.site_map) == want
+        assert statement.biso_ties == D.parent_site_ties(
+            statement.site_map, child.atoms) == want
 
 
 def test_solve_magnetics_ties_are_byte_identical_after_the_move():

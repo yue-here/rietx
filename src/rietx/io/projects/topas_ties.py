@@ -31,6 +31,9 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from ... import _atom_paths
+from ..._atom_paths import SEGMENT
+
 #: The writer's names for phase terms TOPAS has no keyword for, read back by name
 #: (``topas_input``): ``p<i>_extinction`` (a ``scale_pks`` equation) and the two
 #: magnetic-only widths (the Lorentzian terms of the ``mag_only`` part).
@@ -325,7 +328,7 @@ def derive_ties(model, phases_in, structure) -> TopasConstraints:
                                     out.skipped)):
                 stated.append(st)
         for ia, site in enumerate(tp.sites):
-            apath = f"{base}.atoms.{ia}"
+            apath = _atom_paths.base(ip, phase.atoms, ia)
             for key, attr in (("x", "x"), ("y", "y"), ("z", "z"), ("occ", "occ"),
                               ("beq", "biso"), ("u11", "u11"), ("u22", "u22"),
                               ("u33", "u33"), ("u12", "u12"), ("u13", "u13"),
@@ -428,13 +431,13 @@ def _moment_ties(structure, moments, symbols, out: TopasConstraints) -> None:
         groups.setdefault(name, []).append(apath)
     for name, paths in groups.items():
         first = paths[0]
-        ip = int(first.split(".")[1])
+        ip = _atom_paths.split(first).phase
         phase = structure.phases[ip]
         cell = phase.cell.lengths_angles()
         group = phase.magnetic_symmetry.group()
 
         def frame_of(apath):
-            atom = phase.atoms[int(apath.split(".")[3])]
+            atom = phase.atoms[_atom_paths.locate(apath, structure.phases)[1]]
             return atom, moment_frame(group.allowed_moment_basis(
                 (atom.x.value, atom.y.value, atom.z.value)), cell)
 
@@ -487,8 +490,8 @@ def _moment_ties(structure, moments, symbols, out: TopasConstraints) -> None:
                                          float(d[2] - d0[2]), (name,)))
 
 
-_SITE_SOURCE = re.compile(r"^(phases\.\d+\.atoms\.\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23)$")
-_SITE_DOF = re.compile(r"^phases\.\d+\.atoms\.\d+\.(dof|adp)\.\d+$")
+_SITE_SOURCE = re.compile(rf"^(phases\.\d+\.atoms\.{SEGMENT})\.(x|y|z|u11|u22|u33|u12|u13|u23)$")
+_SITE_DOF = re.compile(rf"^phases\.\d+\.atoms\.{SEGMENT}\.(dof|adp)\.\d+$")
 
 
 def apply_ties(refinement, constraints: TopasConstraints) -> list[str]:

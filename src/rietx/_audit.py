@@ -360,6 +360,7 @@ NOT_WALKED: dict[str, str] = {
     "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
                    "that reaches a fit"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",
+    "_atom_paths.py": "builds and reads the text of an atom's dot-path; no number",
     "_norow.py": ("words the error for a path with no row, and refuses a name that is no "
                   "parameter; no number"),
     "multi.py": "the joint call's old module, which raises on import naming rietx.joint",

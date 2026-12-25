@@ -21,6 +21,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
+from .._atom_paths import SEGMENT
 from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode
 from ..schemas.pattern import is_tof_model
@@ -52,7 +53,7 @@ CLOSING_STAGE_NAME = "closing"
 
 #: ``phases.i.atoms.j.u11`` … — the stored anisotropic components, grouped by
 #: site for the positive-definiteness guard.
-_ADP_COMPONENT = re.compile(r"^(phases\.\d+\.atoms\.\d+)\.u(11|22|33|12|13|23)$")
+_ADP_COMPONENT = re.compile(rf"^(phases\.\d+\.atoms\.{SEGMENT})\.u(11|22|33|12|13|23)$")
 _U_ORDER = {"11": 0, "22": 1, "33": 2, "12": 3, "13": 4, "23": 5}
 
 #: The displacement-parameter stage frees whichever representation each site
@@ -2769,13 +2770,13 @@ def biso_over_bound(table, model) -> list[tuple[str, float, float]]:
         # an atom in the cell, and counting it whole shrinks v and so the
         # bound, which is the one direction this guard must not err in (its
         # whole design is the loosest criterion the source quotes).
-        n_atoms = sum(values.get(f"{base}.atoms.{j}.occ", 1.0) * len(rot)
-                      for j, (rot, _tran) in enumerate(cp.sites.ops))
+        n_atoms = sum(values.get(f"{site}.occ", 1.0) * len(rot) for site, (rot, _tran)
+                      in zip(cp.atom_bases, cp.sites.ops, strict=True))
         bound = biso_melting_bound(volume, n_atoms)
         for j, is_aniso in enumerate(cp.sites.aniso):
             if is_aniso:
                 continue
-            path = f"{base}.atoms.{j}.biso"
+            path = f"{cp.atom_bases[j]}.biso"
             biso = values.get(path)
             if biso is not None and biso > bound:
                 out.append((path, float(biso), bound))
@@ -2799,7 +2800,7 @@ def check_biso_negative(table, model) -> list[GuardFinding]:
     out: list[GuardFinding] = []
     for ip, cp in enumerate(model.phases):
         for j, is_aniso in enumerate(cp.sites.aniso):
-            path = f"phases.{ip}.atoms.{j}.biso"
+            path = f"{cp.atom_bases[j]}.biso"
             biso = values.get(path)
             if not is_aniso and biso is not None and biso < 0.0:
                 out.append(GuardFinding.negative_biso(path, biso))

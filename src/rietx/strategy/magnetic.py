@@ -129,6 +129,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import _atom_paths
 from .._nearmiss import check_choice
 from ..crystallography.magnetic import isotropy as _isotropy
 from ..crystallography.magnetic import moments as _moments
@@ -900,7 +901,7 @@ class MagneticSolution:
         if trial._structure is None:
             return False
         atoms = trial._structure.phases[0].atoms
-        paths = {f"phases.0.atoms.{j}.moment.dof0"
+        paths = {f"{_atom_paths.base(0, atoms, j)}.moment.dof0"
                  for j, a in enumerate(atoms) if a.label == label}
         return any(paths & set(d.where) and d.message.startswith(
             _class_name(trial.class_index, self.k) + ": ") for d in ties)
@@ -1908,7 +1909,8 @@ def _parent_site_ties(statement) -> tuple[tuple[str, str, float, float], ...]:
     be written once")."""
     from ..crystallography.representation.distortion import parent_site_ties
 
-    return parent_site_ties([parent_atom for parent_atom, _coset in statement.site_map])
+    return parent_site_ties([parent_atom for parent_atom, _coset in statement.site_map],
+                            statement.phase.atoms)
 
 
 def _reference_closing(reference_plan: RefinementPlan, caller_plan: RefinementPlan,
@@ -2271,8 +2273,9 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
         return tuple(moment_magnitude([x + sign * y for x, y in zip(m[a], m[b])],
                                       cell) for sign in (1, -1))
 
-    paths = {atom.label: f"phases.0.atoms.{j}.moment.dof0" for j, atom in
-             enumerate(stops[listed[0][0].starts[0]][0].phases[0].atoms)}
+    first = stops[listed[0][0].starts[0]][0].phases[0].atoms
+    paths = {atom.label: f"{base}.moment.dof0" for atom, base in
+             zip(first, _atom_paths.bases(0, first), strict=True)}
     owner_at = {path: owner_of(label) for label, path in paths.items()}
     quadrature = any({owner_at.get(path) for path in d.where} == set(differ)
                      for d in cls.degenerate)
@@ -3084,7 +3087,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             g_value = g_assumed[label]
             ion_g_diagnostics.append(Diagnostic(
                 level="info", code="LANDE_G_ASSUMED",
-                where=[f"phases.{phase}.atoms.{_j}.moment.g"],
+                where=[f"{_atom_paths.base(phase, parent.atoms, _j)}.moment.g"],
                 value=g_value,
                 message=(f"solve_magnetic(): site {label!r} states no Landé "
                          f"g and its ion was not stated by the caller. Its "
@@ -3870,8 +3873,8 @@ def _free_row_rank(structure, instrument, data, ref, plan, *,
         table.reach_block().tocsr()[index, :].toarray() != 0.0, axis=0))
     model = compile_model(structure, instrument, data, mode="rietveld",
                           two_theta_limits=limits)
-    where = [(int(p.split(".")[1]), int(p.split(".")[3]),
-              int(p.rsplit("dof", 1)[1])) for _i, p in rows]
+    where = [(*_atom_paths.locate(p, structure.phases), int(p.rsplit("dof", 1)[1]))
+             for _i, p in rows]
     rng = np.random.default_rng(seed)
     best, smallest = 0, None
     for _ in range(draws):
@@ -3880,8 +3883,8 @@ def _free_row_rank(structure, instrument, data, ref, plan, *,
             path = table.free_paths[c]
             if not dof.match(path):
                 continue
-            ip, j, kk = (int(path.split(".")[1]), int(path.split(".")[3]),
-                         int(path.rsplit("dof", 1)[1]))
+            ip, j = _atom_paths.locate(path, structure.phases)
+            kk = int(path.rsplit("dof", 1)[1])
             n = model.phases[ip].magnetic.n_dofs(j)
             if kk == 0:       # the modulus, signed on a one-row site
                 value = rng.uniform(1.0, 3.0) * (rng.choice((-1.0, 1.0))

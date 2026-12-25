@@ -39,6 +39,7 @@ import numpy as np
 from pydantic import ValidationError
 from scipy import sparse
 
+from .. import _atom_paths
 from ..crystallography.adp import U_NAMES
 from ..crystallography.fragments import ZMATRIX_ANGLE_EDGE, ZMATRIX_R_FLOOR
 from ..crystallography.magnetic.moments import (
@@ -1283,7 +1284,7 @@ def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
         sg = resolve_group(phase.space_group, phase.symmetry_operations)
         placed = {label for body in phase.rigid_bodies for label in body.atoms}
         moved = _mode_moved_atoms(phase)
-        sites = [(f"phases.{ip}.atoms.{j}", atom) for j, atom in enumerate(phase.atoms)
+        sites = [(_atom_paths.base(ip, phase.atoms, j), atom) for j, atom in enumerate(phase.atoms)
                  if atom.label not in placed and j not in moved]
         sites += [(f"phases.{ip}.rigid_bodies.{b}.origin", body.origin)
                   for b, body in enumerate(phase.rigid_bodies)]
@@ -1940,16 +1941,16 @@ class ParameterTable:
                      for label in body.atoms}
             moved = self._collect_distortion_modes(base, phase)
             for j, atom in enumerate(phase.atoms):
+                site = _atom_paths.base(ip, phase.atoms, j)
                 if atom.label in owner:
-                    self._collect_body_atom_coords(f"{base}.atoms.{j}", atom,
-                                                   *owner[atom.label])
+                    self._collect_body_atom_coords(site, atom, *owner[atom.label])
                 elif j in moved:
-                    self._collect_mode_atom_coords(f"{base}.atoms.{j}", sg, phase, j)
+                    self._collect_mode_atom_coords(site, sg, phase, j)
                 else:
-                    self._collect_atom_coords(f"{base}.atoms.{j}", sg, atom)
-                self._add(f"{base}.atoms.{j}.occ", atom.occ)
-                self._collect_atom_adps(f"{base}.atoms.{j}", sg, atom)
-                self._collect_atom_moment(f"{base}.atoms.{j}", phase, atom)
+                    self._collect_atom_coords(site, sg, atom)
+                self._add(f"{site}.occ", atom.occ)
+                self._collect_atom_adps(site, sg, atom)
+                self._collect_atom_moment(site, phase, atom)
             for b, body in enumerate(phase.rigid_bodies):
                 self._collect_body(base, sg, phase, b, body)
             if phase.floating_origin is not None:
@@ -2320,7 +2321,7 @@ class ParameterTable:
                 "coordinates of a mode-moved atom are derived: move it with "
                 "set_values on phases.*.distortion_modes.modes.*.amplitude, or restate "
                 "the child with displacive_statement")
-        paths = self._distortion[base.split(".atoms.")[0]][0]
+        paths = self._distortion[f"phases.{_atom_paths.split(base).phase}"][0]
         for c_idx, c in enumerate(("x", "y", "z")):
             p: Parameter = getattr(atom, c)
             terms = tuple((paths[m], float(vectors[m, c_idx]))
@@ -2445,9 +2446,9 @@ class ParameterTable:
         dofs = [d for d in self._anchored_dofs if d.startswith(prefix)]
         labels: dict[str, str] = {}
         for d in dofs:
-            kind, index = d.split(".")[2:4]
-            labels[d] = (phase.atoms[int(index)].label if kind == "atoms"
-                         else phase.rigid_bodies[int(index)].name)
+            at = _atom_paths.split(d)
+            labels[d] = (phase.rigid_bodies[int(d.split(".")[3])].name if at is None
+                         else phase.atoms[_atom_paths.place(at.atom, phase.atoms)].label)
         directions = tuple(tuple(int(v) for v in f) for f in floating)
         sites: dict[str, list[str]] = {}
         for d in dofs:
@@ -2473,9 +2474,10 @@ class ParameterTable:
         index = {atom.label: j for j, atom in enumerate(phase.atoms)}
         site_info: dict[str, tuple[str, tuple[int, ...]]] = {}
         for base, site_dofs in sites.items():
-            kind, k = base.split(".")[2:4]
-            members = ((int(k),) if kind == "atoms" else tuple(
-                index[label] for label in phase.rigid_bodies[int(k)].atoms))
+            at = _atom_paths.split(base)
+            members = ((_atom_paths.place(at.atom, phase.atoms),) if at is not None
+                       else tuple(index[label] for label in
+                                  phase.rigid_bodies[int(base.split(".")[3])].atoms))
             site_info[base] = (labels[site_dofs[0]], members)
         self._origin[ip] = _OriginPhase(
             space_group=phase.space_group, directions=directions,
@@ -2554,7 +2556,9 @@ class ParameterTable:
         try:
             block = RigidBodyBlock(
                 phase_base=base, body_base=bbase,
-                atom_bases=[f"{base}.atoms.{index[label]}" for label in body.atoms],
+                atom_bases=[_atom_paths.base(int(base.rpartition(".")[2]), phase.atoms,
+                                             index[label])
+                            for label in body.atoms],
                 template=np.array(body.template, dtype=np.float64),
                 q0=np.array(body.orientation, dtype=np.float64),
                 torsions=[(member[t.axis[0]], member[t.axis[1]],
@@ -3207,9 +3211,9 @@ class ParameterTable:
         """
         frames: dict[str, np.ndarray] = {}
         for base in self._moment_frames:
-            _, ip, _, j = base.split(".")
-            phase = structure.phases[int(ip)]
-            atom = phase.atoms[int(j)]
+            ip, j = _atom_paths.locate(base, structure.phases)
+            phase = structure.phases[ip]
+            atom = phase.atoms[j]
             xyz = (atom.x.value, atom.y.value, atom.z.value)
             frames[base] = moment_frame(
                 phase.magnetic_symmetry.group().allowed_moment_basis(xyz),
@@ -3241,7 +3245,7 @@ class ParameterTable:
         values = self.decode(self.x0())
         frames: dict[str, np.ndarray] = {}
         for base, held in self._moment_frames.items():
-            phase = base.split(".")[1]
+            phase = _atom_paths.split(base).phase
             keys = [f"phases.{phase}.cell.{k}"
                     for k in ("a", "b", "c", "alpha", "beta", "gamma")]
             if all(k in values for k in keys):
@@ -3322,16 +3326,17 @@ class ParameterTable:
         for base, frame in self._moment_frames.items():
             if self._model_frame(model, base) is None:
                 continue
-            _, ip, _, j = base.split(".")
-            model.phases[int(ip)].magnetic.frames[int(j)] = frame
+            at = _atom_paths.split(base)
+            cp = model.phases[at.phase]
+            cp.magnetic.frames[cp.atom_places[at.atom]] = frame
 
     def _model_frame(self, model, base: str) -> np.ndarray | None:
         """``model``'s frame for the site at ``base``, checked against ours."""
-        _, ip, _, j = base.split(".")
-        msites = getattr(model.phases[int(ip)], "magnetic", None)
+        at = _atom_paths.split(base)
+        msites = getattr(model.phases[at.phase], "magnetic", None)
         if msites is None:
             return None
-        own = msites.frames[int(j)]
+        own = msites.frames[model.phases[at.phase].atom_places[at.atom]]
         mine = self._moment_frames[base]
         if own is None or own.shape != mine.shape:
             raise ValueError(
@@ -6970,21 +6975,21 @@ class ParameterTable:
                 # the atoms below, from their rows
                 for m, mode in enumerate(phase.distortion_modes.modes):
                     put(mode.amplitude, f"{base}.distortion_modes.modes.{m}.amplitude")
-            for j, atom in enumerate(phase.atoms):
+            for site, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
+                                  strict=True):
                 # coordinates too — without this, refined positions vanish at
                 # the next stage's recompile (models feed compile_phase_sites)
                 for name in ("x", "y", "z", "occ", "biso"):
-                    put(getattr(atom, name), f"{base}.atoms.{j}.{name}")
+                    put(getattr(atom, name), f"{site}.{name}")
                 if atom.aniso is not None:
                     for name in U_NAMES:
-                        put(getattr(atom.aniso, name), f"{base}.atoms.{j}.{name}")
+                        put(getattr(atom.aniso, name), f"{site}.{name}")
                 if atom.moment is not None:
                     # derived from the DOFs above, never refined directly; the
                     # esd map has no entry for them, so ``stderr`` is cleared
                     # rather than left holding a previous stage's number
                     for name in MOMENT_COMPONENTS:
-                        put(getattr(atom.moment, name),
-                            f"{base}.atoms.{j}.moment.{name}")
+                        put(getattr(atom.moment, name), f"{site}.moment.{name}")
         put_row(instrument.zero_shift, "instrument.zero_shift")
         put(instrument.source.polarization, "instrument.polarization")
         # The mirror of ``_collect_instrument``'s source branch: a

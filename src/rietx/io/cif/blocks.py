@@ -76,6 +76,7 @@ import re
 
 import gemmi
 
+from ... import _atom_paths
 from .numbers import number, text
 
 #: The CIF 1.1 magic line, the first line of every file this module writes.
@@ -415,14 +416,14 @@ def site_rows(phase, *, adp: str, types: list[str] | None = None,
                 for n in U_NAMES]
              for a in phase.atoms if a.aniso is not None]
     if undetermined:
-        n_atoms = range(len(phase.atoms))
+        sites = [_atom_paths.local(phase.atoms, j) for j in range(len(phase.atoms))]
         # an anisotropic site's isotropic column is U_eq, which states no su
         _undetermined_su(columns, rows, {
-            **{f"fract_{n}": [f"atoms.{j}.{n}" for j in n_atoms] for n in "xyz"},
-            "occupancy": [f"atoms.{j}.occ" for j in n_atoms],
+            **{f"fract_{n}": [f"{site}.{n}" for site in sites] for n in "xyz"},
+            "occupancy": [f"{site}.occ" for site in sites],
             f"{adp}_iso_or_equiv": [
-                f"atoms.{j}.biso" if a.aniso is None else ""
-                for j, a in enumerate(phase.atoms)]}, undetermined)
+                f"{site}.biso" if a.aniso is None else ""
+                for site, a in zip(sites, phase.atoms, strict=True)]}, undetermined)
     return columns, rows, aniso
 
 
@@ -434,9 +435,10 @@ def aniso_columns(phase, aniso: list[list[str]],
 
     columns = ["label", *(f"U_{n[1:]}" for n in U_NAMES)]
     if undetermined:
-        atoms = [j for j, a in enumerate(phase.atoms) if a.aniso is not None]
+        sites = [_atom_paths.local(phase.atoms, j)
+                 for j, a in enumerate(phase.atoms) if a.aniso is not None]
         _undetermined_su(columns, aniso, {
-            f"U_{n[1:]}": [f"atoms.{j}.{n}" for j in atoms] for n in U_NAMES},
+            f"U_{n[1:]}": [f"{site}.{n}" for site in sites] for n in U_NAMES},
             undetermined)
     return columns
 

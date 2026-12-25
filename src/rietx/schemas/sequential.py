@@ -28,6 +28,8 @@ from typing import ClassVar, Literal
 
 from pydantic import Field, model_validator
 
+from .. import _atom_paths
+from .._atom_paths import SEGMENT
 from .._nearmiss import check_choice, did_you_mean
 from .._norow import HOLD_CODES, no_such_name
 from ..report.schemas import MomentEvidence
@@ -575,7 +577,7 @@ class QPATrajectory(Trajectory):
 
 
 #: A phase, and an atom of it, at the start of a dot-path.
-_NAMED_PATH = re.compile(r"^phases\.(\d+)(?:\.atoms\.(\d+))?(?=\.|$)")
+_NAMED_PATH = re.compile(rf"^phases\.(\d+)(?:\.atoms\.({SEGMENT}))?(?=\.|$)")
 
 
 def _own_path(entry: SeriesEntry, path: str) -> str | None:
@@ -1414,8 +1416,8 @@ class SeriesResult(Base):
         if m.group(2) is None or self.atom_labels is None:
             return self.phase_names[i], None
         labels = self.atom_labels[i] if i < len(self.atom_labels) else []
-        j = int(m.group(2))
-        return self.phase_names[i], labels[j] if j < len(labels) else None
+        j = _atom_paths.place(m.group(2), labels)
+        return self.phase_names[i], None if j is None else labels[j]
 
     def paths(self, *, varied_only: bool = False) -> list[str]:
         """Every parameter path present in the series, in first-seen order.

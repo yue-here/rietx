@@ -36,6 +36,7 @@ from pydantic import (
     model_validator,
 )
 
+from .. import _atom_paths
 from .._nearmiss import did_you_mean
 from .common import (
     SCHEMA_VERSION,
@@ -750,7 +751,7 @@ class ValueRestraint(Base):
 
 
 #: An occupancy path, the only kind a ``LinearRestraint`` records a value of.
-_OCC_PATH = re.compile(r"^phases\.\d+\.atoms\.\d+\.occ$")
+_OCC_PATH = re.compile(rf"^{_atom_paths.BASE}\.occ$")
 
 
 class LinearRestraint(Base):
@@ -2899,8 +2900,6 @@ class Phase(_InheritsDeclaredDefaults):
         self._modes_cover_the_atoms()
 
 
-#: A ``ValueRestraint`` path on an atom: its phase and atom index.
-_VALUE_ATOM_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)(?=\.|$)")
 #: A path on a phase: its index.
 _LINEAR_PHASE_PATH = re.compile(r"^phases\.(\d+)(?=\.|$)")
 
@@ -2983,11 +2982,8 @@ class Structure(Base):
         """A structure-level restraint on an atom names an atom this structure has."""
         for k, r in enumerate(self.restraints):
             for path in r._named_paths():
-                m = _VALUE_ATOM_PATH.match(path)
-                if m is None:
-                    continue
-                ip, j = int(m.group(1)), int(m.group(2))
-                if not (ip < len(self.phases) and j < len(self.phases[ip].atoms)):
+                if (_atom_paths.split(path) is not None
+                        and _atom_paths.locate(path, self.phases) is None):
                     raise ValueError(
                         f"{r._kind} restraint {k} references {path}, but the "
                         f"structure has no such atom")
@@ -3009,12 +3005,9 @@ class Structure(Base):
         """
         for phase in self.phases:
             for r in phase.restraints:
-                m = (_VALUE_ATOM_PATH.match(r.path) if isinstance(r, ValueRestraint)
-                     else None)
-                if m is None:
-                    continue
-                ip, j = int(m.group(1)), int(m.group(2))
-                if not (ip < len(self.phases) and j < len(self.phases[ip].atoms)):
+                if (isinstance(r, ValueRestraint)
+                        and _atom_paths.split(r.path) is not None
+                        and _atom_paths.locate(r.path, self.phases) is None):
                     raise ValueError(
                         f"phase {phase.name!r} restraint references {r.path}, but "
                         f"the structure has no such atom")

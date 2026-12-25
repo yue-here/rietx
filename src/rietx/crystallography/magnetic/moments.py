@@ -103,6 +103,7 @@ import re
 
 import numpy as np
 
+from ..._atom_paths import SEGMENT
 from ..lattice import direct_metric_tensor
 
 #: ``phases.i.atoms.j.moment.dof<k>``, the moment block's own DOF paths
@@ -111,7 +112,7 @@ from ..lattice import direct_metric_tensor
 #: read it: the runners that hold a flat direction (``refine``) and the
 #: solver's stationary-angle test (``optimize.least_squares``), which may not
 #: import ``refine``.
-MOMENT_DOF_PATH = re.compile(r"^phases\.\d+\.atoms\.\d+\.moment\.dof\d+$")
+MOMENT_DOF_PATH = re.compile(rf"^phases\.\d+\.atoms\.{SEGMENT}\.moment\.dof\d+$")
 
 #: A moment direction whose calculated-pattern response is this far below the
 #: modulus's measures nothing (WP-1327).  Two tests read it, and they ask two

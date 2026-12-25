@@ -83,6 +83,7 @@ from typing import Any, get_args
 
 from pydantic import BaseModel, ValidationError
 
+from .. import _atom_paths
 from .._about import TEXTDOC_MAGIC
 from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode, Parameter, legacy_transform_bounds
@@ -664,10 +665,10 @@ def _atom_comment(phase, local: str) -> str:
     """``# La1 La`` on an atom row — which atom this dot-path belongs to."""
     if phase is None or not local.startswith("atoms."):
         return ""
-    try:
-        atom = phase.atoms[int(local.split(".")[1])]
-    except (IndexError, ValueError):
+    j = _atom_paths.place(local.split(".")[1], phase.atoms)
+    if j is None:
         return ""
+    atom = phase.atoms[j]
     return f"{atom.label} {atom.species}".strip()
 
 
@@ -1268,9 +1269,12 @@ def _schema_keeps(models: dict, row: Row) -> dict[str, float]:
     """
     *walk, name = row.path.split(".")
     holder: Any = models
-    for segment in walk:
+    for before, segment in zip(["", *walk], walk):
         if isinstance(holder, dict):
             holder = holder.get(segment)
+        elif isinstance(holder, list) and before == "atoms":
+            index = _atom_paths.place(segment, holder)
+            holder = None if index is None else holder[index]
         elif isinstance(holder, list):
             index = int(segment) if segment.isdigit() else len(holder)
             holder = holder[index] if index < len(holder) else None

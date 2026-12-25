@@ -336,7 +336,7 @@ def cosited_moments(model, values, esd: dict[str, float],
             total = np.zeros(n)
             parts = []
             for j in group:
-                site = f"phases.{ip}.atoms.{j}"
+                site = cp.atom_bases[j]
                 d = np.array([float(values[f"{site}.moment.dof{k}"])
                               for k in range(n)])
                 occ = float(values[f"{site}.occ"])
@@ -1479,7 +1479,7 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
     )
     from ..crystallography.magnetic.operators import moment_magnitude
 
-    site = f"phases.{ip}.atoms.{j}"
+    site = cp.atom_bases[j]
     base = f"{site}.moment"
     n = msites.n_dofs(j)
     dofs = np.array([values[f"{base}.dof{k}"] for k in range(n)])
@@ -1488,7 +1488,7 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
     names = DOF_NAMES[n]
     unmeasured = [names[k] for k in range(1, n) if f"{base}.dof{k}" in held_set]
     label = (structure.phases[ip].atoms[j].label if structure is not None
-             else f"atoms.{j}")
+             else site.partition(f"phases.{ip}.")[2])
     sigma = esd.get(f"{base}.dof0")
     at_floor = modulus <= MOMENT_FLOOR_MU_B
     # ``None`` where there is no esd: the modulus was stated and held, or it
@@ -2757,7 +2757,7 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     # the moment is the number the shift lands on, so ``where`` names it:
     # every moment-carrying site of the phases whose magnetic-only lines are
     # listed (the apertures alone read ``info`` under the magnetic purpose)
-    moments = [f"phases.{ip}.atoms.{j}.moment" for ip in phases
+    moments = [f"{model.phases[ip].atom_bases[j]}.moment" for ip in phases
                for j in range(model.phases[ip].sites.n_asym)
                if model.phases[ip].magnetic is not None
                and model.phases[ip].magnetic.n_dofs(j) > 0]

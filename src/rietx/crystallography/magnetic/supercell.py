@@ -98,6 +98,7 @@ from math import lcm
 
 import numpy as np
 
+from ... import _atom_paths
 from ..._nearmiss import check_choice
 from ...schemas.common import Diagnostic, Parameter
 from ...schemas.structure import (
@@ -1215,8 +1216,8 @@ def anti_translation_ties(phase, ip: int = 0):
             n_dof = dims[j]
             if dims[target] != n_dof:                  # pragma: no cover - symmetry
                 continue
-            base = f"phases.{ip}.atoms.{target}.moment.dof"
-            src = f"phases.{ip}.atoms.{j}.moment.dof"
+            base = f"{_atom_paths.base(ip, phase.atoms, target)}.moment.dof"
+            src = f"{_atom_paths.base(ip, phase.atoms, j)}.moment.dof"
             sign = float(op.time_reversal)
             if n_dof == 1:
                 out.append((f"{base}0", f"{src}0", sign, 0.0))

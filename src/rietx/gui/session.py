@@ -61,7 +61,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from .. import _about, _writer, runs
+from .. import _about, _atom_paths, _writer, runs
 from ..capabilities import capabilities as _capabilities
 from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
@@ -2805,18 +2805,18 @@ class GuiSession:
         p = self._need_project()
         path = str(_need(body, "path"))
         on = bool(body.get("on", True))
-        match = re.fullmatch(r"phases\.(\d+)\.atoms\.(\d+)", path)
-        if match is None:
+        named = _atom_paths.split(path)
+        if named is None or named.rest:
             raise GuiError(f"{path!r} is not an atom path (phases.I.atoms.J)",
                            where=["path"])
-        i, j = int(match.group(1)), int(match.group(2))
         structure = p.refinement.structure.model_copy(deep=True)
-        try:
-            phase = structure.phases[i]
-            atom = phase.atoms[j]
-        except IndexError:
+        at = _atom_paths.locate(path, structure.phases)
+        if at is None:
             raise GuiError(f"no atom at {path!r}", code="NOT_FOUND",
-                           status=404, where=["path"]) from None
+                           status=404, where=["path"])
+        i, j = at
+        phase = structure.phases[i]
+        atom = phase.atoms[j]
         if on and atom.aniso is None:
             from ..schemas.structure import AnisoU
 
@@ -7145,12 +7145,12 @@ def _export_lost(losses: list, structure: Structure) -> list[dict]:
             name = f"Phase: {phase.name if phase is not None else index + 1}"
         items = []
         for (setting, instead), paths in groups[index].items():
-            atoms = list(dict.fromkeys(
-                int(m[1]) for path in paths
-                if (m := re.match(r"phases\.\d+\.atoms\.(\d+)(?:\.|$)", path))))
+            atoms = list(dict.fromkeys(at.atom for path in paths
+                                       if (at := _atom_paths.split(path)) is not None))
             if atoms and phase is not None:
-                labels = [phase.atoms[j].label if j < len(phase.atoms)
-                          else f"atom {j + 1}" for j in atoms]
+                places = [(name, _atom_paths.place(name, phase.atoms)) for name in atoms]
+                labels = [f"atom {name}" if j is None else phase.atoms[j].label
+                          for name, j in places]
                 listed = (f"{len(labels)} atoms" if len(labels) > _EXPORT_ATOMS_LISTED
                           else " and ".join(labels))
                 setting = f"{setting} of {listed}"
@@ -7553,12 +7553,11 @@ def _position_values(ref, path: str, xyz: Any, *, where_atom: str) -> dict:
         raise GuiError(f"the position of {path} is a list of three numbers",
                        where=[path, "xyz"])
     if any(v is None for v in xyz):
-        match = re.fullmatch(r"phases\.(\d+)\.atoms\.(\d+)", path)
-        try:
-            atom = ref.structure.phases[int(match.group(1))].atoms[int(match.group(2))]
+        at = _atom_paths.locate(path, ref.structure.phases)
+        stored = [0.0, 0.0, 0.0]       # no such atom: the projection says so
+        if at is not None:
+            atom = ref.structure.phases[at[0]].atoms[at[1]]
             stored = [atom.x.value, atom.y.value, atom.z.value]
-        except (AttributeError, IndexError):
-            stored = [0.0, 0.0, 0.0]   # no such atom: the projection says so
         xyz = [s if v is None else v for v, s in zip(xyz, stored)]
     try:
         return symmetry.position_values(ref.structure, path, [float(v) for v in xyz])
@@ -7837,18 +7836,15 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
     return changed
 
 
-_ATOM_PATH = re.compile(r"phases\.(\d+)\.atoms\.(\d+)")
-
-
 def _named_atom(ref, path: str) -> tuple[int, int]:
     """The (phase, atom) indices an atom path names in ``ref``, or a 404."""
-    match = _ATOM_PATH.fullmatch(str(path))
-    i, j = (int(match.group(1)), int(match.group(2))) if match else (-1, -1)
-    phases = ref.structure.phases
-    if not match or i >= len(phases) or j >= len(phases[i].atoms):
+    named = _atom_paths.split(str(path))
+    at = (None if named is None or named.rest
+          else _atom_paths.locate(named.base, ref.structure.phases))
+    if at is None:
         raise GuiError(f"no atom at {path!r}", code="NOT_FOUND", status=404,
                        where=[str(path)])
-    return i, j
+    return at
 
 
 def _names_label(ref, atoms: dict) -> str:
@@ -7954,7 +7950,12 @@ def _stored_param(tree: dict, path: str) -> dict:
     live.
     """
     node: Any = tree
-    for part in _MODEL_PATH_OF.get(path, path).split("."):
+    parts = _MODEL_PATH_OF.get(path, path).split(".")
+    if (at := _atom_paths.split(path)) is not None and at.phase < len(tree["phases"]):
+        atoms = [a["label"] for a in tree["phases"][at.phase]["atoms"]]
+        j = _atom_paths.place(at.atom, atoms)
+        parts[3] = at.atom if j is None else str(j)
+    for part in parts:
         if isinstance(node, list) and part.isdigit() and int(part) < len(node):
             node = node[int(part)]
         elif isinstance(node, dict) and part in node:

@@ -350,6 +350,8 @@ def test_both_bars_keep_one_baseline(opened, agent, tmp_path, pattern_file, dens
     agent.do(f"p = rx.Project.open({str(root)!r}); p.fit(plan=p.doc.plan or 'mccusker_default')")
     page = opened(root, scale=2, density=density)
     expect(_status(page)).to_contain_text("Last fit finished", timeout=WAIT)
+    # the count is drawn with the report, after the sentence beside it
+    expect(page.locator("footer.statusbar button.findings")).to_be_visible(timeout=WAIT)
     for bar in ("header.topbar", "footer.statusbar"):
         assert len(_lined_up(page, bar, f"following, {bar}")) >= 2
     page.get_by_role("button", name="Show the console").click()
