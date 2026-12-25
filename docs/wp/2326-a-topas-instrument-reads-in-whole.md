@@ -48,6 +48,17 @@ once measured.
 
 ### Inherited
 
+- **2026-12-25, a bug hunt: the same refusal meets a `.pcr` rietx wrote.** A simulated rutile
+  pattern over 20-100° 2θ, fitted with `mccusker_structural`, ended at U = −2.4e-4,
+  V = 7.9e-4, W = 3.8e-3 deg². Γ_G² is negative above 161.2°, 61° past the last channel.
+  `write_fullprof_pcr` writes these widths and `fullprof.to_instrument` refuses the file.
+  `read_gsas_prm`, `read_gsas2_instprm` and `load_instrument_profile` read the same three back
+  without a word. The fit is right either way, since no peak is drawn there. The check reaches
+  180° on purpose, because a calibration is applied to patterns the reader has not seen
+  (WP-2375 § Context), so it was left. Item 1 decides one rule for every reader: refuse inside
+  the file's own range, and past it either refuse or read and say so.
+  Of the 61 profiles counted in #1650, 5 are negative only outside their range.
+
 ## Non-goals
 
 - The writer's profile equations (WP-1911).
