@@ -174,6 +174,50 @@ def test_a_planted_difa_sign_or_rate_swap_is_seen(case, generator):
     assert _miss(topas, _rietx(generator, structure, swapped)) > PLANT_FLOOR
 
 
+@pytest.mark.parametrize("case", CASES)
+def test_a_lines_drawn_top_is_the_whole_grids_from_a_fifth_of_it(case, generator):
+    """#2583: a bank's report places each line at the highest of 201 points
+    across its drawn profile.  Evaluating all of them cost three to four
+    evaluations of the pattern.  The top is the same float from 40, for the
+    lines past the ends of the data too, which a residual at an end can be
+    nearest to."""
+    from rietx.model.forward_tof import compile_tof_model
+    from rietx.params.vector import ParameterTable
+    from rietx.report.layer0 import _drawn_lines
+    from rietx.schemas.pattern import PatternData
+
+    structure, instrument = generator.models(case)
+    x = generator.grid()
+    x = x[(x > np.quantile(x, 0.3)) & (x < np.quantile(x, 0.6))]
+    model = compile_tof_model(structure, instrument, PatternData(
+        intensity_basis="density", tof=x.tolist(), intensity=[1.0] * len(x)))
+    table = ParameterTable(structure, instrument)
+    values = table.decode(table.x0())
+
+    want = []
+    for ip in range(len(model.phases)):
+        (pos, *shape, _i), = model.phase_peaks(ip, values)
+        shape = [np.asarray(v) * np.ones_like(pos) for v in shape]
+        dt = model.peak_fwhm(*shape)[:, None] * np.linspace(-1.0, 1.0, 201)
+        omega = model.profile_at(dt, *(v[:, None] for v in shape))
+        want.append(pos + dt[np.arange(len(pos)), np.argmax(omega, axis=1)])
+    want = np.concatenate(want)
+
+    points = 0
+    whole = model.profile_at
+
+    def counted(dt, *shape):
+        nonlocal points
+        points += dt.size
+        return whole(dt, *shape)
+
+    model.profile_at = counted
+    _pos, apex, _fwhm = _drawn_lines(model, values)
+    np.testing.assert_array_equal(apex, want)
+    assert points <= 0.2 * 201 * len(want)
+    assert np.any((want < x[0]) | (want > x[-1]))
+
+
 # ------------------------------------------------- the peak stack (topas_stack/)
 
 STACK = KIT.parent / "topas_stack"

@@ -636,8 +636,14 @@ def _drawn_lines(model, values: dict[str, float]
     intensity is kept, as a scan's ticks keep it.
     """
     # the maximum lies within one FWHM of the reflection; steps of 0.01 FWHM
-    # place it far closer than any use of it needs
+    # place it far closer than any use of it needs.  The profile has one
+    # maximum (a symmetric resolution function with one maximum, convolved with
+    # log-concave exponentials: Ibragimov 1956, Theory Probab. Appl. 1, 255), so
+    # every tenth step brackets it and the steps between find it: 40 points a
+    # line for the 201 of the whole grid, and the same point (#2583)
     span = np.linspace(-1.0, 1.0, 201)
+    coarse = np.arange(0, len(span), 10)
+    between = np.arange(-9, 10)
     pos: list[np.ndarray] = []
     apex: list[np.ndarray] = []
     fwhm: list[np.ndarray] = []
@@ -652,11 +658,15 @@ def _drawn_lines(model, values: dict[str, float]
             if not good.any():
                 continue
             p, f = p[good], f[good]
-            dt = f[:, None] * span[None, :]
-            drawn = np.asarray(model.profile_at(
-                dt, *(v[good][:, None] for v in shape)), dtype=np.float64)
+            shape = [v[good][:, None] for v in shape]
+            at = np.broadcast_to(coarse, (len(p), len(coarse)))
+            for _ in range(2):
+                drawn = np.asarray(model.profile_at(f[:, None] * span[at], *shape),
+                                   dtype=np.float64)
+                top = at[np.arange(len(p)), np.argmax(drawn, axis=1)]
+                at = np.clip(top[:, None] + between, 0, len(span) - 1)
             pos.append(p)
-            apex.append(p + dt[np.arange(len(p)), np.argmax(drawn, axis=1)])
+            apex.append(p + f * span[top])
             fwhm.append(f)
     if not apex:
         return np.zeros(0), np.zeros(0), np.zeros(0)

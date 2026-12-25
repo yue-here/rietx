@@ -356,7 +356,7 @@ pull `alpha1` down.
       count with no rows under it. Read `tof_regions` and `tof_residual_peaks` in µs. A row's click
       frames the window on the graph, so it needs the graph's axis in µs too. How it looks is
       Yue's (`docs/rulings.md` § Triggers, visual questions).
-- [ ] What PR #2253's review left. `_drawn_lines` evaluates every reflection's whole profile,
+- [x] What PR #2253's review left. `_drawn_lines` evaluates every reflection's whole profile,
       those outside the range included: 3.6 s for 9275 reflections, against 1.2 s for one
       evaluation of the pattern, on every `report()` (#2583). *(The other half, #2584, landed
       2026-12-24: a report built from the result alone lists its peaks. WP-2004's log.)*
@@ -388,6 +388,23 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-25** — `report()` on a time-of-flight bank no longer spends most of its time finding where
+  each drawn line is highest (#2583, #2253's follow-up 1). The numbers do not change. It read each
+  line's profile at 201 points. It now reads every tenth, then the ones beside the highest: 40.
+  - *Exact.* The profile has one maximum, so the coarse grid brackets it. The positions, tops and
+    widths are the same floats on the issue's case (9194 lines, 1190 with their centre outside
+    the data), the two synthetic TOPAS banks, 22 reports of `test_tof_refine.py`, and
+    48 000 random shapes (α and β 1e-4 to 32 µs⁻¹, σ 0.1 to 1000 µs, γ 1e-3 to 1000 µs).
+    The issue's report is the same JSON. The new test holds the synthetic banks to it.
+  - *Measured* on the issue's case (Windows 11, `[dev]` venv, Python 3.12, loaded machine): one
+    evaluation 0.66 s, the tops 2.21 s before and 0.30 s after. A whole `report()` took 1.47 s before
+    and 0.26 s after, in a second run.
+  - *A line outside the data keeps its top.* Skipping such lines was the issue's other suggestion, and
+    is not done. A residual peak at an end of the data can be nearest to a line whose centre is
+    past it, and the report names that line and its top. They are one line in eight there.
+  - *Siblings.* None: the other readers of a drawn profile in `report/`, `strategy/` and
+    `optimize/statistics.py` run on the frozen windows, which are empty for a line off the data.
 
 - **2026-12-23** — A time-of-flight bank's report now says where the fit is wrong. It lists the
   peaks no reflection explains and the regions that hold the misfit, in µs. Before, it declined
