@@ -39,7 +39,7 @@ from numbers import Integral
 
 import numpy as np
 
-from .._nearmiss import check_choice
+from .._nearmiss import check_choice, quoted
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import (
     METRIC_DOF,
@@ -60,7 +60,8 @@ from .qspace import CandidateFit, design_matrix, metric_basis, refine_candidate,
 SYSTEM_ORDER: tuple[str, ...] = ("cubic", "hexagonal", "trigonal", "tetragonal",
                                  "orthorhombic", "monoclinic", "triclinic")
 
-#: Bravais centrings each system admits, in the conventional setting.  A search
+#: Bravais centrings a search tries by default in each system, in the
+#: conventional setting.  A search
 #: over metrics alone would miss every centred lattice whose *primitive* cell is
 #: not in the same system — a body-centred cubic lattice has a rhombohedral
 #: primitive cell, so a cubic-subspace search that assumed P would never see it.
@@ -76,6 +77,19 @@ CENTRINGS: dict[str, tuple[str, ...]] = {
     "triclinic": ("P",),
 }
 
+#: Bravais centrings a caller may ask for: :data:`CENTRINGS`, and monoclinic I
+#: (Mike, 2026-12-25, PR #2616).  An I lattice is a C lattice on other axes, so
+#: the default search finds it as C.  Searching both letters by default would
+#: take longer and report one lattice twice, its finders split between the two.
+ASKABLE_CENTRINGS: dict[str, tuple[str, ...]] = {
+    **CENTRINGS, "monoclinic": (*CENTRINGS["monoclinic"], "I")}
+
+#: Letters refused because the search re-sets such a cell to its C axes and
+#: keeps the letter asked for, which is a wrong cell (#2635).  A search asked
+#: for C finds each of these lattices and names it C.
+_FOUND_AS_C: dict[str, tuple[str, ...]] = {
+    "orthorhombic": ("A", "B"), "monoclinic": ("A",)}
+
 
 def check_search_words(*, systems: Iterable[str] | None = None,
                        centrings: Mapping[str, Iterable[str]] | None = None,
@@ -83,8 +97,8 @@ def check_search_words(*, systems: Iterable[str] | None = None,
     """Refuse a word of a search that names nothing, before any search (WP-2421).
 
     A misspelt system matched no system, so the search looked in none of them
-    and reported that it found no cell.  The stored search, ``SearchSpecSpec``,
-    asks here.
+    and reported that it found no cell.  :class:`SearchSpec` and its stored
+    mirror ``SearchSpecSpec`` both ask here.
     """
     if isinstance(systems, str):
         # a bare name would be read letter by letter
@@ -98,9 +112,15 @@ def check_search_words(*, systems: Iterable[str] | None = None,
             raise ValueError(
                 f"empty centring list for {system!r} — a system with no "
                 "centrings would be silently skipped; omit the key to "
-                "keep its full set, or drop the system from `systems`")
+                "keep its default set, or drop the system from `systems`")
         for letter in letters:
-            check_choice(f"centrings[{system!r}]", letter, CENTRINGS[system])
+            if letter in _FOUND_AS_C.get(system, ()):
+                raise ValueError(
+                    f"centrings[{system!r}] takes "
+                    f"{quoted(ASKABLE_CENTRINGS[system])}, not {letter!r}; "
+                    "asking for 'C' finds that lattice in its C setting")
+            check_choice(f"centrings[{system!r}]", letter,
+                         ASKABLE_CENTRINGS[system])
     if shift_template is not None:
         check_choice("shift_template", shift_template, SHIFT_TEMPLATES)
 
@@ -465,6 +485,8 @@ class SearchSpec:
             raise ValueError(f"n_unindexed={n!r}: an int, {INLIERS!r} or None")
         if isinstance(n, int) and not isinstance(n, bool) and n < 0:
             raise ValueError(f"n_unindexed={n} is negative")
+        check_search_words(systems=self.systems, centrings=self.centrings,
+                           shift_template=self.shift_template)
 
     @classmethod
     def from_formula(cls, formula: str, *,
@@ -2897,7 +2919,7 @@ def estimate_ceiling(spec: SearchSpec | None = None, *,
         typical_seconds=MEASURED_TYPICAL_SECONDS)
 
 
-__all__ = ["CEILING_GRANULARITY_SECONDS", "CENTRINGS",
+__all__ = ["ASKABLE_CENTRINGS", "CEILING_GRANULARITY_SECONDS", "CENTRINGS",
            "ENGINE_POOL_MULTIPLE", "MIN_AGREEMENT", "PRIOR_FINDER",
     "agreement", "candidates_truncated_diagnostic", "corroborated",
            "DEFAULT_BUDGET_SECONDS", "DEFAULT_MAX_CANDIDATES",
