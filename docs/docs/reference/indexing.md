@@ -141,22 +141,20 @@ The same model is the GUI's search form and the project document's `ProjectDoc.i
 | `SearchSpecSpec.prior_cells` | `None` | cells from a structural analogue, (a, b, c, α, β, γ) in Å and degrees |
 | `SearchSpecSpec.prior_spacegroups` | `None` | space-group symbols from that analogue |
 
-| System | Centrings searched by default | Searched when asked for |
-|---|---|---|
-| cubic | P, I, F | |
-| hexagonal | P | |
-| trigonal | P, R | |
-| tetragonal | P, I | |
-| orthorhombic | P, C, I, F | |
-| monoclinic | P, C | I |
-| triclinic | P | |
+| System | Centrings searched by default |
+|---|---|
+| cubic | P, I, F |
+| hexagonal | P |
+| trigonal | P, R |
+| tetragonal | P, I |
+| orthorhombic | P, C, I, F |
+| monoclinic | P, C |
+| triclinic | P |
 
-An I-centred monoclinic lattice is a C-centred one on other axes, so the default search finds it and names it C.
-Ask for `centrings={"monoclinic": ["I"]}` to get the cell in an I setting.
-Asked for beside C, one lattice can come back twice, once under each letter, and engines that name it differently do not count as agreeing.
-
-Monoclinic A and orthorhombic A and B are refused.
-Asking for C finds each of these lattices in its C setting.
+Monoclinic also takes I, when you ask: `centrings={"monoclinic": ["I"]}`.
+The default search finds such a lattice as C, on other axes.
+Asked for C and I together, a search can return one lattice under each letter and split the engines' agreement.
+Monoclinic A and orthorhombic A and B are refused; C finds those lattices.
 
 `SearchSpecSpec.to_spec` builds the `SearchSpec` that `index_pattern` takes.
 The two carry the same search fields, held equal by a test.
@@ -175,8 +173,8 @@ assert spec.max_volume == 600.0
 ```
 
 The model refuses, as `SearchSpec` does, rather than narrowing in silence.
-It raises a `ValidationError` naming the live vocabulary for an unknown crystal system, centring, shift template, preset or space-group symbol, and for a centring the table does not list for that system.
-An empty centring list is refused rather than skipping the system, because leaving the key out is how a system keeps its default set and dropping a system is `systems`' job.
+It raises a `ValidationError` naming the live vocabulary for an unknown crystal system, centring, shift template, preset or space-group symbol, and for a centring its system does not take.
+An empty centring list is refused: leave the key out to keep the default set, and drop a system through `systems`.
 A prior cell with an axis at or below zero, or an angle outside (0, 180)°, is refused too, as are a zero or negative budget, d-spacing or volume floor, and `n_search_lines` below 2.
 
 `SearchSpecSpec.shift_allowance_deg` takes the shift's amplitude, `ShiftScreen.allowance_deg`, never the scatter `ShiftScreen.sigma_sys_deg`.

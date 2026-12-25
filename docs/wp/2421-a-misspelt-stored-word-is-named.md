@@ -125,7 +125,7 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
     3.12). Asked for I, each of the three engines completes a box of 5 to 11 Å and ranks the
     lattice first, and its cell gives all 44 lines to 1e-6° 2θ. On a simulated I 2/a pattern the
     full run grades the cell `high`, the Pawley fit leaves no peak unmatched, and the extinction
-    screen ranks `I 1 a 1` first. Asked for C, the search finds simulated A and B lattices first,
+    screen ranks `I 1 a 1` first. Asked for C, `dichotomy` finds simulated A and B lattices first,
     with the right letter. Default searches of six simulated lattices give the same candidates,
     digit for digit, on main and on this branch.
   - *Correction to the entry below.* It says that a search asked for A ranks the right cell. It
