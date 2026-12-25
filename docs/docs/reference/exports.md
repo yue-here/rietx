@@ -111,6 +111,7 @@ To rebuild a fit's curve from its record alone, pass `window_area_tol=recorded_w
 
 `Refinement.evaluate` returns the `RefinementResult` a fit would report at the values as they stand, with nothing refined.
 It carries the statistics, `y_calc`, `y_background`, the ticks and the diagnostics, and no parameter carries an esd.
+No [`PHASE_UNCONSTRAINED`](diagnostics-refinement.md#phase_unconstrained) names a phase too weak to see, since that finding says what a run held or refined; [`PhaseQuantity.support_sigma`](qpa.md) carries the number, which before a fit can be low for a phase that is there.
 It writes no history node and no run directory, and it leaves the refinement's values, history and `result_` as they were.
 
 <!-- api-doc: no-exec — needs a structure, an instrument and a pattern -->

@@ -80,6 +80,8 @@ The ratio in the tie is still yours, so two phases whose scales are tied to each
 No esd in the table carries an error for that value.
 On simulated LaB₆ and silicon, silicon reads 88.1 ± 0.1 wt% with its scale refined and 78.8 ± 0.6 wt% with its scale held at half the true value.
 `PhaseQuantity.support_sigma` on such a row reads the scale the data would give, so it can be high while the value you gave is wrong.
+It can also be near zero for a phase that is there, because it reads one phase at a time with the other scales as you gave them.
+On a simulated pattern of LaB₆, `Refinement.evaluate` from a start with LaB₆'s scale 1.8 times too high and a second, absent phase at a third of that value reads 0σ for both.
 It can be high for a phase that is not in the specimen, where that phase's lines lie on another's.
 On a simulated pattern of lanthanum alone, LaAg on nearly the same cell with its scale held at 5 wt% reads 12σ, and the fit's GoF is 1.00.
 `IdentifiabilityEvidence.exchanges` then lists the held scale with an `ExchangeFinding.r2` of 0.998: the refined parameters reproduce its effect almost entirely, so the pattern cannot check the value.
