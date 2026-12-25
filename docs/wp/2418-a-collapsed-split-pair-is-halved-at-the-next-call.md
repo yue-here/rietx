@@ -1,6 +1,6 @@
 # WP-2418 — a collapsed split pair is halved again at the next call
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a call after a fit now keeps the fit's settings, site counts and free directions, and a joint fit's leave-one-out shifts are right; recording the count on the history node waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-25 — a call after a fit now keeps the fit's settings, site counts and free directions, and a joint fit's leave-one-out shifts are right; recording the count on the history node waits on Yue
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-24 — what is left is `replay`, a checkout and a series' next pattern on the few fits where a split pair collapses, and `SITE_MULTIPLICITY_KEPT` reports it
@@ -59,7 +59,7 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 
 ## Handover log
 
-### 2026-12-24 (3rd session) — ghostshift runner, PR #PRNUM.
+### 2026-12-25 — ghostshift runner, PR #PRNUM.
 
 A joint fit can be repeated without each pattern in turn, to see which pattern pulls the shared
 answer. For an atom's position the reported pull was wrong: three patterns that agreed were each
@@ -101,7 +101,12 @@ nested fits, where a clearly needed torsion was given no significance, and that 
   It now reads ±0.5, and z stays put.
 - `compare_freed` on a torsion freed at 27° that landed at 30°: t read 0.0 beside a ΔBIC of +635, and
   reads 75 now.
-- GATES
+- Final code, before main at 5d53abe52 was merged in: fast suite 24164 passed, 643 skipped, 44
+  expected failures, 11 of them this session's new cases and no new skip. Slow rows of 23 gate files:
+  25 passed. No acceptance value moved. `tests.reader_output`: no change. The new cases cost 11 s of
+  the fast run, and every one fails on main or on the first draft.
+- After the merge: the new file, `test_compare_freed.py` and `test_docs_consistency.py` pass.
+- Vale did not run here (its Microsoft style is not installed). No page it reads changed.
 
 - `/code-review high --fix` found three, all fixed: a refit's constructor merges a site stopped just
   beside a mirror onto it, so the numbering is now read off the refit's own tables; a linear body's
