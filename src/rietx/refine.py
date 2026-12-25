@@ -10781,8 +10781,9 @@ class Refinement:
         **Under Le Bail and Pawley the intensities are still extracted**, at
         the current cell and profile, because they are not computed from a
         structure: the result is the extraction at the start values, which is
-        what a statistic in those modes is measured against.  Under Pawley the
-        intensity block is therefore free and ``n_free_parameters`` counts it.
+        what a statistic in those modes is measured against.  A fit's result
+        extracts them at its answer too, so the two have one χ² (#2648).
+        Under Pawley the intensity block is therefore free and ``n_free_parameters`` counts it.
 
         In Rietveld mode a phase that states a cell and no atoms is refused, as
         a fit refuses it; :meth:`reflection_table` lists its positions.

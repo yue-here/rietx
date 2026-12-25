@@ -77,7 +77,8 @@ The last stage solved on a compile whose peak windows and quadrature node counts
 `RefinementResult.stages[-1].rwp` keeps that compile's Rwp. A gap between the two says the last stage carried its peaks past the windows it was solved on, so solve once more with an empty stage and compare. A plan's closing stage does this already.
 The esds are not re-measured.
 They are the last solve's, read off its Jacobian, and the history node keeps the frozen compile's figures.
-A Pawley result reports the frozen compile's figures, because its intensity block belongs to the solve.
+Le Bail and Pawley intensities are extracted once more on the fresh compile, so `evaluate` at the answer gives the same χ².
+Their esds stay the last solve's too.
 A joint fit compiles each pattern again at its answer.
 
 The literature is not consistent about which quantity is called χ².
