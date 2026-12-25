@@ -269,6 +269,20 @@ its tier.
 
 ## Handover log
 
+- **2026-12-25 (hunt 4)** — R_Bragg and R_F leave out a reflection of which only a tail was fitted (ghostshift runner, branch
+  `hunt4-fixes-1225`). A perfect simulated NaCl read R_B 0.10 whole and 0.45 with its (420) peak excluded, since the tail's
+  noise was divided by the tail's small share. `statistics.primary_line_measured` keeps a reflection where a fitted channel lies
+  within half a FWHM of its primary line, the Fourier maps' rule, moved from `solve/fourier.py`. Joint fits, the CIF, the series table and
+  the GUI read the same field.
+  *Measured, before → after (reflections):* 11-BM NAC 0.0569 (129) → 0.0359 (121), 11-BM LaB6 0.0417 (148) → 0.0343 (146), fluorapatite
+  0.0512 (329) → 0.0492 (325), round-robin corundum 0.0443 (64) → 0.0440 (63); SRM 660c, zincite, fluorite, brucite and NAC's
+  CaF2 do not move. No test pinned a value that moved.
+  *Settled by Claude* under Rule 5 *Convention* and the 2026-11-22 delegation, blind-checked. The alternatives: the centre inside a
+  fitted channel, or one or three FWHM clear, agree within 0.01 on NaCl, but the last two halve SRM 660c's list, which is
+  measured in segments. GSAS-II keeps a reflection with one fitted point, RIETAN-FP drops one whose profile passes the end, and FullProf's
+  is opt-in (`docs/practice.md`). The entry below declined the same half for a Le Bail table's row: a blank there takes a
+  number from its reader, and here it takes a noise term from a sum.
+
 - **2026-12-25** — A Le Bail line the data cover in part (ghostshift runner, branch `partly-covered-1225`, on stack 14). Settled by
   Claude: the number stays, and the export page and `ReflectionRow` say how poor it can be. The record, with the sweep, is in
   `2005-batch/rulings.md`.

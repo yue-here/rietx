@@ -432,6 +432,18 @@ summary).
 
 ## Handover log
 
+### 2026-12-25 (hunt 4) — a label that cannot name its log is refused before any fit (ghostshift runner, branch `hunt4-fixes-1225`)
+
+With `history=<folder>` each pattern's log is named after its label. On Windows a colon left every log empty with no error, `?`
+raised after the last pattern and lost the chain, and `../a` wrote outside the folder. `rietx/_filename.py` is the
+one test of a name: the characters, Windows' device names and 200 bytes. `SequentialRefinement` asks it before any fit, and refuses two
+labels that would write one log, case ignored. The GUI's labels, its project and export names, and `write_recipe_tables`' phase keys ask
+it too. Old folders open as before.
+
+*Settled by Claude* under Rule 5 *Convention* (the GUI refuses the same labels on every system) and WP-1205's "a test, never a
+sanitiser", blind-checked, a clear call. The alternative was an encoded file name with the label inside the record. The cost: `300 K: a`
+worked on a Mac and now raises there. Left alone: an upload's own file name, which exists on that system already.
+
 ### 2026-12-24 — a series printout names a warning before an info code (ghostshift runner, branch `messages-1224`)
 
 A bound hit in one pattern of four sat behind an ellipsis, after two `info` codes that fired on all four, under
