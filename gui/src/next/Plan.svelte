@@ -26,7 +26,7 @@
   import { tick } from "svelte";
 
   import Help from "../Help.svelte";
-  import { py } from "../lib/py";
+  import { py, warned } from "../lib/py";
   import { ApiError, api } from "../api";
   import type { HelpCorpus } from "../lib/help";
   import { resolve as helpEntry } from "../lib/help";
@@ -278,6 +278,9 @@
   /** The plan on screen as the last request left it. An edit since then differs. */
   let asSent = "";
 
+  /** what the last put's answer said, which goes under its call */
+  let putSaid: string[] = [];
+
   /** Store a plan, and bring the stored one up on screen: with `picked`, as one
    *  undo step. A plan edited while the request was on its way stays on screen
    *  instead, pending over the stored one. False when the server refused it. */
@@ -293,6 +296,7 @@
         : (exc as Error).message;
       return false;
     }
+    putSaid = warned(payload);
     saved = payload.plan.stages;
     savedGuard = payload.plan.correlation_guard;
     const before = snapshot();
@@ -341,6 +345,7 @@
       const plan = { ...extra, stages: $state.snapshot(saved), correlation_guard: savedGuard };
       say("call", `p.doc.plan = rx.PlanSpec(stages=[${saved.length}], correlation_guard=${savedGuard})  # ${JSON.stringify(name)}`,
           `p.doc.plan = rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))})`);
+      for (const line of putSaid) say("output", line);
     }
     return held;
   }

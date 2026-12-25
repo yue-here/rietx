@@ -9,10 +9,10 @@ choosing a preset does, and nothing links the two afterwards.
 One file holds them all, ``plans.json``::
 
     {
-      "format_version": "1",
+      "format_version": "2",
       "plans": [
         {"name": "Capillary, cell first", "saved_utc": "2026-12-17T10:00:00Z",
-         "plan": {...}}
+         "plan": {...}, "counts_atoms": false}
       ]
     }
 
@@ -20,10 +20,15 @@ One file holds them all, ``plans.json``::
 (``model_dump(mode="json")``), so Python reads one back with
 ``PlanSpec.model_validate(entry["plan"])`` and no GUI.
 
-Three rules carry it, each WP-2376's for the saved series.
+Four rules carry it, three of them WP-2376's for the saved series.
 
 **A crash leaves the previous file whole.**  The file is replaced through a
 temporary file and ``os.replace``.
+
+**A format "1" file is read too.**  Its paths count an atom by its place in the
+list, and which atom that is depends on the project the plan is loaded into.  So
+each of its plans is marked ``counts_atoms``, a save keeps the mark, and loading
+the plan reads its paths onto that project's labels (WP-2140).
 
 **Another major version is refused, never misread.**  A build meeting a
 ``plans.json`` of another major version lists no plans, says why, and writes
@@ -54,7 +59,12 @@ PLANS_FILE = "plans.json"
 #: its note here says what changed (WP-1117).  A build refuses a file of
 #: another major version and leaves it on disk untouched.
 #: "1": the layout above, as the maintainer ruled its place on 2026-12-17.
-PLANS_FORMAT_VERSION = "1"
+#: "2": a path names its atom by label, and each entry gains ``counts_atoms``,
+#: true for one a "1" file held (WP-2140).  Major, since a build before labels
+#: would load a plan that frees nothing.  A "1" file is still read.
+PLANS_FORMAT_VERSION = "2"
+#: The major version whose paths count atoms by their place.
+_COUNTING = "1"
 
 #: The longest name a plan takes, in characters.  A name is a menu row's
 #: label, and a longer one is cut there.
@@ -83,6 +93,9 @@ class NamedPlan(Base):
     name: str
     saved_utc: str
     plan: PlanSpec
+    #: whether ``plan``'s paths count an atom by its place in the list, as a
+    #: format "1" file's did, rather than name it by its label (WP-2140)
+    counts_atoms: bool = False
 
 
 class NamedPlansDoc(Base):
@@ -113,17 +126,22 @@ def read(state_dir: str | Path) -> NamedPlansDoc:
             f"the saved plans in {path} do not read ({exc}). The file is left "
             "as it is") from None
     version = str(raw.get("format_version", "")) if isinstance(raw, dict) else ""
-    if version.split(".")[0] != PLANS_FORMAT_VERSION.split(".")[0]:
+    major = version.split(".")[0]
+    if major not in (_COUNTING, PLANS_FORMAT_VERSION.split(".")[0]):
         raise NamedPlansRefused(
             f"the saved plans in {path} are in format {version or '(none)'}, "
             f"written by another version of rietx. This one reads "
             f"{PLANS_FORMAT_VERSION}. The file is left as it is", foreign=True)
     try:
-        return NamedPlansDoc.model_validate(raw)
+        doc = NamedPlansDoc.model_validate(raw)
     except ValidationError as exc:
         raise NamedPlansRefused(
             f"the saved plans in {path} do not read in this version of rietx "
             f"({complaint(exc)}). The file is left as it is") from None
+    if major == _COUNTING:
+        doc = NamedPlansDoc(plans=[e.model_copy(update={"counts_atoms": True})
+                                   for e in doc.plans])
+    return doc
 
 
 def find(state_dir: str | Path, name: str) -> NamedPlan:

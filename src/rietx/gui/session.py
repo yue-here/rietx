@@ -1814,7 +1814,11 @@ class GuiSession:
                 "mode": self._method_now(p)[0]}
 
     def plan_put(self, body: dict) -> dict:
-        """Select a preset (``{"preset": name}``) or an explicit plan spec."""
+        """Select a preset (``{"preset": name}``) or an explicit plan spec.
+
+        ``warnings`` says what a saved plan lost as it was read onto labels.
+        """
+        said: list[str] = []
         self._require_idle()
         p = self._need_project()
         if "preset" in body:
@@ -1830,15 +1834,16 @@ class GuiSession:
             # a plan saved under a name (WP-2378 row 104): copied in as it was
             # saved, as a preset's stages are, and linked to nothing after
             try:
-                spec = named_plans.find(self.state_dir, str(body["saved"])).plan
+                entry = named_plans.find(self.state_dir, str(body["saved"]))
             except named_plans.NamedPlansRefused as exc:
                 raise GuiError(str(exc), code="SAVED_PLANS_REFUSED",
                                where=["saved"]) from None
             except KeyError as exc:
                 raise GuiError(exc.args[0], code="NOT_FOUND", status=404,
                                where=["saved"]) from None
-            self._refuse_counted_atoms(
-                spec, f"the plan saved as {str(body['saved'])!r}", "saved")
+            spec = entry.plan
+            if entry.counts_atoms:
+                spec, said = self._plan_on_labels(entry)
             _refuse_short_budget(spec)
         elif "plan" in body:
             spec = _validate(PlanSpec, body["plan"], "plan")
@@ -1853,23 +1858,20 @@ class GuiSession:
             raise GuiError("a plan needs at least one stage", where=["plan.stages"])
         p.doc.plan = spec
         p.save()
-        return self.plan()
+        return {**self.plan(), "warnings": said}
 
-    def _refuse_counted_atoms(self, plan: PlanSpec, what: str, where: str) -> None:
-        """Refuse a plan stored when a path counted its atoms (WP-2140).
-
-        Its file does not say which spelling it is in, and such a pattern would
-        free other atoms now, or none, without a word.
-        """
+    def _plan_on_labels(self, entry) -> tuple[PlanSpec, list[str]]:
+        """A saved plan that counts atoms, read against the open project's list
+        as a build before labels read it (WP-2140), and what that left out."""
         phases = self._need_project().refinement.structure.phases
-        count = AtomNumbering([ph.atoms for ph in phases])
-        globs = [g for s in plan.stages for g in (*s.turn_on, *s.turn_off)]
-        if old := count.counted(globs):
-            now = ", ".join(repr(g) for g in count.globs(old, places=True))
-            raise GuiError(f"{what} names atoms by their place in the list: "
-                           f"{', '.join(map(repr, old))}. A path names an atom by its "
-                           f"label now, which for this model is {now}. Write the plan "
-                           "again with labels", where=[where])
+        lost: list[str] = []
+        stages = AtomNumbering([ph.atoms for ph in phases]).stages(
+            entry.plan.stages, places=True, lost=lost)
+        spec = entry.plan.model_copy(update={"stages": stages})
+        return spec, [] if not lost else [
+            f"the plan saved as {entry.name!r} was made when a path counted atoms by "
+            f"their place, and {', '.join(dict.fromkeys(lost))} reached none of this "
+            "model's. It is left out here. The saved plan keeps it."]
 
     def plans(self) -> dict:
         """The preset registry, quoted through ``capabilities()``.
@@ -4625,10 +4627,22 @@ class GuiSession:
         # short sentences of one clause each (Yue, 2026-12-17: "It's easier
         # to read short sentences than long sentences with lots of clauses.")
         notes, setup, run, saved = [], series_mod.SeriesSetup(), None, None
+        notes_after: list[str] = []
         try:
             doc = series_store.read_setup(p.path)
             if doc is not None:
                 setup = setup_of(doc)
+                lost = self._series_on_labels(doc, setup, p.refinement.structure)
+                if lost:
+                    notes_after.append(
+                        f"The saved series carried or held {', '.join(lost)}. That "
+                        "counted atoms by their place and reached none. It is left out.")
+                if not p.read_only and _counts_atoms(doc):
+                    read = doc.model_copy(update={
+                        "format_version": series_store.SERIES_FORMAT_VERSION,
+                        "carry": list(setup.carry), "held": list(setup.held)})
+                    p.history._before_append.append(
+                        lambda: self._series_rewrite(p, doc, read))
         except (series_store.StoredSeriesRefused, OSError) as exc:
             notes.append(f"The saved series could not be read. {why(exc)} The rest "
                          "of the project is open. The series files stay on disk "
@@ -4636,8 +4650,6 @@ class GuiSession:
         # a refused list refuses the series whole (WP-2376 § The stored
         # format): its answer stays on disk unread, so every view shows what
         # an empty list shows, as in a project with no series
-        count = AtomNumbering([ph.atoms for ph in p.refinement.structure.phases])
-        old = count.counted([*setup.carry, *setup.held])
         if not notes:
             try:
                 saved = series_store.read_answer(p.path)
@@ -4649,7 +4661,7 @@ class GuiSession:
             run_doc, result, backward = saved
             ran = setup_of(run_doc)
             run = {"runner": None, "root": Path(p.path), "result": result,
-                   "backward": backward, "walk": series_mod.walk_key(ran),
+                   "backward": backward, "walk": None,
                    "members": [m.as_dict() for m in ran.members],
                    "data": _SavedReads(self, ran.members, run_doc.excluded_regions),
                    "first_fit": run_doc.first_fit,
@@ -4657,27 +4669,51 @@ class GuiSession:
                               if run_doc.two_theta_limits else None),
                    "relative": frozenset(), "angles": frozenset(),
                    "trees": {}, "replayed": {}}
+            models = p.refinement.structure
             # the paths the fences skipped, taken from a saved fit's models:
             # they depend on the model's shape, which a chain never changes
             for k, row in enumerate(result.entries):
                 tree = self._series_tree(run, k)
                 if tree is not None:
                     state = tree[row.node_id].state
+                    models = state.structure
                     run["relative"], run["angles"] = (
                         # and as an answer saved before labels spells them
                         paths | {_atom_paths.as_saved(p, state.structure.phases)
                                  for p in paths} for paths in _series_paths(state.structure, state.instrument)[:2])
                     break
-        if old:
-            notes.append(f"The saved series carries or holds {', '.join(old)}. That "
-                         "counts atoms by their place in the list. A path names an atom "
-                         f"by its label now: {', '.join(count.globs(old, places=True))}. "
-                         "Set it again before the next run.")
+            # a run counted the atoms of the models it fitted
+            self._series_on_labels(run_doc, ran, models)
+            run["walk"] = series_mod.walk_key(ran)
+        notes += notes_after
         with self._cond:
             self._series = setup
             self._series_run = run
             self._series_fp = prints
             self._series_note = " ".join(notes) or None
+
+    @staticmethod
+    def _series_on_labels(doc, setup, structure) -> list[str]:
+        """Read ``setup``'s carried and held paths onto the labels of ``structure``
+        where ``doc`` counted its atoms (WP-2140); returns what reached none."""
+        lost: list[str] = []
+        if _counts_atoms(doc):
+            count = AtomNumbering([ph.atoms for ph in structure.phases])
+            for name in ("carry", "held"):
+                setattr(setup, name, count.globs(getattr(setup, name), places=True, lost=lost))
+        return list(dict.fromkeys(lost))
+
+    @staticmethod
+    def _series_rewrite(p: Project, doc, read) -> None:
+        """Write a ``series.json`` that counted atoms as it was ``read``, before
+        the project's next step can reorder them, unless it was saved since
+        (WP-2140; ``Project._write_as_read``'s reason)."""
+        try:
+            now = series_store.read_setup(p.path)
+        except series_store.StoredSeriesRefused:
+            return
+        if now == doc:
+            series_store.write_setup(p.path, read)
 
     def _series_tree(self, entry: dict, k: int):
         """Entry ``k``'s history tree: the run's own in the session that ran
@@ -7347,6 +7383,11 @@ def _need(body: dict, key: str):
     if value in (None, ""):
         raise GuiError(f"{key!r} is required", where=[key])
     return value
+
+
+def _counts_atoms(doc) -> bool:
+    """Whether a saved series' paths count atoms by their place (WP-2140)."""
+    return doc.format_version.split(".")[0] == series_store.COUNTING
 
 
 def _refuse_short_budget(spec: PlanSpec) -> None:
