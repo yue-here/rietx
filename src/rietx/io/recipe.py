@@ -334,7 +334,7 @@ def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
     version = str(doc.get("schema_version", ""))
     if version not in KNOWN_SCHEMA_VERSIONS:
         diags.append(Diagnostic(
-            level="warning", code="RECIPE_SCHEMA_UNTESTED",
+            level="info", code="RECIPE_SCHEMA_UNTESTED",
             message=(
                 f"The recipe declares schema_version {version!r}, and this "
                 f"reader was checked against "
@@ -1153,7 +1153,8 @@ def _read_extra_components(peaks: dict, pattern: PatternData,
                     f"Background peak {i}'s Lorentzian gamma is flagged for "
                     f"refinement and has no counterpart here, so the flag was "
                     f"not honoured."),
-                where=[f"instrument.extra_components.{i}.fwhm"]))
+                where=[f"instrument.extra_components.{i}.fwhm",
+                       "instrument.background"]))
 
         fwhm = (5.0 if sig is None
                 else max(abs(sig) * math.sqrt(GAUSSIAN_VARIANCE_TO_FWHM_SQUARED)

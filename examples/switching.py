@@ -203,12 +203,12 @@ def topas_page(out: Path) -> None:
     rows = {row.path: row for row in back.parameters()}
     assert rows[OXYGENS[0]].tie is None
     assert all(rows[path].tie is not None for path in OXYGENS[1:])
-    # One: the `LP_Factor(…)` the writer states is read, not an unread call (WP-1530).
-    assert [d.code for d in model.diagnostics] == ["TOPAS_FEATURES_NOT_IMPORTED"]
-    # topas.md quotes this message after the file's own path.
-    assert model.diagnostics[0].message.endswith(
-        "this import is partial. The file states peak profile (Finger_et_al, peak_type, "
-        "pv_fwhm, pv_lor) [fluorapatite], and none of it reaches the built structure.")
+    # None: the `LP_Factor(…)` the writer states is read, not an unread call
+    # (WP-1530), and a peak shape is on the coverage alone (WP-2004).
+    assert not model.diagnostics
+    # topas.md quotes this line.
+    assert model.stated.coverage.summary() == (
+        "peak profile (Finger_et_al, peak_type, pv_fwhm, pv_lor) [fluorapatite]")
 
 
 def gsas_exp_page() -> None:

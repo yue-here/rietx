@@ -243,12 +243,13 @@ def test_the_x_flag_is_read_through_the_site_symmetry(pbso4):
     assert any(p.startswith("phases.0.atoms.0.dof") for p in free)
 
 
-def test_the_build_reports_what_it_did_not_take(pbso4):
-    """The phase scale is seeded, not converted, and the row says so."""
+def test_the_phase_scale_is_a_start_value_and_the_file_s_stays_on_the_model(pbso4):
+    """True of every build, so the docstring says it and no diagnostic does."""
     found: list = []
-    to_structure(pbso4, diagnostics=found)
-    codes = {d.code for d in found}
-    assert "GSAS2_GPX_SCALE_NOT_COMPARABLE" in codes
+    structure = to_structure(pbso4, diagnostics=found)
+    assert structure.phases[0].scale.value == 1e-3
+    assert not [d for d in found if "scale" in d.message]
+    assert all(h.scale is not None for h in pbso4.hap.values())
 
 
 # ------------------------------------------------------------- the second file
@@ -591,6 +592,55 @@ def test_an_unclassified_tree_item_is_reported_not_dropped(tmp_path):
     assert any("Wombat data" in line for line in model.unsupported)
 
 
+def _sequential(payload: dict) -> list:
+    tree = _minimal_project()
+    tree.append([["Sequential results", payload]])
+    return tree
+
+
+def test_a_sequential_fit_s_answers_are_not_the_phases_read(tmp_path):
+    """GSAS-II's SeqRefine leaves the phases as they were, so a cell read from
+    one is the start model's.  An empty table is no sequential fit."""
+    for payload, level in (({"histNames": ["PWDR a.xye"]}, "warning"), ({}, "info")):
+        notes: list = []
+        model = read_gsas2_gpx(_write_gpx(tmp_path / f"{level}.gpx", _sequential(payload)),
+                               diagnostics=notes)
+        (note,) = notes
+        assert note.level == level and len(model.unsupported) == 1
+        assert (note.code == "GSAS2_GPX_SEQUENTIAL_NOT_READ") is bool(payload)
+
+
+def _restrained(**kinds) -> list:
+    tree = _minimal_project()
+    tree.append([["Restraints", {"widget": kinds}]])
+    return tree
+
+
+def test_only_a_restraint_that_held_something_is_reported(tmp_path):
+    """GSAS-II fills a phase's kinds with empty lists as the page is opened."""
+    opened = {"Bond": {"wtFactor": 1.0, "Range": 1.1, "Bonds": [], "Use": True},
+              "Angle": {"wtFactor": 1.0, "Range": 0.85, "Angles": [], "Use": True}}
+    off = {"Bond": {"wtFactor": 1.0, "Bonds": [["a", "b", 1.9, 0.01]], "Use": False}}
+    for name, kinds in (("opened", opened), ("off", off)):
+        notes: list = []
+        model = read_gsas2_gpx(_write_gpx(tmp_path / f"{name}.gpx", _restrained(**kinds)),
+                               diagnostics=notes)
+        assert notes == [] and model.unsupported == ()
+
+    held = {**opened, "Bond": {**opened["Bond"], "Bonds": [["a", "b", 1.9, 0.01]] * 3}}
+    tree = _restrained(**held)
+    tree.append([["Wombat data", {"nothing": True}]])
+    tree.append([["IMG a.tif", {}]])
+    notes = []
+    model = read_gsas2_gpx(_write_gpx(tmp_path / "held.gpx", tree), diagnostics=notes)
+    assert [(d.level, d.code) for d in notes] == [
+        ("info", "GSAS2_GPX_ITEM_NOT_READ"), ("warning", "GSAS2_GPX_RESTRAINT_NOT_CARRIED")]
+    assert "Wombat data" in notes[0].message and "IMG a.tif" in notes[0].message
+    assert "states restraints" not in notes[0].message
+    assert "phase 'widget': 3 Bonds" in notes[1].message
+    assert len(model.unsupported) == 3
+
+
 def test_an_item_with_no_label_is_reported_by_every_pass(tmp_path):
     """A malformed item is reported once and crashes nothing afterwards.
 
@@ -915,6 +965,32 @@ def test_the_phase_cif_says_what_it_could_not_state(tmp_path):
     assert [d for d in quiet if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"] == []
 
 
+def test_a_term_at_its_off_state_is_no_loss_to_the_phase_cif(tmp_path):
+    """r = 1, a texture of zeros and an extinction of zero change no pattern, so
+    neither the diagnostic nor the export dialog's lines name them."""
+    from rietx.io.projects.gsas2 import _carried_extras
+    from rietx.schemas.structure import (
+        PreferredOrientation,
+        SphericalHarmonicTexture,
+    )
+
+    structure = _spinel()
+    phase = structure.phases[0]
+    phase.extinction = rx.Parameter(value=0.0, min=0.0)
+    phase.texture = SphericalHarmonicTexture(
+        order=4, coefficients={"c4_0": rx.Parameter(value=0.0)})
+    assert _carried_extras(phase) == set()
+    found: list = []
+    rx.write_gsas2_phase_cif(structure, tmp_path / "off.cif", diagnostics=found)
+    assert [d for d in found if d.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"] == []
+
+    phase.texture = None
+    phase.preferred_orientation = PreferredOrientation(axis=(1, 1, 1))
+    assert _carried_extras(phase) == set()
+    phase.preferred_orientation.r.value = 0.8
+    assert _carried_extras(phase) == {"preferred_orientation"}
+
+
 def test_the_phase_cif_refuses_a_non_finite_value(tmp_path):
     """``repr`` spells it ``inf`` and no CIF reader parses that — the refusal
     every writer here makes, and the only one a phase CIF needs."""
@@ -1060,6 +1136,9 @@ def test_a_rhombohedral_axes_phase_is_written_in_hexagonal_axes(tmp_path):
     rx.write_gsas2_phase_cif(rx.Structure(phases=[_corundum_type_rhombohedral()]),
                              out, diagnostics=found)
     [note] = [d for d in found if d.code == "GSAS2_CIF_RHOMBOHEDRAL_RESTATED"]
+    # a phase CIF states no refine flag and no scale, so it claims neither
+    assert note.level == "info"
+    assert "held" not in note.message and "scale" not in note.message
     assert note.where == ["phases.0"]
     text = out.read_text(encoding="utf-8")
     assert "R -3 c:H" in text and "_cell_angle_gamma 120" in text
@@ -1255,15 +1334,27 @@ def test_a_numpy_integer_order_is_read(tmp_path):
     assert model.hap[("widget", "PWDR a.xye")].texture.order == 4
 
 
-def test_a_cubic_order_2_entry_loses_nothing_and_says_so(tmp_path):
+@pytest.mark.parametrize("geometry", ["Bragg-Brentano", "Debye-Scherrer"])
+@pytest.mark.parametrize("coefficients", [{}, {"C(2,0)": 0.0}], ids=["empty", "zero"])
+def test_a_texture_that_is_one_everywhere_raises_nothing(tmp_path, geometry, coefficients):
+    """Order 5 and a θ-following sample angle are both reasons to drop a real texture."""
+    tree = _textured_project("P 4/m m m", (4.0, 4.0, 6.0, 90.0, 90.0, 90.0), {
+        "PWDR a.xye": (geometry, _sh(5, coefficients))})
+    notes: list = []
+    structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "f.gpx", tree)),
+                             diagnostics=notes)
+    assert structure.phases[0].texture is None
+    assert not [d for d in notes if d.code.startswith("GSAS2_GPX_TEXTURE")]
+
+
+def test_a_cubic_order_2_entry_loses_nothing_and_raises_nothing(tmp_path):
     tree = _textured_project("P m -3 m", (4.0, 4.0, 4.0, 90.0, 90.0, 90.0), {
         "PWDR c.xye": ("Bragg-Brentano", _sh(2, {}))})
     notes: list = []
     structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "c.gpx", tree)),
                              diagnostics=notes)
     assert structure.phases[0].texture is None
-    (note,) = [d for d in notes if d.code == "GSAS2_GPX_TEXTURE_NOT_CARRIED"]
-    assert note.level == "info"
+    assert not [d for d in notes if d.code.startswith("GSAS2_GPX_TEXTURE")]
 
 
 # ------------------------------------------- a .gpx histogram as a pattern (WP-1943)

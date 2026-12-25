@@ -868,7 +868,7 @@ need a file that exhibits the case.
 |---|---|---|---|
 | `rigaku_nims.ras` | `nims-mdpf/M-DaC_XRD`, `source/XRD_RIGAKU.ras` | MIT | **Real** SmartLab export: 3501 points, 25–60° at 0.01°, Cu, `TwoThetaTheta`. Its header keys are spelled the way an instrument spells them, which no synthetic file can establish. Intensities are integers to the last point, so it is also the σ story's "these are counts" arm. |
 | `rigaku_multiscan.ras` | `garrekstemo/RigakuFiles.jl`, `test/data/multiscan.ras` | MIT | Two scans in one file — the `scan=` option, the refusal of a read naming none (`ScanNotChosen`), and `list_scans` labelling each from its own `*FILE_COMMENT`. Synthetic (3 points per scan); proves structure, not data. |
-| `rigaku_three_column.ras` | `garrekstemo/RigakuFiles.jl`, `test/data/three_column.ras` | MIT | The third (attenuator) column, and `RAS_ATTENUATOR_PRESENT` firing on a column that is not identically 1. Synthetic, and its column is `0.0000` — not a physical attenuator value, which is itself the reason the reader reports rather than applies. |
+| `rigaku_three_column.ras` | `garrekstemo/RigakuFiles.jl`, `test/data/three_column.ras` | MIT | The third (attenuator) column, read in silence because it is the same at every point (`RAS_ATTENUATOR_PRESENT` fires where it changes). Synthetic, and its column is `0.0000` — not a physical attenuator value, which is itself a reason the reader never applies it. |
 
 **Licences were checked per *file*, and it mattered.**  `Dinghao-Wu/xrd-toolkit`
 ships `tests/fixtures/cu-75sn-real.ras` — 8501 points of real integer-counts

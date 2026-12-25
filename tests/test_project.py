@@ -485,7 +485,7 @@ def test_a_log_written_before_206_opens_with_its_declared_bounds_back(
 
     [note] = reopened.history_diagnostics
     assert (note.code, note.level, note.where) == (
-        "DECLARED_RANGE_RESTORED", "warning", ["phases.0.atoms.1.occ"])
+        "DECLARED_RANGE_RESTORED", "info", ["phases.0.atoms.1.occ"])
     assert "(atom B)" in note.message
     assert "[-inf, inf]" in note.message
     assert "[0.0, inf]" in note.message

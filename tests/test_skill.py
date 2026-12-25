@@ -1317,7 +1317,7 @@ def test_no_code_is_listed_twice_in_one_reference(path: Path):
 UNSOURCED_CLAIMS: dict[str, int] = {
     "SKILL.md": 14, "abstention.md": 14, "batch-operating.md": 3, "batch.md": 2,
     "diagnostics-gsas.md": 3, "diagnostics-indexing.md": 20,
-    "diagnostics-projects.md": 4, "diagnostics-reading.md": 10,
+    "diagnostics-projects.md": 3, "diagnostics-reading.md": 10,
     "diagnostics.md": 22, "history.md": 2, "judging.md": 7,
     "magnetic-interchange.md": 9, "magnetic.md": 11, "numbers.md": 4, "series.md": 12, "surprises.md": 7,
     "tof.md": 3, "watching.md": 7,

@@ -322,9 +322,8 @@ def _where(candidate: dict) -> str:
 
 def _restored_note(candidate: dict, document: str, ids: list[str]) -> Diagnostic:
     before, after = candidate["before"], candidate["after"]
-    bound = any(before[a] != after[a] for a in ("min", "max"))
     return Diagnostic(
-        level="warning" if bound else "info",
+        level="info",
         code="DECLARED_RANGE_RESTORED",
         message=(
             f"{_where(candidate)} was stored as {_describe(before)} before "

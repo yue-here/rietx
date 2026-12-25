@@ -360,13 +360,15 @@ def written_species(species: str) -> tuple[str, SpeciesFallback | None]:
     return species, None
 
 
-def written_neutral_diagnostics(structure, *, code: str, program: str) -> list:
+def written_neutral_diagnostics(structure, *, level: str, code: str,
+                                program: str) -> list:
     """One ``Diagnostic`` per ion label a writer wrote as its neutral atom.
 
     The writer-side twin of the fit's ``SPECIES_FALLBACK_NEUTRAL``: the same
     :func:`detect_fallback`, grouped by the label as written so ``where``
-    lists every site carrying it. ``code`` is the writer's own, passed as a
-    literal at the call so each format's code is visible where it is emitted.
+    lists every site carrying it. ``level`` and ``code`` are the writer's own,
+    passed as literals at the call so each format's code is visible where it is
+    emitted.
     A site carrying a moment is skipped: a writer keeps its ion, which the
     magnetic form factor is computed from.
     """
@@ -390,7 +392,7 @@ def written_neutral_diagnostics(structure, *, code: str, program: str) -> list:
         from ..io.projects.export_loss import record
         record(where, f"Ion {ion}", f"as neutral {written}")
         out.append(Diagnostic(
-            level="warning", code=code, where=where, value=fallback.delta_frac,
+            level=level, code=code, where=where, value=fallback.delta_frac,
             message=(
                 f"{fallback.species!r} is written to this {program} file as "
                 f"neutral {written}. rietx's X-ray table has no "

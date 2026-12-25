@@ -4844,12 +4844,17 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         # Structure, exactly as the species spelling is, so it is reported on
         # the same channel: FullProf writes no suffix at all, and which setting
         # a bare symbol means is a convention this reader supplied.
+        # On a one-site phase the occupancy check tested nothing, which
+        # FULLPROF_OCCUPANCY_UNCHECKED says, so it is not quoted as support here.
+        untested = {path for path, _ in unchecked_occupancy}
         for path, raw, resolved in origin_choices:
             diagnostics.append(Diagnostic(
                 level="info", code="FULLPROF_ORIGIN_CHOICE",
                 message=(f"Space group {raw!r} in {named} was read as "
-                         f"{resolved!r}. The occupancy-ratio check accepted "
-                         f"this setting."),
+                         f"{resolved!r}."
+                         + ("" if path in untested else
+                            " The occupancy-ratio check accepted this "
+                            "setting.")),
                 where=[f"{path}.space_group"]))
         for path, raw, resolved, cell in rhombohedral_axes:
             diagnostics.append(Diagnostic(
@@ -6206,13 +6211,19 @@ def from_structure(structure: Structure, *,
         diagnostics.extend(_limits_not_written(unwritten, structure))
     if diagnostics is not None and rhombohedral:
         diagnostics.append(rhombohedral_restated_diagnostic(
-            rhombohedral, code="FULLPROF_RHOMBOHEDRAL_RESTATED", program="FullProf"))
+            where=rhombohedral, level="warning", code="FULLPROF_RHOMBOHEDRAL_RESTATED",
+            program="FullProf",
+            line="as hexagonal, all held",
+            lost=("Every lattice parameter and coordinate is held, and the "
+                  "scale is divided by 9."),
+            suggestion=("Free the hexagonal parameters you mean to refine in "
+                        "FullProf.")))
     # A neutron file writes the element for every ion, and rietx's b is the
     # element's too, so nothing was substituted there.
     if diagnostics is not None and not neutron:
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
-            structure, code="FULLPROF_SPECIES_WRITTEN_NEUTRAL",
+            structure, level="info", code="FULLPROF_SPECIES_WRITTEN_NEUTRAL",
             program="FullProf"))
     return "\n".join(lines) + "\n"
 

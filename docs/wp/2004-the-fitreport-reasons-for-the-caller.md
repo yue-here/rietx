@@ -346,6 +346,88 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-25 — every reader, importer and writer code says what its reader does (ghostshift runner, branch `responses-io-1225`, on stack 14)
+
+Of the codes with no response, 38 are raised by a file reader, an importer or a writer. 36 now declare one and 2 are gone, which takes the
+list from 128 to 90. A third code went with those two, and two are new.
+Settled by Claude under generality.md's attention rule, in three batches with a blind check each. The checks agreed with every pick but
+one: I would have folded lost restraints into the constraint code, and the check split them out, because no field of the model holds a restraint's target.
+
+| what changed | codes |
+|---|---|
+| removed, info | `GSAS2_GPX_`, `GSAS_EXP_` and `JANA_SCALE_NOT_COMPARABLE` |
+| warning to info | `FULLPROF_`, `TOPAS_`, `GSAS_EXP_` and `GSAS2_CIF_SPECIES_WRITTEN_NEUTRAL`, `GSAS2_CIF_RHOMBOHEDRAL_RESTATED`, `GSAS2_INSTPRM_VALUE_FLOORED`, `GSAS2_GPX_ITEM_NOT_READ`, `GSAS_EXP_HISTOGRAM_NOT_READ`, `RECIPE_SCHEMA_UNTESTED`, `DECLARED_RANGE_RESTORED` |
+| new, warning | `GSAS2_GPX_RESTRAINT_NOT_CARRIED`, `GSAS2_GPX_SEQUENTIAL_NOT_READ` |
+| fires less, still a warning | `TOPAS_FEATURES_NOT_IMPORTED`, `RAS_ATTENUATOR_PRESENT`, `GSAS2_GPX_TEXTURE_NOT_CARRIED`, `GSAS2_CIF_FIELD_NOT_WRITTEN`, the `.prm` and `.instprm` writers' field codes |
+
+**Codes that fired on ordinary files, before and after**, on the bundled files.
+- `TOPAS_FEATURES_NOT_IMPORTED`: 5 of 7 `.inp`, now 1. Every TOPAS file states a peak shape, and rietx fits its own.
+- The `SCALE_NOT_COMPARABLE` codes: 4 of the 4 `.gpx` and `.EXP` phases that build, now none.
+- `RAS_ATTENUATOR_PRESENT`: 1 of 121 patterns, now none. Its attenuator is constant, which only scales the pattern.
+- `RECIPE_FLAG_DROPPED` still fires on both bundled recipes. Both ask for a parameter rietx does not refine, so both are true.
+
+**Defects fixed on the way.** `FULLPROF_ORIGIN_CHOICE` said the occupancy check accepted the origin on a one-site phase, where the check
+tests nothing. `GSAS2_CIF_FIELD_NOT_WRITTEN` fired for a March r of 1 and an all-zero texture (WP-1911's list). The restraint line fired
+on a project whose restraint page had only been opened. `DECLARED_RANGE_RESTORED`'s info branch could not be reached.
+
+**From the review of the table rows.** The judge asked whether an unread sequential fit is harmless. It is not: GSAS-II's `SeqRefine`
+writes its answers to the results table alone, so the phases rietx reads are the start model. That line now has a warning of its own.
+The judge also found that a code leaving `RESPONSE_BASELINE` starts to be weighed by its `where`. `GSAS2_INSTPRM_VALUE_DEFAULTED` named
+`instrument.profile` whatever was missing, so a missing zero read as info under a cell. It now names each parameter.
+The `where` of the other warnings was checked the same way, and `RECIPE_FLAG_DROPPED`'s background peak was the one other case.
+
+**Seen and left.** No purpose in `rietx.purposes` lists `instrument.extra_components.*`, so a warning naming only a hump or an extra peak
+reads as info under every purpose but a series, though a hump trades with the background a scale is read against. The fit codes own it.
+`RECIPE_SCALE_RESEEDED` has the fault of the removed scale codes. It already had a response, so it is not in this job.
+The magnetic import codes (`*_PHASE_MAGNETIC`, `CIF_MAGNETIC_*`, `FULLPROF_MAGNETIC_PHASE_OMITTED`, `TOPAS_MOMENT_G_HELD`) and
+`GSAS_IPARM_PROFILE_DECLINED` wait for Michael, and `PATTERN_DEAD_CHANNELS` for Yue. No threshold was added, and no number a reader returns moved.
+
+### 2026-12-25 — what a reader does on seeing each fit code (ghostshift runner, branch `responses-fit-1225`)
+
+Base: stack 14 (`dd97a2071`). Windows, `[dev]`, loaded PC. All data is development data.
+
+**What it does.** 33 codes a fit raises had no declared response. 30 declare one now, and three went. No code's raised
+level changed. The settled table, with what was measured and the alternatives, is
+[2005-batch/rulings.md](2005-batch/rulings.md) § The fit codes' responses. `RESPONSE_BASELINE` goes from 128 to 95 names. What is
+left of the fit codes is `HUMP_TOO_NARROW` (Mike's, time of flight) and `PATTERN_DEAD_CHANNELS`. The readers' and
+importers' codes are another branch's (`responses-io-1225`).
+
+**How often each changed code fires**, over 225 distinct fits (the acceptance suites and the example scripts), before and after:
+
+| Code | Before | After |
+|---|---|---|
+| `EXTRA_PEAK_NO_INTENSITY` | 1 | gone; `FLOOR_HIT` fires there |
+| `FLAT_DIRECTION` | 48 | 43 |
+| `STAGE_MAX_ITER`, `COVARIANCE_UNAVAILABLE`, `ROUGHNESS_UNCONSTRAINED` | 0 | 0 |
+| every other code of the batch | | the same |
+
+`PHASE_UNCONSTRAINED`, `ORIGIN_NOT_FIXED` and most of the rest fired in none of them, so their silence pairs
+(`tests/silence.py`, 27 new) are the evidence that they fire at all.
+
+**What a caller who names a purpose sees.** On the eight standards (`tests/data/suite_alarms.json`) the warnings per fit fall from 3.3 to
+1.1 for fractions and for structures, 3.1 to 1.0 for a cell and 2.9 to 0.8 for phase identification. A code with no
+response counted under every purpose. The SRM 660c printout changes in one line: `RESOLUTION_NOT_POSITIVE` reads "warning under
+microstructure, calibration", where it read "under every purpose".
+
+**`PHASE_UNCONSTRAINED`'s advice** said "if they agree, take the phase out" without saying whose lines. It now says to look near
+the phase's own tick marks for peaks that no other phase explains. Peaks beside the ticks mean the cell or the zero shift is off.
+None mean the phase is absent or too weak.
+
+**Two reviews changed the result.** Both blind checks chose a warning for `PAWLEY_OFF_DATA_RIDGED`. Their brief did not say
+that `extracted_phase` and the Fourier maps leave those intensities out, which `generality-review` found, so it stays info. The
+same review found that `STAGE_MAX_ITER` went silent where a plan's `turn_off` keeps an earlier stage's value.
+`refine._answer_stages` now names those stages too.
+
+**A question for Mike.** A declared hump or extra peak now bears on fractions and structures. Should it bear on magnetic moments too
+(`purposes.PURPOSES["magnetic"]`)? The list was left alone. A distortion's `parent_cell.strain` belongs to no purpose either.
+
+**Gates** (Windows, `[dev]`, at most six processes): the fast files that name a changed code or the diagnostics list,
+3 968 passed and 6 failed. The six pinned the old text or the old firing, were rewritten, and pass (807 with the rows the review's
+corrections touch). The docs, tree-wide, GUI-server and compare files pass (1 810 and 993). The acceptance suites except indexing and
+the acridine row pass (165), and the slow report, absent-phase, planted-series and alarm rows pass (26). Ruff is clean, the audit
+delta lists the rows, Vale has no error and the printout is within its budget. The full suite did not run. On the final tree the 3 968 were
+not run again as a set.
+
 ### 2026-12-24 (twelfth) — a result handed to a function that reruns fits is refused by name (ghostshift runner, branch `messages-1224`)
 
 `compare_freed`, `compare_rivals`, `predict_then_verify` and `rigid_body_misfit` take a fitted `Refinement`. Given the
@@ -584,52 +666,6 @@ The shift lead left it so on 2026-12-24, and Layer 1 has to be measured before i
   A hump that no region holds shows in the off-region numbers alone.
 
 **Next.** `TextureAnalysis.detected` is left alone. It drives `refine_preferred_orientation`, so treating it alike removes that suggestion.
-
-### 2026-12-25 — what a reader does on seeing each fit code (ghostshift runner, branch `responses-fit-1225`)
-
-Base: stack 14 (`dd97a2071`). Windows, `[dev]`, loaded PC. All data is development data.
-
-**What it does.** 33 codes a fit raises had no declared response. 30 declare one now, and three went. No code's raised
-level changed. The settled table, with what was measured and the alternatives, is
-[2005-batch/rulings.md](2005-batch/rulings.md) § The fit codes' responses. `RESPONSE_BASELINE` goes from 128 to 95 names. What is
-left of the fit codes is `HUMP_TOO_NARROW` (Mike's, time of flight) and `PATTERN_DEAD_CHANNELS`. The readers' and
-importers' codes are another branch's (`responses-io-1225`).
-
-**How often each changed code fires**, over 225 distinct fits (the acceptance suites and the example scripts), before and after:
-
-| Code | Before | After |
-|---|---|---|
-| `EXTRA_PEAK_NO_INTENSITY` | 1 | gone; `FLOOR_HIT` fires there |
-| `FLAT_DIRECTION` | 48 | 43 |
-| `STAGE_MAX_ITER`, `COVARIANCE_UNAVAILABLE`, `ROUGHNESS_UNCONSTRAINED` | 0 | 0 |
-| every other code of the batch | | the same |
-
-`PHASE_UNCONSTRAINED`, `ORIGIN_NOT_FIXED` and most of the rest fired in none of them, so their silence pairs
-(`tests/silence.py`, 27 new) are the evidence that they fire at all.
-
-**What a caller who names a purpose sees.** On the eight standards (`tests/data/suite_alarms.json`) the warnings per fit fall from 3.3 to
-1.1 for fractions and for structures, 3.1 to 1.0 for a cell and 2.9 to 0.8 for phase identification. A code with no
-response counted under every purpose. The SRM 660c printout changes in one line: `RESOLUTION_NOT_POSITIVE` reads "warning under
-microstructure, calibration", where it read "under every purpose".
-
-**`PHASE_UNCONSTRAINED`'s advice** said "if they agree, take the phase out" without saying whose lines. It now says to look near
-the phase's own tick marks for peaks that no other phase explains. Peaks beside the ticks mean the cell or the zero shift is off.
-None mean the phase is absent or too weak.
-
-**Two reviews changed the result.** Both blind checks chose a warning for `PAWLEY_OFF_DATA_RIDGED`. Their brief did not say
-that `extracted_phase` and the Fourier maps leave those intensities out, which `generality-review` found, so it stays info. The
-same review found that `STAGE_MAX_ITER` went silent where a plan's `turn_off` keeps an earlier stage's value.
-`refine._answer_stages` now names those stages too.
-
-**A question for Mike.** A declared hump or extra peak now bears on fractions and structures. Should it bear on magnetic moments too
-(`purposes.PURPOSES["magnetic"]`)? The list was left alone. A distortion's `parent_cell.strain` belongs to no purpose either.
-
-**Gates** (Windows, `[dev]`, at most six processes): the fast files that name a changed code or the diagnostics list,
-3 968 passed and 6 failed. The six pinned the old text or the old firing, were rewritten, and pass (807 with the rows the review's
-corrections touch). The docs, tree-wide, GUI-server and compare files pass (1 810 and 993). The acceptance suites except indexing and
-the acridine row pass (165), and the slow report, absent-phase, planted-series and alarm rows pass (26). Ruff is clean, the audit
-delta lists the rows, Vale has no error and the printout is within its budget. The full suite did not run. On the final tree the 3 968 were
-not run again as a set.
 
 ### 2026-12-24 (seventh) — four calls that were never the package's to make (ghostshift runner, branch `wp2004-our-call`)
 
