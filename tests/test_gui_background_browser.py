@@ -54,7 +54,11 @@ def test_a_pawley_band_leaves_with_a_pending_hold_and_returns(tmp_path):
     try:
         with sync_playwright() as p:
             try:
-                browser = p.chromium.launch(executable_path=_chromium() or None)
+                # a canvas the GPU drew is redrawn by the CPU once it has been
+                # read back, and the two paint a few edge pixels differently
+                browser = p.chromium.launch(
+                    executable_path=_chromium() or None,
+                    args=["--disable-accelerated-2d-canvas"])
             except Exception as exc:  # no browser on this machine: not a failure
                 pytest.skip(f"no chromium to drive: {exc}")
             page = _open_window(browser, httpd.link)
