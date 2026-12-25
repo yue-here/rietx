@@ -1082,11 +1082,11 @@ class FreedComparison(Base):
     of two optima, so it means something only where both fits reached
     theirs.  ``status_restricted`` and ``status_full`` are the two results'
     own ``status``, and ``chi2_ordered`` says the fuller fit's cost
-    (the last stage's ``StageResult.cost_final``, what the solver minimised: the data χ²
-    plus any restraint and penalty rows) sits at or below
+    (what the solver minimised, twice the last stage's ``StageResult.cost_final``:
+    the data χ² plus any restraint and penalty rows) sits at or below
     the restricted one, or above it by at most
     :data:`~rietx.report.layer2.NESTED_COST_MARGIN` (2, an absolute margin in
-    cost units: the lower edge of Kass & Raftery 1995's "positive evidence"
+    χ²: the lower edge of Kass & Raftery 1995's "positive evidence"
     band, so an excess it hides cannot change a ΔBIC verdict).  A nested model
     at its optimum cannot fit worse than the model it contains, so a
     ``False`` there proves the fuller fit short of its minimum, whatever its

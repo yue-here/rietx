@@ -567,37 +567,40 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
 
 
 #: How far a fuller nested fit's minimised cost may end above the restricted
-#: fit's and still count as ordered, in cost units (WP-2220, ruled by the
-#: maintainer 2026-11-20).  The cost is what the solver minimised: the data
-#: χ², Σw·Δ², plus any restraint and penalty rows.  The margin is absolute, so
-#: it is in the units ΔBIC is read in.  2 is the lower edge of the "positive
+#: fit's and still count as ordered (WP-2220, ruled by the maintainer
+#: 2026-11-20).  The cost is what the solver minimised, the data χ², Σw·Δ²,
+#: plus any restraint and penalty rows: the whole sum of squares, twice
+#: ``StageResult.cost_final`` (:func:`_minimised_sum`).  The margin is
+#: absolute, so it is in the units ΔBIC is read in.  2 is the lower edge of the "positive
 #: evidence" band of Kass & Raftery (1995, *J. Am. Stat. Assoc.* **90**, 773),
 #: 2 ln B from 2 to 6.  An excess the margin hides is therefore smaller than
 #: the weakest difference that band counts as evidence, and cannot change a
 #: ΔBIC verdict.  Measured stopping noise between two converged fits of one
 #: nested pair is far smaller: 1.1e-7 relative on issue #1685's fixture, about
-#: 0.0006 cost units.  **Known limit:** that noise is relative, so it reaches 2
-#: near a cost of 10⁷, where a converged pair can read unordered.  Rejected:
+#: 0.0006 in χ².  **Known limit:** that noise is relative, so it reaches 2
+#: near a χ² of 10⁷, where a converged pair can read unordered.  Rejected:
 #: the solver's ``optimize.lm.FTOL``, 1e-9 relative, which sits below the
 #: measured noise between independently fitted arms; and GSAS-II's 1e-3
-#: relative stop, about 6 cost units on that fixture, already "strong"
+#: relative stop, about 6 in χ² on that fixture, already "strong"
 #: evidence, so it could hide a verdict flip.
 NESTED_COST_MARGIN = 2.0
 
 
-def _minimised_cost(result: RefinementResult, chi2: float | None) -> float:
-    """``result``'s last-stage cost, its data part replaced by ``chi2``.
+def _minimised_sum(result: RefinementResult, chi2: float | None) -> float:
+    """The sum of squares ``result``'s last stage minimised, its data part
+    replaced by ``chi2``.
 
-    ``StageResult.cost_final`` is half the sum of squares the solver
-    minimised: the data χ² on the windows the stage solved on, plus the
-    restraint and penalty rows.  The stage's Rwp is measured on those windows
-    too, so it gives the data part back, rwp²·Σ(y/σ)².
+    ``StageResult.cost_final`` is half of it, scipy's convention: the data χ²
+    on the windows the stage solved on, plus the restraint and penalty rows.
+    The stage's Rwp is measured on those windows too, so it gives the data
+    part back, rwp²·Σ(y/σ)².
     """
     last = result.stages[-1]
+    total = 2.0 * last.cost_final
     if chi2 is None:
-        return last.cost_final
+        return total
     y = np.asarray(result.y_obs, dtype=np.float64) / np.asarray(result.sig(), dtype=np.float64)
-    return 0.5 * chi2 + max(0.0, last.cost_final - 0.5 * last.rwp ** 2 * float(y @ y))
+    return chi2 + max(0.0, total - last.rwp ** 2 * float(y @ y))
 
 
 def _chi2_ordered(restricted: RefinementResult, full: RefinementResult,
@@ -605,13 +608,13 @@ def _chi2_ordered(restricted: RefinementResult, full: RefinementResult,
     """Whether a fuller nested fit's cost sits at or below the restricted one's.
 
     A model that contains another can always reproduce it, so at both optima
-    S_full ≤ S_restricted.  S is what the solver minimised,
-    the last stage's ``StageResult.cost_final``: the data χ² **plus** any restraint and
+    S_full ≤ S_restricted.  S is what the solver minimised, twice the last
+    stage's ``StageResult.cost_final``: the data χ² **plus** any restraint and
     penalty rows.  The data χ² alone carries no such guarantee, since a fuller
     model may trade data misfit against a restraint (generality review,
     WP-2220).  The fuller cost may exceed the restricted one by up to
-    :data:`NESTED_COST_MARGIN`, an absolute margin in cost units, and still
-    read as ordered.
+    :data:`NESTED_COST_MARGIN`, an absolute margin in χ², and still read as
+    ordered.
 
     ``chi2`` is the pair's data χ² (restricted, fuller) on one set of peak
     windows, where the caller has it.  Each stage's own cost is on windows of
@@ -621,8 +624,8 @@ def _chi2_ordered(restricted: RefinementResult, full: RefinementResult,
 
     if restricted.stages and full.stages:
         of_r, of_f = (None, None) if chi2 is None else chi2
-        return (_minimised_cost(full, of_f)
-                <= _minimised_cost(restricted, of_r) + NESTED_COST_MARGIN)
+        return (_minimised_sum(full, of_f)
+                <= _minimised_sum(restricted, of_r) + NESTED_COST_MARGIN)
     # a hand-built result records no stage: the data sums are all there is
     return (_chi2_absolute(full.statistics)
             <= _chi2_absolute(restricted.statistics) + NESTED_COST_MARGIN)

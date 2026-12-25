@@ -1937,7 +1937,7 @@ def _low_angle_silent() -> list:
 # ------------------------------------------------------------ a nested comparison
 
 
-def _comparison(status_r: str, status_f: str, cost_r: float, cost_f: float) -> list:
+def _comparison(status_r: str, status_f: str, chi2_r: float, chi2_f: float) -> list:
     """``COMPARISON_UNCONVERGED`` on a nested pair, as ``compare_freed``,
     ``predict_then_verify`` and ``rigid_body_misfit`` build it: the ordering
     read off each fit's last ``cost_final``, then the diagnostic.  Stub
@@ -1947,12 +1947,12 @@ def _comparison(status_r: str, status_f: str, cost_r: float, cost_f: float) -> l
 
     from rietx.report.layer2 import _chi2_ordered, _comparison_unconverged
 
-    def fit(status, cost):
-        return NS(status=status, stages=[NS(cost_final=cost)])
+    def fit(status, chi2):
+        return NS(status=status, stages=[NS(cost_final=0.5 * chi2)])
 
-    restricted, full = fit(status_r, cost_r), fit(status_f, cost_f)
+    restricted, full = fit(status_r, chi2_r), fit(status_f, chi2_f)
     found = _comparison_unconverged(
-        restricted.status, full.status, cost_r, cost_f,
+        restricted.status, full.status, chi2_r, chi2_f,
         _chi2_ordered(restricted, full), where=["phases.0.atoms.0.biso"])
     return [] if found is None else [found]
 

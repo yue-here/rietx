@@ -240,23 +240,23 @@ def test_compare_freed_does_not_read_a_window_edge_as_a_parameter():
 
 
 def test_the_order_of_two_costs_is_read_on_one_window_set():
-    """``chi2_ordered`` allows 2 cost units, and a window edge can use them up.
+    """``chi2_ordered`` allows 2 in χ², and a window edge can use them up.
 
-    The stage's cost comes back as the data χ² it is handed plus the rows the
-    solver added: none here, and a restraint's below."""
-    from rietx.report.layer2 import _chi2_ordered, _minimised_cost
+    What the stage minimised comes back as the data χ² it is handed plus the
+    rows the solver added: none here, and a restraint's below."""
+    from rietx.report.layer2 import _chi2_ordered, _minimised_sum
 
     ref, data = _pair(1)
     result = _fit(ref, data, FREE)
     last = result.stages[-1]
-    assert _minimised_cost(result, None) == last.cost_final
-    assert _minimised_cost(result, 5000.0) == pytest.approx(2500.0, abs=1e-6)
+    assert _minimised_sum(result, None) == 2.0 * last.cost_final
+    assert _minimised_sum(result, 5000.0) == pytest.approx(5000.0, abs=1e-6)
     held = result.model_copy(deep=True)
     held.stages[-1].cost_final += 7.0         # 14 of restraint rows' squares
-    assert _minimised_cost(held, 5000.0) == pytest.approx(2507.0, abs=1e-6)
-    # own costs out of order by 3, the χ² pair on one window set in order
+    assert _minimised_sum(held, 5000.0) == pytest.approx(5014.0, abs=1e-6)
+    # own costs out of order by 3 in χ², the pair on one window set in order
     fuller = result.model_copy(deep=True)
-    fuller.stages[-1].cost_final += 3.0
+    fuller.stages[-1].cost_final += 1.5
     y = np.asarray(result.y_obs) / np.asarray(result.sig())
     fuller.stages[-1].rwp = float(np.sqrt(2.0 * fuller.stages[-1].cost_final / (y @ y)))
     assert not _chi2_ordered(result, fuller)
