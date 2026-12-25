@@ -787,6 +787,23 @@ def test_one_position_as_sites_or_a_bare_harmonic_is_refused_by_name():
                          kind="magnetic", sites=[COLIN_HO], harmonics=2)
 
 
+@pytest.mark.parametrize("name, value", [("harmonics", 2.0), ("harmonics", None),
+                                         ("sites", None), ("sites", 5)])
+def test_an_argument_that_is_no_sequence_is_refused_by_name(name, value):
+    given = {"sites": [COLIN_HO], "harmonics": (1,), name: value}
+    with pytest.raises(TypeError, match=rf"^{name} is .*{value!r}"):
+        candidate_groups("Cmcm", "(0,β,0)", lambdas=[Fraction(1, 7)],
+                         kind="magnetic", **given)
+
+
+def test_an_orbit_that_is_no_sequence_is_refused_by_name():
+    group = candidate_groups("P 4", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic",
+                             sites=[]).groups[0].group
+    with pytest.raises(TypeError, match="^orbit is a sequence of positions, not 5"):
+        allowed_waves(group, (0.1, 0.2, 0.3), space_group="P 4", harmonic=1,
+                      kind="magnetic", orbit=5)
+
+
 #: Not one position: two under one label, too few numbers, and values that are not
 #: finite (a NaN image equals nothing, itself included, so the orbit walk cannot end).
 NOT_A_POSITION = [[(0, 0, 0), (0.5, 0.5, 0.5)], (0.1, 0.2), (np.nan, 0, 0), (np.inf, 0, 0),

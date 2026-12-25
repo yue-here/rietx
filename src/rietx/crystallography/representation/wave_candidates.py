@@ -28,6 +28,7 @@ from ..superspace.constraints import (
     _fixed_basis,
     _hits,
     _require_harmonic,
+    _require_items,
     _require_kind,
     _require_position,
     _require_space_group,
@@ -228,11 +229,13 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     if isinstance(harmonics, (int, np.integer)):
         raise TypeError(f"harmonics is a sequence of integers n >= 1, such as "
                         f"({int(harmonics)},), not the bare integer {harmonics!r}")
-    ns = [_require_harmonic(h) for h in harmonics]
+    ns = [_require_harmonic(h) for h in _require_items(
+        harmonics, "harmonics", "a sequence of integers n >= 1, such as (1,)")]
     if isinstance(sites, Mapping):
         labelled = dict(sites)
     else:
-        seq = list(sites)
+        seq = _require_items(sites, "sites",
+                             "a mapping label -> position or a sequence of positions")
         if seq and all(isinstance(x, Real) for x in seq):
             one = tuple(float(x) for x in seq)
             raise TypeError(f"sites is a mapping label -> position or a sequence of "

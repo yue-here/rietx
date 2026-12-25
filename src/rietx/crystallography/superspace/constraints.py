@@ -203,7 +203,8 @@ def _components(kind: str) -> int:
 
 
 def _field_matrix(op: SuperspaceOperator, kind: str) -> np.ndarray:
-    """T(R, θ): how the modulated quantity's components transform."""
+    """T(R, θ): how the modulated quantity's components transform (Perez-Mato et al.
+    2012, *J. Phys.: Condens. Matter* **24**, 163201, eqs (5)-(7) and p. 25)."""
     if kind == "occupational":
         return np.ones((1, 1))
     r = np.asarray(op.rotation, dtype=float)
@@ -235,7 +236,8 @@ def _cos_sin(op: SuperspaceOperator, n: int, r_nu: np.ndarray) -> tuple[float, f
 
 
 def _action(op: SuperspaceOperator, n: int, r_nu: np.ndarray, kind: str) -> np.ndarray:
-    """K(a, ε) ⊗ T on the flattened (cos₁..c, sin₁..c) coefficients."""
+    """K(a, ε) ⊗ T on the flattened (cos₁..c, sin₁..c) coefficients: Perez-Mato et al.
+    (2012) eqs (5)-(7) for one harmonic (module docstring, § The rule)."""
     c, s = _cos_sin(op, n, r_nu)
     e = op.epsilon
     k = np.array([[c, -e * s],
@@ -325,6 +327,14 @@ def _require_position(site, name: str) -> np.ndarray:
         raise ValueError(f"{name} is one fractional position, three finite numbers, "
                          f"not {site!r}")
     return x
+
+
+def _require_items(value, name: str, what: str) -> list:
+    """``value`` as a list, refused by ``name`` when it cannot be iterated."""
+    try:
+        return list(value)
+    except TypeError:
+        raise TypeError(f"{name} is {what}, not {value!r}") from None
 
 
 def _require_tol(tol) -> float:
@@ -554,7 +564,8 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
         g = g.transformed(transform)
     site = _require_position(site, "site")
     named = None if orbit is None else [_require_position(p, "a position named in orbit")
-                                        for p in orbit]
+                                        for p in _require_items(
+                                            orbit, "orbit", "a sequence of positions")]
     _check_setting(g, space_group)
     _warn_bare_symbol(space_group, [site], caller="allowed_waves")
 
