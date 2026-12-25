@@ -49,7 +49,7 @@ def no_row(path: str, result: RefinementResult) -> str:
     table = f"{ref}.parameters() lists every parameter with its value and why it is fixed."
     if (why := _recorded(path, result)) is not None:
         return f"{path!r} has no row in this result: {why} {table}"
-    known = [*rows, *(p for sr in result.stages
+    known = [*rows, *(p for sr in result.stages or []
                       for p in (*sr.held, *sr.fixed, *sr.blocked_by_hold))]
     # `cell_volumes` has one entry per phase of the model, in every mode
     if (wrong := no_such_name(path, known, len(result.cell_volumes or ()))) is not None:
@@ -92,7 +92,11 @@ def _other_scope(path: str, rows: list[str], n_patterns: int) -> str | None:
 
 
 def _recorded(path: str, result: RefinementResult) -> str | None:
-    """What the last stage to name ``path`` did with it, or ``None``."""
+    """What the last stage to name ``path`` did with it, or ``None``.
+
+    A result drawn again at a step of the history has no stage records
+    (``stages`` is ``None``, WP-1990), so there only the mode can say."""
+    records = result.stages or []
     bare = _bare(path)
 
     def named(recorded: str) -> bool:
@@ -114,9 +118,9 @@ def _recorded(path: str, result: RefinementResult) -> str | None:
         # recorded under another name is quoted as recorded
         return "it" if recorded == path else repr(recorded)
 
-    for sr in reversed(result.stages):
+    for sr in reversed(records):
         if (held := source(sr)) is not None:
-            stages = [s.name for s in result.stages if source(s) is not None]
+            stages = [s.name for s in records if source(s) is not None]
             follows = "" if named(held) else ", which sets it"
             return (f"the fit did not measure it. Stage{'' if len(stages) == 1 else 's'} "
                     f"{quoted(stages, conjunction='and')} held {it(held)}{follows}."

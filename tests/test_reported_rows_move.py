@@ -331,6 +331,27 @@ def test_a_fixed_row_says_who_fixed_it(certified_fit, default_fit):
     assert "intensities setting keeps it fixed" in message and "mode=" not in message
 
 
+def test_a_step_returned_to_in_the_history_says_why_too():
+    # its result has no stage records, `stages` is None there (#2643)
+    structure, ins = perturbed_models()
+    ref = Refinement(structure, ins)
+    plan = RefinementPlan(stages=[
+        Stage("scale", ["phases.*.scale", "instrument.background.*"])])
+    fitted = ref.fit(synthesize(), plan=plan)
+    ref.checkout(fitted.node_id)
+    ref.report()
+    drawn = ref.result_
+    assert drawn is not fitted and drawn.stages is None
+    for path in ("phases.0.cell.a", "phases.0.cel.a"):
+        assert _why(drawn, path) == _why(fitted, path)
+
+    lebail = ref.fit(synthesize(), plan=plan, mode="lebail")
+    ref.checkout(lebail.node_id)
+    ref.report()
+    assert ref.result_.stages is None
+    assert "mode='lebail' keeps it fixed" in _why(ref.result_, "phases.0.scale")
+
+
 @pytest.mark.parametrize(("path", "said"), [
     ("phases.0.cel.a", "names no parameter; did you mean 'phases.0.cell.a'?"),
     ("phases.4.cell.a", "the model has 1 phase, counted from phases.0"),
