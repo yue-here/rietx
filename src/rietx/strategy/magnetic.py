@@ -3520,8 +3520,18 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     #: child cell happened to be built first
     reference_of: dict[tuple, tuple] = {}
 
-    def plan_for(stages, child_structure, extra_ties) -> RefinementPlan:
-        """``stages`` in the rows of this child."""
+    def plan_for(stages, child_structure, extra_ties,
+                 carried: CarriedTies = declared) -> RefinementPlan:
+        """``stages`` in the rows of this child, which keeps the ties ``carried``."""
+        from ..params.vector import is_variable_path
+
+        if package_plan:
+            # a variable whose only named row is one the child does not tie
+            # stands still, and with it a tie that nothing else moves
+            stages = replace(stages, stages=[
+                replace(s, turn_on=with_drivers(
+                    [p for p in s.turn_on if not is_variable_path(p)], carried))
+                for s in stages.stages])
         if child_structure.phases[phase].parent_cell is not None:
             stages = on_parent_cell(stages, phase)
         return (stages if extra_ties is None
@@ -3542,7 +3552,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             ref_plan = _reference_closing(nuclear_plan, plan, child_structure,
                                           instrument, carried, phase)
             _r, res = _fit(bare, instrument, data,
-                           plan_for(ref_plan, child_structure, extra_ties),
+                           plan_for(ref_plan, child_structure, extra_ties, carried),
                            list(extra_ties or ()) or None, limits=limits,
                            hold=() if extra_ties is None else _cell_hold(phase),
                            carried=carried, ip=phase)
@@ -3687,7 +3697,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     child_structure, instrument,
                     _class_ties(child_structure, False, extra, phase), hold,
                     ties, phase),
-                plan_for(plan, child_structure, extra).stages, hold)
+                plan_for(plan, child_structure, extra, carried).stages, hold)
             for target, (why, _rows) in carried.unstated.items():
                 if target not in standing:
                     standing.add(target)
@@ -3722,7 +3732,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             try:
                 fits = _plan_fits_a_moment(
                     child_structure, instrument,
-                    plan_for(plan, child_structure, extra),
+                    plan_for(plan, child_structure, extra, carried),
                     zero, extra, phase, carried)
             except Exception:     # noqa: BLE001 - its trial meets it again
                 continue
@@ -3740,7 +3750,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             drift = None
             try:
                 child_structure, extra, carried = stated(kk, index, candidate)
-                trial_plan = plan_for(plan, child_structure, extra)
+                trial_plan = plan_for(plan, child_structure, extra, carried)
                 reference_of[(kk, index)] = reference_for(child_structure, extra,
                                                             carried)
                 chi2_ref, p_ref = reference_of[(kk, index)][:2]

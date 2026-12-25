@@ -682,6 +682,32 @@ def test_a_tied_cell_of_an_unnamed_group_stands_where_the_cell_is_held(no_fit):
         rx.solve_magnetic(ref, data, **kw)
 
 
+@pytest.mark.parametrize("drives_b", [False, True])
+def test_a_held_cell_tied_to_a_variable_stands_unless_the_variable_moves(drives_b, no_fit):
+    """The package plan frees the variable for a row it names, and the held
+    cell is none; a B that follows the variable is one."""
+    child = built(K.tetragonal(), HALF, candidates("P 4/m m m", (0.0, 0.0, 0.0), HALF)[0])
+    data = pattern([child])
+
+    def tie(ref):
+        ref.add_variable("c", 4.2)
+        ref.tie("phases.0.cell.c", "vars.c")
+        if drives_b:
+            ref.tie("phases.0.atoms.1.biso", "vars.c", scale=0.1)
+    ref = tied_fit(data, tie, [unnamed()])
+    kw = dict(sites=["Mn1"], ion="Mn3+", k=HALF, tie_to_parent=True)
+    if drives_b:
+        no_fit()
+        with pytest.raises(T.TieNotCarried, match=r"stage 'all' moves vars\.c"):
+            rx.solve_magnetic(ref, data, **kw)
+        return
+    solution = rx.solve_magnetic(ref, data, **kw)
+    assert solution.verdict == "solved", solution.reason
+    for trial in solution.trials:
+        assert trial._structure.phases[0].cell.c.value == pytest.approx(8.4, abs=1e-12)
+        assert "vars.c" not in [p for st in trial._result.stages for p in st.freed]
+
+
 def test_a_tied_cell_of_an_unnamed_group_stands_in_a_fallback_class():
     """A class stated under the magnetic group's nuclear part holds its cell."""
     parent, k = K.tetragonal(), (0, "1/2", 0)

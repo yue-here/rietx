@@ -1280,9 +1280,9 @@ holds in them. The caveat records it.
 *Checked.* The carried rows against the builder: a parent whose tied rows are moved together, then
 restated, equals the child moved through its own ties, to 1e-9, on both nuclear routes. A tie left
 unstated gives the numbers of the same solve told of no tie, and its rows equal the nuclear fit's in
-every trial and reference, to 1e-12. 2800 random sets of ties, plans and settings on three parents,
-their free rows moved at random: no tie broke in the 1541 let through. 211 were refused, and
-letting them through broke a tie in 205; 4 had a class that cannot be stated, and 2 would have held.
+every trial and reference, to 1e-12. 3900 random sets of ties, plans and settings on three parents,
+their free rows moved at random: no tie broke in the 2118 let through. 297 were refused, and
+letting them through broke a tie in 289; 6 had a class that cannot be stated, and 2 would have held.
 
 *Proposed, for Yue.* The 2026-12-05 rule says a solve keeps what the caller tied; that a tie which
 could break refuses the whole solve, and that it binds every atom of a split site, extend it.
