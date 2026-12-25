@@ -1,4 +1,4 @@
-- **Three diagnostic codes are gone** (WP-2004). `EXTRA_PEAK_NO_INTENSITY` said what `FLOOR_HIT` on the same peak's area says, and `FLOOR_HIT` now adds that the peak's centre is not measured either.
+- **Three diagnostic codes are gone** (WP-2004). `EXTRA_PEAK_NO_INTENSITY` repeated `FLOOR_HIT` on the same peak's area, and `FLOOR_HIT` now adds that the peak's centre is not measured either. A peak whose area ends at zero with nothing pushing it lower has no diagnostic: its area reads 0 with an esd, and its centre and width have none.
   `HIGH_CORRELATION_OMITTED` and `FLAT_DIRECTION_OMITTED` were rows of the printed list about the printed list. One plain line there gives the count, and `result.diagnostics` keeps every row.
 - **Three codes speak of the answer alone** (WP-2004). `STAGE_MAX_ITER` fires where a stage the answer comes from stopped on its iteration limit, `FLAT_DIRECTION` where the data cannot separate two parameters at the answer, and `COVARIANCE_UNAVAILABLE` where the result has no esds.
   Any other stage's stop is in `StageResult.status` and the printed summary.
