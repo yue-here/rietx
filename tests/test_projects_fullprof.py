@@ -3033,8 +3033,8 @@ def test_a_partly_occupied_site_is_refused():
     ("zero_shift.value", 0.01, "instrument.zero_shift is 0.01"),
     ("geometry.capillary_offset_along_beam.value", 0.1, "capillary_offset_along_beam"),
     ("geometry.capillary_offset_across_beam.value", 0.1, "capillary_offset_across_beam"),
-    ("geometry.mu_t", 0.4, "mu_t or thickness_mm is declared"),
-    ("geometry.thickness_mm", 0.2, "mu_t or thickness_mm is declared"),
+    ("geometry.mu_t", 0.4, "mu_t is declared"),
+    ("geometry.thickness_mm", 0.2, "thickness_mm is declared"),
     ("geometry.kind", "flat_plate_transmission", "flat_plate_transmission"),
 ])
 def test_an_instrument_term_away_from_its_identity_is_refused(path, value, match):
