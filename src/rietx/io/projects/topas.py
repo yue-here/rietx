@@ -2083,37 +2083,28 @@ _ADP_ANNOTATION = re.compile(r"_[^\s;{}]*")
 _ADP_WINDOW = re.compile(rf"\s*\b(?:min|max)\b\s*(?:=[^;\n]*;|{_NUM})")
 
 
+def _adps_slots(inner: str, symbols: dict[str, float] | None = None
+                ) -> tuple[list[str], list[_Read], str]:
+    """The slots of an ``ADPs { … }`` block in order: the text each starts at,
+    what each reads as, and what follows the sixth or did not read."""
+    tails: list[str] = []
+    reads: list[_Read] = []
+    text = inner
+    while True:
+        while m := _ADP_ANNOTATION.match(text) or _ADP_WINDOW.match(text):
+            text = text[m.end():]
+        if len(reads) == 6 or (read := _read_tail(text, symbols or {})) is None:
+            return tails, reads, text
+        tails.append(text)
+        reads.append(read)
+        text = read.rest
+
+
 def _read_adps_slots(inner: str, symbols: dict[str, float]) -> list[_Read] | None:
     """The six slot reads of an ``ADPs { … }`` block, in slot order, or None
     where the block does not read as exactly six values of the one grammar."""
-    reads: list[_Read] = []
-    text = inner
-    while len(reads) < 6:
-        while True:
-            if m := _ADP_ANNOTATION.match(text):
-                text = text[m.end():]
-                continue
-            if m := _ADP_WINDOW.match(text):
-                text = text[m.end():]
-                continue
-            break
-        if not text.strip():
-            break
-        if (read := _read_tail(text, symbols)) is None:
-            return None
-        reads.append(read)
-        text = read.rest
-    while True:
-        if m := _ADP_ANNOTATION.match(text):
-            text = text[m.end():]
-            continue
-        if m := _ADP_WINDOW.match(text):
-            text = text[m.end():]
-            continue
-        break
-    if len(reads) != 6 or text.strip():
-        return None
-    return reads
+    _, reads, rest = _adps_slots(inner, symbols)
+    return reads if len(reads) == 6 and not rest.strip() else None
 
 
 def _read(name: str, text: str, symbols: dict[str, float] | None = None,
@@ -2251,7 +2242,8 @@ def refined(name: str, text: str) -> bool | None:
 #: the first match won, so a real ``prm x 0.9999`` lost to an earlier site's
 #: ``x 0.1111``.
 _DECLARING_KEYWORDS = ("prm", "local", "a", "b", "c", "al", "be", "ga",
-                       "x", "y", "z", "beq", "occ", "scale", "weight_percent")
+                       "x", "y", "z", "beq", "occ", "scale", "weight_percent",
+                       "la", "lo", *_ADP_KEYS, *_MOMENT_KEYS)
 
 _DECLARATION = re.compile(rf"\b(?P<kw>{'|'.join(_DECLARING_KEYWORDS)})\b")
 
@@ -2427,9 +2419,12 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
     #: parameter with several values from one stated several times
     spelled: dict[str, set] = {}
     foreign: set[str] = set()       # named by a keyword that is not prm/local
-    for m in _DECLARATION.finditer(text):
-        tail = text[m.end():]
-        if m["kw"] == "occ":
+    slots = [(m["kw"], text[m.end():]) for m in _DECLARATION.finditer(text)]
+    # The brace form of a tensor names its slots by place, with no keyword.
+    slots += [("adps", tail) for m in _ADPS_BRACE.finditer(text)
+              for tail in _adps_slots(m.group(1))[0]]
+    for kw, tail in slots:
+        if kw == "occ":
             # `occ La 1.` puts the *species* where the name slot is, so the old
             # sweep bound `La` to 1.0 and a `prm La` would silently have got
             # lanthanum's occupancy. Read past the species, as `_read` does.
@@ -2450,7 +2445,7 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
             continue
         spelled.setdefault(name, set()).add(
             one.read.value if one.read.expr is None else one.read.expr)
-        if m["kw"] not in ("prm", "local"):
+        if kw not in ("prm", "local"):
             foreign.add(name)
         # A stated number outranks an equation of the same name, and the first
         # of either is the one kept.

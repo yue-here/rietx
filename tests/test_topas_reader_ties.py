@@ -376,3 +376,90 @@ def test_an_anisotropic_component_stated_as_an_equation_is_a_statement(tmp_path)
     # A2's B is over the same `k`, so it is tied to the carrier too.
     assert ties["phases.0.atoms.1.biso"].terms == [
         ("phases.0.atoms.0.u11", pytest.approx(0.25 / 0.006))]
+
+
+# ------------------------------------------------- names declared in a U slot
+
+#: One site per displacement tensor a site symmetry can allow: every distinct
+#: ``wyckoff.adp_basis`` over gemmi's reference settings (both axis choices of an
+#: R group, all of a monoclinic one) and a grid of special positions.
+ADP_SITES = [
+    ("P 2 3", (0, 0, 0)), ("P 3", (0, 0, 0)), ("P 4 3 2", (0, 0.137, 0)),
+    ("P 4 3 2", (0, 0.5, 0.5)), ("P 4", (0, 0, 0)), ("P 21 3", (0, 0.5, 0)),
+    ("P 21 3", (0, 0.5, 0.5)), ("P 21 3", (0, 0, 0.5)), ("R 3:R", (0, 0, 0)),
+    ("P 6 2 2", (0, 0.5, 0)), ("P 42 3 2", (0, 0.25, 0.5)), ("P 6 2 2", (0.5, 0, 0)),
+    ("P 2 2 2", (0, 0, 0)), ("P 42 3 2", (0.25, 0, 0.5)), ("P 4 21 2", (0, 0, 0)),
+    ("P 3 1 2", (0, 0.5, 0)), ("P 3 2 1", (0, 0.137, 0)),
+    ("P 4 3 2", (0.137, 0, 0.137)), ("R 3 2:R", (0, 0.5, 0)),
+    ("P 3 1 2", (0.137, 0.274, 0)), ("P 3 2 1", (0.137, 0, 0)), ("P 2 1 1", (0, 0, 0)),
+    ("P 1 2 1", (0, 0, 0)), ("P 1 1 2", (0, 0, 0)), ("P 4 3 2", (0, 0.137, 0.137)),
+    ("R 3 2:R", (0, 0.137, -0.137)), ("P 4 2 2", (0.137, 0.137, 0)),
+    ("P 4 2 2", (0.137, -0.137, 0)), ("P 1", (0, 0, 0)),
+]
+
+
+def _adp_basis(symbol, xyz):
+    import gemmi
+
+    from rietx.crystallography.wyckoff import adp_basis, stabilizer_rotations
+
+    return adp_basis(stabilizer_rotations(gemmi.SpaceGroup(symbol), xyz))
+
+
+def test_the_adp_sites_are_every_pattern():
+    assert len({_adp_basis(*site).tobytes() for site in ADP_SITES}) == len(ADP_SITES) == 29
+
+
+@pytest.mark.parametrize("p1_expand", [False, True])
+@pytest.mark.parametrize("symbol, xyz", ADP_SITES)
+def test_a_refined_tensor_reads_back_at_every_site_symmetry(tmp_path, symbol, xyz, p1_expand):
+    """rietx names a tensor's degree of freedom in the slot that equals it and
+    writes the tied components over that name (``u11 = 2.0*Al_adp_1; … u12
+    Al_adp_1 0.002``). The reader took no ``u`` slot for a declaration, so it
+    refused the file, saying the name was not declared."""
+    basis = _adp_basis(symbol, xyz)
+    # diagonal patterns large, off-diagonal ones small: a physical tensor
+    theta = [(0.012 + 0.001 * k) / max(b[:3]) if any(b[:3]) and not any(b[3:])
+             else 0.0021 + 0.0003 * k for k, b in enumerate(basis)]
+    tensor = np.asarray(theta) @ basis
+    p, free = rx.Parameter, dict(vary=True)
+    angles = {"3": (90, 90, 120), "6": (90, 90, 120)}.get(symbol[2], (90, 90, 90))
+    edges = (5.0, 5.0, 7.0)
+    if symbol.endswith(":R"):
+        angles, edges = (75, 75, 75), (5.0, 5.0, 5.0)
+    elif symbol.split()[1:] in (["2", "3"], ["21", "3"], ["4", "3", "2"], ["42", "3", "2"]):
+        edges = (5.0, 5.0, 5.0)
+    phase = rx.Phase(
+        name="t", space_group=symbol, scale=p(value=1.0),
+        cell=rx.Cell(**{k: p(value=v) for k, v in
+                        zip(("a", "b", "c", "alpha", "beta", "gamma"), edges + angles)}),
+        atoms=[rx.Atom(label="Al", species="Al", x=p(value=xyz[0]), y=p(value=xyz[1]),
+                       z=p(value=xyz[2]), biso=p(value=0.5),
+                       aniso=rx.AnisoU(**{u: p(value=float(v), unit="A^2", **free)
+                                          for u, v in zip(topas._ADP_KEYS, tensor)}))])
+    path = tmp_path / "t.inp"
+    rx.write_topas_inp(rx.Structure(phases=[phase]), path, p1_expand=p1_expand)
+    atom = rx.read_project_model(path).to_structure(aniso=True).phases[0].atoms[0]
+    assert atom.aniso.values() == pytest.approx(tensor.tolist(), abs=1e-12)
+
+
+@pytest.mark.parametrize("site", [
+    "beq ! 0.5 u11 uA 0.012 u22 = uA; u33 uC 0.02",
+    "beq ! 0.5 ADPs { uA 0.012 =uA; uC 0.02 0 0 0 }",
+])
+def test_a_name_declared_in_a_u_slot_is_read_where_an_equation_names_it(tmp_path, site):
+    """TOPAS declares a parameter by naming it in its own slot, and the brace
+    form names its six by place."""
+    text = (f'str\n  phase_name "t"\n  space_group "P 1"\n  scale s1 0.5\n{CELL}'
+            f"  site A1 x ! 0.1 y ! 0.2 z ! 0.3 occ Ba ! 1 {site}\n")
+    s, _ = _read(tmp_path, text, aniso=True)
+    assert s.phases[0].atoms[0].aniso.values()[:3] == (0.012, 0.012, 0.02)
+
+
+@pytest.mark.parametrize("keyword, line", [
+    ("la", "  lam ymin_on_ymax 0.0001 la k 0.65 lo 1.5406 lh 0.5\n"),
+    ("lo", "  lam ymin_on_ymax 0.0001 la 1 lo k 0.65 lh 0.5\n"),
+    ("mlx", ""),
+])
+def test_every_keyword_the_reader_reads_can_declare(keyword, line):
+    assert topas.symbol_table(line or f"  site A1 x 0 {keyword} k 0.65\n") == {"k": 0.65}
