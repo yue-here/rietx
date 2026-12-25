@@ -815,17 +815,29 @@ class PhaseQuantity(Base):
     #: over the histograms, so one row may read low while no finding fires.
     #: A history step drawn again gives the threshold itself for a phase its fit
     #: held as unseen on a reading no node keeps, since it was under that.
+    #: Where the answer did not refine the scale (``conditional_on`` names it),
+    #: this reads the scale the data would give, never the value the fraction
+    #: is formed from (WP-2320), so a high reading says nothing for that value.
     #: ``None`` where no fit measured it (``Refinement.qpa``).
     support_sigma: float | None = None
     #: The phase's paths its fraction is conditional on at the answer: held at a
     #: handed-in value by the answer stage (``StageResult.held``, including the
     #: scale–B hold's columns) or on a bound (``BOUND_HIT``; not
     #: ``FLOOR_HIT``, a width on its zero floor being the correction off).
-    #: The phase's own ``scale`` is not listed (a held scale leaves no
-    #: fraction).  ``[]`` is a measurement: nothing was held and nothing was on
-    #: a bound; ``None`` is none made (``Refinement.qpa``, a replay with neither
-    #: a guard nor a stage record, or a history step drawn again where a free
-    #: column has no esd and nothing says why, WP-1990).
+    #: The phase's own ``scale`` is listed wherever the answer did not refine
+    #: it: a user's hold, ``vary=False``, or a plan that never freed it or turned
+    #: it off again.  A scale tied to a refined one is not listed, since the fit
+    #: moved it; the ratio is the tie's own.  An unrefined scale enters
+    #: every phase's fraction, since they sum to one, and no fraction's esd
+    #: carries an error for it; it is named on its own phase's row alone.  No
+    #: scale is listed on a row with no fraction, nor for the only phase
+    #: quoted one, which is 100 % whatever its scale.  Another path the caller
+    #: held (a cell, an occupancy) is not listed: it is on the parameter table.
+    #: ``[]`` is a measurement: the stage held none of the phase's paths, none
+    #: was on a bound, and no scale is one to list.  ``None`` is none made
+    #: (``Refinement.qpa``, a replay with neither a guard nor a stage record, or
+    #: a history step drawn again where a free column has no esd and nothing says
+    #: why, WP-1990).
     conditional_on: list[str] | None = None
 
 

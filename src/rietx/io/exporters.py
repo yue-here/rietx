@@ -31,6 +31,7 @@ References
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -380,6 +381,12 @@ QPA_COLUMNS = (
 )
 
 
+def _rests_on_scale(row) -> bool:
+    """Whether a row's ``conditional_on`` names its phase's own scale."""
+    return any(re.search(r"(^|\.)phases\.\d+\.scale$", p)
+               for p in row.conditional_on or ())
+
+
 def _qpa_caveats(qpa: QuantitativePhaseAnalysis) -> list[str]:
     lines = [
         "Quantitative phase analysis — Hill & Howard (1987) ZMV weight "
@@ -397,17 +404,26 @@ def _qpa_caveats(qpa: QuantitativePhaseAnalysis) -> list[str]:
             + ".")
     if qpa.esd_basis is not None:
         lines.append(f"weight_fraction_esd: {qpa.esd_basis}")
-    resting = [q for q in qpa.phases if q.conditional_on]
+    # a row with no fraction has nothing to be conditional: its cause is above
+    resting = [q for q in qpa.phases
+               if q.conditional_on and q.weight_fraction is not None]
     if resting:
         # WP-2073: what the fraction rests on, from the record (never a
-        # threshold: the number is stated and the reader judges it)
+        # threshold: the number is stated and the reader judges it).  A phase's
+        # own scale on the list is a value nobody measured or one on its
+        # bound, so the support is quoted there by its field name, never as
+        # that value's distance from zero
         lines.append(
-            "Fractions conditional on paths held at a handed-in value or on a "
-            "bound at the answer, so not measured there: "
+            "Fractions conditional on paths the last stage did not refine or "
+            "left on a bound, so not measured there: "
             + "; ".join(f"{q.name} ({', '.join(q.conditional_on)}"
                         + ("" if q.support_sigma is None else
+                           f"; support_sigma={q.support_sigma:.2g}"
+                           if _rests_on_scale(q) else
                            f"; scale at most {q.support_sigma:.2g} sigma from zero")
-                        + ")" for q in resting) + ".")
+                        + ")" for q in resting) + "."
+            + (" The fractions sum to 1, so a scale named here "
+               "enters every phase's fraction." if any(map(_rests_on_scale, resting)) else ""))
     if qpa.microabsorption is not None:
         m = qpa.microabsorption
         lines.append(

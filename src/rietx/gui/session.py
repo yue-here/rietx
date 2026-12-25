@@ -65,6 +65,7 @@ from .. import _about, _writer, runs
 from ..capabilities import capabilities as _capabilities
 from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
+from ..crystallography.twins import carry_constraints, numbering_moves
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
 from ..history.tree import INSTRUMENT_FILE_NOTE, STRUCTURE_FILE_NOTE, FilesRead, model_read_from
@@ -2152,12 +2153,33 @@ class GuiSession:
                 break
             node = run[k]
             if (node.action.name != stage.name
-                    or list(node.action.turn_on) != list(stage.turn_on)
-                    or list(node.action.turn_off) != list(stage.turn_off)):
+                    or not cls._same_globs(tree, run[0], node, stage)):
                 break
             stats = node.metrics.statistics
             out[k] = None if stats is None else float(stats.rwp)
         return out
+
+    @staticmethod
+    def _same_globs(tree, first, node, stage) -> bool:
+        """Whether ``node`` records ``stage``'s frees and fixes.
+
+        A node names a site's coordinate freedoms as the state it acted on
+        numbers them, and the plan as the state the run began from does.  So a
+        site an earlier stage moved onto a special position is read through
+        that renumbering before the two are called different (WP-2418).
+        """
+        recorded = list(node.action.turn_on), list(node.action.turn_off)
+        if recorded == (list(stage.turn_on), list(stage.turn_off)):
+            return True
+        if not (first.parents and node.parents):
+            return False
+        began, acted_on = (tree[n.parents[0]].state for n in (first, node))
+        moves = numbering_moves(began.structure, acted_on.structure)
+        if not moves:
+            return False
+        fixes, _, frees, _ = carry_constraints(
+            moves, holds=stage.turn_off, free_paths=stage.turn_on)
+        return recorded == (frees, fixes)
 
     # ------------------------------------------------------------------
     # the text document (WP-1009)

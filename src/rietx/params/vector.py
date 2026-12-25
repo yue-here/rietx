@@ -60,6 +60,7 @@ from ..crystallography.symmetry import (
     rotation_matrices,
     site_orbit,
 )
+from ..crystallography.twins import coordinate_snapshot
 from ..crystallography.wyckoff import (
     adp_basis,
     adp_projection,
@@ -1519,6 +1520,28 @@ def child_cell_block(base: str, phase, parent_sg, p_matrix, basis,
     return block
 
 
+def _axis_turn(a: np.ndarray, b: np.ndarray, e0: np.ndarray) -> np.ndarray:
+    """The least turn (rad, a rotation vector) carrying unit axis ``a`` onto ``b``.
+
+    A linear body's whole turn: one about its own axis moves no atom, so two
+    records of one pose can differ by it.  ``e0``, normal to ``a``, is the
+    axis taken where the two are exactly antiparallel (#801).
+    """
+    axis = np.cross(a, b)
+    sin, cos = float(np.linalg.norm(axis)), float(a @ b)
+    # near antiparallel the cross product is rounding noise, with
+    # a component along ``a`` that E's plane would drop, shortening
+    # the turn (1e-5 in a coordinate at sin = 6e-17); any axis
+    # normal to ``a`` is exact there, so project onto that plane
+    axis = axis - (axis @ a) * a
+    norm = float(np.linalg.norm(axis))
+    if norm != 0.0:
+        return axis / norm * math.atan2(sin, cos)
+    if cos > 0.0:
+        return np.zeros(3)
+    return math.pi * e0 / np.linalg.norm(e0)
+
+
 class ParameterTable:
     """The tree-to-flat-θ machinery behind a fit — internal, not the agent surface.
 
@@ -1538,6 +1561,11 @@ class ParameterTable:
         #: wavelength is refused here, in ``__init__``, like every other
         #: symmetry-of-the-problem refusal.
         self._joint = joint
+        #: the coordinates this table's site DOFs were numbered from.  A fit
+        #: solves every stage on one table, so a site it lands on a special
+        #: position leaves the models numbered differently from these rows
+        #: (``Refinement._in_model_numbering``, WP-2418)
+        self.numbered_from = coordinate_snapshot(structure)
         self.entries: list[Entry] = []
         #: phase base path → the Stephens DOF vector of the *unit* isotropic
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
@@ -4770,6 +4798,40 @@ class ParameterTable:
                           *(p for paths in self._anchored_torsions.values()
                             for p in paths)))
 
+    def turns_since(self, start: ParameterTable) -> dict[str, float]:
+        """How far each body turned between ``start``'s record and this table's.
+
+        One number per :attr:`anchored_rotation_paths` row, in that row's unit:
+        a rotation DOF's component of Log(R·R_startᵀ) (rad) on this table's
+        increment axes, or a torsion's angle difference taken into
+        (−180, 180] (degrees).  Every commit zeroes those rows, so a fit from
+        ``start``'s answer has to be read off the anchors: by value both fits
+        read 0 whatever the body did (WP-2418).  A linear body's is the turn of
+        its axis alone, since a turn about that axis moves no atom and the two
+        records may differ by one.  A body only one of the two tables has gets
+        no row.
+        """
+        from ..crystallography import rotation
+        from .bodies import wrap_degrees
+
+        blocks = {bbase: block for bbase, _, block in self._bodies}
+        out: dict[str, float] = {}
+        for bbase, _, was in start._bodies:
+            now = blocks.get(bbase)
+            if now is None:
+                continue
+            if now.n_rot and now.body_axes.shape[1] == was.body_axes.shape[1] == 2:
+                a, b = (k.r0 @ np.cross(k.body_axes[:, 0], k.body_axes[:, 1])
+                        for k in (was, now))
+                omega = _axis_turn(a, b, now.axes[:, 0])
+            else:
+                omega = np.asarray(rotation.vector_from_matrix(now.r0 @ was.r0.T))
+            out.update(zip(now.rotation_paths(bbase),
+                           (float(v) for v in now.axes.T @ omega), strict=True))
+            out.update((q, wrap_degrees(b - a)) for q, a, b in zip(
+                start._anchored_torsions[bbase], was.phi0, now.phi0))
+        return out
+
     @property
     def dihedral_paths(self) -> frozenset[str]:
         """Every Z-matrix dihedral (degrees, WP-1814): compared across fits
@@ -4935,24 +4997,7 @@ class ParameterTable:
                                    dtype=np.float64)
             else:
                 u = np.cross(block.body_axes[:, 0], block.body_axes[:, 1])
-                a, b = block.r0 @ u, r_t @ u
-                axis = np.cross(a, b)
-                sin, cos = float(np.linalg.norm(axis)), float(a @ b)
-                # near antiparallel the cross product is rounding noise, with
-                # a component along ``a`` that E's plane would drop, shortening
-                # the turn (1e-5 in a coordinate at sin = 6e-17); any axis
-                # normal to ``a`` is exact there, so project onto that plane
-                axis = axis - (axis @ a) * a
-                norm = float(np.linalg.norm(axis))
-                if norm != 0.0:
-                    omega = axis / norm * math.atan2(sin, cos)
-                elif cos > 0.0:
-                    omega = np.zeros(3)
-                else:
-                    # exactly antiparallel: a half turn about any axis normal
-                    # to the body's, and E's first column is one (#801)
-                    e0 = block.axes[:, 0]
-                    omega = math.pi * e0 / np.linalg.norm(e0)
+                omega = _axis_turn(block.r0 @ u, r_t @ u, block.axes[:, 0])
             theta, *_ = lapack.lstsq(block.axes, omega, rcond=None)
             for path, value in zip(paths, theta, strict=True):
                 e = self.entries[self._paths[path]]
