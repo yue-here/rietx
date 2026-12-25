@@ -4010,6 +4010,11 @@ def test_write_topas_inp_refuses_a_label_or_species_with_whitespace(tmp_path):
     species would be read back as an extra, silently dropped token."""
     structure = _cubic_al()
     structure.phases[0].atoms[0].label = "Al 1"
+    # every label is refused before the writer reads it (WP-2140)
+    with pytest.raises(ValueError, match="holds ' '"):
+        from_structure(structure)
+    structure = _cubic_al()
+    structure.phases[0].atoms[0].species = "Al 3+"
     with pytest.raises(ValueError, match="whitespace"):
         from_structure(structure)
 
@@ -4034,6 +4039,10 @@ def test_write_topas_inp_refuses_a_single_quote_in_a_label(tmp_path):
     drop x/y/z/occ/beq for that site rather than surviving as a character."""
     structure = _cubic_al()
     structure.phases[0].atoms[0].label = "O'Brien"
+    with pytest.raises(ValueError, match="""holds "'\""""):
+        from_structure(structure)
+    structure = _cubic_al()
+    structure.phases[0].atoms[0].species = "Al'"
     with pytest.raises(ValueError, match="single quote"):
         from_structure(structure)
 
