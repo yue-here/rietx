@@ -314,7 +314,7 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     checks (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
     once per finding, as ``HISTORY_ATOM_REFERENCES_KEPT``.  Nothing is
     repaired and no number moves.  The next edit refuses until the structure is
-    put right, and so does a fit where a restraint names no atom, which the
+    put right, and so does a Rietveld fit where a restraint names no atom, which the
     index error of an earlier release stopped too.
     ``info``, since the finding guards no result number.
     """

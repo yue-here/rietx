@@ -609,8 +609,8 @@ def carry_restraints(old: Structure, new: Structure) -> CarriedRestraints:
                             f"{after.name!r} and brings in {_listed(lost.arrived)}, "
                             f"and the labels do not say whether an atom was renamed "
                             f"or removed. {said[0].upper()}{said[1:]} names "
-                            f"{_listed(gone)}. Make one change per edit: rename the "
-                            f"atom, then add or remove the other")
+                            f"{_listed(gone)}. Make one change per edit: rename or "
+                            f"remove that atom first, then make the rest of the change")
                     dropped.append(said)
                     continue
                 now = restraint_on(r, lost.renamed)

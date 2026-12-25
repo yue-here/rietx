@@ -876,9 +876,9 @@ ROWS: tuple[Row, ...] = (
                   "moment row naming it), or a label that cannot be a dot-path segment "
                   "(empty, holding a character other than an ASCII letter, a digit or _, "
                   "or digits only; those readers and a CIF, renamed "
-                  "in every loop naming it), or a stored history whose restraint numbers "
-                  "one of two atoms sharing a label (Phase._restraints_by_label: the "
-                  "number says which atom, so nothing is guessed); renaming changes no "
+                  "in every loop naming it), or a history node whose restraint "
+                  "numbers one of two atoms sharing a label (Phase._restraints_by_label under "
+                  "STORED_DOCUMENT: the number says which atom, so nothing is guessed); renaming changes no "
                   "number, and "
                   "a phase refuses either label otherwise (WP-2140; label paths "
                   "ruled by Yue 2026-12-02, rename at read settled by Claude the same "
@@ -2545,13 +2545,15 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("nothing: the node reads as stored and no number moves; rename the atom "
                   "or repoint the restraint before an edit, which refuses until then, as a "
-                  "fit does where the restraint names no atom"),
+                  "Rietveld fit does where the restraint names no atom"),
         scope=("all",),
         evidence=("a statement about the file: fires exactly when a stored node's structure "
                   "fails Structure._check_atom_references, the check construction now runs "
                   "(a repeated label, a label that cannot be a path segment, or a "
                   "restraint naming an atom the phase lacks); the "
-                  "node is read as stored and nothing moves (WP-2140)")),
+                  "node is read as stored and nothing moves (WP-2140). info where a fit "
+                  "refuses too: that refusal names the restraint, so no number is ever "
+                  "quoted that this note guards")),
     Row("HISTORY_MOMENT_ION_UNSTATED", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("state each named site's ion before fitting it or quoting a moment from it; the "

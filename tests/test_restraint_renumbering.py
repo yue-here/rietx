@@ -239,15 +239,16 @@ def test_a_restraint_follows_an_atom_renamed_in_place(pbso4, kind):
         "O5a" if x == "O5" else x for x in KINDS[kind]]
 
 
-def test_a_rename_beside_a_removal_refuses_the_edit(pbso4):
+@pytest.mark.parametrize("kind", GEOMETRIC)
+def test_a_rename_beside_a_removal_refuses_the_edit(pbso4, kind):
     """O5 is gone, O9 is new and the list is one shorter: O9 may be O5 renamed, and
     dropping the restraint would lose one its caller still wants."""
-    ref = _refinement(pbso4, _restraint("bond", ["S2", "O5"]))
+    ref = _refinement(pbso4, _restraint(kind, KINDS[kind]))
     candidate = _removed(ref, "O3")
     candidate.phases[0].atoms[-1].label = "O9"
     with pytest.raises(ValueError, match="'O5'.*'O9'.*Make one change per edit"):
         ref.edit(structure=candidate)
-    assert ref.structure.phases[0].restraints[0].atom_j == "O5"
+    assert ref.structure.phases[0].restraints == [_restraint(kind, KINDS[kind])]
 
 
 @pytest.mark.parametrize("kind", GEOMETRIC)

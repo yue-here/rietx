@@ -281,7 +281,8 @@ Two old files need more:
 
 - *Two atoms share a label and a restraint numbers one of them.* The repeat is renamed as a
   structure reader renames it (`O1` to `O1_2`), in memory only, and `ATOM_LABELS_RENAMED` says so
-  once per history. A repeated label no restraint numbers stays as stored.
+  once per history. A repeated label no restraint numbers stays as stored. Outside a stored
+  document nothing would report the rename, so there the phase refuses the repeat as it always did.
 - *A number past the end of the list.* It is kept as the text `index 7`, which no label can be, and
   `HISTORY_ATOM_REFERENCES_KEPT` names it. The next fit and the next edit refuse. The fit raised a
   bare `IndexError` before.
@@ -299,8 +300,9 @@ edit.
 
 **What the next leg finds.** `Phase.atoms` order still carries `ValueRestraint.path`, the paths of
 `Structure.restraints`, ties, plan globs and dot-paths. `twins.carry_restraints` renumbers the first
-two alone. An edit that takes a tied atom's label away beside an arrival should be refused the same
-way.
+two alone. An edit that takes the label of a tied atom, or of one a
+`ValueRestraint` names, away beside an arrival still drops the tie or restraint with a warning. It
+should be refused the same way.
 
 ## Non-goals
 
@@ -414,8 +416,8 @@ npm --prefix gui test
   Alternative: leave the helpers on indices.
   *Measured:* @@MEASURED@@
   *Next:* label paths. `ValueRestraint.path`, `Structure.restraints` paths, ties, holds, plan globs
-  and every `phases.*.atoms.<n>.*` path. An edit that takes a tied atom's label away beside an
-  arrival should take call (6)'s refusal. `carry_restraints`, `renumber_path` and `atom_moves` go
+  and every `phases.*.atoms.<n>.*` path. An edit that takes a label a tie or a
+  value restraint names away beside an arrival should take call (6)'s refusal. `carry_restraints`, `renumber_path` and `atom_moves` go
   with it, bar the distortion-mode permutation.
 
 - **2026-12-22** — PR #2421 merged at 04:30 UTC with PR #2410's stack, so the label rule below is

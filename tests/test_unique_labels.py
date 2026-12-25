@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 import rietx as rx
-from rietx.schemas.common import EDIT_CANDIDATE
+from rietx.schemas.common import EDIT_CANDIDATE, STORED_DOCUMENT
 from rietx.schemas.results import RestraintRow
 from rietx.schemas.structure import (
     AngleRestraint,
@@ -289,6 +289,23 @@ def test_a_history_restraining_one_of_two_like_named_atoms_renames_the_second(
     (bond,) = phase.restraints
     assert (bond.atom_i, bond.atom_j) == ("La", "La_2")
     assert (path / "history.jsonl").read_bytes() == held
+
+
+def test_only_the_repeats_a_stored_restraint_numbers_are_renamed():
+    """Two pairs share a label and a restraint numbers one of the first pair.  Outside a
+    stored document nothing would report a rename, so the phase refuses the repeat."""
+    data = _phase_dict()
+    la, b = data["atoms"]
+    data["atoms"] = [la, b, {**la, "label": "La"}, {**b, "label": "B"}]
+    data["restraints"] = [{"atom_i": 2, "atom_j": 1, "target": 3.05, "sigma": 0.01}]
+    phase = rx.Phase.model_validate(data, context=STORED_DOCUMENT)
+    assert [a.label for a in phase.atoms] == ["La", "B", "La_2", "B_2"]
+    data["restraints"] = [{"atom_i": 2, "atom_j": 0, "target": 3.05, "sigma": 0.01}]
+    phase = rx.Phase.model_validate(data, context=STORED_DOCUMENT)
+    assert [a.label for a in phase.atoms] == ["La", "B", "La_2", "B"]
+    assert (phase.restraints[0].atom_i, phase.restraints[0].atom_j) == ("La_2", "La")
+    with pytest.raises(ValueError, match="more than once"):
+        rx.Phase.model_validate(data)
 
 
 def test_a_saved_result_numbering_its_restraint_rows_still_opens():

@@ -1479,7 +1479,7 @@ def restraint_on(r: Restraint, names: Mapping[str, str]) -> Restraint:
     return r.model_copy(update={f: names.get(x, x) for f, x in restraint_atoms(r)})
 
 
-def _restraints_named_by_index(data: Any) -> tuple[Any, list[tuple[int, str, str]]]:
+def _restraints_named_by_index(data: Any, stored: bool) -> tuple[Any, list[tuple[int, str, str]]]:
     """A stored phase whose restraints number their atoms, read onto labels (WP-2140).
 
     Before schema 0.64 a restraint held each atom's place in ``Phase.atoms``.
@@ -1489,9 +1489,10 @@ def _restraints_named_by_index(data: Any) -> tuple[Any, list[tuple[int, str, str
     structure the caller dumped.
 
     Two old documents need more.  A phase could repeat a label, and a restraint
-    on one of the repeats then has no label of its own, so that phase's repeats
-    are renamed as a structure reader renames them
-    (:func:`~rietx.crystallography.twins.renamed_labels`).  And a history could
+    on one of the repeats then has no label of its own.  In a ``stored``
+    document, whose reader reports it, those repeats are renamed as a structure
+    reader renames them (:func:`~rietx.crystallography.twins.renamed_labels`);
+    any other repeats the label still, and the phase refuses it.  And a history could
     hold a number past the end of the list, which is kept as ``"index 7"``: no
     label holds a space, so it names no atom, and the refusal says what it was.
 
@@ -1524,8 +1525,9 @@ def _restraints_named_by_index(data: Any) -> tuple[Any, list[tuple[int, str, str
         return data, []              # the atoms' own refusal says what is wrong
     out = dict(data)
     renames: list[tuple[int, str, str]] = []
-    twice = set(repeated_labels(labels))
-    if any(0 <= j < len(labels) and labels[j] in twice for j in used):
+    twice = {labels[j] for j in used if 0 <= j < len(labels)
+             } & set(repeated_labels(labels))
+    if stored and twice:
         from ..crystallography.twins import renamed_labels
 
         renames = [r for r in renamed_labels(labels) if r[1] in twice]
@@ -2828,7 +2830,8 @@ class Phase(_InheritsDeclaredDefaults):
         """
         renames: list[tuple[int, str, str]] = []
         if not validating_edit_candidate(info):
-            data, renames = _restraints_named_by_index(data)
+            data, renames = _restraints_named_by_index(
+                data, stored=reading_stored_document(info))
         out = handler(data)
         if renames:
             out._labels_from_indices = tuple(renames)

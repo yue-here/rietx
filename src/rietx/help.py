@@ -2217,8 +2217,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "by its number, and TOPAS writes a mixed site as two sites with one "
             "name, so their files may repeat a label. A CIF may not, but nothing "
             "else in it named the label. A history saved by an earlier release may "
-            "repeat one too, and is renamed where a restraint numbered one of the "
-            "repeated atoms. Of a repeated label, the first atom "
+            "repeat one too, and a label a restraint numbered there is renamed the "
+            "same way. Of a repeated label, the first atom "
             "keeps it, the second takes the suffix _2 and the third _3. A label "
             "that cannot be a segment has each other character replaced by _ "
             "(O(1) becomes O_1_; a space or a non-ASCII letter becomes _ too), "
@@ -3733,7 +3733,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "by an earlier release can hold a structure that breaks one of these "
             "rules. Loading reads it as stored. A restraint that numbered an atom "
             "the phase lacks is kept under the name 'index 7', where 7 is that "
-            "number, and a fit from it is refused. The next edit refuses the "
+            "number, and a Rietveld fit from it is refused. The next edit refuses the "
             "structure until the label or the restraint is put right."
         ),
     ),

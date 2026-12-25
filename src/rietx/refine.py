@@ -5052,9 +5052,10 @@ class Refinement:
         the restraints on the others as they were
         (:func:`~.crystallography.twins.carry_restraints`, WP-2140).  One on an
         atom the edit renamed takes the new label, and one on an atom the edit
-        removed is dropped; a warning names each.  An edit that both takes a
-        restrained atom's label away and brings in another atom does not say
-        which happened, so it is refused: make one change per edit.  An atom's
+        removed is dropped; a warning names each.  An edit that both takes away
+        the label of an atom a geometric restraint names and brings in another
+        atom does not say which happened, so it is refused: make one change per
+        edit.  An atom's
         dot-path is its index, so each hold, each tie and the path of a
         ``ValueRestraint`` is read into the new numbering (#1264, WP-2121).  A
         value restraint appended after those the structure held was written for
