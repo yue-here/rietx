@@ -224,6 +224,26 @@ def test_a_presets_constant_wavelength_names_are_one_finding_on_a_bank():
         ref.set_values({"instrument.profile.w": 0.01})
 
 
+def test_a_pattern_that_is_no_bank_keeps_the_nearest_name():
+    """A joint fit spells pattern 1's zero ``pattern.1.``, so the same miss off a
+    bank is a wrong pattern number, and the answer names no bank."""
+    from rietx.refine import _path_hint
+
+    xray = ["instrument.zero_shift", "instrument.profile.w"]
+    known = [*xray, *(f"pattern.{h}.{p}" for h in (0, 1) for p in xray)]
+    asked = "pattern.7.instrument.zero_shift"
+    assert "did you mean" in _path_hint(asked, known)
+    assert "bank" not in _path_hint(asked, known)
+    # pattern 1 a bank: its own missing zero is the bank's, pattern 7's is not
+    mixed = [*xray, "pattern.1.instrument.source.tzero"]
+    assert "time-of-flight bank" in _path_hint("pattern.1.instrument.zero_shift", mixed)
+    assert "bank" not in _path_hint(asked, mixed)
+    ref = rx.Refinement(silicon(), rx.Instrument.debye_scherrer(wavelength=1.5406))
+    with pytest.raises(ValueError) as said:
+        ref.set_values({"pattern.0.instrument.profile.w": 0.01})
+    assert "bank" not in str(said.value)
+
+
 def test_the_sample_widths_are_no_longer_locked_on_a_bank():
     """T-3c: the specimen's size and strain broaden a bank's peaks, so the
     four phase widths are refinable there — the same glob that must not reach

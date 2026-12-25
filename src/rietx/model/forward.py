@@ -244,11 +244,12 @@ from .restraints import (
 #: truncated tail residue becomes visible — Rwp is an identity check here,
 #: not the metric.
 #:
-#: Since WP-2002 it is the **declared stages'** fraction only.  The answer is
-#: measured in the closing stage at ``schemas.plan.CLOSING_WINDOW_TOL``, and
-#: every compile that does not say otherwise uses that fraction too: a
-#: ``predict`` on a grid before any fit, a synthetic pattern, a stage run by
-#: hand (the seventh round's Q1).  After a fit, ``predict`` on a grid compiles
+#: Since WP-2002 it is the **declared stages'** fraction, and since WP-2222
+#: also a default fit's answer, which has no closing stage unless it frees a
+#: magnetic width.  A stage run by hand and ``evaluate`` before a fit use it
+#: too.  A closing stage, and every compile that does not say otherwise, uses
+#: ``schemas.plan.CLOSING_WINDOW_TOL``: a ``predict`` on a grid before any
+#: fit, a synthetic pattern.  After a fit, ``predict`` on a grid compiles
 #: at the last stage's fraction (WP-2235).  The plan runner asks for this
 #: one by name, through :func:`recorded_window_tol`.
 WINDOW_AREA_TOL = 2e-2

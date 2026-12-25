@@ -2598,7 +2598,7 @@ ROWS: tuple[Row, ...] = (
         responds="nothing: the harmonic's weight is the value the caller declared",
         evidence=("arithmetic: fires exactly when a declared harmonic's weight path is free "
                   "in no stage, so it stays at its declared value (refine.py "
-                  "_harmonic_diagnostics); the harmonic is the caller's declaration")),
+                  "_harmonic_diagnostics; evaluate() reads the last fit's free set); the harmonic is the caller's declaration")),
     Row("HIGH_CORRELATION", "code", tier=3, ambiguity=3,
         response="info",
         responds=("nothing: each esd comes from the full covariance and already carries the "
@@ -4087,7 +4087,7 @@ ROWS: tuple[Row, ...] = (
                   "neither locked by symmetry nor held by the caller and no column "
                   "run_stages() frees (ParameterTable.would_free) moves any of its moment DOFs "
                   "(ParameterTable.entry_reach: a tie, a variable or a formula, #2510), so the moment "
-                  "is the start value with no esd; where = each held site's modulus path, then "
+                  "is the start value with no esd; never from evaluate(), which has no plan; where = each held site's modulus path, then "
                   "the phase's scale (the coupling, so the level stays warning under "
                   "structure and qpa); takes no action (WP-1418, #1082: a "
                   "synthetic k = (0, 0, 1/2) child under mccusker_default and "
@@ -5351,7 +5351,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: fires exactly when a vars. row that other parameters "
                   "follow (single fit: ParameterTable.entry_reach) or that a parametric "
                   "equation declares as a coefficient (joint fit) is in no stage's "
-                  "StageResult.freed or held; no threshold; gates nothing (WP-2101, "
+                  "StageResult.freed or held, never from evaluate(), which has no plan; "
+                  "no threshold; gates nothing (WP-2101, "
                   "ruled 2026-11-19)")),
     Row("WARM_REFIT_REJECTED", "code", tier=3, ambiguity=1,
         response="info",
@@ -9629,12 +9630,12 @@ ROWS: tuple[Row, ...] = (
                   "above, getWidthsCW)"),
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19).  Ruled on 2026-10-21 (the sixth "
-                 "round's Q1 and Q2): it stays for the declared stages, which only steer, and the "
-                 "answer is computed in a closing stage at CLOSING_WINDOW_TOL, as is a model "
-                 "compiled by hand (the seventh round's Q1).  Since WP-2222 a default fit runs no "
-                 "closing stage, and a stage run by hand and evaluate() before a fit take this one.  Its "
-                 "error still reaches a number a caller reads from a plan with "
-                 "closing_window_tol=None, on purpose the magnetic default solve's ranking (every "
+                 "round's Q1 and Q2): it stays for the declared stages.  A closing stage and a model "
+                 "compiled by hand take CLOSING_WINDOW_TOL (the seventh round's Q1).  Until WP-2222 "
+                 "every answer came from a closing stage.  Since then (ruled 2026-11-19) a default "
+                 "fit runs one only where it frees a magnetic width, so this fraction's error "
+                 "reaches its answer (sizes on PlanSpec:closing_window_tol's row).  A stage run by "
+                 "hand and evaluate() before a fit take it too.  It also reaches, on purpose, the magnetic default solve's ranking (every "
                  "ΔBIC, and the other trials' and the nuclear reference's Rwp, GoF and "
                  "R_mag, so that all compare at one precision; on a solved verdict the "
                  "winner's moments and statistics come from a closing stage, ruled "
@@ -16096,8 +16097,9 @@ ROWS: tuple[Row, ...] = (
                   "tie's sources, the site's dof rows, the body's own rows, the parent's edges), or "
                   "the table that says why none is")),
     Row("STAGE_PATH_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=1, value=4,
-        evidence=("arithmetic: names the current spelling, the bank's own parameters, the "
-                  "declaration, or the table that lists every path")),
+        evidence=("arithmetic: names the current spelling, the declaration or the table "
+                  "that lists every path, or points at the bank's own parameters, which the "
+                  "message lists")),
     Row("STAGE_SLOW_DESCENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the findings that name a shallow direction, "
                   "HIGH_CORRELATION and a bound hit; picks no lever and claims no outcome, as "

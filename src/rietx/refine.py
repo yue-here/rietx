@@ -10933,6 +10933,8 @@ class Refinement:
         # the windows this tree itself is read on: its own values', or the
         # fit's where it is a trial of one
         trial._answer_windows = self._answer_windows
+        # the last fit's free set.  A value typed since still counts as that
+        # fit's, and a checkout, which keeps no held list, counts a held row too.
         if cut:                     # else a set_vary made the free set, and no fit
             trial._evaluated_free = tuple(
                 p for p in self._free_paths if p not in self._held)
@@ -13837,20 +13839,24 @@ def _path_hint(path: str, known, instrument=None) -> str:
         # (a texture term, a Stephens or ADP DOF) need not hold this index
         return (f"it is a parameter of {row.name}, which {_owner_words(owner)} "
                 f"does not declare. Declare it with {row.declaration}.")
-    if _asked_of_a_bank(path):
+    if _asked_of_a_bank(path, known):
         return ("it is a constant-wavelength parameter, and a time-of-flight bank "
                 f"carries its role under its own name ({BANK_ROLES}).")
     return did_you_mean(path, known, n=1)
 
 
-def _asked_of_a_bank(unknown: str) -> bool:
-    """Whether an unknown path is a constant-wavelength row that only a bank lacks
+def _asked_of_a_bank(unknown: str, known) -> bool:
+    """Whether an unknown path is a constant-wavelength row asked of a bank
     (:data:`~rietx.params.vector.BANK_ABSENT_PATHS`), so the nearest spelling is
-    no answer: for each of five widths it was ``profile_tof.sig2``."""
+    no answer: for each of five widths it was ``profile_tof.sig2``.
+
+    ``known`` says whether that pattern is a bank, by its ``tzero``.  An X-ray
+    fit asked for a pattern it does not have (``pattern.7.instrument.zero_shift``)
+    misses the same names."""
     parts = unknown.split(".")
-    if parts[0] == "pattern" and len(parts) > 2:
-        parts = parts[2:]
-    return ".".join(parts) in BANK_ABSENT_PATHS
+    scope = parts[:2] if parts[0] == "pattern" else []
+    return (".".join(parts[len(scope):]) in BANK_ABSENT_PATHS
+            and ".".join([*scope, "instrument.source.tzero"]) in known)
 
 
 def _retired_words(current: str) -> str:
@@ -14410,15 +14416,15 @@ def _unknown_path_diagnostics(stage_results: list[StageResult],
     since whatever the plan freed under that name still refines.
 
     **The constant-wavelength rows a time-of-flight bank lacks are told once.**
-    Every structural preset names six of them, so they are one fact about the
-    preset and the bank.
+    Most presets name several of them, so they are one fact about the preset
+    and the bank.
     """
     by_path: dict[str, list[str]] = {}
     for sr in stage_results:
         for path in sr.unknown_paths or ():
             by_path.setdefault(path, []).append(sr.name)
     out = []
-    if bank := [p for p in by_path if _asked_of_a_bank(p)]:
+    if bank := [p for p in by_path if _asked_of_a_bank(p, known)]:
         which = _stage_list(list(dict.fromkeys(
             name for p in bank for name in by_path.pop(p))))
         one = len(bank) == 1
