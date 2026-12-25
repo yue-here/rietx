@@ -153,6 +153,25 @@ with Rietveld. A plan you edited stays as it is.
 no structure to bring back. Add the atoms with `Replace from CIF…`. Both choices
 are greyed in a Le Bail project, whose mode is set in the [Text](gui-guide.md#text) tab.
 
+## Adding, replacing and deleting a phase
+
+In the Refinement window's Parameters tab, each phase's band has a `⋯` menu. Each
+of these items changes one phase and leaves the others alone. Each is one step for
+`⌘Z`.
+
+| Item | What happens |
+|---|---|
+| `Add phase from CIF…` | The CIF's phase goes after the others, with no box ticked. Its scale starts where it best fits what the other phases leave unexplained. A repeated name gets a number, as `Si_2` |
+| `Replace from CIF…` | The CIF's phase takes this one's place. The boxes that were ticked stay ticked, and the scale starts as an added phase's does |
+| `Delete phase` | The phase goes at once. Its ties and restraints go with it, and the status bar names them. The phases after it keep theirs |
+
+Tick the new phase's scale and cell, or run a plan that frees them. Its reflection
+ticks appear with the next run.
+
+A plan that names a phase by its number, as `phases.1.cell.a`, is not rewritten.
+The Console names the entries to check. A CIF that holds several structures is
+refused, naming them. So is a magnetic or modulated phase.
+
 ## Series
 
 N separate refinements chained by a warm start: a temperature ramp, an in-situ

@@ -4394,6 +4394,8 @@ def test_mutating_verbs_refuse_while_a_run_is_in_flight(blocked):
             # the body complaint, or the user debugs the wrong thing
             ("PATCH", "/api/structure", {"structure": {"phases": []}}),
             ("POST", "/api/structure/method", {}),
+            ("POST", "/api/structure/phase", {}),
+            ("POST", "/api/structure/phase/delete", {}),
             ("POST", "/api/export/cif", {}),
             ("GET", "/api/report", None),
             # …and the state refusal outranks "there is no result to apply to",

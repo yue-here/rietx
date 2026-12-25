@@ -719,6 +719,42 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-25** (ghostshift runner, branch `ahead-gui-1225`) — **A proposal, not approved.** A phase
+  can be added to an open project, deleted from it, or replaced alone, from the `⋯` menu on its band.
+  Until now the only item was **Replace from CIF…**, and it removed every other phase. The
+  maintainer has not answered; the build is there so the pictures can be judged. It is one commit
+  and can be dropped alone.
+
+  *Done.*
+  1. Two routes, `POST /api/structure/phase` and `/api/structure/phase/delete`
+     (`session.py:structure_phase`, `structure_phase_delete`, with `gui/phases.py` for what is not a
+     route). Each is one history step through `Refinement.edit`, so ties, holds, restraints and ticks
+     follow their phase by name as they already did.
+  2. The menu: Add phase from CIF… and Delete phase. Replace from CIF… now sends the phase it is on.
+  3. The Structure graph goes back to the first phase when the one it draws is gone.
+
+  *Settled by Claude, under the package's rules and the practice surveyed*
+  (`docs/practice.md` § Adding and removing a phase in an open project).
+  - An added phase has no box ticked, since flags decide what refines (2026-12-23).
+  - Its scale starts at the weighted least-squares fit of the phase to what the others leave. The
+    answer is arithmetic and holds no chosen number. The alternative was the schema's 1.0, GSAS-II's
+    start.
+  - A repeated name gets `_2`. Two phases already alike cannot be told apart, so a delete between
+    them is refused and asks for a rename.
+  - A plan's entry that numbers a phase is left as written, and a warning names it.
+  - The last phase can go. The panel then offers a CIF, as for a project made without one.
+  - A replaced phase keeps the ticks of the rows both have.
+  - A magnetic phase, one with a propagation vector and one with distortion modes are refused, since
+    those areas are Mike's.
+
+  *Measured* (CPD-1H, corundum and fluorite fitted, zincite added; Windows 11, Python 3.12). Rwp is
+  54.63 % before. **Refine ticked** before the new phase is ticked gives 14.47 % from the fitted
+  start. From a start of 1.0 it gives 3997 %, with corundum's scale driven to 0. **Run plan** gives
+  14.23 % from either.
+  `tests/test_gui_phases.py` holds the routes and `tests/test_gui_phases_browser.py` the clicks.
+
+  *Not done.* A list of the phases to reorder or to delete several at once. A phase from a built-in
+  standard, which New project offers.
 - **2026-12-25** (ghostshift runner, branch `gui-page-1225`) — A limit, a restraint's target or a σ
   typed below a value in the Parameters tab was lost when it was closed with Enter, and nothing said
   so. It is kept now. Six smaller faults of the same hunt are fixed with it: rows 1, 3, 8, 9, 10, 11

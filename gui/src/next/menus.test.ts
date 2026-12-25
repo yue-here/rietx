@@ -25,6 +25,8 @@ const OPEN_CHOICES = { rietveld: { available: true, reason: null as string | nul
 let method: any = { phase: 0, method: "rietveld", choices: OPEN_CHOICES };
 const setMethod = vi.fn(async (_phase: number, _m: string): Promise<any> => ({
   structure: STRUCTURE, restored_from: null, ticks: [], plan: null }));
+const putPhase = vi.fn(async (_upload: string, _phase: number | null) => ({ phase: 1, structure: STRUCTURE }));
+const deletePhase = vi.fn(async (_phase: number) => ({ structure: STRUCTURE }));
 const checkAtoms = vi.fn(async (_a: unknown) => ({}));
 const patchInstrument = vi.fn(async (_m: unknown, _label?: string) => ({}));
 
@@ -72,6 +74,9 @@ vi.mock("../api", () => ({
     setMethod: (phase: number, m: string) => setMethod(phase, m),
     symmetry: async () => ({ letters: [] }),
     patchStructure: (s: unknown, label?: string) => patchStructure(s, label),
+    uploadFile: async () => ({ upload: "t1" }),
+    putPhase: (upload: string, phase: number | null) => putPhase(upload, phase),
+    deletePhase: (phase: number) => deletePhase(phase),
     aniso: (p: string, on: boolean) => aniso(p, on),
     patchInstrument: (m: unknown, label?: string) => patchInstrument(m, label),
     instrument: async () => ({ instrument: {
@@ -210,9 +215,40 @@ describe("the Parameters panel's menus", () => {
     await open();
     named("fluorapatite actions")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Replace from CIF…"]);
+    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Replace from CIF…",
+      "Add phase from CIF…", "Delete phase"]);
     // a phase band and the Instrument band carry one each
     expect(document.querySelectorAll(".band button.ib").length).toBe(2);
+  });
+
+  it("adds, replaces and deletes one phase from the band's ⋯ (WP-2378)", async () => {
+    await open();
+    const pick = async (row: string) => {
+      named("fluorapatite actions")!.click();
+      flushSync();
+      named(row)!.click();
+      flushSync();
+      const input = document.querySelector<HTMLInputElement>("input.filepick")!;
+      Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "z.cif")] });
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await settle();
+    };
+    await pick("Add phase from CIF…");
+    expect(putPhase).toHaveBeenLastCalledWith("t1", null);
+    await pick("Replace from CIF…");
+    expect(putPhase).toHaveBeenLastCalledWith("t1", 0);
+    named("fluorapatite actions")!.click();
+    flushSync();
+    named("Delete phase")!.click();
+    await settle();
+    expect(deletePhase).toHaveBeenCalledWith(0);
+    expect(onmoved).toHaveBeenCalledTimes(3);
+    deletePhase.mockRejectedValueOnce(new Error("two phases are named Si"));
+    named("fluorapatite actions")!.click();
+    flushSync();
+    named("Delete phase")!.click();
+    await settle();
+    expect(document.querySelector(".params .bad")!.textContent).toBe("two phases are named Si");
   });
 
   /** Add atom… from the phase band, filled in and sent; the atoms it left */

@@ -1188,7 +1188,8 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
     check("filter menu")
     closes("filter menu")
     page.locator(".band button.ib").first.click()
-    assert items() == ["Rename…", "Add atom…", "Replace from CIF…"], items()
+    assert items() == ["Rename…", "Add atom…", "Replace from CIF…",
+                       "Add phase from CIF…", "Delete phase"], items()
     check("phase menu")
     closes("phase menu")
     page.locator(".band .mbtn.method").first.click()

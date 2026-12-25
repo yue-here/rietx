@@ -4000,6 +4000,29 @@ New lines keep arriving in the meantime. One process writes and every other one 
 No refinement program was found that shows a run another process is doing. The search covered this
 file's entries on TOPAS, GSAS-II and FullProf and no new reading of their manuals.
 
+## Adding and removing a phase in an open project
+
+Surveyed 2026-12-25 for WP-2378, by one runner. The manuals were read as text: TOPAS 5 User's
+Manual, Profex 5 (BGMN) part 2, the EdPCR manual, and VESTA's chapter 6. GSAS-II was read in its
+source on `main`.
+
+| Program | Adding one | Its start | Removing one |
+|---|---|---|---|
+| TOPAS, graphical mode | a menu on the scan: "Add Structure", "Load STR(s)", "Load CIF(s)" (checked (manual)) | the defaults of `STR.DEF` for an empty one; the scale is not stated (checked (manual)) | "Delete Structure" on the phase's own menu (checked (manual)) |
+| TOPAS, launch mode and jEdit | a `str` block typed or inserted from a CIF by the editor's menu (checked (manual)) | what the block says | the block is deleted or commented out (recall) |
+| GSAS-II | Import › Phase, or Data › Add new phase; it asks for a name and for the patterns the phase is in (checked (source and manual)) | scale 1.0, not refined (checked (source): `GSASIImath.SetDefaultDData`); a repeated name gets `_1` (`GSASIIobj.MakeUniqueLabel`) | Data › Delete phase entries, a list to choose from. Its restraints and the constraints that name it go too, and the fit's results are cleared (checked (source): `GSASIIdataGUI.OnDeletePhase`) |
+| FullProf, EdPCR | in Phase Information, "Add a new phase" and "Add a new phase from CIF or SHELX files" (checked (manual)) | not found | "Delete the current phase information" (checked (manual)) |
+| Profex | "Add / Remove Phase…", F8: one dialog with a list to add and a list to remove. A phase already there is skipped (checked (manual)) | the structure file's own | the same dialog (checked (manual)) |
+| VESTA | the Phase tab: add, copy, import (checked (manual)) | — | Delete, in the same list (checked (manual)) |
+
+What they agree on. Every one adds from a file and removes one phase alone. The item is in the
+phase's own menu, or in a list of the phases. None was found to replace every phase from one file.
+None documents a starting scale worked out from the data. An undo of either was not found in the
+manuals of TOPAS or Profex.
+
+A general program with a list of parts, such as Photoshop's layers, deletes at once with the
+Delete key and asks first from its button (Adobe's help pages, checked by a search's extract only).
+
 ## Merging and testing at agent volume
 
 Surveyed 2026-12-22 for WP-2413, at the maintainer's request to ask what teams merging

@@ -107,6 +107,7 @@ from ..viz.packed import Packed
 from . import formula as formula_mod
 from . import method as method_mod
 from . import named_plans, series_store, symmetry
+from . import phases as phases_mod
 from . import recovery as recovery_mod
 from . import series as series_mod
 from .agent import (
@@ -2611,14 +2612,7 @@ class GuiSession:
         if wanted not in method_mod.METHODS:
             raise GuiError(f"unknown method {wanted!r}; expected one of "
                            f"{', '.join(method_mod.METHODS)}", where=["method"])
-        i = _need(body, "phase")
-        if isinstance(i, bool) or not isinstance(i, int):
-            raise GuiError("'phase' is the phase's number, counted from 0",
-                           where=["phase"])
-        if not 0 <= i < len(ref.structure.phases):
-            raise GuiError(f"there is no phase {i} (the model has "
-                           f"{len(ref.structure.phases)})", code="NOT_FOUND",
-                           status=404, where=["phase"])
+        i = self._phase_number(ref, body)
         head = ref._head_id
         row = method_mod.choices(ref.structure, p.doc.mode, p.history, head)[i]
         choice = row["choices"][wanted]
@@ -2677,6 +2671,112 @@ class GuiSession:
         return {"node_id": ref._head_id, "changed": True, "restored_from": source,
                 "ticks": ticks, "plan": plan, "warnings": said, "api_call": call,
                 **self.structure()}
+
+    @staticmethod
+    def _phase_number(ref, body: dict) -> int:
+        """The body's ``phase``, a number the model has."""
+        i = _need(body, "phase")
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise GuiError("'phase' is the phase's number, counted from 0",
+                           where=["phase"])
+        if not 0 <= i < len(ref.structure.phases):
+            raise GuiError(f"there is no phase {i} (the model has "
+                           f"{len(ref.structure.phases)})", code="NOT_FOUND",
+                           status=404, where=["phase"])
+        return i
+
+    def structure_phase(self, body: dict) -> dict:
+        """Add the phase of a staged CIF, or put it in place of one phase.
+
+        ``{"upload": token}`` adds it after the others.  ``{"upload": token,
+        "phase": i}`` replaces phase ``i`` alone.  Either is one ``edit_model``
+        node.  The new phase starts at the scale that best fits what the other
+        phases leave over (:func:`rietx.gui.phases.starting_scale`), and takes a
+        name no other phase has.  An added phase has nothing ticked.  One put in place
+        of another keeps its method, unless that one was a cell with no atoms.
+        """
+        self._require_idle()
+        p = self._need_project()
+        ref, old = p.refinement, p.refinement.structure
+        i = (len(old.phases) if body.get("phase") is None
+             else self._phase_number(ref, body))
+        was = old.phases[i] if i < len(old.phases) else None
+        if was is not None:
+            self._refuse_phase(was, "replace")
+        read = ModelFiles()
+        phase = _as_structure({"upload": _need(body, "upload")}, self.uploads,
+                              files=read).phases[0]
+        self._refuse_phase(phase, "add")
+        phase.name = phases_mod.unlike(
+            phase.name, [ph.name for k, ph in enumerate(old.phases) if k != i])
+        if (was is not None and was.intensities == "pawley"
+                and not method_mod.needs_atoms(was)):
+            phase.intensities = "pawley"
+        structure = old.model_copy(update={
+            "phases": [*old.phases[:i], phase, *old.phases[i + 1:]]}, deep=True)
+        try:
+            scale = phases_mod.starting_scale(p, structure, i)
+        except ValueError as exc:
+            raise GuiError(str(exc), code="MODEL_REFUSED") from None
+        if scale is not None:
+            structure.phases[i].scale.value = scale
+        name, rows = read.read[STRUCTURE_FILE_NOTE]
+        files = ModelFiles()
+        files.add(STRUCTURE_FILE_NOTE, name, rows, i)
+        # this step's list stands in for the earlier files', so theirs join it
+        files.read[STRUCTURE_FILE_NOTE][1].extend(
+            d for d in p.history._file_diagnostics()
+            if not any(w.startswith("instrument") or f"{w}.".startswith(f"phases.{i}.")
+                       for w in d.where))
+        method_was = self._method_now(p)
+        node, said = self._edit(
+            structure=structure, read=files.read,
+            label=(f"added {phase.name} from {name}" if was is None
+                   else f"replaced {was.name} with {phase.name} from {name}"))
+        self._plan_follows(p, method_was)
+        if was is not None and was.restraints:
+            said.append(_restraints_gone(was))
+        return {"node_id": node, "phase": i, "warnings": said, **self.structure()}
+
+    def structure_phase_delete(self, body: dict) -> dict:
+        """Delete phase ``{"phase": i}``, as one ``edit_model`` node.
+
+        The phases after it move down one number, and ``Refinement.edit`` takes
+        their ties, restraints and ticks along by name.  What was on the deleted
+        phase goes, and the answer's ``warnings`` say so.  They also name each
+        glob of the plan that counts phases, which nothing renumbers.  Deleting
+        the last phase leaves a project with none.
+        """
+        self._require_idle()
+        p = self._need_project()
+        ref, old = p.refinement, p.refinement.structure
+        i = self._phase_number(ref, body)
+        gone = old.phases[i]
+        self._refuse_phase(gone, "delete")
+        names = [ph.name for ph in old.phases]
+        if len(set(names)) < len(names) and i < len(names) - 1:
+            # the edit tells phases apart by name; with two alike it goes by
+            # number, and would leave the ties of one on another
+            twice = next(n for n in names if names.count(n) > 1)
+            raise GuiError(f"two phases are named {twice}. Rename one of them, then "
+                           f"delete {gone.name}", code="MODEL_REFUSED",
+                           where=[f"phases.{i}.name"])
+        structure = old.model_copy(update={
+            "phases": [*old.phases[:i], *old.phases[i + 1:]]}, deep=True)
+        was = self._method_now(p)
+        node, said = self._edit(structure=structure, label=f"removed {gone.name}")
+        self._plan_follows(p, was)
+        if gone.restraints:
+            said.append(_restraints_gone(gone))
+        if globs := phases_mod.numbered_globs(p.doc.plan, i):
+            said.append(f"The plan counts phases, and the numbers changed. "
+                        f"Check {', '.join(globs)} in the Plan tab.")
+        return {"node_id": node, "warnings": said, **self.structure()}
+
+    @staticmethod
+    def _refuse_phase(phase, verb: str) -> None:
+        if why := phases_mod.refused(phase, verb):
+            raise GuiError(why, code="MODEL_REFUSED")
 
     @staticmethod
     def _mode_into_model(p: Project, n: int) -> None:
@@ -8310,6 +8410,11 @@ def _typed_cell_structure(payload: dict) -> Structure:
     name = str(payload.get("name") or "").strip()
     return lebail_scaffold(symbol, [cell[k] for k in CELL_NAMES],
                            name=name or "phase")
+
+
+def _restraints_gone(phase) -> str:
+    n = len(phase.restraints)
+    return (f"{n} restraint{'s' if n > 1 else ''} on {phase.name} went with it.")
 
 
 class ModelFiles:

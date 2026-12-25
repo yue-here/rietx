@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Picked } from "./agent";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
 
   /**
    * The Parameters panel at `/next` (WP-2216): `panels/Params.svelte` (WP-2126),
@@ -33,7 +33,8 @@
    *
    * Structural edits live in two menus (the maintainer's ruling of
    * 2026-11-11, WP-2214 rows 121-131): a phase band's ⋯ holds Rename…,
-   * Add atom… and Replace from CIF…, and an atom row's
+   * Add atom…, Replace from CIF…, Add phase from CIF… and Delete phase
+   * (WP-2378), and an atom row's
    * context menu holds Anisotropic ADPs and Delete. A phase's space group and
    * its method are changed on the band, by the word that states each (the
    * maintainer, 2026-12-20, WP-2393). An atom's label and
@@ -888,6 +889,8 @@
   let sgFor = $state<number | null>(null);
   let instrumentOpen = $state(false);
   let cifInput: HTMLInputElement | undefined = $state();
+  /** The phase the picked CIF replaces, or null to add it. */
+  let cifFor: number | null = null;
 
   /** Why a structural edit waits, or "" when it can go. */
   const structuralWait = $derived(busy ? busyWhy
@@ -982,9 +985,12 @@
       return [
         { id: "rename", label: "Rename…", ...gate },
         { id: "add", label: "Add atom…", ...gate },
-        "-",
         { id: "cif", label: "Replace from CIF…", disabled: !!wait,
-          title: wait || "Replace the whole structure, every phase, with a CIF's" },
+          title: wait || "Put a CIF's phase in place of this one" },
+        "-",
+        { id: "addphase", label: "Add phase from CIF…", disabled: !!wait,
+          title: wait || "Add a CIF's phase after the others" },
+        { id: "delphase", label: "Delete phase", ...gate },
       ];
     }
     if (m.kind === "method") return methodRows(methods[m.phase], wait);
@@ -1050,7 +1056,11 @@
                          { id: "z", label: "z", value: "0", mono: true }],
                 send: (v) => addAtom(phase, v) };
       } else if (id === "cif") {
-        cifInput?.click();
+        pickCif(phase);
+      } else if (id === "addphase") {
+        pickCif(null);
+      } else if (id === "delphase") {
+        void deletePhase(phase);
       }
       return;
     }
@@ -1213,21 +1223,47 @@
     void switchMethod(Number(phase), method as Method);
   }
 
-  /** Replace from CIF…: the whole structure, in one node (today's verb). */
-  async function replaceFromCif(event: Event) {
+  function pickCif(phase: number | null) {
+    cifFor = phase;
+    cifInput?.click();
+  }
+
+  /** Add phase from CIF… and Replace from CIF…: one phase, in one node. An
+   *  added one goes last, so its band is brought into view. */
+  async function takeCif(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
     try {
       const preview = await api.uploadFile("cif", file);
-      await api.patchStructure({ upload: preview.upload }, `structure from ${file.name}`);
-      say("call", `ref.edit(structure=structure_from_cif(${JSON.stringify(file.name)}))`, null);
+      const answer = await api.putPhase(preview.upload, cifFor);
+      const read = `structure_from_cif(${JSON.stringify(file.name)}).phases[0]`;
+      say("call", cifFor === null ? `structure.phases.append(${read})  # ref.edit(structure=…)`
+        : `structure.phases[${cifFor}] = ${read}  # ref.edit(structure=…)`,
+        structureScript(answer.structure));
       refusal = "";
       await landed();
+      if (cifFor === null) {
+        await tick();
+        jumpTo(`phases.${answer.phase}`);
+      }
     } catch (exc) {
       refusal = (exc as Error).message;
     } finally {
       input.value = "";
+    }
+  }
+
+  /** Delete phase acts at once, as an atom's Delete does: undo brings it back. */
+  async function deletePhase(phase: number) {
+    try {
+      const answer = await api.deletePhase(phase);
+      const echo = `del structure.phases[${phase}]  # ref.edit(structure=…)`;
+      say("call", echo, structureScript(answer.structure));
+      refusal = "";
+      await landed();
+    } catch (exc) {
+      refusal = (exc as Error).message;
     }
   }
 
@@ -2693,7 +2729,7 @@
   <div class="scroller" bind:this={scroller} onscroll={scrolled} style:--inkw="{inkWidth + 1}ch">
     {#if structure && !(structure.phases ?? []).length && rows.length}
       <p class="muted pad">No phase yet. <button class="link" disabled={!!structuralWait}
-        onclick={() => cifInput?.click()} title="Read a phase from a CIF">Add one from a CIF…</button></p>
+        onclick={() => pickCif(null)} title="Read a phase from a CIF">Add one from a CIF…</button></p>
     {/if}
     {#if loading && !rows.length}
       <p class="muted pad">Loading the table…</p>
@@ -2736,7 +2772,7 @@
           {#if section.kind === "phase"}
             <button class="ib" aria-label="{section.title} actions" aria-haspopup="menu"
               aria-expanded={menu?.kind === "phase" && menu.phase === phaseOf(section)}
-              title="Rename, add an atom, replace from a CIF"
+              title="Rename, replace or delete this phase, or add another"
               onclick={(e) => toggleMenu({ kind: "phase", phase: phaseOf(section),
                 at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
           {:else if section.kind === "instrument"}
@@ -2792,8 +2828,8 @@
     onchanged={() => void landed()} onclose={() => (sgFor = null)} />
 {/if}
 
-<input type="file" accept=".cif" class="filepick" bind:this={cifInput} onchange={replaceFromCif}
-  tabindex="-1" aria-hidden="true" title="Replace the phase with one from a CIF" />
+<input type="file" accept=".cif" class="filepick" bind:this={cifInput} onchange={takeCif}
+  tabindex="-1" aria-hidden="true" title="Read a phase from a CIF" />
 
 {#if editor}
   <input class="editor" class:mono={!nameOpen} class:fx={formulaOn} bind:this={editorInput} bind:value={editorText}

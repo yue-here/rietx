@@ -337,6 +337,10 @@ export const api = {
    *  a client drops. */
   patchInstrument: (instrument: unknown, label?: string): Promise<InstrumentEdit> =>
     call("PATCH", "/api/instrument", { instrument, label }),
+  /** Add a staged CIF's phase, or put it in place of phase `phase` alone. */
+  putPhase: (upload: string, phase: number | null) =>
+    call("POST", "/api/structure/phase", { upload, phase }),
+  deletePhase: (phase: number) => call("POST", "/api/structure/phase/delete", { phase }),
   /** Opt one atom into anisotropic ADPs.  Its own verb because both directions
    *  are physics (the isotropic tensor is not Uiso·δ, and U_eq weights by the
    *  metric) and a client that computed either would get non-orthogonal cells

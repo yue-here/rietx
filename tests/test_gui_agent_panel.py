@@ -34,6 +34,7 @@ from rietx.project import Project
 from rietx.strategy.staged import Stage
 from tests.test_gui_agent_modes import _edit, _head, fitted, window  # noqa: F401
 from tests.test_gui_peaks import _answer, _candidate
+from tests.test_gui_phases import CIFS
 from tests.test_gui_server import Client
 
 pytestmark = pytest.mark.xdist_group("gui-agent")
@@ -287,6 +288,9 @@ COMMITS = {
     ("POST", "/api/structure/position"): lambda s: {
         "atom": "phases.0.atoms.O5", "xyz": [0.33, 0.48, 0.25]},
     ("POST", "/api/structure/method"): lambda s: {"phase": 0, "method": "pawley"},
+    ("POST", "/api/structure/phase"): lambda s: {"upload": s.upload(
+        "cif", filename="corundum.cif", data=CIFS["corundum"].encode())["upload"]},
+    ("POST", "/api/structure/phase/delete"): lambda s: {"phase": 0},
     ("POST", "/api/structure/symmetry"): lambda s: {
         "phase": 0, "space_group": "P 63", "cell": None},
     ("POST", "/api/index/adopt"): lambda s: {"candidate": 0},

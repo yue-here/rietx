@@ -551,7 +551,7 @@ removed, or the geometry, is offered on a menu.
 | | the method, `Rietveld` or `Pawley` | [Switching a phase](gui-workflows.md#switching-a-phase-between-rietveld-and-pawley) |
 | a phase band's `⋯` | `Rename…` | renames the phase |
 | | `Add atom…` | a label, a species and x, y, z |
-| | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
+| | `Replace from CIF…`, `Add phase from CIF…`, `Delete phase` | [one phase in, out or changed](gui-workflows.md#adding-replacing-and-deleting-a-phase), the others left alone |
 | an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
 | | `Delete` | deletes the atom; so does `Delete` on a selected row |
 | the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |

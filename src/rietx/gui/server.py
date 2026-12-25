@@ -305,6 +305,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/structure/aniso"): lambda s, q, b: s.structure_aniso(b),
     # one phase between Rietveld and Pawley (WP-2393)
     ("POST", "/api/structure/method"): lambda s, q, b: s.structure_method(b),
+    # one phase in from a staged CIF, or out (WP-2378)
+    ("POST", "/api/structure/phase"): lambda s, q, b: s.structure_phase(b),
+    ("POST", "/api/structure/phase/delete"):
+        lambda s, q, b: s.structure_phase_delete(b),
     # a typed coordinate, projected onto the site's DOFs (WP-1215) — a
     # ``set_value`` node rather than a model edit, since a position reaches
     # theta as displacements and changes nothing the table *contains*

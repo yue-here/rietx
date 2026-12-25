@@ -216,7 +216,11 @@
     },
     (exc) => {
       ready = true;
-      if (exc instanceof ApiError && (exc.empty || exc.code === "NOT_FOUND")) {
+      if (exc instanceof ApiError && exc.code === "NOT_FOUND" && phase > 0) {
+        phase = 0;           // the phase drawn was deleted, or its adding undone
+        clearChemistry();
+        selected = null;
+      } else if (exc instanceof ApiError && (exc.empty || exc.code === "NOT_FOUND")) {
         geo = null;
         error = previewError = "";
         previewShown = false;
