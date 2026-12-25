@@ -197,7 +197,7 @@ if cell is None:
     ...                        # read confidence_caveats; do NOT take candidates[0]
 
 phase = rietx.indexing.structure_from_candidate(cell)  # dummy atom, lattice group
-result = rietx.refine(data, phase, instrument, mode="pawley")
+result = rietx.refine(data, phase, instrument, mode="pawley", plan="pawley_default")
 
 screen = rietx.determine_extinction_symbol(data, cell, instrument)
 klass  = screen.best_or_none()          # an extinction *class*, never one group

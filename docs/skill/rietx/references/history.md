@@ -94,11 +94,12 @@ settle — **which of a held and a free parameter is physical** (§4 rule 13):
 
 ```python
 rows = [e for e in report.identifiability.exchanges if e.partner_significance]
-finding = max(rows, key=lambda e: e.partner_significance)   # read its r2 too
-swap = rx.report.compare_rivals(ref, data, finding)   # two branch fits
-for r in swap.rivals:                # [0] frees the held one, [1] the partner
-    print(r.freed_path, r.chi2, r.rwp, r.freed_value, r.freed_esd, r.n_free)
-print(swap.chi2_ratio)               # < 1 ⇒ the parameter the fit HELD wins
+if rows:                             # often empty: no held row trades with a free one
+    finding = max(rows, key=lambda e: e.partner_significance)   # read its r2 too
+    swap = rx.report.compare_rivals(ref, data, finding)   # two branch fits
+    for r in swap.rivals:            # [0] frees the held one, [1] the partner
+        print(r.freed_path, r.chi2, r.rwp, r.freed_value, r.freed_esd, r.n_free)
+    print(swap.chi2_ratio)           # < 1 ⇒ the parameter the fit HELD wins
 ```
 
 Three things about it, and each is deliberate. It runs each rival **alone**
