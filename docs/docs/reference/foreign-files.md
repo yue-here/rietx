@@ -179,11 +179,11 @@ The names `to_joint` and `FullProfJoint` may change.
 |---|---|
 | `FullProfJoint.structure` | one `Structure` per pattern, with the same phases and atoms in each |
 | `FullProfJoint.instruments` | one `Instrument` per pattern |
-| `FullProfJoint.declare` | the [`Declaration`](joint.md#shared-parameters). It refines a phase's cell per pattern where the file states different cell values or codewords for the patterns |
+| `FullProfJoint.declare` | the [`Declaration`](joint.md#shared-parameters). It refines a cell parameter per pattern where the file states different values or codewords for the patterns, with those the space group ties to it |
 | `FullProfJoint.weights` | the `W_PAT` weights divided by their mean, or `None` where they are equal. FullProf normalises them too, so only their ratios matter |
 
 A phase that the file leaves out of a pattern (`JCONTR = 0`) has a scale of 0 there, held, and [`FULLPROF_PHASE_NOT_IN_PATTERN`](diagnostics-projects.md#fullprof_phase_not_in_pattern) names it.
-Where one codeword ties part of a cell across patterns and the rest of the cell differs, the whole cell is refined per pattern, and [`FULLPROF_TIE_DROPPED`](diagnostics-projects.md#fullprof_tie_dropped) says so.
+A scale, a March r or a cell parameter refined per pattern loses a codeword that tied it across patterns, and [`FULLPROF_TIE_DROPPED`](diagnostics-projects.md#fullprof_tie_dropped) names it.
 The fitted ranges and excluded regions stay on `model.patterns[N]`.
 `phase=` takes one name for every pattern, or a list with one per pattern.
 

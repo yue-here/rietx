@@ -1723,30 +1723,29 @@ ROWS: tuple[Row, ...] = (
                   "stated (tests/test_projects_fullprof_instrument.py::"
                   "test_a_moved_bound_and_a_raised_w_are_reported)"),
         grounds=("The value is the file's and is held, so a moved bound is idle until a "
-                 "stage frees the parameter. Dissenter: a caller who set the bound from "
-                 "a calibration and would rather be refused; the message gives the old "
-                 "bound so they can restore it."),
+                 "stage frees the parameter, and the message gives the old bound to "
+                 "restore. No refiner would drop the file's value for it."),
         response="info",
         responds=("nothing, unless a later stage frees the parameter: the widened bound "
                   "is then its box")),
     Row("FULLPROF_INSTRUMENT_DIFFERS", "code", tier=1, ambiguity=1,
         evidence=("warning; a record of what a read could not carry: "
-                  "io.projects.fullprof.to_instrument, one per term of the file's "
-                  "calculated pattern the returned instrument computes differently. "
-                  "S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
-                  "otherwise, 3.6 % of the largest peak against FullProf 8.20 (WP-2378). "
-                  "muR: not 0 and not the caller's "
-                  "mu_r. Acts on nothing"),
+                  "io.projects.fullprof.to_instrument, for the two terms it does not carry "
+                  "exactly. S_L or D_L not 0: the same Finger-Cox-Jephcoat model computed "
+                  "otherwise, 3.6 % of the largest peak against FullProf 8.20 on one "
+                  "example at S/L 0.03 and H/L 0.02 (WP-2378), more above AsyLim. "
+                  "muR differing from the caller's mu_r, a 0 in either included. Reported "
+                  "and never set, since FullProf's absorption factor has not been held "
+                  "against rietx's. Acts on nothing"),
         response="warning",
-        responds=("before quoting Biso or a phase fraction, set the named instrument field "
-                  "to the value in the message, or, for the axial terms, refine them "
-                  "against the data"),
+        responds=("before quoting Biso or a phase fraction, set mu_r on a capillary to the "
+                  "specimen's value, or, for the axial terms, refine them against the data"),
         scope=("all",)),
     Row("FULLPROF_PHASE_NOT_IN_PATTERN", "code", tier=1, ambiguity=1,
         evidence=("info; a record of what a build did: io.projects.fullprof.to_joint, one "
                   "per phase and pattern with JCONTR = 0 (FullProf manual p. 89: the phase "
                   "does not contribute to that pattern), whose copy of the phase gets a "
-                  "scale of 0, held. A joint fit has one phase list, so a scale of 0 is "
+                  "scale of 0, held, with its own March r and per-pattern cell. A joint fit has one phase list, so a scale of 0 is "
                   "the file's own model stated in it (tests/"
                   "test_projects_fullprof_instrument.py::"
                   "test_a_phase_a_pattern_leaves_out_stays_out_of_the_fit)"),
@@ -1970,8 +1969,8 @@ ROWS: tuple[Row, ...] = (
         scope=("all",)),
     Row("FULLPROF_TIE_DROPPED", "code", tier=1, ambiguity=1,
         evidence=('read the four sites, three in fullprof.to_structure and one in to_joint (a codeword '
-                  'tying part of a cell across patterns whose other cell values differ, so the '
-                  'whole cell is refined per pattern): a codeword tie the '
+                  'tying a scale, a March r or a cell parameter the patterns state apart, each of '
+                  'which the joint call refines per pattern): a codeword tie the '
                   'Structure cannot hold is not carried. Arm 1 (dropped_ties) fires only under '
                   "drop_parameter_ties=True (default False, the caller's declared choice); arm 2 "
                   '(recoverable_ties) a cross-atom tie the caller can restore in one unambiguous tie_equal '
@@ -1981,7 +1980,9 @@ ROWS: tuple[Row, ...] = (
                   'dropped '
                   '(tests/test_projects_fullprof.py::test_an_ambiguous_cross_atom_tie_still_refuses)'),
         grounds=('The Structure has no tie field, so a loss is forced by the model and each arm '
-                 'names the restoring call.'),
+                 'names the restoring call. to_joint keeps the joint call\'s per-pattern default, '
+                 'since a shared path needs one starting value in every pattern, and names '
+                 'Declaration.shared.'),
         response="warning",
         responds=("re-declare the tie before quoting the cell, coordinate, Biso or occupancy it "
                   "held")),
@@ -15289,7 +15290,7 @@ ROWS: tuple[Row, ...] = (
     Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=4,
         evidence=('read the four sites: three in fullprof.to_structure name the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= for a '
-                  'signed group), and to_joint names the declaration to leave the cell out of; the DOF-path rule is tested '
+                  'signed group), and to_joint names Declaration.shared; the DOF-path rule is tested '
                   '(test_a_recoverable_coordinate_tie_restores_on_the_dof_path)')),
     Row("GEOMETRY_UNSTATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field, the radius bragg_brentano needs and the three "

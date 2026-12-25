@@ -410,8 +410,8 @@ To measure a size, [calibrate the instrument on a standard](../guides/calibrate.
 
 [`FULLPROF_INSTRUMENT_DIFFERS`](diagnostics-projects.md#fullprof_instrument_differs) names a term the instrument computes differently from the file.
 FullProf computes the axial asymmetry of `S_L` and `D_L` its own way, and only below its `AsyLim` angle.
-On FullProf's fluorapatite example the two calculations differ by up to 3.6 % of the largest peak.
-The file's absorption `muR` is reported and the `mu_r` of the instrument you pass is kept.
+On FullProf's fluorapatite example (`S_L` 0.03, `D_L` 0.02) the two calculations differ by 3.6 % of the largest peak, and by more at wider slits.
+Where the file's absorption `muR` and the `mu_r` of the instrument you pass differ, the difference is reported and yours is kept.
 
 `dataset=` picks one pattern of a multi-pattern file, counted from 0.
 `phase=` names the phase whose widths to read.

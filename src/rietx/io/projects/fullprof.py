@@ -5518,8 +5518,8 @@ def to_instrument(model: FullProfModel, instrument, *,
     diagnostics
         A list that gets one ``FULLPROF_PROFILE_ADJUSTED`` (``info``) per
         value the read raised or widened a bound for, and
-        one ``FULLPROF_INSTRUMENT_DIFFERS`` (``warning``) per term of the
-        file's calculated pattern that the returned instrument computes
+        one ``FULLPROF_INSTRUMENT_DIFFERS`` (``warning``) for the axial terms
+        and for ``muR``, where the returned instrument computes the file's
         differently. ``None`` reads silently and returns the same instrument.
 
     Notes
@@ -5546,8 +5546,9 @@ def to_instrument(model: FullProfModel, instrument, *,
       1 + tan²θ), and the Lorentzian letters swap: ``x`` = Y and ``y`` = X;
     - ``axial_sl`` and ``axial_hl``, FullProf's ``S_L`` and ``D_L`` (Finger,
       Cox & Jephcoat 1994, J. Appl. Cryst. 27, 892-900);
-    - on a Bragg-Brentano instrument, a non-zero ``SyCos`` as
-      ``sample_displacement`` and ``SySin`` as ``sample_transparency``, the
+    - on a Bragg-Brentano instrument, ``SyCos`` as ``sample_displacement`` and
+      ``SySin`` as ``sample_transparency`` (each left to the plan where both
+      the file and the instrument have 0), the
       inverse of what :func:`write_fullprof_pcr` writes (manual eqs 3.37 and
       3.38).
 
@@ -5659,10 +5660,12 @@ def to_instrument(model: FullProfModel, instrument, *,
     hold("profile.y", "X", widths["y"])
     hold("geometry.axial_sl", "S_L", s_l)
     hold("geometry.axial_hl", "D_L", d_l)
-    if sycos:
+    if sycos or (geometry.kind == "bragg_brentano"
+                 and geometry.sample_displacement.value):
         hold("geometry.sample_displacement", "SyCos", -sycos * math.pi / 180.0
-             * float(geometry.goniometer_radius_mm) / 2.0)
-    if sysin:
+             * float(geometry.goniometer_radius_mm) / 2.0 + 0.0)
+    if sysin or (geometry.kind == "bragg_brentano"
+                 and geometry.sample_transparency.value):
         hold("geometry.sample_transparency", "SySin", -sysin * math.pi / 180.0)
     if diagnostics is not None:
         diagnostics.extend(_differs(view, out, s_l, d_l, where))
@@ -5671,7 +5674,8 @@ def to_instrument(model: FullProfModel, instrument, *,
 
 def _differs(view: FullProfModel, out, s_l: float, d_l: float,
              where: str) -> list[Diagnostic]:
-    """One report per term of the file's pattern ``out`` computes differently."""
+    """One report per axial or absorption term of the file ``out`` computes
+    differently, the two this reader does not carry exactly."""
     found: list[tuple[str, str, float]] = []
     if s_l or d_l:
         limit = float(view.pattern["asylim"])
@@ -5679,14 +5683,18 @@ def _differs(view: FullProfModel, out, s_l: float, d_l: float,
             f"S_L = {s_l:g} and D_L = {d_l:g} are set, and FullProf computes "
             f"the same Finger-Cox-Jephcoat asymmetry its own way, below 2θ = "
             f"AsyLim = {limit:g}° only, where rietx applies it at every angle. "
-            f"Peak heights differ: by up to 3.6 % of the largest peak on "
-            f"FullProf's fluorapatite example"), s_l))
+            f"Peak heights differ: by 3.6 % of the largest peak on FullProf's "
+            f"fluorapatite example at S_L = 0.03 and D_L = 0.02, and by more at "
+            f"wider slits and above AsyLim"), s_l))
     mur = float(view.pattern["mur"])
-    if mur and mur != (out.geometry.mu_r or 0.0):
+    if mur != (out.geometry.mu_r or 0.0):
+        capillary = out.geometry.kind == "debye_scherrer"
         found.append(("instrument.geometry.mu_r", (
             f"muR = {mur:g} is the file's absorption correction, and the "
-            f"instrument passed has mu_r = {out.geometry.mu_r}, which is kept"),
-            mur))
+            f"instrument passed has mu_r = {out.geometry.mu_r}, which is kept. "
+            + ("Set mu_r where the file's value is the specimen's" if capillary
+               else f"rietx has mu_r on a debye_scherrer geometry only, and "
+                    f"this one is {out.geometry.kind!r}")), mur))
     return [Diagnostic(level="warning", code="FULLPROF_INSTRUMENT_DIFFERS",
                        where=[path], value=value, message=f"{where}: {message}.")
             for path, message, value in found]
@@ -5706,7 +5714,7 @@ class FullProfJoint:
     structure: list
     #: one :class:`~rietx.schemas.Instrument` per pattern
     instruments: list
-    #: the :class:`~rietx.schemas.Declaration`: each phase's cell per pattern
+    #: the :class:`~rietx.schemas.declaration.Declaration`: a phase's cell parameters per pattern
     #: where the file refines or states it per pattern, and the call's own
     #: defaults for the rest
     declare: object
@@ -5755,12 +5763,13 @@ def to_joint(model: FullProfModel, instruments, *,
     ``scale`` 0, and that pattern's own parameters of it are held
     (``vary=False``), so no plan frees them.
 
-    The atoms are shared, as in the file. A phase's cell is shared where every
-    pattern it contributes to states the same values and codewords. Otherwise
-    ``declare`` refines it per pattern, and ``FULLPROF_TIE_DROPPED`` reports a
-    codeword that tied part of it across patterns. Scale, preferred
-    orientation and every instrument term are per pattern, the joint call's own
-    default.
+    The atoms are shared, as in the file. A cell parameter is shared where
+    every pattern the phase contributes to states one value and one codeword
+    for it. Otherwise ``declare`` refines it per pattern, with those the space
+    group ties to it. Scale, preferred orientation and every instrument term
+    are per pattern, the joint call's own default. ``FULLPROF_TIE_DROPPED``
+    reports a codeword that ties a per-pattern cell parameter, scale or March r
+    across patterns.
 
     ``W_PAT`` weighs each pattern's χ² in FullProf's sum (manual eq. 3.4), and
     FullProf normalises the weights to sum to 1, so only their ratios matter.
@@ -5775,6 +5784,7 @@ def to_joint(model: FullProfModel, instruments, *,
     pattern adds to every atom's B), and an isotope one neutron pattern gives
     a scattering length and another uses without one.
     """
+    from ...crystallography.symmetry import cell_constraints
     from ...schemas.declaration import Declaration
 
     where = model.path or "<model>"
@@ -5839,30 +5849,37 @@ def to_joint(model: FullProfModel, instruments, *,
         mine = {k: (ph, built[k].phases[at])
                 for k, view in enumerate(model.patterns)
                 for at, ph in enumerate(view.phases) if ph.index == i + 1}
-        cells = [{key: (v.value, v.code) for key, v in ph.cell.items()}
-                 for ph, _ in mine.values()]
-        split = any(cell != cells[0] for cell in cells[1:])
-        if split:
-            per_pattern.append(f"phases.{i}.cell.*")
-            tied = []
-            for key in cells[0]:
-                numbers = [cell[key][1].number for cell in cells if cell[key][1]]
-                if len(set(numbers)) < len(numbers):
-                    tied.append(key)
-            if tied and diagnostics is not None:
-                diagnostics.append(Diagnostic(
-                    level="warning", code="FULLPROF_TIE_DROPPED",
-                    where=[f"phases.{i}.cell.{key}" for key in tied],
-                    message=(f"{where}: one codeword ties cell "
-                             f"{', '.join(tied)} of phase "
-                             f"{next(iter(mine.values()))[0].name!r} across "
-                             f"patterns, and other cell values or codewords "
-                             f"differ between them, so the whole cell is "
-                             f"refined per pattern without that tie."),
-                    suggestion="Leave the cell out of declare.per_pattern to "
-                               "share it, after giving every structure the "
-                               "same cell."))
         stand_in = next(iter(mine.values()))
+        terms = {f"cell.{key}": [ph.cell[key] for ph, _ in mine.values()]
+                 for key in _CELL_COLUMNS}
+        split = {key for key in _CELL_COLUMNS
+                 if len({(v.value, v.code) for v in terms[f"cell.{key}"]}) > 1}
+        ties = cell_constraints(resolve_group(
+            stand_in[1].space_group, stand_in[1].symmetry_operations)).ties
+        split |= {key for key in _CELL_COLUMNS
+                  if {ties.get(key, key)} & {ties.get(k, k) for k in split}}
+        per_pattern += [f"phases.{i}.cell.{key}" for key in _CELL_COLUMNS
+                        if key in split]
+        own = {f"cell.{key}": terms[f"cell.{key}"] for key in _CELL_COLUMNS
+               if key in split}
+        own["scale"] = [ph.profile.get("scale") for ph, _ in mine.values()]
+        if stand_in[1].preferred_orientation is not None:
+            own["preferred_orientation.r"] = [
+                ph.profile.get("pref1") for ph, _ in mine.values()]
+        tied = []
+        for path, values in own.items():
+            numbers = [v.code.number for v in values if v and v.code]
+            if len(set(numbers)) < len(numbers):
+                tied.append(f"phases.{i}.{path}")
+        if tied and diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="warning", code="FULLPROF_TIE_DROPPED", where=tied,
+                message=(f"{where}: one codeword ties {', '.join(tied)} of "
+                         f"phase {stand_in[0].name!r} across patterns, and "
+                         f"each pattern refines its own here."),
+                suggestion="To refine one value for every pattern, start every "
+                           "structure at one value and list the path in "
+                           "Declaration.shared, out of per_pattern."))
         for k in range(n):
             if k in mine:
                 phases[k].append(mine[k][1])
@@ -5871,9 +5888,8 @@ def to_joint(model: FullProfModel, instruments, *,
             absent.scale.value, absent.scale.vary = 0.0, False
             if absent.preferred_orientation is not None:
                 absent.preferred_orientation.r.vary = False
-            if split:
-                for key in _CELL_COLUMNS:
-                    getattr(absent.cell, key).vary = False
+            for key in split:
+                getattr(absent.cell, key).vary = False
             phases[k].append(absent)
             if diagnostics is not None:
                 diagnostics.append(Diagnostic(

@@ -1,6 +1,6 @@
 # WP-2058 — the FullProf `.pcr` reader takes three control flags, `Jbt ±10` and `NPATT`
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — F1, F2, F3a merged; `More` and `Str = 1` read on branch `pcr-joint-1225`; F3b (the joint build) next
+Milestone: unscheduled · Status: 🔄 2026-12-25 — F1, F2, F3a merged; `More`, `Str = 1`, `to_instrument` and the joint build on branch `pcr-build-1225`; two names and the FullProf comparison open
 Track: Coming from another code
 Depends on: — (#193 for TOF patterns, fenced)
 Priority: P3 2026-10-26 — a reader with a workaround (rebuild the model by hand); none of FullProf's 94 example `.pcr` files reads today, and a contributor's dataset needs F2 and F3
@@ -131,10 +131,12 @@ bounds, or a report only.
   2026-12-20: split from F3 by the session that did it. Checked against the July 2001 manual and a public joint neutron and X-ray PbSO4 file a later FullProf wrote (`enhantica/edi`, BSD-3), which reads in both patterns. Nuclear phases only in this layout (`Jbt ≠ 0`, `Nvk`, `More` refused by name in it).
 - [x] F3a, second part: `More` (LINE 19-1, LINES 20 to 21-2) and `Str = 1` (LINES 36 to 38) on a nuclear phase, in both layouts.
   2026-12-25: from the July 2001 manual, checked against public files; handover log.
-- [ ] F3b: the joint build — `W_PAT` to `weights`, `JCONTR = 0` per the 2026-11-16 settlement, per-pattern sample and orientation terms declared per pattern (`Declaration`, WP-2300; the WP's `SharingMap.per_histogram` is that now) with an info diagnostic. `refine_multi`/`MultiHistogramRefinement` are `refine_joint`/`JointRefinement` since v1.14, and `refine_joint` takes one `Structure` per pattern (WP-1325), which `dataset=N` gives, except that a `JCONTR = 0` phase is absent from its pattern's `Structure` while `refine_joint` needs the same phases in every pattern (`params/multi.py`), so F3b adds it back at a held zero scale. Open before it: whether this reader returns instruments at all (handover 2026-12-20).
+- [x] F3b: the joint build — `W_PAT` to `weights`, `JCONTR = 0` per the 2026-11-16 settlement, per-pattern sample and orientation terms declared per pattern (`Declaration`, WP-2300; the WP's `SharingMap.per_histogram` is that now) with an info diagnostic. `refine_multi`/`MultiHistogramRefinement` are `refine_joint`/`JointRefinement` since v1.14, and `refine_joint` takes one `Structure` per pattern (WP-1325), which `dataset=N` gives, except that a `JCONTR = 0` phase is absent from its pattern's `Structure` while `refine_joint` needs the same phases in every pattern (`params/multi.py`), so F3b adds it back at a held zero scale. Open before it: whether this reader returns instruments at all (handover 2026-12-20).
+  2026-12-25: `fullprof.to_joint`, with `fullprof.to_instrument` for the instruments; handover log. The name `to_joint` and its result's, `FullProfJoint`, wait on Yue.
 - [ ] Tests: per flag, a synthetic file reading to the same `Structure` as its zero-flag twin apart from the stated field, and a wrong `Nre` line count refused; F2's `Jbt 0` + `Jbt 1` pair against one `Jbt 10` and one `Jbt −10` phase, moments equal to 1e-12 in crystal axes, and a flipped moment changing `predict()`; F3's two-pattern file (X-ray CW + neutron CW) whose per-histogram `predict()` equals the two single-pattern files read alone; FullProf black-box comparisons where the oracle runs. Re-run the example census and record the new first-refusal table.
-- [ ] `_audit` rows and `help.py` entries for each new code; `io/CLAUDE.md`'s `.pcr` notes; `docs/practice.md` survey.
-- [ ] Skill: a reference row for each new diagnostic code in the foreign-files reference, and the `refine_multi` route for a read `NPATT` file; the body needs nothing.
+  2026-12-25: all but two parts done. Open: the FullProf black-box comparison and the example census, where the program and its files are.
+- [x] `_audit` rows and `help.py` entries for each new code; `io/CLAUDE.md`'s `.pcr` notes; `docs/practice.md` survey.
+- [x] Skill: a reference row for each new diagnostic code in the foreign-files reference, and the `refine_multi` route for a read `NPATT` file; the body needs nothing.
 
 ## Acceptance
 
@@ -156,6 +158,34 @@ outside the new scope still refuses by name.
 - Issue #1066; companions #1063 (mCIF), #1068 (single crystal), #193 (TOF).
 
 ## Handover log
+
+- **2026-12-25** (ghostshift runner, branch `pcr-build-1225` on `pcr-joint-1225`, no PR of its own) — A user can now take a FullProf file's instrument and its joint refinement into rietx. `fullprof.to_instrument(model, instrument, dataset=, phase=)` reads the wavelengths, zero, polarisation, axial terms and `Npr = 7` widths into an instrument they pass, and holds each. `fullprof.to_joint(model, instruments)` builds what `refine_joint` takes from a constant-wavelength `NPATT` file. Of the public `.pcr` patterns, 10 read through `to_instrument`. Most refusals are for `Asy1` to `Asy4` or a peak shape other than `Npr = 7`.
+
+  *Evidence.* The widths are the July 2001 manual's eqs 3.24 and 3.25, checked over a grid of 2θ against the manual's formula written out in the test, and against a calculated peak's position and width. Exchanging X and Y back, or the sign of `Zero`, fails those tests. A two-pattern file (neutron and X-ray) predicts, per pattern, what its two single-pattern files do. A written instrument reads back, polarisation, displacement and transparency included. In a joint fit no plan frees the absent phase's scale, and neither `PHASE_UNCONSTRAINED` nor `PHASE_HELD_IN_PATTERNS` fires, which the 2026-11-16 settlement asked. No FullProf run was made here.
+
+  *Settled by Claude under Rule 5, Convention, after a blind check:* the `.pcr` reader gets the call the TOPAS reader has, `to_instrument`. The settlement is the shift lead's.
+
+  *Settled by Claude, each after a blind `decision-check`* (evidence and options, no pick; it had seen one of the picks for (D)). It agreed except where said.
+  (A) The file's polarisation is written, held (manual eq. 3.26). Grounds: Rule 5, *Convention*, since the `.prm` and `.instprm` readers write theirs and the `.pcr` writer writes it out. The first build kept the caller's and warned; the checker dissented and was right. It also asked for an info note where the value replaces the caller's; none is given, as none is for a wavelength.
+  (B) An isotope one neutron pattern names carries to the X-ray patterns. A second neutron pattern that uses the token without its own LINE 12 is refused in the joint build, because FullProf runs a bare token at natural abundance. The first build carried it everywhere; the checker corrected it. Not known: whether FullProf shares LINE 12 between patterns.
+  (C) `Asy1` to `Asy4` other than 0 are refused with the edit. Alternative: read with a warning, which no one sees without `diagnostics=`.
+  (D) `S_L` and `D_L` are set and warned about: the same model computed differently, 3.6 % of the largest peak on one example (WP-2378). `muR` is reported and the caller's `mu_r` kept, since no mapping is measured.
+  (E) `SyCos` and `SySin` read on Bragg-Brentano, the inverse of the writer, and are refused elsewhere. Alternative: drop them with a warning.
+  (F) A size or strain model whose parameters are all 0 reads. Alternative: refuse the model by its number.
+  (G) `to_joint` returns a named result with a field per `refine_joint` argument. Grounds: Rule 4, *A new API*. Alternative: the Goal's four-part tuple.
+  (H) A cell parameter is shared where every pattern states one value and one codeword for it, and is refined per pattern otherwise, with those the space group ties to it. The first build split the whole cell, which the decision check accepted; the generality review showed that this dropped ties `Declaration` can hold.
+  (I) `W_PAT` is divided by its mean, so equal weights and `None` are one case. Alternative: pass it as written, which changes the pull of restraints with the author's scale.
+  (J) `Bov` other than 0 is refused in the joint build. Alternative: add it to each atom's B.
+  (K) An absent phase's own per-pattern terms (March r, a cell refined per pattern) are held with its scale. Alternative: hold the scale alone.
+  (L) A codeword that ties a per-pattern scale, March r or cell parameter across patterns is reported (`FULLPROF_TIE_DROPPED`), naming `Declaration.shared`. Grounds: the joint call's own default is per pattern. Alternative: declare it shared, which needs one starting value.
+
+  *Generality review* (the `generality-review` agent): the two info rows hold. `FULLPROF_INSTRUMENT_DIFFERS` now compares `muR` both ways and says `mu_r` is a capillary's, and the tie site was rebuilt as (H) and (L) say.
+
+  **For Yue:** (1) The names `to_joint` and `FullProfJoint`; the nearest name in the package is `topas_tof.to_tof_refinement`. Built under the pick and marked as open in the manual. (2) `to_structure` drops a non-zero `Bov` in silence, on files that open today. The two public files that state one are magnetic, so the change touches Mike's area too.
+
+  *Gates* (Windows 11, Python 3.12, `[dev]`). The project-reader, registry, joint, audit, silence, help, skill, docs and manual test files with their slow rows: 5008 passed, 6 skipped, 4 xfailed. Ruff, Vale, the release-note check, the skill sizes and the manual with `-W` are clean. The audit table gains 3 rows and changes 2, none at `unaudited`. The printed output is that of `c58f7e0b5`. Not run: the fast and full suites.
+
+  Next: (1) Yue's two answers. (2) Compare a calculated pattern with FullProf's for one `Npr = 7` file and one joint file, and settle (B)'s unknown, where the program is. (3) Re-run the example census there. (4) `Asy1` to `Asy4` are the commonest refusal of a file that is otherwise readable.
 
 - **2026-12-25** (ghostshift runner, branch `pcr-joint-1225`, no PR of its own) — A FullProf file whose nuclear phase states `More = 1` or `Str = 1` now opens, in a single-pattern file and in an `NPATT` one. FullProf writes `More = 1` whenever a phase asks for its distance listing, so most files its editor writes stopped there. Of 126 distinct public `.pcr` files, 37 read where 4 did. `Str = 1` is FullProf's anisotropic strain. Its coefficients stay on the phase's `profile`, as every width does, so the `Structure` is the one the file built without them.
 

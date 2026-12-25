@@ -320,8 +320,8 @@ def test_a_phase_a_pattern_leaves_out_stays_out_of_the_fit(tmp_path):
 
 
 def test_a_cell_the_patterns_state_apart_is_refined_apart(tmp_path):
-    """Other codewords or other values: the file refines two cells, and the
-    codewords still shared are a tie across patterns that is reported."""
+    """Another codeword or another value: that parameter alone is per pattern,
+    and a codeword two different values share is a tie that is reported."""
     def edit(text):
         head, tail = text.rsplit("81.00 91.00 101.00", 1)
         return f"{head}161.00 91.00 101.00{tail}"
@@ -329,9 +329,8 @@ def test_a_cell_the_patterns_state_apart_is_refined_apart(tmp_path):
     found = []
     joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=edit)),
                      [_neutron(), _xray()], diagnostics=found)
-    assert joint.declare == rx.Declaration(per_pattern=["phases.0.cell.*"])
-    (tie,) = [d for d in found if d.code == "FULLPROF_TIE_DROPPED"]
-    assert tie.where == ["phases.0.cell.b", "phases.0.cell.c"]
+    assert joint.declare == rx.Declaration(per_pattern=["phases.0.cell.a"])
+    assert "FULLPROF_TIE_DROPPED" not in {d.code for d in found}
     rx.JointRefinement(joint.structure, joint.instruments, declare=joint.declare)
 
     def other_value(text):
@@ -339,9 +338,37 @@ def test_a_cell_the_patterns_state_apart_is_refined_apart(tmp_path):
         return f"{head}8.49000{tail}"
 
     joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=other_value)),
-                     [_neutron(), _xray()])
+                     [_neutron(), _xray()], diagnostics=found)
+    (tie,) = [d for d in found if d.code == "FULLPROF_TIE_DROPPED"]
+    assert tie.where == ["phases.0.cell.a"]
     assert [s.phases[0].cell.a.value for s in joint.structure] == [8.48, 8.49]
-    assert joint.declare.per_pattern == ["phases.0.cell.*"]
+    assert joint.declare.per_pattern == ["phases.0.cell.a"]
+
+
+def test_a_symmetry_tied_cell_splits_whole(tmp_path):
+    """Cu is cubic: another codeword on a makes b and c per pattern with it."""
+    def edit(text):
+        head, tail = text.rsplit("151.00 0.00 0.00", 1)
+        lines = f"{head}161.00 0.00 0.00{tail}".splitlines(keepends=True)
+        return "".join(ln for ln in lines if "R_Bragg" not in ln)
+
+    joint = to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=edit, jcontr_cu="1 1")),
+                     [_neutron(), _xray()])
+    assert joint.declare.per_pattern == [f"phases.1.cell.{k}" for k in "abc"]
+    ref = rx.JointRefinement(joint.structure, joint.instruments, declare=joint.declare)
+    ref.set_vary(["*cell.a"], True)
+
+
+def test_a_scale_tied_across_patterns_is_reported(tmp_path):
+    def edit(text):
+        assert text.count("\n131.00 ") == 1
+        return text.replace("\n131.00 ", "\n61.00 ")
+
+    found = []
+    to_joint(read_fullprof_pcr(joint_file(tmp_path, edit=edit)),
+             [_neutron(), _xray()], diagnostics=found)
+    assert [d.where for d in found if d.code == "FULLPROF_TIE_DROPPED"] == [
+        ["phases.0.scale"]]
 
 
 @pytest.mark.parametrize("w_pat, weights", [

@@ -3069,7 +3069,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "FULLPROF_PROFILE_ADJUSTED": HelpEntry(
         title="A FullProf profile value or its box was adjusted",
         description=(
-            "Reading a FullProf file's zero shift and widths into an instrument "
+            "Reading a FullProf file's instrument terms into an instrument you passed "
             "changed one value in one of two ways. A W between 0 and 1e-8 was raised "
             "to 1e-8, the smallest Gaussian variance this package holds. Or the "
             "instrument you passed had a min or max the file's value lies outside, "
@@ -3082,8 +3082,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The instrument read from a FullProf file does not reproduce one term of "
             "the file's calculated pattern, and the message gives the file's value. "
-            "The absorption stays as the instrument you passed states it, so set "
-            "`mu_r` where the file's value is right. The "
+            "The absorption stays as the instrument you passed states it. On a "
+            "capillary, set `mu_r` where the file's value is right; another geometry "
+            "has no `mu_r`. The "
             "axial divergence is set from the file, but FullProf computes that "
             "asymmetry its own way and only below its `AsyLim` angle. Peak heights at "
             "low angle then differ, so refine the two axial terms against your data."
