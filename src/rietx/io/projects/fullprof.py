@@ -4355,6 +4355,8 @@ def _entry_reason(model: FullProfModel, si: int | None, entry: tuple,
         return f"phases.{si}.scale", (
             "a phase scale never maps: rietx's scale is not in FullProf's units, "
             "which fold ATZ and the profile normalisation into it")
+    if key == "bov":
+        return None, "an overall B builds no entry of its own"
     if key == "pref1" and model.control.get("nor", 0) == 1 and (
             built is None or built[si].preferred_orientation is not None):
         return f"phases.{si}.preferred_orientation.r", None
@@ -4414,7 +4416,7 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
     :func:`cell_parameter_ties` and :func:`nuclear_parameter_ties`. The units
     are the file's own, so the limit is applied unchanged, and only to an
     entry that refines in those units: a cell length or angle (Å, degrees),
-    ``biso`` (B in Å², no 8π²) and March r (``Pref1`` under ``Nor = 1``).
+    ``biso`` (B in Å², no 8π²; moved by the ``Bov`` added to it) and March r (``Pref1`` under ``Nor = 1``).
     FullProf clamps such a parameter in least squares, not only in simulated
     annealing: Yue Wu ran fp2k 8.20 on FullProf's own ``ce1.pcr`` with a cell-a
     limit of [5.400, 5.405] Å below its converged 5.41222(3) Å, and a was held
@@ -4433,6 +4435,8 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
       instrument or background is built from a ``.pcr``), or a magnetic
       phase's own column;
     * the value's multiplier is not +1, where the manual's mapping does not hold;
+    * it is on a ``Biso`` whose phase refines a non-zero ``Bov`` beside it: the
+      built ``biso`` holds the sum, and no fixed interval on that is the limit;
     * ``IBOUND = 1``, a periodic boundary, which a box bound is not, and which
       no one has measured in FullProf's least squares;
     * the file's own value lies outside the interval, so the file was not
@@ -4478,6 +4482,12 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
         if reason is None and not limit.low <= value.value <= limit.high:
             reason = (f"the file's own value {value.value:g} lies outside it, "
                       f"and a bound there would refuse the value")
+        if (reason is None and entry[-1] == "biso"
+                and _stated(nuclear[si], "bov")
+                and nuclear[si].profile["bov"].code is not None
+                and (built is None or built[si].magnetic_symmetry is None)):
+            reason = ("the file refines the phase's overall B (Bov) beside it, "
+                      "and the built biso holds their sum")
         if reason is None and entry[0] == "cell":
             reason = _cell_entry_tied(nuclear[si], entry[1],
                                       None if built is None else built[si])
@@ -4517,13 +4527,19 @@ def _cell_entry_tied(phase: FullProfPhase | None, key: str,
     return None
 
 
-def _set_bounds(phases: list, reading: LimitReading) -> None:
-    """Set an applied limit as the ``min`` and ``max`` of the entry it names."""
+def _set_bounds(phases: list, reading: LimitReading,
+                overall_b: dict[int, float]) -> None:
+    """Set an applied limit as the ``min`` and ``max`` of the entry it names.
+
+    A limit on a ``Biso`` moves by the ``Bov`` that phase's ``biso`` holds
+    besides (``overall_b``), which :func:`limit_readings` lets through only
+    where the file fixes it."""
     _, index, *rest = reading.path.split(".")
     target = phases[int(index)]
     for part in rest:
         target = target[int(part)] if part.isdigit() else getattr(target, part)
-    target.min, target.max = reading.limit.low, reading.limit.high
+    shift = overall_b.get(int(index), 0.0) if rest[-1] == "biso" else 0.0
+    target.min, target.max = reading.limit.low + shift, reading.limit.high + shift
 
 
 def _brindley(phase: FullProfPhase, where: str) -> None:
@@ -4675,6 +4691,14 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     naming the substitution, with ``where`` carrying every affected atom path —
     the same channel and code shape as ``crystallography.cif.structure_from_cif``
     (``CIF_SPECIES_NORMALISED``). A file that needs no rewrite appends nothing.
+
+    FullProf multiplies a phase's F² by exp(-Bov·|h|²/2) = exp(-2·Bov·s²),
+    s = sinθ/λ, so its overall B adds to every atom's own (manual,
+    Rodríguez-Carvajal 2001, p. 58; the page prints |h| without the square that
+    a Bov in Å² needs). A non-zero ``Bov`` is therefore added to each ``biso``,
+    and ``FULLPROF_OVERALL_B_ADDED`` names the phase and the value. A phase
+    built with moments keeps the file's ``Biso`` alone, and
+    ``FULLPROF_OVERALL_B_NOT_ADDED`` warns of what is missing.
 
     ``FULLPROF_OCCUPANCY_UNEQUAL`` warns that a phase was built fully occupied
     although its ``Occ`` column differs between sites by more than its printed
@@ -4839,6 +4863,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     unequal_occupancy: list[tuple[str, FullProfPhase, _OccupancyCheck]] = []
     #: Phases whose occupancy-ratio cross-check could not discriminate.
     unchecked_occupancy: list[tuple[str, str]] = []
+    #: {index of a built phase: the overall B added to each of its atoms' B}
+    overall_b: dict[int, float] = {}
     for structure_index, ph in enumerate(model.nuclear_phases):
         where = f"{model.path or '<model>'}: phase {ph.index} ({ph.name!r})"
         stated = merged.get(structure_index, (None, None))[1]
@@ -4953,7 +4979,12 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
         for group in cell_dropped:
             dropped_cell_ties.append((f"phases.{structure_index}.cell", group))
 
-        def _p(value: Value, what: str, **kw):
+        # A phase built with moments keeps the file's Biso alone: whether Bov
+        # joins it there is the magnetic path's question, open since WP-2058.
+        if structure_index not in merged and (bov := _stated(ph, "bov")):
+            overall_b[structure_index] = bov
+
+        def _p(value: Value, what: str, *, add: float = 0.0, **kw):
             """One rietx Parameter, its file flag checked and left to the plan.
 
             The tri-state is **not** collapsed here. ``vary is None`` means the
@@ -4973,7 +5004,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                     f"held parameter, and reading it as vary=False would make it "
                     f"indistinguishable from one the file genuinely fixed.")
             del free    # decoded, carried from WP-2341 task B2
-            return rx.Parameter(value=value.value, **kw)
+            return rx.Parameter(value=value.value + add, **kw)
 
         # `rx.Cell` and the atoms are built *inside* the try with the phase: a
         # pydantic refusal on a degenerate cell length or an out-of-bound
@@ -5014,7 +5045,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                         # multiplicity-scaled quantity and stays on the model.
                         occ=rx.Parameter(value=1.0, min=0.0),
                         biso=_p(atom.values["biso"],
-                                f"atom {atom.label!r}'s Biso"),
+                                f"atom {atom.label!r}'s Biso",
+                                add=overall_b.get(structure_index, 0.0)),
                         moment=_moment(atom_index))
                 for atom_index, atom in enumerate(ph.atoms)]
             _brindley(ph, where)
@@ -5059,7 +5091,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                     if (r.path or "").split(".")[2:3] != ["cell"]]
     for reading in readings:
         if reading.applied:
-            _set_bounds(phases, reading)
+            _set_bounds(phases, reading, overall_b)
     if diagnostics is not None:
         named = model.path or "<model>"
         # A merged magnetic phase is a *derivation* — two phases of the file
@@ -5187,6 +5219,43 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                          f"α = β = 90°, γ = 120°, so FullProf would refine "
                          f"this file as a different cell."),
                 where=[f"{path}.space_group"]))
+        for i, ph in enumerate(model.nuclear_phases):
+            where = [f"phases.{i}.atoms.{j}.biso" for j in range(len(ph.atoms))]
+            if (bov := overall_b.get(i)) is not None:
+                codes = [c for a in ph.atoms if (c := a.values["biso"].code)]
+                numbers = [c.number for c in codes]
+                signed = any(c.multiplier != 1.0 and numbers.count(c.number) > 1
+                             for c in codes)
+                diagnostics.append(Diagnostic(
+                    level="info", code="FULLPROF_OVERALL_B_ADDED",
+                    where=where, value=bov,
+                    message=(f"Phase {ph.index} ({ph.name!r}) of {named} states "
+                             f"an overall B, Bov = {bov:g} Å². FullProf adds it "
+                             f"to every atom, so each biso here is the file's "
+                             f"Biso plus {bov:g} Å²."
+                             + (f" To restore a Biso tie with a multiplier m "
+                                f"other than +1, give Refinement.tie "
+                                f"offset={bov:g}*(1 - m) too." if signed else ""))))
+                continue
+            magnetic_ph = merged.get(i, (None, None))[0]
+            if magnetic_ph is None:
+                continue
+            nuclear_b, magnetic_b = _stated(ph, "bov"), _stated(magnetic_ph, "bov")
+            if nuclear_b or magnetic_b:
+                diagnostics.append(Diagnostic(
+                    level="warning", code="FULLPROF_OVERALL_B_NOT_ADDED",
+                    where=where, value=nuclear_b,
+                    message=(f"Phase {ph.index} ({ph.name!r}) of {named} states "
+                             f"an overall B, Bov = {nuclear_b:g} Å²"
+                             + (f" (its magnetic phase {magnetic_ph.index}: "
+                                f"{magnetic_b:g} Å²)"
+                                if magnetic_ph is not ph else "")
+                             + ". FullProf adds it to every atom. It was not "
+                               "added here, because the phase carries moments, "
+                               "so each biso is the file's Biso alone."),
+                    suggestion="Add Bov to each biso, or refine them, before "
+                               "comparing B, a scale or a moment with the "
+                               "file's."))
         for path, ph, check in unequal_occupancy:
             stated = ", ".join(
                 f"{a.label}={r / check.factor:.6f}"
@@ -5780,8 +5849,8 @@ def to_joint(model: FullProfModel, instruments, *,
     ``model.patterns[N]``.
 
     Refused before anything is built: a single-pattern file, a list of the
-    wrong length, a non-zero ``Bov`` (the overall displacement factor each
-    pattern adds to every atom's B), and an isotope one neutron pattern gives
+    wrong length, a phase whose overall B (``Bov``) differs between patterns
+    (:func:`to_structure` adds it to each atom's B, and the atoms are shared), and an isotope one neutron pattern gives
     a scattering length and another uses without one.
     """
     from ...crystallography.symmetry import cell_constraints
@@ -5799,6 +5868,7 @@ def to_joint(model: FullProfModel, instruments, *,
              else _one_per_pattern(phase, n, "phase", where))
     isotopes = {nam: user[1] for view in model.patterns
                 for nam, user in view.user_scatterers.items()}
+    overall_b: dict[int, tuple[int, float]] = {}
     for k, view in enumerate(model.patterns):
         for ph in view.phases:
             bare = {a.species_raw.upper() for a in ph.atoms
@@ -5811,12 +5881,15 @@ def to_joint(model: FullProfModel, instruments, *,
                     f"pattern gives one. FullProf runs such a pattern at natural "
                     f"abundance, and a joint refinement has one isotope at each "
                     f"site. Repeat the LINE 12 entry in pattern {k + 1}")
-            if _stated(ph, "bov"):
+            bov = _stated(ph, "bov")
+            k0, bov0 = overall_b.setdefault(ph.index, (k, bov))
+            if bov != bov0:
                 raise FullProfPcrError(
-                    f"{where}: phase {ph.name!r} has Bov = "
-                    f"{_stated(ph, 'bov'):g} in pattern {k + 1}, an overall B "
-                    f"FullProf adds to every atom's Biso. Add it to each Biso "
-                    f"in the file and set Bov to 0")
+                    f"{where}: phase {ph.name!r} has Bov = {bov0:g} in pattern "
+                    f"{k0 + 1} and {bov:g} in pattern {k + 1}. FullProf adds "
+                    f"each to every atom's Biso, and a joint refinement has one "
+                    f"set of atoms. State one Bov for both, or build each "
+                    f"pattern alone with to_structure(model, dataset=N)")
 
     built, optics = [], []
     for k, view in enumerate(model.patterns):

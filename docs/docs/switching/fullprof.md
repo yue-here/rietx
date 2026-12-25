@@ -138,6 +138,8 @@ The reader refuses these by name:
 - a magnetic phase that does not map onto a nuclear one.
 
 A smaller difference is read as fully occupied. `FULLPROF_OCCUPANCY_UNEQUAL` warns of one that the printed digits do not explain.
+A phase's overall B (`Bov`) is added to each atom's B, as FullProf adds it, and `FULLPROF_OVERALL_B_ADDED` gives the value.
+A phase read with moments keeps each atom's `Biso` alone, and `FULLPROF_OVERALL_B_NOT_ADDED` warns of it.
 A magnetic phase that does map is read as the moments of its nuclear phase, and reported as `FULLPROF_MAGNETIC_PHASE_READ`.
 `to_structure(nuclear_only=True)` declares that you want the nuclear phases alone.
 `rx.write_fullprof_pcr` writes a nuclear structure back, and refuses an anisotropic site, a magnetic phase and a propagation vector.

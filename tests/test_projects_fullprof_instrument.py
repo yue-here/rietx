@@ -437,7 +437,7 @@ def test_a_wrong_call_is_refused_before_any_build(tmp_path, monkeypatch):
             (lambda: to_joint(model, _neutron()), "instruments= takes a list.*2 here"),
             (lambda: to_joint(model, both[:1]), "not 1"),
             (lambda: to_joint(model, both, phase=["Cu"]), "phase= takes a list"),
-            (lambda: to_joint(warm, both), "Bov = 0.52 in pattern 1.*each Biso")):
+            (lambda: to_joint(warm, both), "Bov = 0.52 in pattern 1 and 0 in pattern 2")):
         with pytest.raises(FullProfPcrError, match=match):
             call()
 

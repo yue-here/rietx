@@ -187,7 +187,8 @@ A scale, a March r or a cell parameter refined per pattern loses a codeword that
 The fitted ranges and excluded regions stay on `model.patterns[N]`.
 `phase=` takes one name for every pattern, or a list with one per pattern.
 
-`to_joint` refuses a single-pattern file, an overall B (`Bov`) other than 0, and an isotope to which one neutron pattern gives a scattering length and another does not.
+A phase's overall B (`Bov`) is added to each atom's B.
+`to_joint` refuses a single-pattern file, a phase whose overall B (`Bov`) differs between patterns, and an isotope to which one neutron pattern gives a scattering length and another does not.
 
 ## TOPAS constructs and their stances
 

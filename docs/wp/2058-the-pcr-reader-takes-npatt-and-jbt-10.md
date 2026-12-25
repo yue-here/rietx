@@ -159,6 +159,22 @@ outside the new scope still refuses by name.
 
 ## Handover log
 
+- **2026-12-25** (ghostshift runner, branch `silent-reads-1225`, no PR of its own) — A FullProf phase's overall B (`Bov`) is now added to every atom's B. `to_structure` dropped it without a word, so each B came back too low by it, 0.52 Å² in the two public files that state one.
+
+  *Evidence.* The July 2001 manual, p. 58, puts `exp{-Bov|h|/2}` on F². The page prints |h| without a square. `Bov` is in Å² (p. 110), so |h| stands for |h|² = 4s², and the factor is each atom's B raised by `Bov`. **Not run against FullProf**, which is not on this machine. The test holds each peak of a built phase to that factor, and shows the same identity for an anisotropic tensor. No build path meets a tensor, because the reader refuses a β block.
+
+  *Settled by Claude* (the shift lead's pick for (A); a fresh `decision-check` had the evidence and no pick, and agreed).
+  (A) The sum, with `FULLPROF_OVERALL_B_ADDED` (info) naming the phase and the value. Alternative: warn and leave B low.
+  (B) `to_joint` adds a `Bov` the patterns share and refuses one that differs, naming both values. This replaces (J) of the entry below. Alternative: refuse every one.
+  (C) A limit on a `Biso` moves by a held `Bov`. Beside a refined `Bov` it is reported and not applied. Alternative: apply the file's numbers to the sum, which bounds the wrong quantity.
+  (D) A phase read with `nuclear_only=True` counts as one without moments.
+
+  *The other project readers.* Jana refuses a non-zero overall temperature by name. TOPAS's `adps_scale` and `scale_pks` are reported. GSAS-II 5.8.4's source has no overall B or U on a phase. The GSAS `.EXP` files in the tests hold no such record; its manual was not re-read.
+
+  **For Mike:** a phase built with moments keeps the file's `Biso` alone, as before, and now warns `FULLPROF_OVERALL_B_NOT_ADDED`. Whether `Bov` joins it there is open.
+
+  Next: Mike's answer, and one FullProf run of a file with a non-zero `Bov`.
+
 - **2026-12-25** (ghostshift runner, branch `pcr-build-1225` on `pcr-joint-1225`, no PR of its own) — A user can now take a FullProf file's instrument and its joint refinement into rietx. `fullprof.to_instrument(model, instrument, dataset=, phase=)` reads the wavelengths, zero, polarisation, axial terms and `Npr = 7` widths into an instrument they pass, and holds each. `fullprof.to_joint(model, instruments)` builds what `refine_joint` takes from a constant-wavelength `NPATT` file. Of the public `.pcr` patterns, 10 read through `to_instrument`. Most refusals are for `Asy1` to `Asy4` or a peak shape other than `Npr = 7`.
 
   *Evidence.* The widths are the July 2001 manual's eqs 3.24 and 3.25, checked over a grid of 2θ against the manual's formula written out in the test, and against a calculated peak's position and width. Exchanging X and Y back, or the sign of `Zero`, fails those tests. A two-pattern file (neutron and X-ray) predicts, per pattern, what its two single-pattern files do. A written instrument reads back, polarisation, displacement and transparency included. In a joint fit no plan frees the absent phase's scale, and neither `PHASE_UNCONSTRAINED` nor `PHASE_HELD_IN_PATTERNS` fires, which the 2026-11-16 settlement asked. No FullProf run was made here.
@@ -175,13 +191,13 @@ outside the new scope still refuses by name.
   (G) `to_joint` returns a named result with a field per `refine_joint` argument. Grounds: Rule 4, *A new API*. Alternative: the Goal's four-part tuple.
   (H) A cell parameter is shared where every pattern states one value and one codeword for it, and is refined per pattern otherwise, with those the space group ties to it. The first build split the whole cell, which the decision check accepted; the generality review showed that this dropped ties `Declaration` can hold.
   (I) `W_PAT` is divided by its mean, so equal weights and `None` are one case. Alternative: pass it as written, which changes the pull of restraints with the author's scale.
-  (J) `Bov` other than 0 is refused in the joint build. Alternative: add it to each atom's B.
+  (J) `Bov` other than 0 is refused in the joint build. Alternative: add it to each atom's B. (Changed 2026-12-25: it is added where the patterns agree.)
   (K) An absent phase's own per-pattern terms (March r, a cell refined per pattern) are held with its scale. Alternative: hold the scale alone.
   (L) A codeword that ties a per-pattern scale, March r or cell parameter across patterns is reported (`FULLPROF_TIE_DROPPED`), naming `Declaration.shared`. Grounds: the joint call's own default is per pattern. Alternative: declare it shared, which needs one starting value.
 
   *Generality review* (the `generality-review` agent): the two info rows hold. `FULLPROF_INSTRUMENT_DIFFERS` now compares `muR` both ways and says `mu_r` is a capillary's, and the tie site was rebuilt as (H) and (L) say.
 
-  **For Yue:** (1) The names `to_joint` and `FullProfJoint`; the nearest name in the package is `topas_tof.to_tof_refinement`. Built under the pick and marked as open in the manual. (2) `to_structure` drops a non-zero `Bov` in silence, on files that open today. The two public files that state one are magnetic, so the change touches Mike's area too.
+  **For Yue:** (1) The names `to_joint` and `FullProfJoint`; the nearest name in the package is `topas_tof.to_tof_refinement`. Built under the pick and marked as open in the manual. (2, settled 2026-12-25 for a phase without moments, below) `to_structure` drops a non-zero `Bov` in silence, on files that open today. The two public files that state one are magnetic, so the change touches Mike's area too.
 
   *Gates* (Windows 11, Python 3.12, `[dev]`). The project-reader, registry, joint, audit, silence, help, skill, docs and manual test files with their slow rows: 5008 passed, 6 skipped, 4 xfailed. Ruff, Vale, the release-note check, the skill sizes and the manual with `-W` are clean. The audit table gains 3 rows and changes 2, none at `unaudited`. The printed output is that of `c58f7e0b5`. Not run: the fast and full suites.
 

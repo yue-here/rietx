@@ -3090,6 +3090,25 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "low angle then differ, so refine the two axial terms against your data."
         ),
     ),
+    "FULLPROF_OVERALL_B_ADDED": HelpEntry(
+        title="A FullProf overall B was added to each atom's B",
+        description=(
+            "A FullProf phase can state one overall B (`Bov`) besides each atom's own "
+            "Biso, and FullProf adds the two. This package has one B per atom, so each "
+            "is read as the sum, and the message gives the value added. A limit the "
+            "file puts on a Biso moves by the same amount."
+        ),
+    ),
+    "FULLPROF_OVERALL_B_NOT_ADDED": HelpEntry(
+        title="A FullProf overall B is missing from the atoms' B",
+        description=(
+            "A FullProf phase can state one overall B (`Bov`) besides each atom's own "
+            "Biso, and FullProf adds the two. This phase carries magnetic moments, and "
+            "for such a phase the reader keeps each atom's Biso alone. Every B then "
+            "starts away from the file's by the value in the message, and held there it "
+            "biases the scale and the moments. Add it to each B, or refine them."
+        ),
+    ),
     "FULLPROF_PHASE_NOT_IN_PATTERN": HelpEntry(
         title="A phase is held out of one pattern, as the FullProf file states",
         description=(

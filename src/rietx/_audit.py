@@ -1707,7 +1707,8 @@ ROWS: tuple[Row, ...] = (
                   "hard limit (FullProf manual p. 126, NUMPAR LowLIMIT HighLIMIT) that "
                   "limit_readings does not apply, where the file's value is inside it, "
                   "with the reason (no entry in FullProf's units, March r or W at 0, a "
-                  "multiplier other than +1, IBOUND 1, a symmetry-tied cell entry); "
+                  "multiplier other than +1, IBOUND 1, a symmetry-tied cell entry, a "
+                  "Biso beside a refined Bov); "
                   "acts on nothing"),
         response="info",
         responds=("decide whether the parameter it names should be held inside the "
@@ -1754,6 +1755,29 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("nothing, or free the named scale to ask whether the pattern shows the "
                   "phase after all")),
+    Row("FULLPROF_OVERALL_B_ADDED", "code", tier=1, ambiguity=1,
+        evidence=("info; a record of what a read did: fullprof.to_structure, one per built "
+                  "phase without moments whose Bov is not 0, whose value it added to every "
+                  "biso. The FullProf manual (July 2001, p. 58) puts exp(-Bov |h|/2) on F^2; "
+                  "Bov is in A^2, so |h| stands for |h|^2 = 4 s^2 and the factor on F is "
+                  "exp(-Bov s^2), each atom's B raised by Bov. The printed page lacks the "
+                  "square, and no FullProf run has checked it (2026-12-25). "
+                  "tests/test_projects_fullprof_overall_b.py holds each peak to that factor"),
+        grounds=("Settled 2026-12-25 (WP-2058), checked blind. No dissenter: the sum is the "
+                 "file's own model, stated in the one B an atom has here."),
+        response="info",
+        responds=("nothing, unless a signed Biso tie is put back, whose offset the message "
+                  "gives")),
+    Row("FULLPROF_OVERALL_B_NOT_ADDED", "code", tier=1, ambiguity=1,
+        evidence=("warning; a record of what a read left out: fullprof.to_structure, one per "
+                  "phase built with moments (a Jbt 1 phase merged onto it, or Jbt 10) where "
+                  "it or its magnetic phase states a non-zero Bov. The biso values are the "
+                  "file's Biso, as before the code existed. Acts on nothing "
+                  "(tests/test_projects_fullprof_overall_b.py::"
+                  "test_a_phase_with_moments_keeps_its_b_and_says_so)"),
+        response="warning",
+        responds=("add Bov to each biso, or refine them, before comparing B, a scale or a "
+                  "moment with the file's")),
     Row("FULLPROF_BACKGROUND_STRAIGHTENED", "code", tier=1, ambiguity=1,
         response="info",
         responds=("nothing, or switch the manual background to straight lines before "
@@ -15287,6 +15311,9 @@ ROWS: tuple[Row, ...] = (
     Row("FULLPROF_OCCUPANCY_UNEQUAL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=('names what each of the two causes asks for, a vacant site its occ and a '
                   'rounded Occ nothing; ranks neither')),
+    Row("FULLPROF_OVERALL_B_NOT_ADDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the two ways to the file's B, its sum or a refinement, "
+                  "and ranks neither")),
     Row("FULLPROF_TIE_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=4,
         evidence=('read the four sites: three in fullprof.to_structure name the '
                   'restoring call (tie_equal on the column or DOF paths, tie with scale= for a '
