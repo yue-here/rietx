@@ -1080,15 +1080,15 @@ def extinction_class_diagnostics(cand) -> list[Diagnostic]:
                               cand.forbidden_two_theta[:4]))
         out.append(Diagnostic(
             level="warning", code="EXTINCTION_FORBIDDEN_INTENSITY",
-            message=(f"{cand.n_present} of the {cand.n_absent} position(s) this "
-                     "class forbids carry intensity its own Pawley fit cannot "
-                     "account for."),
+            message=(f"{cand.n_present} of the {cand.n_testable} forbidden "
+                     "position(s) this class could be tested at carry intensity "
+                     "its own Pawley fit cannot account for."),
             where=where + [pairs],
             suggestion=("Check those 2θ positions against the candidate's "
                         "pawley.unmatched_observed_two_theta for an impurity "
                         "line before you drop the class. Declare an excess about a degree wide "
                         "as a HumpComponent in a Pawley pre-fit.")))
-    if cand.n_absent and cand.n_testable == 0 and not cand.refuted:
+    if cand.n_absent and cand.n_testable == 0:
         out.append(Diagnostic(
             level="info", code="EXTINCTION_SYMBOL_AMBIGUOUS",
             message=(f"None of the {cand.n_absent} line(s) this class forbids "

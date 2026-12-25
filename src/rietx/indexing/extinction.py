@@ -62,7 +62,7 @@ different hypotheses about *this* cell, and both are enumerated.
    generalisation rather than a second opinion.
 
    **Where something *is* predicted nearby, swapping the null model is not
-   enough — the position is no evidence for an absence** (WP-1077).  A window filled by
+   enough — the position is not evidence at all** (WP-1077).  A window filled by
    a neighbour's tail measures the accuracy of that tail, and a profile model is
    wrong there in a way counting statistics do not describe.  Measured on the
    round-robin corundum pattern (``tests/data/qarr/corundum.prn``, a corundum
@@ -78,15 +78,9 @@ different hypotheses about *this* cell, and both are enumerated.
    own detection threshold**, so no error in a neighbour's tail — not even a
    total one — can manufacture a refutation.  Corundum's two flagged positions
    carry 20.0 σ and 25.7 σ of predicted neighbour tail; the seven the screen
-   already read as absent carry 0.2-3.4 σ.
-
-   **A filled window can still refute, past twice its tail** (WP-1910).  Left
-   unread, it let a class forbidding a PbSO₄ line seen at 598 σ over a 7 σ tail
-   lead at 10⁵ counts.  :func:`_carries_intensity` counts the calculated tail
-   twice there, which is a tail wrong by all of itself, so the bound above
-   holds.  That bound is on a tail the model *draws*: one cut short is wrong by
-   more than all of itself, so the class fits end at
-   :data:`~rietx.schemas.plan.CLOSING_WINDOW_TOL` (:func:`_screen_plan`).
+   already read as absent carry 0.2-3.4 σ.  The bound is on a tail the model
+   *draws*, so the class fits end at the closing windows (WP-1910,
+   :func:`_screen_plan`).
 
 **Scoring is a nested model comparison, not lowest Rwp.**  A class with fewer
 absences has more reflections and always fits at least as well, so Rwp ranks the
@@ -153,7 +147,7 @@ from .fom import LINE_COINCIDENCE_RTOL, lattice_group
 from .workflow import (
     ABSENT_SIGMA,
     ABSENT_WINDOW_FWHM,
-    absent_mask,
+    absent_reflections,
     structure_from_candidate,
 )
 
@@ -934,9 +928,7 @@ def _model_is_quiet(two_theta: np.ndarray, y_calc: np.ndarray,
     pair one test rather than two thresholds.  Read the criterion as its
     consequence: a position survives only when a **total** failure of the
     neighbour's tail could not by itself clear the detection threshold, so no
-    refutation this screen reports can be manufactured by the profile.  A window
-    that fails it earns the class nothing and is read by
-    :func:`_carries_intensity` against twice the tail.
+    refutation this screen reports can be manufactured by the profile.
 
     The scaling is right rather than convenient.  The model's error in a tail is
     a fraction of that tail's intensity while the noise it is measured against
@@ -956,40 +948,6 @@ def _model_is_quiet(two_theta: np.ndarray, y_calc: np.ndarray,
             continue                     # outside the fitted range: not evidence
         noise = float(np.sqrt((sig[inside] ** 2).sum()))
         out[i] = float(model[inside].sum()) < k_sigma * noise
-    return out
-
-
-def _carries_intensity(result, positions: np.ndarray, fwhm: np.ndarray, *,
-                       quiet: np.ndarray, filled: np.ndarray,
-                       k_sigma: float) -> np.ndarray:
-    """Which forbidden positions hold intensity the class's own fit cannot explain.
-
-    ``quiet`` and ``filled`` are masks over ``positions``: the windows
-    :func:`_model_is_quiet` passed, and those a neighbour's calculated tail
-    fills.  Both are read by :func:`~rietx.indexing.workflow.absent_mask` at one
-    ``k_sigma``, and only the null model differs.
-
-    A quiet window is read against ``y_calc``.  A filled one is read against the
-    background plus **twice** the calculated tail, 2·y_calc − y_background.
-    That is :func:`_model_is_quiet`'s own bound, a total failure of the tail,
-    applied where the tail is large: a tail wrong by all of itself still leaves
-    the position explained, and intensity past that is not the tail's.  Without
-    it a filled window could never refute, whatever it held.  On synthetic PbSO₄
-    (P n m a, 0.7 Å, 10⁵ counts at the strongest channel) ``P c - a`` forbids
-    (0 1 1), its neighbour 0.056° away put 7 σ in the window, and the 598 σ
-    observed there went unread, so the screen named a class whose own fit had a
-    GoF of 8.6 (WP-1910).  A filled window still earns its class nothing: it is
-    in neither ``n_testable`` nor the score.
-    """
-    y_calc = np.asarray(result.y_calc, dtype=np.float64)
-    twice = 2.0 * y_calc - np.asarray(result.y_background, dtype=np.float64)
-    out = np.zeros(len(positions), dtype=bool)
-    for mask, null in ((quiet, y_calc), (filled, twice)):
-        absent, ratio = absent_mask(
-            require_two_theta_grid(result, "determine_extinction_symbol()"),
-            result.y_obs, null, result.sigma, positions[mask], fwhm[mask],
-            k_sigma=k_sigma)
-        out[mask] = ~absent & np.isfinite(ratio)
     return out
 
 
@@ -1043,6 +1001,12 @@ def _screen_plan(instrument: Instrument | None = None):
     0.1 σ of the uncut peak at every point on four real patterns) the class is
     fitted at GoF 1.01 and stands.  WP-2002 left the stage out because a screen
     returns a ranking and no refined value; the ranking reads the cut.
+
+    **A window the tail fills stays unread, even at 598 σ** (WP-1910).
+    Reading it against twice the calculated tail was built and taken out: with
+    the cell held 4·10⁻⁴ to 5·10⁻³ off, a neighbour stands beside its
+    calculated place, and the rule refuted the true class of corundum and of
+    the synthetic P 2₁/c where the screen had named it.
     """
     from ..model.components import COMPONENT_AGGREGATE
     from ..strategy.staged import RefinementPlan, Stage
@@ -1157,7 +1121,7 @@ def _prefit(data: PatternData, candidate: CellCandidate, instrument: Instrument,
                      ins, history=False)
     # the prefit's answer is the cell and widths every class is then compared
     # at, so it pays for no closing stage (WP-2002, the sixth round's Q1 and
-    # Q2), unlike the class fits, whose tails the absence test reads
+    # Q2), unlike the class fits, whose tails the absence test reads.
     # Pawley, like the screen's own fits (WP-2062, ruled 2026-12-02).  On the
     # eleven screens WP-2076 settled the partition on, ten answered as under Le
     # Bail and the synthetic P 2₁/c started 0.5 % long abstains where Le Bail
@@ -1263,11 +1227,10 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
        own fit charged it, or credited it, for lines its ``n_testable`` does
        not count: on round-robin corundum the reference's untestable lines soak
        up neighbouring tails, and Pawley alone then lost ``R - c -`` (WP-2076);
-    4. **the absence test** at each class's own forbidden positions,
+    4. **the absence test** at each class's own testable forbidden positions,
        read against **that class's own calculated pattern** — one position
        carrying intensity the class cannot account for refutes it, with the hkl
-       named.  Where a neighbour's tail fills the window, that tail is counted
-       twice first, and the position is not among the testable ones.
+       named.
 
     ``candidate.system`` is taken as given, deliberately: when the Bravais screen
     reported ``INDEX_BRAVAIS_AMBIGUOUS`` its ``system`` is the *conservative*
@@ -1562,9 +1525,9 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
         # testability is settled here, not in 3a: a position is evidence only
         # where *this class's* fitted pattern leaves the window below the
         # detection threshold, so nothing but the absence can trip the test
-        reached = np.asarray(ev["keep"], dtype=bool)
-        keep = reached.copy()
+        keep = np.asarray(ev["keep"], dtype=bool)
         if keep.any():
+            keep = keep.copy()
             keep[keep] = _model_is_quiet(
                 tt_data, np.asarray(result.y_calc),
                 np.asarray(result.y_background), np.asarray(result.sigma),
@@ -1608,21 +1571,27 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
                 entry.chi2, screen.reference_chi2, screen.n_points,
                 int(scored.statistics.n_free_parameters), entry.n_testable)
 
+        if not entry.n_testable:
+            continue
         # the absence test, against **this class's own** calculated pattern: the
-        # null model has to contain the neighbours, and y_calc is what does.  A
-        # window a neighbour's tail fills is read against that tail counted
-        # twice, so it refutes only past the tail's total failure
-        idx = np.flatnonzero(_carries_intensity(
-            result, ev["tt"], ev["fwhm"], quiet=keep, filled=reached & ~keep,
-            k_sigma=k_sigma))
-        entry.n_present = len(idx)
+        # null model has to contain the neighbours, and y_calc is what does
+        pos = ev["tt"][keep]
+        absent_tt, _ratio = absent_reflections(
+            tt_data, np.asarray(result.y_obs), np.asarray(result.y_calc),
+            np.asarray(result.sigma), pos, ev["fwhm"][keep], k_sigma=k_sigma)
+        # each position either came back absent or did not; those that did not
+        # carry intensity this class forbids, and no fit can explain them away
+        quiet = set(absent_tt)
+        loud = [j for j, p in enumerate(pos) if float(p) not in quiet]
+        entry.n_present = len(loud)
+        idx = np.flatnonzero(keep)[loud]
         entry.forbidden_two_theta = [round(float(ev["tt"][j]), 4) for j in idx]
         entry.forbidden_hkl = [tuple(int(v) for v in hkl_ref[ev["first"][j]])
                                for j in idx]
         if entry.n_present:
             entry.refuted = True
             entry.refuted_reason = (
-                f"{entry.n_present} of {entry.n_absent} forbidden "
+                f"{entry.n_present} of {entry.n_testable} testable forbidden "
                 f"position(s) carry intensity this class cannot account for, "
                 f"first {entry.forbidden_hkl[0]} at "
                 f"{entry.forbidden_two_theta[0]:.3f}°")

@@ -12990,7 +12990,10 @@ ROWS: tuple[Row, ...] = (
                   "and the closing answer within 0.1 plain esd of the 5e-5 fixed point on FAP, "
                   "cpd-1a and NAC (0.008-0.019); LaB6 misses that by 0.908 esd on U from the "
                   "Gaussian-variance clamp, which moves U at any window (WP-1955); 1.05-2.05x the "
-                  "fit time (WP-2002, the sixth round's Q1 and Q2)")),
+                  "fit time (WP-2002, the sixth round's Q1 and Q2). The extinction screen's class "
+                  "fits end there too, since the absence test reads the tails: synthetic corundum "
+                  "at 1e6 counts refuted its true class under the 2 % cut and does not under "
+                  "this one (tests/test_extinction_counts.py, WP-1910)")),
     Row("rietx.schemas.plan.CORRELATION_GUARD", "constant", tier=2, value=0.98,
         evidence=("GSAS-II 5.8.4 lists pairs above max(0.95, 0.99 x the largest), so between 0.95 "
                   "and 0.99 (GSASIImath.py:143-147, docs/practice.md); FullProf's manual advises "

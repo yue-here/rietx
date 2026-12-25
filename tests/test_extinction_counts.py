@@ -1,25 +1,19 @@
-"""The extinction screen does not get worse with more counts (WP-1910).
+"""The extinction screen does not refute the true class as the counts rise (WP-1910).
 
-Two faults, both met on synthetic patterns drawn with uncut peak tails, as a
-measured pattern has them, at the true cell and the true instrument:
-
-- the class's fit cut every peak where 2 % of its area was left, so past the cut
-  a neighbour's tail was missing from the model, the window read as quiet, and
-  the tail refuted the **true** class;
-- a window the model did fill was not read at all, so a class forbidding a line
-  seen at hundreds of σ kept its place, and the screen could name it.
+Measured on synthetic patterns drawn with uncut peak tails, as a measured pattern
+has them, at the true cell and the true instrument.  The class fits used to cut
+every peak where 2 % of its area was left.  Past the cut a neighbour's tail was
+missing from the model, the window read as quiet, and the tail refuted the class
+the pattern was made in.
 """
 
 from __future__ import annotations
-
-from types import SimpleNamespace
 
 import gemmi
 import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.indexing.extinction import _carries_intensity, _model_is_quiet
 from rietx.indexing.fom import lattice_group
 
 pytestmark = pytest.mark.xdist_group("extinction-counts")
@@ -108,44 +102,13 @@ def test_a_million_counts_do_not_refute_the_true_class():
 
 
 @pytest.mark.slow
-def test_a_class_forbidding_a_strong_line_is_refuted():
-    """PbSO₄ at 10⁵ counts named ``P c - a``, which forbids (0 1 1), seen at 598 σ
-    in a window its neighbour's tail filled to 7 σ, and refuted the true class."""
+def test_pbso4_at_a_hundred_thousand_counts_is_never_a_wrong_class():
+    """PbSO₄ at 10⁵ counts named ``P c - a``, which forbids (0 1 1), a line seen at
+    598 σ, and refuted the true class at (1 1 0) over a model of 0.0.  The class
+    stands now, and too few of its absences are testable to name it."""
     screen = _screen("PbSO4", 1e5, seed=4)
     true = _class_of(screen, "P n m a")
     assert not true.refuted, true.refuted_reason
-    wrong = next(c for c in screen.candidates if c.symbol == "P c - a")
-    assert wrong.refuted and (0, 1, 1) in [tuple(h) for h in wrong.forbidden_hkl]
-    assert (0, 1, 1) not in [tuple(h) for h in wrong.tested_hkl]
+    assert true.gof < 1.1, true.gof
     best = screen.best_or_none()
     assert best is None or best is true, best.symbol
-
-
-def _window(line_counts, tail_error):
-    """A forbidden position on the flank of a line: the data hold that line's
-    tail times ``1 + tail_error``, plus ``line_counts`` of the forbidden line."""
-    tt = np.arange(9.0, 11.0, 0.005)
-    tail = 4000.0 / (1.0 + ((tt - 10.0) / 0.04) ** 2)
-    line = np.exp(-4.0 * np.log(2.0) * ((tt - 9.7) / 0.05) ** 2)
-    line *= line_counts / line.sum()
-    background = np.full_like(tt, 100.0)
-    result = SimpleNamespace(
-        axis="two_theta", two_theta=tt, tof=None, y_background=background,
-        y_calc=background + tail,
-        y_obs=background + (1.0 + tail_error) * tail + line,
-        sigma=np.sqrt(background + tail))
-    position, fwhm = np.array([9.7]), np.array([0.05])
-    quiet = _model_is_quiet(tt, result.y_calc, background, result.sigma,
-                            position, fwhm, k_sigma=3.0)
-    return bool(quiet[0]), bool(_carries_intensity(
-        result, position, fwhm, quiet=quiet, filled=~quiet, k_sigma=3.0)[0])
-
-
-def test_a_filled_window_refutes_only_past_its_tails_total_failure():
-    """The tail here is well over 3 σ, so the window earns no class a testable
-    absence.  A tail twice as high as calculated does not refute (WP-1077).  A
-    line past that does."""
-    assert _window(0.0, 0.0) == (False, False)
-    assert _window(0.0, 1.0) == (False, False)
-    assert _window(20000.0, 0.0) == (False, True)
-    assert _window(20000.0, 1.0) == (False, True)
