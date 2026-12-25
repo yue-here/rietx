@@ -20,16 +20,16 @@ import pytest
 
 from rietx.capabilities import capabilities
 from rietx.gui import GuiSession
-from rietx.gui.plan_menu import GROUP_ORDER, PLAN_GROUPS, menu_plans, unavailable
+from rietx.gui.plan_menu import PLAN_GROUPS, menu_plans, unavailable
 from rietx.schemas.instrument import EmissionLine, NeutronSource, Source, TOFSource
 from rietx.strategy.staged import PLAN_PRESETS
 
 ROWS = [item.model_dump(mode="json") for item in capabilities().plans]
 
 #: The menu's order: each group in the maintainer's order, and within one the
-#: order the menu had before, ``capabilities()``'s by name.
+#: order the menu had when he ruled.  A preset's internal name decides nothing.
 ORDER = ["mccusker_default", "mccusker_structural", "pawley_default", "profile_only",
-         "instrument_calibrate", "lab_bragg_brentano", "sample_refine",
+         "lab_bragg_brentano", "instrument_calibrate", "sample_refine",
          "series_sample_refine",
          "magnetic_structural", "magnetic_width"]
 LAB = {"lab_bragg_brentano", "instrument_calibrate", "sample_refine"}
@@ -38,12 +38,12 @@ MAGNETIC = {"magnetic_structural", "magnetic_width"}
 
 def test_every_preset_has_one_group_and_no_other_name_does():
     assert set(PLAN_GROUPS) == set(PLAN_PRESETS)
-    assert set(PLAN_GROUPS.values()) == set(GROUP_ORDER)
 
 
 def test_the_menu_lists_general_then_lab_then_series_then_magnetic():
     listed = menu_plans(ROWS)
     assert [row["name"] for row in listed] == ORDER
+    assert menu_plans(ROWS[::-1]) == listed
     assert [row["group"] for row in listed] == [PLAN_GROUPS[n] for n in ORDER]
     # with no project open there is nothing to judge
     assert {row["unavailable"] for row in listed} == {None}

@@ -92,6 +92,9 @@ def test_an_expression_equation_round_trips_through_json():
 @pytest.mark.parametrize("kw, fragment", [
     (dict(expression="zero_a + ("), "ends where an operand is expected"),
     (dict(expression="zero_a + grad*"), "operand"),
+    (dict(expression="2*phases.0.cell.c"), "give phases.0.cell.c its own equation"),
+    (dict(expression="zero_a + vars.grad"), "write grad, the variable's own name"),
+    (dict(expression="zero_a", where="table.T < 800"), "coordinate table's columns only"),
     (dict(expression=None), "needs expression"),
     (dict(terms=[[], ["T"]]), "expression basis takes no terms"),
     (dict(design=[[1.0]]), "expression basis takes no design"),
@@ -848,8 +851,23 @@ def test_a_temperature_calibration_feeding_the_cell_recovers_its_coefficients():
         row = rows[f"pattern.{h}.phases.0.cell.a"]
         assert v.value == pytest.approx(row.value, rel=1e-13)
         assert v.esd == pytest.approx(row.stderr, rel=1e-6), h
+        # the verb finds the intermediate itself, and refused one before WP-2422
+        assert result.parametric_value("a", {"T": temp}).value == v.value
     with pytest.raises(ValueError, match="T_true"):
         by_name["a"].evaluate(mine, coordinates={"T": temps[0]})
+    with pytest.raises(KeyError, match="did you mean 'T_true'"):
+        result.parametric_value("T_tru", {"T": 300.0})
+    # an intermediate may name an equation with a target, which the result
+    # lists after it, so the definitions' order does not matter
+    calibration = by_name["T_true"]
+    late = calibration.model_copy(update={"equation": calibration.equation.model_copy(
+        update={"name": "late", "expression": "T_true - 0"})})
+    through = by_name["a"].model_copy(update={"equation": by_name["a"].equation.model_copy(
+        update={"expression": by_name["a"].equation.expression.replace("T_true", "late")})})
+    want = by_name["a"].evaluate(mine, coordinates={"T": temps[1]}, definitions=[calibration])
+    for order in ([late, calibration], [calibration, late]):
+        got = through.evaluate(mine, coordinates={"T": temps[1]}, definitions=order)
+        assert (got.value, got.esd) == (want.value, want.esd)
 
 
 # -- a preview without a fit (task 8) ----------------------------------------

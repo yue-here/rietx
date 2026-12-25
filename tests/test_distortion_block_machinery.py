@@ -35,7 +35,6 @@ a retest does not converge                      its status is on the record; rep
 
 from __future__ import annotations
 
-import dataclasses
 import functools
 import json
 
@@ -57,6 +56,7 @@ from rietx.report import (
 )
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import Structure
+from rietx.strategy.fraction_profile import data_chi2
 from rietx.strategy.magnetic import SOLVE_TIE_DELTA_BIC
 from tests import test_distortion_totals as T
 
@@ -256,13 +256,13 @@ def test_each_row_copies_compare_freeds_statuses_and_each_results_last_shift(
 
     original = RD._fit_one_stage
 
-    def capped(ref_, data_, free, *, mode, limits, name):
+    def capped(ref_, data_, free, name):
         if name != "restricted":
-            return original(ref_, data_, free, mode=mode, limits=limits, name=name)
+            return original(ref_, data_, free, name)
         # from a start one iteration cannot repair: the zero 0.05° off
         ref_.instrument.zero_shift.value += 0.05
         plan = rx.RefinementPlan(stages=[rx.Stage(name=name, turn_on=list(free), max_iter=1)])
-        return ref_.fit(data_, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
+        return ref_.fit(data_, plan=plan, telemetry=False)
 
     monkeypatch.setattr(RD, "_fit_one_stage", capped)
     short = ref.distortion_block_tests(data, hold=[key], reduced_retest=False).tests[0]
@@ -327,42 +327,25 @@ def test_a_block_that_is_not_there_costs_its_charge_whatever_windows_the_fit_use
 
 
 @SYN
-def test_every_setting_of_the_fits_last_stage_reaches_the_refit(monkeypatch):
-    """Field by field, so a field added to ``Stage`` or ``RefinementPlan`` is carried or
-    named here.  Revert: a stage built from its name and paths alone drops eight."""
-    ref, data = _null_ref()
-    last = rx.Stage("all", FREE, max_iter=150, ftol=1e-7, lebail_cycles=7, lebail_tol=1e-5,
-                    seed=0.1, strain_seed=5.0, restraint_weight_scale=2.0, window_slack_deg=0.4,
-                    turn_off=["instrument.profile.v"], lorentz_window_tol=0.01,
-                    tie_axial_ratios="auto")
-    plan = rx.RefinementPlan(stages=[last], correlation_guard=0.9, phase_support_sigma=None,
-                             shift_over_esd_tol=0.05)
-    result = ref.fit(data, plan=plan, telemetry=False)
-    seen = []
-    original = rx.Refinement.fit
+@pytest.mark.parametrize("last, plan, limits", [
+    ({}, {}, None), ({"window_slack_deg": 0.1}, {}, None), (_WIDER, {}, None),
+    ({}, {"closing_window_tol": CLOSING_WINDOW_TOL}, None), ({}, {}, (30.0, 100.0))],
+    ids=["default", "narrow-slack", "slack", "closing", "range"])
+def test_a_refit_that_frees_nothing_reads_the_fits_own_chi2(last, plan, limits):
+    """Nothing moves, so any difference is in how the two are measured (what
+    ``tests/test_refit_settings.py`` asks of the package's other refits).
 
-    def spy(self, *args, **kw):
-        seen.append(kw["plan"])
-        return original(self, *args, **kw)
-    monkeypatch.setattr(rx.Refinement, "fit", spy)
-    free = [p.path for p in result.parameters if p.vary]
-    assert "instrument.profile.v" not in free
-    RD._fit_one_stage(ref._trial(record=False), data, free, mode="rietveld", limits=None,
-                      name="restricted")
-    (sent,) = seen
-    (stage,) = sent.stages
-    # what a refit from an answer sets for itself
-    own = {"name": "restricted", "turn_on": free, "turn_off": [], "seed": 0.0,
-           "strain_seed": 0.0, "tie_axial_ratios": False}
-    for f in dataclasses.fields(rx.Stage):
-        assert getattr(stage, f.name) == own.get(f.name, getattr(last, f.name)), f.name
-    # a stage with its own ftol runs no shift test, and a one-stage plan has no
-    # stage for the intermediate tolerances or the Le Bail passes to act on
-    ran = {"stages": [stage], "shift_over_esd_tol": None, "closing_window_tol": None}
-    inert = {"intermediate_ftol", "intermediate_lorentz_window_tol", "lebail_passes"}
-    for f in dataclasses.fields(rx.RefinementPlan):
-        if f.name not in inert:
-            assert getattr(sent, f.name) == ran.get(f.name, getattr(plan, f.name)), f.name
+    Revert: a refit on the default windows misses the fit's χ² in all but the first
+    and last cases.
+    """
+    ref, data = _null_ref()
+    stage = rx.Stage("all", FREE, **last)
+    fit = ref.fit(data, plan=rx.RefinementPlan(stages=[stage], **plan),
+                  two_theta_limits=limits, telemetry=False).statistics
+    at = RD._fit_one_stage(ref._trial(record=False), data, [], "still").statistics
+    assert at.n_points == fit.n_points
+    # nothing is free, so the reduced value has another denominator
+    assert data_chi2(at) == pytest.approx(data_chi2(fit), rel=1e-12)
 
 
 @SYN

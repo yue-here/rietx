@@ -138,7 +138,8 @@ FEATURES: tuple[Feature, ...] = (
        "the anisotropic displacement tensor (to_structure(aniso=True))",
        "adps", "u11", "u22", "u33", "u12", "u13", "u23"),
     _f("parameter declarations", Stance.READ,
-       "a named parameter an equation may reference", "prm", "local"),
+       "a named parameter an equation may reference, with its edits in file "
+       "order", "prm", "local", "existing_prm"),
     _f("magnetic moments", Stance.READ,
        "the site magnetic moments and the Landé g "
        "(to_structure(magnetic_symmetry=...))",
@@ -284,8 +285,9 @@ FEATURES: tuple[Feature, ...] = (
        "ai_closest_N", "ai_radius", "ai_exclude_eq_0", "ai_only_eq_0",
        "box_interaction", "grs_interaction", "no_self_interaction",
        "from_N", "to_N", "qi", "qj", "sites_flatten", "sites_flatten_tol",
-       why="rietx has soft restraints, but a penalty is an arbitrary equation "
-           "over the file's own parameter names and does not translate",
+       why="a penalty is an equation over the file's own parameter names, which "
+           "this reader does not translate; rietx states one as an "
+           "ExpressionRestraint",
        # The bond-length penalty macros, §22.1.9 in version 9 (WP-1530).
        macros=("Anti_Bump", "AI_Anti_Bump", "Parabola_N", "Grs_Interaction",
                "Grs_No_Repulsion", "Grs_BornMayer", "Distance_Restrain",
@@ -336,10 +338,6 @@ FEATURES: tuple[Feature, ...] = (
            "phase's `weight_percent`",
        # §22.1.6 in version 9 (WP-1530).
        macros=("MVW",)),
-    _f("parameter attribute edits", Stance.REPORTED,
-       "an edit to a parameter declared elsewhere", "existing_prm",
-       why="it changes a parameter after its declaration, so a value read at "
-           "the declaration is not necessarily the one the refinement used"),
 
     # --------------------------------------------------------------- ignored
     _f("structure output", Stance.IGNORED,

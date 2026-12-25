@@ -40,7 +40,6 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Iterable
-from dataclasses import replace
 
 import numpy as np
 
@@ -589,38 +588,18 @@ def _free_paths(result) -> list[str]:
     return [p.path for p in result.parameters if p.vary]
 
 
-def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
-    """Refit ``ref`` in one stage freeing ``free``, under the settings of the fit it came from.
+def _fit_one_stage(trial, data, free: Iterable[str], name: str):
+    """Refit ``trial`` in one stage freeing ``free`` and nothing else.
 
-    Each χ² here is read against that fit's, so both must be measured alike:
-    the stage keeps every field of the one that fit ended on
-    (``Refinement._answer_stage``: window slack, c_w, ``ftol``, Le Bail
-    cycles), and the plan its settings and its closing windows.  A refit on
-    the default slack against a fit on 0.5° counted the peak tails between
-    the two as the held block's.  Three things are this refit's own.  It
-    starts at an answer, so it seeds and ties nothing.  Its free set is
-    literal, so nothing is left to turn off.  And its iteration cap is never
-    under the default: a cap is a runaway guard, and a restart has to finish
-    what a capped fit did not.
+    Run by :meth:`~rietx.refine.Refinement._run_refit`, under the settings the
+    fit ``trial`` was made from ended on, since each χ² here is read against
+    that fit's.  On the default windows a refit of a fit at
+    ``window_slack_deg=0.5`` counted the peak tails between the two as the
+    held block's.  The free set is ``free`` literally: a row the fit held stays
+    held here, and is not counted on one side alone.
     """
-    from ..model.forward import recorded_window_tol
-    from ..strategy.staged import RefinementPlan, Stage
-
-    default = Stage(name=name, turn_on=list(free))
-    ran = ref._answer_stage or default
-    stage = replace(ran, name=name, turn_on=default.turn_on, turn_off=[], seed=0.0,
-                    strain_seed=0.0, tie_axial_ratios=False,
-                    max_iter=max(ran.max_iter, default.max_iter))
-    settings = ref._plan_settings
-    # a fit that ended on a closing stage is followed on that stage's windows,
-    # and any other on the declared ones, where a closing stage adds nothing
-    area = recorded_window_tol(settings["window_area_tol"])
-    plan = RefinementPlan(
-        stages=[stage], correlation_guard=settings["correlation_guard"],
-        phase_support_sigma=settings["phase_support_sigma"],
-        shift_over_esd_tol=settings["shift_over_esd_tol"],
-        closing_window_tol=None if area == recorded_window_tol(None) else area)
-    return ref.fit(data, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
+    trial._free_paths = []
+    return trial._run_refit(data, name, free)
 
 
 def _amplitudes(phase) -> np.ndarray:
@@ -681,8 +660,7 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
     restricted._pin(paths)
     restricted.set_values({p: 0.0 for p in paths})
     t0 = time.perf_counter()
-    _fit_one_stage(restricted, data, [p for p in free if p not in set(paths)],
-                   mode=result.mode, limits=full._two_theta_limits, name="restricted")
+    _fit_one_stage(restricted, data, [p for p in free if p not in set(paths)], "restricted")
     wall = time.perf_counter() - t0
     cmp = compare_freed(restricted, full)
     fs = result.statistics
@@ -722,8 +700,7 @@ def _restart(full, restricted, data, phase: int, keys: list[BlockKey]):
         seed.update({_AMP.format(phase, i): float(v) for i, v in zip(modes, direction)})
     new = restricted._trial(record=False)
     new.set_values(seed)
-    _fit_one_stage(new, data, _free_paths(full.result_), mode=full.result_.mode,
-                   limits=full._two_theta_limits, name="restart")
+    _fit_one_stage(new, data, _free_paths(full.result_), "restart")
     return new
 
 
@@ -782,8 +759,7 @@ def _reduce(full, data, phase: int, members: list[BlockKey]):
     child = full._trial(record=False)
     child._pin(sorted(paths))
     child.set_values(dict.fromkeys(sorted(paths), 0.0))
-    _fit_one_stage(child, data, [p for p in _free_paths(full.result_) if p not in paths],
-                   mode=full.result_.mode, limits=full._two_theta_limits, name="reduced")
+    _fit_one_stage(child, data, [p for p in _free_paths(full.result_) if p not in paths], "reduced")
     return child
 
 

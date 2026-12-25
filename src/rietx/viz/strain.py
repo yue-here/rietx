@@ -45,10 +45,22 @@ result does not carry, and a diagonal shortcut is wrong in both directions
 from __future__ import annotations
 
 import operator
+from pathlib import Path
 
 import numpy as np
 
-from .plots import BASE, _figure_class, _handed_back, _palette, _pyplot, _style_context
+from .plots import (
+    BASE,
+    _check_annotate,
+    _check_ax,
+    _dress,
+    _figure_class,
+    _handed_back,
+    _palette,
+    _pyplot,
+    _style_context,
+    _wrapped,
+)
 
 #: The directions drawn by default, and the fewest the negative region is
 #: searched and measured on, so a coarser drawing says the same about it.
@@ -238,11 +250,13 @@ def _over_the_surface(ax, verts: np.ndarray, point: np.ndarray) -> bool:
 
 
 def plot_strain_surface(structure, *, phase: int | None = None,
-                        path: str | None = None, style: str = "light",
                         n_directions: int = _N_DIRECTIONS, elev: float = 22.0,
-                        azim: float = -58.0, font_size: float = BASE,
-                        dpi: int = 150, title: str | None = None,
-                        annotate: bool = True):
+                        azim: float = -58.0,
+                        path: str | Path | None = None, style: str = "light",
+                        title: str | None = None,
+                        figsize: tuple[float, float] | None = None,
+                        font_size: float = BASE, dpi: int = 150, annotate: bool = True,
+                        ax=None):
     """Draw a phase's Stephens block as a surface over reciprocal-space directions.
 
     ``structure`` is a ``Structure``, ``phase`` the index of the phase to draw
@@ -265,16 +279,24 @@ def plot_strain_surface(structure, *, phase: int | None = None,
 
     ``n_directions`` points of a Fibonacci lattice sample the sphere, at least
     as many as the quartic has coefficients; ``elev`` and ``azim`` are the view,
-    in degrees.  Raises ``ValueError`` for a block that has no surface (absent,
+    in degrees.  ``figsize`` is the page in inches.  When it is not given the
+    page is 6.4 by 6.2 and widens where its words need more; a page you give
+    keeps its size, and the drawing and the line fit into it.
+
+    ``ax`` draws into your own axes, made with ``projection="3d"``, and returns
+    their figure.  The colour bar takes its room from those axes, and the line
+    goes under them.  The page is then yours, so ``figsize``, ``dpi`` and
+    ``path`` are refused beside it.
+
+    Raises ``ValueError`` for a block that has no surface (absent,
     all zero, not finite, or outside the phase's symmetry).  Returns the
     matplotlib figure and writes it to ``path`` when one is given.
     """
     from ..crystallography.stephens import S_NAMES, reciprocal_frame
 
     hue = _palette(style)
-    if not isinstance(annotate, bool):
-        raise ValueError(f"annotate={annotate!r}: True or False, for the line rietx "
-                         "writes under the figure; words of your own go in title=")
+    _check_annotate(annotate)
+    _check_ax(ax, plot_strain_surface, projection="3d", figsize=figsize, dpi=dpi, path=path)
     ph = _phase_of(structure, phase)
     try:
         n_directions = operator.index(n_directions)
@@ -296,7 +318,7 @@ def plot_strain_surface(structure, *, phase: int | None = None,
     good = ~face_bad
     good_top = float(face_r[good].max()) if good.any() else top
 
-    plt = _pyplot()
+    plt = _pyplot(ax)
     from matplotlib import colormaps
     from matplotlib.cm import ScalarMappable
     from matplotlib.colors import LightSource, Normalize
@@ -321,34 +343,8 @@ def plot_strain_surface(structure, *, phase: int | None = None,
         note = (f"σ²(M) < 0 over {over} of directions (red): "
                 "outside the physical cone.")
 
-    with _style_context(plt, style, font_size):
-        # inches under the drawing: the strip the line is written in, or a margin
-        under = 0.74 if annotate else 0.1
-        width, height = 6.4, 5.46 + under
-        fig = plt.figure(figsize=(width, height), dpi=dpi, FigureClass=_figure_class())
-        def place(x, y, w, h):
-            """Axes in inches from the page's lower left corner."""
-            return x / width, y / height, w / width, h / height
-
-        # the line under the figure is never wrapped: the page widens to hold it
-        needed = 0.0
-        if note is not None:
-            footnote = fig.text(0.02, 0.8 / height, note, ha="left", va="top",
-                            fontsize=font_size)
-            needed = footnote.get_window_extent().x1 / fig.dpi + 0.1
-
-        def widen(to):
-            """Widen the page to ``to`` inches; the drawing keeps its size."""
-            nonlocal width
-            if note is not None:
-                footnote.set_x(footnote.get_position()[0] * width / to)
-            width = to
-            fig.set_size_inches(width, height)
-
-        if needed > width:
-            widen(needed)
-
-        ax = fig.add_axes(place(0.0, under, 5.38, 5.33), projection="3d")
+    def draw(ax):
+        """The surface and the reciprocal axes, on 3D axes of any size."""
         ax.add_collection3d(Poly3DCollection(
             verts, facecolors=colours, edgecolors=colours, linewidths=0.0, shade=True,
             lightsource=LightSource(azdeg=225, altdeg=35)))
@@ -373,18 +369,84 @@ def plot_strain_surface(structure, *, phase: int | None = None,
             ax.text(*(1.08 * end), f"${name}^*$", color=hue["obs"],
                     ha="center", va="center")
 
+    scale_label = "FWHM of ΔM/M = 2Δd/d (ppm)"
+    if ax is not None:
+        with _style_context(plt, style, font_size, ax):
+            if good.any():
+                bar = ax.figure.colorbar(ScalarMappable(norm=norm, cmap=cmap), ax=ax,
+                                         shrink=0.6, pad=0.02)
+                bar.set_label(scale_label)
+                _dress(bar.ax, font_size)
+            draw(ax)
+            if note is not None:
+                ax.text2D(0.0, 0.0, _wrapped(ax.figure, note, font_size, ax.bbox.width),
+                          transform=ax.transAxes, ha="left", va="top")
+            if title is not None:
+                ax.set_title(title, fontsize=font_size)
+        return ax.figure
+
+    with _style_context(plt, style, font_size):
+        # inches under the drawing: the strip the line is written in, or a margin
+        under = 0.74 if annotate and figsize is None else 0.1
+        width, height = figsize or (6.4, 5.46 + under)
+        fig = plt.figure(figsize=(width, height), dpi=dpi, FigureClass=_figure_class())
+        def place(x, y, w, h):
+            """Axes in inches from the page's lower left corner."""
+            return x / width, y / height, w / width, h / height
+
+        # the line under the figure: a page of its own widens to hold it, and a
+        # page the caller gave holds it in as many lines as it takes
+        needed = 0.0
+        if note is not None:
+            top_of_note = 0.8
+            if figsize is not None:
+                note = _wrapped(fig, note, font_size, 0.96 * fig.bbox.width)
+                under += (note.count("\n") + 1.3) * 1.2 * font_size / 72.0
+                top_of_note = under
+            footnote = fig.text(0.02, top_of_note / height, note, ha="left", va="top",
+                                fontsize=font_size)
+            needed = footnote.get_window_extent().x1 / fig.dpi + 0.1
+        # the drawing's own size in inches, beside its scale
+        wide, tall = (5.38, 5.33) if figsize is None else (width - 1.02, height - under - 0.13)
+
+        def bar_at():
+            return place(wide + 0.12, under + 1.12 / 5.33 * tall, 0.19, 3.22 / 5.33 * tall)
+
+        def widen(to):
+            """Widen the page to ``to`` inches; the drawing keeps its size."""
+            nonlocal width
+            if note is not None:
+                footnote.set_x(footnote.get_position()[0] * width / to)
+            width = to
+            fig.set_size_inches(width, height)
+
+        if figsize is None and needed > width:
+            widen(needed)
+        if min(wide, tall) <= 0.0:
+            raise ValueError(f"figsize={figsize!r} has no room for the surface beside its "
+                             f"scale at font_size={font_size:g}")
+
+        ax = fig.add_axes(place(0.0, under, wide, tall), projection="3d")
+        draw(ax)
+
         if good.any():
             # a scale nothing is drawn in would be a legend for no facet
-            cax = fig.add_axes(place(5.50, under + 1.12, 0.19, 3.22))
+            cax = fig.add_axes(bar_at())
             bar = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=cax)
-            bar.set_label("FWHM of ΔM/M = 2Δd/d (ppm)")
+            bar.set_label(scale_label)
             # the page is as wide as the ticks and the label come out, so a
             # caller's own ``savefig`` keeps them
             needed = cax.get_tightbbox().x1 / fig.dpi + 0.1
             if needed > width:
-                widen(needed)
-                ax.set_position(place(0.0, under, 5.38, 5.33))
-                cax.set_position(place(5.50, under + 1.12, 0.19, 3.22))
+                if figsize is None:
+                    widen(needed)
+                else:
+                    wide -= needed - width
+                    if wide <= 0.0:
+                        raise ValueError(f"figsize={figsize!r} has no room for the surface "
+                                         f"beside its scale at font_size={font_size:g}")
+                ax.set_position(place(0.0, under, wide, tall))
+                cax.set_position(bar_at())
 
         if title is not None:
             fig.suptitle(title, fontsize=font_size, y=1.0 - 0.12 / height)

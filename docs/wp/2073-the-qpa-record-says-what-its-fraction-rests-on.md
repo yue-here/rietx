@@ -1,9 +1,9 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — every task done and the acceptance tested (#1477, 2026-12-14; #2263, 2026-12-23); the `### Inherited` entries remain: two writers without the molar and calibration columns, three missing tests, and #1600's five pieces
+Milestone: unscheduled · Status: 🔄 2026-12-24 — the acceptance is tested and two tasks are open (#1477, 2026-12-14; #2263, 2026-12-23), and an unrefined scale is named on its row (#2640); the `### Inherited` entries remain: the reading of a scale its phase's width reproduces (2026-12-24; the row's half is built), two writers without the molar and calibration columns, three missing tests, and #1600's five pieces
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
-Priority: P3 2026-10-31 — a view over what the fit already knows: `PHASE_UNCONSTRAINED` fires on the unseen phase, but the QPA row, the exported table and the series trajectory carry none of it
+Priority: P2 2026-12-24 — was P3: an absent phase over nearly the cell of a real one, with its scale held, takes 26 to 29 wt% with no finding (`### Inherited`, 2026-12-24); the row and the table's caveat now name the held scale
 
 ## Goal
 
@@ -74,6 +74,88 @@ The 1b docs recipe rests on one synthetic family and says so.
   `weight_fraction_covariance` belongs in the flat QPA table, or in a file of its own.
 
 ### Inherited
+
+- **2026-12-24 (PR #2638), from [2062](2062-pawley-is-the-structure-free-default.md) (PR #2606): a
+  fraction whose scale the user held says nothing of it, and an absent phase can keep one with no
+  warning of its own.** Reproduced on `main` at `ed1a60830` (win32, `[dev]`); nothing is built. It joins
+  the entry below, whose parts (i) and (ii) it does not repeat.
+
+  *What happens.* On the 11-BM NAC pattern (2 to 24°), NAC is fitted by Pawley and CaF2 by Rietveld. The
+  user adds LaB6, which is not in the specimen, holds its scale at CaF2's value, and runs
+  `mccusker_default` with a last stage freeing `phases.*.lor_size`. The fit ends `converged` at Rwp 8.16 %,
+  against 8.04 % where LaB6's scale is refined and goes to zero. LaB6 reads 20.07 ± 0.73 wt%. That esd
+  is CaF2's scale error alone, since a held scale adds none. LaB6's width ends at 7e4°, so it is a flat
+  line under the pattern and the plot looks right. `support_sigma` is 9.3e9 and `conditional_on` is
+  `[]`. No `PHASE_UNCONSTRAINED` fires. Of the six findings, `CELL_RUNAWAY` names LaB6's cell,
+  `INSTRUMENT_WIDTH_HELD` lists its width among three, and `HOLD_BLOCKED_PLAN` (info) says that the scale stayed fixed.
+  None mentions the fraction. The report prints no suggestion, and the CSV has no `#` caveat on LaB6. One
+  stored number shows it: `FitReport.identifiability.exchanges` gives the held LaB6 scale an `r2` of 1.0, so
+  the refined columns reproduce it entirely. The report's text does not print that row.
+
+  *Why the hold misses it.* At this width the scale's column and the width's are the same column (cosine
+  −1 to machine precision). `_answer_significance` reads an unrefined scale at the value one step would
+  give it, which is 4.6e7 here against a stored 1.2e-5. The covariance drops the flat direction and gives it zero variance,
+  so the esd comes back tiny and the phase reads as seen. A refined scale's reading is capped by the screen for this reason,
+  and an unrefined one's has no cap. With the width left out, the step takes the scale below zero, so LaB6 would read 0σ.
+  Reading a scale column as 0σ where its phase's other columns span it (`COLUMN_SEPARATION_FLOOR`, already
+  in the tree) was tried by a patch outside the repository: `support_sigma` 0 and `PHASE_UNCONSTRAINED` on LaB6,
+  with the width, the Rwp and the 20 wt% unchanged.
+
+  *How often.* PR #2606's runs met it in 1 of 4 real fits with a Pawley host and a held scale, in 1 of 16 real fits in all, and in
+  none of 72 simulated ones with a Pawley host and the scale held at a real amount (with a Rietveld host,
+  2 of 72 lost the width and were not named; the finding that fired named the host). A new sweep held LaB6 or Al2O3
+  at 0.03 to 3 times CaF2's scale on NAC, 14 fits with a Pawley host and 14 with a Rietveld one. Two were not
+  named, both with the Pawley host: this one, and Al2O3 at 3 times (89σ, 81 wt%, GoF 31, visibly wrong; its cause was not looked
+  into). LaB6 at 0.1, 0.3 and 0.5 times lost its width the same way, read 0σ and was named. So the
+  reading of a dropped direction can fall either way.
+
+  *The wider half needs no absent phase.* `conditional_on` leaves the phase's own scale out because "a held
+  scale leaves no fraction". That is true of a scale the package holds, and false of one the user holds.
+  `reference/qpa.md` says an empty list means that nothing was held. On simulated LaB6 + Si (both there, both by Rietveld),
+  Si reads 88.1 ± 0.1 wt% with its scale refined. With its scale held at half the true value it reads
+  78.8 ± 0.6 wt%, `support_sigma` 273, `conditional_on` `[]`, and `HOLD_BLOCKED_PLAN` is the only one of the phase, hold and QPA findings to fire.
+  `vary=False` gives the same row as `hold()`.
+
+  *What the rules ask.* Rule 4: an unmeasured value is never a default that reads as an answer. `[]` and
+  9.3e9σ both do. Rule 1: whether a held scale is right is the user's knowledge, so the package states
+  the fact and stops. Yue's "1A" (2026-12-24, WP-2062) settled when a phase is held beside a Pawley phase, with this
+  runaway named among its costs. No option below touches that.
+
+  *Options.*
+  1. **Say it on the row, and read a dropped direction as 0σ.** `conditional_on` lists `phases.N.scale`
+     wherever the answer did not refine it, and the CSV caveat and `qpa_trajectory` follow. The support
+     reading gains the test above. The two parts are independent, and the first comes first since it covers
+     every held scale. No fraction moves. The first changes the row of every fit with a held scale; the second
+     can add a `PHASE_UNCONSTRAINED`. To check when building: a scale tied to a refined one is measured and must
+     not be listed.
+  2. **Withhold the fraction of a phase whose scale was not refined**, as a phase with no line in range has. It
+     stops the wrong number, and takes the fraction from a user who holds a scale they know. It changes
+     released output, so it goes to Yue.
+  3. **Leave it.** The user held the scale, and `HOLD_BLOCKED_PLAN` says so on the result. A reader of
+     `result.qpa` or the CSV alone cannot tell.
+
+  *The runner's pick is 1.* It states a fact this WP's Goal already promises and withholds nothing. What other
+  programs print for a fraction from a fixed scale was not checked. The priority stays P2: the path is the same.
+
+  ***Built 2026-12-24 (this WP): option 1's first part.*** Settled by Claude under Rule 4 and the manual's own
+  definition of the empty list. The alternatives were 2 (withhold, Yue's to rule) and 3 (leave it). **The second
+  part is left out, on the numbers in that day's handover entry, § Part 2.** Still open here: the support reading
+  of a scale column that its phase's width reproduces.
+
+- **2026-12-24, from [2062](2062-pawley-is-the-structure-free-default.md) (PR #2606): an absent phase whose
+  scale no stage refines can take a large weight fraction, in plain Rietveld fits.** Two parts, neither fixed there.
+  (i) A phase read as unseen keeps the fraction its handed-in scale implies (`refine._unmeasured_phases` withholds
+  only a held scale or a phase with no line). `PHASE_UNCONSTRAINED` stands beside it. Withholding it changes
+  released output, so it needs its own decision.
+  (ii) The reading itself can be wrong. `refine._answer_significance` steps an unrefined scale with the other
+  phases' scales held. A phase on nearly the same cell has by then given up the intensity the stored scale
+  took, so the step barely moves. Measured on main (`c8badf043`; `mccusker_default`, simulated, four seeds a row): a CsCl-type phase
+  (La/I, La/Pd, La/Ag) that is not in the pattern, over its body-centred parent, with its scale held by the
+  user. Stored at 0.3 of a real amount it reads 55 to 64σ, takes 26 to 29 wt%, and nothing warns, Rwp/Rexp 1.02. At
+  0.1 it reads 18 to 21σ and takes 9 to 10 wt%. At 0.02 it reads 3.6 to 4.3σ, or 1.0 to 3.0σ and held with its cell 0.2 % off.
+  With both scales refined it goes to zero and is named (La/Ag, two seeds). The same reading shipped in 1.14.0 (WP-2320).
+  Letting a Pawley phase's intensities move fixed the Pawley case; here that could hold a phase that is
+  there, since either of two such phases can call the other's intensity its own (`_significance_columns`).
 
 - **2026-11-16, from [1340](1340-qpa-on-a-molar-basis.md).** `PhaseQuantity` now
   carries `mole_fraction` (per unit cell), `mole_fraction_formula_unit` (per
@@ -164,6 +246,10 @@ The 1b docs recipe rests on one synthetic family and says so.
 - [ ] `refine._build_result`'s fallback for `conditional_on`, the recorded `BOUND_HIT` paths
       where no guard ran, is reached by no caller in the package (2026-12-23 entry). Remove it,
       or have `replay` use it.
+- [x] `conditional_on` names the phase's own scale where the answer did not refine it, and the
+      table and trajectory follow (2026-12-24).
+- [ ] The support reading of a scale column that its phase's cell and width columns reproduce
+      (2026-12-24 (2nd) entry, § Part 2; the form over all the phase's columns is refuted).
 - [x] Skill: the `QPA_FRACTION_RANGE` row is unchanged (`diagnostics.md` is at its size budget; the unmodelled-background reading rides the code's `suggestion=` and its `help.py` entry); the `PHASE_UNCONSTRAINED` row (`abstention.md`) gets the QPA-row pointer.
 
 ## Acceptance
@@ -187,6 +273,70 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
 
 ## Handover log
 
+- **2026-12-24 (2nd)** — A phase fraction now says when it was computed from a scale the fit did not
+  refine. Until now its row read as if nothing had been held, so a fraction from a typed number looked
+  measured. The row, the exported table and the series trajectory all name the scale. No fraction, error
+  bar or fit statistic moves. A second idea, to read such a phase as unseen where its width can stand in
+  for its scale, is refuted in the form proposed: it calls present phases absent.
+  By a ghostshift runner (PR #2640), on top of PR #2638's branch.
+
+  *Done.* `refine._phase_conditions` asks `ParameterTable.moving_paths`, never a hold or a flag. What a row
+  reads now:
+  - `hold()`, `vary=False`, a plan that never frees the scale, one empty stage: the phase's own scale. On
+    simulated LaB6 + Si, Si's scale held at half the true value gives 78.8 ± 0.6 wt% and now `['phases.1.scale']`.
+  - A scale tied to a refined one, directly or through a refined variable: not listed. Both follow an unrefined
+    variable: both listed.
+  - A scale on its `BOUND_HIT`: listed, and so is one whose driving variable is on its bound (`column_reach`).
+  - The only phase with a fraction (a single-phase fit, or one Rietveld phase beside a Pawley one): not listed.
+    It is 100 % whatever its scale, so a caveat would mislead.
+  - A row with no fraction (no line in range, a Pawley phase): not listed, and the table's caveat skips such a
+    row. Before, the table called a missing fraction conditional on its held cell.
+  - The one unrefined "reference" scale of a fit: listed. rietx has no overall scale, so the value sets the fractions.
+  - A joint fit names it per pattern. A history step drawn again reproduces the list. `replay` and
+    `Refinement.qpa` stay `None`. Le Bail and Pawley fits have no rows.
+
+  The table prints `support_sigma=` for such a row, since the reading is of the scale the data would give and
+  not of the value used. The manual's "an empty list means nothing was held" is corrected: a cell or occupancy
+  the user held was never listed, and it says so.
+
+  *Measured* (win32, `[dev]`). 29 whole results before and after: 14 are identical, and in 15 `conditional_on`
+  is the only field that differs. `python -m tests.reader_output`: unchanged.
+
+  *Part 2, left out.* The test reads a scale column as 0σ where the phase's other free columns reproduce it to
+  `COLUMN_SEPARATION_FLOOR` (6.3e-8). It also decides the holds during the fit, through `_answer_significance`.
+  | form | present phase, one line in range | the absent LaB6 of `### Inherited` |
+  |---|---|---|
+  | all the phase's own columns (as specified) | body-centred iron with March-Dollase r free: 66σ (scale held) and 34σ (refined) become 0σ, named and held in 6 of 6; tetragonal TiO2 with a free oxygen coordinate, scale refined: 88 to 96σ become 0σ in 3 of 3, fraction 0.21732 to 0.21722 | 9.3e9σ becomes 0σ, named; Rwp and 20.07 wt% unchanged |
+  | cell and width columns only | the same 18 fits (12 iron or TiO2 of these kinds, 6 iron without r) unchanged | the same |
+
+  One line's height is reproduced exactly by r or by a coordinate, so the first form cannot tell "the data
+  cannot fix the amount" from "the data cannot see the phase". The brief for this work ruled it out on that.
+  Both readings were then logged, not applied, on 138 more fits. They fell under the floor in 6, every one with an
+  absent phase: 5 LaB6 on NAC (one run met twice), 3 of which were already named, and one AlAs over Ge, already
+  named. None was among the 70 fits with a present phase, and no other reading came nearer than 6.5e-4. So the narrow form looks
+  sound, but it was applied to 19 fits only, and it changes what a default fit holds. It misses the other unnamed
+  run (Al2O3 at 3 times, 89σ) and the near-cell phases of the second `### Inherited` entry.
+  *Seen on the way, on main, not touched:* TiO2 that is present, with one line in range and its scale held
+  at the true value, already reads 0σ and is named and held. At 0.7 and 0.1 of the true value its fit
+  ends at Rwp 0.373.
+
+  *Checks.* `decision-check` judged the calls blind and agreed on each. It found the manual's false
+  sentence and the caveat on a phase with no fraction, both fixed. `/code-review` found three: a bound met
+  through a variable (fixed), wording that called a scale turned off by a later stage "handed in" (fixed), and
+  the tie. Two scales tied to each other at a typed ratio give fractions that ratio sets, and the rows read `[]`. That is
+  as the brief asked, and the manual now says whose ratio it is. `_audit.py` did not change, so no generality review ran.
+  The full suite did not run: other shifts share the machine, and no computed number moved.
+  Seven test functions, 10 cases (12 s on this machine), and two older tests gained assertions. Each new case
+  fails on the code before this change. The 16 nearest test files with their slow rows: 964 passed, 1 skipped.
+
+  *Next:* (1) the cell-and-width form: apply it to the 116 fits of PR #2606's runs and one joint fit, and ship it if
+  no answer moves; it changes a default hold, so check whether that sends it to Yue. (2) Whether two scales
+  tied to each other should be named. (3) The rest of `### Inherited`.
+
+- **2026-12-24** — a fraction can rest on a scale the user held, and its row does not say so. Docs
+  only, by a ghostshift runner (PR #2638). It came from an absent LaB6 that kept 20 wt% on real NAC
+  data after PR #2606. The numbers, the cause and three options are the first `### Inherited` entry.
+  *Next:* choose among the options. The runner would take the first, beginning with `conditional_on`.
 - **2026-12-23** — the tests WP-2374 found missing for the QPA rows are written, by a ghostshift
   runner (PR #2557, tests only). A joint fit's statement of what each fraction rests on, the
   window inside which an occupancy counts as full, and the wording of three messages are now
