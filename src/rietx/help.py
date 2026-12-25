@@ -5470,9 +5470,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Anomalous scattering was switched off",
         description=(
             "The recipe's wavelength lies outside the energy range of the bundled "
-            "dispersion table, so the correction was turned off and the scattering "
-            "factors keep their base values. The absorption edges of the elements "
-            "involved sit far below such energies, so the correction would be "
+            "dispersion table, so the correction was turned off. The absorption edges of the "
+            "elements involved sit far below such energies, so it would be "
             "negligible. The result is flagged as fitted with dispersion neglected."
         ),
     ),
@@ -5533,18 +5532,16 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The recipe flags no parameter for refinement",
         description=(
             "No parameter in the recipe is marked as refinable, so the plan frees "
-            "nothing. The run evaluates the model at its declared values. That is a "
-            "simulation. Read its agreement statistics as a comparison of the declared "
-            "model with the data and not as a fit."
+            "nothing. The run evaluates the model at its declared values, a simulation, "
+            "so read its agreement statistics as such."
         ),
     ),
     "RECIPE_PLAN_STAGED": HelpEntry(
         title="Flagged parameters are freed in stages",
         description=(
             "A recipe says which parameters refine and gives no order. This package "
-            "frees them over several stages in the standard turn-on order, and each "
-            "stage keeps what the earlier ones freed. The last stage refines the full "
-            "flagged set, as the recipe asks. Freeing everything in one step can send a "
+            "frees them over several stages in the standard turn-on order, and the last "
+            "stage refines the full flagged set. Freeing everything in one step can send a "
             "cell far from the answer."
         ),
     ),
@@ -5563,10 +5560,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The recipe version has not been tested",
         description=(
             "The recipe declares a schema version that this reader was not checked "
-            "against. It was read anyway, because the format allows extra fields. There "
-            "is nothing to do unless a value looks wrong. A field whose meaning changed "
-            "between versions is read with its old meaning, and the version's change "
-            "notes would say so."
+            "against. It was read anyway, because the format allows extra fields. A field "
+            "whose meaning changed is read with its old meaning, so if a value looks wrong, "
+            "read that version's change notes."
         ),
     ),
     "RECIPE_VALUE_DEFAULTED": HelpEntry(
@@ -5582,8 +5578,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A recipe excludes a point by giving it zero weight, and that has no finite "
             "error estimate. The reader turned those channels into excluded regions, so "
-            "the same points are left out by a different mechanism. The pattern's "
-            "channel count is therefore larger than the number the fit uses."
+            "the pattern holds more channels than the fit uses."
         ),
     ),
     "RESOLUTION_NOT_POSITIVE": HelpEntry(
