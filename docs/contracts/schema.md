@@ -1487,3 +1487,8 @@ Also in 0.64 (WP-2075, #2174): ``RefinementState.tof_limits`` is new, the fit wi
 time-of-flight bank in µs.  A bank's state stored before it held those µs under
 ``two_theta_limits``, and is read with them moved to ``tof_limits``.  A scan's window stays in
 ``two_theta_limits``, in degrees.  An older build refuses a history holding the key.
+
+Also in 0.64 (#1481): ``PatternResult.fit_range`` is new, the ``FitRange`` record of a joint
+fit's pattern, where ``RefinementResult.fit_range`` stays ``None``.  Additive and defaulted to
+``None``, the 0.25 → 0.26 rule.  An older build refuses a result carrying the key.  ``replay``
+fills ``RefinementResult.fit_range``, which it left ``None``.

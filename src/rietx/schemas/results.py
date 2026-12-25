@@ -2338,6 +2338,12 @@ class PatternResult(Base):
     #: :meth:`RefinementResult.for_pattern` swaps it in.  ``None`` on a
     #: result written before the field existed.
     sigma_rule: SigmaRule | None = None
+    #: which part of its own file this pattern fitted, as
+    #: :attr:`RefinementResult.fit_range` says it of a single fit (#1481): each
+    #: pattern has its own file, limits and excluded regions.
+    #: :meth:`RefinementResult.for_pattern` swaps it in.  ``None`` on a
+    #: time-of-flight bank, and on a result written before the field existed.
+    fit_range: "FitRange | None" = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -3065,11 +3071,11 @@ class FitRange(Base):
     said none of this: the fitted ends could be read off ``two_theta``, but
     not that a cut happened or what it removed.
 
-    Every angle is in degrees 2θ (``fit`` is a 2θ-only entry).  ``None`` on
-    the result for anything not built by :meth:`Refinement.fit
-    <rietx.refine.Refinement.fit>` or ``run_stage``: a joint
-    fit, a replay, a time-of-flight bank's fit, a result written before schema
-    0.63.
+    Every angle is in degrees 2θ, so a time-of-flight bank's fit has none.  A
+    joint fit has one per pattern, on ``PatternResult.fit_range``, and
+    ``None`` on its top level.  A replayed step has the record of the channels
+    its fit counted (:func:`rietx.replay`).  ``None`` on any other result not
+    built by a fit, and on one written before schema 0.63.
     """
 
     file_range: tuple[float, float]
@@ -3548,10 +3554,11 @@ class RefinementResult(Base):
     #: (WP-2075) — see :class:`FitRange`.  Written by ``Refinement.fit`` and
     #: ``run_stage``, the places the whole
     #: :class:`~rietx.schemas.pattern.PatternData` is at hand; ``None`` for
-    #: any other result, for a time-of-flight bank's (its cuts are in
+    #: a joint fit (each pattern's is on ``PatternResult.fit_range``), for a
+    #: time-of-flight bank's (its cuts are in
     #: microseconds, and the record is in 2θ degrees), and for one written before
-    #: 0.63.  A history step the GUI draws again has it where the step's R_exp
-    #: shows the same channels are fitted now (WP-1990).
+    #: 0.63.  A history step replayed, or drawn again in the GUI, has it where
+    #: the step's R_exp shows the same channels are fitted now (WP-1990).
     fit_range: FitRange | None = None
 
     # Per-pattern slices of a joint refinement (WP-0308);
@@ -3740,6 +3747,8 @@ class RefinementResult(Base):
         view.sigma = list(hr.sigma)
         view.sigma_rule = (hr.sigma_rule.model_copy()
                            if hr.sigma_rule is not None else None)
+        view.fit_range = (hr.fit_range.model_copy(deep=True)
+                          if hr.fit_range is not None else None)
         view.ticks = dict(hr.ticks)
         view.radiation = (hr.radiation.model_copy(deep=True)
                           if hr.radiation is not None else None)

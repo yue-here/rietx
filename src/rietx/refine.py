@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from .report.body_misfit import ReleasedArm
     from .schemas.fraction import FractionProfile
     from .schemas.interval import ParameterInterval
-    from .schemas.results import QuantitativePhaseAnalysis, Statistics
+    from .schemas.results import PatternResult, QuantitativePhaseAnalysis, Statistics
     from .schemas.suggest import SuggestionResult
 
 from . import _atom_paths, _writer, runs
@@ -18643,10 +18643,17 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     before the regions were recorded is drawn on the channels ``data`` keeps.
     Where those are not the ones its fit counted, the result says so
     (``HISTORY_OTHER_CHANNELS``).
+
+    ``fit_range`` is the record the node's fit made of those channels.  It is
+    ``None`` where they are not the ones drawn here, on a node no fit made, and
+    on a time-of-flight bank.
     """
     node = tree[node_id]
     _refuse_without_atoms(node.state.structure, node.state.mode, "replay()")
-    result, model, *_ = _replay_parts(tree, node_id, _on_step_regions(node, data))
+    data = _on_step_regions(node, data)
+    result, model, table, *_ = _replay_parts(tree, node_id, data)
+    result.fit_range = _step_fit_range(node, data, model, table, table.x0(),
+                                       result, node.state.structure)
     result.diagnostics += _other_channels_diagnostics(node, model, result)
     return result
 
@@ -19401,9 +19408,11 @@ def _step_fit_range(node: HistoryNode, data: PatternData, model: CompiledModel,
 
 def _fit_range(data: PatternData, limits: tuple[float, float] | None,
                model: CompiledModel, values: dict[str, float],
-               result: RefinementResult, structure: Structure) -> FitRange | None:
+               result: RefinementResult | PatternResult,
+               structure: Structure) -> FitRange | None:
     """Which part of ``data`` ``result`` fitted, and what lies outside each cut
-    (WP-2075).  A result has only its fitted channels and ``report()`` no
+    (WP-2075).  ``result`` is a joint fit's own slice for one of its patterns
+    (#1481).  A result has only its fitted channels and ``report()`` no
     pattern, so only a caller that holds the whole pattern can say a cut
     happened."""
     from .report.fit_range import (
