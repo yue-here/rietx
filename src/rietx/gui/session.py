@@ -1793,6 +1793,9 @@ class GuiSession:
         """Select a preset (``{"preset": name}``) or an explicit plan spec."""
         self._require_idle()
         p = self._need_project()
+        if len(body) > 1:
+            raise GuiError(f"send one of 'preset', 'saved' and 'plan', not {sorted(body)}",
+                           where=sorted(body))
         if "preset" in body:
             # stored expanded, and expanded *through the mode*: a project's plan
             # is what will run verbatim (``Project.fit`` passes it as-is), so
@@ -2886,6 +2889,7 @@ class GuiSession:
             raise GuiError(f"unknown run kind {kind!r}; expected 'fit', "
                            "'stage', 'index', 'extinction', 'series' or "
                            "'series_first'", where=["kind"])
+        refuse_unknown_keys(body, {"kind", *_RUN_KEYS[kind]}, f"a {kind!r} run")
         if kind in ("fit", "stage", "series", "series_first"):
             # Up here rather than in the worker: the refusal is knowable before
             # anything starts, and a run *started* is a 200 whose failure only
@@ -6650,6 +6654,11 @@ class GuiSession:
 #: a Refine ticked run's name, which the page reads (``gui/src/lib/refine.ts``)
 TICKED_RUN = "cycle"
 
+#: what a run of each kind reads off its request beside ``kind``
+_RUN_KEYS = {"fit": ("plan", "ticked", "staged"), "stage": ("stage",), "index": (),
+             "extinction": ("candidate", "max_classes"),
+             "series": ("plan",), "series_first": ("plan",)}
+
 
 def curve_arrays(tt_all, y_all, keep, res, *, weighted: bool,
                  header: dict | None = None) -> Packed:
@@ -7294,6 +7303,16 @@ def _need(body: dict, key: str):
     return value
 
 
+def refuse_unknown_keys(body: dict, known, what: str) -> None:
+    """Refuse a request that names something ``what`` does not read.  Left in, it
+    would answer 200 and do nothing about it."""
+    unknown = sorted(set(body) - set(known))
+    if unknown:
+        raise GuiError(
+            f"unknown key(s): {unknown}; {what} reads "
+            + (f"{sorted(known)}" if known else "no keys"), where=unknown)
+
+
 def _refuse_short_budget(spec: PlanSpec) -> None:
     """Refuse a plan holding a stage budget under one iteration.
 
@@ -7588,7 +7607,8 @@ def _declare_variables(ref, variables: dict) -> dict[str, Any]:
         for name, spec in variables.items():
             if spec is None:
                 continue
-            if not isinstance(spec, dict) or not _number(spec.get("value")) or any(
+            if not isinstance(spec, dict) or set(spec) - {"value", "min", "max"} \
+                    or not _number(spec.get("value")) or any(
                     spec.get(k) is not None and not _number(spec[k]) for k in ("min", "max")):
                 raise GuiError("a user variable is declared as {value, min?, max?}; "
                                f"got {spec!r}", where=[str(name)])
@@ -8064,7 +8084,7 @@ def _limit_and_restraint_edit(refinement, limits: dict, restraints: dict,
         for path, spec in restraints.items():
             if spec is None:
                 continue
-            if not isinstance(spec, dict) or not {"target", "sigma"} <= spec.keys():
+            if not isinstance(spec, dict) or {"target", "sigma"} != spec.keys():
                 raise GuiError(f"{path}: a restraint is {{target, sigma}}",
                                where=[path])
             match = re.match(r"phases\.(\d+)\.", path)

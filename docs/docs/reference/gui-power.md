@@ -335,6 +335,9 @@ leaves the model and the history as they were. The refusal names the path in
 cannot reach is refused with the nearest position it can reach. `POST /api/project`, `PUT /api/textdoc` and
 `POST /api/history/branch` follow the same rule.
 
+A key in the request body that the route does not read is refused with 400, and
+`where` names it. Nothing in that request is applied.
+
 Non-finite floats are spelled as strings (`"Infinity"`, `"-Infinity"`, `"NaN"`)
 in responses and event frames alike, because `JSON.parse` rejects the bare
 tokens Python writes by default.

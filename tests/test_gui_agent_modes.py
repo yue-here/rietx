@@ -428,9 +428,10 @@ def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, mon
         live.proposal_mode = "auto"
     # nor does an argument slipped into the one thing it posts
     _edit(copy, 0.003)
-    real(live.url, "POST", "/api/history/propose",
-         {"copy": str(copy.path), "why": "x", "title": "x", "mode": "auto", "status": "accepted"},
-         key=live._key)
+    with pytest.raises(AttachError, match="'mode', 'status'"):
+        real(live.url, "POST", "/api/history/propose",
+             {"copy": str(copy.path), "why": "x", "title": "x", "mode": "auto",
+              "status": "accepted"}, key=live._key)
     assert session.agent()["mode"] == "approval"
 
 
