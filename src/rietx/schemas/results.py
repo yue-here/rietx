@@ -575,10 +575,7 @@ class Identifiability(Base):
     the other's job, and the coarse number is the one a reader checks first.
 
     Empty ⇔ nothing was measurable: fewer than two free parameters, no
-    Jacobian retained by the solver, or no pair/candidate to project
-    (``exchangeability`` is additionally empty in Pawley mode, where the
-    residual's θ carries the intensity block and the fitted span the scan
-    projects onto is not the table's — see the scan's docstring).  Absent
+    Jacobian retained by the solver, or no pair/candidate to project.  Absent
     (``None`` on the result) ⇔ nothing measured it — a ``replay`` of a
     history node (evaluate-only, no solve), or a step whose recorded esds its
     Jacobian does not reproduce.  Where only some of them come back, the three
