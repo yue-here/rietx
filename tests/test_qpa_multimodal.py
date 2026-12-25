@@ -263,7 +263,10 @@ def test_a_trial_carries_the_callers_declarations_with_or_without_history():
         assert trial is not ref and trial.structure is not ref.structure
         assert set(trial._ties) == set(ref._ties) == {"phases.1.lor_size"}
         assert set(trial._variables) == set(ref._variables) == {"w"}
-        assert trial._user_holds == ref._user_holds
+        # beside the tube's two wavelengths, which its name fixes
+        fixed = [[p for p in r._working_table().paths_with_setting(False)
+                  if not p.startswith("instrument.source.")] for r in (ref, trial)]
+        assert fixed[0] == fixed[1] == ["phases.0.cell.a"]
 
 
 def test_without_history_the_profile_still_moves_nothing(control):
@@ -326,3 +329,38 @@ def test_a_grid_width_is_the_phases_own_fwhm_at_the_mid_angle(term):
 def test_the_profile_round_trips_through_json(multimodal_profile):
     profile, _ = multimodal_profile
     assert FractionProfile.model_validate_json(profile.model_dump_json()) == profile
+
+
+def test_a_scale_interval_refits_only_what_the_fit_refined(multimodal, monkeypatch):
+    """The profile interval's refits hold nothing the fit refined (WP-2018 Q8).
+
+    A profile likelihood is over one model, the fit's.  On this trace the fit
+    holds nothing, and CaF₂'s scale pinned above its value drops the phase
+    under the support threshold.  Before the change each such refit re-decided
+    the hold, froze CaF₂'s ``cell.a`` and ``lor_strain``, and read a Δχ² the
+    free model does not have: 10 of 24 refits held, and the upper end landed at
+    4.710e-6, 2.10 esd above the value, on the held profile.  Refitting the
+    fit's own free set it is 5.146e-6, 2.56 esd, where the free profile crosses
+    the cut; the lower end does not move (macOS arm64, ``[dev]``).
+    """
+    ref, result, data = multimodal
+    path = "phases.1.scale"
+    assert result.stages[-1].held == []
+    seen = []
+    run_stage = rx.Refinement.run_stage
+
+    def spy(self, *args, **kwargs):
+        out = run_stage(self, *args, **kwargs)
+        stage = out.stages[-1]
+        seen.append(list(stage.held) + list(stage.collapsed or []))
+        return out
+
+    monkeypatch.setattr(rx.Refinement, "run_stage", spy)
+    interval = ref.profile_interval(data, path)
+    assert len(seen) == interval.n_refits > 0
+    assert all(held == [] for held in seen), seen
+    row = next(p for p in result.parameters if p.path == path)
+    assert interval.upper_stop == "threshold"
+    assert (interval.upper - row.value) / row.stderr > 2.4
+    end = next(p for p in interval.points if p.value == interval.upper)
+    assert end.delta_chi2 == pytest.approx(interval.delta_chi2_cut, rel=1e-3)

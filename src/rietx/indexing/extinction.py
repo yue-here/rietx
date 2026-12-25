@@ -1056,7 +1056,8 @@ def _background_unseeded(background) -> bool:
     PbSO₄ the two starts reach one cell and one ranking (:func:`_prefit`).
 
     Only the two coefficient-only kinds can be unseeded; a fixed or measured
-    curve is the caller's declaration and is never replaced.
+    curve, and a manual background's placed points, are the caller's
+    declaration and are never replaced.
     """
     if getattr(background, "kind", None) not in ("chebyshev", "pspline"):
         return False
@@ -1541,8 +1542,11 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
         raised = scored if isinstance(scored, Exception) else None
         if raised is None:
             entry.chi2 = _chi2_absolute(scored.statistics)
-            entry.delta_bic = delta_bic(entry.chi2, screen.reference_chi2,
-                                        screen.n_points, entry.n_testable)
+            # an exact fit, which no measured pattern gives, leaves no ratio;
+            # the field keeps its 0.0 because the ranking sorts on it
+            gain = delta_bic(entry.chi2, screen.reference_chi2,
+                             screen.n_points, entry.n_testable)
+            entry.delta_bic = 0.0 if gain is None else gain
             entry.absences_rejected = hamilton_justified(
                 entry.chi2, screen.reference_chi2, screen.n_points,
                 int(scored.statistics.n_free_parameters), entry.n_testable)

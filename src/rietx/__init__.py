@@ -61,7 +61,7 @@ from .io.recipe import Recipe, RecipeError, read_recipe, write_recipe_tables
 from .joint import JointRefinement, refine_joint
 from .model.geometry import geometry_table
 from .optimize.cancel import CancelToken, RefinementCancelled
-from .project import Project
+from .project import Project, ProjectInUseError
 
 # ``__version__`` is the universal python spelling of "what am I running", and
 # it raised AttributeError here until WP-1110 — the first thing anyone types,
@@ -124,6 +124,8 @@ from .schemas.sequential import (
 )
 from .schemas.suggest import CandidateGroup, ParameterCandidate, SuggestionResult
 from .sequential import SequentialRefinement, refine_sequential
+from .solve.fourier import FourierMap, FourierMaps, MapPeak, fourier_maps
+from .strategy.left_out import ReflectionDifference, RivalDifference
 from .strategy.magnetic import (
     MagneticSolution,
     MagneticTrial,
@@ -153,6 +155,8 @@ __all__ = [
     "Declaration",
     "DiagnosticsSummary",
     "FitReport",
+    "FourierMap",
+    "FourierMaps",
     "FractionProfile",
     "FractionProfilePoint",
     "GuardFinding",
@@ -171,10 +175,13 @@ __all__ = [
     "PawleyValidation",
     "MagneticOnset",
     "MagneticTrajectory",
+    "MapPeak",
     "MagneticSolution",
     "MagneticTrial",
     "MomentMinimum",
     "MomentRow",
+    "ReflectionDifference",
+    "RivalDifference",
     "Parameter",
     "ParameterCandidate",
     "ParameterInterval",
@@ -194,6 +201,7 @@ __all__ = [
     "PlanSpec",
     "PreferredOrientation",
     "Project",
+    "ProjectInUseError",
     "ProjectFormat",
     "ProjectModel",
     "ProjectDoc",
@@ -225,6 +233,7 @@ __all__ = [
     "diagnose",
     "diagnostics_summary",
     "format_su",
+    "fourier_maps",
     "geometry_table",
     "help_for",
     "help_key_for",

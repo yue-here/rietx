@@ -71,11 +71,11 @@ On the 11-BM NAC pattern fitted over 2–24°, 22 003 of its 59 498 points, a no
 |---|---|
 | `root` | the first `Refinement.fit` or `Refinement.run_stage`, and `Project.create` |
 | `stage` | `Refinement.run_stage`, `Refinement.cherry_pick` and each stage of a plan |
-| `set_vary` | `Refinement.set_vary` |
+| `set_vary` | `Refinement.set_vary`, and `Refinement.hold` and `Refinement.unhold`, which call it |
 | `set_value` | `Refinement.set_values` |
 | `set_tie` | `Refinement.tie`, `Refinement.tie_equal` and `Refinement.untie` |
 | `set_variable` | `Refinement.add_variable` and `Refinement.remove_variable` |
-| `set_hold` | `Refinement.hold` and `Refinement.unhold` |
+| `set_hold` | nothing now; a log written before the refine setting was stored on the model holds them |
 | `edit_model` | `Refinement.edit`, and the verbs that edit the model through it: `Refinement.fix_special_positions`, `Refinement.hold_floating_origin`, and `Refinement.unhold` on a floating-origin hold |
 | `merge` | `Refinement.merge` |
 
@@ -92,13 +92,14 @@ The other fields of `NodeAction` are the arguments of the operation, and the kin
 | `NodeAction.name` | `str` | `stage`, `edit_model`, `merge` | the stage's name; the edit's label, or `model edited`; the merge's label, or `merge n0005 (prefer theirs)` |
 | `NodeAction.turn_on` | `list[str]` | `stage`, `set_vary` | the globs the stage freed; the paths `set_vary` freed |
 | `NodeAction.turn_off` | `list[str]` | `set_vary` | the paths `set_vary` fixed |
+| `NodeAction.unset` | `list[str]` | `set_vary` | the paths `set_vary(paths, None)` returned to the plan |
 | `NodeAction.values` | `dict[str, float]` | `set_value` | the values `set_values` was called with |
 | `NodeAction.ties` | `dict[str, TieSpec]` | `set_tie` | the ties declared, by dependent path |
 | `NodeAction.untied` | `list[str]` | `set_tie` | the paths untied |
 | `NodeAction.variables` | `dict[str, Parameter]` | `set_variable` | the variables declared, by bare name (`B`, without `vars.`) |
 | `NodeAction.removed_variables` | `list[str]` | `set_variable` | the names removed |
-| `NodeAction.held` | `list[str]` | `set_hold` | the paths held |
-| `NodeAction.unheld` | `list[str]` | `set_hold` | the paths released |
+| `NodeAction.held` | `list[str]` | `set_hold` | the paths an old hold fixed |
+| `NodeAction.unheld` | `list[str]` | `set_hold` | the paths an old hold released |
 
 Each defaults to empty.
 `set_vary`, `hold` and `unhold` record the paths their globs matched rather than the globs you typed.
@@ -114,11 +115,12 @@ These are the fields of `Stage`, and [stage settings](settings.md#stage-settings
 | `NodeAction.lebail_cycles` | `3` | the most intensity-partitioning cycles before and after each solve in `lebail` mode |
 | `NodeAction.lebail_tol` | `0.0` | the share of the Bragg counts that ends the partition; `0.0` runs exactly `lebail_cycles` |
 | `NodeAction.seed` | `0.0` | the starting value for a freed parameter sitting on a lower bound of 0 |
-| `NodeAction.strain_seed` | `0.0` | the microstrain in ppm that starts an all-zero Stephens block |
+| `NodeAction.strain_seed` | `0.0` | the microstrain in ppm that starts an all-zero Stephens block, and where a block that starts outside its cone is moved under LM |
 | `NodeAction.restraint_weight_scale` | `1.0` | the weight on the geometric restraints |
 | `NodeAction.ftol` | `None` | the tolerance the stage stopped at; `None` is the solver's 1e-9 |
 | `NodeAction.window_slack_deg` | `None` | the extra 2θ on each side of a reflection's window, in degrees |
 | `NodeAction.lorentz_window_tol` | `None` | a bank's Lorentzian window tolerance the plan handed the stage; `None` is the answer's 1e-4, and every stage off a bank |
+| `NodeAction.tie_axial_ratios` | `False` | `"auto"` where the stage could tie the axial-divergence ratio H/L to S/L; the node's state holds the tie it made |
 
 `NodeAction.ftol` records the tolerance the stage ran at, which can differ from the one it declared.
 A stage that takes the plan's schedule (`RefinementPlan.intermediate_ftol`) declares nothing and stops at 1e-6.
@@ -137,7 +139,9 @@ A node written before 1.10 has neither field and reads as the defaults, which ar
 `api_call()` adds either setting to the stage's line only where it differs from the default.
 
 `NodeAction.movement_slack` (default `False`) records whether the stage's windows had their movement slack sized from what the stage freed.
-A plan gives that slack to every stage a later stage refits, and `replay` compiles the node's model with the same windows.
+A plan gives that slack to every stage a later stage refits.
+A stage whose peaks outgrew those windows without fitting better than its start ran again from its start on the uniform slack, and its node records `False`.
+`replay` compiles the node's model with the windows the stage's answer was solved on.
 `False` is the uniform slack, which every node written before the field also ran with.
 
 ## Actions as calls
@@ -162,7 +166,7 @@ A node written before 1.13 records no shift test, so its line names `shift_over_
 
 The line is computed from the fields, so it cannot disagree with them.
 A stage's line always carries `max_iter`.
-It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg`, `lebail_cycles`, `lebail_tol` and `lorentz_window_tol` where they differ from the `Stage` default.
+It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg`, `lebail_cycles`, `lebail_tol`, `lorentz_window_tol` and `tie_axial_ratios` where they differ from the `Stage` default.
 The `Stage` default is compared, not the `NodeAction` one, so a node written without the two partition settings renders the `3` and `0.0` it ran at.
 Two kinds render a line that does not run.
 An `edit_model` node renders a comment naming the edit, because the models it installed are in its state and in no argument.
@@ -178,27 +182,24 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.structure` | the structure |
 | `RefinementState.instrument` | the instrument |
 | `RefinementState.mode` | `rietveld`, `lebail` or `pawley` |
-| `RefinementState.free_paths` | the dot-paths free at this node |
-| `RefinementState.free_declared` | whether `free_paths` is a declaration, an empty list included |
-| `RefinementState.two_theta_limits` | the fitted range in degrees 2θ, or `None` for the whole pattern |
+| `RefinementState.free_paths` | the dot-paths the plan left free at this node |
+| `RefinementState.free_declared` | read from an old log and ignored |
+| `RefinementState.two_theta_limits` | the fitted range in the pattern's own abscissa unit (degrees 2θ on a scan, µs on a time-of-flight bank), or `None` for the whole pattern |
 | `RefinementState.ties` | the ties you declared, by dependent path |
 | `RefinementState.variables` | the named variables, by bare name |
-| `RefinementState.holds` | the paths held against every plan |
+| `RefinementState.holds` | an old log's held paths, written onto the models as `False` at a checkout |
 | `RefinementState.reflections` | the intensities of each Le Bail or Pawley phase |
 
 The models do not hold the last six fields, so the node carries them.
-A vary flag survives in the models, but the free set a plan's globs produced does not.
+A refine setting survives in the models, but the free set a plan's globs produced does not.
 A symmetry tie is derived again from the space group on every table build.
 A tie you declared follows from nothing in the models.
 A [named variable](../guides/tie.md#tie-to-a-quantity-of-your-own) has no field in the models at all, so the node is its only record.
-A hold stops a plan freeing a path, and a plan replaces the vary flags, so no flag can carry a hold.
-A checkout without these fields would restore a model whose constraints and holds had silently gone, and the parameter count with them.
+A checkout without these fields would restore a model whose constraints had gone, and the parameter count with them.
 
-`RefinementState.free_declared` makes an empty `free_paths` readable.
-Until something declares a free set, the models' own `vary` flags are the free set.
-`Refinement.set_vary`, a tie or hold edit and every stage declare one, and from then on the list is the free set, empty or not.
-A `set_value`, `edit_model`, `set_variable` or `merge` node copies the free set without declaring one, so the kind of a node cannot answer the question.
-A non-empty list always counts as declared, and a node written before the field reads as not declared.
+A parameter set to refine is free whatever `free_paths` says, and a fixed one is never free.
+A log written before the setting was stored on the model kept a fixed path in `RefinementState.holds`.
+A checkout of such a node writes each of those paths `False` on the restored models.
 
 On a stage node, `free_paths` includes any path the stage held because the data could not see its phase.
 That hold is one stage's reading of the data.
@@ -206,6 +207,8 @@ A checkout starts without it, and the next stage decides again.
 
 A checkout restores every field in the table.
 It also drops the last fit's result (`Refinement.result_`), moves this refinement's position to the node and moves the tree's `head` ref there.
+At a node a fit ended on, `Refinement.report`, `Refinement.summary`, `Refinement.geometry`, `Refinement.write_cif` and the other writers compute the result again on the last fit's pattern, with no fit, and `result_` holds it from then on.
+They raise `RuntimeError` where the pattern's excluded regions have changed since the node's fit, because its Rwp counts other points.
 The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ against stay the ones the `Refinement` was built with.
 
 ### Extracted intensities
@@ -265,9 +268,9 @@ A large difference means the stage moved far enough for its fixed reflection lis
 The `RefinementResult` a fit returns is measured the second way, by one more compile at the values it returns.
 So a result reproduces from its own parameters.
 The node it produced keeps the as-optimised figure.
-When the two χ² differ by more than 1 %, the result carries [`FROZEN_COMPILE_STALE`](diagnostics-refinement.md#frozen_compile_stale).
+`StageResult.rwp` of the last stage is that figure too, so a result shows both without its history.
 
-A node that ran no fit has empty metrics: `root`, `set_vary`, `set_value`, `set_tie`, `set_variable`, `set_hold`, `edit_model` and `merge`.
+A node that ran no fit has empty metrics: `root`, `set_vary`, `set_value`, `set_tie`, `set_variable`, an old `set_hold`, `edit_model` and `merge`.
 A stage whose globs matched nothing is not one of them.
 It still runs, refines the free set it inherited, and converges.
 
@@ -415,7 +418,7 @@ Both are `None` when the history is off.
 The node is untouched, and the next stage commits on top of it, which forks the graph.
 
 `Refinement.branch` takes a node to start from, or starts at this object's own position when given none.
-The new object carries the same ties, named variables, holds, free set, mode, fitted range, backend and solver.
+The new object carries the same ties, named variables, free set, mode, fitted range, backend and solver, and its models carry the refine settings.
 
 `Refinement.from_node` takes a tree and a node, with `backend=` and `solver=` as the constructor takes them.
 It is how a session resumes from a log that `RefinementTree.load` read.
@@ -513,9 +516,9 @@ A reader branches on the tag, so a new kind of line cannot change how the earlie
 The package only appends to a log.
 Every commit, tag, annotation and checkout adds one line, and a line once written is never rewritten.
 A tag on a node written an hour ago adds an annotation line, and the node's own line stays as it was.
-`Project.open` adds a line as well, moving `head` to the node the session resumes at.
 
 `RefinementTree.save` writes a whole tree to a file and replaces what the file held.
+A step the load left out is not written, so save to another path to keep it.
 Nothing in the package calls it.
 It writes what `RefinementTree.records` returns: the header, every node in commit order with its annotations applied, and one annotation line carrying every ref.
 Later commits append to the saved file.
@@ -547,9 +550,9 @@ with tempfile.TemporaryDirectory() as tmp:
     def tags():
         return [json.loads(line)["record"] for line in log.read_text().splitlines()]
 
-    # appended: the checkout and the tag are lines of their own
-    assert tags() == ["header", "node", "annotation", "node", "annotation"]
-    tree.save(log)
+    # appended: the tag is a line of its own
+    assert tags() == ["header", "node", "node", "annotation"]
+    tree.save(log)                       # the same lines, written whole
     assert tags() == ["header", "node", "node", "annotation"]
     assert rx.RefinementTree.load(log).refs == {"head": "n0001", "freed": "n0001"}
 ```
@@ -567,10 +570,21 @@ Each earlier tree is skipped and reported as a [`HISTORY_EARLIER_TREE_SKIPPED`](
 Pass `diagnostics=[]` to collect it.
 Nothing is deleted from the file, so an earlier tree is read by copying its lines into a file of their own and loading that.
 A line that does not parse raises `ValueError` naming the file and the line number.
+The exception is a last line with no line break, which a crash in the middle of a write leaves.
+It is skipped and reported as a [`HISTORY_LAST_LINE_SKIPPED`](diagnostics-files.md#history_last_line_skipped) warning.
+The next write moves it to `history.jsonl.torn` beside the log.
+
+A log can also hold one step number on two lines.
+Two programs could write one log at the same time before 1.15, and each numbered its next step by its own count.
+The later line of each number is loaded, and the steps left out are reported in one [`HISTORY_CLASHING_STEP_SKIPPED`](diagnostics-files.md#history_clashing_step_skipped) warning with their lines.
+The file does not record which program wrote a line, so the loaded steps can come from both, and a step's parent, tag or note can be the other program's.
+The steps left out stay in the file.
+To read them, delete the lines the warning's suggestion names from a copy, and load the copy, which can mix the two programs' steps in the same way.
 
 A log has one writer.
-A node line is several kB, longer than the operating system appends in one piece, so two processes appending to one file can interleave their lines.
-Each append takes a file lock where the platform offers one, and nothing depends on it.
+A tree remembers how long the log was when it last read or wrote it.
+An append to a log of another length raises [`ProjectInUseError`](project.md#who-may-write) and writes nothing, so a step is never written over one another process added.
+Load the log again to go on from what it holds.
 A parallel search gives each worker its own file and reads them all afterwards.
 
 ### Repairs on read

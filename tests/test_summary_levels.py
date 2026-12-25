@@ -89,6 +89,29 @@ def test_a_joint_fits_histogram_scope_is_read_through():
     assert level_under(scoped, "qpa") == "info"
 
 
+def test_a_whole_pattern_bears_on_every_purpose():
+    """A bare ``pattern.{h}`` names one pattern of a joint fit as a whole, and
+    every shared number is fitted to its points (#2018).  A path inside the
+    pattern is still read through its own scope (the test above)."""
+    whole = _d("BANK_SIGMA_SUSPECT", ["pattern.1"])
+    assert {level_under(whole, p) for p in PURPOSES} == {"warning"}
+    inside = _d("RESOLUTION_UNCONSTRAINED", ["pattern.12.instrument.profile.u"])
+    assert level_under(inside, "qpa") == "info"
+
+
+def test_a_space_group_bears_on_every_purpose_and_a_species_on_its_sites():
+    """Neither is a parameter, so no purpose's globs name one.  The day
+    ``SPACE_GROUP_SETTING_ASSUMED`` got its audit row, it turned ``info`` for a
+    caller quoting a weight fraction, the number its message is about."""
+    for code in ("SPACE_GROUP_SETTING_ASSUMED", "CIF_PARENT_CONTRADICTED",
+                 "FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED"):
+        d = _d(code, ["phases.0.space_group"])
+        assert {level_under(d, p) for p in PURPOSES} == {"warning"}, code
+    site = _d("FLOOR_HIT", ["phases.0.atoms.1.species"])
+    assert level_under(site, "qpa") == "warning"
+    assert level_under(site, "microstructure") == "info"
+
+
 def test_a_named_variable_bears_on_every_purpose():
     """A ``vars.`` name drives paths the record cannot show (WP-1342), so a
     finding on one is never read as outside a purpose."""
@@ -324,6 +347,30 @@ def test_a_callers_allow_never_lowers_an_error():
     bound = _d("BOUND_HIT", ["phases.0.cell.a"], level="error")
     (row,) = diagnostic_view([bound], "cell", {"BOUND_HIT": "allow"})
     assert (row.level, row.full, row.override) == ("error", True, None)
+
+
+def test_a_refused_allow_is_reported_never_dropped():
+    """WP-2004, ruled 2026-10-24 (the record's § The rule, clause 4): an
+    ``allow`` on a code raised at ``error`` is refused, and the header says so
+    beside the rows the map set, under a deliverable and without one."""
+    from rietx.schemas.results import diagnostic_view
+
+    far = _d("MODEL_FAR_FROM_DATA", [], level="error")
+    (row,) = diagnostic_view([far], None, {"MODEL_FAR_FROM_DATA": "allow"})
+    assert (row.level, row.override, row.refused) == ("error", None, "allow")
+    result = _result([far, *FAP.values()])
+    text = result.summary(levels={"MODEL_FAR_FROM_DATA": "allow", "FLOOR_HIT": "allow"})
+    assert text.splitlines()[1].startswith(
+        "  diagnostics: 5 rows, 1 error; 1 set by levels=; "
+        "1 allow refused: an error stays an error; no deliverable given")
+    under = result.summary(deliverable="structure", levels={"MODEL_FAR_FROM_DATA": "warn"})
+    assert ("  diagnostics under structure: 3 warnings, 1 error, 1 info; "
+            "1 warn refused: an error stays an error") in under.splitlines()
+    assert not result.usable_under({"MODEL_FAR_FROM_DATA": "allow"})
+    # a deny agrees with the level an error already has, so nothing is refused
+    (row,) = diagnostic_view([far], None, {"MODEL_FAR_FROM_DATA": "deny"})
+    assert row.refused is None
+    assert "refused" not in _result([far]).summary(levels={"MODEL_FAR_FROM_DATA": "deny"})
 
 
 def test_a_callers_levels_refuse_an_unknown_code_or_word():

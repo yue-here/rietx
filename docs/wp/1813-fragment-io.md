@@ -1,6 +1,6 @@
 # WP-1813 — fragment I/O: XYZ, Z-matrix write, SMILES behind an extra
 
-Milestone: rigid-bodies · Status: 🔄 2026-12-02 — XYZ read and Z-matrix write landed (#1610); SMILES behind `rietx[smiles]` in review; the skill row waits on the rigid-body export (WP-1812)
+Milestone: rigid-bodies · Status: 🔄 2026-12-23 — a reference triple that misplaces its atom is refused (PR #2558); XYZ, Z-matrix write (#1610) and SMILES (#1961) landed; the skill row waits on the rigid-body export (WP-1812)
 Depends on: 1802
 Priority: P4 2026-10-06 — a fragment can already be built by hand or from a Z-matrix
 
@@ -39,6 +39,20 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
   coordinate esd. The XYZ
   element spelling and token grammar are format facts (tier 1).
 
+### Inherited
+
+- **2026-12-23, from the review of PR #2051 (merged as `69742dcdc`): `to_zmatrix(refs=...)`
+  should refuse a reference triple that is nearly collinear.** The call refuses a triple only when
+  it is collinear as placed. One a little off its line passes, and the rebuilt fragment's
+  distances can move by 0.22 Å
+  (`test_the_writer_takes_the_best_conditioned_dihedral_reference`, `tests/test_fragments.py`).
+  The docstring states this today. *Settled by Claude under design rule 4* in that review: a value
+  the call cannot honour raises, naming the argument and the fix. The alternative was the docstring
+  sentence alone. **The test needs no new threshold:** rebuild the fragment from the lines, compare
+  its distances, and refuse past the tolerance the writer's own choice of references keeps. The
+  docstring's "carry no such promise" sentence and the test's 0.22 Å arm change with it.
+  Checked against the tree at `95fc17323`.
+
 ## Non-goals
 
 - Rebuilding a body from CIF flags (WP-1810's non-goal).
@@ -49,6 +63,7 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
 - [x] Z-matrix write
 - [x] SMILES behind an extra, with a refusal naming the extra when it is absent
 - [x] Tests (the acceptance below)
+- [x] `to_zmatrix(refs=)` refuses lines that do not put an atom back (PR #2558)
 - [ ] Skill: a reference row for the new readers
 
 ## Acceptance
@@ -61,6 +76,61 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
 - Issue #561; PR #596; WP-1319.
 
 ## Handover log
+
+- **2026-12-23** (ghostshift runner, PR #2558) — A Z-matrix written from reference atoms that lie
+  almost on a line could describe a different molecule, with no word. `to_zmatrix(refs=)` moved an
+  atom by 0.22 Å in the test that documented it. The call now refuses and names the three atoms.
+  - *Why it happens.* An atom within 1e-6 of a line is written exactly on it. That moves it about
+    1e-6 Å, and a nearly collinear triple containing it magnifies the move.
+  - *Built.* `fragments.check_placement` places the lines again, lays them on the original by a
+    proper rotation, and refuses past `ZMATRIX_REBUILD_TOL`, 1e-4 Å.
+    `bodies.zmatrix_body_from_atoms` had the same silent loss and calls it too: 53 of 7 310 random
+    bodies were past the bar, the worst by 0.51 Å.
+  - *Why not an angle.* Triples down to a sine of 1e-6 rebuild to 3e-10 Å when no atom was moved, so
+    an angle cut would refuse sound templates. Every triple above a sine of 0.1 put atoms within
+    7e-6 Å (10 011 fragments), and the writer's own choice within 6e-6 Å (6 084).
+  - *Settled by Claude; the refusal itself was settled in PR #2551's note.* The draft compared
+    distances. The blind check reasoned that a half-plane turned by 180° gives a mirror image with
+    every distance kept. A search found one: the atom comes back 1.5 Å on the other side of its
+    plane and no distance moves by more than 1e-5 Å. So positions are compared, and
+    that case is a test. Alternatives: the angle cut; the chooser's own worst loss as the bar, which
+    refuses sound triples; having the body builder pick another reference by itself, which changes
+    the torsion a refined internal means and waits for a case.
+  - *Generality.* `ZMATRIX_REBUILD_TOL` was judged **weak** on the draft: a near-planar molecule
+    hides an out-of-plane shift from its distances, and "1e-3 A" had no source. Comparing positions
+    answers the first. The row now cites `RIGID_BODY_INVARIANCE_TOL`'s arithmetic, that a coordinate
+    typed to three decimals is off by up to 5e-4 Å. Tier 1 fits. The judge would send the row to
+    the maintainer as an automatic refusal. His trigger covers verdicts over fit metrics or
+    residuals, and this is neither, which the `decision-check` confirmed.
+  - *Next.* The skill row, with WP-1812.
+
+- **2026-12-20** (ghostshift close-batch, PR #2427) — PR #1961 (Mike's) merged on
+  2026-12-06 as `a3caf756b`. Building a rigid-body template from a SMILES string is now on
+  `main`, behind the optional extra `rietx[smiles]`. The 2026-12-02 entry below describes
+  the code that merged; the branch's only later commit merged `main` into it. Both
+  acceptance lines hold and four of the five tasks are ticked. The fifth, the skill row,
+  lands with the rigid-body export in WP-1812, so the WP stays 🔄. No code changed in this
+  session.
+  - *Done.* The Status line now says SMILES landed. The maintainer's review (round 1 at
+    `acb9f0baf`, https://github.com/yue-here/rietx/pull/1961#issuecomment-7444832603)
+    asked for nothing before merge. Its note 3 said the PR's hunk in WP-1812's
+    `### Inherited` goes beyond what CONTRIBUTING hands a contributor. The review took that
+    hunk as the project's own fold of the skill-row task, so it stands as merged. Its note 4
+    is now a second WP-1812 `### Inherited` entry: the export owes SMILES a `capabilities()`
+    feature flag and a fresh look at the names `from_smiles`, `force_field` and `hydrogens`.
+  - *Measured in the review* (macOS arm64, Python 3.12.10, `[dev,jax,smiles]`, RDKit
+    2026.09.3, merged onto main `dde20c7f9`): `tests/test_fragments.py` 79 passed; fast
+    17 117 passed, 281 skipped, 31 xfailed, 0 failed; slow 997 passed, 20 skipped, 18
+    xfailed, 1 xpassed, 0 failed. `tests.audit_delta` changed no row and
+    `tests.reader_output` exited 0. `import rietx` loads no `rdkit`. Nothing was re-run for
+    this entry.
+  - *Not taken.* The review's notes 1 and 2 were marked non-blocking and are still open on
+    `main`. A non-int `max_iterations` raises `ValueError`, where a non-int `seed` raises
+    `TypeError`. The message for several unassigned centres reads "atom 1 (C); atom 4 (C)".
+    Mike's open PR #2051 carries #1610's three follow-ups and the `read_xyz` encoding
+    message, and neither of these.
+  - *Next:* the skill row, with WP-1812's export. When #2051 merges, its merge record is the
+    next entry here.
 
 - **2026-12-02** — A rigid-body template can now be built from a SMILES
   string, once RDKit is installed through the new optional extra

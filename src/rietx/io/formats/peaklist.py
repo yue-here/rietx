@@ -27,6 +27,11 @@ two-column export with a ``#`` header is the commonest shape there is, and
 counting those lines against it closed the escape for exactly the files it was
 written to let out.
 
+**A file let out is still checked for a scan's one property**, an even step
+(:func:`uneven_steps`).  Columns of plain numbers are what a bare peak list looks
+like too, so a file whose positions step unevenly opens with
+``PATTERN_MAY_BE_PEAK_LIST`` (``readers._peak_list_diagnostics``).
+
 Revisit the day a real ``.pks`` or ``.udi`` turns up: with a sample the match
 can become content-based like ``.dif``'s, and this module's whole reason for
 being different disappears.
@@ -35,14 +40,17 @@ being different disappears.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from pathlib import Path
+
+import numpy as np
 
 from ...schemas.pattern import PatternData
 from .base import HEAD_BYTES, PatternFormat, head, looks_binary
 
 #: The suffixes claimed.  ``.pks`` is Stoe's and ``.udi`` PANalytical's; the
 #: refusal is one decision, so they are one entry rather than two modules.
-_SUFFIXES = (".pks", ".udi")
+SUFFIXES = (".pks", ".udi")
 
 #: The comment markers ``xy.read_xy`` skips, mirrored deliberately rather than
 #: re-chosen: this gate predicts whether *that* reader would open the file, so a
@@ -59,14 +67,15 @@ _NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
 _NUMERIC_ROW = re.compile(
     rf"^\s*{_NUMBER}(?:[\s,;]+{_NUMBER}){{1,2}}(?:[\s,;]*|[\s,;]+[#!].*)$")
 
-#: How many such rows before the head is a profile rather than a coincidence.
-#: Low on purpose: the gate's job is to let a real profile *out*, and a peak
-#: list is excluded by its header long before this number matters.
+#: How many such rows before the file is a profile.  Low on purpose: the gate's
+#: job is to let a real profile *out*, and no scan is shorter.  A peak list is
+#: excluded by its header or its hkl columns; one with neither opens as a scan
+#: from this many rows, and is named by its uneven steps.
 _MIN_ROWS = 8
 
 
 def _reads_as_plain_columns(p: Path) -> bool:
-    """Whether every non-comment line in the bounded head is a numeric row."""
+    """Whether the bounded head's first 200 non-comment lines are numeric rows."""
     h = head(p)
     if looks_binary(h):
         return False
@@ -78,13 +87,37 @@ def _reads_as_plain_columns(p: Path) -> bool:
     # refused an eight-row profile for being seven rows long
     truncated = len(h.raw) >= HEAD_BYTES
     rows = lines[:-1] if truncated and len(lines) > 1 else lines
+    # the first 200 rows decide: a footer below them is no peak list's header
+    rows = rows[:200]
     if len(rows) < _MIN_ROWS:
         return False
     return all(_NUMERIC_ROW.match(s) for s in rows)
 
 
+def uneven_steps(x: np.ndarray) -> bool:
+    """Whether positions step by more than their own printing can explain.
+
+    A scan steps by one amount.  A position printed to d decimals is off by at
+    most half a unit in the last place, so a step is off by at most one unit and
+    two steps of an even scan differ by at most two.  d is the most decimals any
+    position carries, since a float has lost its trailing zeros.  A program that
+    works positions out in single precision, as start + i × step, prints more
+    digits than it holds: the product and the sum are each rounded, so a position
+    is off by up to one of that precision's spacings and two steps differ by up
+    to four.  A printed single-precision number carries both errors, so the bound is
+    their sum.  Reflections differ by degrees, far past it."""
+    x = np.asarray(x, dtype=np.float64)
+    if x.size < 3:
+        return False
+    printed = 10.0 ** min(0, *(Decimal(repr(float(v))).normalize().as_tuple().exponent
+                               for v in x))
+    single = float(np.spacing(np.float32(np.abs(x).max())))
+    steps = np.diff(x)
+    return bool(steps.max() - steps.min() > 2.0 * printed + 4.0 * single)
+
+
 def looks_peaklist(p: Path) -> bool:
-    if p.suffix.lower() not in _SUFFIXES:
+    if p.suffix.lower() not in SUFFIXES:
         return False
     return not _reads_as_plain_columns(p)
 
@@ -110,7 +143,7 @@ def read_peaklist(path: str | Path, *, diagnostics=None) -> PatternData:
 PEAK_LIST = PatternFormat(
     name="peak_list",
     title="Peak list (.pks — Stoe, .udi — PANalytical)",
-    extensions=_SUFFIXES,
+    extensions=SUFFIXES,
     sniff=("the suffix alone, unless the file reads as a plain two-column "
            "profile — no .pks or .udi sample was obtainable to write a content "
            "test against, so unlike .dif this claims nothing about the "

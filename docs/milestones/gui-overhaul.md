@@ -59,7 +59,7 @@ prototype at 1440 × 900:
 | R5 | [2211](../wp/2211-the-history-table.md), [2212](../wp/2212-console-lines-by-kind.md), [2247](../wp/2247-the-report-tab.md) | History as a table, Console lines by kind, and the report |
 | R6 | [WP-2240](../wp/2240-the-peaks-and-indexing-workflow.md), merged 2026-11-23 (#1788, #1791, #1792) | the peaks-and-indexing workflow in four steps |
 | R7 | [WP-2243](../wp/2243-the-series-workflow.md), closed 2026-12-16 (#2294) | the series workflow in four steps, with Trends and Map, and the scrubbing of WP-1317 redesigned into it, from loading the patterns to the output (§ R7 carries the series scrubber, § R7 is designed from loading to output) |
-| Swap | — | `/` serves the new page; today's shell and the panels nothing imports are deleted; the manual's GUI chapters rewritten and their screenshots retaken; File › Export gains the structure image (inventory row 79), with the POV-Ray, glTF and SVG writers as they land (#1667 item 1), which R3 offers only on the canvas's menus while the File menu is today's panel. Its PR waits on the maintainer, since it deletes |
+| Swap | [WP-2378](../wp/2378-the-gui-swap.md) | `/` serves the new page; today's shell and the panels nothing imports are deleted; the manual's GUI chapters rewritten and their screenshots retaken; File › Export gains the structure image (inventory row 79), with the POV-Ray, glTF and SVG writers as they land (#1667 item 1), which R3 offers only on the canvas's menus while the File menu is today's panel. Its PR waits on the maintainer, since it deletes |
 
 The maintainer reviews whole screens beside the prototype at each piece's end, and never single
 values. A small visual value is settled under `gui/STYLE.md` and listed in the PR. A piece's
@@ -170,7 +170,9 @@ Three decisions went to the maintainer before the piece that needs them. The fir
   piece 3 asked for the go-ahead in its WP. Ruled required on 2026-11-09, the mechanism left to
   Claude; WP-2208 built it, merged 2026-11-11 in PR #1520.
 - A background drawn through points the user places. rietx has no such background type; a new
-  one is a stored-format change.
+  one is a stored-format change. Asked for again on 2026-12-17. The maintainer answered the first
+  brief that day (held or refinable points, curved by default); the second brief, on the curves,
+  is in [WP-2382](../wp/2382-a-background-drawn-through-points-the-user-places.md).
 - A text file kept beside the project, which the maintainer deferred to the port on 2026-11-07.
 
 ### Owed to the port
@@ -214,7 +216,7 @@ rebuild piece that touches it, or a WP of its own.
   underscores replaced (`next/Candidates.svelte`). The prototype's words ("figures of merit
   disagree", "trial and error") need a `rietx.help` arm, since names are described there.
   WP-2249 adds the two arms, `indexing_caveats` and `indexing_engines`, and the Judge step and
-  the Index step's engine toggles print their words.
+  the Index step's engine toggles print their words (closed 2026-12-17, PR #2314).
   These three, and the red marks above, come from WP-2202's § Follow-ups, a file that exists
   only on PR #1526's branch (folded 2026-11-24).
 - `--plot-peak` (purple) loses to the data crosses as a mark colour. WP-2130 measured the ruled
@@ -262,10 +264,6 @@ rebuild piece that touches it, or a WP of its own.
 - New project cannot add a phase from a TOPAS, FullProf or GSAS-II project file, which the
   round-9 design offers. A browser upload carries one file, and such a project names a data
   file beside it (WP-2131's settled call 2).
-- `gui/CLAUDE.md` still holds 36 visual rules that belong in `gui/STYLE.md`. WP-2134's § What
-  `gui/STYLE.md` covers of these sorts them: drop the covered ones from the rulebook, merge the
-  partly covered ones into the guide, and bring the departures and the uncovered ones to the
-  maintainer, since visual questions go to him (WP-2134's and WP-2142's next step).
 - `rietx watch`'s state pills set their text in a state colour over an 18 % wash of the same
   colour. On the light theme `.running` is 3.90:1 and `.cancelled` 4.45:1, under AA. The fix
   is a pill design call, so WP-2200 left it for whichever piece redraws the chips.

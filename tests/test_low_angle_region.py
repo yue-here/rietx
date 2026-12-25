@@ -1,21 +1,19 @@
 """Q3 — the region below the first Bragg reflection.
 
-``LOW_ANGLE_UNMODELLED`` (``rietx.refine``) reads the fit's own residual over
-``[two_theta_min, first_tick - 2*FWHM)`` — the channels no reflection, of any
-phase, emission line or declared peak, can reach, ``first_tick`` being the
-lowest tick with at least ``PHASE_SUPPORT_SIGMA`` of calculated intensity
-behind it (WP-1458) — and fires when their mean weighted-squared
-residual exceeds :data:`rietx.refine.LOW_ANGLE_UNMODELLED_RATIO` times the
-whole-pattern reduced chi-square.  It exists beside
-``PatternDiagnostics.air_scatter_gain`` (``background/diagnostics.py``) rather
-than instead of it: that diagnostic is a nested cubic-vs-cubic+1/x test on the
-background envelope over the *whole* fitted range, so a tail a few tens of
-channels wide out of several hundred barely moves it (measured on
-Ba2FeSbSe5 1.5 K, Maier, Gaultois et al. 2021, PRB 103, 054115: 0.019 against
-the 0.3 trigger — the 19 tail channels out of 779 carry 0.3% of the
-whole-range RSS the nested fit compares).  This diagnostic reads the fit's own
-residual instead, and only over the region where "no reflection explains it"
-is true by construction.
+``RefinementResult.low_angle_residual`` (``refine._low_angle_residual``) is the
+fit's own residual over the channels below ``first_tick - 2*FWHM``, which no
+reflection, of any phase, emission line or declared peak, can reach,
+``first_tick`` being the lowest tick with at least ``PHASE_SUPPORT_SIGMA`` of
+calculated intensity behind it (WP-1458): the boundary, the channel count and
+the mean weighted-squared residual over the whole-pattern reduced chi-square.
+The ``LOW_ANGLE_UNMODELLED`` code compared that ratio with 3 until WP-2005.
+It exists beside ``PatternDiagnostics.air_scatter_gain``
+(``background/diagnostics.py``) rather than instead of it: that is a nested
+cubic-vs-cubic+1/x test on the background envelope over the *whole* fitted
+range, so a tail a few tens of channels wide out of several hundred barely
+moves it (measured on Ba2FeSbSe5 1.5 K, Maier, Gaultois et al. 2021, PRB 103,
+054115: 0.019 against the 0.3 trigger — the 19 tail channels out of 779 carry
+0.3% of the whole-range RSS the nested fit compares).
 """
 
 from __future__ import annotations
@@ -27,10 +25,8 @@ import rietx as rx
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
 from rietx.refine import (
-    LOW_ANGLE_MIN_CHANNELS,
-    LOW_ANGLE_UNMODELLED_RATIO,
     _first_reflection_fwhm,
-    _low_angle_diagnostics,
+    _low_angle_residual,
 )
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import BackgroundChebyshev
@@ -85,78 +81,91 @@ def _fit_plain_chebyshev(pattern: PatternData, *, n_terms: int = 6):
 
 
 # --------------------------------------------------------------------------
-# the threshold constants
+# what the field reads
 # --------------------------------------------------------------------------
-def test_thresholds_are_the_registered_constants():
-    """The threshold and its channel floor are named module constants next to
-    ``STEPS_PER_FWHM_MIN``/``OBS_PER_PARAMETER_MIN`` (``rietx.refine``) — a
-    Layer-0 ``Diagnostic`` threshold, the same tier ``PATTERN_UNDERSAMPLED``
-    sits at, which never bumped ``report.schemas.THRESHOLDS_VERSION`` either:
-    that registry versions the FitReport Layer-2 gates/vocabulary contract,
-    which a raw ``RefinementResult.diagnostics`` code does not touch.
-    """
-    assert LOW_ANGLE_UNMODELLED_RATIO == 3.0
-    assert LOW_ANGLE_MIN_CHANNELS == 10
-
-
-# --------------------------------------------------------------------------
-# fires / silent
-# --------------------------------------------------------------------------
-def test_1x_tail_below_the_first_reflection_fires():
+def test_a_1x_tail_below_the_first_reflection_reads_high():
     """A steep 1/(2theta) tail from 4 deg, no reflection below 21 deg, fit
-    with a plain Chebyshev background: ``LOW_ANGLE_UNMODELLED`` fires."""
-    pattern = _lab6_air_scatter_pattern(lo=4.0)
-    result = _fit_plain_chebyshev(pattern)
-    found = [d for d in result.diagnostics if d.code == "LOW_ANGLE_UNMODELLED"]
-    assert found, [d.code for d in result.diagnostics]
-    d = found[0]
-    assert d.level == "warning"
-    assert d.value is not None and d.value > LOW_ANGLE_UNMODELLED_RATIO
-    assert "Raise" in d.suggestion and "air-scatter" in d.suggestion
+    with a plain Chebyshev background.  Every number is recomputed from the
+    result's own curves, and no code or printed line restates it."""
+    result = _fit_plain_chebyshev(_lab6_air_scatter_pattern(lo=4.0))
+    low = result.low_angle_residual
+    assert low.first_reflection == pytest.approx(min(result.ticks["LaB6"]))
+    assert 0.0 < low.first_reflection - low.below < 1.0
+    tt = np.asarray(result.two_theta)
+    mask = tt < low.below
+    assert low.n_channels == int(mask.sum()) > 500
+    r = ((np.asarray(result.y_obs) - np.asarray(result.y_calc))
+         / np.asarray(result.sigma))[mask]
+    assert low.chi2_ratio == pytest.approx(
+        float(np.mean(r ** 2)) / result.statistics.chi2, rel=1e-9)
+    assert low.chi2_ratio > 3.0
+    assert "LOW_ANGLE_UNMODELLED" not in {d.code for d in result.diagnostics}
+    assert "low_angle" not in str(result) and "first reflection" not in str(result)
+    again = rx.RefinementResult.model_validate_json(result.model_dump_json())
+    assert again.low_angle_residual == low
 
 
-def test_same_pattern_with_the_tail_excluded_is_silent():
-    """Excluding the tail channels (4-12 deg) leaves nothing below the first
-    reflection for the diagnostic to measure a level from."""
+def test_excluding_the_tail_reads_the_channels_that_are_left():
+    """Excluding 4-12 deg leaves the channels from 12 deg up to the boundary."""
     pattern = _lab6_air_scatter_pattern(lo=4.0).model_copy(
         update={"excluded_regions": [(4.0, 12.0)]})
+    whole = _fit_plain_chebyshev(_lab6_air_scatter_pattern(lo=4.0))
     result = _fit_plain_chebyshev(pattern)
-    assert "LOW_ANGLE_UNMODELLED" not in {d.code for d in result.diagnostics}
+    low = result.low_angle_residual
+    assert low.n_channels == int(np.sum(np.asarray(result.two_theta) < low.below))
+    assert low.n_channels < whole.low_angle_residual.n_channels
+    assert low.chi2_ratio < whole.low_angle_residual.chi2_ratio
 
 
-def test_first_reflection_at_the_low_edge_is_silent():
-    """Starting the pattern within 2 FWHM of the first reflection leaves no
-    region at all — silent by channel count, not by a level that happens to
-    be low."""
-    pattern = _lab6_air_scatter_pattern(lo=21.2, hi=40.0)
-    result = _fit_plain_chebyshev(pattern)
-    assert "LOW_ANGLE_UNMODELLED" not in {d.code for d in result.diagnostics}
+def test_none_where_no_channel_lies_below():
+    """Starting the pattern within 2 FWHM of the first reflection (21.36 deg,
+    boundary 21.24) leaves no region: ``None`` is "not measured", never
+    "nothing wrong there".  A start just below the boundary leaves a few
+    channels, and they are read: the count says how few, and no floor drops
+    them."""
+    result = _fit_plain_chebyshev(_lab6_air_scatter_pattern(lo=21.3, hi=40.0))
+    assert result.low_angle_residual is None
+    few = _fit_plain_chebyshev(_lab6_air_scatter_pattern(lo=21.2, hi=40.0))
+    assert 0 < few.low_angle_residual.n_channels < 10
 
 
-# --------------------------------------------------------------------------
-# already-bundled non-magnetic fixtures stay silent
-# --------------------------------------------------------------------------
-def test_silent_on_the_flat_background_fixture():
-    """``test_background_auto._peaky_pattern`` with a flat true background —
-    no tail, nothing below the first reflection to flag."""
-    from tests.test_background_auto import _flat_bkg, _peaky_pattern
+@pytest.mark.parametrize("which", ["flat background", "data support"])
+def test_near_one_where_the_background_is_right(which):
+    """Two fixtures with no low-angle tail: the misfit below the first
+    reflection is the noise's, as everywhere else in the pattern."""
+    if which == "flat background":
+        from tests.test_background_auto import _flat_bkg, _peaky_pattern
 
-    result = _fit_plain_chebyshev(
-        _peaky_pattern(background=_flat_bkg, lo=15.0, hi=110.0, step=0.02))
-    assert "LOW_ANGLE_UNMODELLED" not in {d.code for d in result.diagnostics}
+        result = _fit_plain_chebyshev(
+            _peaky_pattern(background=_flat_bkg, lo=15.0, hi=110.0, step=0.02))
+    else:
+        from tests.test_data_support import _lab6, _sampled
+
+        structure, instrument = _lab6()
+        result = rx.Refinement(structure, instrument, history=False).fit(
+            _sampled(0.002, 4.0e-3), plan="mccusker_default")
+    low = result.low_angle_residual
+    assert low is not None and low.chi2_ratio < 2.0, low
 
 
-def test_silent_on_the_lab6_data_support_fixture():
-    """``test_data_support._sampled`` — the well-sampled LaB6 synthetic
-    already exercised for ``PATTERN_UNDERSAMPLED``; no low-angle tail was
-    built into it, so this diagnostic must stay quiet on it too."""
-    from tests.test_data_support import _lab6, _sampled
+def test_a_stored_result_naming_a_removed_code_still_opens():
+    """A result saved before WP-2005 took these codes out: it loads, prints and
+    summarises, its finding keeps its level, and the field reads ``None``."""
+    from rietx.schemas.common import Diagnostic
 
-    pattern = _sampled(0.002, 4.0e-3)
-    structure, instrument = _lab6()
-    result = rx.Refinement(structure, instrument, history=False).fit(
-        pattern, plan="mccusker_default")
-    assert "LOW_ANGLE_UNMODELLED" not in {d.code for d in result.diagnostics}
+    result = _fit_plain_chebyshev(_lab6_air_scatter_pattern(lo=21.2, hi=40.0))
+    doc = result.model_dump(mode="json")
+    doc.pop("low_angle_residual")
+    codes = ("LOW_ANGLE_UNMODELLED", "SIZE_UNUSUALLY_SMALL", "STRAIN_UNUSUALLY_LARGE")
+    doc["diagnostics"] = [
+        Diagnostic(level="warning", code=c, message=f"old {c}",
+                   suggestion="s").model_dump(mode="json") for c in codes]
+    old = rx.RefinementResult.model_validate(doc)
+    assert [d.code for d in old.diagnostics] == list(codes)
+    assert old.low_angle_residual is None
+    assert all(d.level == "warning" and d.explanation is None and d.view is None
+               for d in old.diagnostics)
+    assert all(c in str(old) for c in codes)
 
 
 # --------------------------------------------------------------------------
@@ -206,7 +215,7 @@ def test_no_reflections_returns_none():
     table = ParameterTable(structure, ins)
     values = table.decode(table.x0())
     assert _first_reflection_fwhm(model, values, {}) is None
-    assert _low_angle_diagnostics(model, values, model.y_obs, None, {}) == []
+    assert _low_angle_residual(model, values, model.y_obs, None, {}) is None
 
 
 # --------------------------------------------------------------------------
@@ -236,7 +245,7 @@ def _dummy(scale: Parameter) -> rx.Phase:
     from rietx.schemas.structure import Atom, Cell
 
     return rx.Phase(
-        name="dummy", space_group="P m -3 m", cell=Cell.cubic(30.0, vary=False),
+        name="dummy", space_group="P m -3 m", cell=Cell.cubic(30.0),
         atoms=[Atom(label="C", species="C", x=Parameter(value=0.0),
                     y=Parameter(value=0.0), z=Parameter(value=0.0))],
         scale=scale)
@@ -245,48 +254,47 @@ def _dummy(scale: Parameter) -> rx.Phase:
 def _low_angle(structure, instrument, pattern):
     result = rx.Refinement(structure, instrument, history=False).fit(
         pattern, plan="mccusker_default", telemetry=False)
-    return result, [d for d in result.diagnostics
-                    if d.code == "LOW_ANGLE_UNMODELLED"]
+    return result, result.low_angle_residual
 
 
-def _assert_fires_at_lab6_100(found):
+def _assert_reads_below_lab6_100(low):
     """The region the LaB6-only fit reads: below (100) at 5.72 deg."""
-    assert len(found) == 1
-    assert "(5.72° − 2×FWHM = 5.68°)" in found[0].message
-    assert found[0].value > LOW_ANGLE_UNMODELLED_RATIO
+    assert round(low.first_reflection, 2) == 5.72
+    assert round(low.below, 2) == 5.68
+    assert low.chi2_ratio > 3.0
 
 
-def test_the_issue_pair_fires_with_and_without_the_dummy(hump_pattern):
+def test_the_issue_pair_reads_alike_with_and_without_the_dummy(hump_pattern):
     """#436: a cubic dummy at a fixed 1e-14 scale leaves the fit unchanged and
-    put its 2.51 deg tick below the data, silencing the diagnostic.  None of
+    put its 2.51 deg tick below the data, emptying the region.  None of
     its reflections reaches 1 sigma, so the boundary stays at LaB6 (100)."""
     from tests.test_refine_synthetic import perturbed_models
 
     structure, instrument = perturbed_models()
-    alone, found = _low_angle(structure, instrument, hump_pattern)
-    _assert_fires_at_lab6_100(found)
+    alone, low = _low_angle(structure, instrument, hump_pattern)
+    _assert_reads_below_lab6_100(low)
 
     structure, instrument = perturbed_models()
     structure.phases.append(_dummy(Parameter(value=1e-14, vary=False)))
-    result, found = _low_angle(structure, instrument, hump_pattern)
+    result, low = _low_angle(structure, instrument, hump_pattern)
     assert min(result.ticks["dummy"]) < hump_pattern.two_theta[0]
     assert result.statistics.rwp == pytest.approx(alone.statistics.rwp, rel=1e-3)
-    _assert_fires_at_lab6_100(found)
+    _assert_reads_below_lab6_100(low)
 
 
-def test_a_held_phase_does_not_silence_it(hump_pattern):
+def test_a_held_phase_does_not_move_the_boundary(hump_pattern):
     """A phase ``PHASE_UNCONSTRAINED`` holds keeps its ticks (WP-1301); with
     nothing behind them they do not move the boundary."""
     from tests.test_refine_synthetic import perturbed_models
 
     structure, instrument = perturbed_models()
     structure.phases.append(_dummy(Parameter(value=1e-14, min=0.0, max=1e-10)))
-    result, found = _low_angle(structure, instrument, hump_pattern)
+    result, low = _low_angle(structure, instrument, hump_pattern)
     assert "PHASE_UNCONSTRAINED" in {d.code for d in result.diagnostics}
-    _assert_fires_at_lab6_100(found)
+    _assert_reads_below_lab6_100(low)
 
 
-def test_a_zero_area_declared_peak_does_not_silence_it(hump_pattern):
+def test_a_zero_area_declared_peak_does_not_move_the_boundary(hump_pattern):
     """A declared ``PeakComponent`` at 3.3 deg, area at its default 0: its
     ticks sit under ``EXTRA_TICK_KEY`` and carry nothing."""
     from rietx.model.components import EXTRA_TICK_KEY
@@ -297,12 +305,12 @@ def test_a_zero_area_declared_peak_does_not_silence_it(hump_pattern):
     instrument.extra_components = [PeakComponent(
         center=Parameter(value=3.3, min=3.1, max=3.5, unit="deg"),
         fwhm=Parameter(value=0.05, min=0.01, max=0.2, unit="deg"))]
-    result, found = _low_angle(structure, instrument, hump_pattern)
+    result, low = _low_angle(structure, instrument, hump_pattern)
     assert min(result.ticks[EXTRA_TICK_KEY]) < 3.5
-    _assert_fires_at_lab6_100(found)
+    _assert_reads_below_lab6_100(low)
 
 
-def test_empty_ticks_of_a_supported_phase_do_not_silence_it(hump_pattern):
+def test_empty_ticks_of_a_supported_phase_do_not_move_the_boundary(hump_pattern):
     """The row #433's magnetic phase adds, stood in for without magnetism: LaB6
     described in a doubled cell, whose half-order reflections (2.85, 4.04,
     4.94 deg) are ticks with |F| = 0 on a phase the data plainly supports —
@@ -322,9 +330,9 @@ def test_empty_ticks_of_a_supported_phase_do_not_silence_it(hump_pattern):
         name="LaB6x2", space_group="P m -3 m",
         cell=Cell.cubic(2 * (TRUE_A + 0.004), vary=True), atoms=atoms,
         scale=Parameter(value=TRUE_SCALE * 1.8 / 64))
-    result, found = _low_angle(structure, instrument, hump_pattern)
+    result, low = _low_angle(structure, instrument, hump_pattern)
     assert min(result.ticks["LaB6x2"]) < 3.0
-    _assert_fires_at_lab6_100(found)
+    _assert_reads_below_lab6_100(low)
 
 
 def test_reflection_support_is_phase_support_one_rank_down():

@@ -102,7 +102,8 @@ Even in a preview, some parts move more than others, and the ones expected
 to move are declared rather than left to be inferred:
 
 - The GUI's HTTP routes. The application itself is documented in
-  [](../start/gui-quickstart.md), [](gui-guide.md) and [](gui-power.md), and stopped
+  [](../start/gui-quickstart.md), [](gui-guide.md), [](gui-menus.md),
+  [](gui-workflows.md), [](gui-agent.md) and [](gui-power.md), and stopped
   being a beta feature when those landed; its wire surface did not. A route may
   be added, renamed or split in any release, and the route table in
   [](gui-power.md) describes the one this release serves. Two things about the
@@ -112,8 +113,13 @@ to move are declared rather than left to be inferred:
 - The `.rxt` text document. It is rendered in-session and never persisted, so
   nothing accumulates in it. If it ever becomes a saved
   file, its `Capabilities.textdoc_format_version` starts moving.
-- A series is session-scoped. `refine_sequential` returns its result and
-  writes one history tree per pattern, but the series itself is not a saved
+- A series saved by the GUI. It lives in the project's `series/` folder,
+  and its document `series.json` carries its own `format_version`, starting at
+  `"1"`, beside the project format, which it does not move. A build meeting a
+  series of another major version opens the project, shows no series, and
+  writes nothing over it. An older rietx, which knows no such folder, opens the
+  project and ignores it. In Python, `refine_sequential` returns its result and
+  writes one history tree per pattern, and the series itself is not a saved
   document.
 - Indexing is provisional as a subsystem. `pick_peaks`, `index_pattern`
   and `determine_extinction_symbol`, the answer types they return
@@ -144,7 +150,8 @@ to move are declared rather than left to be inferred:
   than refused, and an unknown key in one of the JSON sidecars is ignored.
 - Magnetic structure *determination* is provisional as a subsystem.
   `solve_magnetic` and the answer it returns (`rietx.strategy.magnetic`:
-  `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`) are listed in
+  `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`; `rietx.strategy.left_out`:
+  `RivalDifference`, `ReflectionDifference`) are listed in
   [API: techniques](api-techniques.md). The *chain* is settled (a propagation vector, candidate
   models per k, one trial refinement per powder-equivalence class, a ranked
   list with an abstention) and the criterion is not: it is a ΔBIC
@@ -154,6 +161,13 @@ to move are declared rather than left to be inferred:
   ranking to be restated; the operator list, the moments and the magCIF a
   solution writes are the stable part and carry the promises their own
   chapters make.
+- The Fourier maps of a fit are provisional, as the first exported part of
+  structure solution (`rietx.solve`). `fourier_maps` and the answer it
+  returns (`FourierMaps`, `FourierMap`, `MapPeak`) are listed in
+  [](fourier-maps.md). The default grid was measured on one real dataset
+  and the radius that merges a peak's symmetry copies on calculated patterns, and the structure viewer and
+  the direct-space solver still to come read these fields, so expect them to
+  grow.
 - The satellite test and the moment along a series are provisional too, and
   are named here because their modules also hold stable types.
   `SatelliteEvidence` and the `SatelliteCandidate` rows it ranks

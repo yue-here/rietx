@@ -282,6 +282,42 @@ def test_the_hook_guard_can_actually_fail():
     assert sorted(call.lineno for call in _text_stdin_reads(ast.parse(source), source)) == [2, 3]
 
 
+_UTF8_STDOUT = 'sys.stdout.reconfigure(encoding="utf-8")'
+
+
+def _hooks_missing_utf8_output() -> list[str]:
+    """Hook scripts whose entry block leaves stdout in the locale's encoding."""
+    missing = []
+    for path in sorted((ROOT / ".claude" / "hooks").glob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        _, sep, entry = source.partition('if __name__ == "__main__":')
+        if sep and _UTF8_STDOUT not in entry:
+            missing.append(path.name)
+    return missing
+
+
+def test_every_hook_writes_utf8_whatever_the_pipe_claims():
+    """A hook's stdout is a pipe, cp1252 on Windows, and the hooks print ⚠ and
+    em dashes: the SessionStart report died on its first ⚠ with a
+    `UnicodeEncodeError` on a Windows desktop (WP-2385).  So every hook's entry
+    block reconfigures stdout, as `cli._utf8_output` does for the CLI."""
+    assert not _hooks_missing_utf8_output()
+
+
+def test_the_session_start_report_survives_an_ansi_pipe():
+    """The behaviour behind the source guard above, on any platform:
+    `PYTHONIOENCODING=cp1252` is what a Windows hook pipe claims."""
+    out = subprocess.run(
+        [sys.executable, str(ROOT / ".claude" / "hooks" / "session_start.py")],
+        capture_output=True, cwd=ROOT, stdin=subprocess.DEVNULL,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252", "CLAUDE_PROJECT_DIR": str(ROOT)},
+        timeout=120,  # a runaway guard, not a timer (tests/CLAUDE.md)
+    )
+    text = out.stdout.decode("utf-8")  # raises if the stream is not UTF-8
+    assert "scan failed" not in text, text
+    assert any(ord(c) > 127 for c in text), "nothing non-ASCII survived to assert on"
+
+
 def test_csv_writers_open_with_newline_suppressed():
     """Anything handing csv.writer output to a file must pass newline="".
 
@@ -418,24 +454,80 @@ def _writes_without_newline(source: str, *, write_text: bool) -> list[int]:
     return lines
 
 
-def test_a_fixture_generator_writes_the_bytes_it_committed():
-    """A script under ``tests/data/`` names the newline of every text file it writes.
+#: Where a text write may leave its newline to the platform: the package, which
+#: writes a user's files; the examples, teaching code writing to a temp dir;
+#: and ``docs/wp/``, the frozen scripts of past measurements.
+_PLATFORM_NEWLINE_DIRS = ("src/", "examples/", "docs/wp/")
 
-    Such a script exists to reproduce committed bytes, and ``.gitattributes``
-    keeps those bytes LF on every platform.  ``write_text`` translates each
-    ``\\n`` to ``\\r\\n`` on Windows, so a generator left to the default writes
-    a different file there.  The 2026-12-02 Windows nightly failed both cases
-    of ``test_tof_topas_synthetic.py`` on exactly this, a byte comparison of
-    ``generate.py``'s output against the vendored ``.inp``.  So here, unlike
-    the tree-wide rule above, ``write_text`` is in scope.
+
+def _repository_scripts() -> list[Path]:
+    """Every committed script outside ``_PLATFORM_NEWLINE_DIRS`` that is not a test module.
+
+    A test module writes into ``tmp_path`` and reads back what it wrote, so
+    its line ending never reaches a commit.
     """
-    offenders = [f"{path.relative_to(ROOT)}:{line}"
-                 for path in sorted((ROOT / "tests" / "data").rglob("*.py"))
+    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "*.py"],
+                         capture_output=True, check=False)
+    if out.returncode != 0:
+        pytest.skip(f"git ls-files could not run: {out.stderr.decode('utf-8', 'replace')}")
+    return [ROOT / name for name in out.stdout.decode("utf-8").split("\0")
+            if name and not name.startswith(_PLATFORM_NEWLINE_DIRS)
+            and not Path(name).name.startswith("test_")
+            and Path(name).name != "conftest.py"]
+
+
+def test_a_script_writes_the_bytes_it_would_commit():
+    """A script of the repository names the newline of every text file it writes.
+
+    Such scripts regenerate committed files (the WP and API indexes, the
+    validation page, the release notes, the fixtures under ``tests/data/``),
+    and ``.gitattributes`` keeps those bytes LF on every platform.
+    ``write_text`` translates each ``\\n`` to ``\\r\\n`` on Windows, so a
+    generator left to the default writes a different file there.  The
+    2026-12-02 Windows nightly failed both cases of
+    ``test_tof_topas_synthetic.py`` on exactly this, and on 2026-12-19
+    ``python -m tests.validation_matrix`` rewrote every line of
+    ``docs/VALIDATION.md`` (WP-2385).  So here, unlike the tree-wide rule
+    above, ``write_text`` is in scope.  The scope is every script, because
+    which ones write a committed file cannot be read off the code, and LF
+    costs nothing where nobody commits the output.
+    """
+    offenders = [f"{path.relative_to(ROOT).as_posix()}:{line}"
+                 for path in _repository_scripts()
                  for line in _writes_without_newline(
                      path.read_text(encoding="utf-8"), write_text=True)]
     assert not offenders, (
-        "a fixture generator writes text without newline=, so on Windows it "
-        "writes CRLF where the committed file is LF:\n  " + "\n  ".join(offenders))
+        "a script writes text without newline=, so on Windows it writes CRLF "
+        "where the committed file is LF; pass newline=\"\\n\", or write bytes in a "
+        "script a bare python3 runs (see the rule below):\n  " + "\n  ".join(offenders))
+
+
+#: Committed files whose bytes are a foreign program's, where a CR may be the
+#: file's own: reader test data, the wheel's example data, and CSV, which the
+#: spec ends in CRLF.
+_CR_EXEMPT_DIRS = ("tests/data/", "src/rietx/data/")
+
+
+def test_no_committed_text_carries_a_carriage_return():
+    """Every committed text file outside the data folders is LF.
+
+    ``.gitattributes`` turns end-of-line conversion off, so what a script writes
+    is what gets committed.  A generator left to text mode writes CRLF on
+    Windows, and the next commit from there rewrites every line of its output:
+    the WP index's first Windows regeneration did, 1028 lines (WP-2385).
+    """
+    # git grep reads the tracked files of the working tree; -I skips binaries
+    out = subprocess.run(
+        ["git", "-C", str(ROOT), "grep", "-l", "-I", "-z", "-e", "\r", "--", ".",
+         *(f":!{d}" for d in _CR_EXEMPT_DIRS), ":!*.csv"],
+        capture_output=True, check=False)
+    if out.returncode not in (0, 1):  # 1 is "nothing found"
+        pytest.skip(f"git grep could not run: {out.stderr.decode('utf-8', 'replace')}")
+    offenders = [n for n in out.stdout.decode("utf-8").split("\0") if n]
+    assert not offenders, (
+        "committed text with a carriage return; a script wrote it in text "
+        "mode on Windows, so give that write newline=\"\\n\":\n  "
+        + "\n  ".join(offenders))
 
 
 def test_the_fixture_generator_guard_can_actually_fail():
@@ -446,6 +538,110 @@ def test_the_fixture_generator_guard_can_actually_fail():
     assert _writes_without_newline(bare, write_text=True) == [2]
     assert _writes_without_newline(named, write_text=True) == []
     assert _writes_without_newline(bare, write_text=False) == []
+
+
+#: The oldest Python that runs a script started by a bare ``python3`` rather
+#: than a venv: macOS's ``/usr/bin/python3`` (the command-line tools) is 3.9.6.
+#: The venv and every CI runner are 3.11 or later, so no test run calls such a
+#: script on the old interpreter, and a newer keyword fails only on a Mac.
+BARE_PYTHON3_FLOOR = (3, 9)
+
+#: Keywords the floor lacks, by the name of the call: ``write_text(newline=)``
+#: is 3.10's, ``read_text(newline=)`` 3.13's, ``zip(strict=)`` and
+#: ``dataclass(slots=, kw_only=)`` 3.10's.
+_NEWER_KEYWORDS = {"write_text": {"newline"}, "read_text": {"newline"},
+                   "zip": {"strict"}, "dataclass": {"slots", "kw_only"}}
+
+#: Standard-library modules the floor lacks: ``tomllib`` is 3.11's.
+_NEWER_MODULES = {"tomllib"}
+
+#: Trees whose every script is run by a bare ``python3``: the hooks and the
+#: skills' helpers (``.claude/settings.json``), and the GUI build's steps
+#: (``gui/package.json``).
+_BARE_PYTHON3_TREES = (".claude/", "gui/scripts/")
+
+
+def _bare_python3_scripts() -> list[str]:
+    """The committed scripts a bare ``python3`` runs, as paths from the root.
+
+    The two trees above, and every script a committed file tells someone to
+    run as ``python3 <path>.py``, read against the root or that file's folder
+    (``gui/package.json`` names ``scripts/vendor.py``).
+    """
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "*.py"],
+                            capture_output=True, check=False)
+    named = subprocess.run(
+        ["git", "-C", str(ROOT), "grep", "-I", "-o", "-z", "-E",
+         r"python3 +[A-Za-z0-9_./-]+\.py", "--", ".", ":!docs/wp"],
+        capture_output=True, check=False)
+    if listed.returncode != 0 or named.returncode not in (0, 1):
+        pytest.skip("git ls-files or git grep could not run")
+    tracked = {name for name in listed.stdout.decode("utf-8").split("\0") if name}
+    found = {name for name in tracked if name.startswith(_BARE_PYTHON3_TREES)}
+    # with -z, each hit is "<file>\0<match>\n"
+    for hit in named.stdout.decode("utf-8").splitlines():
+        where, _, match = hit.partition("\0")
+        script = match.split()[-1]
+        for candidate in (script, (Path(where).parent / script).as_posix()):
+            if candidate in tracked:
+                found.add(candidate)
+    return sorted(found)
+
+
+def _newer_than_the_floor(source: str) -> list[str]:
+    """What in ``source`` a Python at ``BARE_PYTHON3_FLOOR`` cannot run, by line."""
+    try:
+        tree = ast.parse(source, feature_version=BARE_PYTHON3_FLOOR)
+    except SyntaxError as exc:
+        return [f"{exc.lineno}: syntax newer than {BARE_PYTHON3_FLOOR}: {exc.msg}"]
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            name = (func.attr if isinstance(func, ast.Attribute)
+                    else func.id if isinstance(func, ast.Name) else "")
+            for kw in node.keywords:
+                if kw.arg in _NEWER_KEYWORDS.get(name, ()):
+                    found.append(f"{node.lineno}: {name}({kw.arg}=)")
+        for module in _imported_roots(node):
+            if module in _NEWER_MODULES:
+                found.append(f"{node.lineno}: import {module}")
+    return found
+
+
+def test_a_bare_python3_script_runs_on_macos_own_python():
+    """A script run by a bare ``python3`` uses nothing newer than 3.9.
+
+    WP-2385 gave every repository script's ``write_text`` a ``newline="\\n"``
+    so that Windows writes LF, and on the maintainer's Mac that keyword is a
+    ``TypeError``: the WP index's merge driver fell back to a plain text merge,
+    ``npm --prefix gui run build`` stopped, and the Stop hook raised.  Such a
+    script keeps LF by writing bytes, ``write_bytes(text.encode("utf-8"))``,
+    or through ``open(path, "w", encoding="utf-8", newline="\\n")``, which 3.9
+    has.
+    """
+    offenders = [f"{name}:{hit}" for name in _bare_python3_scripts()
+                 for hit in _newer_than_the_floor(
+                     (ROOT / name).read_text(encoding="utf-8"))]
+    assert not offenders, (
+        "a script run by a bare python3 (3.9 on macOS) uses a newer call; to keep "
+        "LF, write bytes or open(..., newline=\"\\n\"):\n  " + "\n  ".join(offenders))
+
+
+def test_the_bare_python3_guard_can_actually_fail():
+    """Each arm of the rule above, made to fail once, and its scope reaching
+    the hooks, the GUI build and a script named only in a README."""
+    source = ('from pathlib import Path\nimport tomllib\n'
+              'Path("x").write_text("a\\n", encoding="utf-8", newline="\\n")\n'
+              'Path("x").write_bytes(b"a\\n")\n'
+              'open("x", "w", encoding="utf-8", newline="\\n")\n'
+              'list(zip([1], [2], strict=True))\n')
+    assert _newer_than_the_floor(source) == [
+        "2: import tomllib", "3: write_text(newline=)", "6: zip(strict=)"]
+    assert "syntax newer" in _newer_than_the_floor("match 1:\n    case _:\n        pass\n")[0]
+    scripts = _bare_python3_scripts()
+    assert {".claude/hooks/wp_index.py", "gui/scripts/vendor.py",
+            "docs/lite/build_wheels.py"} <= set(scripts)
 
 
 @pytest.mark.parametrize("snippet, guard", [

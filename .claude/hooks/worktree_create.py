@@ -80,7 +80,7 @@ def clash_refusal(root: Path, wp: str) -> str:
     trees = wp_claim.worktree_branches(root)
     holders = wp_claim.occupancy(
         trees,
-        session_start.live_sessions(),
+        session_start.live_sessions() or [],  # None: cannot look, so cannot refuse
         session_start._ancestors(),
         wp_claim.read_claims(root),
         wp_claim.main_checkout(trees),
@@ -149,6 +149,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # A Windows pipe is cp1252, and these hooks print ⚠ and em dashes (WP-2385).
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         sys.exit(main())
     except Exception as exc:

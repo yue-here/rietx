@@ -1,0 +1,38 @@
+name: slow suite due
+
+# Starts nightly.yml's `full` job on main at most once in six hours (WP-2413,
+# ruled 2026-12-22), so a slow failure a merge brought in is found the same day.
+#
+# A merge starts it rather than a `cron:` because GitHub runs this repository's
+# schedules late: nightly.yml's 06:00 UTC began between 11:10 and 01:41 the next
+# day over 2026-12-09 to 12-22.  The nightly stays the backstop for a main that
+# goes quiet inside the six hours.
+#
+# It dispatches nightly.yml rather than running the suite itself, so a run
+# listed under nightly.yml is always one that tested something.  Two merges
+# seconds apart may both start one, which costs a spare run and nothing else.
+# No project code runs here, which is why this job may hold `actions: write`.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  actions: write
+
+jobs:
+  due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          recent=$(gh run list --workflow nightly.yml --branch main --limit 20 \
+            --json createdAt,conclusion --jq '[.[] | select(.conclusion != "cancelled"
+              and (.createdAt | fromdateiso8601) > (now - 6 * 3600))] | length')
+          echo "nightly.yml runs on main in the last six hours: $recent"
+          if [ "$recent" -eq 0 ]; then
+            gh workflow run nightly.yml --ref main -f scope=slow
+          fi

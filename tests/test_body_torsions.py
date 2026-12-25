@@ -193,7 +193,7 @@ def biphenyl() -> np.ndarray:
 LABELS = [f"C{i}" for i in range(12)]
 
 
-def _structure(angle: float, *, vary: bool = False) -> Structure:
+def _structure(angle: float, *, vary: bool | None = None) -> Structure:
     seed = Atom(label="seed", species="C", x=Parameter(value=0.0),
                 y=Parameter(value=0.0), z=Parameter(value=0.0))
     P = Parameter
@@ -439,6 +439,20 @@ def test_a_collapsed_phase_restore_puts_the_torsion_anchor_back():
     assert max(abs(restored[p] - first[p]) for p in table.derived_paths()) < 1e-12
 
 
+def test_a_twist_has_the_interval_its_covariance_gives():
+    """The increment restarts at zero at every commit, so each probe of a
+    profile interval writes the step from the last one (WP-2418).  Written as
+    an absolute value, the ends read -1.00 and +1.00 esd."""
+    pattern = _synthesize(_structure(30.0))
+    ref = Refinement(_structure(28.0), INS, history=False)
+    row = ref.fit(pattern, plan=RefinementPlan(
+        stages=[Stage("twist", [*POSE_GLOBS, TWIST])])).parameter(TWIST)
+    interval = ref.profile_interval(pattern, TWIST)
+    assert interval.lower_stop == interval.upper_stop == "threshold"
+    assert (interval.lower - row.value) / row.stderr == pytest.approx(-1.96, rel=0.03)
+    assert (interval.upper - row.value) / row.stderr == pytest.approx(1.96, rel=0.03)
+
+
 def test_a_twist_set_by_hand_is_written_as_the_angle_it_describes():
     """A value set and not committed (``set_values``, a textdoc edit) is the
     pose φ₀ + δφ, written into (−180, 180] — and an angle already inside is
@@ -574,3 +588,34 @@ def test_a_fit_that_turns_a_torsion_under_anti_bump_warns_on_both_paths():
     assert "rigid body 'bp'" in d.message and "twist 0.0° →" in d.message
     staged = Refinement(listed(), INS, history=False).run_stage(pattern, twist)
     assert [d.code for d in staged.diagnostics].count(code) == 1
+
+
+@pytest.mark.parametrize("turn", [True, False])
+def test_a_joint_fit_that_turns_a_torsion_under_anti_bump_warns_once(turn):
+    """The case above as a joint fit of two patterns, the twist shared: the
+    joint path reads the body once, on pattern 0's copy (``DIAGNOSTIC_SCOPES``:
+    specimen), so the warning is on the top-level list once and on no
+    pattern's.  The control frees the scale alone, so no torsion turns and
+    nothing is said (Yue's round-2 review of #1492, follow-up 4)."""
+    from rietx.joint import JointRefinement
+    from rietx.model.restraints import anti_bump_restraints
+
+    code = "RESTRAINT_BODY_CONTACTS_UNCHECKED"
+    pattern = _synthesize(_structure(30.0))
+    s = _structure(0.0)
+    s.phases[0].restraints = anti_bump_restraints(s.phases[0], {("C", "C"): 3.0})
+    assert s.phases[0].restraints
+    stage = (Stage("twist", ["phases.*.rigid_bodies.*.torsions.*.twist"], max_iter=10)
+             if turn else Stage("scale", ["phases.*.scale"], max_iter=10))
+    joint = JointRefinement(s, [INS, INS.model_copy(deep=True)])
+    result = joint.fit([pattern, pattern], plan=RefinementPlan(stages=[stage]),
+                       telemetry=False)
+    twist = joint.fitted_structures[0].phases[0].rigid_bodies[0].torsions[0].angle
+    assert (wrap_degrees(twist) != 0.0) == turn, twist
+    found = [d for d in result.diagnostics if d.code == code]
+    assert all(d.code != code for h in result.patterns for d in h.diagnostics)
+    if turn:
+        (d,) = found
+        assert "rigid body 'bp'" in d.message and "twist 0.0° →" in d.message
+    else:
+        assert found == []

@@ -12,6 +12,10 @@
    *
    * - the draw mode is a segmented Balls | Ellipsoids, and polyhedra are
    *   entries in the colour key, each a switch (rows 70, 76, 77);
+   * - an Atoms box heads the species in the key, as Polyhedra heads its
+   *   group, and clearing it hides every ball or ellipsoid while the bonds
+   *   and polyhedra stay drawn (Yue, 2026-12-18: "aside from balls or
+   *   ellipsoids, we should also be able to switch them on/off");
    * - a phase menu shows only with two or more phases (row 71);
    * - a click selects an atom and opens its bar, which holds Show coordination;
    *   a double-click resets the view (row 73, interaction rules 3 and 6);
@@ -28,6 +32,7 @@
    * "Preview, not refined" as the Pattern graph's does (`gui/STYLE.md` § Layout:
    * a preview never reads as a changed fit).
    */
+  import type { Picked } from "./agent";
   import { type Say } from "./console";
   import { onDestroy, untrack } from "svelte";
 
@@ -65,6 +70,7 @@
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
   import { structureReadout, structureValues } from "./structure";
+  import { tip } from "../lib/keys";
 
   /** An atom by its site and fractional position. */
   type AtomId = { site: number; frac: number[] };
@@ -80,7 +86,9 @@
     theme = "light",
     values = null,
     say = () => {},
+    step = null,
     onreadout = () => {},
+    saveAt = null,
   }: {
     /** the working state's node: a run, a checkout or an edit moves it */
     head?: string | null;
@@ -93,7 +101,13 @@
     /** the Interactive tab's unapplied slider values, or null */
     values?: Record<string, number> | null;
     say?: Say;
+    /** the older step a watching window shows, or null for the newest */
+    step?: string | null;
     onreadout?: (reading: StatusReadout | null) => void;
+    /** File › Export › Structure image (WP-2378, inventory row 79): a request
+     *  to open the Save image choices, as the View menu's item does, once the
+     *  structure is drawn; a count, so the same request made twice opens twice */
+    saveAt?: { seq: number } | null;
   } = $props();
 
   let canvas: HTMLCanvasElement | undefined = $state();
@@ -136,6 +150,8 @@
   let showBoundary = $state(true);
   let exaggeration = $state(1);
   let polyhedraIn = $state<Record<Mode, boolean>>({ ball: true, ellipsoid: false });
+  /** Whether the atoms are drawn at all; the bonds and polyhedra keep theirs. */
+  let atomsShown = $state(true);
   let polyFormulas = $state(new Map<string, boolean>());
   let depthCue = $state(false);
   let planarRings = $state(false);
@@ -267,6 +283,7 @@
     void hidden;
     void showBoundary;
     void planarRings;
+    void atomsShown;
     void exaggeration;
     void theme;
     void shown;
@@ -293,10 +310,13 @@
       return;
     }
     const style = getComputedStyle(document.body);
-    const cell = style.getPropertyValue("--accent").trim() || "#c65d0a";
-    scene = buildScene(theme === "dark" ? onDarkGround(geometry) : geometry,
+    const cell = style.getPropertyValue("--accent").trim();
+    const built = buildScene(theme === "dark" ? onDarkGround(geometry) : geometry,
                        { mode, hidden, showBoundary, exaggeration, cell, polyhedra: shown,
                          fills: planarRings ? geometry.rings ?? [] : [] });
+    // the atoms off leave the scene's every other part as built, a ring's
+    // fill included, so the switch takes the balls and nothing else
+    scene = atomsShown ? built : { ...built, atoms: [] };
     renderer?.setScene(scene);
     paint();
   }
@@ -330,7 +350,7 @@
       el = el.parentElement;
     }
     const token = getComputedStyle(document.body).getPropertyValue("--bg").trim();
-    return rgb(token || "#fbfaf8");
+    return rgb(token);
   }
 
   /** The a, b, c letters and the selection ring, as DOM over the canvas. */
@@ -414,6 +434,13 @@
 
   function select(atom: AtomId | null) {
     selected = atom;
+  }
+
+  /** The selected atom, for the agent (WP-2401). */
+  export function selectedItems(): Picked[] {
+    if (!geo || selIndex < 0) return [];
+    const site = geo.sites[geo.atoms[selIndex].site];
+    return [{ path: site.path, words: `atom ${site.label}` }];
   }
 
   /** Show the selected atom's environment alone, or end it (WP-1468). */
@@ -580,12 +607,37 @@
     else if (id === "coord") coordination();
   }
 
+  /** The View menu's rows and the context menu's, for the palette (WP-2214
+   *  row 242), run as a click on the row runs them. */
+  export function menuRows(): MenuEntry[] {
+    return [...viewItems, ...ctxItems];
+  }
+
+  export const runMenuRow = (id: string) => choose(id);
+
   function context(event: MouseEvent) {
     event.preventDefault();
     const atom = atomAt(event);
     if (atom) select(atom);
     ctxAt = { x: event.clientX, y: event.clientY };
   }
+
+  /** The last Save image request opened. One standing when the graph mounts
+   *  is an old one: the File menu brings the graph forward and asks after. */
+  let offered = untrack(() => saveAt?.seq ?? 0);
+  $effect(() => {
+    const r = saveAt;
+    if (!r || r.seq === offered) return;
+    // a load settled with nothing to draw drops the request: kept, the dialog
+    // would open unasked when a later load draws the structure
+    if (ready && (!geo || unsupported)) {
+      offered = r.seq;
+      return;
+    }
+    if (!geo || unsupported || !viewButton) return;
+    offered = r.seq;
+    untrack(() => choose("save"));
+  });
 
   function windowDown(event: PointerEvent) {
     const t = event.target as Element;
@@ -598,6 +650,7 @@
     else if (selIndex >= 0) selected = null;
   }
 
+  const heading = $derived(step ? `Structure at step ${step}` : "Structure at the current values");
   const pctText = (p: number) => `${(p * 100).toFixed(0)} %`;
 </script>
 
@@ -605,14 +658,14 @@
 
 <div class="structgraph">
   <div class="ghead">
-    <div class="gtitle" title={[previewShown ? "Preview, not refined" : "Structure at the current values",
+    <div class="gtitle" title={[previewShown ? "Preview, not refined" : heading,
       previewError ? `Preview refused: ${previewError}` : "",
       geo && mode === "ellipsoid" ? `ellipsoids at ${pctText(geo.probability)}` : "",
       geo?.note ?? ""].filter(Boolean).join(". ")}>
       {#if previewShown}
         <b class="pv">Preview, not refined</b>
       {:else if geo}
-        <b>Structure at the current values</b>
+        <b>{heading}</b>
       {/if}
       {#if previewError}<span class="bad">Preview refused</span>{/if}
       {#if geo && mode === "ellipsoid"}
@@ -625,14 +678,14 @@
     <div class="gctl">
       {#if geo && geo.phases.length > 1}
         <select class="phase" aria-label="Phase" bind:value={phase}
-          onchange={() => { clearChemistry(); selected = null; }}>
+          onchange={() => { clearChemistry(); selected = null; }} title="Choose the phase to draw">
           {#each geo.phases as name, i (i)}<option value={i}>{name}</option>{/each}
         </select>
       {/if}
       <span class="vg">Look down
         {#each ["a", "b", "c"] as axis, k (axis)}
-          <button class="ghost axis" disabled={!geo} onclick={() => look(k)}
-            title="Look straight down {axis}">{axis}</button>
+          <button class="ghost" disabled={!geo} onclick={() => look(k)}
+            title="Look straight down {axis}"><span class="axis">{axis}</span></button>
         {/each}
       </span>
       <span class="segmented" role="group" aria-label="Draw atoms as">
@@ -643,7 +696,7 @@
           title="Draw each atom's displacement ellipsoid">Ellipsoids</button>
       </span>
       <button class="ib" bind:this={viewButton} data-structview aria-label="View" aria-haspopup="menu"
-        aria-expanded={!!viewAt} disabled={!geo} onclick={openView}>
+        aria-expanded={!!viewAt} disabled={!geo} onclick={openView} title="Choose how the structure is drawn">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
       </button>
     </div>
@@ -651,25 +704,38 @@
   {#if geo}
     <!-- the colour key: each entry a switch (row 76), polyhedra among them (row 77) -->
     <div class="key" role="group" aria-label="Colour key">
-      {#each entries as entry (entry.species)}
-        <button class="entry" aria-pressed={!hidden.has(entry.species)}
-          onclick={() => toggleSpecies(entry.species)}
-          title={`${hidden.has(entry.species) ? "Show" : "Hide"} ${entry.species}: `
-            + entry.sites.map((s) => `${s.label} ×${s.multiplicity}`).join(", ")}>
-          <i style:background={entry.color}></i>{entry.species}</button>
-      {/each}
-      {#if polyEntries.length}
-        <button class="entry" aria-pressed={polyhedraIn[mode]}
-          onclick={() => (polyhedraIn[mode] = !polyhedraIn[mode])}
-          title={polyhedraIn[mode] ? "Hide the coordination polyhedra" : "Show the coordination polyhedra"}
-          >Polyhedra</button>
-        {#each polyEntries as entry (entry.formula)}
-          <button class="entry" aria-pressed={entry.available && polyOn(entry.formula, entry.byDefault)}
-            disabled={!entry.available || !polyhedraIn[mode]}
-            onclick={() => togglePolyhedra(entry.formula, entry.byDefault)}
-            title={entry.available ? `Show or hide the ${entry.formula} polyhedra` : undefined}>
-            <i class="poly" style:background={entry.color}></i>{entry.formula}</button>
+      <!-- the atoms' switch is a box heading the species, as the polyhedra's
+           heads theirs (Yue, 2026-12-18) -->
+      <span class="group" role="group" aria-label="Atoms">
+        <label class="entry master" title={atomsShown ? "Hide the atoms" : "Show the atoms"}
+          ><input type="checkbox" checked={atomsShown}
+          onchange={(e) => (atomsShown = (e.currentTarget as HTMLInputElement).checked)}
+          />Atoms</label>
+        {#each entries as entry (entry.species)}
+          <button class="entry" aria-pressed={!hidden.has(entry.species)}
+            onclick={() => toggleSpecies(entry.species)}
+            title={`${hidden.has(entry.species) ? "Show" : "Hide"} ${entry.species}: `
+              + entry.sites.map((s) => `${s.label} ×${s.multiplicity}`).join(", ")}>
+            <i style:background={entry.color}></i>{entry.species}</button>
         {/each}
+      </span>
+      {#if polyEntries.length}
+        <!-- the polyhedra are a group of their own, set apart by a rule, and
+             their switch is a box, so the word never reads as one more
+             species (the maintainer, round 3, 2026-12-18) -->
+        <span class="group polys" role="group" aria-label="Polyhedra">
+          <label class="entry master" title={polyhedraIn[mode] ? "Hide the coordination polyhedra"
+            : "Show the coordination polyhedra"}><input type="checkbox" checked={polyhedraIn[mode]}
+            onchange={(e) => (polyhedraIn[mode] = (e.currentTarget as HTMLInputElement).checked)}
+            />Polyhedra</label>
+          {#each polyEntries as entry (entry.formula)}
+            <button class="entry" aria-pressed={entry.available && polyOn(entry.formula, entry.byDefault)}
+              disabled={!entry.available || !polyhedraIn[mode]}
+              onclick={() => togglePolyhedra(entry.formula, entry.byDefault)}
+              title={entry.available ? `Show or hide the ${entry.formula} polyhedra` : `No ${entry.formula} polyhedron can be drawn here`}>
+              <i class="poly" style:background={entry.color}></i>{entry.formula}</button>
+          {/each}
+        </span>
       {/if}
     </div>
   {/if}
@@ -722,20 +788,23 @@
       {#if mode === "ellipsoid"}
         <label class="row">Probability
           <select value={String(geo.probability)}
-            onchange={(e) => setProbability((e.currentTarget as HTMLSelectElement).value)}>
+            onchange={(e) => setProbability((e.currentTarget as HTMLSelectElement).value)}
+            title="Choose how much of each atom's motion an ellipsoid holds">
             {#each levels as key (key)}<option value={key}>{pctText(Number(key))}</option>{/each}
           </select>
         </label>
         <label class="row">Size
           <input type="range" min="1" max="4" step="0.25" value={exaggeration}
-            oninput={(e) => (exaggeration = Number((e.currentTarget as HTMLInputElement).value))} />
+            oninput={(e) => (exaggeration = Number((e.currentTarget as HTMLInputElement).value))}
+            title="Draw every ellipsoid this many times larger" />
           <span class="num">×{exaggeration.toFixed(2)}</span>
         </label>
       {/if}
       <label class="row">Bonds up to
         <input type="range" min="0.9" max="1.4" step="0.05" value={tolerance}
           oninput={(e) => (toleranceShown = Number((e.currentTarget as HTMLInputElement).value))}
-          onchange={(e) => (tolerance = Number((e.currentTarget as HTMLInputElement).value))} />
+          onchange={(e) => (tolerance = Number((e.currentTarget as HTMLInputElement).value))}
+          title="Draw a bond up to this many times the usual length" />
         <span class="num">×{toleranceShown.toFixed(2)}</span>
       </label>
       {#if geo.centre_elements && geo.ligand_elements}
@@ -756,33 +825,37 @@
       {/if}
       {#if geo.minor_sites?.length}
         <label class="check"><input type="checkbox" checked={disorder === "major"}
-          onchange={(e) => (disorder = (e.currentTarget as HTMLInputElement).checked ? "major" : "all")} />
+          onchange={(e) => (disorder = (e.currentTarget as HTMLInputElement).checked ? "major" : "all")}
+          title={disorder === "major" ? "Draw every alternative of a disordered site" : "Draw only the fuller alternative of a disordered site"} />
           Major alternative only</label>
       {/if}
       <label class="check"><input type="checkbox" checked={showBoundary}
-        onchange={(e) => (showBoundary = (e.currentTarget as HTMLInputElement).checked)} />
+        onchange={(e) => (showBoundary = (e.currentTarget as HTMLInputElement).checked)}
+        title={showBoundary ? "Draw only the atoms inside the cell" : "Also draw the atoms that finish shapes at the cell's edge"} />
         Images outside the cell</label>
       <label class="check"><input type="checkbox" checked={depthCue}
         onchange={(e) => {
           depthCue = (e.currentTarget as HTMLInputElement).checked;
           renderer?.setDepthCue(depthCue);
           schedule();
-        }} />
+        }} title={depthCue ? "Draw far atoms as strongly as near ones" : "Fade the atoms further away"} />
         Depth cue</label>
       <label class="check"><input type="checkbox" checked={planarRings}
-        onchange={(e) => (planarRings = (e.currentTarget as HTMLInputElement).checked)} />
+        onchange={(e) => (planarRings = (e.currentTarget as HTMLInputElement).checked)}
+        title={planarRings ? "Leave flat rings open" : "Fill flat rings with colour"} />
         Fill planar rings</label>
       <div class="popactions">
         <button class="ghost" disabled={centres === null && ligands === null}
-          onclick={clearChemistry}>Default</button>
-        <button class="ghost" onclick={() => (pop = null)}>Done</button>
+          onclick={clearChemistry} title="Put back the centres and corners rietx chose">Default</button>
+        <button class="ghost" onclick={() => (pop = null)} title={tip("Close", "close")}>Done</button>
       </div>
     {:else}
       <label class="check"><input type="checkbox" checked={transparent}
-        onchange={(e) => (transparent = (e.currentTarget as HTMLInputElement).checked)} />
+        onchange={(e) => (transparent = (e.currentTarget as HTMLInputElement).checked)}
+        title={transparent ? "Save with the page's background" : "Save with no background"} />
         Transparent background</label>
       <div class="popactions">
-        <button class="ghost" onclick={() => (pop = null)}>Cancel</button>
+        <button class="ghost" onclick={() => (pop = null)} title={tip("Save nothing", "close")}>Cancel</button>
         <button onclick={saveImage}
           title="Save a PNG {EXPORT_LONG_SIDE} px on its long side">Save</button>
       </div>
@@ -804,8 +877,10 @@
     gap: 4px;
   }
 
-  /* the axis letters are crystallography's, so italic serif as on the cell */
+  /* the axis letters are crystallography's, so italic serif as on the cell. The
+     button's own face sets the line, so they share its neighbours' baseline */
   .axis {
+    line-height: 0;
     font-family: var(--serif-family, "STIX Two Text", serif);
     font-style: italic;
   }
@@ -822,6 +897,25 @@
     gap: 2px 12px;
     padding: 0 16px 4px;
     font-size: var(--text-sm);
+  }
+
+  /* a group of the key, its box first: the atoms', then the polyhedra's */
+  .group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+  }
+
+  /* the polyhedra's group: a rule at its left sets it apart from the
+     species, and it wraps whole */
+  .polys {
+    padding-left: 12px;
+    border-left: 1px solid var(--line-strong);
+  }
+
+  .entry.master {
+    gap: 4px;
   }
 
   .entry {

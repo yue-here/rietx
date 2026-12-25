@@ -7,7 +7,7 @@ $ rietx --help
 usage: rietx <command> [...]
 
 commands:
-  gui [PROJECT.rex] [--scratch] [--new] [--port N] [--no-open]
+  gui [PROJECT.rex] [--scratch | --watch] [--port N] [--no-open]
                                     the refinement GUI (localhost)
   watch [dir] [--port N] [--open] [--read-only]
                                     list and watch the runs under a directory
@@ -29,7 +29,7 @@ commands:
                                     (rietx skill --help)
 ```
 
-An unknown command exits 2.
+An unknown command or option exits 2, and the message names the one it is close to.
 No subcommand refines a structure.
 A refinement is a sequence of decisions about a model, and it runs from the Python API ([a first fit in Python](../start/first-fit.md)) or the GUI.
 
@@ -53,7 +53,7 @@ The last block is the run's diagnostics, where a truncated search says so.
 | `--wavelength` | required, in Å, and a single line. For a lab Kα doublet, build the instrument in Python and call `index_pattern`. Peak picking recognises each line's Kα2 alias, and a one-line source cannot |
 | `--geometry`, `--radius` | `debye_scherrer` (default), `bragg_brentano` (which needs the goniometer radius in mm) or `flat_plate_transmission` |
 | `--systems` | comma-separated crystal systems; the default is all seven. A restricted search reports what it did not cover and concludes nothing about it |
-| `--engines` | comma-separated engines; the default is all of them. `high` confidence means every engine that ran agreed |
+| `--engines` | comma-separated engines; the default is all of them. As with `--systems` and `--preset`, a name no search knows exits 2. `high` confidence means every engine that ran agreed |
 | `--max-d`, `--min-d` | the longest and shortest principal d-spacing of the search domain, in Å (defaults 25 and 2). The domain size sets the cost of an exhaustive search |
 | `--budget` | wall-clock seconds per (engine × crystal system) slice of the search (default 30) |
 | `--total-budget` | wall-clock ceiling for the whole run, search, probe and validation together. It overrides the preset's ceiling, and `INDEX_BUDGET_EXHAUSTED` names the systems it cut short |
@@ -62,6 +62,7 @@ The last block is the run's diagnostics, where a truncated search says so.
 | `--shift-allowance` | a measured systematic 2θ shift in degrees. Without one the engines assume 0.05° and cap every candidate's confidence, because a cell found inside a widened window absorbs the shift |
 | `--formula` | the specimen's chemical formula, with `·` before a hydrate. Each candidate records the formula units its volume holds (`formula_units`); the search is not narrowed and nothing is judged |
 | `--temperature` | the pattern's temperature in K for `--formula`'s volumes, 298 by default. Given without `--formula` it is refused, since it would change nothing |
+| `--no-flag-contamination` | keep the lines at the Kβ and tungsten Lα positions of the strongest reflections in the search. By default they are left out when enough of the strongest carry one at a common ratio ([`PEAK_CONTAMINATION_LINE`](diagnostics-indexing.md#peak_contamination_line)). The command line cannot declare a monochromator, so pass this for a synchrotron or a monochromated beam |
 | `--no-validate` | skip the Pawley validation fit, which caps every candidate at `medium` |
 | `--json FILE` | also write the whole `IndexingResult` as JSON |
 
@@ -85,31 +86,27 @@ Restricting `--systems` to where the answer can be shortens a run more than rais
 
 ### Exit status
 
-`rietx index` exits 0 when one candidate reached `high` confidence with no ambiguity partner.
-It exits 1 when the result abstains.
-The diagnostics say the same thing, and the exit status is the form a shell script can branch on.
+`rietx index` exits 0 when it lists any candidate and 1 when it lists none.
+Exit 0 says that something was printed, not that a cell is right.
+Each row prints its grade and the caveats that hold it down, and choosing among the rows is yours.
+To branch on the grade, write the result with `--json` and read each candidate's `confidence`, or call [`IndexingResult.best_or_none`](indexing.md#the-result-object) from Python.
 
-This run on the round-robin corundum scan took the 45 s it was given (2026-10-20, an Apple-silicon Mac):
+This run on the round-robin corundum scan took the 45 s it was given (2026-12-22, a Windows desktop):
 
 ```console
 $ rietx index corundum.prn --wavelength 1.540596 --systems trigonal --total-budget 45
 engines: dichotomy, svd, trial_error   systems: trigonal   lines: 63   validated: yes
+search INCOMPLETE in: trigonal — a negative result there is not evidence
 
- 1. [ low  ] trigonal R   4.75966 4.75966 12.99261 Å  90.000 90.000 120.000°   V = 254.91 Å³
-      found by dichotomy, svd;  indexed 43/63 lines;  chi2_red 0.94;  Le Bail Rwp 0.3561, 15 of 85 reflections absent
-      not higher because: engines_disagree, fom_panel_disagrees, predicted_but_absent, indexed_fraction_low, shift_allowance_assumed
-...
-NO CELL: the result abstains — see the diagnostics below.
-...
-  warning[INDEX_ABSTAINED]: No cell reached the confidence gate. The best candidate (trigonal R, V = 254.9 Å³) has low confidence because of: engines_disagree, fom_panel_disagrees, predicted_but_absent, ...
+ 1. [ low  ] trigonal R   4.75954 4.75954 12.99279 Å  90.000 90.000 120.000°   V = 254.90 Å³
+      found by dichotomy;  indexed 44/63 lines;  chi2_red 1.14;  Pawley Rwp 0.2610, 17 of 70 lines absent
+      not higher because: engines_disagree, geometric_ambiguity, fom_panel_disagrees, indexed_lines_low, search_incomplete, shift_allowance_assumed
 ...
 $ echo $?
-1
+0
 ```
 
-The corundum cell is candidate 1, and the command still exits 1, because five caveats stand between it and the gate.
-Exit 0 claims that one candidate reached `high`.
-It does not mean that something was printed.
+The corundum cell is candidate 1, and its row grades it `low` with six caveats.
 The list and the ranking depend on the wall clock a run is given, so a second run can differ.
 
 ## `rietx watch`
@@ -255,8 +252,7 @@ The copy holds the model, the parameters and the history as they stood at the cl
 It gives you what the watcher has no room for: the parameter table, the report, the 3D structure, and branching a strategy from the fit's head.
 The watcher stays the live view.
 
-A project cannot be opened read-only, because `Project.open` appends an annotation before you click anything.
-Opening the live project would put a second writer on the `history.jsonl` the fit is growing.
+The fit holds the project while it runs, and a project has [one writer at a time](project.md#who-may-write).
 So the button copies the project first, and everything you then do lands in the copy.
 The copy is a temporary directory, and nothing removes it.
 
@@ -289,12 +285,29 @@ These routes carry everything the page shows, and any of them can be read direct
 They are provisional by declaration, like the GUI's ({ref}`provisional-by-declaration`).
 A route may be added, renamed or split in any release.
 
+Any other address serves a file a listed run holds, and nothing else in the folder.
+
 The three `POST` routes check `Origin` and `Referer`, as the GUI's writing routes do.
 Without that check any page open in another tab could stop a refinement.
 `curl` sends neither header, so `curl -X POST` against `127.0.0.1` works.
 
 The watcher never opens a project and never builds a refinement, so starting or stopping it does not touch a running fit.
 The stop writes a request file into the run directory, and the fit's own cancel token acts on it.
+
+(watch-access)=
+### Who can open the page
+
+`rietx watch` asks for no key, and it listens on `127.0.0.1` only.
+On a computer you share, anyone with an account on it can open the page while it is served.
+Such a person can:
+
+- read every listed run, with its curves, its event log and the other files in the run's folder
+- stop a running fit
+- start a GUI window on a copy of a run's project. The window opens in your browser, and it asks anyone else for {ref}`its key <gui-key>`
+- change the theme that your rietx pages use
+
+`--read-only` refuses the stop and the GUI window.
+It still serves the runs and stores the theme.
 
 ## `rietx events`
 
@@ -338,6 +351,18 @@ A stage's seconds run from its first `stage_start` to its `stage_end`, so a stag
 A fit's cost is `fit_start` to `fit_end`.
 The stage spans do not add up to it, because a stage report or a recompile between stages is outside every span.
 A fit run with `stage_reports=True` adds `s of it stage reports` to its line, read from the `stage_report_seconds` key of `fit_end`.
+
+A structure solution's log has no fit in it.
+Its line counts solves, units and heartbeats instead, `solve_end`'s status beside each ended solve, and its table lists one row per unit: a race round, a seed, a control seed, a `score` unit (a placement with no free parameter, scored once with no search), or a group's consensus.
+A unit evaluates no least-squares residual and ends on no termination criterion, so the table has no `evals` column and no `termination` line follows it.
+
+```text
+  solves 1 (1 ended: done 1)   units 3 ended (3 started)   heartbeats 8
+  unit                      n    seconds
+  seed:P 1 21/n 1:s0        1       3.53
+  control:P 1 21/n 1:s0     1       2.64
+  consensus:P 1 21/n 1      1       0.00
+```
 
 A line that is not JSON is counted and skipped.
 The half line a running writer has not finished is left alone, so a running job can be summarised.
@@ -459,6 +484,16 @@ Its `copy data` gives `two_theta` and `y_obs`, then each shown variant's `y_calc
 The chrome takes the GUI's colours through `/tokens.css`, and the theme is read when the page is served, so a change reaches it on a reload.
 The variant curves keep ten colours of their own, since the GUI has no categorical set that large.
 
+(compare-access)=
+### Who can open the comparison page
+
+`rietx compare` asks for no key, and it listens on `127.0.0.1` only.
+On a computer you share, anyone with an account on it can open the page while it is served.
+Such a person can read the results and start a run of a standard, which uses your processor time.
+The page shows the standards and none of your own data.
+
+### The same comparison from Python
+
 The same computation runs without the page:
 
 <!-- api-doc: no-exec — each call runs a full refinement of a bundled standard -->
@@ -489,8 +524,9 @@ A project that will not open exits 2 and prints the reason.
 | `--port N` | the port to serve on (default 8731) |
 | `--no-open` | do not open a browser |
 | `--scratch` | open a copy of the project in a temporary directory; the project you named is never written to |
+| `--watch` | follow a project another process is refining, or the newest run in a folder, and change nothing in it; needs the path, and a project's need not exist yet |
 | `--state-dir PATH` | keep the recent list and the theme here; default `$RIETX_STATE_DIR`, else `~/.rietx` |
-| `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process |
+| `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process; `url` carries {ref}`the key <gui-key>` |
 | `--backend`, `--solver` | the Jacobian backend and the least-squares driver, by the names `capabilities()` reports |
 
 Every GUI action writes to the project as you click it, and opening a project appends a line to its log.
@@ -498,15 +534,17 @@ Every GUI action writes to the project as you click it, and opening a project ap
 
 ```console
 $ rietx gui my_sample.rex --scratch
-rietx gui — http://127.0.0.1:8731/
+rietx gui — http://127.0.0.1:8731/?key=Zt5Rr0mCq3yKx8uWn1VbLg
   project: /var/folders/8r/qnc8y_5j.../T/rietx-scratch-xe9arpn1/my_sample.rex
   scratch copy — my_sample.rex is not written to
   Ctrl-C to stop
 ```
 
+[How to watch or stop a running fit](../guides/watch.md) is the task `--watch` is for.
+
 The copy is byte for byte, so it opens exactly as the original does, and nothing deletes it.
-`rietx watch`'s `open` button runs this with `--no-open` and `--machine`, and reads the port from the boot line.
-A project under a running fit is safe to open only this way.
+`rietx watch`'s `open` button runs this with `--machine`, and reads the port from the boot line. The copy's window opens its own browser tab, because the watcher does not pass on {ref}`the key <gui-key>`. The watcher's terminal prints the link, for a browser that did not get the tab.
+A project under a running fit is safe to open only with `--scratch` or `--watch`.
 
 The GUI needs nothing beyond a base install, because its built front end ships inside the package.
 The `gui` extra is empty and kept for old install lines.

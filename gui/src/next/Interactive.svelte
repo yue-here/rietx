@@ -7,7 +7,8 @@
    * the new page changes, so today's page is untouched. It differs from the
    * original in its drawing and in one behaviour, each from the prototype:
    * each group is a tinted band; the name carries a chevron and opens the
-   * range pop-up; the number sits in a tinted box, accent-tinted while
+   * scale pop-up; the range's ends are fields either side of the track (Yue,
+   * 2026-12-17); the number sits in a tinted box, accent-tinted while
    * edited; a drag that lands within half a percent of the track from the
    * last fit's mark lets go of the edit, so a person can drag a value back
    * without typing it; the pop-up labels its scale.
@@ -42,8 +43,10 @@
     PreviewQueue,
     buildSliders,
     defaults,
+    effectModel,
     fixFormat,
     formatParts,
+    labSource,
     maxDecimals,
     parseTyped,
     posFrac,
@@ -58,15 +61,20 @@
   } from "../lib/interactive";
   // the box opens as a Parameters cell does: one editor rule (WP-2223)
   import { editText } from "../lib/numslot";
+  import { numberFormat } from "../lib/prefs.svelte";
   import type { InteractiveDraft } from "../lib/recovery";
-  import { normalize, type ParamRow } from "../lib/table";
+  import { panelRows, type ParamRow } from "../lib/table";
+  import { anodeOf, type Anode } from "./instrument";
   import { unitText } from "./words";
+  import { tip } from "../lib/keys";
+  import { put, unsent } from "../lib/pending";
 
   let {
     head = null,
     busy = false,
     corpus = null,
     context,
+    anodes = [],
     phaseNames = [],
     say = () => {},
     onpending = () => {},
@@ -78,6 +86,9 @@
     corpus?: HelpCorpus | null;
     /** the last fit's widest window peak and highest angle, the ranges' unit */
     context: RangeContext;
+    /** `GET /api/capabilities`'s anodes: a source that is one opens the
+     *  sliders on help.py's typical ranges (`lib/interactive.ts:TYPICAL`) */
+    anodes?: readonly Anode[];
     phaseNames?: readonly string[];
     say?: Say;
     /** how many slider values are pending */
@@ -91,6 +102,8 @@
   let rows = $state<ParamRow[]>([]);
   let sliders = $state<Slider[]>([]);
   let edits = $state(new Map<string, number>());
+  /** the values an Apply on its way carries (`lib/pending.ts`), else null */
+  let sent: ReadonlyMap<string, number> | null = null;
   let error = $state("");
   /** the rows' load error, apart from a verb's refusal (gui/CLAUDE.md, WP-1014) */
   let loadError = $state("");
@@ -104,22 +117,35 @@
   let opened = "";
 
   const decimals = $derived(maxDecimals(sliders));
+  // a band is one phase (or the instrument), keyed by the phase's index:
+  // two phases may carry one name, and must not merge into one band
   const groups = $derived.by(() => {
-    const out: { title: string; items: Slider[] }[] = [];
+    const out: { key: string; title: string; items: Slider[] }[] = [];
     for (const s of sliders) {
+      const key = /^phases\.(\d+)\./.exec(s.path)?.[1] ?? "instrument";
       const last = out[out.length - 1];
-      if (last && last.title === s.group) last.items.push(s);
-      else out.push({ title: s.group, items: [s] });
+      if (last && last.key === key) last.items.push(s);
+      else out.push({ key, title: s.group, items: [s] });
     }
     return out;
   });
   const popSlider = $derived(sliders.find((s) => s.path === popFor) ?? null);
 
+  /** the goniometer radius, mm, which a displacement's shift needs */
+  let radiusMm = $state<number | null>(null);
+
+  /** an answer to a question asked before a newer set of rows came is dropped */
+  let asks = 0;
   async function load() {
+    const at = ++asks;
     try {
-      rows = normalize((await api.params()).parameters);
+      const [params, instrument] = await Promise.all([
+        api.params(), Promise.resolve().then(() => api.instrument()).catch(() => null)]);
+      if (at === asks) rows = panelRows(params.parameters);
+      radiusMm = instrument?.instrument?.geometry?.goniometer_radius_mm ?? null;
       loadError = "";
     } catch (exc) {
+      if (at !== asks) return;
       rows = [];
       loadError = exc instanceof ApiError && exc.empty ? "" : (exc as Error).message;
     }
@@ -135,24 +161,30 @@
   // keyed by value: the shell builds a new context and name list on every
   // curves fetch, and an unchanged one must not rebuild the sliders or send
   // the preview again
-  const contextKey = $derived(`${context.fwhm} ${context.thetaMaxDeg}`);
+  const lab = $derived(labSource(rows, (w) => anodeOf(anodes, w) !== ""));
+  const ranges = $derived<RangeContext>({ ...context, lab, radiusMm });
+  const contextKey = $derived(`${context.fwhm} ${context.thetaMinDeg} ${context.thetaMaxDeg} ${lab} ${radiusMm}`);
   const namesKey = $derived(phaseNames.join("\n"));
 
   // the sliders follow the rows and the curves the ranges are measured on; a
-  // range the person set is kept (`prior`)
+  // range the person set is kept (`prior`). Settings' Numbers choice fixes
+  // each slider's format (`fixFormat`), so a change rebuilds them too.
   $effect(() => {
     const r = rows, c = corpus;
     void contextKey;
     void namesKey;
+    void numberFormat.value;
     untrack(() => {
-      const ctx = context, names = phaseNames;
+      const ctx = ranges, names = phaseNames;
       const prior = new Map(sliders.map((s) => [s.path, s]));
       // a computed range reads in the value box's digits (WP-2218)
       sliders = buildSliders(r, c, ctx, names, prior).map((s) => (s.custom ? s : roundRange(s)));
+      endChars = endWidth(sliders);
       const next = new Map(edits);
       for (const [path, v] of edits) {
         const row = r.find((x) => x.path === path);
-        if (!row || !row.refinable || row.value === v) next.delete(path);
+        // (a value put back while an Apply is on its way waits for it to land)
+        if (!row || !row.refinable || (row.value === v && !sent?.has(path))) next.delete(path);
       }
       if (next.size !== edits.size) edits = next;
       if (edits.size) ask();
@@ -196,10 +228,7 @@
   }
 
   function set(s: Slider, v: number) {
-    const next = new Map(edits);
-    if (v === s.ref) next.delete(s.path);
-    else next.set(s.path, v);
-    edits = next;
+    edits = put(edits, s.path, v, v === s.ref, sent ?? undefined);
     ask();
   }
 
@@ -243,24 +272,77 @@
     node.select();
   }
 
-  // -- the range-and-scale pop-up -----------------------------------------
-  let rangeLo = $state("");
-  let rangeHi = $state("");
-  // what the fields were filled with, so an end left as shown keeps its value
-  let shownLo = "";
-  let shownHi = "";
+  // -- the range's ends, a field at each end of the track ------------------
+  /** the end being typed, and the text so far */
+  let endFor = $state<{ path: string; side: "lo" | "hi" } | null>(null);
+  let endTyped = $state("");
 
-  function showRange(s: Pick<Slider, "lo" | "hi" | "exp" | "decimals">) {
-    rangeLo = shownLo = rangeText(s, s.lo);
-    rangeHi = shownHi = rangeText(s, s.hi);
+  const ending = (s: Slider, side: "lo" | "hi") =>
+    endFor?.path === s.path && endFor.side === side;
+
+  /** What an end field shows: the text being typed, or the range's end. */
+  function endShown(s: Slider, side: "lo" | "hi"): string {
+    return ending(s, side) ? endTyped : rangeText(s, s[side]);
   }
 
-  /** The range the fields say: an end as shown is the slider's own value. */
-  function typedRange(s: Slider | null): [number, number] {
-    return [s && rangeLo === shownLo ? s.lo : readNumber(rangeLo),
-            s && rangeHi === shownHi ? s.hi : readNumber(rangeHi)];
+  /** Why a typed end is refused, or "". A range past the row's bounds would
+   *  let a drag reach a value the preview and Apply both refuse. */
+  function endWhy(s: Slider, side: "lo" | "hi", text: string): string {
+    if (text.trim() === rangeText(s, s[side])) return "";
+    const v = readNumber(text);
+    if (!Number.isFinite(v)) return "not a number";
+    if (side === "lo" && !(v < s.hi)) return "must be below the highest value";
+    if (side === "hi" && !(v > s.lo)) return "must be above the lowest value";
+    if (v < s.bound[0]) return `below the lower bound ${s.bound[0]}`;
+    if (v > s.bound[1]) return `above the upper bound ${s.bound[1]}`;
+    return "";
   }
 
+  /** The width every end field takes, so every track starts and ends in one
+   *  column: the longest end any slider writes as the sliders are built. Set
+   *  where they are rebuilt and never by a typed end, so an edit moves no
+   *  track (gui/STYLE.md principle 4: a slot comes from the last fit). */
+  let endChars = $state(4);
+  const endWidth = (all: readonly Slider[]) => Math.min(11, Math.max(4, ...all.flatMap(
+    (s) => [rangeText(s, s.lo).length, rangeText(s, s.hi).length])));
+
+  function startEnd(s: Slider, side: "lo" | "hi", event: FocusEvent) {
+    endFor = { path: s.path, side };
+    endTyped = rangeText(s, s[side]);
+    (event.currentTarget as HTMLInputElement).select();
+  }
+
+  /** Take a typed end. The text as it opened is no edit; a refused one stays
+   *  in the field, marked, until it is fixed or Escape drops it. */
+  function commitEnd(s: Slider, side: "lo" | "hi"): boolean {
+    if (endWhy(s, side, endTyped)) return false;
+    if (endTyped.trim() !== rangeText(s, s[side])) {
+      const v = readNumber(endTyped);
+      const lo = side === "lo" ? v : s.lo;
+      replace(s, { [side]: v, custom: true, track: s.track === "log" && !(lo > 0) ? "lin" : s.track });
+    }
+    return true;
+  }
+
+  function endKey(s: Slider, side: "lo" | "hi", event: KeyboardEvent) {
+    const field = event.currentTarget as HTMLInputElement;
+    if (event.key === "Escape") {
+      endFor = null;
+      field.blur();
+      event.stopPropagation();
+    } else if (event.key === "Enter" && commitEnd(s, side)) {
+      endFor = null;
+      field.blur();
+    }
+  }
+
+  /** Leaving a field takes what it says, or drops a refused text. */
+  function endBlur(s: Slider, side: "lo" | "hi") {
+    if (ending(s, side)) commitEnd(s, side);
+    endFor = null;
+  }
+
+  // -- the scale pop-up, opened from the parameter's name ------------------
   function openPop(s: Slider, event: MouseEvent) {
     if (popFor === s.path) return closePop();
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -268,7 +350,6 @@
     popAt = { left: Math.max(8, Math.min(box.left, window.innerWidth - 300)),
               top: below ? box.bottom + 6 : Math.max(8, box.top - 250) };
     popFor = s.path;
-    showRange(s);
   }
 
   function closePop() {
@@ -284,38 +365,15 @@
     });
   }
 
-  const rangeWhy = $derived.by(() => {
-    const s = popSlider;
-    const [lo, hi] = typedRange(s);
-    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return "not a number";
-    if (!(hi > lo)) return "the end must be above the start";
-    // a range past the row's bounds would let a drag reach a value the
-    // preview and Apply both refuse, as a typed one is refused here
-    if (s && lo < s.bound[0]) return `below the lower bound ${s.bound[0]}`;
-    if (s && hi > s.bound[1]) return `above the upper bound ${s.bound[1]}`;
-    return "";
-  });
-
-  function setRange(s: Slider) {
-    if (rangeWhy) return;
-    const [lo, hi] = typedRange(s);
-    if (lo === s.lo && hi === s.hi) return;
-    replace(s, { lo, hi, custom: true, track: s.track === "log" && !(lo > 0) ? "lin" : s.track });
-    // the fields now show the new ends, so typing the old text back is a change
-    shownLo = rangeLo;
-    shownHi = rangeHi;
-  }
-
   function setTrack(s: Slider, track: Track) {
     if (track === "log" && !(s.lo > 0)) return;
     replace(s, { track, custom: true });
   }
 
   function restoreDefault(s: Slider) {
-    const raw = defaults(s.kind, s.ref, s.bound, context);
+    const raw = defaults(s.kind, s.ref, s.bound, ranges, s.path, effectModel(rows, ranges));
     const d = roundRange({ ...s, ...raw, ...fixFormat(raw.lo, raw.hi, s.ref) });
     replace(s, { lo: d.lo, hi: d.hi, track: d.track, custom: false });
-    showRange(d);
   }
 
   function clickAway(event: MouseEvent) {
@@ -331,17 +389,25 @@
   /** Apply the slider values; true when there were none or they all landed. */
   export async function apply(): Promise<boolean> {
     if (!edits.size) return true;
-    const values = Object.fromEntries(edits);
+    const went = edits, values = Object.fromEntries(went);
+    sent = went;
     try {
-      await api.patchParams({ values });
+      const landed: any = await api.patchParams({ values });
+      // the values as they now stand, so a slider put back from here on reads
+      // against them and not against the ones the Apply replaced
+      asks += 1;
+      rows = panelRows(landed.parameters);
     } catch (exc) {
       error = exc instanceof ApiError && exc.busy
         ? "a run is in flight — the values wait until it ends"
         : (exc as Error).message;
       return false;
+    } finally {
+      sent = null;
     }
     say("call", `ref.set_values(${py(values)})`);
-    edits = new Map();
+    // a slider moved since the request went keeps its value, still pending
+    edits = unsent(edits, went);
     error = "";
     ask();
     return true;
@@ -370,17 +436,27 @@
 
 <svelte:window onclick={clickAway} onkeydown={keydown} />
 
-{#snippet chevron()}
-  <svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" /></svg>
+{#snippet end(s: Slider, side: "lo" | "hi")}
+  {@const why = ending(s, side) ? endWhy(s, side, endTyped) : ""}
+  <input class={`end ${side} mono`} class:bad={!!why} aria-invalid={!!why}
+    aria-label={`${side === "lo" ? "Lowest" : "Highest"} value of ${s.name}`}
+    title={why || (side === "lo" ? "The track's lowest value" : "The track's highest value")}
+    value={endShown(s, side)} onfocus={(e) => startEnd(s, side, e)}
+    oninput={(e) => (endTyped = (e.currentTarget as HTMLInputElement).value)}
+    onkeydown={(e) => endKey(s, side, e)} onblur={() => endBlur(s, side)} />
 {/snippet}
 
-<div class="interactive" style:--dec={`${decimals + 1}ch`}>
+{#snippet chevron()}
+  <svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.75 5 6.25 7.5 3.75" /></svg>
+{/snippet}
+
+<div class="interactive" style:--dec={`${decimals + 1}ch`} style:--endw={`${endChars + 1}ch`}>
   {#if loadError}<p class="bad err">{loadError}</p>{/if}
   {#if error}<p class="bad err">{error}</p>{/if}
   {#if !sliders.length && !loadError}
     <p class="muted empty">No value here can be moved by hand.</p>
   {/if}
-  {#each groups as group (group.title)}
+  {#each groups as group (group.key)}
     <h3 class="grp">{group.title}</h3>
     {#each group.items as s (s.path)}
       {@const v = current(s)}
@@ -388,12 +464,12 @@
       <div class="slider" class:changed={edits.has(s.path)}>
         <div class="line">
           <button class="pname" data-pop={s.path} aria-haspopup="dialog"
-            aria-expanded={popFor === s.path} title="Range, scale and unit"
+            aria-expanded={popFor === s.path} title="Change the slider's range and scale"
             onclick={(e) => openPop(s, e)}><span class="nm">{s.name}</span>{@render chevron()}</button>
           <span class="value">
             {#if typing === s.path}
               <input class="typed mono" class:bad={typedCheck && "why" in typedCheck}
-                title={typedCheck && "why" in typedCheck ? typedCheck.why : null}
+                title={typedCheck && "why" in typedCheck ? typedCheck.why : tip("Type a value", "enter")}
                 aria-label={s.name} bind:value={typed} use:focusInput
                 onkeydown={(e) => typeKey(s, e)} onblur={() => (typing = null)} />
             {/if}
@@ -408,12 +484,16 @@
             disabled={!edits.has(s.path)} onclick={() => set(s, s.ref)}>↺</button>
         </div>
         <div class="track">
-          <input type="range" min="0" max={STEPS} step="1" aria-label={s.name}
-            value={Math.round(posFrac(s, v) * STEPS)} disabled={busy}
-            oninput={(e) => dragged(s, e)} />
-          <!-- the last fit's value on the track; the ↺ beside the number says it in words -->
-          <span class="mark" aria-hidden="true"
-            style:left={`calc(8px + (100% - 16px) * ${posFrac(s, s.ref)})`}></span>
+          {@render end(s, "lo")}
+          <span class="rail">
+            <input type="range" min="0" max={STEPS} step="1" aria-label={s.name}
+              value={Math.round(posFrac(s, v) * STEPS)} disabled={busy}
+              oninput={(e) => dragged(s, e)} title={`Drag to change ${s.name}`} />
+            <!-- the last fit's value on the track; the ↺ beside the number says it in words -->
+            <span class="mark" aria-hidden="true"
+              style:left={`calc(8px + (100% - 16px) * ${posFrac(s, s.ref)})`}></span>
+          </span>
+          {@render end(s, "hi")}
         </div>
       </div>
     {/each}
@@ -423,32 +503,24 @@
 {#if popSlider && popAt}
   {@const s = popSlider}
   {@const last = formatParts(s, s.ref)}
-  <div class="rangepop" role="dialog" aria-label={`Range and scale for ${s.name}`}
+  <div class="rangepop" role="dialog" aria-label={`Scale for ${s.name}`}
     style:left={`${popAt.left}px`} style:top={`${popAt.top}px`}>
     <strong>{s.name}{#if s.unit}<span class="muted unit">({unitText(s.unit)})</span>{/if}</strong>
     <p class="muted">Last fit <span class="mono">{last.int}{last.frac}{#if last.exp}×10<sup>{last.exp}</sup>{/if}</span></p>
-    <label><span>From</span>
-      <input class="mono" bind:value={rangeLo} aria-label="Lowest value"
-        onchange={() => setRange(s)} onkeydown={(e) => e.key === "Enter" && setRange(s)} />
-      <span class="muted">{unitText(s.unit)}</span></label>
-    <label><span>To</span>
-      <input class="mono" bind:value={rangeHi} aria-label="Highest value"
-        onchange={() => setRange(s)} onkeydown={(e) => e.key === "Enter" && setRange(s)} />
-      <span class="muted">{unitText(s.unit)}</span></label>
-    <p class="bad why">{rangeWhy}</p>
     <div class="scale">
       <span>Scale</span>
       <div class="segmented" role="group" aria-label="Scale">
         <button class:on={s.track === "lin"} aria-pressed={s.track === "lin"}
-          onclick={() => setTrack(s, "lin")}>Linear</button>
+          onclick={() => setTrack(s, "lin")} title="Space the slider evenly">Linear</button>
         <button class:on={s.track === "log"} aria-pressed={s.track === "log"}
-          disabled={!(s.lo > 0)} title={s.lo > 0 ? null : "Needs a range above zero"}
+          disabled={!(s.lo > 0)} title={s.lo > 0 ? "Space the slider by powers of ten" : "Needs a range above zero"}
           onclick={() => setTrack(s, "log")}>Logarithmic</button>
       </div>
     </div>
     <div class="popactions">
-      <button class="ghost" disabled={!s.custom} onclick={() => restoreDefault(s)}>Default</button>
-      <button class="ghost" onclick={closePop}>Done</button>
+      <button class="ghost" disabled={!s.custom} onclick={() => restoreDefault(s)}
+        title="Put back the slider's own range and scale">Default</button>
+      <button class="ghost" onclick={closePop} title={tip("Close", "close")}>Done</button>
     </div>
   </div>
 {/if}
@@ -640,17 +712,54 @@
     }
   }
 
+  /* the track between its two ends, each a field the person can type in
+     (Yue, 2026-12-17); every end takes one width, so the tracks align */
   .track {
-    position: relative;
     display: flex;
     align-items: center;
+    gap: 6px;
     height: 22px;
   }
 
-  .track input {
+  .rail {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .rail input[type="range"] {
     width: 100%;
     margin: 0;
     accent-color: var(--accent);
+  }
+
+  /* an editable value: a tinted cell, its end's number in the muted ink until
+     it is typed in (gui/STYLE.md § Components) */
+  .end {
+    flex: 0 0 var(--endw);
+    width: var(--endw);
+    height: 20px;
+    box-sizing: border-box;
+    padding: 0 3px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--hover) 55%, var(--panel));
+    color: var(--muted);
+  }
+
+  .end.lo {
+    text-align: right;
+  }
+
+  .end:focus {
+    border-color: var(--accent);
+    color: var(--fg);
+  }
+
+  .end.bad {
+    border-color: var(--bad);
   }
 
   .mark {
@@ -698,27 +807,11 @@
     margin: 0;
   }
 
-  .rangepop label {
-    display: grid;
-    grid-template-columns: 4.5em minmax(0, 1fr) 3.5em;
-    align-items: center;
-    gap: 8px;
-  }
-
   /* the prototype's: the word above, the choice across the pop-up */
   .scale {
     display: flex;
     flex-direction: column;
     gap: 6px;
-  }
-
-  .rangepop input {
-    width: 100%;
-    box-sizing: border-box;
-  }
-
-  .rangepop .why {
-    min-height: 1lh;
   }
 
   .popactions {

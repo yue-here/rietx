@@ -11,7 +11,7 @@ This page gives the three export writers, the calculated pattern and tick positi
 | Call | Writes |
 |---|---|
 | `write_refinement_cif` | the refined structure, the fit and the pattern, as a CIF |
-| `write_reflection_table` | one row per emission line and reflection: hkl, d, 2θ, \|F\|² and intensity |
+| `write_reflection_table` | one row per emission line and reflection: hkl, d, 2θ or a bank's flight time, \|F\|² and intensity |
 | `write_qpa_table` | the quantitative phase analysis |
 
 `Refinement.write_cif`, `Refinement.write_reflection_table` and `Refinement.write_qpa_table` write the same files from the last fit.
@@ -37,7 +37,7 @@ Three more fields belong with them.
 
 `RefinementResult.sigma` is copied from the model the last stage compiled.
 It is the pattern's own σ, from the file's esd column or from counting statistics, with one exception.
-A background holding a measured curve with `BackgroundFixedPlusChebyshev.fixed_sigma` adds the curve's counting statistics at compile, so σ there is wider than the pattern's ([Fixed curve plus Chebyshev](instrument.md#fixed-curve-plus-chebyshev)).
+A background holding a measured curve with `BackgroundFixedPlusChebyshev.fixed_sigma` adds the curve's counting statistics at compile, so σ there is wider than the pattern's ([Fixed curve plus Chebyshev](background.md#fixed-curve-plus-chebyshev)).
 
 `RefinementResult.sig` returns the σ to divide by.
 Every weighted residual in the package goes through it: the static figure, the interactive page, the report's Layer 0 and the GUI's windows.
@@ -99,7 +99,8 @@ A grid compiles at the peak cut of the fit's last stage, whose windows leave out
 An edit such as `Refinement.set_values` keeps that cut, and so does a project reopened from its history.
 So `predict(result.two_theta)` returns `y_calc` bit for bit too.
 The exception is a site the fit left on a special position, reported as `SITE_MULTIPLICITY_KEPT`.
-There `y_calc` keeps the orbit count the fit solved at, and a grid counts the orbit afresh.
+There `y_calc` keeps the orbit count the fit solved at.
+A grid keeps it too, until an edit, a checkout or a reopened project counts the orbit afresh.
 
 A `Refinement` that has not been fitted compiles windows that leave out 0.1 % of each peak's area (`CLOSING_WINDOW_TOL`), so a synthetic pattern carries near-complete tails.
 A twin carrying the fitted values but no fit therefore draws a slightly different curve.
@@ -128,6 +129,10 @@ Calling `Refinement.fit` with that plan gives the same answer, but it writes his
 In Le Bail and Pawley mode the intensities are still extracted at the current cell and profile, because nothing else supplies them.
 Under Pawley the intensity block is free during that extraction, so `Statistics.n_free_parameters` counts it.
 
+A phase that states a cell and no atoms has no intensities in Rietveld mode, so `Refinement.evaluate`, `Refinement.predict` and every fit refuse it by name.
+Pass `mode="pawley"` or `mode="lebail"`, or call `Refinement.reflection_table` with the pattern for the positions alone.
+A phase whose scale is 0 and fixed (`vary=False`) is let through, since it adds nothing to the curve and draws its tick marks.
+
 A stage takes at least one iteration.
 `Stage(..., max_iter=0)` is refused where it is built, and the refusal names `Refinement.evaluate`.
 
@@ -148,9 +153,47 @@ background = refinement.background(data)
 
 ## The reflection list
 
-`Refinement.reflection_table` returns one row per emission line and reflection of every phase, after a fit.
+`Refinement.reflection_table` returns one row per emission line and reflection of every phase.
+With no argument it lists the last fit's rows.
 Given a pattern, `refinement.reflection_table(data)`, it needs no fit: the rows are those of `Refinement.evaluate` on that pattern, so a tick list before a fit needs no extinction rule of its own.
 It takes the same `mode` and `two_theta_limits` as `Refinement.evaluate`, with the same defaults, so after a fit both forms list the reflections of the fitted range; it writes nothing.
+
+Given a range and no pattern, it lists where a structure's reflections fall and how strong they are, for instance to lay a candidate phase's ticks over a pattern before adding it:
+
+```python
+import rietx as rx
+
+lab6 = rx.Phase(
+    name="LaB6", space_group="P m -3 m", cell=rx.Cell.cubic(4.1566),
+    atoms=[rx.Atom(label="La", species="La", x=rx.Parameter(value=0.0),
+                   y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0)),
+           rx.Atom(label="B", species="B", x=rx.Parameter(value=0.1993),
+                   y=rx.Parameter(value=0.5), z=rx.Parameter(value=0.5))])
+ref = rx.Refinement(rx.Structure(phases=[lab6]),
+                    rx.Instrument.bragg_brentano(radiation="CuKa"))
+for row in ref.reflection_table(two_theta_limits=(15.0, 90.0)):
+    if row.line == 0:     # the Kα1 rows
+        print(f"{row.two_theta:7.3f}  {row.relative_intensity:5.1f}  {row.h} {row.k} {row.l}")
+```
+
+The limits are degrees 2θ with 0 < low < high < 180, and a row is kept when its 2θ lies inside them, ends included.
+The rows are those the pattern form gives for a pattern over that range, at the current values.
+Every emission line has its own rows, so under a Cu Kα doublet a reflection appears at its Kα1 and its Kα2 position.
+Reflections that coincide stay separate rows, such as LaB6's (2 2 1) and (3 0 0); add their intensities for the height of the line a diffractometer draws.
+
+A range has no pattern to take intensities from, so they come from each phase's atoms, or from the table a phase with `intensities="extracted"` holds.
+The call raises `ValueError` before any work in these cases.
+
+| Case | What to do instead |
+|---|---|
+| the mode is Le Bail or Pawley, given or left by the last fit | `mode="rietveld"` lists what the atoms give; the pattern, or no argument, gives the fitted intensities |
+| a phase has `intensities="pawley"` | set it to `"structure"`, or pass the pattern |
+| a cell-only phase from `lebail_scaffold`, whose one atom is a placeholder | give it its atoms, or pass the pattern with `mode="lebail"` |
+| a time-of-flight instrument | the rows of a fit on the bank |
+
+A phase holding extracted intensities with no value for some reflection of the range is refused too: ask for a range inside the one they were extracted over.
+A range with no reflection returns an empty list and warns.
+The warning gives the d-spacings the range asks for, since a range typed in d looks like a very low angle.
 `reflection_table` is the same table as a function.
 It takes the compiled model, the decoded parameter values and the structure, for a program that holds those instead of a `Refinement`.
 `Refinement.write_reflection_table` writes it to a file, with every column below but `phase_index`.
@@ -164,15 +207,30 @@ It takes the compiled model, the decoded parameter values and the structure, for
 | `ReflectionRow.d` | the d-spacing in Å |
 | `ReflectionRow.two_theta` | the position the model draws the peak at, in degrees |
 | `ReflectionRow.multiplicity` | the Laue-group multiplicity of the orbit |
-| `ReflectionRow.f_squared` | \|F\|², or `None` in Le Bail and Pawley mode; read the paragraphs below on a phase with moments |
-| `ReflectionRow.intensity` | the modelled integrated intensity of this row |
+| `ReflectionRow.f_squared` | \|F\|², or `None` in Le Bail and Pawley mode and for a phase that states no atoms; read the paragraphs below on a phase with moments |
+| `ReflectionRow.intensity` | the modelled integrated intensity of this row, or `None` where a phase states no atoms and no fit has supplied it |
+| `ReflectionRow.relative_intensity` | `intensity` over the strongest row of the same phase in the table, × 100, or `None` (below) |
 | `ReflectionRow.satellite_order` | the m of Q = H + m·k, with k the propagation vector; 0 on every nuclear reflection |
 | `ReflectionRow.component` | `"total"`, or `"nuclear"` and `"magnetic"` where a magnetic peak width is active |
 | `ReflectionRow.phase_index` | the phase's index in the structure, which holds where two phases share a name |
 | `ReflectionRow.merged_group` | after a Pawley fit, the group number of a reflection whose d-spacing equals others' in every cell of its space group, or `None` |
+| `ReflectionRow.tof` | on a time-of-flight bank, the flight time in µs the model draws the peak at; `None` on a scan |
 
 `ReflectionRow.two_theta` is the Bragg angle plus the zero shift plus the geometry's own position correction, so it matches `RefinementResult.ticks` rather than the ideal Bragg angle.
 A reflection whose 2θ is non-physical at one line's wavelength (sin θ > 1) is dropped for that line only, so a row missing from one line may be present in another.
+
+On a time-of-flight bank each reflection has one row, placed by `ReflectionRow.tof`.
+`ReflectionRow.wavelength` and `ReflectionRow.two_theta` are `None` there, because a white beam has no emission line, and `ReflectionRow.line` is 0.
+The written table has a `tof` column in place of `line`, `wavelength` and `two_theta`.
+`ReflectionRow.intensity` on a bank is scale × multiplicity × \|F\|² × d⁴ sin θ × absorption × extinction.
+The incident spectrum and the channel width multiply the pattern channel by channel, so they are not in it.
+
+`ReflectionRow.relative_intensity` compares the rows of one phase as they stand, without summing coincident reflections or a reflection's nuclear and magnetic rows.
+The fit's rows and a pattern's also list reflections beyond the ends of the data, whose tails reach into it, so the row at 100 may be one of those; a range lists only what lies inside it.
+It is `None` where every row of the phase is zero, and where `ReflectionRow.intensity` is `None`.
+
+A cell-only phase has positions and no intensities: in Rietveld mode its `ReflectionRow.f_squared` and `ReflectionRow.intensity` are `None`, and the written table leaves the two cells empty.
+A Le Bail or Pawley fit supplies the intensities.
 
 `ReflectionRow.intensity` is the whole modelled contribution under the tick.
 In Rietveld mode it is scale × multiplicity × \|F\|² × preferred orientation × line weight × Lp × extinction × absorption × roughness.
@@ -187,7 +245,7 @@ On a satellite row `ReflectionRow.h`, `ReflectionRow.k` and `ReflectionRow.l` st
 `ReflectionRow.d` is the satellite's own d-spacing.
 `ReflectionRow.f_squared` on a satellite row is 0 in Rietveld mode, since a satellite carries no nuclear structure factor.
 
-`ReflectionRow.component` is `"total"` on every row unless a phase's magnetic contribution is drawn with its own width: `Phase.magnetic_lor_size` or `Phase.magnetic_lor_strain` non-zero, or free in the stage that compiled the model ([Magnetic peak width](magnetic.md#magnetic-peak-width)).
+`ReflectionRow.component` is `"total"` on every row unless a phase's magnetic contribution is drawn with its own width: `Phase.magnetic_lor_size` or `Phase.magnetic_lor_strain` non-zero, or free in the stage that compiled the model ([Magnetic peak width](magnetic-width.md)).
 Such a phase gets two rows per line and reflection, one `"nuclear"` and one `"magnetic"`, because the two are drawn on different profiles.
 Their `ReflectionRow.intensity` values add to the reflection's total.
 `ReflectionRow.f_squared` is each component's own: ⟨\|F<sub>N</sub>\|²⟩ on the nuclear row, and p²⟨\|F<sub>⊥</sub>\|²⟩ on the magnetic one.
@@ -217,6 +275,9 @@ A code that pointed at whatever order the reader's own library generated would n
 With `pattern=` the profile loop holds every measured point, and a weight of 0 marks each point the fit did not use.
 Without it the loop holds only the fitted points.
 A single-phase file reads back through `Structure.from_cif` and `read_pdcif`.
+The exception is a phase that states a cell and no atoms.
+Its file has no atom-site loop, formula, Z or density, and `Structure.from_cif` refuses a file with no atom sites.
+Build the phase again from the cell with `rietx.schemas.structure.lebail_scaffold`.
 A multi-phase file has one block per phase, each of which reads back as a structure, while the pattern loop and the refinement items are in the first block only.
 
 ## The structure block

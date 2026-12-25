@@ -16,7 +16,7 @@ This refines the fluorapatite pattern that ships with rietx and writes both file
 Both methods write what the last fit left, and raise if no fit has run.
 A suffix of `.tsv` or `.tab` makes the reflection table tab-separated.
 
-In a project, the GUI's export commands write the same files into the project's `exports/` directory ([About a project](../concepts/project.md)).
+In a project, the GUI's File › Export writes the same files into a folder you choose, starting with the folder that holds the project ([The File menu](../reference/gui-menus.md#the-file-menu)).
 
 ## Read the CIF
 
@@ -56,9 +56,9 @@ Check the file with the IUCr's checkCIF service before you submit it.
 
 <!-- output of examples/guides/export.py -->
 ```text
-phase,line,wavelength,h,k,l,d,two_theta,multiplicity,f_squared,intensity,satellite_order,component,merged_group
-fluorapatite,0,1.5405929,1,0,1,5.2502979,16.821213,12,129.3423,64.663248,0,total,
-fluorapatite,0,1.5405929,2,-1,0,4.685481,18.872873,6,151.49882,29.91492,0,total,
+phase,line,wavelength,h,k,l,d,two_theta,multiplicity,f_squared,intensity,satellite_order,component,merged_group,relative_intensity
+fluorapatite,0,1.5405929,1,0,1,5.2502979,16.821213,12,129.3423,64.663248,0,total,,4.6492164
+fluorapatite,0,1.5405929,2,-1,0,4.685481,18.872873,6,151.49882,29.91492,0,total,,2.1508499
 658 rows
 ```
 
@@ -67,6 +67,7 @@ Filter on `line == 0` for one row per reflection.
 
 `two_theta` is where the model places the peak, with the zero shift and the geometry's position corrections included, so it matches the tick marks on the plot.
 `intensity` is the reflection's whole modelled integrated intensity: the scale, multiplicity, |F|², preferred orientation, line weight, Lorentz-polarisation factor and the specimen corrections multiplied together.
+`relative_intensity` is that number with the strongest row of the same phase at 100.
 `f_squared` is |F|² alone, averaged over the reflection and its Friedel mate, and empty after a Le Bail or Pawley fit, where no structure computes it.
 
 `Refinement.reflection_table` returns the same rows as `ReflectionRow` objects, without writing a file.

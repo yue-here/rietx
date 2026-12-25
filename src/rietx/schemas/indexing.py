@@ -32,6 +32,7 @@ from typing import Annotated, Literal
 import numpy as np
 from pydantic import Field, field_validator, model_validator
 
+from .._nearmiss import check_choice
 from .common import Base, Diagnostic, Parameter, Provenance
 from .structure import Cell
 
@@ -43,7 +44,7 @@ from .structure import Cell
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-INDEXING_THRESHOLDS_VERSION = "1.13"
+INDEXING_THRESHOLDS_VERSION = "1.15"
 
 #: Position esd, in ° 2θ, past which a fitted line locates nothing and is
 #: flagged ``position_unmeasured``.
@@ -289,10 +290,16 @@ METRIC_DOF: dict[str, int] = {
 #: dependent: 20 lines is 20× over-determined for cubic and 3.3× for triclinic,
 #: which is why "enough lines" is not a single number.
 MIN_LINES_PER_DOF = 5.0
-#: Median σ(Q)/Q above which the position precision is reported as too poor to
-#: separate candidate cells.  Read it as a *resolving power*: at 1e-3 two cells
-#: differing by 0.1 % in a lattice parameter are indistinguishable, which is the
-#: scale at which derivative-lattice ambiguity (Mighell & Santoro 1975) lives.
+#: Fewest usable lines a list is searched with at all (Mike, #1059 answer 4).
+#: Under :data:`MIN_LINES_PER_DOF` in every system, a list this long is searched
+#: in cubic alone, whose metric has one parameter, and a cell must index every
+#: line.  A shorter one is refused.
+MIN_LINES_CUBIC = 4
+#: Median σ(Q)/Q above which a *fitted* list's positions are too coarse to
+#: separate close candidate cells.  Read it as a *resolving power*: Q goes as
+#: 1/a², so 1e-3 in Q is 0.05 % in a cubic a, on one line.  It caps each
+#: candidate (``position_precision_low``) and refuses no search: until #1059's
+#: answer 4 it did.
 MAX_RELATIVE_SIGMA_Q = 1e-3
 #: The three physical causes of a systematic 2θ shift, in the *same* names
 #: ``report/layer2.py``'s ``_POSITION_ACTIONS`` uses, so one physical cause has
@@ -481,7 +488,8 @@ Confidence = Literal["high", "medium", "low"]
 #: symmetry appears only at a loose tolerance, or the two methods disagree.
 #: ``volume_too_small`` — the volume is below
 #: :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME`, the floor a search keeps
-#: by default.  ``volume_too_large`` — the volume is over
+#: by default; a caller's lower ``min_volume`` leaves the test at the default
+#: (Mike, #1059 answer 9).  ``volume_too_large`` — the volume is over
 #: :data:`~rietx.indexing.quality.VOLUME_ENVELOPE_SLACK` times Smith's (1977)
 #: estimate, so the cell predicts many more lines than the pattern shows down
 #: to its N-th line's d-spacing.  One caveat until 1.13 (``volume_unphysical``);
@@ -504,11 +512,16 @@ Confidence = Literal["high", "medium", "low"]
 #: stands, the scoring does not, and ``"high"`` stays exactly as unreachable as
 #: the pre-WP-1043 abstention made it — capping, not refuting, because a short
 #: list is not evidence *against* a cell.
+#: ``position_precision_low`` — a fitted list's median σ(Q)/Q is above
+#: :data:`MAX_RELATIVE_SIGMA_Q`, so close cells fit these lines alike
+#: (``PEAK_POSITION_PRECISION`` names the number); capping for the same reason,
+#: a list of assumed σ never raises it.
 IndexCaveat = Literal[
     "engines_disagree",
     "geometric_ambiguity",
     "fom_panel_disagrees",
     "fom_panel_reduced",
+    "position_precision_low",
     "not_validated",
     "validation_failed",
     "predicted_but_absent",
@@ -688,7 +701,7 @@ PEAK_ASSUMED_ESD_DEG = 0.02
 #: component carrying both was the strong line's own tail (a census finding, not
 #: a property of the conjunction: a real weak line 0.6-1.0 FWHM below a strong
 #: one can carry both), which is why it is reported and a caller may exclude
-#: it with ``use_for_indexing=False``.  Measured on three
+#: it with the ``excluded`` flag.  Measured on three
 #: unrelated lab families (the IUCr round robin, SRM 660c and SRM 1976a; the
 #: fluorapatite pattern has none), 11 of 11 sit 0.62-0.95 FWHM below a mate that
 #: is on the lattice line nearest to them.  Ten have no other lattice line there,
@@ -924,7 +937,7 @@ class PeakList(Base):
     #: Empty when the source is a lab tube and nothing was left at default;
     #: ``None`` when nothing was checked: the source is not a lab tube, no picker
     #: recorded it (a position list), or the list was picked before 0.60.  It is how ``index_pattern(peaks)`` with no instrument
-    #: can still name the instrument first in ``INDEX_DATA_INSUFFICIENT``.
+    #: can still name the instrument first in ``PEAK_POSITION_PRECISION``.
     instrument_undeclared: dict[str, str] | None = None
     thresholds_version: str = INDEXING_THRESHOLDS_VERSION
     diagnostics: list[Diagnostic] = Field(default_factory=list)
@@ -1251,8 +1264,10 @@ class PawleyValidation(Base):
     #: background envelope at the measured width — inputs the candidate
     #: cannot buy.  With no peak list supplied it is the older count against
     #: the fit's own background (``absent_source``).  ``None`` when the check
-    #: did not run (``status="failed"``), since a count of 0 reads as "none
-    #: absent" (WP-2329; a record written before schema 0.63 carries 0 there)
+    #: did not run (``status="failed"``) or the screen was asked and measured
+    #: nothing (``absent_source="line_screen"`` with ``n_lines_screened``
+    #: ``None``), since a count of 0 reads as "none absent" (WP-2329, #1612;
+    #: a record written before schema 0.63 carries 0 there)
     predicted_but_absent: int | None = None
     #: of those, the lines no space group of this lattice could extinguish
     #: (``ambiguity.uncancellable``); ``None`` before C3 (thresholds 1.12) or without a screen
@@ -1261,7 +1276,10 @@ class PawleyValidation(Base):
     #: Q of the 20th usable line, where a true cell's lines are strong enough
     #: to be detected.  The ``predicted_but_absent`` caveat fires on this one.
     predicted_but_absent_uncancellable_in_window: int | None = None
-    #: which detector produced the count
+    #: which detector produced the count.  "line_screen" with
+    #: n_lines_screened None means the screen was asked and measured
+    #: nothing (a peak list with no usable line): predicted_but_absent is
+    #: then ``None``, not a count, and every absence count below is None
     absent_source: Literal["line_screen", "fitted_background"] = "fitted_background"
     #: the screen's denominator: predicted lines merged at the resolution in
     #: the peak list's range.  ``n_reflections`` is the fit's and counts every
@@ -1285,8 +1303,11 @@ class PawleyValidation(Base):
     #: for the count.  Written by ``index_pattern``; reported only
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
-    #: a wrong cell.  Layer 0's ``unmatched_obs``.  ``None`` when the check
-    #: did not run, as for ``predicted_but_absent``
+    #: a wrong cell.  Layer 0's ``unmatched_obs``, asked for its height alone
+    #: (``build_layer0(stands_clear=False)``).  Compare it between
+    #: candidates only: a correct cell reads from 0 to tens on a real pattern.
+    #: For a second phase read the candidate's ``unindexed_two_theta``.
+    #: ``None`` when the check did not run, as for ``predicted_but_absent``
     unmatched_observed: int | None = None
     #: ° 2θ of each, so the report is actionable rather than a count.
     #: ``None`` when the check did not run; ``[]`` is a check that ran and
@@ -1345,6 +1366,9 @@ class CellCandidate(Base):
     """
 
     cell: tuple[float, float, float, float, float, float]
+    #: the precision of the line positions, never the accuracy: a displaced
+    #: specimen can move the cell by many esds.  Calibrate the instrument on a
+    #: standard with its certified cell held (``instrument_calibrate``) before quoting
     cell_esd: tuple[float, float, float, float, float, float]
     system: str
     centring: str = "P"
@@ -1382,6 +1406,14 @@ class CellCandidate(Base):
     #: residue a second-phase pass would index next.  Same writer and the same
     #: ``None`` as :attr:`n_search_unindexed`
     unindexed_two_theta: list[float] | None = None
+    #: the engines asked for that never finished searching this cell's crystal
+    #: system under the rule the answer rests on: stopped inside it, by a clock,
+    #: a cancel or a size cap, or never reached it.  Such an engine missing
+    #: from ``found_by`` is no evidence against the cell (Mike, #1059 answer
+    #: 5).  ``[]`` when every engine finished; it moves no rank and no grade.
+    #: Written by :func:`~rietx.indexing.consensus.consensus`; ``None`` = not
+    #: recorded
+    engines_unfinished: list[str] | None = None
     chi2_red: float = 0.0
     shift_template: str | None = None
     shift_coefficient: float = 0.0
@@ -1590,8 +1622,8 @@ class DataQualityReport(Base):
     """Is this peak list fit to index, and what does it already say?
 
     ``supports_indexing`` answers "can this list be **searched**" — the
-    per-system :data:`MIN_LINES_PER_DOF` question plus the precision floor —
-    and is read by ``index_pattern`` before any budget is spent.  **Abstention
+    per-system :data:`MIN_LINES_PER_DOF` question, with
+    :data:`MIN_LINES_CUBIC` lines enough for a cubic search — and is read by ``index_pattern`` before any budget is spent.  **Abstention
     is a result**: a list that cannot support a search in any system comes back
     with ``supports_indexing = False`` and a reason, never as an exception and
     never as a ranked list of cells with nothing behind it.  "Can it be
@@ -1624,7 +1656,8 @@ class DataQualityReport(Base):
     #: usable lines ÷ metric DOF, per system — the system-dependent half of
     #: "enough lines" (:data:`MIN_LINES_PER_DOF`)
     lines_per_dof: dict[str, float] = Field(default_factory=dict)
-    #: systems this list can support a search in at all
+    #: systems this list can support a search in at all; ``["cubic"]`` on a list
+    #: of :data:`MIN_LINES_CUBIC` lines, where a cell must index every line
     systems_supported: list[str] = Field(default_factory=list)
     #: figures of merit undefined on this list, name → reason (WP-1043).  A
     #: property of the *peak list* — its line count — not of any candidate, so
@@ -1677,9 +1710,10 @@ class SearchSpecSpec(Base):
         "stop"))
     centrings: dict[str, list[str]] | None = Field(None, description=(
         "Bravais centrings to try, per system (e.g. {'cubic': ['P', 'I']}); "
-        "None or an absent system = every centring that system admits. An "
+        "None or an absent system = the centrings searched by default. "
+        "Monoclinic also takes 'I', which only a caller who asks gets. An "
         "empty list is refused — omitting the key is how a system keeps its "
-        "full set, and skipping a system entirely is `systems`' job"))
+        "default set, and skipping a system entirely is `systems`' job"))
     min_d_axis: float = Field(2.0, gt=0.0, description=(
         "shortest principal d-spacing (Å) to consider — a bound on d(100), which "
         "for an oblique cell is slightly stronger than a bound on a"))
@@ -1795,42 +1829,25 @@ class SearchSpecSpec(Base):
     @field_validator("systems")
     @classmethod
     def _known_systems(cls, v):
-        from ..indexing.engines import SYSTEM_ORDER
+        from ..indexing.engines import check_search_words
 
-        for name in v or ():
-            if name not in SYSTEM_ORDER:
-                raise ValueError(f"unknown crystal system {name!r}; "
-                                 f"available: {', '.join(SYSTEM_ORDER)}")
+        check_search_words(systems=v)
         return v
 
     @field_validator("centrings")
     @classmethod
     def _known_centrings(cls, v):
-        from ..indexing.engines import CENTRINGS, SYSTEM_ORDER
+        from ..indexing.engines import check_search_words
 
-        for system, letters in (v or {}).items():
-            if system not in SYSTEM_ORDER:
-                raise ValueError(f"unknown crystal system {system!r}; "
-                                 f"available: {', '.join(SYSTEM_ORDER)}")
-            allowed = CENTRINGS.get(system, ("P",))
-            if not letters:
-                raise ValueError(
-                    f"empty centring list for {system!r} — a system with no "
-                    "centrings would be silently skipped; omit the key to "
-                    "keep its full set, or drop the system from `systems`")
-            for c in letters:
-                if c not in allowed:
-                    raise ValueError(
-                        f"centring {c!r} is not admitted by {system} "
-                        f"(available: {', '.join(allowed)})")
+        check_search_words(centrings=v)
         return v
 
     @field_validator("shift_template")
     @classmethod
     def _known_template(cls, v):
-        if v is not None and v not in SHIFT_TEMPLATES:
-            raise ValueError(f"unknown shift template {v!r}; "
-                             f"available: {', '.join(SHIFT_TEMPLATES)}")
+        from ..indexing.engines import check_search_words
+
+        check_search_words(shift_template=v)
         return v
 
     @field_validator("preset")
@@ -1838,9 +1855,8 @@ class SearchSpecSpec(Base):
     def _known_preset(cls, v):
         from ..indexing.engines import SEARCH_PRESETS
 
-        if v is not None and v not in SEARCH_PRESETS:
-            raise ValueError(f"unknown search preset {v!r}; "
-                             f"available: {', '.join(SEARCH_PRESETS)}")
+        if v is not None:
+            check_choice("preset", v, SEARCH_PRESETS)
         return v
 
     def to_spec(self):
@@ -1908,9 +1924,7 @@ class IndexingControls(Base):
         from ..indexing.engines import engine_names
 
         for name in v or ():
-            if name not in engine_names():
-                raise ValueError(f"unknown indexing engine {name!r}; "
-                                 f"available: {', '.join(engine_names())}")
+            check_choice("engines", name, engine_names())
         return v
 
     @model_validator(mode="after")
@@ -1993,6 +2007,13 @@ class CandidateEvidence(Base):
     predicted_but_absent: int | None = None
     unmatched_observed: int | None = None
     ambiguity_partners: int = 0
+
+
+def _screen_declined(v: PawleyValidation) -> bool:
+    """The line screen was asked and measured nothing: a peak list with no
+    usable line (#1612).  The fit ran, so ``rwp`` is a measurement; the
+    absence count is ``None``."""
+    return v.absent_source == "line_screen" and v.n_lines_screened is None
 
 
 def candidate_evidence(index: int, c: CellCandidate) -> CandidateEvidence:
@@ -2139,18 +2160,17 @@ class IndexingResult(Base):
         return self
 
     def __str__(self) -> str:
-        """The candidate table, the verdict and every diagnostic (WP-1544).
+        """The candidate table and every diagnostic (WP-1544).
 
         ``rietx index`` prints exactly this, so the CLI, a script's ``print``
-        and a notebook cell are one view. It reads fields only:
-        :meth:`best_or_none` is the one rule it calls, a filter over the
-        candidates.
+        and a notebook cell are one view. It reads fields only, and it names
+        no single cell: :meth:`best_or_none` is asked, never printed (Yue,
+        2026-12-22, WP-2007).
         """
         return "\n".join(self._text_lines())
 
     def _text_lines(self, notebook: bool = False) -> list[str]:
-        """The run line, the candidate lines, the verdict and every
-        diagnostic; ``notebook`` adds each code's explanation
+        """The run line, the candidate lines and every diagnostic; ``notebook`` adds each code's explanation
         (:func:`rietx._display.diagnostic_lines`)."""
         from .._display import diagnostic_lines
         result = self
@@ -2179,16 +2199,23 @@ class IndexingResult(Base):
                             # written before 0.63 carries 0 there, so the
                             # status is read too
                             f";  {_MODE_NAMES[c.pawley.mode]} check {c.pawley.status}"
-                            if (c.pawley.predicted_but_absent is None
-                                or c.pawley.status == "failed") else
+                            if (c.pawley.status == "failed"
+                                or (c.pawley.predicted_but_absent is None
+                                    and not _screen_declined(c.pawley))) else
                             f";  {_MODE_NAMES[c.pawley.mode]} Rwp {c.pawley.rwp:.4f}, "
-                            f"{c.pawley.predicted_but_absent} of "
-                            + (f"{c.pawley.n_lines_screened} lines absent"
+                            + (f"{c.pawley.predicted_but_absent} of "
+                               f"{c.pawley.n_lines_screened} lines absent"
                                if c.pawley.n_lines_screened is not None else
+                               # asked and measured nothing (#1612): the fit
+                               # ran, and its absence count is None
+                               "absences not screened (no usable line)"
+                               if _screen_declined(c.pawley) else
+                               f"{c.pawley.predicted_but_absent} of "
                                f"{c.pawley.n_reflections} reflections absent")))
             if c.confidence_caveats:
                 lines.append(f"      not higher because: {', '.join(c.confidence_caveats)}")
-        lines += self._verdict_lines()
+        if result.diagnostics or any(c.diagnostics for c in result.candidates):
+            lines.append("")
         # ``where`` is load-bearing for the run-level codes: it names which
         # systems INDEX_BUDGET_EXHAUSTED left truncated or unreached, which no
         # message restates, and ``str(diag)`` prints it as ``at:``
@@ -2198,14 +2225,6 @@ class IndexingResult(Base):
             for diag in c.diagnostics:
                 lines += diagnostic_lines(diag, "  ", on=_candidate_label(c), notebook=notebook)
         return lines
-
-    def _verdict_lines(self) -> list[str]:
-        best = self.best_or_none()
-        if best is None:
-            return ["", "NO CELL: the result abstains — see the diagnostics below."]
-        return ["", f"CELL: {best.system} {best.centring} "
-                f"{best.cell[0]:.5f} {best.cell[1]:.5f} {best.cell[2]:.5f} Å "
-                f"{best.cell[3]:.3f} {best.cell[4]:.3f} {best.cell[5]:.3f}°"]
 
     def _repr_html_(self) -> str:
         """The notebook form: the text in one ``<pre>``, each diagnostic's
@@ -2558,7 +2577,7 @@ class ExtinctionScreen(Base):
     z_from_density: float | None = None
     #: every whole Z within the density's tolerance of :attr:`z_from_density`,
     #: when no ``z`` is declared; more than one is an ambiguity (a measured
-    #: density at Z ≳ 50), none a contradiction
+    #: density at Z ≳ 33), none a contradiction
     z_candidates: list[int] = Field(default_factory=list)
     #: ``"converged"``; ``"failed"`` (no reference fit, nothing ranked);
     #: ``"unreliable"`` (ranked, but the reference fit left more of the net

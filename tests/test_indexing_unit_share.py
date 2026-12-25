@@ -54,7 +54,7 @@ class _Clock:
         clock = self
 
         class _Time(types.ModuleType):
-            def monotonic(self):
+            def perf_counter(self):  # the clock engines' Budget and Progress read
                 return clock.now
 
             def __getattr__(self, name):
@@ -213,7 +213,7 @@ def _cpu_clock(monkeypatch):
     import time
 
     class _CpuTime(types.ModuleType):
-        monotonic = staticmethod(time.process_time)
+        perf_counter = staticmethod(time.process_time)
 
         def __getattr__(self, name):
             return getattr(time, name)

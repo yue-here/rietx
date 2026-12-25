@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import math
 import numbers
-from typing import Any
+from collections.abc import Iterable
+from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -124,9 +125,10 @@ def check_phase_support_sigma(value: Any) -> float | None:
 #: The area each peak's window may drop in a plan's closing stage when a caller
 #: asks for one (WP-2002, the sixth round's Q1 and Q2, ruled 2026-10-21).
 #: :attr:`PlanSpec.closing_window_tol` and
-#: ``strategy.staged.RefinementPlan.closing_window_tol`` default to ``None``,
-#: no closing stage, since WP-2222 (ruled 2026-11-19: TOPAS-level accuracy is
-#: sufficient, and users found the closing stage's time too high).  This is
+#: ``strategy.staged.RefinementPlan.closing_window_tol`` default to ``"auto"``
+#: (#1854): no closing stage, the ``None`` WP-2222 ruled on 2026-11-19
+#: (TOPAS-level accuracy is sufficient, and users found the closing stage's
+#: time too high), unless the fit's table frees a magnetic width.  This is
 #: the value to opt in at, for an answer to publish.
 #:
 #: **What the opt-in costs, measured 2026-11-19** (WP-2222; macOS arm64,
@@ -173,6 +175,46 @@ def check_phase_support_sigma(value: Any) -> float | None:
 #: moves U at any window (WP-1955).
 CLOSING_WINDOW_TOL = 1e-3
 
+#: The two magnetic broadening widths (WP-1343).  A fit whose parameter table
+#: frees either keeps the closing stage by default (#1708's ruling, 2026-11-19;
+#: #1850; read from the table at fit time, Yue's ruling of 2026-12-07):
+#: :func:`default_closing_window_tol`.
+MAGNETIC_WIDTH_NAMES: tuple[str, ...] = ("magnetic_lor_size", "magnetic_lor_strain")
+
+
+def is_magnetic_width_path(path: str) -> bool:
+    """Whether ``path`` is a magnetic width's table row, bare or joint-scoped.
+
+    ``phases.<i>.magnetic_lor_size`` and ``…_strain``, and the same under a
+    joint fit's ``pattern.<h>.``: the last dotted name decides.
+    """
+    return path.rsplit(".", 1)[-1] in MAGNETIC_WIDTH_NAMES
+
+
+def default_closing_window_tol(freed: Iterable[str]) -> float | None:
+    """What a plan's ``closing_window_tol`` of ``"auto"`` settles to, from the table.
+
+    :data:`CLOSING_WINDOW_TOL` when ``freed``, the parameter-table paths the
+    plan's stages would free (``ParameterTable.would_free``, ``set_vary``'s own
+    matcher), holds a magnetic width, else ``None``, WP-2222's default.  Ruled
+    on #1708 (2026-11-19, before WP-2222 merged) and built for #1850: a
+    magnetic width freed from zero is drawn on windows sized at
+    ``MAGNETIC_SIZING_FLOOR``, whose ground is "behind the closing stage
+    only".  Without it the moment lands 0.07-0.57 esd from the closing-stage
+    answer (WP-2002, the seventh round's Q2), and on #1850's MnF₂ repro 0.12
+    plain esd under the ``magnetic_width`` preset and 0.25 under one stage
+    freeing the same globs, so the answer depends on how the plan was staged.
+    With it both land on one answer (``tests/test_magnetic_width_closing.py``).
+
+    **The table decides, never the text of a glob** (Yue, 2026-12-07, option
+    C on #1854).  A catch-all such as ``*`` or ``phases.*`` on a nuclear fit
+    reaches no magnetic width, so that fit keeps ``None``; a tied, locked or
+    held width, or one the pattern's source cannot draw (force-fixed), is not
+    reached and does not count.  An explicit ``None`` still declines it, and
+    ``strategy.magnetic._close`` keeps its own 1e-3 as before.
+    """
+    return CLOSING_WINDOW_TOL if any(is_magnetic_width_path(p) for p in freed) else None
+
 
 #: Where a plan's last declared stage stops, in the esd of each free parameter
 #: (WP-2317 R6, ruled 2026-11-27): at the first point where no free
@@ -207,7 +249,9 @@ CLOSING_WINDOW_TOL = 1e-3
 #: walk.  The test stays as it is for that fit (settled by Claude under Rule 5
 #: *Arithmetic accuracy*, WP-2317's handover of 2026-12-10).  GSAS-II, in its
 #: own program on the same fit, reports convergence 5.7-16.8 of its own esds
-#: from where its last step goes when run on.  The 2026-11-19 ruling turning
+#: from where its last step goes when run on, though that 200-cycle run did
+#: not converge and its Pawley holds no intensity positivity, so part of the
+#: walk may lie along a direction rietx's zero floor closes.  The 2026-11-19 ruling turning
 #: the closing stage off accepted 0.9-2.0 esd on three fits (WP-2222).  Two
 #: checks on the realised last step left that fit 1.05 and 1.07 esd short,
 #: and a 0.03 tolerance brought it to 0.06 esd at 1.8× its iterations.
@@ -217,7 +261,7 @@ CLOSING_WINDOW_TOL = 1e-3
 #: pattern to the next, so it is not one of the compounding places below.
 #: ``None`` stops on the solver's 1e-9 alone, every fit before WP-2317 bit for
 #: bit, and is what the three places an error compounds declare: the
-#: ``lab_calibrate`` preset, a Pawley series carrying its intensities, and the
+#: ``instrument_calibrate`` preset, a Pawley series carrying its intensities, and the
 #: guides that publish numbers (WP-2222's three).
 SHIFT_OVER_ESD_TOL = 0.1
 
@@ -251,7 +295,9 @@ def check_closing_window_tol(value: Any) -> float | None:
     plan's field (read where the runner reads it, since a dataclass validates
     nothing) and the ``.rxt`` parser.  A fraction of a peak's area lies
     strictly between 0 and 1: zero would ask for an infinite window, one for
-    none, and a NaN compares false both ways.
+    none, and a NaN compares false both ways.  A plan's ``"auto"`` never
+    reaches it: the plan's own validator passes ``"auto"`` through, and a fit
+    settles it to a number or ``None`` before any stage reads it (#1854).
     """
     if value is None:
         return None
@@ -305,6 +351,27 @@ def check_closing_window_tol(value: Any) -> float | None:
 INTERMEDIATE_LORENTZ_WINDOW_TOL = 1e-2
 
 
+#: What :attr:`StageSpec.tie_axial_ratios` takes: ``False`` or ``"auto"``.
+TieAxialRatios = Literal[False, "auto"]
+
+
+def check_tie_axial_ratios(value: Any) -> TieAxialRatios:
+    """``value`` as a stage's ``tie_axial_ratios``, or ``ValueError`` (WP-2012).
+
+    ``strategy.staged.Stage`` is a dataclass, which validates nothing, so it
+    asks here at construction.  ``True`` is refused: it would have to mean a
+    tie over a declared slit height, which no stage makes.
+    """
+    if value is False or (isinstance(value, str) and value == "auto"):
+        return value
+    raise ValueError(
+        f"tie_axial_ratios is False (leave the two axial ratios as they are) or 'auto' "
+        f"(refine them as one number where no slit height is declared, H/L at "
+        f"0); got {value!r}. To tie them whatever H/L is, call "
+        f"ref.tie_equal(['instrument.geometry.axial_sl', "
+        f"'instrument.geometry.axial_hl'])")
+
+
 class StageSpec(Base):
     """One stage of a staged plan as data that round-trips through JSON, mirroring ``Stage``."""
 
@@ -346,8 +413,10 @@ class StageSpec(Base):
         "exactly on a lower bound of 0 or above (e.g. surface roughness, "
         "whose correction is the identity at 0)"))
     strain_seed: float = Field(0.0, description=(
-        "microstrain (ppm) to seed an all-zero Stephens block onto the "
-        "isotropic ray (exploding-gradient pathology — the opposite fix)"))
+        "microstrain (ppm) of the isotropic ray a freed Stephens block is put "
+        "on before solving: it starts an all-zero block (exploding-gradient "
+        "pathology — the opposite fix) and, under the LM driver, is where a "
+        "block that starts outside its positivity cone is moved"))
     restraint_weight_scale: float = Field(1.0, ge=0.0, description=(
         "c_w of McCusker eq (7), S = S_y + c_w·S_G: this stage's weight on the "
         "geometric restraints against the diffraction data; high early, "
@@ -365,6 +434,16 @@ class StageSpec(Base):
         "last, TOF_WINDOW_AREA_TOL = 1e-4 for the last declared stage and for "
         "the closing stage when the plan has one).  Ignored on a "
         "constant-wavelength pattern and on a Gaussian-branch bank"))
+    tie_axial_ratios: TieAxialRatios = Field(False, description=(
+        "refine the two axial-divergence ratios as one number, H/L following "
+        "S/L, from this stage on.  \"auto\" = where no slit height is "
+        "declared (H/L at 0), never over a ratio the caller fixed, set to "
+        "refine (H/L), held or tied; false = leave the pair as it is"))
+
+    @field_validator("tie_axial_ratios", mode="before")
+    @classmethod
+    def _tie_axial_ratios_is_false_or_auto(cls, value: Any) -> Any:
+        return check_tie_axial_ratios(value)
 
     @model_validator(mode="before")
     @classmethod
@@ -383,7 +462,8 @@ class StageSpec(Base):
                    seed=stage.seed, strain_seed=stage.strain_seed,
                    restraint_weight_scale=stage.restraint_weight_scale,
                    window_slack_deg=stage.window_slack_deg,
-                   lorentz_window_tol=stage.lorentz_window_tol)
+                   lorentz_window_tol=stage.lorentz_window_tol,
+                   tie_axial_ratios=stage.tie_axial_ratios)
 
     def to_stage(self) -> Any:
         from ..strategy.staged import Stage
@@ -395,7 +475,8 @@ class StageSpec(Base):
                      seed=self.seed, strain_seed=self.strain_seed,
                      restraint_weight_scale=self.restraint_weight_scale,
                      window_slack_deg=self.window_slack_deg,
-                     lorentz_window_tol=self.lorentz_window_tol)
+                     lorentz_window_tol=self.lorentz_window_tol,
+                     tie_axial_ratios=self.tie_axial_ratios)
 
 
 class PlanSpec(Base):
@@ -437,9 +518,12 @@ class PlanSpec(Base):
             "reflection in the fitted range is held whole, scale included, at "
             "any value here, null too (WP-1958)"))
 
-    closing_window_tol: float | None = Field(
-        None, description=(
-            "null (the default) = no closing stage.  A number asks for one: "
+    closing_window_tol: float | None | Literal["auto"] = Field(
+        "auto", description=(
+            "\"auto\" (the default) = the fit's parameter table decides: 1e-3 "
+            "when the stages free a magnetic width (magnetic_lor_size or "
+            "magnetic_lor_strain), else no closing stage (#1850).  null = no "
+            "closing stage.  A number asks for one: "
             "after the last declared stage, one more stage recompiles at the "
             "answer with peak windows dropping this fraction of each peak's "
             "area and solves with every glob the plan freed.  Declared stages "
@@ -447,7 +531,8 @@ class PlanSpec(Base):
             "esd; 1e-3 meets 0.1 esd on three of four families at 1.2-2.3x "
             "the fit time, the opt-in for an answer to publish.  Any value "
             "under 2 % keeps the closing stage's finer axial-divergence "
-            "sampling (WP-2002, off by default since WP-2222)"))
+            "sampling (WP-2002, off by default since WP-2222).  A fit records "
+            "the number its closing stage ran at, never \"auto\""))
     shift_over_esd_tol: float | None = Field(
         SHIFT_OVER_ESD_TOL, description=(
             "where the last declared stage (and the closing stage) stops: at "
@@ -475,8 +560,9 @@ class PlanSpec(Base):
 
     @field_validator("closing_window_tol")
     @classmethod
-    def _a_fraction_or_none(cls, value: Any) -> float | None:
-        return check_closing_window_tol(value)
+    def _a_fraction_none_or_auto(cls, value: Any) -> float | str | None:
+        # "auto" passes as itself: the table settles it when a fit runs (#1854)
+        return value if value == "auto" else check_closing_window_tol(value)
 
     # before coercion, so True and "0.1" are refused here as the dataclass
     # and run_stage refuse them, rather than read as 1.0 and 0.1
@@ -543,12 +629,16 @@ class PlanSpec(Base):
                     geometry: str | None = None) -> str | None:
         """The registered preset this plan equals, or ``None`` if it was edited.
 
-        **Derived, never stored.**  A project records the *expanded* plan (that
-        is what will run, verbatim), so "which preset was this?" has no field to
-        read — and adding one would be a second authority that can disagree with
-        the stages beside it.  Two consumers already ask: the GUI's plan editor,
-        which labels the menu, and the text document, which prints
-        ``plan mccusker_default`` instead of eight stage lines.
+        **Derived, never stored.**  A project records the *expanded* plan, the
+        stages and settings that will run, so "which preset was this?" has no
+        field to read — and adding one would be a second authority that can
+        disagree with the stages beside it.  Two consumers already ask: the GUI's
+        plan editor, which labels the menu, and the text document, which prints
+        ``plan mccusker_default`` instead of eight stage lines.  Every field is
+        matched by equality, ``closing_window_tol`` too: a preset stores
+        ``"auto"`` there, which the fit's table completes when it runs (#1854),
+        so a recorded run, which carries the number the closing stage ran at,
+        is a plan of its own.
 
         ``mode`` and ``geometry`` are the project's: a name stored through
         ``resolve_plan`` under a declared geometry carries that geometry's

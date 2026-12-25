@@ -103,14 +103,8 @@ short_indexing
 #
 # Neither caveat says the cell is wrong.
 # Each says the evidence is too thin to call it right, and a longer scan closes both.
-# So the verdict line says NO CELL, and [`INDEX_ABSTAINED`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-abstained) names the best candidate and its two caveats.
-# Its help line says to act first on any caveat that refutes a cell.
-# This candidate has none.
-#
-# The row also raises [`INDEX_IMPURITY_LINES`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-impurity-lines) for one region near 25.54°.
-# That region is the low-angle tail of the strongest line, at 26.22°.
-# The pattern holds one phase.
-# The Pawley fit draws that line's profile only from about 25.6° upward, so the tail below 25.6° stays in the residual.
+# Some caveats refute a cell and hold it at `low`.
+# This candidate has none of those.
 #
 # [`best_or_none()`](https://rietx.org/docs/stable/reference/indexing.html#the-result-object) returns `None`.
 

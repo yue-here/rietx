@@ -52,7 +52,8 @@
    * mark and the danger mark are DOM marks, so pointing repaints no pane
    * (gui/CLAUDE.md § Plot). The verbs are the workflow panel's (`onpeakedit`).
    */
-  import { untrack } from "svelte";
+  import { PLAN } from "../lib/refine";
+  import { onDestroy, untrack } from "svelte";
 
   import { ApiError } from "../api";
   import { exportFigure, type ExportKind } from "../lib/exports";
@@ -67,13 +68,15 @@
   import {
     formatPosition, UNUSED_REACH_DEG, type GroupCurve, type PeakEdit, type PeakRow,
   } from "../lib/peaks";
-  import type { Curves, Overlay, PatternChart } from "./pattern";
+  import { differsMost } from "./compare";
+  import type { Curves, Drawn, Overlay, PatternChart } from "./pattern";
   import type { Theme } from "../lib/theme";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { Member } from "./seriespattern";
   import { mergedCurves, togetherInk, type TogetherLine } from "./together";
   import { statusReadout, type StatusReadout } from "./readout";
-  import { CURVE_WORDS } from "./words";
+  import { CURVE_WORDS, UNFITTED, midline } from "./words";
+  import { tip as withKey } from "../lib/keys";
 
   let {
     result,
@@ -92,13 +95,17 @@
     preview = null,
     previewError = "",
     compared = null,
+    live = null,
+    onview = () => {},
     oncurves = () => {},
     howText = "",
     peaks = null,
     groups = null,
     peaksActive = false,
     candidate = null,
+    candidateHover = null,
     selectedPeak = $bindable(null),
+    hoveredPeak = $bindable(null),
     frameAt = null,
     onpeakedit = async () => false,
     onpeakundo = async () => false,
@@ -106,8 +113,21 @@
     nav = null,
     zoom = null,
     onzoom = null,
+    pictureAt = null,
+    onrefine = null,
+    refineDisabled = false,
+    onscreen = true,
+    named = null,
   }: {
     result: any;
+    /** false while a maximised bottom panel covers the graph, which stays
+     *  mounted: its window keys then wait, so Delete never removes a region
+     *  or a line nobody can see (WP-2387) */
+    onscreen?: boolean;
+    /** what the fit is called where "Last fit" would be untrue, in the title,
+     *  the key and the readout: a watching window's older step, or a model
+     *  edited since its fit */
+    named?: string | null;
     /** bumped when the curves moved: a run landed or the history moved */
     plotKey: number;
     theme?: Theme;
@@ -137,9 +157,13 @@
     previewError?: string;
     /** the curves each fetch drew, which the sliders' ranges are measured from */
     oncurves?: (curves: Curves | null) => void;
-    /** the History tab's compared node: its step's name and its curve on its
+    /** the History tab's compared node: its number and step, and its curve on its
      *  own channels (WP-2211), or null */
-    compared?: { label: string; tt: Float64Array; y: Float64Array } | null;
+    compared?: ({ label: string } & Drawn) | null;
+    /** the fit running in an agent's copy, at its last stage (WP-2398) */
+    live?: ({ label: string } & Drawn) | null;
+    /** the 2θ range in view, or null while the whole pattern is */
+    onview?: (range: [number, number] | null) => void;
     /** how the last fit ran, in words (`./howran.ts`, WP-2227), said beside its Rwp */
     howText?: string;
     /** the peak list's rows and its group fits (WP-2240), drawn while `peaksActive` */
@@ -149,8 +173,14 @@
     peaksActive?: boolean;
     /** the candidate cell chosen in the Index step: its lines (round 11, call 9) */
     candidate?: CandidateOverlay | null;
+    /** the candidate row under the pointer in the Index step's table: its
+     *  lines, dashed, before a click chooses it (inventory row 56) */
+    candidateHover?: CandidateOverlay | null;
     /** the line chosen, in the Pick step's table or by a click on its lens */
     selectedPeak?: number | null;
+    /** the line a pointer is over, on its lens here or on its row in the
+     *  Pick step's table: each lights the other (inventory row 55) */
+    hoveredPeak?: number | null;
     /** one edit to the peak list, through the workflow panel's verbs */
     onpeakedit?: (edit: PeakEdit) => Promise<boolean>;
     /** take the last peak edit back (Esc right after a drag, rule 2) */
@@ -165,6 +195,8 @@
     /** the title line for a member of a series: its name, the rest of the
      *  line, and ‹ › stepping the selection (round 12, call 2) */
     nav?: { name: string; sub: string; canPrev: boolean; canNext: boolean;
+      /** one curve with no neighbours, so no ‹ › */
+      alone?: boolean;
             onstep: (delta: number) => void;
             /** several patterns chosen: their observed counts drawn together
              *  in place of the one (the maintainer, 2026-12-16) */
@@ -175,6 +207,14 @@
     /** the zoom moved here, by a drag, a wheel or Show all; null while the
      *  graph shares no zoom */
     onzoom?: ((zoom: [number, number] | null) => void) | null;
+    /** File › Export › Pattern plot (WP-2378, inventory row 36): a request to
+     *  save the figure as drawn, as the context menu's Save as PNG… does, with
+     *  a count so the same request made twice saves twice */
+    pictureAt?: { seq: number } | null;
+    /** the empty state's Run plan (inventory row 54): a project not yet fitted
+     *  may have nothing ticked */
+    onrefine?: (() => void) | null;
+    refineDisabled?: boolean;
   } = $props();
 
   /** The difference axis's choices: the three today's page draws
@@ -243,6 +283,15 @@
    *  (10 px) and its label gap (5 px), neither of which the chart changes. */
   const LABEL_INSET = 15;
   const X_STRIP = 18;
+  /** ‹ › in line with the x tick labels, inside the plot area's two edges
+   *  (Yue, 2026-12-17): an icon button's width (`next.css` `.ib`), and the
+   *  middle of the tick labels' line below the plot, which uPlot sets
+   *  `LABEL_INSET` down in 11 px type. A label under a shown button gives
+   *  way (`pattern.ts:panCovered`), so no plot shrinks to make room. */
+  const PAN_WIDTH = 28;
+  const X_LABEL_MID = 15 + 11 / 2;
+  /** The axis type's advance per character: IBM Plex Mono at 11 px is 0.6 em. */
+  const X_CHAR = 11 * 0.6;
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
   let rowTipTimer: ReturnType<typeof setTimeout> | undefined;
   /** An SVG export redraws the panes from their spec, and a figure that
@@ -277,7 +326,7 @@
   /** What the graph shows, in words (`gui/STYLE.md` § Layout: the title says it). */
   const title = $derived.by(() =>
     loadError ? "The pattern could not be drawn"
-    : !held ? "" : held.raw ? "Observed pattern" : "Last fit");
+    : !held ? "" : held.raw ? "Observed pattern" : named ?? CURVE_WORDS.calc);
 
   /** Whether the title line describes the last fit, its Rwp and GoF. */
   const fitShown = $derived(!!held && !(held as Window).raw && !!stats);
@@ -293,16 +342,19 @@
   $effect(() => {
     if (!hasPreview) untrack(() => (shown = "preview"));
   });
-  const SHOWN: { id: "preview" | "last"; label: string; title: string }[] = [
+  const base = $derived(named ?? CURVE_WORDS.calc);
+  const SHOWN = $derived<{ id: "preview" | "last"; label: string; title: string }[]>([
     { id: "preview", label: "Preview", title: "Draw the pattern at the values not yet applied" },
-    { id: "last", label: "Last fit", title: "Draw the last fit, as it was before the edit" },
-  ];
+    { id: "last", label: base, title: `Draw the ${midline(base)}, as ${named === UNFITTED ? "they were" : "it was"} before the edit` },
+  ]);
   /** Whether the graph draws the preview. */
   const previewing = $derived(hasPreview && shown === "preview");
   /** Data only also hides the preview, which has no toggle in `toggles`. */
   const dataOnly = $derived(isDataOnly(toggles, hidden)
     && (!previewing || hidden.includes("preview"))
-    && (!compared || hidden.includes("compare")));
+    && (!compared || hidden.includes("compare"))
+    && (!live || hidden.includes("live"))
+    && (!candidate || hidden.includes("candidate")));
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   /** The whole title line as its tooltip, since the title is what gives way
    *  (B1); a refused preview's reason is said there, in the route's words. */
@@ -318,12 +370,12 @@
   function overlayNow(): Overlay {
     return { protocol, extent, peaks, groups, peaksActive, selected: selectedPeak,
              dragging: drag?.moved ? drag.index : landing?.index ?? null,
-             candidate, hidden: drawn, held: untrack(() => held) };
+             candidate, hovered: candidateHover, hidden: drawn, held: untrack(() => held) };
   }
 
   // the peak layer is a repaint, never a refetch (gui/CLAUDE.md § Plot)
   $effect(() => {
-    void peaks; void groups; void peaksActive; void selectedPeak; void candidate;
+    void peaks; void groups; void peaksActive; void selectedPeak; void candidate; void candidateHover;
     void drag?.moved; void landing;
     untrack(() => {
       chart?.update(overlayNow());
@@ -380,6 +432,7 @@
       oncurves(null);
       empty = exc instanceof ApiError && exc.empty;
       loadError = empty ? "" : (exc as Error).message;
+      savePicture();
       return;
     }
     if (seq !== fetchSeq || !host) return;
@@ -410,6 +463,27 @@
       const xAxis = chart.fig.panes.ticks?.axes?.[0];
       if (xAxis) {
         xAxis.label = () => (exporting ? "2θ (°)" : "");
+        // a tick label and its tick under a shown ‹ or › give way, on screen
+        // only: an exported figure has no buttons (`relabel`)
+        const values = xAxis.values, ticks = xAxis.ticks?.filter;
+        const covered = (u: any, splits: number[], rest: unknown[]): boolean[] => {
+          const labels: unknown[] = values(u, splits, ...rest);
+          const ends = spanned(), sc = u.scales.x;
+          if (exporting || wholeAxis || !ends || !sc) return splits.map(() => false);
+          return mod.panCovered(splits.map((v) => u.valToPos(v, "x")),
+            labels.map((l) => (l == null ? 0 : String(l).length)), u.bbox.width / devicePixelRatio,
+            { left: sc.min > ends[0] + 1e-9, right: sc.max < ends[1] - 1e-9 }, PAN_WIDTH, X_CHAR);
+        };
+        xAxis.values = (u: any, splits: number[], ...rest: unknown[]) => {
+          const hit = covered(u, splits, rest);
+          return values(u, splits, ...rest).map((l: unknown, i: number) => (hit[i] ? null : l));
+        };
+        if (ticks) {
+          xAxis.ticks.filter = (u: any, splits: number[], ...rest: unknown[]) => {
+            const hit = covered(u, splits, rest);
+            return ticks(u, splits, ...rest).map((v: unknown, i: number) => (hit[i] ? null : v));
+          };
+        }
         chart.fig.panes.ticks.redraw(false, false);
       }
       applied = untrack(() => ({ kind, scale, theme }));
@@ -421,8 +495,8 @@
       // has no view yet to keep: keeping one drew an empty plot (WP-2218)
       const p = untrack(() => (shown === "preview" ? preview : null));
       if (p) chart.setPreview(p.curves, false);
-      const cmp = untrack(() => compared);
-      if (cmp) chart.setCompared(cmp);
+      const [cmp, fitting] = untrack(() => [compared, live]);
+      if (cmp || fitting) chart.setCompared(cmp, fitting);
       if (together.length) chart.setTogether(together);
       const z = untrack(sharedZoom);
       if (z) chart.fig.setX(z[0], z[1]);
@@ -438,6 +512,7 @@
     }
     oncurves(c);
     relayout();
+    savePicture();
   }
 
   /** The counts of each pattern chosen, asked for once each, with its ink. */
@@ -591,6 +666,7 @@
     untrack(() => {
       if (!chart || !applied) return;
       if (applied.kind !== k) {
+        chart.kind = k;
         chart.fig.setResidual(k);
         relayout();
       }
@@ -645,19 +721,35 @@
   // A compared node is a repaint too (WP-2211). A new one arrives drawn, as a
   // curve a later build adds does: a hidden curve is not remembered.
   $effect(() => {
-    const cmp = compared;
-    untrack(() => {
-      if (hidden.includes("compare")) hidden = hidden.filter((id) => id !== "compare");
-      chart?.setCompared(cmp);
-    });
+    void compared?.label;
+    untrack(() => (hidden = hidden.filter((id) => id !== "compare")));
   });
+  $effect(() => {
+    const [cmp, fitting] = [compared, live];
+    untrack(() => chart?.setCompared(cmp, fitting));
+  });
+  // its next stage arrives under the switch as the person left it
+  const fitting = $derived(!!live);
+  $effect(() => {
+    if (fitting) untrack(() => (hidden = hidden.filter((id) => id !== "live")));
+  });
+
+  /** What the person has zoomed to goes with a note to their agent. */
+  $effect(() => {
+    void painted;
+    const x = zoomed ? chart?.fig.panes.main.scales.x : null;
+    // a chart just built has no ends until it draws
+    const range: [number, number] | null = x && x.min != null && x.max != null ? [x.min, x.max] : null;
+    untrack(() => onview(range));
+  });
+  onDestroy(() => onview(null));
 
   // -- the readout, handed to the frame's status bar ----------------------
 
   $effect(() => {
     const reading = statusReadout(held, hoverAt, {
       // several patterns have no one count at a 2θ: the position alone is read
-      kind, wavelengths, hidden: together.length ? [...drawn, "obs"] : drawn,
+      kind, wavelengths, fit: named, hidden: together.length ? [...drawn, "obs"] : drawn,
       chi2Base: untrack(() => chart?.fig.chi2Base() ?? 0),
     });
     untrack(() => onreadout(reading));
@@ -669,6 +761,36 @@
     chart?.fig.reset();
   }
 
+  /** Where the overlaid fit differs most from the last one, or null. */
+  const differs = $derived(differsMost(curves, compared ?? live));
+  function showDiffers() {
+    const ends = spanned();
+    if (!differs || !ends) return;
+    chart?.fig.setX(Math.max(differs[0], ends[0]), Math.min(differs[1], ends[1]));
+  }
+
+  /** The 2θ the pattern spans, which a pan stays inside. */
+  function spanned(): [number, number] | null {
+    const x = curves?.arrays?.two_theta ?? held?.two_theta;
+    return x && x.length > 1 ? [x[0], x[x.length - 1]] : null;
+  }
+  /** Where the view sits in the pattern, for ‹ ›: read after each x move. */
+  const panRoom = $derived.by(() => {
+    void painted; void zoomed;
+    const ends = spanned(), sc = chart?.fig.panes.main.scales.x;
+    if (!zoomed || !ends || !sc) return { left: false, right: false };
+    return { left: sc.min > ends[0] + 1e-9, right: sc.max < ends[1] - 1e-9 };
+  });
+  /** ‹ and › move the zoomed view by half its width, as the prototype's do,
+   *  and stop at the pattern's ends (inventory row 49). */
+  function pan(dir: -1 | 1) {
+    const ends = spanned(), sc = chart?.fig.panes.main.scales.x;
+    if (!chart || !ends || !sc) return;
+    const w = sc.max - sc.min;
+    const lo = Math.min(ends[1] - w, Math.max(ends[0], sc.min + dir * w / 2));
+    chart.fig.setX(lo, lo + w);
+  }
+
   function toggleDataOnly() {
     if (dataOnly && beforeDataOnly) {
       hidden = beforeDataOnly;
@@ -677,7 +799,7 @@
       beforeDataOnly = hidden;
       // the preview and a compared node have no toggle of their own but are
       // no data either
-      hidden = [...dataOnlyHidden(toggles), "preview", "compare"];
+      hidden = [...dataOnlyHidden(toggles), "preview", "compare", "live", "candidate"];
     }
   }
 
@@ -685,6 +807,18 @@
     hidden = toggleCurve(hidden, id);
     beforeDataOnly = null;
   }
+
+  // another candidate chosen arrives drawn: a hidden curve is not remembered
+  // (`gui/STYLE.md` § Plots)
+  let candidateKept = untrack(() => candidate?.label ?? null);
+  $effect(() => {
+    const label = candidate?.label ?? null;
+    if (label === candidateKept) return;
+    candidateKept = label;
+    untrack(() => {
+      if (hidden.includes("candidate")) hidden = hidden.filter((id) => id !== "candidate");
+    });
+  });
 
   function openView() {
     if (viewAt) return (viewAt = null);
@@ -833,13 +967,50 @@
 
   async function exportAs(what: ExportKind) {
     exporting = what === "svg";
+    // a PNG and a copied image are the live canvases, which carry no ‹ ›:
+    // draw every tick label first, at once, so the capture inside this
+    // press sees them (Safari refuses a clipboard write after an await)
+    const live = what === "png" || what === "image";
+    if (live) relabel(true);
     try {
       note = await exportFigure(what, chart?.fig ?? null, "pattern");
     } finally {
       exporting = false;
+      if (live) relabel(false);
     }
     setTimeout(() => (note = ""), 2500);
   }
+
+  /** Draw the x axis with every tick label (`whole`), or with those under a
+   *  shown ‹ › given way, now rather than at the next frame. */
+  let wholeAxis = false;
+  function relabel(whole: boolean) {
+    wholeAxis = whole;
+    const u = chart?.fig.panes.ticks;
+    u?.batch?.(() => u.redraw(false, true));
+  }
+
+  /** The last picture request saved. One standing when the graph mounts is
+   *  an old one, as with `framed`: the File menu brings the graph forward
+   *  first and asks after (`Frame.svelte`, `savePicture`). */
+  let pictured = untrack(() => pictureAt?.seq ?? 0);
+  function savePicture() {
+    const r = pictureAt;
+    if (!r || r.seq === pictured) return;
+    if (!chart) {
+      // a graph with nothing to draw drops the request: kept, it would save
+      // a picture unasked when a later run draws the pattern
+      if (empty || loadError) pictured = r.seq;
+      return;
+    }
+    pictured = r.seq;
+    // the panes paint in the frame after a build, and the picture is of them
+    requestAnimationFrame(() => requestAnimationFrame(() => void exportAs("png")));
+  }
+  $effect(() => {
+    void pictureAt;
+    untrack(savePicture);
+  });
 
   // -- the fitted range and the excluded regions as objects ----------------
 
@@ -957,11 +1128,16 @@
       return;
     }
     overMark = peakMode && chart && !busy ? chart.markAt(ev.clientX, ev.clientY) : null;
+    // the pointer is on the plot, so no row is hovered: the lens is the one
+    if (hoveredPeak !== overMark) hoveredPeak = overMark;
   }
 
   function leave() {
     hoverAt = null;
-    if (!drag) overMark = null;
+    if (!drag) {
+      overMark = null;
+      hoveredPeak = null;
+    }
   }
 
   /** End a drag: a press that did not travel is a click on the lens. */
@@ -1095,6 +1271,21 @@
     const at = drag?.moved ? drag.at : landing?.at ?? pending?.at ?? null;
     return at == null ? null : lensOf(at);
   });
+  /** The hovered line's preview of a click (rule 9, row 55): a ring in the
+   *  text ink round its lens, as the chosen line's ring is drawn, or for a
+   *  line with no lens the line a click frames it with (rule 5). A DOM mark,
+   *  so a hover repaints no pane (gui/CLAUDE.md § Plot). */
+  const litPeak = $derived.by(() => {
+    void painted;
+    if (!peakMode || hoveredPeak == null || hoveredPeak === selectedPeak || drag || altHeld
+        || !chart || !plotX || !geom) return null;
+    const m = chart.markOf(hoveredPeak);
+    if (m) return { lens: true, left: plotX.left + m.x, top: geom.main.top + m.y, h: m.h };
+    const row = peakRow(hoveredPeak);
+    const x = row ? chart.xOf(row.two_theta) : null;
+    return x == null ? null
+      : { lens: false, left: plotX.left + x, top: geom.main.top, h: geom.main.height };
+  });
   const dangerLens = $derived.by(() => {
     void painted;
     if (!altHeld || overMark == null || drag || !chart || !plotX || !geom) return null;
@@ -1118,9 +1309,22 @@
     ...rangeItems().filter((e) => e === "-" || e.id !== "whole"),
   ]);
 
+  /** The View menu's rows and the plot menu's, for the palette (WP-2214 row
+   *  242: every view-menu and context-menu entry joins it). With no menu open
+   *  the plot menu holds only the rows that need no line or region under the
+   *  pointer. `runMenuRow` is what a click on the row runs. */
+  export function menuRows(): MenuEntry[] {
+    return [...viewItems, ...ctxItems];
+  }
+
+  export function runMenuRow(id: string) {
+    if (id === "data") toggleDataOnly();
+    else act(id);
+  }
+
   function keydown(ev: KeyboardEvent) {
     if (ev.key === "Alt") altHeld = true;
-    if (!isShortcutTarget(ev)) return;
+    if (!onscreen || !isShortcutTarget(ev)) return;
     if (ev.key === "Escape" && drag) {
       // a drag backs out: the lens goes back where it started (rule 2)
       host?.releasePointerCapture?.(drag.pointer);
@@ -1268,7 +1472,7 @@
     const phases = toggles.filter((t) => t.id.startsWith("ticks:")).length;
     let tick = 0;
     for (const t of toggles) {
-      const label = CURVE_WORDS[t.id] ?? t.label;
+      const label = (t.id === "calc" && named) || (CURVE_WORDS[t.id] ?? t.label);
       if (t.id.startsWith("ticks:")) {
         if (!geom) continue;
         const row = geom.ticks.height / Math.max(phases, 1), height = Math.min(row, LEGEND_ROW);
@@ -1280,6 +1484,10 @@
     }
     // the compared node after the curves, so one appearing moves no other label
     if (compared) key.push({ id: "compare", label: compared.label });
+    if (live) key.push({ id: "live", label: live.label });
+    // a chosen candidate's lines, by its number in the table (inventory row
+    // 38, the prototype's indexing key), after the curves as the compared node is
+    if (candidate) key.push({ id: "candidate", label: candidate.label });
     // the Preview label joins at the key's foot while a preview is in hand, so
     // the key keeps no blank row and a preview arriving moves no label above it
     // (task 5, ruled 2026-12-03). While the Show choice under it draws the last
@@ -1291,10 +1499,11 @@
   function swatchColor(id: string): string {
     const line = together.find((l) => l.key === id);
     if (line) return line.colour;
+    if (id === "candidate") return "var(--line-strong)";
     const c = colors;
     if (!c) return "currentColor";
     return ({ obs: c.obs, calc: previewing ? c.last : c.calc, preview: c.calc, bkg: c.bkg,
-              diff: c.diff, compare: c.compare } as any)[id]
+              diff: c.diff, compare: c.compare, live: c.compare } as any)[id]
       ?? "currentColor";
   }
 </script>
@@ -1319,16 +1528,16 @@
              its Rwp is said beside the last fit's, as the prototype's is -->
         <b class="pv">Preview, not refined</b>
         <span class="stat">Rwp <span class="num">{pct(preview?.curves?.header?.rwp)}</span>{#if stats?.rwp != null},
-          last fit <span class="num">{pct(stats.rwp)}</span>{/if}</span>
+          {midline(base)} <span class="num">{pct(stats.rwp)}</span>{/if}</span>
       {:else if nav}
         <!-- a series member: ‹ › step the one selection every view shares,
              then its name and the prototype's line (round 12, call 2) -->
-        <span class="sstep">
+        {#if !nav.alone}<span class="sstep">
           <button class="ib" aria-label="Previous pattern" title="Previous pattern (↑)"
             disabled={!nav.canPrev} onclick={() => nav.onstep(-1)}>‹</button>
           <button class="ib" aria-label="Next pattern" title="Next pattern (↓)"
             disabled={!nav.canNext} onclick={() => nav.onstep(1)}>›</button>
-        </span>
+        </span>{/if}
         {#if nav.together?.length}
           <b>{nav.together.length} patterns</b><span class="stat">observed, {nav.together.map((m) => m.name).join(", ")}</span>
         {:else}
@@ -1351,7 +1560,7 @@
       <button class="ghost" disabled={!zoomed} onclick={showAll}
         title="Show the whole pattern">Show all</button>
       <button class="ib" bind:this={viewButton} aria-label="View" aria-haspopup="menu"
-        aria-expanded={!!viewAt} disabled={!held} onclick={openView}>
+        aria-expanded={!!viewAt} disabled={!held} onclick={openView} title="Choose what the plot shows">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
       </button>
     </div>
@@ -1359,7 +1568,11 @@
 
   <div class="view">
     {#if empty}
-      <p class="empty">No pattern to draw.</p>
+      <!-- one line and the action bar's verb (inventory row 54, after VS
+           Code's empty views): a series member is no fit to refine -->
+      <p class="empty">No pattern to draw.{#if onrefine && !source}
+        <button class="ghost" disabled={refineDisabled || busy} onclick={() => onrefine?.()}
+          title="Run the project's plan, which chooses the parameters">{PLAN.word}</button>{/if}</p>
     {:else if loadError}
       <p class="empty bad">{loadError}</p>
     {/if}
@@ -1372,6 +1585,9 @@
       {#if hoverLens}{@render lensMark("ghost", hoverLens.left, hoverLens.top, 1)}{/if}
       {#if movingLens}{@render lensMark("moving", movingLens.left, movingLens.top, drag || landing ? 1.4 : 1)}{/if}
       {#if dangerLens}{@render lensMark("danger", dangerLens.left, dangerLens.top, dangerLens.h / LENS_HEIGHT)}{/if}
+      {#if litPeak?.lens}{@render lensMark("lit", litPeak.left, litPeak.top, (litPeak.h * 1.4 + 6) / LENS_HEIGHT)}
+      {:else if litPeak}<div class="litline" style:left="{litPeak.left}px" style:top="{litPeak.top}px"
+        style:height="{litPeak.h}px" aria-hidden="true"></div>{/if}
       {#if geom && plotX && held}
         <!-- each axis is its own control: its tick labels and its hint open its
              choices, the hint's explanation shows on hover and on focus -->
@@ -1403,11 +1619,26 @@
             <span class="hint" style:top="{markTop(geom.resid)}px">{hints.resid}</span>
           </button>
         {/if}
+        <!-- the axis's hint ends where › begins, so the button's hover
+             border never crosses it; always, so a zoom moves nothing -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <span class="hint xhint" style:top="{geom.ticks.top + geom.ticks.height + X_TICKS}px"
-          style:height="{X_STRIP}px" style:right="calc(100% - {plotX.left + plotX.width}px)"
+        <span class="hint xhint"
+          style:top="{geom.ticks.top + geom.ticks.height + X_TICKS}px"
+          style:height="{X_STRIP}px" style:right="calc(100% - {plotX.left + plotX.width - PAN_WIDTH}px)"
           onpointerenter={(e) => showTip("x", e.currentTarget, false)} onpointerleave={hideTip}
           >{hints.x}</span>
+        <!-- ‹ › pan while zoomed (inventory row 49): in line with the x tick
+             labels, inside the plot area's two edges, hidden where they
+             cannot move, so their coming and going moves nothing (Yue,
+             2026-12-17: "it shouldn't sit outside the plot") -->
+        {#each [-1, 1] as const as dir (dir)}
+          <button class="ib pz" aria-label={dir < 0 ? "Scroll left" : "Scroll right"}
+            title={`${dir < 0 ? "Scroll left" : "Scroll right"}\nScrolling sideways on the plot does the same`}
+            disabled={dir < 0 ? !panRoom.left : !panRoom.right}
+            style:top="{geom.ticks.top + geom.ticks.height + X_LABEL_MID}px"
+            style:left="{dir < 0 ? plotX.left : plotX.left + plotX.width - PAN_WIDTH}px"
+            onclick={() => pan(dir)}>{dir < 0 ? "‹" : "›"}</button>
+        {/each}
       {/if}
       {#if tip && !axisAt}
         <div id="axis-tip" class="tip" class:above={tip.axis === "x"} role="tooltip"
@@ -1420,8 +1651,11 @@
         <svg class="sw" viewBox="0 0 16 12" aria-hidden="true" style:color={swatchColor(l.id)}>
           {#if l.id === "obs"}
             <path d="M5 3l6 6M11 3l-6 6" />
-          {:else if l.id === "bkg" || l.id === "compare"}
+          {:else if l.id === "bkg" || l.id === "live"}
             <path d="M0 6h4M6 6h4M12 6h4" />
+          {:else if l.id === "candidate"}
+            <!-- a line the plot's full height, as the candidate's are drawn -->
+            <path d="M8 0v12" />
           {:else}
             <path d="M0 6h16" />
           {/if}
@@ -1461,6 +1695,11 @@
                   {/each}
                 </span>
               </span>
+            {/if}
+            {#if differs}
+              <!-- under the key as well, since it comes with the compared fit -->
+              <span class="vg far"><button class="ghost" onclick={showDiffers}
+                title="Zoom to where the two fits differ most, in esd">Largest difference</button></span>
             {/if}
           </div>
           {/if}
@@ -1502,10 +1741,12 @@
         <div class="selbar" style:left="{barLeft}px" bind:clientWidth={barWidth} role="toolbar"
           aria-label={selection.kind === "range" ? "Fitted range" : "Excluded region"}>
           <input class="num" aria-label="From" bind:value={loText} disabled={busy}
-            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()} />
+            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
+            title={withKey("Move the lower edge", "enter")} />
           <span>–</span>
           <input class="num" aria-label="To" bind:value={hiText} disabled={busy}
-            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()} />
+            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
+            title={withKey("Move the upper edge", "enter")} />
           <span class="unit">° 2θ</span>
           <span class="muted num">{counted}</span>
           <button class="ib" aria-label={selection.kind === "range" ? "Fit the whole pattern" : "Delete the region"}
@@ -1524,9 +1765,11 @@
           <span class="num">{formatPosition(chosenPeak.two_theta, null).value}</span><span class="unit">° 2θ</span>
           <span class="segmented" role="group" aria-label="In the search">
             <button class:on={chosenPeak.usable} aria-pressed={chosenPeak.usable} disabled={busy}
-              onclick={() => !chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: true })}>Used</button>
+              onclick={() => !chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: true })}
+              title="Use this line in the search">Used</button>
             <button class:on={!chosenPeak.usable} aria-pressed={!chosenPeak.usable} disabled={busy}
-              onclick={() => chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: false })}>Not used</button>
+              onclick={() => chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: false })}
+              title="Leave this line out of the search">Not used</button>
           </span>
           <button class="ib" aria-label="Delete the line" title="Delete the line" disabled={busy}
             onclick={() => removePeak(chosenPeak!.index)}>
@@ -1671,6 +1914,22 @@
     cursor: default;
   }
 
+  /* ‹ › centred on the x tick labels' line; a button that cannot move the
+     view keeps its place, unseen (the prototype's) */
+  .pz {
+    position: absolute;
+    z-index: 1;
+    transform: translateY(-50%);
+  }
+
+  .pz:disabled {
+    visibility: hidden;
+  }
+
+  .empty button {
+    margin-left: var(--s2);
+  }
+
   .tip {
     position: absolute;
     z-index: 4;
@@ -1743,7 +2002,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    width: 112px;
+    width: 132px;
     padding: 2px 0;
     /* a long list of patterns drawn together scrolls inside the plot */
     overflow-y: auto;
@@ -1788,7 +2047,7 @@
     align-items: center;
     gap: 6px;
     flex: none;
-    max-width: 112px;
+    max-width: 132px;
     height: 20px;
     padding: 0 4px;
     border: 0;
@@ -1840,6 +2099,17 @@
 
   .key .vg .segmented {
     flex-direction: column;
+  }
+
+  /* wider than the key: it reaches left over the plot, so no label moves */
+  .key:has(.far) {
+    overflow: visible;
+  }
+
+  .key .far .ghost {
+    align-self: flex-end;
+    white-space: nowrap;
+    background: var(--panel);
   }
 
   /* the Preview label's slot while no preview is drawn: laid out, unseen */
@@ -1912,6 +2182,22 @@
   /* the lens Option-click would remove (rule 9) */
   .lensmark.danger path {
     fill: var(--bad);
+  }
+
+  /* the hovered line's ring, as the chosen line's is drawn (row 55) */
+  .lensmark.lit path {
+    fill: none;
+    stroke: var(--fg);
+    stroke-width: 1.2;
+  }
+
+  /* a hovered line with no lens: the line a click frames it with (rule 5) */
+  .litline {
+    position: absolute;
+    z-index: 2;
+    width: 0;
+    border-left: 1px solid var(--plot-calc);
+    pointer-events: none;
   }
 
   .host.onmark :global(.u-over) {

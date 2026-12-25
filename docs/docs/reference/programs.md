@@ -36,6 +36,7 @@ A failure raises an exception.
 | `ValueError` | rietx refuses a model, a plan, an argument or a file. A pattern reader's message names the file |
 | `NoPhasesError` | a refining call gets a structure with no phases. It is a subclass of `ValueError` and carries the code `"NO_PHASES"`, so catch it before `ValueError` |
 | `RuntimeError` | a call needs a fit that has not run, such as `Refinement.report` before the first `Refinement.fit` |
+| `ProjectInUseError` | a call would write a project another program is writing, or has written since it was opened. It is a subclass of `RuntimeError`, and [Who may write](project.md#who-may-write) gives its codes |
 | `RefinementCancelled` | a `CancelToken` stopped the fit. It names the stages that completed and the last node committed ([Stop a fit from your own code](../guides/watch.md#stop-a-fit-from-your-own-code)) |
 
 ### Answer types
@@ -147,11 +148,11 @@ A threshold compared across two `report_thresholds_version` values compares two 
 ### Events of a structure solution
 
 Event version 4 added three kinds, with the `data` keys below ([Events](refinement.md#events) has the rest of the ladder).
-A solve's units (a race round, a seed, a control seed, a per-group consensus) are `stage_start` and `stage_end` pairs, as indexing's are.
+A solve's units (a race round, a seed, a control seed, a `score` unit for a placement with no free parameter, a per-group consensus) are `stage_start` and `stage_end` pairs, as indexing's are.
 
 | Kind | `data` keys in this version |
 |---|---|
-| `solve_start` | `engine`, `space_groups`, `n_assignments`, `seeds`, `control_seeds`, `replicas`, `sweeps`, `race_sweeps`, `span`, `step`, `swap_every`, `exchange`, `n_random`, `cluster_tol`, `polish_maxiter`, `heartbeat_sweeps`, `total_budget_seconds`, `n_reflections`, `chi2_floor`, `resumed`, `n_stages` |
+| `solve_start` | `engine`, `space_groups`, `n_assignments`, `seeds`, `control_seeds`, `replicas`, `sweeps`, `race_sweeps`, `span`, `step`, `swap_every`, `exchange`, `n_random`, `cluster_tol`, `polish_maxiter`, `heartbeat_sweeps`, `total_budget_seconds`, `n_reflections`, `chi2_floor`, `patterns`, `resumed`, `n_stages` |
 | `solve_step` | `unit`, `unit_kind`, `sweep`, `sweeps`, `moves`, `leader_j`, `leader_chi2_ratio`, `leader_changed`, `sweeps_since_improvement`, `replica_temperatures`, `replica_acceptance`, `swap_acceptance` |
 | `solve_end` | `status`, `partial`, `n_candidates`, `units_not_run` |
 
@@ -165,6 +166,7 @@ A solve's units (a race round, a seed, a control seed, a per-group consensus) ar
 | `Capabilities.plans` | one `PlanCapability` per plan preset |
 | `Capabilities.radiations` | one `RadiationCapability` per source kind `Instrument.source` accepts |
 | `Capabilities.anodes` | one `AnodeCapability` per laboratory anode |
+| `Capabilities.standards` | one `StandardCapability` per certified standard `Structure.from_standard` builds |
 | `Capabilities.extra_component_kinds` | the `kind` values `Instrument.extra_components` accepts ([Extra components](instrument.md#extra-components)) |
 | `Capabilities.reader_formats` | one `ReaderCapability` per pattern format `read_pattern` recognises |
 | `Capabilities.reader_options` | one `ReaderOptionCapability` per reader keyword |
@@ -173,7 +175,7 @@ A solve's units (a race round, a seed, a control seed, a per-group consensus) ar
 | `Capabilities.indexing_engines` | one `EngineCapability` per indexing engine |
 | `Capabilities.solve_engines` | one `EngineCapability` per structure-solution engine (provisional; the entry point is not exported yet) |
 | `Capabilities.crystal_systems` | the crystal systems in the order an indexing search enters them, from cubic to triclinic. Each system takes longer to search than the one before it |
-| `Capabilities.centrings` | for each crystal system, the Bravais centring letters it admits |
+| `Capabilities.centrings` | for each crystal system, the Bravais centring letters a search tries by default |
 | `Capabilities.shift_templates` | the systematic-shift models the indexing screen can fit |
 | `Capabilities.features` | feature flags, name to true or false |
 | `Capabilities.compiled_kernels_unavailable` | why the compiled kernels did not load, or `None` where they did |
@@ -221,10 +223,11 @@ A program that reads only the anodes would conclude that the build handles X-ray
 | `RadiationCapability.polarization_refinable` | whether the polarisation factor can refine |
 | `RadiationCapability.harmonic_contamination` | whether the source accepts declared λ/n monochromator harmonics ([Monochromator harmonics](instrument.md#monochromator-harmonics)) |
 | `RadiationCapability.magnetic_scattering` | whether a pattern from this source carries the magnetic scattering of a phase that declares moments |
+| `RadiationCapability.absorption_estimable` | whether a fit estimates µR or µt from the composition when the geometry declares a radius or thickness and leaves `mu_r` or `mu_t` unset ([Absorption](instrument.md#absorption)). A time-of-flight fit estimates a capillary's µR only, as µR(λ) per reflection, and takes no explicit `mu_r` or `mu_t`. `False` means the fit does not estimate µR or µt; an explicit `mu_r` or `mu_t` is still honoured on a constant-wavelength source |
 
 Each flag is computed from the source class, so it changes by itself when the class gains the feature.
 A listed kind is one the schema accepts, which does not mean every fit runs on it.
-A time-of-flight bank refines on its own, and a joint fit or a series over several refuses it ([Time-of-flight bank](instrument.md#time-of-flight-bank)).
+A time-of-flight bank refines on its own or as one pattern of a joint fit, and a series over banks refuses it ([Time-of-flight bank](instrument.md#time-of-flight-bank)).
 
 ### Anodes
 
@@ -234,6 +237,20 @@ A time-of-flight bank refines on its own, and a joint fit or a series over sever
 | `AnodeCapability.wavelengths` | the emission wavelengths in Å |
 | `AnodeCapability.kalpha1_only` | true for an entry such as `CuKa1`, where a monochromator has removed Kα2 and one line is left |
 | `AnodeCapability.kbeta` | the Kβ wavelength for the contamination check, or `None` where it is not tabulated |
+
+### Certified standards
+
+| Field | Meaning |
+|---|---|
+| `StandardCapability.name` | what `Structure.from_standard` takes, such as `SRM 640c` ([Certified standards](data.md#certified-standards)) |
+| `StandardCapability.material`, `StandardCapability.formula`, `StandardCapability.space_group` | the powder |
+| `StandardCapability.cell` | per free axis, the certified length in Å and its uncertainty |
+| `StandardCapability.uncertainty` | what that uncertainty is: an expanded one, k = 2, or an older certificate's 95 % interval without systematic error |
+| `StandardCapability.temperature_c` | the temperature the cell is certified at, in °C |
+| `StandardCapability.stated_use` | the use NIST states for the material |
+| `StandardCapability.own_width` | what the certificate says of the powder's own size and strain |
+| `StandardCapability.issued`, `StandardCapability.certificate` | the certificate's issue date and address |
+| `StandardCapability.coordinates` | the source of the atomic coordinates, which no certificate states |
 
 ### Pattern formats
 

@@ -31,6 +31,8 @@
   import { PRESET_TITLES, anodeLabel } from "../lib/wizard";
   import { SHAPE_LABELS, anodeChoices, anodeOf, clearForGeometry, dialogFields, dialogRows,
            draftOf, geometryRefusal, withAnode, type Anode } from "./instrument";
+  import { tip } from "../lib/keys";
+  import { put, unsent } from "../lib/pending";
 
   let {
     rows,
@@ -73,6 +75,8 @@
   let loadError = $state("");
   /** the typed text, by model path */
   let edits = $state(new Map<string, string>());
+  /** the text an Apply on its way carries (`lib/pending.ts`), else null */
+  let sent: ReadonlyMap<string, string> | null = null;
   /** a verb's refusal, in its own words: its own field, apart from the load's
    *  (gui/CLAUDE.md, WP-1014) */
   let refusal = $state("");
@@ -153,10 +157,7 @@
   }
 
   function type(path: string, value: string) {
-    const next = new Map(edits);
-    if (value.trim() === shown(path)) next.delete(path);
-    else next.set(path, value);
-    edits = next;
+    edits = put(edits, path, value, value.trim() === shown(path), sent ?? undefined);
     refusal = "";
     loaded = "";
   }
@@ -164,7 +165,7 @@
   function chooseAnode(name: string) {
     const hit = choices.find((a) => a.name === name);
     if (!hit) return;
-    edits = withAnode(edits, hit, shown);
+    edits = withAnode(edits, hit, shown, sent ?? undefined);
     refusal = "";
     loaded = "";
   }
@@ -182,6 +183,8 @@
     const d = delta;
     if (!d || !d.touched || d.invalid.length || busy || sending) return;
     sending = true;
+    const went = edits;
+    sent = went;
     let moved = false;
     let ended: ((path: string) => boolean) | null = null;
     try {
@@ -189,16 +192,14 @@
       // so values set before it would be written back by it
       if (d.fields.length) {
         const fresh = (await api.instrument()).instrument;
-        const next = clearForGeometry(applyFields(fresh, d.fields, edits));
+        const next = clearForGeometry(applyFields(fresh, d.fields, went));
         ended = landedEdit(await api.patchInstrument(next, "instrument edited"),
                            "ref.edit(instrument=…)", instrumentScript(next));
         moved = true;
         // what landed is no longer an edit: kept, it would compare unequal to
         // the reloaded rendering and send the same model again
-        const rest = new Map(edits);
-        for (const f of d.fields) rest.delete(f.path);
-        rest.delete("geometry.kind");
-        edits = rest;
+        edits = unsent(edits, new Map([...went].filter(([path]) =>
+          path === "geometry.kind" || d.fields.some((f) => f.path === path))));
       }
       // a value typed against a parameter the model edit ended would be
       // refused once the model had landed, or set the new model's parameter
@@ -212,7 +213,13 @@
         moved = true;
       }
       onlanded();
-      onclose();
+      edits = unsent(edits, went);
+      // a field typed into since Apply was pressed is a new edit: the dialog
+      // stays open on it, over the settings as they now stand
+      if (edits.size) {
+        refusal = "";
+        await load();
+      } else onclose();
     } catch (exc) {
       refusal = busyWords(exc);
       if (moved) {
@@ -221,6 +228,7 @@
       }
     } finally {
       sending = false;
+      sent = null;
     }
   }
 
@@ -229,11 +237,13 @@
     const file = input.files?.[0];
     if (!file) return;
     sending = true;
+    // the profile replaces what was typed before it, never what is typed after
+    const went = edits;
     try {
       const preview = await api.uploadFile("instrument", file);
       landedEdit(await api.patchInstrument({ upload: preview.upload }, `instrument from ${file.name}`),
                  `ref.edit(instrument=load_instrument_profile("${file.name}"))`, null);
-      edits = new Map();
+      edits = unsent(edits, went);
       refusal = "";
       onlanded();
       await load();
@@ -272,10 +282,11 @@
       {:else if f.help}<Help for={f.help}>{named(f.label)}</Help>
       {:else}{named(f.label)}{/if}
     </span>
-    <input class="num" class:edited={edited(f)} data-field={f.path} value={text(f)}
+    <input class="textfield num" class:edited={edited(f)} data-field={f.path} value={text(f)}
       disabled={!!row} autocomplete="off" spellcheck="false" inputmode="decimal"
       placeholder={f.kind === "optnumber" ? "unset" : ""}
-      oninput={(e) => type(f.path, (e.currentTarget as HTMLInputElement).value)} />
+      oninput={(e) => type(f.path, (e.currentTarget as HTMLInputElement).value)}
+      title={row ? "Edit this one in the Parameters table" : "Type a new value. Apply writes it."} />
     <span class="u">{f.unit ?? ""}</span>
   </label>
 {/snippet}
@@ -299,7 +310,8 @@
             <label class="fld">
               <span>Anode</span>
               <select value={anode}
-                onchange={(e) => chooseAnode((e.currentTarget as HTMLSelectElement).value)}>
+                onchange={(e) => chooseAnode((e.currentTarget as HTMLSelectElement).value)}
+                title="Choose the X-ray tube's anode">
                 {#if !anode}<option value="" disabled>Other</option>{/if}
                 {#each choices as a (a.name)}
                   <option value={a.name}>
@@ -319,7 +331,8 @@
           <!-- the row names it, so the choice takes the label's column too -->
           <label class="fld wide">
             <select aria-label="Geometry" class:edited={edits.has("geometry.kind")} value={draft.geometry.kind}
-              onchange={(e) => type("geometry.kind", (e.currentTarget as HTMLSelectElement).value)}>
+              onchange={(e) => type("geometry.kind", (e.currentTarget as HTMLSelectElement).value)}
+              title="Choose how the specimen was measured">
               {#each GEOMETRIES as kind (kind)}
                 <option value={kind}>{PRESET_TITLES[kind] ?? kind}</option>
               {/each}
@@ -328,7 +341,7 @@
           {#each geometry as f (f.path)}{@render field(f)}{/each}
           {#if advanced.length}
             <details class="more">
-              <summary class="muted">Advanced</summary>
+              <summary class="muted" title="Show or hide the advanced settings">Advanced</summary>
               <div class="nbody">
                 {#each advanced as f (f.path)}{@render field(f)}{/each}
               </div>
@@ -346,12 +359,13 @@
               <!-- a model choice, never a refined value: it applies with the
                    dialog's Apply, in the whole-model edit -->
               <details class="more">
-                <summary class="muted">Advanced</summary>
+                <summary class="muted" title="Show or hide the advanced settings">Advanced</summary>
                 <div class="nbody">
                   <label class="fld">
                     <span>{named(shape.label)}</span>
                     <select class:edited={edited(shape)} data-field={shape.path} value={text(shape)}
-                      onchange={(e) => type(shape.path, (e.currentTarget as HTMLSelectElement).value)}>
+                      onchange={(e) => type(shape.path, (e.currentTarget as HTMLSelectElement).value)}
+                      title="Choose the peak shape">
                       {#each shape.choices ?? [] as c (c)}
                         <option value={c}>{SHAPE_LABELS[c] ?? c}</option>
                       {/each}
@@ -369,7 +383,7 @@
         <div class="nbody">
           <label class="file" class:off={busy || sending || !!delta?.touched}>
             <input type="file" accept=".json" disabled={busy || sending || !!delta?.touched}
-              onchange={loadProfile} />
+              onchange={loadProfile} title="Read the instrument from a file saved by rietx" />
             <span>Load an instrument profile…</span>
           </label>
         </div>
@@ -377,8 +391,10 @@
     {/if}
     <div class="foot">
       <span class="reason" class:bad={!!refusal} role="status">{refusal || why || loaded}</span>
-      <button type="button" class="ghost" disabled={sending} onclick={onclose}>Cancel</button>
-      <button type="submit" disabled={!delta?.touched || !!why || sending}>Apply</button>
+      <button type="button" class="ghost" disabled={sending} onclick={onclose}
+        title={tip("Close without changing anything", "close")}>Cancel</button>
+      <button type="submit" disabled={!delta?.touched || !!why || sending}
+        title={tip("Write these settings into the project", "enter")}>Apply</button>
     </div>
   </form>
   </div>
@@ -465,7 +481,13 @@
     align-self: flex-start;
   }
 
-  .fld input,
+  /* a field is drawn as every dialog field is (`textfield`, next.css); a
+     choice keeps the control's own box */
+  .fld input {
+    min-width: 0;
+    width: 100%;
+  }
+
   .fld select {
     min-width: 0;
     width: 100%;

@@ -55,6 +55,9 @@
   import { stageProgress, type EngineEvent, type RunState } from "../lib/stream";
   import type { Step } from "../lib/workflows";
   import { warned } from "../lib/py";
+  import type { HelpCorpus } from "../lib/help";
+  import { filesNotes } from "../lib/readnotes";
+  import ReadNotes from "../panels/ReadNotes.svelte";
   import type { Say } from "./console";
   import {
     answerOf, countText, gapAt, largestGap, nameParts, pathName, seriesWarnings, sizedSteps, valueGroups,
@@ -71,7 +74,8 @@
     type ListName, type Member, type Selection, type SeriesView,
   } from "./seriespattern";
   import Scans from "./Scans.svelte";
-  import { fileText, scanMembers, type ScanFacts } from "./seriesscans";
+  import { cutShort, type Watch } from "./watch";
+  import { fileText, scanMembers, sigmaText, type ScanFacts } from "./seriesscans";
   import { defaultPlotted, type TrendsView } from "./seriestrends";
   import {
     fittingLine, modelText, planText, rangeText, seeds, startedFromAt, walkStart, warningsText,
@@ -80,7 +84,9 @@
   let {
     step = 0,
     steps,
+    corpus = null,
     busy = false,
+    watch = null,
     run = null,
     say = () => {},
     onstep = () => {},
@@ -96,7 +102,12 @@
   }: {
     step?: number;
     steps: readonly Step[];
+    /** the help entries, whose titles say what a reader changed */
+    corpus?: HelpCorpus | null;
     busy?: boolean;
+    /** another process runs the series and this window only looks (WP-2391):
+     *  the list and the settings are read, and nothing here starts a run */
+    watch?: Watch | null;
     /** the run frame, which says whether the run in flight is a series */
     run?: RunState | null;
     say?: Say;
@@ -165,8 +176,12 @@
   const axis = $derived(settings?.x_label ?? "index");
   const span = $derived(spanOf(patterns));
   const sorted = $derived(inOrder(patterns));
-  const running = $derived(busy && run?.run?.kind === "series");
-  const editable = $derived(!busy && !reading);
+  /** `run` describes a run in flight. `busy` says more: it is true for good in a
+   *  window that watches, and while the next run is only asked for. */
+  const inFlight = $derived(watch ? run?.state !== "idle"
+    : run?.state === "running" || run?.state === "cancelling");
+  const running = $derived(inFlight && run?.run?.kind === "series");
+  const editable = $derived(!busy && !reading && !watch);
   const walks = $derived(walksOf(settings?.direction ?? "forward"));
   const rows = $derived(ranOver?.patterns ?? patterns);
   const runDirection = $derived(ranOver?.direction ?? settings?.direction ?? "forward");
@@ -182,7 +197,7 @@
   const ffFit = $derived(ff?.fit ?? null);
   /** the held fit seeds the next run */
   const ffDone = $derived(seeds(ff));
-  const fitting = $derived(busy && run?.run?.kind === "series_first");
+  const fitting = $derived(inFlight && run?.run?.kind === "series_first");
   const heading = $derived(patterns.length
     ? `${patterns.length} file${patterns.length === 1 ? "" : "s"}`
       + (span ? `, ${span[0].toFixed(1)}–${span[1].toFixed(1)}° 2θ` : "") : "");
@@ -226,7 +241,8 @@
         // only a run whose record will be read keeps its list meanwhile: a
         // failed one left the server at the run before it, which is not the
         // list this panel shows
-        const read = run?.run?.status !== "failed";
+        // a watched series leaves what landed, however it ended
+        const read = !!watch || run?.run?.status !== "failed";
         awaiting = read;
         void load(read).finally(() => (awaiting = false));
       }
@@ -252,6 +268,7 @@
       absorb(await api.series() as SeriesSetup);
       failure = "";
       if (setup?.running) await replay();
+      if (setup?.running) await readLanded();
       // while a run is in flight the record is still the run before it
       else if (answer && setup?.has_result) await loadAnswer();
     } catch (error) {
@@ -264,12 +281,34 @@
   async function replay() {
     const { events } = await api.events(0) as { events: EngineEvent[] };
     let p = progress;
-    for (const e of events) p = fold(p, e);
+    // a watching window's buffer holds the runs before this one too
+    const from = watch?.run?.created ?? 0;
+    for (const e of events) if (e.t >= from) p = fold(p, e);
     if (p !== progress) {
       progress = p;
       ran = true;
     }
   }
+
+  /** A watched series' patterns so far, while it runs: its record grows as
+   *  each lands, so Trends and Results fill as the run goes. */
+  async function readLanded() {
+    if (!watch?.run?.landed) return;
+    const id = watch.run.id;
+    try {
+      const payload = await api.seriesResult();
+      if (!running || watch?.run?.id !== id) return;  // its end is read whole
+      answer = answerOf(payload);
+      progress = merged(progress, answer.entries, firstPass);
+      if (!plotTouched) plotted = defaultPlotted(answer);
+    } catch {
+      // nothing has landed yet
+    }
+  }
+  $effect(() => {
+    void watch?.run?.landed;
+    untrack(() => { if (running) void readLanded(); });
+  });
 
   async function loadAnswer() {
     try {
@@ -331,6 +370,10 @@
   /** The server's list becomes this panel's, never merged (WP-1016). */
   function absorb(next: SeriesSetup) {
     setup = next;
+    // the server compares the list with the run's, so a series saved in the
+    // project reads as changed after a reopen too (WP-2376); while a run is
+    // in flight the record is still the run before it, so it is not asked
+    if (next.changed_since_run != null && !next.running) changed = next.changed_since_run;
     patterns = [...next.patterns];
     carryText = next.settings.carry.join(" ");
     heldAsked = null;
@@ -386,7 +429,9 @@
       if (mine === sent) absorb(next);
       else setup = next;
       onstaged();
-      if (ran) changed = true;
+      // the server's comparison where it has a run to compare with
+      if (next.changed_since_run != null) changed = next.changed_since_run;
+      else if (ran) changed = true;
       return true;
     } catch (error) {
       failure = (error as Error).message;
@@ -593,6 +638,8 @@
     if (running) return fittingText(progress, runWalks, firstPass, (i) => rows[i]?.x, axis);
     if (starting) return "Starting…";
     if (awaiting) return "Reading the results…";
+    const short = cutShort(watch, nDone, nFits);
+    if (short) return short;
     if (cancelled) return `Stopped after ${nDone} of ${nFits} fits`;
     if (entries) return `Finished, ${nConverged} of ${rows.length} converged`;
     return "";
@@ -785,7 +832,7 @@
   $effect(() => () => ontrends(null));
 
   /** a finished run is whole, even read by a page that did not follow it */
-  const fraction = $derived(!running && entries && !cancelled ? 1
+  const fraction = $derived(!running && entries && !cancelled && !cutShort(watch, 0, 0) ? 1
     : nFits ? Math.min(1, nDone / nFits) : 0);
 </script>
 
@@ -801,21 +848,30 @@
   {:else if step === 0}
     <div class="body" bind:this={body}>
       <h3>Patterns{#if heading}<span class="nt">{heading}</span>{/if}</h3>
+      {#if watch}
+        {#if setup?.source}<p class="muted">{setup.source}</p>{/if}
+      {:else}
       <div class="field">
-        <input type="file" multiple hidden bind:this={fileInput} onchange={addFiles} />
-        <button class="ghost" disabled={!editable} onclick={() => fileInput?.click()}>Add files…</button>
+        <input type="file" multiple hidden bind:this={fileInput} onchange={addFiles}
+          title="Add pattern files to the series" />
+        <button class="ghost" disabled={!editable} onclick={() => fileInput?.click()}
+          title="Add pattern files to the series">Add files…</button>
         {#if patterns.length}
           <button class="ghost" disabled={!editable || sorted} onclick={sort}
             title={sorted ? `Already in order of ${axis}` : `Put the patterns in order of ${axis}`}
             >Sort by {axisWord(axis)}</button>
         {/if}
       </div>
+      {/if}
+      <!-- why the saved series did not come back, above the list it would
+           have filled (WP-2376; Yue 2026-12-17, question 5: option B) -->
+      {#if setup?.saved_note}<p class="warn saved">{setup.saved_note}</p>{/if}
       {#if patterns.length}
         <div class="list" use:boxed>
         <table class="rows places">
           <thead>
             <tr><th class="r">#</th><th>File</th><th class="r">{axis}</th>
-              <th class="r">Points</th><th class="x"></th></tr>
+              <th class="r">Points</th><th class="r">2θ</th><th>σ</th><th class="x"></th></tr>
           </thead>
           <tbody>
             {#each patterns as p, i (p.upload + ":" + i)}
@@ -823,15 +879,18 @@
                 if (!(ev.target as HTMLElement).closest("input, button")) choose("staged", i, ev); }}>
                 <td class="r num muted">{i + 1}</td>
                 <td class="fname" title={fileText(p)}>{fileText(p)}</td>
-                <td class="r"><input class="num coord" inputmode="decimal" value={xText(p.x)}
+                <td class="r" class:num={!!watch}>{#if watch}{xText(p.x)}{:else}<input class="num coord" inputmode="decimal" value={xText(p.x)}
                   aria-label="{axis} of {p.label}" disabled={!editable}
                   onchange={(ev) => setX(i, ev.currentTarget)}
-                  onpaste={(ev) => pasteX(i, ev)} /></td>
+                  onpaste={(ev) => pasteX(i, ev)}
+                  title="Type this pattern's value. Paste a column to fill the rows below." />{/if}</td>
                 <td class="r num">{p.n_points.toLocaleString("en")}</td>
-                <td class="x"><button class="ib" aria-label="Remove {p.label}" title="Remove from the series"
+                <td class="r num">{rangeText(p.two_theta_range)}</td>
+                <td>{sigmaText(p)}</td>
+                <td class="x">{#if !watch}<button class="ib" aria-label="Remove {p.label}" title="Remove from the series"
                   disabled={!editable} onclick={() => remove(i)}>
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
-                </button></td>
+                </button>{/if}</td>
               </tr>
             {/each}
           </tbody>
@@ -839,6 +898,18 @@
         </div>
         {#if setup?.sigma_mixed}
           <p class="warn">Some files carry esds and some do not, so the series is fitted under two weightings.</p>
+        {/if}
+        <!-- what reading the files changed, before the run (Yue, 2026-12-23) -->
+        <ReadNotes lines={filesNotes(patterns, corpus)} />
+        {#if patterns.some((p) => p.diagnostics?.length)}
+          <details class="notes">
+            <summary title="Show or hide what the reader changed">How the files were read</summary>
+            {#each patterns as p, i (p.upload + ":" + i)}
+              {#each p.diagnostics ?? [] as d, k (k)}
+                <p class="dg"><b>{d.code}</b> {#if !d.message.includes(p.filename)}{p.filename}: {/if}{d.message}</p>
+              {/each}
+            {/each}
+          </details>
         {/if}
         {#each agreementLines(setup?.agreement) as line (line)}
           <p class="warn agree">{line}</p>
@@ -853,7 +924,7 @@
       <div class="field">
         <span class="label">Axis</span>
         <input class="axis" value={axis} disabled={!editable} aria-label="What the series coordinate is called"
-          onchange={(ev) => setAxis(ev.currentTarget)} />
+          onchange={(ev) => setAxis(ev.currentTarget)} title="Name the coordinate, for example Temperature" />
       </div>
       <div class="field">
         <span class="label">Order</span>
@@ -878,7 +949,8 @@
                 if (editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, isHeld(g)); }}>
                 <td class="ck"><input type="checkbox" checked={!isHeld(g)} disabled={!editable}
                   aria-label="Refine {g.label} in each pattern"
-                  onchange={(ev) => setRefined(g, ev.currentTarget.checked)} /></td>
+                  onchange={(ev) => setRefined(g, ev.currentTarget.checked)}
+                  title={isHeld(g) ? `Refine ${g.label} in each pattern` : `Hold ${g.label} in every pattern`} /></td>
                 <td>{g.label}</td>
                 <td class="muted">{groupNote(g)}</td>
               </tr>
@@ -887,12 +959,13 @@
         </table>
       {/if}
       <details class="more" bind:open={moreOpen}>
-        <summary>More settings</summary>
+        <summary title="Show or hide the rest of the settings">More settings</summary>
         <div class="field">
           <span class="label">Carried over</span>
           <input class="carry" value={carryText} disabled={!editable}
             aria-label="Parameters carried from one pattern to the next"
-            onchange={(ev) => setCarry(ev.currentTarget)} />
+            onchange={(ev) => setCarry(ev.currentTarget)}
+            title="List the parameters each pattern takes from the one before" />
         </div>
         <!-- the project's protocol, quoted and never offered here
              (gui/CLAUDE.md § Series): every member is fitted under it -->
@@ -906,24 +979,29 @@
         </div>
         <!-- where the two are edited: the Pattern graph's View menu under
              Refinement (WP-2243 Q8) -->
+        {#if !watch}
         <div class="field">
           <span class="label"></span>
           <button class="link" disabled={busy} onclick={onrefine}
             title="The 2θ range and excluded regions are the project's: set them from the Pattern graph's View menu in the Refinement workflow"
             >Edit in Refinement</button>
         </div>
+        {/if}
       </details>
       {#if failure}<p class="bad">{failure}</p>{/if}
     </div>
+    {#if !watch}
     <div class="foot">
       <!-- First fit is the view's one primary once its step is built; until
            then Run series is, as in the Run step's foot -->
-      <button class:ghost={!firstFitBuilt} disabled={few} onclick={() => onstep(1)}>First fit</button>
+      <button class:ghost={!firstFitBuilt} disabled={few} onclick={() => onstep(1)}
+        title="Go to the First fit step">First fit</button>
       <button class:ghost={firstFitBuilt} disabled={!editable || few} onclick={start}
         title={ffDone ? "The series starts from the first fit"
           : "Run without a first fit: the first pattern starts from the project's values"}>Run series</button>
       <span class="muted">{#if reading}Reading {reading}…{:else if landing}Checking {patterns.length} patterns…{:else if few}Needs two patterns{:else if changed}Changed since the last run{:else}{patterns.length} patterns, {walks === 2 ? "two walks" : "one walk"}{/if}</span>
     </div>
+    {/if}
   {:else if step === 1}
     <div class="body" bind:this={body}>
       {#if !ffPattern || few}
@@ -965,7 +1043,8 @@
       {#if ffDone}
         <button disabled={!editable || few} onclick={start}
           title="The series starts from this fit">Run series</button>
-        <button class="ghost" disabled={!editable || few} onclick={fitFirst}>Fit again</button>
+        <button class="ghost" disabled={!editable || few} onclick={fitFirst}
+          title="Refine the first pattern again with the plan">Fit again</button>
       {:else}
         <button disabled={!editable || few || !ffPattern} onclick={fitFirst}
           title="Refine {ffPattern?.label ?? 'the first pattern'} alone with the plan. The series then starts from this result."
@@ -980,9 +1059,9 @@
     {#if !ran && !entries}
       <div class="body" bind:this={body}><p class="muted empty">Not run yet.</p>
         {#if failure}<p class="bad">{failure}</p>{/if}</div>
-      <div class="foot">
-        <button disabled={!editable || few} onclick={start}>Run series</button>
-      </div>
+      {#if !watch}<div class="foot">
+        <button disabled={!editable || few} onclick={start} title="Fit every pattern in order">Run series</button>
+      </div>{/if}
     {:else}
       <div class="body" bind:this={body}>
         <p class="status">{status}{#if running && !follow}<button class="link follow"
@@ -1039,9 +1118,9 @@
           <button class="ghost" disabled={starting || awaiting || run?.state === "cancelling"} onclick={onstop}
             title="Patterns already fitted keep their results">Stop</button>
         {:else}
-          <button onclick={() => onstep(3)}>See results</button>
-          <button class="ghost" disabled={!editable || few} onclick={start}
-            title="Replaces these results">Run again</button>
+          <button onclick={() => onstep(3)} title="Go to the Results step">See results</button>
+          {#if !watch}<button class="ghost" disabled={!editable || few} onclick={start}
+            title="Replaces these results">Run again</button>{/if}
         {/if}
       </div>
     {/if}
@@ -1049,9 +1128,9 @@
     {#if !answer}
       <div class="body" bind:this={body}><p class="muted empty">{running ? "Running. The results appear when the run ends." : "Not run yet."}</p>
         {#if failure}<p class="bad">{failure}</p>{/if}</div>
-      <div class="foot">
-        <button disabled={!editable || few} onclick={start}>Run series</button>
-      </div>
+      {#if !watch}<div class="foot">
+        <button disabled={!editable || few} onclick={start} title="Fit every pattern in order">Run series</button>
+      </div>{/if}
     {:else}
       {@const a = answer}
       <div class="body" bind:this={body}>
@@ -1106,7 +1185,8 @@
                 <!-- a tick plots the value on Trends; the row is the target too -->
                 <tr onclick={(ev) => { if (!(ev.target as HTMLElement).closest("input")) tick(v.path, !on); }}>
                   <td class="ck"><input type="checkbox" checked={on} aria-label="Plot {g.key === '#fit' ? v.name : pathName(v.path, a)}"
-                    onchange={(ev) => tick(v.path, ev.currentTarget.checked)} /></td>
+                    onchange={(ev) => tick(v.path, ev.currentTarget.checked)}
+                    title={on ? "Take this off the Trends graph" : "Plot this on the Trends graph"} /></td>
                   <td class="vname" title={v.name}>{v.name}{#if v.count < v.n}<span class="nt num">{v.count}/{v.n}</span>{/if}</td>
                   <td class="r num">{v.value}</td>
                 </tr>
@@ -1124,7 +1204,7 @@
         {/if}
         {#if seriesWarnings(a.codes).length}
           <details class="notes">
-            <summary>Warnings across the series</summary>
+            <summary title="Show or hide the warnings">Warnings across the series</summary>
             {#each seriesWarnings(a.codes).slice(0, 8) as c, k (k)}
               <p class="dg"><b>{c.code}</b>{#if c.path}{" "}<span class="muted">{c.path}</span>{/if}: {countText(c)}</p>
             {/each}
@@ -1132,7 +1212,7 @@
         {/if}
         {#if bigSteps.length}
           <details class="notes">
-            <summary>Largest steps between neighbours</summary>
+            <summary title="Show or hide where the values jump most">Largest steps between neighbours</summary>
             <table class="rows">
               <tbody>
                 {#each bigSteps.slice(0, 10) as s, k (k)}
@@ -1148,10 +1228,10 @@
         {/if}
         {#if failure}<p class="bad">{failure}</p>{/if}
       </div>
-      <div class="foot">
+      {#if !watch}<div class="foot">
         <!-- the server writes no export while any run is in flight -->
-        <button class="ghost" disabled={busy} onclick={onsavetable}>Save table…</button>
-      </div>
+        <button class="ghost" disabled={busy} onclick={onsavetable} title="Save the results as a table">Save table…</button>
+      </div>{/if}
     {/if}
   {/if}
 </div>

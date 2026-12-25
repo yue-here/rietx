@@ -78,6 +78,8 @@ vi.mock("../api", () => ({
 import Indexing from "./Indexing.svelte";
 
 let app: any = null;
+/** the steps the panel told the window's undo of (`onedit`) */
+let edits = 0;
 const said: string[] = [];
 const framed: number[] = [];
 let handed: PeaksPayload | null = null;
@@ -96,6 +98,7 @@ const rowsShown = () => [...document.querySelectorAll("table.lines tbody tr")]
   .map((tr) => text(tr.querySelectorAll("td")[1]));
 
 async function boot(step = 0) {
+  edits = 0;
   app = mount(Indexing, { target: document.body, props: {
     step, steps: workflow("index").steps!, say: (_k: string, t: string) => said.push(t),
     onpeaks: (p: PeaksPayload | null) => (handed = p),
@@ -103,6 +106,7 @@ async function boot(step = 0) {
     onstep: (i: number) => steps.push(i),
     onfitgroups: (groups: number[], focused: number | null, total: number) =>
       fits.push({ groups, focused, total }),
+    onedit: () => (edits += 1),
   } });
   await settle();
 }
@@ -170,6 +174,25 @@ describe("the Pick step", () => {
     expect(document.querySelector("table.lines tbody tr")!.classList.contains("sel")).toBe(true);
   });
 
+  it("hands a hovered row's line to the shell, and lights the row the shell names (row 55)", async () => {
+    stored = listed();
+    const seen: Array<number | null> = [];
+    // a pointer on a lens on the Pattern graph names its line: its row lights
+    app = mount(Indexing, { target: document.body, props: {
+      step: 0, steps: workflow("index").steps!, onpeaks: (p: PeaksPayload | null) => (handed = p),
+      get hovered() { return 1; }, set hovered(v: number | null) { seen.push(v); },
+    } });
+    await settle();
+    const rows = () => [...document.querySelectorAll("table.lines tbody tr")];
+    expect(rows().map((r) => r.classList.contains("lit"))).toEqual([false, false, true]);
+    // a pointer on a row names its line to the shell, and leaving takes it back
+    rows()[0].dispatchEvent(new Event("pointerenter"));
+    rows()[0].dispatchEvent(new Event("pointerleave"));
+    rows()[2].dispatchEvent(new Event("pointerleave"));
+    flushSync();
+    expect(seen).toEqual([0, null]);
+  });
+
   it("says a ticked line was used over rietx's flags, and asks before picking again over edits", async () => {
     stored = listed();
     await boot();
@@ -192,6 +215,18 @@ describe("the Pick step", () => {
     expect(document.querySelector(".why")).toBeNull();
   });
 
+  it("leads each note with its own level's word, so an error never says Warning", async () => {
+    // WP-2253: an error was drawn in the error's ink under the word "Warning."
+    stored = { ...listed(), diagnostics: [
+      { level: "info", code: "PEAK_NOTE", message: "Eleven lines are weak." },
+      { level: "warning", code: "PEAK_WARN", message: "Two lines overlap." },
+      { level: "error", code: "PEAK_FAIL", message: "The fit failed." }] } as PeaksPayload;
+    await boot();
+    const words = [...document.querySelectorAll("details.notes .dg .lvl")]
+      .map((el) => [el.getAttribute("data-level"), text(el)]);
+    expect(words).toEqual([["info", "Note."], ["warning", "Warning."], ["error", "Error."]]);
+  });
+
   it("reads an overrule off the stored list, so a reopened project still says it", async () => {
     // WP-2329: the note was a per-session map, lost on a reload; the server
     // serves each row's overruled flags, and a line no longer used says none
@@ -210,7 +245,7 @@ describe("the Pick step", () => {
     expect(text(document.querySelector(".why"))).toContain("the 3 lines you added");
   });
 
-  it("adds a typed line, follows a moved line, and takes both back with ⌘Z", async () => {
+  it("adds a typed line, follows a moved line, and takes both back on the window's undo", async () => {
     stored = listed();
     await boot();
     // the typed add row at the table's foot (row 194): a word for a placeholder
@@ -230,15 +265,19 @@ describe("the Pick step", () => {
     expect(movePeak).toHaveBeenCalledWith(0, 20.3);
     expect(document.querySelector("tr.sel td.num")?.textContent).toContain("20.3040");
     expect(app.canUndo()).toBe(true);
-    // ⌘Z over the plot steps back through the stored lists
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true }));
+    // each edit told the window's undo it pushed a step (rows 117, 236)
+    expect(edits).toBe(2);
+    // the window's ⌘Z steps back through the stored lists, and a step along
+    // the stack is no new step
+    await app.undo();
     await settle();
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true }));
+    await app.undo();
     await settle();
     expect(undoPeaks).toHaveBeenCalledTimes(2);
+    expect(edits).toBe(2);
     expect(rowsShown()).toEqual(["20.1000°", "25.4000°", "31.8000°"]);
-    // a text field keeps its own undo
-    add.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
+    // the panel answers no key of its own: ⌘Z is the window's
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true }));
     await settle();
     expect(undoPeaks).toHaveBeenCalledTimes(2);
   });

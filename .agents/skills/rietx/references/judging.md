@@ -48,8 +48,8 @@ would replace a measurement with an assumption.
 Every tie is recorded as a `set_tie` history node and restored by a checkout, so
 a constrained protocol replays as one. Symmetry outranks a user tie: a
 cell axis the space group already ties and a coordinate behind its site-symmetry
-direction are refused by name rather than silently ignored. A `lebail`/`pawley`
-mode-fixed path is refused too, because the mode already fixes it.
+direction are refused by name rather than silently ignored. A path a `lebail` or
+`pawley` fit holds fixed is accepted, and the tie acts in the next Rietveld fit.
 
 ## Step 12 — the esd trio
 
@@ -59,11 +59,10 @@ and `delta_r_intercept`: a slope above 1 can mean σ is underestimated, or that 
 
 ## Step 13 — the exchange row
 
-An `exchangeable=True` row says a held parameter's signature lies inside the
-fitted span (`r2` → 1) and its fitted partner stands far from its null. `r2`
-cannot say which of the two is physical. The swap is in
-[history](history.md). `identifiability_clause` is `None` when no report was
-built or nothing crossed a comment threshold, never a verdict.
+`r2` → 1 says a held parameter's signature lies inside the fitted span, on a
+right fit as on a wrong one. A partner far from its null beside it says the data
+support a correction, not which of the two it belongs to. The swap is in
+[history](history.md).
 
 ## Step 16 — where the CIF puts the R factors
 
@@ -109,7 +108,9 @@ intensities pinned at zero.
 ## §4b — QPA and the background
 
 `report.background.absorption` gives, per parameter, the share of its column
-the background block can reproduce. A background that is too flexible wins on
+the background block can reproduce. A phase broadened past
+the instrument acts as a second background, so read each phase's size and
+strain first. A background that is too flexible wins on
 Rwp and GoF while it biases B and the scales, and it can drive Biso negative. The too-stiff side has no guard but the off-region numbers (rule 14).
 A large `lebail_gap.ratio` here means the intensity model is wrong, and so are
 the fractions. A P-spline λ tuned by hand on 1.5 or older does not carry over.
@@ -151,8 +152,8 @@ that term quotes each fraction as if the phase were known, which an agent did on
 16 of 48 patterns of a real series. The fractions themselves are the fit's.
 Remove the phase and refit for esds, or run `ref.profile_fraction(data, phase)`
 for a range. A scale that refined to 0.0 keeps its esd, reads `at_bound=True`
-and fires `FLOOR_HIT`, even when `PHASE_UNCONSTRAINED` is silent because the
-scale is the phase's only free parameter. It usually means the phase is absent.
+and fires `FLOOR_HIT`, or `PHASE_UNCONSTRAINED` says so where it fires. It
+usually means the phase is absent.
 
 `profile_fraction` pins each of the phase's free width terms at 12 widths (`axes=`
 names one), refits the rest, and reads the fraction and χ² at each:
@@ -179,7 +180,7 @@ scale, ADPs and texture cannot produce, and the Le Bail gap ratio is 2.9. Phase 
 **done**. A structure determination is **not**: its next move is chemistry, since
 finer profile corrections cannot help.
 
-Disordered guests or solvent in pores (McCusker et al. 1999 §6): take the scale from the high-angle data and `ref.hold` it, find the missing density in a difference Fourier map, add an atom there with free `occ` and a large `biso`, and `ref.unhold` the scale once every guest site is in; `BISO_UNUSUALLY_LARGE` on it is expected. Its electron count depends on that `biso`, a model error no esd carries: check it against an independent loading (TGA, an isotherm).
+Disordered guests or solvent in pores (McCusker et al. 1999 §6): take the scale from the high-angle data and `ref.hold` it, find the missing density with `rx.fourier_maps`, add an atom there with free `occ` and a large `biso`, and `ref.unhold` the scale once every guest site is in; `BISO_UNUSUALLY_LARGE` on it is expected. Its electron count depends on that `biso`, a model error no esd carries: check it against an independent loading (TGA, an isotherm).
 
 ## Microstructure: what a domain size is, and what it is not
 
@@ -224,8 +225,7 @@ and reports it at pattern 0's wavelength, saying so through
 `SIZE_NORMALISED_ACROSS_WAVELENGTHS`. Each pattern's own structure copy
 carries the coefficient it needs; the crystallite behind them is one number.
 
-**`SIZE_UNUSUALLY_SMALL` and `STRAIN_UNUSUALLY_LARGE` flag a coefficient
-outside its usual range, and `BOUND_HIT` or `FLOOR_HIT` on the same path says why it stopped
+**`BOUND_HIT` or `FLOOR_HIT` on a size or strain path says why it stopped
 there:** a width term pinned to a bound is a held value, not a measurement,
 and reads no differently in the table until you check for it.
 

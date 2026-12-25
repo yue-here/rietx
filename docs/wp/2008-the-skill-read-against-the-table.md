@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-11 — ruled slices landed (about 17 600 words cut); the row-by-row sort, the source test and per-file budgets landed; no eval round for now (Yue, 12-11), so the cuts by kind are next
+Milestone: generality · Status: 🔄 2026-12-23 — the series calls have their own index page, `api-series.md`; kind (d) in judging waits on PR #2268, and in history on nothing since #1596 merged
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -106,6 +106,12 @@ and goes through the harness.
 
 ### Inherited
 
+- **2026-12-23, from the merge round: `references/diagnostics-reading.md` is 49 bytes over its
+  budget on `main`** (22 149 B against 22 100 B, `tests/skill_caps.py`). WP-2337's row and PR
+  #2328's each fitted alone, and merged together they pass it. The lint step fails only a pull
+  request that grows the file, so the next one to add a row there fails and has to cut first.
+  PRs #2534, #2513, #2499 and #2103 edit the file today. A cut of 50 B or more here clears it.
+
 - **From WP-2062 (2026-11-30): Yue ruled that the skill gives directions, without the
   supporting evidence, and asked whether it can be trimmed further in general.** Verbatim: "Can't
   we just put the directions in the skill without loads of unused supporting evidence (this is
@@ -154,36 +160,6 @@ and goes through the harness.
   than a row measured on rietx's own data. The issue's open question 1 (make
   the card a recorded `Instrument` provenance field that `summary()` checks)
   is a stored-format change and the maintainer's call.
-- 2026-11-16, from the issue triage (issue #1569): the judging rule "Under a
-  broad hump, hold SNIP" (`references/judging.md:75`, routed from `SKILL.md:87`
-  and from the `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END` row,
-  `references/abstention.md:32`) rests on one synthetic fixture judged on
-  background/truth at the hump (WP-1542), a row measured on rietx's own data.
-  The issue ran the recipe (`w` = 3 FWHM in points, 4-term Chebyshev
-  correction, FCJ) on a synthetic LaB₆ with a broad hump: it passes the rule's
-  own check (0.983 at the hump) and puts La Biso at 0.475(16) against a truth
-  of 0.355, 7.3σ high, where co-refined Chebyshev and P-spline arms read
-  0.369-0.379. On SRM 1976a and FAP every Biso rises under the held curve too.
-  The issue's mechanism: at 3 FWHM the SNIP curve rises under each line's
-  tails, and Biso grows to remove the tail intensity the model lost.
-  `BACKGROUND_ABSORPTION` cannot see it, since the screen sees only the freed
-  background correction, never what the held SNIP curve absorbed. Checked
-  against the tree at bc77a934e with the issue's own harness, synthetic arm
-  only: La Biso 0.4749(163) held against 0.3789(158) co-refined,
-  `worst_absorption` 0.0111; the real patterns were not re-run, and a larger
-  `w` was not tried against Biso. The issue proposed three changes: the rule's
-  evidence names a structural check (Biso against truth) beside
-  background/truth, and says meanwhile that the held SNIP biases Biso up at 3
-  FWHM; the abstention row stops naming the held SNIP as the fallback; one
-  docstring sentence that `worst_absorption` does not see a held curve.
-  **Ruled by Yue, 2026-11-16 (decisions walk, decision 1):** withdraw the
-  "under a broad hump, hold SNIP" recipe everywhere now (`judging.md:75`,
-  `SKILL.md:87`, the `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END` row of
-  `abstention.md`); the recipe becomes a co-refined background; add the
-  docstring sentence that the absorption screen cannot see a held curve. The
-  three changes are therefore ruled; PR #1630 (merged 2026-11-17) carries
-  them out. WP-2017's row Q (the held SNIP not re-measured on PbSO₄ and #726)
-  stays the measurement twin.
 
 ## Non-goals
 
@@ -244,6 +220,157 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 - `docs/milestones/generality.md`; WP-1330, 1338, 1905, 1985; `tests/skill_caps.py`.
 
 ## Handover log
+
+- **2026-12-23 (2nd entry)** — The skill's magnetic page is now two. What an agent needs to move a
+  magnetic structure between programs has a page of its own, `references/magnetic-interchange.md`,
+  and `references/magnetic.md` keeps the refinement. The text moved as it stood. PR #2063 (Michael
+  Gaultois), which Yue approved on 2026-12-07, merged on 2026-12-23 through #2561. Entry from that
+  merge round, docs only (PR #2567). *Left:* `SKILL.md`'s §7j row still names `magnetic.md` alone. The first page
+  points to the second, so the row waits until the body has 48 bytes to give. No task moves.
+
+- **2026-12-23** — An agent about to fit one pattern now loads a shorter list of rietx's calls.
+  The calls that take several patterns, a warm-started chain or one joint fit, moved to a page
+  of their own, which the skill names in its row for ramps, sweeps and joint fits. The list had
+  34 bytes left under its size cap, so every pull request adding a public name failed a test.
+  It has 4 592 now, and the cap did not move. Written by a ghostshift runner, outside this WP's
+  tasks and spending no eval round, which Yue holds (his 2026-12-20 ruling below).
+  *Done*: a `series` entry in `make_api_index.py`'s `TECHNIQUES` renders
+  `references/api-series.md`: `refine_sequential`, `SequentialRefinement`, `refine_joint`,
+  `JointRefinement` (+ `report`), `SeriesResult` (+ four methods) and `SeriesEntry`. The body's
+  §9b row and `series.md` name the page. `api.md`'s history section points at it, and so does
+  `api-tof.md`, since several banks are one joint fit. The manual's API pages follow the same
+  selection, so these calls moved to its techniques page. WP-2025 and WP-2026 are told.
+  *Measured* (bytes): `api.md` 38 966 to 34 408, `api-series.md` new at 5 313, `api-tof.md`
+  2 547 to 2 618, the body 16 837 to 16 877 against 17 000, `series.md` 18 651 to 18 707.
+  *Settled by Claude* under WP-1920's ruling of 2026-10-11 (`api-series.md` is the next page)
+  and `make_api_index.py`'s criterion, a routed shape: which names go. Room left under the cap
+  by each seam, before a pointer: chain and joint fit 4 553 (chosen); the section "Series,
+  history, projects" as it stood 3 590, which parts `refine_sequential` from its result; that
+  section with the series results 6 315; history, projects and `CancelToken` 1 796; indexing
+  1 847, or 2 409 with the peak verbs §10 calls; the fit report 2 785, which §4 reads on every
+  fit. A blind `decision-check` picked the same seam as a clear call: a one-pattern session uses
+  the history verbs, so they stay.
+  *Gotchas*: a pointer in `tof.md` put seven stacked magnetic pull requests 28 B over that
+  file's budget, so the generated `api-tof.md` carries it.
+  A conflict in an `api*.md` is settled by regenerating: merge `make_api_index.py`, then
+  `python docs/skill/make_api_index.py && rietx skill --install . --copy`.
+  *Trial merges*, regenerated and re-synced, over the four skill test files: #1642 260 passed
+  (`api.md` 34 505), the seven-PR stack 267 passed (34 408), #2464 260 passed (34 425). #2464
+  is the only one of the three that conflicts, in `api.md`. With both in, the body is 16 989 B,
+  11 B under its budget, so the next body row pays with a cut.
+  *Gates* (Windows, py3.12, `[dev]`): the fast selection 20 327 passed, 619 skipped, 31 xfailed
+  in 22 min 22 s, on the pushed tree less this entry's text; no test added. The skill, manual and
+  record tests 581 passed, 6 skipped. CI's lint steps are clean, Vale included (local 3.32.0; CI
+  pins 3.24.0). `tests.reader_output` exits 0. `/code-review high` found nothing. No full suite:
+  no fitted number can move. No agent has run on the split pages.
+  *Next*: unchanged. Kind (d) in `judging.md` and `history.md` waits on PR #2268;
+  #2116 and #1596 have merged. The next cut of `api.md` has no seam yet: history alone frees 710 B.
+  PR: #2559.
+
+- **2026-12-20 (ruling)** — Ruled by Yue, 2026-12-20: "hold off on 2008". The baseline
+  `eval_skill` round (task 1) stays unfunded, as he ruled on 2026-12-11. Issue #920 waits on
+  the same spend. The model-watch workflow opened it to ask for a skill-eval run on the new
+  Haiku ID, `claude-haiku-5-5`, and that run is an `eval_skill` round too. No task box
+  changes. Yue gave the ruling in a ghostshift close-out session; a ghostshift runner
+  recorded it. PR: #2430.
+
+- **2026-12-20** — The skill's file on batches of fits no longer repeats what the package
+  says about an unseen candidate phase, or about a code that fires across a batch. Its two
+  rows of that kind now point at the diagnostic's own fields. They keep the traps the
+  package does not state: sort an unseen candidate as "not testable", bound each
+  candidate's cell, and change the model or the plan when a code fires on most fits. The
+  file lost about 300 bytes. The other two files named for this step wait on open PRs. No
+  agent has run on the shorter text, under Yue's 12-11 ruling of no eval round.
+  Written by a ghostshift runner.
+  *Done* (task 3, kind (d), one file): `references/batch.md` rows 9c.2 and 9c.18, 6 684 B to
+  6 388 B, 1 093 to 1 038 words (`wc -w`; the commit body's 1 012 is wrong). 9c.2 points at
+  `PHASE_UNCONSTRAINED`'s `message` and `where`, keeps the screen's sort and the cell-bound
+  trap, and drops the wall-clock figures from before the hold existed. 9c.18 keeps
+  `rx.diagnostics_summary`, the refit trap and the `BOUND_HIT` example. What a code on most
+  fits means is in that verb's docstring and in `api-batch.md`. Both rows keep a short
+  evidence tag, because `batch.md` declares tagged rows and `test_skill.py` requires one per
+  row; the 2026-11-30 inherited ruling allows a short source tag in place of numbers.
+  `UNSOURCED_CLAIMS["batch.md"]` 3 to 2. `REFERENCE_BUDGETS["batch.md"]` 7 300 to 7 000 B
+  (the new size plus 600 B, rounded up, as its comment says). Mirrors re-synced with
+  `rietx skill --install . --copy`.
+  *Pruned*: the inherited held-SNIP item (issue #1569). PR #1630 carried it out, and no
+  skill file names the recipe. The `model_dump` item still holds (`api.md:13`) and stays.
+  *Review* (a fresh Opus reviewer, given both versions, the package's texts and the
+  message's source, not the author's reading): two must-fix items, both applied. The
+  cell-bound trap ("never let the batch walk it") had gone, while the file's lead line
+  still says 9c.2 decides how the fits are set up. And the row named `d.explanation` for
+  what was held, where the fit's own names are in `message` and `where`. Wording fixes
+  applied: a pointer to `api-batch.md` that pointed back at 9c.18, "such a code" with its
+  antecedent inside a parenthesis, the 9c.35 cross-reference, and "a missing fraction"
+  beside a floored scale. Declined: cutting the `diagnostics_summary` sentence as a
+  restatement of its docstring, since it is the row's entry point for an agent that has not
+  opened `api-batch.md`.
+  *Code review* (`/code-review high --fix`): no important findings, nothing fixed.
+  *Generality*: not dispatched. The branch leaves `_audit.py` alone, and each kept trap is
+  the old rows' (the cell bound is 9c.35's and the old 9c.2's).
+  *Measured* (Windows 11, `[dev]`, Python 3.12): skill, CLI, claims, surface and
+  docs-consistency tests, 314 passed and 1 skipped; `tests.skill_caps` and
+  `tests.skill_surface` exit 0; ruff clean; Vale 0 errors; `tests.reader_output` exit 0.
+  The fast suite did not run here, since no code path moved and the branch adds no tests;
+  CI runs it.
+  *Waiting*: `judging.md` (open PRs #2116 and #2268 edit it) and `history.md` (#1596). Every
+  other file with kind (d) rows is edited by an open PR too: `diagnostics.md`,
+  `diagnostics-indexing.md`, `diagnostics-projects.md`, `diagnostics-reading.md`,
+  `neutron.md`, `numbers.md`, `surprises.md` and `SKILL.md`. `magnetic.md` is Mike's.
+  *Next*: kind (d) in `judging.md` once #2116 and #2268 merge, and in `history.md` once
+  #1596 does, each checked blind against the package's texts as here. Then `diagnostics.md`
+  once #2136 merges.
+  PR: #2419.
+
+- **2026-12-19** — The skill's file on abstentions no longer repeats what the package already
+  says. Each diagnostic now carries its own explanation, and each refusal its own message, so
+  the file keeps only what those texts leave out: a field to read, a verb to call, or a trap.
+  It fell from 4 337 to about 1 950 words. A fresh reviewer read the old and new rows against
+  the package's own texts and found three things the cut lost or got wrong; all three are back.
+  No agent has run on the shorter text, under Yue's 12-11 ruling of no eval round.
+  Written by a ghostshift runner.
+  *Done* (task 3, kind (d), one file): `references/abstention.md`, 26 765 B to 12 983 B. A
+  lead line says `d.explanation` and an error's message carry the meaning. Thirteen codes whose
+  explanation holds everything share one row, so each still has its backticked mention. The
+  other rows keep what the package's text does not name: `CONSTRAINT_ACTIVE` after the `lm`
+  refit, `discriminating_two_theta`, `lebail.rwp`, `search_complete`, `held_reach`, the QPA
+  support fields, `check_rigid_bodies` and `released_arm`. The eight Z-matrix and turn
+  refusals share one row, since each message names its `hold`, `untie` or `tie_equal` call.
+  The four gate rows keep their meaning and their "do not". `(Measured: …)` evidence inside
+  the rewritten rows went; the four kind (c) rows (`BACKGROUND_ORDER_AT_CAP`,
+  `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END`, `INDEX_BUDGET_EXHAUSTED`, and the PONKCS row's
+  measurement) and the vocabulary rows (`NO_PHASES`, `cell_mass_calibration`) are untouched.
+  `diagnostics.md`'s `STRAIN_UNUSUALLY_LARGE` row pointed at the threshold here; it now says
+  the message states it (refine.py prints it). `UNSOURCED_CLAIMS["abstention.md"]` 31 to 14,
+  and its `REFERENCE_BUDGETS` entry 26 900 to 13 600 B.
+  *Review* (a fresh Opus reviewer, given both versions, the `help.explain` texts and the
+  source, not the author's reading): three must-restore items, all applied. `PHASE_UNCONSTRAINED`
+  had lost two traps no package text states: a converged status or good Rwp does not cover
+  held values, and drawn calculated peaks do not contradict the hold. The image-overlap row
+  said "twice" where the factor is the site-symmetry order. `check_rigid_bodies` "raises" was
+  wrong; it returns a warning. Optional items applied: the condition under which
+  `reindex_or_recheck_cell` survives abstention, "do not add a phase" on a flank row, and the
+  `disorder_group` fix attributed to IMAGE_OVERLAP alone. Optional items declined: the
+  two-phase variable sentence (the `held_reach` line covers it), the occupancy-sum exemption
+  (a docstring, not a message), "fix the template, never the threshold", the peak-shift clause
+  under 2 nm, the flank action "free asymmetry or width", and J in `TEXTURE_NOT_POSITIVE`.
+  *Code review* (`/code-review high --fix`): one finding, fixed. The `INDEX_MULTIPLE_SOLUTIONS`
+  row named `lebail.rwp`, a field WP-2062 renamed `pawley`. Its sibling, the
+  `INDEX_VALIDATION_FAILED` row of `diagnostics-indexing.md`, had `lebail.rwp` and
+  `lebail.diagnostics`, and is fixed too. No other skill row names the old field.
+  *Generality*: not dispatched. The branch leaves `_audit.py` alone, and no row states a rule
+  the old text did not; the two restored traps are the old row's words.
+  *Measured* (macOS arm64, `[dev]`, main merged in at 3bd726b2a): the fast selection, 18 885
+  passed, 582 skipped, 31 xfailed. The branch adds no tests; the skill, CLI, claims, surface
+  and docs-consistency tests gave 314 passed, 1 skipped.
+  *Not done*: kind (d) elsewhere. `diagnostics.md` (28 rows; the trim settled 12-12) and
+  `diagnostics-indexing.md` (34 rows) are left because open PRs edit them (#2136 and #1596),
+  and a cut now would conflict with both. `SKILL.md`'s 15 rows are the body's. Smaller sets
+  sit in `judging.md`, `history.md`, `batch.md`, `neutron.md`.
+  *Next*: kind (d) in `judging.md`, `history.md` and `batch.md` (about 700 words), one file a
+  commit, each checked blind against `help.explain` and the messages as here. Then
+  `diagnostics.md` once #2136 merges. `magnetic.md` is Mike's.
+  PR: #2394.
 
 - **2026-12-12** — The trim of references/diagnostics.md goes ahead without a separate yes from Yue: settled by Claude under Yue's rulings of 2026-11-30, 2026-12-09 and 2026-11-04, checked blind, 2026-12-12. Limits: uncontested rows only, each read by a fresh reviewer; the HIGH_CORRELATION row stays; four rows that #2136 made wrong get their level words fixed when #2136 lands. (PR #2193)
 - **2026-12-11** — the eval round, docs only, recorded by a cloud session. **Ruled by Yue,

@@ -487,7 +487,7 @@ $\delta\varphi \leftarrow 0$. About one axis that composition is addition,
 so the chart moves by a translation and the esd of $\delta\varphi$ is the
 esd of $\varphi$.
 
-A body's *shape* is a hypothesis the data can reject. `Refinement.check_rigid_bodies` releases each body's atoms as free coordinates held near the template by soft restraints, each riding hydrogen tied to its parent, and compares the two fits on the data χ² alone, by Hamilton's R-factor ratio test {cite}`hamilton1965` and by ΔBIC {cite}`schwarz1978`, both at the effective sample size of the serially correlated residual. It warns (`RIGID_BODY_MISFIT`) only when both reject the body, and names the template bonds the released fit moved.
+A body's *shape* is a hypothesis the data can reject. `Refinement.check_rigid_bodies` releases each body's atoms as free coordinates held near the template by soft restraints, each riding hydrogen tied to its parent, and compares the two fits on the data χ² alone, by Hamilton's R-factor ratio test {cite}`hamilton1965` and by ΔBIC {cite}`schwarz1978`, both at the effective sample size of the serially correlated residual. It reports the p-value, ΔBIC and how far the released fit moved each template bond and angle, and leaves the judgement to you.
 
 A hydrogen in a body rides with it, at a tabulated length from its parent atom
 that depends on what the data measure: the SHELXL riding defaults for X-ray
@@ -885,5 +885,29 @@ derived-quantity esds of {eq}`est-derived` at $\sigma = w = 1$; a scale leaking
 that far would multiply every reported bond esd by $\sqrt{c_w}$. And $c_w = 0$
 silences the rows without deleting them, so the row count the agreement
 statistics exclude cannot move part-way through a plan.
+
+A joint fit over patterns $h$ with weights $w_h$ holds each restraint once per
+quantity it restrains. A restraint on the shared structure is a prior on that
+structure and no pattern's measurement, so its rows enter once, from pattern 0,
+with no pattern weight. A restraint that reads a per-pattern parameter (a zero
+shift, a per-pattern cell) restrains a different quantity in each pattern, so
+each pattern holds its own row, scaled with that pattern's data:
+
+```{math}
+:label: par-restraint-weight-joint
+
+S \;=\; \sum_h w_h \bigl(S_{y,h} + c_w\, S_{G,h}\bigr) \;+\; c_w\, S_G^{\mathrm{shared}},
+```
+
+{source}`rietx.optimize.least_squares._joint_restraint_layout`
+
+with $S_{y,h}$ pattern $h$'s data rows, $S_{G,h}$ its per-pattern restraint rows
+and $S_G^{\mathrm{shared}}$ the shared ones counted once. Counted once per
+pattern, a shared restraint would weigh $N$ times against the data; carrying no
+$w_h$, a per-pattern one would pull pattern $h$ as the single fit does at
+restraint weight $1/w_h$. With both rules each pattern's own term
+$w_h (S_{y,h} + c_w S_{G,h})$ has the single fit's minimum, and one pattern
+fitted twice at $w_h = \tfrac12$ is the single fit (decided in #1492's review,
+2026-11-13).
 
 A parameter held to a function of each pattern's coordinates has its own chapter, {ref}`par-parametric-section`.

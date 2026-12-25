@@ -167,6 +167,9 @@ def test_a_formula_on_a_cubic_edge_carries_the_two_it_ties(ref):
     (lambda r: r.tie(B_BISO, "vars.thD", expression="thD"), "not both"),
     (lambda r: r.tie(B_BISO, expression="thD", scale=2.0), "into the expression"),
     (lambda r: r.tie(B_BISO), "needs a source"),
+    (lambda r: r.tie(B_BISO, expression=f"2 * {LA_BISO}"),
+     r"add_variable\('biso', value\).*tie\('phases\.0\.atoms\.0\.biso', 'vars\.biso'\)"),
+    (lambda r: r.tie(B_BISO, expression="2 * vars.thD"), "write thD, the variable's own"),
     (lambda r: r.tie(B_BISO, expression="thD *"), "operand"),
     (lambda r: r.tie("phases.0.atoms.1.occ", expression="0 - thD / 1000"),
      "outside its bounds"),
@@ -358,7 +361,7 @@ def test_a_linear_formula_meets_the_matrix_tie_to_rounding(ref):
 def test_a_debye_formula_recovers_its_temperature_within_two_esd():
     """WP-2118's acceptance: a nonlinear formula's variable, recovered."""
     ref = rx.Refinement(*perturbed_models())
-    ref.add_variable("thD", 800.0, vary=False, min=200.0, max=3000.0)
+    ref.add_variable("thD", 800.0, min=200.0, max=3000.0)       # left to the plan
     ref.tie(B_BISO, expression=debye_text(300.0))
     result = ref.fit(synthesize_at(300.0, 7), plan=PLAN)
     _plot(result, "debye")
@@ -380,10 +383,12 @@ def test_a_variable_no_stage_frees_is_named_with_what_follows_it():
     """WP-2101, ruled 2026-11-19: a plan frees a single fit's variable only where a
     stage names it, so without the ``vars.*`` stage the formula and the linear tie
     both follow a start the data never moved.  One warning names the variable,
-    its start and its followers; a variable nothing follows is not named."""
+    its start and its followers; a variable nothing follows is not named.  Both
+    are left to the plan: one set to refine is refused by a plan that frees it at
+    no stage (WP-2341)."""
     ref = rx.Refinement(*perturbed_models())
-    ref.add_variable("thD", 800.0, vary=True, min=200.0, max=3000.0)
-    ref.add_variable("spare", 1.0, vary=True)
+    ref.add_variable("thD", 800.0, min=200.0, max=3000.0)
+    ref.add_variable("spare", 1.0)
     ref.tie(B_BISO, expression=debye_text(300.0))
     ref.tie(LA_BISO, "vars.thD", scale=1e-3)
     result = ref.fit(synthesize_at(300.0, 7),
@@ -403,11 +408,12 @@ def test_a_variable_no_stage_frees_is_named_with_what_follows_it():
 
 def test_a_held_variable_is_not_named_and_an_unheld_fixed_one_still_is():
     """WP-2101, ruled by the maintainer 2026-11-19, option (a): a hold says the
-    start is meant, so the warning leaves a held variable out.  A variable at
-    ``vary=False`` without a hold is no such statement and is still named."""
+    start is meant, so the warning leaves a held variable out.  A variable left
+    to the plan is no such statement and is still named.  Since WP-2341 a hold
+    is the setting ``vary=False``, so only a variable left to the plan is named."""
     ref = rx.Refinement(*perturbed_models())
-    ref.add_variable("thD", 800.0, vary=False, min=200.0, max=3000.0)
-    ref.add_variable("k", 1e-3, vary=False)
+    ref.add_variable("thD", 800.0, min=200.0, max=3000.0)
+    ref.add_variable("k", 1e-3)
     ref.tie(B_BISO, expression=debye_text(300.0))
     ref.tie(LA_BISO, expression="k * 500")
     assert ref.hold("vars.thD") == ["vars.thD"]
@@ -451,3 +457,57 @@ def test_the_topas_writer_refuses_a_formula_rather_than_writing_zero(ref):
     ref.tie(B_BISO, expression=debye_text(300.0))
     with pytest.raises(ValueError, match=f"{B_BISO} follows the formula"):
         from_structure(ref.structure, free=ref)
+
+
+def _mnf2_pattern():
+    """MnF2 (magnetic group 136.499) at 2.4 Å with its Mn moment at 4.6 μ_B on
+    a flat background of 5, one Gaussian noise draw of width √y."""
+    from tests.test_magnetic_width import _mnf2
+
+    def models(moment):
+        structure = rx.Structure(phases=[_mnf2()])
+        structure.phases[0].scale.value = 0.02
+        structure.phases[0].atoms[0].moment.crystalaxis_z.value = moment
+        ins = rx.Instrument.constant_wavelength_neutron(2.4)
+        ins.profile.u.value, ins.profile.w.value = 0.05, 0.02
+        ins.profile.x.value = 0.05
+        return structure, ins
+
+    tt = np.arange(8.0, 140.0, 0.05)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    y = np.asarray(rx.Refinement(*models(4.6), history=False).predict(blank)) + 5.0
+    y = y + np.random.default_rng(1).normal(size=y.size) * np.sqrt(np.maximum(y, 1.0))
+    return models, PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+
+
+@pytest.mark.parametrize("target, start, moment", [
+    ("phases.0.atoms.0.moment.dof0", 4.0, 4.0),
+    ("instrument.background.c0", 6.0, 4.6),
+])
+def test_a_formula_refines_what_a_linear_tie_refines(target, start, moment):
+    """Issue #2511: ``expression="a"`` and ``source="vars.a"`` say the same
+    thing, so they reach the same value and the same esd.  Under the formula
+    the moment and every background coefficient kept their start values, with
+    no esd and no diagnostic: their Jacobian columns read the coefficient off
+    C, where a formula's row is empty."""
+    models, data = _mnf2_pattern()
+
+    def fit(**how):
+        structure, ins = models(moment)
+        ref = rx.Refinement(structure, ins, history=False)
+        ref.set_vary("phases.*.atoms.*.moment.dof*", None)    # left to the plan
+        ref.add_variable("a", start, vary=True)
+        ref.tie(target, **how)
+        result = ref.fit(data, telemetry=False, plan=rx.RefinementPlan(stages=[
+            rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+            rx.Stage("a", ["vars.a"])]))
+        rows = {p.path: p for p in result.parameters}
+        return rows["vars.a"], rows[target]
+
+    linear, linear_row = fit(source="vars.a")
+    formula, formula_row = fit(expression="a")
+    assert abs(linear.value - start) > 5 * linear.stderr
+    assert formula.value == pytest.approx(linear.value, abs=1e-2 * linear.stderr)
+    assert formula.stderr == pytest.approx(linear.stderr, rel=1e-3)
+    assert formula_row.value == pytest.approx(linear_row.value, abs=1e-2 * linear.stderr)
+    assert formula_row.stderr == pytest.approx(linear_row.stderr, rel=1e-3)

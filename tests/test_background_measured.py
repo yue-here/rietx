@@ -150,12 +150,12 @@ def _plot(result, stem):
 # the schema
 # ----------------------------------------------------------------------
 def test_the_default_is_the_form_this_package_already_had():
-    """Declaring nothing must be ``bkg_file("f.xy")``: one, held, unbounded
-    below by nothing at all."""
+    """Declaring nothing must be ``bkg_file("f.xy")``: one, left to the plan
+    (WP-2341), unbounded below by nothing at all."""
     bkg = BackgroundFixedPlusChebyshev(fixed_two_theta=[10.0, 20.0],
                                        fixed_intensity=[100.0, 90.0])
     assert bkg.scale.value == 1.0
-    assert bkg.scale.vary is False
+    assert bkg.scale.vary is None
     assert bkg.scale.min == 0.0
     assert bkg.fixed_sigma is None and bkg.fixed_source is None
 
@@ -575,8 +575,7 @@ def test_the_scale_is_not_screened_against_the_block_it_belongs_to():
     ``background_absorption`` selected its targets by suffix, and this path ends
     in ``.scale``.  A background parameter screened against the background block
     is a column projected onto a span containing it: R² = 1.00, exactly, on
-    every fit that frees the scale, and ``BACKGROUND_ABSORPTION`` firing to say
-    the background can reproduce the background.  ``extra_peak_absorption``
+    every fit that frees the scale: the background can reproduce the background.  ``extra_peak_absorption``
     carried a copy of the same line, so both are now one anchored function.
     """
     data, blank, structure, ins = synthetic_blank_case()
@@ -587,7 +586,7 @@ def test_the_scale_is_not_screened_against_the_block_it_belongs_to():
     assert SCALE_PATH not in screened
     assert all(p.startswith("phases.") for p in screened)
     assert "phases.0.scale" in screened
-    assert not any(d.code == "BACKGROUND_ABSORPTION" for d in result.diagnostics)
+    assert max(screened.values()) < 0.25, screened
 
 
 @pytest.mark.xdist_group("measured-background")
@@ -621,7 +620,7 @@ def test_a_preset_plan_frees_the_scale():
     globs = [g for stage in stages for g in stage.turn_on]
     assert "instrument.background.*" in globs
 
-    _d, _s, _i, table, _m = _state(vary_scale=False)
+    _d, _s, _i, table, _m = _state(vary_scale=None)
     assert SCALE_PATH not in table.free_paths
     table.set_vary(["instrument.background.*"], True)
     assert SCALE_PATH in table.free_paths
@@ -710,33 +709,8 @@ def test_a_free_scale_costs_a_parameter_in_the_scan():
 
 def test_a_stage_spec_reaches_the_scale_by_name():
     """The other direction: a caller who wants only the scale can say so."""
-    _d, _s, _i, table, _m = _state(vary_scale=False)
+    _d, _s, _i, table, _m = _state(vary_scale=None)
     before = set(table.free_paths)
     spec = StageSpec(name="blank", turn_on=[SCALE_PATH])
     table.set_vary(list(spec.turn_on), True)
     assert set(table.free_paths) - before == {SCALE_PATH}
-
-
-def test_the_absorption_remedies_hold_a_measured_blank_never_an_estimate():
-    """A held curve has no free columns, so holding an estimate silences the
-    BACKGROUND_ABSORPTION screen without testing for the bias (#1657 round 3).
-    The three texts that hand the remedy to a reader name a measured blank;
-    the diagnostic's is read off the Diagnostic a fit builds from the guard's
-    finding, the string the reader gets."""
-    from rietx.help import DIAGNOSTIC_HELP
-    from rietx.refine import _guard_diagnostics
-    from rietx.report.apply import RECIPES
-    from rietx.strategy.staged import GuardFinding, GuardReport
-
-    guard = GuardReport(background_correlations=[
-        GuardFinding.background_absorption("phases.0.atoms.1.biso", 0.97)])
-    (diagnostic,) = _guard_diagnostics(guard)
-    assert diagnostic.code == "BACKGROUND_ABSORPTION"
-    suggestion = diagnostic.suggestion
-    help_text = DIAGNOSTIC_HELP["BACKGROUND_ABSORPTION"].description
-    note = RECIPES["decrease_background_flexibility"].note
-    assert "hold a measured blank fixed" in help_text
-    assert "hold a measured blank additively" in " ".join(note.split())
-    assert suggestion.endswith("or hold a measured blank additively.")
-    for text in (help_text, note, suggestion):
-        assert "hold an estimated" not in " ".join(text.split())

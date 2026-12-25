@@ -41,6 +41,54 @@ The `state` column says whether each run is still going:
 | `abandoned` | the run says it is running, but no process is writing it, as after a crash |
 | `unknown` | this machine cannot tell, for example because the run was written on another host |
 
+## Watch one project in the GUI
+
+```console
+$ rietx gui --watch my_sample.rex
+```
+
+This opens the GUI's own window on a project another process refines.
+The graphs, the parameters, the history, the Console and the report follow each stage as it finishes.
+You can start it first: the window waits until the project exists.
+
+The window changes nothing in the project.
+The controls that edit the model or start a run are absent or greyed.
+
+In the History tab, `Show` draws an earlier step in every panel, and `Compare` lays its curve over the one on screen.
+The graph and its key call the curve by that step's number.
+The window then stays at that step while new ones arrive, and `Back to live` follows the newest again.
+Where the other process has changed a value since its last fit, the curve is called `Current values`.
+`Stop` asks first, then stops the fit as below.
+`Open a working copy` starts an ordinary GUI window on a copy of the project as it stands.
+
+The report is recomputed from the history, which keeps each parameter's esd and no covariance.
+The window computes the covariance again, so distances and phase fractions have the esds the fit gave them.
+It shows no table of correlations.
+A fit made without a project is followed in its folder, as below.
+
+## Watch a series, a batch or a fit with no project
+
+```console
+$ rietx gui --watch .
+```
+
+Give `--watch` a folder in place of a project, and the window follows the newest run recorded there.
+It finds the runs a fit leaves in `.rietx/runs/` when it is started from that folder.
+A fit started with `telemetry=` writes into that folder instead, and the window reads runs there too.
+
+A series opens on the Series workflow's own graphs.
+`Patterns` lists each file, its place in the order and its axis value, with the script that gave them.
+`Run` fills as each pattern lands.
+`Trends` plots the values and esds of the patterns that have landed, and `Map` shows every pattern's counts and the difference of the fitted ones.
+A row draws that pattern with its fit.
+All of it stays after the series ends, is stopped or crashes.
+
+Any other run shows its name, its state and the curve of its last finished stage.
+A joint fit records no curve.
+
+A series run inside a project's `live/` folder is shown in that project's window, under `Series`.
+It records its values and no curves, so `Pattern` and `Map` are empty there.
+
 ## Stop a fit from the page
 
 A `running` run has a stop button, which asks you to confirm.
@@ -53,6 +101,7 @@ The stage in flight is abandoned: it records no history node, and the model goes
 
 Only a run being written on this machine can be stopped.
 `rietx watch --read-only` serves the same page without the stop button.
+Use it on a computer you share, because the page asks for no key and anyone with an account there can open it ({ref}`watch-access`).
 
 ## Stop a fit from your own code
 
@@ -95,6 +144,22 @@ The kinds are `fit_start` and `fit_end`, `stage_start` and `stage_end`, and `eva
 Read `data` with `.get`, because a later version of rietx may add fields to a kind.
 A cancelled fit's `fit_end` carries no statistics.
 An exception raised in your function stops the fit, since the function is yours.
+
+## Draw the fit as it runs
+
+To draw the curve and the atoms while the fit runs, pass `events=rietx.history.EventStream(callback=draw, preview=True)`.
+Each accepted `eval` then reaches `draw` with a `preview` key beside `data`.
+`preview["two_theta"]` and `preview["y_calc"]` are arrays on the grid the stage fits.
+On a time-of-flight bank the grid is `preview["tof"]`, in µs, as `RefinementResult.tof` is.
+`preview["values"]` holds every parameter that can move in the stage, by its path, with the atom coordinates and lattice parameters as absolute values.
+On a magnetic fit the moment components are not among them, because they are refreshed only when a stage commits (issue #1626).
+So `draw` needs no second refinement and no `predict()` call, which compiles a model on every frame.
+In a Le Bail fit, `y_calc` uses the intensities extracted before the stage's solve, so it moves when the stage ends and they are extracted again.
+
+The preview reaches your function and nothing else.
+The file you name, the run directory and `progress=` write the same lines with it on and off.
+Copy an array you keep after `draw` returns.
+`preview=True` without a callback raises `ValueError`, and so does a joint fit given one.
 
 ## Switch recording off
 

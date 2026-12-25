@@ -1,0 +1,12 @@
+nac scale plan f=1.0 sf=1.0 converged rwp 0.13969 chi2 28.0585 n 20 stages ['scale_bkg', 'zero', 'cell', 'profile_w', 'profile', 'biso'] refit None
+nac scale flags f=1.0 sf=1.0 converged rwp 0.13969 chi2 28.0585 n 20 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'displacement', 'final'] refit None
+nac scale plan f=1.001 sf=1 converged rwp 0.13969 chi2 28.0585 n 20 stages ['scale_bkg', 'zero', 'cell', 'profile_w', 'profile', 'biso'] refit None
+nac scale flags f=1.001 sf=1 converged rwp 0.13969 chi2 28.0585 n 20 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'displacement', 'final'] refit None
+nac scale plan f=1.0 sf=30.0 converged rwp 0.13969 chi2 28.0585 n 20 stages ['scale_bkg', 'zero', 'cell', 'profile_w', 'profile', 'biso'] refit None
+nac scale flags f=1.0 sf=30.0 converged rwp 0.13969 chi2 28.0585 n 20 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'displacement', 'final'] refit None
+nac scale plan f=1.0 sf=0.03333333333333333 converged rwp 0.13969 chi2 28.0585 n 20 stages ['scale_bkg', 'zero', 'cell', 'profile_w', 'profile', 'biso'] refit None
+nac scale flags f=1.0 sf=0.03333333333333333 converged rwp 0.13969 chi2 28.0585 n 20 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'displacement', 'final'] refit None
+nac cell plan f=1.0 sf=1.0 converged rwp 0.09317 chi2 12.4846 n 24 stages ['scale_bkg', 'zero', 'cell', 'profile_w', 'profile', 'biso'] refit None
+nac cell flags f=1.0 sf=1.0 converged rwp 0.09317 chi2 12.4846 n 24 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'displacement', 'final'] refit None
+nac cell plan f=1.001 sf=1 converged rwp 0.09317 chi2 12.4846 n 24 stages ['scale_bkg', 'zero', 'cell', 'profile_w', 'profile', 'biso'] refit None
+nac cell flags f=1.001 sf=1 converged rwp 0.09317 chi2 12.4846 n 24 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'displacement', 'final'] refit None

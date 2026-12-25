@@ -559,14 +559,14 @@ def _write_shim_episode(tmp_path: Path, *, include_report: bool,
                         include_trajectory: bool | None = False,
                         max_calls: int = 8,
                         condition: str | None = None,
-                        license_placement: str = "summary",
+                        license_placement: str | None = None,
                         include_execution: bool = True) -> Path:
     """An episode dir plus its **sibling** marker (PROTOCOL.md 2.0: the
     workspace carries no condition bit).  ``include_trajectory=None`` omits
     the key — the malformed-marker case, which the shim must refuse rather
     than guess (the 1.0 single-switch compatibility read died with the
-    relocation).  The 2.2 projection keys default to the status-quo shape,
-    exactly as an archived marker reads through the shim's ``.get``."""
+    relocation).  ``license_placement`` is written only when given: no marker
+    has carried it since the placement arm retired."""
     edir = tmp_path / "ES"
     edir.mkdir(exist_ok=True)
     (edir / "episode.json").write_text(json.dumps({
@@ -578,10 +578,11 @@ def _write_shim_episode(tmp_path: Path, *, include_report: bool,
         "protocol_version": bf.PROTOCOL_VERSION,
         "condition": condition or ("surface" if include_report else "off"),
         "include_report": include_report,
-        "license_placement": license_placement,
         "include_execution": include_execution,
         "max_calls": max_calls,
     }
+    if license_placement is not None:
+        marker["license_placement"] = license_placement
     if include_trajectory is not None:
         marker["include_trajectory"] = include_trajectory
     (tmp_path / "ES.condition.json").write_text(json.dumps(marker),
@@ -602,30 +603,32 @@ def _stub_response():
             "trajectory": [{"stage": "scale_bkg", "rwp": 0.2}]}
 
 
-def _firing_report():
-    """A stub report whose identifiability round-trips through the package
-    schema and fires the exchange clause, its summary carrying the exact
-    appended substring (``"\\n" + clause`` — report/__init__.py) and one
-    execution-stamped action: the delivered shape both 2.2 projections act
-    on.  Returns ``(report, clause)``."""
-    from rietx.report import identifiability_clause
-    from rietx.report.schemas import ExchangeFinding, IdentifiabilityEvidence
+#: the identifiability sentence as the 2.2 round's package wrote it, cut to
+#: the parts the miners read.  Frozen: no live package writes it
+ARCHIVED_CLAUSE = (
+    "Fitted instrument.zero_shift = 0.0317 stands 63σ from 0 but is "
+    "exchangeable with the held instrument.geometry.sample_displacement "
+    "(R² = 0.9977). A χ² gap of ≥ 10% means the data has chosen.")
 
-    evidence = IdentifiabilityEvidence(chi2_reduced=3.49, exchanges=[
-        ExchangeFinding(
-            held="instrument.geometry.sample_displacement", r2=0.9977,
-            partner="instrument.zero_shift", partner_null=0.0,
-            partner_value=0.0317, partner_esd=0.0005,
-            partner_significance=63.0, exchangeable=True)])
-    clause = identifiability_clause(evidence)
-    assert clause is not None
+
+def _firing_report():
+    """A delivered report as the 2.2 round recorded it: a firing exchange, its
+    sentence on the summary's last line and one execution-stamped action.
+    Returns ``(report, clause)``.  A plain dict, because the archived shape is
+    what the scorer and the grid read and no live schema holds it."""
     return {
         "layer1_available": True,
-        "identifiability": evidence.model_dump(mode="json"),
-        "summary": "3 misfit regions; the top 3 carry 90% of χ².\n" + clause,
-        "suggested_actions": [{"kind": "add_impurity_phase",
+        "identifiability": {"chi2_reduced": 3.49, "exchanges": [{
+            "held": "instrument.geometry.sample_displacement", "r2": 0.9977,
+            "partners": {}, "partner": "instrument.zero_shift",
+            "partner_null": 0.0, "partner_value": 0.0317,
+            "partner_esd": 0.0005, "partner_significance": 63.0,
+            "exchangeable": True}]},
+        "summary": ("3 misfit regions; the top 3 carry 90% of χ².\n"
+                    + ARCHIVED_CLAUSE),
+        "suggested_actions": [{"kind": "refine_biso",
                                "confidence": 0.9, "execution": "advice"}],
-    }, clause
+    }, ARCHIVED_CLAUSE
 
 
 def test_shim_merges_overlay_and_forces_condition(tmp_path, monkeypatch):
@@ -721,23 +724,22 @@ def test_shim_delivers_exactly_what_the_condition_declares(
     """The round-2 failure mode that would silently make a withheld arm a
     delivered one: the condition sets both halves on the *request* (so the
     package never builds one it withholds) and pops both from the response
-    (so a package default cannot put one back).  The 2.2 projections ride
-    the same meta-test: every condition's delivered shape — clause location
-    and ``execution`` presence — must match its declaration, both ways."""
+    (so a package default cannot put one back).  The 2.2 execution projection
+    rides the same meta-test: every condition's delivered shape must match
+    its declaration, both ways."""
     spec = bf.CONDITIONS[condition]
     edir = _write_shim_episode(tmp_path, include_report=spec.report,
                                include_trajectory=spec.trajectory,
                                condition=condition,
-                               license_placement=spec.license_placement,
                                include_execution=spec.execution)
-    report, clause = _firing_report()
+    report, _clause = _firing_report()
     seen = {}
 
     def stub(request):
         seen.update(request)
         full = _stub_response()          # always offers both halves...
-        full["report"] = report          # ...with a firing clause and an
-        return full                      # execution-stamped action
+        full["report"] = report          # ...with an execution-stamped
+        return full                      # action
 
     monkeypatch.setattr("tests.eval_report_agent.run_refine.run_request", stub)
     response = run_episode(edir)
@@ -745,11 +747,7 @@ def test_shim_delivers_exactly_what_the_condition_declares(
     assert seen["report_trajectory"] is spec.trajectory
     assert ("report" in response) is spec.report
     assert ("trajectory" in response) is spec.trajectory
-    stats = response["result"]["statistics"]
-    want_statline = spec.report and spec.license_placement == "statistics"
-    assert ("identifiability_clause" in stats) is want_statline
     if spec.report:
-        assert (clause in response["report"]["summary"]) is not want_statline
         delivered_exec = any(
             "execution" in a
             for a in response["report"]["suggested_actions"])
@@ -759,8 +757,7 @@ def test_shim_delivers_exactly_what_the_condition_declares(
     assert ("report" in logged["response"]) is spec.report
     assert ("trajectory" in logged["response"]) is spec.trajectory
     assert "include_trajectory" not in logged     # no echo (PROTOCOL.md 2.0)
-    assert "license_placement" not in logged      # the 2.2 keys neither
-    assert "include_execution" not in logged
+    assert "include_execution" not in logged      # the 2.2 key neither
 
 
 def test_shim_requires_both_switches_in_the_marker(tmp_path, monkeypatch):
@@ -777,110 +774,24 @@ def test_shim_requires_both_switches_in_the_marker(tmp_path, monkeypatch):
 
 
 # ----------------------------------------------------------------------
-# shim: the 2.2 projections (PROTOCOL.md 2.2)
+# shim: the 2.2 execution projection (PROTOCOL.md 2.2)
 # ----------------------------------------------------------------------
 
 
-def test_shim_moves_the_clause_beside_the_statistics(tmp_path, monkeypatch):
-    """The ``"statistics"`` placement is a *move*, byte-exact: the rendered
-    clause lands as ``result.statistics["identifiability_clause"]`` and its
-    appended substring leaves the summary — one copy, one location, and the
-    log carries the same shape the agent saw."""
-    report, clause = _firing_report()
+def test_shim_refuses_the_retired_placement_arm(tmp_path, monkeypatch):
+    """The placement arm moved a sentence the package no longer writes, so a
+    marker asking for it is refused before a fit, never run as status quo."""
     edir = _write_shim_episode(tmp_path, include_report=True,
                                condition="report_stat",
                                license_placement="statistics")
-    stub = _stub_response()
-    stub["report"] = report
-    monkeypatch.setattr("tests.eval_report_agent.run_refine.run_request", lambda request: stub)
-    response = run_episode(edir)
-    assert response["result"]["statistics"]["identifiability_clause"] == clause
-    assert response["report"]["summary"] == "3 misfit regions; the top 3 carry 90% of χ²."
-    logged = json.loads(
-        (edir / "calls.jsonl").read_text(encoding="utf-8").splitlines()[0])
-    assert (logged["response"]["result"]["statistics"]
-            ["identifiability_clause"] == clause)
-    assert clause not in logged["response"]["report"]["summary"]
 
+    def stub(request):  # pragma: no cover - must not be reached
+        raise AssertionError("a retired arm reached the runner")
 
-def test_shim_placement_mismatch_fails_the_call_loudly(tmp_path, monkeypatch):
-    """A summary that does not carry the rendered clause's exact substring
-    is a projection the shim cannot apply: the call fails with a named code
-    (the registration invalidates the cell), never a silent fallback — and
-    the record logs the failure as a spent, non-refused call."""
-    report, _clause = _firing_report()
-    report["summary"] = "Rwp=0.0100 GoF=1.00; 3 regions"  # clause absent
-    edir = _write_shim_episode(tmp_path, include_report=True,
-                               condition="report_stat",
-                               license_placement="statistics")
-    stub = _stub_response()
-    stub["report"] = report
-    monkeypatch.setattr("tests.eval_report_agent.run_refine.run_request", lambda request: stub)
+    monkeypatch.setattr("tests.eval_report_agent.run_refine.run_request", stub)
     response = run_episode(edir)
     assert response["ok"] is False
-    assert response["error"]["code"] == "PLACEMENT_PROJECTION_MISMATCH"
-    logged = json.loads(
-        (edir / "calls.jsonl").read_text(encoding="utf-8").splitlines()[0])
-    assert logged["refused"] is False
-    assert logged["response"]["ok"] is False
-
-
-def test_shim_projection_is_a_checked_noop_on_the_shipped_field(
-        tmp_path, monkeypatch):
-    """WP-1108 shipped the placement: ``build_report`` writes the summary's
-    clause into ``result.statistics`` too, so a real response reaches the
-    projection with the field already present and equal.  The injection is a
-    no-op and the excision still constructs the round's *moved* shape — the
-    package ships the copy, the arm delivered one copy in one location.
-    (The package side of this equivalence is pinned by
-    ``test_fitreport_layers.py::
-    test_a_serialized_answer_delivers_the_license_beside_the_numbers``.)"""
-    report, clause = _firing_report()
-    edir = _write_shim_episode(tmp_path, include_report=True,
-                               condition="report_stat",
-                               license_placement="statistics")
-    stub = _stub_response()
-    stub["report"] = report
-    stub["result"]["statistics"]["identifiability_clause"] = clause
-    monkeypatch.setattr("tests.eval_report_agent.run_refine.run_request", lambda request: stub)
-    response = run_episode(edir)
-    assert response["result"]["statistics"]["identifiability_clause"] == clause
-    assert clause not in response["report"]["summary"]
-
-
-def test_shim_refuses_a_shipped_field_that_disagrees(tmp_path, monkeypatch):
-    """A shipped ``statistics.identifiability_clause`` that is not the
-    re-rendered clause is the render/excise mismatch one surface over: the
-    package and the projection disagreeing about the sentence invalidates
-    the cell by the same named code, never a silent overwrite."""
-    report, _clause = _firing_report()
-    edir = _write_shim_episode(tmp_path, include_report=True,
-                               condition="report_stat",
-                               license_placement="statistics")
-    stub = _stub_response()
-    stub["report"] = report
-    stub["result"]["statistics"]["identifiability_clause"] = "another sentence"
-    monkeypatch.setattr("tests.eval_report_agent.run_refine.run_request", lambda request: stub)
-    response = run_episode(edir)
-    assert response["ok"] is False
-    assert response["error"]["code"] == "PLACEMENT_PROJECTION_MISMATCH"
-    assert "WP-1108" in response["error"]["message"]
-
-
-def test_shim_placement_is_inert_without_a_clause(tmp_path, monkeypatch):
-    """No firing clause, nothing to move: the ``"statistics"`` arm delivers
-    the response unchanged — the key is absent, never null (a writerless
-    claim, the WP-1076 rule)."""
-    edir = _write_shim_episode(tmp_path, include_report=True,
-                               condition="report_stat",
-                               license_placement="statistics")
-    stub = _stub_response()
-    stub["report"] = {"layer1_available": True, "identifiability": None,
-                      "summary": "Rwp=0.0100 GoF=1.00; 3 regions"}
-    monkeypatch.setattr("tests.eval_report_agent.run_refine.run_request", lambda request: stub)
-    response = run_episode(edir)
-    assert "identifiability_clause" not in response["result"]["statistics"]
-    assert response["report"]["summary"] == "Rwp=0.0100 GoF=1.00; 3 regions"
+    assert response["error"]["code"] == "CONDITION_RETIRED"
 
 
 def test_shim_strips_execution_when_the_condition_says_so(tmp_path,
@@ -897,7 +808,7 @@ def test_shim_strips_execution_when_the_condition_says_so(tmp_path,
     monkeypatch.setattr("tests.eval_report_agent.run_refine.run_request", lambda request: stub)
     response = run_episode(edir)
     actions = response["report"]["suggested_actions"]
-    assert actions == [{"kind": "add_impurity_phase", "confidence": 0.9}]
+    assert actions == [{"kind": "refine_biso", "confidence": 0.9}]
 
 
 # ----------------------------------------------------------------------
@@ -992,20 +903,17 @@ def test_conditions_are_delivery_only_plus_the_baseline():
     """The 2.0 axis is delivery alone: the 1.1 instruction arms
     (``prompt``/``both``) are retired — round 2 measured zero bootstrap
     calls under §9 — so no condition quotes anything beyond §5/§6.  The 2.2
-    projection arms move response *shape*, never delivery: each differs from
-    ``report`` on exactly one projection, and neither touches a withheld or
-    trajectory-bearing arm."""
+    execution arm moves response *shape*, never delivery, and a retired arm
+    is not one a round can be built with."""
     axes = {(c.report, c.trajectory) for c in bf.CONDITIONS.values()}
     assert axes == {(False, False),   # off
-                    (True, False),    # report, report_stat, report_noexec
+                    (True, False),    # report, report_noexec
                     (True, True)}     # surface
     assert all(set(c.sections) <= {"5.", "6."}
                for c in bf.CONDITIONS.values())
-    projected = {name: (c.license_placement, c.execution)
-                 for name, c in bf.CONDITIONS.items()
-                 if (c.license_placement, c.execution) != ("summary", True)}
-    assert projected == {"report_stat": ("statistics", True),
-                         "report_noexec": ("summary", False)}
+    projected = [name for name, c in bf.CONDITIONS.items() if not c.execution]
+    assert projected == ["report_noexec"]
+    assert not set(bf.RETIRED_CONDITIONS) & set(bf.CONDITIONS)
     for name in projected:
         spec = bf.CONDITIONS[name]
         assert spec.report and not spec.trajectory
@@ -1132,19 +1040,19 @@ def test_synthetic_selection_never_pays_for_a_real_dataset(tmp_path,
 
 
 def _cell(runs: Path, condition: str, model: str, eid: str, card_calls,
-          answer, *, marker_condition=None):
+          answer, *, marker_condition=None, license_placement="summary"):
     edir = runs / f"{condition}__{model}" / eid
     edir.mkdir(parents=True)
     (edir / "calls.jsonl").write_text(
         "".join(json.dumps(c) + "\n" for c in card_calls), encoding="utf-8")
     (edir / "answer.json").write_text(json.dumps(answer), encoding="utf-8")
-    spec = bf.CONDITIONS[marker_condition or condition]
+    spec = (bf.CONDITIONS | bf.RETIRED_CONDITIONS)[marker_condition or condition]
     (edir.parent / f"{eid}.condition.json").write_text(json.dumps({
         "protocol_version": bf.PROTOCOL_VERSION,
         "condition": marker_condition or condition,
         "include_report": spec.report,
         "include_trajectory": spec.trajectory,
-        "license_placement": spec.license_placement,
+        "license_placement": license_placement,   # as the 2.2 round wrote it
         "include_execution": spec.execution,
         "prompt_sections": list(spec.sections),
         "max_calls": bf.MAX_CALLS,
@@ -1287,7 +1195,8 @@ def test_grid_audits_the_projections_where_the_marker_declares_them(
 
     # marker says statistics; the delivered calls never carried the key
     _cell(runs, "report_stat", "sonnet", "N1",
-          [_call(report=_firing_report()[0])], answer)
+          [_call(report=_firing_report()[0])], answer,
+          license_placement="statistics")
     # marker says summary; the statline leaked in anyway
     leaked_report, leaked_clause = _firing_report()
     leaked = _call(report=leaked_report)

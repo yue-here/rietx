@@ -113,10 +113,16 @@ def test_at_two_k_off_the_lattice_real_vectors_still_need_complex_amplitudes():
         assert _rank(_fields([basis], (0, 0, Q))) == basis.free_real_amplitudes
 
 
-@pytest.mark.parametrize("group, k", [("P 21 21 21", (H, H, H)), ("P 4 c c", (0, 0, H))])
-def test_candidate_amplitudes_are_independent_on_a_pseudoreal_irrep(group, k):
-    """``free_amplitudes`` is the rank of the configurations it parameterises."""
-    found = isotropy.candidates(group, GENERAL, k, cell=np.diag([5.0, 6.0, 7.0]))
+@pytest.mark.parametrize("group, k, cell", [("P 21 21 21", (H, H, H), (5.0, 6.0, 7.0)),
+                                            ("P 4 c c", (0, 0, H), (5.0, 5.0, 7.0))])
+def test_candidate_amplitudes_are_independent_on_a_pseudoreal_irrep(group, k, cell):
+    """``free_amplitudes`` is the rank of the configurations it parameterises.
+
+    Each group gets a cell of its own system: ``diag(5, 6, 7)`` under P 4 c c
+    breaks a = b by 20 % and is refused (``cell=`` is read as the group's cell,
+    ``tests/test_stated_parent_cell.py``).
+    """
+    found = isotropy.candidates(group, GENERAL, k, cell=np.diag(cell))
     assert len(found.candidates) > 0
     for candidate in found.candidates:
         flat = candidate.configurations.reshape(candidate.free_amplitudes, -1)

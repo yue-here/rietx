@@ -18,6 +18,8 @@ Every number a reader checks looks better, so the report measures the effect dir
 
 A background too stiff leaves smooth misfit between the peaks.
 Layer 0's regions are peak clusters, so that misfit lands in no region and no attribution reaches it.
+An amorphous hump, a missing broad phase and line tails wider than the drawn profile leave the same numbers, so the report gives them with no suggestion.
+The difference curve tells them apart: tails decay away from each line on both sides, and a hump ignores where the lines are.
 
 [How flexible a background should be](../concepts/parameters.md#how-flexible-a-background-should-be) explains the trade between the two.
 
@@ -60,6 +62,37 @@ On the NAC Rietveld fit the pair reads 0.0933 against 0.1108, at a background sh
 The worst absorption is 0.014, on `phases.0.atoms.0.biso`.
 The stiff side is the live one: χ²<sub>red</sub> 2.50 at d = 0.40 over 12 275 off-region channels, which carry 11 % of χ² that no region covers.
 
+## Where the residual is structured
+
+Three functions read where a fit's residual has structure, and how large it is in counts.
+You call each on a result when you want it.
+The report never prints them.
+Each takes a constant-wavelength `RefinementResult` and reads only its stored curves and ticks, so it costs no refit.
+
+| Function | Answers with | Reads as |
+|---|---|---|
+| `rietx.report.structured_residual(result)` | the largest moving Σz/√n at 0.3°, 1°, 3° and 10° within each contiguous fitted run, each with the white-noise 99 % point at the same run lengths; the signed sum over the first and last 1° and 3° of each run; Σz/√N over the pattern | where the residual runs one way: each window gives its span, its mean residual in counts and as a share of the background, and the share of its channels on a peak |
+| `rietx.report.background_bulge(result)` | every stretch where the fitted background rises above its own lower convex hull, at least four line widths wide: its height over the hull as a share of the hull, its width and its share of the background's counts | a broad hump the background took up, such as a capillary's or an amorphous phase's scattering |
+| `rietx.report.replica_scan(result)` | for each isolated line at least 20σ high, the largest one-sided Δχ² for a copy of the model's own line shifted by 0.3 to 2.5 FWHM, with a Monte Carlo p value, the offset as Δd/d and the copy's amplitude as a share of the line | whether the residual on a line has the shape of a second, shifted line |
+
+Read the span and the effect, and not the size of Σz/√n.
+On the public standards in the test data, the 10° scale sits 4.5 to 7 times above its null on every pattern that is long enough to scan.
+On FAP, its largest window covers 43-53° at +29 % of the background, and 99 % of that window is on peaks, which points at the line shape.
+On the 11-BM LaB₆ capillary pattern, the bulge reads 45.6 % above the hull at 29.5°, 31° wide, holding 18.5 % of the background's counts.
+
+A window mostly on peaks is a line-shape misfit, and its share of the background is the wrong unit there.
+"On a peak" means that the model's net line stands at least 1σ above the background at that channel.
+
+The scan also carries the spreads that χ²<sub>red</sub> and the Durbin-Watson d have under a correct model, √(2/(N − P)) and 2/√N.
+At 12 000 channels the first is 0.013, so χ²<sub>red</sub> = 1.1 is already about 8 spreads from 1.
+Where σ is the counting fallback √y, Σz/√N on a perfect fit is not 0.
+It reads Σ 1/(2√y)/√N, carried beside it as `sum_z_counts_offset`, because weights from the observed counts pull a least-squares fit about one count low per channel.
+
+The replica count from one pattern cannot tell a second component from the instrument's own line shape.
+On the single-phase standards in the test data, more than half the isolated lines carry a shifted copy of themselves, at a median of 1 % to 6 % of the line.
+Run the same scan on a calibration standard measured on the same instrument and compare the two tables.
+The scan does not see an asymmetry of 0.01 or a relative split of 3 × 10⁻⁴.
+
 ## Esds and identifiability
 
 `FitReport.identifiability` is an `IdentifiabilityEvidence`, or `None` for a result with no channels.
@@ -101,16 +134,17 @@ An exchange asks whether a parameter you held could be absorbed by the ones you 
 | `ExchangeFinding.held` | the held parameter's dot-path | the subject |
 | `ExchangeFinding.r2` | the block projection R² of its column onto the span of the free columns, measured at fit time | high means its effect is available elsewhere |
 | `ExchangeFinding.partners` | dot-path → loading of that reconstruction over the free parameters | which refined parameters would absorb it |
-| `ExchangeFinding.partner` | the most-loaded partner that has a null value | `None` when no partner has one, and the row can then never be exchangeable |
+| `ExchangeFinding.partner` | the most-loaded partner that has a null value | `None` when no partner has one, and the row then has no significance half |
 | `ExchangeFinding.partner_null` | that null value | where the partner does nothing: 0 for the zero shift, the specimen displacement, the transparency and the two capillary offsets |
 | `ExchangeFinding.partner_value`, `ExchangeFinding.partner_esd` | the partner's fitted value and esd | |
 | `ExchangeFinding.partner_significance` | \|value − null\| / esd | how far the partner moved from doing nothing, in its own esds |
-| `ExchangeFinding.exchangeable` | true when `r2` and `partner_significance` both clear their thresholds in `rietx.report.schemas` | the field to branch on; the data cannot then say which of the two is the physical cause |
 
-Both halves are required.
+Read the two numbers together.
 `ExchangeFinding.r2` alone is a property of the design matrix over the sampled range, and is high on clean fits too: 0.999945 on both a fixture with a planted displacement and its clean reference.
-A reproducible column says nothing until the partner has moved significantly from its null.
-The summary speaks only for the rows where `exchangeable` is true.
+On the displaced fixture the partner stood 128 esds from its null, and on the clean one 1.6.
+With both numbers high, the data support a correction and this fit does not say which of the two parameters it belongs to.
+`rietx.report.compare_rivals` fits each alone, with the other at its null, and gives the ratio of the two χ².
+Do not free both in one fit, because the pair then trades freely.
 
 ## The Le Bail gap
 
@@ -121,19 +155,19 @@ It is `None` outside Rietveld mode, because a Le Bail or Pawley fit already is t
 | Field | Is | Reads as |
 |---|---|---|
 | `LeBailGap.rwp_rietveld` | the fit's own Rwp | |
-| `LeBailGap.rwp_lebail` | Rwp after `n_cycles` of Le Bail intensity partitioning at the converged values | not a Le Bail fit: background, cell, zero and profile are all held, only the per-reflection intensities move, seeded flat, and no refinement runs; the description the positions and profile alone support |
-| `LeBailGap.ratio` | `rwp_rietveld` over `rwp_lebail` | the statistic; neither Rwp is one on its own |
-| `LeBailGap.n_cycles` | the partitioning cycles run, 5 | the measurement's own setting |
+| `LeBailGap.rwp_lebail` | Rwp of a Le Bail intensity partition at the converged values, once that Rwp has settled | not a Le Bail fit: background, cell, zero and profile are all held, only the per-reflection intensities move, seeded flat, and no refinement runs; the description the positions and profile alone support |
+| `LeBailGap.ratio` | `rwp_rietveld` over `rwp_lebail` | the statistic; neither Rwp is one on its own. It stopped within 0.5 % of its settled value on every pattern traced |
+| `LeBailGap.n_cycles` | the cycles the partition ran, a Newton iteration counting as one | a cost, 2 on LaB₆ and over 100 where hundreds of reflections overlap |
+| `LeBailGap.settled` | whether the partition met its stop under the cap of a Le Bail stage, `lebail_cycles` | `False`: the ratio may be far below its settled value; `None` on a report saved before the partition had a stop |
 
 A ratio well above 1 means the partition, free to reassign every intensity, removes most of the misfit.
 Every line is then indexed and the profile is right, and the intensity model is what is wrong: the structure, the contents or the occupancies.
 Phase identification is then safe at any absolute Rwp.
-On a synthetic LaB₆ fixture with a guest scatterer in the data and not in the model, the ratio is 2.89.
+On a synthetic LaB₆ fixture with a guest scatterer in the data and not in the model, the ratio is 2.82.
 On the position and profile controls it is at most 1.00: 0.99 on the converged fit, and 1.00 with a 0.05° zero-point shift or with the cell 200 ppm off.
 A wrong cell or zero displaces the partition's peaks as much as the model's, so the gap stays flat and cannot be mistaken for a position error.
 A ratio near 1 says the intensities are not where the remaining misfit lives, and does not say the fit is good.
 
-The summary quotes the gap when the ratio is notable.
 The IUCr guidelines say a structure-free fit's Rwp is the best profile fit the data allow, and a Rietveld Rwp should approach it {cite}`mccusker1999`.
 The gap measures that distance instead of leaving it to the reader.
-On the NAC Rietveld fit it reads 0.0933 against 0.0806 over five cycles, a ratio of 1.16.
+On the NAC Rietveld fit it reads 0.0933 against 0.0806, a ratio of 1.16.

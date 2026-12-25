@@ -112,6 +112,11 @@ jobs:
           uv pip install --python /tmp/lite/bin/python -r docs/lite/requirements.txt
           /tmp/lite/bin/python docs/lite/build.py --wheels docs/lite/wheels --ref HEAD \
             --rietx-wheel dist/rietx-*.whl --out site/lite
+      # Last, so it reaches every tree built above (docs/analytics.py).  Not on a
+      # fork, whose readers would be reported to rietx.org's counter.
+      - name: Add the visit counter to every page
+        if: github.repository == 'yue-here/rietx'
+        run: .venv/bin/python docs/analytics.py site
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site

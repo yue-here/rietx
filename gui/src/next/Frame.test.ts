@@ -10,7 +10,11 @@ const PROJECT = { path: "/tmp/fap.rex", name: "fap", doc: { mode: "rietveld", ui
 let project: any = PROJECT;
 let run: any = { state: "idle", run: {} };
 let fit: any = null;
+/** the person's stored settings, `GET /api/settings`'s `ui` */
+let settingsUi: any = {};
 const patchSettings = vi.fn(async (_ui: unknown) => ({}));
+const patchProject = vi.fn(async (patch: any) => ({
+  ...project, doc: { ...project.doc, ui: { ...project.doc.ui, ...(patch.ui ?? {}) } } }));
 const cancel = vi.fn(async () => ({ state: "cancelling", run: {} }));
 const report = vi.fn(async (): Promise<any> => ({ report: {
   summary: "One region holds most of the misfit.", rwp: 0.1, gof: 1.5, attribution: [],
@@ -23,8 +27,10 @@ const applyAction = vi.fn(async (kind: string, _paths?: string[]) => ({
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; },
   api: {
-    settings: async () => ({ ui: {} }),
+    agentView: () => {},
+    settings: async () => ({ ui: settingsUi }),
     patchSettings: (ui: any) => patchSettings(ui),
+    patchProject: (patch: any) => patchProject(patch),
     version: async () => ({ package_version: "9.9.9" }),
     project: async () => {
       if (!project) throw Object.assign(new Error("none"), { code: "NO_PROJECT" });
@@ -59,6 +65,7 @@ vi.mock("../lib/stream", async (original) => ({
 }));
 
 import Frame from "./Frame.svelte";
+import { numberFormat } from "../lib/prefs.svelte";
 
 let app: ReturnType<typeof mount> | null = null;
 
@@ -68,8 +75,8 @@ async function boot() {
   flushSync();
 }
 
-function key(k: string) {
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: true, bubbles: true }));
+function key(k: string, more: KeyboardEventInit = {}) {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: true, bubbles: true, ...more }));
   flushSync();
 }
 
@@ -78,6 +85,7 @@ const byLabel = (label: string) =>
 
 beforeEach(() => {
   project = PROJECT;
+  settingsUi = {};
   run = { state: "idle", run: {} };
   fit = null;
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -96,7 +104,7 @@ describe("the top bar", () => {
     const bar = document.querySelector("header.topbar")!;
     const names = [...bar.querySelectorAll("button")].map(
       (b) => b.getAttribute("aria-label") ?? b.textContent!.replace(/\s+/g, " ").trim());
-    expect(names).toEqual(["Hide the graphs", "Refinement", "fap▾", "Settings", "Hide the model"]);
+    expect(names).toEqual(["Hide the graphs", "Refinement", "fap", "Settings", "Hide the model"]);
     expect(bar.textContent).not.toContain("rietx");
   });
 
@@ -109,15 +117,20 @@ describe("the top bar", () => {
     expect(byLabel("Show the console")!.disabled).toBe(true);
   });
 
-  it("frames the start screen with no project, without the wordmark or the version", async () => {
+  // Yue, 2026-12-17: "it's okay to have the lockup and the version number on
+  // the start screen", amending the 2026-11-10 ruling as WP-2214 row 213 read it
+  it("frames the start screen with no project, headed by the lockup and the version", async () => {
     project = null;
     await boot();
     const start = document.querySelector('section[aria-label="Start"]')!;
     expect(start).not.toBeNull();
     expect(document.querySelector('section[aria-label="Graphs"]')).toBeNull();
     expect(start.textContent).toContain("New project…");
-    expect(start.textContent).not.toContain("9.9.9");
-    expect(start.querySelector(".wordmark")).toBeNull();
+    const brand = start.querySelector(".left .brand")!;
+    expect(brand.querySelector('[role="img"][aria-label="rietx"] svg[viewBox="0 0 32 32"]')).not.toBeNull();
+    expect(brand.textContent).toContain("Version 9.9.9");
+    // above New project…, as the prototype draws it
+    expect(brand.nextElementSibling!.textContent).toBe("New project…");
   });
 });
 
@@ -125,16 +138,42 @@ describe("the panels", () => {
   it("hide from their toggles and their keys, and never both sides at once", async () => {
     await boot();
     expect(document.querySelector('section[aria-label="Graphs"]')).not.toBeNull();
-    key("1");
+    key("b");
     expect(document.querySelector('section[aria-label="Graphs"]')).toBeNull();
     expect(byLabel("Hide the model")!.disabled).toBe(true);
-    key("2");
+    key("∫", { altKey: true, code: "KeyB" });
     expect(document.querySelector('section[aria-label="Model"]')).not.toBeNull();
     byLabel("Show the graphs")!.click();
     flushSync();
-    key("2");
+    key("∫", { altKey: true, code: "KeyB" });
     // hidden, never unmounted: the Parameters panel keeps its pending edits
     expect(document.querySelector('section[aria-label="Model"]')!.classList.contains("gone")).toBe(true);
+  });
+
+  // ⌃1 on a Mac and Alt+1 elsewhere, as VS Code's, and jsdom may be either
+  const tab = (n: number, shiftKey = false) => {
+    const mac = /Mac/.test(navigator.platform);
+    key(String(n), { code: `Digit${n}`, metaKey: false, ctrlKey: mac, altKey: !mac, shiftKey });
+  };
+  const picked = (list: string) => document.querySelector(
+    `[role=tablist][aria-label="${list}"] [role=tab][aria-selected=true]`)?.textContent?.trim();
+
+  it("pick a tab by its place, the graphs then the model, and the bottom's with Shift", async () => {
+    await boot();
+    tab(3);
+    expect(picked("Graphs")).toBe("Background");
+    tab(7);
+    expect(picked("Model")).toBe("Plan");
+    tab(2, true);
+    expect(picked("Console, history and report")).toMatch(/^History/);
+    tab(2, true);
+    expect(document.querySelector('section[aria-label="Console, history and report"]')).toBeNull();
+    // a tab whose panel is hidden brings it back
+    key("b");
+    expect(byLabel("Show the graphs")).not.toBeNull();
+    tab(1);
+    expect(picked("Graphs")).toBe("Pattern");
+    expect(byLabel("Hide the graphs")).not.toBeNull();
   });
 
   it("show the bottom panel from the status bar and ⌘J, hidden at first", async () => {
@@ -146,6 +185,116 @@ describe("the panels", () => {
     expect(bottom()).not.toBeNull();
     key("j");
     expect(bottom()).toBeNull();
+  });
+
+  it("open at the widths the project keeps, and keep a reset with it (row 251)", async () => {
+    project = { ...PROJECT, doc: { ...PROJECT.doc, ui: { side_width: 640, console_height: 260 } } };
+    await boot();
+    const model = document.querySelector<HTMLElement>('section[aria-label="Model"]')!;
+    expect(model.style.flex).toBe("0 1 640px");
+    byLabel("Show the console")!.click();
+    flushSync();
+    const bottom = document.querySelector<HTMLElement>('section[aria-label="Console, history and report"]')!;
+    expect(bottom.style.flex).toBe("0 0 260px");
+    // a double-click on a grip resets the size, and the project forgets it
+    patchProject.mockClear();
+    bottom.querySelector<HTMLElement>(".grip")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(patchProject).toHaveBeenCalledWith({ ui: { console_height: null } });
+    model.querySelector<HTMLElement>(".grip")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(patchProject).toHaveBeenCalledWith({ ui: { side_width: null } });
+  });
+
+  // the first GUI kept its shut Console as 26 px, which drew the tab row over
+  // the status bar (Yue, 2026-12-19, WP-2387)
+  it("open at the default height where the project keeps less than the floor", async () => {
+    project = { ...PROJECT, doc: { ...PROJECT.doc, ui: { console_height: 26 } } };
+    await boot();
+    byLabel("Show the console")!.click();
+    flushSync();
+    expect(document.querySelector<HTMLElement>("section.bottom")!.style.flex).toBe("0 0 200px");
+  });
+
+  it("maximise the bottom panel, which keeps the choice while hidden and keeps the action bar", async () => {
+    await boot();
+    patchProject.mockClear();
+    byLabel("Show the console")!.click();
+    flushSync();
+    const app = () => document.querySelector(".app")!;
+    byLabel("Maximise the panel")!.click();
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(true);
+    expect(document.querySelector(".app .actions button.refine")).not.toBeNull();
+    key("j");
+    expect(app().classList.contains("filled")).toBe(false);
+    key("j");
+    expect(app().classList.contains("filled")).toBe(true);
+    byLabel("Restore the panel")!.click();
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(false);
+    // a double click on the row's empty part, never on a tab
+    const strip = document.querySelector<HTMLElement>("section.bottom .tabs")!;
+    strip.querySelector(".tab")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(false);
+    strip.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
+    expect(app().classList.contains("filled")).toBe(true);
+    // a size asked for in this window, never written to the project
+    expect(patchProject).not.toHaveBeenCalled();
+  });
+
+  it("come back from under a maximised panel when one is asked for", async () => {
+    await boot();
+    const app = () => document.querySelector(".app")!;
+    byLabel("Show the console")!.click();
+    flushSync();
+    for (const [letter, label] of [["b", "Show the graphs"], ["∫", "Show the model"]]) {
+      byLabel("Maximise the panel")!.click();
+      flushSync();
+      expect(byLabel(label)!.disabled).toBe(false);
+      key(letter, letter === "b" ? {} : { altKey: true, code: "KeyB" });
+      expect(app().classList.contains("filled")).toBe(false);
+      expect(byLabel("Hide the graphs")).not.toBeNull();
+      expect(byLabel("Hide the model")).not.toBeNull();
+    }
+  });
+
+  // the covered graph stays mounted, so its menus' rows must leave the palette
+  // by themselves: saved from there, its picture had no width
+  it("keep a covered graph's rows out of the palette", async () => {
+    await boot();
+    const graphRows = () => {
+      key("k");
+      const found = [...document.querySelectorAll(".panel li .label")]
+        .filter((e) => e.textContent!.startsWith("Pattern graph: ")).length;
+      key("k");
+      return found;
+    };
+    expect(graphRows()).toBeGreaterThan(0);
+    byLabel("Show the console")!.click();
+    flushSync();
+    byLabel("Maximise the panel")!.click();
+    flushSync();
+    expect(graphRows()).toBe(0);
+    byLabel("Restore the panel")!.click();
+    flushSync();
+    expect(graphRows()).toBeGreaterThan(0);
+  });
+
+  it("keep a dragged width with the project once the drag ends, not per pixel (row 251)", async () => {
+    await boot();
+    patchProject.mockClear();
+    const grip = document.querySelector<HTMLElement>('section[aria-label="Model"] .grip')!;
+    grip.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 500 }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 480 }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 460 }));
+    expect(patchProject).not.toHaveBeenCalled();
+    window.dispatchEvent(new MouseEvent("pointerup", {}));
+    for (let i = 0; i < 4; i++) await tick();
+    expect(patchProject).toHaveBeenCalledTimes(1);
+    expect(Object.keys(patchProject.mock.calls[0][0].ui)).toEqual(["side_width"]);
   });
 
   it("label the History tab with its node count and offer Graph or Table there (WP-2211)", async () => {
@@ -185,7 +334,8 @@ describe("the Report tab (WP-2247)", () => {
     report.mockClear();
     await boot();
     const count = document.querySelector<HTMLButtonElement>(".statusbar button.findings")!;
-    expect(count.textContent).toBe("2 findings");
+    expect(count.getAttribute("aria-label")).toBe("1 error, 1 warning");
+    expect([...count.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["1", "1"]);
     expect(panel()).toBeNull();
     count.click();
     for (let i = 0; i < 16; i++) await tick();
@@ -208,7 +358,7 @@ describe("the Report tab (WP-2247)", () => {
     try {
       await boot();
       const count = () => document.querySelector<HTMLButtonElement>(".statusbar button.findings");
-      expect(count()!.textContent).toBe("2 findings");
+      expect(count()!.getAttribute("aria-label")).toBe("2 warnings");
       count()!.click();
       for (let i = 0; i < 16; i++) await tick();
       flushSync();
@@ -219,7 +369,7 @@ describe("the Report tab (WP-2247)", () => {
       document.body.innerHTML = "";
       fit = FIT;
       await boot();
-      expect(count()!.textContent).toBe("4 findings");
+      expect(count()!.getAttribute("aria-label")).toBe("1 error, 3 warnings");
     } finally {
       project = PROJECT;
     }
@@ -329,7 +479,15 @@ describe("the palette and the keys", () => {
     expect(labels).toEqual(expect.arrayContaining([
       "Hide the graphs", "Hide the model", "Show the console", "Stop the run",
       "New project…", "Settings…", "Theme: Match system", "Keyboard shortcuts",
-      "Workflow: Series"]));
+      "Workflow: Series",
+      // every command (WP-2214 row 242): the first GUI's that had no home yet,
+      // each tab, the File menu's rows and the shown graph's menus
+      "Refine ticked", "Run plan: this project's plan", "Run indexing", "Show the history", "Show the Text tab",
+      "Show the Parameters tab", "Show the Pattern graph", "Edit the instrument…",
+      "File: Open…", "File: Save a copy…", "File: Close project",
+      "Pattern graph: Show only the data", "Pattern graph: Copy image"]));
+    // New project… is the frame's own, so the File menu's copy is not listed twice
+    expect(labels.filter((l) => l === "New project…" || l === "File: New project…")).toEqual(["New project…"]);
     const console_ = [...document.querySelectorAll(".panel li")]
       .find((li) => li.querySelector(".label")!.textContent === "Show the console")!;
     expect(console_.querySelector("kbd")!.textContent).toMatch(/J$/);
@@ -371,16 +529,73 @@ describe("Settings", () => {
     await boot();
     key(",");
     const dlg = document.querySelector('[role="dialog"]')!;
-    expect([...dlg.querySelectorAll('[role="radio"]')].map((b) => b.textContent))
+    const theme = dlg.querySelector('[role="radiogroup"][aria-label="Theme"]')!;
+    expect([...theme.querySelectorAll('[role="radio"]')].map((b) => b.textContent))
       .toEqual(["Match system", "Light", "Dark"]);
     expect(dlg.textContent).toContain("rietx 9.9.9");
-    dlg.querySelectorAll<HTMLButtonElement>('[role="radio"]')[2].click();
+    theme.querySelectorAll<HTMLButtonElement>('[role="radio"]')[2].click();
     flushSync();
     expect(patchSettings).toHaveBeenCalledWith({ theme: "dark" });
     expect(document.documentElement.dataset.theme).toBe("dark");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     flushSync();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+// Built on Yue's note of 2026-12-17 ("look into the density and the number
+// format"): the dialog the maintainer ruled on 2026-11-07, as the prototype
+// draws it, each choice the person's and defaulting to today's look
+describe("Settings' Density and Numbers", () => {
+  function group(label: string) {
+    return document.querySelector(`[role="dialog"] [role="radiogroup"][aria-label="${label}"]`)!;
+  }
+  function pressed(label: string) {
+    return group(label).querySelector('[aria-checked="true"]')!.textContent;
+  }
+
+  afterEach(() => {
+    numberFormat.value = "sci";
+    delete document.documentElement.dataset.density;
+  });
+
+  it("offer the prototype's stops, today's look checked when nothing is stored", async () => {
+    await boot();
+    key(",");
+    expect([...group("Density").querySelectorAll('[role="radio"]')].map((b) => b.textContent))
+      .toEqual(["Reading", "Default", "Compact"]);
+    expect([...group("Numbers").querySelectorAll('[role="radio"]')].map((b) => b.textContent))
+      .toEqual(["Scientific when small or large", "Plain"]);
+    expect(pressed("Density")).toBe("Default");
+    expect(pressed("Numbers")).toBe("Scientific when small or large");
+    expect(document.documentElement.dataset.density).toBe("default");
+    expect(numberFormat.value).toBe("sci");
+  });
+
+  it("apply a choice at once and keep it with the person's settings, as the theme is", async () => {
+    await boot();
+    key(",");
+    group("Density").querySelectorAll<HTMLButtonElement>('[role="radio"]')[2].click();
+    flushSync();
+    expect(document.documentElement.dataset.density).toBe("compact");
+    expect(patchSettings).toHaveBeenCalledWith({ density: "compact" });
+    group("Numbers").querySelectorAll<HTMLButtonElement>('[role="radio"]')[1].click();
+    flushSync();
+    expect(numberFormat.value).toBe("plain");
+    expect(patchSettings).toHaveBeenCalledWith({ numbers: "plain" });
+    expect(pressed("Numbers")).toBe("Plain");
+  });
+
+  it("start from what the person chose last time", async () => {
+    settingsUi = { density: "reading", numbers: "plain" };
+    await boot();
+    expect(document.documentElement.dataset.density).toBe("reading");
+    expect(numberFormat.value).toBe("plain");
+    settingsUi = { density: "huge", numbers: 3 };
+    unmount(app!);
+    await boot();
+    expect(document.documentElement.dataset.density).toBe("default");
+    expect(numberFormat.value).toBe("sci");
   });
 });
 
@@ -401,6 +616,23 @@ describe("the File menu's exports", () => {
     fit = { statistics: { rwp: 0.1 } };
     const cif = await exportItem("Refined structure (CIF)…");
     expect(cif.disabled).toBe(false);
+  });
+
+  it("says a fit is needed at a step no fit gave (WP-2406)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: false, unwritable: { cif: "Step n0002 was never fitted" } };
+    const cif = await exportItem("Refined structure (CIF)…");
+    expect(cif.title).toBe("Run a fit first");
+  });
+
+  it("gives the server's reason where a step cannot vouch for the file (WP-1990)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, unwritable: { cif: "Step n0005 was fitted over other points" } };
+    const cif = await exportItem("Refined structure (CIF)…");
+    expect(cif.title).toBe("Step n0005 was fitted over other points");
+  });
+
+  it("offers the HTML report of a fit drawn again from its step (WP-1990)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, unwritable: {} };
+    expect((await exportItem("Fit report (HTML)…")).disabled).toBe(false);
   });
 
   it("says a fit is needed when there is none", async () => {

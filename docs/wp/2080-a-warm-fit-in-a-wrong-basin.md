@@ -198,6 +198,26 @@ this session).
 
 ## Handover log
 
+### 2026-12-15 — the issue's draws on today's default plan (follow-up to PR #1473)
+
+A measurement for this closed WP's record, asked for in the review of PR #1473. On `main` at
+`6b509134b` (macOS arm64, Python 3.12, worktree venv `[dev]`), with the #1214 test's own
+fixture code (`tests/test_sequential.py`, the `_w_*` helpers), noise draws 2-21 for pattern 1,
+under three plans. Every pattern kept its first rung (`rungs_tried == ["warm"]`).
+
+| plan | draws whose hexagonal `c` is more than 0.01 Å off | ratio on the others |
+|---|---|---|
+| the #1214 test's protocol: closing stage on, `shift_over_esd_tol=None` | 2 of 20: draw 2 (ratio 2.012, −0.340 Å), draw 18 (2.009, +0.072 Å) | 0.994-1.034 |
+| today's default plan (no closing stage since WP-2222) | 0 of 20 | 0.932-0.967 |
+| closing stage on (`closing_window_tol`), the default stop | 1 of 20: draw 18 (2.015, +0.182 Å) | 0.994-1.034 |
+
+The other fits sit within 0.0002 Å of the true `c` under every plan, and draws 2 and 18
+reproduce the review's table to the digit. So the wrong basin is real under a plan with the
+closing stage on, and today's default plan does not reach it on these twenty draws. The
+priority line this WP was filed with (dropped from the header in `37e970616`) called the case
+"a silent wrong answer on a path every warm series runs". Since WP-2222 that path is a warm
+series run with the closing stage on, not every warm series. No work is asked here.
+
 ### 2026-12-13 — post-close record (bookkeeping PR #2217)
 
 A correction to this closed WP's own record: after the 2026-11-16 close, `b7f0304d6` (2026-12-07, Michael Gaultois, review round of PR #1473) moved this WP's narrative from the v1.13 record to v1.14's, named the protocol in the release note and the ladder page, and matched tasks 2-5 to the ruling; PR #1473 then merged on 2026-12-13 (`f23effdd5`). No work is asked here.

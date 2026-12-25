@@ -20,7 +20,6 @@ from rietx.model.forward import WINDOW_MIN_DEG
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.optimize.statistics import MAX_SHIFT_CONVERGED
 from rietx.params.multi import SharingMap
-from rietx.refine import FROZEN_COMPILE_CHI2_REL
 from rietx.strategy.staged import RefinementPlan
 from tests.test_multi_histogram import (
     _broadened,
@@ -73,6 +72,15 @@ def test_a_joint_fit_measures_how_far_it_was_still_moving(two_patterns, solver):
     assert done.status == "converged"
     shift = done.statistics.max_shift_over_esd
     assert shift is not None and shift < MAX_SHIFT_CONVERGED
+    # the joint runner records the shift test's own reading too (WP-2317),
+    # and a trf stage, which runs no test, records none
+    last = done.stages[-1]
+    if solver == "lm":
+        assert last.shift_over_esd is not None
+        assert (last.shift_over_esd < last.shift_over_esd_tol) == (
+            last.termination == "shift_over_esd")
+    else:
+        assert all(s.shift_over_esd is None for s in done.stages)
     _plot(done, f"joint_report_shift_{solver}")
 
     # whole-fit: the per-pattern statistics have no writer for it, and the
@@ -125,9 +133,9 @@ def test_a_joint_event_log_partitions_by_histogram(two_patterns, tmp_path):
         assert len(rows) == n_stages
         # the last stage's reading is the as-optimised one, on that stage's
         # compile; the result's is a compile at the answer (WP-1421), so the
-        # two differ by the frozen windows alone, under FROZEN_COMPILE_STALE's 1 %
+        # two differ by the frozen windows alone
         assert rows[-1]["rwp"] == pytest.approx(
-            result.patterns[h].statistics.rwp, rel=FROZEN_COMPILE_CHI2_REL / 2)
+            result.patterns[h].statistics.rwp, rel=5e-3)
 
     start = log[0][1]
     assert start["n_points"] == sum(r["n_points"] for r in start["patterns"])
@@ -136,8 +144,7 @@ def test_a_joint_event_log_partitions_by_histogram(two_patterns, tmp_path):
     # the record carries the pooled number each stage_end emitted (WP-1334)
     assert [s.rwp for s in result.stages] == [e["rwp"] for e in ends]
     assert ends[-1]["rwp"] == pytest.approx(result.statistics.rwp,
-                                            rel=FROZEN_COMPILE_CHI2_REL / 2)
-    assert "FROZEN_COMPILE_STALE" not in {d.code for d in result.diagnostics}
+                                            rel=5e-3)
 
     # an eval's values align with the most recent stage_start's free paths,
     # and those split by pattern on their ``pattern.<h>.`` scope
@@ -353,6 +360,39 @@ def test_a_view_spells_its_own_rows_as_a_single_fit_does(two_patterns):
     for bad in (2, -3):
         with pytest.raises(IndexError):
             result.for_pattern(bad)
+
+
+def test_a_mode_a_view_leaves_out_holds_little_of_its_paths(two_patterns, monkeypatch):
+    """``SOFT_MODE_MIN_LOADING`` lists a mode's paths, and a view keeps a mode by
+    its listed paths.  So a mode left out of a view can hold a path of that
+    view, or a shared one, at under 1 % of the mode each, and no more.  The
+    joint result keeps every mode."""
+    from rietx.optimize import identifiability
+
+    def fitted():
+        structure, instruments = perturbed_inputs()
+        return JointRefinement(structure, instruments).fit(
+            two_patterns, plan="mccusker_default")
+
+    result = fitted()
+    k, floor = identifiability.soft_modes.__defaults__
+    assert floor == identifiability.SOFT_MODE_MIN_LOADING
+    monkeypatch.setattr(identifiability.soft_modes, "__defaults__", (k, 0.0))
+    whole = fitted().identifiability.soft_modes      # every loading listed
+    listed = result.identifiability.soft_modes
+    assert [m.eigenvalue for m in whole] == pytest.approx([m.eigenvalue for m in listed])
+    left_out = 0
+    for h in (0, 1):
+        kept = {m.eigenvalue for m in result.for_pattern(h).identifiability.soft_modes}
+        assert kept
+        for mode, full in zip(listed, whole, strict=True):
+            if mode.eigenvalue in kept:
+                continue
+            left_out += 1
+            mine = [v for p, v in full.loadings.items()
+                    if p.startswith(f"pattern.{h}.") or not p.startswith("pattern.")]
+            assert mine and max(v * v for v in mine) < 0.01
+    assert left_out
 
 
 @pytest.fixture(scope="module")

@@ -95,11 +95,18 @@ def built_docs_tree(tmp_path_factory):
     return _build(DOCS_TREE, tmp_path_factory.mktemp("docs-tree") / "html")
 
 
+#: a runaway guard, never a timer (tests/CLAUDE.md § Budgets in tests).  The
+#: whole tree built in 134 s on a 12-core Windows desktop beside another suite
+#: (2026-12-22), and overran the old 300 s guard at load averages of 30 and up,
+#: erroring all 23 tests that read the build (WP-2413)
+BUILD_GUARD_S = 1800
+
+
 def _build(source: Path, out: Path):
     result = subprocess.run(
         [sys.executable, "-m", "sphinx", "-W", "-q", "-E", "-b", "html",
          str(source), str(out)],
-        capture_output=True, text=True, timeout=300,
+        capture_output=True, text=True, timeout=BUILD_GUARD_S,
     )
     return out, result
 
@@ -685,7 +692,7 @@ def test_every_citation_label_abbreviates_its_authors():
 CITATION_SPAN = re.compile(r'<span class="bibtex-citation".*?</span>', re.S)
 #: `et al.` ends in a period, so the character before the comma is not always
 #: a letter.
-YEAR_IN_CITATION = re.compile(r"[A-Za-z\u00c0-\u024f.]\s*,\s*(?:19|20)\d{2}[a-z]?")
+YEAR_IN_CITATION = re.compile(r"[A-Za-z\u00c0-\u024f.]\s*,\s*(?:18|19|20)\d{2}[a-z]?")
 
 #: The rule in `_static/custom.css` that hides the bibliography's own label.
 #: Matched on the selector rather than the whole block, so reformatting the
@@ -817,7 +824,7 @@ def test_the_bibliography_label_is_hidden_and_the_rule_reaches_all_of_them(built
 #: generated bibliography.  Derived rather than listed, so a chapter added to
 #: Theory inherits the guards below.
 def _part_two() -> list[Path]:
-    pages = [p for p in DOCS_PAGES if p.parent == THEORY_DIR and p.name != "references.md"]
+    pages = [p for p in DOCS_PAGES if p.parent == THEORY_DIR and not p.name.startswith("references")]
     assert len(pages) > 5, "Part 2 chapters not found — has the tree moved?"
     return pages
 
@@ -1394,10 +1401,11 @@ def _built_pages(out: Path) -> list[Path]:
 
 
 def test_the_site_draws_one_mark():
-    """The favicon, the manual's header and the landing page's header draw one mark.
+    """The favicon, the two headers and the GUI's start screen draw one mark.
 
     `docs/landing/src/favicon.svg` is the site's one favicon and the mark's
-    authority (WP-2021).  The two headers copy its geometry inline, because an
+    authority (WP-2021).  The manual's and the landing page's headers and the GUI's
+    lockup copy its geometry inline, because an
     `<img>` is its own document and cannot follow the theme toggle, so the copies
     are held to it: one mark, never redrawn.  Compared on the drawn shapes rather
     than the bytes, since the favicon carries a `<style>` and the headers take
@@ -1426,7 +1434,9 @@ def test_the_site_draws_one_mark():
         drawing = re.search(r'<svg[^>]*viewBox="0 0 32 32".*?</svg>',
                             path.read_text(encoding="utf-8"), re.S)
         return SVG_SHAPES.findall(drawing.group(0)) if drawing else []
-    for copy in (DOCS_TREE / "_templates" / "rietx-brand.html", LANDING_SRC / "shell.html"):
+    # the GUI's start screen draws the lockup too (Yue, 2026-12-17; WP-2378)
+    for copy in (DOCS_TREE / "_templates" / "rietx-brand.html", LANDING_SRC / "shell.html",
+                 REPO_ROOT / "gui" / "src" / "next" / "Lockup.svelte"):
         where, inlined = copy.relative_to(REPO_ROOT).as_posix(), mark(copy)
         assert inlined == shapes, (
             f"{where} has drifted from docs/landing/src/favicon.svg, which is the "
@@ -1982,7 +1992,7 @@ def test_the_api_pages_signatures_carry_their_token_classes(built_docs_tree):
     out, result = built_docs_tree
     assert result.returncode == 0, "manual did not build — see test_manual_builds_warning_free"
     pages = {name: _PRE.sub(r"\1", (out / "reference" / f"{name}.html").read_text(encoding="utf-8"))
-             for name in ("api", "api-techniques", "api-types")}
+             for name in ("api", "api-techniques", "api-types", "api-types-m-z")}
     for name, html in pages.items():
         signatures = html.count('<dt class="sig sig-object py')
         assert signatures > 30, name
@@ -2010,7 +2020,7 @@ def test_the_api_pages_signatures_carry_their_token_classes(built_docs_tree):
         assert fragment in from_cif, fragment
     vary = signature("rx.Parameter.vary")
     assert '<span class="nb">bool</span>' in vary
-    assert '<span class="default_value kc">False</span>' in vary
+    assert '<span class="default_value kc">None</span>' in vary   # WP-2341
     read = signature("rx.read_pattern")
     assert ('<span class="o">**</span><span class="n">options</span><span class="p">:</span>'
             '<span class="w"> </span><span class="n"><span class="nc">Any</span>') in read

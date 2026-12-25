@@ -1,9 +1,8 @@
 # WP-2354 — What a fit does after its answer, and what it costs
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — the live view's Pawley count landed (PR #2210); C1b is Mike's to decide, on #1075; C3 and C4 open
+Milestone: unscheduled · Status: ✅ 2026-12-24 — a default fit no longer refits for the interval of a moment angle at a direction the pattern is even about (C1b, ruled by Mike on #1075); the modulus's stays automatic, and C1a, C2, C3 and C4 were settled before
 Track: A long run is not one fit
 Depends on: —
-Priority: P2 2026-12-08 — a scoping WP: the maintainer's question, a measured inventory, and the decision other cost work waits on
 
 ## Goal
 
@@ -136,7 +135,7 @@ fits was 0.12-0.28 s, 0.6-1.5 % of the series.
 The (C) items, each with what a user would lose if it went off by default.
 
 - [x] Measure the inventory on six fits (this entry's table).
-- [ ] **C1. Automatic profile intervals** (`attach_stationary_intervals`,
+- [x] **C1. Automatic profile intervals** (`attach_stationary_intervals`,
       WP-2002 B2; the modulus half ruled by Mike on #1075). Runs only on a fit
       whose stationary moment-angle test passed. Two changes, separable:
   - [x] C1a. Stop each interval refit building a whole `RefinementResult`. The
@@ -150,13 +149,18 @@ The (C) items, each with what a user would lose if it went off by default.
         statistics, stage record and node alone (handover entry). One
         exception to "no number moves": a probe at which the whole result
         would have raised is now measured, where it used to end its side.
-  - [ ] C1b. Make the intervals opt-in. **Waits on the decision in the
-        handover entry.** A user would lose: an angle row with no esd carries
-        no `RefinedParameter.interval` until `ref.profile_interval(...)` is
-        called, the modulus of such a site loses its interval beside the
-        conditional esd, and `MOMENT_ANGLE_STATIONARY` quotes no interval and
-        names `profile_interval` instead (the pointer form WP-2060 built before
-        Mike's ruling).
+  - [x] C1b. Make the angle intervals opt-in and keep the modulus interval
+        automatic. **Ruled by Mike on #1075 (2026-12-10), option (c), a split
+        of the 2026-12-08 question.** The modulus interval of a flagged site
+        stays: at a stationary angle the modulus esd is read with the angle
+        columns out, `tests/test_modulus_interval.py` pins such a row 2.6 esd
+        off its truth (seed 14), and `modulus_profile_withheld` runs only
+        because the profile does. The angle intervals go: an angle row carries
+        no esd, so it shows a blank, and `MOMENT_ANGLE_STATIONARY` and
+        `MOMENT_UNSUPPORTED` already name `Refinement.profile_interval(data,
+        path)` as the call. *Landed 2026-12-24* (handover entry). An angle
+        under `MOMENT_ANGLE_FLAT_ROTATION` keeps its automatic interval, by
+        his own ruling on #1576 (2026-11-18), which the split does not name.
 - [x] **C2. The duplicate evaluations at the answer.** Per stage, the stage's
       Rwp (`StageResult.rwp`, `_solve_stage`) and the history node's metrics
       (`_record`) evaluate the same frozen model at the same values. After the
@@ -168,17 +172,24 @@ The (C) items, each with what a user would lose if it went off by default.
       construction). Claude's call. *Landed 2026-12-10* with its siblings: the
       window loss's frozen Bragg sum, the joint fit, the opt-in stage report
       and the live-view snapshot's second background pass (handover entry).
-- [ ] **C3. `_final_compile` and the joint `_final_compiles`.** Keep. They make
+- [x] **C3. `_final_compile` and the joint `_final_compiles`.** Keep. They make
       `result.y_calc`, Rwp and χ² describe the model a reader rebuilds from
-      `result.parameters` (#272: 1.38 % of χ² on Si SRM 640c). Off, a user
-      would read statistics of the last stage's frozen windows. Measured:
-      1.3-5.8 % of a single fit, 3.1-6.9 % of the joint fit.
-- [ ] **C4. The exchangeability scan** (`check_guards(scan_exchangeability=True)`
+      `result.parameters` (#272). Off, a user would read statistics of the last
+      stage's frozen windows. The gap that would open, χ² frozen against
+      fresh, is 8e-5 relative on Si SRM 640c, at most 2.8e-3 on the
+      single-pattern acceptance fixtures and 1.3-2.1e-2 on the QPA round-robin
+      sample-1 chain (`refine.FROZEN_COMPILE_CHI2_REL`'s comment). The 1.38 %
+      #272 quoted for Si was a compile that claims nothing moves, not the
+      frozen one. Measured: 1.3-5.8 % of a single fit, 3.1-6.9 % of the joint
+      fit, before C2 removed an evaluation from the same stretch. *Kept
+      2026-12-20*, settled by Claude and checked blind (handover entry).
+- [x] **C4. The exchangeability scan** (`check_guards(scan_exchangeability=True)`
       on the answer stage, WP-1056). One evaluate-only Jacobian at the answer
       for `result.identifiability.exchanges`, which names a held parameter the
       fitted ones could imitate. Off by default, that evidence would come only
-      from `ref.report()`. Measured: 0.1-2.7 %. Keep unless the maintainer says
-      otherwise; it is the cheapest (C) item.
+      from `ref.report()`. Measured: 0.1-2.7 %. The result's structure and cell
+      summaries print its rows, and the agent skill's rule 13 reads them. *Kept
+      2026-12-20*, settled by Claude and checked blind (handover entry).
 - [x] **The live view's degrees of freedom on a Pawley fit** (found 2026-12-10
       by C2's code review, older than it). `viz.snapshot` counts free
       parameters as `len(table.free_paths)`. The stage's record and its node
@@ -190,8 +201,10 @@ The (C) items, each with what a user would lose if it went off by default.
       `optimize.statistics.count_free_parameters`, which every single-pattern
       reader of P now takes, with the GUI's preview and the Durbin-Watson hold
       test (handover entry).
-- [ ] Skill: none. No agent-facing rule changes until C1b is ruled; C1a and C2
-      change no output.
+- [x] Skill: C1a and C2 change no output. C1b changed the
+      `MOMENT_ANGLE_STATIONARY` row of `references/magnetic.md`: an angle's
+      interval comes from `Refinement.profile_interval`, a modulus's from its
+      row. *2026-12-24.*
 
 ## Acceptance
 
@@ -212,6 +225,171 @@ fits. C1b lands only on a recorded ruling.
   the question came from), WP-2317 R7 (the window re-solve).
 
 ## Handover log
+
+### 2026-12-24 — an angle's interval is computed only when asked for (PR #2604)
+
+A magnetic fit whose moment points along a symmetry direction now returns in roughly a third to two
+thirds of the time it took. It used to refit tens of times to put an interval on each moment angle,
+a number that is rarely quoted. It now does that only for the size of the moment, which is the
+number a paper quotes. No refined value, esd or interval on a moment's size changes. Someone who wants the
+interval on an angle asks for it with one call, and the fit's own message names that call. This was
+the last task, so the WP closes. A ghostshift runner did it.
+
+*Done.*
+
+- `attach_stationary_intervals` profiles each flagged site's modulus and no longer the angles. The
+  angle's row reads `None` for `stderr` and `interval`. `MOMENT_ANGLE_STATIONARY`'s suggestion opens
+  with the modulus and names `Refinement.profile_interval(data, path)` for an angle, on a single fit.
+  No new name was needed.
+- **One exception, kept on purpose.** An angle under `MOMENT_ANGLE_FLAT_ROTATION` (it stopped on a
+  rotation the powder cannot see, at no even direction) keeps its automatic interval
+  (`report.magnetic.conditional_angles`). Mike ruled that interval in on #1576 (2026-11-18). His split
+  answered a question about "a direction the symmetry fixes" and names `MOMENT_ANGLE_STATIONARY` and
+  `MOMENT_UNSUPPORTED` only. The first build dropped it; the generality judge found the ruling.
+- The help entry, the docstrings, the manual (guide, reference, theory), the guide's script, the
+  skill row, the release note and ten audit rows say the same.
+
+*Measured* (Windows 11, `.venv` `[dev]`, Python 3.12, numpy backend, compiled kernels; other runners
+on the machine). Main `7881f553a` against this branch, each fit in its own process. Every value and
+esd, Rwp, χ² and every modulus interval is identical as printed by `repr`.
+
+| fit | refits after the answer | seconds |
+|---|---|---|
+| one-site `Pnma`, simulated | 88 → 29 | 24.7-29.4 → 10.3-14.4 |
+| two-site `Pnma`, simulated | 172 → 56 | 71.0 → 26.0 |
+| NiO in its child group, simulated | 54 → 26 | 5.4 → 2.8 |
+| LaMnO₃, BT-1 data | 56 → 28 | 69.7-70.2 → 40.8-41.2 |
+| flat rotation left free, simulated | 42 → 42 | unchanged |
+
+The first and fourth rows are two runs each in alternation, the second and third one run. The machine
+was loaded, and an earlier run of the first and fourth took about half the seconds. Read the refits.
+
+*Gotchas.* Three open points on these intervals went to WP-1327's `### Inherited`, for Mike.
+A fourth from the review went to WP-2418's.
+
+*Generality* (the `generality-review` judge, on the first commit `a1ab25543`; verdicts and "what
+would change" lines unedited, its tables left out for length).
+
+- `MOMENT_ANGLE_FLAT_ROTATION`: **weak**. "one line from Mike that the 2026-12-10 split covers this
+  code too, cited in both flat-rotation rows." *Author:* the change to this code was withdrawn in the
+  second commit, so its two rows read as on main.
+- `MOMENT_ANGLE_STATIONARY`: **holds**. "a count showing that several-angle fits often give an
+  interval that excludes the direction."
+- Its suggestion: **weak**. "adding "on a single fit" beside the call, and limiting it to the angles
+  the message lists. With that it holds." *Author:* the first is added. The second is not: main's
+  message lists an angle that has no half-width too, and changing that is Mike's (WP-1327).
+- `StageResult.moment_angle_tests`: **holds**. "Mike, shown that bargain, saying the angle should
+  keep some default uncertainty. The recorded half-width printed in the message would be the free
+  option." The bargain is the 2026-10-19 ruling, which gave the angle an interval in place of its
+  esd. *Author:* Mike's ruling of 2026-12-10 covers it: a row with no interval "shows a blank, not
+  a wrong number".
+- `STATIONARY_ANGLE_LEVEL`: **holds**. "a change to the interval's default level without this one."
+- The five `PARAMETER_INTERVAL_*` constants: **holds**. "the domain test failing on a modulus
+  profile." *Author:* WP-2017's note on that test named the wrong parameter, and is corrected.
+- The pointer leaving out an angle with no half-width: **holds**. "a real fit that reaches it."
+  *Author:* withdrawn all the same, as a change to a finding nobody ruled on.
+
+*Settled by Claude* (`docs/rulings.md` step 3; the checker had seen the built code, so it was not
+blind).
+
+- The flat-rotation angle keeps its automatic interval, on Mike's #1576 ruling. The alternative was
+  to read his later split as covering it, which goes further than his words.
+- The approved dates: the code's row takes 2026-12-10, his ruling. The suggestion's row keeps
+  2026-11-05 until he approves this wording, and `moment_angle_tests` keeps 2026-10-19.
+
+*Review.* `/code-review high --fix` on the second commit made one finding: on a fit that carried a
+site onto a special position, a later `profile_interval` counts the site again and returns no ends.
+It is older than this work and is one caller of WP-2418's defect, so its fix was declined here and
+the finding is in that WP's `### Inherited`.
+
+*Gates* (the same Windows machine and venv). The fast suite ran once, on main `c8badf043` merged in
+(`bf5741774`): 22406 passed, 633 skipped, 36 xfailed in 48:41 with five workers. No test was added.
+One was renamed and now asks for the interval, 27.8 s in that run, so both counts should match main's.
+Main's own count was not measured. The magnetic, moment and interval tests with their slow rows ran on
+the second commit: 1870 passed, 1 skipped, 6 xfailed in 51:52.
+
+Main `7f019b824` was then merged in, with #1725 (magnetic atoms that share a position). On that tree
+the magnetic, moment, interval and shared-position tests with their slow rows were still running at
+this commit, and the pull request gives their count. The
+audit, help, manual, API, skill, docs-consistency, validation-matrix and examples tests, not slow,
+give 2071 passed, 1 skipped. The lint steps pass and `tests.reader_output` exits 0. Vale gave no
+error before this merge. The fast suite did not run again here. CI runs it. The shift lead starts the
+branch's slow suite after the last sync.
+
+*The merge with #1725.* Both changed `attach_stationary_intervals`. It now profiles the free
+flat-rotation angles, then each flagged site's modulus except one on a shared position, whose row
+already carries the position's interval. An angle on a shared position follows the same rule as any
+other, so #1725's docstring sentence that its angles are still profiled is gone.
+
+*Next:* nothing here. The flat-rotation angle was put to Mike on the pull
+request (2026-12-24), and his answer is WP-1327's.
+
+### 2026-12-23 — `rietx watch`'s pointer line has a test (PR #2557)
+
+`rietx watch` started with no directory says where fits record when that is somewhere else, and
+a test now holds it to that. Before, the line could have been printed on every start, or never,
+with no test failing. A ghostshift runner wrote it with WP-2374's other missing tests.
+
+*Done.* `test_the_banner_names_the_configured_root_only_where_it_is_not_scanned`
+(`tests/test_watch_app.py`) reads the banner of a started server twice: with no directory, and
+with one named. Both planted errors (1644-01, -02) passed the old tests on main at `8ca0f1d03`
+and fail it. The note was the only one in `### Inherited`, so the section is gone. No source
+changed.
+
+*Next:* unchanged. C1b, making the angle intervals opt-in, is the one task left.
+
+### 2026-12-20 — C3 and C4 kept, and C1b is ruled (PR #2417)
+
+Two of the four post-answer costs this WP inventoried stay on by default, and
+the third has its ruling. The fresh compile at the answer (C3) is what makes the
+reported Rwp, χ² and calculated curve describe the returned parameters, so
+turning it off would change the answer a user reads, not only the time. The
+exchangeability scan (C4) costs 0.1-2.7 % of a fit for evidence the default
+summary prints. Mike ruled C1b on 2026-12-10: the angle intervals become
+opt-in and the modulus interval stays automatic. That build is the one task
+left. A ghostshift runner did this docs-only pass.
+
+*Done.*
+
+- **C3 and C4 ticked as kept.** The 2026-12-08 entry settled both but recorded
+  no blind check, so this pass ran one. The `decision-check` agent picked keep
+  for each, a clear call, with no trigger. Its crux for C3 is a fact: the fresh
+  compile decides which model the reported statistics describe, and it also
+  measures a bank's result on fine Lorentzian windows (#193). Turning it off
+  changes the model, and Rule 5's *Arithmetic accuracy* says a speed change
+  leaves the model as it was. Its
+  crux for C4 is a judgement: a few per cent of a fit buys rows the structure
+  and cell summaries print and the skill's rule 13 reads.
+- **C3's evidence corrected.** The checker found the task's "#272: 1.38 % of χ²
+  on Si SRM 640c" stale. That figure came from a compile that claims nothing
+  moves. The frozen-against-fresh gap is 8e-5 on Si, at most 2.8e-3 on the
+  acceptance fixtures and 1.3-2.1e-2 on the QPA round-robin chain, from the
+  comment on `refine.FROZEN_COMPILE_CHI2_REL`. The task now quotes those. The
+  pick does not move.
+- **C1b's ruling folded into its task**, from the 2026-12-20 triage note in
+  `### Inherited`, which is deleted. Checked against Mike's comment on #1075
+  (2026-12-10) and against the code at `15dc86fba`:
+  `attach_stationary_intervals` still attaches both kinds.
+- The inventory's costs predate C2, which removed evaluations from the same
+  post-answer stretch. Not re-measured: a lower cost cannot turn a keep into a
+  removal.
+
+*Settled by Claude* (checked blind, both clear calls).
+
+1. C3 stays on by default. Grounds: Rule 5, *Arithmetic accuracy* (a speed
+   change leaves the model as it was) and #272. Alternatives: off by default
+   with the fresh compile opt-in, which would change a default for every user
+   and so be the maintainer's; or leaving the task open.
+2. C4 stays on by default. Grounds: its cost against the summary rows and the
+   skill rule that read its output. Alternatives: opt-in through `ref.report()`,
+   which would also need new code there, since the report reads the result's
+   field and computes nothing; or leaving the task open.
+
+*Next.* Build C1b on Mike's ruling: in `attach_stationary_intervals`, stop
+profiling the angles and keep the modulus profile, with
+`modulus_profile_withheld` beside it. Then re-time the `stationary` fixture
+against Mike's 2.3 s for the modulus's 29 refits, update the skill's
+magnetic rows if an angle row's interval is named there, and close this WP.
 
 ### 2026-12-13 — the live view counts a Pawley fit's intensities
 

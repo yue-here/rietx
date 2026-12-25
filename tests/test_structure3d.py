@@ -717,6 +717,7 @@ def test_a_split_partner_makes_no_cation(fap):
     shell and lost its Ca sticks.
     """
     c = 6.8859
+    fap = fap.model_copy(deep=True)          # the fixture is the module's
     phase = fap.phases[0]
     (fluorine,) = [a for a in phase.atoms if a.species == "F"]
     fluorine.occ = Parameter(value=0.5)

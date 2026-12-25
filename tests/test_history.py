@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import io
 import math
 import re
 from pathlib import Path
@@ -10,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import rietx as rx
+from rietx.history.store import LogEnd
 from rietx.params.vector import ParameterTable
 from rietx.refine import replay
 from rietx.schemas.instrument import BackgroundChebyshev
@@ -426,6 +428,152 @@ def test_a_log_written_with_two_trees_loads_the_last_and_names_the_skipped_lines
     assert [d.code for d in again] == ["HISTORY_EARLIER_TREE_SKIPPED"]
 
 
+def _step(ref, k: int) -> None:
+    """One edit by a program that does not see the other's lines, as every
+    release before WP-2397 wrote: it numbers by its own tree and never asks
+    whether the log grew."""
+    ref.history._end = LogEnd()
+    ref.set_values({"instrument.zero_shift": 0.001 * k})
+
+
+def _shared_log(path, pattern):
+    """A log of two steps, and two programs that each opened it there."""
+    rx.Refinement(*perturbed_models(), history=path).run_stage(
+        pattern, rx.Stage("scale", ["phases.*.scale"], max_iter=5))
+    return [rx.Refinement.from_node(rx.RefinementTree.load(path), "head") for _ in range(2)]
+
+
+def _zero(node) -> float:
+    return node.state.instrument.zero_shift.value
+
+
+def test_a_step_number_held_twice_loads_once_and_names_the_step_left_out(tmp_path, pattern):
+    """WP-2407: the later line loads, the earlier is said, the file is not touched."""
+    path = tmp_path / "fit.jsonl"
+    a, b = _shared_log(path, pattern)
+    _step(a, 1)
+    _step(b, 2)
+    before = path.read_text(encoding="utf-8")
+    lines = before.splitlines(keepends=True)
+
+    notes: list = []
+    tree = rx.RefinementTree.load(path, diagnostics=notes)
+    assert path.read_text(encoding="utf-8") == before
+    assert tree.order == list(tree.nodes) == ["n0000", "n0001", "n0002"]
+    assert _zero(tree["n0002"]) == pytest.approx(0.002) and tree.head == "n0002"
+    (note,) = notes
+    assert (note.code, note.level, note.value) == ("HISTORY_CLASHING_STEP_SKIPPED",
+                                                   "warning", 1.0)
+    n = len(lines)
+    assert f"n0002 set_value (line {n - 1})" in note.message
+    assert f"delete line {n} from the copy" in note.suggestion
+
+    # the recipe reads the step left out, and that copy has nothing to say
+    copied = tmp_path / "copy.jsonl"
+    copied.write_text("".join(lines[:-1]), encoding="utf-8", newline="\n")
+    said: list = []
+    assert _zero(rx.RefinementTree.load(copied, diagnostics=said)["n0002"]) \
+        == pytest.approx(0.001)
+    assert said == []
+
+    # a step added to the loaded tree takes a free number, and reloads
+    rx.Refinement.from_node(tree, "head").set_values({"instrument.zero_shift": 0.003})
+    again: list = []
+    reloaded = rx.RefinementTree.load(path, diagnostics=again)
+    assert reloaded.order == ["n0000", "n0001", "n0002", "n0003"]
+    assert _zero(reloaded["head"]) == pytest.approx(0.003)
+    assert [d.message for d in again] == [note.message]
+
+
+def test_a_whole_branch_held_twice_loads_as_one_line_of_steps(tmp_path, pattern):
+    """Each step stood twice under its parent, so every clash doubled the
+    printed tree: 12 of them drew 8193 lines (WP-2407)."""
+    path = tmp_path / "fit.jsonl"
+    a, b = _shared_log(path, pattern)
+    for k in range(4):
+        _step(a, k)
+        _step(b, 10 + k)
+    _step(a, 4)                              # a number only one program reached
+    a.history.tag("n0005", "mine")
+
+    notes: list = []
+    tree = rx.RefinementTree.load(path, diagnostics=notes)
+    ids = [f"n{k:04d}" for k in range(7)]
+    assert tree.order == list(tree.nodes) == ids
+    assert [n.id for n in tree.lineage("head")] == ids
+    assert len(tree.summary().splitlines()) == 1 + len(tree)
+    assert [round(_zero(tree[i]) * 1000) for i in ids[2:]] == [10, 11, 12, 13, 4]
+    assert tree["mine"].id == "n0005"
+    (note,) = notes
+    assert note.value == 4.0
+    assert [i for i in ids if i in note.message] == ids[2:6]
+    first = len(path.read_text(encoding="utf-8").splitlines()) - 9
+    assert f"delete lines {first + 1}, {first + 3}, {first + 5}, {first + 7} from" \
+        in note.suggestion
+
+
+def test_the_recipe_reads_every_step_left_out_when_one_program_overtakes(tmp_path, pattern):
+    """The copy holds each left-out step with its own values.  It can still
+    mix the programs, which the help entry says (WP-2407)."""
+    path = tmp_path / "fit.jsonl"
+    a, b = _shared_log(path, pattern)
+    for ref, k in [(a, 2), (a, 3), (a, 4), (b, 12), (b, 13), (b, 14), (b, 15), (a, 5), (a, 6)]:
+        _step(ref, k)
+
+    def held(where, notes):
+        tree = rx.RefinementTree.load(where, diagnostics=notes)
+        return [round(_zero(tree[i]) * 1000) for i in tree.order[2:]]
+
+    notes: list = []
+    assert held(path, notes) == [12, 13, 14, 5, 6]
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    named = re.search(r"delete lines ([\d, -]+) from", notes[0].suggestion)[1]
+    drop = {n for part in named.split(", ")
+            for lo, _, hi in [part.partition("-")] for n in range(int(lo), int(hi or lo) + 1)}
+    copied = tmp_path / "copy.jsonl"
+    copied.write_text("".join(row for n, row in enumerate(lines, 1) if n not in drop),
+                      encoding="utf-8", newline="\n")
+    said: list = []
+    assert held(copied, said) == [2, 3, 4, 15, 6] and said == []
+
+
+def test_a_line_written_twice_alike_loses_nothing(tmp_path, pattern):
+    """``save`` wrote a loaded clash's kept step twice, and a step added after
+    one left a gap in the numbers: neither is a step left out (WP-2407)."""
+    path = tmp_path / "fit.jsonl"
+    a, _ = _shared_log(path, pattern)
+    _step(a, 1)
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    gapped = lines[-1].replace('"id":"n0002"', '"id":"n0005"')
+    assert gapped != lines[-1]
+    path.write_text("".join([*lines, lines[-1], gapped]), encoding="utf-8", newline="\n")
+
+    notes: list = []
+    tree = rx.RefinementTree.load(path, diagnostics=notes)
+    assert notes == []
+    assert tree.order == ["n0000", "n0001", "n0002", "n0005"]
+    ref = rx.Refinement.from_node(tree, "head")
+    ref.set_values({"instrument.zero_shift": 0.005})
+    ref.set_values({"instrument.zero_shift": 0.006})
+    assert tree.order[-2:] == ["n0006", "n0007"]
+
+
+def test_a_line_written_twice_alike_that_stores_nan_loses_nothing(tmp_path, pattern):
+    """NaN is not equal to itself, and the two lines still are (WP-2407)."""
+    path = tmp_path / "fit.jsonl"
+    a, _ = _shared_log(path, pattern)
+    _step(a, 1)
+    a.history["n0002"].scores["mine"] = float("nan")
+    a.history.save(path)
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    (row,) = [row for row in lines if '"id":"n0002"' in row]
+    assert '"mine":"NaN"' in row
+    path.write_text("".join([*lines, row]), encoding="utf-8", newline="\n")
+    notes: list = []
+    assert rx.RefinementTree.load(path, diagnostics=notes).order[-1] == "n0002"
+    assert notes == []
+
+
 def test_save_rewrites_an_in_memory_tree(tmp_path, fitted):
     ref, _ = fitted
     path = tmp_path / "saved.jsonl"
@@ -499,6 +647,10 @@ def test_tree_queries(fitted):
     assert tree["start"].id == tree.root.id
     with pytest.raises(KeyError):
         tree["nope"]
+    with pytest.raises(KeyError, match="did you mean 'start'"):
+        tree["strat"]
+    with pytest.raises(KeyError, match="unknown node or ref None"):
+        tree[None]      # a result's node_id with history off
 
 
 def test_tag_cannot_shadow_head(fitted):
@@ -548,21 +700,24 @@ def test_restoring_dropped_paths_warns(pattern):
 
 
 def _lambda_beside_a_free_cell():
-    """λ freed while the cell was held, then the cell: both are recorded."""
+    """A free set naming λ, restored beside a cell the caller set to refine.
+
+    The free set is the plan's (WP-2341, clause 8): a stage left λ free while
+    the cell was held, and a checkout restores that set verbatim.  The cell's
+    setting ``True`` frees it in the same restore, which then declines λ."""
     from tests.test_stephens import brucite
 
     ref = rx.Refinement(rx.Structure(phases=[brucite()]),
                         rx.Instrument.debye_scherrer(wavelength=1.5406),
                         history=False)
-    ref.set_vary("*", False)
     path = "instrument.source.lines.0.wavelength"
-    ref.set_vary(path, True)
     ref.set_vary("phases.0.cell.a", True)
+    ref._free_paths.append(path)
     return ref, path
 
 
 def _edited_from_p1(path):
-    """``path`` freed under P 1, then the phase respaced to its own group."""
+    """``path`` left free under P 1, then the phase respaced to its own group."""
     from tests.test_stephens import brucite
 
     phase = brucite()
@@ -570,8 +725,9 @@ def _edited_from_p1(path):
     ref = rx.Refinement(rx.Structure(phases=[p1]),
                         rx.Instrument.debye_scherrer(wavelength=1.5406),
                         history=False)
-    ref.set_vary("*", False)
-    ref.set_vary(path, True)
+    # the plan's free state, as a stage leaves it (WP-2341, clause 8); a
+    # setting True would be a different claim, refused by D1 at the next fit
+    assert ref._free_again([path]) == [path]
     ref.edit(structure=rx.Structure(phases=[phase]))
     return ref, path
 
@@ -594,7 +750,7 @@ def test_restoring_a_declined_path_says_why_not_that_it_vanished(build):
     said = [str(w.message) for w in caught]
     assert not any("no longer exist" in m for m in said), said
     reason = rows[path].held_because
-    assert reason and not rows[path].vary
+    assert reason and not rows[path].free
     assert any(f"{path} ({reason})" in m and "stay fixed" in m
                for m in said), said
 
@@ -905,3 +1061,31 @@ def test_a_set_tie_node_cannot_be_cherry_picked(pattern):
     ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"])
     with pytest.raises(ValueError, match="records a 'set_tie' action"):
         ref.cherry_pick(ref.history.order[-1], pattern)
+
+
+def test_a_record_and_its_newline_are_one_write(tmp_path, fitted, monkeypatch):
+    """A copy or a death between two writes left a whole record with no newline,
+    and the next append ran on from it: the log never opened again (WP-2391)."""
+    from rietx.history import store
+    from rietx.schemas.history import HistoryRecord
+
+    node = next(iter(fitted[0].history.nodes.values())).model_copy(
+        update={"label": "é" * 20_000})
+    writes = []
+
+    class Watched(io.FileIO):
+        def write(self, data):
+            writes.append(bytes(data))
+            # the system may take less than it is given
+            return super().write(data[:30_000])
+
+    def opened(self, mode, buffering=-1, **kw):
+        raw = Watched(self, mode)
+        return raw if buffering == 0 else io.BufferedWriter(raw)
+
+    monkeypatch.setattr(Path, "open", opened)
+    for _ in range(2):
+        store.append_record(tmp_path / "log.jsonl", HistoryRecord(record="node", node=node))
+    monkeypatch.undo()
+    assert len(writes[0]) > 30_000 and writes[0].endswith(b"\n")
+    assert [r.node.label for r in store.read_records(tmp_path / "log.jsonl")] == [node.label] * 2

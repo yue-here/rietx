@@ -171,6 +171,54 @@ row, evidence only, any retier going to WP-2017; and, accepted 2026-11-17, the g
 `AXIAL_SIZING_FLOOR` are re-worded to the facts of the day and the approval re-dated to
 2026-11-17, tier 3 kept. Task 2 stays open because today's numbers change what (b) costs.
 
+### Inherited
+
+- **2026-12-22, from WP-1955 (closing): the closing-stage xfail is this WP's mechanism.**
+  `tests/test_window_domain.py::test_the_closing_stage_meets_the_bar[lab6]` fails by 0.55 plain esd
+  on `u` (Windows, `[dev]`, 2026-12-19). WP-1955 had blamed the finite-difference width column at the
+  floor. An exact column leaves the gap at 0.553 against 0.555. The closing answer leaves two used
+  reflections at Γ_G² = −0.6 ε. The polish the test compares with drops their rows as violated and
+  takes them to −2.7e4 ε, χ² 3.5577 → 3.5489 (0.25 %), `u` −5.055e-4 → −5.431e-4. Further polishes
+  move nothing. That is the row kept or dropped of § Findings, so task 2's ruling decides this test
+  too. Its reason now cites this WP. The comment on `schemas/plan.py`'s `CLOSING_WINDOW_TOL`, two
+  `_audit.py` rows and a `tests/validation_matrix.py` note still say 0.908 esd from the clamp and cite
+  WP-1955. Correct them with that ruling.
+
+- **2026-12-22, from the issue triage: #2473, points the LM width rows do not hold.**
+  mustachefeeling reports two gaps in `least_squares.gaussian_width_inequalities`, the rows that
+  keep Γ_G² at or above ε = 1e-8 deg² inside the default solver's step. Both are stated in its
+  docstring, and both reproduce at `d3ee6cddd` (macOS arm64, `[dev]`, compiled tier on). The
+  issue's own case (NAC8 with the opt-in monochromator box freed) was not re-run.
+  1. **No row between reflections, or past the last one.** On a synthetic body-centred cubic
+     whose true quadratic dips under zero between the lines at 100.9° and 115.2°, the 7 rows all
+     hold. The least Γ_G² at a reflection is 4.0e4 ε, and 561 of 6000 points are under zero. TRF
+     ends the same way (558 points). On this WP's shipped LaB6 arm the 75 negative points all lie
+     past the last reflection. `RESOLUTION_NOT_POSITIVE` fires in each case. No calculated
+     intensity reads those points, because `gaussian_fwhm` is evaluated at reflections only. So
+     this gap costs the report of U, V and W, which the warning already covers.
+  2. **A row stays at the stage's starting angles, and a row the start violates is dropped.** This
+     is the mechanism of § Findings, 2026-11-16. The shipped LaB6 arm's last stage ends with its
+     row on the floor at the starting angles and two reflections at −0.71 ε at their final
+     angles. Refitted from that answer, every stage that frees a width drops 1 or 2 rows (47 of
+     48 kept in the first). It ends at χ²_red 3.5492 against 3.5577, with 140 points under zero
+     against 75 and reflections down to −2.7e4 ε.
+
+  **What it adds here.** Task 2's option (b) keeps a row the start violates by under 1e-7. That
+  reaches this WP's LaB6 start (−5.7e-9) and not the issue's (−1.9e-5 deg²). The issue proposes a
+  shifted floor instead: a violated row holds Γ_G² at its starting value, so it cannot get worse.
+  That needs no size limit. Rebuilding the rows as the cell moves is the third option, option (b)
+  of the 2026-12-22 entry in WP-1955 (PR #2490). Weigh the three together, since each moves a
+  default fit. Gap 1 needs no new row on this evidence. A grid of rows would hold U, V and W at
+  angles the model never draws.
+
+  **Beside WP-1955's finding (PR #2490).** The two are separate faults with one cause in common.
+  A stale row leaves a LaB6 reflection just under the floor, which is gap 2. The Jacobian then
+  reports a slope there that the clamped model does not have, which is WP-1955's. Zeroing that
+  slope makes the fit converge and leaves the reflection under the floor. Moving the rows with
+  the cell would keep the reflection out and leave the slope wrong for any stage that starts
+  there. *Decided 2026-12-22 (Yue, PR #2397 closed):* the slope stays as it is on main, since zeroing it
+  cost series their restarts (WP-1955, that day's fourth entry). Priority unchanged: the warning fires in every case seen.
+
 ## Tasks
 
 - [x] Find what separates the two minima: the Γ_G² cone's active rows, the FCJ node

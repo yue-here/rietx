@@ -34,6 +34,8 @@ from .formats import (
     reader_options_for,
 )
 from .formats.base import _point_runs, binary_note
+from .formats.peaklist import SUFFIXES as _PEAK_LIST_SUFFIXES
+from .formats.peaklist import uneven_steps
 
 __all__ = [
     "PATTERN_FORMATS",
@@ -162,6 +164,7 @@ def read_pattern(path: str | Path, *, diagnostics: list[Diagnostic] | None = Non
         notes.extend(_axis_diagnostics(data, reader, p.name))
         notes.extend(_constant_sigma_diagnostics(data, reader, p.name))
         notes.extend(_dead_channel_diagnostics(data, p.name))
+        notes.extend(_peak_list_diagnostics(data, reader, p))
     finally:
         if diagnostics is not None:
             diagnostics.extend(notes)
@@ -208,7 +211,7 @@ def _apply_nonpositive_sigma(data: PatternData, rule: str,
         return []
     unit = "°" if data.axis == "two_theta" else " µs"
     label = "2θ" if data.axis == "two_theta" else "flight time"
-    spans, shown = _point_runs(data.x(), np.flatnonzero(bad), unit)
+    named, shown = _point_runs(data.x(), np.flatnonzero(bad), unit)
     n = int(bad.sum())
     has = "has" if n == 1 else "have"
     n_y0 = int((data.y()[bad] == 0).sum())
@@ -218,7 +221,7 @@ def _apply_nonpositive_sigma(data: PatternData, rule: str,
                  f"below ({what}), at {label} {shown}. {n_y0} of them "
                  f"record an intensity of zero. Such a σ states no weight, so "
                  f"these points are left out of the fit."),
-        where=[f"{lo:.3f}-{hi:.3f}" for lo, hi in spans],
+        where=named,
         value=float(n),
         suggestion=("If these are channels that counted zero and the file "
                     "wrote σ = √0, read it with nonpositive_sigma='poisson' "
@@ -231,6 +234,9 @@ def _not_counts_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
     if data.sigma is not None:
         return []
     y = np.asarray(data.y(), dtype=np.float64)
+    # every point, the ones a reader excluded too (a FullProf Ins = 0 count
+    # below zero): one such value already shows the column is not raw counts,
+    # which is what a background-subtracted file needs to hear (WP-2337)
     frac = np.isfinite(y) & (y > 0) & (y < 1)
     neg = np.isfinite(y) & (y < 0)
     bad = frac | neg
@@ -241,16 +247,16 @@ def _not_counts_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
         [f"{n_neg} below 0"] if n_neg else [])
     unit = "°" if data.axis == "two_theta" else " µs"
     label = "2θ" if data.axis == "two_theta" else "flight time"
-    spans, shown = _point_runs(data.x(), np.flatnonzero(bad), unit)
+    named, shown = _point_runs(data.x(), np.flatnonzero(bad), unit)
     n = int(bad.sum())
     has = "has" if n == 1 else "have"
     return [Diagnostic(
         level="warning", code="PATTERN_INTENSITY_NOT_COUNTS",
-        message=(f"{name}: the pattern carries no usable σ, so each point is "
+        message=(f"{name}: the pattern carries no usable σ, so each fitted point is "
                  f"weighted by the Poisson σ = √max(y, 1). "
                  f"{n} of {y.size} points {has} an intensity no count can "
                  f"take ({' and '.join(parts)}), at {label} {shown}."),
-        where=[f"{lo:.3f}-{hi:.3f}" for lo, hi in spans],
+        where=named,
         value=float(n),
         suggestion=("If the intensities were scaled or had a background "
                     "subtracted, supply σ carried from the raw counts, or quote "
@@ -291,8 +297,9 @@ def _axis_diagnostics(data: PatternData, fmt: PatternFormat,
     A statement about **an angle**, so it abstains on a time-of-flight axis: a
     flight time in µs violates the [0, 180] bound by construction, and the
     reader that put it on ``pattern.tof`` did so off a declaration (a GSAS
-    bintype, a Mantid unit line), which is the evidence this range check
-    exists to stand in for when a format gives none."""
+    bintype, a Mantid unit line, an NXdata axis declared a flight time), which
+    is the evidence this range check exists to stand in for when a
+    format gives none."""
     if data.axis != "two_theta":
         return []
     tt = data.tt()
@@ -371,6 +378,42 @@ def _dead_channel_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
                 f"Exclude the interval ({lo:.3f}, {hi:.3f}) before fitting."),
         ))
     return out
+
+
+def _peak_list_diagnostics(data: PatternData, reader: PatternFormat,
+                           p: Path) -> list[Diagnostic]:
+    """``PATTERN_MAY_BE_PEAK_LIST``: a ``.pks`` or ``.udi`` the ASCII reader
+    opened, whose positions are not a scan's (:func:`.formats.peaklist.uneven_steps`).
+
+    The suffix names a table of reflections, and columns of plain numbers let the
+    file past the refusal made on that name.  An even step settles it as a scan
+    and nothing is said.  Any other spacing is what reflections have, and what a
+    scan with a changing step has too, so the two are left to the caller.  A zip's
+    member is judged on its own name.  Flight-time bins widen along the axis, so a
+    time-of-flight axis is not judged."""
+    member = data.metadata.get("source_file", p.name)
+    suffix = Path(member).suffix.lower()
+    if suffix not in _PEAK_LIST_SUFFIXES or reader.name != "xy" or data.axis != "two_theta":
+        return []
+    name = p.name if member == p.name else f"{member} in {p.name}"
+    x = data.x()
+    if not uneven_steps(x):
+        return []
+    steps = np.diff(x)
+    lo, hi = float(steps.min()), float(steps.max())
+    return [Diagnostic(
+        level="warning", code="PATTERN_MAY_BE_PEAK_LIST",
+        message=(
+            f"{name}: {suffix} is the suffix of a peak list, a table of "
+            f"reflection positions and heights. The file's {x.size} rows are plain "
+            f"numbers, so it was read as a measured scan, but their steps run from "
+            f"{lo:.4g} to {hi:.4g}°. A scan's are normally equal."),
+        where=["two_theta"], value=hi,
+        suggestion=(
+            "If the rows are reflections, do not refine against them: "
+            "rietx.index_pattern takes the positions. If they are a scan measured "
+            "with a changing step, nothing needs doing."),
+    )]
 
 
 def list_scans(path: str | Path) -> list[ScanInfo]:

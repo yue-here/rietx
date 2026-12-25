@@ -1,9 +1,8 @@
 # WP-1455 — a TOPAS TCHZ profile reads in
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-24 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), and one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624); open for one `### Inherited` item, a cell line absent from an `.inp`; what is left to measure is issue #1650
 Track: Coming from another code
 Depends on: — (1433 soft: the `.inp` grammar the reader still refuses)
-Priority: P3 2026-09-24 — a hand translation works; it cost an agent six source reads, and nothing checks the letters
 
 ## Goal
 
@@ -63,61 +62,47 @@ named `prm` lines, which is what this session had. The fragment has no fixed
 grammar, since the names are the user's. So the first cut is probably the
 macro, with the fragment left to the caller and the help entries.
 
+### The measurement and the two reviews (folded from Inherited, 2026-11-17)
+
+- **The second review (2026-09-25)** read the same instrument file and made the
+  same translation in one `help_for` call: Z folded into U and W, the file's
+  1/cosθ Lorentzian term as rietx X, the tanθ one dropped as about zero, and
+  `Rs` taken as the goniometer radius, after which
+  `CAPILLARY_OFFSET_UNAVAILABLE` fired on 0 of 48 results against 48 of 48 in
+  the first session. Both sessions zeroed the Gaussian by hand because the
+  folded W + Z was negative, so **what TOPAS does with a negative Gaussian
+  variance is still unmeasured**; the reader refuses it (Tasks, item 4).
+- **The letters are measured** (issue #732, 2026-10-08): a black-box TOPAS 6
+  run of our own `case_nacl_xray` written with `TCHZ_Peak_Type`, every value
+  distinct and fixed, `iters 0`. By position the six value slots act as (U, V,
+  W, Z, X, Y) in the formula's letters: Γ_G² += v1·tan²θ + v2·tanθ + v3 +
+  v4/cos²θ, Γ_L += v5·tanθ + v6/cosθ, each factor 1. Rewritten as `pv_fwhm`/
+  `pv_lor` equations under that reading, TOPAS reproduces its own TCHZ Y_calc
+  to 2.5e-9 and 1.1e-7; the Technical Reference's printed signature
+  `(u, uv, v, vv, w, wv, x, xv, y, yv, z, zv)` by position misses by 0.69 and
+  0.091. TOPAS 6 refuses the ten-argument form. A reader maps by position,
+  never by the file's names (`pkx` in some tutorial inputs, `pkz` in others).
+  The run's inputs and outputs are this WP's fixtures
+  (`tests/data/topas_tchz_nacl_xray_run1[01]*`, README rows); the report is in
+  the maintainer-local planning tree.
+- **#732's reader half is this WP; its writer half is WP-1911.** #815 writes
+  the profile as `peak_type pv` with `pv_fwhm`/`pv_lor` equations, so this
+  reader does not read back what rietx writes; it reads the macro, which is
+  what users bring. Reading the writer's equations back is left to WP-1911's
+  round trip.
+
 ### Inherited
 
-**From the 2026-09-25 review of a second session on the same series.** A
-second agent session read the same instrument file and made the same
-translation. It folded Z into U and W, set the file's 1/cosθ Lorentzian term
-as rietx X and dropped the tanθ one as about zero. It replaced the Gaussian
-terms with (0, 0, 10⁻⁶), because the folded variance is non-positive below
-2θ ≈ 62°, which covers the whole fitted range. It got there with one
-`help_for` call over the profile paths, against the first session's six source
-reads. It also took `Rs` as the goniometer radius. `CAPILLARY_OFFSET_UNAVAILABLE`
-then fired on 0 of 48 final results, against 48 of 48 in the first session.
-That is consistent with the guess about `Rs` above, and it does not verify it.
-Two sessions have now zeroed the Gaussian by hand, so what TOPAS does with a
-negative variance is still the open question.
-
-- **2026-10-08, from the issue triage (issue #732, step 3): the reader half
-  of a whole TOPAS input.** #732 asks for `read_topas_inp(...).to_instrument()`
-  for the parts the writer states, so that an instrument can round-trip
-  through a `.inp` as it already does through `.instprm`, `.prm` and the
-  profile JSON. This WP's task "Read `TCHZ_Peak_Type(…)` from an `.inp` into
-  an `Instrument`" is that reader. The writer half went to WP-1911 with the
-  rest of the issue. *Checked against the tree at 5d1f5f67*: `to_structure`
-  builds no `Instrument`. `read_gsas_prm`, `read_gsas2_instprm` and
-  `load_instrument_profile` each return one. Two facts move the work here:
-  - The contributor reports measuring the X ↔ Y letter swap against TOPAS 6
-    (#732's "M3"). That is the measurement this WP's first task asks for.
-    The run's output is not in the tree, so it is evidence to ask for, not
-    a constant to adopt.
-  - PR #815 (open) writes the profile as `peak_type pv` with `pv_fwhm` and
-    `pv_lor` equations, never as `TCHZ_Peak_Type`. A reader that reads only
-    the macro would not read back what rietx writes. The reader task should
-    say which forms it reads: the macro (what users bring), the writer's
-    equations (what a round trip needs), or both.
-  - *2026-10-11, from the issue triage (#732):* the first bullet is
-    superseded. The reporter wrote at 07:41 that "M3" was a reading of the
-    TCHZ macro and no TOPAS run, so it cannot be an oracle under their
-    clean-room rule. At 08:09 they posted a black-box TOPAS 6 run instead:
-    `case_nacl_xray` from #815, written with `TCHZ_Peak_Type`, every value
-    distinct and fixed, Y_calc at zero cycles, LP canary 18/18. TOPAS 6
-    accepts only the 12-argument form, and by position its six value slots
-    are (u, v, w, z, x, y): slots 1-3 are Γ_G² += u tan²θ + v tanθ + w,
-    slot 4 is Γ_G² += s4/cos²θ (no rietx term; it folds into U and W),
-    slot 5 is Γ_L += s5 tanθ (`profile.y`), slot 6 is Γ_L += s6/cosθ
-    (`profile.x`), each with factor 1. Rewritten as #815's equations under
-    that reading, the runs reproduce TOPAS's Y_calc to 2.5e-9 and 1.1e-7. A
-    second run swapping slots 4 and 5 swaps the inferred map. The Technical
-    Reference's printed signature, taken by position, misses by 0.69 and
-    0.091. So a reader maps by position, never by the file's names, which
-    are user labels (`pkx` in some tutorial inputs, `pkz` in others). The
-    reporter offers the inputs, outputs with SHA-256, scripts and provenance
-    as fixtures, which is this WP's first task. No reply on the thread yet.
-    Checked against the tree at 7d9be3cb: no file under `tests/data/`
-    mentions TCHZ (the same session's X-ray extinction run is there, as
-    `topas_export_nacl_xray_ext20_ycalc.txt` from #839), and `to_structure`
-    still builds no `Instrument`.
+- **2026-12-22, from [1933](1933-the-cif-module-beyond-the-structure-block.md) (PR #2499): an absent cell
+  line in an `.inp` is filled in silence.** `topas.to_structure` takes an absent `b` or `c` as `a`, and an
+  absent `al`, `be` or `ga` as 90, whatever the space group (`io/projects/topas.py`, the `rx.Cell(` call and
+  the moment edges above it). Run at `ad06b85a2`: `Pmmm` with a = 4.2, c = 6.2 and no `b` builds
+  b = 4.2, `P21/c` with no `be` builds β = 90, and `P63/mmc` with no `ga` builds γ = 90, all with no diagnostic. An absent
+  `a` is refused. What TOPAS does with each was not checked, and it decides the fix: read its
+  reference or run it first. The CIF reader fills what the space group ties or fixes, says so
+  (`CIF_CELL_FILLED_FROM_SYMMETRY`), and refuses the rest, by Yue's ruling of 2026-12-22
+  (`docs/rulings.md`). He gave it for a CIF. Carrying it to an `.inp`, and refusing a file main reads
+  today (`P21/c` with no `be`), are both his.
 
 ## Non-goals
 
@@ -127,22 +112,73 @@ negative variance is still the open question.
 
 ## Tasks
 
-- [ ] Measure the letters and units against TOPAS's own output. Archive
+- [x] Measure the letters and units against TOPAS's own output. Archive
       file 8 in the private corpus map is a TCHZ `.inp`; cite it by number
       (WP-1450). Where the archive holds no TOPAS output, say so and measure
       against the published TCHZ definition instead.
-- [ ] Verify what `Rs` means against the TOPAS Technical Reference, and read
+      *Done 2026-11-17 against TOPAS 6's own output, a better bar than either:
+      the #732 black-box runs of our own synthetic case (Context, the
+      measurement), committed as fixtures with README rows. Archive file 8 was
+      not needed: its own TOPAS output would measure the same slots on private
+      numbers, and a synthetic input can be shipped.*
+- [x] Verify what `Rs` means against the TOPAS Technical Reference, and read
       it into `goniometer_radius_mm` if it is that radius.
-- [ ] Help entries: each `instrument.profile.*` entry names its TOPAS and
+      *Done: the v6 TR (2015) names `Rs` the secondary radius (§ 2.11, p. 15;
+      keyword `[Rp #] [Rs #]`, p. 139, default 217.5 mm) and divides a
+      specimen displacement by it (`th2_offset = -2 Rad (c) Cos(Th) / Rs;`,
+      p. 144), which is what `goniometer_radius_mm` does. Read from `Rs`,
+      `Radius(r)` and `Radius(r, r)` into `TopasModel.secondary_radii`; one
+      value is the radius, two different ones are refused by `to_instrument`.
+      `Radius(a, b)` with a ≠ b is not read: its printed order is
+      `(rp, rs)`, but the TCHZ macro's printed order proved wrong, and no run
+      measures this one (`TopasModel.radius_unread`). The old reader took
+      `Radius`'s first argument, which is `Rp` by the printed order.*
+- [x] Help entries: each `instrument.profile.*` entry names its TOPAS and
       GSAS-II equivalent, and U and W say how a Z term folds into them.
       `tests/test_help.py` crosses the vocabulary both ways.
-- [ ] Read `TCHZ_Peak_Type(…)` from an `.inp` into an `Instrument`, beside
+      *Done: the TCHZ slot by position and the GSAS-II letter with its unit
+      factor (`instprm_factor`), pinned against `TCHZ_SLOT_TERMS` by
+      `test_topas_tchz.py::test_each_profile_entry_names_its_topas_and_gsas2_equivalent`.*
+- [x] Read `TCHZ_Peak_Type(…)` from an `.inp` into an `Instrument`, beside
       the GSAS readers or through `read_topas_inp`. Decide which, and write it
       here.
-- [ ] Tests: a synthetic `.inp` with a nonzero Z round-trips to the same
+      *Decided: through `read_topas_inp`, which already parses the file's
+      symbols, blocks and phases. It records every call on `TopasModel.tchz`
+      (`TopasTCHZ`: args, six values by position, refine flags, owning phase)
+      and judges nothing, so a structure import never fails on a profile;
+      `rietx.io.projects.topas.to_instrument(model, instrument, *, phase=None,
+      dataset=None, radius_mm=None, diagnostics=None)` maps and refuses, beside
+      `to_structure`. The caller's `instrument`
+      supplies the source and geometry kind (as `TopasModel.geometry` already
+      advises); the five profile terms come back `vary=False`. Refused by
+      name: no call, a call without twelve arguments, a slot that does not
+      resolve, differing calls without `phase=`, W = v3 + v4 < 0 or X < 0
+      (the GSAS-II reader's rule; TOPAS's behaviour is unmeasured), a
+      Gaussian variance or a Lorentzian width negative below 2θ = 180°, two
+      secondary radii, and (round 2) a file whose datasets or phases do not
+      all state the profile or the radius, read with neither `dataset=` nor
+      `phase=`. Reads the macro
+      only: the writer's `pv_fwhm`/`pv_lor` equations stay WP-1911's.*
+- [x] Tests: a synthetic `.inp` with a nonzero Z round-trips to the same
       Γ_G(θ) to 1e-12 across 5-150°. The Z fold is algebra, so this tolerance
       is exactness, not a measured spread.
-- [ ] Skill: one line in `references/api.md`'s reader list, generated.
+      *Done: `tests/test_topas_tchz.py`. Γ_G and Γ_L to 1e-12 over 2901
+      angles, Z dropped misses by > 1e-3; and against TOPAS's own Y_calc,
+      runs 10 and 11 at 2.1e-3 and 2.5e-3 with the signature-order arm at
+      0.41 and 0.087, and run 10's slots against run 11 missing.*
+- [x] Skill: one line in `references/api.md`'s reader list, generated.
+      *Done in `api-io.md`, where the readers moved: one sentence in the
+      instrument-files row and `to_instrument`'s generated entry (+571 B).*
+
+- [x] Read an equation as its own value, whatever number stands after `;:`, and
+      apply `existing_prm` edits (issues #2608 and #2609).
+      *Done 2026-12-24: every keyword that takes an equation, through the one
+      grammar, with `TOPAS_VALUE_UNSETTLED` for what the reader cannot settle.*
+- [x] Refuse a slot whose equation the reader cannot evaluate, followed by a
+      bare `: 0`. Yue, 2026-12-24: "Topas: refuse. Let the user remove/refactor
+      it themselves".
+      *Done 2026-12-24: the refusal the slot already gave with nothing after the
+      equation, naming the line, the equation and what stopped it.*
 
 ## Acceptance
 
@@ -151,7 +187,7 @@ A TCHZ `.inp` reads to an `Instrument` whose Γ_G and Γ_L match the bar task
 definition otherwise. The WP says which bar was used.
 
 ```sh
-.venv/bin/python -m pytest tests/test_help.py tests/test_projects_topas.py -q
+.venv/bin/python -m pytest tests/test_help.py tests/test_projects_topas.py tests/test_topas_tchz.py -q
 .venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
 .venv/bin/python -m ruff check src tests examples
 ```
@@ -166,6 +202,217 @@ definition otherwise. The WP says which bar was used.
   (the diagnostic flood that hid the radius finding).
 
 ## Handover log
+
+- **2026-12-24 (third session)** — A TOPAS input file can hold an equation rietx cannot work out,
+  followed by `: 0`. The 0 asks TOPAS to write the value there after a run, so it is no value. rietx
+  read it as 0 and warned. An occupancy or a cell edge of 0 is another model, so the file is now
+  refused, and the message quotes the line and the equation, names what stopped it, and says to write
+  the value in or remove the equation. The cost is that a file which read before, and was never run
+  in TOPAS, now has to be run first. No real TOPAS file was read for this, because the private corpus
+  is not on this machine. PR #2624.
+  - *The ruling.* Yue, 2026-12-24: "Topas: refuse. Let the user remove/refactor it themselves". It
+    answers the question the entry below left, about this WP's own slot, so it stays here and not in
+    `docs/rulings.md`.
+  - *Done.* `_read_tail` takes an unanswered `: 0` as nothing written, so each slot gives the refusal
+    it already had, with one new sentence about the 0. Refused at the read (`TopasInpError`):
+    occupancy, B, coordinates, Uij and `ADPs`, moments, cell keys and cell macros, scale, and the
+    wavelength lines `la` and `lo`. Refused at `to_instrument`: the TCHZ slots and `Rs`. Refused at
+    `to_tof_refinement`: the time-of-flight calibration, shape macros, widths and `scale_pks`. A `: 0`
+    on a parameter counts where a slot uses the parameter, at any depth, and nowhere else.
+    `_why_unresolved` is the one place that says why: the function, the undeclared name, the cycle,
+    or the declaration that stopped it. An equation the reader evaluates still wins over the 0.
+  - *Left as main has it.* A nonzero number after an equation the reader cannot evaluate stands, and
+    it stands without a warning, as #2618 settled. TOPAS's `0.00000` is a result and stands. A `local`
+    with several values, one of them an unanswered `: 0`, reads the first value with the warning.
+    `existing_prm w = If(…);` leaves `w` at its earlier value with the warning, `: 0` or not.
+  - *Settled by Claude, checked blind by a decision-check agent (2026-12-24).* `la` and `lo` refuse,
+    since the wavelength moves every d-spacing. `weight_percent` does not: no rietx model is built from
+    it, so it reads as absent with `TOPAS_VALUE_UNSETTLED`. The author had refused it and took the
+    checker's pick, on the ruling's own scope. A `str` block that is skipped keeps an edge
+    with an unanswered `: 0` in its list of cell keys, so `to_structure` still refuses to drop it; the
+    two picks agreed.
+  - *Generality* (the generality-review agent's verdicts, on the tree before the last wording).
+    `TOPAS_VALUE_UNSETTLED`: weak on wording, the warning itself sound, because `grounds` had dropped
+    "no evaluator for the equation", which an `existing_prm` still meets. *Answer:* restored, and the
+    row names the three causes. `TOPAS_VALUE_UNSETTLED.suggestion`: weak, since "the equation" had
+    lost its referent. *Answer:* it now says the equation of each value named in `where`, and that the
+    number replaces the equation or the name. Outside the table, refusing the bare `: 0`: holds. It
+    notes that a hand-typed `0.0` counts as a request too. The rows were not judged again.
+  - *Review.* `/code-review high --fix` found five defects, each reproduced and fixed with a test. A
+    time-of-flight dataset answered its own `: 0` with another dataset's number. `la`, `lo` and a
+    skipped block's edge were read as absent where the `: 0` sat on a parameter they name. A dataset's
+    own `D_spacing` equation was warned about for another dataset's value. The reason for a refusal
+    was found by walking every path through the declarations, so 20 parameters each naming the next
+    twice took 18 s at the read. It is 0.03 s now. The pass also refused a dataset whose own
+    equation has nothing after it; that is not in the ruling, so main's behaviour is back (below).
+  - *Measured* (Windows 11, `[dev]` venv), on this branch with main `0368d95d2` merged in. The
+    fast selection: 23791 passed, 634 skipped, 44 xfailed. Main was not run for a baseline, so the
+    difference is not split between this branch and main. The TOPAS, project-reader, pattern-reader,
+    recipe and export files with slow rows: 2972 passed, 1 skipped, 4 xfailed. The help, skill, audit,
+    silence, manual and docs files: 673 passed, 1 skipped. The 13 added tests (65 cases) took 1.6 s in
+    total. `tests.reader_output` exits 0. The nightly
+    was not started on the branch: the shift lead starts it after the branch is synced.
+  - *For the maintainer.* Each is main's behaviour, silent, and outside the ruling. (1) The ruling
+    assumed every slot refuses without the `: 0`. `la`, `lo` and `weight_percent` do not: `lo = If(…);`
+    reads as no wavelength, and an unread `la` on the stronger of two lines gives the other line's
+    wavelength as the reference. (2) `occ Ni = q;` reads as an occupancy of 1.0 where `q` is a declared
+    parameter equal to 0.5. `_site_occupancies` ends an occupancy at the next site keyword, `q`, `s`,
+    `g` and `co` are keywords, and the equation is not exempt. (3) A skipped block whose edge is an
+    unread equation with nothing after it is dropped without a word where the block has no sites, so
+    weight fractions are over the phases left. Claude recommends refusing (1) and (3), and reading
+    (2) as its equation.
+  - *For Mike.* `start_X = q;` where `q` is an unanswered `: 0` reads as not known, with no message.
+    Claude recommends keeping that. A dataset whose own `local q = If(…);` has nothing after it is
+    read with another dataset's `q`; with a `: 0` it is now refused, and the two should agree.
+  - *Next.* The three items above, then Mike's two and the one from the entry below. The absent cell
+    line in `### Inherited` is Yue's and still holds the file open.
+
+- **2026-12-24 (second session)** — A TOPAS input file now reads with the values TOPAS itself would
+  use in two cases where rietx took another number in silence. An occupancy written
+  `= 1-0.25;: 0` read as 0 and now reads as 0.75. A parameter changed by an `existing_prm` line read
+  at its value before the change and now reads after it. Where the reader cannot work a value out,
+  a warning names the value and quotes the line. No real TOPAS file was read for this, because the
+  private corpus is not on this machine. Issues #2608 and #2609, both by mustachefeeling, PR #2618.
+  - *What TOPAS does.* Technical Reference version 9. § 2.9: a `: 0` after an equation asks for its
+    value, and TOPAS replaces the 0 after the run, so the number is output. § 2.10: equations are not
+    evaluated in file order. § 2.11: `existing_prm` edits are, with `=`, `+=`, `-=`, `*=`, `/=` and
+    `^=`. § 2.7: a `local` belongs to its dataset or phase. The reference's own worked examples are
+    tests (`prm a2 = 2 a1;` gives 6, and the three edits of § 2.11 give 6).
+  - *Done.* The equation wins for every keyword read through `_read_tail`: occupancy, B, coordinates,
+    Uij, moments, cell keys and cell macros, scale, weight percent, wavelength lines, `Rs`, the TCHZ
+    slots, `prm` and `local`, and the time-of-flight pairs and laws. The written number stands where
+    the equation does not evaluate, or names a parameter whose value the reader cannot settle.
+    `_arith` is gone: equations go through the time-of-flight reader's evaluator, so `^`, `2 a`,
+    `Sqrt` and the like read too. An edge behind a written number keeps its equation, so its refine
+    flag and its tie arrive, and both were lost before. `TOPAS_VALUE_UNSETTLED` is the new warning.
+    `test_a_free_moment_is_read_back` was a strict xfail waiting for equations and now passes.
+  - *An edit is left out, with the warning,* inside a loop, a condition or a macro body, where it
+    names a parameter edited further down, where the parameter has several values or is not declared
+    by `prm` or `local`, and where its equation does not evaluate. All of that parameter's edits are
+    then left out, since a part of them gives a value the file never holds.
+  - *Not generalised.* A scope per phase for `local`, which is the real fix behind the warning.
+    `min` and `max` written as equations (`min = 0.5*6;` reads 0.5). The `mod_x 2 @ 0.001 = …;`
+    form. Edits in a loop's body, though the reader expands `for xdds` elsewhere.
+  - *Measured* (Windows 11, `[dev]` venv). The fast selection, on this branch with main
+    `2b8bb31a3` merged in: 23401 passed, 633 skipped, 44 xfailed. Main `3d8f381bc` was merged after
+    it (#2611 touches the TOPAS writer), and the fast selection was not run again. On that tree the
+    TOPAS, project-reader, pattern-reader, recipe, export, silence and audit files with slow rows
+    give 3581 passed, 1 skipped, 4 xfailed. The help, skill, manual and docs files give 529 passed, 1 skipped.
+    The 23 added tests took 2.9 s in total. A synthetic file of 3000 equations and 1500 sites reads
+    in 1.5 s, and in 2.9 s on main. `tests.reader_output` exits 0. The nightly was not started on the
+    branch: the shift lead starts it after the branch is synced.
+  - *Settled by Claude, checked blind by a decision-check agent (2026-12-24).* The equation wins with
+    no warning when the two numbers differ, on § 2.9; this reverses the earlier Claude call that the
+    written number wins. A written result under an equation the reader cannot evaluate is used without
+    a word. A `local` with several values takes TOPAS's written number, else the first value with
+    the warning. An edit that cannot be followed takes all of its parameter's edits out. A new code
+    and not `TOPAS_FEATURES_NOT_IMPORTED`, whose help says the numbers are unaffected; its name went
+    in on the same check. The two picks agreed on all five.
+  - *Generality* (the generality-review agent's verdicts). `TOPAS_VALUE_UNSETTLED`: weak. Its row
+    had no `responds`, its grounds contradicted its kind, and a stale number under an equation the
+    reader cannot evaluate is silent. *Answer:* the first two are fixed; the third stays, since
+    every such file would warn and staleness cannot be seen. `TOPAS_VALUE_UNSETTLED.suggestion`:
+    weak, since a TOPAS run also settles it and a typed number drops the tie. *Answer:* it now says
+    both. Outside the table: the edits in file order hold. An equation over names holds, and one
+    that evaluates to a constant it could not tell (below). Reading an unanswerable `: 0` as 0
+    fails, which is the maintainer's question. The first of several values is weak, for want of a
+    scope per phase. *Answer:* warned, and listed above.
+  - *Review.* `/code-review high --fix` found eleven defects, each reproduced on a synthetic file, and all are
+    fixed with tests. The ones to remember: an edit through a macro was dropped without a word; a
+    name before a parenthesis (`edge (1 + 0.3)`) was taken for a function and lost its flag; the cell
+    scan blanked `Sqrt(2)` out of `a = Sqrt(2) ap;`; and a time-of-flight dataset evaluated its own
+    equations without the file's parameters. An edge like that last cell one has its value and its
+    flag, and `derive_ties` lists it as skipped, not affine.
+  - *For the maintainer.* A slot whose equation the reader cannot evaluate, with a bare `: 0` after
+    it, is read as 0 with the warning. The 0 is a placeholder and no value. The same equation with
+    nothing after it is already refused. Refusing the first too would be consistent, and it refuses
+    a file main reads today, so it is his. Both checkers would refuse it when the structure is built.
+    *Answered 2026-12-24: refuse (the entry above).*
+  - *For Mike.* `prm a = 3;` is a refined parameter (§ 2.10). What does TOPAS write after
+    `prm a = 3;: 0` when it refines, the 3 or the refined value? If the refined value, does the next
+    run start from it? The reader takes 3.
+  - *Next.* The two questions above. Then a scope per phase for `local`, if real files show it
+    matters. The absent cell line in `### Inherited` still holds the file open.
+
+- **2026-12-24** — A TOPAS input file that states its instrument profile as a `TCHZ_Peak_Type` call
+  now reads into rietx with no hand translation. Michael Gaultois's PR #1646 merged on 2026-12-24
+  through #2598. Entry from that merge round, docs only (PR #2600). Every task here is done, and
+  the file stays open for one item that is not about the profile.
+  - *Answered since the entries below.* What TOPAS does with a negative Gaussian variance is
+    measured: it takes the absolute value. Mike compared three zero-cycle TOPAS 6 runs. With the
+    absolute value the pattern comes back to 0.05 to 0.3 % of the peak area, and with the variance
+    held at zero it misses by 24 to 72 %. rietx's profile has no such term, so the reader goes on
+    refusing the file, and the message now says why. A slot written as an equation
+    (`=pku_ref;`) now reads.
+  - *What keeps it open.* The `### Inherited` note of 2026-12-22: a cell line absent from an `.inp`
+    is filled in without a word. It needs TOPAS's own behaviour checked, then the maintainer's
+    word on whether such a file is refused.
+  - *Left in issue #1650.* What to do about files whose variance goes negative, 46 of the 61
+    different profiles Mike holds; the order of `Radius(a, b)`, with a run where `Rs` differs from
+    `Rp`; and building the source from the file.
+  - *Next.* Check what TOPAS does with an absent cell line. Then close this file.
+
+- **2026-12-22 (review round 2 of PR #1646)** — answers the maintainer's second review at `106657f51`. A file read with neither `dataset=` nor `phase=` is refused where only some datasets or phases state the profile (a dataset or a phase beside one that states a `TCHZ_Peak_Type`) or the radius (a dataset stating `Rs` beside one that does not), naming what states it and which keyword chooses. A Gaussian variance U·tan²θ + V·tanθ + W that goes negative below 2θ = 180° is refused, with the angle where it turns negative, as the Lorentzian width is (a coefficient under a part in 1e9 of the largest counts as zero). `TOPAS_PROFILE_ADJUSTED` ends at "The value is held (vary=False).", and its skill row and audit evidence state the bounds moved (W's and X's min to the value, any other to the value ± (|value| + 1)). `TopasModel.goniometer_radius_mm`'s changed meaning has its own release fragment, the milestone entry moved from v1.13 to v1.15, and the task notes above follow `radius_unread` and the final signature. The `TOPAS_PROFILE_ADJUSTED` row was judged by `generality-review` at tier 1: holds, on the stated bounds and the grounds the maintainer gave. *Not done, the maintainer's follow-ups:* a TOPAS 6 run with `Rs` different from `Rp` and a stated displacement (settles the `Rs` hypothesis and `Radius(a, b)`'s order), and a `coverage.py` stance for `Radius` and `Rs`.
+
+- **2026-12-07 (review round 1 of PR #1646)** — answers the maintainer's review at `c1ab30b3f`. The `Rs` reading (the secondary radius, from the Technical Reference's text) is tagged a hypothesis in the skill row, the manual and the field's comment: both TOPAS runs state `Rp` and `Rs` equal, and no run has them differ, so the oracle cannot tell the radii apart. `Rs` with no readable value is refused as an unresolved `Radius(…)` is (`radius_unread` holds `("Rs",)`). The peak-profile stance row names the split (`to_instrument` reads a TCHZ call, `to_structure` still reports it). `tchz_widths` and `to_instrument` cite Thompson, Cox & Hastings (1987), J. Appl. Cryst. 20, 79-83 (Crossref-checked). The manual's reader page no longer says `to_instrument` has nothing to report: it names the W clamp and the box widening. *Not done:* a `diagnostics=` channel on `to_instrument` (or a refusal in place of the two adjustments) and stance rows for `Radius` and `Rs`, which are design calls for the maintainer; a TOPAS run with `Rs` different from `Rp`.
+
+- **2026-11-17** — closed at round 0 (reopened 2026-12-22, above). A TOPAS input that states its instrument profile
+  as one `TCHZ_Peak_Type(…)` call now reads into an `Instrument` with no hand
+  translation: the six values map by the position TOPAS 6 actually computes,
+  the Z/cos²θ term folds exactly into U and W, and the secondary radius `Rs`
+  becomes the goniometer radius. Two agent sessions spent their effort on
+  that translation, and the printed macro signature, which a careful reader
+  would have trusted, is wrong by position; the reader follows TOPAS's own
+  output instead. What TOPAS does with a negative Gaussian variance, which both
+  sessions hit, is still unmeasured, so that profile is refused rather than
+  clamped.
+
+  *Done* (ghostshift runner, PR #1646): fixtures 37bf551ee (two black-box TOPAS
+  6 runs from #732, inputs and zero-cycle Y_calc with sha256 and README rows);
+  reader, help and manual 68dcc6645; skill index 5820eaf5d; review fixes
+  f6ad0af01. `read_topas_inp` records every call (`TopasModel.tchz`,
+  `TopasTCHZ`) and every secondary radius (`secondary_radii`,
+  `radius_unread`) and judges nothing; `topas.to_instrument(model, instrument,
+  *, phase=None)` maps and refuses. The caller's instrument supplies the
+  source and geometry kind. `goniometer_radius_mm` changed meaning: it was
+  `Radius(…)`'s first argument, which is `Rp` by the printed order, and is now
+  the one positive secondary radius the file states (`Rs`, `Radius(r)`,
+  `Radius(r, r)`). A file with only `Rp 217.5 Rs 217.5` now reads 217.5 where
+  it read `None`.
+  lanes: keep fixtures ~6 · keep reader ~25 · keep help ~4 · keep tests ~10 ·
+  keep skill ~4 (no lane dispatched; context under 150K at each start).
+  *Review*: a read-only subagent in the worktree (in place of `/code-review`,
+  which a runner may not run) found seven problems, all fixed in f6ad0af01
+  with eleven new cases, each failing on the previous reader: an `Rs` inside
+  an equation read as a radius (`/Rs -0.002;` gave −0.002); `Rs` before a line
+  break missed; a non-positive radius accepted; a `Radius(…)` call with an
+  equation or `200.` silently dropped; a caller's narrower box widened below
+  the W and X floors; a call in an `hkl_Is`/`xo_Is` phase treated as dataset
+  level, so `phase=` could not select it; a non-finite slot accepted. Nothing
+  declined. No audit row moved at that point (`tests.audit_delta`), no heuristic added,
+  so no generality judge; round 1 added the `TOPAS_PROFILE_ADJUSTED` row.
+  *Measured* (`[dev]` venv, darwin/arm64 unless said): rietx `predict()`
+  against TOPAS's own Y_calc 2.1e-3 (run 10) and 2.5e-3 (run 11), the case's
+  floor; the printed signature's order 0.41 and 0.087 (largest |ΔY| over the
+  largest Y of that reading); run 10's slots against run 11 missing; Γ_G and
+  Γ_L by the TCHZ formula and by rietx's laws equal to 1e-12 over 5-150°, Z
+  dropped > 1e-3. `tests/test_topas_tchz.py`: 29 passed, 3.9 s. The workstation (Linux
+  x86_64, the workstation's rietx-py312 venv with the tree on PYTHONPATH),
+  f6ad0af01, before the manual fix: canary gs1455c (the touched files + audit_table, help, skill,
+  docs_consistency, manual_api, `-n 4`) 1042 passed in 36 s, 435 MB, 230 % on
+  4 cores; fast gs1455f `1 failed, 14879 passed, 280 skipped, 32 xfailed in 663.33s` (5.6 GB, 744 % on 8 cores; a
+  co-tenant on a loaded workstation). The one failure was mine: bold in the new manual
+  section, which `test_manual.py::test_the_manual_keeps_its_register` forbids, fixed in 553007390
+  (`tests/test_manual.py` then 65 passed on the Mac). No base run was made for a count
+  delta; the new file adds 29 tests. Vale (the CI step, whole manual) 0
+  errors; `tests.reader_output` exit 0, unchanged; ruff clean.
+  *Gotchas*: TOPAS names the tanθ Lorentzian term X and the 1/cosθ one Y, the
+  reverse of rietx's letters; the help entries now say which slot is which.
+  The names in a TCHZ call are user labels (`pkx`/`pkz` for the fourth pair).
+  Next: issue #1650 holds the three measurements left (a negative Gaussian
+  variance, `Radius(a, b)`'s order, building the source from the file);
+  reading back the writer's `pv_fwhm`/`pv_lor` equations went to WP-1911's
+  Inherited.
 
 - **2026-09-24** — created from the review of an agent session on a private
   series. The readers and the absent TCHZ handling were checked against the

@@ -26,6 +26,7 @@
   import type { HelpCorpus } from "../lib/help";
   import { curveColors } from "../lib/plot";
   import type { Say } from "./console";
+  import { fontLoads } from "./fonts";
   import { deliver, IMAGE_ITEMS, picture } from "./graphimage";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
@@ -41,6 +42,7 @@
   let {
     trends = null,
     running = false,
+    filling = false,
     corpus = null,
     theme = "light",
     against = "x",
@@ -54,6 +56,8 @@
   }: {
     trends?: TrendsView | null;
     running?: boolean;
+    /** the record grows as each pattern lands (a watched series, WP-2391) */
+    filling?: boolean;
     corpus?: HelpCorpus | null;
     theme?: string;
     against?: Against;
@@ -125,7 +129,7 @@
   });
 
   $effect(() => {
-    void theme; void width; void height; void panels; void xPx; void hover; void hidden; void joined;
+    void theme; void fontLoads(); void width; void height; void panels; void xPx; void hover; void hidden; void joined;
     void trends?.selected;
     // one microtask: the frame stamps the theme in an effect of the same flush
     void Promise.resolve().then(() =>
@@ -152,9 +156,9 @@
     const style = getComputedStyle(cv);
     const read = (n: string) => style.getPropertyValue(n).trim();
     const c = curveColors(read);
-    const muted = read("--muted") || "#888", line = read("--line") || "#ddd";
-    const accent = read("--accent") || "#c65d0a", strong = read("--line-strong") || "#ccc";
-    const mono = read("--mono-family") || "monospace";
+    const muted = read("--muted"), line = read("--line");
+    const accent = read("--accent"), strong = read("--line-strong");
+    const mono = read("--mono-family");
     const top = 6, bot = H - (last ? AXIS : 6);
     const span = spanOf(p.trends);
     // the selected pattern, a band across every panel, and the hovered one
@@ -436,14 +440,14 @@
     </div>
     <div class="gctl">
       <button class="ghost plotbtn" bind:this={plotButton} aria-haspopup="menu"
-        aria-expanded={!!plotAt} disabled={!answer} onclick={openPlot}>Plot
+        aria-expanded={!!plotAt} disabled={!answer} onclick={openPlot} title="Choose what the graph plots">Plot
         <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>
     </div>
   </div>
 
   <div class="view">
     {#if !answer}
-      <p class="empty">{running ? "Plotted when the run ends." : "Run the series to plot its results."}</p>
+      <p class="empty">{running ? `Plotted ${filling ? "as each pattern lands" : "when the run ends"}.` : "Run the series to plot its results."}</p>
     {:else if !panels.length}
       <p class="empty">Nothing plotted. Choose values with Plot.</p>
     {:else}

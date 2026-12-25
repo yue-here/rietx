@@ -1,6 +1,6 @@
 # WP-1327 — a magnetic structure: state it, refine it, report what the powder cannot see
 
-Milestone: magnetic · Status: 🔄 2026-12-07 — every task has landed: PR #1731 (the exact angle columns in every solve, issue #1404's ruling) and PR #1908 (the flat-moment hold at a moved cell angle, #1907's first half) merged 2026-12-07; closing the WP is the maintainer's, and a close must place the open `### Inherited` items
+Milestone: magnetic · Status: 🔄 2026-12-23 — every task has landed; #1907's restore case merged as PR #2247 (2026-12-23), its second half open: PR #1731 (the exact angle columns in every solve, issue #1404's ruling) and PR #1908 (the flat-moment hold at a moved cell angle, #1907's first half) merged 2026-12-07; closing the WP is the maintainer's, and a close must place the open `### Inherited` items
 Depends on: 1326 (the satellite reflection list)
 Priority: P2 2026-09-23 — the open milestone's core; the moment and its hold start without 1326's list
 
@@ -139,6 +139,95 @@ on the atoms of the same phase, the magnetic supercell for k ≠ 0), Jana2020
 rule above applies to the form factors.
 
 ### Inherited
+
+- **2026-12-24, from WP-2354: three open points on a moment angle's profile interval, all Mike's.**
+  WP-2354 made the interval of an angle at an even direction opt-in and left these as they were.
+  (1) An angle under `MOMENT_ANGLE_FLAT_ROTATION` still gets its interval unasked, by his ruling on
+  #1576 (2026-11-18). His split on #1075 (2026-12-10) was asked about a direction the symmetry
+  fixes, so whether it covers this case too is unsaid. He was asked on PR #2604
+  (2026-12-24). If it does, `report.magnetic.conditional_angles`
+  goes, with its call in `attach_stationary_intervals`.
+  (2) Where the round's only angle column is a named variable (`vars.phi`), `flagged_moduli` builds
+  `vars.phi.dof0`, which is no row. The modulus then gets no interval, and the finding does not say
+  its esd assumes the direction. Read from the code, not run. Older than WP-2354.
+  (3) The finding points at `Refinement.profile_interval` for an angle with no half-width, which the
+  call refuses, since it has no scale to step in. No fit is known to reach it. Older too.
+- **2026-12-19, from the issue triage (#2340, a proposal on a stored format): the
+  reflection table's `f_squared` on a magnetic phase, and a column for the magnetic term.**
+  A follow-up to #613, which #633 closed by documenting that a `"total"` row's `f_squared`
+  is the nuclear ⟨|F_N|²⟩ alone while its `intensity` is built from ⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩.
+  This WP owns the magnetic structure factor and the report, and no WP cites #613. Reproduced
+  at `46aab583f` (Windows, `[dev]`) with the issue's MnF₂ script (136.499, 4.6 μ_B, CW
+  neutron 2.4 Å, seed 1): the CSV row for (1 0 0) reads `f_squared` 0 beside `intensity`
+  902.11639, the largest in the table, and nothing in the file says the column is nuclear.
+  The refinement CIF writes `.` for every row of a phase carrying moments
+  (`io/cif/powder.write_reflection_loop`), so two files carrying one quantity treat it
+  differently. **Options in the issue:** (a) leave `f_squared` empty on such a row, as the
+  CIF does; (b) add a column for p²⟨|F_⊥|²⟩ and name `f_squared` as the nuclear term in the
+  header and docstring (the reporter's pick, (a) the minimum); (c) make `f_squared` the sum,
+  rejected by the reporter since it changes a settled column's value under the same name
+  and two tests pin today's value; (d) keep today's behaviour. If (b), the new column goes
+  into #2135's `BANK_REFLECTION_COLUMNS` too (WP-2075). **Decision owed: Yue's**, since it
+  changes a stored format (the CSV columns, and whether the CIF keeps `.`), which he keeps on
+  the magnetic path (#1075 terms). Its sub-choices are the column's name and place, what a
+  `"nuclear"` or `"magnetic"` component row holds in it, and the CIF item (no vendored
+  dictionary defines a `_refln` item for a magnetic F², so it would be private).
+
+- **2026-12-19, from the issue triage (#2280, #2282, and #2281's second part): three reports
+  on `magnetic_supercell`'s child group.** This WP owns the k ≠ 0 supercell (handover
+  2026-09-26), and the three share its seam: the group a built child states, and the
+  `nuclear_group` build that makes it. Combined here because one session would do them
+  together. #2281's first part, the verdict sentence, is WP-1418's entry of this date.
+  - **#2280 (a bug): the stated symbol drops translations of the magnetic group's nuclear
+    part, silently.** H is the set of nuclear operations of `st.group` (ε dropped,
+    translations kept). Reproduced at `46aab583f` (Windows, `[dev]`) on NiO (F m -3 m, a =
+    4.1771 Å, k = 0, `nuclear_group="magnetic"`): 166.101 states `R -3 m:R` with |H| = 48
+    against 12 in the symbol; 12.62 states `A 1 1 2/m`, 16 against 8; 2.4 states `P -1`, 8
+    against 2; none carries a diagnostic. A second 12.62 candidate already takes the
+    unnamed form (`C2/m [unnamed in a,b,c]`, `CHILD_GROUP_UNNAMED`). The reporter shows
+    `check_group_is_structure_symmetry` enforcing H, not the symbol: it refuses a 1e-3 move
+    of `Ni_2` that breaks an operation of H the symbol lacks (not re-run here). The
+    `"parent"` branch shows the same shape on a toy P4/mmm cell at k = (0, 0, ½) (not
+    re-run). **Proposed:** state the child's group by symbol only when the symbol's
+    operations carry all of H, and otherwise as the operator list with the label naming H's
+    type, the extra translations and the transform (extending the unnamed form above). **The
+    reporter's question:** on `"parent"`, is the stated symbol meant to be the parent's group
+    carried into the child cell even when H carries more? If so, the proposal there is the
+    label only. Mike's (magnetic path, #1075); WP-2221 (🔄) owns how an unnamed group reaches
+    the report, so a change of label passes through its consumers.
+  - **#2282 (a cost): the `"parent"` build of one NiO child takes about 43 s against 0.13 s
+    for `"magnetic"`** (the reporter's Mac, at `ad636eb40`; candidate 15.90 at k = (½, ½,
+    ½), child 2a, 2b, 2c stated through `group=` and `transform=`; both return 128
+    operations). The profile puts the time in `operators._close`, which multiplies every
+    pair of a growing list both ways in `Fraction` arithmetic (56 million
+    `Fraction.__new__` calls). The timing was not re-run here; `_close` at `46aab583f` is
+    the pairwise loop the issue describes, unchanged since. **Proposed:** a closure that
+    uses the group's shape (a transformed list plus lattice translations) and returns the
+    identical operation list, checked by equal lists before and after on this case. A speed
+    change that leaves the model as it was (DESIGN-RULES Rule 5, *Arithmetic accuracy*), so
+    it needs no ruling.
+  - **#2281's second part (a question): can the `"parent"` build carry the Γ strains the
+    candidate's group allows?** Reproduced at `46aab583f` on the toy P4/mmm cell (Mn at the
+    origin, O at (0, 0, ½), O at (½, ½, 0.2)), k = (0, 0, ½), `parent_cell=True`: the
+    strains in `st.phase.parent_cell.strain` for 124.360, 51.298, 63.466 and 11.56 are 0, 0,
+    0, 0 under `"parent"` and 0, 1, 1, 2 under `"magnetic"`. So a solve on the default
+    route has no strain to free. If the build cannot carry them, the reporter asks that the
+    verdict say strain was not tested (WP-1418's entry). Mike's (magnetic path, #1075).
+
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): the stationary-angle finding's wording is
+  asserted by no test (message text).** PR #2188 came from outside and names no work
+  package. This is the open one that owns the magnetic report. WP-2374 planted small errors,
+  one at a time, in the lines PR #2188 wrote and ran every fast test that executes each
+  line. Each error below changes a result or a message, and no test fails. These are missing
+  tests: no defect was found in the code. The judge's reading of each, and the test that
+  would catch it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line
+  numbers are those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every
+  faulted line is still there and none is caught by a test changed since (how: WP-2374's
+  handover entry of that date).
+  - `moment_angle_stationary_diagnostics` (`report/magnetic.py`, 2188-01, -02). It writes
+    "Moving it onto" for one zeroed angle and "Moving them" for several, and the tests
+    assert neither. Missing: the pronoun for one angle and for two.
 
 - **2026-12-08, from [2347](2347-a-cost-grows-no-faster-than-its-problem.md):
   `_partition_into_child_orbits` is O(N²) in Python.** WP-2347's scaling audit
@@ -670,6 +759,39 @@ rule above applies to the form factors.
   [1312](1312-neutron-followthrough.md) the joint-fit audit this term joins.
 
 ## Handover log
+
+- **2026-12-23** — A moment that vanishes during a fit no longer turns its last undetermined
+  angle into one with an esd. Where a stage's fit drives a moment to nothing, rietx puts the
+  moment back and solves once more. A direction the powder average cannot see was held along the
+  old crystal axes there. It is now carried across as a direction in the lattice, so the hold
+  still lies along it when the cell angle has moved. PR #2247 (Michael Gaultois) merged on
+  2026-12-23 through #2561. Entry from that merge round, docs only (PR #2567).
+  - *Done.* `refine._axes_across_frames`, in the single-pattern runner. A fit that never meets
+    that restore is unchanged to the bit.
+  - *Measured, by the review on the merged tree* (Windows, Python 3.12): the magnetic moment files,
+    134 passed and 8 skipped.
+  - *Still open.* The second half of issue #1907, in `### Inherited` above: a singular covariance
+    along an unseen rotation still reads as `MOMENT_UNSUPPORTED`. It is a magnetic diagnostic, so
+    the choice is Mike's, and the issue stays open.
+  - *Next:* #1907's second half. Then the close, which places the open `### Inherited` items.
+
+- **2026-12-20** (ghostshift close-batch, PR #2427) — contributor PR #2158 (Mike) merged on
+  2026-12-12 as `491531f5e`; no work on the moment this session. It adds tests only. #1983
+  made two new kinds of child cell buildable from a fractional `P`: a `C 1` and an `I 1`.
+  A test now checks every parent block that `magnetic_supercell` carries over on those
+  cells: size, strain, extinction, preferred orientation and Stephens microstrain. On each,
+  the child's pattern equals the parent's within 1e-9. The existing fractional case could
+  not show this, because its cell built before #1983 too. No source line changed, nothing a
+  reader receives moved and no task box moves.
+  *Checked in review* (the maintainer's, at `fb66bc94e`, merged with main `03305bdb5`):
+  `tests/test_magnetic_supercell_carrier.py` gave 98 passed against main's 82, so the 16
+  new rows (2 cells × 8 blocks). With #1983's change to `supercell.py` reverted, all 16 fail
+  on the orbit-partition refusal. The fast suite on a five-PR stack (`971c0c28a`, macOS
+  arm64, Python 3.12 `[dev]`) gave 17 894 passed, 548 skipped, 31 xfailed, 0 failed; the
+  slow suite did not run on it. The review named no follow-ups, and the PR closes no issue.
+  Nothing was re-run for this entry.
+  *Next:* unchanged from the 2026-12-07 entry. Closing the WP is the maintainer's, once its
+  open `### Inherited` items have owners.
 
 - **2026-12-09** — contributor PR #1983 (Mike) merged; no work on the moment this session.
   `lattice_cosets` now lists every class of a fractional `P`, and

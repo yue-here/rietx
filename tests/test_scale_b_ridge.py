@@ -713,13 +713,13 @@ def test_a_restraint_through_a_variable_exempts_the_scale_it_drives(
         four_phase_narrow_pattern):
     """The positive arm: a weighted restraint on ``vars.S_fe``, which drives
     iron's scale, gives that scale a column, so the hold leaves it to the
-    restraint instead of overriding it (and ``RESTRAINT_TENSION`` firing at
+    restraint instead of overriding it (and leaving the restraint row at
     -200σ)."""
     ref, res = _restraint_fit(four_phase_narrow_pattern, via_variable=True)
     assert all(FE_SCALE not in sr.held and "vars.S_fe" not in sr.held
                for sr in res.stages)
     assert math.isclose(ref.structure.phases[FE].scale.value, 3.0e-4, rel_tol=1e-3)
-    assert _findings(res, "RESTRAINT_TENSION") == []
+    assert all(abs(r.deviation_over_sigma) < 3.0 for r in res.restraints.rows)
     assert res.qpa.unmeasured_phases == ["iron"]
 
 
@@ -1062,3 +1062,118 @@ def test_a_polynomial_link_on_a_scale_leaves_the_narrow_scan_unmeasured():
     narrow_res, wide_res = res.patterns
     assert narrow_res.qpa.unmeasured_phases == ["iron"]
     assert wide_res.qpa.unmeasured_phases == []
+
+
+# ----------------------------------------------------------------------
+# WP-2416: an emission line with an |F|² of its own
+# ----------------------------------------------------------------------
+#: A line whose f′ and f″ differ gives each reflection a second intensity, so
+#: two sites on two reflections are no longer one direction to rounding.  They
+#: read 2e-4 to 5e-3 apart, over the floor, so B refines and carries its esd.
+def _split_line_model(element, anode, *, kbeta=None, scale=1.0, lo=None, hi=None,
+                      counts=None, b=(0.4, 0.6)):
+    """A rock salt or fluorite of two reflections, its first two, on ``anode``."""
+    from rietx.background.diagnostics import _KBETA
+    from rietx.schemas.instrument import EmissionLine
+
+    group, edge, anion, at = {
+        "V": ("F m -3 m", 4.09, "O", 0.5), "Ni": ("F m -3 m", 4.1771, "O", 0.5),
+        "U": ("F m -3 m", 5.47, "O", 0.25), "Pr": ("F m -3 m", 5.39, "O", 0.25),
+    }[element]
+    phase = _phase(element, group, (edge,) * 3 + (90, 90, 90),
+                   [("M", element, 0.0, 0.0, 0.0, b[0]),
+                    ("X", anion, at, at, at, b[1])], scale, True)
+    # Gaussian peaks: at 10⁶ counts the Lorentzian tail a window cuts is a misfit
+    phase.lor_size.value = 0.0
+    instrument = rx.Instrument.bragg_brentano(radiation=anode)
+    instrument.profile.w.value, instrument.profile.x.value = 0.02, 0.0
+    instrument.profile.y.value = 0.0
+    instrument.source.dispersion = Dispersion()
+    if kbeta:
+        instrument.source.lines.append(
+            EmissionLine(wavelength=_KBETA[anode], weight=_p(kbeta, min=0.0)))
+    instrument.background = BackgroundChebyshev(coefficients=[_p(100.0)])
+    return rx.Structure(phases=[phase]), instrument
+
+
+def _split_line_pattern(element, anode, tt, peak, **kw):
+    """(noisy pattern, true scale) with ``peak`` counts in the strongest peak."""
+    structure, instrument = _split_line_model(element, anode, **kw)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    model = compile_model(structure, instrument, blank, mode="rietveld")
+    table = ParameterTable(structure, instrument)
+    values = table.decode(table.x0())
+    bragg = np.asarray(model.phase_component(0, values))
+    scale = peak / float(bragg.max())
+    y = np.random.default_rng(3).poisson(scale * bragg + 100.0).astype(float)
+    return PatternData(two_theta=np.asarray(model.tt).tolist(), intensity=y.tolist(),
+                       sigma=np.sqrt(np.maximum(y, 1.0)).tolist()), scale
+
+
+SPLIT = {  # element, anode, Kβ weight, range holding the first two reflections
+    "NiO Cu Kb": ("Ni", "CuKa", 0.2, (32.0, 46.0)),
+    "VO Cr Ka": ("V", "CrKa", None, (55.0, 72.0)),
+    "PrO2 Fe Ka": ("Pr", "FeKa", None, (33.0, 46.0)),
+    "UO2 Mo Ka": ("U", "MoKa", None, (11.5, 16.5)),
+    "UO2 Ag Ka": ("U", "AgKa", None, (9.0, 13.0)),
+}
+
+
+def _split_line_fit(case, peak):
+    element, anode, kbeta, (lo, hi) = SPLIT[case]
+    data, scale = _split_line_pattern(element, anode, np.arange(lo, hi, 0.01),
+                                      peak, kbeta=kbeta)
+    start = _split_line_model(element, anode, kbeta=kbeta, scale=scale, b=(0.7, 0.7))
+    _, res = _fit(data, [Stage("s", BIG), Stage("b", BIG + BISO)],
+                  ref=rx.Refinement(*start))
+    rows = {p.path: p for p in res.parameters}
+    return res, [(rows[path], true) for path, true in (
+        ("phases.0.scale", scale), ("phases.0.atoms.0.biso", 0.4),
+        ("phases.0.atoms.1.biso", 0.6))]
+
+
+@pytest.mark.parametrize("case", list(SPLIT))
+def test_a_split_line_s_separation_is_far_over_the_floor(case, monkeypatch):
+    """2e-4 to 5e-3 with an |F|² per line, against rounding where the lines
+    share one.  ``LINE_SHARE_TOL`` is what decides between the two."""
+    import importlib
+
+    dispersion = importlib.import_module("rietx.crystallography.dispersion")
+    element, anode, kbeta, (lo, hi) = SPLIT[case]
+    data, scale = _split_line_pattern(element, anode, np.arange(lo, hi, 0.01),
+                                      1e4, kbeta=kbeta)
+    read = []
+    for tol in (dispersion.LINE_SHARE_TOL, 1.0):
+        monkeypatch.setattr(dispersion, "LINE_SHARE_TOL", tol)
+        structure, instrument = _split_line_model(element, anode, kbeta=kbeta,
+                                                  scale=scale)
+        table = ParameterTable(structure, instrument)
+        table.set_vary(BIG + BISO, True)
+        model = compile_model(structure, instrument, data, mode="rietveld",
+                              moving_paths=set(table.moving_paths))
+        read.append(_scale_b_separation(model, table)[0])
+    print(f"\n{case}: split {read[0]:.2e}, shared {read[1]:.2e}")
+    assert 1e-4 < read[0] < 1e-2
+    assert read[1] < SCALE_B_SEPARATION_FLOOR * 1e-3
+
+
+@pytest.mark.parametrize("case", list(SPLIT))
+def test_a_split_line_leaves_b_free_and_the_fit_says_it_is_not_measured(case):
+    """The five sources separate the columns, so nothing is held, and 5000
+    counts leave the scale an esd of half its value or more.  The fit reports
+    the pair as flat, and the truth is inside the esds."""
+    res, rows = _split_line_fit(case, 5e3)
+    assert all(sr.scale_b_held == {} for sr in res.stages)
+    assert rows[0][0].stderr > 0.4 * rows[0][1]
+    assert {"FLAT_DIRECTION", "HIGH_CORRELATION"} <= {d.code for d in res.diagnostics}
+    for row, true in rows:
+        assert abs(row.value - true) < 3.0 * row.stderr, row.path
+
+
+def test_a_split_line_measures_b_at_high_counts():
+    """At 4·10⁶ counts NiO's Kβ line fixes both B, which a hold on line 0's
+    |F|² alone would freeze."""
+    _, rows = _split_line_fit("NiO Cu Kb", 4e6)
+    for row, true in rows:
+        assert abs(row.value - true) < 4.0 * row.stderr, row.path
+    assert rows[0][0].stderr < 0.05 * rows[0][1]

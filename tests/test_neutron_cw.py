@@ -365,10 +365,12 @@ def test_a_resonant_absorber_is_named_rather_than_silently_tabulated():
 
     neutron = rx.Instrument.constant_wavelength_neutron(1.5406)
     fired = _resonant_absorber_diagnostics(_one_species("Gd"), neutron)
-    assert [d.code for d in fired] == ["NEUTRON_RESONANT_ABSORBER"]
-    assert fired[0].level == "warning"          # Gd absorbs 49700 barn
-    assert "Gd" in fired[0].message
-    assert fired[0].where == ["phases.0.atoms.0"]
+    assert [(d.code, d.level) for d in fired] == [
+        ("NEUTRON_RESONANT_ABSORBER", "info"),
+        ("NEUTRON_STRONG_ABSORBER", "warning")]    # Gd absorbs 49700 barn
+    for d in fired:
+        assert "Gd" in d.message
+        assert d.where == ["phases.0.atoms.0"]
 
     # Yb is the species this issue adds, and it lands as info rather than
     # warning: its *element* absorbs 34.80 barn, and the resonance is in a
@@ -376,6 +378,44 @@ def test_a_resonant_absorber_is_named_rather_than_silently_tabulated():
     yb = _resonant_absorber_diagnostics(_one_species("Yb"), neutron)
     assert [d.code for d in yb] == ["NEUTRON_RESONANT_ABSORBER"]
     assert yb[0].level == "info"
+
+
+def test_a_declared_absorption_ends_the_strong_absorber_warning():
+    """The warning asks for µR or µt, so it goes once either is there."""
+    from rietx.refine import _resonant_absorber_diagnostics  # noqa: PLC0415
+
+    neutron = rx.Instrument.constant_wavelength_neutron(1.5406)
+    neutron.geometry.mu_r = 0.8
+    assert [d.code for d in _resonant_absorber_diagnostics(_one_species("Gd"), neutron)
+            ] == ["NEUTRON_RESONANT_ABSORBER"]
+
+
+def test_a_resonant_absorber_on_a_time_of_flight_bank_is_reported():
+    """A bank has no single wavelength; the check used to raise there."""
+    from rietx.refine import _resonant_absorber_diagnostics  # noqa: PLC0415
+    from tests.test_tof_refine import bank  # noqa: PLC0415
+
+    fired = _resonant_absorber_diagnostics(_one_species("Gd"), bank())
+    # a bank refuses µR, so it gets no advice to declare one
+    assert [d.code for d in fired] == ["NEUTRON_RESONANT_ABSORBER"]
+    assert "covers a range of wavelengths" in fired[0].message
+
+
+def test_the_strong_absorber_line_sits_in_a_gap_of_the_table():
+    """1000 barn picks four elements, and so does any line from 100 to 2500, so
+    the number decides nothing (WP-2005)."""
+    from rietx.crystallography.neutron import (  # noqa: PLC0415
+        RESONANT_ABSORBERS,
+        properties,
+    )
+    from rietx.refine import RESONANT_ABSORBER_SEVERE_BARN  # noqa: PLC0415
+
+    absorbs = {s: float(properties(s)["xs_abs_barn"]) for s in RESONANT_ABSORBERS
+               if s.isalpha()}
+    strong = {s for s, v in absorbs.items() if v >= RESONANT_ABSORBER_SEVERE_BARN}
+    assert strong == {"Cd", "Eu", "Sm", "Gd"}
+    for line in (100.0, 2500.0):
+        assert {s for s, v in absorbs.items() if v >= line} == strong
 
 
 def test_the_resonant_flag_is_silent_where_it_should_be():
@@ -1045,12 +1085,12 @@ def _nacl_w(radius_um: float | None = 5.0, na: str = "Na") -> rx.Structure:
                        y=P(value=xyz[1]), z=P(value=xyz[2]), biso=P(value=b))
 
     nacl = rx.Phase(name="NaCl", space_group="F m -3 m",
-                    cell=rx.Cell.cubic(5.6402, vary=True),
+                    cell=rx.Cell.cubic(5.6402),
                     atoms=[atom("Na", na, (0, 0, 0)),
                            atom("Cl", "Cl", (0.5, 0.5, 0.5))],
                     particle_radius_um=radius_um)
     w = rx.Phase(name="W", space_group="I m -3 m",
-                 cell=rx.Cell.cubic(3.1652, vary=True),
+                 cell=rx.Cell.cubic(3.1652),
                  atoms=[atom("W", "W", (0, 0, 0), 0.3)],
                  particle_radius_um=radius_um)
     nacl.scale.value, w.scale.value = 3e-4, 2e-4
@@ -1255,6 +1295,7 @@ def test_the_cr2wo6_hb2a_estimate_matches_the_sears_table_by_hand():
     inst = rx.read_gsas_prm(DATA / "gsas2_hb2a_cr2wo6.prm")
     assert inst.source.kind == "neutron_cw"
     assert inst.source.primary_wavelength == pytest.approx(2.4067)
+    inst.geometry.kind = "debye_scherrer"      # HB-2A's; a .prm states none
     inst.geometry.capillary_radius_mm = CR2WO6_ASSUMED_RADIUS_MM
 
     structure = _cr2wo6_trirutile()
@@ -1305,7 +1346,7 @@ def test_the_resonant_flag_says_where_the_resonance_is():
 
     neutron = rx.Instrument.constant_wavelength_neutron(1.7)
     gd = _resonant_absorber_diagnostics(_one_species("Gd"), neutron)[0]
-    assert gd.level == "warning"
+    assert gd.level == "info"
     assert "155Gd 0.0268 eV = 1.75 A" in gd.message
     assert "157Gd 0.0314 eV = 1.61 A" in gd.message
     assert "wavelength is 1.7 A" in gd.message

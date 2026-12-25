@@ -31,7 +31,7 @@ def test_roughness_blocks_default_to_the_identity():
     """Attaching a block must change nothing until it is deliberately refined."""
     s = RoughnessSuortti()
     assert s.kind == "suortti"
-    assert s.b.value == 0.0 and s.b.vary is False
+    assert s.b.value == 0.0 and s.b.vary is None
     assert s.b.min == 0.0
     # a is strictly interior on purpose: at b = 0 the gradient
     # dR/db = (1-a)(1 - 1/sin(theta)) vanishes identically when a = 1, so a
@@ -40,7 +40,7 @@ def test_roughness_blocks_default_to_the_identity():
 
     p = RoughnessPitschke()
     assert p.kind == "pitschke"
-    assert p.c.value == 0.0 and p.c.vary is False
+    assert p.c.value == 0.0 and p.c.vary is None
     assert p.c.min == 0.0
     assert 0.0 < p.tau.value < p.tau.max  # interior, same lift-off reason
 
@@ -161,7 +161,7 @@ def test_b_is_bimodal_both_limits_are_the_identity():
 
     This is a genuine refinement hazard (a flat-gradient dead zone the
     optimiser can wander into), which is why the staged plan seeds b near the
-    sensitive region and ROUGHNESS_UNCONSTRAINED is defined on the modelled
+    sensitive region and roughness_intensity_decrease is defined on the modelled
     depression rather than on b itself.
     """
     a = 0.5
@@ -180,7 +180,7 @@ def test_b_is_bimodal_both_limits_are_the_identity():
 def test_the_sensitive_b_moves_out_as_the_lowest_fitted_angle_rises():
     """Data starting at 20 deg is sensitive to a different b than data from 5.
 
-    The staged-plan seed and the ROUGHNESS_UNCONSTRAINED threshold both depend
+    The staged-plan seed and the reading of roughness_intensity_decrease both depend
     on this, so pin it.
     """
     grid = np.geomspace(1e-3, 5.0, 4000)
@@ -503,7 +503,7 @@ def test_roughness_refines_last_in_every_plan_that_carries_it():
     degenerate with must be allowed to settle before it is freed."""
     from rietx.strategy.staged import RefinementPlan
 
-    for name in ("mccusker_structural", "lab_bragg_brentano", "lab_sample_refine"):
+    for name in ("mccusker_structural", "lab_bragg_brentano", "sample_refine"):
         stages = [s.name for s in getattr(RefinementPlan, name)().stages]
         assert stages[-1] == "roughness", f"{name}: {stages}"
     structural = [s.name for s in RefinementPlan.mccusker_structural().stages]
@@ -515,7 +515,7 @@ def test_calibration_plan_never_frees_roughness():
     """A certified standard measures the goniometer, not the mount."""
     from rietx.strategy.staged import RefinementPlan
 
-    globs = [g for s in RefinementPlan.lab_calibrate().stages for g in s.turn_on]
+    globs = [g for s in RefinementPlan.instrument_calibrate().stages for g in s.turn_on]
     assert not any("surface_roughness" in g for g in globs)
 
 
@@ -535,7 +535,7 @@ def test_the_seed_lifts_the_strength_parameter_into_its_sensitive_band():
     from rietx.strategy.staged import RefinementPlan
     from tests.test_schemas import make_lab6
 
-    stage = RefinementPlan.lab_sample_refine().stages[-1]
+    stage = RefinementPlan.sample_refine().stages[-1]
     assert stage.name == "roughness"
     assert 0.1 < stage.seed < 0.6
 
@@ -598,27 +598,22 @@ def _absorption_at(two_theta_min: float):
 
 
 def test_roughness_is_identifiable_when_the_fit_reaches_low_angle():
-    """The negative control: the guard must not cry wolf on usable data."""
-    from rietx.strategy.staged import ROUGHNESS_ABSORPTION_GUARD
-
+    """The negative control: the number stays low on usable data."""
     r2, _, _ = _absorption_at(7.0)
     b = r2["instrument.geometry.surface_roughness.b"]
     assert b < 0.5, f"b should keep its own signature here, got R²={b:.3f}"
     assert max(r2.values()) < 1.0
-    assert b < ROUGHNESS_ABSORPTION_GUARD
 
 
 def test_roughness_becomes_degenerate_once_the_low_angle_reflections_are_gone():
-    """And the positive control: it must fire when the data cannot separate them."""
-    from rietx.strategy.staged import ROUGHNESS_ABSORPTION_GUARD
-
+    """And the positive control: it rises as the low-angle reflections go."""
     wide = _absorption_at(7.0)[0]["instrument.geometry.surface_roughness.b"]
     narrow = _absorption_at(30.0)[0]["instrument.geometry.surface_roughness.b"]
     assert narrow > wide, "losing the low-angle reflections must cost separability"
-    assert narrow > ROUGHNESS_ABSORPTION_GUARD, f"got R²={narrow:.3f}"
+    assert narrow > 0.9, f"got R²={narrow:.3f}"
 
 
-def test_the_partial_projection_is_what_makes_the_guard_work():
+def test_the_partial_projection_is_what_makes_the_number_speak():
     """Without projecting out scale+background the statistic carries no signal.
 
     Roughness is a multiplicative correction, so against a block containing the
@@ -627,7 +622,7 @@ def test_the_partial_projection_is_what_makes_the_guard_work():
     that it is nearly *constant*: it barely moves between data that determines
     roughness and data that cannot, while the partial number moves across most
     of its range.  Pinned because 'simplifying' the nuisance projection away
-    would silently disable the guard rather than break anything.
+    would silently flatten the number rather than break anything.
     """
     from rietx.optimize.statistics import block_projection_r2
 
@@ -654,58 +649,118 @@ def test_the_partial_projection_is_what_makes_the_guard_work():
     assert partial_bad - partial_good > 0.25, "the partial statistic tracks it"
 
 
-def test_the_guard_reports_both_directions():
+def test_the_screen_reports_both_directions():
     """'roughness is unidentifiable' and 'Biso is hiding in roughness' are
-    different findings and both must reach the user."""
+    different numbers and both must reach the user."""
     r2, _, _ = _absorption_at(30.0)
     assert any("surface_roughness" in k for k in r2)
     assert any(k.endswith(".biso") for k in r2)
 
 
-def test_guard_report_carries_roughness_and_the_diagnostic_is_actionable():
-    """The measurement is only useful if it reaches the RefinementResult."""
+def test_guard_report_carries_the_whole_roughness_screen_and_no_finding():
+    """Every screened column travels, with no threshold and no code (WP-2005):
+    at R² above 0.9 the code fired on fits that recovered a planted roughness
+    as often as on fits that could not."""
     from types import SimpleNamespace
 
     from rietx.refine import _guard_diagnostics
     from rietx.strategy.staged import check_guards
 
-    _, table, jac = _absorption_at(30.0)
+    r2, table, jac = _absorption_at(30.0)
+    assert max(r2.values()) > 0.9
     outcome = SimpleNamespace(correlation=None, jac=jac, theta=table.x0())
     guard = check_guards(table, outcome, threshold=0.98)
-    assert guard.roughness_correlations, "the degenerate case must be reported"
-    assert all(c.code == "ROUGHNESS_ABSORPTION" and c.value is not None
-               for c in guard.roughness_correlations)
-
-    diags = _guard_diagnostics(guard)
-    rough = [d for d in diags if d.code == "ROUGHNESS_ABSORPTION"]
-    assert rough
-    for d in rough:
-        assert d.level == "warning" and d.where and d.suggestion
-    # both directions get their own wording
-    msgs = " ".join(d.message for d in rough)
-    assert "reproduces most of" in msgs
+    assert guard.measured_roughness_absorption == r2
+    assert not [d for d in _guard_diagnostics(guard)
+                if "surface_roughness" in " ".join(d.where)]
 
 
-def test_unconstrained_roughness_is_flagged_rather_than_reported_as_measured():
-    """Both dead branches of the Suortti model must trip the same fence: a
-    large b is exactly as inert as a zero one, so a test on the parameter would
-    catch only half the cases."""
-    from rietx.refine import ROUGHNESS_MIN_DEPRESSION, _roughness_regime_diagnostics
+def test_the_roughness_screen_reaches_a_single_and_a_joint_result():
+    """``Identifiability.roughness_absorption``: every screened column both
+    ways, empty with no roughness free, scoped to its pattern in a joint fit
+    and unscoped by ``for_pattern``."""
+    import matplotlib.pyplot as plt
+
+    import rietx as rx
+    from tests.test_schemas import make_lab6
+
+    def rough():
+        return RoughnessSuortti(a=Parameter(value=0.4, min=0.0, max=1.0),
+                                b=Parameter(value=0.3, min=0.0, max=5.0))
+
+    model, values = _lab6_bb(rough())
+    rng = np.random.default_rng(3)
+    data = rx.PatternData(
+        two_theta=model.grid.tolist(),
+        intensity=rng.poisson(model.evaluate(values) + 50.0).astype(float).tolist())
+    plan = rx.RefinementPlan(stages=[rx.Stage("all", [
+        "phases.*.scale", "phases.*.atoms.*.biso", "instrument.background.c*",
+        "instrument.geometry.surface_roughness.*"], max_iter=15)])
+    keys = {f"instrument.geometry.surface_roughness.{k}" for k in "ab"} | {
+        f"phases.0.atoms.{j}.biso" for j in (0, 1)}
+
+    def inputs(block):
+        structure = make_lab6()
+        structure.phases[0].scale.value = 5e-3
+        ins = _bb(block)
+        ins.profile.w.value = 1e-2
+        return structure, ins
+
+    def screen(block):
+        ref = rx.Refinement(*inputs(block), history=False)
+        return ref.fit(data, plan=plan, telemetry=False)
+
+    result = screen(rough())
+    table = result.identifiability.roughness_absorption
+    assert set(table) == keys
+    assert all(0.0 <= v <= 1.0 for v in table.values()), table
+    again = type(result).model_validate_json(result.model_dump_json())
+    assert again.identifiability.roughness_absorption == table
+    # and the fit's step, drawn again in a window, measures the same (WP-1990)
+    kept = rx.Refinement(*inputs(rough()))
+    kept.fit(data, plan=plan, telemetry=False)
+    kept._recompute_answer(data)
+    assert kept.result_.identifiability.roughness_absorption == pytest.approx(
+        table, abs=1e-3)
+    assert screen(None).identifiability.roughness_absorption == {}
+
+    structure, plain = inputs(None)
+    joint = rx.JointRefinement(structure, [plain, inputs(rough())[1]]).fit(
+        [data, data], plan=plan)
+    scoped = joint.identifiability.roughness_absorption
+    assert set(scoped) == {f"pattern.1.{k}" for k in keys}
+    assert joint.for_pattern(0).identifiability.roughness_absorption == {}
+    assert joint.for_pattern(1).identifiability.roughness_absorption == {
+        k[len("pattern.1."):]: v for k, v in scoped.items()}
+    OUT.mkdir(exist_ok=True)
+    result.plot(path=str(OUT / "wp2005_roughness_screen.png"))
+    plt.close("all")
+
+
+def test_a_dead_roughness_correction_reads_as_an_intensity_decrease_near_zero():
+    """Both dead branches of the Suortti model give the same number: a large b
+    is exactly as inert as a zero one, so the parameter would show only half
+    the cases.  The size is a field and no finding (WP-2005): the 1 % line that
+    made it a warning was rietx's own."""
+    from rietx.refine import _roughness_intensity_decrease, _roughness_regime_diagnostics
 
     for b in (1e-6, 60.0):
         model, values = _lab6_bb(RoughnessSuortti(
             a=Parameter(value=0.5, min=0.0, max=1.0),
-            b=Parameter(value=b, min=0.0, max=100.0, transform="softplus")))
-        codes = [d.code for d in _roughness_regime_diagnostics(model, values)]
-        assert "ROUGHNESS_UNCONSTRAINED" in codes, f"b={b} is inert but unflagged"
+            b=Parameter(value=b, min=0.0, max=100.0)))
+        assert 0.0 <= _roughness_intensity_decrease(model, values) < 1e-3, b
+        assert not _roughness_regime_diagnostics(model, values), b
 
-    # ... and a correction that genuinely bites is not flagged
+    # ... and a correction that genuinely bites
     model, values = _lab6_bb(RoughnessSuortti(
         a=Parameter(value=0.4, min=0.0, max=1.0),
-        b=Parameter(value=0.3, min=0.0, max=5.0, transform="softplus")))
-    diags = _roughness_regime_diagnostics(model, values)
-    assert not [d for d in diags if d.code == "ROUGHNESS_UNCONSTRAINED"]
-    assert ROUGHNESS_MIN_DEPRESSION == pytest.approx(0.01)
+        b=Parameter(value=0.3, min=0.0, max=5.0)))
+    assert _roughness_intensity_decrease(model, values) > 0.05
+    assert not _roughness_regime_diagnostics(model, values)
+
+    # no roughness model: no number, never a zero
+    model, values = _lab6_bb(None)
+    assert _roughness_intensity_decrease(model, values) is None
 
 
 def test_a_switched_off_suortti_block_says_its_esds_depend_on_the_off_state():
@@ -714,24 +769,20 @@ def test_a_switched_off_suortti_block_says_its_esds_depend_on_the_off_state():
     robin (WP-2002, fifth round's Q4).  The warning says so at both, and only
     where the correction is exactly off: b = 1e-6 is nearly off, not off.
 
-    Made to fail on 2026-10-21 with the ``off`` test removed: the b = 0 and
-    a = 1 warnings lost the sentence."""
+    """
     from rietx.refine import _roughness_regime_diagnostics
 
-    def warning(a, b):
+    def findings(a, b):
         model, values = _lab6_bb(RoughnessSuortti(
             a=Parameter(value=a, min=0.0, max=1.0),
             b=Parameter(value=b, min=0.0, max=5.0)))
-        (d,) = [d for d in _roughness_regime_diagnostics(model, values)
-                if d.code == "ROUGHNESS_UNCONSTRAINED"]
-        return d
+        return _roughness_regime_diagnostics(model, values)
 
     for a, b, at in ((0.5, 0.0, "b = 0"), (1.0, 0.5, "a = 1")):
-        d = warning(a, b)
+        (d,) = findings(a, b)
+        assert (d.code, d.level) == ("ROUGHNESS_UNCONSTRAINED", "warning")
         assert f"switched off at {at}," in d.message, (a, b)
-        assert "Without the block" in d.suggestion, (a, b)
-    d = warning(0.5, 1e-6)
-    assert "switched off" not in d.message and "Without the block" not in d.suggestion
+    assert findings(0.5, 1e-6) == []
 
 
 def test_pitschke_outside_its_regime_is_flagged_not_clamped():
@@ -755,13 +806,21 @@ def test_pitschke_outside_its_regime_is_flagged_not_clamped():
     factor = model._roughness_factor(model.tt, values)
     assert np.max(factor) > 1.0, "the breakdown is reported, not hidden"
 
-    # comfortably inside the regime: no warning
+    # valid and past the turnover (tau < sin(theta) < 2 tau): its own code
+    model, values = _lab6_bb(RoughnessPitschke(
+        c=Parameter(value=1.0, min=0.0, max=4.0),
+        tau=Parameter(value=0.05, min=0.0, max=0.3)), two_theta_min=7.0,
+        structure=_big_cell_structure())
+    assert [(d.code, d.level) for d in
+            _roughness_regime_diagnostics(model, values)] == [
+        ("ROUGHNESS_PAST_TURNOVER", "info")]
+
+    # comfortably inside the regime: neither
     model, values = _lab6_bb(RoughnessPitschke(
         c=Parameter(value=1.0, min=0.0, max=4.0, transform="softplus"),
         tau=Parameter(value=0.02, min=0.0, max=0.3)), two_theta_min=7.0,
         structure=_big_cell_structure())
-    assert not [d for d in _roughness_regime_diagnostics(model, values)
-                if d.code == "ROUGHNESS_OUTSIDE_REGIME"]
+    assert not _roughness_regime_diagnostics(model, values)
 
 
 def test_background_absorption_numbers_are_unchanged_by_the_refactor():
@@ -892,8 +951,9 @@ def test_injected_roughness_is_recovered_and_is_resolved_not_merely_fitted():
 @pytest.mark.parametrize("phase_name", [
     pytest.param("corundum", marks=pytest.mark.xfail(strict=False, reason=(
         "walks the roughness <-> Biso flat direction to b = 4.92 +/- 3.52, Biso "
-        "0.233 -> 0.417, under ROUGHNESS_ABSORPTION (R2 0.91) and HIGH_CORRELATION "
-        "(rho -0.99) but without ROUGHNESS_UNCONSTRAINED, since qpa_plan ran "
+        "0.233 -> 0.417, at roughness_absorption 0.91, under HIGH_CORRELATION "
+        "(rho -0.99) and a roughness_intensity_decrease of 1 % or more (under it on "
+        "Windows, 2026-12-24, where it passes), since qpa_plan ran "
         "lines_axial before sample_broadening (WP-2017 § Inherited, kept by the "
         "maintainer 2026-11-19; macOS arm64, one platform measured)"))),
     "fluorite", "zincite"])
@@ -955,8 +1015,12 @@ def test_qarr_pure_phases_cannot_constrain_roughness(phase_name):
     #    ROUGHNESS_UNCONSTRAINED, while fluorite finds a ~4% depression at its
     #    first reflection and is caught instead by HIGH_CORRELATION on
     #    rho(a, b) = +1.000 — the two roughness parameters trading against each
-    #    other.  The Pearson guard and the block-R2 guard are complementary:
-    #    one sees a degenerate *pair*, the other a degenerate *block*.
+    #    other.  A pairwise rho cannot see roughness against the displacement
+    #    *block*: that number is identifiability.roughness_absorption, which no
+    #    code reads (WP-2005) and which must be there to read.
+    screened = on.identifiability.roughness_absorption
+    assert any("surface_roughness" in p for p in screened), screened
+    assert any(p.endswith(".biso") for p in screened), screened
     b = on.parameter("instrument.geometry.surface_roughness.b")
     a = on.parameter("instrument.geometry.surface_roughness.a")
     spoke = [d for d in on.diagnostics
@@ -972,9 +1036,9 @@ def test_qarr_pure_phases_cannot_constrain_roughness(phase_name):
     #    rewrite of every guard: either the report says "this is nothing", or
     #    the reported uncertainty is honest about it.  (A tight esd on a b that
     #    is inert because a has gone to 1.0 is not a claim — R is identically 1
-    #    there, so b has no gradient and its esd means nothing; that case is the
-    #    UNCONSTRAINED branch.)
-    if "ROUGHNESS_UNCONSTRAINED" not in {d.code for d in on.diagnostics}:
+    #    there, so b has no gradient and its esd means nothing; the depression
+    #    reads near zero there.)
+    if on.roughness_intensity_decrease >= 0.01:
         assert b.stderr is None or b.stderr > b.value, (
             f"{phase_name}: b = {b.value:.4g} ± {b.stderr:.4g} claims a "
             f"resolved roughness from a pattern with no low-angle reflections")

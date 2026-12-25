@@ -1,6 +1,6 @@
 # WP-2103 — a joint fit has the verbs a single fit has
 
-Milestone: parametric · Status: 🔄 2026-12-13 — a joint fit holds, ties, sets values and restarts from its answer in one stage (PR #1643, merged 2026-12-07); kept open, settled by Claude: three tasks added, the declined verbs refused by name, the restart's restraint weight and ftol, a held coefficient's hold report (follow-ups #1649)
+Milestone: parametric · Status: ✅ 2026-12-23 — a joint fit holds, ties, sets, frees and restarts as a single fit does, `refine_joint` passes on `staged=` (#2562), and the scan recipe runs (PRs #1643, #2238, #2454, #2464, #2578; follow-ups #1649)
 Depends on: 2102 soft; 2081 soft (how a series holds what the setup fixes)
 
 ## Goal
@@ -57,20 +57,6 @@ coefficient the same way, read off every table the row lives in through
 warns. `test_joint_verbs.py::test_a_held_coefficient_is_not_named_as_one_no_stage_freed`
 goes red with the filter removed.
 
-### Inherited
-
-- **From WP-2305 (2026-11-25): the joint call's names changed.** `MultiHistogramRefinement`
-  is `JointRefinement` (module `rietx.joint`), `n_histograms` is `n_patterns`, and the
-  per-pattern scope is `pattern.N.`. A caller's path or glob starting with `hist.` is
-  refused by `schemas.common.refuse_retired_scope`, called today from `JointRefinement.fit`,
-  `MultiParameterTable.set_vary` and `RefinementResult.parameter`. Each verb this WP adds
-  that takes a path (`tie`, `set_values`, `hold`, …) calls it too, or an old `hist.` path
-  given to it is the silent miss that function exists to stop.
-  *Done (2026-12-05, merging main into this PR):* `hold`, `unhold`, `tie` (target and
-  source), `tie_equal`, `untie` and `set_values` call it, and
-  `test_joint_verbs.py::test_a_verb_given_the_retired_hist_scope_refuses_naming_pattern`
-  goes red without the calls.
-
 ## Non-goals
 
 - A history DAG for a joint fit.
@@ -92,19 +78,31 @@ goes red with the filter removed.
   stage and moves nothing by more than 0.01 esd.
 - [x] Manual: `reference/joint.md`, and the partition in `tests/api_surface.py`.
 - [x] Skill: the series reference's joint row.
-- [ ] Each declined verb is refused by name with its reason, as the parametric
-  milestone's row for this WP asks (`docs/milestones/parametric.md` § Acceptance):
-  `set_vary`, `run_stage`, `profile_interval`, `remove_variable` and `checkout`. Today
-  each raises Python's plain `AttributeError`. A test calls each. WP-2332's
-  `check_rigid_bodies` refusal is the shape to copy. (Added 2026-12-13.)
-- [ ] `refit`'s restart stage runs at the last stage's `restraint_weight_scale` and
+- [x] `run_stage`, `profile_interval`, `remove_variable` and `checkout` are refused by
+  name with the reason, as the parametric milestone's row for this WP asks
+  (`docs/milestones/parametric.md` § Acceptance). A test calls each. WP-2332's
+  `check_rigid_bodies` refusal is the shape copied. (Added 2026-12-13, split 2026-12-21.)
+- [x] `set_vary` gets the same answer, a refusal or a verb. *(A verb. WP-2341 built it in
+  PR #2464, merged 2026-12-23; its tests are the joint ones in `test_fit_from_flags.py`.)*
+  (Split from the task above, 2026-12-21.)
+- [x] `refit`'s restart stage runs at the last stage's `restraint_weight_scale` and
   `ftol`, as a single fit's warm refit does (`strategy/refit.py`). `StageResult`
   records neither weight, so the object keeps what it needs from the fit. A test
   restarts a converged restrained fit at c_w ≠ 1 and moves nothing past 0.01 esd.
   Live since PR #1492 merged (2026-12-13). (Added 2026-12-13.)
-- [ ] A stage whose glob reaches a held coefficient's target reports the hold
+- [x] *(On WP-2341's branch, PR #2464, 2026-12-22; lands with it.)* A stage whose glob reaches a held coefficient's target reports the hold
   (`blocked_by_hold`, `HOLD_BLOCKED_PLAN`). Found 2026-11-20 and not re-measured since:
   reproduce it first, and check whether a single fit shares it. (Added 2026-12-13.)
+  **Waits on WP-2341 / PR #2129.** Reproduced 2026-12-21; the measurement is in that
+  session's handover entry (2026-12-22).
+- [x] `reference/joint.md` § Profile scan said `JointRefinement` "keeps no history and
+  has no `set_values` or `hold` verb", false since PR #1643. The sentence now says only
+  that it keeps no history. Mike flagged it in PR #2238. (Added 2026-12-20.)
+- [x] Rewrite the joint scan recipe around the verb that keeps a row fixed, and run it.
+  The recipe is `guides/scan.md`, run by `examples/guides/scan.py`, and
+  `reference/joint.md` § Profile scan links it. (Split from the task above, 2026-12-21.)
+- [x] Issue #2562: `refine_joint` takes `staged=` and drops it. Pass it on, find any other
+  public argument that is dropped, and add the test that sees one. (Added 2026-12-23.)
 
 ### The survey (2026-11-17)
 
@@ -126,7 +124,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 
 **Declined**, each with its reason:
 
-- `set_vary`: a plan replaces the vary flags (WP-1208), so a joint fit frees through its
+- `set_vary` (*superseded 2026-12-23: WP-2341 gave a joint fit the verb*): a plan replaces the vary flags (WP-1208), so a joint fit frees through its
   plan's globs and keeps a row fixed through `hold` (#1205's ruling stays for this verb).
 - `run_stage`: `refit` is the cheaper shape for the restart task (one stage at the
   answer's window fraction) and a plan stage covers the rest (Non-goals).
@@ -152,6 +150,142 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 - WP-1325 (the joint path), WP-1435 (the hold), WP-1070 (user ties), WP-2081.
 
 ## Handover log
+
+- **2026-12-23** — This WP is closed. Asking the one-call joint fit to refine everything at
+  once now does that. Before, it accepted the request and refined in stages without a word.
+  A test now fails if any public call takes an argument and never uses it, and this was the
+  only one. The manual has a guide to scanning one parameter of a joint fit: it shows how χ²
+  rises on each side of the answer, and so whether the quoted esd can be trusted. The old
+  recipe told the reader to stop at a rise of the wrong size. PR #2578, by a ghostshift
+  runner. It merged on 2026-12-24 through #2598.
+  - *Done.* `refine_joint` passes `staged=` to `fit` (issue #2562). Two tests failed on the
+    parent for the reason the issue gives: `test_staged_reaches_the_fit_through_every_one_call_form`
+    and `test_every_public_argument_is_read`. A value `staged` cannot take is now refused by
+    each one-call form before a model is compiled (`test_a_bad_staged_is_refused_before_any_work`).
+    The default `staged=None` is unchanged, so no call that left it out moves.
+  - *Done.* `set_vary` needed only a check. `JointRefinement.set_vary` came with PR #2464 and
+    its joint tests pass. `reference/joint.md` still said a joint fit has none. That sentence
+    is gone. The two faults the 2026-12-22 entry left (a hold on an equation's target, the
+    1σ rise) are closed too, the first by WP-2341 and the second here.
+  - *Done.* The scan is `guides/scan.md` with the script `examples/guides/scan.py`. It fixes
+    the row with `set_vary(path, False)`, then calls `set_values` and `refit(result=best)` at
+    each grid value. It is a guide because the reference page passed the manual's
+    50 000-character page cap with it. `JointRefinement.profile_interval`'s refusal names the
+    guide.
+  - *Measured* (Windows 11, worktree `.venv`, `[dev]`, Python 3.12). On the guide's X-ray and
+    neutron corundum pair, B(O) scanned at -2, -1, 0, 1 and 2 esd gives rises of 3.86, 1.00,
+    0, 0.97 and 3.99 in the unit χ²_red·f², f being `esd_inflation`. A parabola gives 4, 1,
+    0, 1, 4, so the scan and the esd agree.
+  - *Measured.* A restart moves a fit whose last stage moved its peaks. In that pair the
+    wavelength stage shifts the neutron peaks by 300 ppm inside frozen windows, and `refit`
+    then moves `pattern.1.instrument.profile.y` by 0.28 esd. A second wavelength stage, or a
+    correctly declared wavelength, brings the move to 0. So the 0.01 esd bar holds for a fit
+    whose windows stand where its peaks ended, and the guide starts its scan from a `refit`.
+  - *Not generalised.* The new test reads public functions, methods and constructors. It sees
+    an argument the body never names. It does not see one that is read and then not passed
+    on, or one in a private helper. `ruff --select ARG` lists 56 unread arguments in `src`,
+    and `staged` was the only one on a public call. An option a wrapper lacks altogether
+    (`refine_joint` has no `leave_one_out=`) raises `TypeError`, so it is no silent miss.
+  - *Settled by Claude.* The 1σ rise is χ²_red·f² and not 1, under Rule 5, *Convention*:
+    `Refinement.profile_interval` and the reported esds use it. The recipe is a guide and not
+    a reference section, under the manual's page cap.
+  - *Review.* `/code-review high --fix` found nothing in `src` and six points in the page, the
+    script and the tests, all taken. The page gained the reading for a fit with `weights`, the
+    row to scan when a row follows another, and the way back after a scan.
+  - *Checks.* The fast suite, on the branch with `main` `a3cef7741` merged: 21294 passed, 632
+    skipped, 36 xfailed, 0 failed. After it, `test_api_choices.py` began to derive the public
+    surface once for its three readers (the file went from 60 s to 19 s, 62 passed) and a later
+    `main` was merged, which touches only the HDF5 reader outside `docs/`. The suite was not
+    repeated. The five added cases cost 2.6 s with the surface derived.
+    The joint tests, slow rows included, with the acceptance command's files: 500 passed. The
+    manual, guide-script and docs tests with the touched files: 372 passed, 1 skipped. Ruff
+    and Vale report no error, and `tests.reader_output` exits 0. The full suite was not run
+    here. The shift lead starts the branch nightly.
+  - *Generality.* No heuristic added; `tests.audit_delta` shows no change.
+  - *Next.* Nothing here. Issue #1649 holds what is left: a joint profile interval, taking a
+    formula or a variable back, and the mirrored WO₃ run. PR #1622 documents `staged` on
+    `refine_joint` as "accepted and not passed on", which this makes false, so its owner
+    drops that text.
+
+- **2026-12-22** — A person who calls a single fit's verb that a joint fit does not have now
+  reads what to do instead, for four of the five verbs. The manual no longer says a joint
+  fit has no `set_values` or `hold`. Everything about holding or freeing a parameter was
+  taken out of this session's scope: another session (WP-2341, PR #2129) is replacing holds
+  with a refine setting per parameter, and the joint fit comes after it. PR #2454, by a
+  ghostshift runner.
+  - *Done.* `JointRefinement.run_stage`, `profile_interval`, `remove_variable` and
+    `checkout` raise `NotImplementedError` with the reason and the route, in
+    `check_rigid_bodies`' shape. Tests:
+    `test_a_verb_the_joint_fit_declines_is_refused_by_name` and
+    `test_the_routes_the_refusals_name_run`. The false sentence in `reference/joint.md`
+    § Profile scan is corrected.
+  - *Not done, waiting on WP-2341 / PR #2129.* `set_vary`, the held coefficient's report,
+    and the scan recipe. Each has its own unticked task. They were built and tested here
+    before the scope cut and never committed.
+  - *Measured* (macOS arm64, worktree `.venv`, `[dev]`, Python 3.12). The held-coefficient
+    finding reproduces on `main` `0a8093768`. The case is the LaB6 pair of
+    `test_joint_verbs.py`, atom 0's Biso on a polynomial of T, `vars.b_0` held and a stage
+    freeing `phases.*.atoms.*.biso`. `freed` lists `vars.b_1`, `blocked_by_hold` is empty and
+    no `HOLD_BLOCKED_PLAN` is raised. An expression equation's held variable, and a held
+    variable under a tied row, are as silent. A single fit does not share it, since a glob
+    on a tied row there never frees the variable. The cause: `MultiParameterTable.set_vary`
+    matches a glob through `_parametric_reached`, and `blocked_by_hold` does not.
+  - *Found, not fixed.* `JointRefinement.hold` on an equation's **target** marks the row
+    held, and the next fit still moves it (0.5 to 0.50037) with nothing reported.
+    `Declaration(held=)` refuses the same row. A blind `decision-check` picked a refusal
+    naming the coefficients for this, and the coefficient as the name `blocked_by_hold`
+    reports. Whoever takes the joint fit under WP-2341 decides both.
+  - *Found, not fixed.* § Profile scan reads its 1σ range where "χ² rises by 1", from
+    `RefinementResult.statistics`. `Statistics.chi2` is the reduced χ², so that rise is the
+    wrong size by the degrees of freedom (12185 on the LaB6 pair). The curve to read is
+    `chi2 * (n_points - n_free_parameters)`. Scanned that way over ±2 esd, a rise of reduced
+    χ² times `esd_inflation` squared gave a half-width of 0.02752 against the free fit's esd
+    of 0.02749. It belongs to the recipe task.
+  - *Review.* `/code-review high --fix` found two faults in the refusals' text, both fixed.
+    A plan of one stage frees that stage's rows alone, where a single fit's `run_stage`
+    keeps the earlier ones free. `refit(result=)` brings a kept result back whole only on an
+    object built again.
+  - *Checks.* The fast suite before `main` was merged in gave 19238 passed, 590 skipped, 31
+    xfailed and 1 failed. The failure was this branch's: `test_api_choices.py` wants a `path`
+    argument to say it is a dot-path. It is fixed, and that suite was not run again whole.
+    On the fixed tree with `main` `f209fbdf8` merged, twelve files that read this surface gave
+    752 passed, the acceptance command's three among them. CI runs the rest. The 5 added
+    tests cost 2.3 s. CI's lint steps passed and `tests.reader_output` exited 0. The full
+    suite was not run: only refusals and prose changed.
+  - *Generality.* No heuristic added; `tests.audit_delta` shows no change.
+  - *Next.* Nothing here until PR #2129 merges and WP-2341 reaches the joint fit. Then the
+    three waiting tasks, re-read against the setting that replaces the hold. #1649's items
+    stay on the issue.
+
+- **2026-12-20** — Mike's PR #2238 merged on 2026-12-20 as `f65958f25`, after
+  review. A restarted joint fit now solves at the restraint weight and tolerance its
+  last stage ran at, so a restrained fit at a weight other than 1 restarts in place.
+  An edit since the fit now clears the old esds, as in a single fit. A restart leaves
+  out a row the caller holds, so it no longer reports a hold about a stage the caller
+  never wrote. Two of the 2026-12-13 tasks are still open, and the review added a third.
+  Post-merge bookkeeping by a ghostshift runner, PR #2429.
+  - *Done.* The restart task is ticked. Its tests are
+    `test_refit_solves_at_the_closing_stages_tolerance` and
+    `test_refit_restarts_at_the_fits_restraint_weight` in `test_joint_verbs.py`, each
+    in process and from a saved result. The PR also closed two items carried in the
+    2026-11-22/23 entry. Round 1's point 4 is done: every editing verb calls
+    `_invalidate_fit()`, and `refit()` restarts from a private handle the fit sets
+    (`test_an_edit_since_the_fit_clears_its_esds_and_refit_still_restarts`). The
+    restart drops held rows from its `free` list
+    (`test_a_restart_after_a_hold_leaves_the_held_row_out_of_its_stage`). That is a
+    different case from the held-coefficient task, which stays open.
+  - *Measured by the review* (Windows 11, Python 3.12, the review bench's `[dev,jax]`
+    venv, the PR merged onto `main`). The touched files gave 537 passed, 1 skipped,
+    0 failed. Stacked with PR #2236, the fast suite gave 19229 passed, 369 skipped,
+    31 xfailed, 0 failed. The slow suite gave 1034 passed, 28 skipped, 18 xfailed,
+    1 xpassed and 1 failed. The failure is the known
+    Windows-only `test_distortion_block_machinery.py` row, which fails on plain
+    `main` too. `tests.reader_output` exited 0. Nothing was run in this entry's PR.
+  - *Follow-up from the review.* `reference/joint.md` line 299 still says the joint
+    fit has no `set_values` or `hold` verb. It is a task now (§ Tasks, dated), since
+    this WP owns it and stays open.
+  - *Next.* The named refusals first, then the held-coefficient report after
+    reproducing it, then the scan recipe. #1649's three items stay on the issue.
 
 - **2026-12-13** — **Kept open, settled by Claude** (a ghostshift runner, PR #2209).
   The 2026-12-07 Status line sent the close to the maintainer. A Claude session wrote

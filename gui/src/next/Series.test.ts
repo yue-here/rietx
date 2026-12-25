@@ -119,7 +119,8 @@ describe("the Patterns step", () => {
     stored = setupOf([pattern("T300", 300, 5, 49.9), pattern("T100", null, 4.5, 50)]);
     await boot();
     expect(text(document.querySelector("h3"))).toBe("Patterns2 files, 4.5–50.0° 2θ");
-    expect(cells(0)).toEqual(["1", "T300.xye", "", "22,003", ""]);
+    // each file's 2θ range and σ source, as today's page shows them (WP-2214 row 178)
+    expect(cells(0)).toEqual(["1", "T300.xye", "", "22,003", "5.0–49.9°", "file", ""]);
     // one member has no coordinate yet, and it is last: nothing to sort
     expect(button("Sort by T").disabled).toBe(true);
     const box = document.querySelectorAll<HTMLInputElement>("input.coord")[1];
@@ -468,6 +469,17 @@ describe("the Run step", () => {
     expect(text(document.querySelector(".status"))).toBe("Fitting T0 at 10 K, second walk, 1 of 2");
     expect(cells(1)).toEqual(["2", "T1", "20", "23.02", "22.99", "previous", "", ""]);
     expect(cells(0)[4]).toBe("…");
+  });
+
+  it("reads no run into the moment before the next one starts (WP-2378)", async () => {
+    // Refine was pressed: the page is busy, and `run` is still the last series
+    stored = setupOf([pattern("T0", 10), pattern("T1", 20)], {});
+    app = mount(Series, { target: document.body, props: {
+      step: 2, steps: workflow("series").steps!, busy: true,
+      run: { state: "idle", run: { kind: "series" } } as RunState } });
+    await settle();
+    expect(button("Stop")).toBeUndefined();
+    expect(document.querySelector(".gauge")).toBeNull();
   });
 
   it("names the value with each pattern's largest walk gap (task 3c)", async () => {

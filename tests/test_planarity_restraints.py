@@ -347,6 +347,49 @@ def test_the_plan_end_names_a_pair_that_entered_from_outside_the_list(listed_o2)
         assert "Li1–O2" in stale[0].message
 
 
+@pytest.mark.parametrize("listed_o2", [False, True])
+def test_a_joint_fit_names_a_pair_that_entered_from_outside_the_list(listed_o2):
+    """The case above as a joint fit of two patterns of the one specimen, the
+    coordinate shared: the joint path searches the answer once, on pattern 0's
+    copy (``DIAGNOSTIC_SCOPES``: specimen), so the pair is named once at the
+    top level and on no pattern's list; with the pair listed it stays silent
+    (Yue's round-2 review of #1492, follow-up 4)."""
+    from rietx.joint import JointRefinement
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    instruments, patterns = [], []
+    truth = _li_o_o(1.8, listed_o2)
+    tt = np.arange(10.0, 90.0, 0.01)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    for seed in (3, 4):
+        ins = Instrument.debye_scherrer(wavelength=1.5406)
+        ins.profile.w.value = 8e-3
+        model = compile_model(truth, ins, blank, mode="rietveld")
+        table = ParameterTable(truth, ins)
+        y = model.evaluate(table.decode(table.x0())) + 30.0
+        y = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
+        patterns.append(PatternData(two_theta=model.tt.tolist(), intensity=y.tolist()))
+        instruments.append(ins)
+
+    joint = JointRefinement(_li_o_o(2.3, listed_o2), instruments)
+    result = joint.fit(patterns, telemetry=False, plan=RefinementPlan(stages=[
+        Stage("scale", ["phases.*.scale", "instrument.background.*"], max_iter=50),
+        Stage("xyz", ["phases.*.scale", "instrument.background.*",
+                      "phases.*.atoms.2.dof.0"], max_iter=100)]))
+    li_o2 = abs(joint.fitted_structures[0].phases[0].atoms[2].x.value - 0.20) * 6.0
+    assert li_o2 < 2.0, li_o2                     # the pair did enter r₀
+    stale = [d for d in result.diagnostics if d.code == "RESTRAINT_PAIRS_STALE"]
+    assert all(d.code != "RESTRAINT_PAIRS_STALE"
+               for h in result.patterns for d in h.diagnostics)
+    if listed_o2:
+        assert stale == []
+    else:
+        assert len(stale) == 1
+        assert stale[0].where == ["p Li1", "p O2"]
+        assert stale[0].value == 1.0
+        assert "Li1–O2" in stale[0].message
+
+
 def test_a_symmetry_copy_of_a_listed_contact_is_not_named():
     """P-1 doubles every contact through the centre; the builder lists both
     images of a short Li–O contact and the search must not call either one
@@ -621,39 +664,6 @@ def test_a_planes_row_count_is_constant_across_a_plans_stages(monkeypatch):
     assert len(seen) >= len(result.stages), seen
     assert set(seen) == {6}, seen
     assert result.restraints.n_restraints == 6
-
-
-def test_a_strained_plane_is_one_tension_finding_naming_its_atoms_out():
-    """A plane fought by the data was one ``RESTRAINT_TENSION`` per atom, each
-    naming the whole plane; it is one finding whose ``where`` holds the atoms
-    out of the plane, worst first, while a flat plane beside it and a bond
-    after it keep their own behaviour."""
-    import importlib
-
-    from rietx.schemas.structure import BondRestraint
-
-    refine = importlib.import_module("rietx.refine")
-    # a square in z = 5 Å with a fifth atom 0.3 Å above it, off-centre: from
-    # the plane, in σ, C0..C4 sit at -6.75, -1.04, -4.47, -10.17, +22.44
-    xyz = [(0.4, 0.4, 0.5), (0.6, 0.4, 0.5), (0.6, 0.6, 0.5), (0.4, 0.6, 0.5),
-           (0.45, 0.53, 0.53),
-           (0.1, 0.1, 0.1), (0.2, 0.11, 0.1), (0.22, 0.2, 0.1), (0.1, 0.23, 0.1)]
-    phase = _phase(xyz, PlanarityRestraint(atoms=[0, 1, 2, 3, 4], sigma=0.01))
-    phase = phase.model_copy(update={"restraints": [
-        PlanarityRestraint(atoms=[5, 6, 7, 8], sigma=0.01),          # flat
-        phase.restraints[0],
-        BondRestraint(atom_i=5, atom_j=6, target=2.0, sigma=0.01)]})
-    s = Structure(phases=[phase])
-    model, table = _compiled(phase)
-    rep = summarise_restraints(model.restraints, table.decode(table.x0()))
-    assert [r.kind for r in rep.rows] == ["planarity"] * 9 + ["bond"]
-    found = [d for d in refine._restraint_tension_diagnostics(rep, s)
-             if d.code == "RESTRAINT_TENSION"]
-    assert len(found) == 2, [d.message for d in found]
-    plane, bond = found
-    assert plane.where == ["p C4", "p C3", "p C0", "p C2"]       # C1 is inside 3σ
-    assert "4 of 5 atoms" in plane.message and "C0, C1, C2, C3, C4" in plane.message
-    assert bond.where == ["p C5", "p C6"]
 
 
 @pytest.mark.parametrize("code", ["RESTRAINT_PAIRS_STALE",

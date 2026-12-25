@@ -17,6 +17,7 @@
  * measurement set (WP-2003, C5), so a trajectory is ranked by its gap and
  * carries it, and the reader decides what size matters for their specimen.
  */
+import type { ReadNote } from "./readnotes";
 
 export interface SeriesPattern {
   upload: string;
@@ -30,6 +31,9 @@ export interface SeriesPattern {
   two_theta_range: [number, number];
   /** the *file* carried esds — a mixed series is fitted under two weightings */
   has_sigma: boolean;
+  /** what the reader repaired or assumed; none for a series read back from
+   *  the project, whose run says it per pattern */
+  diagnostics?: ReadNote[];
 }
 
 export interface SeriesSettings {
@@ -91,6 +95,13 @@ export interface SeriesSetup {
   refined?: RefinedGroup[];
   /** held globs this model has no parameter for, which the run drops */
   held_unmatched?: string[];
+  /** the staged list or walk is not the last run's (WP-2376), which holds
+   *  across a reopen; null with no run to compare with */
+  changed_since_run?: boolean | null;
+  /** why the series saved in the project did not come back whole, or null */
+  saved_note?: string | null;
+  /** a watched series: where its order and axis values came from (WP-2391) */
+  source?: string;
 }
 
 /** The walk's first pattern fitted alone, and what it is fitted with

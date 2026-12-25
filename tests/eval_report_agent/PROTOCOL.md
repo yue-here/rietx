@@ -26,6 +26,15 @@ axis, and added the real pair R1/R2 — 30 runs, invalidated as a delivery
 measurement by its own truth rows (§ Episode validity) but productive of
 every mechanism 2.0 is registered against.
 
+**Amendment, 2026-12-23 (WP-2004; no round run).**  Thresholds version 1.29
+removes the sentences several registered rounds name: the exchange sentence
+with its license, the Le Bail gap sentence and the contents sentence.  No
+answer key moves, because each verdict rests on a χ² ratio or on a planted
+truth.  `test_landing_states.py` now checks the landing states on the numbers.
+The placement arm `report_stat` is retired, and the shim refuses its marker.
+Archived rounds re-grade as before.  A round on this package pools with none
+that delivered the sentences.
+
 ## The 2.3 quiet-view round (WP-2037) — registered 2026-10-24, before any 2.3 run
 
 **The question.**  WP-2037 changes what `print(result)` shows when no

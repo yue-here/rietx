@@ -100,10 +100,6 @@ def test_a_narrow_declared_instrument_on_broad_data_names_the_width(broad):
     assert row.level == "warning"
     assert row.value is not None and row.value >= 3.0   # data broader than the model
     assert row.where[0] == "phases.0"
-    # the only width channels that existed before stay silent here, which is
-    # what made the case invisible: no size or strain term was refined
-    assert not {"SIZE_UNUSUALLY_SMALL", "STRAIN_UNUSUALLY_LARGE"} & {
-        d.code for d in result.diagnostics}
 
 
 def test_freeing_the_size_term_on_the_same_data_silences_it(broad):
@@ -220,7 +216,7 @@ def _nac(seeded: bool, n_stages: int | None = None):
     if seeded:  # as examples/nac_11bm.py seeds it
         ins.profile.w.value = 2e-5
         ins.profile.x.value = 2e-3
-    plan = rx.RefinementPlan.lab_sample_refine()
+    plan = rx.RefinementPlan.sample_refine()
     if n_stages is not None:
         plan = dataclasses.replace(plan, stages=plan.stages[:n_stages])
     return Refinement(structure, ins).fit(

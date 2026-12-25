@@ -118,9 +118,14 @@ def _dot_in_a_label(phase: dict) -> None:
     phase["atoms"][1]["label"] = "O1.a"
 
 
+def _brackets_in_a_label(phase: dict) -> None:
+    phase["atoms"][1]["label"] = "O(1)"
+
+
 @pytest.mark.parametrize("edit, said", [
     (_repeat_a_label, "more than once"),
     (_dot_in_a_label, "segment of a parameter path"),
+    (_brackets_in_a_label, "segment of a parameter path"),
     (_tether_past_the_end, "references atom_j="),
 ])
 def test_a_stored_history_breaking_the_rule_opens_with_a_warning(
@@ -131,6 +136,23 @@ def test_a_stored_history_breaking_the_rule_opens_with_a_warning(
     (note,) = [d for d in notes if d.code == "HISTORY_ATOM_REFERENCES_KEPT"]
     assert note.level == "info" and said in note.message
     assert tree.head is not None
+
+
+def test_a_label_off_the_allow_list_in_a_stored_history_takes_values_not_edits(
+        tmp_path, pattern_file):
+    """A project written before the allow-list keeps ``O(1)``: a value and a
+    vary flag still change, and a structure edit refuses, naming the label,
+    until it is renamed (only a new write is refused; Yue, 2026-11-03)."""
+    path = _project_with_stored(tmp_path, pattern_file, _brackets_in_a_label)
+    ref = rx.Project.open(path).refinement
+    ref.set_values({"phases.0.atoms.1.biso": 0.7})
+    assert ref.structure.phases[0].atoms[1].biso.value == pytest.approx(0.7)
+    with pytest.raises(ValueError, match=r"'O\(1\)' holds '\(' '\)'"):
+        ref.edit(structure=ref.structure.model_copy(deep=True))
+    renamed = ref.structure.model_copy(deep=True)
+    renamed.phases[0].atoms[1].label = "O1"
+    ref.edit(structure=renamed)
+    assert ref.structure.phases[0].atoms[1].label == "O1"
 
 
 def test_a_project_holding_a_repeated_label_fits_from_its_head(tmp_path, pattern_file):
@@ -271,6 +293,10 @@ def test_a_cif_whose_moment_loop_names_a_repeated_label_is_refused(tmp_path):
 @pytest.mark.parametrize("label, fault", [
     ("O1.a", "'.'"), ("O*", "'*'"), ("O?", "'?'"), ("O[1]", "'[' ']'"),
     ("3", "digits only"), ("", "empty"),
+    # the allow-list (Yue, 2026-12-11): ASCII letters, digits and _ only
+    ("O(1)", "'(' ')'"), ("C1'", "\"'\""), ("O 1", "' '"), ("O1,a", "','"),
+    ("O#1", "'#'"), ("Fe3+", "'+'"), ("O1-a", "'-'"), ("Ö1", "'Ö'"),
+    ("O\u20821", "'\u2082'"), ("\u0663", "'\u0663'"),
 ])
 def test_a_label_that_cannot_be_a_path_segment_is_refused_naming_why(label, fault):
     assert fault in label_segment_fault(label)
@@ -278,7 +304,7 @@ def test_a_label_that_cannot_be_a_path_segment_is_refused_naming_why(label, faul
         rx.Phase.model_validate(_relabelled(label))
 
 
-@pytest.mark.parametrize("label", ["O1", "O1a", "O1_2", "1O", "Fe3+", "O(1)"])
+@pytest.mark.parametrize("label", ["O1", "O1a", "O1_2", "1O", "_1", "Fe3_"])
 def test_a_label_that_can_be_a_path_segment_is_kept(label):
     assert label_segment_fault(label) is None
     assert rx.Phase.model_validate(_relabelled(label)).atoms[1].label == label
@@ -302,6 +328,9 @@ def test_a_relabel_in_place_to_a_path_breaking_label_is_refused_at_the_edit():
     (["", "O[1]", "a*?"], ["O2-", "O", None], [(0, "", "O1"), (1, "O[1]", "O_1_"),
                                                (2, "a*?", "a__")]),
     (["Na1", "O1"], None, []),
+    # each character off the allow-list becomes _, one for one
+    (["O(1)", "C1'", "O 1", "Ö1"], None, [(0, "O(1)", "O_1_"), (1, "C1'", "C1_"),
+                                         (2, "O 1", "O_1"), (3, "Ö1", "_1")]),
 ])
 def test_renamed_labels_spells_each_label_a_phase_refuses(labels, species, renames):
     from rietx.crystallography.twins import renamed_labels
@@ -350,6 +379,52 @@ def test_a_cif_label_that_cannot_be_a_segment_is_renamed_in_every_loop(tmp_path)
     (note,) = _renamed(notes)
     assert "'3' → 'Fe3'" in note.message and "'O1.a' → 'O1_a'" in note.message
     assert note.where == ["phases.0.atoms.0.label", "phases.0.atoms.1.label"]
+
+
+_CIF_OFF_THE_LIST = """data_off
+_cell_length_a 5.0
+_cell_length_b 5.0
+_cell_length_c 5.0
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_symmetry_space_group_name_H-M 'P 1'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_U_iso_or_equiv
+O(1) O 0.0 0.0 0.0 0.01
+C1' C 0.5 0.0 0.0 0.01
+'O 2' O 0.0 0.5 0.0 0.02
+'\u00d61' O 0.0 0.0 0.5 0.02
+loop_
+_atom_site_aniso_label
+_atom_site_aniso_U_11
+_atom_site_aniso_U_22
+_atom_site_aniso_U_33
+_atom_site_aniso_U_12
+_atom_site_aniso_U_13
+_atom_site_aniso_U_23
+C1' 0.03 0.01 0.01 0 0 0
+"""
+
+
+def test_a_cif_label_off_the_allow_list_is_renamed_in_every_loop(tmp_path):
+    """Brackets, a prime, a space and a non-ASCII letter are each renamed at
+    read, as Yue's 2026-12-11 ruling names them, and the aniso row follows."""
+    path = tmp_path / "off.cif"
+    path.write_text(_CIF_OFF_THE_LIST, encoding="utf-8")
+    notes: list = []
+    atoms = rx.Structure.from_cif(str(path), aniso=True,
+                                  diagnostics=notes).phases[0].atoms
+    assert [a.label for a in atoms] == ["O_1_", "C1_", "O_2", "_1"]
+    assert atoms[1].aniso is not None and atoms[0].aniso is None
+    (note,) = _renamed(notes)
+    assert repr("C1'") + " → 'C1_'" in note.message and "'\u00d61' → '_1'" in note.message
+    assert note.where == [f"phases.0.atoms.{k}.label" for k in range(4)]
 
 
 def test_a_gsas2_project_label_that_cannot_be_a_segment_is_renamed():

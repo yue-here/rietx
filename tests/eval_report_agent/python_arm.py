@@ -214,7 +214,7 @@ def write_workspaces(workspace_dir: Path, truth_dir: Path, *, python: str,
         wdir = workspace_dir / eid
         wdir.mkdir(exist_ok=True)
         (wdir / "episode.json").write_text(
-            json.dumps(ep["core"], indent=1) + "\n", encoding="utf-8")
+            json.dumps(ep["core"], indent=1) + "\n", encoding="utf-8", newline="\n")
         skill_dst = wdir / "skill"
         if skill_dst.exists():
             shutil.rmtree(skill_dst)
@@ -222,9 +222,9 @@ def write_workspaces(workspace_dir: Path, truth_dir: Path, *, python: str,
         (wdir / "prompt.md").write_text(
             render_prompt(eid, python=python,
                           deliverable=ep["truth"].get("deliverable")),
-            encoding="utf-8")
+            encoding="utf-8", newline="\n")
         (truth_dir / f"{eid}.json").write_text(
-            json.dumps(ep["truth"], indent=1) + "\n", encoding="utf-8")
+            json.dumps(ep["truth"], indent=1) + "\n", encoding="utf-8", newline="\n")
         written.append(wdir)
     return written
 

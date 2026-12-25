@@ -144,27 +144,8 @@ IGNORED_TAGS: tuple[tuple[str, str], ...] = (
      "the parent's reference setting beside name_H-M_alt; as for IT_number, "
      "the nuclear group is derived from the file's own operators in the "
      "file's own setting, so this statement could change nothing that is built"),
-    # keys and free text
-    ("_space_group_magn.id",
-     "the key a block's group rows are linked by; the reader takes the block's "
-     "operator and centring loops as its one magnetic group, so the key "
-     "selects nothing"),
-    ("_space_group_symop_magn_operation.space_group_magn_id",
-     "the key tying an operator row to a _space_group_magn.id; the reader "
-     "takes every row of the loop as the block's one magnetic group, so the "
-     "key selects nothing"),
-    ("_space_group_symop_magn_centering.space_group_magn_id",
-     "the key tying a centring row to a _space_group_magn.id; the reader "
-     "takes every row of the loop as the block's one magnetic group, so the "
-     "key selects nothing"),
-    ("_structure.space_group_magn_id",
-     "the key naming which _space_group_magn.id a structure is described in; "
-     "the reader takes the block's one magnetic group, so the key selects "
-     "nothing"),
-    ("_atom_site_moment.structure_id",
-     "the key tying a moment row to one structure of the block; the reader "
-     "keeps one moment per site and refuses a second row for a label, so the "
-     "key selects nothing"),
+    # a row's own key and free text; the keys that link a row to one group or
+    # one structure of a block are not here (OPEN_ITEMS in the census test)
     ("_parent_propagation_vector.id",
      "the key of a row of the parent propagation-vector loop; every k the "
      "loop states is read in its own order, so the key carries no model state"),
@@ -178,13 +159,13 @@ IGNORED_TAGS: tuple[tuple[str, str], ...] = (
     *((f"_atom_type_scat.neutron_magnetic_j{n}_{c}",
        "a magnetic form-factor coefficient the file states for its ion; "
        "rietx computes every magnetic form factor from its own table for the "
-       "ion the caller names, so a file's coefficients are not used")
+       "site's ion, so a file's coefficients are not used")
       for n in (0, 2, 4, 6)
       for c in ("A1", "a2", "B1", "b2", "C1", "c2", "D", "e")),
     ("_atom_type_scat.neutron_magnetic_source",
      "the source of the file's own magnetic form-factor coefficients, which "
      "are not used: rietx computes every magnetic form factor from its own "
-     "table for the ion the caller names"),
+     "table for the site's ion"),
 )
 
 #: The magnetic items the writer emits.  A subset of :data:`READ_TAGS` — the
@@ -639,6 +620,14 @@ def _k_scan_text(text: str) -> str:
     return _without_comments(_without_text_fields(text))
 
 
+#: A line's indent under ``(?m)``, for a tag that must be the first thing on
+#: its line.  ``^\s*`` finds the same tags and crosses line ends, so on a run of
+#: blank lines, which is what :func:`_without_text_fields` leaves of a field, it
+#: rescans the rest of the run from each line: quadratic in the field's length
+#: (WP-2006).
+_INDENT = r"^[^\S\n]*"
+
+
 def _without_text_fields(text: str) -> str:
     """``text`` with the content of every semicolon-delimited text field blanked.
 
@@ -925,7 +914,7 @@ def refuse_modulation(block, text: str, path: str) -> None:
     plain = _without_text_fields(text)
     found = [(tag, what) for tag, what in REFUSED_TAGS
              if tag not in _SUPERSPACE_GROUP_PREFIXES
-             and re.search(rf"(?mi)^\s*{re.escape(tag)}[._]", plain)]
+             and re.search(rf"(?mi){_INDENT}{re.escape(tag)}[._]", plain)]
     superspace = _on_a_decodable_block(
         lambda b: _stated_tags(b, lambda t: t.lower().startswith(
             tuple(f"{p}{c}" for p in _SUPERSPACE_GROUP_PREFIXES
@@ -1153,10 +1142,11 @@ def refuse_draft_tags(text: str, path: str) -> None:
     written wholly in these tags has none under the dictionary's names and was
     refused as "no atom sites found", which names the wrong cause.
     """
+    plain = _without_text_fields(text)
     found = sorted({match.group(1) for tag, _what in DRAFT_TAGS
                     for match in re.finditer(
-                        rf"(?mi)^\s*({re.escape(tag)}[A-Za-z0-9_.\-]*)",
-                        _without_text_fields(text))})
+                        rf"(?mi){_INDENT}({re.escape(tag)}[A-Za-z0-9_.\-]*)",
+                        plain)})
     if not found:
         return
     families = "; ".join(f"{tag}* ({what})" for tag, what in DRAFT_TAGS
@@ -1388,7 +1378,7 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
       cell and the file states a k that is not Γ.  Whether k repeats in that
       cell is computed exactly, with no tolerance: k in the child cell's basis,
       Pᵀk (:func:`_k_in_child_basis`), is integral or it is not (ruled by Mike,
-      2026-12-10, D140).  Integral, k is commensurate with that cell, and a k
+      2026-12-10).  Integral, k is commensurate with that cell, and a k
       written as decimals (``0.5``) is quoted as written and not called
       incommensurate (#1833, item 1).  Not integral with k written as
       rationals, the file contradicts itself, and the refusal names k, the
@@ -1500,7 +1490,7 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
                            f"cell's basis it is Pᵀk = {shown}, integral, "
                            f"however its components are written.")
             else:
-                # D140: a decimal misfit claims nothing the code did not check
+                # a decimal misfit claims nothing the code did not check
                 settled = (f"The file states this k with a supercell of {size} "
                            f"parent cells, so it is treated as commensurate "
                            f"with that cell.")
@@ -1572,18 +1562,28 @@ def refuse_a_magnetic_supercell(block, text: str, path: str) -> None:
 PARENT_HM_UNDEFINED = "_parent_space_group.name_H-M"
 
 
-def _same_symbol(one: str, two: str) -> bool:
-    """Whether two H-M symbols name one setting: the same text up to spacing,
-    or one gemmi entry, looked up as :func:`resolve_nuclear_symmetry` does."""
+def _setting_of(symbol: str) -> str | None:
+    """The Hall symbol of the gemmi entry a symbol names, looked up as
+    :func:`resolve_nuclear_symmetry` does, or ``None`` where gemmi cannot read
+    it (it reads no long symbol such as ``P 21/n 21/m 21/a``)."""
     from .symmetry import get_spacegroup
 
+    try:
+        return get_spacegroup(symbol.replace("_", "")).hall
+    except ValueError:
+        return None
+
+
+def _same_symbol(one: str, two: str) -> bool | None:
+    """Whether two H-M symbols name one setting: the same text up to spacing,
+    or one gemmi entry.  ``None`` where either cannot be read, which is no
+    difference: the caller says which one was not read."""
     if "".join(one.split()) == "".join(two.split()):
         return True
-    try:
-        return (get_spacegroup(one.replace("_", "")).hall
-                == get_spacegroup(two.replace("_", "")).hall)
-    except ValueError:
-        return False
+    first, second = _setting_of(one), _setting_of(two)
+    if first is None or second is None:
+        return None
+    return first == second
 
 
 def parent_space_group(block, path: str, *,
@@ -1602,7 +1602,10 @@ def parent_space_group(block, path: str, *,
     absent that tag is read and ``CIF_MAGNETIC_PARENT_TAG_UNDEFINED`` (info)
     names it.  Where both are present and name different settings the file
     contradicts itself, and the reader cannot tell which is wrong, so it
-    raises :class:`MagCifError` quoting both.
+    raises :class:`MagCifError` quoting both.  Two symbols differ only if both
+    can be read: one gemmi cannot read (a long symbol such as
+    ``P 21/n 21/m 21/a``) is named as unread and the file is not refused for
+    it; the dictionary's item is the one used.
     """
     stated = _value(block, "_parent_space_group.name_H-M_alt")
     other = _value(block, PARENT_HM_UNDEFINED)
@@ -1622,13 +1625,33 @@ def parent_space_group(block, path: str, *,
                          f"it was read as _parent_space_group.name_H-M_alt, "
                          f"the item that tag can only mean.")))
         return other
-    if not _same_symbol(stated, other):
+    same = _same_symbol(stated, other)
+    if same is False:
         raise MagCifError(
             f"{path} names two parent space groups: "
             f"_parent_space_group.name_H-M_alt {stated!r} and "
             f"{PARENT_HM_UNDEFINED} {other!r}. The file contradicts itself and "
             f"the reader cannot tell which is wrong; remove the one that does "
             f"not describe the structure.")
+    if same is None:
+        # two symbols differ only where both can be read: one that cannot is
+        # said to be unread and is no difference.  The dictionary's item is
+        # always the one taken, never the undefined tag's over it, so no side
+        # is picked here; an unreadable ``_alt`` is then said to be unread
+        # where the symbol is looked up.
+        unread = [f"{tag} {value!r}" for tag, value in
+                  (("_parent_space_group.name_H-M_alt", stated),
+                   (PARENT_HM_UNDEFINED, other)) if _setting_of(value) is None]
+        if diagnostics is not None:
+            diagnostics.append(Diagnostic(
+                level="info", code="CIF_MAGNETIC_PARENT_TAG_UNDEFINED",
+                where=["phases.0.space_group"],
+                message=(f"{path} names its parent space group twice, "
+                         f"_parent_space_group.name_H-M_alt {stated!r} and "
+                         f"{PARENT_HM_UNDEFINED} {other!r}. Not read: "
+                         f"{' and '.join(unread)}. The two are not taken to "
+                         f"differ, and the dictionary's item, "
+                         f"_parent_space_group.name_H-M_alt, is the one used.")))
     return stated
 
 
@@ -2531,7 +2554,10 @@ def write_magnetic_block(block, phase, *,
       *modulus*, which is where WP-1327 puts a moment's uncertainty (the
       component ``stderr`` of a refined moment is ``None`` by design, because
       the components are written back from the DOFs and the DOF that carries
-      the esd is the modulus).  Keyed by site label;
+      the esd is the modulus).  Keyed by site label.  Where symmetry fixes
+      the site's moment direction, each component's ``_su`` is its exact
+      share of it, |u_i|·su(|m|) (:func:`_fixed_direction_sus`); everywhere
+      else a component with no ``stderr`` is written ``.``;
     * the ion and the Landé g under :data:`PRIVATE_TAGS`, which no magnetic
       dictionary defines and without which a round trip loses which form factor
       the refinement used.
@@ -2560,16 +2586,20 @@ def write_magnetic_block(block, phase, *,
     esds = magnitude_esds or {}
     axes = ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z")
     rows, private = [], []
+    group = magnetic.group() if sites else None
     for atom in sites:
         m, where = atom.moment, atom.label
         components = [getattr(m, n) for n in axes]
+        magnitude = moment_magnitude(m.values(), cell6)
+        shares = _fixed_direction_sus(group, atom, magnitude,
+                                      esds.get(atom.label))
         rows.append(
             [text("_atom_site_moment.label", where)]
             + [_moment_number(f"_atom_site_moment.{n}", p.value, where)
                for n, p in zip(axes, components, strict=True)]
-            + [_number_or_dot(p.stderr) for p in components]
-            + [_moment_number("_atom_site_moment.magnitude",
-                              moment_magnitude(m.values(), cell6), where),
+            + [_number_or_dot(p.stderr if p.stderr is not None else share)
+               for p, share in zip(components, shares, strict=True)]
+            + [_moment_number("_atom_site_moment.magnitude", magnitude, where),
                _number_or_dot(esds.get(atom.label))])
         private.append([
             text("_rietx_atom_site_moment.label", where),
@@ -2654,6 +2684,46 @@ def _printed_cell(block, phase) -> tuple[float, ...]:
     return tuple(gemmi.cif.as_number(v) for v in values)
 
 
+def _fixed_direction_sus(group, atom, magnitude: float,
+                         magnitude_su: float | None) -> list[float | None]:
+    """Each crystal-axis component's su where symmetry fixes the moment's
+    direction, else ``None`` for all three.
+
+    Where the site's allowed moment basis
+    (:meth:`~rietx.crystallography.magnetic.operators.MagneticGroup.allowed_moment_basis`,
+    the construction the parameter table builds the moment's DOFs from) is one
+    vector, the direction is fixed and the modulus is the moment's one degree
+    of freedom, so each component is a fixed multiple of it:
+    m_i = u_i·|m|, with u = m/|m| the unit direction in the file's own
+    crystal-axis components and |m| computed under the cosine metric
+    ``cif_mag.dic`` defines (the ``magnitude`` written beside them).  Then
+    su(m_i) = |u_i|·su(|m|) exactly, with no covariance needed: symmetry fixes
+    the metric ratios the shares depend on.  A component the basis fixes at
+    zero has no su (``None``, written ``.``).
+
+    Every other site keeps ``None``: two or three free directions need the
+    full covariance, and a direction the *fit* held (a cubic collinear moment,
+    whose direction the powder cannot see; Shirane 1959, *Acta Cryst.* **12**,
+    282, p. 284) is where the fit started, not a measurement, so its components
+    stated to the modulus's precision would be two files contradicting each
+    other from one dataset.  No modulus su, a zero modulus or a setting whose
+    integer action is not the crystal-axis action (the basis refuses it) also
+    give ``None``: the file then says what it said before.
+    """
+    if magnitude_su is None or group is None or not magnitude:
+        return [None, None, None]
+    xyz = (atom.x.value, atom.y.value, atom.z.value)
+    try:
+        basis = group.allowed_moment_basis(xyz)
+    except ValueError:
+        return [None, None, None]
+    if len(basis) != 1:
+        return [None, None, None]
+    values = atom.moment.values()
+    return [None if basis[0][i] == 0
+            else abs(values[i]) / magnitude * magnitude_su for i in range(3)]
+
+
 def _number_or_dot(value: float | None) -> str:
     """A moment esd, or CIF's ``.`` for one there is no value of.
 
@@ -2712,31 +2782,11 @@ def read_private_moment_items(block) -> tuple[dict[str, str], dict[str, float]]:
 
 
 def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
-                         cell, *, assumed_ions: dict[str, tuple[str, str]] | None = None,
-                         assumed_g: dict[str, float] | None = None
-                         ) -> list[Diagnostic]:
+                         cell) -> list[Diagnostic]:
     """What the magnetic read did that the model cannot show on its own.
 
     Each a fact a caller would otherwise have to reconstruct from the file:
 
-    * ``MAGNETIC_ION_ASSUMED`` (a warning) — the form-factor ion was taken
-      from ``_atom_site_type_symbol`` and that symbol states no oxidation
-      state (MAGNDATA writes a bare ``Mn`` for a site that is chemically
-      Mn³⁺), so it was read as the element's most common ICSD oxidation state
-      (:func:`~.magnetic.form_factor.read_bare_label`, the #1806 ruling). The
-      moment depends on the pick, and the message names the alternatives —
-      ``label`` is in ``assumed_ions`` exactly when
-      :func:`.cif.structure_from_cif` made it.
-    * ``LANDE_G_ASSUMED`` — the site's ion was itself just assumed
-      (``MAGNETIC_ION_ASSUMED`` fired on the same label) and that ion needs an
-      explicit Landé g (:func:`~.magnetic.form_factor.needs_explicit_g`), which
-      magCIF has no item for either. Its free-ion Hund's-rule
-      g_J (:func:`~.magnetic.form_factor.assumed_lande_g`) was used instead of
-      refusing on a quantity the file could never have carried — ``label`` is
-      in ``assumed_g`` exactly when :func:`.cif.structure_from_cif` used it.
-      Never fires for a site whose ion was *stated* (``moment_ions=``): there
-      an absent g is unrelated to this default and still refuses, unchanged
-      (issue #257 A5).
     * ``CIF_MAGNETIC_SYMMFORM`` — ``_atom_site_moment.symmform`` is a record of
       the producer's own constraint, and rietx derives its constraint from the
       operators instead (D-4).  Where the two disagree in the number of free
@@ -2754,37 +2804,11 @@ def magnetic_diagnostics(path: str, moments, magnetic, atoms_by_label,
 
     out: list[Diagnostic] = []
     group = magnetic.group()
-    assumed_ions = assumed_ions or {}
-    assumed_g = assumed_g or {}
     for label, (moment, row) in moments.items():
         atom = atoms_by_label.get(label)
         if atom is None:
             continue
         index = atom[0]
-        if label in assumed_ions:
-            assumed_ion, reason = assumed_ions[label]
-            element = re.match(r"[A-Za-z]{1,2}", assumed_ion).group(0)
-            out.append(Diagnostic(
-                level="warning", code="MAGNETIC_ION_ASSUMED",
-                where=[f"phases.0.atoms.{index}.moment.ion"],
-                message=(f"{path} states no oxidation state for the magnetic "
-                         f"site {label!r} ({element!r}), so its form factor "
-                         f"is {reason}. The moment depends on that pick."),
-                suggestion=(f"State the ion before quoting the moment: pass "
-                            f"moment_ions={{{label!r}: '<ion>'}} to "
-                            f"Structure.from_cif.")))
-            if label in assumed_g:
-                g_value = assumed_g[label]
-                out.append(Diagnostic(
-                    level="info", code="LANDE_G_ASSUMED",
-                    where=[f"phases.0.atoms.{index}.moment.g"],
-                    value=g_value,
-                    message=(f"{path} states no Landé g for the magnetic site "
-                             f"{label!r}. The assumed ion {assumed_ion!r} "
-                             f"needs one, so its free-ion Hund's-rule "
-                             f"g_J = {g_value:g} was used."),
-                    suggestion=(f"Pass moment_g={{{label!r}: {g_value:g}}} to "
-                                f"Structure.from_cif to state g.")))
         if row.get("magnitude_su") is not None:
             out.append(Diagnostic(
                 level="info", code="CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED",

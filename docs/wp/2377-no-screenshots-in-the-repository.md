@@ -1,9 +1,8 @@
 # WP-2377 — No more screenshots in the repository, and the source archive is built from a list
 
-Milestone: unscheduled · Status: 🔄 2026-12-16 — every task landed in PR #2302; its merge waits on Yue, and one rehearsal run of `release.yml` with the size gate is still owed
+Milestone: unscheduled · Status: ✅ 2026-12-16 — `docs/wp/` holds no picture and a test refuses one; review pages live in yue-here/rietx-review; the sdist is built from a list and is 7.4 MB; PR #2302
 Track: The repo's own process
 Depends on: —
-Priority: P2 2026-12-16 — the maintainer's ruling of the day, and every GUI WP's review page waits on the new home; two open PRs (#2294, #1641) still add 72 PNGs under docs/wp
 
 ## Goal
 
@@ -116,7 +115,7 @@ tagged as one.
       from the tree (`uv build --sdist`, then `uv build --wheel` on the unpacked sdist, against
       `uv build --wheel` on a clean `git archive` of HEAD; compare the file lists and hashes).
       State the sdist size in the handover.
-- [ ] **A size gate before the publish approval.** In `release.yml`'s `build` job, after
+- [x] **A size gate before the publish approval.** In `release.yml`'s `build` job, after
       `uv build`, fail if any file in `dist/` exceeds a stated ceiling below PyPI's 100 MB.
       Choose the value from the measured sizes and tag it
       `*(Chosen: WP-2377, YYYY-MM-DD — …)*`. The candidates: about 90 MB (catches only the
@@ -175,6 +174,29 @@ named test of task 5 failing on a forced `git add -f docs/wp/x.png` in a scratch
 
 ## Handover log
 
+- **2026-12-16 (3rd session)** — Closed. The repository now refuses a screenshot under
+  `docs/wp/`, and a rehearsal of the release on `main` built both files well inside the new
+  limit. Nothing is owed here.
+
+  *Done.* The maintainer asked for the merge and the rehearsal in chat. PR #2302 merged as
+  `0f3a5e054`, after one merge of `main` for a conflict in WP-2243's file, which took `main`'s
+  text. PR #2294 was already squash-merged. The request to take the 21 pictures out is on
+  Mike's PR #1641, and WP-1538 holds the note on squash-merging it.
+
+  *Measured.* Release run 49927362265 on `0f3a5e054`: the build job passed with the size gate
+  in it, on an sdist of 7 426 331 bytes and a wheel of 7 649 950. Its `verify-trust` job
+  waits on the `pypi` approval and tests nothing this WP changed. CI on the PR's last commit
+  (run 49923843680) passed every job. `main` gained one commit during that run, the GUI
+  rebuild `afedc930e`; the GUI dist, docs and evaluation-skill files passed on the two
+  together: 217 passed, 1 skipped (macOS arm64, `[dev]`).
+
+  *Found on the way.* `gui.yml`'s job that commits the rebuilt GUI had never pushed before
+  #2294, and its first push was refused with a 403. The maintainer gave its token write
+  access, and the rerun committed `afedc930e`. While that job fails, `main` carries an old
+  GUI build and CI skips the check for it. The nightly does not skip, and a release needs
+  that nightly green.
+
+  Next: none.
 - **2026-12-16 (2nd session)** — The rietx repository no longer takes screenshots, and the
   877 it held leave `main` when this branch merges. Old review pages still show their
   pictures, because each one now points at the last commit that held them. New pages go in a

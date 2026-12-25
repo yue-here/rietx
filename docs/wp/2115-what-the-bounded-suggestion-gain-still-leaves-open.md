@@ -2,8 +2,8 @@
 
 Milestone: unscheduled · Status: ⬜
 Track: What fires, and what stays silent
-Depends on: 1998 (PR #1383 lands the bounded gain these questions are about)
-Priority: P3 2026-11-05 — no wrong suggestion in any case tested; each item is a way the score can differ from what a stage would do
+Depends on: 1998 (closed 2026-12-22; its PR #1383 landed the bounded gain these questions are about)
+Priority: P3 2026-12-22 — WP-1998 closed, so nothing blocks it; no wrong suggestion in any case tested; each item is a way the score can differ from what a stage would do
 
 ## Goal
 
@@ -14,8 +14,8 @@ differ, or each difference is ruled and written down.
 
 **Source.** Issue #1392, from WP-1998's review and generality check. PR #1383 makes `suggest` score each
 held parameter by the gain it can reach inside its bounds, and makes `SuggestionResult.best_or_none`
-return `None` when ΔBIC refuses the top group. `_bounded_group` and `bound_limited` are on that PR's head
-and not on main at `541f0daf7`, so read this file against the merge. None of the four is measured.
+return `None` when ΔBIC refuses the top group. That PR merged on 2026-12-22,
+and every function named below is on main at `d3ee6cddd`. None of the four is measured.
 
 1. **A floored partner is dropped before grouping.** A candidate enters a group only if its own
    one-parameter bounded gain clears the noise floor. A parameter on its floor that cannot help alone, but
@@ -27,6 +27,9 @@ and not on main at `541f0daf7`, so read this file against the merge. None of the
    fewer parameters reach, and it pays ln N_eff more per pinned member (about 6.9 at N_eff = 1001). Whether
    a freed parameter that stays on its bound counts toward k is a model-selection question. Practice has
    not been read for it, so read it before ruling (`_predicted_delta_bic`, `_bounded_group`).
+   WP-2350 (2026-12-22) made the unbounded form common: a tie now takes in a twin the free parameters
+   absorb, and pays for two where the data see one direction. NAC's CaF₂ occupancies are +4.3 each
+   alone and −1.5 as a pair, and freeing either realised +1.1.
 3. **The group shortcut and the unbounded gain solve slightly different problems.** `_bounded_group` checks
    whether the minimum-norm step lies inside the box, using every member's projected column.
    `one_parameter_gains` computes the unbounded joint gain after dropping columns it finds absorbed. On a
@@ -38,13 +41,20 @@ and not on main at `541f0daf7`, so read this file against the merge. None of the
    block has not converged, the two can have opposite signs. One option is a projected-gradient field beside
    `gradient`. That field is reader output, so it goes to the maintainer before merge.
 
+5. **`top_n` cuts groups without saying so** (from WP-2350, 2026-12-22). The default is 5. On NAC, 29
+   candidates are scored and 13 are in a list, because 16 of 21 groups were cut. Only `n_evaluated` shows
+   it, by subtraction. The convention is `build_report`'s: its `top_n` stores `n_regions_total`, and its
+   summary says what the rest carry (`report/layer0.py`). So count the cut groups in `summary`. A field's
+   name, if one is added, is the maintainer's.
+
 **Also noted, with no behaviour change.** `SuggestionResult.summary` does not name a lower group that ΔBIC
-admits, and `Refinement.summary()`'s `next:` line does. `one_parameter_gains` and `block_projection_r2` each
+admits. (`Refinement.summary()`'s `next:` line did. WP-2350 replaced it with a count on 2026-12-09 and
+removed the count on 2026-12-22, by the maintainer's rulings.) `one_parameter_gains` and `block_projection_r2` each
 rebuild the free block's QR. `_scaled` duplicates `statistics._column_in_range` so that it can return the
 scale factor.
 
 **Tier.** Item 2's rule, if it changes, is a model-selection choice, so it names its source or its measured
-families. Items 1, 3 and 4 are arithmetic.
+families. Items 1, 3 and 4 are arithmetic. Item 5 is a count.
 
 ## Non-goals
 
@@ -56,6 +66,7 @@ families. Items 1, 3 and 4 are arithmetic.
 - [ ] Item 2: read what practice charges a parameter at a bound, and rule whether a pinned member counts toward k.
 - [ ] Item 3: one set of columns for the shortcut and the gain.
 - [ ] Item 4: construct the sign disagreement, then decide on a projected-gradient field.
+- [ ] Item 5: `SuggestionResult.summary` counts the groups `top_n` cut.
 - [ ] The two efficiency points, each with a timing, and the `summary` sentence.
 - [ ] Skill: the `references/` row for `suggest` if `gradient`'s neighbour lands, or "none" and why.
 

@@ -51,6 +51,15 @@ _K_NONZERO = ("other owner: the reader for a magnetic supercell stated in its "
 #: in :mod:`rietx.crystallography.magcif`; the census fails while an item sits
 #: in both.
 OPEN_ITEMS: dict[str, str] = {
+    # which group, and which structure, of a block a row belongs to
+    **{tag: ("awaiting a design call: read past without a word; a block that "
+             "states two groups or two structures reads as one, every row "
+             "taken whichever its key names")
+       for tag in ("_space_group_magn.id",
+                   "_space_group_symop_magn_operation.space_group_magn_id",
+                   "_space_group_symop_magn_centering.space_group_magn_id",
+                   "_structure.space_group_magn_id",
+                   "_atom_site_moment.structure_id")},
     # the OG setting and the vector forms of the moment
     "_space_group_magn.OG_wavevector_kxkykz": _K_NONZERO,
     "_space_group_magn.transform_OG_Pp": _K_NONZERO,
@@ -212,6 +221,22 @@ def test_an_ignored_item_is_neither_taken_nor_written_and_says_why():
     assert not ignored & set(magcif.READ_TAGS)
     assert not ignored & set(magcif.WRITTEN_TAGS)
     assert all(len(why) > 40 for _tag, why in magcif.IGNORED_TAGS)
+
+
+def test_no_link_to_a_group_or_a_structure_is_called_harmless():
+    """A dictionary item linked to another item's key says which group or which
+    structure of a block its row belongs to.  A block may state two, and the
+    reader takes every row, so reading the link past changes what is built: it
+    has a stance other than ignored, and so has the key it names."""
+    links = {}
+    for frame in read_frames(_DICTIONARY).values():
+        target = (frame.get("_name.linked_item_id") or [None])[0]
+        if target:
+            links[frame["_definition.id"][0].lower()] = target.lower()
+    assert links["_atom_site_moment.structure_id"] == "_atom_site.structure_id"
+    keys = {t for t in links.values() if t.endswith(".id") or t.endswith("_id")}
+    ignored = {tag.lower() for tag, _why in magcif.IGNORED_TAGS}
+    assert not ignored & (set(links) | keys)
 
 
 @pytest.mark.parametrize("extra", [

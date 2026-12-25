@@ -86,6 +86,23 @@ after a fit, which is weaker.
 
 TOPAS is closed: its Technical Reference and its output only, never code.
 
+### Inherited
+
+- **2026-12-20, from the issue triage (#131): the n = 0 conversion is already
+  measured, so the probe owes only the n ≠ 0 terms.** PR #1030 (merged
+  2026-10-21) fits #131's SRM 1976a plate against its TOPAS refinement in
+  `tests/test_acceptance_srm1976a_texture.py`, at K = 1 as the `.inp`'s
+  `LP_Factor(90)` requires. It lands on c2_0 2.07943 and c4_0 0.86517 against
+  TOPAS's y20 2.08901 and y40 0.87393, so for n = 0 the ratio
+  C_rietx / c_TOPAS is 1 and the √((2l+1)/4π) and √(2l+1) readings are
+  excluded. That ratio cannot separate Von Dreele from Järvinen's
+  max-normalised form, which agree at every n = 0 term. The § What exists
+  hypothesis is therefore settled for n = 0 only. Still open, and the reason
+  for the probe: the n ≠ 0 factor (0.679 between the two readings for the
+  n = 3 term), its sign and its azimuth. The plate's one n ≠ 0 term, y43m, is
+  zero within error in both codes (0.00178 against −0.00197). Checked at
+  `286820c77`.
+
 ## Non-goals
 
 - `spherical_harmonics_hkl` in a width equation. It stays reported.

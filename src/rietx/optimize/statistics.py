@@ -24,13 +24,15 @@ correlated with its predecessor, S'' ≥ S, and multiplies every esd by √(S''/
 from __future__ import annotations
 
 import fnmatch
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
-from ..schemas.results import DataSupport, Statistics
+from ..crystallography.lattice import d_spacings
+from ..schemas.results import DataSupport, DataSupportShell, Statistics
 from . import lapack
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -55,6 +57,13 @@ STRUCTURAL_PARAMETER_GLOB = "phases.*.atoms.*"
 #: phase's scale and displacement pair falls under this cut (WP-1534), so the
 #: hold fires exactly where the esd would otherwise be a confident zero.
 PINV_RCOND = 1e-15
+
+#: Under this share of its own length a column cannot be told from the
+#: column, or from the span, it is read against: 2·√:data:`PINV_RCOND` ≈
+#: 6.3e-8, where the cut above drops the pair (derived at
+#: :func:`marginal_rows`).  One number with two readers, that function and
+#: ``refine.SCALE_B_SEPARATION_FLOOR``.
+COLUMN_SEPARATION_FLOOR = 2.0 * math.sqrt(PINV_RCOND)
 
 #: A Jacobian column whose largest entry has a binary exponent beyond ±this is
 #: rescaled by :func:`column_rescale` before anything squares it.  Inside the
@@ -441,6 +450,15 @@ def estimable(grad: np.ndarray, cov: np.ndarray, lost: np.ndarray) -> np.ndarray
     (Rietveld and Pawley, three starting splits, macOS arm64).  A row whose
     gradient is zero has nothing to compare and is not estimable here; its
     caller decides on reach.
+
+    For a nonlinear function the caller passes its gradient at the answer,
+    and the test is then first-order: the variance of a nonlinear function is
+    its linearisation, exact for a linear function (Prince, E., 2004,
+    *Mathematical Techniques in Crystallography and Materials Science*, 3rd
+    ed., Springer, p. 120).  We add, not Prince, that it is also exact for a
+    function of the determined combinations.  Elsewhere it can pass at an
+    isolated point the data do not determine, where the gradient happens to
+    lie in J's row space.
     """
     g = np.atleast_2d(np.asarray(grad, dtype=np.float64))
     lost_var = ((g @ lost) ** 2).sum(axis=1)
@@ -992,6 +1010,62 @@ def _off_span(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     return v - q @ (q.T @ v)
 
 
+def marginal_rows(jac: np.ndarray, resid: np.ndarray | None, n_kept: int,
+                  ) -> tuple[np.ndarray, np.ndarray | None]:
+    """The first ``n_kept`` columns of ``jac``, and ``resid``, with the span of
+    the columns after them projected out.
+
+    By the Frisch-Waugh-Lovell theorem (Frisch & Waugh, 1933, *Econometrica*
+    1, 387; Lovell, 1963, *J. Am. Statist. Assoc.* 58, 993), a least-squares
+    step and a covariance built on the answer are the ones the full matrix
+    gives its first ``n_kept`` columns.  ``refine._answer_significance`` reads
+    a phase marginal over a Pawley block's intensities this way (WP-2062).
+
+    **A column the block absorbs whole comes back exactly zero**, so every
+    consumer reads it as it reads a column with no gradient, which is what is
+    left of it.  **The cut**, :data:`COLUMN_SEPARATION_FLOOR`, **is derived
+    and not chosen**.  A unit column at angle φ to the
+    block's span and its unit projection there give the equilibrated pair
+    ``[[1, c], [c, 1]]``, c = cos φ, whose smaller eigenvalue is
+    1 − c ≈ r²/2 for r = sin φ, the share of its length the column keeps.  The
+    pseudo-inverse discards it when r²/2 < 2·:data:`PINV_RCOND`, that is
+    when r < 2·√PINV_RCOND ≈ 6.3e-8.  That is the covariance's own cut for a
+    pair exactly.  In a matrix of P columns λmax can reach P rather than 2, so
+    the covariance's cut can be √(P/2) higher, 27 times at 1500 intensities.
+    Discarded in the full matrix, the direction
+    returns a small esd rather than none (:func:`discarded_directions`): of two
+    phases on one cell, the hidden one's scale read hundreds of σ.  Where the
+    block's lines are distinct or coincide, rounding leaves 1e-16 of a column
+    in the span, far under the cut.  Where two of them lie 2e-7 to 1e-5 of a
+    width apart it leaves 1e-4 to 1e-3, which the cut does not take.
+
+    The projector is built from the block's normal matrix through the guarded
+    inverse rather than by :func:`_span_basis`' QR, which took 1.0 s on 206
+    intensities over 48 006 points against 0.36 s for this.  Forming that matrix
+    squares the condition number, so the projection is applied twice: the
+    second pass removes what rounding left of the first.  The block's columns
+    are scaled inside the product rather than in a copy, which on 1500
+    intensities over 48 000 points was 576 MB.
+    """
+    jac = np.asarray(jac, dtype=np.float64)
+    kept, block = jac[:, :n_kept], jac[:, n_kept:]
+    e, inv_d, s, _ = _equilibrated_normal(block)
+    k = _psd_pinv(e, PINV_RCOND)
+    if s is not None:
+        block = block * s  # far columns only: their products would underflow
+    k *= np.outer(inv_d, inv_d)
+
+    def off(v: np.ndarray) -> np.ndarray:
+        v = v - block @ (k @ (block.T @ v))
+        return v - block @ (k @ (block.T @ v))
+
+    out = off(kept)
+    # norms rather than squares: a column of 1e-170 squares to zero (WP-1463)
+    absorbed = column_norms(out) <= COLUMN_SEPARATION_FLOOR * column_norms(kept)
+    out[:, absorbed] = 0.0
+    return out, None if resid is None else off(np.asarray(resid, dtype=np.float64))
+
+
 def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
                           peak_prefixes: frozenset[str]) -> dict[str, float]:
     """How much of each structural parameter a declared sharp peak could imitate.
@@ -1002,14 +1076,8 @@ def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
     intensity, which is the shortcut a caller reaches for when they mean
     "ignore this bit" and declare a component instead of excluding a region.
 
-    Reported and **not thresholded**.  The 0.25 that fires
-    ``BACKGROUND_ABSORPTION`` was measured for background blocks — 0.01-0.03 for
-    a stiff background against 0.46 for a flexible one — and nothing has
-    measured what separates a healthy declared peak from a parasitic one.  A
-    threshold copied across would be a number wearing evidence it does not have,
-    so this ships as a number a reader judges, and the WP records the separation
-    it measured either way (root CLAUDE.md: a new correction ships with a record
-    field, never an Rwp comparison).
+    Reported and **not thresholded**: a number a reader judges, as the
+    background's is.
 
     ``peak_prefixes`` is the same set :func:`background_absorption` excludes, so
     the two statistics partition the declared components between them rather
@@ -1251,8 +1319,8 @@ def _roughness_nuisance(path: str, peak_prefixes: frozenset[str]) -> bool:
     :func:`background_absorption` excludes and :func:`extra_peak_absorption`
     takes, so all three read one partition of the declared components: a
     declared sharp peak is not background flexibility, and projecting its
-    columns out here would quietly shrink the very partial R² this guard is
-    read from.  Required rather than defaulted, for the reason stated one
+    columns out here would quietly shrink the very partial R² this screen
+    reports.  Required rather than defaulted, for the reason stated one
     function up.
     """
     return (path.endswith(".scale")
@@ -1274,17 +1342,20 @@ def roughness_absorption(jac: np.ndarray, free_paths: list[str],
 
     The phase scale and the background are treated as **nuisance** directions
     and projected out of everything first (see :func:`_roughness_nuisance`);
-    without that step every number here saturates near 0.96 and the guard is
-    blind.  Both remaining directions are reported, because they answer
-    different questions:
+    without that step every number here saturates near 0.96 and says nothing.
+    Both remaining directions are reported, because they answer different
+    questions:
 
     * ``instrument.geometry.surface_roughness.*`` keys — how much of the
-      roughness column the displacement block can still reproduce.  High ⇒
-      *roughness is not identifiable from this data* and whatever it refined to
-      is arbitrary.
+      roughness column the displacement block can still reproduce.
     * ``…biso`` / ``…adp.k`` keys — how much of that parameter the roughness
-      block can reproduce.  High ⇒ *the displacement parameter is hiding in
-      roughness*, so its esd understates its true uncertainty.
+      block can reproduce.
+
+    Reported and **not thresholded** (WP-2005).  With roughness planted on the
+    patterns of three laboratories, a line at 0.9 fired on 7 of 9 fits that
+    recovered it within 1.5 esd and on 6 of 9 cut to start at 40°, where b's
+    esd was five to ten times larger.  So the esd separates the two and this
+    number does not.
 
     Measured on a synthetic large-cell lab pattern with scale, background, both
     Biso and both Suortti parameters free, varying only the low-angle cutoff:
@@ -1295,9 +1366,8 @@ def roughness_absorption(jac: np.ndarray, free_paths: list[str],
     R²(roughness b)         0.06   0.62   0.91   0.93   0.95
     ======================  =====  =====  =====  =====  =====
 
-    i.e. the statistic tracks the thing that actually determines
-    identifiability — how many *reflections* fall in the range where the
-    depression has a lever arm — rather than the nominal 2θ limit.
+    i.e. the statistic tracks how many *reflections* fall in the range where
+    the depression has a lever arm, rather than the nominal 2θ limit.
 
     As for :func:`background_absorption`, pairwise ρ is the wrong statistic (a
     block of many coefficients absorbs collectively while every individual |ρ|
@@ -1582,10 +1652,10 @@ OBS_PER_PARAMETER_PREFERRED = 5.0
 
 #: The convergence band of McCusker et al. (1999) §7: a refinement has
 #: converged when the maximum shift/esd in the final cycle is ≤ 0.1.  Quoted,
-#: never tuned.  Here it sets the level of one report sentence, and on a fit
-#: that stopped on its iteration budget the measured quantity
-#: (``Statistics.max_shift_over_esd``) says *how far* the solve was still
-#: moving in esd units.  The stop a plan's last stage runs quotes the same
+#: never tuned.  No source module compares against it (WP-2004's inventory,
+#: 2026-12-20); on a fit that stopped on its iteration budget the measured
+#: quantity (``Statistics.max_shift_over_esd``) says *how far* the solve was
+#: still moving in esd units.  The stop a plan's last stage runs quotes the same
 #: number as ``schemas.plan.SHIFT_OVER_ESD_TOL`` (WP-2317 R6), held equal by
 #: test; that one reads the undamped step, this one the damped step taken.
 MAX_SHIFT_CONVERGED = 0.1
@@ -1602,8 +1672,11 @@ EFFECTIVE_OBS_ALPHA = 2.0
 def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
     """Per measured reflection: its interval, and the peaks inside it.
 
-    One entry per reflection over every phase — ``(lo, hi, [(pos, w1, w2,
-    intensity), …])``, the list running over emission lines.  A reflection the
+    One entry per reflection over every phase — ``(lo, hi, [(pos, widths,
+    intensity, kernel), …], d)``, the list running over emission lines,
+    ``kernel`` the line's box or tail keyword for ``profile_at`` and ``d`` the
+    reflection's spacing at the cell in ``values`` (WP-2344, what
+    :func:`_effective_fractions` bins by).  A reflection the
     grid did not measure (:func:`measured_mask`) is left out entirely, so this
     census and :func:`count_unique_reflections` are the same set of
     reflections by construction.
@@ -1675,6 +1748,12 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
                            None if tail is None else np.asarray(tail, dtype=np.float64)))
         if seen is None:
             continue
+        # read off ``values`` by name, as ``phase_peaks`` reads it: a
+        # time-of-flight model has no ``_phase_cell`` (axis-blind, above)
+        cell = tuple(values[f"phases.{ip}.cell.{k}"]
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        d = np.asarray(d_spacings(model.phases[ip].reflections.index, *cell),
+                       dtype=np.float64)
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
             for p, ws, i, f, bx, tl in cooked:
@@ -1693,7 +1772,7 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
             if not peaks:
                 continue
             out.append((min(e[0] for e in edges), max(e[1] for e in edges),
-                        peaks))
+                        peaks, float(d[k])))
     return out
 
 
@@ -1721,11 +1800,12 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
     * **The paper's own caveat, which McCusker et al. (1999) §9 repeats: this
       "may not have a rigorous basis".**  It is an estimate of how much
       information a pattern holds, not a theorem about it.
-    * **An exact tie contributes 2, not 1.**  The comparison is strict, so two
-      reflections whose scaled profiles agree to the last bit are each the
-      maximum and neither is dominated.  It takes identical multiplicity·|F|²
-      as well as identical 2θ, which is why the coincident pairs of a real
-      cubic cell — (300)/(221) at multiplicity 6 against 24 — do not hit it.
+    * **A tie counts once, for the first reflection of the list.**  Coincident
+      reflections a Le Bail or Pawley start gives equal intensities stay equal
+      to rounding, since the data cannot tell them apart, so "stands higher"
+      is decided by the last bit unless a tie is named.  Two profiles within
+      :data:`_TIE_RTOL` of each other are one height, and the earlier one owns
+      it.  In cubic Laue class m-3, (hkl) and (khl) are such a pair.
     * **The integral runs over the fitted channels**, so an excluded region
       removes area from I_k the way it removes a reflection from the count, and
       the shape function is the **symmetric** profile
@@ -1746,9 +1826,7 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
     against the estimator's own α = 2 → α = 4 spread of 6.5 % average and 13.3 %
     maximum, which the paper reports for the same quantity.  The cost it buys is
     923 ms → 14 ms on the worst of those eight, and quadratic → linear as the
-    pattern gets denser.  The tie semantics survive it exactly: the maximum
-    includes k itself, so ``p_k < max`` is true only where *another* reflection
-    stands strictly higher.
+    pattern gets denser.
 
     ``None`` when no reflection was measured at all.
     """
@@ -1758,13 +1836,114 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
 def _effective_from_census(model: "CompiledModel", census) -> float | None:
     """:func:`effective_observations` on a census already taken — so
     :func:`data_support` pays for one pass rather than two."""
+    fractions = _fractions_from_census(model, census)
+    return None if fractions is None else _sum_in_order(fractions)
+
+
+def _sum_in_order(terms) -> float:
+    """Left to right, one term at a time: the float M_ind has always been,
+    which neither ``np.sum``'s pairwise sum nor 3.12's compensated ``sum()``
+    reproduces."""
+    total = 0.0
+    for t in terms:
+        total += float(t)
+    return float(total)
+
+
+def _effective_fractions(model: "CompiledModel", values: dict[str, float]
+                        ) -> tuple[np.ndarray, np.ndarray] | None:
+    """Each measured reflection's term of :func:`effective_observations`,
+    with its d-spacing (WP-2344).
+
+    Returns ``(d, fraction)``, one entry per reflection
+    :func:`count_unique_reflections` counts, in the census order (phase by
+    phase, each phase's frozen reflection list in order).  ``fraction`` is
+    Altomare et al. (1995)'s I'_k/I_k: the share of reflection k's area on
+    which no overlapping reflection stands higher, 1 for a reflection
+    standing alone and 0 for the weaker of an exactly coincident pair.  The
+    fractions sum to :func:`effective_observations` exactly, in this order.
+    ``d`` is in Å at the cell in ``values``.  ``None`` where
+    :func:`effective_observations` is ``None``.
+
+    The fraction is a per-reflection reading of an estimate the paper itself
+    says "may not have a rigorous basis" (:func:`effective_observations`).
+    An exact coincidence lowers it at any resolution, so a cubic cell's
+    (300)/(221) pair reads as overlap however sharp the peaks are.
+    """
+    census = _reflection_peaks(model, values)
+    fractions = _fractions_from_census(model, census)
+    if fractions is None:
+        return None
+    return np.array([entry[3] for entry in census], dtype=np.float64), fractions
+
+
+#: How many shells :func:`_effective_shells` cuts a pattern's measured
+#: reflections into, each holding as near an equal share of them as the
+#: count allows.  A report's resolution, never a threshold: nothing reads a
+#: shell to decide anything.  *(Chosen: WP-2344, 2026-12-08 — ten
+#: equal-count shells, the shape of a single-crystal merging table's
+#: resolution shells (docs/practice.md § Where overlap sets in); fine enough
+#: that the shell where the fraction falls brackets the d at which it falls,
+#: coarse enough that each mean is over a tenth of the reflections.)*
+_DATA_SUPPORT_SHELLS = 10
+
+
+def _effective_shells(d: np.ndarray, fraction: np.ndarray, *,
+                     n_shells: int = _DATA_SUPPORT_SHELLS
+                     ) -> list[DataSupportShell]:
+    """:func:`_effective_fractions` binned by d, largest d first (WP-2344).
+
+    The reflections are sorted by d, descending (a stable sort, so equal d
+    keep census order), and split into ``min(n_shells, N)`` shells of equal
+    count as nearly as the count allows (the first ``N mod n`` shells take one
+    more).  Each shell reports its d limits, its count and the sum of its
+    fractions, the shell's share of M_ind.  Coincident reflections can fall
+    either side of a shell boundary, so two adjacent shells may share a limit.
+
+    Gates nothing and cuts nothing: the d at which the mean fraction falls is
+    the reader's to read (``docs/rulings.md`` § Triggers, a verdict on a
+    threshold over a fit quantity).
+    """
+    d = np.asarray(d, dtype=np.float64)
+    fraction = np.asarray(fraction, dtype=np.float64)
+    if int(n_shells) < 1:
+        raise ValueError(f"n_shells must be at least 1, got {n_shells!r}")
+    if d.shape != fraction.shape:
+        raise ValueError(
+            f"d and fraction must be one entry per reflection, got shapes "
+            f"{d.shape} and {fraction.shape}: pass _effective_fractions' pair")
+    if not len(d):
+        return []
+    order = np.argsort(-d, kind="stable")
+    shells = []
+    for idx in np.array_split(order, min(int(n_shells), len(d))):
+        shells.append(DataSupportShell(
+            d_res_low=float(d[idx].max()), d_res_high=float(d[idx].min()),
+            n_unique_reflections=int(len(idx)),
+            n_effective_observations=_sum_in_order(fraction[idx])))
+    return shells
+
+
+#: Two reflections' profiles this close at a channel, relative, are one height
+#: (:func:`effective_observations`, the tie).  Coincident reflections of equal
+#: intensity differ by rounding alone; any value between that and a real
+#: difference of intensity gives the same count.
+_TIE_RTOL = 1e-6
+
+
+def _fractions_from_census(model: "CompiledModel", census) -> np.ndarray | None:
+    """Each census entry's Altomare fraction, in census order.
+
+    A channel belongs to the first reflection that reaches the highest profile
+    there to :data:`_TIE_RTOL`, and is lost to every other one.
+    """
     tt = np.asarray(model.grid, dtype=np.float64)
     if not census or not len(tt):
         return None
 
     profiles: list[tuple[int, int, np.ndarray]] = []
     top = np.full(len(tt), -np.inf)
-    for lo, hi, peaks in census:
+    for lo, hi, peaks, _d in census:
         i0 = int(np.searchsorted(tt, lo, side="left"))
         i1 = int(np.searchsorted(tt, hi, side="right"))
         if i1 - i0 < 2:
@@ -1776,19 +1955,20 @@ def _effective_from_census(model: "CompiledModel", census) -> float | None:
         profiles.append((i0, i1, own))
         np.maximum(top[i0:i1], own, out=top[i0:i1])
 
-    total = 0.0
-    for i0, i1, own in profiles:
+    out = np.ones(len(profiles), dtype=np.float64)
+    owned = np.zeros(len(tt), dtype=bool)
+    for k, (i0, i1, own) in enumerate(profiles):
         if len(own) < 2:
-            total += 1.0
             continue
+        mine = (own >= top[i0:i1] * (1.0 - _TIE_RTOL)) & ~owned[i0:i1]
+        owned[i0:i1] |= mine
         x = tt[i0:i1]
         area = float(np.trapezoid(own, x))
         if area <= 0.0:
-            total += 1.0
             continue
-        dominated = np.where(own < top[i0:i1], own, 0.0)
-        total += 1.0 - float(np.trapezoid(dominated, x)) / area
-    return float(total)
+        dominated = np.where(mine, 0.0, own)
+        out[k] = 1.0 - float(np.trapezoid(dominated, x)) / area
+    return out
 
 
 def _peak_sum(model: "CompiledModel", x: np.ndarray, peaks) -> np.ndarray:
@@ -1871,11 +2051,17 @@ def data_support(model: "CompiledModel", values: dict[str, float],
     """
     census = _reflection_peaks(model, values)
     n_refl = len(census)
-    m_ind = _effective_from_census(model, census)
+    fractions = _fractions_from_census(model, census)
+    m_ind = shells = None
+    if fractions is not None:
+        m_ind = _sum_in_order(fractions)
+        shells = _effective_shells(
+            np.array([entry[3] for entry in census], dtype=np.float64), fractions)
     n_struct = len(structural_free_paths(table))
     return DataSupport(
         n_unique_reflections=n_refl,
         n_effective_observations=m_ind,
+        shells=shells,
         n_structural_parameters=n_struct,
         observations_per_parameter=(float(n_refl / n_struct) if n_struct
                                     else None),

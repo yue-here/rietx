@@ -73,6 +73,31 @@ measurement of an instrument's true line shape is held.
 
 ### Inherited
 
+- **2026-12-22, from the issue triage:** the width-row issue that the 2026-12-15 entry says is
+  owed is filed as #2473. It is placed in WP-2084's `### Inherited`, so no reminder is due on
+  #2025. A box freed on NAC still ends with Γ_G² under zero near 149° until that WP decides.
+
+- **2026-12-21, from [2056](2056-a-low-angle-asymmetry-cw-neutron-cannot-calibrate.md) (closed):
+  two changes to `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` left owed by PR #2227.** Michael's
+  follow-ups to #1493 merged on 2026-12-20, and WP-2056 is closed, so this work package holds
+  them beside its own task on the warning's structured fields. (1) Ruled by Michael on the PR,
+  2026-12-15, and not built: lines of different phases within `VALIDITY_RADIUS_FWHM` of each
+  other count as one line, whose magnetic fraction decides. Today the warning turns on which of
+  two such lines sorts first, so a nuclear line 1e-5° above a magnetic one anchors it and the
+  same line 1e-5° below silences it. Michael said this comes as his own follow-up PR. (2) Not
+  ruled: whether `report/magnetic.py`'s `_solve_shifts` should fall back to one line at a time
+  on a conditioning criterion. Today the fallback depends on rounding, so at a 1e-5° gap it
+  falls back on macOS and keeps the joint solve on Linux, and the test asserts only what holds
+  on both. A criterion adds a threshold and an audit row; Michael left the call to the
+  maintainer.
+
+- **2026-12-16, from WP-2351 (closed, PR #2311): a compiled tail kernel belongs with the
+  compiled box kernels.** The compiled tier declines a live tail to numpy as it does a box.
+  A residual on a lab pattern takes 0.6-0.9 s with a tail against 3 ms without, and one
+  Pawley fit with a tail took about 25 s. `model/profiles/tail.py` holds the closed form and
+  its small-extent series. Both kernels would ship in one `rietx-kernels` minor release, so
+  build them together, or say here why not.
+
 - **2026-12-15, from WP-2351 (branch `claude/vigilant-rubin-djxgua`).** Two box gaps found
   while threading the exponential tail through the same seams. (1) Fixed there, not here:
   `CompiledModel.instrument_equation_partials` gave an instrument `shift` coefficient an
@@ -80,6 +105,8 @@ measurement of an instrument's true line shape is held.
   with `box_b ≠ 0` that column was short with no error raised; it now declines its exact
   form under a live box (and a tail), as `peak_equation_partials` already did for a phase
   shift. No cross-backend config combines a box with an instrument equation, so add one.
+  *(2026-12-23: the numpy column is checked against finite differences by
+  `test_a_shift_equation_column_carries_the_box`; the jax and torch row is still to add.)*
   (2) Fixed there too: `report/magnetic.py` `_line_profile` called `_reflection_profile`
   without `box=`, so a live box on a magnetic phase raised `_need_box`'s AssertionError
   there (loud, not silent); it now passes the box and WP-2351's `tail=` beside it. No test
@@ -177,6 +204,32 @@ the fast suite's counts move by exactly the tests added; every existing golden u
 - Thompson, P., Cox, D. E. & Hastings, J. B. (1987). *J. Appl. Cryst.* 20, 79-83.
 
 ## Handover log
+
+- **2026-12-23** — the tests WP-2374 found missing for the box and the tail are written, by a
+  ghostshift runner (PR #2557, tests only). A wrong window around a flat-topped line, a wrong
+  derivative of a peak shift beside a live box or tail, and five errors in the tail's width
+  search would now each fail a test. Nothing was found wrong in the code.
+  *Done.* The note's nine planted errors were planted again on main at `8ca0f1d03`, passed the
+  old tests, and each fails a new one.
+  - Windows (2025-03, -04, -06): `test_the_windows_grow_by_half_the_box_width_each_way`
+    compares a model with a box against the same model without one. Every half-width of
+    `window_sizing` grows by b/2 to 1e-12°, and the compile's window edges move by b/2 to one
+    grid point. The note's own idea, `window_sizing` reproducing `CompiledPhase.win`, was not
+    used: both could carry the same error.
+  - Four siblings outside WP-2374's sample were planted too. The compile's own half-width
+    could lose 1 % of b/2 or change its sign, and `window_sizing` could change the sign of the
+    tail's |m|, with the old tests passing. The test above and
+    `test_the_window_keeps_a_long_tail`, which now reads `window_sizing`, catch them. The
+    compile's tail term was already caught.
+  - The shift column (2278-03): `test_a_shift_equation_column_carries_the_box`, for a phase and
+    for the instrument, and
+    `test_a_phase_shift_column_declines_its_exact_form_under_a_tail`.
+  - `tailed_fwhm` (2286-11, -16): `test_tailed_fwhm_scales_with_the_line`. Scaling Γ and m by a
+    power of two scales the width to the bit.
+  - `_illinois` (2286-01, -05, -12):
+    `test_the_root_finder_bisects_where_the_secant_leaves_the_bracket`, on closed-form roots.
+  *Next:* unchanged. The compiled box and tail kernels, the code, the structured fields, the
+  calibration plan and the Bérar–Baldinozzi term remain.
 
 - **2026-12-15** — a correction to the 2026-12-13 entry, in a bookkeeping PR (#2255) written by
   a ghostshift runner; it changes no code. That entry said the four calls proposed on

@@ -33,16 +33,18 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from numbers import Integral
 
 import numpy as np
 
+from .._nearmiss import check_choice, quoted
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import (
     METRIC_DOF,
     PEAK_UNDRIVEN_FLAGS,
+    SHIFT_TEMPLATES,
     TRUSTED_SHIFT_SOURCES,
     CellCandidate,
     PeakList,
@@ -58,7 +60,8 @@ from .qspace import CandidateFit, design_matrix, metric_basis, refine_candidate,
 SYSTEM_ORDER: tuple[str, ...] = ("cubic", "hexagonal", "trigonal", "tetragonal",
                                  "orthorhombic", "monoclinic", "triclinic")
 
-#: Bravais centrings each system admits, in the conventional setting.  A search
+#: Bravais centrings a search tries by default in each system, in the
+#: conventional setting.  A search
 #: over metrics alone would miss every centred lattice whose *primitive* cell is
 #: not in the same system — a body-centred cubic lattice has a rhombohedral
 #: primitive cell, so a cubic-subspace search that assumed P would never see it.
@@ -73,6 +76,54 @@ CENTRINGS: dict[str, tuple[str, ...]] = {
     "monoclinic": ("P", "C"),
     "triclinic": ("P",),
 }
+
+#: Bravais centrings a caller may ask for: :data:`CENTRINGS`, and monoclinic I
+#: (Mike, 2026-12-25, PR #2616).  An I lattice is a C lattice on other axes, so
+#: the default search finds it as C.  Searching both letters by default would
+#: take longer and report one lattice twice, its finders split between the two.
+ASKABLE_CENTRINGS: dict[str, tuple[str, ...]] = {
+    **CENTRINGS, "monoclinic": (*CENTRINGS["monoclinic"], "I")}
+
+#: Letters refused because the search re-sets such a cell to its C axes and
+#: keeps the letter asked for, which is a wrong cell (#2635).  A search asked
+#: for C finds each of these lattices and names it C.
+_FOUND_AS_C: dict[str, tuple[str, ...]] = {
+    "orthorhombic": ("A", "B"), "monoclinic": ("A",)}
+
+
+def check_search_words(*, systems: Iterable[str] | None = None,
+                       centrings: Mapping[str, Iterable[str]] | None = None,
+                       shift_template: str | None = None) -> None:
+    """Refuse a word of a search that names nothing, before any search (WP-2421).
+
+    A misspelt system matched no system, so the search looked in none of them
+    and reported that it found no cell.  :class:`SearchSpec` and its stored
+    mirror ``SearchSpecSpec`` both ask here.
+    """
+    if isinstance(systems, str):
+        # a bare name would be read letter by letter
+        raise ValueError(f"systems takes a list of names, as in "
+                         f"systems=[{systems!r}]; got the string {systems!r}")
+    for name in systems or ():
+        check_choice("systems", name, SYSTEM_ORDER)
+    for system, letters in (centrings or {}).items():
+        check_choice("centrings", system, SYSTEM_ORDER)
+        if not letters:
+            raise ValueError(
+                f"empty centring list for {system!r} — a system with no "
+                "centrings would be silently skipped; omit the key to "
+                "keep its default set, or drop the system from `systems`")
+        for letter in letters:
+            if letter in _FOUND_AS_C.get(system, ()):
+                raise ValueError(
+                    f"centrings[{system!r}] takes "
+                    f"{quoted(ASKABLE_CENTRINGS[system])}, not {letter!r}; "
+                    "asking for 'C' finds that lattice in its C setting")
+            check_choice(f"centrings[{system!r}]", letter,
+                         ASKABLE_CENTRINGS[system])
+    if shift_template is not None:
+        check_choice("shift_template", shift_template, SHIFT_TEMPLATES)
+
 
 #: Predicted reflections above which a trial cell is refused rather than
 #: enumerated.  Two million integer triples is ~48 MB of hkl plus the d-spacing
@@ -101,9 +152,12 @@ DEFAULT_MIN_D_AXIS = 2.0
 #: (the bethanechol benchmark's longest axis is 15.9 Å); a caller with a protein
 #: or a layered phase raises it and pays for it in search volume.
 DEFAULT_MAX_D_AXIS = 25.0
-#: Smallest unit-cell volume (Å³) a search will report.  Below this the "cell" is
-#: smaller than a single atom's exclusion volume, so it is a numerical artefact
-#: of the metric cone rather than a lattice.
+#: Smallest unit-cell volume (Å³) a search will report.  It keeps the metric
+#: cone's tiny numerical artefacts out of a default search, and it is not a
+#: physical bound: the primitive cells of fcc Cu and bcc Fe hold one atom in
+#: about 11.8 Å³.  A caller looking for such a cell lowers ``min_volume``, and
+#: the ``volume_too_small`` caveat then caps it at medium (Yue's ruling of
+#: 2026-12-03, WP-2249).
 DEFAULT_MIN_VOLUME = 15.0
 #: Observed lines a search is *driven* by — **the strongest N**, in Q order once
 #: chosen (:func:`search_line_order`, which is where the ranking rule and its
@@ -431,6 +485,8 @@ class SearchSpec:
             raise ValueError(f"n_unindexed={n!r}: an int, {INLIERS!r} or None")
         if isinstance(n, int) and not isinstance(n, bool) and n < 0:
             raise ValueError(f"n_unindexed={n} is negative")
+        check_search_words(systems=self.systems, centrings=self.centrings,
+                           shift_template=self.shift_template)
 
     @classmethod
     def from_formula(cls, formula: str, *,
@@ -632,6 +688,10 @@ class EngineResult:
     search_complete: dict[str, bool] = field(default_factory=dict)
     stats: dict[str, float] = field(default_factory=dict)
     diagnostics: list[Diagnostic] = field(default_factory=list)
+    #: how many leading ``candidates`` an earlier pass over the same systems
+    #: returned: the inlier retry puts the first pass's list ahead of its own,
+    #: and each pass ranked its own
+    n_first_pass: int = 0
 
     @property
     def complete(self) -> bool:
@@ -701,16 +761,19 @@ class Budget:
 
     def __init__(self, seconds: float, cancel=None) -> None:
         self.seconds = float(seconds)
-        self._start = time.monotonic()
+        self._start = time.perf_counter()
         self._cancel = cancel
 
+    # perf_counter, never monotonic: before Python 3.13, Windows' monotonic
+    # clock ticks every 15.6 ms, so a budget read back at once had not begun
+    # to run and every budget was rounded to that tick (WP-2385).
     def restart(self) -> "Budget":
-        self._start = time.monotonic()
+        self._start = time.perf_counter()
         return self
 
     @property
     def elapsed(self) -> float:
-        return time.monotonic() - self._start
+        return time.perf_counter() - self._start
 
     def expired(self) -> bool:
         if self._cancel is not None and bool(self._cancel):
@@ -805,14 +868,14 @@ class Progress:
         self.total = int(total)
         self.done = 0
         self.deadline = deadline
-        self._t0 = time.monotonic()
+        self._t0 = time.perf_counter()  # Budget's clock, so one fake drives both
 
     def add(self, n: int) -> None:
         """Revise the total: ``n`` more units now known to be coming."""
         self.total += int(n)
 
     def _facts(self) -> dict:
-        facts = {"elapsed_seconds": round(time.monotonic() - self._t0, 2)}
+        facts = {"elapsed_seconds": round(time.perf_counter() - self._t0, 2)}
         if self.deadline is not None:
             remaining = self.deadline.remaining
             if remaining != float("inf"):
@@ -1331,7 +1394,7 @@ def shift_allowance_diagnostic(allowance_deg: float) -> Diagnostic:
                  f"from {sized} was added in quadrature to every line's "
                  "fitted σ."),
         where=[f"σ_sys = {allowance_deg:.3f}° 2θ (assumed)"],
-        suggestion=("Refine the winning cell with a shift template "
+        suggestion=("Refine a candidate with a shift template "
                     "(refine_candidate(..., shift_template=...), or "
                     "shift_template in the SearchSpec) and quote that cell. "
                     "Pass reference positions to assess_peak_list if you have "
@@ -1355,9 +1418,9 @@ def inlier_retry_diagnostic(n_first: int) -> Diagnostic:
                  "shoulders"),
         where=[f"n_unindexed = {INLIERS!r} (retry)"],
         suggestion=("read each candidate's n_search_unindexed and "
-                    "unindexed_two_theta: a cell that leaves the weak lines is "
-                    "the phase and the residue is a second phase or the "
-                    "picker's junk; declare n_unindexed='inliers' to search "
+                    "unindexed_two_theta: lines left out can be a second "
+                    "phase, the picker's junk or a wrong cell's misses; "
+                    "declare n_unindexed='inliers' to search "
                     "this way from the start, or an int to forbid the retry"))
 
 
@@ -1439,7 +1502,8 @@ def shift_from_pairs_diagnostic(shift) -> Diagnostic:
                  f"replicates, p = {p.p_value:.3f})." + named),
         where=[f"allowance = {shift.allowance_deg:.4f}° 2θ (measured)",
                f"best template = {shift.best}"],
-        suggestion="Extend the 2θ range if the cause matters.")
+        suggestion=("If the cause matters, pass reference positions from an "
+                    "internal standard or a known cell to assess_peak_list."))
 
 
 def refine_with_shift(fit, spec: SearchSpec, system: str, q_all: np.ndarray,
@@ -2299,7 +2363,9 @@ def shared_unit_advice(diag: Diagnostic, share: float,
 def incomplete_diagnostic(engine: str, systems: Sequence[str],
                           seconds: float,
                           capped: Sequence[str] = (),
-                          stopped: Sequence[str] = ()) -> Diagnostic:
+                          stopped: Sequence[str] = (), *,
+                          unentered: Mapping[str, Sequence[str]] | None = None
+                          ) -> Diagnostic:
     """``INDEX_SEARCH_INCOMPLETE`` — a searched domain was not exhausted.
 
     Its whole content is that a *negative* result from these systems is not
@@ -2314,6 +2380,13 @@ def incomplete_diagnostic(engine: str, systems: Sequence[str],
     which is the run's ``total_budget_seconds`` ceiling or the caller's own
     stop, so a larger ``budget_seconds`` changes nothing there either.  The
     engines file each unit by what was true when it returned.
+
+    ``unentered`` maps a stopped system to the centrings its unit never
+    entered (``trial_error``'s ``reached.<centring>`` stats at 0.0, #1586):
+    a unit runs its centrings in order and is cut in the last one it entered,
+    so a cell with one of these cannot be among its candidates, whatever the
+    cause.  The message names them per system (#2242's follow-up); an engine
+    that does not search centrings one at a time passes none.
     """
     parts = []
     if systems:
@@ -2340,9 +2413,18 @@ def incomplete_diagnostic(engine: str, systems: Sequence[str],
         advice.append(f"Raise total_budget_seconds, or narrow the search on "
                       f"{', '.join(stopped)}. INDEX_BUDGET_EXHAUSTED names what "
                       "the ceiling left.")
+    unentered = unentered or {}
+    never = "".join(
+        f" On {system} it never entered "
+        + (f"centring {left[0]}, so a cell with that centring"
+           if len(left) == 1 else
+           f"centrings {', '.join(left)}, so a cell with one of them")
+        + " cannot be among its candidates."
+        for system in everything for left in [list(unentered.get(system, ()))]
+        if left)
     return Diagnostic(
         level="warning", code="INDEX_SEARCH_INCOMPLETE",
-        message=f"The {engine} search {' and '.join(parts)}.",
+        message=f"The {engine} search {' and '.join(parts)}.{never}",
         where=everything,
         suggestion=(" ".join(advice) + " Cost grows with the metric degrees "
                     f"of freedom ({dof})."))
@@ -2350,10 +2432,13 @@ def incomplete_diagnostic(engine: str, systems: Sequence[str],
 
 def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
                                     pool_capped: Sequence[str] = (),
-                                    pool: int = 0) -> Diagnostic:
+                                    pool: int = 0, *,
+                                    unreported_firsts: Sequence[
+                                        tuple[str, bool]] = (),
+                                    ) -> Diagnostic:
     """``INDEX_CANDIDATES_TRUNCATED`` — what the reported list left out.
 
-    Two clauses, and they are different kinds of statement.  The **merge**
+    Three clauses.  The **merge**
     truncation is exact: consensus ranked ``n_merged`` distinct lattices and
     reports the first ``n_reported``, so the difference is a count.  The
     **pool** clause is a flag, not a count: a unit that returned a full
@@ -2365,6 +2450,19 @@ def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
     a direct multi-system engine call truncates one pooled harvest and names
     every system it searched, because attributing the cut to one of them would
     be a guess.
+
+    The **first-cell** clause (WP-2112) names each ``engine:system`` unit whose
+    own rank 1 is not in the reported list, as ``unreported_firsts`` pairs of
+    label and "found by that engine alone", one pair a unit.  ``where`` holds
+    the union of both clauses' labels, pool-capped units first, each unit once.
+    The count
+    cannot say this,
+    because corroboration sorts every cell one engine found below every cell
+    two found (:func:`corroborated`): a list filled by corroborated cells cuts
+    a whole tier, and the tier is where an engine's lone first choice sits.  It
+    names and does not seat: a seat would outrank the corroboration key, and on
+    the indexing acceptance lists and bethanechol none of the 72 cells it would
+    have seated was a published lattice (WP-2112's handover).
 
     Info, not a warning.  A bounded reported list is the design (a whole-pattern
     validation is priced per candidate), and this exists because a cap that
@@ -2383,10 +2481,26 @@ def candidates_truncated_diagnostic(n_merged: int, n_reported: int,
         parts.append(f"{', '.join(pool_capped)} returned a full pool of "
                      f"{pool}, so more may have been found there than were "
                      "handed to the merge.")
+    alone = [label for label, sole in unreported_firsts if sole]
+    shared = [label for label, sole in unreported_firsts if not sole]
+    if alone:
+        parts.append(
+            f"The first cell of {', '.join(alone)} was found by that engine "
+            "alone and is not in the list." if len(alone) == 1 else
+            f"The first cells of {', '.join(alone)} were each found by their "
+            "engine alone and are not in the list.")
+    if shared:
+        parts.append(
+            f"The first cell of {', '.join(shared)}, found by another engine "
+            "too, is not in the list." if len(shared) == 1 else
+            f"The first cells of {', '.join(shared)}, each found by another "
+            "engine too, are not in the list.")
+    where = list(pool_capped)
+    where += [label for label, _sole in unreported_firsts if label not in where]
     return Diagnostic(
         level="info", code="INDEX_CANDIDATES_TRUNCATED",
         message=" ".join(parts) if parts else "Nothing was truncated.",
-        where=list(pool_capped),
+        where=where,
         suggestion=("Raise max_candidates to report more of the ranking. It "
                     "also raises the per-unit pool."))
 
@@ -2729,7 +2843,7 @@ def estimate_ceiling(spec: SearchSpec | None = None, *,
         typical_seconds=MEASURED_TYPICAL_SECONDS)
 
 
-__all__ = ["CEILING_GRANULARITY_SECONDS", "CENTRINGS",
+__all__ = ["ASKABLE_CENTRINGS", "CEILING_GRANULARITY_SECONDS", "CENTRINGS",
            "ENGINE_POOL_MULTIPLE", "MIN_AGREEMENT", "PRIOR_FINDER",
     "agreement", "candidates_truncated_diagnostic", "corroborated",
            "DEFAULT_BUDGET_SECONDS", "DEFAULT_MAX_CANDIDATES",

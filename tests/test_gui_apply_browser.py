@@ -1,10 +1,10 @@
-"""WP-2248: the Parameters Apply lands whole or not at all, by real clicks, on both pages.
+"""WP-2248: the Parameters Apply lands whole or not at all, by real clicks.
 
 The Apply used to send ``PATCH /api/params`` and then one
 ``POST /api/structure/position`` per moved atom. A position the site could not
 reach was refused after the values had landed, so the history gained a node the
 person did not get whole. Each test types a Biso and a coordinate the way a
-person does, at ``/next`` and on today's page, and presses Apply: a position
+person does and presses Apply: a position
 off the atom's site leaves the head, the history and the Biso as they were,
 and a reachable one lands with the Biso. Every click is a mouse click and every
 key a keyboard press (gui-checks-use-real-clicks).
@@ -50,17 +50,17 @@ def served(tmp_path_factory):
          "y": {"value": 0.3}, "z": {"value": 0.3}})
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
 
-def _open(browser, url: str, page_name: str):
+def _open(browser, url: str):
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     _keep_no_edits(page)
-    page.goto(url + page_name)
+    page.goto(url)
     page.wait_for_selector(".actions")
     page.evaluate("document.fonts.ready")
     _frames(page)
@@ -95,11 +95,9 @@ def _state(client) -> tuple:
             [rows[f"{X1}.{axis}"] for axis in "xyz"])
 
 
-@pytest.mark.parametrize("page_name", ["next", ""], ids=["next", "today"])
-def test_a_refused_position_applies_nothing_and_a_reachable_one_lands_whole(
-        browser, served, page_name):
+def test_a_refused_position_applies_nothing_and_a_reachable_one_lands_whole(browser, served):
     url, client = served
-    page = _open(browser, url, page_name)
+    page = _open(browser, url)
     before = _state(client)
 
     # x alone leaves the [1 1 1] line, so the site refuses the position

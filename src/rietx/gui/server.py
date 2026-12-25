@@ -14,11 +14,12 @@ The route table is data for the same reason: ``ROUTES`` and
 ``session.RESERVED_ROUTES`` together are the complete wire surface, which is what
 lets a test assert that no route is silently missing.
 
-Security is the localhost kind and no more: bound to 127.0.0.1, ``Host`` and
-``Origin`` checked so a page on another site cannot drive this server through a
-DNS-rebinding attack, and export paths confined to the project's ``exports/``.
-There is no auth, no TLS and no multi-user story — one user, one machine, one
-process, one project.
+Security is the localhost kind: bound to 127.0.0.1, ``Host`` and ``Origin``
+checked so a page on another site cannot drive this server through a
+DNS-rebinding attack, one key asked for in front of every route so another
+account's program cannot either (:mod:`rietx.gui.access`, WP-2403), and export
+paths confined to the project's ``exports/``.  There are no accounts and no TLS:
+one user, one machine, one process, one project.
 """
 
 from __future__ import annotations
@@ -26,22 +27,32 @@ from __future__ import annotations
 import http.server
 import json
 import math
+import select
 import shutil
 import socket
 import sys
 import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .._about import SERVER_TOKEN, STATE_DIR_ENV, STATE_DIR_NAME
-from ..optimize.least_squares import DEFAULT_SOLVER
-from ..project import Project
+from .._http import CLIENT_LEFT, LingeringClose, LocalServer
+from .._nearmiss import check_choice
+from .._writer import WRITER_FILE, ProjectInUseError
+from ..backend.api import BACKEND_NAMES
+from ..history.store import _locked
+from ..optimize.least_squares import DEFAULT_SOLVER, SOLVERS
+from ..project import HISTORY_FILE, Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
-from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS
+from . import access, watching
+from .agent import AGENT_VIEW
+from .attached import write_record
+from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, over_upload_limit
 from .session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, GuiSession
 
 #: ``compare`` owns 8730 and ``watch`` 8899; the GUI takes the next one up.
@@ -51,23 +62,16 @@ DEFAULT_PORT = 8731
 #: the package never needs node.  Until then the placeholder page below explains
 #: itself and the API is fully usable without it.
 STATIC_DIR = Path(__file__).parent / "static"
-#: The paths that serve the rebuilt GUI's page (WP-2215); ``rietx gui --new``
-#: opens the first. Both pages talk to the same routes, so a project open in
-#: one is the project in the other.
-NEXT_PAGES = ("/next", "/next/")
 
 
 def _page_file(path: str) -> Path | None:
     """The built page a request path names, or ``None`` when it names none.
 
-    ``/`` is today's GUI; :data:`NEXT_PAGES` the rebuilt one (WP-2214,
-    WP-2215), a second page of the same build over the same session, until it
-    replaces ``index.html``.
+    One page since the swap (WP-2378): the rebuilt GUI at ``/``. Its old
+    address, ``/next``, is gone with the page it was beside.
     """
     if path in ("/", "/index.html"):
         return STATIC_DIR / "index.html"
-    if path in NEXT_PAGES:
-        return STATIC_DIR / "next.html"
     return None
 
 _ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
@@ -223,7 +227,12 @@ def _series_history(s: GuiSession, q: dict, _body: dict) -> dict:
 
 def _report(s: GuiSession, q: dict, _body: dict) -> dict:
     plan = q.get("plan", [None])[0]
-    return s.report(plan=plan or None)
+    project = q.get("project", [None])[0]
+    s.agents_project(project)
+    answer = s.report(plan=plan or None)
+    if project is not None:
+        s.agents_fit()
+    return answer
 
 
 #: ``(method, path) → handler(session, query, body)``.  Exact matches only: the
@@ -241,6 +250,9 @@ ROUTES: dict[tuple[str, str], Any] = {
     # wizard's typed-cell step, which runs before any project exists
     ("GET", "/api/spacegroup"):
         lambda s, q, b: s.spacegroup((q.get("space_group") or [""])[0]),
+    # every setting the tables hold, for the space-group dialog's search; a
+    # fact about the tables, so project-free like the lookup above
+    ("GET", "/api/spacegroups"): lambda s, q, b: s.spacegroups(),
 
     ("POST", "/api/project/new"): lambda s, q, b: s.project_new(b),
     ("POST", "/api/project/open"): lambda s, q, b: s.project_open(b),
@@ -252,6 +264,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/project/rename"): lambda s, q, b: s.project_rename(b),
     ("POST", "/api/project/move"): lambda s, q, b: s.project_move(b),
     ("POST", "/api/project/close"): lambda s, q, b: s.project_close(),
+    ("POST", "/api/project/reveal"): lambda s, q, b: s.project_reveal(),
     ("GET", "/api/recent"): lambda s, q, b: {"recent": s.recent()},
     ("POST", "/api/recent/remove"): lambda s, q, b: s.recent_remove(b),
     ("POST", "/api/recent/clear"): lambda s, q, b: s.recent_clear(),
@@ -274,15 +287,24 @@ ROUTES: dict[tuple[str, str], Any] = {
 
     ("GET", "/api/params"): lambda s, q, b: s.params(),
     ("PATCH", "/api/params"): lambda s, q, b: s.params_patch(b),
+    ("POST", "/api/params/formula"): lambda s, q, b: s.params_formula(b),
+    ("POST", "/api/params/atoms"): lambda s, q, b: s.params_atoms(b),
     ("GET", "/api/plan"): lambda s, q, b: s.plan(),
     ("PUT", "/api/plan"): lambda s, q, b: s.plan_put(b),
     ("GET", "/api/plans"): lambda s, q, b: s.plans(),
+    # plans saved under a name, in the state directory beside the settings and,
+    # like them, not behind the 409; loading one is `PUT /api/plan {saved}`
+    ("GET", "/api/plans/saved"): lambda s, q, b: s.saved_plans(),
+    ("POST", "/api/plans/saved"): lambda s, q, b: s.saved_plan_save(b),
+    ("POST", "/api/plans/saved/delete"): lambda s, q, b: s.saved_plan_delete(b),
     ("GET", "/api/plan/resolve"): lambda s, q, b: s.plan_resolve(),
     ("GET", "/api/structure"): lambda s, q, b: s.structure(),
     ("GET", "/api/structure3d"): _structure3d,
     ("POST", "/api/structure3d"): _structure3d,
     ("PATCH", "/api/structure"): lambda s, q, b: s.structure_patch(b),
     ("POST", "/api/structure/aniso"): lambda s, q, b: s.structure_aniso(b),
+    # one phase between Rietveld and Pawley (WP-2393)
+    ("POST", "/api/structure/method"): lambda s, q, b: s.structure_method(b),
     # a typed coordinate, projected onto the site's DOFs (WP-1215) — a
     # ``set_value`` node rather than a model edit, since a position reaches
     # theta as displacements and changes nothing the table *contains*
@@ -309,6 +331,8 @@ ROUTES: dict[tuple[str, str], Any] = {
 
     ("GET", "/api/result"): lambda s, q, b: s.result(),
     # every channel once, as float64 arrays rather than JSON (WP-1461, D4)
+    # the whole result as one document, what `gui.attach().result()` reads
+    ("GET", "/api/result/whole"): lambda s, q, b: s.result_whole(q),
     ("GET", "/api/result/curves"): lambda s, q, b: s.result_curves(),
     # the curves at values nobody has applied, writing nothing (WP-2125)
     ("POST", "/api/preview"): lambda s, q, b: s.preview(b),
@@ -362,10 +386,33 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/history/compare"): _compare,
     # one node's curve through replay, for the History tab's Compare (WP-2211)
     ("GET", "/api/history/curves"): _history_curves,
+    # steps made in a copy of the project, added as a branch (WP-2390)
+    ("POST", "/api/history/propose"): lambda s, q, b: s.history_propose(b),
+    # what the window does with one, and the person's answer (WP-2392)
+    ("GET", "/api/agent"): lambda s, q, b: s.agent(),
+    ("POST", "/api/agent/mode"): lambda s, q, b: s.agent_mode(b),
+    ("POST", "/api/agent/answer"): lambda s, q, b: s.agent_answer(b),
+    # what the person and the agent say to each other, and the agent's fit as
+    # it runs in its copy (WP-2398)
+    ("POST", "/api/agent/note"): lambda s, q, b: s.agent_note(b),
+    # what the person has on screen, which `AttachedGui.view` reads (WP-2401)
+    ("POST", "/api/agent/view"): lambda s, q, b: s.agent_view(b),
+    ("GET", "/api/agent/live"): lambda s, q, b: s.agent_live(q),
+    ("POST", "/api/agent/stop"): lambda s, q, b: s.agent_stop(b),
+    ("GET", "/api/agent/wait_for_reply"): lambda s, q, b: s.agent_wait_for_reply(q),
+    ("POST", "/api/agent/working"): lambda s, q, b: s.agent_working(b),
+    ("POST", "/api/agent/finish_without_proposal"): lambda s, q, b: s.agent_finish_without_proposal(b),
+    ("POST", "/api/agent/copies"): lambda s, q, b: s.agent_copies(b),
     ("POST", "/api/history/checkout"): lambda s, q, b: s.history_checkout(b),
     ("POST", "/api/history/branch"): lambda s, q, b: s.history_branch(b),
     ("POST", "/api/history/tag"): lambda s, q, b: s.history_tag(b),
     ("POST", "/api/history/annotate"): lambda s, q, b: s.history_annotate(b),
+
+    # `rietx gui --watch` (WP-2391): which node the window draws, and an
+    # ordinary window on a copy; an ordinary session refuses both
+    ("GET", "/api/watch/curve"): lambda s, q, b: watching.watching(s).curve(),
+    ("POST", "/api/watch/show"): lambda s, q, b: watching.watching(s).show(b),
+    ("POST", "/api/watch/copy"): lambda s, q, b: watching.watching(s).open_copy(),
 }
 
 # From the session's own table rather than a second list of the kinds: this
@@ -375,6 +422,23 @@ for _kind in sorted(EXPORT_DEFAULTS):
     ROUTES[("POST", f"/api/export/{_kind}")] = (
         lambda s, q, b, _k=_kind: s.export(_k, b))
 del _kind
+
+#: The routes that are the person's to call, so a script is refused (WP-2392).
+#: A browser says where a POST came from and a script does not, so this stops an
+#: agent that found the route and means no harm.  It is no lock: a program that
+#: holds the key can send the header.
+PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer"),
+                           ("POST", "/api/agent/note"), ("POST", "/api/agent/stop"),
+                           ("POST", "/api/agent/view")})
+
+
+def _person_only() -> GuiError:
+    """The answer to a script that asks for what only the person does."""
+    return GuiError(
+        "this is the person's, in the window. A script reads the mode from "
+        "attach().proposal_mode, what they look at from attach().view and their "
+        "answers from attach().wait_for_reply()", code="PERSON_ONLY", status=403)
+
 
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
 #: body is not JSON: a file goes up as its own bytes, and its name and options
@@ -414,7 +478,7 @@ def _upload_options(query: dict) -> dict:
 # the handler
 # ----------------------------------------------------------------------
 def _handler(session: GuiSession, holder: dict):
-    class Handler(http.server.BaseHTTPRequestHandler):
+    class Handler(LingeringClose, http.server.BaseHTTPRequestHandler):
         server_version = "rietx-gui"
         # HTTP/1.0 semantics: no chunked encoding to arrange and a connection
         # that closes when a handler returns, which is what makes the SSE route
@@ -425,8 +489,11 @@ def _handler(session: GuiSession, holder: dict):
             pass
 
         # -- plumbing ------------------------------------------------
-        def _send(self, body: bytes, content_type: str, code: int = 200) -> None:
+        def _send(self, body: bytes, content_type: str, code: int = 200,
+                  *headers: tuple[str, str]) -> None:
             self.send_response(code)
+            for name, value in headers:
+                self.send_header(name, value)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
@@ -463,13 +530,21 @@ def _handler(session: GuiSession, holder: dict):
             """
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_UPLOAD_BYTES:
-                raise GuiError(
-                    f"{length} bytes is over the {MAX_UPLOAD_BYTES}-byte upload "
-                    "limit", code="UPLOAD_TOO_LARGE", status=413)
+                raise GuiError(over_upload_limit(length),
+                               code="UPLOAD_TOO_LARGE", status=413)
             return self.rfile.read(length) if length else b""
 
+        def _gone(self) -> bool:
+            """Whether the other end has closed: a request is read whole by
+            now, so anything to read is the end of the stream."""
+            ready, _, _ = select.select([self.connection], [], [], 0)
+            try:
+                return bool(ready) and not self.connection.recv(1, socket.MSG_PEEK)
+            except OSError:
+                return True
+
         def _origin_ok(self) -> bool:
-            """Reject cross-site drivers; a same-origin fetch sends no Origin.
+            """Reject cross-site drivers; a same-origin GET sends no Origin.
 
             The check is the one thing standing between a localhost API and any
             page the user happens to have open, since a browser will resolve a
@@ -485,7 +560,37 @@ def _handler(session: GuiSession, holder: dict):
                 if host not in _ALLOWED_HOSTS:
                     return False
             host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
-            return host in _ALLOWED_HOSTS
+            return host in _ALLOWED_HOSTS and access.own_origin(self.headers)
+
+        def _admitted(self, method: str, path: str, query: dict) -> bool:
+            """Answer a request that does not carry the key, and say whether it did.
+
+            The one check in front of every route.  A person at the window's
+            address gets a page to paste the key into (ruled by the maintainer,
+            2026-12-22); anything else is refused, in words a script can act on.
+            """
+            key = holder["key"]
+            held = key.held_by(self.headers)
+            page = method == "GET" and _page_file(path) is not None
+            given = query.get(access.PARAMETER) if page else None
+            if given and (key.opens(given[-1]) or held):
+                self._send(access.OPENING_PAGE, "text/html; charset=utf-8", 200,
+                           key.remember(), access.NO_REFERRER)
+                return False
+            if held:
+                return True
+            if page:
+                choice = session.settings()["ui"].get("theme")
+                self._send(access.key_page(STATIC_DIR, choice, wrong=bool(given)),
+                           "text/html; charset=utf-8", 403, access.NO_REFERRER)
+            else:
+                self._json({"error": {
+                    "code": "KEY_REQUIRED",
+                    "message": "this window asks for its key. In a browser, open the link "
+                               "`rietx gui` printed. In a script, rietx.gui.attach() finds "
+                               "the window and carries the key",
+                    "where": []}}, 403)
+            return False
 
         # -- dispatch ------------------------------------------------
         def do_GET(self) -> None:  # noqa: N802 - stdlib API
@@ -504,20 +609,27 @@ def _handler(session: GuiSession, holder: dict):
             self._dispatch("PUT")
 
         def _dispatch(self, method: str) -> None:
-            if not self._origin_ok():
-                self._json({"error": {
-                    "code": "FORBIDDEN_HOST",
-                    "message": f"{self.headers.get('Host')!r} is not a loopback "
-                               "host; rietx gui serves 127.0.0.1 only",
-                    "where": []}}, 403)
-                return
             parts = urlparse(self.path)
             path = parts.path.rstrip("/") or "/"
+            if not self._origin_ok() or (
+                    _page_file(path) is None and access.from_another_page(self.headers)):
+                self._json({"error": {
+                    "code": "FORBIDDEN_HOST",
+                    "message": "rietx gui answers its own page and this machine only; "
+                               f"Host is {self.headers.get('Host')!r} and Origin "
+                               f"{self.headers.get('Origin')!r}",
+                    "where": []}}, 403)
+                return
             query = parse_qs(parts.query, keep_blank_values=True)
+            if not self._admitted(method, path, query):
+                return
             try:
                 if method == "POST" and path == "/api/shutdown":
                     self._shutdown()
                     return
+                if (isinstance(session, watching.WatchSession)
+                        and watching.refuses(method, path)):
+                    raise watching.refusal(path)
                 if method == "GET" and path == "/api/events":
                     self._events(query)
                     return
@@ -530,9 +642,22 @@ def _handler(session: GuiSession, holder: dict):
                         options=_upload_options(query)))
                     return
                 handler = ROUTES.get((method, path))
+                a_page = bool(self.headers.get("Origin"))
+                if (method, path) in PERSON_ROUTES and not a_page:
+                    raise _person_only()
+                if path == "/api/agent/wait_for_reply":
+                    self._json(session.agent_wait_for_reply(query, gone=self._gone))
+                    return
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
+                    # the setting that lets an agent read their screen (WP-2401),
+                    # which only the body names
+                    if (path == "/api/settings" and not a_page
+                            and isinstance(body.get("ui"), dict) and AGENT_VIEW in body["ui"]):
+                        raise _person_only()
                     answer = handler(session, query, body)
+                    if method != "GET":
+                        session.wake()
                     if isinstance(answer, Packed):
                         self._send(answer.to_bytes(_dumps), PACKED_MEDIA_TYPE)
                     else:
@@ -554,7 +679,9 @@ def _handler(session: GuiSession, holder: dict):
                                       "where": []}}, 404)
             except GuiError as exc:
                 self._error(exc)
-            except BrokenPipeError:  # pragma: no cover - client went away
+            except ProjectInUseError as exc:    # met between the check and the write
+                self._error(GuiError(str(exc), code=exc.code, status=409))
+            except CLIENT_LEFT:
                 pass
             except Exception as exc:  # noqa: BLE001 — a 500 body beats a traceback
                 self._json({"error": {
@@ -566,11 +693,10 @@ def _handler(session: GuiSession, holder: dict):
         def _static(self, path: str) -> None:
             page = _page_file(path)
             if page is not None:
-                if page.is_file():
-                    self._send(page.read_bytes(), "text/html; charset=utf-8")
-                else:
-                    self._send(_PLACEHOLDER.encode("utf-8"),
-                               "text/html; charset=utf-8")
+                body = (page.read_bytes() if page.is_file()
+                        else _PLACEHOLDER.encode("utf-8"))
+                self._send(body, "text/html; charset=utf-8", 200,
+                           holder["key"].remember())
                 return
             target = (STATIC_DIR / path.lstrip("/")).resolve()
             root = STATIC_DIR.resolve()
@@ -641,7 +767,7 @@ def _handler(session: GuiSession, holder: dict):
 # ----------------------------------------------------------------------
 # serving
 # ----------------------------------------------------------------------
-class _Server(http.server.ThreadingHTTPServer):
+class _Server(LocalServer):
     # http.server sets allow_reuse_address (SO_REUSEADDR), which on POSIX
     # means "rebind a TIME_WAIT port" — but on Windows it means "bind over a
     # port another process is actively LISTENING on".  With it set there, a
@@ -659,6 +785,9 @@ def build_server(session: GuiSession, *, port: int = DEFAULT_PORT):
     previous run that has not exited yet.  Refusing to start would be the wrong
     answer for a GUI, and the printed URL (or the ``--machine`` line) is where
     the real port is read from anyway.
+
+    The server carries its ``url``, its ``key`` (:class:`access.AccessKey`) and
+    ``link``, the address with the key in it, which is the one a browser opens.
     """
     holder: dict = {}
     handler = _handler(session, holder)
@@ -667,14 +796,17 @@ def build_server(session: GuiSession, *, port: int = DEFAULT_PORT):
     except OSError:
         httpd = _Server(("127.0.0.1", 0), handler)
     httpd.daemon_threads = True
+    port = httpd.server_address[1]
+    httpd.url = f"http://127.0.0.1:{port}/"
+    httpd.key = holder["key"] = access.AccessKey(port)
+    httpd.link = httpd.key.link(httpd.url)
     holder["server"] = httpd
     return httpd
 
 
 def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
           open_browser: bool = True, machine: bool = False,
-          block: bool = True, scratch_of: str | Path | None = None,
-          new: bool = False):
+          block: bool = True, scratch_of: str | Path | None = None):
     """Serve ``session``; returns the server when ``block=False`` (tests).
 
     ``scratch_of`` is the project a :func:`scratch_copy` was made *from*, when
@@ -682,18 +814,16 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
     already the boot line's ``project``, and the source is the fact a path
     cannot carry — that whatever happens in here, the directory the person
     named on the command line is not written to.
-
-    ``new`` points the browser and the banner at the rebuilt page, ``/next``
-    (WP-2215); the server serves both pages either way.
     """
     httpd = build_server(session, port=port)
     actual = httpd.server_address[1]
-    route = NEXT_PAGES[0] if new else "/"
-    url = f"http://127.0.0.1:{actual}{route}"
+    # the bare address: a session writes it into the project's folder, which
+    # other people may read (`_writer.py`), so the key goes nowhere near it
+    session.set_url(httpd.url)
     if machine:
         # one line, first, so a supervising process (Tauri) can read the port
         # without parsing prose
-        print(json.dumps({"url": url, "port": actual,
+        print(json.dumps({"url": httpd.link, "port": actual,
                           "project": session.version()["project"],
                           "pid": session.version()["pid"],
                           "scratch_of": (str(scratch_of) if scratch_of
@@ -703,19 +833,32 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
         project = session.version()["project"]
         # flush: redirecting the banner to a log file otherwise buffers it until
         # the process exits, which is exactly when nobody needs to read the port
-        print(f"rietx gui — {url}", flush=True)
+        print(f"rietx gui — {httpd.link}", flush=True)
         print(f"  project: {project or '(none open yet)'}", flush=True)
         if scratch_of is not None:
             print(f"  scratch copy — {scratch_of} is not written to",
                   flush=True)
-        if not _page_file(route).is_file():
+        if isinstance(session, watching.WatchSession):
+            print(f"  watching — {session.path} is not written to", flush=True)
+        if not _page_file("/").is_file():
             print("  frontend: not built — run `npm --prefix gui run build`; "
                   "the HTTP API is live either way", flush=True)
         print("  Ctrl-C to stop", flush=True)
+    # where a script on this machine finds the window (WP-2390)
+    try:
+        record = write_record(session.state_dir, url=httpd.url, key=httpd.key.value)
+    except OSError as exc:
+        # an unwritable state dir costs the scripts, never the window
+        record = None
+        if not machine:
+            print(f"  scripts cannot find this window: {exc}", flush=True)
     if open_browser:
         import webbrowser
 
-        webbrowser.open(url)
+        # on a thread: `webbrowser` waits for some browsers to exit, and one
+        # that wants the page first would wait for the server below (WP-2403)
+        threading.Thread(target=webbrowser.open, args=(httpd.key.link_once(httpd.url),),
+                         daemon=True).start()
     if not block:
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         return httpd
@@ -724,6 +867,8 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
     except KeyboardInterrupt:
         print("\nstopped")
     finally:
+        if record is not None:
+            record.unlink(missing_ok=True)
         session.close()
         httpd.server_close()
     return httpd
@@ -732,9 +877,9 @@ def serve(session: GuiSession, *, port: int = DEFAULT_PORT,
 def scratch_copy(project: str | Path) -> Path:
     """A throwaway copy of a project directory, opened instead of the original.
 
-    There is no read-only way to open a project: **settings persist on the
-    verb** (``gui/CLAUDE.md``), and the history log is appended to as the tree
-    grows, so a click writes into the ``.rex`` directory it was opened from.
+    **Settings persist on the verb** (``gui/CLAUDE.md``), and the history log
+    is appended to as the tree grows, so a click writes into the ``.rex``
+    directory it was opened from.
     That is right for the person refining their own data and wrong for anyone
     poking at a project under version control — which is every developer of
     this package, and everyone opening one of the shipped examples.
@@ -753,14 +898,19 @@ def scratch_copy(project: str | Path) -> Path:
         raise NotADirectoryError(f"not a project directory: {src}")
     root = Path(tempfile.mkdtemp(prefix=f"{SERVER_TOKEN}-scratch-"))
     dest = root / src.name
-    shutil.copytree(src, dest)
+    log = src / HISTORY_FILE
+    # the log's lock, so a copy taken under a running fit never splits a line;
+    # and no claim, since nobody is writing the copy (WP-2397)
+    with (log.open("rb") if log.is_file() else nullcontext()) as fh, \
+            (nullcontext() if fh is None else _locked(fh, shared=True)):
+        shutil.copytree(src, dest, ignore=shutil.ignore_patterns(f"{WRITER_FILE}*"))
     return dest
 
 
 def main(argv: list[str] | None = None) -> int:
-    import argparse
+    from ..cli import CommandParser
 
-    parser = argparse.ArgumentParser(
+    parser = CommandParser(
         prog="rietx gui",
         description="Serve the rietx GUI for a project on localhost.")
     parser.add_argument("project", nargs="?", default=None,
@@ -777,14 +927,35 @@ def main(argv: list[str] | None = None) -> int:
                         help="open a throwaway copy of the project; the "
                              "directory named on the command line is never "
                              "written to")
-    parser.add_argument("--new", action="store_true",
-                        help="open the rebuilt GUI, served at /next beside "
-                             "today's page until it replaces it")
+    parser.add_argument("--watch", action="store_true",
+                        help="follow a project another process is refining, or "
+                             "the newest run in a folder, and change nothing "
+                             "in it; a project that does not exist yet is "
+                             "waited for")
     parser.add_argument("--state-dir", default=None, metavar="PATH",
                         help="where the recent list and the theme are kept "
                              f"(default: ${STATE_DIR_ENV}, else "
                              f"~/{STATE_DIR_NAME})")
     args = parser.parse_args(argv)
+    # here and not at the first project: without one the window would open and
+    # then refuse every project it is asked for
+    try:
+        check_choice("backend", args.backend, BACKEND_NAMES)
+        check_choice("solver", args.solver, SOLVERS)
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    if args.watch:
+        if args.project is None or args.scratch:
+            print("rietx gui: --watch follows one project or folder, so "
+                  + ("it needs its path" if args.project is None else
+                     "it cannot also open a copy (--scratch)"))
+            return 2
+        session = watching.WatchSession(args.project, backend=args.backend,
+                                        solver=args.solver, state_dir=args.state_dir)
+        serve(session, port=args.port, open_browser=args.open_browser,
+              machine=args.machine)
+        return 0
 
     project = None
     scratch_of = None
@@ -811,21 +982,27 @@ def main(argv: list[str] | None = None) -> int:
             # one that applies is the whole value of them
             print(f"rietx gui: {exc}")
             return 2
-    session = GuiSession(project, backend=args.backend, solver=args.solver,
-                         state_dir=args.state_dir)
-    if project is None:
+    kw = {"backend": args.backend, "solver": args.solver, "state_dir": args.state_dir}
+    in_use = None
+    try:
+        session = GuiSession(project, **kw)
+    except ProjectInUseError as exc:
+        # the window opens and says who has it, with the ways on (WP-2397)
+        in_use = exc.writer
+        session = GuiSession(None, **kw)
+        session.refuse(project.path)
+        if not args.machine:
+            print(f"rietx gui: {project.path.name} is in use by {in_use.who()}, "
+                  f"since {in_use.when()}; the window asks how to go on", flush=True)
+    if scratch_of is not None:
+        session.scratch = (project, str(Path(scratch_of).expanduser().resolve()))
+    if args.project is None:
         # no project named: return to the last one, as VS Code and JetBrains
         # do, and start on the start screen when there is none (WP-2131)
         session.reopen_last()
     serve(session, port=args.port, open_browser=args.open_browser,
-          machine=args.machine, scratch_of=scratch_of, new=args.new)
+          machine=args.machine, scratch_of=scratch_of)
     return 0
-
-
-def _free_port() -> int:  # pragma: no cover - helper for scripts and tests
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 # ----------------------------------------------------------------------
@@ -858,7 +1035,7 @@ every route is a method on <code>rietx.gui.GuiSession</code>.</p>
      <span class="m">POST</span> <code>/api/history/checkout</code></li>
  <li><span class="m">GET</span>/<span class="m">PUT</span> <code>/api/textdoc</code>
      — the project as text (<code>.rxt</code>), compare-and-set on a revision</li>
- <li><span class="m">POST</span> <code>/api/export/{cif,reflections,qpa,html,result_json,instrument_profile,script,series_table}</code></li>
+ <li><span class="m">POST</span> <code>/api/export/{cif,reflections,qpa,html,result_json,instrument_profile,script,series_table,topas,fullprof,gsas2,gsas}</code></li>
  <li><span class="m">GET</span>/<span class="m">POST</span> <code>/api/peaks</code>
      (+ <code>add/move/remove/flag/refit</code>),
      <span class="m">POST</span> <code>/api/index</code>,

@@ -68,10 +68,12 @@ DIAC_Z, DIAC_Z_ESD = 0.49939, 0.00212
 
 # ------------------------------------------------------------------ helpers
 def _fixed(phase: Phase) -> Phase:
+    """``phase`` with every coordinate's refine flag cleared: left to the plan
+    (``None``), which is what ``False`` meant before WP-2341."""
     d = phase.model_dump()
     for a in d["atoms"]:
         for c in "xyz":
-            a[c]["vary"] = False
+            a[c]["vary"] = None
     return Phase.model_validate(d)
 
 
@@ -318,8 +320,8 @@ def _diacetylene_plan() -> RefinementPlan:
         Stage("profile", b + ["phases.*.cell.*", "instrument.zero_shift", *_PROFILE],
               max_iter=200),
         Stage("body", late, max_iter=200),
-        # answers FROZEN_COMPILE_STALE (1.3 % on the stage before): the
-        # windows recompiled at the answer
+        # the windows recompiled at the answer: the stage before ends 1.3 %
+        # in χ² from a compile at its own values
         Stage("final", late, max_iter=200)], intermediate_ftol=1e-6)
 
 

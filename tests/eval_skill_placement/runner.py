@@ -71,6 +71,9 @@ RETIRED_CODES = {
     "SITE_SNAPPED_TO_SPECIAL_POSITION": (
         "WP-2037: a site off its special position by no more than the CIF's own "
         "printed rounding is snapped without a warning"),
+    "BACKGROUND_ABSORPTION": (
+        "WP-2005: the code is gone and its R² is "
+        "`result.identifiability.background_absorption`"),
 }
 #: What `build_episode` requires `fit_output.txt` to fire.
 EPISODE_CODES = tuple(c for c in SCORED_CODES if c not in RETIRED_CODES)
@@ -184,7 +187,7 @@ def build(root: Path) -> None:
             raise SystemExit(f"{condition}: the skill resolves to {where}, not the wheel's copy")
         if condition == "grep":
             skill = where / "SKILL.md"
-            skill.write_text(grep_body(skill.read_text(encoding="utf-8")), encoding="utf-8")
+            skill.write_text(grep_body(skill.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
         print(f"{condition}: {python}, skill at {where}")
 
     episode = root / "episode"
@@ -209,7 +212,7 @@ def build_episode(episode: Path, python: Path) -> str:
     missing = [c for c in EPISODE_CODES if f" {c} " not in out]
     if missing:
         raise SystemExit(f"fit_output.txt does not fire {missing}:\n{out}")
-    (episode / "fit_output.txt").write_text(out, encoding="utf-8")
+    (episode / "fit_output.txt").write_text(out, encoding="utf-8", newline="\n")
     return out
 
 
@@ -259,7 +262,7 @@ def launch(root: Path, cell: str) -> None:
         record["result"] = json.loads(proc.stdout)
     except json.JSONDecodeError:
         record["stdout"] = proc.stdout[-8000:]
-    record_path.write_text(json.dumps(record, indent=1), encoding="utf-8")
+    record_path.write_text(json.dumps(record, indent=1), encoding="utf-8", newline="\n")
     print(f"{cell}: rc={proc.returncode} session={session}")
 
 
@@ -347,7 +350,7 @@ def score(root: Path) -> None:
             "api_calls": bill.api_calls, "output_tokens": bill.output_tokens,
             "subtype": result.get("subtype"), "transcript": str(transcript),
         })
-    (root / "scores.json").write_text(json.dumps(table, indent=1), encoding="utf-8")
+    (root / "scores.json").write_text(json.dumps(table, indent=1), encoding="utf-8", newline="\n")
     grades = _load_grades(root)
     print(f"{'cell':16s} held  reach  how                         $     turns  R3")
     for t in table:
@@ -405,7 +408,7 @@ def grade(root: Path) -> None:
                   "left ungraded for the next call", file=sys.stderr)
             continue
         grades[t["cell"]] = {k: int(verdict[k]) for k in RUBRIC}
-        (root / "grades.json").write_text(json.dumps(grades, indent=1), encoding="utf-8")
+        (root / "grades.json").write_text(json.dumps(grades, indent=1), encoding="utf-8", newline="\n")
         print(t["cell"], grades[t["cell"]])
 
 

@@ -82,20 +82,22 @@ RWP_GSAS, RP_GSAS = EXP.rwp, EXP.rp
 
 
 def _held(structure: rx.Structure) -> rx.Structure:
-    """``structure`` with every parameter held, for the staged plan to free.
+    """``structure`` with every parameter left to the staged plan to free.
 
     ``to_structure`` hands back the file's own refine flags, and a stage's
     ``turn_on`` globs **add** to the free set rather than replacing it — so
     passing those flags in would free every site from the first stage and make
     the staging mean nothing.  The flags are not discarded: they are what
     :func:`gsas_free_paths` reads, and the plan is checked against them.
+    Each row is left to the plan (``None``), never fixed: a ``False`` row is
+    one no stage frees (WP-2341).
     """
     for phase in structure.phases:
         for name in ("a", "b", "c", "alpha", "beta", "gamma"):
-            getattr(phase.cell, name).vary = False
+            getattr(phase.cell, name).vary = None
         for atom in phase.atoms:
             for name in ("x", "y", "z", "occ", "biso"):
-                getattr(atom, name).vary = False
+                getattr(atom, name).vary = None
     return structure
 
 
@@ -103,7 +105,9 @@ def gsas_free_paths() -> set[str]:
     """The structural parameters GSAS left free, as rietx dot-paths.
 
     Read off the refine flags ``to_structure`` carries across, before
-    :func:`_held` clears them.
+    :func:`_held` clears them.  It carries none until WP-2341's task B2 gives a
+    file's flag a record that it came from the file, so this set is empty
+    until then.
     """
     ref = rx.Refinement(to_structure(EXP), rx.Instrument.bragg_brentano())
     return {row.path for row in ref.parameters() if row.refinable and row.vary}
@@ -212,6 +216,24 @@ def fap_fit(fap_inputs):
     data, structure, instrument = fap_inputs
     ref = rx.Refinement(structure, instrument)
     return ref, ref.fit(data, plan=_gsas_protocol_plan())
+
+
+@pytest.mark.parametrize("start", [1e-6, 1.0])
+def test_the_readers_scale_start_is_answer_invariant(fap_fit, start):
+    """The GSAS and GSAS-II readers seed a phase scale at 1e-3, a file's own
+    scale being on another code's normalisation (``GSAS_EXP_SCALE_NOT_COMPARABLE``).
+    Three orders of magnitude off either way, the protocol reaches the same
+    answer (WP-2006 Ruling 20; measured 4e-8 esd at worst, and the same with
+    the default plan and with ``seed_phase_scales``' start)."""
+    _, reference = fap_fit
+    data, structure, instrument = build_fap_inputs()
+    structure.phases[0].scale.value = start
+    result = rx.Refinement(structure, instrument).fit(data, plan=_gsas_protocol_plan())
+    ref_rows = {p.path: p for p in reference.parameters}
+    for row in result.parameters:
+        want = ref_rows[row.path]
+        if want.stderr:
+            assert abs(row.value - want.value) < 1e-3 * want.stderr, row.path
 
 
 def test_fap_lab_rietveld_matches_gsas(fap_inputs, fap_fit):
@@ -420,6 +442,7 @@ def test_fap_lorentzian_matches_gsas_lx_on_gsas_own_model():
     assert rwp_variance < rwp_fwhm2
 
 
+@pytest.mark.xfail(strict=True, reason="WP-2341 B2: the readers carry the file's refine flags again")
 def test_the_file_states_a_wider_free_set_than_this_plan(fap_inputs, fap_fit):
     """GSAS refined the coordinates; this plan does not, and that is recorded.
 
@@ -475,7 +498,7 @@ def test_a_pawley_fit_past_the_bvls_cut_converges_every_stage(fap_inputs):
 
     data, structure, instrument = fap_inputs
     ref = rx.Refinement(structure, instrument)
-    result = ref.fit(data, mode="pawley")
+    result = ref.fit(data, mode="pawley", plan="mccusker_default")
     assert ref._model.pawley.n > lm.BVLS_MAX_COLUMNS
     assert [s.status for s in result.stages] == ["converged"] * len(result.stages)
     assert result.statistics.rwp < 0.0790

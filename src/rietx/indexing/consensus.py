@@ -42,7 +42,7 @@ constant is raised.  Closing it on real data is WP-1026.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -68,6 +68,7 @@ from .engines import (
     _engines_behind,
     absence_window,
     candidates_truncated_diagnostic,
+    corroborated,
     dedup_groups,
     match_window,
     rank_candidates,
@@ -82,7 +83,7 @@ from .fom import fom_panel_disagrees
 # the *same* slack, so a cell the search could reach is never flagged for
 # having been reached — the flag fires only when a caller widened
 # ``max_volume`` past the slack too.
-from .quality import VOLUME_ENVELOPE_SLACK
+from .quality import VOLUME_ENVELOPE_SLACK, positions_coarse
 
 #: Candidates that get the **expensive** per-candidate checks — geometrical
 #: ambiguity (which enumerates 55 derivative lattices and predicts reflections for
@@ -135,18 +136,60 @@ def merge_engine_candidates(results: Sequence[EngineResult],
     they are two lattices predicting different numbers of lines and the panel
     exists to choose between them (``engines.dedup_groups``).
     """
+    return [group[0] for group in _merged_groups(results)]
+
+
+def _merged_groups(results: Sequence[EngineResult],
+                   ) -> list[list[EngineCandidate]]:
+    """:func:`merge_engine_candidates`' groups, kept member first.
+
+    The groups and not only the kept members, because :func:`consensus` must
+    say which lattice an engine's own first cell became after the merge
+    (WP-2112), and that cell is often a member the merge did not keep.
+    """
     pool: list[EngineCandidate] = []
     for result in results:
         pool.extend(result.candidates)
-    kept: list[EngineCandidate] = []
-    for group in dedup_groups(pool):
-        best = group[0]
+    groups = dedup_groups(pool)
+    for group in groups:
         # sorted, not insertion-ordered: `found_by` is compared against
         # `engines_run` as a set, and a stable order makes the reported list
         # reproducible whatever order the engines happened to run in
-        best.found_by = sorted({c.engine for c in group})
-        kept.append(best)
-    return kept
+        group[0].found_by = sorted({c.engine for c in group})
+    return groups
+
+
+def _unit_first_cells(results: Sequence[EngineResult],
+                      placed: Container[int],
+                      ) -> list[tuple[str, EngineCandidate]]:
+    """Each engine's highest-ranked cell in each crystal system it returned,
+    labelled ``engine:system`` (WP-2112).
+
+    Under the system-major scheduler a unit searches one system, ranks its own
+    list and hands it over in rank order, and ``merge_engine_units``
+    concatenates the units, so the first cell of each system in an engine's
+    list is that unit's rank 1.  An engine has one rank 1 per system it
+    searched, never one for the whole run: the units are never ranked against
+    each other before the merge.  A direct multi-system engine call gives the
+    same reading, its best cell in each system.  After an inlier retry a unit
+    ran twice and has a first cell from each pass (``n_first_pass``), so its
+    label can appear twice here.
+
+    Only cells the merge placed count, ``placed`` holding their ``id``: a cell
+    whose reduction failed joins no group (``engines.dedup_groups``), so it
+    could never have been reported.  An engine's own ranking already drops
+    such cells, so this matters only for hand-built results.
+    """
+    firsts: list[tuple[str, EngineCandidate]] = []
+    for result in results:
+        n = result.n_first_pass
+        for ranked in (result.candidates[:n], result.candidates[n:]):
+            seen: set[str] = set()
+            for cand in ranked:
+                if id(cand) in placed and cand.system not in seen:
+                    seen.add(cand.system)
+                    firsts.append((f"{result.engine}:{cand.system}", cand))
+    return firsts
 
 
 def bravais_opinion(cell: Sequence[float], centring: str,
@@ -436,7 +479,8 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
               top: int = CONSENSUS_CHECK_TOP,
               cancel=None, ambiguity: bool = True,
               priors: Sequence[EngineCandidate] = (),
-              screen=None) -> ConsensusOutcome:
+              screen=None,
+              requested: Sequence[str] = ()) -> ConsensusOutcome:
     """Merge, rank, classify and enumerate ambiguity — everything but validation.
 
     Order matters and it is the WP's: reduce and merge (so ``found_by`` is
@@ -464,6 +508,10 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
     (C3), handed to :func:`supercell_checks`; built from the peak list when
     ``None``.
 
+    ``requested`` names the engines the caller asked for, so an engine the
+    clock never let start is on each candidate's ``engines_unfinished`` too;
+    empty reads the engines in ``results``.
+
     ``priors`` (WP-1045) are checked prior cells (finder ``"prior"``, from
     ``priors.build_prior_candidates``).  They join the *merge* — a prior that
     is an engine candidate's lattice adds a ``found_by`` member and nothing
@@ -483,7 +531,8 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
         holder = EngineResult(engine=PRIOR_FINDER)
         holder.candidates = list(priors)
         carrier = [holder]
-    merged = merge_engine_candidates([*results, *carrier])
+    groups = _merged_groups([*results, *carrier])
+    merged = [group[0] for group in groups]
     prior_only = [c for c in merged if c.found_by == [PRIOR_FINDER]]
     merged = [c for c in merged if c.found_by != [PRIOR_FINDER]]
     # the same window the engines assigned with, re-derived from the same two
@@ -536,8 +585,22 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
                     for r in results for key, value in r.stats.items()
                     if key.endswith(".pool_capped") and value)
     if len(merged) > len(ranked) or capped:
+        # whose own first choice went (WP-2112): corroboration sorts every
+        # cell one engine found alone below every cell two found, so a count
+        # cannot show that a unit's rank 1 was cut, nor whose it was
+        lattice_of = {id(c): group[0] for group in groups for c in group}
+        kept = {id(c) for c in ranked}
+        # one entry a unit; where the first cells of both its passes went, the
+        # one no other engine found decides the wording
+        unreported: dict[str, bool] = {}
+        for label, cand in _unit_first_cells(results, lattice_of):
+            lattice = lattice_of[id(cand)]
+            if id(lattice) not in kept:
+                unreported[label] = (unreported.get(label, False)
+                                     or not corroborated(lattice))
         out.diagnostics.append(candidates_truncated_diagnostic(
-            len(merged), len(ranked), capped, spec.engine_pool()))
+            len(merged), len(ranked), capped, spec.engine_pool(),
+            unreported_firsts=list(unreported.items())))
     # a system is complete only if **every** engine that ran both entered it
     # and exhausted its domain (WP-1042).  The second half is the new one:
     # under the system-major scheduler a deadline can stop the run with a
@@ -578,7 +641,11 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
                               n_unindexed=trim, q_match=q_match,
                               search=driven)
             for c in tail]
+    finished = {r.engine: r.search_complete for r in results}
     for cand in out.candidates:
+        cand.engines_unfinished = [
+            name for name in requested or finished
+            if not finished.get(name, {}).get(cand.system, False)]
         cand.bravais = bravais_opinion(cand.cell, cand.centring,
                                        cell_esd=np.asarray(cand.cell_esd))
     if ambiguity:
@@ -640,6 +707,7 @@ def caveats_for(cand: CellCandidate, *, engines_run: Sequence[str],
                 shift_allowance_assumed: bool,
                 checked: bool = True,
                 panel_reduced: bool = False,
+                precision_low: bool = False,
                 min_indexed_fraction: float = INDEX_MIN_INDEXED_FRACTION,
                 volume_max: float | None = None) -> list[IndexCaveat]:
     """Every reason this candidate is not ``"high"``, from the closed vocabulary.
@@ -680,10 +748,22 @@ def caveats_for(cand: CellCandidate, *, engines_run: Sequence[str],
         # as the old abstention made it — capping, because a short list is not
         # evidence against the cell
         out.append("fom_panel_reduced")
+    if precision_low:
+        # coarse measured positions (Mike, #1059 answer 4): close cells fit the
+        # lines alike, which is a limit of the list and not evidence against
+        # this cell
+        out.append("position_precision_low")
     if not validated or cand.pawley is None:
         out.append("not_validated")
     elif cand.pawley.status in ("failed", "diverged"):
         out.append("validation_failed")
+    elif (cand.pawley.absent_source == "line_screen"
+          and cand.pawley.predicted_but_absent_uncancellable is None
+          and cand.pawley.predicted_but_absent_uncancellable_in_window is None):
+        # asked, not measured (#1612): a peak list with no usable line leaves
+        # nothing testable, so the counts are None and the state is capping
+        # like not_validated, never "0 absent, no caveat"
+        out.append("not_validated")
     elif cand.pawley.predicted_but_absent_uncancellable_in_window is not None:
         # the line screen's count (C3): the uncancellable absences inside de
         # Wolff's window, which every truth measured reads at 0-2 and every
@@ -790,6 +870,7 @@ def apply_gate(candidates: Sequence[CellCandidate], *,
     """
     was_checked = set(range(len(candidates)) if checked is None else checked)
     panel_reduced = quality is not None and bool(quality.fom_undefined)
+    precision_low = quality is not None and positions_coarse(quality)
     for i, cand in enumerate(candidates):
         volume_max = None
         if quality is not None:
@@ -799,6 +880,7 @@ def apply_gate(candidates: Sequence[CellCandidate], *,
             validated=validated, search_complete=search_complete,
             shift_allowance_assumed=shift_allowance_assumed,
             checked=i in was_checked, panel_reduced=panel_reduced,
+            precision_low=precision_low,
             min_indexed_fraction=min_indexed_fraction, volume_max=volume_max)
         cand.confidence = grade(cand.confidence_caveats, cand.found_by,
                                 engines_run)

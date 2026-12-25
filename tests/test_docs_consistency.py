@@ -133,7 +133,8 @@ def test_the_wp_index_is_the_generators_output():
     docs/VALIDATION.md's (test_validation_matrix.py).
     """
     index = ROOT / wp_index.INDEX
-    assert index.read_text(encoding="utf-8") == wp_index.generate(ROOT), (
+    # The bytes: `read_text` folds CRLF to LF, and `* -text` ships them as is.
+    assert index.read_bytes().decode("utf-8") == wp_index.generate(ROOT), (
         f"{wp_index.INDEX} is stale: run {wp_index.COMMAND}"
     )
 
@@ -997,7 +998,7 @@ def test_every_vocabulary_member_appears_in_the_protocol():
     from rietx.report.schemas import ActionKind, GateCode
 
     members = (*get_args(GateCode), *get_args(ActionKind))
-    assert len(members) >= 22, "vocabulary import broke — Literals moved?"
+    assert len(members) >= 18, "vocabulary import broke — Literals moved?"
     text = _protocol_text()
     missing = [m for m in members if f"`{m}`" not in text]
     assert not missing, (

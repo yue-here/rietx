@@ -1,9 +1,8 @@
 # WP-2351 — a one-sided tail convolved onto the line, its length an equation
 
-Milestone: unscheduled · Status: 🔄 2026-12-16 — compare variant, width census under a tail and Pawley's off-data decision done (PR #2287); only the reporter's harness C1-C3 and circles (maintainer-local) remain
+Milestone: unscheduled · Status: ✅ 2026-12-16 — the reporter's kernel tests pass on 1.14.0 with Pawley; FCJ at equal apertures is the circles kernel, so none is built (PR #2311)
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2324 soft (the box convolution's seam, PR #2025); 2155 soft (a table in the extent)
-Priority: P3 2026-12-08 — the reporter finds cell, displacement and size unaffected, so the symmetric profile is a workaround; the intensity case is unmeasured and the fence decision comes first
 
 ## Goal
 
@@ -175,14 +174,17 @@ the displacement or the transparency shift). The third has none short of the tai
 - [x] Save and hold: `save_instrument_profile` keeps the term, and `Refinement.hold` fixes
       its coefficients. *(2026-12-15: both already held — the profile dumps every peak
       equation and the loader freezes each coefficient; pinned by two tests.)*
-- [ ] Circles: run the reporter's fit test (C2) with FCJ in the axial role and the
+- [x] Circles: run the reporter's fit test (C2) with FCJ in the axial role and the
       exponential tail beside it. Build circles only if FCJ misses; record the numbers.
+      *(2026-12-16: FCJ does not miss, so none is built. At S/L = H/L = A/(2R) the FCJ
+      density is √(E/x) − 1; `test_fcj_at_equal_apertures_is_the_circles_kernel`.)*
 - [x] Theory-tab equation, `help.py`, `_audit` rows, a `features.py` flag, and
       VALIDATION.md's *not yet validated*. *(2026-12-15: `theory/profiles.md` § One-sided
       tail, five labelled equations; `features.exponential_tail`; help and audit rows were
       already in from the kernel's session.)*
-- [ ] Run the reporter's harness locally (C1-C3), its data left where it is, and record
-      the numbers in the handover.
+- [x] Run the reporter's harness locally (C1-C3), its data left where it is, and record
+      the numbers in the handover. *(2026-12-16: all 16 pass with Pawley and two edits to
+      the harness's fit code; counts only, since its data are private.)*
 - [x] Tests: off-state bit-identity, the kernel against numerical convolution, analytic
       Jacobian against finite differences; obs/calc/diff PNGs to `tests/output/`.
       *(2026-12-15: off state `test_no_tail_equation_runs_no_tail_code`; kernel
@@ -283,6 +285,58 @@ WP-2155 lands.
   ratios).
 
 ## Handover log
+
+### 2026-12-16 (2nd session) — the reporter's tests pass, and no circles kernel is needed
+
+The lab that asked for the tail can now fit its three standards in rietx about as well as
+it does in TOPAS. All of its tests for this request pass on the released 1.14.0, once the
+fits use Pawley. The second kernel it asked for, "circles", turned out to be a shape rietx
+already draws: the axial-divergence model with its two apertures set equal. So nothing more
+is built, and the TOPAS guide now says how to write it. With Le Bail, the method the lab's
+own script uses, one standard still stalls in the false minimum WP-2352 recorded.
+
+*Done.* The equivalence. FCJ's overlap weight at s = h = a is the triangle 2a − ξ, and the
+offset goes as ξ², so the density is √(E/x) − 1 with E = −½·(180/π)·(2a)²/tan 2θ. A test
+compares it with a direct quadrature of the kernel on synthetic peaks. The switching guide
+gains `circles_conv` and `exp_conv_const` rows, and `docs/practice.md`'s rietx row, which
+still said "none", is brought up to date.
+
+*Measured* (v1.14.0's source, `[dev]` venv, Python 3.12.10, darwin/arm64).
+- The equivalence at a = 0.036: 5.5e-4 of the peak height at 25° 2θ, 6e-5 at 40, 65, 115
+  and 140°. A symmetric line misses by 0.15-0.60.
+- The reporter's harness: C1 7 of 7, with the four axial rows drawn by FCJ; C2 3 of 3; C3
+  6 of 6, in 157 s for the nine fit tests. Two edits to its frozen `fits.py` were needed.
+  It holds both FCJ apertures, so they were freed as one tied parameter, and
+  `mode="lebail"` became `"pawley"`.
+- The harness unedited (Le Bail, apertures held at the starting value): C1 passes, C2 2 of
+  3. C3 was stopped after three of its six cases, of which one failed on the sample height.
+  Letting the apertures refine fixes that one. The C2 failure persists from a third Le Bail
+  start, which lands further off, and Pawley passes it from both of the harness's starts,
+  so it is the partition and not the tail.
+- Cost: one tailed fit took about 25 s with Pawley and 170 s with Le Bail.
+
+No fitted value is quoted, because the lab's data are private. The adapter, the two-edit
+diff and the logs are on the maintainer's machine.
+
+*Not validated.* The three standards are development data for this term, and the tests
+compare with TOPAS and with certified cells the fit can reach without a tail. The term
+stays *not yet validated*.
+
+*Review.* `/code-review high --fix` found two wording faults, both fixed: this entry called
+the Le Bail starts identical, and a sentence in `docs/practice.md` still said only TOPAS
+draws the tail. The generality judge was not dispatched: no heuristic was added.
+
+*Gotcha.* `tests/test_manual.py` allows its manual build 300 s. Under `-n auto` on a loaded
+machine (load average 36) it ran out, and 22 tests errored. The same build passed alone in
+231 s, and a direct `sphinx -E -W` build was clean.
+
+*Settled by Claude.* No circles kernel, under the task's own rule ("only if FCJ misses").
+The alternative was an alias for TOPAS's keyword, which Rule 5 refuses.
+
+*Skill.* None: what the keyword maps to is a lookup in the switching guide.
+
+Next: nothing here. The tail's speed, a compiled kernel, went to WP-2324's
+`### Inherited`, beside the box's.
 
 ### 2026-12-16 — the tail is offered in `rietx compare`, and the width check now runs under one
 
