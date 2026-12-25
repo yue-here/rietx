@@ -78,7 +78,9 @@ different hypotheses about *this* cell, and both are enumerated.
    own detection threshold**, so no error in a neighbour's tail — not even a
    total one — can manufacture a refutation.  Corundum's two flagged positions
    carry 20.0 σ and 25.7 σ of predicted neighbour tail; the seven the screen
-   already read as absent carry 0.2-3.4 σ.
+   already read as absent carry 0.2-3.4 σ.  The bound is on a tail the model
+   *draws*, so the class fits end at the closing windows (WP-1910,
+   :func:`_screen_plan`).
 
 **Scoring is a nested model comparison, not lowest Rwp.**  A class with fewer
 absences has more reflections and always fits at least as well, so Rwp ranks the
@@ -139,6 +141,7 @@ from ..schemas.indexing import (
 )
 from ..schemas.instrument import Instrument
 from ..schemas.pattern import PatternData, require_two_theta
+from ..schemas.plan import CLOSING_WINDOW_TOL
 from ..schemas.results import require_two_theta_grid
 from .fom import LINE_COINCIDENCE_RTOL, lattice_group
 from .workflow import (
@@ -986,6 +989,24 @@ def _screen_plan(instrument: Instrument | None = None):
     noise seeds; freed here, it is returned on 3 of 3, while an
     instrument-width line at the same position still refutes it.  A declared
     *peak* (``"ticks"``) is not background and stays held.
+
+    **It ends in a closing stage, because the absence test reads tails**
+    (WP-1910).  A declared stage cuts every peak where 2 % of its area is left
+    (``forward.WINDOW_AREA_TOL``), so past the cut the class's model is the
+    background alone, and :func:`_model_is_quiet` calls a window quiet that a
+    neighbour's tail fills in the data.  That residue refuted the *true* class:
+    on synthetic PbSO₄ (P n m a, 0.7 Å) at 10⁵ counts the forbidden (1 1 0)
+    read 3.6-4.6 σ over a model of 0.0, in a fit whose GoF was 1.07.  At the
+    closing windows (:data:`~rietx.schemas.plan.CLOSING_WINDOW_TOL`, within
+    0.1 σ of the uncut peak at every point on four real patterns) the class is
+    fitted at GoF 1.01 and stands.  WP-2002 left the stage out because a screen
+    returns a ranking and no refined value; the ranking reads the cut.
+
+    **A window the tail fills stays unread, even at 598 σ** (WP-1910).
+    Reading it against twice the calculated tail was built and taken out: with
+    the cell held 4·10⁻⁴ to 5·10⁻³ off, a neighbour stands beside its
+    calculated place, and the rule refuted the true class of corundum and of
+    the synthetic P 2₁/c where the screen had named it.
     """
     from ..model.components import COMPONENT_AGGREGATE
     from ..strategy.staged import RefinementPlan, Stage
@@ -995,9 +1016,8 @@ def _screen_plan(instrument: Instrument | None = None):
         paths += [f"instrument.extra_components.{i}.*"
                   for i, c in enumerate(instrument.extra_components or ())
                   if COMPONENT_AGGREGATE.get(c.kind) == "background"]
-    # one class's screen fit among several fitted alike: no closing stage
-    # (WP-2002, the sixth round's Q1 and Q2)
-    return RefinementPlan(stages=[Stage("bkg", paths)], closing_window_tol=None)
+    return RefinementPlan(stages=[Stage("bkg", paths)],
+                          closing_window_tol=CLOSING_WINDOW_TOL)
 
 
 def _with_background_width_humps(instrument: Instrument) -> Instrument:
@@ -1100,8 +1120,8 @@ def _prefit(data: PatternData, candidate: CellCandidate, instrument: Instrument,
     ref = Refinement(structure_from_candidate(candidate, space_group=symbol),
                      ins, history=False)
     # the prefit's answer is the cell and widths every class is then compared
-    # at, so it pays for no closing stage either (WP-2002, the sixth round's
-    # Q1 and Q2; the screen's own fits and the validation's run without one).
+    # at, so it pays for no closing stage (WP-2002, the sixth round's Q1 and
+    # Q2), unlike the class fits, whose tails the absence test reads.
     # Pawley, like the screen's own fits (WP-2062, ruled 2026-12-02).  On the
     # eleven screens WP-2076 settled the partition on, ten answered as under Le
     # Bail and the synthetic P 2₁/c started 0.5 % long abstains where Le Bail
@@ -1263,7 +1283,9 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     3750-point pattern), after **two** profile fits: the cell-free Pawley
     prefit and the shared one (a whole screen of the round-robin corundum over 3501 fitted
     points took 0.3 s, numpy, warm Apple-silicon Mac, 2026-12-02, as with the Le
-    Bail prefit; ``refine_cell=False`` skips the first).  ``max_classes`` caps it; the classes left
+    Bail prefit; ``refine_cell=False`` skips the first).  Those times precede
+    the class fits' closing stage (WP-1910), which makes a screen 1.4 to 4
+    times as long (119 s to 470 s on the lab PbSO₄ pattern's 130 fits).  ``max_classes`` caps it; the classes left
     unfitted are reported with ``screened=False`` and, because an unasked question
     must not read as a clean answer, :meth:`ExtinctionScreen.best_or_none` then
     abstains.
@@ -1612,8 +1634,8 @@ def _differing_positions(a: ExtinctionCandidate, b: ExtinctionCandidate
     Read off :attr:`~rietx.schemas.indexing.ExtinctionCandidate.tested_two_theta`
     at 1e-3° (WP-2076), because two classes can name different hkl at one
     position.  Sorted by 2θ, one reflection each.  These are the positions the
-    margin between the two rests on, so they are where counting longer would
-    separate them, and their count is the d of :func:`_decisive_margin`.
+    margin between the two rests on, so they are where a line, if one were
+    seen, would settle it, and their count is the d of :func:`_decisive_margin`.
     """
     seen = {}
     keys = []

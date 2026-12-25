@@ -2993,8 +2993,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the decisive margin, max(10, 2·ln N + d) with N the points fitted and d the "
             "tested positions where the two differ, the leading class may have no absence that is testable "
             "in this range, some classes may never have been fitted, or no class could "
-            "be screened at all. Counting longer at the positions where the leading "
-            "classes disagree, or widening the range, helps with the first two. Rwp is "
+            "be screened at all. A wider range or narrower peaks helps with the first two. "
+            "Counting longer helps only where a weak line may hide. Rwp is "
             "no guide, because it favours the class with more reflections."
         ),
     ),

@@ -12990,7 +12990,11 @@ ROWS: tuple[Row, ...] = (
                   "and the closing answer within 0.1 plain esd of the 5e-5 fixed point on FAP, "
                   "cpd-1a and NAC (0.008-0.019); LaB6 misses that by 0.908 esd on U from the "
                   "Gaussian-variance clamp, which moves U at any window (WP-1955); 1.05-2.05x the "
-                  "fit time (WP-2002, the sixth round's Q1 and Q2)")),
+                  "fit time (WP-2002, the sixth round's Q1 and Q2). The extinction screen's class "
+                  "fits end there too, since the absence test reads the tails: synthetic corundum "
+                  "at 1e6 counts refuted its true class under the 2 % cut and does not under "
+                  "this one (tests/test_extinction_counts.py, WP-1910). Counts that high are "
+                  "past those four patterns' own, where an error in sigma grows")),
     Row("rietx.schemas.plan.CORRELATION_GUARD", "constant", tier=2, value=0.98,
         evidence=("GSAS-II 5.8.4 lists pairs above max(0.95, 0.99 x the largest), so between 0.95 "
                   "and 0.99 (GSASIImath.py:143-147, docs/practice.md); FullProf's manual advises "
@@ -15346,9 +15350,11 @@ ROWS: tuple[Row, ...] = (
                  "(PR #939) once it listed them unranked."),
         approved="2026-10-21"),
     Row("EXTINCTION_SYMBOL_AMBIGUOUS.suggestion", "suggestion", tier=1, ambiguity=2, value=4,
-        evidence=("arithmetic: each names the measurement or rerun that would add the missing "
-                  "evidence for the reason given (counts at the disputed positions, range, a "
-                  "finished screen, the cell and wavelength); picks no class")),
+        evidence=("arithmetic: each names a measurement or rerun that can add evidence (range, "
+                  "narrower peaks, counts only where a line may hide, since an empty position "
+                  "moves the BIC by ln N at most, a finished screen, the cell and wavelength); "
+                  "the range and peaks text prints with every reason but a raised fit; picks no "
+                  "class")),
     Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("read export_loss.not_written: it passes on its caller's words, and "
                   "each caller has its own row (rietx.io.projects.*.from_structure and, "
