@@ -579,9 +579,9 @@ def test_a_tie_holds_its_source_where_the_dependents_ceiling_is(four_site_patter
     Without the window the dependent's own row holds it, inside the LM step
     (WP-1325, ``least_squares.tied_bound_inequalities``, which builds it only
     where the box does not already hold it), and the fit lands in the same
-    place.  Without either, the master reaches 0.6697, the dependent 0.3348,
-    and the first thing to notice is pydantic inside ``apply_to_models`` —
-    measured below, by disabling both on a copy of the same fit.
+    place.  Without either, the master reaches 0.6657 and the dependent 0.3329,
+    which the fit reports and the model does not hold (WP-2156) — measured
+    below, by disabling both on a copy of the same fit.
     """
     def run(*, window: bool, rows: bool = True) -> tuple[object, dict[str, float]]:
         structure, instrument = four_site_models(true=False)
@@ -625,9 +625,11 @@ def test_a_tie_holds_its_source_where_the_dependents_ceiling_is(four_site_patter
     assert rows[BISOS[1]] <= 0.33
     assert any(d.code == "CONSTRAINT_ACTIVE"
                and f"{BISOS[1]} bounds" in d.message for d in result.diagnostics)
-    with pytest.raises(ValueError, match=r"phases\.0\.atoms\.1\.biso=0\.33.*"
-                                         r"0\.5\u00b7phases\.0\.atoms\.0\.biso"):
-        run(window=False, rows=False)
+    result, rows = run(window=False, rows=False)
+    past = result.parameter(BISOS[1])
+    assert 0.332 < past.value < 0.336 and past.stderr is None
+    assert any(d.code == "PARAMETRIC_OUT_OF_RANGE" and d.where == [BISOS[1]]
+               and f"0.5·{BISOS[0]}" in d.message for d in result.diagnostics)
 
 
 # ------------------------------------------ a tie onto a coordinate DOF (1432)

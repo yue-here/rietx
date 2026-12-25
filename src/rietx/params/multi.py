@@ -1931,12 +1931,26 @@ class MultiParameterTable:
                                      f"[{e.lo / self._scale(h, path)}, "
                                      f"{e.hi / self._scale(h, path)}]")
                 writes.append((h, path, v))
+        touched = sorted({h for h, _, _ in writes})
+        before = {h: {e.path: e.value for e in self.tables[h].entries}
+                  for h in touched}
         for h, path, v in writes:
             self._entry(h, path).value = v
-            if record:
-                self.user_set.add((h, path))
-        for h in sorted({h for h, _, _ in writes}):
+        for h in touched:
             self.tables[h].refresh_ties()
+        if record:
+            try:
+                for h in touched:
+                    self._refuse_past_limits(h, before[h])
+            except ValueError:
+                # these tables are the refinement's own: a refused edit
+                # leaves them as they were
+                for h in touched:
+                    for e in self.tables[h].entries:
+                        e.value = before[h][e.path]
+                    self.tables[h].refresh_ties()
+                raise
+            self.user_set.update((h, path) for h, path, _ in writes)
         self.apply_to_models()
         self._rebuild_columns()
 
@@ -2342,6 +2356,9 @@ class MultiParameterTable:
                     "fixed now, so nothing was released")
         for _, h, t in where:
             self.tables[h].set_tie(t, None)
+            # what the tie left past a limit stays where the model has it
+            e = self._entry(h, t)
+            e.value = min(max(e.value, e.lo), e.hi)
         kept: dict[str, TieSpec] = {}
         for n, spec in self.user_ties.items():
             if n in hits:
@@ -2962,20 +2979,33 @@ class MultiParameterTable:
             h, p = held[0]
         return f"in pattern {h}, {self.tables[h].no_room(p)}"
 
-    def apply_to_models(self, solver: str | None = None) -> None:
-        """Each pattern's table into its own model copies.
+    def equation_targets(self, h: int) -> set[str]:
+        """The rows a declared parametric equation sets in pattern ``h``."""
+        return {r.target for r in (*self.parametric, *self.expressions)
+                if h in r.patterns}
 
-        A parametric or expression target the coefficients put past its own
-        bounds is written at the bound it crossed (``clamp``): the fit
-        finishes, and ``PARAMETRIC_OUT_OF_RANGE`` reports the value the
-        equation gave it, which this table keeps (WP-1325).  ``solver`` is
-        :meth:`ParameterTable.apply_to_models`'s.
-        """
-        for h, table in enumerate(self.tables):
-            targets = {r.target for r in (*self.parametric, *self.expressions)
-                       if h in r.patterns}
-            table.apply_to_models(self.structures[h], self.instruments[h],
-                                  clamp=targets, solver=solver)
+    def _refuse_past_limits(self, h: int, before: dict[str, float]) -> None:
+        """:meth:`ParameterTable.refuse_past_limits` for an edit of pattern
+        ``h``.  A declared equation's target is taken, as its start is: an
+        equation may cross a limit in some patterns, and
+        ``PARAMETRIC_OUT_OF_RANGE`` names them."""
+        table = self.tables[h]
+        taken = self.equation_targets(h)
+        for block in table.derived:
+            if taken.intersection(block.outputs):
+                taken.update(block.outputs)       # a cubic b and c beside a
+        table.refuse_past_limits({**before, **{
+            e.path: e.value for e in table.past_limits()
+            if e.path in taken or (e.tie is not None and any(
+                p in taken for p, _ in e.tie.terms))}})
+
+    def apply_to_models(self) -> None:
+        """Each pattern's table into its own model copies, a computed row past
+        its own bounds at the bound it crossed
+        (:meth:`ParameterTable.apply_to_models`)."""
+        for table, structure, instrument in zip(
+                self.tables, self.structures, self.instruments, strict=True):
+            table.apply_to_models(structure, instrument)
 
     def reframe_moments(self) -> list[str]:
         """:meth:`ParameterTable.reframe_moments` per pattern, at a stage start.

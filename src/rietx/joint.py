@@ -184,6 +184,7 @@ from .refine import (
     _overlap_group_rows,
     _parameter_row,
     _parent_strain_held_diagnostics,
+    _past_limit_diagnostics,
     _pawley_off_data_diagnostics,
     _peak_columns_flat_at_answer,
     _peak_only_instrument_path,
@@ -3678,7 +3679,7 @@ class JointRefinement:
                 stop_diag = _non_finite_diagnostic(stage.name, outcome)
                 if stop_diag is not None:
                     cell_runaway_diags.append(stop_diag)
-                self.mtable.apply_to_models(self._solver)
+                self.mtable.apply_to_models()
                 # the reset's hold is lifted by the next stage with the others
                 carried_hold = list(held) + reset_hold
                 # the record of the turn (#599), for the sites still held at the
@@ -4165,7 +4166,8 @@ class JointRefinement:
             models, outcome, weights, per_ycalc, per_ybkg)
         # what a parametric declaration did to each pattern's dependent that
         # no bound the solve saw could stop (WP-1325, FIT)
-        diagnostics = diagnostics + _parametric_range_diagnostics(mt)
+        diagnostics = (diagnostics + _parametric_range_diagnostics(mt)
+                       + _joint_past_limit_diagnostics(mt))
         # the paths a glob target matched and no equation can drive (WP-1965)
         diagnostics = diagnostics + _parametric_glob_diagnostics(mt)
         # the subset patterns that cannot see each equation's target: there the
@@ -5455,6 +5457,20 @@ def _parametric_range_diagnostics(mtable) -> list[Diagnostic]:
                         "polynomial's order, or declare a design basis that "
                         "stays inside the range.")))
     return out
+
+
+def _joint_past_limit_diagnostics(mtable) -> list[Diagnostic]:
+    """The single fit's finding for the caller's ties and formulas, a row the
+    patterns share once and bare (:func:`rietx.refine._past_limit_diagnostics`).
+    What a declared equation sets is :func:`_parametric_range_diagnostics`'."""
+    rows: dict[str, tuple] = {}
+    for h, table in enumerate(mtable.tables):
+        targets = mtable.equation_targets(h)
+        for e in table.past_limits():
+            if e.path not in targets:
+                name = e.path if _row_shared(mtable, e) else f"pattern.{h}.{e.path}"
+                rows.setdefault(name, (name, e, table))
+    return _past_limit_diagnostics(list(rows.values()))
 
 
 def _equation_rows(mtable) -> dict[str, list[str]]:

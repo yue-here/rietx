@@ -172,6 +172,11 @@ class DerivedBlock(ABC):
         """Declared dependence, bool (n_out, n_in): True where an output can
         move with an input anywhere in the map's domain."""
 
+    def follows_text(self, path: str) -> str:
+        """The formula output ``path`` is written from, as its caller wrote
+        it, or ``""`` for a map nobody wrote as text."""
+        return ""
+
 
 class ExpressionBlock(DerivedBlock):
     """A target set by an expression the user wrote (WP-1964).
@@ -209,6 +214,10 @@ class ExpressionBlock(DerivedBlock):
         self._names = tuple(self.variables)
         self._coeffs = np.array([1.0, *(c for _, c, _ in self.followers)])
         self._consts = np.array([0.0, *(k for _, _, k in self.followers)])
+
+    def follows_text(self, path: str) -> str:
+        return (self.expression.text if path == self.target
+                else f"{self.target} = {self.expression.text}")
 
     def _bindings(self, x) -> dict:
         return {**self.constants, **dict(zip(self._names, x, strict=True))}
