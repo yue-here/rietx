@@ -141,6 +141,13 @@ def _recorded(path: str, result: RefinementResult) -> str | None:
         from .refine import mode_fixed_path
         if mode_fixed_path(bare, result.mode):
             return f"a fit with mode={result.mode!r} keeps it fixed."
+    elif (phase := _PHASE.match(bare)) is not None and result.qpa is not None:
+        # a phase fitted by Pawley beside Rietveld ones (WP-2062)
+        from .refine import mode_fixed_path
+        ip, rows = int(phase.group(1)), result.qpa.phases
+        if (ip < len(rows) and rows[ip].name in result.qpa.structure_free_phases
+                and mode_fixed_path(bare, "pawley")):
+            return "its phase's intensities setting keeps it fixed."
     return None
 
 
