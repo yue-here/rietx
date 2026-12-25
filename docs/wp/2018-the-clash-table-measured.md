@@ -1138,6 +1138,12 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     limits round 5.6e-17 apart. That fit is left alone.
   - *Open:* past 128 free columns the default solver takes a row with equal limits and finishes, and a tied one
     reads `at_bound=False` with an esd, though its limits set it. Shown by lowering the cut; no real fit seen.
+    *Closed 2026-12-25:* the refusal by name now applies at every size. It is the answer the smaller fit
+    already gave. Past the cut, a Pawley fit of a synthetic fluorapatite pattern with 235 columns quoted
+    0.00011° for a zero shift whose limits were both 0, with `at_bound=True`. Settled by Claude under Rule 4,
+    *A new API* (a value the call cannot honour raises, naming the argument and the fix); the blind check
+    picked the same, over holding the row and over keeping it with no esd. A tied row whose two limits round
+    5.6e-17 apart still passes at any size.
   - *Manual:* `parameter-table.md` said no solver holds a tie with several sources, stale since WP-1325.
   - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch): parameter, tie, solver, interval, joint and
     series files with slow rows, 1893 passed, 1 xfailed; 19 more files that fit under trf, jointly or in series,

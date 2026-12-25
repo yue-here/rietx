@@ -286,6 +286,7 @@ from .schemas.structure import (
     needs_atoms,
 )
 from .strategy.calibration import settle_stage, settle_wavelength
+from .strategy.pinned_start import ScanTable
 from .strategy.refit import (
     RETIRED_FIT_KEYWORDS,
     _all_at_once,
@@ -5003,6 +5004,29 @@ class Refinement:
         if getattr(self, "_pins", ()):
             table.set_held(self._pins, True)
 
+    # what a profile's search asks of the fit it scans, a joint fit giving the
+    # same answers (``strategy.parameter_interval``, #1649)
+    def _scan_tables(self) -> list[ScanTable]:
+        """The parameter tables of the fit on hand: one, under its own names."""
+        return [ScanTable(self._working_table())]
+
+    def _profiled_statistics(self) -> Statistics:
+        """What a profile's χ² and its threshold are read off: the fit's own."""
+        return self.result_.statistics
+
+    def _numbering_since_fit(self) -> dict:
+        """The site DOF names the last fit's rows go by now
+        (:func:`~rietx.crystallography.twins.numbering_moves`)."""
+        live, answer = self._answer_covariance, self._answer or {}
+        began = answer.get("numbered_from") if live is None else live[1].numbered_from
+        return {} if began is None else numbering_moves(began, self.structure)
+
+    def _restarts_at_zero(self, path: str) -> bool:
+        """Whether a row is a step from where its own table build started."""
+        table = self._working_table()
+        return (path in table.anchored_dof_paths
+                or table._body_increment_kind(path) is not None)
+
     def _refuse_fixed_scan(self, paths: Iterable[str], what: str) -> None:
         """Refuse a trial asked to move a row the caller fixed (WP-2341, A9).
 
@@ -5014,11 +5038,7 @@ class Refinement:
         table = self._working_table()
         for path in paths:
             if table.held_by_setting(path):
-                raise ValueError(
-                    f"{path!r} is fixed by its refine setting (vary=False), so "
-                    f"{what} cannot move it.  ref.set_vary({path!r}, None) "
-                    "returns it to the plan, and ref.set_vary(path, True) "
-                    "refines it; fit again before asking.")
+                raise _fixed_scan_refusal(path, what)
 
     def _carry_into(self, ref: "Refinement") -> None:
         """Copy this working tree's declarations onto a fresh ``ref``."""
@@ -7493,8 +7513,8 @@ class Refinement:
 
     def profile_interval(self, data: PatternData, path: str, *,
                          level: float = PARAMETER_INTERVAL_LEVEL,
-                         max_refits: int = PARAMETER_INTERVAL_MAX_REFITS
-                         ) -> "ParameterInterval":
+                         max_refits: int = PARAMETER_INTERVAL_MAX_REFITS,
+                         cancel=None) -> "ParameterInterval":
         """The profile-likelihood interval for one parameter of the last fit.
 
         ``path`` is that parameter's dot-path, as the result's row names it.
@@ -7526,7 +7546,10 @@ class Refinement:
         out says so rather than guessing.  The answer
         (:class:`~rietx.schemas.interval.ParameterInterval`) carries every
         refit, and ``fit_is_minimum`` is ``False`` when one found χ² below the
-        fit's.
+        fit's.  ``cancel`` is a :class:`~rietx.optimize.cancel.CancelToken`, read
+        between residual evaluations as :meth:`fit`'s is: a stopped search raises
+        :class:`~rietx.optimize.cancel.RefinementCancelled` and leaves the fit as
+        it was.
 
         A moment angle the fit's covariance left out at a direction the
         symmetry fixes (``MOMENT_ANGLE_STATIONARY``, WP-1929) has no esd and
@@ -7549,7 +7572,7 @@ class Refinement:
         from .strategy.parameter_interval import profile_interval
 
         return profile_interval(self, data, path, level=level,
-                                max_refits=max_refits)
+                                max_refits=max_refits, cancel=cancel)
 
     @classmethod
     def from_node(cls, tree: RefinementTree, node_id: str, *,
@@ -15007,9 +15030,19 @@ def _uncorrected(stderr: float | None, esd_inflation: float | None) -> float | N
     return stderr / esd_inflation
 
 
+def _fixed_scan_refusal(path: str, what: str) -> ValueError:
+    """The refusal of a scan of a row the caller fixed (WP-2341, A9)."""
+    return ValueError(
+        f"{path!r} is fixed by its refine setting (vary=False), so "
+        f"{what} cannot move it.  ref.set_vary({path!r}, None) "
+        "returns it to the plan, and ref.set_vary(path, True) "
+        "refines it; fit again before asking.")
+
+
 @dataclasses.dataclass(frozen=True)
 class _ProfileRefit:
-    """What :meth:`Refinement.run_stage` returns on a statistics-only trial.
+    """What :meth:`Refinement.run_stage` returns on a statistics-only trial,
+    and what a joint fit's trial returns (``JointRefinement._run_refit``).
 
     A profile refit (``strategy.parameter_interval._walk``) reads the data's
     χ², the stage's status and the node it recorded, and nothing else of the
@@ -15022,14 +15055,15 @@ class _ProfileRefit:
     raises was an error point that ended its side; here it is measured.
 
     A fraction profile reads the weight fractions too, so ``fractions()``
-    forms them, without esds, when asked (WP-2017).
+    forms them, without esds, when asked (WP-2017).  A joint fit has no
+    fraction profile, and gives ``None``.
     """
 
     status: str
     statistics: Statistics
     stages: list[StageResult]
     node_id: str | None
-    fractions: Callable[[], QuantitativePhaseAnalysis | None]
+    fractions: Callable[[], QuantitativePhaseAnalysis | None] | None = None
 
 
 def _fractions_alone(model: AnyCompiledModel, table: ParameterTable,

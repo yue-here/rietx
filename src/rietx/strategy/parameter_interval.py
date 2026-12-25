@@ -1,4 +1,5 @@
-"""The profile interval behind :meth:`rietx.refine.Refinement.profile_interval`.
+"""The profile interval behind :meth:`rietx.refine.Refinement.profile_interval`
+and :meth:`rietx.joint.JointRefinement.profile_interval`.
 
 A refined parameter's esd is the curvature of χ² at the converged point, and
 read as an interval it is symmetric by construction.  On a bound it is no
@@ -66,6 +67,23 @@ Lorentzian width landed 0.36 esd (rms) from ±1.96, against 0.06 now and 0.06
 with every window at 0.1 %.  The price is a small bias where the pinned value
 adds a tail the fit's windows cut: 0.01 esd on a neutron pattern's Y at its floor.
 
+**A joint fit is profiled by the same search** (#1649).  What differs is asked
+of the fit: its tables (``_scan_tables``, one per pattern), a trial and its
+refit (``_trial``, ``_run_refit``), and the statistics the threshold is scaled
+from (``_profiled_statistics``).  The solve minimises S = Σ_h w_h·S_h over the
+patterns h, so Δχ² is S's rise, and the threshold is c·S/(N − P)·f² with f read
+on the residual the solve saw, √w_h·Δ/σ.  Those are the two factors a joint esd
+carries (``least_squares.run_multi_least_squares``), so on a quadratic profile
+the ends are the value ± √c esd here too.  With e² the covariance element of
+the row before its scale, Δχ² at the truth t is (v − t)²/e², whose mean over
+experiments is the row's own variance over e²: for J_h the rows of pattern h
+and g_h² its true variance per unit of its stated one, that is
+[A⁻¹BA⁻¹]/[A⁻¹], A = Σ w_h·J_hᵀJ_h and B = Σ w_h²·g_h²·J_hᵀJ_h (White, 1982,
+Econometrica 50, 1; Kent, 1982, Biometrika 69, 19).  One scale serves every row
+only where w_h·g_h² is the same in every pattern.  Elsewhere the esd and the
+interval are off together, and the manual's interval guide gives the measured
+coverage.
+
 **Read-only by construction**, as ``fraction_profile`` is: every refit runs on
 a branch (or on a copy of the models where the caller disabled history), with
 ``telemetry=False``, and the history's HEAD is put back.
@@ -83,10 +101,11 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Collection, Sequence
 
 from .._atom_paths import SEGMENT
 from .._writer import ProjectInUseError
-from ..crystallography.twins import carry_constraints, numbering_moves
+from ..crystallography.twins import carry_constraints
 from ..optimize.cancel import RefinementCancelled
 from ..optimize.lm import ProfileStop
 from ..schemas.interval import (
@@ -101,7 +120,7 @@ from ..schemas.interval import (
     ParameterIntervalPoint,
 )
 from .fraction_profile import data_chi2, head_restored
-from .pinned_start import pinned_start, shares_a_bound, tied_reach
+from .pinned_start import ScanTable, pinned_start, rows_of, shares_a_bound, tied_reach
 from .staged import BOUND_HIT_ESD_FRAC
 
 #: A moment's two angle DOFs (polar, azimuth): the paths whose interval walk
@@ -113,7 +132,7 @@ _MOMENT_ANGLE = re.compile(r"\.moment\.dof[12]$")
 _MOMENT_MODULUS = re.compile(rf"^(phases\.\d+)\.atoms\.{SEGMENT}\.moment\.dof0$")
 
 
-def _sign_is_unseen(table, path: str, free: set[str]) -> bool:
+def _sign_is_unseen(table, path: str, free: Collection[str]) -> bool:
     """Whether the data cannot tell this modulus from its negative (WP-2060).
 
     Two cases, each an identity of the model rather than a measurement.  A
@@ -187,7 +206,8 @@ def _stationary_half_width(result, path: str) -> float | None:
     return None
 
 
-def _pinned_turn(table, path: str, held: tuple[str, ...]) -> str | None:
+def _pinned_turn(tables: Sequence[ScanTable], path: str,
+                 held: tuple[str, ...]) -> str | None:
     """Why no refit of a pinned ``path`` can run, where the pin splits a turn.
 
     Pinning one rotation DOF of a body whose turn is free in all three
@@ -199,9 +219,14 @@ def _pinned_turn(table, path: str, held: tuple[str, ...]) -> str | None:
     ``held`` is what every refit holds besides the pin.  ``None`` where the
     pin leaves every turn whole.
     """
-    turns = table.free_turn_directions(without=(path, *held))
-    split = [f"rigid body {name!r} free to turn in {free} of its {k} directions"
-             for name, free, k in turns.values() if free not in (0, 1, k)]
+    fixed = {path, *held}
+    # a body every pattern shares is one line, whatever number of tables hold it
+    split = list(dict.fromkeys(
+        f"rigid body {name!r} free to turn in {free} of its {k} directions"
+        for t in tables
+        for name, free, k in t.table.free_turn_directions(
+            without=[p for p in t.table.free_paths if t.name(p) in fixed]).values()
+        if free not in (0, 1, k)))
     if not split:
         return None
     return (f"RIGID_BODY_PARTIAL_TURN: pinning {path} leaves "
@@ -251,11 +276,9 @@ def _named_here(refinement, result, path: str) -> tuple[str | None, list[str]]:
     held in every refit.  A step returned to in the history has no stage record;
     what its fit held is on the answer drawn for it, under the refits' names.
     """
-    live, answer = refinement._answer_covariance, refinement._answer or {}
-    began = answer.get("numbered_from") if live is None else live[1].numbered_from
-    moves = {} if began is None else numbering_moves(began, refinement.structure)
+    moves = refinement._numbering_since_fit()
     if result.stages is None:
-        held = list(answer.get("held", ()))
+        held = list((refinement._answer or {}).get("held", ()))
     else:
         held = list(result.stages[-1].held) if result.stages else []
         held = carry_constraints(moves, holds=held)[0]
@@ -536,9 +559,10 @@ def profile_interval(refinement, data, path: str, *,
                      record: bool = True, cancel=None) -> ParameterInterval:
     """Pin ``path`` outward from the fit on each open side, refit, solve for the ends.
 
-    See :meth:`rietx.refine.Refinement.profile_interval`, which is this with
-    ``record`` and ``cancel`` at their defaults.  ``record=False`` and a token
-    are :func:`attach_stationary_intervals`' (:func:`_walk` says what each does).
+    See :meth:`rietx.refine.Refinement.profile_interval` and
+    :meth:`rietx.joint.JointRefinement.profile_interval`, which are this.
+    ``record=False`` is :func:`attach_stationary_intervals`' and a joint fit's,
+    which keeps no history (:func:`_walk` says what it does).
     """
     result = refinement.result_
     if result is None:
@@ -567,12 +591,14 @@ def profile_interval(refinement, data, path: str, *,
             f"{path!r} has no esd from the last fit, so there is no scale to step "
             "the profile in: the residual does not move along it, and a "
             "direction the data does not see has no interval")
-    table = refinement._working_table()
-    entry = next((e for e in table.entries if e.path == here), None)
-    if entry is None:
+    tables = refinement._scan_tables()
+    placed = rows_of(tables, here)
+    if not placed:
         raise ValueError(f"{path!r} was in the last fit and is not in the model "
                          "now; fit again before profiling it")
-    lo, hi = float(entry.lo), float(entry.hi)
+    # a row several patterns share stops at the nearest of their limits
+    lo = max(float(e.lo) / t.unit(e.path) for t, e in placed)
+    hi = min(float(e.hi) / t.unit(e.path) for t, e in placed)
     # A moment angle repeats every 2π, so half a turn either side covers every
     # direction it can point in.  A side still under the threshold there has
     # no end, and walking on only doubles out to absurd angles (measured: a
@@ -596,8 +622,11 @@ def profile_interval(refinement, data, path: str, *,
     # On a floor, the open side is m > 0, the principal chart's
     # (``canonical_dofs``).
     on_floor = False
+    refined = {p.path for p in result.parameters if p.vary}
+    first, entry = placed[0]
     if row.at_bound is not True and _sign_is_unseen(
-            table, path, {p.path for p in result.parameters if p.vary}):
+            first.table, entry.path,
+            {e.path for e in first.table.entries if first.name(e.path) in refined}):
         on_floor = abs(row.value) <= BOUND_HIT_ESD_FRAC * row.stderr
         if on_floor or row.value > 0.0:
             lo = max(lo, 0.0)
@@ -609,7 +638,7 @@ def profile_interval(refinement, data, path: str, *,
                else None)
     one_sided = bounded is not None or on_floor
     quantile = interval_quantile(level, one_sided)
-    stats = result.statistics
+    stats = refinement._profiled_statistics()
     inflation = stats.esd_inflation if stats.esd_inflation is not None else 1.0
     cut = quantile * stats.chi2 * inflation ** 2
     chi2_fit = data_chi2(stats)
@@ -623,16 +652,16 @@ def profile_interval(refinement, data, path: str, *,
         ends[side] = (end, "bound")
     # what the fit's answer stage held, kept held by every refit
     frozen = tuple(p for p in held if p != here)
-    split_turn = _pinned_turn(table, here, frozen)
+    split_turn = _pinned_turn(tables, here, frozen)
     # the limit its ties leave the row, where that is nearer than its own.  The
     # solver stops a tied row a rounding inside its bound, so the fit can stand
     # that much past the limit read here, and is then on it
     limits = {-1: lo, 1: hi}
-    shares = shares_a_bound(table, here)
+    shares = shares_a_bound(tables, here)
     for sign in (-1, 1):
         if sign in ends or not shares:
             continue
-        move = max(sign * tied_reach(table, here, sign, unit=step, held=frozen), 0.0)
+        move = max(sign * tied_reach(tables, here, sign, unit=step, held=frozen), 0.0)
         if move < sign * (limits[sign] - row.value):
             limits[sign] = row.value + sign * move
             half_turn.discard(sign)
@@ -645,9 +674,7 @@ def profile_interval(refinement, data, path: str, *,
                                record=record, cancel=cancel,
                                limit_stop="period" if sign in half_turn else "bound",
                                frozen=frozen, split_turn=split_turn,
-                               displacement=(here in table.anchored_dof_paths
-                                             or table._body_increment_kind(here)
-                                             is not None),
+                               displacement=refinement._restarts_at_zero(here),
                                esd=({p.path: p.stderr for p in result.parameters}
                                     if shares else None))
 

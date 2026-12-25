@@ -292,15 +292,15 @@ def _unfitted():
 
 def test_the_reach_of_a_pin_is_what_the_others_leave_it():
     ref, path, ca = _unfitted()
-    table = ref._working_table()
+    tables = ref._scan_tables()
     # up to a full site, with Zn and Ca both at 0.  Down there is no tied limit
     # but Zn's own max, which nobody set
-    assert tied_reach(table, path, 1, unit=0.01) == pytest.approx(0.66, abs=1e-8)
-    assert tied_reach(table, path, -1, unit=0.01) == -np.inf
+    assert tied_reach(tables, path, 1, unit=0.01) == pytest.approx(0.66, abs=1e-8)
+    assert tied_reach(tables, path, -1, unit=0.01) == -np.inf
     # with Ca kept fixed, Zn alone gives way
-    assert tied_reach(table, path, 1, unit=0.01, held=[ca]) == pytest.approx(0.33, abs=1e-8)
+    assert tied_reach(tables, path, 1, unit=0.01, held=[ca]) == pytest.approx(0.33, abs=1e-8)
     # a row in no tie has none
-    assert tied_reach(table, "phases.0.scale", 1, unit=1.0) == np.inf
+    assert tied_reach(tables, "phases.0.scale", 1, unit=1.0) == np.inf
 
 
 def test_a_pins_neighbours_move_only_where_a_limit_needs_them_to():
@@ -657,8 +657,12 @@ def test_an_edit_past_a_shared_limit_is_refused():
     assert ref.structure.phases[0].atoms[0].occ.value == 0.5
 
 
-@pytest.mark.parametrize("solver", ["lm", "trf"])
-def test_a_free_row_with_no_room_is_refused_by_name(solver):
+@pytest.mark.parametrize(("solver", "exact"), [("lm", None), ("lm", 1), ("trf", None)])
+def test_a_free_row_with_no_room_is_refused_by_name(solver, exact, monkeypatch):
+    """At every size: past ``BVLS_MAX_COLUMNS`` columns, here lowered to 1, the
+    step takes equal limits, and the row came back as a refined one."""
+    if exact is not None:
+        monkeypatch.setattr("rietx.optimize.lm.BVLS_MAX_COLUMNS", exact)
     data = _counted()
     # a full site of Zr, and the stage frees Ca without it
     ref, plan = _sum_to_one((1.0, 0.0, 0.0), solver, (2,))

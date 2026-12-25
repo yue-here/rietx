@@ -1,4 +1,5 @@
-"""``Refinement.profile_interval()`` result schemas and constants (WP-1929).
+"""The result schemas and constants of ``profile_interval``, a verb of
+``Refinement`` and ``JointRefinement`` (WP-1929, #1649).
 
 A row on its bound keeps its value and its marginal esd and is flagged
 (``RefinedParameter.at_bound``), but a Wald esd is not a confidence interval
@@ -100,9 +101,9 @@ class ParameterIntervalPoint(Base):
     many refits the value took to settle
     (its χ² stopped falling), and ``status`` and ``node_id``
     belong to the one that reached ``chi2``; ``node_id`` is ``None`` where the
-    refits recorded no node: the caller disabled history, or the interval is
-    one a fit computed unasked (``RefinedParameter.interval``, WP-2002).  A
-    refit that raised records ``error``, and the
+    refits recorded no node: the caller disabled history, the fit is joint and
+    keeps none, or the interval is one a fit computed unasked
+    (``RefinedParameter.interval``, WP-2002).  A refit that raised records ``error``, and the
     numbers stay ``None`` when it was the first.
     """
 

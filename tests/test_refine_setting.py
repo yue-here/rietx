@@ -548,6 +548,34 @@ def test_a_trial_refuses_to_move_a_row_the_caller_fixed(data):
     assert (ref.instrument, ref._free_paths) == before
 
 
+def test_a_verify_trial_names_a_glob_whose_every_match_the_caller_fixed(data):
+    """The glob freed nothing and the outcome read as a trial that gained
+    nothing (``+0.00%; rolled back``).  A glob with a row left to free stays
+    silent about the fixed one, as a plan's glob does."""
+    from rietx.report import predict_then_verify
+
+    ref = _ref()
+    ref.fit(data, plan=PLAN, telemetry=False)
+    biso, cell = "phases.*.atoms.*.biso", "phases.*.cell.*"
+
+    def reason(*globs):
+        return predict_then_verify(ref, data, rx.SuggestedAction(
+            kind="refine_biso", confidence=0.9, rationale="test",
+            parameter_paths=list(globs)))
+
+    ref.set_vary("phases.0.atoms.0.biso", False)
+    assert biso not in reason(biso).reason
+    ref.set_vary(biso, False)
+    out = reason(biso)
+    assert (out.accepted, out.observed_delta_chi2, out.comparison) == (False, 0.0, None)
+    assert out.reason.startswith(f"nothing was freed, so no trial ran: {biso}: every match "
+                                 "is held (fixed by its refine setting (vary=False)")
+    out = reason(cell, biso)
+    assert out.reason.startswith("χ² ") and f"; {biso}: every match is held" in out.reason
+    out = reason("phases.*.preferred_orientation.r")
+    assert "no parameter in this model matches it" in out.reason
+
+
 def test_suggest_offers_no_row_the_caller_fixed(data):
     """``suggest`` asks what to free next, so a row the caller fixed is no
     candidate: its probe would skip the held row and score it unfreed."""

@@ -1138,6 +1138,12 @@ def _std_fields(body: list[str], p: Path) -> tuple[list[float], list[int]]:
     value that is not a number, is refused naming the record and columns.
     Returns the values and, beside them, each field's counter number with a
     blank or zero read as one, as the manual does.
+
+    **What this cannot see** is a value written out of its six characters.
+    ``' 1234567'`` is counter 1 and value 234567, a legal field character for
+    character.  A digit of 2 to 9 that spills into a counter number raises the
+    counter, which :func:`_std_counter_diagnostic` reports; a 0 or a 1 is
+    silent.  No real file is known to hold one (WP-2367).
     """
     out: list[float] = []
     counters: list[int] = []

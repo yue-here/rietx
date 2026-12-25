@@ -1353,21 +1353,18 @@ def _feasible_start(x0: np.ndarray, lo: np.ndarray, hi: np.ndarray,
     return np.clip(x0, lo + 1e-12, hi - 1e-12)
 
 
-def _refuse_no_room(x0: np.ndarray, lo: np.ndarray, hi: np.ndarray, solver: str,
-                    stage: str, paths: list[str], why) -> None:
+def _refuse_no_room(x0: np.ndarray, lo: np.ndarray, hi: np.ndarray, stage: str,
+                    paths: list[str], why) -> None:
     """Refuse a free row whose bounds leave it one value, naming it.
 
     Both drivers refused such a row in scipy's words, which name no parameter
     ("Each lower bound must be strictly less than each upper bound").  The test
-    is theirs, so no fit that ran is refused here: a start TRF's nudge put
-    outside (:func:`_feasible_start`), and equal bounds, except under LM past
-    :data:`~.lm.BVLS_MAX_COLUMNS` columns, where the step takes them.
+    is theirs: a start TRF's nudge put outside (:func:`_feasible_start`), and
+    equal bounds.  LM's step past :data:`~.lm.BVLS_MAX_COLUMNS` columns takes
+    equal bounds, and the result gave the row an esd though its limits had set
+    it, so the refusal holds at every size (WP-2018).
     ``why(path)`` is the table's account (:meth:`ParameterTable.no_room`).
     """
-    from . import lm as lm_mod
-
-    if solver == "lm" and len(x0) > lm_mod.BVLS_MAX_COLUMNS:
-        return
     n = len(paths)
     stuck = np.flatnonzero((lo[:n] >= hi[:n]) | (x0[:n] < lo[:n]))
     if len(stuck):
@@ -5181,7 +5178,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
         hi = np.concatenate([hi, phi])
     n_aux = len(x0) - n_table
     x0 = _feasible_start(x0, lo, hi, solver)
-    _refuse_no_room(x0, lo, hi, solver, stage, table.free_paths, table.no_room)
+    _refuse_no_room(x0, lo, hi, stage, table.free_paths, table.no_room)
 
     r0 = residual(x0)
     # invariant 2: whatever built the columns, the residual is fp64 on host —
@@ -5739,7 +5736,8 @@ def run_multi_least_squares(models: list[CompiledModel],
                             solver: str = DEFAULT_SOLVER,
                             events=None, stage: str = "",
                             cancel=None,
-                            shift_tol: float | None = None
+                            shift_tol: float | None = None,
+                            profile_stop: "lm_mod.ProfileStop | None" = None
                             ) -> LSQOutcome:
     """Joint solve of several patterns stacked into one residual (WP-0308).
 
@@ -5784,7 +5782,8 @@ def run_multi_least_squares(models: list[CompiledModel],
     its ``cost`` and its ``values`` are the joint solve's, aligned with
     ``mtable.free_paths``.  ``shift_tol`` is
     :func:`run_least_squares`' own too (WP-2317), the shift read on the joint
-    columns.
+    columns.  So is ``profile_stop``, read on the stacked χ² as the solve
+    weights it, Σ w_h·S_h.
 
     The stacked Jacobian is held one of two ways (WP-1325), chosen by
     :func:`.blocked.choose_layout` and recorded on
@@ -5848,7 +5847,7 @@ def run_multi_least_squares(models: list[CompiledModel],
         lo = np.concatenate([lo, *[b[0] for b in bounds]])
         hi = np.concatenate([hi, *[b[1] for b in bounds]])
     x0 = _feasible_start(x0, lo, hi, solver)
-    _refuse_no_room(x0, lo, hi, solver, stage, mtable.free_paths, mtable.no_room)
+    _refuse_no_room(x0, lo, hi, stage, mtable.free_paths, mtable.no_room)
     r0 = residual(x0)
     require_fp64(r0, "least-squares residual")
     cost0 = 0.5 * float(r0 @ r0)
@@ -5897,7 +5896,9 @@ def run_multi_least_squares(models: list[CompiledModel],
                                       mtable, x0[:n_table], lo[:n_table],
                                       hi[:n_table]), n_aux),
                               events=events, stage=stage, track=tracker, table=mtable,
-                              cancel=cancel, shift_tol=shift_tol)
+                              cancel=cancel, shift_tol=shift_tol,
+                              profile_stop=(None if profile_stop is None else
+                                            replace(profile_stop, n_data=n_data_total)))
         else:
             with lapack.scipy_trf():
                 res = least_squares(residual, x0, jac=jacobian, bounds=(lo, hi),

@@ -101,6 +101,8 @@ goes red with the filter removed.
 - [x] Rewrite the joint scan recipe around the verb that keeps a row fixed, and run it.
   The recipe is `guides/scan.md`, run by `examples/guides/scan.py`, and
   `reference/joint.md` § Profile scan links it. (Split from the task above, 2026-12-21.)
+- [x] Issue #1649 item 1: `profile_interval` on a joint fit, behind the single fit's
+  search. (Added and done 2026-12-25.)
 - [x] Issue #2562: `refine_joint` takes `staged=` and drops it. Pass it on, find any other
   public argument that is dropped, and add the test that sees one. (Added 2026-12-23.)
 
@@ -130,9 +132,10 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
   answer's window fraction) and a plan stage covers the rest (Non-goals).
 - A history (`checkout`, nodes): a Non-goal; `parameters()` carries `held` and `user`
   ties, and the stages carry `blocked_by_hold`, in its place.
-- `profile_interval`: the Goal names it, but no task does, and a joint profile refits the
+- `profile_interval` (*superseded 2026-12-25: built, #1649 item 1*): the Goal names it, but no task does, and a joint profile refits the
   whole stack per point. Filed as a follow-up issue.
-- `remove_variable`: a variable lives in every pattern's table, which cannot drop a row
+- `remove_variable` (*superseded 2026-12-25: built, with `untie` of a formula, #1649
+  item 2*): a variable lives in every pattern's table, which cannot drop a row
   without a rebuild; no task asks for it. The same limit makes `untie` refuse a formula
   tie (the follow-up issue covers both).
 - GSAS-II's "Copy flags" across patterns: a bare glob already reaches every pattern's
@@ -150,6 +153,55 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 - WP-1325 (the joint path), WP-1435 (the hold), WP-1070 (user ties), WP-2081.
 
 ## Handover log
+
+- **2026-12-25 (the interval)** — A joint fit can now give the refined range of one parameter,
+  shared or a pattern's own. Issue #1649 item 1, by a ghostshift runner, on branch
+  `joint-interval-1225`, stacked on `joint-untie-1225` with `refit-scatter-1225` merged in.
+  - *Done.* One search serves both fits. `strategy/parameter_interval.py` asks the fit for its
+    tables, a trial, a refit and the statistics its threshold is scaled from, and
+    `JointRefinement` answers. A refit runs on the fit's own peak windows, σ and weights.
+    `profile_interval` takes `cancel=` on both fits.
+  - *Settled by Claude, with a blind check agreeing on all six.* The threshold is scaled by
+    χ²_red·f² of the weighted sum the solve minimises, as the joint esd is (Rule 5,
+    Convention). The esd keeps its one scale. No diagnostic for unequal patterns, since each
+    pattern's χ²_red is on the result. A refit holds what the fit held (WP-2018 Q8). `node_id`
+    is `None`.
+  - *Measured* (Windows, Python 3.12, `[dev]`; `2103-measure/interval_coverage.py`, 100 seeds a
+    case). The 95 % interval held the truth for 97 % of interior rows with right σ, 99 % with the
+    X-ray σ halved, 97 % with that balanced by weights, and 94 % at weights (1, 4), where the
+    oxygen x fell to 87 %. A width with its truth on the floor of 0: 99-100 %, and 99 % with
+    the truth one esd above it. Predicted by the sandwich and found, sd of (value − truth)/esd
+    for the oxygen x: 0.60 and 0.55 with the X-ray σ halved, 1.17 and 1.24 at weights (1, 4).
+    20 refits and 1.0-1.1 s for a two-sided interval, 14 parameters and 4000 points. A single
+    fit's two intervals are bit-identical to the base's.
+  - *Not built.* A joint fit computes no interval unasked beside a moment angle. That is Mike's.
+  - *Gates.* Joint, multi, comparison, interval, window, limits, bounds and example files with slow
+    rows: 1059 passed, 9 xfailed, 2 failed. Tree-wide, manual, audit, skill, QPA, moment and
+    rigid files, fast rows: 2783 passed, 69 skipped, 5 failed. All seven were fixed and passed on
+    a rerun. One was not this change's: `_lebail_at_cap` (`refit-scatter-1225`) had no row
+    in `joint.DIAGNOSTIC_SCOPES`, added here. Not run: the full suite. The printout is unchanged
+    against the base. Sphinx `-W -E`, ruff, Vale and CI's delta checks are clean.
+  - *Next.* Nothing here. Whether the joint esd should take a scale per parameter is written up
+    for Yue, with a pick of no change.
+
+- **2026-12-25** — A joint fit can now take back a formula tie and a named variable, as a
+  single fit can. Before, the caller had to build the fit again. Issue #1649 item 2, by a
+  ghostshift runner, on branch `joint-untie-1225`. Item 1, a joint profile interval, is open.
+  - *Done.* No table is rebuilt. `ParameterTable.remove_expression` drops the formula's block
+    and gives each follower (a cubic `b` and `c`) the tie it had, and `remove_parameter` drops
+    the variable's row. A fit after both equals, bit for bit, the fit of an object built
+    afresh at the same values
+    (`test_untie_releases_a_formula_and_the_symmetry_ties_come_back`).
+  - *Done.* An `untie` the column build refuses now puts every table back. A row set
+    `vary=False`, given a formula and released, can be freed again: the formula had left a
+    second hold on it that nothing cleared.
+  - *The joint fit's own refusal.* A variable that a parametric equation reads stays, since
+    the equation lasts as long as the fit.
+  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch; the whole branch): joint, multi, tie,
+    variable, suggest, solver-bound and GSAS reader files with slow rows, 2766 passed, 195 skipped,
+    2 xfailed. Tree-wide, report, solver and Pawley files, fast rows: 4645 passed, 8 skipped, 1 xfailed
+    and 1 failed, the joint page 15 characters over its size cap. It was cut, and the manual, docs and
+    skill files then gave 381 passed, 1 skipped. The printout is unchanged against the stack.
 
 - **2026-12-23** — This WP is closed. Asking the one-call joint fit to refine everything at
   once now does that. Before, it accepted the request and refined in stages without a word.

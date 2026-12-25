@@ -515,9 +515,9 @@ Each side steps out by 1, 2, 4, … esd until χ² passes the threshold, then so
 A side that reaches the parameter's own limit first reports the limit as its end.
 A tied dependent's limits count too: with three occupancies tied to fill one site, a species cannot rise past the point where the others are at their floors.
 A formula's limits count where it is linear in what moves, and a side that breaks any other formula's limit stops on `"error"`.
-Each pinned value is refitted until its χ² stops falling, up to four times, because a refit whose peaks outgrow the fit's windows is solved again on wider ones.
+Each pinned value is refitted until its χ² stops falling, because a refit whose peaks outgrow the fit's windows is solved again on wider ones.
 `max_refits` caps each side at {{ PARAMETER_INTERVAL_MAX_REFITS }} refits by default.
-Every refit runs on a branch, so the working state, `Refinement.result_` and the history's head are left as they were.
+Every refit runs on a branch, so the working state and `Refinement.result_` are left as they were.
 A fit must have run, and the path must have been free in it; a tied, locked or fixed path is refused with the reason.
 
 | Field | Holds |
@@ -546,7 +546,7 @@ A fit must have run, and the path must have been free in it; a tied, locked or f
 | `ParameterIntervalPoint.delta_chi2` | its distance above `ParameterInterval.chi2_fit`, negative below it |
 | `ParameterIntervalPoint.status` | how the refit's stage ended |
 | `ParameterIntervalPoint.error` | why a refit raised |
-| `ParameterIntervalPoint.node_id` | the history node the refit recorded, and `None` where it recorded none: history disabled, or an interval the fit computed itself |
+| `ParameterIntervalPoint.node_id` | the history node the refit recorded, and `None` where it recorded none: history disabled, a joint fit, or an interval the fit computed itself |
 
 | Stop | Means |
 |---|---|

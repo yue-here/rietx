@@ -2222,8 +2222,7 @@ class MultiParameterTable:
         once in each pattern's table, as a parametric expression is installed.
         A displacement from where the fit began (a site DOF, a rigid-body
         increment) is refused, since no formula sets it absolutely.  Checked
-        whole before any table is written, because a table cannot take a
-        formula back (:meth:`untie` refuses one).
+        whole before any table is written.
         """
         if not isinstance(text, str):
             raise TypeError(f"expression must be text, got {type(text).__name__}")
@@ -2289,12 +2288,13 @@ class MultiParameterTable:
                                  f"[{e.lo:g}, {e.hi:g}]; loosen that bound or set "
                                  "the variables nearer")
         # the table's own refusals (a follower reading the target beside
-        # another source) are asked of a copy of every table first, because a
-        # table cannot take a formula back
+        # another source) are asked of a copy of every table first, so a
+        # refusal leaves every table as it was
         for live in (False, True):
             for h, t in where:
                 table = self.tables[h] if live else copy.deepcopy(self.tables[h])
-                held = table.entries[table._paths[t]].held
+                # ``Declaration.held``'s mark; a setting of False needs no lift
+                held = self._entry(h, t).held and not table.held_by_setting(t)
                 if held:
                     table.set_held([t], False)
                 table.add_expression(t, expr,
@@ -2307,7 +2307,7 @@ class MultiParameterTable:
         return target
 
     def untie(self, path_globs: list[str] | str) -> list[str]:
-        """Release the caller's linear ties; returns the joint names released.
+        """Release the caller's ties; returns the joint names released.
 
         Globs match the declared ties only, so symmetry and a parametric
         equation are never reached: a declared name by its joint name or its
@@ -2315,8 +2315,7 @@ class MultiParameterTable:
         pattern in the patterns a ``pattern.<h>.`` glob names (the others keep
         theirs, declared scoped).  A literal that is not a user tie is
         refused with the reason, and nothing is released unless all is.  An untied row comes back **fixed** at the
-        value its tie last gave it.  A formula tie is refused: a joint fit's
-        tables cannot take a formula back, so build the fit again without it.
+        value its tie last gave it.
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
 
@@ -2347,24 +2346,26 @@ class MultiParameterTable:
             raise ValueError(f"{glob!r} is not tied by this refinement; a tie "
                              "symmetry or a parametric equation holds is not "
                              "the caller's to release")
-        formula = [n for n in (*hits, *part) if self.user_ties[n].expression is not None]
-        if formula:
-            raise ValueError(
-                f"{formula[0]!r} follows a formula, which a joint fit's tables "
-                "cannot take back; build the JointRefinement again "
-                "without that tie")
         where = [(n, h, t) for n in hits for h, t in self.places(n, every=True)]
         where += [(n, h, n) for n, hs in part.items() for h in hs]
+        formula = {n for n in (*hits, *part) if self.user_ties[n].expression is not None}
         for n, h, t in where:
-            if self._entry(h, t).locked:
+            if n not in formula and self._entry(h, t).locked:
                 raise ValueError(
                     f"cannot untie {n!r}: its row in pattern {h} is structurally "
                     "fixed now, so nothing was released")
-        for _, h, t in where:
-            self.tables[h].set_tie(t, None)
+        before = {h: copy.deepcopy(self.tables[h]) for h in {h for _, h, _ in where}}
+        held = {h: table.model_values() for h, table in before.items()}
+        for n, h, t in where:
+            if n in formula:
+                self.tables[h].remove_expression(t)
+            else:
+                self.tables[h].set_tie(t, None)
             # what the tie left past a limit stays where the model has it
             e = self._entry(h, t)
-            e.value = min(max(e.value, e.lo), e.hi)
+            if e.value != held[h][t]:
+                e.value = held[h][t]
+                self.tables[h].refresh_ties()
         kept: dict[str, TieSpec] = {}
         for n, spec in self.user_ties.items():
             if n in hits:
@@ -2375,11 +2376,60 @@ class MultiParameterTable:
                             if h not in part[n])
             else:
                 kept[n] = spec
+        if released:
+            try:
+                self._rebuild_columns()
+            except ValueError:
+                # a free column of the last fit's is refused without the tie
+                for h, table in before.items():
+                    self.tables[h] = table
+                self._rebuild_columns()
+                raise
+            self.apply_to_models()
         self.user_ties.clear()
         self.user_ties.update(kept)
-        if released:
-            self._rebuild_columns()
         return released
+
+    def remove_variable(self, name: str) -> str:
+        """Drop ``vars.<name>`` from every table; returns its path.
+
+        ``Refinement.remove_variable``'s refusals: a name never declared, and a
+        variable something follows, naming what does.  Here that is a caller's
+        tie or an expression equation, which holds for the life of the fit.  A
+        tie whose target is the variable goes with it.
+        """
+        path = f"vars.{name}"
+        coefficients = {p: r.name for r in self.parametric for p in r.paths}
+        if path in coefficients:
+            raise ValueError(f"{path!r} is a coefficient of the parametric equation "
+                             f"{coefficients[path]!r}, not a variable")
+        declared = sorted({e.path for t in self.tables for e in t.entries
+                           if is_variable_path(e.path)} - set(coefficients))
+        if path not in declared:
+            raise ValueError(f"no variable named {name!r}; declared: "
+                             f"{[p[len('vars.'):] for p in declared] or 'none'}")
+        if equations := [r.name for r in self.expressions if path in r.paths]:
+            raise ValueError(
+                f"{path!r} is read by the parametric equation {equations[0]!r}, which "
+                "this fit was built with; construct the JointRefinement again "
+                "without that equation")
+        dependents = sorted(t for t, spec in self.user_ties.items()
+                            if path in map(_unscoped, spec.sources))
+        if dependents:
+            raise ValueError(
+                f"{path!r} still has {len(dependents)} dependent(s) "
+                f"({', '.join(dependents[:5])}{'…' if len(dependents) > 5 else ''}); "
+                "untie them first, or the ties would be left naming a parameter "
+                "that no longer exists")
+        if own := [t for t in self.user_ties if _unscoped(t) == path]:
+            self.untie(own)
+        for table in self.tables:
+            if path in table._paths:      # a variable per pattern may skip one
+                table.remove_parameter(path)
+        self._fixed_variables.discard(path)
+        self.user_set = {place for place in self.user_set if place[1] != path}
+        self._rebuild_columns()
+        return path
 
     def add_variable(self, name: str, param: Parameter) -> str:
         """Add ``vars.<name>`` to every table, a column of the caller's own.

@@ -6,6 +6,7 @@ Fix the parameter with `JointRefinement.set_vary`, set it to each grid value in 
 A scan shows the shape of χ² along one parameter: where its minimum is, how fast it rises, and whether it rises the same on both sides.
 It is worth its cost for a parameter that is poorly determined for a physical reason, such as an antisite fraction between two elements whose scattering lengths barely differ.
 An esd comes from the curvature at the answer alone, and a scan checks that curvature against the data.
+For the range alone, call `JointRefinement.profile_interval` ([How to quote a parameter that ended on its bound](interval.md#profile-a-joint-fit)).
 
 ## Fit, then refit
 
@@ -65,7 +66,7 @@ B(O) = 0.3678 Å²  rise 3.99
 The value is where the curve is lowest, and the 1σ range is where the rise is below 1.
 On a parabola the rise is 1 at one esd and 4 at two.
 This curve is close to one, so the esd of B(O) describes the data well.
-If a curve rises faster on one side, quote the range read off the curve instead of the esd.
+If a curve rises faster on one side, quote the range from `JointRefinement.profile_interval` instead of the esd.
 
 The pooled χ² counts every pattern at weight 1.
 For a fit with `weights`, build the curve and its unit from `RefinementResult.patterns` instead: sum `PatternResult.weight` times each pattern's own whole χ².
