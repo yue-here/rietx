@@ -136,14 +136,16 @@ PURPOSES: dict[str, Purpose] = {
                  "phases.*.atoms.*.adp.*", *_ATOM_DRIVERS,
                  "phases.*.extinction", "phases.*.preferred_orientation.*",
                  "phases.*.texture.*", "instrument.background.*", "instrument.polarization",
-                 "instrument.geometry.surface_roughness.*"),
+                 "instrument.geometry.surface_roughness.*", "instrument.extra_components.*"),
         why=("A moment is measured against the nuclear intensity through the phase scale "
              "the two share (Halpern & Johnson 1939, Phys. Rev. 55, 898), so every term "
              "that sets the nuclear intensity the scale is read from moves it, as under "
              "qpa: the coordinates and occupancies through |F|², and the displacement "
              "parameters, extinction, texture, the angle-dependent intensity factors and "
-             "the background, which trade against the scale; the magnetic coherence length "
-             "is a width term of its own (WP-1343)."),
+             "the background, which trade against the scale; a declared hump or extra peak "
+             "takes counts under a magnetic line as the background does, and an extra peak "
+             "can sit exactly on one; the magnetic coherence length is a width term of its "
+             "own (WP-1343)."),
     ),
 }
 

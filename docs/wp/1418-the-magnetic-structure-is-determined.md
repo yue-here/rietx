@@ -1289,6 +1289,24 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-25 (2nd session) — a declared hump or extra peak bears on a moment (#1075)
+
+On branch `magnetic-notes-1225`, with no PR yet. Agreed by Mike's session on #1075 (2026-12-25). Mike has not ruled
+on it. The magnetic row of `rietx.purposes.PURPOSES` now lists `instrument.extra_components.*`, as the rows for phase
+fractions and structures do.
+
+*Measured* on Cr₂WO₆ at 4 K and 150 K and LaMnO₃ at 50 K (development data), Windows 11, each refitted with a hump, an
+extra peak or both added by hand:
+
+- Two codes change from a note to a warning under `deliverable="magnetic"`: `BOUND_HIT` and `FLOOR_HIT`, on the
+  component's own height, area, width or shape.
+- The same fits with no component read as before.
+- An extra peak started at 11.5° on LaMnO₃'s magnetic (010) line takes the moment from 3.560(43) to 3.355(58) μ_B.
+  `EXTRA_PEAK_ON_REFLECTION` stays a note, since its own level is `info`.
+
+*Left out:* whether a distortion's `parent_cell.strain` belongs in the row. The reply on #1075 did not answer it. The
+two findings a history step now keeps are in [WP-1990](1990-the-correlation-matrix-reaches-the-result.md).
+
 ### 2026-12-25 — the k step says when k = 0 went untested (#2457, words only)
 
 Where residual peaks sit on nuclear lines and a stray peak sends the k step to the satellite
