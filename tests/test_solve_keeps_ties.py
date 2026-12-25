@@ -140,6 +140,7 @@ def model_numbers(phase) -> np.ndarray:
     ("atoms.1.dof.0", "atoms.0.dof.0", 1.0, 0.0, 0.01),
     ("lor_size", "lor_strain", 2.0, 0.0, 0.03),
     ("scale", "atoms.0.biso", 2.5, 0.0, 0.2),
+    ("atoms.0.biso", "scale", 0.3, 0.1, 0.4),
     ("cell.c", "cell.a", 1.25, 0.0, 0.03),
 ])
 def test_a_carried_tie_moves_the_child_as_the_moved_parent_restates_it(
@@ -311,6 +312,30 @@ def test_a_tie_on_a_cell_length_holds_in_the_doubled_cell(doubled, references, h
         assert mn.cell.c.value == pytest.approx(2 * 4.2 / 4.05 * al.cell.a.value, abs=1e-9)
         assert al.cell.a.value != ref.fitted_structure.phases[0].cell.a.value
         assert (mn.cell.a.value == stated.a.value) is held
+
+
+@pytest.mark.xdist_group("solve-keeps-ties-k")
+@pytest.mark.parametrize("target, source", [(0, 1), (1, 0)])
+def test_a_tie_on_the_scale_is_restated_for_the_doubled_cell(
+        doubled, references, target, source):
+    """F of the doubled cell doubles, so its scale is a quarter of the
+    parent's, and the ratio the caller tied is that of the parent's scale."""
+    data, truth = doubled
+    ratio = {(0, 1): 0.3, (1, 0): 1 / 0.3}[target, source]
+    ref = tied_fit(data, lambda r: r.tie(f"phases.{target}.scale",
+                                         f"phases.{source}.scale", scale=ratio),
+                   [aluminium(0.3), K.tetragonal()])
+    fitted = ref.fitted_structure.phases
+    assert fitted[target].scale.value == pytest.approx(ratio * fitted[source].scale.value)
+    solution = rx.solve_magnetic(ref, data, phase=1, sites=["Mn1"], ion="Mn3+", k=HALF)
+    assert solution.verdict == "solved", solution.reason
+    assert solution.best.bns_number == truth.bns_number
+    for model in [t._structure for t in solution.trials] + [r.fitted_structure
+                                                            for r in references]:
+        al, mn = model.phases
+        parent_scale = {0: al.scale.value, 1: 4 * mn.scale.value}
+        assert parent_scale[target] == pytest.approx(ratio * parent_scale[source], rel=1e-9)
+        assert mn.scale.value != fitted[1].scale.value / 4      # it refined
 
 
 @pytest.mark.xdist_group("solve-keeps-ties-k")
