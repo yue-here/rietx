@@ -500,7 +500,8 @@ def nac_extractions():
     out = {}
     for mode in ("lebail", "pawley"):
         ref = Refinement(structure, instrument, history=False)
-        result = ref.fit(data, mode=mode, two_theta_limits=_NAC_LIMITS,
+        result = ref.fit(data, mode=mode, plan="mccusker_default",
+                         two_theta_limits=_NAC_LIMITS,
                          telemetry=False)
         assert result.status == "converged"
         out[mode] = (ref, data, result)
@@ -558,7 +559,8 @@ def test_every_fitted_number_is_identical_without_the_shells(monkeypatch):
 
     def fit():
         result = Refinement(structure, instrument, history=False).fit(
-            data, mode="lebail", two_theta_limits=_NAC_LIMITS, telemetry=False)
+            data, mode="lebail", plan="mccusker_default",
+            two_theta_limits=_NAC_LIMITS, telemetry=False)
         dump = result.model_dump(mode="json")
         dump.pop("provenance", None)
         shells = dump["data_support"].pop("shells")
@@ -697,8 +699,9 @@ def test_undersampling_is_flagged_and_good_sampling_is_not():
 
 
 def test_the_ratio_diagnostic_grades_against_the_papers_two_part_band():
-    """``DATA_SUPPORT_LOW`` is a warning below three, information between
-    three and five, and absent above — "at least three and preferably five",
+    """``DATA_SUPPORT_LOW`` is a warning below three,
+    ``DATA_SUPPORT_BELOW_PREFERRED`` information between three and five, and
+    neither fires above — "at least three and preferably five",
     read off the *effective* ratio because that is the one the band is about.
     """
     from rietx.optimize.statistics import OBS_PER_PARAMETER_MIN, OBS_PER_PARAMETER_PREFERRED
@@ -715,9 +718,10 @@ def test_the_ratio_diagnostic_grades_against_the_papers_two_part_band():
             n_structural_parameters=4, observations_per_parameter=5.0,
             effective_observations_per_parameter=ratio)
         found = [d for d in _data_support_diagnostics(support, model)
-                 if d.code == "DATA_SUPPORT_LOW"]
-        seen[ratio] = found[0].level if found else None
-    assert seen == {1.5: "warning", 4.0: "info", 8.0: None}
+                 if d.code.startswith("DATA_SUPPORT_")]
+        seen[ratio] = [(d.code, d.level) for d in found]
+    assert seen == {1.5: [("DATA_SUPPORT_LOW", "warning")],
+                    4.0: [("DATA_SUPPORT_BELOW_PREFERRED", "info")], 8.0: []}
     assert OBS_PER_PARAMETER_MIN == 3.0
     assert OBS_PER_PARAMETER_PREFERRED == 5.0
 
@@ -1300,3 +1304,17 @@ def test_plain_atoms_count_what_the_name_test_counted(state):
     assert structural_free_paths(table) == [
         p for p in table.free_paths
         if fnmatch.fnmatch(p, STRUCTURAL_PARAMETER_GLOB)]
+
+
+@pytest.mark.parametrize("dead", [(60, 61), (600, 601), (1235, 1236),
+                                  tuple(range(600, 610)), tuple(range(600, 620))])
+def test_the_repair_cap_decides_no_run(monkeypatch, dead):
+    """``_DEAD_REPAIR_PASSES`` is a numerical setting: twice the passes find
+    the same runs."""
+    from rietx.background import diagnostics
+
+    tt, y, sig = _arrays(_monitor_normalised(dead=dead))
+    runs = diagnostics.dead_channels(tt, y, sig)
+    monkeypatch.setattr(diagnostics, "_DEAD_REPAIR_PASSES",
+                        2 * diagnostics._DEAD_REPAIR_PASSES)
+    assert diagnostics.dead_channels(tt, y, sig) == runs

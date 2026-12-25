@@ -65,7 +65,7 @@ class SolveSpec:
     ends at ``race_sweeps·2^k``); ``heartbeat_sweeps`` the
     ``solve_step`` cadence, ``None`` for none; ``checkpoint_every_s`` the
     shortest interval between two checkpoint writes at the engine's
-    boundaries (a finished unit always writes; 0 writes at every boundary);
+    boundaries (a finished unit and a stop always write; 0 writes at every boundary);
     ``total_budget_seconds`` the whole-run ceiling, ``None`` for none."""
 
     engine: str

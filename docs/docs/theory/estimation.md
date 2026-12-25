@@ -248,7 +248,11 @@ The other is the floor on the Gaussian width at every reflection,
 solved again over the bounds and the rows together. That is a least-squares
 problem with linear inequality constraints. It is solved exactly by Lawson and
 Hanson's reduction to a least-distance problem and then to non-negative least
-squares {cite}`lawson1974`. A step that crosses no row is the bounded step
+squares {cite}`lawson1974`. A large Pawley fit first eliminates the
+intensities no row reaches, each held on its floor or solved for. Where two
+reflections coincide, that elimination has no unique solution, and the step is
+reached through a sequence of slightly damped problems, whose damping vanishes at the
+answer {cite}`rockafellar1976`. A step that crosses no row is the bounded step
 unchanged. The rule before truncated the bounded step at the first row it
 crossed, and that stalled wherever the optimum lay on a row's face. The
 Stephens cone keeps its iterates off the face instead. A reflection's width there goes
@@ -309,8 +313,8 @@ in fp32. Three properties set that asymmetry.
 
 The FitReport reads the converged state in three layers. Layer 0 is model-free:
 cumulative-χ² breakpoints localise where misfit lives {cite}`david2004`, and
-unindexed peaks are flagged against the tick positions of every emission line
-(an impurity must clear {{ IMPURITY_SIGMA }}σ). Layer 1 attributes per-region
+unindexed peaks are listed against the tick positions of every emission line.
+Layer 1 attributes per-region
 misfit to profile shape derivatives. Each region passes four gates: local-χ²
 significance, a local R² showing the shape basis explains the region's misfit,
 resolvability on the scale-normalised Gram, and a validity radius. A global
@@ -358,7 +362,7 @@ a noise floor of {{ SUGGEST_MIN_GAIN }} · max(χ²_red, 1). That is the 3σ poi
 of $\chi^2_1$, with the same floor-at-one convention as the covariance scale.
 Two gates keep the ranking honest, the Layer-1 discipline one call over. The
 free block absorbs some candidates' columns, and those are reported
-non-separable and carry no score; the same projection caps the $1/(1-R^2)$
+non-separable instead of ranked, unless one is a ranked candidate's twin; the same projection caps the $1/(1-R^2)$
 inflation of near-collinear gains. Indistinguishable columns form one
 unresolved group with a joint gain, a tie. A bound caps a gain at
 $\alpha(2-\alpha)\,\Delta\chi^2_j$, $\alpha=\min(1,d/|\delta^\ast|)$ for room $d$,

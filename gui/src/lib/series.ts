@@ -17,6 +17,7 @@
  * measurement set (WP-2003, C5), so a trajectory is ranked by its gap and
  * carries it, and the reader decides what size matters for their specimen.
  */
+import type { ReadNote } from "./readnotes";
 
 export interface SeriesPattern {
   upload: string;
@@ -30,6 +31,9 @@ export interface SeriesPattern {
   two_theta_range: [number, number];
   /** the *file* carried esds — a mixed series is fitted under two weightings */
   has_sigma: boolean;
+  /** what the reader repaired or assumed; none for a series read back from
+   *  the project, whose run says it per pattern */
+  diagnostics?: ReadNote[];
 }
 
 export interface SeriesSettings {

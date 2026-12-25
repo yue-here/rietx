@@ -40,9 +40,8 @@ An area becomes a trigger after two of his reversals in it, or when he says so.
   affordances and layout, in the GUI, the manual and rietx.org. In the GUI rebuild he reviews
   whole screens beside the prototype at a review point. Small values are settled under
   `gui/STYLE.md` and the prototype and listed as settled, since he called single-value
-  questions "litigating every small change to the old gui". Plot colours and mark styles in
-  a GUI step were reversed twice (WP-2218, WP-2240) and GUI table layout once (WP-2240).
-  Those are always brought, drawn in the step's real context. Source:
+  questions "litigating every small change to the old gui". Plot colours, mark styles
+  and GUI table layout are always brought, drawn in the step's real context. Source:
   [WP-2214](wp/2214-the-gui-rebuild-plan-and-inventory.md),
   [WP-2218](wp/2218-hand-fitting-and-the-other-graphs.md),
   [WP-2240](wp/2240-the-peaks-and-indexing-workflow.md).
@@ -79,13 +78,10 @@ An area becomes a trigger after two of his reversals in it, or when he says so.
   distortion modes, time of flight, and indexing can go to him". His general triggers still
   apply: Claude's reading. (recorded here)
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
-  names isn't really a rule, it just felt weird there." A wording note applies where it was
-  given. Widening one is reading into his words a meaning they do not state, which his own
-  instructions already send to him. A reported defect is different: its siblings are found
-  and fixed. A second reversal in the same area came on 2026-12-02: sessions had widened
-  his API-naming delegation (§ Delegations) to every name, and he kept it to the names it
-  was given for. So a ruling of his applies to the case it was given for, and widening one
-  goes to him. Source: [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md),
+  names isn't really a rule, it just felt weird there." A ruling of his applies to the case it
+  was given for, and widening one goes to him. On 2026-12-02 he reversed a second one: sessions
+  had widened his API-naming delegation (§ Delegations) to every name. A reported defect is
+  different: its siblings are found and fixed. Source: [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md),
   [WP-2238](wp/2238-the-decision-funnel.md).
 
 ## Delegations
@@ -96,8 +92,7 @@ Claude, and listed under **Settled for you**.
 - **2026-11-23, Yue.** The names of the series declarations and the rest of the joint call,
   judged by Rules 4 and 5, with no weight on how many names a rename touches ("you make the
   calls"). On 2026-12-02 he confirmed it covers only these names. Any other public API name
-  with no standard term goes to him, under his own trigger for names on the main user
-  surface. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md),
+  with no standard term goes to him. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md),
   [WP-2305](wp/2305-the-joint-call-speaks-of-patterns.md).
 - **2026-12-12, Yue.** Calls that concern Le Bail alone: "Your call on all le bail stuff". It is
   deprioritised and stays supported. Removing it is his. (recorded here)
@@ -105,7 +100,7 @@ Claude, and listed under **Settled for you**.
   diagnostic text, result and report fields) are settled in their PR with a blind check. He
   reads the whole diff once per release. Source: [RELEASING.md](RELEASING.md) step 2.
 - **2026-11-22, Yue.** A row settled by Claude under an explicit delegation of his counts as
-  his approval: `approved_by` stays `"maintainer"` and its date is the settlement's. Source:
+  his approval: `approved_by` stays `"maintainer"` and its date is the settlement's.
   [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-10-31, Yue.** Clear-cut pull requests may always be merged. Releases and tags stay
   his. (recorded here)
@@ -126,31 +121,33 @@ Claude, and listed under **Settled for you**.
   step reads it. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Yue.** A warning read off the residual that suggests an opt-in correction is
   removed. Findability means documentation, with the skill row "as concise as possible".
-  Source:
-  [WP-1944](wp/1944-the-structural-plan-frees-extinction-only-where-declared.md).
-- **2026-11-30, Yue.** The agent skill states directions without the evidence behind them:
-  "Can't we just put the directions in the skill without loads of unused supporting
-  evidence". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
-- **2026-12-09, Yue.** The skill gives a few strong general guidelines, and removing beats
-  adding: "as agentic reasoning becomes stronger, we won't have to hold its hand as much". The
-  first guideline is that an agent asks whether a parameter is physically meaningful. Source:
-  [WP-2008](wp/2008-the-skill-read-against-the-table.md).
-- **2026-12-10, Yue.** An agent stops "once the fit is good enough to answer the question the
-  experiment was designed to ask". Neutron guidance goes to its own skill file. So does series work: "the core refinement concepts are in the
-  main skill", and an agent opens the other files for advanced work. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
-
+  12-23: "Drop both" (two suggestions). Sources:
+  [WP-1944](wp/1944-the-structural-plan-frees-extinction-only-where-declared.md),
+  [WP-2004](wp/2004-the-fitreport-reasons-for-the-caller.md).
+- **2026-12-22, Yue.** "A believable value is more important than a better fit. If we're not
+  clear about whether or not we should free other things, then I think we just drop that
+  information." `Refinement.summary()` no longer counts parameters worth freeing
+  (replaces WP-2350's ruling of 2026-12-09). Source: [WP-2350](wp/2350-the-audit-rows-2002-handed-to-nobody.md).
 - **2026-12-22, Yue.** No print, exit status or GUI badge picks one cell or extinction
   class: "remove it". A caller may still ask with `best_or_none()`. Source:
   [WP-2007](wp/2007-indexing-codes-constants-and-gates.md).
+- **2026-12-10, Yue.** The agent skill states directions without the evidence behind them:
+  "Can't we just put the directions in the skill without loads of unused supporting
+  evidence" (11-30). It gives a few strong general guidelines, and removing beats adding: "as
+  agentic reasoning becomes stronger, we won't have to hold its hand as much" (12-09). The first
+  is that an agent asks whether a parameter is physically meaningful. An agent stops "once
+  the fit is good enough to answer the question the experiment was designed to ask". Neutron
+  and series rows have their own files: "the core refinement concepts are in
+  the main skill". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 
 ### Defaults and bounds
 
-- **2026-10-20, Yue.** A default bound that only backstops a degeneracy is removed, and the
-  fit reports the degeneracy instead: "Shouldn't we not limit, but loudly report
-  degeneracies?" Source: [the 2002 batch rulings](wp/2002-batch/rulings.md).
-- **2026-10-21, Yue.** "No need to bound these values. I would like callers to set the bounds
+- **2026-10-21, Yue.** A default bound that only backstops a degeneracy is removed, and the
+  fit reports the degeneracy: "Shouldn't we not limit, but loudly report degeneracies?"
+  (10-20). "No need to bound these values. I would like callers to set the bounds
   themselves." A default tested on one family belongs in an opt-in set, which waits until a
   demotion needs it (parked 2026-11-22). Source:
+  [the 2002 batch rulings](wp/2002-batch/rulings.md),
   [WP-2020](wp/2020-opt-in-sets-of-bounds-and-defaults-per-scenario.md).
 - **2026-11-19, Yue.** A newly freed parameter is a cold start and runs the staged plan: "yes,
   default to staged if a new parameter is released, it is a cold start". A re-fit of a model
@@ -162,16 +159,12 @@ Claude, and listed under **Settled for you**.
 - **2026-12-07, Yue.** A Rietveld plan that refines the profile refines each phase's scale
   with it: "By intent, it's not really possible to refine the profile in rietveld properly
   without including the scale." Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
-
 - **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
   package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
   be later freed". On 2026-12-07 he scoped it for files: a plan replaces flags that came from
-  a file ("Imported only"), and a fix set in rietx holds through any plan. Source:
-  [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
-- **2026-12-07, Yue.** The package does not guess where an extra parameter joins a plan: "if
-  people want different parameters in a plan, they should make a new plan rather than us
-  assuming for them where freeing that parameter goes". A request the plan cannot honour is
-  refused, naming the fix. Source:
+  a file ("Imported only"), and a fix set in rietx holds through any plan. On 2026-12-06 he
+  had applied it to a loaded calibration: "Clearly, we should hold them on load. Otherwise,
+  why would we even do a calibration?" Source:
   [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
 
 ### Names and stored files
@@ -194,9 +187,13 @@ Claude, and listed under **Settled for you**.
   [WP-1419](wp/1419-a-child-structure-refined-on-its-mode-amplitudes.md).
 - **2026-12-08, Yue.** A project, its history file and an `.rxt` document may store `"auto"`
   for the closing stage's window (PR #1854): "Accept both". A project 1.13 wrote keeps the
-  `null` it stored, and opening it rewrites nothing. No archive of `.rex` projects exists, so
-  the [compatibility chapter](docs/reference/compatibility.md) has not tightened. Source:
+  `null` it stored, and opening it rewrites nothing. Source:
   [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
+- **2026-12-22, Yue.** A CIF without a cell value its symmetry fixes is read with that value,
+  and the reader says so: "Fill it in". A value written `?` or `.` too: "Yes, same way". That
+  narrows the morning's refusal of a null cell length (PR #2240) to one symmetry leaves free.
+  A bare R symbol without its angles does not settle it, so that file stays refused.
+  Source: [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
 
 ### Data and privacy
 
@@ -216,8 +213,6 @@ Claude, and listed under **Settled for you**.
   [WP-2003](wp/2003-the-chain-actions.md).
 - **2026-12-22, Yue.** Blind checks and code reviews stay as they are: "I lean to a".
   Recount their yield at a model update ([WP-2413](wp/2413-the-merge-path-at-agent-volume.md)).
-  A blind pick that differs is settled "by reason" (2026-12-04, step 3,
-  [WP-2238](wp/2238-the-decision-funnel.md)).
 - **2026-12-16, Yue.** The root `CLAUDE.md` keeps its rules, and none moves to a core or
   folder rulebook: "Leave it". The question re-opens only on new evidence about how a moved
   rule reaches a subagent. Source:
@@ -225,8 +220,7 @@ Claude, and listed under **Settled for you**.
 - **2026-12-08, Yue.** A call whose brief rates it minor never amends
   [DESIGN-RULES.md](DESIGN-RULES.md): "things of minor importance should definitely not change
   our core design rules". Where only an amendment admits an option, the option that leaves
-  the rules alone is taken, and funnel step 1 settles the call on this ruling. Given on
-  WP-2308's tier question. Source:
+  the rules alone is taken, and funnel step 1 settles the call on this ruling. Source:
   [WP-2308](wp/2308-the-extinction-symbols-against-published-space-groups.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a
   fresh agent before push. It gets the diff and his words, never the drafter's reasoning.
@@ -246,7 +240,8 @@ These files carry his rulings and are the authority.
 - The GUI: `gui/STYLE.md`, each rule tagged with his ruling and date, and
   [gui-overhaul.md § The rebuild](milestones/gui-overhaul.md#the-rebuild) (autosave, caveats
   shown beside Adopt and never gating it, the prototype as the ruling for every visible
-  difference).
+  difference). What reading a file changed shows where it is chosen and in Report
+  (2026-12-23, [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md)).
 - Series: [series.md § The rules](milestones/series.md#the-rules) and § Ruled after the open.
 - Parametric refinement: [parametric.md § Scope](milestones/parametric.md#scope) (machinery
   for expert users on rietx's own terms, never TOPAS parity).
@@ -277,8 +272,9 @@ Rulings that are now design rules or CLAUDE.md rules. The rule's text is the aut
 - 2026-11-27: a convention found wrong is changed everywhere in one change. Rule 5,
   *Convention*.
 - 2026-10-18: every heuristic has a row in `rietx._audit`. Root CLAUDE.md § Invariants.
+- 2026-12-07: the package does not guess where a parameter set to refine joins a plan, and
+  refuses a request the plan cannot honour (WP-2341). Root CLAUDE.md, *The refine setting*.
 - 2026-11-01: a value that is not a measurement is the caller's. Root CLAUDE.md § Invariants.
 - 2026-11-03: neither an Rwp fence nor a first-rung budget acts by default in a series. Root
   CLAUDE.md § Data flow.
-- 2026-11-13: a σ ≤ 0 is no weight and leaves the fit, because practitioners rarely check
-  weights and the package must not invent a σ. Root CLAUDE.md § Invariants.
+- 2026-11-13: a σ ≤ 0 is no weight and leaves the fit. Root CLAUDE.md § Invariants.

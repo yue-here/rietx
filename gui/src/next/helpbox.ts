@@ -27,6 +27,7 @@ export const MODEL_HELP: Record<ModelTab, HelpBoxEntry> = {
     items: [
       "Click a row to see its reason and its steps.",
       "A note goes with the 2θ range you have zoomed to.",
+      "The status bar says what the agent sees of your screen.",
       "The menu at the top says whether a proposal waits for you.",
     ],
     anchor: "working-with-your-agent",
@@ -55,7 +56,7 @@ export const MODEL_HELP: Record<ModelTab, HelpBoxEntry> = {
     items: [
       "Drag the handle to reorder, or focus it and use the arrow keys.",
       "Fix offers only what is free by that stage.",
-      "Refine runs this plan when Staged is chosen.",
+      "Run plan runs this. Refine ticked does not.",
     ],
     anchor: "plan",
   },

@@ -76,6 +76,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -84,7 +85,7 @@ import numpy as np
 # 1987, J. Appl. Cryst. 20, 79, eqs. 4-5), imported rather than restated so a
 # `.inp` carries exactly the Γ and η the model computes.
 from ...model.forward_tof import TOF_WINDOW_AREA_TOL
-from ...model.profiles.pseudovoigt import _TCH_ETA, _TCH_GAMMA
+from ...model.profiles.pseudovoigt import _TCH_ETA, _TCH_GAMMA, tch_gamma_eta
 from ...schemas.common import Parameter
 from . import topas as _topas
 from .topas import TopasInpError
@@ -93,11 +94,10 @@ from .topas import TopasInpError
 LN1000 = math.log(1000.0)
 #: b² in barn per b² in fm² — the unit factor between the two codes' |F|².
 BARN_PER_FM2 = 0.01
-#: Where a law is sampled to decide whether rietx's reproduces it: the d range
-#: (Å) of every bank in the archive and beyond, so a term that matters anywhere
-#: a reflection could be is seen.  It matters only for a law that is not a sum
-#: of powers of d (an ``Exp`` or ``Ln`` of D_spacing): for one that is, any
-#: :data:`_D_SAMPLE_COUNT` distinct positive d decide it.
+#: Where a law is sampled to decide whether rietx's reproduces it (Å).  It is
+#: judged on out to the ``start_X`` and ``finish_X`` the file states as well
+#: (:func:`_departs`; :func:`_judged_at` for which d), and here alone on a side
+#: where it states none, or none this reader can read.
 _D_SAMPLE_RANGE = (0.25, 8.0)
 #: How many d the law is sampled at.  A sum of n distinct real powers of d that
 #: vanishes at n distinct positive d vanishes everywhere (Descartes' rule of
@@ -192,7 +192,10 @@ class _Eq:
         base = self._atom()
         if self._peek() == ("op", "^"):
             self.i += 1
-            return base ** self._unary()        # right-associative, above unary −
+            v = base ** self._unary()           # right-associative, above unary −
+            if isinstance(v, complex):
+                raise _Unreadable(f"`{self.text}` has no real value")
+            return v
         return base
 
     def _atom(self):
@@ -231,18 +234,111 @@ class _Eq:
         raise _Unreadable(f"`{self.text}` ends early")
 
 
+def explicit_products(expr: str) -> str:
+    """``expr`` with every juxtaposed product written out (``2 a1`` as
+    ``2*a1``), and otherwise as it was: what a reader that is not
+    :class:`_Eq` needs before it parses a TOPAS equation."""
+    out, end, added, before, called = [], 0, False, False, False
+    for m in iter(_Eq._TOKEN.scanner(expr).match, None):
+        # `Sin(x)` is a call, so its parenthesis opens no product.
+        if before and m["op"] in (None, "(") and not (m["op"] and called):
+            out.append("*")
+            added = True
+        out.append(m.group())
+        end = m.end()
+        before = m["op"] in (None, ")")
+        called = m["name"] == "Get" or m["name"] in _Eq._FUNCS
+    return "".join(out) + expr[end:] if added else expr
+
+
+def _reads_d(toks, names: dict, seen: frozenset = frozenset()) -> bool:
+    """Whether ``toks`` reach ``D_spacing``, themselves or through a name."""
+    return any(kind == "name" and (val == "D_spacing" or (
+        val not in seen and isinstance(names.get(val), str)
+        and _reads_d(_Eq(names[val], names).toks, names, seen | {val})))
+        for kind, val in toks)
+
+
+def _bends(law, seen: frozenset = frozenset()) -> bool:
+    """Whether ``law`` is an equation that takes a function of ``D_spacing``
+    no power of it makes (``Exp``, ``Ln``, a trigonometric one, ``Abs``) or
+    raises something to it, itself or through a name.  Agreement with rietx's
+    law on one range says nothing of another for such a law.  A macro's, a
+    number and rietx's own form are not one; nor is a root, which is read as
+    the power it is (so ``Sqrt((10 - D_spacing)^2)`` is not seen as ``Abs``).
+    Asked only below the fitted range (:func:`_judged_at`)."""
+    if not isinstance(law, _Eq):
+        return False
+    toks, names = law.toks, law.names
+    for i, (kind, val) in enumerate(toks):
+        if kind == "name" and val not in seen and isinstance(names.get(val), str):
+            if _bends(_Eq(names[val], names), seen | {val}):
+                return True
+        if (kind, val) == ("op", "^") or (
+                kind == "name" and val in _Eq._FUNCS and val != "Sqrt"
+                and toks[i + 1:i + 2] == [("op", "(")]):
+            # the argument or exponent: signs, a name, a balanced parenthesis
+            j, depth = i + 1, 0
+            while j < len(toks):
+                depth += {("op", "("): 1, ("op", ")"): -1}.get(toks[j], 0)
+                j += 1
+                if depth == 0 and toks[j - 1] not in (("op", "-"), ("op", "+")) and (
+                        toks[j - 1][1] not in _Eq._FUNCS):
+                    break
+            if _reads_d(toks[i + 1:j], names):
+                return True
+    return False
+
+
 class _Unreadable(ValueError):
     """An equation this module will not evaluate; the caller names it."""
 
 
 def _law(text: str, names: dict):
-    """``text`` as a function of d, or ``None`` with the reason."""
+    """``text`` as a function of d, or ``None`` with the reason.
+
+    A parameter the law names whose value the reader could not settle is said
+    on ``names``, where that is the reader's own table."""
     try:
         f = _Eq(text, names)
         f(1.0)
-        return f, None
     except (_Unreadable, ZeroDivisionError, OverflowError, ValueError) as exc:
-        return None, str(exc)
+        # a parameter with no value is the declaration's fault, and said there
+        absent = getattr(names, "unresolved", {})
+        laws = _topas._over_d_spacing({n: r.expr for n, r in absent.items()})
+        for name in sorted(_topas._named(text) & (absent.keys() - laws)):
+            return None, (f"`= {text.strip()};` does not read"
+                          + _unread([_named_read(name)], names))
+        return None, (f"`= {text.strip()};` does not read: {exc}. Write a number, "
+                      f"or an equation this reader evaluates, in its place")
+    _say_reached(text, names)
+    return f, None
+
+
+def _say_reached(text: str, names: dict) -> None:
+    """Say the doubt of every parameter ``text`` names, itself or through the
+    equations ``names`` holds."""
+    seen, stack = set(), [text]
+    while stack:
+        for name in _topas._named(stack.pop()) - seen:
+            seen.add(name)
+            if isinstance(names.get(name), str):
+                stack.append(names[name])
+    _topas._say_doubt(seen, names)
+
+
+def _sampled(law) -> np.ndarray:
+    """``law`` on the fitted range, or :class:`_Unreadable` where it has no
+    real value at one of its d."""
+    try:
+        with np.errstate(all="ignore"):
+            out = np.array([law(d) for d in _D_SAMPLES])
+        if not np.all(np.isfinite(out)):
+            raise ValueError("not a finite number")
+    except (ValueError, ZeroDivisionError, OverflowError) as exc:
+        raise _Unreadable(f"no value over d = {_D_SAMPLE_RANGE[0]:g} to "
+                          f"{_D_SAMPLE_RANGE[1]:g} Å: {exc}") from exc
+    return out
 
 
 def _exact_fit(values: np.ndarray, basis: list) -> np.ndarray | None:
@@ -309,6 +405,9 @@ class TopasTOFBank:
     background: list = field(default_factory=list)
     start_x: float | None = None
     finish_x: float | None = None
+    #: ``(start_X, finish_X)`` as :func:`_stated_range` gives them, where the
+    #: two above are ``None`` alike for an end not stated and one not read.
+    ends: tuple = (None, None)
     tof_lam: float | None = None
     #: ``extra_X_left``/``extra_X_right`` where the file states them — how far
     #: outside the range TOPAS generates reflections (default 0.5).
@@ -444,9 +543,25 @@ def _pair(c: str, v: str, symbols) -> "_topas._Read | None":
     return _topas._read_tail(f"{c} {v}", symbols)
 
 
+def _unread(reads, symbols) -> str:
+    """Why the first of ``reads`` with no value has none, and what to do about
+    it, to end a refusal with; empty where each has one."""
+    read = next((r for r in reads if r is not None and r.value is None), None)
+    why = _topas._why_unresolved(read, symbols)
+    return f".{why}" if why else ""
+
+
+def _named_read(name: str) -> "_topas._Read":
+    """The parameter a macro argument names, with no value to give."""
+    name = name.strip().lstrip("!@").strip()
+    return _topas._Read(None, None, expr=name if name.isidentifier() else None,
+                        statement=name)
+
+
 def _param(read, unit: str | None = None) -> Parameter:
-    vary = bool(read.vary) if read.vary is not None else False
-    return Parameter(value=float(read.value), vary=vary, unit=unit)
+    # the file's flag is parsed and not carried until a setting can record
+    # that it came from a file (WP-2341 B2): left to the plan
+    return Parameter(value=float(read.value), unit=unit)
 
 
 def _keyword_values(text: str, keyword: str) -> list[str]:
@@ -465,16 +580,190 @@ def _keyword_values(text: str, keyword: str) -> list[str]:
     return out
 
 
-def read_tof_banks(stripped: str, active: str, time_of_flight: dict) -> dict:
-    """One :class:`TopasTOFBank` per time-of-flight dataset of ``active``."""
+def _stated_ends(text: str, keyword: str, names: dict) -> list[float]:
+    """Every flight time ``keyword`` (``start_X``, ``extra_X_left`` and their
+    pairs) states in ``text``, a number or an equation that is one, and NaN for
+    one that does not read."""
+    def value(expr):
+        try:
+            law = _Eq(expr, names)
+            at = float(law(1.0))
+            if law(2.0) != at:
+                return math.nan                 # a function of d is no end
+        except (ValueError, ZeroDivisionError, OverflowError, TypeError,
+                RecursionError):
+            return math.nan
+        _say_reached(expr, names)
+        return at
+
+    out = []
+    for m in re.finditer(rf"\b{keyword}\b", text):
+        if re.search(r"\bGet\s*\(\s*$", text[:m.start()]):
+            continue                                    # read there, not stated
+        stated = re.match(
+            r"\s*(?:[@!]\s*)?(?:(?!start_X|finish_X|extra_X)[A-Za-z_]\w*\s*)?"
+            r"(?:=(?P<eq>[^;]*);"
+            r"|(?<=\s)(?P<num>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?))",
+            text[m.end():])
+        out.append(math.nan if stated is None else float(stated["num"])
+                   if stated["num"] else value(stated["eq"]))
+    return out
+
+
+def _invoked(text: str, bodies: dict) -> list[str]:
+    """The user macros ``text`` invokes, and those their bodies do."""
+    out: list[str] = []
+    texts = [text]
+    while texts:
+        t = texts.pop()
+        for name, (body, _) in bodies.items():
+            if name not in out and re.search(rf"\b{re.escape(name)}\b", t):
+                out.append(name)
+                texts.append(body)
+    return out
+
+
+def _stated_range(span: str, loops: str, bodies: dict, unsettled: set,
+                  names: dict, keywords=("start_X", "finish_X")) -> tuple:
+    """``keywords`` of a dataset: a flight time each, ``None`` for an end
+    the file does not state, and NaN for one that is stated and not known here.
+    That is one this reader cannot evaluate, one stated twice and differently,
+    and one a macro states behind a conditional, through an argument or in one
+    of two definitions, or a ``for xdds`` loop (``loops``) states for some
+    datasets."""
+    # a macro reached only through one of those is no better known than it is
+    settled = {n: b for n, b in bodies.items() if n not in unsettled and not b[1]}
+    plain = _invoked(span, settled)
+    other = "\n".join([loops, *(bodies[n][0] for n in _invoked(span, bodies)
+                                if n not in plain)])
+    text = "\n".join([span, *(bodies[n][0] for n in plain)])
+    unknown = "\n".join([other, *(bodies[n][0] for n in _invoked(other, bodies))])
+    ends = []
+    for keyword in keywords:
+        stated = _stated_ends(text, keyword, names)
+        if re.search(rf"\b{keyword}\b", unknown):
+            stated.append(math.nan)
+        ends.append(None if not stated else stated[0]
+                    if all(e == stated[0] for e in stated) else math.nan)
+    return tuple(ends)
+
+
+def _tof(cal: dict):
+    """rietx's flight time (µs) of d (Å) for a bank's four calibration terms."""
+    t0, c, a, b = (float(cal[k].value) for k in ("tzero", "difc", "difa", "difb"))
+    return lambda d: t0 + c * d + a * d * d + b / d
+
+
+def _d_reached(cal: dict, x: float) -> float:
+    """The d (Å) whose reflection sits at flight time ``x``, by bisection where
+    the relation rises: between √(DIFB/DIFC), where DIFB > 0 turns it, and
+    DIFC/(−2 DIFA), where DIFA < 0 does (each to first order in the other).
+    An ``x`` before or after every reflection gives that end of the branch,
+    which goes no further out of :data:`_D_SAMPLE_RANGE` than that range is
+    wide (0.0078 to 256 Å): a ``start_X`` at t0 is reached by no d at all.
+
+    Not :meth:`~rietx.schemas.instrument.TOFSource.d_from_tof`: its fixed-point
+    iteration does not converge at a short d on a bank with a DIFB term.
+    """
+    tof = _tof(cal)
+    difc, difa, difb = (float(cal[k].value) for k in ("difc", "difa", "difb"))
+    lo, hi = _D_SAMPLE_RANGE
+    low, high = lo * lo / hi, hi * hi / lo
+    if difb > 0.0:
+        low = min(max(low, math.sqrt(difb / difc)), high)
+    if difa < 0.0:
+        high = max(min(high, -difc / (2.0 * difa)), low)
+    if x <= tof(low) or x >= tof(high):
+        return low if x <= tof(low) else high
+    for _ in range(100):
+        mid = 0.5 * (low + high)
+        if tof(mid) < x:
+            low = mid
+        else:
+            high = mid
+    return high
+
+
+def _beyond(bank) -> np.ndarray:
+    """The d (Å) outside :data:`_D_SAMPLE_RANGE` of the range the file states,
+    ``extra_X`` included (TOPAS makes reflections that far past it), on the
+    samples' own spacing or closer; none on a side whose end is not stated, or
+    is not known here (:func:`_stated_range`)."""
+    lo, hi = _D_SAMPLE_RANGE
+    if not (bank.calibration and bank.calibration["difc"].value > 0.0):
+        return np.empty(0)                  # refused by name, here or at the build
+    left, right = bank.extra_x or (0.5, 0.5)
+    first, last = (None if x is None or math.isnan(x) else
+                   _d_reached(bank.calibration, x + by)
+                   for x, by in zip(bank.ends, (-left, right)))
+    first = min(lo, last if last is not None else lo) if first is None else first
+    last = max(hi, first) if last is None else max(last, first)
+    step = math.log(hi / lo) / (_D_SAMPLE_COUNT - 1)
+    d = np.geomspace(first, last, 1 + max(1, math.ceil(math.log(last / first) / step)))
+    return d[(d < lo) | (d > hi)]
+
+
+def _judged_at(bank, law) -> np.ndarray:
+    """The d of :func:`_beyond` a rate, a width or a fraction is judged at.  All
+    of them where ``law`` bends (:func:`_bends`); where it is made of powers and
+    roots, those past the long end alone.  Under the short end a term in 1/d⁴
+    and the ratio of two small widths magnify the rounding of the fit past
+    :data:`_EXACT`, and would refuse rietx's own law."""
+    d = _beyond(bank) if isinstance(law, _Eq) else np.empty(0)
+    return d if _bends(law) else d[d > _D_SAMPLE_RANGE[1]]
+
+
+def _departs(stated, built, reached) -> str | None:
+    """Where a law that agrees with rietx's on :data:`_D_SAMPLE_RANGE`
+    leaves it on the range the file states, as words for a refusal; ``None``
+    where it does not.  ``stated(d)`` is what the file makes of it and
+    ``built(d)`` what the bank does, compared as on the fitted range at each d
+    ``reached`` (:func:`_beyond`, :func:`_judged_at`).
+
+    The ends are placed with the calibration read there.  That is safe for
+    ``pk_xo`` too: if its equation agrees with that calibration at the d found
+    for ``x``, then ``x`` is that d's flight time in the file as well.
+    """
+    with np.errstate(all="ignore"):
+        scale = max(abs(stated(d)) for d in _D_SAMPLES)
+        for d in reached:
+            try:
+                here, there = stated(d), built(d)
+                # a width neither has (γ far enough below 0) is the same law
+                same = (math.isnan(there) if math.isnan(here) else
+                        math.isfinite(here) and
+                        abs(here - there) <= _EXACT * max(scale, abs(here)))
+            except (ValueError, ZeroDivisionError, OverflowError, TypeError):
+                same = False
+            if not same:
+                return (f"agrees with that over d = {_D_SAMPLE_RANGE[0]:g} to "
+                        f"{_D_SAMPLE_RANGE[1]:g} Å and departs from it at d = "
+                        f"{d:.4g} Å, inside the range the file states")
+    return None
+
+
+def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
+                   unplaced: dict | None = None, said: dict | None = None) -> dict:
+    """One :class:`TopasTOFBank` per time-of-flight dataset of ``active``.
+
+    ``unplaced`` is the reader's ``existing_prm`` edits it cannot place, and
+    ``said`` its list of the values it could not settle, added to here."""
     quoted = re.sub(r'"[^"\n]*"', lambda m: _topas._blank(m.group()), active)
     bodies = {}
+    # macros whose body may not be the one the file runs: defined twice, or
+    # holding a conditional, neither of which is resolved in ``stripped``
+    unsettled = set()
     for m in _topas._MACRO_DEF.finditer(stripped):
         head = re.match(r"macro\s*(\w*)\s*(\([^)]*\))?", m.group())
         if head[1]:
+            if head[1] in bodies or "#" in _topas._brace_body(stripped, m.end() - 1):
+                unsettled.add(head[1])
             bodies[head[1]] = (_topas._brace_body(stripped, m.end() - 1),
                                bool(head[2] and head[2].strip("() \t")))
-    file_reads = _topas._symbol_reads(active)
+    loops = "\n".join(_topas._brace_body(quoted, m.end() - 1) for m in
+                      re.finditer(r"\bfor\s+xdds\b[^{}]*\{", quoted))
+    in_file = _topas._declarations(active, unplaced)
+    edited = Counter(name for name, *_ in _topas._edits(quoted))
     starts = [o.start() for o in _topas._BLOCK.finditer(active)
               if o["kw"] in _topas._DATASET_OPENERS]
     banks = {}
@@ -487,7 +776,8 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict) -> dict:
             continue
         end = starts[k + 1] if k + 1 < len(starts) else len(active)
         banks[k] = _read_bank(k, constructs, quoted[starts[k]:end],
-                              bodies, file_reads)
+                              bodies, in_file, unsettled, loops, unplaced, said,
+                              edited)
     return banks
 
 
@@ -511,7 +801,9 @@ def _with_macros(bank, text, bodies) -> str:
     return out
 
 
-def _read_bank(k, constructs, span, bodies, file_reads) -> TopasTOFBank:
+def _read_bank(k, constructs, span, bodies, in_file,
+               unsettled=frozenset(), loops="", unplaced=None,
+               said=None, edited=None) -> TopasTOFBank:
     """One dataset, read **phase by phase**: a dataset-level card reaches every
     phase and a phase-level one only its own, so each phase is read as the
     dataset's head plus its own block, and the bank is what they agree on —
@@ -525,9 +817,48 @@ def _read_bank(k, constructs, span, bodies, file_reads) -> TopasTOFBank:
                              else len(span))]
               for i, o in enumerate(blocks) if o["kw"] == "str"] or [""]
     whole = _with_macros(bank, span, bodies)
-    span_reads = _topas._symbol_reads(whole)
-    reads = {**file_reads, **span_reads}
-    names = {n: (r.value if r.value is not None else r.expr) for n, r in reads.items()}
+    file_reads, file_laws, file_symbols = in_file
+    span_reads, span_laws, span_symbols = _topas._declarations(
+        whole, unplaced, (file_reads, file_symbols))
+    # An edit written in another dataset is not in this one's text. A parameter
+    # with one value in the file is the same one there, so the file's read of
+    # it stands, and of what is computed from it.
+    here = Counter(name for name, *_ in _topas._edits(span))
+    afar = {n for n, count in (edited or {}).items() if count > here[n]}
+    for n in [n for n, r in span_reads.items() if afar & {n, *r.refs}
+              and n in file_reads and n not in file_symbols.several]:
+        del span_reads[n]
+    # A `: 0` this dataset leaves unanswered is not another dataset's number:
+    # where the file gives the name several, the file's read is no read of it
+    # here.
+    reads = {**{n: r for n, r in file_reads.items()
+                if n not in file_symbols.several
+                or not (n in span_laws and span_laws[n].asked)},
+             **span_reads}
+
+    def table():
+        """Every parameter this dataset sees, its own declaration first."""
+        both = [span_symbols, file_symbols]
+        out = _topas._Symbols(reads, *(
+            getattr(both[0], what) | (getattr(both[1], what) - span_reads.keys())
+            for what in ("several", "edited")), unresolved={
+                n: r for n, r in {**file_laws, **span_laws}.items()
+                if n not in reads})
+        out.said = said if said is not None else out.said
+        return out
+
+    names, symbols = table(), table()
+    # The number written after an equation in `D_spacing` is no reflection's
+    # value, so such a name keeps its equation here, as does every name computed
+    # from one, and only an edit left out or a second value leaves it in doubt.
+    exprs = {n: r.expr for n, r in {**file_laws, **file_reads, **span_laws,
+                                    **span_reads}.items() if r.expr}
+    for n in _topas._over_d_spacing(exprs):
+        names[n] = exprs[n]
+        own = span_symbols if n in span_reads or n in span_laws else file_symbols
+        names.doubts.pop(n, None)
+        if n in own.several | own.edited and n in own.doubts:
+            names.doubts[n] = own.doubts[n]
     # A declaration whose equation reaches `D_spacing` has no value until a
     # reflection gives it one, so the reader's symbol table leaves it out; the
     # equation itself is what a law here evaluates.
@@ -535,8 +866,6 @@ def _read_bank(k, constructs, span, bodies, file_reads) -> TopasTOFBank:
                          whole):
         if names.get(m[1]) is None:
             names[m[1]] = m[2]
-    symbols = {n: r.value for n, r in reads.items() if r.value is not None}
-
     for kw in _UNCARRIED_SHAPE + _UNCARRIED_MODEL:
         if re.search(rf"\b{kw}\b", whole):
             bank.refuse(kw, "rietx's time-of-flight bank has no counterpart")
@@ -554,9 +883,16 @@ def _read_bank(k, constructs, span, bodies, file_reads) -> TopasTOFBank:
         bank.refuse("lam", "an emission profile on a time-of-flight bank "
                     "offsets every peak by its `lo` (measured)")
 
+    extra = _stated_range(span, loops, bodies, unsettled, names,
+                          ("extra_X_left", "extra_X_right"))
+    if extra != (None, None):       # 0.5 is TOPAS's, and stands for one not known
+        bank.extra_x = tuple(0.5 if x is None or math.isnan(x) else x for x in extra)
+    bank.ends = _stated_range(span, loops, bodies, unsettled, names)
+    bank.start_x, bank.finish_x = (
+        None if x is None or math.isnan(x) else x for x in bank.ends)
     per_phase = []
     for chunk in chunks:
-        one = TopasTOFBank(dataset=k)
+        one = TopasTOFBank(dataset=k, ends=bank.ends, extra_x=bank.extra_x)
         text = _with_macros(one, head + "\n" + chunk, bodies)
         _read_calibration(one, text, names, symbols, reads)
         _read_scale(one, text)
@@ -584,21 +920,11 @@ def _read_bank(k, constructs, span, bodies, file_reads) -> TopasTOFBank:
     bank.lorentz_d4 = all(one.lorentz_d4 for one in per_phase)
     _profile_flags(bank, [span_reads, file_reads])
 
-    if m := re.search(rf"\bstart_X\s+({_topas._NUM})", head):
-        bank.start_x = float(m[1])
-    if m := re.search(rf"\bfinish_X\s+({_topas._NUM})", head):
-        bank.finish_x = float(m[1])
     if m := re.search(rf"\bTOF_LAM\s*\(\s*({_topas._NUM})", whole):
         bank.tof_lam = float(m[1])
-    left = re.search(rf"\bextra_X_left\s+({_topas._NUM})", head)
-    right = re.search(rf"\bextra_X_right\s+({_topas._NUM})", head)
-    if left or right:
-        bank.extra_x = (float(left[1]) if left else 0.5,
-                        float(right[1]) if right else 0.5)
     if m := re.search(rf"\bbkg\s*(?P<flag>[@!])?(?P<vals>(?:\s*{_topas._NUM}`?(?:_{_topas._NUM})?)+)", head):
         # `[bkg [@] # # #...]`: one flag for every coefficient (reference § 5.1)
-        vary = m["flag"] == "@" or "`" in m["vals"]
-        bank.background = [Parameter(value=float(v), vary=vary) for v in re.findall(
+        bank.background = [Parameter(value=float(v)) for v in re.findall(
             rf"({_topas._NUM})`?(?:_{_topas._NUM})?", m["vals"])]
     return bank
 
@@ -618,7 +944,8 @@ def _read_calibration(bank, text, names, symbols, reads) -> None:
             return
         reads = [_pair(args[i], args[i + 1], symbols) for i in (0, 2, 4)]
         if any(r is None or r.value is None for r in reads):
-            bank.refuse("TOF_x_axis_calibration", "an argument does not read")
+            bank.refuse("TOF_x_axis_calibration", "an argument does not read"
+                        + _unread(reads, symbols))
             return
         for key, r, unit in zip(("tzero", "difc", "difa"), reads,
                                 ("us", "us/A", "us/A^2")):
@@ -634,7 +961,11 @@ def _read_calibration(bank, text, names, symbols, reads) -> None:
         if law is None:
             bank.refuse("pk_xo", why)
             return
-        vals = np.array([law(d) for d in _D_SAMPLES])
+        try:
+            vals = _sampled(law)
+        except _Unreadable as exc:
+            bank.refuse("pk_xo", str(exc))
+            return
         coef = _exact_fit(vals, [np.ones_like, lambda d: d, lambda d: d * d,
                                  lambda d: 1.0 / d])
         if coef is None:
@@ -651,16 +982,18 @@ def _read_calibration(bank, text, names, symbols, reads) -> None:
                     read.value, c, rel_tol=_EXACT, abs_tol=_EXACT):
                 # the declared number, which the evaluation has just confirmed
                 bank.calibration[key] = Parameter(value=float(read.value),
-                                                  vary=bool(read.vary), unit=unit)
-            else:
-                bank.calibration[key] = Parameter(value=float(c), vary=False,
                                                   unit=unit)
+            else:
+                bank.calibration[key] = Parameter(value=float(c), unit=unit)
                 # a term the file refines through an expression this reader
                 # evaluates but cannot attribute to one declaration: held, and
                 # said so at the build (#1548 review, item 5)
                 if refined and c != 0.0:
                     bank.held.append((f"instrument.source.{key}", refined))
         bank.sources["calibration"] = "pk_xo"
+        if why := _departs(law, _tof(bank.calibration), _beyond(bank)):
+            bank.refuse("pk_xo", f"`{pk[0].strip()}` is not t0 + t1·d + t2·d² "
+                        f"+ t3/d: it {why}")
         return
     bank.refuse("calibration", "no TOF_x_axis_calibration or pk_xo this "
                 "reader can find, so no reflection has a flight time")
@@ -708,11 +1041,15 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
     difc_name = bank.sources.get("difc_name")
     t1_value = difc.value if difc is not None else None
 
+    def by_name(name: str) -> float | None:
+        _topas._say_doubt({name}, symbols)
+        return symbols.get(name)
+
     def t1_of(arg: str) -> float | None:
         a = arg.strip().lstrip("!@").strip()
         if difc_name and a == difc_name:
             return t1_value
-        return symbols.get(a)
+        return by_name(a)
 
     # widths: TOF_PV, or pv_fwhm / pv_lor stated directly
     fwhm_law = eta_law = None
@@ -728,7 +1065,10 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
         t1 = t1_of(args[4]) if len(args) == 5 else None
         if fw is None or lor is None or fw.value is None or lor.value is None or t1 is None:
             bank.refuse("TOF_PV", "its arguments, or the calibration constant it "
-                        "names, do not read")
+                        "names, do not read" + _unread(
+                            [fw, lor, *([_named_read(args[4])] if t1 is None
+                                        and len(args) == 5 else [])],
+                            symbols))
         else:
             f, e = float(fw.value), float(lor.value)
             # an unnamed refined argument is labelled by its place, so two of
@@ -760,6 +1100,7 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
     # or as the two members of an un-weighted peak stack
     _read_stack(bank, text)
     sides: dict[str, list] = {"early": [], "late": []}
+    stated = {}                                 # the equation behind a rate
     for args in _macro_calls(text, "TOF_Exponential"):
         if len(args) != 7:
             bank.refuse("TOF_Exponential", f"takes 7 arguments, the file gives {len(args)}")
@@ -768,12 +1109,15 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
         try:
             w = float(args[4])
         except ValueError:
-            w = symbols.get(args[4].strip())
+            w = by_name(args[4].strip())
         t1 = t1_of(args[5])
         side = {"+": "late", "-": "early"}.get(args[6].strip())
         if None in (a0, a1, w, t1, side) or a0.value is None or a1.value is None:
             bank.refuse("TOF_Exponential", "its arguments, or the calibration "
-                        "constant it names, do not read")
+                        "constant it names, do not read" + _unread(
+                            [a0, a1, *(_named_read(args[i])
+                                       for i, v in ((4, w), (5, t1)) if v is None)],
+                            symbols))
             continue
         bank.flag("exponentials",
                   [r.name or f"the {side} TOF_Exponential's {which} coefficient"
@@ -790,6 +1134,7 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
                      else []))
         c1 = law(1.0)
         side = "late" if c1 > 0 else "early"
+        stated[side] = law
         sides[side].append(lambda d, law=law: LN1000 / abs(law(d)))
     for side, keys, basis in (("early", ("alpha0", "alpha1"), lambda d: 1.0 / d),
                               ("late", ("beta0", "beta1"), lambda d: 1.0 / d ** 4)):
@@ -798,7 +1143,11 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
                         f"the file states {len(sides[side])}, and rietx's peak "
                         f"is one back-to-back pair: one rise, one decay")
             continue
-        vals = np.array([sides[side][0](d) for d in _D_SAMPLES])
+        try:
+            vals = _sampled(sides[side][0])
+        except _Unreadable as exc:
+            bank.refuse(f"{side}-side exponential", str(exc))
+            continue
         coef = _exact_fit(vals, [np.ones_like, basis])
         if coef is None:
             law = "α₀ + α₁/d" if side == "early" else "β₀ + β₁/d⁴"
@@ -806,6 +1155,14 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
             continue
         for key, c in zip(keys, coef):
             bank.profile[key] = float(c)
+        eq, (c0, c1) = stated.get(side), (float(c) for c in coef)
+        sign = 1.0 if side == "late" else -1.0
+        if eq is not None and (why := _departs(
+                lambda d: sign * LN1000 / eq(d), lambda d: c0 + c1 * basis(d),
+                _judged_at(bank, eq))):
+            law = "α₀ + α₁/d" if side == "early" else "β₀ + β₁/d⁴"
+            bank.refuse(f"{side}-side exponential", f"its rate is not {law}: "
+                        f"it {why}")
     bank.sources["exponentials"] = "TOF_Exponential/exp_conv_const"
 
 
@@ -831,7 +1188,7 @@ def _profile_flags(bank, scopes) -> None:
                 # the declaration *is* the statement
                 value, vary = float(read.value), bool(read.vary)
                 break
-        out[key] = Parameter(value=value, vary=vary)
+        out[key] = Parameter(value=value)  # the flag waits for WP-2341 B2
         group = "exponentials" if key.startswith(("alpha", "beta")) else "widths"
         if not vary and value != 0.0 and bank.flagged.get(group):
             bank.held.append((f"instrument.source.profile_tof.{key}",
@@ -841,7 +1198,8 @@ def _profile_flags(bank, scopes) -> None:
 
 def _widths_to_profile(bank, fwhm_law, eta_law) -> None:
     try:
-        pairs = [_tch_inverse(fwhm_law(d), eta_law(d)) for d in _D_SAMPLES]
+        fwhm, eta = _sampled(fwhm_law), _sampled(eta_law)
+        pairs = [_tch_inverse(w, e) for w, e in zip(fwhm.tolist(), eta.tolist())]
     except (ValueError, ZeroDivisionError, OverflowError) as exc:
         bank.refuse("peak width", str(exc))
         return
@@ -863,6 +1221,25 @@ def _widths_to_profile(bank, fwhm_law, eta_law) -> None:
         bank.profile[key] = max(float(c), 0.0)
     for key, c in zip(("gam0", "gam1", "gam2"), gam):
         bank.profile[key] = float(c)
+    s0, s1, s2 = (bank.profile[k] for k in ("sig0", "sig1", "sig2"))
+
+    def built(d):
+        gg = math.sqrt(8.0 * math.log(2.0) * (s0 + s1 * d ** 2 + s2 * d ** 4))
+        gl = float(gam[0] + gam[1] * d + gam[2] * d ** 2)
+        gamma, eta = (float(v) for v in tch_gamma_eta(gg, gl))
+        return gamma, math.nan if math.isnan(gamma) else eta    # no width, no blend
+
+    def fraction(eta):
+        return min(max(eta, 0.0), 1.0)      # as `_tch_inverse` reads one outside
+
+    if why := (_departs(fwhm_law, lambda d: built(d)[0],
+                        _judged_at(bank, fwhm_law))
+               or _departs(lambda d: fraction(eta_law(d)),
+                           lambda d: fraction(built(d)[1]),
+                           _judged_at(bank, eta_law))):
+        bank.refuse("peak width", "the FWHM and Lorentzian fraction the file "
+                    "states are not a TCH pseudo-Voigt of σ² = σ₀ + σ₁d² + σ₂d⁴ "
+                    f"and γ = γ₀ + γ₁d + γ₂d²: the law {why}")
 
 
 # ------------------------------------------------------------ building rietx
@@ -920,20 +1297,33 @@ def to_tof_refinement(model, *, dataset: int, two_theta_bank_deg: float,
                      f"larger a space than the file's, but in other "
                      f"parameters, so the esds and correlations are the "
                      f"coefficients' and not the file's names'")
+        # each name once (#1548 round 4, item 3): the coefficients are grouped
+        # by the names they follow, so both of TOF_PV's refined arguments,
+        # which feed σ and γ alike, are not repeated per coefficient.  One
+        # group is named in the opening clause, several in the parenthesis.
+        # keyed on the set, so one set met in two orders is still one group
+        groups: dict[frozenset[str], tuple[list[str], list[str]]] = {}
+        for path, ns in bank.held:
+            groups.setdefault(frozenset(ns), (list(dict.fromkeys(ns)), []))[
+                1].append(path.rsplit(".", 1)[-1])
+        if len(groups) == 1:
+            listed = f" ({', '.join(names)})"
+            derived = ", ".join(next(iter(groups.values()))[1])
+        else:
+            listed = ""
+            derived = "; ".join(f"{', '.join(cs)} from {', '.join(ns)}"
+                                for ns, cs in groups.values())
         diagnostics.append(Diagnostic(
             level="warning", code="TOPAS_TOF_FLAG_HELD",
             where=[path for path, _ in bank.held],
             message=(f"{model.path or '<model>'}: dataset {dataset} refines "
-                     f"{n_names} name{plural} ({', '.join(names)}) through a "
+                     f"{n_names} name{plural}{listed} through a "
                      f"macro's arguments or an expression, and this bank "
                      f"derives {n_held} coefficient"
                      f"{'' if n_held == 1 else 's'} from "
-                     f"{'it' if n_names == 1 else 'them'} rather than reading "
-                     f"each from one declaration ("
-                     + "; ".join(f"{path.rsplit('.', 1)[-1]} from "
-                                 f"{', '.join(ns)}"
-                                 for path, ns in bank.held)
-                     + f"). Each is read as held, so the built model has "
+                     f"{'it' if n_names == 1 else 'them'} ({derived}) rather "
+                     f"than reading each from one declaration. Each is read "
+                     f"as held, so the built model has "
                        f"{n_names} free parameter{plural} fewer than the "
                        f"file's refinement."),
             suggestion=("Freeing the named coefficients on the built "

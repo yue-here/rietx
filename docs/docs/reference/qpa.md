@@ -10,7 +10,7 @@ A Le Bail or Pawley fit reports none, because its scales are degenerate with the
 
 <!-- api-doc: no-exec — it refines a three-phase mixture -->
 ```python
-result = rx.refine(pattern, structure, instrument)
+result = rx.refine(pattern, structure, instrument, plan="mccusker_default")
 for row in result.qpa.phases:
     print(row.name, 100 * row.weight_fraction)
 ```
@@ -26,11 +26,12 @@ for row in result.qpa.phases:
 | `QuantitativePhaseAnalysis.crystalline_only` | `True`: the fractions are of the modelled crystalline content alone |
 | `QuantitativePhaseAnalysis.unmeasured_phases` | the phases with no fraction: no reflection in range, or a scale a stage held |
 | `QuantitativePhaseAnalysis.unmeasured_held` | the part of that list a stage held while a reflection is in range at the answer |
-| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list with no Z·M·V: a phase fitted by Pawley (`Phase.intensities`), or one holding extracted intensities with no calibrated cell mass |
+| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list with no Z·M·V: a phase fitted by Pawley (`Phase.intensities`), one holding extracted intensities with no calibrated cell mass, or one that states a cell and no atoms |
 | `QuantitativePhaseAnalysis.microabsorption` | the `MicroabsorptionCorrection` record, when the correction ran |
 | `QuantitativePhaseAnalysis.microabsorption_skipped` | why it did not run, when a phase asked for it |
+| `QuantitativePhaseAnalysis.weight_fraction_covariance` | the covariance of the uncorrected fractions, a square matrix in `phases` order, or `None` when the esds are `None` |
 | `QuantitativePhaseAnalysis.formula_unit_withheld` | why the mole fractions are absent, naming the phase: a formula unit left unresolved, or a calibrated cell mass (then both bases are absent) |
-| `QuantitativePhaseAnalysis.esd_basis` | where the esds came from when `Refinement.qpa` was given a covariance, and `None` otherwise |
+| `QuantitativePhaseAnalysis.esd_basis` | where the esds came from when `Refinement.qpa` was given a covariance, or that one is not known at a step of the history, and `None` otherwise |
 | `QuantitativePhaseAnalysis.scale_cov` | the covariance of the scales the fractions were formed from, in `scale_cov_paths` order: a fit's own block, or the one `Refinement.qpa` was given; `None` where none was |
 | `QuantitativePhaseAnalysis.scale_cov_paths` | the scale path of each row of `scale_cov` |
 
@@ -53,8 +54,9 @@ for row in result.qpa.phases:
 | `PhaseQuantity.z` | formula units per cell |
 | `PhaseQuantity.z_source` | where `z` came from: `"composition"`, `"declared"` or `"unresolved"`; `None` on a calibrated phase |
 | `PhaseQuantity.molar_mass` | one formula unit's mass, in g/mol |
+| `PhaseQuantity.element_counts` | atoms per unit cell by element symbol, at the refined occupancies |
 | `PhaseQuantity.support_sigma` | how many esds from zero the phase's scale is, the number `PHASE_UNCONSTRAINED` decides on (on a joint fit, in this row's pattern, and the finding reads the largest) |
-| `PhaseQuantity.conditional_on` | the phase's paths the answer held at a handed-in value or left on a bound |
+| `PhaseQuantity.conditional_on` | the phase's paths the last stage held or left on a bound, and its own scale where that stage did not refine it |
 | `PhaseQuantity.cell_mass_calibration` | for a phase holding extracted intensities, the record of the calibration its cell mass came from; `None` where the cell mass is summed from the atoms |
 | `PhaseQuantity.particle_radius_um` | the particle radius you supplied, in µm, when the correction ran |
 | `PhaseQuantity.mu_cm` | the phase's linear attenuation coefficient µ, in cm⁻¹ |
@@ -70,9 +72,20 @@ On a joint fit each `PatternResult.qpa` row carries the reading in its own patte
 The joint `PHASE_UNCONSTRAINED` decides on the largest of those readings over the patterns, so a phase plain in one pattern and absent from another has a low `support_sigma` in one row while no finding fires.
 `PhaseQuantity.conditional_on` lists the phase's paths that the answer stage held (`StageResult.held`) and the phase's paths at a [`BOUND_HIT`](diagnostics-refinement.md#bound_hit).
 A width on its zero floor ([`FLOOR_HIT`](diagnostics-refinement.md#floor_hit)) is not listed, because zero width is the correction off.
-An empty list means that nothing was held and nothing sat on a bound.
+It also lists the phase's own scale wherever the answer did not refine it, whether you held it, set `vary=False` or ran a plan that never freed it.
+The fraction beside such a scale is computed from the value you gave, or from an earlier stage's where the plan turned the scale off again.
+The other phases' fractions follow it, because all of them sum to one.
+A scale tied to a refined one is not listed, because the fit moved it.
+The ratio in the tie is still yours, so two phases whose scales are tied to each other have the fractions that ratio gives.
+No esd in the table carries an error for that value.
+On simulated LaB₆ and silicon, silicon reads 88.1 ± 0.1 wt% with its scale refined and 78.8 ± 0.6 wt% with its scale held at half the true value.
+`PhaseQuantity.support_sigma` on such a row reads the scale the data would give, so it can be high while the value you gave is wrong.
+No scale is listed on a row with no fraction, or where only one phase has a fraction, since that phase is 100 % whatever its scale.
+Any other path you held yourself, such as a cell or an occupancy, is not listed, although the fraction depends on it.
+`Refinement.parameters` gives those, with the reason in `ParameterRow.held_because`.
+An empty list means that the stage held none of the phase's paths, that none sat on a bound, and that the scale was refined or decides nothing.
 Neither field decides anything: no threshold applies, and the fraction is quoted either way.
-The QPA table carries a `#` caveat naming each such phase, its paths and its support.
+The QPA table carries a `#` caveat naming each such phase that has a fraction, its paths and its support.
 Both fields are `None` on a row from `Refinement.qpa`, which measures neither.
 
 `PhaseQuantity.cell_mass` and `PhaseQuantity.cell_volume` are the unambiguous quantities.
@@ -83,6 +96,9 @@ The site multiplicities are the ones the model compiled, so a coordinate that dr
 `PhaseQuantity.weight_fraction_stderr` is propagated through the covariance of all the scales together, rather than from each scale's esd alone, so it carries the same conditioning as every other esd rietx reports.
 W<sub>p</sub> divides by a sum over every phase, so one scale the data carry no gradient in makes every fraction's esd unknown.
 The whole block of esds is then `None`, and [`QPA_ESD_UNAVAILABLE`](diagnostics-refinement.md#qpa_esd_unavailable) names the phase that withheld it.
+`QuantitativePhaseAnalysis.weight_fraction_covariance` is the whole propagated matrix, so a ratio or sum of two fractions takes its esd from it rather than from the two esds alone.
+Its diagonal is each `PhaseQuantity.weight_fraction_stderr` squared, and each row sums to zero because the fractions sum to one.
+An unmeasured phase's row and column hold `None`, not zero.
 Where the refined scales give a non-positive Σ S·ZMV, there are no fractions to form: `RefinementResult.qpa` is `None`, and [`QPA_UNAVAILABLE`](diagnostics-refinement.md#qpa_unavailable) names the scales at or below zero.
 
 ### A mixture of three phases
@@ -228,8 +244,8 @@ It then reports a fraction with an ordinary esd, [`PHASE_UNCONSTRAINED`](diagnos
 
 Issue #1213 measured this on rietx's own simulated data.
 The specimen was LaB₆ alone, with a broad LaB₆ component the model lacked, and the model added a cubic perovskite whose lines lie within 0.3 % of LaB₆'s.
-The fit reported the absent perovskite at 17.7 ± 2.2 wt %, with [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) and [`BACKGROUND_ABSORPTION`](diagnostics-refinement.md#background_absorption), and its profile reached an excess of 0.31 with the fit admissible.
-A real CaF₂ phase at 3 nm in the same family draws `BACKGROUND_ABSORPTION` too, and `BOUND_HIT` under the same bounds, so every single-fit rule the issue tested either fired on both or missed the absent phase.
+The fit reported the absent perovskite at 17.7 ± 2.2 wt %, with a [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) and a high `Identifiability.background_absorption`, and its profile reached an excess of 0.31 with the fit admissible.
+A real CaF₂ phase at 3 nm in the same family reads as high, and draws `BOUND_HIT` under the same bounds, so every single-fit rule the issue tested either fired on both or missed the absent phase.
 
 The check that separated them is a rival model.
 Add a broad copy of the phase whose lines coincide (here a second LaB₆ phase with a small size seeded), free its scale and its size, and refit.
@@ -271,6 +287,7 @@ A fit reports the same cases inside its result instead (`QPA_UNAVAILABLE`, `Quan
 
 A plan of one empty stage gives the same fractions inside a full `RefinementResult`, with statistics and diagnostics, when you want those.
 `Refinement.fit` with `rx.RefinementPlan(stages=[rx.Stage("evaluate", [])])` evaluates the model where it stands, with 0 free parameters, and its esds are `None` for the same reason.
+Each row's `PhaseQuantity.conditional_on` names its scale there, because the fit refined none.
 `Refinement.run_stage` with an empty stage does not do this on a refinement that has already fitted: it continues the previous fit's free set, so the values you set are refitted away.
 `Refinement` copies the `Structure` it is given, so the values live on `Refinement.structure`, while your own `Structure` still holds what you built it with.
 
@@ -310,6 +327,7 @@ A phase with `Phase.intensities = "pawley"` has no fraction either: its intensit
 `QuantitativePhaseAnalysis.unmeasured_phases` and `structure_free_phases` both name it.
 The other fractions are relative among the phases fitted from a structure.
 For a fraction of the Pawley phase, fit it from a structure, or calibrate its cell mass as the next section describes.
+Where the phase states a cell and no atoms, `PhaseQuantity.cell_mass`, `PhaseQuantity.zmv` and the composition are `None` too.
 
 ### A phase with no known structure (PONKCS)
 
@@ -427,4 +445,4 @@ A corrected fraction still 11 wt % from the weighed value is evidence that this 
 `Refinement.write_qpa_table` writes the table to a CSV file, or a tab-separated one for a `.tsv` or `.tab` suffix ([Exports and derived tables](exports.md)).
 The file opens with `#` comment lines stating the crystalline-only scope and, where it applies, the microabsorption correction or why it was skipped.
 A joint fit reports a `QuantitativePhaseAnalysis` per pattern on `PatternResult.qpa`, and a series reports one per pattern on `SeriesEntry.qpa`.
-`SeriesResult.qpa_trajectory` turns one phase's fraction into a trajectory across the series ([Sequential refinement](series.md)). `QPATrajectory.support_sigma`, `QPATrajectory.conditional_on` and `QPATrajectory.unconstrained` give, per point, the phase's `PhaseQuantity.support_sigma`, its `PhaseQuantity.conditional_on` as the row carries it (`None` stays `None`, distinct from an empty list) and whether the pattern carried `PHASE_UNCONSTRAINED` on it. A point whose pattern held the phase's structure is kept and marked, not dropped: its scale was still measured, and only its structure was held. No threshold decides the mark. A finding marks the point when a path it names is the phase's own or is on the row's `PhaseQuantity.conditional_on`, so a held variable driving the phase's cell, which the finding names alone, marks it too.
+`SeriesResult.qpa_trajectory` turns one phase's fraction into a trajectory across the series ([Sequential refinement](series.md)). `QPATrajectory.support_sigma`, `QPATrajectory.conditional_on` and `QPATrajectory.unconstrained` give, per point, the phase's `PhaseQuantity.support_sigma`, its `PhaseQuantity.conditional_on` as the row carries it (`None` stays `None`, distinct from an empty list) and whether the pattern carried `PHASE_UNCONSTRAINED` on it. A point whose pattern held the phase's structure is kept and marked, not dropped: that hold leaves the scale free, so the fraction is still measured. Where you fixed the scale yourself, `QPATrajectory.conditional_on` names it. No threshold decides the mark. A finding marks the point when a path it names is the phase's own or is on the row's `PhaseQuantity.conditional_on`, so a held variable driving the phase's cell, which the finding names alone, marks it too.

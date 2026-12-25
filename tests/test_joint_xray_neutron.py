@@ -117,7 +117,7 @@ def mnf2() -> rx.Phase:
                      gamma=P(value=90.0)),
         scale=P(value=1.0, min=0.0, transform="softplus"),
         atoms=[atom("Mn", (0.0, 0.0, 0.0),
-                    Moment.from_values((0.0, 0.0, 4.6), "Mn2+", vary=True)),
+                    Moment.from_values((0.0, 0.0, 4.6), "Mn2+")),
                atom("F", (0.3050, 0.3050, 0.0))],
         magnetic_symmetry="136.499")
 
@@ -619,8 +619,7 @@ def test_the_dispersion_diagnostic_fires_on_the_xray_histogram_alone():
     test used to pin: `joint.py` never called `_dispersion_diagnostics`, so a
     joint fit raised it at no count while a single-pattern `Refinement` on
     the same structure and instrument raised it once (corundum's Al at this
-    wavelength carries ~3.3 % of its scattering power in f′, past
-    `DISPERSION_NEGLECT_FRAC`).  WP-1344 placed it: the code asks one
+    wavelength carries ~3.3 % of its scattering power in f′).  WP-1344 placed it: the code asks one
     pattern's source, so it is that pattern's (`joint.DIAGNOSTIC_SCOPES`),
     the neutron pattern abstains, and the top-level list stays clear of it.
     `tests/test_multi_diagnostics.py` carries the siblings and the meta-test.

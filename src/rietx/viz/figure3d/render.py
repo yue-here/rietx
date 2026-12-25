@@ -733,7 +733,8 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
                      axis_labels: bool = True, atom_labels: bool = False,
                      outline: bool = False, depth_cue: bool = False,
                      planar_rings=False, faces=(), background="white", pad: float = FIT_PAD,
-                     path=None, dpi: float | None = None) -> StructureFigure:
+                     path=None, dpi: float | None = None,
+                     annotate: bool = True) -> StructureFigure:
     """Draw one phase of a structure as the GUI's structure viewer draws it.
 
     ``structure`` is a :class:`~rietx.Structure`, or the dict
@@ -809,7 +810,7 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     atoms, bonds and the labels before it.  The report counts what each label
     still meets.  ``path`` writes the file its suffix names: ``.png`` the
     picture, with ``dpi`` only in its ``pHYs`` chunk; ``.svg`` the same picture
-    as vector shapes (:mod:`.vector`, WP-1536), one element per atom, stick
+    as vector shapes (:mod:`.vector`, WP-1536), an element for each atom, stick
     piece, face and letter, each classed by its site, in user units that are
     the PNG's pixels and with ``dpi`` setting its physical size; ``.pov`` a
     POV-Ray 3.7 scene and ``.glb`` a glTF 2.0 binary, each with the figure's
@@ -820,7 +821,9 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     the picture is drawn and are refused with a scene, as is a scene with
     nothing in it (every species hidden and ``cell=False``), which glTF cannot
     hold.  The array, ``atoms``, ``letters`` and ``report`` are the PNG's
-    whatever the suffix.
+    whatever the suffix.  ``annotate`` is shared with the other figure
+    functions and changes nothing here, since the picture carries no text about
+    a result; ``axis_labels`` and ``atom_labels`` switch the letters it has.
     """
     from ...gui import structure3d as s3
 
@@ -854,6 +857,11 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
             or not 0 <= pad < 0.5):
         raise ValueError(f"pad {pad!r}: the share of each side left empty, from 0 "
                          "(cropped to the ink) up to but not including 0.5")
+    if not isinstance(annotate, bool):
+        # the other figure functions' refusal, restated because this module
+        # imports nothing from theirs (tests/test_figure_boundary.py)
+        raise ValueError(f"annotate={annotate!r}: True or False; words of your own do not "
+                         "go on the picture, as render_structure has no title=")
     if not isinstance(depth_cue, bool):
         raise ValueError(f"depth_cue {depth_cue!r}: True or False")
     if depth_cue and background is None:
@@ -1015,7 +1023,8 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
             items = vector.display_list(
                 scene, geometry, R, frame, labels=labels, em=LETTER_EM_CSS * frame.px_scale,
                 accent=sc.rgb(tokens["--accent"]), ink=sc.rgb(tokens["--fg"]), fog=fog)
-            target.write_text(vector.svg(items, frame, background=bg, dpi=dpi, outline=ol),
+            target.write_text(vector.svg(vector.joined(items), frame, background=bg, dpi=dpi,
+                                         outline=ol),
                               encoding="utf-8")
         else:
             _png(target, image, dpi)
@@ -1071,7 +1080,8 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
         "axis_labels": asked_axis_labels, "atom_labels": atom_labels, "outline": outline,
         "depth_cue": depth_cue, "planar_rings": planar_rings,
         "faces": faces,
-        "background": background, "pad": pad, "dpi": dpi}.items()}
+        "background": background, "pad": pad, "dpi": dpi,
+        "annotate": annotate}.items()}
     return StructureFigure(image=image, rotation=views.as_list(R),
                            pixels_per_angstrom=frame.ppa, origin=[float(frame.x0), float(frame.y0)],
                            atoms=atoms, letters=letters,

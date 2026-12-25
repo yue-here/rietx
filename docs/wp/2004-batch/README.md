@@ -1,14 +1,17 @@
 # WP-2004 batch
 
 What this folder is: WP-2004's task 1, the inventory of what the FitReport decides for its
-caller, and task 2's proposed tiers (`rows.json`). The clash table and the batch to the maintainer
-are the WP's later tasks.
+caller, and task 2's proposed tiers (`rows.json`), and the clash table's counts. The batch to the maintainer
+is the WP's later task.
 
 | File | What it is |
 |---|---|
 | `inventory.json` | One item per gate, action kind, abstention kind, basis kind and Layer-1 template the report emits; per audit-table row the WP owns (the report's constants, codes, suggestion sites and `Refinement.summary` defaults, `optimize.statistics`' report-facing constants, `schemas/results.py`'s and `schemas/suggest.py`'s constants, and the 16 rows WP-2002's batch class B13 handed over); per number the table cannot see (a numeric default of a report function no declared seat holds, a literal compared against inside `report/`, the texture grid); and six orderings. Each item says what it withholds or asserts and what a caller would see without it, with its tier, where it is defined, who reads it, and any open PR that changes it. |
 | `judgements.json` | The only hand-written input: the two texts per item, and for an unseen number its role. The script stops on an item with none, on a judgement the tree no longer has, and on a text cut short. |
 | `rows.json` | Task 2: a proposed tier, with its source, for each of the 76 constants the inventory found unaudited. `applied` marks the three now in the table. `class` and `route` say where each of the rest goes: the maintainer's batch, Mike, or tier 1 once a named test or count lands. Values are unchanged. |
+| `clash_plant.py` | Plants one known fault at a time in the eight `rietx compare` standards, refits without the cure, and keeps every statement of the report: `clash_plant.py <standard> <folder>`. |
+| `clash_table.py` | Counts, over those reports, each pair of statements that read one misfit: `clash_table.py <folder>`. |
+| `clash_counts.json` | Its output on the tree before the fixes (`46e98e48f`), 760 reports. |
 | `collate_inventory.py` | Derives the rest from the tree. Run it with `.venv/bin/python docs/wp/2004-batch/collate_inventory.py`; `--skeleton` prints the item ids. |
 
 The action rows keyed on `StageResult`, `RefinementResult` and `Statistics` record fields are

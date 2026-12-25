@@ -1774,11 +1774,13 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                  diagnostics: list[Diagnostic] | None = None):
     """Build a :class:`~rietx.schemas.Structure` from a parsed ``.gpx``.
 
-    **The refine flags come across**, which is the point: the cell carries
-    GSAS-II's single ``Cell[0]`` flag, and each site's coordinates, occupancy
-    and displacement carry the ``X``, ``F`` and ``U`` letters from its own atom
-    record.  An empty flag string is the file saying *held*, not the file saying
-    nothing, so it maps onto ``vary=False`` rather than onto a schema default.
+    **The refine flags are parsed and not yet carried** (WP-2341): the cell's
+    single ``Cell[0]`` flag and each site's ``X``, ``F`` and ``U`` letters are
+    read, and every parameter arrives left to the plan (``vary=None``).
+    ``vary`` is now the caller's setting, and a flag from a file needs a record
+    that it came from one before a plan can replace it, as ruled 2026-12-07
+    (WP-2341 task B2).  Until then the file's flags would read as the caller's
+    own fixes.
 
     ``Uiso`` becomes ``Biso`` through :data:`EIGHT_PI_SQUARED`.  Species are
     normalised to IUCr spelling (``Mn+3`` → ``Mn3+``), and a type the phase's
@@ -1927,29 +1929,27 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
         diagnostics.append(labels_renamed(named, chosen.name or "phase", renames))
     try:
         a, b, c, alpha, beta, gamma = chosen.cell
-        varies = chosen.refine_cell
         structure = rx.Structure(phases=[rx.Phase(
             name=chosen.name or "phase",
             space_group=symbol,
             cell=rx.Cell(
-                a=rx.Parameter(value=a, min=1.0, vary=varies),
-                b=rx.Parameter(value=b, min=1.0, vary=varies),
-                c=rx.Parameter(value=c, min=1.0, vary=varies),
-                alpha=rx.Parameter(value=alpha, vary=varies),
-                beta=rx.Parameter(value=beta, vary=varies),
-                gamma=rx.Parameter(value=gamma, vary=varies)),
+                a=rx.Parameter(value=a, min=1.0),
+                b=rx.Parameter(value=b, min=1.0),
+                c=rx.Parameter(value=c, min=1.0),
+                alpha=rx.Parameter(value=alpha),
+                beta=rx.Parameter(value=beta),
+                gamma=rx.Parameter(value=gamma)),
             atoms=[rx.Atom(
                 label=site["label"], species=site["species"],
-                x=rx.Parameter(value=site["xyz"][0], vary=site["vary_xyz"]),
-                y=rx.Parameter(value=site["xyz"][1], vary=site["vary_xyz"]),
-                z=rx.Parameter(value=site["xyz"][2], vary=site["vary_xyz"]),
-                occ=rx.Parameter(value=site["occupancy"], min=0.0,
-                                 vary=site["vary_occupancy"]),
-                biso=rx.Parameter(value=site["biso"], vary=site["vary_biso"]))
+                x=rx.Parameter(value=site["xyz"][0]),
+                y=rx.Parameter(value=site["xyz"][1]),
+                z=rx.Parameter(value=site["xyz"][2]),
+                occ=rx.Parameter(value=site["occupancy"], min=0.0),
+                biso=rx.Parameter(value=site["biso"]))
                 for site in sites],
             texture=None if carried is None else rx.SphericalHarmonicTexture(
                 order=carried[0],
-                coefficients={name: rx.Parameter(value=c, vary=carried[2])
+                coefficients={name: rx.Parameter(value=c)
                               for name, c in carried[1].items()}),
             scale=rx.Parameter(value=1e-3, min=0.0))])
     except ValueError as exc:
@@ -2041,7 +2041,8 @@ def from_structure(structure, *,
     **What no phase CIF states**, for any model: the refine flags, the phase
     scale and the sample broadening, so a GSAS-II project built from this file
     starts with its own.  What this model carries beyond that and loses (Stephens
-    strain, preferred orientation, texture, extinction, restraints) is named in
+    strain, preferred orientation, texture, extinction, restraints, a rigid
+    body, a peak equation, intensities rietx does not take from the atoms) is named in
     ``GSAS2_CIF_FIELD_NOT_WRITTEN``, which is silent for a model carrying none
     (WP-2006 Ruling 9).
     An isotope other than deuterium is refused by name
@@ -2069,7 +2070,9 @@ def from_structure(structure, *,
     )
     from ..cif.blocks import block_name, cell_pairs, site_rows, write_sites
     from ..cif.numbers import text
+    from .export_loss import refuse_without_atoms
 
+    refuse_without_atoms(structure, "write_gsas2_phase_cif()")
     doc = gemmi.cif.Document()
     rhombohedral: list[str] = []
     ambiguous: list[str] = []
@@ -2292,16 +2295,24 @@ def _report_cif(structure, ambiguous: list[str],
         "texture": "the spherical-harmonics texture",
         "extinction": "the primary-extinction coefficient",
         "restraints": "the soft restraints",
+        "rigid_bodies": "the rigid bodies",
+        "peak_equations": "the peak equations",
     }
     for name, what in extras.items():
-        if any(getattr(p, name, None) for p in structure.phases):
+        # a restraint across phases is the structure's, not a phase's (WP-1942)
+        if any(getattr(p, name, None) for p in structure.phases) or (
+                name == "restraints" and structure.restraints):
             clauses.append(what)
     # the export dialog's lines (WP-2378), per phase
-    from .export_loss import record
+    from .export_loss import PEAK_EQUATION, intensities_not_written, record
+
+    intensities_not_written(diagnostics, structure, file="phase CIF",
+                            program="GSAS-II", code="GSAS2_CIF_FIELD_NOT_WRITTEN")
     words = {"microstrain": "Anisotropic strain",
              "preferred_orientation": "Preferred orientation",
              "texture": "Spherical-harmonics texture",
-             "extinction": "Extinction", "restraints": "Restraints"}
+             "extinction": "Extinction", "restraints": "Restraints",
+             "rigid_bodies": "Rigid body", "peak_equations": PEAK_EQUATION}
     for i, phase in enumerate(structure.phases):
         record(f"phases.{i}", "Refine flags")
         record(f"phases.{i}.scale", "Phase scale")
@@ -2309,11 +2320,19 @@ def _report_cif(structure, ambiguous: list[str],
         for name in extras:
             if getattr(phase, name, None):
                 record(f"phases.{i}.{name}", words[name])
+    if structure.restraints:
+        record("restraints", words["restraints"])
     if clauses:
+        advice = []
+        if clauses != [extras["peak_equations"]]:
+            advice.append("Set these in GSAS-II before you compare results.")
+        if extras["peak_equations"] in clauses:
+            advice.append("rietx does not translate a peak equation into GSAS-II's "
+                          "terms, so refine without one before you compare.")
         diagnostics.append(Diagnostic(
             level="warning", code="GSAS2_CIF_FIELD_NOT_WRITTEN",
             message="The phase CIF does not state " + ", ".join(clauses) + ".",
-            suggestion="Set these in GSAS-II before you compare results.",
+            suggestion=" ".join(advice),
             where=["phases"]))
 
 

@@ -19,7 +19,7 @@ structure, instrument = starting_model()
 
 calibration = rx.Refinement(lab6(), instrument)
 calibration.hold("phases.0.cell.*")  # the standard's certified cell
-calibration.fit(standard(), plan="lab_calibrate")
+calibration.fit(standard(), plan="instrument_calibrate")
 calibrated = calibration.instrument
 print(f"zero shift {calibrated.zero_shift.value:.5f}°, W {calibrated.profile.w.value:.3g} deg²")
 # guide: calibrate end
@@ -73,6 +73,9 @@ assert [e.rung for e in series] == ["cold"] + ["warm"] * 6
 assert [e.n_iterations for e in series] == [17, 6, 6, 6, 5, 5, 5]
 # Declaring the held zero shift changes no value, and adds its shift/esd.
 assert held.trajectory("phases.0.cell.a").value == a.value
-assert [e.held_shift_over_esd for e in series] == [None] * 7
+# The starting model fixes the wavelength, and no pattern can score one beside
+# the cell it refines.
+assert [e.held_shift_over_esd for e in series] == [
+    {"instrument.source.lines.0.wavelength": None}] * 7
 assert [round(e.held_shift_over_esd["instrument.zero_shift"], 2) for e in held] == [
     -1.2, -1.28, 1.1, 1.35, -0.18, -2.03, -1.74]

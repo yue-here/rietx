@@ -425,7 +425,7 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
     seen: set[tuple[object, ...]] = set()
     n_solved = 0
     complete = True
-    centrings = spec.centrings_for(system)
+    centrings = spec.search_centrings(system)
     reached: list[str] = []
 
     def stats() -> dict[str, float]:
@@ -497,7 +497,7 @@ def _unit_stats(n_solved: int, budget: Budget, seen: set,
     count :data:`MAX_SEEN` bounds (as ``dichotomy``'s ``harvest`` rides beside
     ``MAX_HARVEST``), and ``reached.<centring>`` for every centring the system
     searches (#1586): 1.0 for each the unit entered, 0.0 for each it stopped
-    before entering.  The centrings run in ``SearchSpec.centrings_for`` order,
+    before entering.  The centrings run in ``SearchSpec.search_centrings`` order,
     so an incomplete unit was cut in the last one it entered, and the ones at
     0.0 it never searched: an orthorhombic unit capped in ``P`` reads ``P`` 1.0
     and ``C``, ``I``, ``F`` 0.0, and a centred truth there cannot be among its
@@ -627,8 +627,10 @@ def _dominant_zone_probe(peaks: PeakList, spec: SearchSpec, q_all: np.ndarray,
                     where=[f"{system}, lowest line {lowest:.2f}° 2θ"],
                     suggestion=(
                         "Extend the measured range to lower angle if you can. "
-                        "Otherwise use the dichotomy engine, or raise "
-                        f"BASE_INDEX_MAX past {wider} for this pattern."))
+                        "Otherwise give the dichotomy engine more time "
+                        "(engines=['dichotomy'] with a longer budget_seconds), "
+                        "since it assumes no index for a base line. One engine "
+                        "alone grades every candidate low."))
                 break
         if progress is not None:
             progress.end(f"probe:{system}", engine="trial_error",

@@ -79,6 +79,7 @@ def _open(browser, url: str):
     page.goto(url)
     page.wait_for_selector("section.graphs .tabs button")
     page.evaluate("document.fonts.ready")
+    page.wait_for_selector("[data-path]")  # the Parameters rows come with their answer
     page.wait_for_timeout(300)
     return page
 
@@ -148,8 +149,8 @@ def test_reading_density_moves_the_frames_floor_with_its_words(browser, gui):
     page.get_by_role("button", name="Settings", exact=True).click()
     _choose(page, "Density", "Reading")
     page.keyboard.press("Escape")
-    # Reading's floors sum to 856 px (lib/resize.ts: graphs 398, model 458)
-    for width, stacks in ((860, False), (850, True)):
+    # Reading's floors sum to 890 px (lib/resize.ts: graphs 398, model 492)
+    for width, stacks in ((894, False), (884, True)):
         page.set_viewport_size({"width": width, "height": 900})
         page.wait_for_timeout(400)
         look = page.evaluate(PANELS)

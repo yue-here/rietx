@@ -148,7 +148,7 @@ A threshold compared across two `report_thresholds_version` values compares two 
 ### Events of a structure solution
 
 Event version 4 added three kinds, with the `data` keys below ([Events](refinement.md#events) has the rest of the ladder).
-A solve's units (a race round, a seed, a control seed, a per-group consensus) are `stage_start` and `stage_end` pairs, as indexing's are.
+A solve's units (a race round, a seed, a control seed, a `score` unit for a placement with no free parameter, a per-group consensus) are `stage_start` and `stage_end` pairs, as indexing's are.
 
 | Kind | `data` keys in this version |
 |---|---|
@@ -166,6 +166,7 @@ A solve's units (a race round, a seed, a control seed, a per-group consensus) ar
 | `Capabilities.plans` | one `PlanCapability` per plan preset |
 | `Capabilities.radiations` | one `RadiationCapability` per source kind `Instrument.source` accepts |
 | `Capabilities.anodes` | one `AnodeCapability` per laboratory anode |
+| `Capabilities.standards` | one `StandardCapability` per certified standard `Structure.from_standard` builds |
 | `Capabilities.extra_component_kinds` | the `kind` values `Instrument.extra_components` accepts ([Extra components](instrument.md#extra-components)) |
 | `Capabilities.reader_formats` | one `ReaderCapability` per pattern format `read_pattern` recognises |
 | `Capabilities.reader_options` | one `ReaderOptionCapability` per reader keyword |
@@ -174,7 +175,7 @@ A solve's units (a race round, a seed, a control seed, a per-group consensus) ar
 | `Capabilities.indexing_engines` | one `EngineCapability` per indexing engine |
 | `Capabilities.solve_engines` | one `EngineCapability` per structure-solution engine (provisional; the entry point is not exported yet) |
 | `Capabilities.crystal_systems` | the crystal systems in the order an indexing search enters them, from cubic to triclinic. Each system takes longer to search than the one before it |
-| `Capabilities.centrings` | for each crystal system, the Bravais centring letters it admits |
+| `Capabilities.centrings` | for each crystal system, the Bravais centring letters a search tries by default |
 | `Capabilities.shift_templates` | the systematic-shift models the indexing screen can fit |
 | `Capabilities.features` | feature flags, name to true or false |
 | `Capabilities.compiled_kernels_unavailable` | why the compiled kernels did not load, or `None` where they did |
@@ -236,6 +237,20 @@ A time-of-flight bank refines on its own or as one pattern of a joint fit, and a
 | `AnodeCapability.wavelengths` | the emission wavelengths in Å |
 | `AnodeCapability.kalpha1_only` | true for an entry such as `CuKa1`, where a monochromator has removed Kα2 and one line is left |
 | `AnodeCapability.kbeta` | the Kβ wavelength for the contamination check, or `None` where it is not tabulated |
+
+### Certified standards
+
+| Field | Meaning |
+|---|---|
+| `StandardCapability.name` | what `Structure.from_standard` takes, such as `SRM 640c` ([Certified standards](data.md#certified-standards)) |
+| `StandardCapability.material`, `StandardCapability.formula`, `StandardCapability.space_group` | the powder |
+| `StandardCapability.cell` | per free axis, the certified length in Å and its uncertainty |
+| `StandardCapability.uncertainty` | what that uncertainty is: an expanded one, k = 2, or an older certificate's 95 % interval without systematic error |
+| `StandardCapability.temperature_c` | the temperature the cell is certified at, in °C |
+| `StandardCapability.stated_use` | the use NIST states for the material |
+| `StandardCapability.own_width` | what the certificate says of the powder's own size and strain |
+| `StandardCapability.issued`, `StandardCapability.certificate` | the certificate's issue date and address |
+| `StandardCapability.coordinates` | the source of the atomic coordinates, which no certificate states |
 
 ### Pattern formats
 

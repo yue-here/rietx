@@ -520,10 +520,9 @@ def test_the_out_of_band_refusal_names_the_way_out():
 
     Issue #661: an agent at 74 keV found the escape only in the
     ``Dispersion`` docstring.  The cost stated is the true one: out of band
-    no ``DISPERSION_NEGLECTED`` sizes the neglect (WP-1532 review), so the
-    message must not promise one.  The fit check below pins that silence
-    against a positive arm in band; when WP-1925 makes it speak, this test
-    fails and the message changes with it.
+    ``DISPERSION_NEGLECTED`` names the element and cannot size the neglect
+    (WP-1532 review; it was silent there until WP-2005), so the message must
+    not promise a size.  The check below pins that against an arm in band.
     """
     import rietx as rx
     from rietx.refine import _dispersion_diagnostics
@@ -532,8 +531,7 @@ def test_the_out_of_band_refusal_names_the_way_out():
         dispersion("Si", 0.1665)   # 74.5 keV, a PDF beamline
     assert str(caught.value).endswith(OUT_OF_BAND_ESCAPE)
     assert "`instrument.source.dispersion = None`" in OUT_OF_BAND_ESCAPE
-    assert "no DISPERSION_NEGLECTED then sizes the neglect" in OUT_OF_BAND_ESCAPE
-    assert "then reports DISPERSION_NEGLECTED" not in OUT_OF_BAND_ESCAPE
+    assert "then names the elements and cannot size the neglect" in OUT_OF_BAND_ESCAPE
 
     tungsten = rx.Structure(phases=[rx.Phase(
         name="W", space_group="I m -3 m", cell=rx.Cell(
@@ -543,12 +541,14 @@ def test_the_out_of_band_refusal_names_the_way_out():
         atoms=[rx.Atom(label="W1", species="W", x=rx.Parameter(value=0.0),
                        y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0),
                        biso=rx.Parameter(value=0.2))])])
-    codes = {}
+    values = {}
     for lam in (0.20, 0.1665):     # 62 keV in band, 74.5 keV out of band
         ins = rx.Instrument.debye_scherrer(wavelength=lam)
         ins.source.dispersion = None
-        codes[lam] = [d.code for d in _dispersion_diagnostics(tungsten, ins)]
-    assert codes == {0.20: ["DISPERSION_NEGLECTED"], 0.1665: []}
+        (diag,) = _dispersion_diagnostics(tungsten, ins)
+        assert diag.code == "DISPERSION_NEGLECTED"
+        values[lam] = diag.value
+    assert values[0.20] > 0.0 and values[0.1665] is None
 
 
 def test_the_fullprof_pair_check_drops_the_way_out():
@@ -686,24 +686,6 @@ def test_enabling_dispersion_moves_the_pattern_the_expected_way():
     assert 0.80 < float(np.sum(y_on) / np.sum(y_off)) < 0.90
 
 
-def test_line_guard_refuses_when_an_edge_falls_between_the_lines():
-    """Ni's K edge (8.333 keV) sits between Cu Kα and Kβ — that is why Ni is
-    the Cu Kβ filter — so one |F|² cannot serve both lines."""
-    from rietx.crystallography.dispersion import resolve
-
-    with pytest.raises(ValueError, match="an absorption edge lies between them"):
-        resolve(["Ni"], (1.5405929, 1.39222))
-
-
-def test_line_guard_passes_the_ka_doublet():
-    """20 eV apart: nothing moves, which is what lets |F|² be shared."""
-    from rietx.crystallography.dispersion import resolve
-
-    for el in ("Zn", "Fe", "Ca", "La", "Zr", "O"):
-        got = resolve([el], (1.5405929, 1.5444274))
-        assert got[el] == complex(*dispersion(el, 1.5405929))
-
-
 # ----------------------------------------------------------------------
 # the anode table meets the dispersion table (WP-0507)
 # ----------------------------------------------------------------------
@@ -734,105 +716,18 @@ def test_every_anode_is_inside_the_tabulated_band():
     assert energies["AgKa1"] == pytest.approx(22.163e3, rel=1e-3)
 
 
-def test_resolve_serves_the_doublet_at_every_anode():
-    """One |F|² per source requires f′/f″ to be common to both lines.  The
-    doublet gap grows with the anode — 20 eV at Cu, 173 eV at Ag — so this is a
-    weaker assumption off Cu and has to be measured, not inherited."""
-    from rietx.crystallography.dispersion import resolve
+def test_common_elements_share_the_doublet_at_every_anode():
+    """The doublet gap grows with the anode, 20 eV at Cu and 173 eV at Ag, so
+    sharing one |F|² across it is a weaker assumption off Cu.  The census of
+    the elements it fails for is ``tests/test_line_dispersion.py``'s."""
+    from rietx.crystallography.dispersion import resolve_lines
 
-    common = ("O", "Na", "Mg", "Al", "Si", "P", "Ca", "Fe", "Zn", "Zr", "La", "B")
+    common = ("O", "Na", "Mg", "Al", "Si", "P", "Ca", "Fe", "Zn", "Zr", "Ba", "B")
     for name, lines in _anodes().items():
-        got = resolve(list(common), lines)
+        first, second = resolve_lines(list(common), lines)
+        assert second is first, name
         for el in common:
-            assert got[el] == complex(*dispersion(el, lines[0])), f"{el} at {name}"
-
-
-def test_the_doublet_assumption_has_real_exceptions_off_cu():
-    """A census over Z = 3-98 × the six anodes: 8 of 576 combinations refuse.
-
-    Cr and Fe Kα refuse nothing — their lines are 9 and 13 eV apart, so no edge
-    can fit between them.  The exceptions concentrate at Mo and Ag, whose
-    doublets span 105 and 173 eV, and one of them is a specimen someone will
-    actually mount: **Ru at Ag Kα** (K edge 22.14 keV, between the lines).
-    The refusal is the correct answer, not a limitation to route around — the
-    fix is separate patterns or a measured override.
-    """
-    import gemmi
-
-    from rietx.crystallography.dispersion import resolve
-
-    refused = {}
-    for name, lines in _anodes().items():
-        bad = []
-        for z in range(3, 99):
-            el = gemmi.Element(z).name
-            try:
-                resolve([el], lines)
-            except ValueError:
-                bad.append(el)
-        refused[name] = bad
-    assert refused["CrKa"] == []
-    assert refused["FeKa"] == []
-    assert refused["CoKa"] == ["Eu"]
-    assert refused["CuKa"] == ["Eu", "Ho"]
-    assert refused["MoKa"] == ["At", "Rn", "Np"]
-    assert refused["AgKa"] == ["Ru", "Pu"]
-
-
-def test_what_sharing_one_structure_factor_over_the_doublet_costs():
-    """``LINE_DISPERSION_TOL`` against the error it bounds, over Z = 3-98 × the
-    six anodes.  The edge-interval check refuses four pairs by itself; the
-    tolerance refuses four more, the anode's own energy just under an edge.
-    Every pair it lets through keeps a lone atom's Kα1 + Kα2 intensity within
-    2.4 % at every angle (Kα2 a third of it, computed on Kα1's f′ and f″).
-    The ones it refuses run from the same size (Eu at Co) to 7.3 % (Ho at Cu)."""
-    import gemmi
-
-    from rietx.crystallography.dispersion import LINE_DISPERSION_TOL, resolve
-    from rietx.crystallography.scattering import f0
-
-    drifts, costs, at_an_edge = {}, {}, set()
-    for name, lines in _anodes().items():
-        for z in range(3, 99):
-            el = gemmi.Element(z).name
-            try:
-                (p1, q1), (p2, q2) = (dispersion(el, lam) for lam in lines[:2])
-            except ValueError:
-                at_an_edge.add((el, name))
-                continue
-            f = f0(el, np.linspace(0.0, 1.0 / lines[0], 60))
-            true = (f + p2) ** 2 + q2 ** 2
-            shared = (f + p1) ** 2 + q1 ** 2
-            costs[el, name] = float((np.abs(true - shared) / 3.0 / shared).max())
-            drifts[el, name] = max(abs(p2 - p1), abs(q2 - q1)) / z
-            if drifts[el, name] > LINE_DISPERSION_TOL:
-                with pytest.raises(ValueError, match="cannot serve both.  Refine"):
-                    resolve([el], lines)
-            else:
-                resolve([el], lines)
-    assert at_an_edge == {("At", "MoKa"), ("Eu", "CuKa"), ("Ru", "AgKa"), ("Pu", "AgKa")}
-    refused = {k for k, d in drifts.items() if d > LINE_DISPERSION_TOL}
-    assert refused == {("Ho", "CuKa"), ("Rn", "MoKa"), ("Np", "MoKa"), ("Eu", "CoKa")}
-    assert max(c for k, c in costs.items() if k not in refused) < 0.024
-    assert max(costs[k] for k in refused) == costs["Ho", "CuKa"] > 0.07
-
-
-def test_a_kbeta_line_is_refused_for_elements_with_no_edge_near():
-    """``LINE_DISPERSION_TOL``'s failing case. The bar is on f″ and f″ falls
-    smoothly between edges, so Cu Kβ, 860 eV away, is past 1 % of Z for Ca,
-    whose |f|² moves 0.4 %. The refusal names an edge only for the elements
-    that have one between the lines."""
-    from rietx.crystallography.dispersion import resolve
-    from rietx.crystallography.scattering import f0
-
-    ka, kb = 1.5405929, 1.39222
-    with pytest.raises(ValueError, match="cannot serve both") as refusal:
-        resolve(["Ca"], (ka, kb))
-    assert "edge" not in str(refusal.value)
-    f = f0("Ca", np.linspace(0.0, 1.0 / ka, 60))
-    (p1, q1), (p2, q2) = dispersion("Ca", ka), dispersion("Ca", kb)
-    true = (f + p2) ** 2 + q2 ** 2
-    assert (np.abs((f + p1) ** 2 + q1 ** 2 - true) / true).max() < 0.005
+            assert first[el] == complex(*dispersion(el, lines[0])), f"{el} at {name}"
 
 
 def test_the_neglected_dispersion_message_is_anode_dependent():
@@ -875,7 +770,8 @@ def test_the_neglected_dispersion_message_is_anode_dependent():
         assert len(diags) == 1 and diags[0].code == "DISPERSION_NEGLECTED"
         assert f"{_KA_DOUBLETS[name][0]:.5f}" in diags[0].message
         levels[name] = diags[0].level
-    assert levels == {"CoKa": "warning", "MoKa": "info"}
+    # one info record with no threshold (WP-2005): the size is in the message
+    assert levels == {"CoKa": "info", "MoKa": "info"}
 
 
 def test_override_supplies_a_value_the_table_cannot():
@@ -890,15 +786,15 @@ def test_override_supplies_a_value_the_table_cannot():
 
     at_edge = _HC_EV_ANGSTROM / edges("Zn")[0]
     with pytest.raises(ValueError, match="contains an absorption edge"):
-        resolve(["Zn"], (at_edge,))
-    got = resolve(["Zn"], (at_edge,), {"Zn": (-7.4, 0.6)})
+        resolve(["Zn"], at_edge)
+    got = resolve(["Zn"], at_edge, {"Zn": (-7.4, 0.6)})
     assert got["Zn"] == complex(-7.4, 0.6)
 
 
 def test_override_is_keyed_by_element_but_applies_to_the_ion():
     from rietx.crystallography.dispersion import resolve
 
-    got = resolve(["Zn2+", "O2-"], (1.5405929,), {"Zn": (-3.1, 0.52)})
+    got = resolve(["Zn2+", "O2-"], 1.5405929, {"Zn": (-3.1, 0.52)})
     assert got["Zn2+"] == complex(-3.1, 0.52)
     assert got["O2-"].real == pytest.approx(0.0494, abs=1e-3)
 
@@ -926,8 +822,26 @@ def test_neglected_dispersion_is_reported():
     diags = _dispersion_diagnostics(ref.structure, ref.instrument)
     assert len(diags) == 1
     assert diags[0].code == "DISPERSION_NEGLECTED"
-    assert diags[0].level == "warning"      # Zn moves |f|² by ~10 %
+    assert diags[0].level == "info"         # no threshold between levels (WP-2005)
     assert "Zn" in diags[0].message
+    assert diags[0].value == pytest.approx(0.1, abs=0.05)   # Zn moves |f|² by ~10 %
+
+
+def test_an_element_the_table_cannot_give_is_named_and_not_left_out():
+    """On the Zn K edge the table refuses Zn, the element whose change is the
+    largest, so a record of O alone would read as "1 % at most" (WP-2005)."""
+    import rietx as rx
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
+    from rietx.refine import _dispersion_diagnostics
+
+    ref, _ = _fit_zincite(None)
+    ins = rx.Instrument.debye_scherrer(_HC_EV_ANGSTROM / edges("Zn")[0])
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(ref.structure, ins)
+    assert "by O " in diag.message
+    assert "For Zn the table has no value" in diag.message
+    assert diag.value is None, "the largest change is the unknown one"
 
 
 def test_no_report_when_the_block_is_present():
@@ -938,8 +852,9 @@ def test_no_report_when_the_block_is_present():
     assert _dispersion_diagnostics(ref.structure, ref.instrument) == []
 
 
-def test_no_report_for_a_light_structure_at_short_wavelength():
-    """11-BM at 0.414 Å: nothing in NAC moves 2 %, so stay quiet."""
+def test_a_light_structure_at_short_wavelength_reports_its_small_change():
+    """11-BM at 0.414 Å: nothing in NAC moves 2 %.  The record has no threshold
+    (WP-2005), so it says how little each element changes."""
     from pathlib import Path
 
     import rietx as rx
@@ -948,16 +863,23 @@ def test_no_report_for_a_light_structure_at_short_wavelength():
     cif = Path(__file__).parent / "data" / "cod_1000236.cif"
     structure = structure_from_cif(str(cif))
     ins = rx.Instrument.debye_scherrer(wavelength=0.4139090)
-    assert _dispersion_diagnostics(structure, ins) == []
+    assert _dispersion_diagnostics(structure, ins) == []   # on by default
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(structure, ins)
+    assert 0.0 < diag.value < 0.02
+    assert "To restore it, set Dispersion()" in diag.suggestion
 
 
-def test_lookup_failure_never_blocks_a_refinement():
-    """An untabulated element is skipped, not raised: describing the omission
-    must not be able to break a fit that would otherwise run."""
+def test_a_wavelength_off_the_table_is_said_and_never_blocks():
+    """At 74.5 keV the table holds nothing: the record names the elements, and
+    points at the override, since `Dispersion()` alone is refused there."""
     import rietx as rx
     from rietx.refine import _dispersion_diagnostics
 
-    structure = _zincite_structure()
-    structure.phases[0].atoms[1].species = "He"      # absent from the table
-    ins = rx.Instrument.debye_scherrer(wavelength=6.0)   # outside 3-70 keV
-    assert _dispersion_diagnostics(structure, ins) == []
+    ins = rx.Instrument.debye_scherrer(wavelength=0.1665)   # outside 3-70 keV
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(_zincite_structure(), ins)
+    assert "For Zn, O the table has no value" in diag.message
+    assert diag.value is None
+    assert "overrides" in diag.suggestion
+    assert "set Dispersion()" not in diag.suggestion

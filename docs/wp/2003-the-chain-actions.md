@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-12-22 — every non-magnetic ruling built; X14 measured and `is_shared` tiered (PR #2395); a joint fit's preferred orientation per pattern, ruled and built 2026-12-22; the Inherited items, goldens and tests tasks open
+Milestone: generality · Status: 🔄 2026-12-23 — a code that names a place in its own pattern is counted once over the series (PR #2558); every non-magnetic ruling built; the other Inherited items, goldens and tests tasks open
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
@@ -199,14 +199,18 @@ which Yue decided on 2026-11-29.
 
 ### Inherited
 
-- **2026-12-15, from WP-2373: a reader's 2θ span is a `code_counts` path.** `_code_counts`
-  makes one row per (code, `where` entry). `PATTERN_INTENSITY_NOT_COUNTS`,
-  `PATTERN_SIGMA_NONPOSITIVE` and `PATTERN_ROWS_DROPPED` put up to three 2θ spans in `where`
-  (WP-2373 cut it from every run). Spans differ from pattern to pattern, so a series of
-  background-subtracted exports should read as many "1 of N" rows rather than one "N of N".
-  Read from the code, not measured on a series. WP-2373's blind check named one fix: `where`
-  names the column (`intensity`, `sigma`, the axis). Another is to key those codes on no path
-  here.
+- **2026-12-24, from a trial with fresh agents: a bound hit in one pattern is cut from the series
+  printout.** On `main` at `652a88196`, a four-pattern copper series with `cell.a.max = 3.6215` hits
+  the limit in the last pattern, and Rwp goes from 0.130 to 0.418 there. The printout says
+  `diagnostics: none`, then `converged` for that pattern. The tally line shows three codes and an
+  ellipsis: `CAPILLARY_OFFSET_UNAVAILABLE` and `DISPERSION_NEGLECTED`, both `info`, and
+  `PATTERN_UNDERSAMPLED`, each 4 of 4. `BOUND_HIT`, a warning in 1 of 4, is behind the ellipsis.
+  `sequential._code_counts` sorts by count and then by name, and `SeriesResult` prints the first
+  three. Sorting by level first would show it, and `SeriesCodeCount.level` holds what that needs.
+  The ruling of 2026-10-23 (`docs/rulings.md`) says the default view prints by level. The second
+  half is the words: `diagnostics: none` counts the series' own findings, and reads as none in any
+  pattern. Both change what a reader receives, so they take a `tests.reader_output` diff.
+
 - **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
   from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
   reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the
@@ -426,6 +430,32 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-23 — a code placed in its own pattern is one row of the series tally (PR #2558, ghostshift runner)
+
+The series tally says how many patterns carry each warning. Six reader codes name a 2θ span or a
+file line, which usually differs between files, so one property of every file read as several rows
+of "1 of N". They are now one row.
+
+- *Built.* `sequential.PLACED_IN_ITS_PATTERN` lists the codes, and `_code_counts` keys them on no
+  path. They are `GSAS_BANK_COMMENTED`, `PATTERN_DEAD_CHANNELS`, `PATTERN_INTENSITY_NOT_COUNTS`,
+  `PATTERN_ROWS_DROPPED`, `PATTERN_SIGMA_NONPOSITIVE` and `PATTERN_X_AXIS_IMPLAUSIBLE`. The rule is
+  the code's meaning: its `where` is a position and names no parameter. A test scans every
+  `Diagnostic` constructor and holds the list equal to it.
+- *Measured.* Four background-subtracted patterns, Le Bail with an explicit plan: 14 rows before
+  and 5 after. `PATTERN_INTENSITY_NOT_COUNTS` went from "2 of 4" and "1 of 4" rows to 4 of 4, and
+  takes the third place in the printed summary.
+- *Settled by Claude under WP-2373's blind check*, and checked blind again here (a clear call).
+  Alternatives: every `PATTERN_*` code, which discards which column a code names; parse `where` as
+  a parameter path, which would drop `sigma` and reflection labels; leave it.
+- *Generality.* `NAMED_RUNS` **holds**. `SeriesResult.code_counts` was judged **weak** on two points,
+  both adopted. A dead detector module sits at one 2θ in every pattern, so the row and the comment
+  now say "usually differs" and send the reader to the entries. `PATTERN_SIGMA_NONPOSITIVE` on
+  `sigma`, a column with no usable σ, keeps its own row. The judge also reads the row as the
+  maintainer's, since he ruled its shape in C6. The change keeps that ruling's count and threshold-free
+  form, and the `decision-check` found no trigger.
+
+*Next*: the remaining Inherited items.
 
 ### 2026-12-22 (2nd session, a runner) — preferred orientation is per pattern in a joint fit
 

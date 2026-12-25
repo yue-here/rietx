@@ -34,7 +34,7 @@
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
   import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
-  import { REFINE_KEY, TICKED, TICKED_CALL, TICKED_STAGE, refineChoice, type RefineChoice } from "../lib/refine";
+  import { PLAN, STAGES_KEY, TICKED, TICKED_STAGE, inStages, planCall, tickedCall, tickedRun, type RefineChoice } from "../lib/refine";
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { planMode } from "../lib/method";
@@ -52,17 +52,17 @@
   import Tooltip from "./Tooltip.svelte";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
-  import { applyDensity, numberFormat, readDensity, readNumberFormat,
+  import { applyDensity, numberFormat, readAgentView, readDensity, readNumberFormat,
            type Density, type NumberFormat } from "../lib/prefs.svelte";
   import type { PeakRow, PeaksPayload } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
   import { WORKFLOWS, isNotBuilt, menuLabel, panelWidth, stepGraph, workflow,
            type WorkflowId } from "../lib/workflows";
   import ActionBar from "./ActionBar.svelte";
-  import { noticeText, type Agent } from "./agent";
+  import { choseSomething, noticeText, seesText, type Agent, type OnScreen, type Picked, type Seen } from "./agent";
   import AgentPanel from "./AgentPanel.svelte";
   import Console from "./Console.svelte";
-  import { eventLine, makeLine, pushLine, serverScript, sessionScript, sharedSay, stageScript, type Line,
+  import { eventLine, makeLine, pushLine, planScript, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
   import type { Overlay as StepOverlay } from "./history";
   import HelpBox from "./HelpBox.svelte";
@@ -128,19 +128,13 @@
   let readoutDrops = $state.raw<ReadonlySet<string>>(new Set());
   let readoutEl: HTMLSpanElement | undefined = $state();
   let readoutRoom = $state(0);
-  /** The action bar's Refine choice, kept with the project (`ui.refine`), and
-   *  the one the Text tab's typed plan block states, which the bar shows first:
-   *  the two never disagree (WP-2389). */
-  let refineKept = $state<RefineChoice>("staged");
-  let refineTyped = $state<RefineChoice | null>(null);
-  const refineMode = $derived(refineTyped ?? refineKept);
+  /** The action bar's In stages box, kept with the project (`ui.in_stages`). */
+  const stagesOn = $derived(inStages(project));
   let planName = $state("");
-  /** The Plan tab's resolve answer for the stored plan, for the stage badges. */
-  let planResolved = $state.raw<any>(null);
   let pendingTouched = $state(0);
   let pendingInvalid = $state("");
   let paramsPanel = $state<any>(null);
-  let refining = false;
+  let refining = $state(false);
   /** The Interactive tab's pending slider values and the preview they drew
    *  (WP-2128, mounted here by WP-2218). The action bar counts both panels'
    *  edits as one set, as today's page does. */
@@ -179,6 +173,8 @@
    *  Text document apart (`lib/recovery.ts:keptParts`). */
   const counted = $derived(pendingTouched + sliderTouched + (planEdited ? 1 : 0));
   const touched = $derived(counted + (textEdited ? 1 : 0));
+  /** how many parameters are ticked; null until the table loads */
+  let ticked = $state<number | null>(null);
   /** Why Apply and Refine are refused: the Parameters panel's reason first. */
   const invalid = $derived(pendingInvalid || textWhy);
   /** The curves the Pattern graph last fetched: the sliders' ranges are
@@ -246,6 +242,7 @@
    *  each is up (WP-2214 row 242) */
   let patternPanel: ReturnType<typeof Pattern> | undefined = $state();
   let structurePanel: ReturnType<typeof Structure> | undefined = $state();
+  let backgroundPanel: ReturnType<typeof Background> | undefined = $state();
   /** the workflow panel, whose verbs the plot's peak gestures call */
   let indexingPanel: ReturnType<typeof Indexing> | undefined = $state();
   /** the series workflow's panel, which folds the run's events (WP-2243) */
@@ -307,6 +304,9 @@
   let sized = false;
   /** Settings' Density and Numbers, the person's like the theme */
   let density = $state<Density>("default");
+  /** Settings' Agent: an attached agent may read what is on screen (WP-2401).
+   *  Null until the settings are read, and then nothing is said. */
+  let agentView = $state<boolean | null>(null);
   /** the graph strip's floor, which grows with the words' size */
   const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
   const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);
@@ -444,7 +444,6 @@
   function readLayout(doc: any) {
     const ui = doc?.doc?.ui ?? {};
     const w = ui[UI_MODEL_WIDTH], h = ui[UI_BOTTOM_HEIGHT];
-    refineKept = refineChoice(doc);
     aimAt(doc);
     // no kept width: the workflow's own opening width, as `chooseWorkflow` gives
     modelWidth = sized ? w : opening(wf);
@@ -456,6 +455,13 @@
 
   let wfAt = $state<MenuAt | null>(null);
   let wfButton: HTMLButtonElement | undefined = $state();
+  /** the list of plans over the action bar's Run plan (WP-2341) */
+  let planAt = $state<{ at: MenuAt; anchor: HTMLElement } | null>(null);
+  const EDIT_PLAN = "edit";
+  async function choosePlan(id: string) {
+    // a refusal brings the tab that says why forward, as Apply's does
+    if (id === EDIT_PLAN || !(await planPanel.choosePlan(id))) modelTab = "plan";
+  }
   let settingsOpen = $state(false);
   let paletteOpen = $state(false);
   let keysOpen = $state(false);
@@ -468,7 +474,12 @@
    *  good; what only reads a finished step waits on `running`, or on nothing. */
   const watch = $derived<Watch | null>(run?.watch ?? project?.watch ?? null);
   const watching = $derived(!!watch);
-  const busy = $derived(running || watching);
+  /** The same, for what reads the run itself: its words, and its end. */
+  const underway = $derived(running || watching);
+  /** A run's request is on its way: the server has no run yet, and an edit or a
+   *  checkout sent now would move what the run starts from. */
+  let asking = $state(false);
+  const busy = $derived(underway || asking);
   /** The window follows a folder of runs, so it has no project: no model, no
    *  history and no report, only what the newest run recorded. */
   const record = $derived(!!project?.record);
@@ -505,12 +516,16 @@
   });
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
-  const runNow = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
+  const runNow = $derived(!project || !underway ? ""
+    : (run?.run?.name !== TICKED_STAGE && howWords(run?.run?.how, corpus)) || runWords(run));
   /** The words of a run that ended within `MIN_RUN_MS` of its start, held for
    *  the rest of it so they can be read. The result and the next run wait for
    *  nothing (WP-2389). */
   let heldText = $state("");
   let holding = $state(false);
+  /** The run just asked for. Until the server answers, `run` is still the run
+   *  before it, whose words and button would be the wrong ones. */
+  let asked = $state.raw<RunState["run"] | null>(null);
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     if (runNow) heldText = runNow;
@@ -519,12 +534,11 @@
    *  answers is reported by the stream first, and the answer, which says
    *  `running`, must not be drawn over that. */
   let ended = 0;
-  /** A run's request is on its way: the server has no run yet, so `busy` is
-   *  still false, and a checkout sent now would move the head the run starts from. */
-  let asking = false;
-  async function starting<T extends RunState>(name: string, ask: () => Promise<T>): Promise<T> {
+  async function starting<T extends RunState>(kind: string, name: string, ask: () => Promise<T>): Promise<T> {
     const at = ended;
-    heldText = runWords({ state: "running", run: { kind: "stage", name, stage: null } } as RunState);
+    notRun = "";
+    asked = { kind, name, stage: null } as RunState["run"];
+    heldText = runWords({ state: "running", run: asked } as RunState);
     hold();
     asking = true;
     try {
@@ -543,11 +557,23 @@
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => (holding = false), MIN_RUN_MS);
   }
-  const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && holding ? heldText : ""));
-  const refineRuns = $derived((busy && ["fit", "stage"].includes(run?.run?.kind ?? ""))
-    || (holding && !busy));
+  const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && (holding || asking) ? heldText : ""));
+  /** Why the last Refine did not start, or "": the line of the run before it
+   *  would read as its answer (WP-2341). */
+  let notRun = $state("");
+  // a run started elsewhere (an agent, another window) answers it too, and
+  // one too quick to be seen running does so where its end is read (`ended`)
+  $effect(() => {
+    if (underway) notRun = "";
+  });
+  const refineRuns = $derived.by<RefineChoice | null>(() => {
+    const now = underway ? run?.run : holding || asking ? asked : null;
+    if (!["fit", "stage"].includes(now?.kind ?? "")) return null;
+    return now?.name === TICKED_STAGE ? "ticked" : now?.kind === "fit" ? "plan" : null;
+  });
   /** What the last run did, until the next one. */
-  const last = $derived(project && !watching ? lastRun(run) : null);
+  const last = $derived(!project || watching ? null
+    : notRun ? { text: notRun, detail: "", failed: true } : lastRun(run));
   /** The Map's count while it has a saved series' fits recomputed (WP-2376;
    *  Yue 2026-12-17: "Status bar is the right place."), or null. A run in
    *  flight outranks it. */
@@ -583,6 +609,58 @@
   const seriesShown = $derived(wf === "series" ? seriesView : lastCurve);
 
   const agentUp = $derived(modelUp && wf === "refine" && modelTab === "agent");
+  /** What is on screen, told to the server for an agent asked about "this
+   *  peak" (WP-2401). A panel that is not up says nothing, so a selection left
+   *  on a hidden tab is not taken for the one meant. The graphs unmount with
+   *  their tab. As text, so an equal view is not sent twice. */
+  const pickedItems = $derived<Picked[]>([
+    ...(graphsUp ? [...(structurePanel?.selectedItems() ?? []), ...(backgroundPanel?.selectedItems() ?? [])] : []),
+    ...(modelUp && wf === "refine" && modelTab === "params" ? paramsPanel?.selectedItems() ?? [] : []),
+  ]);
+  const onScreen = $derived.by(() => {
+    if (!project) return "";
+    const graph = graphsUp ? graphTab : null;
+    // drawn on the Pattern graph, and listed in the workflow's first step
+    const peak = wf === "index" && (graph === "pattern" || (modelUp && step === 0)) ? peaksPayload?.peaks?.find((p) => p.index === selectedPeak) : null;
+    const view: OnScreen = {
+      graph, two_theta: graph === "map" ? seriesZoom : graph === "pattern" ? viewed : null,
+      selected: [...new Set(pickedItems.map((item) => item.path))],
+      selected_peak: peak?.two_theta ?? null,
+      // the Map draws the marked pattern's profile under its rows, by its name
+      pattern_label: ((graph === "pattern" || (graph === "map" && seriesMark !== null))
+        && seriesShown?.name) || null,
+    };
+    return JSON.stringify(view);
+  });
+  /** A drag or a wheel moves the zoom many times a second, and one report as it
+   *  settles is enough: the Text tab's own wait (WP-1013). */
+  const VIEW_SETTLE_MS = 300;
+  /** counts the returns to this window: the page last used is the one meant */
+  let returns = $state(0);
+  $effect(() => {
+    const [path, view] = [project?.path, onScreen];
+    void returns; void opens;
+    // a tab behind another is not what the person looks at. Asked here and not
+    // in the timer, or a click just before they leave the page would go unsaid
+    if (!path || !view || !agentView || document.hidden) return;
+    const timer = setTimeout(() => void tellView(path, view), VIEW_SETTLE_MS);
+    return () => clearTimeout(timer);
+  });
+  /** What an agent reads now, by the server's last answer: what the status bar
+   *  says is what it hands out, never what this page meant to send. */
+  let seen = $state.raw<Seen | null>(null);
+  let telling = 0;
+  async function tellView(path: string, view: string, withhold = false) {
+    const seq = ++telling;
+    const answer = await api.agentView(path, JSON.parse(view), withhold);
+    if (seq === telling && project?.path === path) seen = answer;
+  }
+  const agentSees = $derived(agentView && run?.agent?.attached && seen && !seen.turned_off
+    ? seesText(seen, new Map(pickedItems.map((item) => [item.path, item.words])),
+               GRAPH_TABS.find((t) => t.id === seen?.graph)?.label ?? null)
+    : "");
+  /** The zoom a note carries: none that the agent is kept from. */
+  const noteRange = $derived(agentView && !seen?.withheld.includes("two_theta") ? viewed : null);
   const overlays = $derived([...(agentFit ? [{ drawn: agentFit, dashed: true }] : []),
                              ...(compared ? [{ drawn: compared, dashed: false }] : [])]);
   /** The proposal made current by itself that the person has seen in the tab. */
@@ -758,13 +836,16 @@
     undoTick += 1;
   }
 
-  /** The pending edits that just applied are history nodes now: their steps
-   *  leave the window's history, and what is left is the new baseline. */
-  function settleUndo() {
-    for (const [owner, panel] of [["params", paramsPanel], ["interactive", interactivePanel]] as const) {
-      const draft = panel?.draft() ?? null;
-      if (!draft) undoHistory.reset(owner, null);
-    }
+  /** A panel's pending edits just applied and are history nodes now: their
+   *  steps leave the window's history. What the panel still holds was edited
+   *  while they were on their way, and is one step. The stream may not have
+   *  reported the Apply's node yet, so then the document is asked for it. */
+  async function settleUndo(owner: "params" | "interactive") {
+    const panel = owner === "params" ? paramsPanel : interactivePanel;
+    let node: string | null = null;
+    if (panel?.draft()) node = await api.project().then((doc: any) => doc.head, () => null);
+    undoHistory.applied(owner, panel?.draft() ?? null, performance.now(),
+                        node === headWas?.head ? null : node);
     undoTick += 1;
   }
 
@@ -779,7 +860,7 @@
   const headTo = new Set<string>();
   let jumpTo: string | null = null;
   $effect(() => {
-    const at = head, path = project?.path ?? null, running = busy;
+    const at = head, path = project?.path ?? null, running = underway;
     untrack(() => {
       if (!at || !path) {
         headWas = null;
@@ -831,7 +912,7 @@
   let stepping = false;
   let presses: boolean[] = [];
   /** An Apply in flight (`applyPending`). */
-  let applying = false;
+  let applying = $state(false);
 
   /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
    *  and the head's move is this step's, never a new one. */
@@ -987,15 +1068,28 @@
    * events before the route answers; a refused run takes it back, so neither
    * the Console nor the script holds a call that never ran.
    */
-  async function startRun(body: any, text: string, script?: string) {
+  async function startRun(body: any, text: string, script?: string | null) {
     const line = write({ ...makeLine("call", text, script), run: true });
     try {
-      await starting(body.stage?.name ?? "", () => api.run(body));
+      const ran: any = await starting(body.kind, body.ticked ? TICKED_STAGE : body.stage?.name ?? "",
+                                      () => api.run(body));
+      if (body.ticked) {
+        const stages = body.staged !== false;
+        runs(line, ran?.by_settings ? tickedCall(stages) : planScript(ran?.plan, stages),
+             tickedCall(stages, !!ran?.by_settings));
+      }
     } catch (error) {
       lines = lines.filter((l) => l !== line);
       calls = calls.filter((l) => l !== line);
       throw error;
     }
+  }
+
+  /** Give a written call the runnable form only the route's answer names. */
+  function runs(line: Line, script: string, text = line.text) {
+    const ran = { ...line, script, text };
+    lines = lines.map((l) => (l === line ? ran : l));
+    calls = calls.map((l) => (l === line ? ran : l));
   }
 
   /**
@@ -1010,13 +1104,9 @@
     if (refining || applying || busy || !project) return null;
     const line = write({ ...makeLine("call", text, serverScript(text)), run: true });
     try {
-      const payload: any = await starting("", () => api.applyAction(kind, paths));
+      const payload: any = await starting("stage", "", () => api.applyAction(kind, paths));
       const stage = payload?.applied?.stage;
-      if (stage) {
-        const ran = { ...line, script: stageScript(stage) };
-        lines = lines.map((l) => (l === line ? ran : l));
-        calls = calls.map((l) => (l === line ? ran : l));
-      }
+      if (stage) runs(line, stageScript(stage));
       return payload;
     } catch (error) {
       lines = lines.filter((l) => l !== line);
@@ -1028,7 +1118,7 @@
   // the applied toast follows the head and the run while the Report tab is
   // unmounted too (`followApplied`)
   $effect(() => {
-    const next = followApplied(applied, head, busy);
+    const next = followApplied(applied, head, underway);
     if (next !== applied) applied = next;
   });
 
@@ -1124,6 +1214,18 @@
       await api.patchSettings({ numbers: next });
     } catch {
       // as the theme: the choice holds for this page
+    }
+  }
+
+  async function chooseAgentView(next: boolean) {
+    agentView = next;
+    seen = null; // the effect tells the server again once it is on
+    try {
+      await api.patchSettings({ agent_view: next });
+    } catch (error) {
+      // unlike a theme, a choice the server did not take is not in force
+      agentView = !next;
+      say("refusal", `# the agent's view of your screen was not changed: ${(error as Error).message}`);
     }
   }
 
@@ -1254,6 +1356,8 @@
     }
     // the script is this project's session: another project's calls are not
     calls = [];
+    // nor is why its last Refine did not start
+    notRun = "";
     // the peak list is the project's (`peaks.json`): another project's rows,
     // their chosen line and a frame request are not this one's
     peaksPayload = null;
@@ -1319,7 +1423,7 @@
     // node ids repeat across projects (n0000, n0001, …), so a compared node
     // is cleared here, never by looking for its id in the next history
     compared = null;
-    agentSaid = agentFit = agentSeen = viewed = null;
+    agentSaid = agentFit = agentSeen = viewed = seen = null;
     historyCount = null;
   }
 
@@ -1386,6 +1490,7 @@
   function pageHidden() {
     const unsent = recoveryWriter.takeUnsent();
     if (unsent) api.putRecoveryOnHide(unsent.project, unsent.head, unsent.draft);
+    if (project?.path) void api.agentView(project.path, null);
   }
 
   /** A range or a region from the Pattern graph, persisted on the verb (WP-1033). */
@@ -1406,6 +1511,9 @@
       if ("excluded_regions" in patch)
         say("call", `p.set_excluded_regions(${py(patch.excluded_regions)})`);
       protocolError = "";
+      // a step drawn over other channels than its fit's is drawn again on
+      // these, which may be its own (WP-1990)
+      if ("excluded_regions" in patch && result?.unwritable?.html) await loadResult();
     } catch (error) {
       protocolError = (error as Error).message;
       say("refusal", `refused: ${(error as Error).message}`);
@@ -1426,47 +1534,6 @@
     } catch (error) {
       say("comment", `# not kept: ${(error as Error).message}`);
     }
-  }
-
-  /** The action bar's Refine choice was pressed. It is kept with the project,
-   *  which a run in flight refuses, so `keepRefine` runs again when one ends.
-   *  The Text tab then shows the plan block on or off to match. */
-  async function chooseRefine(choice: RefineChoice) {
-    if (choice === refineMode) return;
-    refineKept = choice;
-    refineTyped = null;
-    await keepRefine();
-  }
-
-  /** One save at a time, and the last choice wins: a second press while the
-   *  first is being kept would otherwise compare with the older document, save
-   *  nothing, and leave the project on the first. */
-  let keeping = false;
-  /** A choice was pressed during a run, so the text still shows the older one. */
-  let refineOwed = false;
-  async function keepRefine() {
-    if (busy) refineOwed = true;
-    if (!project || busy || keeping) return;
-    keeping = true;
-    refineOwed = false;
-    try {
-      let choice: RefineChoice;
-      do {
-        choice = refineKept;
-        if (refineChoice(project) !== choice) await saveUi({ [REFINE_KEY]: choice });
-        await textPanel?.replan();
-      } while (project && !busy && refineKept !== choice);
-      if (refineKept !== choice) refineOwed = true;
-    } finally {
-      keeping = false;
-    }
-  }
-
-  /** The Text tab applied a plan block: the bar and the Plan tab follow it. */
-  function planApplied(choice: RefineChoice | null) {
-    if (choice) refineKept = choice;
-    refineTyped = null;
-    planPanel?.reread();
   }
 
   /** A structural edit landed (a menu on a phase or an atom): the head moved,
@@ -1495,29 +1562,27 @@
     if (!touched) return true;
     if (busy || invalid) return false;
     applying = true;
-    applyRun = applyAll().finally(() => {
-      applying = false;
-      settleUndo();
-    });
+    applyRun = applyAll().finally(() => (applying = false));
     return applyRun;
   }
 
+  /** The Parameters edits, then the slider values, so a slider wins a path
+   *  both panels touched; each panel's apply is its own node. */
+  async function applyValues(): Promise<boolean> {
+    for (const owner of ["params", "interactive"] as const) {
+      const panel = owner === "params" ? paramsPanel : interactivePanel;
+      if (!(await panel?.apply())) {
+        modelTab = owner;
+        openModel();
+        return false;
+      }
+      await settleUndo(owner);
+    }
+    return true;
+  }
+
   async function applyAll(): Promise<boolean> {
-    if (!(await applyText())) return false;
-    const ok = !!(await paramsPanel?.apply());
-    if (!ok) {
-      modelTab = "params";
-      openModel();
-      return false;
-    }
-    // the slider values second, so a slider wins a path both panels touched;
-    // each panel's apply is its own node, as on today's page
-    const slid = !!(await interactivePanel?.apply());
-    if (!slid) {
-      modelTab = "interactive";
-      openModel();
-      return false;
-    }
+    if (!(await applyText()) || !(await applyValues())) return false;
     // the plan last: it moves no head, and a refused plan is drawn in its tab
     const planned = planPanel ? !!(await planPanel.save()) : true;
     if (!planned) {
@@ -1552,13 +1617,6 @@
     planPanel?.revert();
   }
 
-  /** A Parameters group's stage badge was pressed: the Plan tab, at that
-   *  stage. Switching the tab is the click's request (principle 4). */
-  function showStage(index: number) {
-    modelTab = "plan";
-    planPanel?.show(index);
-  }
-
   /** The Plan tab stored a plan: the document is read again, so the action
    *  bar's stage count names the plan the project now holds. */
   async function planSaved() {
@@ -1588,32 +1646,19 @@
     try {
       while (applying) if (!(await applyRun)) return;
       if (!(await applyText())) return;
-      if (pendingTouched + sliderTouched) {
-        if (!(await paramsPanel?.apply())) {
-          modelTab = "params";
-          openModel();
-          return;
-        }
-        if (!(await interactivePanel?.apply())) {
-          modelTab = "interactive";
-          openModel();
-          return;
-        }
-      }
+      if (pendingTouched + sliderTouched && !(await applyValues())) return;
       if (leftFor(path)) return;
       await startRun({ kind: "stage", stage }, echo, stageScript(stage));
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
     } finally {
       refining = false;
-      settleUndo();
     }
   }
 
-  /** The action bar's primary: apply the pending edits, then refine. One
-   *  choice is one stage on what is ticked; Staged is the project's plan. The bar's
-   *  choice is read after the edits apply, since the Text tab's may change it. */
-  async function refine(choice?: RefineChoice) {
+  /** The action bar's two runs: apply the pending edits, then refine what is
+   *  ticked, or run the project's plan. */
+  async function refine(choice: RefineChoice = "ticked") {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
     const path = project.path;
@@ -1622,13 +1667,10 @@
         if (!(await applyPending())) return;
         if (leftFor(path)) return;
       }
-      if ((choice ?? refineMode) === "staged") {
-        await startRun({ kind: "fit" }, "p.fit()");
-      } else {
-        await startRun({ kind: "stage", stage: { name: TICKED_STAGE, turn_on: [] } },
-                       TICKED_CALL);
-      }
+      if (choice === "plan") await startRun({ kind: "fit" }, planCall(project));
+      else await startRun(tickedRun(stagesOn), tickedCall(stagesOn), null);
     } catch (error) {
+      notRun = `Not refined. ${(error as Error).message}`;
       say("refusal", `refused: ${(error as Error).message}`);
     } finally {
       refining = false;
@@ -1651,10 +1693,13 @@
     // a write still on the timer lands first, for the project it was made in
     await recoveryWriter.flush();
     const refused = expectOpen();
+    const answered = inUse;
     try {
       // opened() writes the session's first entry, the open among it
       const doc = await api.openProject(path, how);
-      inUse = null;
+      // the stream may have said since that the project is lost again: that
+      // question is a new one, and this answer is not its
+      if (inUse === answered) inUse = null;
       await opened(doc);
       return "";
     } catch (error) {
@@ -2038,8 +2083,8 @@
       echo: "ref.report()", key: tabKeyText(3, true), disabled: !project, run: toggleReport },
     { id: "stop", label: "Stop the run", echo: "token.cancel()", key: keyText("stop"),
       disabled: !running, run: watching ? askStop : stop },
-    { id: "refine", label: touched ? "Apply the edits and refine" : "Refine",
-      echo: "ref.fit(data, plan=…)", key: keyText("refine"),
+    { id: "refine", label: touched ? "Apply the edits and refine ticked" : TICKED.word,
+      echo: tickedCall(stagesOn), key: keyText("refine"),
       disabled: !project || busy || noPhases || !!invalid, run: () => refine() },
     { id: "apply", label: "Apply the edits", echo: "ref.set_values(…)",
       disabled: !touched || busy || !!invalid, run: () => applyPending() },
@@ -2057,7 +2102,7 @@
     { id: "free", label: "Free the filtered parameters", echo: "ref.set_vary(glob, True)", key: keyText("free"),
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(true),
       run: () => bulkFromKey(true) },
-    { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, False)", key: keyText("fix"),
+    { id: "fix", label: "Stop refining the filtered parameters", echo: "ref.set_vary(glob, None)", key: keyText("fix"),
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(false),
       run: () => bulkFromKey(false) },
     // every edit in the window, the plan's and the peaks' among them (rows 117, 236)
@@ -2065,8 +2110,8 @@
       run: () => undoWindow(true) },
     { id: "redo", label: "Redo", echo: "", key: keyText("redo"),
       disabled: !canRedo, run: () => undoWindow(false) },
-    { id: "ticked", label: TICKED.command, echo: TICKED_CALL,
-      disabled: !project || busy || noPhases || !!invalid, run: () => refine("ticked") },
+    { id: "plan", label: planName ? `${PLAN.word}: ${planName}` : PLAN.word, echo: planCall(project),
+      disabled: !project || busy || noPhases || !!invalid, run: () => refine("plan") },
     { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
       echo: "", key: tabKeyText(2, true), disabled: !project, run: toggleHistory },
     ...graphTabs.map((t): Command => ({
@@ -2223,6 +2268,7 @@
         themeChoice = readChoice(ui?.theme);
         density = readDensity(ui?.density);
         numberFormat.value = readNumberFormat(ui?.numbers);
+        agentView = readAgentView(ui?.agent_view);
       } catch {
         // an unreadable store is the default choice, not a boot failure
       }
@@ -2283,6 +2329,7 @@
         const key = [frame.state, frame.run?.status, frame.run?.node_id, frame.run?.elapsed].join(":");
         if (seen !== null && key !== seen && frame.state === "idle" && frame.run?.status) {
           ended += 1;
+          notRun = "";
           // how the fit ran, as `Refinement.summary()` prints it (WP-2227)
           const comment = howComment(frame);
           if (comment) say("comment", comment);
@@ -2290,8 +2337,6 @@
           void loadResult();
           void api.project().then((doc) => {
             project = doc;
-            // a choice made while the run was in flight, which refused to keep it
-            if (refineOwed || refineChoice(doc) !== refineKept) return keepRefine();
           }).catch(() => {});
         }
         seen = key;
@@ -2305,7 +2350,8 @@
   });
 </script>
 
-<svelte:window onkeydown={keydown} onpagehide={pageHidden} bind:innerWidth={windowWidth} />
+<svelte:window onkeydown={keydown} onpagehide={pageHidden} onfocus={() => (returns += 1)} bind:innerWidth={windowWidth} />
+<svelte:document onvisibilitychange={() => { if (!document.hidden) returns += 1; }} />
 
 <!-- stacked, the graphs' toggle draws the top half and the model's the bottom
      strip, as the prototype's do (round 11) -->
@@ -2352,7 +2398,7 @@
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   <span class="proj">
-    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} redrawn={!!result?.redrawn} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
+    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} unwritable={result?.unwritable} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
       onproject={(doc) => (project = doc)} onclosed={closed}
       {pictures} onpicture={(id) => void savePicture(id)} />
@@ -2421,7 +2467,7 @@
               candidate={wf === "index" ? candidateLines : null}
               candidateHover={wf === "index" ? candidateHover : null}
               named={seriesShown ? null : drawnAs}
-              onscreen={graphsUp} {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
+              onscreen={graphsUp} {pictureAt} onrefine={() => refine("plan")} refineDisabled={!project || busy || noPhases || !!invalid}
               bind:selectedPeak bind:hoveredPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}
               onpeakundo={() => {
@@ -2440,7 +2486,7 @@
             <Peaks {plotKey} {theme} {overlays} preview={previewAnswer} {previewError} named={drawnAs}
               rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
           {:else if graphTab === "background"}
-            <Background {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
+            <Background bind:this={backgroundPanel} {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
               onhold={(path, held, serverHeld) => paramsPanel?.setHold(path, held, serverHeld)}
               ondropped={(gone) => paramsPanel?.dropPending(gone)}
               onmoved={structureMoved} onscreen={graphsUp} />
@@ -2574,7 +2620,7 @@
           {#key watch?.run?.id ?? project.path}
             <div class="pane wfsteps" class:gone={wf !== "series"}>
               <Series bind:this={seriesPanel} step={wf === "series" ? step : 0}
-                steps={workflow("series").steps ?? []} {busy} {watch} {run} {say}
+                steps={workflow("series").steps ?? []} {corpus} {busy} {watch} {run} {say}
                 onstep={chooseStep} onrun={startRun} onstop={watching ? askStop : stop}
                 onview={(v) => (seriesView = v)} ontrends={(t) => (seriesTrends = t)}
                 ongraph={(g) => { if (graphTabs.some((t) => t.id === g)) graphTab = g; }}
@@ -2587,9 +2633,9 @@
         {#if !record}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
           <Params bind:this={paramsPanel} head={readAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
-            staged={refineMode === "staged"} {planResolved} ongostage={showStage}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
+            onticked={(n) => (ticked = n)}
             onholds={(h) => (pendingHolds = h)} onatomwidth={atomWidth} />
         </div>
         <!-- mounted while hidden too: its slider values are pending edits -->
@@ -2609,7 +2655,7 @@
             onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
-            onresolved={(r) => (planResolved = r)} onname={(name) => (planName = name)} />
+            onname={(name) => (planName = name)} />
         </div>
         <!-- mounted while hidden too: an edited buffer is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "text"}>
@@ -2617,7 +2663,7 @@
             active={!wfSteps && showModel && modelTab === "text"}
             name={project?.path ? projectStem(project.path) : "project"}
             onmoved={structureMoved} onapply={applyFromText}
-            onplan={(choice) => (refineTyped = choice)} onplanned={planApplied}
+            onplanned={() => planPanel?.reread()}
             onpreview={(answer, why) => {
               textPreview = answer; textPreviewError = why;
               if (answer || why) previewFrom = "text";
@@ -2628,17 +2674,22 @@
         {#if !watching}
         <!-- mounted while hidden too: it follows the agent's fit for the graphs -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "agent"}>
-          <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} {say} active={agentUp}
-            compared={compared?.id ?? null} range={viewed}
+          <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {say} active={agentUp}
+            compared={compared?.id ?? null} range={noteRange}
             oncompare={(c) => { compared = c; if (c) showCompared(); }} onlive={(c) => (agentFit = c)}
             onagent={(a) => (agentSaid = a)} onout={(out) => (agentOut = out)} onmoved={() => void structureMoved()} />
         </div>
         {/if}
         {/key}
         {#if !wfSteps && !watching}
-          <ActionBar mode={refineMode} onmode={chooseRefine} {planName} refining={refineRuns} {touched} {invalid}
+          <ActionBar inStages={stagesOn} onstages={(on) => saveUi({ [STAGES_KEY]: on })} {planName} call={planCall(project)} refining={refineRuns} {ticked} {touched} {invalid}
             {busy} {blocked} stats={barStats} stages={project?.doc?.plan?.stages?.length ?? null} onapply={() => applyPending()}
-            onrevert={revertPending} onrefine={() => refine()} />
+            onrevert={revertPending} onrefine={refine} planMenu={!!planAt}
+            onplanmenu={(at, anchor) => {
+              if (planAt) return (planAt = null);
+              planPanel?.rereadChoices();
+              planAt = { at, anchor };
+            }} />
         {/if}
       </section>
   </div>
@@ -2701,7 +2752,7 @@
         <!-- keyed on the project: two projects' heads can share an id, and
              History re-reads only when its head changes -->
         {#key opens}
-          <History stamp={run?.agent?.n ?? 0} {head} {busy} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
+          <History stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
             onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
         {/key}
@@ -2710,7 +2761,7 @@
         <!-- keyed on the project, as History is: a head id names a node of
              one project only -->
         {#key opens}
-          <Report head={readAt} {busy} {watching} {say} bind:applied shown={bottomTab === "report"}
+          <Report head={readAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
             read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
@@ -2740,6 +2791,18 @@
       title={`${agentNote}\n${agentHidden ? "Show the proposal" : "Show the Agent tab"}`}
       ><span role="status">{agentNote}</span></button>
   {/if}
+  {#if agentSees}
+    <!-- a press here takes no focus, which an atom row holds while selected -->
+    <span class="sees">
+      <button class="ib words" onmousedown={(e) => e.preventDefault()} onclick={() => (settingsOpen = true)}
+        title={`${agentSees}\nOpen the settings`}><span>{agentSees}</span></button>
+      {#if seen && choseSomething(seen)}
+        <button class="ib" aria-label="Withhold from the agent" onmousedown={(e) => e.preventDefault()}
+          onclick={() => project && void tellView(project.path, onScreen, true)}
+          title="Withhold this from the agent until you select something else">×</button>
+      {/if}
+    </span>
+  {/if}
   <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom} style:min-width={findingsRoom}>
     {#if reading}
       {#each reading.items as it (it.id)}
@@ -2765,6 +2828,12 @@
     onchoose={chooseWorkflow} onclose={() => (wfAt = null)} />
 {/if}
 
+{#if planAt && !busy}
+  <Menu at={planAt.at} label="Plan" anchor={planAt.anchor} onclose={() => (planAt = null)}
+    items={[...(planPanel?.planChoices() ?? []), "-", { id: EDIT_PLAN, label: "Edit this plan…", title: "Show its stages in the Plan tab" }]}
+    onchoose={(id) => void choosePlan(id)} />
+{/if}
+
 {#if stopAt && running}
   <Menu at={stopAt} label="Stop the run" anchor={stopButton} onclose={() => (stopAt = null)}
     items={[watch?.run?.kind === "series"
@@ -2776,7 +2845,7 @@
 {/if}
 
 {#if newOpen}
-  <NewProject {capabilities} {busy} say={sayShared} onclose={() => (newOpen = false)} onopened={opened} />
+  <NewProject {capabilities} {corpus} {busy} say={sayShared} onclose={() => (newOpen = false)} onopened={opened} />
 {/if}
 
 {#if paletteOpen}
@@ -2801,6 +2870,7 @@
 {#if settingsOpen}
   <Settings choice={themeChoice} onchoose={chooseTheme}
     {density} ondensity={chooseDensity} numbers={numberFormat.value} onnumbers={chooseNumbers}
+    agentView={agentView === true} onagentview={chooseAgentView}
     version={version?.package_version ?? ""} onclose={() => (settingsOpen = false)} />
 {/if}
 
@@ -3060,6 +3130,29 @@
      (2θ first) when a narrow window cannot hold the whole reading */
   /* the bar's full height whatever it holds, so the readout's mixed faces
      never change the half's box (1 px, measured in the browser) */
+  /* what an agent sees: its words shorten and its × stays whole */
+  .sees {
+    display: flex;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+  }
+
+  .sees .ib:not(.words) {
+    flex: none;
+  }
+
+  .sees .words {
+    min-width: 0;
+  }
+
+  .sees .words span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .offered {
     flex: 0 1 auto;
     min-width: 0;

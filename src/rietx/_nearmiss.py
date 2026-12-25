@@ -1,8 +1,11 @@
 """The one "did you mean" in the package: a missing name answered with the closest real one.
 
-Four surfaces answer a name that does not exist with the name that does: a
-top-level attribute (``rietx.__getattr__``), a schema field
-(``schemas.common.Base.__getattr__``), a ``Stage``/``RefinementPlan`` field
+These surfaces answer a name that does not exist with the name that does: a
+top-level attribute (``rietx.__getattr__``), a schema field read
+(``schemas.common.Base.__getattr__``) or typed into a constructor or a stored
+document (``schemas.common._name_the_likely_word``, WP-2421), a word of a
+``.rxt`` document (``gui.textdoc``), a ``rietx`` command or option (``cli``), a
+recipe field (``io.recipe``), a ``Stage``/``RefinementPlan`` field
 (``strategy.staged``), and a stage ``turn_on`` path that names no parameter
 (``STAGE_PATH_UNKNOWN``, WP-1414).  The ``Refinement`` verbs that take a
 path answer an unknown one through it too (``refine._path_hint``, WP-1951).
@@ -78,8 +81,11 @@ def near_misses(name: str, candidates: Iterable[str], *, n: int = 3) -> list[str
     spelling of a :data:`SYNONYMS` word or the new one of a
     :data:`RENAMED_WORDS` word, then ``difflib``'s ranking at
     :data:`CUTOFF`, without repeats.  Empty when nothing is close, which a
-    caller renders as no hint at all rather than as a guess.
+    caller renders as no hint at all rather than as a guess, and for a ``name``
+    that is no string (``tree[None]``), so a lookup's own refusal stands.
     """
+    if not isinstance(name, str):
+        return []
     pool = list(dict.fromkeys(candidates))
     folded = name.casefold()
     exact = [c for c in pool if c.casefold() == folded and c != name]
@@ -109,6 +115,21 @@ def did_you_mean(name: str, candidates: Iterable[str], *, n: int = 3) -> str:
     """
     close = near_misses(name, candidates, n=n)
     return f"did you mean {quoted(close)}?" if close else ""
+
+
+def refuse_retired(where: str, given: dict, retired: dict[str, str]) -> None:
+    """Raise for a keyword ``where`` does not take, naming its replacement.
+
+    A call that dropped a keyword catches it with ``**retired`` and hands
+    ``given`` here.  That catches every unknown keyword, so one ``retired`` does
+    not know is refused as Python would refuse it, naming the keyword.
+    """
+    for name in given:
+        if name in retired:
+            raise TypeError(f"{where} has no keyword {name!r}: {retired[name]}")
+    if given:
+        name = next(iter(given))
+        raise TypeError(f"{where} got an unexpected keyword argument {name!r}")
 
 
 def check_choice(argument: str, value: object, choices: Iterable[str]) -> None:

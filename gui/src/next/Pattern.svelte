@@ -52,6 +52,7 @@
    * mark and the danger mark are DOM marks, so pointing repaints no pane
    * (gui/CLAUDE.md § Plot). The verbs are the workflow panel's (`onpeakedit`).
    */
+  import { PLAN } from "../lib/refine";
   import { onDestroy, untrack } from "svelte";
 
   import { ApiError } from "../api";
@@ -210,7 +211,8 @@
      *  save the figure as drawn, as the context menu's Save as PNG… does, with
      *  a count so the same request made twice saves twice */
     pictureAt?: { seq: number } | null;
-    /** the empty state's Refine (inventory row 54), the action bar's own verb */
+    /** the empty state's Run plan (inventory row 54): a project not yet fitted
+     *  may have nothing ticked */
     onrefine?: (() => void) | null;
     refineDisabled?: boolean;
   } = $props();
@@ -736,7 +738,8 @@
   $effect(() => {
     void painted;
     const x = zoomed ? chart?.fig.panes.main.scales.x : null;
-    const range: [number, number] | null = x ? [x.min, x.max] : null;
+    // a chart just built has no ends until it draws
+    const range: [number, number] | null = x && x.min != null && x.max != null ? [x.min, x.max] : null;
     untrack(() => onview(range));
   });
   onDestroy(() => onview(null));
@@ -1569,7 +1572,7 @@
            Code's empty views): a series member is no fit to refine -->
       <p class="empty">No pattern to draw.{#if onrefine && !source}
         <button class="ghost" disabled={refineDisabled || busy} onclick={() => onrefine?.()}
-          title={withKey("Refine", "refine")}>Refine</button>{/if}</p>
+          title="Run the project's plan, which chooses the parameters">{PLAN.word}</button>{/if}</p>
     {:else if loadError}
       <p class="empty bad">{loadError}</p>
     {/if}

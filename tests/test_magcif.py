@@ -260,6 +260,30 @@ def _read(tmp_path, key, **overrides):
                               moment_ions=_IONS[key])
 
 
+def test_a_magcif_without_a_cell_item_is_refused_by_name(tmp_path):
+    """A magCIF states its cell under the same six core items, and one left out
+    lost the cell in silence there too (WP-1933).  The nuclear arm fills an item
+    its space group gives; whether this one may is issue #1075's to rule."""
+    path = _fixture(tmp_path, "LaMnO3")
+    text = path.read_text(encoding="utf-8")
+    path.write_text("\n".join(line for line in text.split("\n")
+                              if not line.startswith("_cell_length_b")),
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match="fills in no cell item of a magnetic CIF"):
+        structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"])
+
+
+def test_a_magcif_with_a_null_cell_length_is_refused_by_name(tmp_path):
+    """As PR #2240 left it: a null here is not filled, tied or not (#1075)."""
+    path = _fixture(tmp_path, "LaMnO3")
+    text = path.read_text(encoding="utf-8")
+    path.write_text("\n".join("_cell_length_b ?" if line.startswith("_cell_length_b")
+                              else line for line in text.split("\n")),
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match=r"_cell_length_b is '\?', which CIF reads"):
+        structure_from_cif(str(path), moment_ions=_IONS["LaMnO3"])
+
+
 def _without_parent(structure):
     """``structure`` with every phase's ``MagneticSymmetry.parent`` cleared.
 
@@ -390,6 +414,60 @@ def test_the_transform_to_the_bns_setting_is_carried_and_not_applied(tmp_path):
     # ...and the two really are the same group, related by that transform.
     assert (identify(ms.group()).uni_number
             == identify(database.group()).uni_number)
+
+
+@pytest.mark.parametrize("stated", [
+    "a,b,c",                        # no origin part
+    "BNS standard setting",         # prose (#610's form)
+    "a,b;0,0,0",                    # two basis expressions
+    "a,b,c;0,0",                    # two origin components
+    "a,,b,c;0,0,0",                 # an empty expression inside the basis
+    "a,b,c,;0,0",                   # a closing comma and two origin components
+    "a,b,c,;0,0,0",                 # a comma closing the basis (a held file's form)
+    "b,-a,c,;0,0,0",
+    "a,b,c+1/2;0,0,0",              # a constant in a basis expression
+    "a,a,c;0,0,0",                  # singular
+])
+def test_a_transform_with_no_transform_reading_is_refused_by_name(
+        tmp_path, stated):
+    """A stated ``transform_BNS_Pp_abc`` that is not a (P,p) transform is
+    refused naming the file and the value, as an unreadable child transform
+    already is; a stray comma is not repaired either.  On the base each of
+    these read as a ``setting`` the writer then dropped, with no word."""
+    path = _fixture(tmp_path, "Cr2WO6", transform=stated)
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    message = str(err.value)
+    assert str(path) in message
+    assert "_space_group_magn.transform_BNS_Pp_abc" in message
+    assert repr(stated) in message
+    assert "'?'" in message   # the one-step fix for a file that does not know
+
+
+def test_a_transform_in_decimals_is_refused_saying_to_write_fractions(tmp_path):
+    """``0.5a`` is a transform a person can read and the parser cannot, so the
+    refusal does not call it none and names the spelling that reads.  The same
+    transform in fractions reads (the control)."""
+    decimal = _fixture(tmp_path, "Cr2WO6", transform="0.5a,b,2c;0.25,0,0")
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(decimal), moment_ions=_IONS["Cr2WO6"])
+    assert "1/2, not 0.5" in str(err.value)
+    assert "is not a (P,p) transform" not in str(err.value)
+    fraction = _fixture(tmp_path, "Cr2WO6", transform="1/2a,b,2c;1/4,0,0")
+    read = structure_from_cif(str(fraction), moment_ions=_IONS["Cr2WO6"])
+    assert read.phases[0].magnetic_symmetry.setting == "1/2a,b,2c;1/4,0,0"
+
+
+@pytest.mark.parametrize("stated", ["?", "."])
+def test_a_transform_stated_as_unknown_reads_as_no_setting(tmp_path, stated):
+    """``?`` and ``.`` state no transform: the file reads with no setting,
+    as on the base."""
+    text = _fixture(tmp_path, "Cr2WO6").read_text(
+        encoding="utf-8").replace("'b,-a,c;0,0,0'", stated)
+    path = tmp_path / "unknown.mcif"
+    path.write_text(text, encoding="utf-8")
+    structure = structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    assert structure.phases[0].magnetic_symmetry.setting is None
 
 
 # ===========================================================================
@@ -926,6 +1004,8 @@ _MODULATION = {
         "_atom_site_moment_special_func.sawtooth_ax\n"
         "Mn1 1.0\n",
     "superspace group": "\n_superspace_group.name  'Pnma(00g)s00'\n",
+    # CIF data names are case-insensitive, so the category is matched so too
+    "cell wave vector, upper case": "\n_CELL_WAVE_VECTOR.SEQ_ID 1\n",
 }
 
 
@@ -1511,8 +1591,8 @@ def test_a_decimal_k_in_the_parent_cell_is_refused_with_its_own_sentence(tmp_pat
 def test_a_decimal_k_in_a_supercell_is_commensurate(tmp_path):
     """#1833, item 1 (WP-1918 I-a): a k written as decimals in a file whose
     child transform is a supercell is never called incommensurate.  Whether it
-    repeats in that cell is computed exactly, Pᵀk with no tolerance (D140,
-    ruled by Mike 2026-12-10).  Where it does, the refusal says k is
+    repeats in that cell is computed exactly, Pᵀk with no tolerance (ruled by Mike
+    2026-12-10).  Where it does, the refusal says k is
     commensurate with that cell: MnO's shape (k [0.5 0.5 0.5],
     '2a,2b,2c;0,0,0', |det| = 8), synthetic here.  Where it does not, the
     decimals may round a k that does (``0.3333`` in ``3c``), so the refusal
@@ -1537,7 +1617,7 @@ def test_a_decimal_k_in_a_supercell_is_commensurate(tmp_path):
                 f"cells, so it is treated as commensurate with that cell."
                 ) in msg
         # the claim the code did not check is not made anywhere else in the
-        # message either (D140: a decimal misfit says only what the file states)
+        # message either (a decimal misfit says only what the file states)
         assert "commensurate k ≠ 0 structure" not in msg
         assert "determinant settles" not in msg
         assert "contradict" not in msg and "Pᵀk" not in msg
@@ -1546,7 +1626,7 @@ def test_a_decimal_k_in_a_supercell_is_commensurate(tmp_path):
 
 
 def test_a_rational_k_in_a_supercell_is_checked_exactly(tmp_path):
-    """D140 (ruled by Mike 2026-12-10): a k written as rationals is the value
+    """Ruled by Mike 2026-12-10: a k written as rationals is the value
     it states, so Pᵀk decides exactly whether it repeats in the child cell.
     1/7 in ``a,b,7c`` does (Pᵀk = [0 0 1]).  1/3 in ``a,b,2c`` does not
     (Pᵀk = [0 0 2/3]), and the refusal names the contradiction, k, the
@@ -2616,240 +2696,227 @@ def test_other_magnetic_spellings_beside_the_dictionary_items_still_read(
 # 5. what the reader says it did
 # ===========================================================================
 
-def test_an_uncharged_type_symbol_is_read_as_the_census_ion_and_warned(tmp_path):
+def test_an_uncharged_type_symbol_on_a_moment_is_refused_naming_the_ions(tmp_path):
     """MAGNDATA writes a bare ``Mn`` for a site that is chemically Mn3+, and
-    <j0> for the two is a different curve.  A bare label is read as the
-    element's most common ICSD oxidation state (the #1806 ruling), Mn2+ here, which
-    is wrong for LaMnO3: so the read warns, naming the pick, its share and the
-    alternatives, and stating the ion silences it."""
-    diagnostics: list = []
-    structure = structure_from_cif(str(_fixture(tmp_path, "LaMnO3")),
-                                   diagnostics=diagnostics)
-    assert structure.phases[0].atoms[1].moment.ion == "Mn2+"
-    (hit,) = [d for d in diagnostics if d.code == "MAGNETIC_ION_ASSUMED"]
-    assert hit.level == "warning"
-    assert "Mn1" in hit.message and "'Mn'" in hit.message
-    assert "Mn2+, the most common Mn oxidation state in the ICSD" in hit.message
-    assert "Mn3+ 22%" in hit.message
-    assert "moment_ions" in hit.suggestion
-    assert hit.where == ["phases.0.atoms.1.moment.ion"]
-    # ...and stating it silences the diagnostic
+    <j0> for Mn2+ and Mn3+ are different curves.  A bare label leaves the
+    oxidation state open and the moment depends on it, so the read is refused
+    (the 2026-12-20 ruling, reversing #1806's reading as the census's Mn2+,
+    which is wrong for LaMnO3), naming the site, the Mn ions with their
+    census shares, the neutral spelling and the ``moment_ions=`` entry that
+    states one; stating it reads, with no ion diagnostic at all."""
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(_fixture(tmp_path, "LaMnO3")))
+    text = str(err.value)
+    for part in ("'Mn1'", "'Mn' states no oxidation state", "No ion is assumed",
+                 "'Mn2+' (66%)", "'Mn3+' (22%)", "'Mn0' for the neutral atom",
+                 "moment_ions={'Mn1': '<ion>'}"):
+        assert part in text, (part, text)
+    assert "moment_g" not in text           # a 3d ion needs no g
     quiet: list = []
     stated = structure_from_cif(str(_fixture(tmp_path, "LaMnO3")),
                                 moment_ions={"Mn1": "Mn3+"}, diagnostics=quiet)
     assert stated.phases[0].atoms[1].moment.ion == "Mn3+"
-    assert not [d for d in quiet if d.code == "MAGNETIC_ION_ASSUMED"]
+    assert stated.phases[0].atoms[1].moment.g is None
+    assert not [d for d in quiet if "ION" in d.code or "LANDE" in d.code]
 
 
-def test_a_bare_lanthanide_with_no_neutral_row_defaults_to_its_majority_ion(
-        tmp_path):
-    """WP-1327 D1; the #1806 ruling (2026-11-24).  A bare ``Dy`` is read as Dy3+, the census's
-    Dy ion, and reported as ``MAGNETIC_ION_ASSUMED``, as a bare ``Mn`` is.
+def _charged_cr_fixture(tmp_path, symbol="Cr3+"):
+    """Cr2WO6's own cited geometry with the magnetic site's type symbol written with its charge."""
+    sites = (f"Cr1 {symbol} 0.00000 0.00000 0.33450 1",) + _CR2WO6["sites"][1:]
+    return _fixture(tmp_path, "Cr2WO6", sites=sites)
 
-    LaMnO3's own real, cited geometry and operator list are reused verbatim
-    (only the magnetic site's type symbol and label are swapped to a bare
-    ``Dy``) — this is a synthetic ion substitution to exercise the fallback
-    in isolation, not a claim that any real Dy compound has this structure.
-    ``moment_g=`` is supplied explicitly because a 4f ion's Landé g is a
-    separate, unrelated requirement (``needs_explicit_g``) that this fix does
-    not touch.
-    """
+
+_LOOP = ("loop_\n_rietx_atom_site_moment.label\n_rietx_atom_site_moment.ion\n_rietx_atom_site_moment.g\n"
+         "{label} {ion} {g}\n")
+
+
+def _with_loop(path, label, ion, g="."):
+    """``path``'s text with rietx's own ion and g loop appended, which the reader takes the ion and g from."""
+    out = path.with_name(path.stem + "_loop.mcif")
+    out.write_text(path.read_text(encoding="utf-8") + "\n" + _LOOP.format(label=label, ion=ion, g=g), encoding="utf-8")
+    return out
+
+
+def test_the_refusal_offers_the_ion_in_the_file_and_both_routes_read(tmp_path):
+    """Yue's review of #2434, item 2: where ``Structure.from_cif`` cannot be called (the GUI's import reads a file
+    and passes no ``moment_ions``), the file can state the ion itself, and the refusal says how: in rietx's own
+    ``_rietx_atom_site_moment`` loop (any ion, the neutral atom, and a g), or, for a charged ion, as the site's
+    ``_atom_site_type_symbol`` written with its charge.  Both read, with the moment on that ion, the same moment a
+    ``moment_ions=`` read gives; the type-symbol route also makes it the site's species."""
+    bare = _fixture(tmp_path, "Cr2WO6")
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(bare))
+    text = str(err.value)
+    for part in ("`_rietx_atom_site_moment` loop with `.label`, `.ion`", "'Cr1'",
+                 "`_atom_site_type_symbol` (as `Cr3+`)", "also makes it the site's species"):
+        assert part in text, (part, text)
+    by_argument = structure_from_cif(str(bare), moment_ions={"Cr1": "Cr3+"}).phases[0].atoms[0]
+    by_loop = structure_from_cif(str(_with_loop(bare, "Cr1", "Cr3+"))).phases[0].atoms[0]
+    by_symbol = structure_from_cif(str(_charged_cr_fixture(tmp_path))).phases[0].atoms[0]
+    assert by_symbol.moment == by_argument.moment == by_loop.moment and by_loop.moment.ion == "Cr3+"
+    assert by_symbol.species == "Cr3+" and by_argument.species == by_loop.species == "Cr"
+    # the neutral atom the message offers as `Cr0` is stated in the loop, never as a type symbol
+    assert structure_from_cif(str(_with_loop(bare, "Cr1", "Cr0"))).phases[0].atoms[0].moment.ion == "Cr0"
+
+
+def test_the_gui_import_refuses_with_the_file_route_and_reads_a_file_that_states_the_ion(tmp_path):
+    """The GUI's two readers call ``structure_from_cif`` with no ``moment_ions``, so a person there gets the
+    refusal's text and nothing else: it must name a way that works from a file, and each way must read.  Both GUI
+    readers are driven: the import step's ``preview_cif`` and the session's structure payload."""
+    from rietx.gui.imports import UploadRefused, UploadStore, preview_cif
+    from rietx.gui.session import GuiError, _structure_form
+
+    store = UploadStore(tmp_path / "uploads")
+    bare = store.stage("cif", "bare.mcif", _fixture(tmp_path, "Cr2WO6").read_bytes())
+    with pytest.raises(UploadRefused, match="_rietx_atom_site_moment` loop with"):
+        preview_cif(bare)
+    with pytest.raises(GuiError, match="_rietx_atom_site_moment` loop with"):
+        _structure_form({"upload": bare.token}, store)
+    # one fixture file per call (the helpers write the same name), so read each before building the next
+    texts = {"charged.mcif": _charged_cr_fixture(tmp_path).read_bytes()}
+    texts["loop.mcif"] = _with_loop(_fixture(tmp_path, "Cr2WO6"), "Cr1", "Cr3+").read_bytes()
+    for name, data in texts.items():
+        staged = store.stage("cif", name, data)
+        assert preview_cif(staged)["structure"]["phases"][0]["atoms"][0]["moment"]["ion"] == "Cr3+", name
+        assert _structure_form({"upload": staged.token}, store).phases[0].atoms[0].moment.ion == "Cr3+", name
+
+
+def test_a_4f_site_reads_in_the_file_through_the_loop_with_its_g_and_not_through_the_type_symbol(tmp_path):
+    """A bare Dy needs a Landé g as well.  The loop carries it, so the GUI reads the site with ion and g; a Dy
+    written ``Dy3+`` as its type symbol still lacks the g and is refused, as the phase refuses a 4f ion with none."""
+    from rietx.gui.imports import UploadStore, preview_cif
+
+    bare = _bare_site_fixture(tmp_path, "Dy")
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(bare))
+    assert "moment_g={'Dy1': <g>}" in str(err.value) and "`.g` rows for 'Dy1'" in str(err.value)
+    loop = _with_loop(bare, "Dy1", "Dy3+", "1.333")
+    moment = preview_cif(UploadStore(tmp_path / "up").stage("cif", "dy.mcif", loop.read_bytes()))[
+        "structure"]["phases"][0]["atoms"][1]["moment"]
+    assert (moment["ion"], moment["g"]) == ("Dy3+", 1.333)
+    dy3 = tmp_path / "dy3.mcif"
+    dy3.write_text(bare.read_text(encoding="utf-8").replace("Dy1 Dy ", "Dy1 Dy3+ "), encoding="utf-8")
+    with pytest.raises(Exception, match="Give g explicitly"):
+        structure_from_cif(str(dy3))
+
+
+def _bare_site_fixture(tmp_path, element):
+    """LaMnO3's own real, cited geometry and operator list, with the magnetic
+    site's type symbol and label swapped to a bare ``element`` — a synthetic
+    ion substitution to exercise the reader, not a claim that any real
+    compound of that element has this structure."""
     sites = ("La1 La 0.54900 0.25000 0.01000 1",
-             "Dy1 Dy 0.00000 0.00000 0.00000 1",
+             f"{element}1 {element} 0.00000 0.00000 0.00000 1",
              "O1 O 0.98600 0.25000 0.93000 1",
              "O2 O 0.30900 0.03900 0.22400 1")
-    moment_loop = _moment_loop([("Dy1", "3.7(1)", "0.0(5)", "0.00000",
+    moment_loop = _moment_loop([(f"{element}1", "3.7(1)", "0.0(5)", "0.00000",
                                  "mx,my,mz")])
-    path = _fixture(tmp_path, "LaMnO3", sites=sites, moment_loop=moment_loop)
-
-    diagnostics: list = []
-    structure = structure_from_cif(str(path), diagnostics=diagnostics,
-                                   moment_g={"Dy1": 1.333})
-    atom = structure.phases[0].atoms[1]
-    assert atom.label == "Dy1"
-    assert atom.moment.ion == "Dy3+"
-    (hit,) = [d for d in diagnostics if d.code == "MAGNETIC_ION_ASSUMED"]
-    assert "Dy1" in hit.message and "'Dy'" in hit.message and "Dy3+" in hit.message
-    assert hit.level == "warning"
-    assert hit.where == ["phases.0.atoms.1.moment.ion"]
-    assert "Dy1" in hit.suggestion and "moment_ions" in hit.suggestion
-
-    # ...and stating the ion explicitly beats the default, exactly as it beats
-    # the neutral-atom fallback above
-    quiet: list = []
-    stated = structure_from_cif(str(path), moment_ions={"Dy1": "Dy2+"},
-                                moment_g={"Dy1": 1.5}, diagnostics=quiet)
-    assert stated.phases[0].atoms[1].moment.ion == "Dy2+"
-    assert not [d for d in quiet if d.code == "MAGNETIC_ION_ASSUMED"]
+    return _fixture(tmp_path, "LaMnO3", sites=sites, moment_loop=moment_loop)
 
 
-def test_a_bare_d0_label_on_a_moment_is_refused_naming_the_ions(tmp_path):
-    """The #1806 ruling (2026-11-24): a bare ``Ti`` reads as Ti4+, the census's Ti ion,
-    which is 3d0 and carries no moment, so a moment on it is refused at read,
-    naming the ions to state and the neutral curve ``Ti0``."""
-    sites = ("La1 La 0.54900 0.25000 0.01000 1",
-             "Ti1 Ti 0.00000 0.00000 0.00000 1",
-             "O1 O 0.98600 0.25000 0.93000 1",
-             "O2 O 0.30900 0.03900 0.22400 1")
-    moment_loop = _moment_loop([("Ti1", "3.7(1)", "0.0(5)", "0.00000",
-                                 "mx,my,mz")])
-    path = _fixture(tmp_path, "LaMnO3", sites=sites, moment_loop=moment_loop)
+@pytest.mark.parametrize("element, offered", [
+    ("Dy", "'Dy3+'"), ("Ce", "'Ce3+'"), ("Ti", "'Ti3+'"), ("Eu", "'Eu2+'"),
+])
+def test_every_bare_type_symbol_on_a_moment_is_refused(tmp_path, element, offered):
+    """No element is read by default any more: a lanthanide whose census ion
+    carries a moment (Dy, Ce: #1806 read them as Dy3+, Ce3+ and assumed a
+    Landé g too) is refused like a d0 one (Ti4+) or a J = 0 one (Eu3+).  A
+    4f/5f refusal also names ``moment_g=``, since that ion's g must be stated
+    as well (issue #257 A5)."""
+    path = _bare_site_fixture(tmp_path, element)
     with pytest.raises(magcif.MagCifError) as err:
         structure_from_cif(str(path))
     text = str(err.value)
-    for part in ("'Ti1'", "Ti4+", "3d0", "Ti3+", "'Ti0'", "moment_ions"):
+    for part in (f"'{element}1'", f"'{element}' states no oxidation state",
+                 offered, f"moment_ions={{'{element}1': '<ion>'}}"):
         assert part in text, (part, text)
-    stated = structure_from_cif(str(path), moment_ions={"Ti1": "Ti3+"})
-    assert stated.phases[0].atoms[1].moment.ion == "Ti3+"
+    assert ("moment_g=" in text) == (element in ("Dy", "Ce", "Eu"))
 
 
-def test_an_element_with_no_declared_default_still_refuses_exactly_as_before(
-        tmp_path):
-    """Negative control (element axis): a bare symbol this table has neither
-    a neutral row nor a declared majority-ion default for (a 5d element, not
-    a lanthanide/actinide) is refused by exactly the same message as before
-    this fix — the new fallback table only widens the fallback that already
-    existed, never adds a new one where none was designed."""
-    sites = ("La1 La 0.54900 0.25000 0.01000 1",
-             "Re1 Re 0.00000 0.00000 0.00000 1",
-             "O1 O 0.98600 0.25000 0.93000 1",
-             "O2 O 0.30900 0.03900 0.22400 1")
-    moment_loop = _moment_loop([("Re1", "3.7(1)", "0.0(5)", "0.00000",
-                                 "mx,my,mz")])
-    path = _fixture(tmp_path, "LaMnO3", sites=sites, moment_loop=moment_loop)
+def test_every_bare_moment_site_of_a_file_is_named_in_one_refusal():
+    """A file with several bare moment sites is refused once, naming every
+    site, each element's ions, and the one ``moment_ions=`` (and, for the 4f
+    site without a g, ``moment_g=``) that reads it — not one site per try."""
+    from rietx.crystallography.cif import _bare_moment_sites_refusal
+
+    text = _bare_moment_sites_refusal(
+        "x.mcif", {"Mn1": "Mn", "Mn2": "Mn", "Dy1": "Dy"},
+        {"Mn1": None, "Mn2": None, "Dy1": None})
+    for part in ("'Mn1' (Mn), 'Mn2' (Mn), 'Dy1' (Dy)", "'Mn3+' (22%)", "'Dy3+'",
+                 "moment_ions={'Mn1': '<ion>', 'Mn2': '<ion>', 'Dy1': '<ion>'}",
+                 "moment_g={'Dy1': <g>}"):
+        assert part in text, (part, text)
+    assert text.count("'Mn' states no oxidation state") == 1
+    stated_g = _bare_moment_sites_refusal("x.mcif", {"Dy1": "Dy"}, {"Dy1": 1.3})
+    assert "moment_g" not in stated_g
+
+
+def test_an_element_the_table_has_no_row_of_is_refused_by_the_table(tmp_path):
+    """Negative control (element axis): a bare symbol this table has no row
+    of at all (a 5d element) is refused by the table's own message."""
+    path = _bare_site_fixture(tmp_path, "Re")
     with pytest.raises(magcif.MagCifError,
-                       match=r"no magnetic form factor for 'Re'"):
+                       match=r"no magnetic form factor for 'Re'") as err:
         structure_from_cif(str(path))
+    # no ion of it can be stated, so none is asked for
+    assert "No moment_ions= entry reads 'Re1'" in str(err.value)
+    assert "Pass moment_ions=" not in str(err.value)
 
 
-def test_a_bare_ce_site_now_defaults_to_ce3(tmp_path):
-    """Positive control, formerly the negative one: Ce is declared as Ce3+ in
-    the assumed-ion table (Ce4+ is 4f0, non-magnetic). Until #626 the table
-    carried Brown's row under its misprinted "Ce2+" label, so a bare Ce site
-    was refused; the row is Ce3+ (Freeman & Desclaux 1979) and is now keyed
-    so, and the default resolves the way every other lanthanide's does, with
-    its Hund's-rule g (6/7) and the MAGNETIC_ION_ASSUMED report. Same
-    synthetic substitution into LaMnO3's cited geometry as the Dy test."""
-    sites = ("La1 La 0.54900 0.25000 0.01000 1",
-             "Ce1 Ce 0.00000 0.00000 0.00000 1",
-             "O1 O 0.98600 0.25000 0.93000 1",
-             "O2 O 0.30900 0.03900 0.22400 1")
-    moment_loop = _moment_loop([("Ce1", "3.7(1)", "0.0(5)", "0.00000",
-                                 "mx,my,mz")])
-    path = _fixture(tmp_path, "LaMnO3", sites=sites, moment_loop=moment_loop)
-    diagnostics: list = []
-    structure = structure_from_cif(str(path), diagnostics=diagnostics)
-    atom = structure.phases[0].atoms[1]
-    assert atom.moment.ion == "Ce3+"
-    assert atom.moment.g == pytest.approx(6 / 7)
-    (hit,) = [d for d in diagnostics if d.code == "MAGNETIC_ION_ASSUMED"]
-    assert "Ce3+" in hit.message
+def test_a_file_mixing_a_stateable_site_and_one_with_no_row_asks_for_the_first_only():
+    from rietx.crystallography.cif import _bare_moment_sites_refusal
+
+    text = _bare_moment_sites_refusal("x.mcif", {"Mn1": "Mn", "Re1": "Re"},
+                                      {"Mn1": None, "Re1": None})
+    assert "Pass moment_ions={'Mn1': '<ion>'} to" in text, text
+    assert "No moment_ions= entry reads 'Re1'" in text, text
+
+
+@pytest.mark.parametrize("occ, says, never", [
+    ("Re", "No charge on the site line changes that", "Write the charge"),
+    ("Y", "No charge on the site line changes that", "Write the charge"),
+    ("Dy", "needs its Landé g on that line: mg", "No charge on the site line"),
+])
+def test_a_topas_refusal_offers_only_a_fix_that_works(tmp_path, occ, says, never):
+    """An element with no form-factor row has no charge to write, and a 4f ion
+    needs ``mg`` beside its charge; the refusal says which."""
+    text = _TOPAS_TUTORIAL_P1.replace("occ Mn 1", f"occ {occ} 1")
+    with pytest.raises(TopasInpError) as err:
+        topas_to_structure(read_topas_inp(_inp(tmp_path, text)))
+    assert says in str(err.value) and never not in str(err.value), str(err.value)
 
 
 def test_a_stated_ce2_ion_is_refused_with_the_label_misprint(tmp_path):
     """A caller who states Ce2+ is refused by name, and told why: the only
     tabulated "Ce2+" row is a Ce3+ calculation (#626)."""
-    sites = ("La1 La 0.54900 0.25000 0.01000 1",
-             "Ce1 Ce 0.00000 0.00000 0.00000 1",
-             "O1 O 0.98600 0.25000 0.93000 1",
-             "O2 O 0.30900 0.03900 0.22400 1")
-    moment_loop = _moment_loop([("Ce1", "3.7(1)", "0.0(5)", "0.00000",
-                                 "mx,my,mz")])
-    path = _fixture(tmp_path, "LaMnO3", sites=sites, moment_loop=moment_loop)
+    path = _bare_site_fixture(tmp_path, "Ce")
     with pytest.raises(ValidationError, match=r"'Ce2\+'.*Ce3\+ calculation"):
         structure_from_cif(str(path), moment_ions={"Ce1": "Ce2+"},
                            moment_g={"Ce1": 0.8})
 
 
-def _bare_dy_fixture(tmp_path):
-    sites = ("La1 La 0.54900 0.25000 0.01000 1",
-             "Dy1 Dy 0.00000 0.00000 0.00000 1",
-             "O1 O 0.98600 0.25000 0.93000 1",
-             "O2 O 0.30900 0.03900 0.22400 1")
-    moment_loop = _moment_loop([("Dy1", "3.7(1)", "0.0(5)", "0.00000",
-                                 "mx,my,mz")])
-    return _fixture(tmp_path, "LaMnO3", sites=sites, moment_loop=moment_loop)
-
-
-def test_a_bare_lanthanide_with_no_stated_g_defaults_its_lande_g_too(tmp_path):
-    """WP-1327 D-lande-g: the gate this whole brief exists for. Before this
-    fix, resolving a bare Dy1 to Dy3+ (the test above) still needed
-    ``moment_g=`` supplied explicitly — ``Phase``'s own validator calls
-    ``resolve_g(atom.moment.ion, atom.moment.g)`` and a lanthanide/actinide
-    ion with no g raises (issue #257 A5), and magCIF has no item for g any
-    more than it has one for the ion. So a bare Dy1 with *no* ``moment_g=``
-    used to refuse one line later than before, never load.
-
-    Now the same "assume it from the physics rather than refuse" choice that
-    resolved the ion (``MAGNETIC_ION_ASSUMED``) extends one step further to
-    its Landé g: Dy3+'s free-ion Hund's-rule g_J = 4/3 is used, reported as
-    ``LANDE_G_ASSUMED``, and the structure loads.
-    """
-    path = _bare_dy_fixture(tmp_path)
+def test_a_stated_lanthanide_ion_reads_with_its_stated_g(tmp_path):
+    """Positive control: the bare-Dy site reads once its ion and g are stated,
+    each the caller's own value, and nothing is reported as assumed."""
+    path = _bare_site_fixture(tmp_path, "Dy")
     diagnostics: list = []
-    structure = structure_from_cif(str(path), diagnostics=diagnostics)
-    atom = structure.phases[0].atoms[1]
-    assert atom.moment.ion == "Dy3+"
-    assert atom.moment.g == pytest.approx(4 / 3)
-
-    (ion_hit,) = [d for d in diagnostics if d.code == "MAGNETIC_ION_ASSUMED"]
-    (g_hit,) = [d for d in diagnostics if d.code == "LANDE_G_ASSUMED"]
-    assert g_hit.level == "info"
-    assert g_hit.where == ["phases.0.atoms.1.moment.g"]
-    assert g_hit.value == pytest.approx(4 / 3)
-    assert "Dy1" in g_hit.message and "Dy3+" in g_hit.message
-    assert "Dy1" in g_hit.suggestion and "moment_g" in g_hit.suggestion
-    del ion_hit  # only asserted to exist alongside g_hit
-
-
-def test_stating_g_explicitly_beats_the_lande_default(tmp_path):
-    """Negative control (g-stated axis): supplying ``moment_g=`` for the same
-    bare-Dy site silences ``LANDE_G_ASSUMED`` and keeps the caller's own
-    value — exactly as stating the ion beats ``MAGNETIC_ION_ASSUMED`` one
-    field over. This is also the fixture the pre-existing
-    ``test_a_bare_lanthanide_with_no_neutral_row_defaults_to_its_majority_ion``
-    already exercises with ``moment_g={"Dy1": 1.333}``; this test asserts the
-    diagnostic side of that same call explicitly."""
-    path = _bare_dy_fixture(tmp_path)
-    diagnostics: list = []
-    structure = structure_from_cif(str(path), moment_g={"Dy1": 1.5},
+    structure = structure_from_cif(str(path), moment_ions={"Dy1": "Dy2+"},
+                                   moment_g={"Dy1": 1.5},
                                    diagnostics=diagnostics)
     atom = structure.phases[0].atoms[1]
-    assert atom.moment.ion == "Dy3+"
-    assert atom.moment.g == 1.5
-    assert not [d for d in diagnostics if d.code == "LANDE_G_ASSUMED"]
-    # the ion default still fires: only g was stated
-    assert [d for d in diagnostics if d.code == "MAGNETIC_ION_ASSUMED"]
+    assert atom.moment.ion == "Dy2+" and atom.moment.g == 1.5
+    assert not [d for d in diagnostics if "ION" in d.code or "LANDE" in d.code]
 
 
 def test_an_explicitly_stated_ion_with_no_g_still_refuses_exactly_as_before(
         tmp_path):
-    """Negative control (ion-stated axis) — the D2 finding this brief exists
-    to close half of: an explicitly *stated* ion (``moment_ions={"Dy1":
-    "Dy3+"}``) is not an assumed ion, so ``LANDE_G_ASSUMED`` never fires for
-    it and the pre-existing, unrelated g requirement (issue #257 A5) is
-    unchanged — a caller who names the ion but not g still gets the
-    ``resolve_g`` refusal naming it, byte for byte, because stating one fact
-    and not the other is the caller's own gap, not the shape this default
-    closes."""
-    path = _bare_dy_fixture(tmp_path)
+    """An explicitly *stated* 4f ion (``moment_ions={"Dy1": "Dy3+"}``) with no
+    g gets the ``resolve_g`` refusal naming it (issue #257 A5): stating one
+    fact and not the other is the caller's own gap, and the reader assumes no
+    g for it."""
+    path = _bare_site_fixture(tmp_path, "Dy")
     with pytest.raises(ValidationError, match="4f/5f ion"):
         structure_from_cif(str(path), moment_ions={"Dy1": "Dy3+"})
-
-
-def test_the_lande_g_default_does_not_change_a_fixture_that_already_resolves(
-        tmp_path):
-    """Bit-identity: LaMnO3's own Mn3+ site needs no g at all (Mn is a 3d
-    ion, spin-only g = 2, ``needs_explicit_g`` is False for it), so this
-    fix — which only ever fires for an ion :func:`read_bare_label`
-    itself produced — never touches it. Same fixture and assertion shape as
-    ``test_the_lanthanide_default_does_not_change_a_fixture_that_already_resolves``
-    one rank up, for the g field specifically."""
-    diagnostics: list = []
-    structure = structure_from_cif(str(_fixture(tmp_path, "LaMnO3")),
-                                   diagnostics=diagnostics)
-    assert structure.phases[0].atoms[1].moment.g is None
-    assert not [d for d in diagnostics if d.code == "LANDE_G_ASSUMED"]
 
 
 @pytest.mark.parametrize("key,expected", [("LaMnO3", 3), ("Cr2WO6", 2),
@@ -2887,7 +2954,7 @@ def test_a_symmform_that_disagrees_with_the_operators_warns(tmp_path):
     loop = _moment_loop([("Cr1", "0.0", "2.35", "0.0", "mx,my,mz")])
     diagnostics: list = []
     structure_from_cif(str(_fixture(tmp_path, "Cr2WO6", moment_loop=loop)),
-                       diagnostics=diagnostics)
+                       moment_ions=_IONS["Cr2WO6"], diagnostics=diagnostics)
     (hit,) = [d for d in diagnostics if d.code == "CIF_MAGNETIC_SYMMFORM"]
     assert hit.level == "warning"
     assert "3 free parameters" in hit.message and "has 2" in hit.message
@@ -2904,7 +2971,7 @@ def test_a_magnitude_esd_the_structure_cannot_hold_is_named(tmp_path):
               "magnitude", "magnitude_su"))
     diagnostics: list = []
     structure_from_cif(str(_fixture(tmp_path, "LaMnO3", moment_loop=loop)),
-                       diagnostics=diagnostics)
+                       moment_ions=_IONS["LaMnO3"], diagnostics=diagnostics)
     (hit,) = [d for d in diagnostics
               if d.code == "CIF_MAGNETIC_MAGNITUDE_ESD_NOT_STORED"]
     assert hit.value == pytest.approx(0.09)
@@ -3032,7 +3099,8 @@ def test_a_topas_magnetic_phase_reads_with_the_moments_in_place(tmp_path):
     assert out.atoms[0].moment.values() == pytest.approx((0.0, 2.35 * 4.582,
                                                           0.0))
     assert out.atoms[0].moment.ion == "Cr3+"    # `occ Cr+3` normalises to it
-    assert out.atoms[0].moment.vary is True
+    # WP-2341 B2: the reader carries the file's flag again
+    assert out.atoms[0].moment.vary is None
     codes = [d.code for d in built]
     assert "TOPAS_MOMENT_CONVENTION" in codes
     assert "TOPAS_MOMENT_G_HELD" not in codes           # the file states no mg
@@ -3205,8 +3273,10 @@ def test_a_topas_moment_in_the_tutorials_syntax_is_fractional(tmp_path):
     for it.
     """
     diagnostics: list = []
-    model = read_topas_inp(_inp(tmp_path, _TOPAS_TUTORIAL_P1),
-                           diagnostics=diagnostics)
+    # the tutorial writes `occ Mn`, which states no charge and is refused
+    # (test_a_topas_moment_site_with_no_charge_is_refused); Mn+3 is LaMnO3's
+    model = read_topas_inp(_inp(tmp_path, _TOPAS_TUTORIAL_P1.replace(
+        "occ Mn 1", "occ Mn+3 1")), diagnostics=diagnostics)
     (phase,) = model.phases                 # a `mag_space_group`-only str reads
     assert phase.space_group == "" and phase.mag_space_group == "1.1"
     built: list = []
@@ -3367,6 +3437,21 @@ def test_a_mag_space_group_only_phase_with_a_symbol_is_refused_by_name(
     assert skipped.lacked == "space_group"
 
 
+def test_a_topas_moment_site_with_no_charge_is_refused(tmp_path):
+    """The tutorial's own ``occ Mn`` on a moment site states no oxidation
+    state, and the moment depends on it, so the build is refused, naming the
+    site, the Mn ions to choose from and TOPAS's own spelling of a charge
+    (the 2026-12-20 ruling, reversing #1806's most-common-ion reading).  The
+    same file with ``occ Mn+3`` builds (the test above)."""
+    model = read_topas_inp(_inp(tmp_path, _TOPAS_TUTORIAL_P1))
+    with pytest.raises(TopasInpError) as err:
+        topas_to_structure(model)
+    text = str(err.value)
+    for part in ("'Mn_1'", "'Mn' states no oxidation state", "'Mn3+' (22%)",
+                 "'Mn0' for the neutral atom", "occ Mn+2 for Mn2+"):
+        assert part in text, (part, text)
+
+
 def test_mag_only_for_mag_sites_stays_refused_in_the_tutorials_two_str_idiom(
         tmp_path):
     """``mag_only_for_mag_sites`` switches a site's nuclear term off, and the
@@ -3405,6 +3490,7 @@ def _magnetic_vocabulary() -> set[str]:
     tags |= {tag for tag, _what in magcif.REFUSED_TAGS}
     tags |= {tag for tag, _why in magcif.IGNORED_TAGS}
     tags |= {tag for tag, _what in magcif.DRAFT_TAGS}
+    tags |= {tag for tag, _what in magcif.REFUSED_SPELLINGS}
     keywords = {kw for feat in coverage.FEATURES for kw in feat.keywords
                 if kw.startswith("mag") or kw in ("mlx", "mly", "mlz", "mg")}
     return tags | keywords
@@ -3478,7 +3564,9 @@ def test_a_known_and_ignored_tag_is_not_listed_as_read_and_says_why():
     round trip).
     """
     ignored = {tag for tag, _why in magcif.IGNORED_TAGS}
-    assert ignored == {"_space_group_magn.name_OG",
+    # the four moved out of READ_TAGS stay ignored; the rest of the list is
+    # the dictionary census's (test_magcif_dictionary_census.py)
+    assert ignored >= {"_space_group_magn.name_OG",
                        "_parent_space_group.IT_number",
                        "_parent_space_group.transform_Pp_abc",
                        "_atom_site_moment.refinement_flags_magnetic"}
@@ -3663,6 +3751,153 @@ def _refined_oblique(tmp_path, *, sites, moments, cell, angle, esd, parent,
     phase = phase.model_copy(update={
         "cell": phase.cell.model_copy(update=update)})
     return rx.Phase.model_validate(phase.model_dump())
+
+
+def _moment_row(path) -> dict[str, str]:
+    """The first ``_atom_site_moment`` row of a written file, by column name."""
+    import gemmi
+
+    block = gemmi.cif.read(str(path)).sole_block()
+    names = ["label", "crystalaxis_x", "crystalaxis_y", "crystalaxis_z",
+             "crystalaxis_x_su", "crystalaxis_y_su", "crystalaxis_z_su",
+             "magnitude", "magnitude_su"]
+    table = block.find("_atom_site_moment.", names)
+    return dict(zip(names, (table[0][i] for i in range(len(names))),
+                    strict=True))
+
+
+def _write_refined(tmp_path, phase, esds, name="refined.cif"):
+    import gemmi
+
+    from rietx.crystallography.cif import write_structure_block
+
+    doc = gemmi.cif.Document()
+    write_structure_block(doc.add_new_block("refined"), phase,
+                          moment_magnitude_esds=esds)
+    out = tmp_path / name
+    doc.write_file(str(out))
+    return out
+
+
+def _one_site_magnetic(parent, cell6, label, moment):
+    """A phase on ``parent``'s site 1a under the k = 0 candidate ``label``."""
+    from rietx.crystallography.magnetic.isotropy import candidates
+    from rietx.schemas.structure import MagneticSymmetry, Moment
+    from tests.test_magnetic import atom, cell
+
+    (found,) = [c for c in candidates(parent, (0.0, 0.0, 0.0), (0, 0, 0))
+                .candidates if c.label == label]
+    ops, cent = found.group.xyz_strings()
+    return rx.Phase(
+        name="oblique", space_group=parent, cell=cell(*cell6),
+        atoms=[atom("M1", "Fe", (0.0, 0.0, 0.0),
+                    moment=Moment.from_values(moment, "Fe3+"))],
+        magnetic_symmetry=MagneticSymmetry(operations=list(ops),
+                                           centerings=list(cent)))
+
+
+def test_a_moment_along_a_symmetry_fixed_axis_writes_its_component_su(
+        tmp_path):
+    """MnF2 (136.499): symmetry fixes the Mn moment along c, so the modulus
+    is its one degree of freedom and ``crystalaxis_z`` *is* the modulus.  Its
+    su is ``magnitude_su``, written in the component's own ``_su`` column;
+    the two components symmetry fixes at zero keep ``.``.  On the base every
+    component su was ``.``, so a reader taking the components and their su
+    columns got a refined moment with no uncertainty.  The file reads back
+    through the magCIF reader with that su on the component, and a rewrite is
+    a fixed point."""
+    from tests.test_magnetic import _mnf2
+
+    phase = _mnf2((0.0, 0.0, 4.648772416080094))
+    out = _write_refined(tmp_path, phase, {"Mn": 0.022203386387162478})
+    row = _moment_row(out)
+    assert row["crystalaxis_z_su"] == row["magnitude_su"] == "0.022203386387162478"
+    assert row["crystalaxis_x_su"] == row["crystalaxis_y_su"] == "."
+    back = structure_from_cif(str(out), moment_ions={"Mn": "Mn2+"})
+    m = back.phases[0].atoms[0].moment
+    assert m.crystalaxis_z.stderr == 0.022203386387162478
+    assert m.crystalaxis_x.stderr is None and m.crystalaxis_y.stderr is None
+    again = tmp_path / "again.cif"
+    structure_to_cif(back, str(again))
+    assert _moment_row(again)["crystalaxis_z_su"] == "0.022203386387162478"
+
+
+@pytest.mark.parametrize("parent, cell6, label, moment, share", [
+    # P4/mmm, BNS 65.486 on 1a: basis (1,-1,0); |m| = t*sqrt(2), so each
+    # nonzero component carries su(|m|)/sqrt(2)
+    ("P 4/m m m", (4.0, 4.0, 5.0, 90.0, 90.0, 90.0), "S10(rank 1)#2",
+     (1.3, -1.3, 0.0), (1 / math.sqrt(2), 1 / math.sqrt(2), None)),
+    # P6/mmm, BNS 65.486 on 1a: basis (1,1,0); gamma = 120 deg makes a + b a
+    # vector of length a, so |m| = t and both components carry the full su
+    ("P 6/m m m", (4.0, 4.0, 5.0, 90.0, 90.0, 120.0), "S12(rank 1)#2",
+     (1.7, 1.7, 0.0), (1.0, 1.0, None)),
+])
+def test_an_oblique_symmetry_fixed_direction_writes_each_component_share(
+        tmp_path, parent, cell6, label, moment, share):
+    """The rule is su(m_i) = |u_i|·su(|m|), u = m/|m| in the file's own
+    crystal-axis components under the cosine metric ``cif_mag.dic`` defines,
+    not a Cartesian cosine.  The shares here are worked by hand from the cell,
+    not read from the writer: on the hexagonal cell the two components are
+    both the modulus, so each carries the whole su."""
+    phase = _one_site_magnetic(parent, cell6, label, moment)
+    from rietx.crystallography.magnetic.operators import MagneticGroup
+    basis = MagneticGroup.from_xyz(
+        phase.magnetic_symmetry.operations,
+        phase.magnetic_symmetry.centerings).allowed_moment_basis(
+            (0.0, 0.0, 0.0))
+    assert len(basis) == 1, "the fixture must fix the direction"
+    su = 0.0371
+    row = _moment_row(_write_refined(tmp_path, phase, {"M1": su}))
+    for axis, want in zip("xyz", share, strict=True):
+        got = row[f"crystalaxis_{axis}_su"]
+        if want is None:
+            assert got == "."
+        else:
+            assert float(got) == pytest.approx(want * su, rel=1e-12, abs=0)
+    assert float(row["magnitude_su"]) == su
+
+
+def test_a_moment_with_free_directions_keeps_its_component_su_unwritten(
+        tmp_path):
+    """Two or more free directions need the full covariance, which is a
+    larger change: every component su stays ``.``, and the file is
+    byte-identical to one written without the rule (the same phase with no
+    modulus esd differs only in ``magnitude_su``)."""
+    phase = _one_site_magnetic("P 4/m m m", (4.0, 4.0, 5.0, 90.0, 90.0, 90.0),
+                               "S10(a,b)", (1.1, 0.4, 0.0))
+    row = _moment_row(_write_refined(tmp_path, phase, {"M1": 0.05}))
+    assert [row[f"crystalaxis_{a}_su"] for a in "xyz"] == [".", ".", "."]
+    assert row["magnitude_su"] == "0.05"
+
+
+def test_a_direction_the_fit_held_keeps_its_component_su_unwritten(tmp_path):
+    """The narrow reading's separating case.  The cubic collinear moment has
+    one free parameter after the fit, the modulus, because both angles are
+    held: the powder cannot see the direction (Shirane 1959, *Acta Cryst.*
+    12, 282, p. 284).  Two starts give components 2.1 mu_B apart at the same
+    modulus, so a share of su(|m|) on each would be two files contradicting
+    each other, each "measured".  Symmetry does not fix this direction, so
+    all three stay ``.``; ``magnitude_su`` is written as before.  This fails
+    under the wide reading (any moment with one free parameter)."""
+    from tests.test_magnetic import _cubic_phase, _fit
+
+    rows = []
+    for k, start in enumerate(((2.0, 0.5, 0.5), (0.5, 0.5, 2.0))):
+        ref, result = _fit(_cubic_phase((3.0, 0.0, 0.0)), _cubic_phase(start))
+        assert set(result.stages[-1].held) == {
+            "phases.0.atoms.0.moment.dof1", "phases.0.atoms.0.moment.dof2"}
+        out = tmp_path / f"cubic{k}.cif"
+        ref.write_cif(str(out))
+        row = _moment_row(out)
+        assert [row[f"crystalaxis_{a}_su"] for a in "xyz"] == [".", ".", "."]
+        assert row["magnitude_su"] != "."
+        rows.append(row)
+    # the two files' components really are far apart at one modulus
+    gap = max(abs(float(rows[0][f"crystalaxis_{a}"])
+                  - float(rows[1][f"crystalaxis_{a}"])) for a in "xyz")
+    assert gap > 2.0
+    assert float(rows[0]["magnitude"]) == pytest.approx(
+        float(rows[1]["magnitude"]), abs=1e-6)
 
 
 def _round_trip_twice(tmp_path, phase, esds=None, diagnostics=None):
@@ -3984,6 +4219,11 @@ Mn1 {mx} {my} 0
 """
 
 
+#: The ion of the diagonal and three-fold fixtures' one site, which a magCIF
+#: cannot state and a bare ``Mn`` leaves open.
+_MN2 = {"Mn1": "Mn2+"}
+
+
 def test_a_moment_printed_short_of_its_symmetry_relation_is_put_on_it(tmp_path):
     """The two-fold along [1 1 0] (``y,x,-z,+1``) allows only m_x = m_y on the
     origin, and a file printing the components to different decimals (2.001,
@@ -3996,7 +4236,7 @@ def test_a_moment_printed_short_of_its_symmetry_relation_is_put_on_it(tmp_path):
     path.write_text(_DIAGONAL_MOMENT.format(mx="2.001", my="2.0"),
                     encoding="utf-8")
     diagnostics: list = []
-    moment = structure_from_cif(path, diagnostics=diagnostics
+    moment = structure_from_cif(path, moment_ions=_MN2, diagnostics=diagnostics
                                 ).phases[0].atoms[0].moment
     expected = 2.001 - 5e-4 * 0.001 / 0.0505
     assert moment.values() == pytest.approx((expected, expected, 0.0),
@@ -4014,7 +4254,7 @@ def test_a_moment_off_its_relation_by_more_than_the_print_is_still_refused(tmp_p
     path.write_text(_DIAGONAL_MOMENT.format(mx="2.2", my="2.0"),
                     encoding="utf-8")
     with pytest.raises(ValidationError, match="not compatible with"):
-        structure_from_cif(path)
+        structure_from_cif(path, moment_ions=_MN2)
 
 
 def test_a_moment_already_on_its_relation_is_left_alone(tmp_path):
@@ -4022,7 +4262,7 @@ def test_a_moment_already_on_its_relation_is_left_alone(tmp_path):
     path.write_text(_DIAGONAL_MOMENT.format(mx="2.0", my="2.0"),
                     encoding="utf-8")
     diagnostics: list = []
-    moment = structure_from_cif(path, diagnostics=diagnostics
+    moment = structure_from_cif(path, moment_ions=_MN2, diagnostics=diagnostics
                                 ).phases[0].atoms[0].moment
     assert moment.values() == (2.0, 2.0, 0.0)
     assert not [d for d in diagnostics
@@ -4056,10 +4296,10 @@ def test_a_component_printed_as_a_bare_zero_is_not_moved_by_its_half_width(tmp_p
     path.write_text(_THREEFOLD_MOMENT.format(mx="0.5", my="0.5", mz="0"),
                     encoding="utf-8")
     with pytest.raises(ValidationError, match="not compatible with"):
-        structure_from_cif(path)
+        structure_from_cif(path, moment_ions=_MN2)
     path.write_text(_THREEFOLD_MOMENT.format(mx="0.501", my="0.5", mz="0.5"),
                     encoding="utf-8")
-    moment = structure_from_cif(path).phases[0].atoms[0].moment
+    moment = structure_from_cif(path, moment_ions=_MN2).phases[0].atoms[0].moment
     assert moment.values()[0] == pytest.approx(moment.values()[1], abs=1e-9)
     assert moment.values()[1] == pytest.approx(moment.values()[2], abs=1e-9)
 

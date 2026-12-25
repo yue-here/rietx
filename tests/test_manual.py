@@ -692,7 +692,7 @@ def test_every_citation_label_abbreviates_its_authors():
 CITATION_SPAN = re.compile(r'<span class="bibtex-citation".*?</span>', re.S)
 #: `et al.` ends in a period, so the character before the comma is not always
 #: a letter.
-YEAR_IN_CITATION = re.compile(r"[A-Za-z\u00c0-\u024f.]\s*,\s*(?:19|20)\d{2}[a-z]?")
+YEAR_IN_CITATION = re.compile(r"[A-Za-z\u00c0-\u024f.]\s*,\s*(?:18|19|20)\d{2}[a-z]?")
 
 #: The rule in `_static/custom.css` that hides the bibliography's own label.
 #: Matched on the selector rather than the whole block, so reformatting the
@@ -824,7 +824,7 @@ def test_the_bibliography_label_is_hidden_and_the_rule_reaches_all_of_them(built
 #: generated bibliography.  Derived rather than listed, so a chapter added to
 #: Theory inherits the guards below.
 def _part_two() -> list[Path]:
-    pages = [p for p in DOCS_PAGES if p.parent == THEORY_DIR and p.name != "references.md"]
+    pages = [p for p in DOCS_PAGES if p.parent == THEORY_DIR and not p.name.startswith("references")]
     assert len(pages) > 5, "Part 2 chapters not found — has the tree moved?"
     return pages
 
@@ -2020,7 +2020,7 @@ def test_the_api_pages_signatures_carry_their_token_classes(built_docs_tree):
         assert fragment in from_cif, fragment
     vary = signature("rx.Parameter.vary")
     assert '<span class="nb">bool</span>' in vary
-    assert '<span class="default_value kc">False</span>' in vary
+    assert '<span class="default_value kc">None</span>' in vary   # WP-2341
     read = signature("rx.read_pattern")
     assert ('<span class="o">**</span><span class="n">options</span><span class="p">:</span>'
             '<span class="w"> </span><span class="n"><span class="nc">Any</span>') in read

@@ -23,7 +23,6 @@ import re
 import pytest
 
 from rietx.gui import GuiSession
-from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -138,6 +137,31 @@ NEXT_LANDMARKS = [
 ]
 
 
+def _count_requests(page) -> None:
+    """Keep ``page.unanswered``, the API requests sent and not yet answered. The
+    event stream stays open by design, so it is not one."""
+    page.unanswered = 0
+
+    def add(n):
+        def one(request):
+            if "/api/" in request.url and "/api/events" not in request.url:
+                page.unanswered += n
+        return one
+
+    page.on("request", add(1))
+    page.on("requestfinished", add(-1))
+    page.on("requestfailed", add(-1))
+
+
+def _answered(page) -> None:
+    """Wait until the page has drawn every answer it asked for."""
+    for _ in range(500):
+        _frames(page)
+        if not page.unanswered:
+            return
+    raise AssertionError(f"{page.unanswered} API requests never answered")
+
+
 def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 1, script: str = ""):
     page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale)
     if script:
@@ -147,6 +171,7 @@ def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 
     # the page mounts Parameters and its recovery offer (WP-2216), so a copy another
     # test left would hold every click behind the offer's backdrop
     _keep_no_edits(page)
+    _count_requests(page)
     page.goto(url)
     page.wait_for_selector("[role=tab]")
     page.evaluate("document.fonts.ready")
@@ -626,6 +651,15 @@ def test_a_window_under_the_frames_floor_scrolls_to_its_right_edge(browser, gui)
     page.close()
 
 
+def _press_revert(page) -> None:
+    """Revert, in the bar or in the menu it folds into on a narrow panel."""
+    wide = page.locator(".actions").get_by_role("button", name="Revert", exact=True)
+    if not wide.count():
+        page.locator(".actions button.edits").click()
+        wide = page.get_by_role("menuitem", name="Revert", exact=True)
+    wide.click()
+
+
 #: Each control outside its own panel or bar, and whether the page scrolls
 #: sideways. One inside a scrolled table is reached by scrolling the table.
 SPILLS = """() => { const out = [];
@@ -812,6 +846,7 @@ def _open_window(browser, url: str):
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     _keep_no_edits(page)
+    _count_requests(page)
     page.goto(url)
     page.wait_for_selector(".legend .gut")
     page.evaluate("document.fonts.ready")
@@ -1096,8 +1131,8 @@ def test_the_hover_readout_takes_the_status_bar_and_gives_it_back(browser, gui):
 
 
 def test_a_pending_edit_moves_nothing_in_the_rebuilt_action_bar(browser, gui):
-    """The first Parameters edit fills the pending slot and renames Refine,
-    both reserved, so nothing moves (WP-2216, today's rule on the new bar)."""
+    """The first Parameters edit fills the pending slot, which is reserved,
+    so nothing moves (WP-2216, today's rule on the new bar)."""
     url, _ = gui
     page = _open_window(browser, url)
     page.locator("section.model .tabs button", has_text="Parameters").first.click()
@@ -1111,9 +1146,9 @@ def test_a_pending_edit_moves_nothing_in_the_rebuilt_action_bar(browser, gui):
     page.keyboard.press("Enter")
     _frames(page)
     assert "pending" in page.locator(".actions .pending").text_content()
-    assert "Apply and refine" in page.locator(".actions button.refine").text_content()
+    assert "Apply the edits" in page.locator(".actions button.refine").get_attribute("title")
     moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     _frames(page)
     assert not page.errors, page.errors
     page.close()
@@ -1149,7 +1184,7 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
         return [i.strip() for i in page.locator(".rx-menu [role^=menuitem]").all_text_contents()]
 
     page.get_by_role("button", name="Free or fix", exact=True).click()
-    assert [i.split()[0] for i in items()] == ["Free", "Fix"], items()
+    assert [i.split()[0] for i in items()] == ["Free", "Stop"], items()
     check("filter menu")
     closes("filter menu")
     page.locator(".band button.ib").first.click()
@@ -1330,7 +1365,7 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     failures += [f"end field: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
 
     redraws = page.evaluate(REDRAWS)
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     page.wait_for_function("document.querySelector('.gtitle b')?.textContent === 'Last fit'")
     assert not page.locator(".legend .gut", has_text="Preview").is_visible()
     assert not page.errors, page.errors
@@ -1384,7 +1419,7 @@ def test_a_clicked_value_opens_on_its_full_value_and_enter_on_it_is_no_edit(brow
     typed.wait_for()
     assert typed.input_value() == "0.0015", typed.input_value()
     page.keyboard.press("Escape")
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     _frames(page)
 
     page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
@@ -1486,7 +1521,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         failures += [f"Band ±15: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
         assert page.evaluate(PAINTED)[0] > 0
 
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         # the preview clears, and the band stays as chosen, at ×5
         page.wait_for_function("!document.querySelector('.bggraph .gtitle b')")
         assert page.get_by_role("group", name="Band", exact=True).get_by_role(
@@ -1514,7 +1549,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         back = page.evaluate(PAINTED)
         # the main pane's canvas carries the curves: at least half its paint at rest
         assert len(back) == len(rest) and back[0] > rest[0] / 2, (rest, back)
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         assert not page.errors, page.errors
         page.close()
     finally:
@@ -1603,6 +1638,8 @@ def test_a_manual_background_is_edited_on_the_plot_and_moves_nothing(browser, tm
             page.wait_for_timeout(100)
         assert moved[k] > added[k] and len(moved) == len(added), (added, moved)
         page.wait_for_selector('[aria-label="Background point"]')
+        page.wait_for_timeout(600)  # the page's own wait (WP-2401)
+        assert client.get("/api/agent/wait_for_reply?look=1")[1]["view"]["selected"] == [f"instrument.background.h{k}"]
         _frames(page, 4)
         page.locator('[aria-label="Background point"] button', has_text="Held").click()
         page.wait_for_function(
@@ -1756,7 +1793,7 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
         _drag(page, track, value, min(1.0, value + 0.3))
         page.wait_for_function("document.querySelector('.gtitle b.pv')?.textContent === 'Preview, not refined'")
         assert client.get("/api/project")[1]["head"] == head
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         page.wait_for_function(
             "document.querySelector('.gtitle b')?.textContent === 'Structure at the current values'")
         assert not page.errors, page.errors
@@ -1911,10 +1948,6 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # pending flags on the free terms, c4 among them, by the Parameters
         # panel's Background group box (its terms are drawn on the graph)
         page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
-        # a group's box shows as ticked; under the staged plan its stage's
-        # badge stands in its place (WP-2378, inventory row 97)
-        page.get_by_role("group", name="Refine").get_by_role(
-            "button", name=TICKED_WORD, exact=True).click()
         page.locator('section.model input[aria-label="refine the background group"]').click()
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '4 pending'")
@@ -1924,6 +1957,14 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # the pending flag on c4 went with c4, and Apply sends the other three
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '3 pending'")
+        # the rows answer slowly from here to the next Apply, so that one is
+        # pressed while this one is still landing. It waits its turn: it was
+        # dropped in silence, and the edits stayed pending (WP-2341)
+        page.evaluate("""() => { const f = window.__fetch = window.fetch;
+            window.fetch = async (url, how) => { const r = await f(url, how);
+              if (String(url).includes('/api/params') && (how?.method ?? 'GET') === 'GET')
+                await new Promise((go) => setTimeout(go, 700));
+              return r; }; }""")
         page.locator(".actions").get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "(document.querySelector('.actions .pending')?.textContent ?? '') === ''")
@@ -1934,6 +1975,7 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         page.locator(".actions").get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "(document.querySelector('.actions .pending')?.textContent ?? '') === ''")
+        page.evaluate("() => { window.fetch = window.__fetch; }")
         page.locator("section.graphs .tabs").get_by_role("tab", name="Background", exact=True).click()
         page.wait_for_selector('input[aria-label="Terms"]:not([disabled])')
 
@@ -3000,6 +3042,7 @@ def _sweep_open(browser, url: str, steps, width: int = 1440):
             if tab.get_attribute("aria-selected") != "true":
                 tab.click()
         _frames(page, 6)
+    _answered(page)  # a panel's controls come with its answer
     return page
 
 
@@ -3039,6 +3082,9 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
                     target.click(timeout=3000)
                     _frames(page, 4)
                     moved = _moved(before, page.evaluate(SNAP, marks))
+                    # an edit still on its way would land after the check below that
+                    # puts it back, and the next page would show another background
+                    _answered(page)
                     pressed += 1
                     if moved:
                         failures.append(f"{label} › {c['name']!r}: " + "; ".join(moved[:3]))

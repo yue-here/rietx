@@ -351,6 +351,52 @@ with or without anomalous scattering, but for two different reasons, and
 {eq}`int-friedel` is what keeps one representative per Laue orbit the
 *correct* thing to enumerate, not an approximation.
 
+(int-per-line)=
+### One structure factor per emission line
+
+$f'$ and $f''$ belong to a wavelength, so each emission line $l$ has a structure
+factor of its own:
+
+```{math}
+:label: int-line-f2
+
+\langle |F|^2 \rangle_l \;=\;
+\Bigl|\sum_j \bigl(f_{0,j} + f'_j(\lambda_l)\bigr) S_j\Bigr|^2
++ \Bigl|\sum_j f''_j(\lambda_l)\, S_j\Bigr|^2,
+\qquad
+S_j = \mathrm{occ}_j \sum_m T_{jm}\, e^{2\pi i \mathbf{h}\cdot\mathbf{x}_{jm}}
+```
+
+{source}`rietx.crystallography.dispersion.resolve_lines`
+
+This is {eq}`int-friedel` at each line's $f'$ and $f''$, read from the table of
+{cite}`cromer1981`.
+
+$S_j$ and $f_{0,j}$ depend on the reflection alone, so a second line costs two
+more sums and no second pass over the atoms. The two lines of a Kα doublet are
+so close that $f'$ and $f''$ hardly move, and rietx gives such a line the
+primary's $|F|^2$. The cut-off is a difference of {{ LINE_SHARE_TOL_PC }} % of
+$Z$ in $f'$ or $f''$, for any element of the phase. Sharing below it moves a phase
+scale by at most 0.4 %, which is at most 0.1 wt % of a phase fraction (0.2 where two
+phases move in opposite directions), and a
+$B_\mathrm{iso}$ by at most 0.04 Å². The round robin on PbSO₄ {cite}`hill1992`
+found the $B_\mathrm{iso}$ of its X-ray refinements to scatter by at least
+0.3 Å². The
+bound is computed over $Z$ = 3 to 98 for the six Kα doublets, alone and in six
+host structures, and for a Kβ line at 14 % of its doublet. On a simulated
+pattern with 10 000 counts in its strongest peak nothing moves by 2 esd. The
+scale of Gd₂O₃ moves by 0.9 esd on Cu Kα, that of CoO by 0.6 and that of CeO₂
+by 0.1. Past the cut-off the line gets its own.
+
+A Cu Kβ line is past it for every element heavier than silicon. Ni is the
+extreme case, since its K edge lies between Cu Kα and Cu Kβ. The first shell of
+edges above Cu Kβ is close too: the Cu K edge is only 75 eV away, and the
+compound's own near-edge structure can move $f''$ there.
+
+A structure factor per line has been verified on simulated patterns. It is not
+yet validated, because no measured pattern with a declared Kβ line is among the
+test data.
+
 ## The magnetic structure factor
 
 A neutron carries a moment, so it scatters from the *magnetisation density* of
@@ -416,6 +462,24 @@ one measures only the angle to its unique axis {cite}`shirane1959`; those are
 *results* of the average rather than assumptions, and they are what makes a
 moment direction a flat direction of the least-squares problem
 ({ref}`sec-moment-dofs`).
+
+### When the data support a moment
+
+The support test of the [moment tables](../reference/magnetic.md) is a ratio, except on a mixed-occupancy position.
+Refine a moment against a pattern above the ordering temperature and the modulus has nowhere to go, because |F<sub>m</sub>|² ∝ m² and the only way to lower χ² is to remove the magnetic intensity.
+Where it stops depends on the rest of the model, so a small value is not a measurement.
+On the Cr<sub>2</sub>WO<sub>6</sub> tutorial pattern at 150 K, refined from the ideal trirutile positions with the protocol in `tests/test_acceptance_magnetic.py`, the modulus stops at 0.059 μ<sub>B</sub> with an esd of 0.39, so `supported` is false.
+At 4 K the same model gives 2.125 ± 0.045 μ<sub>B</sub>, a ratio of 47, and `supported` is true.
+
+On a position two magnetic atoms share it is a likelihood ratio.
+After the fit, rietx refits a copy with Σ occ·m held at 0 and reads
+
+Δχ²(0) = [χ²(M = 0) − χ²<sub>fit</sub>] / (χ²<sub>red</sub>·f²) > 9 = `MOMENT_SUPPORT_SIGMA`²
+
+(`COSITED_SUPPORT_DELTA_CHI2`; {cite}`hamilton1965`), with f the Bérar-Lelann factor.
+It is not an exact 3σ point: on |M| = 0 the null is a χ̄² mixture {cite}`self1987`. Calibrated on synthetic positions only; not yet validated.
+A refit a full profile cut below the fit withholds the verdict; the note says where to refit from.
+A flagged position's profile interval is on |Σ occ·m|, not on either modulus.
 
 ### The magnetic component's own width
 
@@ -487,6 +551,11 @@ reflections, so a $\mathbf{k} \neq 0$ structure with magnetic-only
 satellites measures them and a $\mathbf{k} = 0$ collinear one generally
 cannot; the report says which happened rather than quoting a number for both
 ({ref}`sec-magnetic-width`).
+
+Freeing a width $w$ beside a moment moves the moment. In the linear regime, with
+$\rho$ their correlation, the shift in units of the held fit's esd is
+$\rho/\sqrt{1-\rho^2}$ times $w/\sigma_w$: it measures how strongly the two are
+correlated, not whether the width is real.
 
 {source}`rietx.model.forward` (`phase_peaks`, `_width_block`)
 

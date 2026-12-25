@@ -1,0 +1,1 @@
+- A magnetic width tied between a phase refined by Rietveld and a phase refined by Pawley no longer raises (`phases.0.magnetic_lor_size can move in this stage, …`). The width refines on the Rietveld phase, and has the value and esd that phase gives alone. (#2512)

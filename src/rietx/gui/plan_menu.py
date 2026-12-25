@@ -6,11 +6,13 @@ Both are the menu's, not the package's, so they live here and
 
 **The order.** The maintainer, 2026-12-18: "we should order the plans by
 usefulness. general-purpose first, then lab only, then series, then magnetic."
-:data:`PLAN_GROUPS` names each preset's group. It is data, because no field of
-``PLAN_INFO`` says it. ``modes`` does not separate the groups, and the titles
-are prose. ``tests/test_gui_plan_menu.py`` holds its keys equal to
-``PLAN_PRESETS``. Within a group a preset keeps the place it had before, which
-is ``capabilities()``'s order, by name.
+:data:`PLAN_GROUPS` names each preset's group, and lists the presets in the
+menu's order. It is data, because no field of ``PLAN_INFO`` says it. ``modes``
+does not separate the groups, and the titles are prose.
+``tests/test_gui_plan_menu.py`` holds its keys equal to ``PLAN_PRESETS``.
+Within a group the order was ``capabilities()``'s, by name, until a rename put
+the calibration plan above the plain laboratory plan. It is written out now, so
+a rename moves no row.
 
 **Why the open project cannot use one.** The maintainer asked, the same day:
 "can we auto-hide plans that aren't applicable to the loaded data/instrument?"
@@ -20,7 +22,9 @@ Each group has one test, read off the project's own model:
   bar, 2026-12-18: "only when certain". A neutron source (CW or TOF) is
   certain. The schema states no synchrotron, so nothing else is. A single
   X-ray wavelength that ``background.identify_anode`` does not match greys
-  nothing: it may be a Ga or In metal-jet, or a W tube.
+  nothing: it may be a Ga or In metal-jet, or a W tube. The calibration and
+  the sample fit that follows it serve every constant wavelength (WP-2358), so
+  only a time-of-flight bank greys them.
 - *series*: fewer than two patterns are staged under Series. The Series panel
   needs two before it runs.
 - *magnetic*: no atom carries a magnetic moment, so the moments both plans
@@ -42,18 +46,17 @@ from collections.abc import Sequence
 from ..schemas.instrument import Instrument
 from ..schemas.structure import Structure
 
-#: The groups, in the order the menu lists them (the maintainer, 2026-12-18).
-GROUP_ORDER: tuple[str, ...] = ("general", "lab", "series", "magnetic")
-
-#: Each preset's group.  Keys are held equal to ``PLAN_PRESETS`` by a test.
+#: Each preset's group, in the order the menu lists the presets: general, lab,
+#: series, magnetic (the maintainer, 2026-12-18).  Keys are held equal to
+#: ``PLAN_PRESETS`` by a test.
 PLAN_GROUPS: dict[str, str] = {
     "mccusker_default": "general",
     "mccusker_structural": "general",
-    "profile_only": "general",
     "pawley_default": "general",
+    "profile_only": "general",
     "lab_bragg_brentano": "lab",
-    "lab_calibrate": "lab",
-    "lab_sample_refine": "lab",
+    "instrument_calibrate": "lab",
+    "sample_refine": "lab",
     "series_sample_refine": "series",
     "magnetic_structural": "magnetic",
     "magnetic_width": "magnetic",
@@ -81,6 +84,10 @@ def unavailable(name: str, *, instrument: Instrument, structure: Structure,
     two short sentences: what the plan is for, then what the project has.
     """
     group = PLAN_GROUPS[name]
+    if name in ("instrument_calibrate", "sample_refine"):
+        if instrument.source.kind == "neutron_tof":
+            return "For one wavelength. This project's source is a time-of-flight bank."
+        return None
     if group == "lab":
         why = _not_a_tube(instrument)
         if why:
@@ -104,10 +111,9 @@ def menu_plans(plans: Sequence[dict], *, instrument: Instrument | None = None,
     Each row gains ``group`` and ``unavailable``, the reason or ``None``.  With
     no project open every reason is ``None``, since there is nothing to judge.
     """
-    rank = {group: i for i, group in enumerate(GROUP_ORDER)}
-    ordered = sorted(enumerate(plans), key=lambda pair: (rank[PLAN_GROUPS[pair[1]["name"]]], pair[0]))
+    order = list(PLAN_GROUPS)
     out = []
-    for _, row in ordered:
+    for row in sorted(plans, key=lambda row: order.index(row["name"])):
         name = row["name"]
         why = (None if instrument is None or structure is None else
                unavailable(name, instrument=instrument, structure=structure, n_series=n_series))

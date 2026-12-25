@@ -5,6 +5,64 @@ This page gives the options of the fit figure `RefinementResult.plot`, and `rend
 [Exports and derived tables](exports.md) gives the curves and tick positions a figure is drawn from.
 [Objects in a notebook or a terminal](result.md#objects-in-a-notebook-or-a-terminal) says how a figure displays in a notebook, and `PatternData.plot` draws a pattern before any model exists ([Plotting a pattern](data.md#plotting-a-pattern)).
 
+## The keywords every figure shares
+
+Every figure function in `rietx.viz` takes these keywords, and each means the same thing on all of them.
+`RefinementResult.plot`, `PatternData.plot` and `SeriesResult.plot` pass theirs on to `plot_result`, `plot_pattern` and `plot_trajectory`.
+
+| Keyword | Default | Effect |
+|---|---|---|
+| `path` | `None` | writes the figure to that file as well, in the format the suffix names |
+| `style` | `"light"` | `"dark"` for a figure going onto a dark page |
+| `title` | `None` | adds your words above the figure, and removes nothing rietx wrote |
+| `figsize` | `None` | the page, `(width, height)` in inches; `None` is the figure's own page |
+| `font_size` | 11 | moves all the type |
+| `dpi` | 300 on `plot_result` and `plot_pattern`, 140 on `plot_for_vlm`, 150 on the rest | the pixels per inch of a PNG |
+| `annotate` | `True` | `False` leaves out the text rietx writes about the result; axis labels, tick labels, legends and colour bars stay |
+
+What `annotate=False` leaves out:
+
+| Function | Goes | Stays |
+|---|---|---|
+| `plot_result` | the line with the mode, Rwp and GoF | the curve and phase names in the margin |
+| `plot_trajectory` | the largest forward-backward gap in a panel's title | the parameter's name, and the marks `mark_diagnostics=` draws |
+| `plot_strain_surface` | the sentence under the surface | the axis letters |
+| `plot_peak_list` | the line with the count, source, wavelength and median σ | the legend with its counts |
+| `plot_candidates` | the line that says how to read the ticks, and each row's counts, M₂₀ and confidence | each row's rank, system, centring, a and V |
+| `plot_validation` | the line with Rwp, GoF and the absences | the legend with its counts |
+| `plot_for_vlm` | the panel titles and the region labels, so a model has no exact number to read | the legend |
+| `plot_pattern`, `render_structure` | nothing | |
+
+`plot_indexing` draws up to three figures, so `path="nac.png"` writes `nac_peaks.png`, `nac_candidates.png` and `nac_validation.png`.
+`plot_for_vlm` writes PNG only.
+
+`plot_result`, `plot_pattern` and `plot_strain_surface` draw all their type at `font_size`.
+The others draw 7 to 10 pt type when you set nothing, and `font_size=` moves it in proportion, so `font_size=22` doubles it.
+On a page you set, a long line wraps to stay on it, and the rows of `plot_candidates` make room for theirs.
+The names in the margin of `plot_result` and `plot_pattern` can still run past the page, and the file is then wider than `figsize` says.
+
+A figure of one panel also takes `ax=`, your own matplotlib axes to draw in:
+
+<!-- api-doc: no-exec — needs a finished fit and its peak list -->
+```python
+import matplotlib.pyplot as plt
+from rietx.viz import plot_peak_list
+
+fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.5), layout="constrained")
+result.plot(ax=left)
+plot_peak_list(peaks, ax=right)
+fig.savefig("both.png")
+```
+
+`plot_result`, `plot_pattern`, `plot_peak_list`, `plot_validation` and `plot_strain_surface` take it, the last on axes made with `projection="3d"`.
+The page is then yours: `figsize=`, `dpi=` and `path=` raise beside `ax=`, and so does an argument that asks for a second panel, such as `weighted=True` or the `result` of `plot_validation`.
+`layout="constrained"` leaves room for the names in the right-hand margin of `plot_result` and `plot_pattern`.
+`style="dark"` picks the colours of what is drawn and leaves the ground to you.
+A notebook shows your figure as it is, without the dark copy rietx adds to its own.
+
+`render_structure` returns an image, so `size=` in pixels is its page, and `background=` its ground.
+It takes `path`, `dpi` and `annotate` of the keywords above, and its `dpi=`, unset by default, only records a printed size in the file.
+
 ## The fit figure
 
 `RefinementResult.plot` draws the standard panel: the observed points, the calculated line, the `obs − calc` difference on the same axis at the same scale, and one row of reflection ticks per phase.
@@ -14,10 +72,10 @@ It forwards to `rietx.viz.plots.plot_result`.
 | Keyword | Default | Effect |
 |---|---|---|
 | `path` | `None` | writes the figure to that file as well |
-| `two_theta_limits` | the whole pattern | a window in degrees 2θ, whatever the x axis |
+| `two_theta_limits` | the whole pattern | a window in the pattern's own abscissa unit, whatever the x axis: degrees 2θ on a scan, µs on a time-of-flight bank |
 | `show_background` | `True` | draws the background curve |
 | `weighted` | `False` | draws Δ/σ in a panel of its own, with a ±3σ band |
-| `x_axis` | `"two_theta"` | `"q"` or `"d"` redraws against Q or d-spacing |
+| `x_axis` | the result's own axis: `"two_theta"`, or `"tof"` on a time-of-flight bank | `"q"` or `"d"` redraws a scan against Q or d-spacing |
 | `wavelength` | `None` | the λ in Å written on the 2θ axis in place of the recorded one, and the one Q and d are derived through |
 | `y_scale` | `"linear"` | `"sqrt"`, `"log"` or `"asinh"` |
 | `label_align` | `"bottom"` | `"curve"` puts each curve's name level with the end of its curve |
@@ -25,11 +83,12 @@ It forwards to `rietx.viz.plots.plot_result`.
 | `figsize`, `font_size` | 7.6 in wide, 11 pt | the size the figure is built at |
 | `dpi` | 300 | the raster resolution of a PNG |
 | `title` | `None` | words drawn above the data panel ([Printing a result](result.md#printing-a-result)) |
+| `annotate` | `True` | `False` leaves out the line with Rwp and GoF |
 
 `two_theta_limits` selects channels rather than cropping a whole-range figure.
 The intensity scale, the difference offset and the tick rows are built from what the window contains, so a zoom into a weak region is a figure of its own data.
 An argument that requests a window is named `two_theta_limits`, and a field that describes the span something covers is named `two_theta_range`, as `DataRef.two_theta_range` is.
-A window holding no points raises `ValueError`.
+A window holding no points raises `ValueError`. Where it misses every fitted channel of a time-of-flight bank's result, the message gives the fitted range in µs.
 
 `weighted=True` puts the residual on an absolute statistical scale.
 A raw difference shares the intensity axis, so the eye reads a small deviation on a strong peak as a large error.
@@ -39,6 +98,7 @@ It is not the default because its panel separates the residual from the peak tha
 The 2θ axis label names the radiation the fit used, which `RefinementResult.radiation` records as a `Radiation`.
 `Radiation.kind` is the source's `kind`, `"xray_cw"` or `"neutron_cw"`.
 `Radiation.wavelengths` holds each emission line's λ in Å at the answer, primary first, so a refined wavelength is recorded as refined.
+`Radiation.dispersion` holds the f′ and f″ each phase was computed with: one entry per phase, holding one per emission line, holding a pair per species.
 The label reads `2θ (degrees), Cu Kα, λ = 1.54059 Å`, by the rule `PatternData.plot` uses ([Plotting a pattern](data.md#plotting-a-pattern)).
 A refined wavelength, a synchrotron or a neutron source shows λ alone.
 A joint fit records each pattern's own in `PatternResult.radiation`, so `result.for_pattern(h).plot()` names pattern `h`'s.
@@ -246,18 +306,22 @@ three cases:
 ### Vector output
 
 A `path` ending `.svg` writes the same picture as vector shapes.
-Each atom is an ellipse, each stick a run of short pieces, each polyhedron face a polygon at the viewer's translucency, and the letters are text.
+Each atom is an ellipse, each stick an outline, each polyhedron face a polygon at the viewer's translucency, and the letters are text.
 Every element carries a class naming its kind and its site (`atom Ca1`, `stick Ca1`, `cell`, and `face` with the polyhedron's formula), so a CSS rule such as `.Ca1` or a search by class finds every element of one site.
 User units are the PNG's pixels, so `.atoms` and `.letters` hold for both files, and `dpi=` sets the printed size.
 The returned figure's `.image` and `.report` are the PNG's either way.
 
 The shapes are sorted back to front rather than depth-tested.
-Sticks and lines are cut into pieces so that a bond passing behind an atom is hidden where it passes, but where a translucent face cuts an atom, or two large ellipsoids overlap, one is drawn whole in front of the other.
-Shading is a gradient per atom and per stick, so a depth-cued picture fades each element as a whole rather than each pixel.
+A stick is one shape unless something passes between its ends or `depth_cue=True` fades it along its length, and then it is cut into pieces.
+A bond passing behind an atom is hidden where it passes, a line of the cell frame running through an atom is hidden inside it, and a face starts where it leaves the atoms at its corners.
+Two large ellipsoids that overlap are each drawn whole, the nearer centre in front.
+Shading and the depth cue are gradients within each shape.
+The letters are set in the reader's own sans-serif font, and the PNG's are drawn strokes, so letters are where the two files differ most.
 
 ### Limits
 
-There is no PDF writer: the SVG is the vector form, and a vector editor converts it.
+There is no PDF writer.
+`rsvg-convert -f pdf -o figure.pdf figure.svg` turns the SVG into a PDF that keeps the shapes and gradients as vectors and embeds the letters' font.
 Perspective, shadows and ambient occlusion are not drawn either; a ray tracer draws the last two from the scene `render_structure` writes for it.
 The function follows the GUI's viewer, and the viewer is still changing, so its look and its keywords are {ref}`provisional <provisional-by-declaration>`.
 For a picture in another program's style, `Structure.to_cif` writes each phase with its anisotropic displacement loop, which VESTA and Jmol both read.

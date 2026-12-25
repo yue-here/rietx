@@ -172,9 +172,19 @@ def group_facts(sg, space_group: str) -> dict:
     ``symmorphic``, ``enantiomorphic``, ``reference_setting``) are ``None``,
     not the closest type's answer about a different group.
     ``n_operations`` is the list's length, ``None`` for a symbol.
+
+    A list with **no** closest type in its axes (a child of
+    ``magnetic_supercell`` such as NiO's, issue #1688) gets
+    :func:`_unnamed_facts`: what the operators give, never an ``error`` row.
     """
     listed = isinstance(sg, OperatorGroup)
-    named = sg.closest_type if listed else sg
+    if listed:
+        try:
+            named = sg.closest_type
+        except ValueError as exc:
+            return _unnamed_facts(sg, space_group, str(exc))
+    else:
+        named = sg
     try:
         cons = cell_constraints(sg)
     except ValueError as exc:                # a system with no tie rule here
@@ -209,6 +219,49 @@ def group_facts(sg, space_group: str) -> dict:
         "tie_error": tie_error,
     }
     facts["constraints"] = _constraint_phrase(facts)
+    return facts
+
+
+def _unnamed_facts(sg: OperatorGroup, space_group: str, reason: str) -> dict:
+    """:func:`group_facts` for an operation list no tabulated setting names.
+
+    Ruled by the maintainer on 2026-11-21 (WP-2221 (c)): the facts that need
+    no tabulated setting, all read from the list — the crystal system (from
+    the rotations, :func:`~rietx.crystallography.symmetry.crystal_system_of`),
+    the number of operations, the centring and the centre of symmetry.  The
+    setting-bound fields (``xhm``, ``ext``, ``number``, the setting phrase,
+    the cell ties) are empty, and ``setting_error`` says why, once.  Laue class
+    and point group are ``None``: deriving them from the rotations in these
+    axes would be a new rule.  The centring is ``""`` where the list's
+    translations name no conventional letter.
+    """
+    facts = {
+        "space_group": space_group,
+        "xhm": "",
+        "number": None,
+        "hall": None,
+        "short_name": "",
+        "ext": "",
+        "qualifier": "",
+        "crystal_system": sg.crystal_system_str(),
+        "laue_class": None,
+        "point_group": None,
+        "centring": _clean(sg.centring_type()),
+        "unique_axis": "",
+        "centrosymmetric": bool(sg.is_centrosymmetric()),
+        "sohncke": None,
+        "enantiomorphic": None,
+        "symmorphic": None,
+        "reference_setting": None,
+        "n_operations": len(sg.xyz),
+        "setting": "",
+        "ties": {},
+        "fixed_angles": {},
+        "free_cell": [],
+        "tie_error": "",
+        "constraints": "",
+        "setting_error": reason,
+    }
     return facts
 
 
@@ -729,6 +782,7 @@ def _probe(candidate: Structure, phase: int, *, atoms, keep: str | None) -> Stru
         if name != keep:
             setattr(block, name, None)
     probe = candidate.model_copy(deep=True)
+    probe.restraints = []    # rows across phases, which one phase cannot hold
     probe.phases = [block]
     return probe
 
@@ -843,6 +897,7 @@ def _notes(current: Structure, candidate: Structure, phase: int, before: dict,
         })
     notes.extend(_cause_notes(before, after, phase))
     if (before.get("centring") != after.get("centring")
+            and before.get("centring") and after.get("centring")
             and not before.get("error") and not after.get("error")):
         # the one big change the entry diff is structurally blind to: centring
         # extinguishes reflections, and no parameter appears or disappears for it

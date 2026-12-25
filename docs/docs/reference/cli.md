@@ -29,7 +29,7 @@ commands:
                                     (rietx skill --help)
 ```
 
-An unknown command exits 2.
+An unknown command or option exits 2, and the message names the one it is close to.
 No subcommand refines a structure.
 A refinement is a sequence of decisions about a model, and it runs from the Python API ([a first fit in Python](../start/first-fit.md)) or the GUI.
 
@@ -53,7 +53,7 @@ The last block is the run's diagnostics, where a truncated search says so.
 | `--wavelength` | required, in Å, and a single line. For a lab Kα doublet, build the instrument in Python and call `index_pattern`. Peak picking recognises each line's Kα2 alias, and a one-line source cannot |
 | `--geometry`, `--radius` | `debye_scherrer` (default), `bragg_brentano` (which needs the goniometer radius in mm) or `flat_plate_transmission` |
 | `--systems` | comma-separated crystal systems; the default is all seven. A restricted search reports what it did not cover and concludes nothing about it |
-| `--engines` | comma-separated engines; the default is all of them. `high` confidence means every engine that ran agreed |
+| `--engines` | comma-separated engines; the default is all of them. As with `--systems` and `--preset`, a name no search knows exits 2. `high` confidence means every engine that ran agreed |
 | `--max-d`, `--min-d` | the longest and shortest principal d-spacing of the search domain, in Å (defaults 25 and 2). The domain size sets the cost of an exhaustive search |
 | `--budget` | wall-clock seconds per (engine × crystal system) slice of the search (default 30) |
 | `--total-budget` | wall-clock ceiling for the whole run, search, probe and validation together. It overrides the preset's ceiling, and `INDEX_BUDGET_EXHAUSTED` names the systems it cut short |
@@ -351,6 +351,18 @@ A stage's seconds run from its first `stage_start` to its `stage_end`, so a stag
 A fit's cost is `fit_start` to `fit_end`.
 The stage spans do not add up to it, because a stage report or a recompile between stages is outside every span.
 A fit run with `stage_reports=True` adds `s of it stage reports` to its line, read from the `stage_report_seconds` key of `fit_end`.
+
+A structure solution's log has no fit in it.
+Its line counts solves, units and heartbeats instead, `solve_end`'s status beside each ended solve, and its table lists one row per unit: a race round, a seed, a control seed, a `score` unit (a placement with no free parameter, scored once with no search), or a group's consensus.
+A unit evaluates no least-squares residual and ends on no termination criterion, so the table has no `evals` column and no `termination` line follows it.
+
+```text
+  solves 1 (1 ended: done 1)   units 3 ended (3 started)   heartbeats 8
+  unit                      n    seconds
+  seed:P 1 21/n 1:s0        1       3.53
+  control:P 1 21/n 1:s0     1       2.64
+  consensus:P 1 21/n 1      1       0.00
+```
 
 A line that is not JSON is counted and skipped.
 The half line a running writer has not finished is left alone, so a running job can be summarised.

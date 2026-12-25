@@ -129,22 +129,22 @@ No flag, threshold or automatic action. The inventory walk is a test.
 
 ### Inherited
 
-- **A click that moves the head, in the same interval as ⌘Z's (2026-12-22, read in the code, not tried).**
-  History's Make current, the Report tab's Undo and the agent panel's buttons wait on `busy`,
-  which is false until the server answers a run's request (14 to 84 ms here). A click in that
-  interval would move the run's start. If one can be made to land there, counting the request on
-  its way as `busy` closes all of them at once.
-- **An edit made while an Apply is on its way is dropped (2026-12-23, read in the code, not tried).**
-  Each panel empties its pending edits when its request lands, and an edit made after the request
-  went is emptied with them: `next/Params.svelte:clearPending`, `next/Interactive.svelte:apply`,
-  `next/Plan.svelte:put`, and `lib/sync.ts` on `applied`. The edit leaves the screen without a
-  word. A Refine pressed on it now waits for the Apply and then fits without it, where the press
-  used to be dropped. Params also echoes such an edit to the Console as if it had run. A panel that
-  notes what it sent, and drops only what still equals that, closes it. The Text tab needs a call
-  first, since it merges nothing (WP-1013).
+- **A stage that frees nothing makes the Text tab's document unreadable (2026-12-23, seen in the
+  browser).** Add a stage in the Plan tab, apply it empty, and the Text tab prints `stage stage 6
+  free` with nothing after `free`. The parser refuses that line, so no edit in the tab can apply
+  until the stage frees something. `textdoc`'s renderer and parser need one spelling for an empty
+  list.
 - **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
   browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
   2026-12-23. The maintainer's word starts it.
+
+- **From WP-2221 (2026-12-19), the symmetry line the old Model panel drew.** The swap deleted
+  `panels/Model.svelte`, the only caller of `lib/symmetry.symmetryLine`, which with its vitest
+  now has no caller. The maintainer had ruled on 2026-11-21 (WP-2221 task (c)) what that line
+  says for a group no tabulated setting names; the server half landed in WP-2221, and the
+  route now serves the operators' facts with the reason in `setting_error`. Whether the new
+  page shows that line, and where, waits on the maintainer (WP-2221's handover entry has the
+  question). Delete or re-home `symmetryLine` once he answers.
 
 ## Non-goals
 
@@ -441,6 +441,11 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       `not exported` or `partly:` with the closest equivalent. A link opens the program's
       part of the manual's new § What an export keeps. The writers' sentences stay in the
       Python diagnostics and the Console. PR #2347.
+- [x] **No edit is lost while an Apply is on its way.** Every panel keeps what was edited after its
+      request went (`gui/src/lib/pending.ts`): Parameters, Interactive, Plan, Text, the Instrument
+      dialog and the indexing search form. `tests/test_gui_edit_in_flight_browser.py`.
+- [x] **No click moves the head while a run is being asked for.** A run's request counts as `busy`,
+      and History's, the Report's and the agent panel's buttons wait for an Apply too.
 - [ ] **TOPAS transparency line confirmed in TOPAS (Mike).** The maintainer, 2026-12-18:
       "1. accept, and tag mike for a topas run before confirming. don't wait to build it,
       though." The line `th2_offset = -Rad*(t)*Sin(2*Th);` ships by default. Mike was asked
@@ -708,6 +713,86 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-23, second session** (ghostshift runner, PR #2553) — An
+  edit made in the GUI while an Apply was on its way left the screen without a word. It stays now, as
+  the next pending edit. In the Text tab it often has to be typed again, and the tab says so. A click
+  could also move the project to another step while a refinement was starting, so the refinement began
+  from the wrong step. No button does that now.
+
+  *Done.*
+  1. `gui/src/lib/pending.ts` holds the rule. A panel notes what it sent, and drops only what still
+     stands as it was sent. It also keeps a value put back to the old one, which used to be read as
+     "no edit" because the old value was still the stored one.
+  2. The four panels § Inherited named: Parameters, Interactive, Plan and Text. Two more had the fault.
+     The Instrument dialog closed on a field typed into after Apply. In the indexing search form, the
+     answer to one press put a second press back. The Console repeats only what was sent.
+  3. ⌘Z takes back the edit made meanwhile first, then the Apply.
+  4. In the Text tab, the server reads the sent text again. Where it says nothing would change, the
+     typing is an edit of the new text. Otherwise it stays on screen as stale, and nothing is merged
+     (WP-1013). The first value edit after a fit goes stale, because the text prints esds that the edit ends.
+  5. A run's request counts as `busy`. History's Make current and Branch, the Report's Undo and the
+     agent panel's Accept and Go back also wait for an Apply, as ⌘Z already did. During an Apply the
+     server is idle, so it would take a checkout there.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]` with playwright 1.66.1, other sessions running).
+  `tests/test_gui_edit_in_flight_browser.py` holds the request and clicks with the mouse: all 16 fail on
+  the page as it was, and all 16 pass now. The head-moving click was also tried in real time, with nothing held: Refine,
+  then Make current, 12 times. The checkout left 12 to 34 ms after the run's request, before its answer,
+  in all 12. The server refused all 12 with a 409, since its run had begun. So one lands only where the
+  request itself is slow to arrive, or while an Apply before the run is on its way. Vitest: 1270 passed.
+  svelte-check: 0 errors.
+
+  The fast suite, 12 workers on a shared machine: 19965 passed, 607 skipped, 31 xfailed, 6 failed.
+  The six are browser tests of the bottom panel (4), a series and the layout sweep at 700 px. Run again
+  one at a time, five passed. The sixth, the panel's maximise test, also failed on the page as it was
+  (1 of 4 runs), so it is not this change. It measured the tabs before the History tab's count had
+  arrived. That test and the narrow-window one now wait for the count, and the maximise tests then
+  passed 5 of 5 runs. The layout sweep has the same weakness: the plan's name can arrive after its
+  snapshot. It is left as it is. The full suite was not run after this edit to two tests.
+
+  *With PR #2500* (another shift's: ⌘Z pressed twice in the agent panel). It queues the presses made
+  while a step is in flight, in `next/Frame.svelte:undoWindow`. This branch leaves that function alone.
+  The two merge without a conflict. The `busy` this branch widens and
+  the `asking` that function reads are the same moment, so the pressed keys are treated as before.
+
+  *Not generalised.* The Background graph's and the shortlist's own edits still go through during an
+  Apply. Each is a step of its own that the run then fits with, so nothing is lost. Two excluded regions
+  drawn within one answer would keep the second alone; each drag has to be armed first, so it was not
+  tried. A new defect is in § Inherited: an empty stage makes the Text tab's document unreadable.
+
+  *Review* (`/code-review high`): nine findings, all fixed. Three were edits still lost
+  in the shorter wait between the Apply's answer and the re-read, or a label `01` taken for `1`. Two
+  were ⌘Z steps filed in the wrong order. The others: Index could start before a setting pressed just
+  before it, a plan's stages could be matched with another request's, a reverted text could turn stale,
+  and a finished series left the Run table when Refine was pressed.
+
+  *Generality.* No heuristic, threshold or automatic action, and `_audit.py` is untouched, so the judge
+  was not asked. `python -m tests.reader_output`: unchanged.
+
+  *Settled by Claude* (the blind checker picked the same four).
+  1. Text typed during an Apply is kept, and the server decides whether it is stale. The rule is
+     WP-1013's: no merge, and only the server decides validity. Always stale was the alternative.
+  2. The head-moving buttons wait for an Apply as well as for a run's request. The alternative was the
+     request alone, as § Inherited proposed.
+  3. The Instrument dialog stays open on a late edit (`gui/STYLE.md`: an edit is pending until Apply).
+     Turning the fields off during the request was the alternative.
+  4. The edits made meanwhile are one undo step. One step for each was the alternative.
+
+  *Brought to `main` at `95fc17323`* the same day, with #2536 and #2500 in. One conflict, a comment in
+  `next/Candidates.svelte` beside the word this branch changes. On the merged tree vitest gives 1290
+  passed and svelte-check no errors. The 29 browser files on four workers beside other sessions gave
+  357 passed, 10 skipped and 4 failed: three sections of the inventory walk, and the layout sweep at
+  700 px, which reached 77 controls of the 100 it asks for. Run alone, the sweep and two of the three
+  pass. The third, the indexing section, also failed alone, and it fails on `main`. Its probe counted
+  the picked lines before the list had arrived, then waited for a button that only an unpicked pattern
+  has. It waits for one of the two now, and passes.
+
+  A local merge of this branch, PR #2535 and PR #2554 gave 20403 passed, 625 skipped and 31 xfailed on the fast suite (win32, Python 3.12, `[dev]`),
+  without the browser files.
+
+  *Next:* the shift lead starts no slow run for this, since nothing outside the GUI's page changed. Then
+  the empty stage in § Inherited.
 
 - **2026-12-23** (ghostshift runner, PR #2536) — The tests that drive the GUI in a real browser
   failed on a Windows desktop, some always and some now and then. Most of the "now and then" was one
@@ -1087,6 +1172,9 @@ npm --prefix gui test && npm --prefix gui run check
   in `PLAN_INFO`, so `capabilities()` and its meta-tests do not move. It sits in Python
   rather than TypeScript because the applicability tests read the model and the package's
   anode table, and one table then carries both facts.
+  *Amended 2026-12-24.* The order within a group was by internal name, so WP-2358's rename of
+  `lab_calibrate` moved the calibration above `lab_bragg_brentano`. `PLAN_GROUPS` now lists the
+  presets in the menu's order, and the menu is back as it was.
 
   *What decides each preset.*
 
@@ -1452,7 +1540,8 @@ npm --prefix gui test && npm --prefix gui run check
   question. The `.prm`'s `ZERO` in centidegrees is the PR's open question 3.
   *Questions for Yue*: none new. The open ones on this PR stand (`strict`, the two code
   names, the writers' default). The TOPAS absorption and the GSAS refusals above join
-  the default question.
+  the default question. *(The TOPAS half was answered on 2026-12-24 in WP-1911, PR #2628: a typed
+  radius or thickness is refused at the default, and so is every transmission plate.)*
   Next: Yue reads the list on the review page.
 
 - **2026-12-17, export dialog words** — The export dialog's two lists now name each

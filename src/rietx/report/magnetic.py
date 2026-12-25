@@ -32,6 +32,7 @@ to nothing and every direction flat with it, and the honest report of that is
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -39,8 +40,10 @@ from ..schemas.common import Diagnostic
 from ..schemas.pattern import is_tof_model
 from ..schemas.structure import MOMENT_FLOOR_MU_B
 from .schemas import (
+    COSITED_SUPPORT_DELTA_CHI2,
     MAGNETIC_WIDTH_MIN_REFLECTIONS,
     MAGNETIC_WIDTH_PURITY,
+    MAGNETIC_WIDTH_ROUNDOFF_F2,
     MAGNETIC_WIDTH_SIGMA,
     MAGNETIC_WIDTH_TAIL_FWHM,
     MIN_COEF_SIGNIFICANCE,
@@ -58,6 +61,7 @@ def analyse_moments(model, values, structure=None, *,
                     flat_axes: dict[str, list[float]] | None = None,
                     turned: list[str] | None = None,
                     covariance: tuple | None = None,
+                    nulls: dict | None = None,
                     conditional: dict | None = None,
                     held_reach: dict[str, list[str]] | None = None,
                     ) -> list[MomentEvidence]:
@@ -87,6 +91,8 @@ def analyse_moments(model, values, structure=None, *,
     powder-degenerate pair (S2(a,b)-shaped: ``isotropy.determinable_amplitudes``
     would have called this the same rank deficiency, pre-fit, on the
     candidate's own amplitude Jacobian) — see :func:`_pair_degenerate_moments`.
+    Two rows listed there that both lack an esd pair at any ρ, when
+    ``covariance`` determines their quadrature sum.
     ``None`` (the default) leaves every row exactly as before Q5: a fit whose
     top-|ρ| list was not passed in, or that never measured one, reports each
     modulus on its own, which is the honest state when nothing said otherwise
@@ -103,11 +109,20 @@ def analyse_moments(model, values, structure=None, *,
 
     ``covariance`` is the live covariance of the fit that produced the
     result, :attr:`~rietx.Refinement._answer_covariance`'s tuple, or
-    ``None``.  A pair whose moduli lie on a direction the solve discarded has
-    no esd on either (WP-2219), and only that covariance can say whether
-    their quadrature sum is determined (WP-2230,
-    :func:`_estimable_pair_esd`).  It is never serialized, so a result read
-    back without its fit folds such a pair into nothing, as before.
+    ``None``; it is never serialized, so a result read back without its fit
+    has none.  Two readings are made through it.  A pair whose moduli lie on
+    a direction the solve discarded has no esd on either (WP-2219), and only
+    that covariance can say whether their quadrature sum is determined
+    (WP-2230, :func:`_estimable_pair_esd`).  The esd of a co-sited group's
+    moment per position (:func:`cosited_moments`, issue #1692) is propagated
+    through it; without it the group is still named on every row and the
+    combination carries no esd.
+
+    ``nulls`` is the fit's zero-moment refit of each co-sited position
+    (:class:`PositionNull`, keyed by the group's ``dof0`` paths;
+    :func:`~rietx.strategy.cosited_support.attach_position_support`), which
+    a co-sited row's ``supported`` is read on (:func:`position_supported`).
+    It is never serialized either: without it a co-sited row says not tested.
     """
     if model is None:
         return []
@@ -121,7 +136,7 @@ def analyse_moments(model, values, structure=None, *,
         msites = getattr(cp, "magnetic", None)
         if msites is None:
             continue
-        phase_name = (structure.phases[ip].name if structure is not None
+        phase_name = (_phase_label(structure.phases[ip]) if structure is not None
                       else f"phases.{ip}")
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
@@ -132,11 +147,384 @@ def analyse_moments(model, values, structure=None, *,
                             cell, held_set, structure, esd or {},
                             flat_axes or {}, set(turned or ()),
                             conditional or {}))
+    cosited = cosited_moments(model, values, esd or {}, covariance,
+                              nulls=nulls)
+    if cosited:
+        out = _fold_cosited(out, cosited, conditional or {}, structure)
     if correlations:
         out = _pair_degenerate_moments(
             out, correlations, {r.path: float(values[r.path]) for r in out},
-            covariance=covariance)
+            skip={p for c in cosited for p in c.paths}, covariance=covariance)
     return out
+
+
+@dataclass(frozen=True)
+class CositedMoment:
+    """One mixed-occupancy position's measured moment (issue #1692).
+
+    ``paths`` are the group's modulus DOFs (``…moment.dof0``) in atom order,
+    ``magnitude`` |Σ occ_j·m_j| in μ_B and ``esd`` its esd, ``None`` where it
+    could not be propagated (:func:`cosited_moments`).  ``null`` is the fit's
+    zero-moment refit of the position (:class:`PositionNull`), ``None`` where
+    none was run.  ``excludes`` are the group's moment angles that ``esd``
+    leaves out, at their fitted values: those the stage's covariance left out
+    at a symmetry-fixed direction (``MOMENT_ANGLE_STATIONARY``); empty where
+    there is no ``esd`` or no such angle.
+    """
+
+    paths: tuple[str, ...]
+    magnitude: float
+    esd: float | None
+    null: PositionNull | None = None
+    excludes: tuple[str, ...] = ()
+
+    @property
+    def supported(self) -> bool | None:
+        """The position's verdict, :func:`position_supported`: read on the
+        rise of χ² when its moment is held at zero, never on the esd ratio."""
+        return position_supported(self.magnitude, self.null)
+
+
+@dataclass(frozen=True)
+class PositionNull:
+    """One co-sited position's moment held at zero, everything else refitted.
+
+    Written by :func:`~rietx.strategy.cosited_support.attach_position_support`
+    after the fit, on copies of the fitted model (the #1725 review's card 1,
+    issue #1692).  ``chi2_fit`` is the fit's data χ² and ``scale`` its
+    χ²_red·f², the scale every esd and every profile cut is read in;
+    ``chi2_zero`` the lowest data χ² the zero-moment refits reached and
+    ``delta`` = (``chi2_zero`` − ``chi2_fit``)/``scale``, negative where the
+    refit found a lower χ² than the fit.  ``cut`` is the profile interval's
+    two-sided χ²₁ point (3.84 at 95 %): a refit ``cut`` or more below the fit
+    says the fit did not reach its minimum (D2 condition 2), and the verdict is
+    withheld (:attr:`withheld`).  ``start`` is the moment DOFs of the group's
+    first atom where that refit ended (the second follows by the constraint),
+    which the pointer quotes.  ``reason`` says why nothing was measured, with
+    ``chi2_zero`` ``None``.  ``interval`` is the position's profile interval
+    on |M| where the fit computed one (card 2), and ``interval_withheld`` the
+    one D2 condition 2 held back.
+    """
+
+    paths: tuple[str, ...]
+    chi2_fit: float
+    scale: float
+    cut: float
+    chi2_zero: float | None = None
+    start: dict = field(default_factory=dict)
+    n_refits: int = 0
+    reason: str | None = None
+    interval: object = None
+    interval_withheld: object = None
+
+    @property
+    def delta(self) -> float | None:
+        """Δχ²(0) in units of ``scale``, or ``None`` where nothing was measured."""
+        if self.chi2_zero is None:
+            return None
+        return (self.chi2_zero - self.chi2_fit) / self.scale
+
+    @property
+    def withheld(self) -> bool:
+        """Whether the zero-moment refit landed a full ``cut`` below the fit."""
+        d = self.delta
+        return d is not None and d <= -self.cut
+
+
+def position_supported(magnitude: float, null: PositionNull | None) -> bool | None:
+    """Whether the data support a moment on a mixed-occupancy position.
+
+    The verdict for every co-sited position (issue #1692; the #1725 review's
+    cards 1 and 4, ruled 2026-12-10; a single site keeps the esd ratio
+    for now, a follow-up): ``True`` where holding the
+    position's moment at zero and refitting everything else raises the data
+    χ² by more than :data:`~rietx.report.schemas.COSITED_SUPPORT_DELTA_CHI2`
+    times the fit's χ²_red·f², measured from the fit's own χ²
+    (:attr:`PositionNull.delta`).  ``False`` at
+    :data:`~rietx.schemas.structure.MOMENT_FLOOR_MU_B` or under that rise.
+    ``None``, not tested, where no zero-moment refit was run or it could not
+    be, and where it landed a full profile cut below the fit, which says the
+    fit stopped above its minimum (D2 condition 2): then the verdict is
+    withheld and the row points to a refit, and nothing here re-minimises.
+
+    Not the esd ratio :func:`moment_supported` reads on a single site: on a
+    co-sited position the linearised esd read a position with no moment as
+    supported on 2.5-7 % of synthetic fits, and up to 197 of 200 where the
+    fit stopped in a flat valley (a synthetic study and its review, 2026-12-09).  Both
+    numbers travel on the row (``MomentEvidence.cosited_magnitude_esd`` and
+    ``cosited_delta_chi2_zero``).
+
+    The likelihood-ratio statistic is Hamilton (1965, Acta Cryst. 18, 502);
+    at |M| = 0 its null is a boundary case, a chi-bar-squared mixture (Self &
+    Liang, 1987, J. Am. Statist. Assoc. 82, 605), which is why the cut is
+    :data:`~rietx.report.schemas.COSITED_SUPPORT_DELTA_CHI2`'s own row and
+    not a quantile.
+    """
+    if magnitude <= MOMENT_FLOOR_MU_B:
+        return False
+    if null is None or null.delta is None or null.withheld:
+        return None
+    return null.delta > COSITED_SUPPORT_DELTA_CHI2
+
+
+def cosited_moments(model, values, esd: dict[str, float],
+                    covariance=None, *, stationary=None,
+                    nulls: dict | None = None) -> list[CositedMoment]:
+    """The moment per position of every mixed-occupancy magnetic site.
+
+    Ruled by Mike on issue #1692 (2026-11-18): where magnetic atoms share one
+    position, the support test reads the combination the powder measures
+    there.  At a position the magnetic structure factor's atom sum reads
+    Σ_j occ_j·f_j(s)·T_j·m_j through one set of axial matrices
+    (:func:`~rietx.crystallography.magnetic.scattering.cosited_groups`), so
+    each modulus alone rides a direction the pattern does not see and its esd
+    is the length of that valley, while the sum is measured.  Taken at
+    Q → 0 (f_j = 1, T_j = 1), the combination is the moment per position,
+    M = Σ occ_j·m_j.  Unequal form factors or Debye-Waller factors leave a
+    weak Q-dependence that could in principle split the group; it is not
+    tested here.  Not the quadrature sum √(Σ m_j²) a powder-degenerate pair
+    of *distinct* sites is read by (:func:`_pair_degenerate_moments`): only
+    the linear sum scatters from one position.
+
+    The group shares one orthonormal frame, so in its coefficients
+    c_j = μ_j·u_j(angles) the modulus is |M| = ‖Σ occ_j·c_j‖, and its esd is
+    the linearised gᵀ·Cov·g over every modulus, angle and occupancy of the
+    group, Cov read off the fit's own answer covariance, ``covariance``
+    (:attr:`~rietx.Refinement._answer_covariance`'s tuple; a held angle or
+    occupancy has a zero row there and adds nothing).  The esd is ``None``
+    without ``covariance``, and where a modulus of the group has no esd of its
+    own (stated and held, or left out of the covariance as unmeasured): a
+    combination over a modulus nothing measured is not tested, never
+    certified.  **One exception, WP-2230's:** a modulus with no esd only
+    because a discarded direction touched it (the exactly degenerate pair at
+    equal form factors puts both moduli there) keeps the position's esd where
+    the data determine the combination, read through the pseudo-inverse's
+    covariance (:func:`_cosited_sigma`).
+
+    **A moment angle the covariance left out at a symmetry-fixed direction**
+    (WP-1929, ``MOMENT_ANGLE_STATIONARY``) is left out of the position's
+    gradient too, as it is out of each modulus's own esd (WP-2060, ruled by
+    Mike on #1075: the esd assumes the angles sit on the direction).  On that
+    direction ∂|M|/∂angle is zero for every atom of a collinear group, so the
+    position's esd is the same reading, not a looser one.  ``stationary`` is
+    those paths; ``None`` reads them off ``covariance``'s result, when it is
+    the one whose answer stage recorded them (round 2 of #1725).
+
+    ``nulls`` maps a group's ``dof0`` paths to its zero-moment refit
+    (:class:`PositionNull`), which decides :attr:`CositedMoment.supported`.
+
+    Source: the atom sum of the magnetic structure factor, F_m(Q) = Σ_j occ_j·f_j(Q)·T_j·m_j
+    (Halpern & Johnson, 1939, *Phys. Rev.* **55**, 898, the same F_m
+    :mod:`~rietx.crystallography.magnetic.scattering` evaluates); the
+    linearised esd is the standard propagation gᵀ·Cov·g.
+    """
+    from ..crystallography.magnetic.moments import _coefficients
+
+    out: list[CositedMoment] = []
+    if model is None:
+        return out
+    if stationary is None:
+        stages = getattr(covariance[0], "stages", None) if covariance else None
+        stationary = stationary_angle_paths(stages[-1]) if stages else ()
+    stationary = set(stationary)
+    for ip, cp in enumerate(model.phases):
+        msites = getattr(cp, "magnetic", None)
+        for group in getattr(msites, "cosited", ()) if msites is not None else ():
+            n = msites.n_dofs(group[0])
+            if n == 0:
+                continue
+            total = np.zeros(n)
+            parts = []
+            for j in group:
+                site = f"phases.{ip}.atoms.{j}"
+                d = np.array([float(values[f"{site}.moment.dof{k}"])
+                              for k in range(n)])
+                occ = float(values[f"{site}.occ"])
+                c = _coefficients(d)
+                total += occ * c
+                parts.append((site, d, occ, c))
+            magnitude = float(np.linalg.norm(total))
+            dof0 = [f"{site}.moment.dof0" for site, *_ in parts]
+            sigma = None
+            excluded: list[str] = []
+            if covariance is not None and magnitude > 0.0:
+                unit = total / magnitude
+                paths: list[str] = []
+                grad: list[float] = []
+                for site, d, occ, c in parts:
+                    jac = _coefficient_jacobian(d)
+                    for k in range(n):
+                        if f"{site}.moment.dof{k}" in stationary:
+                            excluded.append(f"{site}.moment.dof{k}")
+                            continue
+                        paths.append(f"{site}.moment.dof{k}")
+                        grad.append(occ * float(unit @ jac[:, k]))
+                    paths.append(f"{site}.occ")
+                    grad.append(float(unit @ c))
+                sigma = _cosited_sigma(covariance, esd, dof0, paths,
+                                       np.asarray(grad))
+            out.append(CositedMoment(tuple(dof0), magnitude, sigma,
+                                     (nulls or {}).get(tuple(dof0)),
+                                     tuple(excluded) if sigma is not None else ()))
+    return out
+
+
+def stationary_angle_paths(stage) -> tuple[str, ...]:
+    """The moment angles ``stage``'s covariance left out at a symmetry-fixed
+    direction (``stage.moment_angle_tests``, the solve's own record, WP-1929)."""
+    tests = getattr(stage, "moment_angle_tests", None) or []
+    return tuple(dict.fromkeys(p for t in tests if t.zeroed for p in t.paths))
+
+
+def _cosited_sigma(covariance, esd: dict[str, float], dof0: list[str],
+                   paths: list[str], g: np.ndarray) -> float | None:
+    """σ of one position's |Σ occ·m| (gradient ``g`` over ``paths``) through
+    the live covariance, or ``None`` where it is not measured.
+
+    Without a discarded direction this is gᵀ·Cov·g on the answer's own block.
+    A modulus with no esd that is *free* was left out by a discarded direction
+    (WP-2219): the combination is then read through the pseudo-inverse's
+    covariance only if ``unmeasured_functions`` says the data determine it
+    (WP-2230), and rows no discarded direction touched keep the covariance
+    they were always read through.  A modulus with no esd that is not free
+    (stated and held) is a combination over something nothing measured:
+    ``None``.
+    """
+    _result, table, theta, stderr_internal, correlation, *rest = covariance
+    discarded = rest[0] if rest else None
+    if stderr_internal is None or any(q not in table._paths for q in paths):
+        return None
+    free = set(getattr(table, "free_paths", ()) or ())
+    if any(p not in esd and not (discarded is not None and p in free)
+           for p in dof0):
+        return None
+    rows = [table._paths[q] for q in paths]
+    grad = g.reshape(1, -1)
+    extra = {}
+    if table.unmeasured_functions(theta, stderr_internal, rows, grad,
+                                  correlation=correlation)[0]:
+        if discarded is None or table.unmeasured_functions(
+                theta, stderr_internal, rows, grad, correlation=correlation,
+                discarded=discarded)[0]:
+            return None
+        extra = {"discarded": discarded}
+    cov = table.physical_covariance(theta, stderr_internal, correlation, paths,
+                                    **extra)
+    return math.sqrt(max(float(g @ np.asarray(cov) @ g), 0.0))
+
+
+def _coefficient_jacobian(d: np.ndarray) -> np.ndarray:
+    """∂c/∂d, ``(n, n)``, of the frame coefficients
+    (:func:`~rietx.crystallography.magnetic.moments.moment_from_dofs`'s
+    (μ, angles…) chart: c = μ for one DOF, μ(cos φ, sin φ) for two,
+    μ(sin θ cos φ, sin θ sin φ, cos θ) for three)."""
+    mu = float(d[0])
+    if len(d) == 1:
+        return np.array([[1.0]])
+    if len(d) == 2:
+        cp, sp = math.cos(d[1]), math.sin(d[1])
+        return np.array([[cp, -mu * sp], [sp, mu * cp]])
+    st, ct = math.sin(d[1]), math.cos(d[1])
+    cp, sp = math.cos(d[2]), math.sin(d[2])
+    return np.array([[st * cp, mu * ct * cp, -mu * st * sp],
+                     [st * sp, mu * ct * sp, mu * st * cp],
+                     [ct, -mu * st, 0.0]])
+
+
+def _fold_cosited(rows: list[MomentEvidence],
+                  cosited: list[CositedMoment],
+                  conditional: dict, structure=None) -> list[MomentEvidence]:
+    """Mark each co-sited row with its group and the moment per position.
+
+    Each atom's own modulus stays on its row (still what a magCIF writes per
+    atom) and is named as not separately determined, never dropped (issue
+    #1692's ruling).  The note replaces the per-site reading, as a degenerate
+    pair's does, and ``supported`` becomes the position's verdict
+    (:attr:`CositedMoment.supported`, :func:`position_supported`): the per-site
+    ratio is a reading along a direction the pattern does not see, and it can
+    pass on a position with no moment at all (measured on two co-sited Mn at
+    m = 0: each modulus 4.6 of its own esd, the position's moment 0.69), so no
+    consumer of ``supported`` may read it here.  The note quotes the
+    statistic the verdict rests on, the position's profile interval where the
+    fit computed one, and the pointer to refit where either was withheld.  On
+    a supported position, a site of ``conditional`` keeps what that says of its
+    angles and intervals (:func:`_conditional_note`): the position's rest on
+    the same choice.
+    """
+    by_path = {r.path: i for i, r in enumerate(rows) if r.path}
+    updated = list(rows)
+    for c in cosited:
+        members = [p for p in c.paths if p in by_path]
+        names = {p: updated[by_path[p]].atom for p in members}
+        number = (f"{c.magnitude:.3f} +/- {c.esd:.3f}" if c.esd is not None
+                  else f"{c.magnitude:.3f} (no esd)")
+        tail = _position_note(c)
+        for p in members:
+            others = [q for q in members if q != p]
+            note = (f"not separately determined: this atom shares its position "
+                    f"with {', '.join(f'{names[q]} ({q})' for q in others)}, and "
+                    f"the powder measures the moment per position, "
+                    f"|sum occ*m| = {number} μ_B (form factors at Q -> 0), "
+                    f"not each modulus on its own.{tail}")
+            site = p.rsplit(".moment.", 1)[0]
+            check = conditional.get(site)
+            if check is not None and c.supported:   # no moment, no direction
+                axis = _site_axis_phrase(check.axis, structure, site)
+                note += f" Of its direction: {_conditional_note(check, axis)}."
+            i = by_path[p]
+            updated[i] = updated[i].model_copy(update={
+                "cosited_with": others, "cosited_magnitude": c.magnitude,
+                "cosited_magnitude_esd": c.esd,
+                "cosited_esd_excludes": list(c.excludes), "supported": c.supported,
+                "cosited_delta_chi2_zero": (None if c.null is None
+                                            else c.null.delta),
+                "note": note})
+    return updated
+
+
+def _position_note(c: CositedMoment) -> str:
+    """The sentences a co-sited row's note adds about its verdict."""
+    null = c.null
+    if c.magnitude <= MOMENT_FLOOR_MU_B:
+        return f" The moment per position is at the floor of {MOMENT_FLOOR_MU_B:g} μ_B."
+    if null is None:
+        return (" No zero-moment refit was run for this position (a reopened "
+                "result, a joint or cancelled fit, or a fit the package ran for "
+                "itself), so its support is not tested.")
+    if null.delta is None:
+        return f" Its support is not tested: {null.reason}."
+    if null.withheld:
+        start = ", ".join(f"{p} = {v:.4g}" for p, v in null.start.items())
+        return (f" Holding the position's moment at zero and refitting the rest "
+                f"found the data chi2 {-null.delta:.3g} x chi2_red x f^2 below "
+                f"the fit, a full cut of {null.cut:.3g} or more: the fit did not "
+                f"reach its minimum, so neither the moment nor its support is "
+                f"measured here (supported is None). Refit from that point"
+                + (f" ({start})" if start else "") + " before reading either.")
+    verdict = ("supported" if null.delta > COSITED_SUPPORT_DELTA_CHI2
+               else "not supported")
+    line = (f" Holding the position's moment at zero and refitting the rest "
+            f"raises the data chi2 by {null.delta:.3g} x chi2_red x f^2 "
+            f"(cut {COSITED_SUPPORT_DELTA_CHI2:g}), so the moment is {verdict}.")
+    interval, withheld = null.interval, null.interval_withheld
+    if withheld is not None:
+        low = _lowest_point(withheld)
+        line += (f" Its profile on |sum occ*m| found the data chi2 "
+                 f"{withheld.chi2_fit - withheld.chi2_lowest:.3g} below the fit, at "
+                 f"{low.value:.4g} μ_B, a full cut of {withheld.delta_chi2_cut:.3g} "
+                 f"or more, so no interval is quoted and the esd is not its "
+                 f"uncertainty either. Refit from that point before quoting it.")
+    elif interval is not None:
+        if interval.lower is None or interval.upper is None:
+            line += (f" Its {100 * interval.level:g} % profile interval on "
+                     f"|sum occ*m| has {' and '.join(_missing_ends(interval))}.")
+        else:
+            line += (f" Its {100 * interval.level:g} % profile interval on "
+                     f"|sum occ*m| is {interval.lower:.4g} to {interval.upper:.4g} μ_B"
+                     + (" (its lower end is 0, a bound: quote the upper end as a "
+                        "limit)" if interval.lower_stop == "bound" else "")
+                     + "; quote it rather than the esd.")
+    return line
 
 
 def _estimable_pair_esd(covariance, path_a: str, path_b: str,
@@ -152,6 +540,18 @@ def _estimable_pair_esd(covariance, path_a: str, path_b: str,
     pseudo-inverse is the esd a fit on the sum alone would give (Searle
     1971, p. 169).  ``None`` when the tuple carries no discarded subspace or
     no correlation, or when the sum is not estimable.
+
+    The test is first-order: it asks whether g, taken *at the answer*, is
+    orthogonal to the discarded direction.  Linearising a nonlinear function
+    is Prince's variance of a derived function (Prince, E., 2004,
+    *Mathematical Techniques in Crystallography and Materials Science*, 3rd
+    ed., Springer, p. 120), exact for a linear one.  We add, not Prince, that
+    it is also exact for a function of the determined combinations.  √(d_a² + d_b²) is neither on a
+    straight valley: two collinear moduli started equal stop at d_a = d_b,
+    where g = (1, 1)/√2 is the determined direction, so the test passes and
+    the number returned is (d_a + d_b)/√2, at a point the data do not single
+    out.  Atoms sharing a position never reach this function
+    (:func:`cosited_moments`).
     """
     _result, table, theta, stderr_internal, correlation, discarded = covariance
     if stderr_internal is None or correlation is None or discarded is None:
@@ -170,8 +570,23 @@ def _estimable_pair_esd(covariance, path_a: str, path_b: str,
     return math.sqrt(max(float(g[0] @ cov @ g[0]), 0.0))
 
 
+def _if_equal(m: float, esd_m: float) -> str:
+    """What a pair's quadrature sum gives each site *if* the two are equal.
+
+    √2 below the sum, with its esd: the per-site number of a refinement that
+    ties the two moduli equal, as Maier et al. (2021), Phys. Rev. B 103, 054115,
+    do for the two Fe orbits of Ba2FeSbSe5.  Stated as a condition, because a bare per-site
+    figure reads as each site's moment, which the data do not determine.
+    """
+    return (f"If the two were equal each would be {m / math.sqrt(2.0):.3f} "
+            f"+/- {esd_m / math.sqrt(2.0):.3f}, the number to compare with a "
+            f"refinement that ties them; the data do not say that they are "
+            f"equal.")
+
+
 def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                              signed: dict[str, float], *,
+                             skip: set[str] = frozenset(),
                              covariance: tuple | None = None
                              ) -> list[MomentEvidence]:
     """Q5: fold a powder-degenerate pair into one measured number.
@@ -203,17 +618,39 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
     well (review of #433, finding 4).  Required rather than defaulted, so no
     caller can reach the unsigned form by leaving it out.
 
+    ``skip`` is the co-sited rows (:func:`cosited_moments`): their moduli
+    correlate because they share a position, and the number measured there
+    is the linear sum, so a quadrature-sum pair is never formed with one of
+    them (issue #1692).
+
     A row with no esd (its modulus on a discarded direction, WP-2219) folds
     only through ``covariance`` (:func:`_estimable_pair_esd`), and only when
-    the sum is estimable; the two rows keep their absent esds.
+    the sum is estimable; the two rows keep their absent esds.  Two such rows
+    are a pair on that test alone, whatever their ρ.  The solve has already
+    found that neither modulus is measured on its own, and what is left to
+    ask is whether their sum is, which ``estimable`` answers.  A |ρ| bar adds
+    nothing there and misses the case it is for.  On a site with a 3-dim
+    moment the discarded direction runs through both moduli *and* their
+    angles, so the two modulus columns of the pseudo-inverse correlate far
+    from ±1.  Measured on a synthetic trirutile P-1 truth (two Cr
+    sublattices along generic directions, k = (0, 1/2, 1/2)): ρ = −0.153,
+    with the quadrature sum determined to 0.005 μ_B.  Under the bar the true
+    class had no supported moment and a nested class solved.
     """
-    by_path = {r.path: i for i, r in enumerate(rows) if r.path}
+    by_path = {r.path: i for i, r in enumerate(rows)
+               if r.path and r.path not in skip}
+
+    def _no_esd(path: str) -> bool:
+        return rows[by_path[path]].magnitude_esd is None
+
     claimed: set[str] = set()
     updated = list(rows)
     ranked = sorted(
         (c for c in correlations
-         if abs(getattr(c, "rho", 0.0)) >= MOMENT_PAIR_RHO_MIN
-         and c.path_a in by_path and c.path_b in by_path),
+         if c.path_a in by_path and c.path_b in by_path
+         and (abs(getattr(c, "rho", 0.0)) >= MOMENT_PAIR_RHO_MIN
+              or (covariance is not None
+                  and _no_esd(c.path_a) and _no_esd(c.path_b)))),
         key=lambda c: -abs(c.rho))
     for c in ranked:
         if c.path_a in claimed or c.path_b in claimed:
@@ -237,16 +674,17 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                      + g_b ** 2 * b.magnitude_esd ** 2
                      + 2.0 * g_a * g_b * cov_ab)
             esd_m = math.sqrt(max(var_m, 0.0))
+        why = (f"are correlated at rho={c.rho:.3f}"
+               if abs(c.rho) >= MOMENT_PAIR_RHO_MIN else
+               "have no esd of their own (a direction the solve discarded "
+               "runs through both)")
+        tail = (f"the powder measures their quadrature sum, sqrt(m_a^2 + "
+                f"m_b^2) = {m:.3f} +/- {esd_m:.3f}, and not each on its own "
+                f"(MOMENT_PAIR_DEGENERATE). {_if_equal(m, esd_m)}")
         note = (f"not separately determined: this modulus and {b.atom}'s "
-                f"({b.path}) are correlated at rho={c.rho:.3f} — the powder "
-                f"measures their quadrature sum, sqrt(m_a^2 + m_b^2) = "
-                f"{m:.3f} +/- {esd_m:.3f}, and not each on its own "
-                f"(MOMENT_PAIR_DEGENERATE)")
+                f"({b.path}) {why} — {tail}")
         note_b = (f"not separately determined: this modulus and {a.atom}'s "
-                  f"({a.path}) are correlated at rho={c.rho:.3f} — the powder "
-                  f"measures their quadrature sum, sqrt(m_a^2 + m_b^2) = "
-                  f"{m:.3f} +/- {esd_m:.3f}, and not each on its own "
-                  f"(MOMENT_PAIR_DEGENERATE)")
+                  f"({a.path}) {why} — {tail}")
         updated[ia] = a.model_copy(update={
             "paired_with": [b.path], "paired_magnitude": m,
             "paired_magnitude_esd": esd_m, "note": note})
@@ -276,7 +714,8 @@ def moment_pair_diagnostics(rows: list[MomentEvidence]) -> list[Diagnostic]:
             message=(f"{r.path} and {other} are a powder-degenerate moment "
                      f"pair. Only their quadrature sum is determined: "
                      f"sqrt(m_a^2 + m_b^2) = {r.paired_magnitude:.3f} +/- "
-                     f"{r.paired_magnitude_esd:.3f}."),
+                     f"{r.paired_magnitude_esd:.3f}. "
+                     f"{_if_equal(r.paired_magnitude, r.paired_magnitude_esd)}"),
             where=[r.path, other], value=r.paired_magnitude))
     return out
 
@@ -384,12 +823,127 @@ def _modulus_line(path: str, row, withheld) -> str | None:
     return line
 
 
+def _conditional_note(check, axis: str) -> str:
+    """What a flat rotation the caller left free makes of a row's angles and of
+    the numbers beside them (#1576 Q6), off the round's own record.  ``axis`` is
+    the rotation's axis as :func:`_axis_phrase` states it."""
+    psi = math.degrees(math.asin(min(max(check.sin_psi, 0.0), 1.0)))
+    return (f"the powder average does not determine the rotation of the "
+            f"moment about {axis} on this "
+            f"site, and the fit left it free as the caller set the angles, "
+            f"so the angle the stationary-angle test left out ended where "
+            f"sliding along that rotation stops, {psi:.2f}° from the axis, "
+            f"not at a direction the symmetry fixes; its interval and the "
+            f"modulus's are conditional on that choice "
+            f"(MOMENT_ANGLE_FLAT_ROTATION)")
+
+
 def _axis_text(axis) -> str:
     """A crystal-axis direction scaled so its largest component is 1, as the
     moment's note prints the flat axis."""
     u = np.asarray(axis, dtype=np.float64)
     shown = u / float(u[int(np.argmax(np.abs(u)))])
     return f"[{', '.join(f'{c:.3g}' for c in shown)}]"
+
+
+def _axis_phrase(axis, cell=None, parent=None) -> str:
+    """The direction a magnetic text names, with the frame it is stated in.
+
+    A phase without a ``parent_cell`` keeps its own unit axes.  One with it is
+    stated as the parent's lattice direction first and this cell's beside it
+    (ruled by Mike on #1688, (a) 2 and 3: one rule for the moment's note,
+    ``MOMENT_ANGLE_STATIONARY`` and ``MOMENT_ANGLE_FLAT_ROTATION``).  The two
+    vectors keep one sense, the parent's largest entry positive.
+    """
+    if parent is None:
+        return f"{_axis_text(axis)} (crystal axes)"
+    child = _lattice_direction(axis, cell)
+    in_parent = _parent_direction(child, parent.transform)
+    lead = _largest(in_parent)
+    child = child * math.copysign(1.0, lead)
+    return (f"{_uvw(in_parent / lead)} of the {parent.space_group} parent "
+            f"({_uvw(child / abs(_largest(child)))} in this cell)")
+
+
+def _site_phase(structure, site: str):
+    """The phase holding ``site`` (``phases.i.atoms.j``), or ``None``."""
+    head, _, rest = site.partition(".")
+    index = rest.split(".", 1)[0]
+    if structure is None or head != "phases" or not index.isdigit():
+        return None
+    return structure.phases[int(index)] if int(index) < len(structure.phases) else None
+
+
+def _site_axis_phrase(axis, structure, site: str) -> str:
+    """:func:`_axis_phrase` with the frame read off the site's own phase."""
+    phase = _site_phase(structure, site)
+    parent = getattr(phase, "parent_cell", None)
+    return _axis_phrase(axis, None if parent is None else phase.cell.lengths_angles(),
+                        parent)
+
+
+def _stationary_direction(structure, site: str, passed, rows, held) -> str | None:
+    """Where a passing round put ``site``'s moment, as a sentence, or ``None``.
+
+    Only for a phase with a ``parent_cell``: elsewhere the finding names the
+    direction by its angle's value alone, as it always has (#1688, (a) 3).
+    The direction is the moment at the round's ``stationary_at``, with an angle
+    the round did not move where the fit left it.  The sentence says which that
+    is: held (in ``held``) because the data cannot see it, fitted (it has a
+    row), or not refined by the stage at all (it has none).  ``structure``
+    holds the fit's moments, so the frame and the angles are rebuilt from it,
+    and each angle then moves by the round's own step, ``stationary_at`` less
+    the fitted value.  The rebuilt angles may be another image of the same
+    moment, (θ, φ) against (−θ, φ + π): the azimuth's step is the same in every
+    image and the polar step changes sign with θ.  ``None`` too where the round moved a
+    variable, or where the site's other angle is tied: the round's record does
+    not say which angles follow the columns it moved.
+    """
+    from ..crystallography.magnetic.moments import (
+        dofs_from_moment,
+        moment_frame,
+        moment_from_dofs,
+    )
+    from ..params.vector import is_variable_path
+
+    phase = _site_phase(structure, site)
+    if getattr(phase, "parent_cell", None) is None:
+        return None
+    if any(is_variable_path(p) for p in passed.paths):
+        return None
+    atom = phase.atoms[int(site.rsplit(".", 1)[1])]
+    if atom.moment is None:
+        return None
+    cell = phase.cell.lengths_angles()
+    frame = moment_frame(phase.magnetic_symmetry.group().allowed_moment_basis(
+        (atom.x.value, atom.y.value, atom.z.value)), cell)
+    dofs = dofs_from_moment(frame, cell, atom.moment.values())
+    if len(dofs) < 2 or not dofs[0]:
+        return None
+    dofs[0] = 1.0
+    other_angle = ""
+    for k in range(1, len(dofs)):
+        path = f"{site}.moment.dof{k}"
+        row, at = rows.get(path), passed.stationary_at.get(path)
+        if path not in passed.paths:
+            if row is not None and not row.vary:
+                return None  # tied, so it may have moved with the round
+            other_angle = (", the other angle held and not measured" if path in held
+                           else ", the other angle at its fitted value"
+                           if row is not None
+                           else ", the other angle not refined by this stage")
+            continue
+        if row is None or at is None:
+            return None
+        step = at - row.value
+        if len(dofs) == 3 and k == 1:
+            # the same image has θ equal modulo π, the other −θ modulo π
+            same, other = (abs(math.remainder(row.value - t, math.pi))
+                           for t in (dofs[1], -dofs[1]))
+            step = step if same <= other else -step
+        dofs[k] += step
+    text = _axis_phrase(moment_from_dofs(frame, dofs), cell, phase.parent_cell)
+    return f" On {site} that direction is {text}{other_angle}."
 
 
 def _caller_action(stage, path: str, mover: str | None) -> str:
@@ -432,7 +986,22 @@ def _fired_paths(passed, fired) -> list[str]:
             if p in movers or p.rsplit(".moment.", 1)[0] in sites]
 
 
-def _flat_rotation_head(stage, passed, fired) -> str:
+def conditional_angles(passed) -> list[str]:
+    """The passing round's angles that carry an interval unasked: the ones on
+    a site whose flat rotation the caller left free.
+
+    Empty on a round with no such site, whose angles are the caller's to ask
+    for (WP-2354, ruled by Mike on #1075, 2026-12-10).  His ruling on #1576
+    (2026-11-18) keeps the interval where :class:`FlatRotationCheck` fired,
+    called conditional: the angle is at no direction the pattern is even
+    about, and quoting it by its interval is one of the two readings
+    ``MOMENT_ANGLE_FLAT_ROTATION`` offers.
+    """
+    fired = [c for c in (passed.flat_rotation or []) if c.fired]
+    return (_fired_paths(passed, fired) or list(passed.paths)) if fired else []
+
+
+def _flat_rotation_head(stage, passed, fired, structure=None) -> str:
     """``MOMENT_ANGLE_FLAT_ROTATION``'s opening (#1576 Q6, ruled by Mike
     2026-11-18): the passing round's angles on the firing sites did not
     reach a direction the pattern is even about, because a rotation the
@@ -452,9 +1021,9 @@ def _flat_rotation_head(stage, passed, fired) -> str:
         psi = math.degrees(math.asin(min(max(c.sin_psi, 0.0), 1.0)))
         actions = "; ".join(_caller_action(stage, p, m) for p, m in c.angles.items())
         parts.append(
-            f"on {c.site} the rotation of the moment about {_axis_text(c.axis)} "
-            f"(crystal axes), which the powder average cannot see (Shirane "
-            f"1959, Acta Cryst. 12, 282), lies in the span of the free angles "
+            f"on {c.site} the rotation of the moment about "
+            f"{_site_axis_phrase(c.axis, structure, c.site)}, which the powder "
+            f"average cannot see (Shirane 1959, Acta Cryst. 12, 282), lies in the span of the free angles "
             f"(overlap {c.overlap:.6f}) and moves the moment there (psi "
             f"{psi:.2f} deg from the axis, sin psi {c.sin_psi:.3g}): {actions}")
     others = ""
@@ -490,7 +1059,9 @@ def _stationary_level() -> float:
 
 
 def moment_angle_stationary_diagnostics(stage, parameters=None, *,
-                                        withheld=None) -> list[Diagnostic]:
+                                        withheld=None,
+                                        positions=None,
+                                        structure=None) -> list[Diagnostic]:
     """``MOMENT_ANGLE_STATIONARY`` (info): the moment angles a stage's
     covariance left out at a direction the pattern is even about (WP-1929):
     one the site symmetry fixes, or one the powder average cannot tell from
@@ -508,9 +1079,12 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     ``parameters`` is the result's rows.  Each left-out angle is quoted with
     its distance from the direction, the fitted value against the round's
     ``stationary_at``, and with its profile interval where its row carries one
-    (``RefinedParameter.interval``, WP-2002): the ends, and whether they
-    include the direction.  An angle with no interval on its row says so,
-    since a joint fit, an internal trial and a cancelled run compute none.
+    (``RefinedParameter.interval``): the ends, and whether they include the
+    direction.  A fit profiles no angle unasked but :func:`conditional_angles`,
+    so an angle with no interval on its row says so and names
+    :meth:`~rietx.refine.Refinement.profile_interval`, the call that computes
+    one (WP-2354).  A joint fit, an internal trial and a cancelled run compute
+    none at all.
 
     **Each of these sites' moduli is quoted by its interval** (WP-2060, ruled
     by Mike on #1075).  Its esd assumes the angles sit on the direction, and
@@ -521,6 +1095,17 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     its lowest point and a pointer to refit, never by the esd.  An angle on a
     site whose modulus is unsupported (:func:`moment_supported`) is not read
     as a direction: with no moment, an angle points nowhere the data see.
+
+    ``positions`` maps each co-sited modulus to its position
+    (:class:`CositedMoment`, issue #1692).  Such a modulus is not separately
+    determined, so it is quoted by its position, once per group, with the
+    position's verdict, profile interval or pointer (:func:`_position_note`),
+    and its angles are no direction where the position is not supported.
+
+    ``structure`` is the fitted structure.  With it, a phase that states its
+    cell through a parent (``Phase.parent_cell``) has each direction named as
+    the parent's lattice direction first and this cell's beside it
+    (:func:`_axis_phrase`, :func:`_stationary_direction`).
     """
     from ..optimize.least_squares import STATIONARY_ANGLE_LEVEL
 
@@ -534,7 +1119,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             if p not in passed.paths]
     fired = [c for c in (passed.flat_rotation or []) if c.fired]
     if fired:
-        message = _flat_rotation_head(stage, passed, fired)
+        message = _flat_rotation_head(stage, passed, fired, structure)
     else:
         message = (
             f"{', '.join(passed.paths)} {'sits' if k == 1 else 'sit'} at a "
@@ -552,9 +1137,11 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             f"so {'it carries' if k == 1 else 'they carry'} no esd. "
             f"The values are kept.")
     rows = {r.path: r for r in (parameters or [])}
+    positions = positions or {}
     moduli = [m for m in flagged_moduli(passed.paths) if m in rows or m in withheld]
-    unsupported = {m for m in moduli if m in rows
-                   and moment_supported(abs(rows[m].value), rows[m].stderr) is False}
+    unsupported = {m for m in moduli if m in rows and (
+        positions[m].supported is False if m in positions
+        else moment_supported(abs(rows[m].value), rows[m].stderr) is False)}
     without = []
     for path in passed.paths:
         row, at = rows.get(path), passed.stationary_at.get(path)
@@ -581,6 +1168,13 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                      f"{_rad(interval.lower)} to {_rad(interval.upper)}, "
                      f"{'includes' if inside else 'excludes'} the direction.")
         message += line
+    # a held ``vars.X`` stops the angle it drives, which only the reach names
+    held = set(getattr(stage, "held", None) or []).union(
+        *(getattr(stage, "held_reach", None) or {}).values())
+    for site in dict.fromkeys(p.rsplit(".moment.", 1)[0] for p in passed.paths
+                              if ".moment." in p):
+        if f"{site}.moment.dof0" not in unsupported:
+            message += _stationary_direction(structure, site, passed, rows, held) or ""
     if unsupported:
         names = ", ".join(m for m in moduli if m in unsupported)
         message += (f" The data do not support the moment of {names} "
@@ -590,7 +1184,19 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     # sit on the direction, and a weak one covered 0.82 at a nominal 0.95
     quoted = False
     unprofiled = []
+    said = set()
     for m in moduli:
+        if m in positions:
+            c = positions[m]
+            if c.paths in said:
+                continue
+            said.add(c.paths)
+            number = (f"{c.magnitude:.4g} ± {c.esd:.3g}" if c.esd is not None
+                      else f"{c.magnitude:.4g}")
+            message += (f" {' and '.join(c.paths)} share one position, whose "
+                        f"moment |sum occ*m| is {number} μ_B; neither modulus "
+                        f"is separately determined.{_position_note(c)}")
+            continue
         line = _modulus_line(m, rows.get(m), withheld.get(m))
         if line is None:
             if rows[m].stderr is not None:
@@ -633,19 +1239,20 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     return [Diagnostic(
         level="info", code="MOMENT_ANGLE_STATIONARY", where=list(passed.paths),
         value=passed.statistic, message=message,
-        suggestion=("Quote each of these angles by its profile interval "
-                    "(RefinedParameter.interval), not by an esd. Where the "
+        suggestion=("Quote each of these sites' moduli by its profile interval "
+                    "(RefinedParameter.interval), not by its esd. Where the "
+                    "message withholds a modulus's interval, refit from the "
+                    "value it gives before quoting the modulus. To quote one of "
+                    "these angles, give its profile interval, which the fit does "
+                    "not compute because each costs tens of refits. On a single "
+                    "fit, Refinement.profile_interval(data, path) computes it. "
+                    "Where the "
                     "interval includes that direction, the data cannot "
                     "tell the moment from one along it. One angle tested alone "
                     "nearly always lands here, because it passed the test below "
                     "the interval's cut. Where an interval excludes the "
                     "direction, the data measure that tilt, so quote the angle "
-                    "with its interval. Quote each of these sites' moduli by "
-                    "its interval too, not by its esd. Where the message "
-                    "withholds a modulus's interval, refit from the value it "
-                    "gives before quoting the modulus. A modulus with no "
-                    "interval on a single fit gets one from "
-                    "Refinement.profile_interval(data, path)."))]
+                    "with its interval."))]
 
 
 def moment_supported(modulus: float, sigma: float | None) -> bool | None:
@@ -664,7 +1271,30 @@ def moment_supported(modulus: float, sigma: float | None) -> bool | None:
     return not (modulus <= MOMENT_FLOOR_MU_B or modulus <= MOMENT_SUPPORT_SIGMA * sigma)
 
 
-def moment_unsupported_diagnostics(parameters) -> list[Diagnostic]:
+def _unsupported_suggestion(lone: bool, shared: bool) -> str:
+    """The ``MOMENT_UNSUPPORTED`` pointer to a limit, by what the finding holds.
+
+    A lone modulus is profiled on its own, ``Refinement.profile_interval``.  A
+    shared position's moduli are not determined one by one, so a profile of one
+    is no limit on the moment: its limit is the interval on |Σ occ·m| that each
+    of the group's rows already carries (``RefinedParameter.interval``).
+    """
+    text = "Read the moment as unsupported, not as a small moment."
+    if lone:
+        text += (" For a lone modulus, a limit is the likelihood interval from "
+                 "Refinement.profile_interval(data, path), which stays at m ≥ 0 "
+                 "where the data cannot see the moment's sign.")
+    if shared:
+        text += (" For a shared position, a limit is the upper end of the "
+                 "profile interval on |Σ occ·m| on each of its moduli's rows "
+                 "(RefinedParameter.interval), which also stays at m ≥ 0. "
+                 "A profile of one modulus is no limit on the position's "
+                 "moment. A row with no interval has none to quote: none was computed "
+                 "for it.")
+    return text
+
+
+def moment_unsupported_diagnostics(parameters, cosited=()) -> list[Diagnostic]:
     """``MOMENT_UNSUPPORTED`` (warning): the moduli the data do not support (WP-2060).
 
     The same verdict as the FitReport's moment rows (:func:`moment_supported`),
@@ -676,31 +1306,151 @@ def moment_unsupported_diagnostics(parameters) -> list[Diagnostic]:
     1e4-1e6 μ_B on the fits that ended on m = 0.  ``where`` is the moduli,
     ``value`` the smallest |m|/esd among them.  Silent where every free
     modulus is supported, and where none has an esd.
+
+    ``cosited`` is :func:`cosited_moments`' list.  A modulus on a
+    mixed-occupancy position is judged by its position's combination, never
+    by itself (issue #1692): its own ratio is the length of a direction the
+    powder does not see.  A group whose combination passes is silent here; one
+    that fails (:func:`position_supported` ``False``) is named as a group,
+    with the combination's numbers and the rise of χ² its verdict rests on.
+    A position not tested (``None``) is silent too: its row's note says why.
     """
+    grouped = {p for c in cosited for p in c.paths}
     rows = [r for r in parameters
-            if r.path.endswith(".moment.dof0")
+            if r.path.endswith(".moment.dof0") and r.path not in grouped
             and moment_supported(abs(r.value), r.stderr) is False]
-    if not rows:
+    groups = [c for c in cosited if c.supported is False]
+    if not rows and not groups:
         return []
     parts = []
+    ratios = []
     for r in rows:
         modulus = abs(r.value)
         why = (f"at the floor of {MOMENT_FLOOR_MU_B:g} μ_B" if modulus <= MOMENT_FLOOR_MU_B
                else f"{modulus / r.stderr:.2g}× its esd")
         parts.append(f"{r.path} is {r.value:.3g} ± {r.stderr:.3g} μ_B, {why}")
+        if r.stderr > 0.0:
+            ratios.append(modulus / r.stderr)
+    for c in groups:
+        number = (f"{c.magnitude:.3g} ± {c.esd:.3g} μ_B" if c.esd is not None
+                  else f"{c.magnitude:.3g} μ_B")
+        if c.magnitude <= MOMENT_FLOOR_MU_B:
+            why = f"at the floor of {MOMENT_FLOOR_MU_B:g} μ_B"
+        elif c.null is not None and c.null.delta is not None:
+            why = (f"and holding it at zero raises chi2 by only "
+                   f"{c.null.delta:.3g} × chi2_red × f^2, not past "
+                   f"{COSITED_SUPPORT_DELTA_CHI2:g}")
+        else:   # a verdict not read on a refit (none is built so); say what it is
+            why = "not supported"
+        parts.append(f"{' and '.join(c.paths)} share one position, whose moment "
+                     f"|Σ occ·m| is {number}, {why}")
+        if c.esd is not None and c.esd > 0.0:
+            ratios.append(c.magnitude / c.esd)
+    where = [r.path for r in rows] + [p for c in groups for p in c.paths]
+    one = len(rows) + len(groups) == 1
     return [Diagnostic(
-        level="warning", code="MOMENT_UNSUPPORTED", where=[r.path for r in rows],
-        value=min((abs(r.value) / r.stderr for r in rows if r.stderr > 0.0), default=None),
+        level="warning", code="MOMENT_UNSUPPORTED", where=where,
+        value=min(ratios, default=None),
         message=(f"{'; '.join(parts)}. The data do not support "
-                 f"{'this moment' if len(rows) == 1 else 'these moments'}: under "
-                 f"{MOMENT_SUPPORT_SIGMA:g} esd or at the floor. The magnetic "
-                 f"intensity goes as m², so where the moment's sign changes no "
-                 f"intensity its column vanishes at m = 0, and near it the esd "
-                 f"is no interval."),
-        suggestion=("Read the moment as unsupported, not as a small moment. For "
-                    "a limit, Refinement.profile_interval(data, path) gives the "
-                    "modulus's likelihood interval, which stays at m ≥ 0 where "
-                    "the data cannot see the moment's sign."))]
+                 f"{'this moment' if one else 'these moments'}: "
+                 + (f"under {MOMENT_SUPPORT_SIGMA:g} esd or at the floor"
+                    if rows else "")
+                 + (" and " if rows and groups else "")
+                 + (f"holding the position's moment at zero raises chi2 by no more than "
+                    f"{COSITED_SUPPORT_DELTA_CHI2:g} × chi2_red × f^2"
+                    if groups else "")
+                 + ". The magnetic "
+                 "intensity goes as m², so where the moment's sign changes no "
+                 "intensity its column vanishes at m = 0, and near it the esd "
+                 "is no interval."),
+        suggestion=_unsupported_suggestion(bool(rows), bool(groups)))]
+
+
+def _parent_of(structure, ip: int):
+    """The phase's ``parent_cell`` record, or ``None``."""
+    if structure is None or ip >= len(structure.phases):
+        return None
+    return getattr(structure.phases[ip], "parent_cell", None)
+
+
+def _system_of_bns(bns) -> str | None:
+    """The crystal system of the type a BNS number leads with, or ``None``.
+
+    ``bns_number`` is metadata a magCIF states as text, so a value that does
+    not lead with an IT number (1-230) names no system rather than raising.
+    """
+    import gemmi
+
+    try:
+        number = int(str(bns).split(".")[0])
+    except ValueError:
+        return None
+    sg = gemmi.find_spacegroup_by_number(number) if 1 <= number <= 230 else None
+    return sg.crystal_system_str() if sg is not None else None
+
+
+def _phase_label(phase) -> str:
+    """The phase as a moment row names it (ruled by Mike on #1688, (a) 1).
+
+    A phase stating its cell through a parent is named by the parent's
+    tabulated setting and the transform, and its magnetic group by the BNS
+    number, each with its own crystal system: the system read from the child's
+    operators is the parent's, and the magnetic group's can differ (BNS 2.7,
+    P_S-1, is triclinic under a trigonal parent).  The magnetic group's system
+    is that of the space-group type its BNS number leads with.  A phase without
+    ``parent_cell`` keeps its own name.
+    """
+    parent = getattr(phase, "parent_cell", None)
+    if parent is None:
+        return phase.name
+    from ..crystallography.symmetry import get_spacegroup
+
+    text = (f"{phase.name}: child of {parent.space_group} "
+            f"({get_spacegroup(parent.space_group).crystal_system_str()}) by "
+            f"({parent.transform})")
+    block = getattr(phase, "magnetic_symmetry", None)
+    bns = getattr(block, "bns_number", None) if block is not None else None
+    if bns:
+        system = _system_of_bns(bns)
+        text += (f", magnetic group BNS {bns}"
+                 + (f" ({system})" if system else ""))
+    return text
+
+
+def _lattice_direction(unit_axis, cell) -> np.ndarray:
+    """A direction in magCIF unit-axis components as a lattice direction [uvw].
+
+    The components multiply a/|a|, b/|b|, c/|c|, so the lattice coordinates
+    are each divided by its edge.  :func:`_axis_phrase` scales it.
+    """
+    return np.asarray(unit_axis, dtype=np.float64) / np.asarray(cell[:3], dtype=np.float64)
+
+
+def _parent_direction(child_uvw, transform: str) -> np.ndarray:
+    """The child's lattice direction [uvw] in the parent's axes: x = P·x′.
+
+    The transform's columns are the child's axes in the parent's, so a direct
+    lattice vector's coordinates go back through P itself (International
+    Tables for Crystallography, Vol. A (2016), §1.5.1.2).
+    """
+    from ..crystallography.magnetic.operators import parse_transform
+
+    p_matrix, _ = parse_transform(transform)
+    return np.array([[float(c) for c in row] for row in p_matrix]) @ np.asarray(
+        child_uvw, dtype=np.float64)
+
+
+def _largest(x: np.ndarray) -> float:
+    """The entry of largest magnitude, the first of any equal to rounding, so
+    the sense of [1, -1, 0] does not turn on the last bit."""
+    size = np.abs(x)
+    return float(x[int(np.argmax(size >= size.max() * (1.0 - 1e-6)))])
+
+
+def _uvw(x) -> str:
+    """``[1, 1, 1]``: four decimals on a vector scaled to 1, no negative zero
+    and no rounding residue printed as an entry."""
+    return "[" + ", ".join(f"{round(float(c), 4) + 0.0:.4g}" for c in x) + "]"
 
 
 def _rad(x: float) -> str:
@@ -771,16 +1521,14 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
         # and only the turned case makes the polar esd an esd of the angle
         # to the axis.
         u = np.asarray(flat_axes[site], dtype=np.float64)
-        shown = u / float(u[int(np.argmax(np.abs(u)))])
         g = unit_metric(cell)
         m = np.asarray(components, dtype=np.float64)
         denom = math.sqrt(max(float(u @ g @ u) * float(m @ g @ m), 0.0))
         psi = (math.degrees(math.acos(min(abs(float(u @ g @ m)) / denom, 1.0)))
                if denom > 0.0 else float("nan"))
         axis_text = (f"the rotation of the moment about "
-                     f"[{', '.join(f'{c:.3g}' for c in shown)}] (crystal "
-                     f"axes) on this site, which this frame splits across "
-                     f"polar and azimuth")
+                     f"{_axis_phrase(u, cell, _parent_of(structure, ip))} on this "
+                     f"site, which this frame splits across polar and azimuth")
         if site in turned:
             note = (f"the powder average does not determine {axis_text}; the "
                     f"moment was turned about that axis — a move the data "
@@ -801,16 +1549,9 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
         # stationary-angle test's point is not a symmetry direction; read
         # off the round's own record, in the shape of the "held where the
         # stage found it" branch above
-        check = conditional[site]
-        psi = math.degrees(math.asin(min(max(check.sin_psi, 0.0), 1.0)))
-        note = (f"the powder average does not determine the rotation of the "
-                f"moment about {_axis_text(check.axis)} (crystal axes) on this "
-                f"site, and the fit left it free as the caller set the angles, "
-                f"so the angle the stationary-angle test left out ended where "
-                f"sliding along that rotation stops, {psi:.2f}° from the axis, "
-                f"not at a direction the symmetry fixes; its interval and the "
-                f"modulus's are conditional on that choice "
-                f"(MOMENT_ANGLE_FLAT_ROTATION)")
+        note = _conditional_note(
+            conditional[site],
+            _axis_phrase(conditional[site].axis, cell, _parent_of(structure, ip)))
     elif unmeasured:
         note = (f"the powder average does not determine "
                 f"{', '.join(unmeasured)} on this site; "
@@ -891,7 +1632,10 @@ def _classified_reflections(model, values):
     row and on a supercell-extinct one alike.
 
     A reflection that is *half* magnetic belongs to neither set, which is what
-    the cut is for on the nuclear side.
+    the cut is for on the nuclear side.  Nor does one whose own term is the
+    round-off of a zero (:data:`MAGNETIC_WIDTH_ROUNDOFF_F2`): a child lattice
+    lists rows its parent forbids, and there the fraction is a ratio of two
+    round-offs, often exactly 1 (#1831).
     """
     for ip, cp in enumerate(model.phases):
         if cp.magnetic is None:
@@ -903,9 +1647,11 @@ def _classified_reflections(model, values):
                           dtype=np.float64)
         live = np.isfinite(pos) & (cp.win[0, :, 1] > cp.win[0, :, 0])
         mag_rows = np.nonzero(live & (frac >= 1.0 - MAGNETIC_WIDTH_PURITY)
-                              & (f_mag > 0.0))[0]
+                              & (f_mag > MAGNETIC_WIDTH_ROUNDOFF_F2
+                                 * f_mag.max(initial=0.0)))[0]
         nuc_rows = np.nonzero(live & (frac <= MAGNETIC_WIDTH_PURITY)
-                              & (f_nuc > 0.0))[0]
+                              & (f_nuc > MAGNETIC_WIDTH_ROUNDOFF_F2
+                                 * f_nuc.max(initial=0.0)))[0]
         yield ip, mag_rows, nuc_rows, pos, fwhm
 
 
@@ -962,8 +1708,7 @@ def _magnetic_intensity(model, ip: int, values) -> float:
                                    dtype=np.float64)))
 
 
-def _width_support_findings(model, values, esds, free,
-                            moved=()) -> list[Diagnostic]:
+def _width_support_findings(model, values, esds, free) -> list[Diagnostic]:
     """``MAGNETIC_WIDTH_UNMEASURED`` — the freed width the data cannot see.
 
     The three identifiability regimes of WP-1343 are not a choice the arm
@@ -980,15 +1725,13 @@ def _width_support_findings(model, values, esds, free,
     uses for a moment's modulus, so the report cannot say a width is measured
     and a moment of the same size is not.
 
-    ``moved`` is the set of paths a ``MAGNETIC_WIDTH_MOVED_MOMENT`` already
-    named in this fit, and it changes what this row is allowed to say. The two
-    codes answer different questions — support versus shift — and they can
-    disagree: a width that is 1.3 esd (so "unmeasured") can still move the
-    moment by more than the moment's own esd when it is released.  Left in its
-    plain wording this row would then read as licence to drop a term that is
-    carrying part of the answer, so where the other code fired this one **says
-    so and withholds that licence** rather than repeating the ratio as if it
-    settled the matter.
+    **The row says nothing about which moment to quote.**  A width at 1.3 of
+    its own esd can still be correlated with the moment, so the moment with
+    the widths held and the moment with them free can differ; both are on
+    ``RefinementResult.magnetic_width_rungs`` when the plan fitted both, and
+    the advice names that field and the comparison that decides, never
+    "hold the width" or "quote the released moment" (the maintainer's ruling
+    on #1075, 2026-11-25).
 
     And a correction to the WP's own expectation, measured rather than
     assumed.  It expects an unmeasurable width back as an **absent** esd and a
@@ -1057,26 +1800,15 @@ def _width_support_findings(model, values, esds, free,
                     f"{esd:.4g}. That is {val / esd:.2f}x its own uncertainty, "
                     f"below the {MOMENT_SUPPORT_SIGMA:g}-sigma bar this "
                     f"package uses for a moment. ")
-            if path in moved:
-                tail = (
-                    "MAGNETIC_WIDTH_MOVED_MOMENT fired on it in this same "
-                    "fit: releasing it moved the moment by more than the "
-                    "moment's own error bar. This is not licence to drop the "
-                    "term. Unmeasured here means correlated with the moment, "
-                    "and setting it to zero puts the moment back where the "
-                    "off-state stage had it.")
-                suggestion = (
-                    f"Keep {path} free, quote the moment from the stage that "
-                    f"freed it, and report the width as an upper bound "
-                    f"(value + esd). See MAGNETIC_WIDTH_MOVED_MOMENT for the "
-                    f"shift.")
-            else:
-                tail = ("The number above is where the solver stopped in a "
-                        "direction the data is flat in.")
-                suggestion = (
-                    f"Hold {path} at zero and quote the moment from that fit, "
-                    f"or measure the width on a pattern that carries "
-                    f"magnetic-only reflections.")
+            tail = ("The number above is where the solver stopped in a "
+                    "direction the data is flat in.")
+            suggestion = (
+                "Settle the low-angle asymmetry, then compare the lowest "
+                "magnetic line's shape with the widths held and free; "
+                "RefinementResult.magnetic_width_rungs holds the moment from "
+                "both fits when the plan ran them. If the shape does not "
+                "decide, quote both moments, with the difference as a "
+                "systematic.")
             out.append(Diagnostic(
                 level="info", code="MAGNETIC_WIDTH_UNMEASURED",
                 where=[path], value=float(val / esd),
@@ -1084,8 +1816,8 @@ def _width_support_findings(model, values, esds, free,
     return out
 
 
-def magnetic_width_findings(model, values, *, esds=None, free=(),
-                            moved=()) -> list[Diagnostic]:
+def magnetic_width_findings(model, values, *, esds=None,
+                            free=()) -> list[Diagnostic]:
     """``MAGNETIC_WIDTH_UNMODELLED`` — the residual's *shape*, not a width.
 
     Issue #277 asks for observed FWHM ÷ calculated FWHM per reflection.  This
@@ -1147,8 +1879,7 @@ def magnetic_width_findings(model, values, *, esds=None, free=(),
     # not pay the forward evaluation below for an arm with nothing to read
     if not any(cp.magnetic is not None for cp in model.phases):
         return out
-    out.extend(_width_support_findings(model, values, esds or {}, set(free),
-                                       set(moved)))
+    out.extend(_width_support_findings(model, values, esds or {}, set(free)))
     tt = np.asarray(model.tt, dtype=np.float64)
     r = ((np.asarray(model.y_obs, dtype=np.float64)
           - np.asarray(model.evaluate(values), dtype=np.float64))
@@ -1258,79 +1989,280 @@ def _line_profile(model, values, cp, comps, rows, sl: float, hl: float,
     return i0, y
 
 
-def _one_line_groups(pos, fwhm, order, phase=None) -> list[list[int]]:
+def _one_line_groups(pos, fwhm, order) -> list[list[int]]:
     """``order`` (indices in ascending position) split into lines the data
     cannot tell apart: each index joins the current group while its position
     lies within :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM of the group's
-    first member, at that member's FWHM.  The one grouping rule of the
-    low-angle finding: reflections of one phase into a line
-    (:func:`_phase_lines`), and lines of different phases into one line
-    (:func:`_line_shifts`).  With ``phase``, an index never joins a group
-    already holding one of its own phase: that phase's lines were grouped
-    by its reflections, and are not grouped again.
+    first member, at that member's FWHM.  It groups one phase's reflections
+    into a line (:func:`_phase_lines`); lines of different phases are
+    grouped by :func:`_coinciding_groups`, which has no first member.
     """
     groups: list[list[int]] = []
     for k in order:
         if groups and (pos[k] - pos[groups[-1][0]]
-                       <= VALIDITY_RADIUS_FWHM * fwhm[groups[-1][0]]) and (
-                phase is None
-                or all(phase[m] != phase[k] for m in groups[-1])):
+                       <= VALIDITY_RADIUS_FWHM * fwhm[groups[-1][0]]):
             groups[-1].append(k)
         else:
             groups.append([k])
     return groups
 
 
-def _merged_line(members: list[dict]) -> dict:
+def _coinciding_groups(pos, fwhm, phase, t) -> list[list[int]]:
+    """Lines of different phases the data cannot tell apart, grouped without
+    an order.  ``t`` is each line's own :func:`_line_t`.
+
+    Two lines of different phases are a pair when they lie within
+    :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the **narrower** of their
+    two FWHM of each other.  The narrower width is the one the data resolve
+    the pair by: a sharp line beside a broad one is measured apart from it
+    once their gap is past 0.4 of the sharp line's width, whichever sorts
+    first.
+
+    A line **seen** on its own (``t`` at
+    :data:`~.schemas.MIN_COEF_SIGNIFICANCE` or above) joins its pairs: seen
+    lines group as connected sets.  A line too weak to see joins nothing.  It
+    is part of every seen group it is a pair of, so two seen lines the data
+    resolve stay two.  Weak lines with no seen line in reach group among
+    themselves, each with lines it and every other member are pairs of,
+    starting from the strongest, so two lines each just under the bar count
+    by their sum and none is counted twice.  Two lines of one phase are never
+    a pair (that phase's reflections were grouped by :func:`_phase_lines`),
+    though a seen third line can still connect them.
+
+    Neither the order of the phases nor the sign of a tiny shift decides
+    anything.  A line right at the radius's edge, or at the bar, can change
+    group with a very small shift: both bound where a first-order description
+    holds, and neither is a sharp edge in the data.  Groups come back as
+    sorted index lists, sorted.
+    """
+    n = len(pos)
+    pos = np.asarray(pos, dtype=np.float64)
+    fwhm = np.asarray(fwhm, dtype=np.float64)
+    near: list[set[int]] = [set() for _ in range(n)]
+    order = np.argsort(pos, kind="stable")
+    sp = pos[order]
+    reach = VALIDITY_RADIUS_FWHM * float(np.max(fwhm)) if n else 0.0
+    for a in range(n):
+        i = int(order[a])
+        stop = int(np.searchsorted(sp, sp[a] + reach, side="right"))
+        for b in range(a + 1, stop):
+            j = int(order[b])
+            if phase[i] != phase[j] and abs(pos[j] - pos[i]) <= (
+                    VALIDITY_RADIUS_FWHM * min(fwhm[i], fwhm[j])):
+                near[i].add(j)
+                near[j].add(i)
+    seen = [v >= MIN_COEF_SIGNIFICANCE for v in t]
+
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(n):
+        for j in near[i]:
+            if seen[i] and seen[j]:
+                parent[find(j)] = find(i)
+    groups: dict[int, set[int]] = {}
+    for i in range(n):
+        if seen[i]:
+            g = groups.setdefault(find(i), set())
+            g.add(i)
+            g.update(j for j in near[i] if not seen[j])
+
+    out = list(groups.values())
+    free = set(range(n)).difference(*out)
+    # strongest first; position breaks a tie, so no order of the phases does
+    rank = sorted(free, key=lambda i: (-t[i], pos[i]))
+    for seed in rank:
+        if seed not in free:
+            continue
+        g = {seed}
+        for j in rank:
+            if j in free and g <= near[j]:
+                g.add(j)
+        free -= g
+        out.append(g)
+    return sorted(sorted(g) for g in out)
+
+
+def _line_t(line: dict, sigma: np.ndarray) -> float:
+    """The t of the line's drawn profile's scale against the counting noise,
+    √Σ(P/σ)²; 0 for an empty line, which draws nothing."""
+    if line["empty"]:
+        return 0.0
+    y = line["y"]
+    return float(np.sqrt(np.sum(
+        (y / sigma[line["i0"]:line["i0"] + len(y)]) ** 2)))
+
+
+def _derivative(line: dict) -> np.ndarray:
+    """A drawn line's position derivative, the central difference of its two
+    shifted profiles, drawn on first use and kept (the windows are frozen,
+    so all three profiles start at ``i0``)."""
+    if "dy" not in line:
+        if "parts" in line:
+            i0, dy = line["i0"], np.zeros(len(line["y"]))
+            for m in line["parts"]:
+                d = _derivative(m)
+                dy[m["i0"] - i0:m["i0"] - i0 + len(d)] += d
+            line["dy"] = dy
+        else:
+            h = _SHIFT_STEP_FWHM * line["fwhm"]
+            line["dy"] = (line["shifted"](h) - line["shifted"](-h)) / (2.0 * h)
+    return line["dy"]
+
+
+def _classes(frac: float) -> set[str]:
+    """What a line of magnetic fraction ``frac`` carries, by
+    :data:`~.schemas.MAGNETIC_WIDTH_PURITY`'s cut: ``"nuclear"``,
+    ``"magnetic"`` or, for a half-magnetic line, both."""
+    out = set()
+    if frac < 1.0 - MAGNETIC_WIDTH_PURITY:
+        out.add("nuclear")
+    if frac > MAGNETIC_WIDTH_PURITY:
+        out.add("magnetic")
+    return out
+
+
+def _in_range(line: dict, lo: float, hi: float) -> bool:
+    """Whether the line's ± :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM
+    window lies inside the fitted range ``lo``-``hi``; a line centred off the
+    data is read by its tail alone."""
+    reach = MAGNETIC_WIDTH_TAIL_FWHM * line["fwhm"]
+    return line["pos"] - reach >= lo and line["pos"] + reach <= hi
+
+
+def _own_lines(groups: list[list[dict]], sigma: np.ndarray, lo: float,
+               hi: float) -> dict[int, set]:
+    """For each phase, the classes of the lines it has to itself: a seen group
+    whose members are all of that phase, nuclear-only or magnetic-only by
+    :data:`~.schemas.MAGNETIC_WIDTH_PURITY`'s cut.  A half-magnetic line
+    counts for neither, since it fixes neither the scale nor the moment
+    alone, and so does a line whose window leaves the fitted range ``lo``-``hi``."""
+    own: dict[int, set] = {}
+    for members in groups:
+        phases = {m["phase"] for m in members}
+        if len(phases) != 1 or all(m["empty"] for m in members):
+            continue
+        line = _merged_line(members)
+        kinds = _classes(line["frac"])
+        if (len(kinds) == 1 and _in_range(line, lo, hi)
+                and _line_t(line, sigma) >= MIN_COEF_SIGNIFICANCE):
+            own.setdefault(phases.pop(), set()).update(kinds)
+    return own
+
+
+def _split_is_fixed(members: list[dict], own: dict[int, set]) -> bool:
+    """Whether the data fix how the members of a group share its intensity
+    although one of them is extracted: exactly one phase of the group is in
+    Pawley mode, and every other member's phase is a Rietveld phase with a line
+    of its own (:func:`_own_lines`) of each class the member brings here.  The
+    Rietveld members are then set by their structure and what their own lines
+    measure, and the Pawley phase takes the rest.  A nuclear line of its own
+    fixes a phase's scale and not its moment, so a member drawing magnetic
+    intensity needs a magnetic-only line of its own.  Le Bail is never fixed:
+    it has no esd and every phase of the fit is extracted."""
+    extracted = [m for m in members if m["indeterminate"]]
+    if len({m["phase"] for m in extracted}) != 1:
+        return False
+    if not all(m.get("pawley") for m in extracted):
+        return False
+    return all(_classes(m["frac"]) <= own.get(m["phase"], set())
+               for m in members if not m["indeterminate"])
+
+
+def _merged_line(members: list[dict], own: dict[int, set] | None = None) -> dict:
     """Lines of different phases the data cannot tell apart, as one line.
 
-    Its drawn profile and position derivative are the members' sums; its
-    position, FWHM and magnetic fraction are their averages weighted by each
-    member's drawn intensity, so the fraction is the magnetic share of what
-    the data sees there.  No member owns it: ``mag`` is every phase drawing
-    nonzero magnetic intensity in it (a shift solved on the summed profile
-    lands on each of their moments), and ``hkl`` keeps each reflection's
-    phase, in phase order, so nothing read off the line depends on which
-    member sorts first.  Nuclear-only members carry no moment and are not
-    in ``mag``.
+    Its drawn profile is the members' sum; its position and FWHM are their
+    averages weighted by each member's drawn intensity.  No member owns it:
+    ``mag`` is every phase whose member draws any magnetic intensity (a shift
+    solved on the summed profile lands on each of their moments), and
+    ``hkl`` keeps each reflection's phase, in phase order, so nothing read
+    off the line depends on which member sorts first.  Nuclear-only members
+    carry no moment and are not in ``mag``.
+
+    A member can be **empty**: a Le Bail or Pawley fit puts the whole of two
+    coinciding lines' intensity on one phase and none on the other, which
+    the data cannot tell from the reverse.  An empty member draws nothing
+    and adds no weight, but it stays in the line, in ``hkl`` and ``mag``,
+    because what the line is made of is a fact of the model and not of the
+    split.
+
+    ``frac``, the line's magnetic share, is the members' average weighted by
+    drawn intensity, **unless the share is not known**: a member of a phase
+    that is not in Rietveld mode puts its intensity where the data and the
+    partition leave it, so the share of the sum can fall anywhere between the
+    smallest and the largest member fraction.  When that range holds more
+    than one class of line (nuclear-only, half-magnetic, magnetic-only, by
+    :data:`~.schemas.MAGNETIC_WIDTH_PURITY`'s cut) the class depends on a
+    split nothing determines: ``frac`` is ``nan`` and ``unknown`` is true.
+    Members that are all nuclear-only, all magnetic-only or all half-magnetic
+    have a known class however the split falls.
+
+    The share is also known where the split itself is fixed
+    (:func:`_split_is_fixed`, which needs ``own``, :func:`_own_lines` of the
+    whole pattern): one Pawley phase beside Rietveld phases that each have
+    lines of their own.  ``frac`` is then the drawn-intensity average.
     """
     if len(members) == 1:
         return members[0]
-    w = np.array([m["inten"] for m in members])
-    i0 = min(m["i0"] for m in members)
-    y = np.zeros(max(m["i0"] + len(m["y"]) for m in members) - i0)
-    dy = np.zeros_like(y)
-    for m in members:
+    drawn = [m for m in members if not m["empty"]]
+    # the share is free between the extracted members' own fractions and what
+    # the Rietveld members fix (their drawn intensity does not move with the split)
+    fixed = [m for m in drawn if not m["indeterminate"]]
+    reach = [m["frac"] for m in members if m["indeterminate"]]
+    if fixed:
+        reach.append(float(np.average([m["frac"] for m in fixed],
+                                      weights=[m["inten"] for m in fixed])))
+    classes = {0 if f <= MAGNETIC_WIDTH_PURITY
+               else 2 if f >= 1.0 - MAGNETIC_WIDTH_PURITY else 1 for f in reach}
+    unknown = (any(m["indeterminate"] for m in members) and len(classes) > 1
+               and not _split_is_fixed(members, own or {}))
+    w = np.array([m["inten"] for m in drawn])
+    i0 = min(m["i0"] for m in drawn)
+    y = np.zeros(max(m["i0"] + len(m["y"]) for m in drawn) - i0)
+    for m in drawn:
         a = m["i0"] - i0
         y[a:a + len(m["y"])] += m["y"]
-        dy[a:a + len(m["dy"])] += m["dy"]
-    return {"mag": tuple(sorted(p for m in members for p in m["mag"])),
-            "pos": float(np.average([m["pos"] for m in members], weights=w)),
-            "fwhm": float(np.average([m["fwhm"] for m in members], weights=w)),
-            "frac": float(np.average([m["frac"] for m in members], weights=w)),
-            "inten": float(np.sum(w)), "i0": i0, "y": y, "dy": dy,
+    return {"mag": tuple(sorted({p for m in members for p in m["mag"]})),
+            "pos": float(np.average([m["pos"] for m in drawn], weights=w)),
+            "fwhm": float(np.average([m["fwhm"] for m in drawn], weights=w)),
+            "frac": (float("nan") if unknown
+                     else float(np.average([m["frac"] for m in drawn], weights=w))),
+            "unknown": unknown, "empty": False, "indeterminate": False,
+            "inten": float(np.sum(w)), "i0": i0, "y": y, "parts": drawn,
             "hkl": sorted((h for m in members for h in m["hkl"]),
                           key=lambda h: h[0])}
 
 
 def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
-    """The lines of phase ``ip`` the data sees, each with its drawn profile
-    and position derivative, before any shift is solved.
+    """The lines of phase ``ip``, each with its drawn profile, before any is
+    judged: whether a line is seen is :func:`_line_shifts`' to say, of the
+    group it belongs to.
 
     A *line* is the reflections drawn within
     :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM of each other, which the
     data cannot tell apart (a k ≠ 0 supercell puts pairs such as (1 0 1) and
     (1 0 0) on one position).  Its width is the intensity-weighted FWHM of
     the components that draw it, so a magnetic-only line under a freed
-    magnetic width is read at the width the fit drew.  It is **seen** when
-    the t of its own scale against the counting noise, √Σ(P/σ)², reaches
-    :data:`~.schemas.MIN_COEF_SIGNIFICANCE`, the standing bar, and only when
-    its ± :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM window lies inside
-    the fitted range: a line centred off the data is read by its tail alone.
-    ``mag`` is ``(ip,)`` when the line draws any magnetic intensity and
-    ``()`` otherwise, round-off not counted: a nuclear line of a magnetic
-    phase sums its |F_⊥|² to 1e-25 or below and rarely to 0.  Each ``hkl``
-    is ``(ip, (h, k, l))``.
+    magnetic width is read at the width the fit drew.  ``mag`` is ``(ip,)``
+    when the line draws any magnetic intensity and ``()`` otherwise,
+    round-off not counted: a nuclear line of a magnetic phase sums its |F_⊥|²
+    to 1e-25 or below and rarely to 0.  Each ``hkl`` is ``(ip, (h, k, l))``.
+    ``shifted(h)`` draws the line ``h`` degrees away, for its position
+    derivative (:func:`_derivative`).
+
+    A phase in Le Bail or Pawley mode may hold a reflection the partition has
+    left at no intensity.  It has no profile and is returned as an **empty**
+    line, with its structural magnetic fraction and its width at the model's
+    own peak shape: the line it coincides with in another phase is not
+    determined by the data, and :func:`_merged_line` must know it is there.
+    ``indeterminate`` marks every line of such a phase, and ``pawley`` those
+    of a Pawley one.
     """
     cp = model.phases[ip]
     sl = values["instrument.geometry.axial_sl"]
@@ -1342,46 +2274,60 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
     n_refl = len(pos)
     inten = np.zeros(n_refl)
     width = np.zeros(n_refl)
+    plain = np.zeros(n_refl)
     for _, peaks in comps:
         i_c = np.asarray(peaks[0][3], dtype=np.float64)
         w_c = np.asarray(model.peak_fwhm(peaks[0][1], peaks[0][2]),
                          dtype=np.float64)
         inten = inten + i_c
         width = width + np.where(i_c > 0.0, i_c * w_c, 0.0)
+        plain = plain + w_c / len(comps)
     with np.errstate(invalid="ignore", divide="ignore"):
         fwhm = np.where(inten > 0.0, width / inten, np.nan)
     frac = (_magnetic_fraction(model, values, ip)[2]
             if cp.magnetic is not None else np.zeros(n_refl))
-    tt = np.asarray(model.tt, dtype=np.float64)
-    lo, hi = float(tt[0]), float(tt[-1])
+    indeterminate = cp.mode != "rietveld"
+    pawley = cp.mode == "pawley"
+    eps = np.finfo(np.float64).eps
+    window = cp.win[0, :, 1] > cp.win[0, :, 0]
     live = [int(k) for k in np.argsort(pos)
             if np.isfinite(pos[k]) and np.isfinite(fwhm[k]) and fwhm[k] > 0.0
-            and inten[k] > 0.0 and cp.win[0, k, 1] > cp.win[0, k, 0]]
+            and inten[k] > 0.0 and window[k]]
     lines = []
     for g in _one_line_groups(pos, fwhm, live):
         w = float(np.average(fwhm[g], weights=inten[g]))
         centre = float(np.average(pos[g], weights=inten[g]))
-        reach = MAGNETIC_WIDTH_TAIL_FWHM * w
-        if centre - reach < lo or centre + reach > hi:
-            continue
         drawn = _line_profile(model, values, cp, comps, g, sl, hl)
         if drawn is None:
             continue
         i0, y = drawn
-        if np.sqrt(np.sum((y / sigma[i0:i0 + len(y)]) ** 2)) < MIN_COEF_SIGNIFICANCE:
-            continue
-        h = _SHIFT_STEP_FWHM * w
-        # the windows are frozen, so both shifted profiles start at i0
-        up = _line_profile(model, values, cp, comps, g, sl, hl, shift=h)[1]
-        dn = _line_profile(model, values, cp, comps, g, sl, hl, shift=-h)[1]
         f = float(np.average(frac[g], weights=inten[g]))
+
+        def shifted(h, g=g):
+            return _line_profile(model, values, cp, comps, g, sl, hl, shift=h)[1]
         # above double precision's round-off of the sum the fraction divides by
-        lines.append({"phase": ip,
-                      "mag": (ip,) if f > np.finfo(np.float64).eps else (),
+        lines.append({"phase": ip, "empty": False, "unknown": False,
+                      "indeterminate": indeterminate, "pawley": pawley,
+                      "mag": (ip,) if f > eps else (),
                       "pos": centre, "fwhm": w, "frac": f,
-                      "inten": float(np.sum(inten[g])), "i0": i0, "y": y, "dy": (up - dn) / (2.0 * h),
+                      "inten": float(np.sum(inten[g])), "i0": i0, "y": y,
+                      "shifted": shifted,
                       "hkl": [(ip, tuple(int(x) for x in cp.reflections.hkl[k]))
                               for k in g]})
+    if indeterminate:
+        spare = [int(k) for k in np.argsort(pos)
+                 if np.isfinite(pos[k]) and np.isfinite(plain[k])
+                 and plain[k] > 0.0 and not inten[k] > 0.0 and window[k]]
+        for g in _one_line_groups(pos, plain, spare):
+            f = float(np.mean(frac[g]))
+            lines.append({"phase": ip, "empty": True, "unknown": False,
+                          "indeterminate": True, "pawley": pawley,
+                          "mag": (ip,) if f > eps else (),
+                          "pos": float(np.mean(pos[g])),
+                          "fwhm": float(np.mean(plain[g])), "frac": f,
+                          "inten": 0.0,
+                          "hkl": [(ip, tuple(int(x) for x in cp.reflections.hkl[k]))
+                                  for k in g]})
     return lines
 
 
@@ -1401,8 +2347,9 @@ def _solve_shifts(tt: np.ndarray, r: np.ndarray, sigma: np.ndarray,
     not positive, and the filter on it would otherwise drop a line unseen
     (a nuclear impurity line under a magnetic one among them).
     :func:`_line_shifts` merges lines within
-    :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM before they get here, so
-    the fallback guards a block the merge leaves ill-conditioned.
+    :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the narrower FWHM before
+    they get here, so the fallback guards a block the merge leaves
+    ill-conditioned.
     """
     chan = np.nonzero((tt >= lo) & (tt <= hi))[0]
     if not len(chan):
@@ -1453,27 +2400,46 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
     sorted by position, shift and esd in degrees; negative means the observed
     line sits at lower angle than the drawn one.  ``phases`` is every phase
     drawing nonzero magnetic intensity in the line (empty for a nuclear-only
-    one), and each ``hkl`` is ``(phase, (h, k, l))``.  Lines of all phases are
-    pooled, so overlapping lines of two phases are solved together and the
-    lowest line that could check the asymmetry is found in any phase
-    (:func:`_phase_lines`, :func:`_solve_shifts`).  Lines of different
-    phases within :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM of each other
-    are one line, by the rule that makes one phase's reflections a line
-    (:func:`_one_line_groups`): the data cannot tell them apart, so their
-    summed profile is solved as one line and its intensity-weighted magnetic
-    fraction decides whether it anchors (:func:`_merged_line`).  Which of two
-    coinciding lines of alike width sorts first then decides nothing in a
-    Rietveld fit (#1493 review, follow-up 6), and every phase drawing magnetic
-    intensity in the merged line is in its row.  It can still decide where the
-    widths differ, since the radius is the first member's, and in a Le Bail or
-    Pawley fit, whose split of coinciding lines the data do not determine.
+    one), and each ``hkl`` is ``(phase, (h, k, l))``.  The magnetic fraction
+    is ``nan`` for a line whose share is not known (:func:`_merged_line`).
+
+    The lines of all phases are **grouped first and judged after**.  Two
+    lines of different phases are one when they lie within
+    :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the narrower one's FWHM of
+    each other; only a line seen on its own chains such pairs, and the groups
+    are built in no order (:func:`_coinciding_groups`), so which phase is
+    listed first, or which of two lines sorts first, decides nothing.  The
+    group is then the unit: it is **seen** when the t of its summed profile's
+    scale against the counting noise (:func:`_line_t`) reaches the bar, so two
+    lines each just under it count by their sum, and only when its ±
+    :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM window lies inside the
+    fitted range; a line centred off the data is read by its tail alone.  A
+    group is solved as one line, its summed profile and its intensity-weighted
+    magnetic fraction deciding whether it anchors (:func:`_merged_line`).
+    Overlapping groups are solved together (:func:`_solve_shifts`), so the
+    lowest line that could check the asymmetry is found in any phase.
     """
     pooled = sorted((ln for ip in range(len(model.phases))
                      for ln in _phase_lines(model, values, ip, sigma)),
                     key=lambda ln: ln["pos"])
-    lines = [_merged_line([pooled[k] for k in g]) for g in _one_line_groups(
+    lo_data, hi_data = float(model.tt[0]), float(model.tt[-1])
+    lines = []
+    groups = [[pooled[k] for k in g] for g in _coinciding_groups(
         [ln["pos"] for ln in pooled], [ln["fwhm"] for ln in pooled],
-        range(len(pooled)), [ln["phase"] for ln in pooled])]
+        [ln["phase"] for ln in pooled],
+        [_line_t(ln, sigma) for ln in pooled])]
+    own = _own_lines(groups, sigma, lo_data, hi_data)
+    for members in groups:
+        if all(m["empty"] for m in members):
+            continue
+        line = _merged_line(members, own)
+        if not _in_range(line, lo_data, hi_data):
+            continue
+        if _line_t(line, sigma) < MIN_COEF_SIGNIFICANCE:
+            continue
+        _derivative(line)
+        lines.append(line)
+    lines.sort(key=lambda ln: ln["pos"])
     tt = np.asarray(model.tt, dtype=np.float64)
     out = []
     j = 0
@@ -1542,11 +2508,21 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     all.  A half-magnetic line neither fires it nor silences it; one below
     the anchor is partly nuclear, so the message names it rather than say no
     nuclear line lies there.  Lines of different phases that coincide (within
-    :data:`~.schemas.VALIDITY_RADIUS_FWHM` · FWHM) are one line, whose
-    intensity-weighted fraction decides, so a nuclear impurity line 1e-5°
+    :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the narrower line's FWHM)
+    are one line, grouped first and judged as a whole (:func:`_line_shifts`):
+    its intensity-weighted fraction decides, so a nuclear impurity line 1e-5°
     either side of a magnetic one gives the same answer.  Such a line names
     every phase drawing magnetic intensity in it, and the message says it is
-    read as one line and how magnetic it is.  The message gives each
+    read as one line and how magnetic it is.  Where a phase's intensities are
+    extracted (Le Bail or Pawley), a line whose members' magnetic fractions
+    span more than one class of line (nuclear-only, half-magnetic,
+    magnetic-only) has **no known share**, since the fit puts their intensity
+    where the data and its partition leave it, unless the split is fixed
+    (:func:`_split_is_fixed`: one Pawley phase beside Rietveld phases that
+    each have lines of their own):
+    the line is neither called magnetic nor taken as the nuclear-only
+    anchor, the message says that the share is not known, and when it is the
+    lowest line of all the finding still comes.  The message gives each
     reflection its phase when the lines it names are of several.  **What it says is arithmetic**:
     each such line's position shift with its counting-noise esd
     (:func:`_line_shifts`), the shift at the first line that could check it,
@@ -1609,7 +2585,12 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     first = next((i for i, ln in enumerate(lines)
                   if ln[3] <= MAGNETIC_WIDTH_PURITY), len(lines))
     low = [ln for ln in lines[:first] if ln[3] >= 1.0 - MAGNETIC_WIDTH_PURITY]
-    if not low:
+    # a line whose magnetic share is not known (nan) is neither: it is a
+    # nuclear-only anchor in no case and magnetic-only in none.  Below the
+    # anchor it is named; as the lowest line of all it still brings the
+    # finding, since nothing nuclear-only lies below it and it may be magnetic
+    unsure = [ln for ln in lines[:first] if math.isnan(ln[3])]
+    if not low and not (lines and math.isnan(lines[0][3])):
         return out
     anchor = lines[first] if first < len(lines) else None
     # half-magnetic lines below the anchor are partly nuclear, so the message
@@ -1621,11 +2602,12 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     hl = float(values["instrument.geometry.axial_hl"])
     # every phase drawing magnetic intensity in a listed line: a merged line
     # names all of them, whichever member sorts first
-    phases = sorted({ip for ln in low for ip in ln[0]})
+    phases = sorted({ip for ln in low + unsure for ip in ln[0]})
+    low_phases = sorted({ip for ln in low for ip in ln[0]})
     # a line's hkl, each with its phase when the lines named are of several (a
     # nuclear impurity's reflection under a magnetic line is not one of the
     # magnetic phase's, and two phases can each have a (0 0 1) in the list)
-    several = len({ip for ln in low + mixed for ip, _ in ln[6]}) > 1
+    several = len({ip for ln in low + mixed + unsure for ip, _ in ln[6]}) > 1
 
     def name(ln):
         by: dict[int, list] = {}
@@ -1650,18 +2632,45 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     more = "" if len(low) <= 4 else f" and {len(low) - 4} more"
     where_from = (f"below {anchor[1]:.2f} deg" if anchor is not None
                   else "in the fitted range")
-    owner = (f"phase {phases[0]}" if len(phases) == 1
-             else "phases " + ", ".join(str(p) for p in phases))
-    message = (
-        f"No nuclear-only line the data sees lies {where_from}, where "
-        f"{len(low)} magnetic-only line{' of ' if one else 's of '}{owner} "
-        f"{'does' if one else 'do'}, so the axial asymmetry is not "
-        f"determinable from this sample's nuclear-only lines where it is "
-        f"largest. "
-        f"The best-fit rigid {'position shift' if one else 'position shifts'} "
-        f"of the drawn {'profile' if one else 'profiles'} "
-        f"{'is' if one else 'are'} {shown}{more} "
-        f"(negative: observed at lower angle).")
+    owner = (f"phase {low_phases[0]}" if len(low_phases) == 1
+             else "phases " + ", ".join(str(p) for p in low_phases))
+    if low:
+        message = (
+            f"No nuclear-only line the data sees lies {where_from}, where "
+            f"{len(low)} magnetic-only line{' of ' if one else 's of '}{owner} "
+            f"{'does' if one else 'do'}, so the axial asymmetry is not "
+            f"determinable from this sample's nuclear-only lines where it is "
+            f"largest. "
+            f"The best-fit rigid {'position shift' if one else 'position shifts'} "
+            f"of the drawn {'profile' if one else 'profiles'} "
+            f"{'is' if one else 'are'} {shown}{more} "
+            f"(negative: observed at lower angle).")
+    else:
+        message = (
+            f"No nuclear-only line the data sees lies {where_from}, and the "
+            f"lowest line the data sees cannot be counted as one, so the axial "
+            f"asymmetry is not determinable from this sample's nuclear-only "
+            f"lines where it is largest.")
+    # a line whose share is not known says so, and why: it is lines of several
+    # phases on one position whose magnetic fractions differ, and a Le Bail or
+    # Pawley phase puts its intensity where the data and the partition leave it
+    for i, ln in enumerate(unsure[:4]):
+        members = [str(p) for p in sorted({ip for ip, _ in ln[6]})]
+        joined = f"{', '.join(members[:-1])} and {members[-1]}"
+        sign = " (negative: observed at lower angle)" if not (low or i) else ""
+        message += (
+            f" Lines of phases {joined} meet at {ln[1]:.2f} deg, too close to "
+            f"tell apart: {name(ln)}. Where a phase's intensities are "
+            f"extracted (Le Bail or Pawley), the data here do not fix how "
+            f"their intensity is shared, so the line's magnetic share is not "
+            f"known: it is "
+            f"neither called magnetic nor taken as a nuclear-only line. Its "
+            f"best-fit rigid position shift is "
+            f"{1e3 * ln[4]:+.1f}({1e3 * ln[5]:.1f}) mdeg{sign}.")
+    if len(unsure) > 4:
+        more_n = len(unsure) - 4
+        message += (f" {more_n} more line{'s' if more_n > 1 else ''} of unknown "
+                    f"magnetic share also lie{'' if more_n > 1 else 's'} there.")
     # a line below the anchor may hold another phase's nuclear reflection, which
     # "no nuclear-only line" above would otherwise seem to deny: every such line
     # says so, the ones past the four quoted too
@@ -1689,7 +2698,7 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
         message += (
             f" The first nuclear-only line, at {anchor[1]:.2f} "
             f"deg, sits {1e3 * anchor[4]:+.1f}({1e3 * anchor[5]:.1f}) mdeg.")
-        shape = _cot_through(low)
+        shape = _cot_through(low) if low else None
         if shape is not None:
             cot = 1.0 / math.tan(math.radians(anchor[1]))
             # an esd is a magnitude: cot 2theta turns negative above 90 deg,
@@ -1715,8 +2724,12 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
             "refined value where all three agree; otherwise hold the value "
             "you started from and quote the shift above as a systematic on "
             "the moment. The asymmetry is largest on the lowest lines, and "
-            "here those are the magnetic-only lines listed, whose shape also "
-            "carries the moment's form factor and any magnetic broadening.")
+            + ("here those are the magnetic-only lines listed, whose shape also "
+               "carries the moment's form factor and any magnetic broadening."
+               if low else
+               "here the lowest line is the one listed, whose magnetic share "
+               "is not known, so its shape may carry the moment's form factor "
+               "and any magnetic broadening."))
     elif sl == 0.0 and hl == 0.0:
         # the name says what the geometry denies, not what the reader did:
         # with the apertures held at 0 nothing was set
@@ -1751,7 +2764,7 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     out.append(Diagnostic(
         level="warning", code="LOW_ANGLE_ASYMMETRY_UNCALIBRATED",
         where=[*paths, *moments],
-        value=float(low[0][4]),
+        value=float((low or unsure)[0][4]),
         message=message,
         suggestion=suggestion,
     ))

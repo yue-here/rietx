@@ -333,6 +333,31 @@ def test_each_bank_reports_its_own_rwp_and_its_own_channel_width(two_bank_fit):
         assert "TOF_CHANNEL_WIDTH_APPLIED" in codes
 
 
+def test_each_banks_view_plots_and_writes_its_cif(two_bank_fit, tmp_path):
+    """#1985 on the joint path.  A joint fit has no reflection table and no
+    ``write_cif`` for any kind of pattern, so what a bank of one has after the
+    fit is its view: ``for_pattern(h)`` draws on its own flight times with no
+    ``x_axis``, and its refinement CIF names neutrons.  Both read the single
+    fit's code, which took 2θ and X-rays for granted."""
+    import gemmi
+
+    from rietx.io.exporters import write_refinement_cif
+
+    ref, result = two_bank_fit
+    for h in range(2):
+        view = result.for_pattern(h)
+        ax = view.plot().get_axes()[0]
+        assert "flight" in ax.get_xlabel()
+        write_refinement_cif(view, ref.fitted_structures[h],
+                             ref.fitted_instruments[h], tmp_path / f"{h}.cif")
+        block = gemmi.cif.read(str(tmp_path / f"{h}.cif"))[0]
+        assert block.find_value("_diffrn_radiation_probe") == "neutron"
+        assert all(gemmi.cif.as_string(v).startswith("Sears")
+                   for v in block.find_loop("_atom_type_scat_source"))
+    # the joint result mirrors pattern 0, so its bare plot is that bank's
+    assert "flight" in result.plot().get_axes()[0].get_xlabel()
+
+
 def test_a_joint_fit_report_builds_per_bank(two_bank_fit):
     ref, _result = two_bank_fit
     for h in range(2):
@@ -406,7 +431,7 @@ def test_le_bail_and_pawley_are_still_refused(patterns):
         ref.fit(patterns[:2], mode="lebail")
     with pytest.raises(ValueError, match=r"pattern 0 of 2: compile_tof_model\(\): "
                                          r"mode='pawley' is not implemented"):
-        ref.fit(patterns[:2], mode="pawley", telemetry=False)
+        ref.fit(patterns[:2], mode="pawley", plan="mccusker_default", telemetry=False)
 
 
 def test_a_joint_fit_over_banks_is_a_legitimate_object():
@@ -546,6 +571,163 @@ def test_one_held_reference_bank_recovers_the_offset_and_the_cell(offset_pattern
 
 
 # ----------------------------------------------------------------------
+# 4a. a DIFC or a cell moved only through a tie is not held (#2018, round 1)
+# ----------------------------------------------------------------------
+# Interpretation table, written before the arms ran:
+#
+# | arm      | the fit                                         | expected                    | a miss would mean                          |
+# |----------|-------------------------------------------------|-----------------------------|--------------------------------------------|
+# | negative | bank 1's DIFC tied to a free variable, bank 0's | refused: 2 of 2 DIFCs free  | a DIFC moved through a tie reads as held   |
+# |          | DIFC free, the cell free                        | beside a free cell          | and pins a scale that is moving            |
+# | negative | the cell tied to a free variable, both DIFCs    | refused, the same           | a cell moved through a tie is no free cell |
+# |          | free                                            |                             | to the rule                                |
+# | positive | bank 1's DIFC tied to a free variable, bank 0's | admitted; bank 0 is the     | the reference is picked off the free       |
+# |          | held, the cell free                             | reference and the 150° bank | columns, and the moving bank is "held"     |
+# |          |                                                 | is named as free            |                                            |
+_DIFC = "instrument.source.difc"
+
+
+def _banks_with_difc_through_a_tie() -> rx.JointRefinement:
+    """Bank 1's DIFC is its start times one free variable ``g``: the DIFC is
+    no free column, and it moves."""
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    ref.add_variable("g", 1.0)
+    ref.tie(f"pattern.1.{_DIFC}", "vars.g", scale=BANK_150["difc"])
+    return ref
+
+
+def test_a_difc_moved_only_through_a_tie_counts_as_free_beside_a_free_cell():
+    """Both DIFCs move beside the free cell (bank 0's as a column, bank 1's
+    through its tie to ``vars.g``): one product, a flat direction, refused as
+    two free DIFCs are.  ``free_paths`` names ``vars.g`` and bank 0's DIFC
+    only, so the rule read bank 1's DIFC as held, pinned the scale with it and
+    let the fit through."""
+    mtable = _banks_with_difc_through_a_tie().mtable
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\."):
+        mtable.set_vary(["phases.0.cell.a", f"pattern.0.{_DIFC}",
+                         f"pattern.1.{_DIFC}"], True)
+
+
+def test_the_refusal_for_a_tied_difc_reaches_fit_before_any_stage(offset_patterns):
+    ref = _banks_with_difc_through_a_tie()
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\."):
+        ref.fit(offset_patterns,
+                plan=_position_plan([_DIFC]), telemetry=False)
+
+
+def test_a_cell_moved_only_through_a_tie_counts_as_a_free_cell():
+    """The cell length is tied to a free variable, so it is no column and it
+    moves; with both DIFCs free the product is flat as it is for a free cell."""
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    ref.add_variable("h", 1.0)
+    ref.tie("phases.0.cell.a", "vars.h", scale=A_GEN)
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\."):
+        ref.mtable.set_vary(["phases.0.cell.a", f"pattern.0.{_DIFC}",
+                             f"pattern.1.{_DIFC}"], True)
+
+
+def _two_phases_one_in_each_bank(tie_through_variable: bool):
+    """Phase 0 only in bank 0, phase 1 (a copy) only in bank 1; their cells
+    follow one free column.  Bank 0's DIFC held and bank 1's free is a valid
+    fit: bank 0 measures the cell, so bank 1's DIFC is measurable against it."""
+    def two(a, b):
+        s = silicon()
+        s.phases[0].scale.value = a
+        second = s.phases[0].model_copy(deep=True)
+        second.name = "Si_b"
+        second.scale.value = b
+        s.phases.append(second)
+        return s
+
+    ref = rx.JointRefinement(
+        [two(1.0, 0.0), two(0.0, 1.0)],
+        [started_bank(**BANK_90), started_bank(**BANK_150)])
+    if tie_through_variable:
+        ref.add_variable("h", 1.0)
+        ref.tie("phases.0.cell.a", "vars.h", scale=A_GEN)
+        ref.tie("phases.1.cell.a", "vars.h", scale=A_GEN)
+        free = ["vars.h"]
+    else:
+        ref.tie("phases.1.cell.a", "phases.0.cell.a")
+        free = ["phases.0.cell.a"]
+    return ref, free
+
+
+@pytest.mark.parametrize("through_variable", [False, True])
+def test_two_phases_whose_cells_follow_one_column_are_one_cell(through_variable):
+    """The second phase's cell moves only through its tie, and it follows the
+    column that moves the first's: bank 0 (holding its DIFC) measures that
+    cell, so bank 1's DIFC beside it is a measurement and is admitted, as it
+    is on ``main``.  Counting the tied cell as a cell of its own, unlinked to
+    the column it follows, refused this valid fit.  Negative arm: with bank 0's
+    DIFC free as well the product is flat, and is refused."""
+    ref, free = _two_phases_one_in_each_bank(through_variable)
+    ref.mtable.set_vary([*free, f"pattern.1.{_DIFC}"], True)
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\."):
+        ref.mtable.set_vary([f"pattern.0.{_DIFC}"], True)
+
+
+def _cubic_cell_per_pattern_by_a(per_pattern: list[str]) -> rx.JointRefinement:
+    return rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)],
+        declare=rx.Declaration(per_pattern=per_pattern))
+
+
+def test_a_cell_declared_per_pattern_by_its_a_alone_holds_the_other_patterns_scale():
+    """``per_pattern=["phases.0.cell.a"]`` leaves ``b`` and ``c`` as rows tied to
+    ``a``, per pattern because their source is (:func:`row_shared`), though no
+    glob names them.  Only pattern 0's cell is free here, so pattern 1's
+    cell is held and its DIFC is measurable against it (the cell is not free
+    in pattern 1): admitted, as on ``main``.  Read bare, ``b`` and ``c`` moved
+    in every pattern and the fit was refused (yue-here #2520, round 1).
+    Controls: pattern 0's own DIFC free beside its own free cell is still
+    refused, and the same fit with the whole cell per pattern is admitted."""
+    ref = _cubic_cell_per_pattern_by_a(["phases.0.cell.a"])
+    ref.mtable.set_vary(["pattern.0.phases.0.cell.a", f"pattern.1.{_DIFC}"], True)
+    moving = ref.mtable.moving_paths
+    assert "pattern.0.phases.0.cell.b" in moving
+    assert not any(p in moving for p in ("phases.0.cell.b", "pattern.1.phases.0.cell.b"))
+    with pytest.raises(ValueError, match=r"cannot vary while the cell is per-pattern"):
+        ref.mtable.set_vary([f"pattern.0.{_DIFC}"], True)
+
+    whole = _cubic_cell_per_pattern_by_a(["phases.*.cell.*"])
+    whole.mtable.set_vary(["pattern.0.phases.0.cell.a", f"pattern.1.{_DIFC}"], True)
+
+
+def test_the_reference_bank_is_the_one_whose_difc_nothing_moves():
+    """Bank 0's DIFC is held and bank 1's moves through its tie, beside a free
+    cell: the 90° bank is the reference, so the highest-angle bank is free
+    and ``BANK_REFERENCE_NOT_HIGHEST_ANGLE`` says so.  Read off the free
+    columns, bank 1 was the reference and the warning was silent.  Positive
+    arm: with bank 1's DIFC held and bank 0's free it is the reference and
+    nothing is raised."""
+    from types import SimpleNamespace
+
+    from rietx.report.tof_banks import reference_bank, reference_not_highest
+
+    models = [SimpleNamespace(axis="tof"), SimpleNamespace(axis="tof")]
+    mtable = _banks_with_difc_through_a_tie().mtable
+    mtable.set_vary(["phases.0.cell.a", f"pattern.1.{_DIFC}"], True)
+    assert f"pattern.1.{_DIFC}" not in mtable.free_paths
+    assert f"pattern.1.{_DIFC}" in mtable.moving_paths
+    assert reference_bank(models, mtable) == 0
+    (warn,) = reference_not_highest(models, mtable)
+    assert warn.where == [f"pattern.1.{_DIFC}"]
+
+    plain = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]).mtable
+    plain.set_vary(["phases.0.cell.a", f"pattern.0.{_DIFC}"], True)
+    assert reference_bank(models, plain) == 1
+    assert reference_not_highest(models, plain) == []
+
+
+# ----------------------------------------------------------------------
 # 4b. a held-cell standard anchors its bank (the standard-plus-sample joint fit)
 # ----------------------------------------------------------------------
 # Interpretation table, written before the arms ran:
@@ -673,6 +855,49 @@ def test_a_standard_pins_only_the_banks_it_shares_a_phase_with(
             plan=_anchor_plan(difc="instrument.source.difc"), telemetry=False)
 
 
+def test_a_two_phase_joint_fit_returns_each_banks_weight_fractions():
+    """#2073 on the joint path.  Each bank's result is built by the single
+    fit's ``_quantify_phases``, so a mixture on two banks raised there as it
+    did on one.  Each bank keeps its own scales, and both see one specimen, so
+    each bank's fractions are the generating ones.  Both phases are Si with
+    Z·M equal: W₀ = S₀V₀/(S₀V₀ + S₁V₁)."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    a_b = 5.6
+
+    def mixture(s0: float, s1: float) -> Structure:
+        st = silicon()
+        st.phases.append(silicon(a_b).phases[0].model_copy(update={"name": "Si-b"}))
+        st.phases[0].scale.value, st.phases[1].scale.value = s0, s1
+        return st
+
+    data = []
+    for seed, (gen, grid, k) in enumerate(((BANK_90, GRID_90, 1.0),
+                                           (BANK_150, GRID_150, 0.5)), start=21):
+        lo, hi, step = grid
+        x = np.arange(lo, hi + 0.5 * step, step)
+        blank = PatternData(tof=x.tolist(), intensity=[1.0] * len(x),
+                            intensity_basis="counts")
+        ins = bank(**gen)
+        ins.background.coefficients[0].value = 40.0
+        # the banks' absolute scales differ and the ratio of the phases does not
+        truth = mixture(12.0 * k, 6.0 * k)
+        y = _poisson_from(compile_tof_model(truth, ins, blank), truth, ins, seed)
+        data.append(PatternData(tof=x.tolist(), intensity=y.tolist(),
+                                sigma=np.sqrt(np.maximum(y, 1.0)).tolist(),
+                                intensity_basis="counts"))
+    result = rx.JointRefinement(
+        mixture(8.0, 8.0), [bank(**BANK_90), bank(**BANK_150)]).fit(
+            data, plan=rx.RefinementPlan(stages=[rx.Stage(
+                "scale_bkg", ["phases.*.scale", "instrument.background.c*"])]),
+            telemetry=False)
+    s0v0, s1v1 = 2.0 * A_GEN ** 3, a_b ** 3
+    for h, pattern in enumerate(result.patterns):
+        assert pattern.axis == "tof" and pattern.qpa is not None, h
+        assert [p.weight_fraction for p in pattern.qpa.phases] == pytest.approx(
+            [s0v0 / (s0v0 + s1v1), s1v1 / (s0v0 + s1v1)], abs=5e-3), h
+
+
 # ----------------------------------------------------------------------
 # 5. what the joint fit says about its banks (report.tof_banks)
 # ----------------------------------------------------------------------
@@ -718,28 +943,66 @@ def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
                          d.message) for d in rows)
 
 
+def test_leave_one_out_frees_the_answers_free_set_whatever_is_set_to_refine(
+        offset_patterns):
+    """WP-2341: the refit is a trial on copies.  A row set to refine that the
+    answer held is freed by no stage of the refit, which a caller's own fit
+    refuses; the trial runs, and the caller's settings stay as they were."""
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    plan = _position_plan([])
+    ref.fit(offset_patterns, plan=plan, telemetry=False)
+    ref.mtable.write_settings(["phases.0.atoms.0.occ"], True)
+    before = [t.paths_with_setting(True) for t in ref.mtable.tables]
+    assert any(before)
+    rows = ref._leave_one_out(offset_patterns, [None, None], [1.0, 1.0], None, None,
+                              plan)
+    assert len(rows) == 2 and not [d.message for d in rows if "did not run" in d.message]
+    assert [t.paths_with_setting(True) for t in ref.mtable.tables] == before
+
+
 def test_a_capped_leave_one_out_refit_settles_nothing(offset_patterns, monkeypatch):
     """A refit stopped at its cap has not reached the answer without the
     pattern, so its shift follows where it stopped and names nothing: the row
-    carries no value and says it settled nothing (#2018 round 2, card 4).  At cap 1 (4 evaluations) pattern 1's refit
-    stops there and, as built, read 38.98σ.  Positive arm: pattern 0's refit
-    converges inside the same cap and still reads its shift."""
+    carries no value and says it settled nothing (#2018 round 2).  The cap is
+    forced: every leave-one-out refit comes back ``max_iter`` whatever the
+    solver would have done, since where a solver stops moves with the
+    platform's libm (``tests/CLAUDE.md``) and the decision under test is what
+    the row does with a capped refit.  Positive arm: the test above reads the
+    unforced refits, which converge inside the cap and carry a value."""
     from rietx.report import tof_banks
 
-    monkeypatch.setattr(tof_banks, "LEAVE_ONE_OUT_MAX_ITER", 1)
+    real = rx.JointRefinement.fit
+    forced, caps = [], []
+
+    def capped(self, data, *args, **kwargs):
+        result = real(self, data, *args, **kwargs)
+        plan = kwargs.get("plan")
+        if plan is not None and [st.name for st in plan.stages] == ["leave_one_out"]:
+            result.status = "max_iter"
+            forced.append(len(data))
+            caps.append(plan.stages[0].max_iter)
+        return result
+
+    monkeypatch.setattr(rx.JointRefinement, "fit", capped)
     ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
     result = ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
                      leave_one_out=True)
-    rows = {d.where[0]: d for d in _codes(result)["BANK_LEAVE_ONE_OUT"]}
-    capped = rows["pattern.1"]
-    assert "refit max_iter, 4 evaluations, cap 4 evaluations" in capped.message
-    assert capped.value is None
-    assert "Without pattern 1 the refit settled nothing" in capped.message
-    assert "names the pattern" not in capped.message
-    assert re.search(r"refit converged, \d+ evaluations, cap 4 evaluations",
-                     rows["pattern.0"].message)
-    assert rows["pattern.0"].value > 10.0
+    assert forced == [1, 1], forced
+    rows = _codes(result)["BANK_LEAVE_ONE_OUT"]
+    assert [d.where for d in rows] == [["pattern.0"], ["pattern.1"]]
+    refit_cap = tof_banks.refit_cap
+
+    # the cap reaches the refit's stage, as built, whatever the solver does
+    assert set(caps) == {tof_banks.LEAVE_ONE_OUT_MAX_ITER}, caps
+    for d in rows:
+        n = int(d.where[0].split(".")[1])
+        assert d.value is None, d
+        assert f"Without pattern {n} the refit settled nothing" in d.message
+        assert "refit max_iter, " in d.message
+        assert f"cap {refit_cap()} evaluations" in d.message
+        assert "names the pattern" not in d.message
 
 
 def test_leave_one_out_streams_its_refits_and_stops_on_cancel(offset_patterns):
@@ -1037,6 +1300,15 @@ def test_a_mixed_list_shares_the_cell_and_keeps_both_axes(mixed_fit):
     assert result.patterns[2].tof is None
 
 
+def test_each_pattern_of_a_mixed_fit_plots_on_its_own_axis(mixed_fit):
+    """The view's own axis, not pattern 0's (#1985)."""
+    _ref, result = mixed_fit[:2]
+    for h, pattern in enumerate(result.patterns):
+        label = result.for_pattern(h).plot().get_axes()[0].get_xlabel()
+        assert ("flight" in label) == (pattern.axis == "tof"), (h, label)
+        assert ("theta" in label) == (pattern.axis == "two_theta"), (h, label)
+
+
 def test_the_shared_column_is_the_full_finite_difference_on_a_mixed_pair(mixed_fit):
     """The stacked Jacobian's shared cell column against a central difference
     of the stacked residual: the CW pattern's analytic rows and the banks'
@@ -1069,7 +1341,7 @@ def test_the_size_column_converts_between_a_bank_and_a_scan():
     """K/L in Å⁻¹ on a bank, (180/π)·K·λ/L in degrees on a scan: the factor
     between a scan's copy and the shared column is (180/π)·λ for ``lor_size``
     and its square for ``gauss_size``, and a bank's copy is the column itself,
-    in either list order (D154: the column is a bank's unit whenever one is
+    in either list order (the column is a bank's unit whenever one is
     listed)."""
     import math
 
@@ -1122,7 +1394,7 @@ def _one_crystallite_fit(bank_first: bool):
     start = silicon()
     start.phases[0].scale.value = SCALE_START
     start.phases[0].lor_size.value = 0.5 * k_over_l
-    # a bank is listed, so the shared column is K/L in Å⁻¹ (#1942, D154)
+    # a bank is listed, so the shared column is K/L in Å⁻¹ (#1942)
     start.phases[0].lor_size.unit = "1/A"
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
@@ -1149,7 +1421,7 @@ def test_one_crystallite_size_across_a_bank_and_a_scan():
 
 
 def test_the_shared_size_column_does_not_depend_on_the_list_order():
-    """D154 (#2018 round 2): with a bank listed the shared size column is K/L
+    """With a bank listed the shared size column is K/L
     in Å⁻¹ whichever pattern comes first.  On ``a8604b3`` it took pattern 0's
     unit, so the scan-first list read the same crystallite about 88× larger
     (the (180/π)·λ factor), or refused a start stated in Å⁻¹.  One 500 Å
@@ -1220,7 +1492,7 @@ def test_the_size_cap_beside_a_scan_is_one_width_in_each_tables_unit(per_pattern
 
 
 def test_a_shared_size_stated_in_the_other_arms_unit_is_refused(patterns):
-    """The shared size column is a bank's K/L in Å⁻¹ (D154); a non-zero start
+    """The shared size column is a bank's K/L in Å⁻¹; a non-zero start
     stated in degrees is not renamed, and the bank's compile refuses it with
     the conversion (#1942's message), pattern named.  The same start in K/L
     is admitted (the arm above)."""
@@ -1283,7 +1555,7 @@ def test_the_sigma_message_states_the_weight_as_the_ratio_squared():
 
 
 def test_the_sigma_message_prints_each_lag_and_reads_growth_as_misfit():
-    """D162 cards 13-16: the message prints the lag-2 and lag-3 readings, states
+    """The message prints the lag-2 and lag-3 readings, states
     the weight only if the scatter is counting noise, and reads growth with lag
     as unmodelled signal; the suggestion says to model the extra lines first.
     The bank: σ = 10 noise that the file's σ states correctly, plus a smooth
@@ -1343,7 +1615,7 @@ def _misfit_above(reds_axes, weights=None):
 
 
 def test_the_misfit_warning_fires_on_the_ratio_and_reports_the_shares():
-    """D160 (iii): the ratio alone gates the warning, and the bank's shares of
+    """The ratio alone gates the warning, and the bank's shares of
     the excess and of the Bragg weight are numbers in it.  Six banks at
     χ²_red 1, 1, 1, 4, 4, 4: each bad bank holds a third of the excess, so a
     majority-share gate kept all three silent (the arm that must fail: the
@@ -1390,7 +1662,7 @@ def test_the_misfit_warning_reads_the_misfit_and_not_the_callers_weight(patterns
 
 
 def test_the_misfit_warning_names_the_families_it_was_measured_on():
-    """D160 card 6: with the ratio as the only gate, the warning and its help
+    """With the ratio as the only gate, the warning and its help
     say where it was measured (ISIS and LANSCE NPDF banks as rietx fits,
     J-PARC SuperHRPD on the authors' fits, firing there with no known truth)
     and that it is untested beyond them.  The head as built says neither."""
@@ -1407,7 +1679,7 @@ def test_the_misfit_warning_names_the_families_it_was_measured_on():
 
 
 def test_two_banks_misfitting_together_both_fire_and_the_fix_names_a_missing_phase():
-    """D160 card 8: four banks with two at 3.5x the others'
+    """Four banks with two at 3.5x the others'
     median, each holding half the excess and so neither a majority: both
     fire (the head as built stayed silent).  The suggestion and the help
     name a phase or term missing from the model besides window, profile and

@@ -45,8 +45,8 @@ from ..schemas.common import Base
 from ..schemas.pattern import POISSON_FLOOR_COUNTS, PatternData, require_two_theta
 from .models import chebyshev_design_matrix
 
-#: Kβ1,3 wavelengths (Å) per anode, for contamination checks only — Kβ is never
-#: a modelled emission line (see ``schemas.instrument._RADIATIONS``).  Same
+#: Kβ1,3 wavelengths (Å) per anode, for contamination checks only — no preset
+#: models Kβ as an emission line (see ``schemas.instrument._RADIATIONS``).  Same
 #: source and column as the Kα table it is keyed against: the NIST X-ray
 #: Transition Energies Database (SRD 128) direct-experimental KM3.  For the 3d
 #: metals that column reports the KM2,3 *blend*, which is what a check wants;
@@ -1234,7 +1234,9 @@ def dead_channels(
     D1B (`300q-300K.dat`, the issue's own fixture) carries a two-channel dead
     pair at *each* end (0.79-0.89°, y≈4-7, σ≈1; and 128.59-128.69°, y=3-5,
     σ=1.0-1.414 — the latter is the file's literal last two channels, nothing
-    recorded beyond them).  Both read a weight ratio against their single
+    recorded beyond them).  On the whole file only the high pair is reported:
+    the low one sits in the beam-stop shadow, 2 000 counts under a 3° median
+    of 40 000, so shadow and pair read as one low stretch and are declined.  Both read a weight ratio against their single
     live neighbour of **1520 and 2286** — the same signature
     :data:`DEAD_WEIGHT_RATIO_MIN` already gates on in the interior, 15-23×
     over it.  The private Mythen set is the negative control: its edges are
@@ -1450,8 +1452,8 @@ def counting_coverage(
 
     **Where it fires on the bundled patterns**, and why a detector-count reading
     of ``edge`` is too narrow for all of them (pinned in ``test_background_auto``,
-    tabulated in the manual).  Three of the repo's patterns with a measured σ
-    fire, none of them a plain detector-bank falloff.  The two 11-BM synchrotron
+    tabulated in the manual).  Three lab and synchrotron patterns of the
+    repo's fire, none of them a plain detector-bank falloff.  The two 11-BM synchrotron
     scans (``11BM_NAC.fxye`` high 46-60°, 2.80×; ``11BM_LaB6_660a.fxye`` high
     53-67°, 2.82×) rise *smoothly* over the last third — an analyser bank tapering
     out, not the quantised step the BT-1 ends show, so "detectors are integers"

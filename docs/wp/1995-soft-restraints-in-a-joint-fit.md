@@ -1,8 +1,7 @@
 # WP-1995 — Soft restraints in a joint fit
 
-Milestone: parametric · Status: 🔄 2026-12-20 — restraints reach a joint fit, PR #1492 merged 2026-12-13 (`d5b132919`); its review follow-ups merged as PRs #2236 and #2234 (2026-12-20); the expression penalty task remains
+Milestone: parametric · Status: ✅ 2026-12-24 — a joint fit takes a structure's soft restraints, and a restraint can be a formula, in a single fit and a joint one (PRs #1492, #2234, #2236 and #2610)
 Depends on: 1964 (the grammar, for the penalty task alone)
-Priority: P2 2026-11-04 — was P3: the parametric milestone takes it, since an expert's restraints stop at the joint fit, and a penalty is how a bound on a nonlinear target can hold
 
 ## Goal
 
@@ -97,11 +96,6 @@ one per pattern.
   task 1, with one origin row block per shared structure or a fallback to
   `"hold"`, reusing this WP's placement once it lands.
 
-### Inherited
-
-- **2026-12-09, from [2029](2029-whether-the-centroid-fixes-a-polar-origin-by-default.md): the centroid's joint-fit refusal is lifted, and its placement is a precedent.** `joint._refuse_centroid_origin` is gone. `model/origin.compile_joint_origin` builds one origin row block per shared structure. The rows ride in the first sliding pattern's own row block, scaled by 1/√w_h so the stacked row is unweighted, and the other patterns carry none. Sharing is read off the coordinate DOFs, since a tied x/y/z row keeps its bare joint name. A soft restraint over a shared structure could take the same placement rather than a new block below every pattern's rows.
-- **2026-12-08, from [2332](2332-rigid-bodies-in-a-joint-fit.md): `JointRefinement.check_rigid_bodies` waits on this WP.** The single fit's check refits each body against a released arm that bond and angle restraints hold near its template (`report/body_misfit.py`). A joint fit refuses soft restraints, so 2332 defined the verb on the joint class to raise `NotImplementedError` naming the single-pattern route. Once restraints run in a joint fit, the verb can be built, and the refusal, its test (`test_the_body_verbs_a_joint_fit_lacks_are_refused_by_name`) and the manual's `reference/joint.md` § Rigid bodies change with it.
-
 ## Tasks
 
 - [x] `_multi_closures`: read each model's below-data blocks from
@@ -120,7 +114,7 @@ one per pattern.
       blocked layouts agree.
 - [x] Remove the refusal line from 1325's, 1962's and 1963's seams (forward
       references).
-- [ ] A penalty written in 1964's grammar, as a row block in the same seam, with an
+- [x] A penalty written in 1964's grammar, as a row block in the same seam, with an
       exact derivative from the grammar's rules (§ Context, a penalty written as an
       expression). Tests: a
       hinge on a target holds it near its bound on a synthetic ramp, and the block joins
@@ -143,6 +137,175 @@ one per pattern.
   WP-1912 (the centroid refusal).
 
 ## Handover log
+
+### 2026-12-24 (3rd session) — approved as built, and the guide leads with a known volume
+
+Yue approved the restraint on a formula as it stands. The guide now opens it with its best
+use, a cell volume known from another measurement. On a simulated rutile pattern that
+restraint cuts the volume's esd from 0.0034 to 0.0019 Å³. How to limit one parameter now has a
+guide of its own, and the restraint guide sends the reader there.
+
+- *Ruling.* "2610: A." (Yue, 2026-12-24). A is the design as built: the name
+  `ExpressionRestraint`, a formula whose names are looked up in `paths` and then among the
+  variables, and a new entry in a stored project. The other options were B, variables only as
+  `tie(expression=)` reads them, and C, the same form named `Penalty`. The ruling is on this
+  WP's own options, so `docs/rulings.md` does not carry it.
+- *Done.* Merged main `18f6499fa`, with no conflict.
+  - `guides/restrain.md` § Restrain a formula leads with `a*a*c` near 62.460(2) Å³. § Put a limit
+    on a quantity links to `guide-limit` and `guide-limit-equation` in `limit.md` (PR #2620) and
+    keeps what a bound cannot state, the hinge and the `sigma` table.
+  - `limit.md` links back for a quantity computed from several parameters. `switching/topas.md`
+    says that a limit on one parameter is its `max`.
+  - `reference/parametric.md` loses two sentences that #2620 also wrote. It now says that a
+    linear equation carries `PARAMETRIC_OUT_OF_RANGE` only if it also ends outside.
+  - The release fragment's example is the volume.
+- *Measured* (Windows 11, Python 3.12, `[dev]`, neither jax nor torch).
+  - Restraint, expression, joint, parametric and cross-backend files, slow rows included: 1342
+    passed, 492 skipped, 2 xfailed. The jax and torch rows are among the skips.
+  - Guide, manual, API-surface, skill, help, audit, schema, migration and validation-matrix files,
+    slow rows included: 3261 passed, 1 skipped.
+  - The fast suite: 23738 passed, 642 skipped, 44 xfailed, 0 failed.
+  - CI's lint steps pass with Vale 3.32.0 (CI pins 3.24.0). `tests.reader_output` exits 0.
+  - Main then moved to `0368d95d2` (#2546, #2577, #2622). The branch merges with it cleanly, and on
+    a trial merge the restraint, manual, skill, audit and schema files gave 2597 passed, 24 skipped
+    without the slow rows. The branch does not carry that merge.
+- *Not built.* The printed result still names no restraint, so a loose hinge is silent there. A
+  line for a restraint that does not hold is a separate change.
+- *Next.* Nothing here. Merge #2610 once CI is green.
+
+### 2026-12-24 (2nd session) — five fresh agents tried the formula restraint
+
+Five agents who had only the manual and the skill were given two tasks each: keep a cell
+edge under a limit, or use a cell volume measured elsewhere. The three that chose the new
+restraint wrote it correctly the first time. What tripped them was around it: an error
+message that did not say what to write, and a guide that claimed too much for the
+restraint. Both are fixed. The limit on an edge that an equation sets has a better answer
+than a restraint in most cases, and the guide now says which to reach for first.
+
+- *The trial* (four simulated copper patterns, 300-600 K, and one simulated rutile pattern).
+  - One: `cell.a.max` in a single fit and in a series.
+  - Two: `cell.a.max` under a polynomial equation in a joint fit, and the volume limit as
+    `a.max`, since the cell is cubic.
+  - Three: the restraint in a single fit and a joint one, from TOPAS's penalty.
+  - Four: the restraint on the rutile volume, then `max` on `a600` in
+    `a600*exp(alpha*(T-600))`.
+  - Five: the same re-anchored formula, then the restraint on the volume.
+- *Done.*
+  - A dotted path in a formula had raised `unexpected character '.'`. It now names the path
+    and the fix. The holder of the formula gives the fix (`params.expression.reading`): the
+    `paths` map for a restraint, a variable for a tie in a single or a joint fit, an equation of its
+    own for a `ParametricEquation`, a column name for its `where`, a coefficient for a
+    `PeakEquation`. The GUI's formula box already answered in its own words.
+  - `guides/restrain.md` § Put a limit on a quantity orders a bound, a bound on a variable of
+    the formula, and the restraint. It gives the rule for a hinge's `sigma`.
+  - § Choose sigma says what `sigma` is weighed against. `switching/topas.md` has the
+    one-sided penalty and the double square. The class docstring says a row the model fixes
+    warns and stays. The rows are at `.restraints.rows`.
+  - `SKILL.md` rule 7 routes an outside value with an uncertainty to the restraint.
+- *Measured.*
+  - An edge the data put at 3.6250 Å, limit 3.6215 Å. `max` holds it under a polynomial and
+    under a design basis, and does not under `basis="expression"`, which ends with
+    `PARAMETRIC_OUT_OF_RANGE`.
+  - A linear equation loses its bound too when its starting line crosses the limit, as
+    when each pattern starts at its own fitted edge. The LM driver drops a constraint that
+    is violated at the start (`least_squares`). The same warning reports it. The guide says to
+    start inside, and WP-2156 records the drop. The docstring of
+    `joint._parametric_range_diagnostics` and the code's help entry still say the default driver always holds a linear target.
+  - The hinge at sigma 5e-5, 1e-5 and 1e-6 Å leaves 0.00344, 0.00187 and 0.00001 Å of the
+    0.0035 Å excess. `deviation_over_sigma` is 69, 187 and 10, so it does not separate a
+    limit that held from one that did not. `computed` does.
+  - The rows are weighed without χ² or the esd inflation, and the covariance is multiplied by
+    both after. So `sigma` divided by F = √χ²·inflation combines a pattern and an outside
+    value as two measurements. On the rutile pattern (F = 1.18, 0.0034 and 0.0020 Å³) that gave
+    an esd of 0.00172 Å³, the plain sigma gave 0.00194, and the weighted mean's own is 0.00172.
+    `test_a_sigma_over_the_esds_own_scaling_combines_two_measurements` holds it at F near 2.
+- *Not built.* `print(result)` and the summary name no restraint, so a loose hinge is silent
+  there. One line, `restraints: 1 row, restraints.0 0.00344 past its target (69 sigma)`, with no
+  threshold, would show it. No diagnostic code: WP-2005 removed `RESTRAINT_TENSION`.
+- *Merged* main `652a88196` with #1725's work in `joint.py` and `refine.py`, and
+  `c3626286e` (#2606) after the suites, which changes `refine.py` beside this work.
+- *Suites* (Windows 11, Python 3.12, `[dev]`, neither jax nor torch). The joint,
+  multi-pattern, project, sequential, backend, cross-backend and restraint files, slow rows included: 1011 passed, 380 skipped, 2 xfailed. The fast
+  suite: 22690 passed, 642 skipped, 45 xfailed, 2 failed. Both failures were the feature registry
+  missing the new theory heading. It is added, and the registry, docs and manual tests pass. The whole suite was not run
+  again. After #2606 the restraint, joint, Pawley-beside-Rietveld, audit and registry files gave
+  1763 passed, 1 skipped. CI runs the rest.
+  `tests.reader_output` exits 0.
+- *Beside it.* WP-2156 (whether a formula target's bound is held) and WP-2422 (a guide on
+  limiting a parameter) take the rest of the trial. The new guide section covers part of 2422's
+  task.
+- *Next.* Merge #2610. The entry below has the ruling on its three questions.
+
+### 2026-12-24 — a restraint can be a formula, and the WP closes
+
+A restraint can now be a formula of any parameters, in a single fit and in a joint
+one. A person can say "this cell edge should not pass 9.40 Å" about an edge that an
+equation of temperature sets, and every pattern of the
+ramp then stays near that limit (a bound is often the better way: the entry above). Other programs call this a penalty. The answer was
+checked where it is known by hand, and a fit that declares none is unchanged. Yue
+approved the class name, how a formula names a parameter, and the stored form.
+
+- *Done.* Task 6. `ExpressionRestraint(expression, paths, target, sigma, weight, label)`
+  is a second kind on `Structure.restraints`, beside `LinearRestraint`. A name of the
+  formula is a key of `paths`, or else the variable `vars.<name>`. It compiles to one
+  row in the soft-restraint block (`model.restraints._Formula`), so its placement in a
+  joint fit is `_joint_restraint_shared`'s unchanged: once when every path is shared,
+  otherwise per pattern with `√w_h`, scaled by c_w. The value is `Expression.evaluate`
+  on every backend, and the numpy column is `Expression.gradient`.
+  `RestraintRow.kind` gains `"expression"`.
+- *Also changed, found on the way.*
+  - `refine._refuse_unreadable_rows` asks the three kinds that name entries, before a
+    stage runs, whether the fit has them. A `ValueRestraint` with a mistyped path had
+    raised a bare `KeyError` from inside the first stage.
+  - `JointRefinement(variables=)` accepts a variable that only a restraint reads. It had
+    been refused as "a column with no gradient". So `a - mu`, with `mu` refined, holds
+    each pattern's edge softly to one refined mean.
+  - A joint fit's report reads each restraint at the values the solve held it at,
+    chosen per restraint (`summarise_restraints(held_once=)`, which replaces
+    `_held_restraint_values`). This closes the 2026-12-20 gotcha: a row held once and a
+    row each pattern holds can now read the same size coefficient.
+- *What verifies it* (`tests/test_expression_restraint.py`). p·q = 6 and p − q = 1 land
+  on (3, 2). Two rows on one variable give their weighted mean. A row on a³ moves a
+  cell edge to the root of the data's quadratic plus the row's. A formula that is a
+  sum equals `LinearRestraint`. A shared row pulls the ramp's slope 2.0 of its esds,
+  where counting it in each of the four patterns would give 3.2. The hinge holds the
+  one pattern over the limit within 2 × 10⁻⁵ Å of it. `test_cross_backend.py` gains the
+  `toy_formula` state and a joint case.
+- *Settled by Claude, with a blind check of seven calls* (`docs/rulings.md` step 3).
+  - The row is squared, with a σ and a target of 0, as every sibling and GSAS-II have
+    it. TOPAS adds its `penalty` unsquared, and the manual's TOPAS page says how to
+    convert one.
+  - A row that reads only values the model fixes warns and stays, for all three kinds.
+    The checker picked silence, as the siblings had. The author's first pick was a
+    refusal, and the checker's case against it holds: one script may carry a row
+    through a cubic parent and its lower-symmetry child. A warning keeps that case
+    and still tells the person who mistyped, as `RESTRAINT_ON_FIXED_BODY_GEOMETRY` does.
+  - The formula reads no pattern coordinate, since no case needs one. The refusal says so.
+- *Ruled by Yue, 2026-12-24: "2610: A."* Option A of the PR's question is the design as built,
+  and covers all three points. The checker had picked the same answer on each and sent them to him.
+  1. The name `ExpressionRestraint`, and `paths` for its map. "Restraint" is the
+     literature's term. The qualifier has no standard.
+  2. The map itself. The 2026-11-07 ruling on `tie(expression=)` (WP-2118) lets a
+     formula read variables only, and leaves a map for later if a case needs one. This
+     is the case: an equation's target cannot be tied to a variable. Without the map the
+     person repeats the equation in one restraint per pattern, its temperature typed in.
+  3. The stored form, additive under schema 0.64, which no release has written.
+- *Review.* `/code-review high --fix` found one thing, fixed: a joint fit refused a
+  variable that only a `ValueRestraint` reads (`_restrained_variables`).
+- *Generality.* No `_audit.py` change: no code, threshold, default or automatic action
+  was added. The judge was not dispatched.
+- *Skill.* One line in `surprises.md` 8.19: the class, and that its row is squared.
+- *Measured* (Windows 11, Python 3.12, `[dev]`, neither jax nor torch,
+  main `e4e580e5f` merged). The restraint, expression, joint-solver and cross-backend
+  files, slow rows included: 628 passed, 298 skipped, 2 xfailed. The jax and torch rows
+  are among the skips. `tests.reader_output` exits 0. The entry above has the
+  fast suite.
+- *Moved.* [1816](1816-a-body-keeps-its-declared-bonds.md) § Inherited takes the two
+  leftovers: `JointRefinement.check_rigid_bodies`, which waited on this WP, and the
+  per-pattern search for new contacts of the 2026-11-24 entry. WP-2029's note on where
+  the origin rows sit asked for nothing: the soft rows took their own stripe.
+- *Next.* Nothing here. WP-1816 owns what is left, and WPs 1962 and 1963 can reuse the
+  row block.
 
 ### 2026-12-20 (2nd session) — #1492's round-1 follow-ups merged as PR #2234
 

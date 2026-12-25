@@ -45,6 +45,7 @@ import rietx as rx
 import rietx.report.distortion as RD
 from rietx.crystallography.magnetic.isotropy import distortion_candidates
 from rietx.crystallography.representation import distortion as D
+from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.report import (
     DistortionAmplitudeChange,
     DistortionBlockTest,
@@ -54,9 +55,12 @@ from rietx.report import (
     DistortionUntested,
     compare_freed,
 )
-from rietx.schemas.structure import Structure
+from rietx.schemas.plan import CLOSING_WINDOW_TOL
+from rietx.schemas.structure import Structure, ValueRestraint
+from rietx.strategy.fraction_profile import data_chi2
 from rietx.strategy.magnetic import SOLVE_TIE_DELTA_BIC
 from tests import test_distortion_totals as T
+from tests.test_tof_refine import bank
 
 P_ = rx.Parameter
 AMP = "phases.0.distortion_modes.modes.{}.amplitude"
@@ -269,6 +273,191 @@ def test_each_row_copies_compare_freeds_statuses_and_each_results_last_shift(
 
 
 # --------------------------------------------------------------------------
+# 1b. a refit runs under the settings of the fit it is read against
+# --------------------------------------------------------------------------
+
+@functools.cache
+def srtio3_null():
+    """(statement, instrument, pattern) of SrTiO₃'s I 4/m c m child with no tilt in the truth."""
+    unseeded, seeded, inst, tt = family("S_R")
+    y = T.predict(unseeded.phase, inst, tt)
+    sigma = np.sqrt(np.maximum(y, 1.0))
+    z = np.random.default_rng([901, 1]).normal(size=len(tt))
+    return seeded, inst, rx.PatternData(two_theta=tt.tolist(), intensity=(y + sigma * z).tolist(),
+                                        sigma=sigma.tolist())
+
+
+def _null_ref():
+    seeded, inst, data = srtio3_null()
+    ref = rx.Refinement(Structure(phases=[seeded.phase]), inst.model_copy(deep=True), history=False)
+    for path, source, coeff, _ in seeded.biso_ties:
+        ref.tie(path, {source: coeff})
+    return ref, data
+
+
+_WIDER = {"window_slack_deg": 0.5}
+
+
+@SYN
+@pytest.mark.parametrize("last, closing, by_stage", [
+    ({}, None, False), (_WIDER, None, False), ({}, CLOSING_WINDOW_TOL, False),
+    (_WIDER, None, True), ({}, CLOSING_WINDOW_TOL, True)],
+    ids=["default", "slack", "closing", "run_stage-slack", "run_stage-closing"])
+def test_a_block_that_is_not_there_costs_its_charge_whatever_windows_the_fit_used(
+        last, closing, by_stage):
+    """The truth has no tilt, so holding its one mode at 0 loses nothing: ΔBIC is minus
+    ln N_eff plus a χ²₁ draw, below 0 on any windows.
+
+    Revert: a refit on the default windows read against a fit on wider ones counts the
+    peak tails between the two as the tilt's (+38 for the slack, +110 for the closing
+    stage).  The default case is the one no revert moves.
+    """
+    ref, data = _null_ref()
+    stages = [rx.Stage("scale", ["phases.0.scale", "instrument.background.*"]),
+              rx.Stage("all", FREE, **last)]
+    if by_stage:
+        ref.fit(data, plan=rx.RefinementPlan(stages=stages[:1]), telemetry=False)
+        ref.run_stage(data, stages[1], window_area_tol=closing, telemetry=False)
+    else:
+        ref.fit(data, plan=rx.RefinementPlan(stages=stages, closing_window_tol=closing),
+                telemetry=False)
+    out = ref.distortion_block_tests(data, reduced_retest=False)
+    (row,) = out.tests
+    assert (row.m, row.status_full, row.status_restricted) == (1, "converged", "converged")
+    assert row.delta_bic < 0.0
+    assert row.lambda_p > 0.05
+
+
+@SYN
+@pytest.mark.parametrize("last, plan, limits", [
+    ({}, {}, None), ({"window_slack_deg": 0.1}, {}, None), (_WIDER, {}, None),
+    ({}, {"closing_window_tol": CLOSING_WINDOW_TOL}, None), ({}, {}, (30.0, 100.0))],
+    ids=["default", "narrow-slack", "slack", "closing", "range"])
+def test_a_refit_that_frees_nothing_reads_the_fits_own_chi2(last, plan, limits):
+    """Nothing moves, so any difference is in how the two are measured (what
+    ``tests/test_refit_settings.py`` asks of the package's other refits).
+
+    Revert: a refit on the default windows misses the fit's χ² in all but the first
+    and last cases.
+    """
+    ref, data = _null_ref()
+    stage = rx.Stage("all", FREE, **last)
+    fit = ref.fit(data, plan=rx.RefinementPlan(stages=[stage], **plan),
+                  two_theta_limits=limits, telemetry=False).statistics
+    at = RD._fit_one_stage(ref._trial(record=False), data, [], mode="rietveld", limits=limits,
+                           name="still").statistics
+    assert at.n_points == fit.n_points
+    # nothing is free, so the reduced value has another denominator
+    assert data_chi2(at) == pytest.approx(data_chi2(fit), rel=1e-12)
+
+
+@SYN
+@pytest.mark.parametrize("early", [{"max_iter": 2}, {"ftol": 1e-2}], ids=["capped", "coarse"])
+def test_a_fit_stopped_early_does_not_stop_its_refits_there(early):
+    """A fit stopped at two iterations or on a coarse ``ftol`` is what a restart exists
+    to finish, so neither stop is the refit's.
+
+    Revert: with the fit's ``ftol`` in the refits, this file's C3_c2 child took 23
+    restarts for 1 and ended 14 higher in χ².
+    """
+    ref, data = _null_ref()
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", FREE, **early)]),
+            telemetry=False)
+    refit = RD._fit_one_stage(ref._trial(record=False), data, FREE, mode="rietveld",
+                              limits=None, name="again")
+    assert (refit.status, refit.stages[-1].ftol) == ("converged", None)
+    row = ref.distortion_block_tests(data, reduced_retest=False).tests[0]
+    assert (row.status_restricted, row.chi2_ordered) == ("converged", True)
+
+
+@SYN
+def test_a_banks_coarse_lorentz_windows_do_not_reach_the_refits():
+    """On a time-of-flight bank a stage's ``lorentz_window_tol`` shapes the solve and never the
+    χ², which is read on the full windows.  The fit stops 134 above its minimum, and a restart
+    has to find that.
+
+    Revert: with the fit's tolerance in the refits there is no restart, and the row read
+    against the unfinished fit has Λ's p at 0.006 for a tilt that is not there.
+    """
+    unseeded, seeded, _, _ = family("S_R")
+    inst = bank(gam1=5.0)
+    inst.background.coefficients[0].value = 100.0
+    background = [f"instrument.background.c{i}" for i in range(4)]
+    tof = np.arange(11000.0, 34000.0, 8.0)
+
+    def pattern(y, **kw):
+        return rx.PatternData(intensity_basis="density", tof=tof.tolist(),
+                              intensity=np.asarray(y).tolist(), **kw)
+
+    truth = Structure(phases=[unseeded.phase.model_copy(deep=True)])
+    scale = truth.phases[0].scale
+    for _ in range(2):                              # the second pass predicts at 20 000 counts
+        y = np.asarray(rx.Refinement(truth, inst.model_copy(deep=True),
+                                     history=False).predict(pattern(np.ones_like(tof))))
+        scale.value *= 20000.0 / (y.max() - 100.0)
+    sigma = np.sqrt(np.maximum(y, 1.0))
+    z = np.random.default_rng([77, 6]).normal(size=len(tof))
+    data = pattern(y + sigma * z, sigma=sigma.tolist())
+    child = seeded.phase.model_copy(deep=True)
+    child.scale.value = scale.value
+    ref = rx.Refinement(Structure(phases=[child]), inst, history=False)
+    for path, source, coeff, _ in seeded.biso_ties:
+        ref.tie(path, {source: coeff})
+    free = ["phases.0.scale", *background, "phases.0.cell.*", "phases.0.atoms.*.biso",
+            "phases.0.distortion_modes.modes.*.amplitude",
+            "instrument.source.profile_tof.sig1", "instrument.source.profile_tof.gam1"]
+    fit = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.0.scale", *background]),
+        rx.Stage("all", free, lorentz_window_tol=1e-2)]), telemetry=False).statistics
+    out = ref.distortion_block_tests(data, reduced_retest=False)
+    (row,) = out.tests
+    assert len(out.restarts) >= 1
+    assert row.chi2_full < data_chi2(fit) - 50.0
+    assert row.lambda_p > 0.05
+
+
+@SYN
+def test_a_restraint_the_fit_left_out_does_not_pull_its_refits():
+    """The last stage ran at ``restraint_weight_scale=0``, so its refits do too.
+
+    Revert: at full weight the refit is pulled off the fit's answer, and the loss reads
+    ΔBIC +74 for a tilt that is not there.
+    """
+    ref, data = _null_ref()
+    biso = next(p for p in ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", FREE)]),
+                                   telemetry=False).parameters
+                if p.vary and p.path.endswith("biso"))
+    ref, data = _null_ref()
+    ref.structure.phases[0].restraints = [
+        ValueRestraint(path=biso.path, target=biso.value + 0.3, sigma=0.01)]
+    ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.0.scale", "instrument.background.*"]),
+        rx.Stage("all", FREE, restraint_weight_scale=0.0)]), telemetry=False)
+    (row,) = ref.distortion_block_tests(data, reduced_retest=False).tests
+    assert row.delta_bic < 0.0
+    assert row.lambda_p > 0.05
+
+
+@SYN
+def test_the_refits_keep_the_mode_of_the_fit_being_tested():
+    """A Le Bail fit cancelled after the Rietveld one leaves its mode on the refinement
+    and no result.
+
+    Revert: a refit in the refinement's own mode raises here, since Le Bail draws no
+    amplitude to hold.
+    """
+    ref, data = _null_ref()
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", FREE)]), telemetry=False)
+    before = ref.distortion_block_tests(data, reduced_retest=False).tests[0]
+    token = CancelToken()
+    token.cancel()
+    with pytest.raises(RefinementCancelled):
+        ref.fit(data, mode="lebail", plan="profile_only", cancel=token, telemetry=False)
+    after = ref.distortion_block_tests(data, reduced_retest=False).tests[0]
+    assert after.delta_bic == before.delta_bic
+
+
+# --------------------------------------------------------------------------
 # 2. pre-restart rows and the restart record
 # --------------------------------------------------------------------------
 
@@ -469,6 +658,11 @@ def test_the_retest_selector_reads_delta_bic_at_or_below_zero_and_p_at_or_above_
     plan = RD._retest_plan([_row("A", -1.0, 0.5)], {0: [K["A"], K["B"]]},
                            {0: [K["A"], K["B"]]})
     assert plan == [(0, K["A"], [K["A"], K["B"]], True)]
+    # an undefined ΔBIC neither triggers a retest nor makes a member
+    assert RD._retest_plan([_row("A", None, 0.5)], {0: [K["A"]]}, {0: [K["A"]]}) == []
+    plan = RD._retest_plan([_row("A", -1.0, 0.5), _row("D", None, 0.0)],
+                           {0: [K["A"], K["D"]]}, {0: [K["A"], K["D"]]})
+    assert plan == [(0, K["A"], [K["A"]], False)]
     # a held set of several blocks never triggers it
     union = _row("A", -5.0, 0.9).model_copy(update={"held": [K["A"], K["B"]]})
     assert RD._retest_plan([union], {0: [K["A"], K["B"]]}, {0: [K["A"], K["B"]]}) == []

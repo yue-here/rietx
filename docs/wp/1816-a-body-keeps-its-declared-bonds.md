@@ -138,6 +138,18 @@ bonds across these images.
 
 ### Inherited
 
+- **2026-12-24, from WP-1995's close: two joint-fit leftovers about bodies and
+  contacts, neither this WP's acceptance.** No other open WP owns them.
+  (1) `JointRefinement.check_rigid_bodies` raises `NotImplementedError`, because the
+  check refits each body against a released arm held by restraints
+  (`report/body_misfit.py`), and a joint fit refused restraints when WP-2332 wrote it.
+  A joint fit takes them now, so the verb can be built. The refusal, its test
+  (`test_the_body_verbs_a_joint_fit_lacks_are_refused_by_name`) and
+  `reference/joint.md` § Rigid bodies change with it.
+  (2) The stale anti-bump search and the body-contact check read pattern 0's copy of
+  the structure only. With per-pattern coordinates, a contact that forms in a later
+  pattern alone is not reported. Build it when a case reaches it.
+
 - **2026-12-06, from WP-1515's close (first from WP-1809, closed, PR #1287): a
   radii-backed default for the anti-bump minimum, a later convenience and not
   this WP's acceptance.** The maintainer ruled on 2026-11-01 that

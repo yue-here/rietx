@@ -34,6 +34,13 @@ is the species rietx computes
 written ``Cu1+``, and an ion the table lacks is written as the neutral atom
 with ``_atom_type_description`` saying so, the one channel a file has for it.
 
+**The parent, for a nuclear child**: ``_parent_space_group.name_H-M_alt`` and
+``.child_transform_Pp_abc``, for a phase with no moment that holds
+``Phase.parent_cell`` or a displacive child's record of its parent.  Such a
+phase carries no magnetic half where its grey group is its space group and time
+reversal, and :mod:`rietx.crystallography.parent_record` says what is written
+and how it is read back.
+
 **What wrote it**: ``_audit_creation_date``, ``_audit_creation_method`` and
 the ``_audit_conform`` loop naming the dictionaries and versions the tags were
 checked against (``tests/test_cif_registry.py``), with no location item since
@@ -471,7 +478,9 @@ def write_structure_block(block, phase, *, kind: str = "structure",
     chemistry (formula, Z, Mr, density, the ``_atom_type`` loop): a Le Bail or
     Pawley phase's atoms are a scaffold, and ``C8`` from its dummy carbon is a
     fiction (``refine._symmetry_silence_diagnostics``), so its sites are
-    marked ``_atom_site_calc_flag dum`` instead.  ``cell_volume_su`` is the
+    marked ``_atom_site_calc_flag dum`` instead.  A phase that states a cell
+    and no atoms (``is_scaffold_phase``) gets no site loop at all, under any
+    ``composition``: its one atom is a placeholder.  ``cell_volume_su`` is the
     volume's esd through the cell covariance
     (:func:`~rietx.model.geometry.cell_volumes`), which a refinement has and a
     structure does not (decision 6).  ``dispersion`` maps each site's species to
@@ -480,20 +489,27 @@ def write_structure_block(block, phase, *, kind: str = "structure",
     paths below the phase (``cell.a``, ``atoms.3.x``), each written with ``?``
     in its su item (WP-2219, :func:`_undetermined_su`).  A
     magnetic phase adds the magCIF half (:mod:`rietx.crystallography.magcif`)
-    and ``cif_mag.dic``.  The module docstring says what is written and why;
+    and ``cif_mag.dic``, and a nuclear child its parent's two items
+    (:mod:`rietx.crystallography.parent_record`) and that dictionary.  The module docstring says what is written and why;
     the references are there.
     """
     from ..._about import DIST_NAME
-    from ...crystallography import magcif
+    from ...crystallography import magcif, parent_record
     from ...optimize.qpa import phase_zmv
     from ...refine import _VERSION
+    from ...schemas.structure import is_scaffold_phase
 
+    sited = not is_scaffold_phase(phase)
+    composition = composition and sited
     if kind not in BLOCK_KINDS:
         raise ValueError(f"kind={kind!r}: expected one of {BLOCK_KINDS}")
     # every value is formatted before the first is set, so a refusal leaves
     # the block, and the file, unwritten
+    nuclear = parent_record.is_nuclear(phase)
+    parent = ([(tag, text(tag, value)) for tag, value in parent_record.parent_items(phase)]
+              if nuclear else [])
     dictionaries = [CORE_DICTIONARY, *([POWDER_DICTIONARY] if kind == "refinement" else []),
-                    *([MAGNETIC_DICTIONARY] if phase.magnetic_symmetry is not None else [])]
+                    *([MAGNETIC_DICTIONARY] if parent or not nuclear else [])]
     pairs = [
         ("_audit_creation_date", text("_audit_creation_date", created or _today())),
         ("_audit_creation_method",
@@ -585,7 +601,7 @@ def write_structure_block(block, phase, *, kind: str = "structure",
     loop = block.init_loop("_audit_conform_", ["dict_name", "dict_version"])
     for row in conform:
         loop.add_row(row)
-    for tag, value in [*chemistry, *cell, *after_cell, *symmetry]:
+    for tag, value in [*chemistry, *cell, *after_cell, *symmetry, *parent]:
         block.set_pair(tag, value)
     ops = block.init_loop("_space_group_symop_", ["id", "operation_xyz"])
     for idx, triplet in enumerate(triplets):
@@ -597,14 +613,19 @@ def write_structure_block(block, phase, *, kind: str = "structure",
                               "scat_dispersion_source"] if anomalous else [])])
         for row in type_rows:
             tloop.add_row(row)
-    write_sites(block, columns, rows, aniso, u_columns)
+    if sited:
+        write_sites(block, columns, rows, aniso, u_columns)
     # The magnetic half, when the phase carries one: the operator and centring
     # loops, the BNS/OG metadata and the moments with their esds
     # (``crystallography.magcif``).  Not the parent record yet: a supercell
     # phase is written as a k = 0 structure in its own cell, and
     # ``MagneticSymmetry.parent`` does not survive the file
     # (``test_a_magnetic_supercell_phase_round_trips_in_its_own_cell``).
-    magcif.write_magnetic_block(block, phase, magnitude_esds=moment_magnitude_esds)
+    # A phase with no moment whose group is its space group and time reversal
+    # makes no magnetic statement, so a displacive child stated in its own group
+    # leaves the half out and names its parent above (#2466).
+    if not nuclear:
+        magcif.write_magnetic_block(block, phase, magnitude_esds=moment_magnitude_esds)
 
 
 def structure_document(structure, *, created: str | None = None) -> gemmi.cif.Document:

@@ -10,7 +10,9 @@ number as a black-box cross-check.  Fixtures are COD files under
 
 from __future__ import annotations
 
+import ast
 import itertools
+import re
 from fractions import Fraction
 
 import gemmi
@@ -27,7 +29,9 @@ from rietx.crystallography.symmetry import (
     restate_in_hexagonal_axes,
 )
 from rietx.indexing.reduce import reduce_cell
+from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
+from rietx.schemas.instrument import Instrument
 from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure
 
 DATA = __import__("pathlib").Path(__file__).parent / "data"
@@ -228,6 +232,233 @@ def test_change_basis_reproduces_restate_in_hexagonal_axes():
     for a, b in zip(ours.atoms, restated.atoms):
         d = (np.array([a.x.value, a.y.value, a.z.value]) - [b.x.value, b.y.value, b.z.value] + 0.5) % 1 - 0.5
         assert np.max(np.abs(d)) < 1e-12
+
+
+# ---- the refine settings (WP-2341, #2574)
+
+CELL = ("a", "b", "c", "alpha", "beta", "gamma")
+U_IJ = ("u11", "u22", "u33", "u12", "u13", "u23")
+SWAP_AC = ((0, 0, 1), (0, -1, 0), (1, 0, 0))
+MIX_AC = ((1, 0, 1), (0, 1, 0), (0, 0, 1))
+RUTILE = ("P 42/m n m", (4.594, 4.594, 2.959, 90, 90, 90),
+          [("Ti", (0, 0, 0)), ("O", (0.305, 0.305, 0))])
+
+
+def _set_all(phase, setting):
+    """Every parameter of a monoclinic cell and of atoms on general positions, at ``setting``."""
+    for name in ("a", "b", "c", "beta"):
+        getattr(phase.cell, name).vary = setting
+    for atom in phase.atoms:
+        for owner, names in ((atom, ("x", "y", "z", "occ", "biso")), (atom.aniso, U_IJ)):
+            for name in names:
+                getattr(owner, name).vary = setting
+    return phase
+
+
+def _table(phase):
+    return ParameterTable(Structure(phases=[phase]), Instrument.constant_wavelength_neutron(1.5))
+
+
+def _settings(phase):
+    """Every row a setting can act on, by its setting, as the fit reads it."""
+    table = _table(phase)
+    return {e.path: table.setting(e.path) for e in table.entries
+            if e.path.startswith(("phases.0.cell.", "phases.0.atoms."))
+            and e.tie is None and not e.locked}
+
+
+@pytest.mark.parametrize("setting", [None, False, True])
+@pytest.mark.parametrize("move", [
+    lambda ph: S.change_basis(ph, np.eye(3)),
+    lambda ph: S.change_basis(ph, SWAP_AC),
+    lambda ph: S.change_basis(ph, MIX_AC),
+    lambda ph: S.standard_setting(ph).phase,
+], ids=["identity", "relabelled", "mixed", "standard"])
+def test_a_change_of_basis_carries_the_refine_setting(move, setting):
+    """An undecided parameter stays the plan's, a fixed one stays fixed, one set to refine
+    stays so: cell, coordinates, B, occupancy and U^ij.  All came back fixed, bar B and
+    the occupancy, so no plan refined an undecided cell (#2574)."""
+    old = _set_all(_phase("P 1 21/c 1", MONO, GENERAL, aniso=True), setting)
+    before, after = _settings(old), _settings(move(old))
+    assert len(after) == len(before) and set(after.values()) == {setting}
+
+
+def test_a_mixed_cell_fixes_what_the_fixed_edge_is_mixed_with():
+    """a′ = a, c′ = a + c: with c fixed, a, c and β share one setting.  b is on its own."""
+    old = _phase("P 1 21/c 1", MONO, GENERAL)
+    old.cell.c.vary = False
+    old.cell.b.vary = True
+    old.atoms[0].x.vary = False
+    old.atoms[1].z.vary = True
+    new = S.change_basis(old, MIX_AC)
+    assert {n: getattr(new.cell, n).vary for n in ("a", "b", "c", "beta")} == {
+        "a": False, "b": True, "c": False, "beta": False}
+    assert [(a.x.vary, a.y.vary, a.z.vary) for a in new.atoms] == [
+        (False, None, False), (True, None, True), (None, None, None)]
+    # an axis swap mixes nothing, so each setting goes with its edge
+    swapped = S.change_basis(old, SWAP_AC)
+    assert (swapped.cell.a.vary, swapped.cell.b.vary, swapped.cell.c.vary) == (False, True, None)
+
+
+def test_a_bound_on_the_cell_goes_with_its_axis():
+    """An undecided edge is refined after the move, so the caller's box has to come too."""
+    old = _phase("P 1 21/c 1", MONO, GENERAL)
+    old.cell.a = Parameter(value=MONO[0], min=MONO[0], max=5.4)        # on its bound
+    old.cell.beta = Parameter(value=MONO[4], min=100.0, max=110.0)
+
+    def boxes(phase):
+        Phase.model_validate_json(phase.model_dump_json())              # value inside its box
+        return {n: (getattr(phase.cell, n).min, getattr(phase.cell, n).max) for n in ("a", "c", "beta")}
+
+    free = (-np.inf, np.inf)
+    assert boxes(S.change_basis(old, np.eye(3))) == {"a": (MONO[0], 5.4), "c": free, "beta": (100.0, 110.0)}
+    # a, c swapped with b reversed: β is unchanged.  2a: twice the box.  −a, −b, c: 180° − β
+    assert boxes(S.change_basis(old, SWAP_AC)) == {"a": free, "c": (MONO[0], 5.4), "beta": (100.0, 110.0)}
+    assert boxes(S.change_basis(old, _stretched(0, 2)))["a"] == (2 * MONO[0], 10.8)
+    assert boxes(S.change_basis(old, ((-1, 0, 0), (0, -1, 0), (0, 0, 1))))["beta"] == (70.0, 80.0)
+    # c′ = a + c: a′ is still a, and nothing bounds c′ or β′
+    assert boxes(S.change_basis(old, MIX_AC)) == {"a": (MONO[0], 5.4), "c": free, "beta": free}
+    # a cubic b and c follow a, whatever their own boxes say
+    cubic = _phase("P m -3 m", (4.0, 4.0, 4.0, 90, 90, 90), [("Fe", (0, 0, 0))])
+    cubic.cell.a = Parameter(value=4.0, min=3.9, max=4.1)
+    turned = S.change_basis(cubic, ((0, 0, 1), (1, 0, 0), (0, 1, 0)))
+    assert (turned.cell.a.min, turned.cell.a.max) == (3.9, 4.1)
+
+
+A_UNIQUE = ((0, 1, 0), (0, 0, 1), (1, 0, 0))        # tetragonal, four-fold axis along a: no table has it
+
+
+@pytest.mark.parametrize("edge, held", [("a", {"c"}), ("b", {"a"}), ("c", {"a"})])
+def test_a_fix_or_bound_on_either_tied_edge_reaches_the_one_the_fit_reads(edge, held):
+    """P 4/m m m with b = c, given as operations: c alone fixed came back as b fixed, which
+    ParameterTable never reads, since b follows a.  So a was free (review of #2597)."""
+    old = S.change_basis(_phase("P 4/m m m", (4.0, 4.0, 6.0, 90, 90, 90), [("Fe", (0.2, 0.2, 0.3))]),
+                         A_UNIQUE)
+    with pytest.raises(ValueError):
+        _table(old)
+    value = getattr(old.cell, edge).value
+    setattr(old.cell, edge, Parameter(value=value, vary=False, min=value - 0.1, max=value + 0.1))
+    new = S.standard_setting(old).phase
+    assert new.space_group == "P 4/m m m"
+    assert {n for n in "ac" if _settings(new)[f"phases.0.cell.{n}"] is False} == held
+    assert {n for n in "ac" if np.isfinite(getattr(new.cell, n).max)} == held
+
+
+def test_a_bound_reaches_a_tied_edge_that_mixes_the_old_ones():
+    """a′ = a + b, b′ = −a of a hexagonal cell: a′ is as long as a, and it is the edge the fit
+    reads, so the box on a is its box.  It landed on b′ alone (review of #2597)."""
+    old = _phase("P 63/m m c", (3.2, 3.2, 5.2, 90, 90, 120), [("Mg", (1 / 3, 2 / 3, 0.25))])
+    old.cell.a = Parameter(value=3.2, min=3.2, max=3.3)                 # on its bound
+    new = S.change_basis(old, ((1, -1, 0), (1, 0, 0), (0, 0, 1)))
+    Phase.model_validate_json(new.model_dump_json())                    # value inside its box
+    assert (new.cell.a.min, new.cell.a.max) == (new.cell.b.min, new.cell.b.max) == (3.2, 3.3)
+    assert not np.isfinite(new.cell.c.max)
+    # a true mix, no edge of the new cell along an old one, still drops the box
+    mixed = _phase("C 4 2 2", (5.0, 5.0, 7.0, 90, 90, 90), [("Fe", (0.1, 0.2, 0.3))])
+    mixed.cell.a = Parameter(value=5.0, min=4.9, max=5.1)
+    assert not np.isfinite(S.standard_setting(mixed).phase.cell.a.max)
+
+
+def test_the_boxes_of_a_tied_set_intersect():
+    """Two boxes on one length: the tighter of each side, and never an inverted box."""
+    def shared(**boxes):
+        settings = dict.fromkeys(CELL)
+        S._shared_by_ties(settings, boxes, {"b": "a", "c": "a"})
+        return boxes
+    assert shared(b=(3.9, 4.2), c=(3.8, 4.1)) == dict.fromkeys("abc", (3.9, 4.1))
+    assert shared() == {}
+    up = np.nextafter(4.0, 5.0)                 # equal values, one rounding apart, each on its bound
+    assert shared(a=(up, 4.1), b=(3.9, 4.0))["a"] == (4.0, up)
+
+
+def test_a_flag_on_what_symmetry_fixes_is_not_read():
+    """A tied edge and a fixed angle or coordinate never move, so their flags fix nothing else:
+    ParameterTable reads a on a tetragonal cell and ignores b (WP-2341)."""
+    old = _phase(*RUTILE)
+    for name in ("b", "alpha", "beta", "gamma"):
+        getattr(old.cell, name).vary = False
+    old.atoms[1].z.vary = False                             # z = 0 on (x, x, 0)
+    cyclic = ((0, 0, 1), (1, 0, 0), (0, 1, 0))
+    for P in (np.eye(3), ((0, 1, 0), (-1, 0, 0), (0, 0, 1)), ((1, 1, 0), (-1, 1, 0), (0, 0, 1))):
+        assert set(_settings(S.change_basis(old, P)).values()) == {None}, P
+    assert S.change_basis(old, cyclic).atoms[1].z.vary is None      # old y
+    old.cell.a.vary = False
+    settings = _settings(S.change_basis(old, np.eye(3)))
+    assert (settings["phases.0.cell.a"], settings["phases.0.cell.c"]) == (False, None)
+
+
+@pytest.mark.parametrize("symbol, cell, sites", [
+    ("P -1", (5.1, 6.2, 7.3, 81.0, 97.0, 104.0), GENERAL),
+    ("P 1 21/c 1", MONO, [*GENERAL, ("Ca", (0, 0, 0))]),
+    RUTILE,
+    ("R -3 c:H", (5.0355, 5.0355, 13.7471, 90, 90, 120), [("Fe", (0, 0, 0.3553)), ("O", (0.3059, 0, 0.25))]),
+])
+def test_nothing_the_caller_fixed_moves_in_the_new_axes(symbol, cell, sites):
+    """Every parameter the new phase leaves free, moved at random and carried back to the old
+    axes: a coordinate or cell parameter fixed on the original has not moved."""
+    rng = np.random.default_rng(2574)
+    moves = [np.eye(3), SWAP_AC, MIX_AC, ((1, 1, 0), (0, 1, 0), (0, 0, 1)),
+             ((1, 0, 0), (1, 1, 0), (1, 1, 1)), ((0, 1, 0), (0, 0, 1), (1, 0, 0)), _gemmi_r_to_h()]
+    checked = moved = 0
+    for P, _ in itertools.product(moves, range(12)):
+        old = _phase(symbol, cell, sites)
+        for owner, names in [(old.cell, CELL), *((a, "xyz") for a in old.atoms)]:
+            for name in names:
+                getattr(owner, name).vary = [None, None, False][rng.integers(3)]
+        try:
+            new = S.change_basis(old, P, allow_inversion=True)
+            table = _table(new)
+        except ValueError:                  # not a lattice of the group, or axes no table has
+            continue
+        table.set_vary(["phases.0.cell.*", "phases.0.atoms.*"], True)
+        theta = table.x0()
+        start, end = (table.decode(theta + step) for step in (0.0, 1e-3 * rng.uniform(0.5, 1.0, theta.size)))
+        Pf = np.array([[float(x) for x in row] for row in S._mat(P)])
+        Q = np.linalg.inv(Pf)
+
+        def back(values):
+            G = Q.T @ _metric([values[f"phases.0.cell.{n}"] for n in CELL]) @ Q
+            d = np.sqrt(np.diag(G))
+            six = [*d, *(np.degrees(np.arccos(G[m, n] / d[m] / d[n])) for m, n in ((1, 2), (0, 2), (0, 1)))]
+            xyz = [Pf @ [values[f"phases.0.atoms.{j}.{c}"] for c in "xyz"] for j in range(len(sites))]
+            return {**{f"phases.0.cell.{n}": v for n, v in zip(CELL, six)},
+                    **{f"phases.0.atoms.{j}.{c}": v for j, x in enumerate(xyz) for c, v in zip("xyz", x)}}
+
+        was, now = back(start), back(end)
+        reference = _table(old)
+        for row, value in was.items():
+            source = reference.entries[reference._paths[row]]
+            if source.held:                 # a cell parameter the caller fixed
+                assert now[row] == pytest.approx(value, abs=1e-9), (P, row)
+                checked += 1
+            elif source.tie is not None and ".atoms." in row and all(
+                    reference.setting(p) is False for p, _ in source.tie.terms):
+                assert now[row] == pytest.approx(value, abs=1e-12), (P, row)
+                checked += 1
+            moved += abs(now[row] - value) > 1e-6
+    assert checked > 10 and moved > 10
+
+
+def test_an_undecided_cell_is_refined_after_a_change_of_basis():
+    """#2574 end to end: silicon started 200 ppm long, through the identity, comes back."""
+    import rietx as rx
+
+    ins = rx.Instrument.constant_wavelength_neutron(1.5406, fwhm_deg=0.12)
+    silicon = _phase("F d -3 m:2", (5.4311946,) * 3 + (90, 90, 90), [("Si", (0.125,) * 3)])
+    grid = np.arange(20.0, 130.0, 0.05)
+    y = rx.Refinement(Structure(phases=[silicon]), ins, history=False).predict(grid)
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=(y / y.max() * 2e4 + 50.0).tolist())
+    start = silicon.model_copy(deep=True)
+    for name in "abc":
+        getattr(start.cell, name).value *= 1.0002
+    ref = rx.Refinement(Structure(phases=[S.change_basis(start, np.eye(3))]), ins, history=False)
+    result = ref.fit(data, telemetry=False, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("cell", ["phases.*.cell.*"])]))
+    a = ref.fitted_structure.phases[0].cell.a.value
+    print("Si a, ppm from the truth:", (a / 5.4311946 - 1) * 1e6)
+    assert abs(a / 5.4311946 - 1) < 5e-6
+    assert "HOLD_BLOCKED_PLAN" not in {d.code for d in result.diagnostics}
 
 
 def test_change_basis_refuses_by_name():
@@ -638,3 +869,155 @@ def test_an_oblique_basis_reaches_the_same_standard_setting(monkeypatch, symbol,
     monkeypatch.setattr(subgroups, "_reduced_probe", lambda *a: None)
     with pytest.raises(RuntimeError, match="no exact standard setting for a subgroup"):
         S.standard_setting(other)
+
+
+_RESET = re.compile(r"standard_setting\(change_basis\(phase, (\[\[.*?\]\])\)\)")
+
+
+@pytest.mark.parametrize("symbol, cell, rows", [
+    ("C 1 2/c 1", (7.0, 6.0, 5.0, 90.0, 135.5846914028418, 90.0),
+     [[-17, 56, 153], [-14, 45, 123], [0, -3, -8]]),
+    ("P m m m", (6.0, 5.999999999950467, 5.999999999900934, 90.0, 90.0, 90.0),
+     [[-98, 336, 187], [-30, 103, 57], [39, -134, -74]]),
+    ("I m m m", (5.0, 6.0, 5.999999999950467, 90.0, 90.0, 90.0),
+     [[13, -37, -6], [45, -128, -21], [9, -24, -8]]),
+], ids=["C2/c", "Pmmm", "Immm"])
+def test_a_basis_too_oblique_for_the_setting_search_names_the_re_set(symbol, cell, rows):
+    """Issue #2283: a re-set by elements up to 336 where the probe fails in the
+    phase's axes and again on a reduced basis.  On ``main`` (macOS arm64) each raised
+    "no exact standard setting for a subgroup: spglib's 'P -1' … this is a bug".
+    The phase's own cell reduces correctly; the metric averaged over the group in
+    these axes, written back as six numbers, has a volume of NaN.
+
+    Now the call answers, or raises ``ValueError`` naming a re-set, and that re-set
+    reaches the phase's standard setting.  Whether the probe fails depends on the
+    platform's rounding, so the test accepts either outcome and never the bug."""
+    phase = _phase(symbol, cell, [("Fe", (0.1234, 0.2345, 0.3456))])
+    want = S.standard_setting(phase)
+    other = S.change_basis(phase, rows)
+    try:
+        got = S.standard_setting(other)
+    except ValueError as error:
+        found = _RESET.search(str(error))
+        assert found, str(error)
+        got = S.standard_setting(S.change_basis(other, ast.literal_eval(found.group(1))))
+    assert got.symbol == want.symbol
+    np.testing.assert_allclose(_six(got.phase), _six(want.phase), atol=1e-4)
+
+
+def test_both_probes_failing_is_a_value_error_naming_the_re_set(monkeypatch):
+    """The refusal itself, on every platform: with spglib's answer planted as never
+    exact, a re-set phase fails in its own axes and on the reduced basis, and the
+    call raises ``ValueError`` naming the re-set, not "this is a bug".  The test
+    above keeps a single failed probe (no reduced basis to try) a ``RuntimeError``."""
+    from rietx.crystallography.representation import subgroups
+
+    phase = _phase("C 1 2/m 1", (13.912, 2.858, 9.845, 90.0, 135.02, 90.0),
+                   [("Fe", (0.1234, 0.2345, 0.3456))])
+    other = S.change_basis(phase, [[1, 0, 0], [-2, 1, -2], [0, 2, -3]])
+
+    def never(*args, **kwargs):
+        raise subgroups._NoExactSetting("planted")
+
+    monkeypatch.setattr(subgroups, "_exact_setting", never)
+    with pytest.raises(ValueError, match="the search failed in float64") as raised:
+        S.standard_setting(other)
+    assert _RESET.search(str(raised.value)), str(raised.value)
+    # the re-set comes off numbers that may be wrong with a finite volume, and
+    # then answers a wrong cell, so the message never offers it as settled
+    assert "Check the cell it returns against the phase's source" in str(raised.value)
+
+
+@pytest.mark.parametrize("symbol, cell, rows", [
+    ("P 1 21/c 1", (7.0, 6.0, 9.0, 90.0, 112.0, 90.0),
+     [[-67, 4, 26], [253, -15, -98], [-681, 33, 251]]),
+    ("P 63/m m c", (3.2, 3.2, 5.2, 90.0, 90.0, 120.0),
+     [[-209, -79, 259], [738, 279, -914], [-53, -20, 66]]),
+    ("F m -3 m", (4.05, 4.05, 4.05, 90.0, 90.0, 90.0),
+     [[-1518, -169, -1088], [7, 2, 7], [342, 38, 245]]),
+], ids=["P21/c", "P63/mmc", "Fm-3m"])
+def test_a_metric_that_is_no_lattices_is_a_value_error_never_the_bug(symbol, cell, rows):
+    """Issue #2283: re-sets whose metric, averaged over the group, has a negative
+    eigenvalue (the first two, macOS arm64 and Linux x86-64) or an angle of
+    exactly 0° (the third).  They raised "this is a bug" and gemmi's "Impossible
+    angle".  Which happens is the platform's rounding, so the test accepts an
+    answer or the refusal, and never a ``RuntimeError``."""
+    phase = _phase(symbol, cell, [("Fe", (0.1234, 0.2345, 0.3456))])
+    try:
+        got = S.standard_setting(S.change_basis(phase, rows))
+    except ValueError as error:
+        assert str(error).startswith("standard_setting: "), str(error)
+        assert _RESET.search(str(error)) or "no re-set can be read off it" in str(error)
+        return
+    assert got.symbol == S.standard_setting(phase).symbol
+
+
+def test_a_cell_whose_angles_close_none_gives_that_reason():
+    """The refusal passes on ``reduce_cell``'s reason, so angles that close no cell
+    are not put down to obliquity alone."""
+    phase = _phase("P 1", (5.0, 6.0, 7.0, 30.0, 30.0, 90.0), [("Fe", (0.1234, 0.2345, 0.3456))])
+    with pytest.raises(ValueError, match="either the three angles close no cell") as raised:
+        S.standard_setting(phase)
+    text = str(raised.value)
+    assert "cell (5, 6, 7, 30, 30, 90)" in text  # as written, never the metric's NaNs
+    assert "reduce_cell=False" not in text  # that call fails on this cell
+
+
+def test_a_metric_not_positive_definite_is_a_value_error_on_every_platform(monkeypatch):
+    """The refusal of the test above, planted: the probe cannot be built in the
+    phase's own axes and the reduced basis is those axes, so nothing is left to try."""
+    from rietx.crystallography.representation import subgroups
+
+    phase = _phase("C 1 2/m 1", (13.912, 2.858, 9.845, 90.0, 135.02, 90.0),
+                   [("Fe", (0.1234, 0.2345, 0.3456))])
+    other = S.change_basis(phase, [[1, 0, 0], [-2, 1, -2], [0, 2, -3]])
+
+    def not_positive_definite(*args):
+        raise np.linalg.LinAlgError("planted")
+
+    monkeypatch.setattr(subgroups, "_probe", not_positive_definite)
+    monkeypatch.setattr(subgroups, "_reduced_probe", lambda *a: None)
+    with pytest.raises(ValueError, match="the search failed in float64"):
+        S.standard_setting(other)
+
+
+@pytest.mark.parametrize("rows", [
+    [[11, 111, -83], [34, 263, -221], [-125, -763, 722]],
+    [[81, -218, -30], [255, -693, -95], [-89, 240, 33]],
+], ids=["rule 3 refuses", "answered"])
+def test_a_triclinic_basis_too_oblique_for_rule_3_is_answered_or_refused(rows):
+    """Issue #2283, rule 3(a)'s path: a P -1 phase re-set by elements in the hundreds,
+    where the setting step passes and the Niggli reduction of the cell is what fails.
+    On ``main`` the first re-set answered a = 3.041, b = 10.231, c = 13.027 Å (x86-64)
+    against 3.000, 10.061, 12.867 Å with nothing said, and came back unreduced, 1640,
+    9854 and 9399 Å, on macOS arm64; then it raised ``reduce_cell``'s own message,
+    which names neither ``standard_setting`` nor a fix.
+
+    Now the call answers the phase's standard setting, or raises ``ValueError`` from
+    ``standard_setting`` naming a fix that works: the re-set to make first, or, where
+    the phase's own six numbers no longer fix a lattice either, keeping its axes with
+    ``reduce_cell=False``.  Which happens depends on the platform's rounding (the
+    first re-set's cell has a volume of exactly 0 on Linux and Windows x86-64)."""
+    phase = _phase("P -1", (3.0, 11.0, 14.1972, 65.0, 65.0, 65.0),
+                   [("Fe", (0.1234, 0.2345, 0.3456))])
+    want = S.standard_setting(phase)
+    other = S.change_basis(phase, rows)
+    try:
+        got = S.standard_setting(other)
+    except ValueError as error:
+        text = str(error)
+        assert text.startswith("standard_setting: rule 3 cannot reduce the cell of 'P -1'"), text
+        assert "standard_setting(phase, reduce_cell=False)" in text, text
+        kept = S.standard_setting(other, reduce_cell=False)
+        assert kept.symbol == want.symbol
+        assert _six(kept.phase) == _six(other)
+        found = _RESET.search(text)
+        if found is None:
+            assert "no re-set can be read off it" in text, text
+            return
+        got = S.standard_setting(S.change_basis(other, ast.literal_eval(found.group(1))))
+    assert got.symbol == want.symbol
+    # the re-set cell's own six numbers carry its basis's rounding: the second
+    # re-set comes back 1.5e-6 off (γ 97.71839° against 97.71854°); main's
+    # wrong answer was 1.4e-2 off in a on x86-64
+    np.testing.assert_allclose(_six(got.phase), _six(want.phase), rtol=1e-5)

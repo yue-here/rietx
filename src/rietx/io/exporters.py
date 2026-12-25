@@ -27,7 +27,8 @@ References
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import gemmi
@@ -41,6 +42,7 @@ from ..model.forward import CompiledModel
 from ..optimize.qpa import unmeasured_reason
 from ..params.vector import BANK_SIZE_UNITS
 from ..schemas.instrument import (
+    NEUTRON_SOURCE_KINDS,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
     BackgroundManual,
@@ -53,7 +55,7 @@ from ..schemas.results import (
     QuantitativePhaseAnalysis,
     RefinementResult,
 )
-from ..schemas.structure import Structure
+from ..schemas.structure import Structure, needs_atoms
 from .cif.blocks import block_name, write_document, write_structure_block
 from .cif.numbers import LINE_MAX, number, text
 from .cif.powder import write_pattern_block, write_reflection_loop
@@ -87,6 +89,10 @@ class ReflectionRow:
     rather than computed from the structure.  ``intensity`` is the modelled
     integrated intensity of this (line, reflection): in Rietveld mode
     scale·multiplicity·|F|²·P·(line weight)·Lp·extinction·absorption·roughness.
+    Both are ``None`` on a phase that states a cell and no atoms
+    (:func:`~rietx.schemas.structure.lebail_scaffold`), except where a Le Bail
+    or Pawley fit supplied the intensity: its positions are right and nothing
+    says how strong its lines are.
 
     **On a phase carrying moments, ``f_squared`` is not that |F|²** (issue
     #613).  The intensity is built from ⟨|F_N|²⟩ + p²⟨|F_⊥|²⟩, and on a
@@ -103,19 +109,34 @@ class ReflectionRow:
     the representative reflection's own |F(h)|² — the two differ in a
     non-centrosymmetric group, and only the average is observable in a powder
     (see ``crystallography.structure_factor``).
+
+    **On a time-of-flight bank** (issue #1985) a row is one reflection in the
+    bank's own terms, as :class:`~rietx.RefinementResult` is: ``tof`` is the
+    flight time in µs the model draws the peak at (the four-term calibration,
+    TZERO included, matching the tick list), and ``wavelength`` and
+    ``two_theta`` are ``None``, since a white beam has no emission line and
+    every reflection reaches the bank's one angle.  ``line`` is 0, the one
+    "line" :meth:`CompiledTOFModel.phase_peaks` returns.  ``intensity`` is
+    scale·multiplicity·|F|²·L·absorption·extinction, the factor the unit-area
+    profile is multiplied by.  The incident spectrum and the channel-width
+    factor are per *channel* rather than per reflection
+    (:meth:`CompiledTOFModel.phase_component`), so they are not in it: on a
+    bank declared ``"density"`` with no spectrum, the common reduced case, it
+    is the peak's area in the pattern, and otherwise it is that area before
+    the two channel factors.
     """
 
     phase: str
     line: int              # emission-line index (0 = primary)
-    wavelength: float      # Å
+    wavelength: float | None  # Å; None on a time-of-flight bank
     h: int
     k: int
     l: int  # noqa: E741 - the crystallographic Miller index
     d: float               # Å
-    two_theta: float       # deg, apparent position
+    two_theta: float | None  # deg, apparent position; None on a bank
     multiplicity: int
     f_squared: float | None
-    intensity: float
+    intensity: float | None
     #: m of Q = H + m·k for a satellite of a phase carrying a propagation
     #: vector (WP-1326); 0 on every nuclear reflection, which is every row of
     #: a phase that declares no k.  ``h``/``k``/``l`` stay the **parent**
@@ -138,18 +159,40 @@ class ReflectionRow:
     #: ``intensity`` is measured; each row's own is its share by multiplicity
     #: (equal F²) and is **not** a measurement.  ``None`` for every other row.
     merged_group: int | None = None
+    #: the flight time in µs the model draws the peak at, on a time-of-flight
+    #: bank; ``None`` on a constant-wavelength row, whose position is
+    #: ``two_theta`` (issue #1985).  Written by :func:`reflection_table`'s
+    #: bank branch.
+    tof: float | None = None
+    #: ``intensity`` over the strongest row of the same phase in this table,
+    #: × 100 (#990).  Rows are compared as they stand: coincident reflections
+    #: are not summed, nor a reflection's nuclear and magnetic rows.  ``None``
+    #: where every row of the phase is zero, and where ``intensity`` is.
+    relative_intensity: float | None = None
 
 
 REFLECTION_COLUMNS = (
     "phase", "line", "wavelength", "h", "k", "l", "d",
     "two_theta", "multiplicity", "f_squared", "intensity", "satellite_order",
-    "component", "merged_group",
+    "component", "merged_group", "relative_intensity",
+)
+
+#: A bank's table: the flight time where a scan has its line, wavelength and
+#: 2θ, which a bank has none of (issue #1985).  Every other column is
+#: :data:`REFLECTION_COLUMNS`', in its order.
+BANK_REFLECTION_COLUMNS = (
+    "phase", "h", "k", "l", "d", "tof", "multiplicity", "f_squared",
+    "intensity", "satellite_order", "component", "merged_group",
+    "relative_intensity",
 )
 
 
 def reflection_table(model: CompiledModel, values: dict[str, float],
                      structure: Structure) -> list[ReflectionRow]:
     """Reflection rows for every (emission line, reflection) of every phase.
+
+    On a time-of-flight bank, one row per reflection placed by its flight
+    time, with no wavelength or 2θ (:class:`ReflectionRow`, issue #1985).
 
     ``model`` is the compiled model of the finished refinement,
     ``values = ParameterTable(structure, instrument).decode(x0())`` its refined
@@ -178,10 +221,31 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         # must be computed from
         order = cp.reflections.satellite_order
         d = d_spacings(cp.reflections.index, *cell)
+        if model.axis == "tof":
+            # a bank (#1985): one row per reflection, placed in µs.  Rietveld
+            # with structure intensities is the only mode a bank compiles, and
+            # it refuses a propagation vector and a moment, so every row is a
+            # "total" row carrying |F|² and no satellite order or group.
+            (pos, *_widths, intensity), = model.phase_peaks(ip, values)
+            f2 = model._nuclear_f2(ip, d, values, cell)
+            rows.extend(ReflectionRow(
+                phase=name, line=0, wavelength=None,
+                h=int(hkl[j][0]), k=int(hkl[j][1]), l=int(hkl[j][2]),
+                d=float(d[j]), two_theta=None, multiplicity=int(mult[j]),
+                f_squared=float(f2[j]), intensity=float(intensity[j]),
+                phase_index=ip, tof=float(pos[j]),
+            ) for j in range(len(hkl)))
+            continue
         group_of = _merged_group_numbers(model, ip, len(hkl))
+        # computed from the placeholder atom of a cell-only phase, |F|² and the
+        # intensity say nothing about any substance
+        unknown = cp.mode == "rietveld" and needs_atoms(structure.phases[ip])
 
         def _emit(peaks, f2, component: str) -> None:
+            # ``f2`` is a list, one array per line, where the lines each have
+            # their own (WP-2416)
             for il, (pos, _gamma, _eta, intensity) in enumerate(peaks):
+                own = f2[il] if isinstance(f2, list) else f2
                 lam = float(model.line_wavelengths[il])
                 for j in range(len(hkl)):
                     if not np.isfinite(pos[j]):
@@ -191,8 +255,8 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                         h=int(hkl[j][0]), k=int(hkl[j][1]), l=int(hkl[j][2]),
                         d=float(d[j]), two_theta=float(pos[j]),
                         multiplicity=int(mult[j]),
-                        f_squared=None if f2 is None else float(f2[j]),
-                        intensity=float(intensity[j]),
+                        f_squared=None if own is None else float(own[j]),
+                        intensity=None if unknown else float(intensity[j]),
                         satellite_order=0 if order is None else int(order[j]),
                         component=component, phase_index=ip,
                         merged_group=group_of[j],
@@ -215,11 +279,31 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                 # a satellite carries no nuclear structure factor, and this is
                 # the same masked quantity the forward model folded into the
                 # intensity
-                f2 = model._nuclear_f2(ip, d, values, cell)
+                f2 = (None if unknown
+                      else model._nuclear_f2(ip, d, values, cell)
+                      if cp.line_sites is None
+                      else model._line_f2(ip, d, values, cell))
             else:  # Le Bail / Pawley: intensity is extracted/refined, not from |F|²
                 f2 = None
             _emit(model.phase_peaks(ip, values), f2, "total")
-    return rows
+    return _with_relative_intensity(rows)
+
+
+def _with_relative_intensity(rows: list[ReflectionRow]) -> list[ReflectionRow]:
+    """``rows`` with each one's :attr:`ReflectionRow.relative_intensity` set
+    against the strongest row of its phase among them."""
+    strongest: dict[int, float] = {}
+    for r in rows:
+        if r.intensity is not None:
+            strongest[r.phase_index] = max(strongest.get(r.phase_index, 0.0),
+                                           r.intensity)
+    out = []
+    for r in rows:
+        top = strongest.get(r.phase_index, 0.0)
+        # divide first: 100 * x / x is not 100.0 for every x
+        out.append(replace(r, relative_intensity=None if r.intensity is None
+                           or not top > 0.0 else 100.0 * (r.intensity / top)))
+    return out
 
 
 def _merged_group_numbers(model: CompiledModel, ip: int, n: int) -> list[int | None]:
@@ -241,20 +325,42 @@ def _merged_group_numbers(model: CompiledModel, ip: int, n: int) -> list[int | N
 
 def write_reflection_table(rows: list[ReflectionRow], path: str | Path, *,
                            delimiter: str | None = None) -> None:
-    """Write reflection rows to CSV/TSV (delimiter inferred from suffix)."""
+    """Write reflection rows to CSV/TSV (delimiter inferred from suffix).
+
+    A bank's rows are written under :data:`BANK_REFLECTION_COLUMNS`, with the
+    flight time where a scan's table has its line, wavelength and 2θ."""
     p = Path(path)
     if delimiter is None:
         delimiter = "\t" if p.suffix.lower() in (".tsv", ".tab") else ","
+    bank = bool(rows) and rows[0].tof is not None
+    if any((r.tof is not None) != bank for r in rows):
+        raise ValueError(
+            "write_reflection_table(): the rows mix a time-of-flight bank's "
+            "(placed by tof) with a scan's (placed by two_theta), and one file "
+            "has one set of columns. Write each refinement's rows to its own "
+            "file.")
     with p.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, delimiter=delimiter)
-        w.writerow(REFLECTION_COLUMNS)
+        w.writerow(BANK_REFLECTION_COLUMNS if bank else REFLECTION_COLUMNS)
         for r in rows:
+            if bank:
+                w.writerow([
+                    r.phase, r.h, r.k, r.l, _g(r.d), _g(r.tof), r.multiplicity,
+                    "" if r.f_squared is None else _g(r.f_squared),
+                    "" if r.intensity is None else _g(r.intensity),
+                    r.satellite_order, r.component,
+                    "" if r.merged_group is None else r.merged_group,
+                    "" if r.relative_intensity is None else _g(r.relative_intensity),
+                ])
+                continue
             w.writerow([
                 r.phase, r.line, _g(r.wavelength), r.h, r.k, r.l, _g(r.d),
                 _g(r.two_theta), r.multiplicity,
-                "" if r.f_squared is None else _g(r.f_squared), _g(r.intensity),
+                "" if r.f_squared is None else _g(r.f_squared),
+                "" if r.intensity is None else _g(r.intensity),
                 r.satellite_order, r.component,
                 "" if r.merged_group is None else r.merged_group,
+                "" if r.relative_intensity is None else _g(r.relative_intensity),
             ])
 
 
@@ -268,6 +374,12 @@ QPA_COLUMNS = (
     "weight_fraction_corrected", "scale", "cell_mass", "cell_volume", "zmv",
     "mu_r", "brindley_tau", "particle_radius_um",
 )
+
+
+def _rests_on_scale(row) -> bool:
+    """Whether a row's ``conditional_on`` names its phase's own scale."""
+    return any(re.search(r"(^|\.)phases\.\d+\.scale$", p)
+               for p in row.conditional_on or ())
 
 
 def _qpa_caveats(qpa: QuantitativePhaseAnalysis) -> list[str]:
@@ -287,17 +399,26 @@ def _qpa_caveats(qpa: QuantitativePhaseAnalysis) -> list[str]:
             + ".")
     if qpa.esd_basis is not None:
         lines.append(f"weight_fraction_esd: {qpa.esd_basis}")
-    resting = [q for q in qpa.phases if q.conditional_on]
+    # a row with no fraction has nothing to be conditional: its cause is above
+    resting = [q for q in qpa.phases
+               if q.conditional_on and q.weight_fraction is not None]
     if resting:
         # WP-2073: what the fraction rests on, from the record (never a
-        # threshold: the number is stated and the reader judges it)
+        # threshold: the number is stated and the reader judges it).  A phase's
+        # own scale on the list is a value nobody measured or one on its
+        # bound, so the support is quoted there by its field name, never as
+        # that value's distance from zero
         lines.append(
-            "Fractions conditional on paths held at a handed-in value or on a "
-            "bound at the answer, so not measured there: "
+            "Fractions conditional on paths the last stage did not refine or "
+            "left on a bound, so not measured there: "
             + "; ".join(f"{q.name} ({', '.join(q.conditional_on)}"
                         + ("" if q.support_sigma is None else
+                           f"; support_sigma={q.support_sigma:.2g}"
+                           if _rests_on_scale(q) else
                            f"; scale at most {q.support_sigma:.2g} sigma from zero")
-                        + ")" for q in resting) + ".")
+                        + ")" for q in resting) + "."
+            + (" The fractions sum to 1, so a scale named here "
+               "enters every phase's fraction." if any(map(_rests_on_scale, resting)) else ""))
     if qpa.microabsorption is not None:
         m = qpa.microabsorption
         lines.append(
@@ -334,7 +455,8 @@ def qpa_table_csv(qpa: QuantitativePhaseAnalysis, *, delimiter: str = ",") -> st
             q.name, "" if q.weight_fraction is None else _g(q.weight_fraction),
             "" if q.weight_fraction_stderr is None else _g(q.weight_fraction_stderr),
             "" if q.weight_fraction_corrected is None else _g(q.weight_fraction_corrected),
-            _g(q.scale), _g(q.cell_mass), _g(q.cell_volume), _g(q.zmv),
+            _g(q.scale), "" if q.cell_mass is None else _g(q.cell_mass),
+            _g(q.cell_volume), "" if q.zmv is None else _g(q.zmv),
             "" if q.mu_r is None else _g(q.mu_r),
             "" if q.brindley_tau is None else _g(q.brindley_tau),
             "" if q.particle_radius_um is None else _g(q.particle_radius_um),
@@ -622,6 +744,11 @@ def _special_details(result: RefinementResult, structure: Structure) -> list[str
                     "SCOR; the TOPAS Technical Reference describes no such "
                     "factor")
         out.append(esd + ".")
+    if result._derived_esds_lost:
+        out.append("This model was taken back from the refinement's history, which "
+                   "keeps the su of each parameter. The correlations between them "
+                   "could not all be computed again, so the su of a cell volume, a "
+                   "distance or an angle written without one is not known.")
     # a refined value with no esd says so, as the profile text does (WP-2219)
     no_su = {p.path for p in result.parameters if p.stderr is None}
     tag = "_pd_proc_ls_special_details"
@@ -684,8 +811,8 @@ def _write_refinement_metadata(block, result: RefinementResult,
         ("_pd_instr_geometry",
          "?" if instrument.geometry.kind not in _INSTR_GEOMETRY
          else text("_pd_instr_geometry", _INSTR_GEOMETRY[instrument.geometry.kind])),
-        ("_diffrn_radiation_probe", "neutron" if instrument.source.kind == "neutron_cw"
-         else "x-ray"),
+        ("_diffrn_radiation_probe", "neutron"
+         if instrument.source.kind in NEUTRON_SOURCE_KINDS else "x-ray"),
     ]
     absorption = result.absorption
     if absorption is not None and absorption.skipped is None:
@@ -908,8 +1035,12 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
             + (", with the Berar-Lelann factor" if result.statistics.esd_inflation
                is not None else "") + ".")
     if any(su is None for su in sus):
-        details.append("A value written without su depends on nothing refined, "
-                       "or is fixed by symmetry.")
+        details.append(
+            "A value written without su depends on nothing refined, is fixed by "
+            "symmetry, or has an su that is not known "
+            "(_pd_proc_ls_special_details)." if result._derived_esds_lost else
+            "A value written without su depends on nothing refined, "
+            "or is fixed by symmetry.")
     if dropped:
         details.append(f"{dropped} row{'s' if dropped > 1 else ''} whose image "
                        "needs a lattice translation beyond the one-digit symmetry "
@@ -931,10 +1062,12 @@ _DISPERSION_GIVEN = "given (Dispersion.overrides)"
 
 
 def _dispersion(instrument: Instrument, phase) -> dict[str, tuple[float, float, str]] | None:
-    """{species: (f′, f″, source)} at the source's wavelength, as the fit used them.
+    """{species: (f′, f″, source)} at the primary line, as the fit used them.
 
     :func:`~rietx.crystallography.dispersion.resolve` is the forward model's own
-    call, so the file states the numbers the fit computed with.  ``None`` where
+    call, so the file states the numbers the fit computed with.  The CIF
+    dictionary holds one pair per atom type, so a line whose pair differs (a Kβ
+    line, WP-2416) is on ``RefinementResult.radiation`` and not in the file.  ``None`` where
     the fit applied no dispersion: a neutron source, or ``dispersion=None``.
     Rounded to the four decimals the table states.  Cromer & Liberman (1970,
     1981) for the table.
@@ -942,13 +1075,12 @@ def _dispersion(instrument: Instrument, phase) -> dict[str, tuple[float, float, 
     from ..crystallography.dispersion import normalize_element, resolve
 
     source = instrument.source
-    if (source.kind in ("neutron_cw", "neutron_tof") or source.dispersion is None
+    if (source.kind in NEUTRON_SOURCE_KINDS or source.dispersion is None
             or not phase.atoms):
         return None
     overrides = source.dispersion.overrides or {}
     species = [a.species for a in phase.atoms]
-    values = resolve(species, tuple(line.wavelength.value for line in source.lines),
-                     overrides)
+    values = resolve(species, source.lines[0].wavelength.value, overrides)
     # four decimals, the table's own precision: an interpolation has no su to
     # state, and its seventeen-digit repr pushed a type row past 80 columns
     return {sp: (round(f.real, 4), round(f.imag, 4),
@@ -997,7 +1129,7 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()
     agreement = {row.name: row for row in result.phase_agreement}
-    probe = "neutron" if instrument.source.kind == "neutron_cw" else "xray"
+    probe = "neutron" if instrument.source.kind in NEUTRON_SOURCE_KINDS else "xray"
     taken: set[str] = set()
     volume_su = {row.phase_index: row.stderr for row in result.cell_volumes or []}
     # every row of ``parameters`` refined (WP-1999), so one with no esd is a
@@ -1016,7 +1148,11 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
                               composition=(result.mode == "rietveld"
                                            and phase.intensities == "structure"),
                               cell_volume_su=volume_su.get(ip),
-                              dispersion=_dispersion(instrument, phase),
+                              # none entered those intensities either (WP-2416)
+                              dispersion=(_dispersion(instrument, phase)
+                                          if result.mode == "rietveld"
+                                          and phase.intensities == "structure"
+                                          else None),
                               undetermined=frozenset(
                                   p.removeprefix(f"phases.{ip}.") for p in no_su
                                   if p.startswith(f"phases.{ip}.")))

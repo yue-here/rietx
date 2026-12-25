@@ -155,7 +155,7 @@ def _plan(*, texture: bool, stephens: bool) -> rx.RefinementPlan:
     # the Stephens patterns are freed *in* the sample-broadening stage, since a
     # block locks lor_strain and would otherwise leave the isotropic width
     # unrefined until the moment four correlated patterns turn on at once
-    # (`RefinementPlan.lab_sample_refine` does the same)
+    # (`RefinementPlan.sample_refine` does the same)
     broadening = ["phases.*.lor_size", "phases.*.lor_strain",
                   "phases.*.gauss_size", "phases.*.gauss_strain"]
     if stephens:
@@ -320,10 +320,50 @@ def test_brucite_improvement_is_justified_but_leaves_the_physical_cone(
     assert fired[-1].where == ["phases.0.microstrain"]
     assert not [d for d in iso.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
 
-    # the offending direction: hk0 is pushed to zero strain while 00l broadens
+    # the offending direction: hk0 is pushed to zero strain while 00l broadens.
+    # The phase's own width reads zero along (1 0 1), so the arm reads the
+    # whole tanθ width, the instrument's Y included (WP-2348): 2.40.  The
+    # ``profile`` stage refined that Y (0.142) on this specimen, and the width
+    # twin hold froze it from ``sample_broadening`` on, so it holds specimen
+    # strain although the last stage held it.  The old bar, > 3, passed on the
+    # 10⁶ that quoted the zero.
     strain = ani_ref.report().strain[0]
     assert strain.broadest_hkl[:2] == (0, 0)
-    assert strain.anisotropy > 3.0
+    assert strain.instrument_y_included
+    assert strain.instrument_y_refined is True
+    assert strain.anisotropy > 2.0
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("stephens-brucite")
+def test_the_refined_surface_is_the_module_sum_and_shows_the_cone(brucite_aniso_trf):
+    """WP-1318's bar on a refined block: the surface along every fitted
+    reflection is ``sigma2_m``'s own value over M², and the figure of this
+    out-of-cone block draws its region."""
+    import matplotlib.pyplot as plt
+
+    from rietx.crystallography.lattice import d_spacings
+    from rietx.crystallography.stephens import directional_sigma2, reciprocal_frame
+    from rietx.viz import plot_strain_surface
+
+    ref, result = brucite_aniso_trf
+    phase = ref.fitted_structure.phases[0]
+    s = np.array(phase.microstrain.values())
+    cell = phase.cell.lengths_angles()
+    hkl = np.asarray(ref._model.phases[0].reflections.hklm, dtype=float)[:, :3]
+    q = (reciprocal_frame(cell) @ hkl.T).T
+    surface = directional_sigma2(s, cell, q / np.linalg.norm(q, axis=1)[:, None])
+    # d from the lattice, not from the frame, so a wrong frame cannot cancel
+    sigma2 = _sigma2_of(ref)
+    assert np.allclose(surface, sigma2 * d_spacings(hkl, *cell) ** 4, rtol=1e-10,
+                       atol=1e-10 * np.abs(sigma2).max() * d_spacings(hkl, *cell).max() ** 4)
+
+    assert [d for d in result.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
+    fig = plot_strain_surface(ref.fitted_structure,
+                              path=str(OUT / "stephens_brucite_aniso_surface.png"))
+    text = " ".join(" ".join(t.get_text() for t in fig.texts).split())
+    assert "σ²(M) < 0 over" in text
+    plt.close(fig)
 
 
 @pytest.mark.slow
@@ -340,9 +380,10 @@ def test_corundum_is_reported_isotropic(corundum_plain):
     # diagnostic fit (r² 0.079) is noise, and it rode the instrument/specimen
     # split of the Lorentzian width (~1.9, 2.02 after WP-1112, 4.51 after
     # WP-1930).  WP-2002's width twin hold fixed that split at the instrument's
-    # stage-start Y, a reflection's specimen width then clips to zero, and the
-    # ratio is infinite (quoted as 1e6, forwarded to WP-2004).  The isotropic
-    # verdict is carried by ``detected`` and ``r2`` above.
+    # stage-start Y, and a reflection's specimen width then clips to zero.
+    # Since WP-2348 that zero leaves no ratio: read with Y, one quotable width
+    # still asks for zero, so ``anisotropy`` is None.  The isotropic verdict
+    # is carried by ``detected`` and ``r2`` above.
     assert strain.n_patterns == 4       # R-3c → Laue -3m
     assert strain.n_reflections_used > 40
 

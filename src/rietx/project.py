@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from pydantic import ValidationError
 
 from . import _about, _writer
 from ._nearmiss import check_choice
@@ -50,7 +51,7 @@ from .io.readers import identify_format, read_pattern, reader_options_for
 from .optimize.least_squares import DEFAULT_SOLVER, SOLVERS
 from .refine import _VERSION, Refinement, _refuse_read_only
 from .runs import _replace
-from .schemas.common import Diagnostic, Mode, check_mode
+from .schemas.common import Diagnostic, Mode, check_mode, complaint
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
 from .schemas.migrate import migrate_document_text
@@ -297,7 +298,10 @@ class Project:
         # (schemas/migrate.py)
         saved = doc_path.read_bytes()
         doc_text, _ = migrate_document_text(saved.decode("utf-8"))
-        doc = ProjectDoc.model_validate_json(doc_text)
+        try:
+            doc = ProjectDoc.model_validate_json(doc_text)
+        except ValidationError as exc:
+            raise ValueError(f"{doc_path}: {complaint(exc)}") from exc
 
         major = doc.format_version.split(".")[0]
         if major != PROJECT_FORMAT_VERSION.split(".")[0]:
@@ -392,6 +396,9 @@ class Project:
         if read_only:
             tree.path = None  # in memory from here: nothing is appended
         ref = Refinement.from_node(tree, "head", backend=backend, solver=solver)
+        # so the report and the files of a step fitted in another session can
+        # be computed again, as after a move (``Refinement._have_answer``)
+        ref._fit_pattern = data
         project = cls(root, doc, data, ref, notes, history_notes)
         project.read_only = read_only
         ref._read_only = root.name if read_only else None
@@ -409,7 +416,8 @@ class Project:
         opened.
         """
         self._refuse_read_only("save")
-        with self.history._end.lock:     # a window asks `_check_writer` as it saves
+        # a window asks `_check_writer` as it saves, and another may take over
+        with self.history._end.lock, _writer.turn(self.path):
             self._check_settings()
             self.doc.updated_utc = _utcnow()
             text = self.doc.model_dump_json(indent=2).encode("utf-8")
@@ -510,7 +518,12 @@ class Project:
         return self.refinement.parameters(**kw)
 
     def fit(self, **kw):
-        """:meth:`Refinement.fit` on this project's data and settings.
+        """:meth:`Refinement.fit` on this project's data, mode and limits.
+
+        **The stored plan runs only when it is named** (WP-2341):
+        ``project.fit()`` refines the parameters set to refine, as
+        ``ref.fit(data)`` does, and ``project.fit(plan=project.doc.plan)`` runs
+        the plan the project keeps.  They are the GUI's two run buttons.
 
         ``telemetry`` joins the setdefaults because **this is the only object
         that knows the project's path**, and it stays that way: a ``Refinement``
@@ -524,8 +537,14 @@ class Project:
         kw.setdefault("mode", self.doc.mode)
         kw.setdefault("two_theta_limits", self.doc.two_theta_limits)
         kw.setdefault("telemetry", self.live_dir)
-        if self.doc.plan is not None:
-            kw.setdefault("plan", self.doc.plan.to_plan())
+        if (kw.get("plan") is None and self.doc.plan is not None
+                and not self.refinement._table_for(self.refinement.structure)
+                .paths_with_setting(True)):
+            raise ValueError(
+                "no parameter is set to refine, and project.fit() refines only "
+                "those. To run the plan this project stores, name it: "
+                "project.fit(plan=project.doc.plan). To choose the parameters, "
+                "project.refinement.set_vary([...], True)")
         return self.refinement.fit(self.data, **kw)
 
     def run_stage(self, stage, **kw):
@@ -587,9 +606,11 @@ def _as_plan_spec(plan: Any, mode: Mode, geometry: str) -> PlanSpec | None:
     """A ``PlanSpec`` from a preset name, a ``RefinementPlan`` or a spec.
 
     A preset name is expanded through ``mode`` and the instrument's ``geometry`` kind, by ``resolve_plan`` (WP-2015): a project
-    records the plan that will run, verbatim (``PlanSpec.preset_name``), so
-    ``"mccusker_default"`` in a Le Bail project is ``profile_only``'s stages,
-    as ``Refinement.fit`` and the GUI's preset route read it (WP-2102).
+    records the plan's stages and settings as they will run
+    (``PlanSpec.preset_name``), so ``"mccusker_default"`` in a Le Bail project
+    is ``profile_only``'s stages, as ``Refinement.fit`` and the GUI's preset
+    route read it (WP-2102).  Its ``closing_window_tol`` stays ``"auto"`` where
+    the plan leaves it so, for the fit's table to settle (#1854).
     """
     if plan is None or isinstance(plan, PlanSpec):
         return plan

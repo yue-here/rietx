@@ -37,7 +37,11 @@ from rietx.schemas.instrument import (
     BackgroundChebyshev,
     ProfileTCHZ,
 )
+from tests.test_result_rows import _bound_hit_paths
 from tests.test_schemas import make_lab6
+
+#: one worker, so the module's shared fits run once under ``-n``
+pytestmark = pytest.mark.xdist_group("gaussian-width-floor")
 
 OUT = Path(__file__).parent / "output"
 DATA = Path(__file__).parent / "data"
@@ -438,5 +442,152 @@ def test_constraint_active_names_the_block_that_bound():
     (d,) = _constraint_diagnostics("strain", SimpleNamespace(
         n_constraint_truncations=1, truncated_by={"phases.0.microstrain": 1}))
     assert "phases.0.microstrain: 1" in d.message
-    assert "STEPHENS_STRAIN_NOT_POSITIVE" in d.suggestion
+    assert "what a variance allows" in d.suggestion
     assert "Γ_G² floor" not in d.suggestion
+
+
+# ----------------------------------------------------------------------
+# which rows hold the answer (WP-2018 Q4)
+# ----------------------------------------------------------------------
+def test_lm_names_the_rows_that_hold_its_answer():
+    """A row holds the answer as a box side does: on its face, with a positive
+    multiplier.  ½‖x − t‖² under x₀ + x₁ ≥ 0 lands on the face when t lies
+    outside it and stays inside when t does."""
+    from rietx.optimize import lm
+
+    row = lm.LinearInequality(T=np.array([[1.0, 1.0]]), c=np.array([0.0]),
+                              label="sum")
+    free = dict(lo=np.full(2, -np.inf), hi=np.full(2, np.inf), inequalities=[row])
+
+    def solve(t):
+        t = np.asarray(t, dtype=np.float64)
+        return lm.minimize(lambda x: x - t, lambda x: np.eye(2),
+                           np.array([0.5, 0.5]), **free)
+
+    held = solve([-1.0, -0.5])
+    assert held.x == pytest.approx([-0.25, 0.25])
+    assert list(held.active_rows) == ["sum"]
+    assert held.active_rows["sum"].tolist() == [True, True]
+    assert solve([1.0, 0.5]).active_rows == {}
+
+
+def test_a_multiplier_solve_that_does_not_finish_is_not_measured(monkeypatch):
+    """``nnls`` raises at its iteration cap.  The fit has converged by then,
+    so the record says ``None``, and neither ``{}`` nor an exception."""
+    import scipy.optimize
+
+    from rietx.optimize import lm
+
+    def capped(*args, **kwargs):
+        raise RuntimeError("Maximum number of iterations reached.")
+
+    row = lm.LinearInequality(T=np.array([[1.0, 1.0]]), c=np.array([0.0]),
+                              label="sum")
+    on_face = ([row], np.array([-0.25, 0.25]), np.array([0.75, 0.75]),
+               np.zeros(2, dtype=np.int8))
+    assert list(lm._active_rows(*on_face)) == ["sum"]
+    monkeypatch.setattr(scipy.optimize, "nnls", capped)
+    assert lm._active_rows(*on_face) is None
+    assert ls._table_rows(SimpleNamespace(active_rows=None), "lm", 2) is None
+
+
+#: a truth whose Γ_G² = 9e-4·(tanθ − 0.1)² touches 0 at 2θ ≈ 11.4° with W
+#: interior: WP-2018 C14's positive arm, where a fit wants Γ_G² ≤ ε at a
+#: reflection and reaches no box side
+TOUCHING = {"u": 9e-4, "v": -1.8e-4, "w": 9e-6, "x": 2e-3}
+
+
+@pytest.fixture(scope="module")
+def touching_fit():
+    structure, ins = _models(true=True)
+    for name, value in TOUCHING.items():
+        getattr(ins.profile, name).value = value
+    tt = np.arange(3.0, 24.0, 0.005)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    model = compile_model(structure, ins, blank, mode="rietveld")
+    table = ParameterTable(structure, ins)
+    y = model.evaluate(table.decode(table.x0()))
+    y = np.random.default_rng(7).poisson(np.maximum(y, 1.0)).astype(float)
+    data = PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
+    structure, ins = _models(true=False)
+    ref = Refinement(structure, ins, history=False)
+    result = ref.fit(data, plan=PLAN, telemetry=False)
+    _draw(result, "gaussian_width_touching_lm")
+    return ref, data, result
+
+
+@pytest.fixture(scope="module")
+def touching(touching_fit):
+    return touching_fit[2]
+
+
+def test_the_widths_a_gaussian_row_holds_are_named_and_read_at_bound(touching):
+    """``CONSTRAINT_ACTIVE`` names what the rows hold, and those rows read
+    ``at_bound`` True (WP-2018 Q4; WP-1929's rule for a row on its bound,
+    extended to a combination of columns).
+
+    Before, the only record was a ``CONSTRAINT_ACTIVE`` naming no path, and
+    U, V and W read ``at_bound`` False beside free-fit esds.  X is Lorentzian
+    and in no Γ_G² row, so it stays a tested False.  The flag is still a
+    projection of findings: no box bound carried load here, so the rows'
+    paths are exactly the ones it flags.
+    """
+    result = touching
+    (active,) = [d for d in result.diagnostics if d.code == "CONSTRAINT_ACTIVE"]
+    held = [f"instrument.profile.{k}" for k in "uvw"]
+    assert active.message.endswith(
+        f"The answer sits on its rows, which hold {', '.join(held)}.")
+    rows = {p.path: p for p in result.parameters}
+    assert [rows[p].at_bound for p in held] == [True, True, True]
+    assert rows["instrument.profile.x"].at_bound is False
+    assert not [d for d in result.diagnostics if d.code in ("BOUND_HIT", "FLOOR_HIT")]
+    assert {p.path for p in result.parameters if p.at_bound} == set(held)
+    # the pin of the root CLAUDE.md: ``at_bound`` is set-equal to the paths
+    # the bound diagnostics name, and the rows' finding names its paths
+    assert active.where == held
+    flagged = {p.path for p in result.parameters if p.at_bound}
+    assert flagged == _bound_hit_paths(result)
+
+
+def test_a_history_step_never_says_such_a_width_was_clear(touching_fit):
+    """Whether a row held U, V and W is the solver's record, and a node keeps
+    none of it, so a step drawn again reads ``None`` there and not False
+    (WP-1990).  A row that names none of the other columns leaves them to the
+    step's own bound findings, which answer False."""
+    _, data, result = touching_fit
+    structure, ins = _models(true=False)
+    ref = Refinement(structure, ins)
+    ref.fit(data, plan=PLAN, telemetry=False)
+    ref.checkout(ref._head_id)
+    ref._recompute_answer(data)
+    again = {p.path: p.at_bound for p in ref.result_.parameters}
+    live = {p.path: p.at_bound for p in result.parameters}
+    held = [f"instrument.profile.{k}" for k in "uvw"]
+    assert [(live[p], again[p]) for p in held] == [(True, None)] * 3
+    clear = [p for p in again if not p.startswith("instrument.profile.")]
+    assert clear and all(again[p] is live[p] is False for p in clear)
+
+
+def test_a_width_a_gaussian_row_holds_is_profiled_on_both_sides(touching_fit):
+    """No end of U, V or W is pinned at its value, though each reads
+    ``at_bound`` True (WP-2018 Q4).
+
+    The Γ_G² row holds U·tan²θ + V·tanθ + W, a combination: none of the three
+    is on a limit of its own, and pinned one esd toward the side the row
+    holds, the others refit inside the cut (U 0.95, W 0.29 against 5.7).
+    The result records no side for such a row, so ``profile_interval``
+    walks both sides at the two-sided quantile.  Before, the nearer-limit
+    fallback for an unsigned finding pinned U's upper end and V's and W's
+    lower ends at the value, U's on the open side of the row, since
+    ``CONSTRAINT_ACTIVE`` names the row's paths and no side, and the declared
+    box is ±32400 either way.
+    """
+    ref, data, result = touching_fit
+    for k in "uvw":
+        path = f"instrument.profile.{k}"
+        assert next(p for p in result.parameters if p.path == path).at_bound is True
+        interval = ref.profile_interval(data, path, max_refits=1)
+        assert interval.at_bound is True and interval.one_sided is False, path
+        assert "bound" not in (interval.lower_stop, interval.upper_stop), path
+        probes = [p.value for p in interval.points]
+        assert min(probes) < interval.value < max(probes), path

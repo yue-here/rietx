@@ -26,7 +26,7 @@ model = nuclear.fitted_structure.model_copy(deep=True)
 phase = model.phases[0]
 phase.magnetic_symmetry = "62.448"   # BNS number of Pn'ma'
 site = next(i for i, atom in enumerate(phase.atoms) if atom.label == "Mn2")
-phase.atoms[site].moment = rx.Moment.from_values((1.0, 0.0, 1.0), "Mn3+", vary=True)
+phase.atoms[site].moment = rx.Moment.from_values((1.0, 0.0, 1.0), "Mn3+")
 model = rx.Structure.model_validate(model.model_dump())   # re-runs the whole structure's checks
 # guide: moment end
 
@@ -50,12 +50,15 @@ row = ref.report().magnetic[0]
 print(f"{row.atom} ({row.ion}): |m| = {row.magnitude:.2f} ± {row.magnitude_esd:.2f} μB,",
       "supported" if row.supported else "not supported")
 
-polar = next(p for p in result.parameters if p.path == moment[1])
-inside = polar.interval.lower <= math.pi / 2 <= polar.interval.upper
-print(f"polar angle: esd {polar.stderr}, 95 % interval includes 90°: {inside}")
-size = next(p for p in result.parameters if p.path == moment[0])
-print(f"modulus: 95 % interval {size.interval.lower:.2f} to {size.interval.upper:.2f} μB")
 print([d.code for d in result.diagnostics if d.code.startswith("MOMENT")])
+size = result.parameter(moment[0])
+print(f"modulus: 95 % interval {size.interval.lower:.2f} to {size.interval.upper:.2f} μB")
+
+# the angle's interval is computed only when asked for
+polar = result.parameter(moment[1])
+angle = ref.profile_interval(data, moment[1])
+inside = angle.lower <= math.pi / 2 <= angle.upper
+print(f"polar angle: esd {polar.stderr}, 95 % interval includes 90°: {inside}")
 # guide: read end
 
 # What the page says in prose, asserted here.
@@ -78,14 +81,14 @@ assert row.free_directions == ["polar", "azimuth"] and row.unmeasured_directions
 # "P n m a forbids (010)": the nuclear fit has no reflection there
 nuclear_hkl = {tuple(abs(i) for i in h) for rows in before.tick_hkl.values() for h in rows}
 assert (0, 2, 0) in nuclear_hkl and (0, 1, 0) not in nuclear_hkl
-assert polar.stderr is None and inside
-assert polar.interval.level == 0.95, polar.interval.level   # "95 % profile interval"
+assert polar.stderr is None and polar.interval is None and inside
+assert size.interval.level == angle.level == 0.95   # "95 % profile interval"
 # what the page says the diagnostic's message gives
 stationary = next(d for d in result.diagnostics if d.code == "MOMENT_ANGLE_STATIONARY")
 assert "deg) from the direction" in stationary.message, stationary.message
-assert "profile interval," in stationary.message and "includes the direction" in stationary.message
+assert f"No profile interval was computed for {moment[1]}." in stationary.message
 assert "assumes the angles sit on the direction" in stationary.message
 # "the interval runs about 10° either side of 90°"
-assert 8.0 < 90.0 - math.degrees(polar.interval.lower) < 12.0, polar.interval
-assert 8.0 < math.degrees(polar.interval.upper) - 90.0 < 12.0, polar.interval
+assert 8.0 < 90.0 - math.degrees(angle.lower) < 12.0, angle
+assert 8.0 < math.degrees(angle.upper) - 90.0 < 12.0, angle
 assert abs(mz) < 0.5 and mx > 3.5, row.crystalaxis

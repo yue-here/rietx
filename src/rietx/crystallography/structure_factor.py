@@ -49,6 +49,7 @@ exact rather than contingent on a*·R = R·a*.  Conventions and conversions:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -202,7 +203,7 @@ def phase_orbit_split(phase: Phase) -> list[tuple[np.ndarray, np.ndarray]]:
             for a in phase.atoms]
 
 
-def _multiplicity_kept_diagnostics(structure, split: list,
+def _multiplicity_kept_diagnostics(structure, split: list, *, joint: bool = False,
                                    ) -> list[Diagnostic]:
     """``SITE_MULTIPLICITY_KEPT`` for each site a fresh compile would recount.
 
@@ -215,15 +216,21 @@ def _multiplicity_kept_diagnostics(structure, split: list,
     do not resolve: its cost is even in the distance off the mirror, so the
     solver stops on it (WP-2052, issue #1088).  The fit counted the site at the
     multiplicity it started with, as GSAS-II does for a whole refinement.
-    Every later compile decides from the coordinates, so the message gives the
-    atoms per cell both ways and says which one the result used.
+    A compile from the coordinates alone counts it afresh, so the message
+    gives the atoms per cell both ways and says which one the result used.
 
     ``split`` is the split the result was measured on.  A compile keeps a
     site's images and never drops them (:func:`compile_phase_sites`), so a
     site reported here has fewer images at a fresh compile than the result
     counted.  The test is arithmetic and has no threshold: any loss is
-    reported.
+    reported.  A ``joint`` fit decides its splits at every call, where a
+    ``Refinement`` keeps its answer's (``Refinement._split_now``).
     """
+    later = ("count. A later fit, a replay and a written CIF use the fresh count."
+             if joint else
+             "count, and so do later calls on this Refinement until an edit, a "
+             "checkout or a change to the site's coordinates or occupancy. A new "
+             "Refinement, a replay and a written CIF use the fresh count.")
     out: list[Diagnostic] = []
     for i, (phase, ops) in enumerate(zip(structure.phases, split, strict=True)):
         fresh = phase_orbit_split(phase)
@@ -247,9 +254,7 @@ def _multiplicity_kept_diagnostics(structure, split: list,
                     f"a fresh compile counts {m_now} positions: {m_now} × "
                     f"{occ:g} = {m_now * occ:g} atoms per cell. The result, "
                     f"its statistics and its weight fractions use the fitted "
-                    f"count. Later compiles decide from the coordinates and use "
-                    f"the fresh count. They include predict() on a new grid, "
-                    f"suggest(), a new Refinement and the next fit."),
+                    + later),
                 # the one-atom reading only where it is one atom: above 1
                 # the fitted content does not fit on the position
                 suggestion=(
@@ -262,8 +267,9 @@ def _multiplicity_kept_diagnostics(structure, split: list,
                      f"the site is a split pair or its occupancy is wrong; "
                      f"to keep it split, state")
                     + f" it more than {TWIN_COORD_TOL:g} (fractional) from the "
-                    f"special position, or the next fit counts it at {m_now} "
-                    f"positions.")))
+                    f"special position, or a "
+                    f"{'later fit' if joint else 'new Refinement'} counts it at "
+                    f"{m_now} positions.")))
     return out
 
 
@@ -749,6 +755,41 @@ def structure_factors_squared_columns(
                                      axes, orbit=orbit)
         rows.append(_abs2(A) if B is None else _abs2(A) + _abs2(B))
     return np.stack(rows)
+
+
+def structure_factors_squared_lines(
+    hkl: np.ndarray,
+    d: np.ndarray,
+    sites: PhaseSites,
+    line_sites: Sequence[PhaseSites],
+    xyz: np.ndarray,
+    occ: np.ndarray,
+    biso: np.ndarray,
+    uaniso: np.ndarray | None = None,
+    astar: np.ndarray | None = None,
+) -> list[np.ndarray]:
+    """:func:`structure_factors_squared` per emission line, one (N,) a line.
+
+    ``line_sites[l]`` is ``sites`` with line l's f′ + i·f″ on it, or ``sites``
+    itself where the line shares line 0's (``dispersion.resolve_lines``); a
+    shared line gets line 0's array, the same object.  Every line diffracts
+    at the same s = 1/2d, so the orbit sums and the Debye-Waller factors are
+    built once and only the amplitudes follow f(λ) = f₀(s) + f′(λ) + i·f″(λ).
+    Entry l is bit for bit ``structure_factors_squared(hkl, d, line_sites[l],
+    ...)``.
+    """
+    xp = get_backend()
+    stol = 1.0 / (2.0 * xp.asarray(d, dtype=np.float64))  # s = sinθ/λ = 1/(2d)
+    h = xp.asarray(hkl, dtype=np.float64)
+    axes = _hkl_axes(hkl)
+    orbit = _site_orbits(h, sites, xyz, uaniso, astar, axes)
+    built: dict[int, np.ndarray] = {}
+    for own in line_sites:
+        if id(own) not in built:
+            A, B = _structure_factors_ab(h, stol, own, xyz, occ, biso, uaniso,
+                                         astar, axes, orbit=orbit)
+            built[id(own)] = _abs2(A) if B is None else _abs2(A) + _abs2(B)
+    return [built[id(own)] for own in line_sites]
 
 
 def d_f2_d_sites(

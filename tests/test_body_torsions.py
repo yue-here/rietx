@@ -193,7 +193,7 @@ def biphenyl() -> np.ndarray:
 LABELS = [f"C{i}" for i in range(12)]
 
 
-def _structure(angle: float, *, vary: bool = False) -> Structure:
+def _structure(angle: float, *, vary: bool | None = None) -> Structure:
     seed = Atom(label="seed", species="C", x=Parameter(value=0.0),
                 y=Parameter(value=0.0), z=Parameter(value=0.0))
     P = Parameter
@@ -437,6 +437,20 @@ def test_a_collapsed_phase_restore_puts_the_torsion_anchor_back():
     original = ParameterTable(_structure(10.0), INS)
     first = original.decode(original.x0())
     assert max(abs(restored[p] - first[p]) for p in table.derived_paths()) < 1e-12
+
+
+def test_a_twist_has_the_interval_its_covariance_gives():
+    """The increment restarts at zero at every commit, so each probe of a
+    profile interval writes the step from the last one (WP-2418).  Written as
+    an absolute value, the ends read -1.00 and +1.00 esd."""
+    pattern = _synthesize(_structure(30.0))
+    ref = Refinement(_structure(28.0), INS, history=False)
+    row = ref.fit(pattern, plan=RefinementPlan(
+        stages=[Stage("twist", [*POSE_GLOBS, TWIST])])).parameter(TWIST)
+    interval = ref.profile_interval(pattern, TWIST)
+    assert interval.lower_stop == interval.upper_stop == "threshold"
+    assert (interval.lower - row.value) / row.stderr == pytest.approx(-1.96, rel=0.03)
+    assert (interval.upper - row.value) / row.stderr == pytest.approx(1.96, rel=0.03)
 
 
 def test_a_twist_set_by_hand_is_written_as_the_angle_it_describes():

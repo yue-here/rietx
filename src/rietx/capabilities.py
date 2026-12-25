@@ -50,6 +50,7 @@ from .backend.api import (
 # module docstring on derivation over restatement.
 from .background.diagnostics import _KBETA
 from .crystallography.magnetic.scattering import MAGNETIC_SOURCE_KINDS
+from .crystallography.standards import standards
 from .history.events import EVENT_SCHEMA_VERSION
 
 # The plans arm iterates PLAN_INFO, not PLAN_PRESETS: the two are held in
@@ -145,8 +146,36 @@ class AnodeCapability(Base):
     #: monochromator has removed Kα2, so there is one line rather than two
     kalpha1_only: bool
     #: Kβ1,3 for the contamination check, or ``None`` when untabulated.  Not a
-    #: modelled emission line — one |F|² cannot serve Kβ and Kα together.
+    #: modelled emission line: a beam that carries Kβ declares it as an
+    #: ``EmissionLine`` of its own.
     kbeta: float | None
+
+
+class StandardCapability(Base):
+    """A certified standard :meth:`rietx.Structure.from_standard` builds."""
+
+    #: what ``from_standard`` takes, the certificate's own name
+    name: str
+    material: str
+    formula: str
+    space_group: str
+    #: certified length in Å and its uncertainty as the certificate states it,
+    #: per free cell axis (``a``, and ``c`` where the symmetry frees it)
+    cell: dict[str, tuple[float, float]]
+    #: what that uncertainty is: an expanded one (k = 2), or an older
+    #: certificate's 95 % interval without systematic error
+    uncertainty: str
+    #: the temperature the cell is certified at (°C); no fit corrects for it
+    temperature_c: float
+    #: the use NIST states for the material
+    stated_use: str
+    #: what the certificate says of the powder's own size and strain
+    own_width: str
+    #: the certificate's issue date (ISO) and where it was read
+    issued: str
+    certificate: str
+    #: where the atomic coordinates come from: no certificate states them
+    coordinates: str
 
 
 class RadiationCapability(Base):
@@ -325,7 +354,9 @@ class Capabilities(Base):
     solve_engines: list[EngineCapability] = Field(default_factory=list)
     #: ``SYSTEM_ORDER`` verbatim — the order *is* information (cheapest first)
     crystal_systems: list[str] = Field(default_factory=list)
-    #: Bravais centrings each system admits, ``engines.CENTRINGS`` verbatim
+    #: Bravais centrings a search tries by default in each system,
+    #: ``engines.CENTRINGS`` verbatim.  A caller may ask for monoclinic A and I
+    #: and orthorhombic A and B too (``engines.ASKABLE_CENTRINGS``)
     centrings: dict[str, list[str]] = Field(default_factory=dict)
     shift_templates: list[str] = Field(default_factory=list)
     modes: list[Mode] = Field(default_factory=list)
@@ -341,6 +372,7 @@ class Capabilities(Base):
     #: here is impossible, since the row is read off the union.
     extra_component_kinds: list[str] = Field(default_factory=list)
     anodes: list[AnodeCapability] = Field(default_factory=list)
+    standards: list[StandardCapability] = Field(default_factory=list)
     reader_formats: list[ReaderCapability] = Field(default_factory=list)
     #: the foreign *refinement* formats ``read_project_model`` opens (WP-1118).
     #: A second arm rather than an entry in ``reader_formats`` because the
@@ -416,6 +448,9 @@ def capabilities() -> Capabilities:
         radiations=[_radiation(cls) for cls in _source_classes()],
         extra_component_kinds=_extra_component_kinds(),
         anodes=[_anode(name) for name in sorted(_RADIATIONS)],
+        standards=[StandardCapability(name=name, **{
+            f: entry[f] for f in StandardCapability.model_fields if f != "name"})
+            for name, entry in standards().items()],
         reader_formats=[
             ReaderCapability(name=f.name, title=f.title,
                              extensions=list(f.extensions), sniff=f.sniff,

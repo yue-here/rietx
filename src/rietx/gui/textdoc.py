@@ -63,23 +63,8 @@ compares a typed number against the **rendered** current value rather than
 against the stored one, so re-applying an untouched document is a no-op and only
 digits a human actually typed reach the model.
 
-**The plan block follows the Refine choice** (WP-2389).  ``ui["refine"]`` in
-``project.json`` is the action bar's choice, Together or Staged.  On Staged the
-block is the plan, as above.  On Together it is ``plan none`` with the stored
-plan below it as comments, so the document shows that no plan runs and loses
-nothing.  Either way the stored plan is the project's, and turning it off never
-edits it::
-
-    # Together refines every @ parameter in one fit. Uncomment the plan to run it.
-    plan none
-    # plan mccusker_default
-    # stage scale_bkg   free phases.*.scale, instrument.background.*
-
-A ``plan`` line naming a plan turns it on and ``plan none`` turns it off, the
-last one written deciding, so uncommenting the lines is enough.  A full document
-with no plan line and no stage turns it off too, since commenting the block out
-is how a person says so.  A document that states no ``mode`` either is a
-fragment, and a fragment has no opinion.
+**The plan block is the plan Run plan runs**, always live (WP-2341).  Refine
+ticked never reads it.
 
 What deliberately does not survive a re-render: **the user's own comments.**  The
 document is regenerated from state on every read, and the only way to keep a
@@ -91,6 +76,7 @@ rendered afresh each time.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from typing import Any, get_args
@@ -98,6 +84,7 @@ from typing import Any, get_args
 from pydantic import BaseModel, ValidationError
 
 from .._about import TEXTDOC_MAGIC
+from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode, Parameter, legacy_transform_bounds
 from ..schemas.indexing import PeakFlag
 from ..schemas.migrate import migrate_document_text
@@ -109,7 +96,8 @@ from ..schemas.plan import (
     check_shift_over_esd_tol,
 )
 from ..schemas.project import ProjectDoc, check_interval
-from ..strategy.staged import PLAN_PRESETS, resolve_plan
+from ..schemas.structure import Phase
+from ..strategy.staged import PLAN_PRESETS, STORED_PRESET_NAMES, resolve_plan
 from . import method as method_mod
 
 #: The ``<magic> N`` header, where the magic is :data:`.._about.TEXTDOC_MAGIC`
@@ -125,25 +113,10 @@ FORMAT_VERSION = "1"
 #: document is a lossy view and ``changes`` is what makes that safe.
 VALUE_DIGITS = 12
 
-#: ``ProjectDoc.ui``'s key for the action bar's Refine choice, and its two
-#: values (WP-2389).  The page writes it through ``POST /api/project`` as it
-#: writes any ``ui`` key; this module reads it because the plan block states it.
-#: A project with no key is on Staged, which is what a first Refine runs.
-REFINE_KEY = "refine"
-
 #: The word a phase header writes its method after, where that is not its
 #: structure: ``phase 0 "x"  intensities pawley`` (WP-2393).  Rendered and
 #: checked, never applied, like the name before it.
 INTENSITIES_WORD = "intensities"
-TICKED, STAGED = "ticked", "staged"
-#: The first one's word on screen, held equal to ``gui/src/lib/refine.ts``'s.
-TICKED_WORD = "Together"
-
-#: The line above a plan that is switched off.  It stays a comment when the
-#: lines under ``plan none`` are uncommented.
-_PLAN_OFF_NOTE = (f"# {TICKED_WORD} refines every @ parameter in one fit. "
-                  "Uncomment the plan to run it.")
-
 #: A stage line's trailing ``<key> <number>`` pairs: every :class:`StageSpec`
 #: field except the two the line already carries positionally
 #: (``stage <name>  free <globs>``).  **Derived, not listed** — the previous
@@ -170,6 +143,9 @@ STAGE_KEYS = tuple(k for k in StageSpec.model_fields
 STAGE_FIX_WORD = "fix"
 #: The subset that must come back as ``int``.
 STAGE_INT_KEYS = ("max_iter", "lebail_cycles")
+#: The keys that take a word rather than a number, and the words (WP-2012).
+#: Rendered only away from the default, so ``False`` needs no spelling.
+STAGE_WORD_KEYS = {"tie_axial_ratios": ("auto",)}
 
 #: Blocks whose *name* is reserved so a later WP can fill them in without a
 #: format bump.  Recognised by the parser and refused with the owner, which is
@@ -202,6 +178,12 @@ _KEYWORDS = (TEXTDOC_MAGIC, "project", "pattern", "mode", "limits", "excluded", 
              "phase",
              "instrument",
              "peaks", *RESERVED_BLOCKS)
+
+#: How many words follow a keyword, where that number is fixed and the
+#: keyword's own check reads only so far.  A word past it was dropped without
+#: one (WP-2421).
+_WORDS_TAKEN = {TEXTDOC_MAGIC: 1, "mode": 1, "plan": 1, "guard": 1, "tolerance": 1,
+                "peaks": 1, "instrument": 0}
 
 _FLAG_WORDS = ("locked", "mode-fixed", "held")
 _PAIR_WORDS = ("min", "max", "esd")
@@ -302,8 +284,9 @@ class ParsedDocument:
     support: float | None = None
     support_set: bool = False
     #: the ``closing`` line's value (WP-2002, the sixth round's Q1 and Q2), and
-    #: whether it appeared, for the same reason: ``none`` is a value
-    closing: float | None = None
+    #: whether it appeared, for the same reason: ``none`` is a value, and so
+    #: is ``auto`` (the fit's table decides, #1854), which an absent line means
+    closing: float | str | None = None
     closing_set: bool = False
     #: the ``shift`` line's value (WP-2317 R6), and whether it appeared, for
     #: the same reason: ``none`` (stop on the solver's ftol) is a value
@@ -328,8 +311,6 @@ class Delta:
     vary: dict[str, bool] = field(default_factory=dict)
     settings: dict[str, Any] = field(default_factory=dict)
     plan: dict[str, Any] | None = None
-    #: the Refine choice the document now states, when it is not the project's
-    refine: str | None = None
     #: peak index (as displayed at render time) → the typed 2θ / flag list;
     #: applied through the same editor the panel's drag and chips call
     peak_moves: dict[int, float] = field(default_factory=dict)
@@ -337,12 +318,11 @@ class Delta:
 
     def is_empty(self) -> bool:
         return not (self.values or self.vary or self.settings or self.plan
-                    or self.refine or self.peak_moves or self.peak_flags)
+                    or self.peak_moves or self.peak_flags)
 
     def as_dict(self) -> dict:
         return {"values": dict(self.values), "vary": dict(self.vary),
                 "settings": dict(self.settings), "plan": self.plan,
-                "refine": self.refine,
                 "peak_moves": dict(self.peak_moves),
                 "peak_flags": {k: list(v) for k, v in self.peak_flags.items()}}
 
@@ -505,14 +485,9 @@ def _render_peaks(project) -> list[str]:
     return lines
 
 
-def refine_choice(doc: ProjectDoc) -> str:
-    """The action bar's Refine choice, :data:`TICKED` or :data:`STAGED`."""
-    return TICKED if doc.ui.get(REFINE_KEY) == TICKED else STAGED
-
-
 def _plan_of(doc: ProjectDoc, geometry: str | None,
              mode: Mode | None = None) -> PlanSpec:
-    """The plan a Staged Refine runs: the project's, or the default one that
+    """The plan Run plan runs: the project's, or the default one that
     ``fit`` falls back to where the project names none.
 
     ``mode`` is the one a name is resolved under
@@ -527,15 +502,7 @@ def _plan_of(doc: ProjectDoc, geometry: str | None,
 
 def _render_plan(doc: ProjectDoc, geometry: str | None = None,
                  mode: Mode | None = None) -> list[str]:
-    """The plan block, as comments under ``plan none`` while no plan will run."""
-    lines = _plan_lines(doc, geometry, mode)
-    if refine_choice(doc) == STAGED:
-        return lines
-    return [_PLAN_OFF_NOTE, "plan none", *(f"# {line}" for line in lines)]
-
-
-def _plan_lines(doc: ProjectDoc, geometry: str | None,
-                mode: Mode | None) -> list[str]:
+    """The plan block."""
     spec = _plan_of(doc, geometry, mode)
     name = spec.preset_name(mode or doc.mode, geometry)
     head = f"plan {name or 'custom'}"
@@ -568,10 +535,11 @@ def _plan_lines(doc: ProjectDoc, geometry: str | None,
     # rendered always, for ``tolerance``'s reason: it decides what the run
     # costs and how close its answer is to the converged peak tails
     closing = ("none" if spec.closing_window_tol is None
+               else "auto" if spec.closing_window_tol == "auto"
                else _fmt(spec.closing_window_tol))
     lines.append(f"closing {closing}".ljust(34)
-                 + "# closing_window_tol: the closing stage's windows "
-                   "('none' = no closing stage)")
+                 + "# closing_window_tol ('auto' = the fit's table decides, "
+                   "'none' = no closing stage)")
     # shown only away from its default, like ``support``, so every stored
     # document renders byte for byte as before (WP-2317 R6)
     if spec.shift_over_esd_tol != PlanSpec().shift_over_esd_tol:
@@ -610,7 +578,7 @@ def _render_block(header: str, prefix: str, all_rows, phase) -> list[str]:
     value_width = max((len(_fmt(row.value)) for row in rows), default=8)
     lines = [header]
     for row, local in zip(rows, locals_):
-        mark = "@" if row.vary else " "
+        mark = "@" if row.free else " "
         body = f"  {local.ljust(path_width)} {mark} {_fmt(row.value).rjust(value_width)}"
         annotations = _render_annotations(row)
         line = f"{body}  {annotations}" if annotations else body
@@ -648,6 +616,10 @@ def _phase_comment(phase) -> str:
     facts = phase_facts(phase, 0)
     if "error" in facts:
         return f"{phase.space_group}: unresolvable symbol"
+    if facts.get("setting_error"):
+        # a list no tabulated setting names (#1688): the facts it gives alone
+        return (f"{phase.space_group}: {facts['n_operations']} operations, "
+                f"{facts['crystal_system']}, no tabulated setting")
     if facts["n_operations"] is not None:
         # an operation list has no number of its own: the one quoted is its
         # closest type's, and the line says so rather than naming it
@@ -712,14 +684,36 @@ def _quoted(text: str) -> str | None:
     return None
 
 
-def _phase_header(text: str) -> tuple[str | None, str | None]:
-    """The quoted name and the ``intensities`` word of what follows the index."""
+def _hinted(message: str, word: str, words) -> str:
+    """``message``, with the one of ``words`` that ``word`` is close to."""
+    hint = did_you_mean(word, words, n=1)
+    return f"{message}; {hint}" if hint else message
+
+
+def _refusal(argument: str, value: str, choices) -> str:
+    """A call's own refusal of a choice, or ``""`` (:func:`check_choice`)."""
+    try:
+        check_choice(argument, value, choices)
+    except ValueError as exc:
+        return str(exc)
+    return ""
+
+
+def _phase_header(text: str) -> tuple[str | None, str | None, str]:
+    """The quoted name, the ``intensities`` word and the first word that is
+    neither, of what follows the index."""
     head, word, tail = text.rpartition(f" {INTENSITIES_WORD} ")
     # inside the quotes it is part of the name
     if word and '"' not in tail and head.count('"') != 1:
         # one word: a name with an odd quote in it keeps the line's comment
-        return _quoted(head), tail.partition("#")[0].strip()
-    return _quoted(text), None
+        text, method = head, tail.partition("#")[0].strip()
+    else:
+        method = None
+    name, spare = _quoted(text), ""
+    if name is None and text.count('"') % 2 == 0:
+        # an odd quote is part of a name, and keeps the line's comment with it
+        spare = " ".join(re.sub(r'^\s*"[^"]*"', "", text).split()[:1])
+    return name, method, spare
 
 
 def _number(token: str) -> float | None:
@@ -739,6 +733,7 @@ def parse(text: str) -> ParsedDocument:
     prefix: str | None = None
     phase_index: int | None = None
     in_peaks = False
+    skipping = False   # below a header that did not read: one cause, one message
 
     def fail(n: int, message: str, raw: str, where: str = "") -> None:
         doc.errors.append(TextError(line=n, message=message, where=where,
@@ -754,6 +749,8 @@ def parse(text: str) -> ParsedDocument:
                 if row is not None:
                     doc.peak_rows.append(row)
                 continue
+            if skipping:
+                continue
             if prefix is None:
                 fail(n, "indented parameter line before any 'phase' or "
                         "'instrument' block", raw)
@@ -766,7 +763,11 @@ def parse(text: str) -> ParsedDocument:
         tokens = body.split()
         keyword = tokens[0]
         rest = tokens[1:]
-        in_peaks = False
+        in_peaks = skipping = False
+        spare = rest[_WORDS_TAKEN.get(keyword, len(rest)):]
+        if spare:
+            takes = "one word" if _WORDS_TAKEN[keyword] else "nothing after it"
+            fail(n, f"{keyword} takes {takes}; {spare[0]!r} is left over", raw, keyword)
         if keyword in RESERVED_BLOCKS:
             fail(n, f"the {keyword!r} block is reserved for "
                     f"{RESERVED_BLOCKS[keyword]}; this build does not read it yet",
@@ -784,8 +785,10 @@ def parse(text: str) -> ParsedDocument:
                         "are the content)", raw, "peaks")
             continue
         if keyword not in _KEYWORDS:
-            fail(n, f"unknown keyword {keyword!r}; expected one of "
-                    f"{', '.join(sorted(_KEYWORDS))}", raw, keyword)
+            fail(n, _hinted(f"unknown keyword {keyword!r}; expected one of "
+                            f"{', '.join(sorted(_KEYWORDS))}", keyword, _KEYWORDS),
+                 raw, keyword)
+            prefix, skipping = None, True
             continue
         doc.lines.setdefault(keyword, n)
 
@@ -805,7 +808,7 @@ def parse(text: str) -> ParsedDocument:
             doc.mode = rest[0] if rest else ""
         elif keyword == "limits":
             doc.has_limits = True
-            if rest[:1] == ["none"]:
+            if rest == ["none"]:
                 doc.limits = None
             elif len(rest) == 2 and None not in (_number(rest[0]), _number(rest[1])):
                 # ordering is the document schema's rule, quoted with a line
@@ -820,7 +823,7 @@ def parse(text: str) -> ParsedDocument:
                 fail(n, "limits takes two numbers or 'none'", raw, "limits")
         elif keyword == "excluded":
             doc.has_excluded = True
-            if rest[:1] == ["none"]:
+            if rest == ["none"]:
                 doc.excluded = []
             elif len(rest) % 2 or any(_number(t) is None for t in rest):
                 fail(n, "excluded takes pairs of numbers (lo hi  lo hi …) "
@@ -885,12 +888,15 @@ def parse(text: str) -> ParsedDocument:
             try:
                 # the schema's own check, the ``support`` line's rule
                 doc.closing = (None if value == "none" else
+                               "auto" if value == "auto" else
                                check_closing_window_tol(
                                    value if number is None else number))
             except ValueError:
                 fail(n, "closing takes one number between 0 and 1 — the "
                         "fraction of each peak's area the closing stage's "
-                        "windows may drop — or 'none' for no closing stage",
+                        "windows may drop — 'auto' to let the fit's table "
+                        "decide (1e-3 where it frees a magnetic width), or "
+                        "'none' for no closing stage",
                      raw, "closing")
             else:
                 doc.closing_set = True
@@ -917,10 +923,15 @@ def parse(text: str) -> ParsedDocument:
             if not rest or _number(rest[0]) is None:
                 fail(n, "phase takes an index, then an optional quoted name",
                      raw, "phase")
-                prefix = None
+                prefix, skipping = None, True
                 continue
             phase_index = int(float(rest[0]))
-            name, method = _phase_header(body.partition(rest[0])[2])
+            name, method, spare = _phase_header(body.partition(rest[0])[2])
+            if spare:
+                message = (f"phase takes an index, a double-quoted name and "
+                           f"'{INTENSITIES_WORD} <method>'; cannot read {spare!r}")
+                fail(n, message if spare == INTENSITIES_WORD else
+                     _hinted(message, spare, [INTENSITIES_WORD]), raw, "phase")
             doc.phases[phase_index] = (n, name)
             if method is not None:
                 doc.intensities[phase_index] = method
@@ -962,8 +973,9 @@ def _parse_row(n: int, body: str, prefix: str, raw: str, fail) -> Row | None:
         elif word in _LEGACY_TRANSFORM_WORDS:
             legacy.append(word)
         else:
-            fail(n, f"unknown annotation {word!r} on {local!r}; expected "
-                    f"{', '.join((*_PAIR_WORDS, '=', *_FLAG_WORDS))}", raw, local)
+            fail(n, _hinted(f"unknown annotation {word!r} on {local!r}; expected "
+                            f"{', '.join((*_PAIR_WORDS, '=', *_FLAG_WORDS))}",
+                            word, (*_PAIR_WORDS, *_FLAG_WORDS)), raw, local)
             return None
     for word in legacy:
         lo, hi = legacy_transform_bounds(word, annotations.get("min", float("-inf")),
@@ -1003,7 +1015,8 @@ def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
         return None
     name, rest = rest[0], rest[1:]
     if rest[:1] != ["free"]:
-        fail(n, f"stage {name!r} needs 'free <glob>[, <glob>…]'", raw, name)
+        fail(n, _hinted(f"stage {name!r} needs 'free <glob>[, <glob>…]'",
+                        rest[0] if rest else "", ["free"]), raw, name)
         return None
     rest = rest[1:]
     keys = STAGE_KEYS
@@ -1025,9 +1038,19 @@ def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
                 fail(n, f"stage {name!r}: 'fix' takes '<glob>[, <glob>…]'", raw, name)
                 return None
             continue
+        if key in STAGE_WORD_KEYS:
+            words = STAGE_WORD_KEYS[key]
+            if not tail or tail[0] not in words:
+                fail(n, f"stage {name!r}: {key!r} takes "
+                        f"{' or '.join(map(repr, words))}"
+                        + (f" but found {tail[0]!r}" if tail else ""), raw, name)
+                return None
+            fields[key] = tail.pop(0)
+            continue
         if key not in keys or not tail or _number(tail[0]) is None:
-            fail(n, f"stage {name!r}: expected '<{'|'.join(keys)}> <number>' "
-                    f"but found {key!r}", raw, name)
+            message = (f"stage {name!r}: expected '<{'|'.join(keys)}> <number>' "
+                       f"but found {key!r}")
+            fail(n, message if key in keys else _hinted(message, key, stops), raw, name)
             return None
         fields[key] = float(tail.pop(0))
     if not globs and not fixes:
@@ -1074,10 +1097,8 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
              "project, not an edit", "pattern")
 
     if parsed.mode is not None and parsed.mode != doc.mode:
-        if parsed.mode not in get_args(Mode):
-            fail(_line_of(parsed, "mode"),
-                 f"unknown mode {parsed.mode!r}; expected one of "
-                 f"{', '.join(get_args(Mode))}", "mode")
+        if unknown := _refusal("mode", parsed.mode, get_args(Mode)):
+            fail(_line_of(parsed, "mode"), unknown, "mode")
         elif refused := method_mod.conflict(project.refinement.structure,
                                             parsed.mode):
             fail(_line_of(parsed, "mode"), refused, "mode")
@@ -1110,7 +1131,10 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
                        "a phase is a model edit (PATCH /api/structure)",
                  f"phases.{index}.name")
         typed = parsed.intensities.get(index)
-        if 0 <= index < len(phases) and typed not in (None, phases[index].intensities):
+        methods = get_args(Phase.model_fields[INTENSITIES_WORD].annotation)
+        if typed is not None and (unknown := _refusal(INTENSITIES_WORD, typed, methods)):
+            fail(line, unknown, f"phases.{index}.{INTENSITIES_WORD}")
+        elif 0 <= index < len(phases) and typed not in (None, phases[index].intensities):
             fail(line, f"phase {index} has {INTENSITIES_WORD} "
                        f"{phases[index].intensities!r}; switching a phase between "
                        "Rietveld and Pawley is a model edit "
@@ -1145,25 +1169,17 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     preset name that changed wins nothing — it is refused, because silently
     discarding the stage lines the user is looking at is the worse failure.
 
-    Whether the block is on at all is the Refine choice (module docstring), and
-    it is read beside the plan: ``plan none`` over edited stages keeps the edit
-    and runs none of it.
     """
     current = _plan_of(doc, geometry, mode)
     current_name = current.preset_name(mode, geometry)
-    named = parsed.plan_name
-    if named is None and not parsed.stages:
-        choice = None if parsed.mode is None else TICKED
-    else:
-        choice = TICKED if named == "none" else STAGED
-    if choice is not None and choice != refine_choice(doc):
-        delta.refine = choice
+    # a document from before a preset's rename still opens
+    named = STORED_PRESET_NAMES.get(parsed.plan_name, parsed.plan_name)
     name_changed = named is not None and named not in (
-        current_name, "custom", "none")
-    if named and named not in PLAN_PRESETS and named not in ("custom", "none"):
-        fail(_plan_line(parsed), f"unknown plan preset {named!r}; available: "
-                                 f"{', '.join(sorted(PLAN_PRESETS))}", "plan")
+        current_name, "custom")
+    if named and named not in PLAN_PRESETS and named != "custom":
+        fail(_plan_line(parsed), _refusal("plan preset", named, PLAN_PRESETS), "plan")
         return
+    _stage_words(parsed, current, fail)
 
     spec: PlanSpec | None = None
     if parsed.stages:
@@ -1198,6 +1214,25 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
         delta.plan = {"preset": named}
     elif stages_changed:
         delta.plan = {"plan": spec.model_dump(mode="json")}
+
+
+def _stage_words(parsed: ParsedDocument, current: PlanSpec, fail) -> None:
+    """Refuse a word on a stage line that is neither a path nor a key (WP-2421).
+
+    Everything between ``free`` and the first key is read as globs, so a
+    misspelt key and its value (``tie_axial auto``) became two more, and the
+    stage ran without them.  Every parameter path holds a ``.``, so a word with
+    none and no wildcard names nothing.  One the project's plan already holds
+    is no edit, and passes.
+    """
+    held = {g for st in current.stages for g in (*st.turn_on, *st.turn_off)}
+    for line, stage in zip(parsed.stage_lines, parsed.stages, strict=True):
+        for word in (*stage.turn_on, *stage.turn_off):
+            if word not in held and not any(ch in word for ch in ".*?["):
+                fail(line, _hinted(f"stage {stage.name!r}: {word!r} is no parameter path "
+                                   f"and no key of a stage", word,
+                                   (*STAGE_KEYS, STAGE_FIX_WORD)), stage.name)
+                break
 
 
 def _plan_line(parsed: ParsedDocument) -> int:
@@ -1254,7 +1289,8 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
             continue
         live = rows.get(row.path)
         if live is None:
-            fail(row.line, f"unknown parameter {row.path!r}", row.path, row.text)
+            fail(row.line, _hinted(f"unknown parameter {row.path!r}", row.path, rows),
+                 row.path, row.text)
             continue
         memo: list[dict[str, float]] = []
 
@@ -1288,7 +1324,7 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
                      row.path, row.text)
             else:
                 delta.values[row.path] = value
-        if row.vary != live.vary:
+        if row.vary != live.free:
             if row.vary and not live.refinable:
                 fail(row.line, f"{row.path} cannot be freed: {live.held_because}",
                      row.path, row.text)
@@ -1310,7 +1346,8 @@ def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
         return
     matched = [path for path in rows if fnmatch(path, row.path)]
     if not matched:
-        fail(row.line, f"no parameter matches {row.path!r}", row.path, row.text)
+        fail(row.line, _hinted(f"no parameter matches {row.path!r}", row.path, rows),
+             row.path, row.text)
         return
     eligible = [path for path in matched if rows[path].refinable]
     if row.vary and not eligible:
@@ -1320,7 +1357,7 @@ def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
              row.path, row.text)
         return
     for path in eligible:
-        if rows[path].vary != row.vary:
+        if rows[path].free != row.vary:
             delta.vary[path] = row.vary
 
 
@@ -1374,8 +1411,9 @@ def _peak_changes(parsed: ParsedDocument, project, delta: Delta, fail) -> None:
                                "2theta and flags apply", "peaks", row.text)
         unknown = [f for f in row.flags if f not in _PEAK_FLAG_WORDS]
         if unknown:
-            fail(row.line, f"unknown flag(s) {unknown} on peak {row.index}; "
-                           f"expected {', '.join(_PEAK_FLAG_WORDS)}",
+            fail(row.line, _hinted(f"unknown flag(s) {unknown} on peak {row.index}; "
+                                   f"expected {', '.join(_PEAK_FLAG_WORDS)}",
+                                   unknown[0], _PEAK_FLAG_WORDS),
                  "peaks", row.text)
             continue
         if row.two_theta != float(f"{peak.two_theta:.6f}"):
@@ -1395,8 +1433,10 @@ _ANNOTATION_REASONS = {
               "this channel)",
     "mode-fixed": "mode-fixed follows how the phase's intensities are fitted; switch "
                   "the phase to Rietveld, or change 'mode' where that holds it",
-    "held": "held is a declaration you made with ref.hold(); ref.unhold() "
-            "takes it back, and until then no plan's glob frees it",
+    "held": "held is the refine setting vary=False (ref.hold() or "
+            "ref.set_vary(path, False)), or a floating origin's fix; the @ "
+            "marker or ref.set_vary(path, None) replaces the setting, and "
+            "ref.unhold() releases an origin",
     "esd": "an esd is a result of a fit, not an input to one",
 }
 
@@ -1473,8 +1513,11 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
             ref.set_values(dict(delta.values))
             out.append(f"ref.set_values({dict(delta.values)!r})")
         for path, flag in delta.vary.items():
-            hits = ref.set_vary(path, flag)
-            out.append(f"ref.set_vary({path!r}, {flag!r})  # {len(hits)} path(s)")
+            # an unticked row returns to the plan (WP-2341, interim until the
+            # document spells the three settings)
+            setting = True if flag else None
+            hits = ref.set_vary(path, setting)
+            out.append(f"ref.set_vary({path!r}, {setting!r})  # {len(hits)} path(s)")
         return out
 
     if delta.values or delta.vary:
@@ -1503,9 +1546,6 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
                                   geometry=geometry):
             calls.append("p.doc.plan = rx.PlanSpec(…"
                          f"{len(project.doc.plan.stages)} stage(s))")
-    if delta.refine is not None:
-        project.doc.ui[REFINE_KEY] = delta.refine
-        calls.append(f"p.doc.ui[{REFINE_KEY!r}] = {delta.refine!r}")
     settings = delta.settings
     if "mode" in settings:
         project.doc.mode = settings["mode"]
@@ -1518,7 +1558,7 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
         regions = [tuple(r) for r in settings["excluded_regions"]]
         project.set_excluded_regions(regions)
         calls.append(f"p.set_excluded_regions({regions!r})")
-    if settings or delta.plan is not None or delta.refine is not None:
+    if settings or delta.plan is not None:
         project.save()  # settings persist on the verb, not on a Save button
     calls.extend(_apply_peaks(project, delta, peak_editor))
     return calls

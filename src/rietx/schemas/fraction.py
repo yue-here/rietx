@@ -31,8 +31,8 @@ FRACTION_PROFILE_DCHI2 = 3.84
 #: middle of the fitted range: 0 (instrument only), then this many values
 #: spaced logarithmically from :data:`FRACTION_PROFILE_FWHM_MIN` to half the
 #: fitted span.  Half, because on the whole span a pinned width outruns the
-#: peak windows frozen at stage compile (``FROZEN_COMPILE_STALE`` fired at
-#: 85° on the fixture's 85° range and not at 60°).  A chosen coarse grid,
+#: peak windows frozen at stage compile (the two compiles' χ² were
+#: over 1 % apart at 85° on the fixture's 85° range and not at 60°).  A chosen coarse grid,
 #: ~2.3× per step on an 85° range: the profile is a scan, not a solve.
 FRACTION_PROFILE_N_FWHM = 11
 

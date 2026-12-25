@@ -159,7 +159,8 @@ class Nac:
 
         data, st, ins = build_nac_inputs()
         ref = rx.Refinement(st, ins, history=False)
-        res = ref.fit(data, mode="pawley", two_theta_limits=NAC_LIMITS, telemetry=False)
+        res = ref.fit(data, mode="pawley", two_theta_limits=NAC_LIMITS, telemetry=False,
+                      plan="mccusker_default")
         assert res.status == "converged"
         self.cost = SolveCost.from_pawley(ref, data)
         self.phase = ref.fitted_structure.phases[0]
@@ -503,6 +504,24 @@ def test_the_units_gate_reads_a_spelling_of_the_phases_own_group_as_that_group(a
         wf.solve_structure(acr.cost, acr.phase, space_groups=["P 1 21/n 1", "P 21/n"], **kw)
 
 
+def test_a_spelling_of_the_phases_own_group_reuses_the_phase(acr, acr_run):
+    """Round 6, follow-up 2: ``_group_phase`` compares through ``_setting``, the key
+    the units gate reads, so ``"P 21/n"`` reuses the ``P 1 21/n 1`` phase instead of
+    copying it; another setting is still a copy in that setting.  A candidate built
+    under the short spelling carries it, as the records do, and is otherwise the
+    candidate built under the phase's own."""
+    assert acr.phase.space_group == GROUP
+    assert wf._group_phase(acr.phase, "P 21/n") is acr.phase
+    other = wf._group_phase(acr.phase, "P 1 21/c 1")
+    assert other is not acr.phase and other.space_group == "P 1 21/c 1"
+    res = acr_run[0]
+    layout, xyz = res.layouts[0], res.candidates[0].xyz
+    own = wf._candidate_structure(acr.phase, GROUP, layout, xyz).phases[0]
+    short = wf._candidate_structure(acr.phase, "P 21/n", layout, xyz).phases[0]
+    assert short.space_group == "P 21/n"
+    assert short.model_copy(update={"space_group": GROUP}) == own
+
+
 def test_equal_priors_fingerprint_alike(acr):
     """The spec fingerprint reads the priors by value: two equal priors whose
     ``cn`` was built in another order, or whose σ is a numpy float, resume
@@ -620,6 +639,30 @@ def test_rietx_watch_renders_a_recorded_runs_ladder(acr_run):
     assert {"solve_start", "stage_start", "solve_step", "stage_end", "solve_end"} <= kinds
 
 
+def test_rietx_events_names_a_solves_units(acr_run):
+    """#1262 round 2, follow-up: ``rietx events`` on a solve log counts the solve,
+    its units and its heartbeats from the log, and its line no longer reads
+    ``fits 0 (0 ended)``; the table names each unit."""
+    from rietx.history.aggregate import summarize_events
+
+    res, events, root = acr_run
+    (run,) = runs.discover(root)
+    summary = summarize_events(run.path)
+    (one,) = summary.runs
+    units = [r.unit for r in res.records] + [f"consensus:{GROUP}"]
+    assert (one.n_solves, one.n_solves_ended, one.solve_statuses) == (1, 1, {"done": 1})
+    assert one.n_solve_steps == sum(e["kind"] == "solve_step" for e in events)
+    assert one.n_fits == 0 and one.n_stage_ends == one.n_stage_starts == len(units)
+    assert [s.stage for s in one.stages] == units
+    text = str(summary)
+    assert "fits 0" not in text
+    assert (f"solves 1 (1 ended: done 1)   units {len(units)} ended ({len(units)} started)"
+            f"   heartbeats {one.n_solve_steps}") in text
+    assert "  unit " in text and "  stage " not in text
+    # no column or line that a solve's units cannot fill
+    assert "evals" not in text and "termination" not in text
+
+
 def test_a_stop_from_watch_returns_what_the_run_has(acr, tmp_path):
     """The run directory's stop request reaches the solve through the token
     ``runs.attach_cancel`` hands it: the run returns its best-so-far."""
@@ -674,20 +717,29 @@ def test_an_interrupted_run_resumes_byte_identical(acr, acr_run, tmp_path, unit,
 def test_a_throttled_checkpoint_resumes_to_the_same_answer(acr, acr_run, tmp_path):
     """``checkpoint_every_s`` throttles writes and decides nothing a unit computes:
     cut mid-seed at 3 600 s, resumed, every field but the spec (which holds the
-    throttle) equals the uninterrupted run's.  A throttled run may have no
-    checkpoint of the in-flight seed, which then restarts from sweep 0."""
+    throttle) equals the uninterrupted run's.  The stop writes past the throttle,
+    so the in-flight seed resumes from its last boundary (sweep 1 000), not from
+    sweep 0 (#1262 round 2, follow-up)."""
     def answer(res):
         return res.model_dump_json(exclude={"timings", "provenance", "resumed", "spec"})
     spec = dataclasses.replace(ACR_SPEC, checkpoint_every_s=3600.0)
     assert spec.checkpoint_every_s != ACR_SPEC.checkpoint_every_s
     ck = tmp_path / "throttled.ckpt"
     token = CancelToken()
-    cut = acr.solve(spec, checkpoint=ck, cancel=token,
-                    events=_cancel_at(token, f"seed:{GROUP}:s1", 1500))
+    target = f"seed:{GROUP}:s1"
+    cut = acr.solve(spec, checkpoint=ck, cancel=token, events=_cancel_at(token, target, 1500))
     assert cut.status == "cancelled" and cut.partial
-    again = acr.solve(spec, checkpoint=ck)
+    saved = json.loads(ck.read_text(encoding="utf-8"))
+    assert saved["current"] is not None and saved["current"]["unit"] == target
+    assert saved["current"]["state"]["done"] == 1000
+    events: list[dict] = []
+    again = acr.solve(spec, checkpoint=ck, events=events.append)
     assert again.resumed and again.status == "done"
     assert answer(again) == answer(acr_run[0])
+    # the resumed seed ran only its last 1 000 sweeps
+    steps = [e["data"]["sweep"] for e in events
+             if e["kind"] == "solve_step" and e["data"]["unit"] == target]
+    assert steps and min(steps) > 1000
 
 
 def test_a_finished_checkpoint_returns_the_run_without_running_it(acr, acr_run, tmp_path):
@@ -838,7 +890,12 @@ def test_no_two_ladders_share_a_generator_however_many_assignments(acr, monkeypa
     ladders or the next group's.  The old key, 1000·group + assignment and
     500 + that, put the 501st assignment's problem ladder on the 1st's
     control ladder."""
-    one = types.SimpleNamespace(sites=[("C", 0)])
+    from rietx.crystallography.site_classes import site_classes
+    from rietx.crystallography.symmetry import resolve_group
+
+    # a class with a free parameter: one with none is scored, never laddered (#2077)
+    free = next(i for i, c in enumerate(site_classes(resolve_group(GROUP))) if c.dof > 0)
+    one = types.SimpleNamespace(sites=[("C", free)])
     monkeypatch.setattr(wf, "site_assignments", lambda classes, comp: [one] * 1584)
     seen: list[tuple[str, int, int, int]] = []
 
@@ -852,6 +909,268 @@ def test_no_two_ladders_share_a_generator_however_many_assignments(acr, monkeypa
     assert {k for k, *_ in seen} == {"ladder", "control_ladder"}
     assert len({(k, i, g) for k, i, g, _ in seen}) == len(seen)
     assert len({sd for *_, sd in seen}) == len(seen), "two ladders share a generator"
+
+
+# ===================================================================================
+# an assignment with no free parameter (#2077)
+# ===================================================================================
+class CsCl:
+    """A CsCl-type SrO toy in P4/m, Sr on 1a and O on 1d: no free coordinate.
+    Its random structures are all one structure, so the J spread a ladder is
+    planned from is 0, and on main the run raised before any search."""
+
+    def __init__(self):
+        from rietx.model.forward import compile_model
+        from rietx.params.vector import ParameterTable
+
+        self.ins = rx.Instrument.bragg_brentano(radiation="CuKa1")
+        self.ins.source.dispersion = None
+        p = lambda v: rx.Parameter(value=float(v))  # noqa: E731
+        cell = rx.Cell(a=p(3.6), b=p(3.6), c=p(3.9), alpha=p(90), beta=p(90), gamma=p(90))
+        atoms = [rx.Atom(label="Sr1", species="Sr", x=p(0), y=p(0), z=p(0), biso=p(1.0)),
+                 rx.Atom(label="O1", species="O", x=p(.5), y=p(.5), z=p(.5), biso=p(1.0))]
+        self.phase = rx.Phase(name="t", space_group="P 4/m", cell=cell, atoms=atoms,
+                              scale=p(1.0))
+        st = rx.Structure(phases=[self.phase])
+        tab = ParameterTable(st, self.ins)
+        v = tab.decode(tab.x0())
+        t = np.arange(15.0, 120.0, 0.02)
+        flat = rx.PatternData(two_theta=list(t), intensity=list(np.ones_like(t)))
+        y = np.asarray(compile_model(st, self.ins, flat, mode="rietveld").evaluate(v))
+        y = y / y.max() * 1e4 + 300.0
+        yo = np.random.default_rng(0).poisson(y).astype(float)
+        data = rx.PatternData(two_theta=list(t), intensity=list(yo),
+                              sigma=list(np.sqrt(np.maximum(yo, 1))))
+        self.cost = SolveCost.from_model(compile_model(st, self.ins, data, mode="rietveld"), v)
+
+    def solve(self, **kw):
+        kw.setdefault("telemetry", False)
+        return wf.solve_structure(self.cost, self.phase, instrument=self.ins, priors=_priors(),
+                                  spec=_spec(seeds=(0,), control_seeds=(0,), sweeps=1000,
+                                             race_sweeps=1000), **kw)
+
+    def scored_once(self, xyz) -> float:
+        """χ²/floor of the fixed truth, evaluated directly: the issue's number."""
+        from rietx.crystallography.site_classes import site_classes
+        from rietx.crystallography.symmetry import resolve_group
+        from rietx.solve.moves import FreeSite, Radiation, Scattering
+
+        gen = site_classes(resolve_group("P 1"))[0]
+        p1 = self.phase.model_copy(update={"space_group": "P 1"}, deep=True)
+        space = SearchSpace([FreeSite("Sr", gen, "Sr1", 1.0, 1.0),
+                             FreeSite("O", gen, "O1", 1.0, 1.0)], p1)
+        sc = Scattering(space, self.cost.hkl, self.cost.d,
+                        Radiation.from_instrument(self.ins, space.species))
+        chi2, _ = self.cost.chi2(sc.f2(space.xyz(np.array([np.ravel(xyz)])))[0])
+        return chi2 / self.cost.chi2_floor
+
+
+@pytest.fixture(scope="module")
+def cscl():
+    return CsCl()
+
+
+def test_an_assignment_with_no_free_parameter_is_scored_once_and_listed(cscl):
+    """All 12 assignments of SrO in P4/m are fixed: each is one ``score``
+    unit, none is raced or tempered, and the truth leads at the χ²/floor it
+    scores when evaluated directly (1.0057 in the issue)."""
+    res = cscl.solve(composition={"Sr": 1, "O": 1}, biso=1.0)
+    assert res.status == "done" and not res.races
+    assert [r.kind for r in res.records] == ["score"] * 12
+    assert all(r.t_top is None and r.rng_seed is None and r.temperatures == []
+               for r in res.records)
+    assert len(res.candidates) == 12 and res.seeds_run == [] == res.control_seeds_run
+    lead = res.candidates[0]
+    assert lead.chi2_ratio == pytest.approx(cscl.scored_once(lead.xyz), rel=1e-12)
+    assert lead.chi2_ratio == pytest.approx(1.0057, abs=5e-5)
+    assert lead.n_finders == 0 and lead.seeds == [] and lead.control_rmsd_ang is None
+    assert sorted(lead.species) == ["O", "Sr"]
+    assert [c.rank for c in res.candidates] == list(range(1, 13))
+
+
+def test_a_mixed_composition_scores_the_fixed_and_races_the_rest(cscl, tmp_path):
+    """SrO₂ in P4/m: 28 assignments, 20 fixed.  The 20 are scored once; the
+    race and the seeds run on the 8 with a free parameter, as before.  A
+    ``score`` unit is one evaluation and is not checkpointed, so the file holds
+    the kinds of unit it held before, and a resume returns the same answer."""
+    ck = tmp_path / "mixed.ckpt"
+    res = cscl.solve(composition={"Sr": 1, "O": 2}, biso=1.0, checkpoint=ck)
+    kinds = [r.kind for r in res.records]
+    assert res.status == "done" and kinds.count("score") == 20
+    assert res.races[0].n_assignments == 8 and len(res.races[0].rounds[0].ran) == 8
+    scored = {r.assignment for r in res.records if r.kind == "score"}
+    assert res.races[0].winner not in scored
+    assert sum(c.n_finders == 0 for c in res.candidates) == 20
+    assert {c.assignment for c in res.candidates if c.n_finders > 0} == {res.races[0].winner}
+    payload = json.loads(ck.read_text(encoding="utf-8"))
+    assert {u.split(":")[0] for u in payload["finished"]} == {"race", "seed", "control"}
+    # as if stopped before its control seed
+    payload["finished"] = {u: v for u, v in payload["finished"].items()
+                           if not u.startswith("control")}
+    ck.write_text(json.dumps(payload), encoding="utf-8")
+    again = cscl.solve(composition={"Sr": 1, "O": 2}, biso=1.0, checkpoint=ck)
+    assert again.resumed and again.comparable_json() == res.comparable_json()
+
+
+def test_declared_units_with_no_free_parameter_are_scored_once(cscl):
+    from rietx.crystallography.site_classes import site_classes
+    from rietx.crystallography.symmetry import resolve_group
+    from rietx.solve.moves import FreeSite
+
+    classes = site_classes(resolve_group("P 4/m"))
+    one_a = next(c for c in classes if c.dof == 0 and np.allclose(c.point, 0.0))
+    one_d = next(c for c in classes if c.dof == 0 and np.allclose(c.point, 0.5))
+    res = cscl.solve(units=[FreeSite("Sr", one_a, "Sr1", 1.0, 1.0),
+                            FreeSite("O", one_d, "O1", 1.0, 1.0)])
+    assert [r.unit for r in res.records] == ["score:P 4/m"]
+    assert len(res.candidates) == 1
+    assert res.candidates[0].chi2_ratio == pytest.approx(1.0057, abs=5e-5)
+
+
+# ===================================================================================
+# a candidate group the cost's reflection list cannot hold (#2076)
+# ===================================================================================
+def _toy_phase(group, cell, atoms):
+    p = lambda v: rx.Parameter(value=float(v))  # noqa: E731
+    a, b, c = cell
+    return rx.Phase(name="t", space_group=group, scale=p(1.0),
+                    cell=rx.Cell(a=p(a), b=p(b), c=p(c), alpha=p(90), beta=p(90), gamma=p(90)),
+                    atoms=[rx.Atom(label=f"{s}{i}", species=s, x=p(x), y=p(y), z=p(z),
+                                   biso=p(1.0)) for i, (s, x, y, z) in enumerate(atoms)])
+
+
+def _toy_cost(group, cell, atoms, ins):
+    """A cost extracted in ``group`` (its list and multiplicities) from data
+    simulated by the same structure, with Poisson noise (seed 0)."""
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+
+    st = rx.Structure(phases=[_toy_phase(group, cell, atoms)])
+    tab = ParameterTable(st, ins)
+    v = tab.decode(tab.x0())
+    t = np.arange(8.0, 100.0, 0.02)
+    flat = rx.PatternData(two_theta=list(t), intensity=list(np.ones_like(t)))
+    y = np.asarray(compile_model(st, ins, flat, mode="rietveld").evaluate(v))
+    y = y / y.max() * 1e4 + 300.0
+    yo = np.random.default_rng(0).poisson(y).astype(float)
+    data = rx.PatternData(two_theta=list(t), intensity=list(yo),
+                          sigma=list(np.sqrt(np.maximum(yo, 1))))
+    return SolveCost.from_model(compile_model(st, ins, data, mode="rietveld"), v), st.phases[0]
+
+
+@pytest.fixture(scope="module")
+def cuka1():
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    ins.source.dispersion = None
+    return ins
+
+
+def test_a_candidate_below_the_costs_laue_class_is_refused(cuka1):
+    """A P4/m candidate on a P4/mmm list: the list merges hk0 with -hk0, which
+    P4/m does not relate, and a P4/m truth scored 1.44 × floor there against
+    1.008 on a P1 list.  Refused by name before any unit.  Positive arm: a
+    higher-symmetry candidate on a lower list is scored exactly, so P4/mmm on
+    the P4/m list passes, and a P4/mmm-symmetric structure scores alike on both
+    lists."""
+    from rietx.crystallography.site_classes import site_classes
+    from rietx.crystallography.symmetry import resolve_group
+    from rietx.solve.moves import FreeSite, Radiation, Scattering
+
+    cell = (5.2, 5.2, 4.1)
+    atoms = [("Ba", 0, 0, 0), ("Ti", .5, .5, .5), ("O", .27, .27, 0)]
+    hi, hi_phase = _toy_cost("P 4/m m m", cell, atoms, cuka1)
+    lo, lo_phase = _toy_cost("P 4/m", cell, atoms, cuka1)
+    with pytest.raises(wf.SolveRefused, match=r"'P 4/m'.*Laue group.*lowest common list"):
+        wf.solve_structure(hi, hi_phase, instrument=cuka1, priors=_priors(),
+                           composition={"Ba": 1, "Ti": 1}, biso=1.0, spec=_spec(
+                               seeds=(0,), control_seeds=(), sweeps=1000),
+                           space_groups=["P 4/m m m", "P 4/m"], telemetry=False)
+    assert wf._list_misfit(lo, lo_phase, "P 4/m m m") is None
+    gen = site_classes(resolve_group("P 1"))[0]
+    p1 = _toy_phase("P 1", cell, atoms[:1])
+    images = [("Ba", 0, 0, 0), ("Ti", .5, .5, .5)] + [
+        ("O", x, y, 0) for x, y in ((.27, .27), (.73, .73), (.73, .27), (.27, .73))]
+    space = SearchSpace([FreeSite(s, gen, f"{s}{i}", 1.0, 1.0)
+                         for i, (s, *_) in enumerate(images)], p1)
+    xyz = space.xyz(np.array([[c for _, *x in images for c in x]]))
+    ratios = []
+    for cost in (hi, lo):
+        sc = Scattering(space, cost.hkl, cost.d, Radiation.from_instrument(cuka1, space.species))
+        ratios.append(cost.chi2(sc.f2(xyz)[0])[0] / cost.chi2_floor)
+    assert ratios[0] == pytest.approx(ratios[1], rel=1e-12)
+
+
+def test_a_candidate_is_judged_by_its_operations_and_its_absences(cuka1):
+    """A P112₁ candidate on a Pna2₁ list is refused (the list merges hk0 with
+    -hk0), and on that list a race led with a structure better than the truth.
+    On the P112₁ list, the race's lowest common list, Pna2₁ runs: its Laue
+    class contains the list's and its absences are a superset.  P12₁1 is
+    P112₁'s type with the screw along b of the same cell, and is refused by
+    its operations.  P2₁ on a P2₁/c list shares the Laue class and allows the
+    h0l, l odd reflections the list lacks."""
+    cell = (7.1, 8.3, 9.2)
+    atoms = [("Ca", .11, .21, .31), ("Ca", .66, .27, .74), ("O", .35, .05, .12),
+             ("O", .83, .44, .58)]
+    pna, pna_phase = _toy_cost("P n a 21", cell, atoms[:1] + atoms[2:3], cuka1)
+    p112, p112_phase = _toy_cost("P 1 1 21", cell, atoms, cuka1)
+    assert "Laue group" in wf._list_misfit(pna, pna_phase, "P 1 1 21")
+    assert wf._list_misfit(p112, p112_phase, "P n a 21") is None
+    assert "Laue group" in wf._list_misfit(p112, p112_phase, "P 1 21 1")
+    p21c, p21c_phase = _toy_cost("P 1 21/c 1", cell, atoms[:1] + atoms[2:3], cuka1)
+    why = wf._list_misfit(p21c, p21c_phase, "P 1 21 1")
+    assert why.startswith("it allows") and "P 1 21/c 1" in why
+    # the candidate's d are read at the cost's cell, never at phase.cell: a
+    # phase 0.1 % off the fit's moved (7, 1, 1), absent from the list for
+    # being just past its edge, into the d range and refused Pna2₁
+    off = _toy_phase("P 1 1 21", tuple(1.001 * x for x in cell), atoms)
+    assert wf._list_misfit(p112, off, "P n a 21") is None
+
+
+def _listed(group, cell, tt_max, tt_min=8.0, lam=1.5406):
+    """(the parts of a cost ``_list_misfit`` reads, the phase) for ``group``'s
+    list over a 2θ range, with the compile's 0.5° margin at each end."""
+    from rietx.crystallography.lattice import reciprocal_metric_tensor
+    from rietx.crystallography.symmetry import generate_reflections
+
+    refl = generate_reflections(group, cell, lam, tt_max + 0.5, tt_min - 0.5)
+    d = [lam / (2.0 * np.sin(np.radians(t / 2.0))) for t in (tt_max, tt_min)]
+    cost = types.SimpleNamespace(hkl=refl.index, d=refl.d, d_range=tuple(d),
+                                 gstar=reciprocal_metric_tensor(*cell))
+    p = lambda v: rx.Parameter(value=float(v))  # noqa: E731
+    phase = rx.Phase(name="t", space_group=group, cell=rx.Cell(**{
+        k: p(v) for k, v in zip(("a", "b", "c", "alpha", "beta", "gamma"), cell, strict=True)}),
+        atoms=[rx.Atom(label="O", species="O", x=p(.1), y=p(.2), z=p(.3), biso=p(1))])
+    return cost, phase
+
+
+@pytest.mark.parametrize("low, high, cell", [
+    ("P 1 2/m 1", "P m m m", (5.1, 7.3, 8.9, 90, 89.98, 90)),
+    ("P m m m", "P 4/m m m", (5.21, 5.2, 8.9, 90, 90, 90)),
+    ("P -1", "P 1 2/m 1", (5.1, 7.3, 8.9, 90.02, 95, 89.99))])
+def test_a_cell_refined_in_the_lower_group_does_not_refuse_the_higher(low, high, cell):
+    """The lowest common list's cell is refined in the lower group, so the
+    higher group's orbits split in d and the range's edge can fall inside one.
+    The member past it is absent for its d alone: 7 to 17 % of these ranges
+    refused the higher group, and P -1 was said to extinguish a reflection."""
+    for tt_max in np.linspace(60.0, 120.0, 60):
+        assert wf._list_misfit(*_listed(low, cell, tt_max), high) is None
+
+
+def test_an_extinguished_first_reflection_is_read_over_the_fitted_range():
+    """P 6₃/m extinguishes (0, 0, 1), here the largest d in the pattern, and
+    (0, 0, 3) lies past the other end, so the list's own d span held neither
+    and P 6/m was accepted."""
+    cost, phase = _listed("P 63/m", (3.0, 3.0, 2.9, 90, 90, 120), 90.0)
+    assert "(0, 0, 1)" in wf._list_misfit(cost, phase, "P 6/m")
+    cost.d_range = (cost.d_range[0], 2.7)        # the pattern starts past it
+    assert wf._list_misfit(cost, phase, "P 6/m") is None
+
+
+def test_a_cost_states_the_d_its_fitted_points_reach(cuka1):
+    cost, _ = _toy_cost("P 4/m", (5.2, 5.2, 4.1), [("Ba", 0, 0, 0)], cuka1)
+    lam = cost.wavelength
+    want = [lam / (2.0 * np.sin(np.radians(t / 2.0))) for t in (100.0, 8.0)]
+    assert cost.d_range == pytest.approx(want, rel=1e-3)
 
 
 # ===================================================================================
