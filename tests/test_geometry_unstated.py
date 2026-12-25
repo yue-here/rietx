@@ -37,8 +37,8 @@ _ZERO = "instrument.zero_shift"
 
 #: The general presets: each frees one peak offset, and the geometry picks it.
 #: All but the first were built ahead of Yue's answer on issue #1409 item 8.
-_GENERAL = ["mccusker_default", "mccusker_structural", "profile_only",
-            "pawley_default"]
+_GENERAL = ["mccusker_default", "mccusker_structural", "magnetic_structural",
+            "profile_only", "pawley_default"]
 
 
 def _hand_built() -> Instrument:

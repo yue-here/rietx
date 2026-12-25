@@ -1291,15 +1291,18 @@ _MODE_SUBSTITUTES: dict[tuple[str, str], str] = {
 #:
 #: The ruling names ``mccusker_default``.  The three names after it were built
 #: ahead of Yue's answer on issue #1409 item 8 and are not ruled (WP-2369), so
-#: that one cell no longer depends on which general preset was typed.  The two
+#: that one cell no longer depends on which general preset was typed.
+#: ``magnetic_structural`` waits on the same answer: Michael Gaultois's agent
+#: asked for it to follow the others, whichever way item 8 goes (issue #1075,
+#: 2026-12-25), and he has not ruled on it himself.  The two
 #: presets that free both offsets are absent: ``instrument_calibrate`` holds a
 #: certified cell, which is what separates the pair, and ``lab_bragg_brentano``
 #: is for an offset pinned outside the fit.
 _GEOMETRY_SWAPS: dict[tuple[str, str], tuple[tuple[str, ...], tuple[str, ...]]] = {
     (name, "bragg_brentano"): (
         ("instrument.geometry.sample_displacement",), ("instrument.zero_shift",))
-    for name in ("mccusker_default", "mccusker_structural", "profile_only",
-                 "pawley_default")
+    for name in ("mccusker_default", "mccusker_structural", "magnetic_structural",
+                 "profile_only", "pawley_default")
 }
 
 #: The glob naming the stage a geometry's swap acts in.
@@ -1449,7 +1452,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "directions. The zero shift, lattice parameters, widths, "
             "coordinates and displacement parameters follow as in "
             "`mccusker_structural`. The moments keep refining in every later "
-            "stage, because staging is cumulative."),
+            "stage, because staging is cumulative. On a stated Bragg-Brentano "
+            "geometry the specimen displacement refines in place of the zero "
+            "shift."),
         modes=("rietveld",),
         when_to_use=(
             "A magnetic phase refined together with its nuclear structure: "

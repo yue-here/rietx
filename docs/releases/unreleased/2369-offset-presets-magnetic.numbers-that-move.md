@@ -1,0 +1,1 @@
+- `magnetic_structural`, asked for by name, follows the same rule: on a Bragg-Brentano instrument it refines the specimen displacement and holds the zero shift. The neutron presets declare a Debye-Scherrer geometry, so their fits do not move (WP-2369, #1075).

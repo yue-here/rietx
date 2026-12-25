@@ -8845,9 +8845,9 @@ class Refinement:
             [plan presets](plans.md), a ``RefinementPlan`` or its ``PlanSpec`` names
             the stages instead, and leaves a fixed parameter fixed.
             ``"mccusker_default"`` runs ``profile_only`` under Le Bail and
-            ``pawley_default`` under Pawley. On a Bragg-Brentano instrument those three
-            and ``mccusker_structural`` free the specimen displacement in place of the
-            zero shift.
+            ``pawley_default`` under Pawley. On a Bragg-Brentano instrument those
+            three, ``mccusker_structural`` and ``magnetic_structural`` free the specimen
+            displacement in place of the zero shift.
         two_theta_limits
             ``(low, high)``: only the channels between them are fitted, in degrees 2θ, or
             in microseconds for a time-of-flight pattern. ``None`` fits the whole pattern.
@@ -19537,8 +19537,8 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         ``RefinementPlan`` or its ``PlanSpec`` names the stages instead, and leaves a
         fixed parameter fixed. ``"mccusker_default"`` runs ``profile_only`` under Le
         Bail and ``pawley_default`` under Pawley. On a Bragg-Brentano instrument those
-        three and ``mccusker_structural`` free the specimen displacement in place of
-        the zero shift.
+        three, ``mccusker_structural`` and ``magnetic_structural`` free the specimen
+        displacement in place of the zero shift.
     two_theta_limits
         ``(low, high)``: only the channels between them are fitted, in degrees 2θ, or
         in microseconds for a time-of-flight pattern. ``None`` fits the whole pattern.

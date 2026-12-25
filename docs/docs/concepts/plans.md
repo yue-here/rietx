@@ -83,8 +83,8 @@ Each preset is a constructor on `RefinementPlan`, and `Refinement.fit` also take
 
 `Refinement.use_preset(preset)` sets a preset's parameters to refine, and `fit(data)` then refines them with any you add ([What refines](fit.md#what-refines)).
 `fit(data, plan=name)` runs the preset's own stages.
-The names `mccusker_default`, `mccusker_structural`, `profile_only` and `pawley_default` follow the geometry the instrument states.
-On a `bragg_brentano` instrument each frees the specimen displacement in place of the zero shift, and the zero stays at the instrument's stated value. On a flat plate the displacement is the largest peak-position error, and the two correlate almost exactly when both are free, so none of the four frees both.
+The names `mccusker_default`, `mccusker_structural`, `magnetic_structural`, `profile_only` and `pawley_default` follow the geometry the instrument states.
+On a `bragg_brentano` instrument each frees the specimen displacement in place of the zero shift, and the zero stays at the instrument's stated value. On a flat plate the displacement is the largest peak-position error, and the two correlate almost exactly when both are free, so none of the five frees both.
 They free nothing else of `lab_bragg_brentano`: the Kα2 ratio and the axial-divergence ratios stay where you set them, which on a calibrated instrument is its calibration.
 On a capillary, a transmission plate or an unstated geometry they free the zero shift and nothing geometry-specific.
 In a joint fit each pattern follows its own geometry ([What refines](../reference/joint.md#what-refines)).
