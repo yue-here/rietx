@@ -2521,7 +2521,8 @@ class JointRefinement:
         that now reaches the data joins them.  Under ``result=`` that is judged
         on the rows the result refined.  It holds no other, so a width you set
         and the result did not refine counts as the fit's own, and brings no
-        line in: call :meth:`fit` for that.
+        line in: call :meth:`fit` for that.  A result written before
+        ``solved_lines`` lists its lines afresh, and the restart can move it.
 
         A restart of a converged fit stops in that one stage and moves nothing
         by more than 0.01 esd.  Holds and ties declared since are honoured,

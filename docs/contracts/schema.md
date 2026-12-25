@@ -1450,4 +1450,4 @@ before the field, whose curve is then drawn on the lines its stored widths list,
 older build refuses a history carrying the key.  ``PatternResult.solved_lines`` is the same
 for a bank of a joint result, one list per phase in the phases' order, read by
 ``JointRefinement.refit(result=)``: ``None`` on a scan and in a result written before the
-field, whose restart lists its own.
+field, whose restart lists its own.  An edit after the fit does not clear it.
