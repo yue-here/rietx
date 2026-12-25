@@ -293,6 +293,10 @@ says how far those values are from the data. Once you apply another edit there, 
 curve on screen is one node behind, and the title gives the number of the node it
 was drawn for.
 
+After you apply an edit to a fit, from the Parameters tab or the Text tab, the fit stays
+on screen as the last fit. It no longer describes the model, so `Export` offers none of
+its files and the entry says which node the fit is. Run a fit, or go back to that node.
+
 At a node that only edited a value the same four files wait. To write a file that
 waits, refine from the node. Refining adds a node, and values may move slightly.
 

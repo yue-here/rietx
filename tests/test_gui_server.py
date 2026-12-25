@@ -5037,6 +5037,32 @@ def test_every_route_that_edits_the_model_answers_with_what_it_warned(
             assert payload.get("warnings") == ["a sentence of the library's"], path
 
 
+def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_file):
+    """It said that no fit had been run in this session, right after one."""
+    session, client = blank
+    project = _open(session, tmp_path / "edited.rex", pattern_file)
+    first = client.get("/api/result")[1]["error"]
+    assert (first["code"], first["message"]) == (
+        "NO_RESULT", "no fit has been run up to this step. Run one first")
+    client.post("/api/run", {"kind": "stage", "stage": {
+        "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
+    _wait_idle(client)
+    fit = project.refinement._head_id
+    assert client.patch("/api/params", {"values": {"instrument.zero_shift": 0.01}})[0] == 200
+    for ask in (lambda: client.get("/api/result"), lambda: client.get("/api/report"),
+                lambda: client.post("/api/export/cif", {})):
+        status, refused = ask()
+        assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
+        assert refused["error"]["message"] == (
+            f"the model was edited after the last fit, step {fit}. Run a fit, "
+            f"or go back to step {fit} in the history")
+    # opened again at the fit's own step, whose curve nothing keeps
+    assert client.post("/api/history/checkout", {"node_id": fit})[0] == 200
+    assert client.post("/api/project/open", {"path": str(project.path)})[0] == 200
+    said = client.get("/api/result")[1]["error"]["message"]
+    assert said.startswith(f"step {fit} was fitted before this project was opened")
+
+
 def test_a_glob_that_matches_nothing_reaches_the_console_once(blank, tmp_path,
                                                              pattern_file):
     """WP-2303's GUI channel: ``PATCH /api/params`` returns what the verbs

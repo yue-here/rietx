@@ -40,6 +40,7 @@
     applying = false,
     watching = false,
     shown = true,
+    outdated = "",
     chi2 = null,
     channels = null,
     diagnostics = [],
@@ -59,6 +60,8 @@
     watching?: boolean;
     /** whether the tab is up: the report is read only then */
     shown?: boolean;
+    /** the server's sentence where the model was edited after the fit still drawn */
+    outdated?: string;
     /** the last result's χ², for the observed Δχ² of an applied action */
     chi2?: number | null;
     /** the regions a moved-to step is drawn without, where its fit counted other
@@ -228,7 +231,7 @@
 
   {#if !report}
     <!-- before any fit, or after an edit was applied -->
-    <p class="muted line1">{empty ? "No fit to report on. Refine to get one."
+    <p class="muted line1">{empty ? outdated || "No fit to report on. Refine to get one."
       : loadError ? "" : "Loading the report…"}</p>
   {:else}
     {@const hl = h!}

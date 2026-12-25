@@ -17,6 +17,7 @@ import pytest
 
 playwright = pytest.importorskip("playwright")
 
+from tests.test_gui_edit_in_flight_browser import _retype_line  # noqa: E402
 from tests.test_gui_inventory_browser import (  # noqa: E402
     CHANGED_PIXELS,
     _bottom,
@@ -25,6 +26,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _edit_a_value,
     _frames,
     _item,
+    _model,
     _open,
     _over,
     _picture,
@@ -437,5 +439,47 @@ def test_deleting_an_atom_says_what_went_with_it(browser, tmp_path_factory):  # 
         assert not page.errors, page.errors
     finally:
         if page:
+            page.close()
+        httpd.shutdown()
+
+
+def test_an_applied_edit_leaves_the_curve_and_the_menu_says_why_it_is_not_a_file(
+        browser, tmp_path_factory):  # noqa: F811
+    """The same edit from the Parameters tab and from the Text tab: the curve
+    stays, named the last fit, and Export gives the server's own refusal."""
+    httpd, client = _serve(tmp_path_factory, "undo-edited", phases=1, region=False,
+                           fit={"kind": "stage", "stage": {
+                               "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
+    page = None
+    try:
+        fit = _head(client)
+        for tab in ("Parameters", "Text"):
+            assert client.post("/api/history/checkout", {"node_id": fit})[0] == 200
+            page = _open(browser, httpd.link)
+            title = page.locator(".pattern").filter(has_text="Last fit")
+            title.wait_for()
+            if tab == "Parameters":
+                _edit_a_value(page)
+            else:
+                _model(page, "Text")
+                _retype_line(page, page.locator(".cm-line", has_text="gauss_strain"),
+                             "gauss_strain 0.0004")
+            _btn(page.locator(".actions"), "Apply").click()
+            end = time.monotonic() + 15
+            while _head(client) == fit and time.monotonic() < end:
+                time.sleep(0.1)
+            assert _head(client) != fit, f"{tab}: nothing was applied"
+            said = client.post("/api/export/cif", {})[1]["error"]["message"]
+            page.wait_for_timeout(1500)
+            assert title.is_visible(), f"{tab}: the curve went"
+            page.locator("button.fm-name").click()
+            _item(page, "Export").click()
+            row = _item(page, "Refined structure")
+            assert row.first.is_disabled() and fit in said
+            assert row.first.get_attribute("title").lower() == said.lower(), tab
+            assert not page.errors, page.errors
+            page.close()
+    finally:
+        if page and not page.is_closed():
             page.close()
         httpd.shutdown()

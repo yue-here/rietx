@@ -6629,11 +6629,26 @@ class GuiSession:
         p = self._need_project()
         result = p.refinement.result_  # read once: the worker swaps it wholesale
         if result is None:
-            raise GuiError("no fit has been run in this session yet (a reopened "
-                           "project resumes at its head, which carries state and "
-                           "metrics but no curves — run a stage to get a result)",
-                           code="NO_RESULT", status=409)
+            raise GuiError(self._why_no_answer(), code="NO_RESULT", status=409)
         return result
+
+    def _why_no_answer(self) -> str:
+        """Why no answer is on hand, naming the last fit where there was one.
+
+        An edit of the model drops the answer, which described the values before
+        it.  A reopened project has none either: a step keeps no curve.
+        """
+        p = self._need_project()
+        head = node = p.history[p.refinement._head_id]
+        while node.metrics.statistics is None and node.parent is not None:
+            node = p.history[node.parent]
+        if node.metrics.statistics is None:
+            return "no fit has been run up to this step. Run one first"
+        if node is head:
+            return (f"step {node.id} was fitted before this project was opened, and a "
+                    "step keeps no curve. Run a fit first")
+        return (f"the model was edited after the last fit, step {node.id}. Run a fit, "
+                f"or go back to step {node.id} in the history")
 
     def _need_fit(self):
         """:meth:`_need_result`, refused where the curve on screen is no fit's.

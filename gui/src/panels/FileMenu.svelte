@@ -29,6 +29,7 @@
     busy = false,
     hasResult = false,
     unfitted = false,
+    outdated = "",
     unwritable = {},
     hasSeries = false,
     say = (_line: string) => {},
@@ -46,6 +47,7 @@
     hasResult?: boolean;
     /** the drawn curve is calculated at a step no fit gave (WP-2406) */
     unfitted?: boolean;
+    outdated?: string;
     /** the server's reason, by export kind, no file may state it (WP-1990) */
     unwritable?: Partial<Record<ExportKind["kind"], string>>;
     /** a series answer is loaded, so its table can be exported (WP-2243 task 12) */
@@ -95,7 +97,7 @@
   const path = $derived<string | null>(project?.path ?? null);
   const name = $derived(path ? projectStem(path) : "");
   const items = $derived(fileMenu({
-    hasProject: !!project, busy, hasResult, unfitted, unwritable, hasSeries, nPhases: project?.n_phases ?? 0,
+    hasProject: !!project, busy, hasResult, unfitted, outdated, unwritable, hasSeries, nPhases: project?.n_phases ?? 0,
     method: project?.method ?? "", hasAtoms: project?.has_atoms ?? true, recent, current: path, mac, windows, scriptable: !!script,
     pictures, scratchOf: project?.scratch_of ?? null,
   }));
