@@ -38,11 +38,21 @@ from pydantic import ValidationError
 import rietx as rx
 from rietx.background import select_chebyshev_order
 from rietx.background.models import FIXED_RANGE_SLACK_STEPS, interpolate_fixed
-from rietx.model.forward import SCALE_PATH, compile_model
+from rietx.model.forward import (
+    SCALE_PATH,
+    background_curve,
+    compile_background,
+    compile_model,
+)
 from rietx.optimize.least_squares import _make_jacobian
 from rietx.params.vector import ParameterTable, background_parameters
 from rietx.refine import mode_fixed_path
-from rietx.schemas.instrument import BackgroundFixedPlusChebyshev, Instrument
+from rietx.schemas.common import Parameter
+from rietx.schemas.instrument import (
+    BackgroundChebyshev,
+    BackgroundFixedPlusChebyshev,
+    Instrument,
+)
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.plan import StageSpec
 from rietx.strategy.staged import PLAN_PRESETS, RefinementPlan, Stage
@@ -283,6 +293,30 @@ def test_a_free_scale_is_a_row_and_the_frozen_term_is_gone():
                               np.asarray(ins.background.fixed_two_theta),
                               np.asarray(ins.background.fixed_intensity))
     assert np.array_equal(model.bkg_design[-1], curve)
+
+
+@pytest.mark.parametrize("n_cheb", [1, 2, 3, 4, 5, 8, 13])
+def test_a_fitted_scale_and_the_same_scale_held_draw_one_curve(n_cheb):
+    """``predict`` on the fit's grid compiles with nothing free, so it folds a
+    scale the fit carried as a row, and the two must agree bit for bit.  With
+    the row inside the matrix product they parted by up to 32 ulp: OpenBLAS on
+    x86-64 did it from three Chebyshev terms, Accelerate from one."""
+    grid = np.arange(20.0, 100.0, 0.02)
+    coeffs = np.random.default_rng(0).normal(0.0, 30.0, n_cheb).tolist()
+    bkg = BackgroundFixedPlusChebyshev(
+        fixed_two_theta=[20.0, 60.0, 100.0], fixed_intensity=[400.0, 310.0, 200.0],
+        scale=Parameter(value=0.6025),
+        chebyshev=BackgroundChebyshev(
+            coefficients=[Parameter(value=c) for c in coeffs]))
+    values = {f"instrument.background.c{i}": c for i, c in enumerate(coeffs)}
+    values[SCALE_PATH] = 0.6025
+    curves = []
+    for moving in ({SCALE_PATH}, set()):
+        paths, design, fixed, _, _ = compile_background(
+            bkg, grid, grid[0], grid[-1], gate_off_states=True, moving_paths=moving)
+        assert (SCALE_PATH in paths) == bool(moving) == (fixed is None)
+        curves.append(background_curve(grid, paths, design, fixed, (), values))
+    np.testing.assert_array_equal(*curves)
 
 
 def test_the_row_and_the_fold_are_the_same_background_at_one():

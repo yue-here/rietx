@@ -6540,8 +6540,16 @@ def background_curve(grid: np.ndarray, bkg_paths: tuple[str, ...],
     """The whole declared background on ``grid``: linear block plus any humps."""
     # stacked, not np.array-ed: the coefficients come from θ (traced)
     xp = get_backend()
-    coeffs = xp.stack([values[p] for p in bkg_paths])
-    y = xp.matmul(coeffs, bkg_design)
+    # A measured curve is added after the product, whether its scale is a row
+    # of the design or was folded into ``fixed_background`` at compile.  Left
+    # inside the product, BLAS fuses its multiply and add into one rounding,
+    # and a fit that freed the scale differed from ``predict`` on its own grid
+    # by a few units in the last place.
+    n = len(bkg_paths) - (bkg_paths[-1] == SCALE_PATH)
+    coeffs = xp.stack([values[p] for p in bkg_paths[:n]])
+    y = xp.matmul(coeffs, bkg_design[:n])
+    if n < len(bkg_paths):
+        y = y + values[SCALE_PATH] * xp.asarray(bkg_design[n], dtype=np.float64)
     if fixed_background is not None:
         y = y + xp.asarray(fixed_background, dtype=np.float64)
     if component_paths:
