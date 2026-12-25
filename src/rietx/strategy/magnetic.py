@@ -161,7 +161,7 @@ from ..schemas.structure import (
     Structure,
 )
 from .left_out import RivalDifference, rival_differences
-from .staged import RefinementPlan, Stage
+from .staged import RefinementPlan, Stage, fixed_at_end
 from .tie_carry import (
     CarriedTies,
     TieNotCarried,
@@ -1840,6 +1840,9 @@ def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=(),
     # last one returns is the fit's (``MagneticTrial.fit_status``).
     last = plan.stages[-1]
     freed = list(dict.fromkeys(g for st in plan.stages for g in st.turn_on))
+    # and what the plan fixed by its end stays fixed, as in the closing stage
+    fixed = (fixed_at_end(plan.stages, [r.path for r in ref.parameters()])
+             if any(st.turn_off for st in plan.stages) else [])
     for _n in range(SOLVE_MAX_CONTINUATIONS):
         if result.status != "max_iter":
             break
@@ -1848,7 +1851,7 @@ def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=(),
         # under the default (WP-2002)
         result = ref.fit(data, plan=RefinementPlan(stages=[Stage(
             f"{last.name} (continued)", freed, max_iter=last.max_iter,
-            ftol=last.ftol)], phase_support_sigma=plan.phase_support_sigma,
+            ftol=last.ftol, turn_off=fixed)], phase_support_sigma=plan.phase_support_sigma,
             correlation_guard=plan.correlation_guard,
             # and its closing stage, so a continued trial ends on the windows
             # every other trial's χ² was measured on (WP-2002)
@@ -3414,8 +3417,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         closing_window_tol=None)
     if any(c != 0 for k_try in ks for c in k_try):
         refuse_uncarried(declared, parent, phase,
-                         refinement._table_for(structure), plan.stages,
-                         _cell_hold(phase) if tie_to_parent else ())
+                         refinement._table_for(structure), plan.stages)
     #: whether a k ≠ 0 child's cell can follow a tie, through its parent's
     cell_tied = (declared.names_cell(phase) and parent.symmetry_operations is None
                  and parent.parent_cell is None)
@@ -3677,11 +3679,13 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                                "parent's group can state, that also lowers "
                                "the nuclear group of those classes."))))
         if carried is not declared:
-            carried = refuse_unkept(declared, carried, _trial_refinement(
-                child_structure, instrument,
-                _class_ties(child_structure, False, extra, phase),
-                () if extra is None else _cell_hold(phase), carried, phase),
-                plan_for(plan, child_structure, extra).stages)
+            hold = () if extra is None else _cell_hold(phase)
+            carried = refuse_unkept(
+                declared, carried, lambda ties: _trial_refinement(
+                    child_structure, instrument,
+                    _class_ties(child_structure, False, extra, phase), hold,
+                    ties, phase),
+                plan_for(plan, child_structure, extra).stages, hold)
             for target, (why, _rows) in carried.unstated.items():
                 if target not in standing:
                     standing.add(target)

@@ -160,7 +160,7 @@ def test_a_carried_tie_moves_the_child_as_the_moved_parent_restates_it(
     carried = T.ties_on_child(declared, parent, statement, 0)
     trial = M._trial_refinement(rx.Structure(phases=[statement.phase]), S.neutron(),
                                 carried=carried)
-    T.refuse_unkept(declared, carried, trial, ())
+    T.refuse_unkept(declared, carried, lambda _ties, trial=trial: trial, ())
 
     # the child's own source, moved by what the parent's moves by
     first, factor = T._images(source, parent, statement)[0]
@@ -239,7 +239,7 @@ def test_a_coordinate_tie_is_carried_into_every_class(factory, k, target, source
         carried = T.ties_on_child(declared, parent, statement, 0)
         trial = M._trial_refinement(rx.Structure(phases=[statement.phase]),
                                     S.neutron(), carried=carried)
-        T.refuse_unkept(declared, carried, trial, ())
+        T.refuse_unkept(declared, carried, lambda _ties, trial=trial: trial, ())
         first, factor = T._images(source, parent, statement)[0]
         structure = rx.Structure(phases=[statement.phase.model_copy(deep=True)])
         table = trial._table_for(trial.structure)
@@ -678,6 +678,113 @@ def test_a_tied_cell_of_an_unnamed_group_stands_where_the_cell_is_held(no_fit):
     no_fit()
     with pytest.raises(T.TieNotCarried, match=r"by name, and stage 'all' moves "
                                               r"phases\.0\.cell\.a"):
+        rx.solve_magnetic(ref, data, **kw)
+
+
+def test_a_tied_cell_of_an_unnamed_group_stands_in_a_fallback_class():
+    """A class stated under the magnetic group's nuclear part holds its cell."""
+    parent, k = K.tetragonal(), (0, "1/2", 0)
+    child = next(c for c in (built(parent, k, x) for x in
+                             candidates("P 4/m m m", (0.0, 0.0, 0.0), k)) if c is not None)
+    data = pattern([child])
+    unnamed = parent.model_copy(update={"symmetry_operations": [
+        op.triplet() for op in gemmi.SpaceGroup("P 4/m m m").operations()]})
+    ref = tied_fit(data, lambda r: r.tie("phases.0.cell.c", "phases.0.cell.a", scale=1.05),
+                   [unnamed])
+    solution = rx.solve_magnetic(ref, data, sites=["Mn1"], ion="Mn3+", k=k)
+    assert solution.verdict == "solved", solution.reason
+    want = sorted(ref.fitted_structure.phases[0].cell.lengths_angles()[:3])
+    for trial in solution.trials:
+        got = sorted(trial._structure.phases[0].cell.lengths_angles()[:3])
+        assert got[:1] + got[2:] == pytest.approx([want[0], 2 * want[0]], rel=1e-9)
+
+
+def orthorhombic_solve(tie, plan, **kw):
+    """A solve at k = (0, 0, 1/2) of a P m m 2 parent whose true b is 4.41, tied at 4.4."""
+    truth = orthorhombic()
+    truth.cell.b.value = 4.41
+    child = built(truth, HALF, candidates(truth.space_group, (0.0, 0.0, 0.1), HALF)[0])
+    data = pattern([child])
+    ref = tied_fit(data, tie, [orthorhombic()], plan=rx.RefinementPlan(
+        closing_window_tol=None, stages=[rx.Stage("n", [
+            "phases.*.scale", "instrument.background.c*", "phases.*.cell.a",
+            "phases.*.cell.c"])]))
+    return lambda: rx.solve_magnetic(
+        ref, data, sites=["Mn1"], ion="Mn3+", k=HALF, plan=rx.RefinementPlan(
+            closing_window_tol=None, stages=[rx.Stage("all", [
+                "phases.*.scale", "instrument.background.c*",
+                "phases.*.atoms.*.moment.dof*", *plan])]), **kw)
+
+
+def test_a_formula_tie_on_a_cell_length_is_refused_in_plain_words(no_fit):
+    """Dropped, the length refined while the caveat said that nothing moved it."""
+    def tie(ref):
+        ref.add_variable("b", 4.4)
+        ref.tie("phases.0.cell.b", expression="b")
+    solve = orthorhombic_solve(tie, ["phases.*.cell.*"])
+    no_fit()
+    with pytest.raises(T.TieNotCarried, match=r"a linear tie can, and stage 'all' moves "
+                                              r"phases\.0\.parent_cell\.cell\.b"):
+        solve()
+
+
+@pytest.mark.parametrize("glob", ["phases.0.cell.*", "phases.?.cell.*", "phases.0.c*"])
+def test_any_spelling_of_the_tied_cell_reaches_the_parents(glob):
+    solution = orthorhombic_solve(
+        lambda r: r.tie("phases.0.cell.b", "phases.0.cell.a", scale=1.1), [glob])()
+    for trial in solution.trials:
+        freed = trial._result.stages[-1].freed
+        assert {"phases.0.parent_cell.cell.a", "phases.0.parent_cell.cell.c"} <= set(freed)
+
+
+@pytest.mark.parametrize("budget", [1, 100])
+def test_a_continued_fit_keeps_what_the_plan_fixed(budget):
+    """A fit that runs out of iterations is continued: it freed again what the
+    stage's ``turn_off`` had fixed, and the tie broke by a factor of 0.7."""
+    fitted, data, kw = unstated("microstrain")
+    strain = "phases.*.microstrain.dof.*"
+    ref = fitted()
+    solution = rx.solve_magnetic(ref, data, **kw, plan=rx.RefinementPlan(
+        closing_window_tol=None, stages=[rx.Stage("all", [
+            "phases.*.scale", "instrument.background.c*",
+            "phases.*.atoms.*.moment.dof*", strain], turn_off=[strain], max_iter=budget)]))
+    before = ref.fitted_structure.phases[0].microstrain
+    for trial in solution.trials:
+        after = trial._structure.phases[0].microstrain
+        assert after.s400.value == pytest.approx(before.s400.value, rel=1e-12)
+        assert after.s220.value == pytest.approx(before.s220.value, rel=1e-12)
+
+
+def test_an_axial_tie_made_in_a_later_stage_is_seen(no_fit):
+    """H/L follows S/L from the second stage on, and S/L is free from the first."""
+    fitted, data, kw = unstated("microstrain")
+
+    def tie(ref):
+        ref.tie("phases.0.microstrain.dof.0", "instrument.geometry.axial_hl",
+                scale=1.0, offset=ref.structure.phases[0].microstrain.s400.value)
+    ref = fitted(tie)
+    common = ["phases.*.scale", "instrument.background.c*", "phases.*.atoms.*.moment.dof*"]
+    no_fit()
+    with pytest.raises(T.TieNotCarried, match=r"stage 'one' moves phases"):
+        rx.solve_magnetic(ref, data, **kw, plan=rx.RefinementPlan(
+            closing_window_tol=None, stages=[
+                rx.Stage("one", [*common, "instrument.geometry.axial_sl"]),
+                rx.Stage("two", common, tie_axial_ratios="auto")]))
+
+
+def test_a_cell_the_trials_hold_stands_whatever_its_setting():
+    """And a refusal names the row the caller set."""
+    parent = K.tetragonal()
+    child = built(parent, HALF, candidates("P 4/m m m", (0.0, 0.0, 0.0), HALF)[0])
+    data = pattern([child])
+    unnamed = parent.model_copy(update={"symmetry_operations": [
+        op.triplet() for op in gemmi.SpaceGroup("P 4/m m m").operations()]})
+    ref = tied_fit(data, lambda r: r.tie("phases.0.cell.c", "phases.0.cell.a", scale=1.05),
+                   [unnamed])
+    ref.set_vary("phases.0.cell.a", True)
+    kw = dict(sites=["Mn1"], ion="Mn3+", k=HALF)
+    assert rx.solve_magnetic(ref, data, tie_to_parent=True, **kw).verdict == "solved"
+    with pytest.raises(T.TieNotCarried, match=r"phases\.0\.cell\.a is set to refine"):
         rx.solve_magnetic(ref, data, **kw)
 
 

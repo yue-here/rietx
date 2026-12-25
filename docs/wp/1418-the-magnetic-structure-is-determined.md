@@ -1255,7 +1255,7 @@ parent's. At k ≠ 0 a tie binds every child atom its parent atom becomes, a dis
 through P⁻¹·R into the child's own directions, the scale takes 1/|det P|², and a tied cell is
 stated through the parent's (`parent_cell`). A tie the child cannot state (on a microstrain
 or displacement-tensor coefficient, on a displacement that becomes a mixture of the child's
-directions, on the cell of a parent whose group has no name) is refused by name before any fit
+directions, a formula on a cell length, on the cell of a parent whose group has no name) is refused by name before any fit
 (`TieNotCarried`, a `ValueError`) where one of its rows can move. `why_it_moves` answers that for
 the check and for the message: a stage that names the row, or a variable or row it follows, or a
 `vary=True`. Where nothing moves them the rows keep the nuclear fit's values, so the tie holds; the
@@ -1267,7 +1267,8 @@ the phase of each line (`ReflectionDifference.phase`), now that an impurity can 
 A released start takes the variables of the one-site fit it starts from, with its structure: from
 the nuclear fit's values, a coordinate tied to a variable moved off it, by 0.003 at most seen. The
 descent audit's refit takes the winner's variables and coordinates the same way. A plan that names
-the magnetic phase's cell by its index reaches the parent's cell of a tied child.
+the magnetic phase's cell by its index reaches the parent's cell of a tied child. A trial continued
+after a budget stop keeps fixed what the plan's `turn_off` fixed by its end; it freed that again.
 
 *Ambiguity, first kind.* A refiner who wants the variable to stand still fixes it
 (`set_vary("vars.X", False)`), and the solve keeps that. One who tied a row to a product of two

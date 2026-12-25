@@ -10,3 +10,5 @@
   where something in the solve can move its rows: `untie` it, fit again, then solve. Where nothing
   can, it holds as it stands, and a caveat says so.
 - `solve_magnetic` refuses a `JointRefinement` by name; it failed on a missing attribute.
+- A trial of `solve_magnetic` that runs out of iterations is continued with the rows a plan's
+  `turn_off` fixed still fixed. The continuation freed them again.
