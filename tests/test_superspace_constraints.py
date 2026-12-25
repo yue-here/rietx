@@ -50,6 +50,7 @@ from rietx.crystallography.superspace.constraints import (
     WAVE_KINDS,
     allowed_waves,
 )
+from rietx.crystallography.symmetry import OperatorGroup
 
 # -- the published groups, from their printed operations ---------------------
 
@@ -727,6 +728,56 @@ def test_a_bare_symbol_with_two_origins_warns_with_what_each_implies():
                       harmonic=1, kind="magnetic")
 
 
+#: Sites as papers print them, three or four decimals, and the special position each is on.
+PRINTED_SITES = [("P 63/m m c", "(0,0,γ)", (0.333, 0.667, 0.25), (1 / 3, 2 / 3, 0.25), "6", "2"),
+                 ("P n m a", "(0,β,0)", (0.2, 0.2499, 0.1), (0.2, 0.25, 0.1), "8", "4")]
+
+
+@pytest.mark.parametrize("symbol, q, printed, exact, before, after", PRINTED_SITES)
+def test_a_site_printed_just_off_a_special_position_warns(symbol, q, printed, exact,
+                                                          before, after):
+    """It is counted as written, as a general position's many atoms: right for those
+    coordinates, wrong for the atom, so both functions say so. The exact one is silent."""
+    def candidates(site):
+        return candidate_groups(symbol, q, lambdas=[Fraction(1, 7)], kind="occupational",
+                                sites={"A": site}, harmonics=(1,))
+    says = rf"site 'A' .*has {before} images in the cell.*would have {after}"
+    with pytest.warns(UserWarning, match=says):
+        found = candidates(printed)
+    assert sum(o.multiplicity for o in found.built[0].orbits["A"]) == int(before)
+    full = next(c.group for c in found.built
+                if len(c.orbits["A"]) == 1)       # a group that keeps the parent's orbit
+    kw = dict(space_group=symbol, harmonic=1, kind="occupational")
+    with pytest.warns(UserWarning, match=says.replace("site 'A'", "site")):
+        allowed_waves(full, printed, **kw)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        assert sum(o.multiplicity for o in candidates(exact).built[0].orbits["A"]) == int(after)
+        allowed_waves(full, exact, **kw)
+        allowed_waves(full, printed, tol=1e-9, **kw)     # a tighter tol is the caller's word
+        snapped = allowed_waves(full, printed, tol=1e-3, **kw)
+    assert len(snapped.orbit) == int(after)              # a wider one put it there
+
+
+def test_a_group_stated_as_its_operations_is_refused_by_the_candidate_list():
+    """The irreps go by the label: P 422's operations labelled P 4 gave P 4's
+    candidates with twice the counts."""
+    stated = OperatorGroup("P 4", tuple(
+        o.triplet() for o in gemmi.SpaceGroup("P 4 2 2").operations()))
+    with pytest.raises(TypeError, match="OperatorGroup.*Pass the symbol"):
+        candidate_groups(stated, "(0,0,γ)", lambdas=LAMBDA, kind="magnetic",
+                         sites=[(0.17, 0.31, 0.23)])
+
+
+def test_a_tol_under_the_rounding_of_the_site_blames_the_tol_not_the_setting():
+    found = candidate_groups("P 63/m m c", "(0,0,γ)", lambdas=[Fraction(1, 7)],
+                             kind="occupational", sites=[])
+    with pytest.raises(ValueError, match="rounding of the coordinates") as refusal:
+        allowed_waves(found.built[0].group, (1 / 3, 2 / 3, 0.25), space_group="P 63/m m c",
+                      harmonic=1, kind="occupational", tol=0)
+    assert "setting" not in str(refusal.value)
+
+
 def test_a_symbol_that_names_its_setting_or_has_one_does_not_warn():
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
@@ -825,7 +876,7 @@ def test_a_site_that_is_not_three_finite_numbers_is_refused_by_name(bad, monkeyp
                       kind="magnetic")
 
 
-@pytest.mark.parametrize("tol", [np.nan, np.inf, -1e-4, None, "1e-4"], ids=repr)
+@pytest.mark.parametrize("tol", [np.nan, np.inf, -1e-4, 0.5, None, "1e-4"], ids=repr)
 def test_a_tolerance_no_image_can_meet_is_refused_before_the_walk(tol, monkeypatch):
     """At a negative or NaN tolerance an image does not match itself, so the walk
     would not end."""
@@ -833,7 +884,7 @@ def test_a_tolerance_no_image_can_meet_is_refused_before_the_walk(tol, monkeypat
         raise AssertionError("the orbit walk was reached")
     found = candidate_groups("P 4", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic", sites=[])
     monkeypatch.setattr(cs, "_coset_images", walk)
-    with pytest.raises(ValueError, match="tol is a finite number >= 0"):
+    with pytest.raises(ValueError, match="tol is a number >= 0 and under 0.5"):
         allowed_waves(found.groups[0].group, (0.1, 0.2, 0.3), space_group="P 4",
                       harmonic=1, kind="magnetic", tol=tol)
 

@@ -189,15 +189,18 @@ refused.
 
 ## Handover log
 
-- **2026-12-25** — three wrong or missing answers are fixed (PR #2470). A bare symbol with two
+- **2026-12-25** — four wrong or missing answers are fixed (PR #2470). A bare symbol with two
   origin choices was read at the first in silence: with the origin-2 coordinates papers print for a
   ZrCuSiAs-type compound, `P 4/n m m` gave the three sites multiplicities 4, 4 and 8 where they have
   2, 2 and 2. Both functions now warn and quote the multiplicities under each choice. The whole
   orbit of a site in a centred cell can be named, as a table may print it; it was refused. So was the
   orbit the function itself returns for a site less than `SITE_TOL` (1e-4) off a special position,
   whose members lie closer together than the tolerance: a name now means the nearest member. A
-  tolerance that is negative, infinite or not a number is refused by name; two of the three never
-  returned. The counts were checked by a second route that shares no function with this one (random
+  tolerance that is negative, not a number, or ½ and more is refused by name; the first two never
+  returned. `candidate_groups` refuses a group stated as its operation list, which it read by label. A site printed to three decimals, such as (0.333, 0.667, ¼) in P6₃/mmc, was counted as
+  written, 6 images where the atom has 2, in silence. It still is counted as written, and both
+  functions now warn, by the rule the CIF reader uses (`symmetry.site_twin_merge`). The counts were
+  checked by a second route that shares no function with this one (random
   waves on every atom, each operation applied in real space): 22 356 checks over 38 parent and line
   pairs and 189 other groups, none wrong. Left: `magnetic_representation` and `candidates` still read a
   bare two-origin symbol in silence, which is a separate change. The topic stays not yet validated.

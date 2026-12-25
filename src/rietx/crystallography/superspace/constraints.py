@@ -86,7 +86,7 @@ structure factors, and any ranking of the candidates.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from numbers import Real
@@ -98,6 +98,7 @@ from ..._nearmiss import check_choice
 from ..symmetry import (
     _COINCIDENCE_TOL,
     SITE_TOL,
+    TWIN_COORD_TOL,
     OperatorGroup,
     _coset_images,
     _group_arrays,
@@ -107,6 +108,7 @@ from ..symmetry import (
     group_key,
     setting_alternatives,
     setting_diagnostics,
+    site_twin_merge,
 )
 from .operators import SuperspaceGroup, SuperspaceOperator, SuperspaceTransform
 
@@ -185,7 +187,10 @@ class AllowedWaves:
 
     @property
     def n_free(self) -> int:
-        """The number of free real parameters of this harmonic on the orbit."""
+        """The number of free real parameters of this harmonic on the orbit.
+
+        A group with no operation of ε = −1 leaves the global phase t free.  The count
+        includes it, and the phase is one for the whole structure, not one per site."""
         return int(self.basis.shape[0])
 
     def coefficients(self, params) -> np.ndarray:
@@ -339,9 +344,10 @@ def _require_items(value, name: str, what: str) -> list:
 
 def _require_tol(tol) -> float:
     """``tol``, refused where an image would not match itself (negative or NaN: the
-    orbit walk would not end) and where every operation would fix the site (infinite)."""
-    if not isinstance(tol, Real) or not np.isfinite(tol) or tol < 0:
-        raise ValueError(f"tol is a finite number >= 0, a distance in fractional "
+    orbit walk would not end) and where every operation would fix the site (½ and up:
+    no two positions are further apart, modulo the lattice)."""
+    if not isinstance(tol, Real) or not 0 <= tol < 0.5:
+        raise ValueError(f"tol is a number >= 0 and under 0.5, a distance in fractional "
                          f"coordinates (default {SITE_TOL:g}), not {tol!r}")
     return float(tol)
 
@@ -423,6 +429,31 @@ def _warn_bare_symbol(space_group, sites, *, caller: str) -> None:
             for s in (taken, *others)) + "."
     warnings.warn(f"{found[0].message}{sizes} {found[0].suggestion}",
                   UserWarning, stacklevel=3)
+
+
+def _warn_near_special(space_group, sites: Mapping, *, caller: str,
+                       tol: float = SITE_TOL) -> None:
+    """Warn that a site is counted as written, just off a special position.
+
+    A position printed to three decimals (0.333 for 1/3) is outside
+    :data:`~rietx.crystallography.symmetry.SITE_TOL`, so its orbit holds several
+    images of one atom and every count is that orbit's.  The rule for "belongs on
+    the special position" is :func:`rietx.crystallography.symmetry.site_twin_merge`'s,
+    which the CIF reader applies; here nothing is moved.
+    """
+    def pos(x):
+        return tuple(round(float(c), 6) for c in x)
+    for name, site in sites.items():
+        # the cell measures only a distance this does not read
+        near = site_twin_merge(space_group, (1, 1, 1, 90, 90, 90), site, tol=tol)
+        if near is not None:
+            warnings.warn(
+                f"{caller}: {name} {pos(site)} is not on the special position "
+                f"{pos(near.position)} but within {TWIN_COORD_TOL:g} of it. It was read as "
+                f"written and has {near.before} images in the cell, which the waves and "
+                f"counts are for; on the special position it would have {near.after}. If "
+                f"the atom sits there, give the exact coordinates, such as 1/3 for 0.333",
+                UserWarning, stacklevel=3)
 
 
 def _orbit_arrays(ops: tuple[SuperspaceOperator, ...]) -> tuple[np.ndarray, np.ndarray]:
@@ -511,9 +542,10 @@ def _site_frame(g: SuperspaceGroup, site, tol: float):
         raise ValueError(
             f"site {tuple(float(c) for c in x)} expands to {len(images)} images "
             f"against a stabiliser of order {len(stab)} in a group of order "
-            f"{len(ops)} (modulo the lattice): tol={tol:g} admitted operations that "
-            f"are not a subgroup, so the coordinates are not consistent with this "
-            f"group's setting")
+            f"{len(ops)} (modulo the lattice): tol={tol:g} keeps some of the operations "
+            f"that fix the site and drops others. It is either under the rounding of the "
+            f"coordinates or wide enough to reach a second special position; the default "
+            f"is {SITE_TOL:g}")
     return ops, snapped % 1.0, stab, images, keep
 
 
@@ -536,7 +568,10 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
     and the result follows that order.  A name means the nearest member, within
     ``tol`` or :data:`~rietx.crystallography.symmetry.SITE_TOL`, whichever is larger.
     ``tol`` is the site tolerance of
-    :func:`rietx.crystallography.symmetry.site_orbit`, a finite number ≥ 0.
+    :func:`rietx.crystallography.symmetry.site_orbit`, ≥ 0 and under ½.  A site
+    that stays off a special position it is within rounding of, such as
+    (0.333, 0.667, z), is read as written, with a warning; a smaller ``tol`` is the
+    caller's statement that it is meant so, and silences it.
 
     Returns an :class:`AllowedWaves`: the representative's free (cos, sin)
     basis and every orbit member's map.  The orbit is ``group``'s, which is a
@@ -568,6 +603,9 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
                                             orbit, "orbit", "a sequence of positions")]
     _check_setting(g, space_group)
     _warn_bare_symbol(space_group, [site], caller="allowed_waves")
+    if tol >= SITE_TOL:
+        _warn_near_special(OperatorGroup("basic group", g.basic_xyz()), {"site": site},
+                           caller="allowed_waves", tol=tol)
 
     ops, r_nu, stab, images, keep = _site_frame(g, site, tol)
     basis = _fixed_basis([_action(ops[i], n, r_nu, kind) for i in stab])

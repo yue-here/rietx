@@ -34,9 +34,10 @@ from ..superspace.constraints import (
     _require_space_group,
     _site_frame,
     _warn_bare_symbol,
+    _warn_near_special,
 )
 from ..superspace.operators import SuperspaceGroup
-from ..symmetry import _COINCIDENCE_TOL, SiteOrbit, as_group, site_orbit
+from ..symmetry import _COINCIDENCE_TOL, OperatorGroup, SiteOrbit, as_group, site_orbit
 from .incommensurate import (
     isotropy_superspace_groups,
     line_irreps,
@@ -201,7 +202,9 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     gives magnetic groups, containing {1′|000½}; a displacement or an
     occupation gives superspace groups); ``sites`` the average structure's
     sites, a mapping label → position or a sequence (labelled by index), in
-    the parent's setting; ``harmonics`` the n ≥ 1 to count.
+    the parent's setting (one just off a special position, such as
+    (0.333, 0.667, z), is counted as written, with a warning); ``harmonics``
+    the n ≥ 1 to count.
 
     Each one-dimensional small irrep gives one group, by the N = 1 rule
     (:func:`~rietx.crystallography.representation.incommensurate.n1_superspace_group`);
@@ -225,6 +228,11 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     tolerance to read it back at.
     """
     kind = _require_kind(kind)
+    if isinstance(space_group, OperatorGroup):
+        raise TypeError(
+            f"space_group is an OperatorGroup (label {space_group.label!r}), and the "
+            f"irreps of the line are read through a tabulated symbol, not its operation "
+            f"list. Pass the symbol of its setting, such as 'P 4/n m m:2'")
     _require_space_group(space_group)
     if isinstance(harmonics, (int, np.integer)):
         raise TypeError(f"harmonics is a sequence of integers n >= 1, such as "
@@ -244,6 +252,9 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     positions = {label: _require_position(pos, f"site {label!r}")
                  for label, pos in labelled.items()}
     _warn_bare_symbol(space_group, positions.values(), caller="candidate_groups")
+    _warn_near_special(as_group(space_group),
+                       {f"site {label!r}": x for label, x in positions.items()},
+                       caller="candidate_groups")
     parity = "magnetic" if kind == "magnetic" else "displacive"
     irreps = line_irreps(space_group, q, lambdas)
     parents = {label: site_orbit(as_group(space_group), pos)
