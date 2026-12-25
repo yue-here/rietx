@@ -139,12 +139,13 @@ from ..schemas.indexing import (
 )
 from ..schemas.instrument import Instrument
 from ..schemas.pattern import PatternData, require_two_theta
+from ..schemas.plan import CLOSING_WINDOW_TOL
 from ..schemas.results import require_two_theta_grid
 from .fom import LINE_COINCIDENCE_RTOL, lattice_group
 from .workflow import (
     ABSENT_SIGMA,
     ABSENT_WINDOW_FWHM,
-    absent_reflections,
+    absent_mask,
     structure_from_candidate,
 )
 
@@ -948,6 +949,40 @@ def _model_is_quiet(two_theta: np.ndarray, y_calc: np.ndarray,
     return out
 
 
+def _carries_intensity(result, positions: np.ndarray, fwhm: np.ndarray, *,
+                       quiet: np.ndarray, filled: np.ndarray,
+                       k_sigma: float) -> np.ndarray:
+    """Which forbidden positions hold intensity the class's own fit cannot explain.
+
+    ``quiet`` and ``filled`` are masks over ``positions``: the windows
+    :func:`_model_is_quiet` passed, and those a neighbour's calculated tail
+    fills.  Both are read by :func:`~rietx.indexing.workflow.absent_mask` at one
+    ``k_sigma``, and only the null model differs.
+
+    A quiet window is read against ``y_calc``.  A filled one is read against the
+    background plus **twice** the calculated tail, 2·y_calc − y_background.
+    That is :func:`_model_is_quiet`'s own bound, a total failure of the tail,
+    applied where the tail is large: a tail wrong by all of itself still leaves
+    the position explained, and intensity past that is not the tail's.  Without
+    it a filled window could never refute, whatever it held.  On synthetic PbSO₄
+    (P n m a, 0.7 Å, 10⁵ counts at the strongest channel) ``P c - a`` forbids
+    (0 1 1), its neighbour 0.056° away put 7 σ in the window, and the 598 σ
+    observed there went unread, so the screen named a class whose own fit had a
+    GoF of 8.6 (WP-1910).  A filled window still earns its class nothing: it is
+    in neither ``n_testable`` nor the score.
+    """
+    y_calc = np.asarray(result.y_calc, dtype=np.float64)
+    twice = 2.0 * y_calc - np.asarray(result.y_background, dtype=np.float64)
+    out = np.zeros(len(positions), dtype=bool)
+    for mask, null in ((quiet, y_calc), (filled, twice)):
+        absent, ratio = absent_mask(
+            require_two_theta_grid(result, "determine_extinction_symbol()"),
+            result.y_obs, null, result.sigma, positions[mask], fwhm[mask],
+            k_sigma=k_sigma)
+        out[mask] = ~absent & np.isfinite(ratio)
+    return out
+
+
 # ----------------------------------------------------------------------
 # the screen
 # ----------------------------------------------------------------------
@@ -986,6 +1021,18 @@ def _screen_plan(instrument: Instrument | None = None):
     noise seeds; freed here, it is returned on 3 of 3, while an
     instrument-width line at the same position still refutes it.  A declared
     *peak* (``"ticks"``) is not background and stays held.
+
+    **It ends in a closing stage, because the absence test reads tails**
+    (WP-1910).  A declared stage cuts every peak where 2 % of its area is left
+    (``forward.WINDOW_AREA_TOL``), so past the cut the class's model is the
+    background alone, and :func:`_model_is_quiet` calls a window quiet that a
+    neighbour's tail fills in the data.  That residue refuted the *true* class:
+    on synthetic PbSO₄ (P n m a, 0.7 Å) at 10⁵ counts the forbidden (1 1 0)
+    read 3.6-4.6 σ over a model of 0.0, in a fit whose GoF was 1.07.  At the
+    closing windows (:data:`~rietx.schemas.plan.CLOSING_WINDOW_TOL`, within
+    0.1 σ of the uncut peak at every point on four real patterns) the class is
+    fitted at GoF 1.01 and stands.  WP-2002 left the stage out because a screen
+    returns a ranking and no refined value; the ranking reads the cut.
     """
     from ..model.components import COMPONENT_AGGREGATE
     from ..strategy.staged import RefinementPlan, Stage
@@ -995,9 +1042,8 @@ def _screen_plan(instrument: Instrument | None = None):
         paths += [f"instrument.extra_components.{i}.*"
                   for i, c in enumerate(instrument.extra_components or ())
                   if COMPONENT_AGGREGATE.get(c.kind) == "background"]
-    # one class's screen fit among several fitted alike: no closing stage
-    # (WP-2002, the sixth round's Q1 and Q2)
-    return RefinementPlan(stages=[Stage("bkg", paths)], closing_window_tol=None)
+    return RefinementPlan(stages=[Stage("bkg", paths)],
+                          closing_window_tol=CLOSING_WINDOW_TOL)
 
 
 def _with_background_width_humps(instrument: Instrument) -> Instrument:
@@ -1505,9 +1551,9 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
         # testability is settled here, not in 3a: a position is evidence only
         # where *this class's* fitted pattern leaves the window below the
         # detection threshold, so nothing but the absence can trip the test
-        keep = np.asarray(ev["keep"], dtype=bool)
+        reached = np.asarray(ev["keep"], dtype=bool)
+        keep = reached.copy()
         if keep.any():
-            keep = keep.copy()
             keep[keep] = _model_is_quiet(
                 tt_data, np.asarray(result.y_calc),
                 np.asarray(result.y_background), np.asarray(result.sigma),
@@ -1551,27 +1597,21 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
                 entry.chi2, screen.reference_chi2, screen.n_points,
                 int(scored.statistics.n_free_parameters), entry.n_testable)
 
-        if not entry.n_testable:
-            continue
         # the absence test, against **this class's own** calculated pattern: the
-        # null model has to contain the neighbours, and y_calc is what does
-        pos = ev["tt"][keep]
-        absent_tt, _ratio = absent_reflections(
-            tt_data, np.asarray(result.y_obs), np.asarray(result.y_calc),
-            np.asarray(result.sigma), pos, ev["fwhm"][keep], k_sigma=k_sigma)
-        # each position either came back absent or did not; those that did not
-        # carry intensity this class forbids, and no fit can explain them away
-        quiet = set(absent_tt)
-        loud = [j for j, p in enumerate(pos) if float(p) not in quiet]
-        entry.n_present = len(loud)
-        idx = np.flatnonzero(keep)[loud]
+        # null model has to contain the neighbours, and y_calc is what does.  A
+        # window a neighbour's tail fills is read against that tail counted
+        # twice, so it refutes only past the tail's total failure
+        idx = np.flatnonzero(_carries_intensity(
+            result, ev["tt"], ev["fwhm"], quiet=keep, filled=reached & ~keep,
+            k_sigma=k_sigma))
+        entry.n_present = len(idx)
         entry.forbidden_two_theta = [round(float(ev["tt"][j]), 4) for j in idx]
         entry.forbidden_hkl = [tuple(int(v) for v in hkl_ref[ev["first"][j]])
                                for j in idx]
         if entry.n_present:
             entry.refuted = True
             entry.refuted_reason = (
-                f"{entry.n_present} of {entry.n_testable} testable forbidden "
+                f"{entry.n_present} of {entry.n_absent} forbidden "
                 f"position(s) carry intensity this class cannot account for, "
                 f"first {entry.forbidden_hkl[0]} at "
                 f"{entry.forbidden_two_theta[0]:.3f}°")
@@ -1612,8 +1652,8 @@ def _differing_positions(a: ExtinctionCandidate, b: ExtinctionCandidate
     Read off :attr:`~rietx.schemas.indexing.ExtinctionCandidate.tested_two_theta`
     at 1e-3° (WP-2076), because two classes can name different hkl at one
     position.  Sorted by 2θ, one reflection each.  These are the positions the
-    margin between the two rests on, so they are where counting longer would
-    separate them, and their count is the d of :func:`_decisive_margin`.
+    margin between the two rests on, so they are where a line, if one were
+    seen, would settle it, and their count is the d of :func:`_decisive_margin`.
     """
     seen = {}
     keys = []

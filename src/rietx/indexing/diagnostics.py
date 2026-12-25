@@ -1080,15 +1080,15 @@ def extinction_class_diagnostics(cand) -> list[Diagnostic]:
                               cand.forbidden_two_theta[:4]))
         out.append(Diagnostic(
             level="warning", code="EXTINCTION_FORBIDDEN_INTENSITY",
-            message=(f"{cand.n_present} of the {cand.n_testable} forbidden "
-                     "position(s) this class could be tested at carry intensity "
-                     "its own Pawley fit cannot account for."),
+            message=(f"{cand.n_present} of the {cand.n_absent} position(s) this "
+                     "class forbids carry intensity its own Pawley fit cannot "
+                     "account for."),
             where=where + [pairs],
             suggestion=("Check those 2θ positions against the candidate's "
                         "pawley.unmatched_observed_two_theta for an impurity "
                         "line before you drop the class. Declare an excess about a degree wide "
                         "as a HumpComponent in a Pawley pre-fit.")))
-    if cand.n_absent and cand.n_testable == 0:
+    if cand.n_absent and cand.n_testable == 0 and not cand.refuted:
         out.append(Diagnostic(
             level="info", code="EXTINCTION_SYMBOL_AMBIGUOUS",
             message=(f"None of the {cand.n_absent} line(s) this class forbids "
@@ -1280,8 +1280,12 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
                for c in rivals[1:3]]
             + [f"excluded by the prior: {c.symbol} (ΔBIC {c.delta_bic:+.1f})"
                for c in contradicting[:2]],
-            suggestion=(("Count longer at the forbidden positions where the "
-                         "leading classes disagree, or extend the 2θ range.")
+            suggestion=(("Extend the 2θ range or measure narrower peaks, so that "
+                         "more forbidden positions stand clear of their "
+                         "neighbours. Count longer only to look for a weak line "
+                         "where the leading classes disagree: a position that "
+                         "stays empty adds nothing more, and the neighbours' "
+                         "tails rise with the counts.")
                         if not failed or len(reasons) > 1 else
                         ("Run the screen again. If the same fit raises, check "
                          "the cell and 2θ range it ran at."))))
@@ -1292,7 +1296,7 @@ def _undecided_positions(a, b, limit: int = 4) -> str:
     """The tested forbidden positions one of two classes has and the other lacks.
 
     These are the positions the margin between them rests on (WP-2076), so
-    they are where counting longer would separate the two, and their count is
+    they are where a line, if one were seen, would settle it, and their count is
     the margin's d (:func:`~rietx.indexing.extinction._differing_positions`).
     """
     from .extinction import _differing_positions
