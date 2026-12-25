@@ -181,7 +181,8 @@ so.
 
 Right-click the plot for `Copy image`, `Copy data`, `Save as PNG…` and
 `Save as SVG…`. Each takes the plot as it is now, at your zoom, and the
-pictures leave your hidden curves out. They carry the axis titles.
+pictures leave your hidden curves out. They carry the axis titles, and each
+phase's whole name beside its reflection ticks.
 The PNG is at your screen's pixel density, and the SVG is redrawn as vectors for
 a figure you will edit.
 `Copy data` copies every channel in view as tab-separated columns:

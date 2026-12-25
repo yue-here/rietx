@@ -719,6 +719,27 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-25** (ghostshift runner, branch `ahead-gui-1225`) — **A proposal, not approved.** A
+  picture saved or copied from the Pattern graph names each phase beside its row of reflection
+  ticks. The window did and the picture did not. It is one commit and can be dropped alone.
+
+  *Done.* `next/rxplot.mjs` draws the names on the whole figure as it is exported, in the window's
+  own type, for the PNG, the copied image and the SVG. The y titles are the figure's own text in the
+  SVG too now, as they were in the PNG.
+
+  *Settled by Claude.*
+  - A long name is written whole, and the picture grows to the left by what it needs. The window cuts
+    it with an ellipsis, but a picture has no tooltip to give the rest. The alternative is the
+    ellipsis at the window's width. The plot itself keeps its size either way.
+  - A hidden phase leaves its row empty and has no name, where the window strikes its label out to
+    click it back.
+  - A title longer than the difference pane runs on upward, since the names are under it.
+
+  *Measured.* `tests/test_gui_typed_boxes_browser.py` saves both kinds with three phases, one of 51
+  characters, and hides one. Looked at with eight phases, in light and dark.
+
+  *Not generalised.* `viz/static/rxplot.mjs`, the older copy that `rietx watch` and `rietx compare`
+  serve, writes no names. The picture still has no key for the curves.
 - **2026-12-25** (ghostshift runner, branch `ahead-gui-1225`) — **A proposal, not approved.** A phase
   can be added to an open project, deleted from it, or replaced alone, from the `⋯` menu on its band.
   Until now the only item was **Replace from CIF…**, and it removed every other phase. The

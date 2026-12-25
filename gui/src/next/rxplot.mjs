@@ -18,7 +18,8 @@
 //   takes 1, 2 and 5 times a power of ten, 22 px apart at least, over a 0 at
 //   the foot of a √ axis;
 // - a PNG and a copied image redraw the panes from their spec, as the SVG does,
-//   so they carry the axis titles the screen does not;
+//   so they carry the axis titles the screen does not, and each phase's name by
+//   its row of ticks, which on screen is the page's own label (WP-2378);
 // - the tick labels' mono face is a web font, so every finished font load
 //   repaints the panes (WP-2253).
 //
@@ -425,6 +426,8 @@ function quietWhenEmpty(uPlot, y) {
  * - `grid`, horizontal gridlines at the y ticks; `padTop`, the plot area's top
  *   padding in CSS px, in place of uPlot's own;
  * - `xLabels`, and `xLabel` the x axis title under them;
+ * - `rows()`, for a band of rows, each row's name or null for one not drawn. An
+ *   export writes them in the left margin; on screen they are the page's;
  * - `hooks`, merged into uPlot's.
  *
  * `series` and `data` leave out the x, which the group supplies.
@@ -710,39 +713,65 @@ export function panes(uPlot, host, spec) {
    * is redrawn once from its spec, as `svg` does, since the panes on screen
    * leave no strip for a title (`titled`). The titles go on the whole figure:
    * one longer than its pane runs on beside the next, where a pane's own
-   * canvas would cut it. uPlot leaves its canvas transparent (finding 8), so
-   * the ground is filled first.
+   * canvas would cut it. The names beside the rows (`rows`) go on it too, and
+   * widen it to the left where one is longer than the margin. uPlot leaves its
+   * canvas transparent (finding 8), so the ground is filled first.
    */
   group.image = async () => {
     const r = devicePixelRatio, live = Object.entries(group.panes);
-    const out = document.createElement("canvas");
-    out.width = Math.max(...live.map(([, u]) => u.ctx.canvas.width));
-    out.height = live.reduce((sum, [, u]) => sum + u.ctx.canvas.height, 0);
-    const g = out.getContext("2d");
-    g.fillStyle = groundOf(host);
-    g.fillRect(0, 0, out.width, out.height);
-    const titles = [];
+    const drawn = [], text = margin();
     let y = 0;
     for (const [key, u] of live) {
-      const made = options(specs[key], u), [, axis] = made.axes;
-      const title = axis.labelSize ? (typeof axis.label === "function" ? axis.label() : axis.label) : "";
-      axis.label = "";
-      await offscreen((div) => new uPlot(made, u.data, div), ({ ctx, bbox }) => {
-        g.drawImage(ctx.canvas, 0, y);
-        titles.push({ title, x: bbox.left - gutter * r, y: y + bbox.top + bbox.height / 2, ink: axis.stroke() });
+      const { made, title } = untitled(key, u);
+      await offscreen((div) => new uPlot(made, u.data, div), (copy) => {
+        drawn.push({ canvas: copy.ctx.canvas, y });
+        text.take(key, title, copy, y / r);
       });
       y += u.ctx.canvas.height;
     }
+    const { family, size, ink, grow } = nameStyle(host, text.names), left = Math.round(grow * r);
+    const out = document.createElement("canvas");
+    out.width = left + Math.max(...drawn.map((d) => d.canvas.width));
+    out.height = y;
+    const g = out.getContext("2d");
+    g.fillStyle = groundOf(host);
+    g.fillRect(0, 0, out.width, out.height);
+    for (const d of drawn) g.drawImage(d.canvas, left, d.y);
+    g.font = `${size * r}px ${family}`;
+    g.fillStyle = ink;
+    g.textAlign = "right";
+    for (const n of text.names) g.fillText(n.name, left + n.x * r, (n.y + MIDDLE * size) * r);
     g.font = FONT.replace("11px", `${11 * r}px`);
     g.textAlign = "center";
-    g.textBaseline = "bottom";
-    for (const t of titles) {
-      g.setTransform(0, -1, 1, 0, t.x, t.y);
+    for (const t of text.titles) {
+      g.setTransform(0, -1, 1, 0, left + TITLE_FOOT * r, t.y * r);
       g.fillStyle = t.ink;
-      g.fillText(t.title, 0, 0);
+      g.fillText(t.text, 0, 0);
     }
     return out;
   };
+
+  /** Pane `key`'s options for an export, less its y title, which `margin` takes. */
+  const untitled = (key, u) => {
+    const made = options(specs[key], u), [, axis] = made.axes;
+    const text = axis.labelSize ? (typeof axis.label === "function" ? axis.label() : axis.label) : "";
+    axis.label = "";
+    return { made, title: { text, ink: axis.stroke() } };
+  };
+
+  /**
+   * What an export writes left of the panes, gathered as each is redrawn at
+   * `top`, in CSS px. A title longer than its pane runs on over the pane above:
+   * under it are the names beside the reflection ticks.
+   */
+  const margin = () => ({
+    titles: [], names: [],
+    take(key, title, u, top) {
+      const half = widthOf(title.text, FONT) / 2, middle = (u.bbox.top + u.bbox.height / 2) / devicePixelRatio;
+      if (title.text) this.titles.push({ ...title, y: Math.max(half, Math.min(top + middle, top + u.height - half)) });
+      this.names.push(...besideRows(specs[key], u).map((n) => ({ ...n, y: top + n.y })));
+    },
+  });
 
   /** The panes as a PNG blob. */
   group.png = async () => {
@@ -767,26 +796,33 @@ export function panes(uPlot, host, spec) {
    * (finding 6). `load` resolves to the svgcanvas module, so a page that never
    * exports never loads it. Each pane is a nested `<svg>` in device pixels,
    * scaled to its CSS size by its `viewBox`, as uPlot draws at the device's
-   * resolution and the module's hooks do too. A title longer than its pane
-   * shows past it, as in the PNG.
+   * resolution and the module's hooks do too. The titles and the names beside
+   * the rows are the figure's own text, as in the PNG.
    */
   group.svg = async (load) => {
     const { Context } = await load();
-    const r = devicePixelRatio, parts = [];
+    const r = devicePixelRatio, parts = [], text = margin();
     let top = 0, width = 0;
     for (const [key, live] of Object.entries(group.panes)) {
-      const w = live.width, h = live.height;
-      const el = await record(Context, w * r, h * r,
-                              (div) => new uPlot(options(specs[key], live), live.data, div));
+      const w = live.width, h = live.height, { made, title } = untitled(key, live);
+      const el = await record(Context, w * r, h * r, (div) => new uPlot(made, live.data, div),
+                              (u) => text.take(key, title, u, top));
       for (const [name, value] of [["x", 0], ["y", top], ["width", w], ["height", h],
-                                   ["overflow", "visible"], ["viewBox", `0 0 ${w * r} ${h * r}`]]) el.setAttribute(name, value);
+                                   ["viewBox", `0 0 ${w * r} ${h * r}`]]) el.setAttribute(name, value);
       parts.push(new XMLSerializer().serializeToString(el));
       top += h;
       width = Math.max(width, w);
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${top}" `
-      + `viewBox="0 0 ${width} ${top}"><rect width="100%" height="100%" fill="${groundOf(host)}"/>`
-      + `${parts.join("")}</svg>`;
+    const { family, size, ink, grow } = nameStyle(host, text.names);
+    const [, axisSize, axisFamily] = /^(\S+)px (.*)$/.exec(FONT);
+    const names = text.names.map((n) => `<text x="${n.x}" y="${n.y + MIDDLE * size}">${xml(n.name)}</text>`);
+    const titles = text.titles.map((t) => `<text transform="translate(${TITLE_FOOT} ${t.y}) rotate(-90)" `
+      + `fill="${xml(t.ink)}">${xml(t.text)}</text>`);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width + grow}" height="${top}" `
+      + `viewBox="${-grow} 0 ${width + grow} ${top}">`
+      + `<rect x="${-grow}" width="100%" height="100%" fill="${groundOf(host)}"/>${parts.join("")}`
+      + `<g font-family="${xml(axisFamily)}" font-size="${axisSize}" text-anchor="middle">${titles.join("")}</g>`
+      + `<g font-family="${xml(family)}" font-size="${size}" fill="${xml(ink)}" text-anchor="end">${names.join("")}</g></svg>`;
   };
 
   /**
@@ -807,6 +843,46 @@ export function panes(uPlot, host, spec) {
     for (const d of Object.values(divs)) d.remove();
   };
   return group;
+}
+
+/** From a name's right edge to the plot, in CSS px, as the window's labels sit. */
+const NAME_GAP = 6;
+/** The baseline of an exported y title, in CSS px from its pane's left edge, inside its `TITLE`. */
+const TITLE_FOOT = 14;
+/** From a line's middle down to its baseline, in ems. SVG readers differ on `dominant-baseline`. */
+const MIDDLE = 0.35;
+
+/**
+ * What an export writes beside pane `p`'s rows, in CSS px of that pane: each
+ * name's right edge, its middle, and nothing for a row that is not drawn
+ * (`rows` gives null). `u` is the redrawn pane.
+ */
+export function besideRows(p, u) {
+  const { left, top, height } = u.bbox, r = devicePixelRatio, names = p.rows?.() ?? [];
+  return names.flatMap((name, i) => (name == null ? []
+    : [{ name, x: left / r - NAME_GAP, y: (top + height * (i + 0.5) / names.length) / r }]));
+}
+
+/** `text`'s width in CSS px, in the CSS font `font`. */
+function widthOf(text, font) {
+  const g = document.createElement("canvas").getContext("2d");
+  g.font = font;
+  return g.measureText(text).width;
+}
+
+/**
+ * The names' font and ink, the window's own (`host`'s), and how far the figure
+ * grows to the left so that the longest name is whole. A name cut in a picture has no tooltip to give the rest.
+ */
+function nameStyle(host, names) {
+  const { fontFamily, fontSize, color } = getComputedStyle(host), size = parseFloat(fontSize);
+  const over = names.map((n) => Math.ceil(widthOf(n.name, `${size}px ${fontFamily}`) + 2 - n.x));
+  return { family: fontFamily, size, ink: color, grow: Math.max(0, ...over) };
+}
+
+/** Text for an SVG's markup. */
+function xml(text) {
+  return String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
 /** The colour behind `el`: its nearest ancestor's background that is not transparent. */
@@ -856,8 +932,9 @@ async function offscreen(make, use = () => {}) {
  * element. For the draw uPlot commits a microtask after construction,
  * `Path2D` is the recording class and the first 2D context asked for is
  * svgcanvas's. Both are put back before this returns, whatever happens.
+ * `use` is given the chart once drawn.
  */
-async function record(Context, width, height, make) {
+async function record(Context, width, height, make, use) {
   const native = window.Path2D, get = HTMLCanvasElement.prototype.getContext;
   let svg = null, taken = false;
   HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
@@ -879,7 +956,7 @@ async function record(Context, width, height, make) {
   };
   window.Path2D = Recorded;
   try {
-    await offscreen(make);
+    await offscreen(make, use);
   } finally {
     HTMLCanvasElement.prototype.getContext = get;
     window.Path2D = native;
@@ -1268,7 +1345,8 @@ export function pattern(uPlot, host, curves, spec) {
         series: [{ show: residShown(), stroke: ink("diff"), width: 1 }],
         data: residData(), hooks: hooks("resid", { drawAxes: [drawZero] }) },
       { key: "ticks", height: footHeight(Object.keys(state.c.ticks).length), range: [0, 1], yLabels: false,
-        titled: spec.titled,
+        titled: spec.titled, rows: () => Object.keys(state.c.ticks)
+          .map((phase) => (state.hidden.has(`ticks:${phase}`) ? null : phase)),
         xLabels: true, xLabel: "2θ (°)",
         series: [{ show: false }], data: nulls(), hooks: hooks("ticks", { draw: [drawTicks] }) },
     ],

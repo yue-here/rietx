@@ -359,15 +359,69 @@ def test_a_saved_pattern_keeps_its_axis_titles(browser, served, monkeypatch, tmp
     finally:
         page.close()
     assert "(obs−calc)/σ (Poisson σ)" in svg
-    assert svg.count('overflow="visible"') == 3  # one per pane, or the pane cuts the title
     # the strip left of the tick labels holds the two y titles and nothing else
-    rows = np.flatnonzero((png[:, :18] < 140).any(axis=1))
+    # over the reflection ticks
+    rows = np.flatnonzero((png[:-70, :18] < 140).any(axis=1))
     runs = np.split(rows, np.flatnonzero(np.diff(rows) > 15) + 1)
     assert len(runs) == 2, [(r[0], r[-1]) for r in runs]
     intensity, residual = (run[-1] - run[0] for run in runs)
     assert intensity > 70 and residual > 145, (intensity, residual)
     # and the 2θ title sits under the tick labels
     assert (png[-20:, png.shape[1] // 3:] < 140).any()
+
+
+def test_a_saved_pattern_names_the_phases_beside_their_ticks(  # noqa: F811
+        browser, served, monkeypatch, tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    long = "aluminium oxide hydroxide <boehmite> & water, 298 K"
+    names = {"phases": ["corundum", long, "Si"]}
+    curves = GuiSession.result_curves
+
+    def phases(self):
+        out = curves(self)
+        [ticks] = out.header["ticks"].values()
+        [hkl] = out.header["tick_hkl"].values()
+        out.header["ticks"] = {n: ticks for n in names["phases"]}
+        out.header["tick_hkl"] = {n: hkl for n in names["phases"]}
+        return out
+
+    assert served[1].post("/api/run", {"kind": "fit"})[0] == 200
+    _wait_idle(served[1], timeout=300)
+    monkeypatch.setattr(GuiSession, "result_curves", phases)
+
+    def pictures(page):
+        svg = _save(page, "Save as SVG", tmp_path / "plot.svg").read_text(encoding="utf-8")
+        said = page.evaluate("""(text) => {
+          const svg = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+          document.body.append(svg);
+          const left = svg.getBoundingClientRect().left;
+          const out = [...svg.querySelectorAll('[text-anchor="end"] > text')].map((t) => {
+            const b = t.getBoundingClientRect();
+            return { name: t.textContent, left: b.left - left, y: b.top + b.height / 2 };
+          });
+          svg.remove();
+          return out; }""", svg)
+        return said, Image.open(_save(page, "Save as PNG", tmp_path / "plot.png")).size[0]
+
+    page = _open(browser, served[0])
+    try:
+        row = page.locator(".gut.row")
+        row.nth(1).wait_for()
+        screen = page.locator(".pattern .host").bounding_box()["width"]
+        said, width = pictures(page)
+        assert [n["name"] for n in said] == names["phases"]
+        # each name whole, one under the other; the long one widens the picture
+        assert min(n["left"] for n in said) >= 0
+        assert said[0]["y"] < said[1]["y"] < said[2]["y"]
+        assert width > screen + 100
+        # a hidden row leaves no name, and the picture is the window's size again
+        row.nth(1).click()
+        said, width = pictures(page)
+        assert [n["name"] for n in said] == ["corundum", "Si"]
+        assert width == pytest.approx(screen, abs=1)
+        row.nth(1).click()
+    finally:
+        page.close()
 
 
 def _select(page, two_theta: float, name: str):
