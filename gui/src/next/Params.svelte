@@ -526,6 +526,33 @@
     tieValues = new Map([...tieValues].filter(([path]) => tieEdits.has(path)));
   }
 
+  /** `path` once the Apply carrying `names` has renamed its atom, whose label
+   *  is part of the path (WP-2140). */
+  function renamedPath(path: string, names: typeof nameEdits): string {
+    const at = splitAtom(path);
+    const label = at && names.get(at.base)?.label;
+    return label ? `${atomBase(at.phase, label)}${at.rest && `.${at.rest}`}` : path;
+  }
+
+  /** An edit made while that Apply was on its way, and a picked value, follow
+   *  their atom to its new name. */
+  function follow(names: typeof nameEdits) {
+    if (![...names.values()].some((fields) => fields.label)) return;
+    const to = (path: string) => renamedPath(path, names);
+    const rekey = <V>(map: Map<string, V>) => new Map([...map].map(([path, v]) => [to(path), v] as const));
+    edits = rekey(edits);
+    varyEdits = rekey(varyEdits);
+    holdEdits = rekey(holdEdits);
+    limitEdits = rekey(limitEdits);
+    restraintEdits = rekey(restraintEdits);
+    positionEdits = rekey(positionEdits);
+    nameEdits = rekey(nameEdits);
+    tieEdits = rekey(tieEdits);
+    tieValues = rekey(tieValues);
+    equalEdits = new Map([...equalEdits].map(([path, source]) => [to(path), to(source)] as const));
+    picked = new Set([...picked].map(to));
+  }
+
   /** One `PATCH /api/params`: the route's answer when it landed, null when it
    *  was refused, which is drawn as `refusal`. */
   async function patch(body: Record<string, unknown>): Promise<any | null> {
@@ -638,7 +665,7 @@
       const set = Object.assign({}, ...Object.values(moved));
       // where each atom landed, read off the rows the answer carried
       const where = Object.keys(moved).map((atom) => `${atom} to ${py(["x", "y", "z"]
-        .map((axis) => byPath.get(`${atom}.${axis}`)?.value ?? null))}`);
+        .map((axis) => byPath.get(renamedPath(`${atom}.${axis}`, went.names))?.value ?? null))}`);
       say("call", `ref.set_values(${py(set)})  # ${where.join("; ")}`);
     }
     for (const reading of Object.values(tied)) if (reading) say("call", reading.call);
@@ -665,6 +692,7 @@
     // what the verbs warned, under the calls (WP-2303)
     const warnings = warned(landed);
     settle(went);
+    follow(went.names);
     // a limit, a restraint and a position change the structure as well as the
     // rows, so the whole panel re-reads
     await load();

@@ -16,6 +16,9 @@ const ROWS = ["instrument.background.c4", "instrument.background.c5", "phases.0.
               "phases.0.atoms.O1.x", "phases.0.atoms.O1.y", "phases.0.atoms.O1.z",
               "phases.0.atoms.O1.biso"].map((path) => row(path));
 
+/** What `GET /api/params` answers, for a test whose Apply changes the paths. */
+const SERVED = { rows: ROWS };
+
 const p = (value: number, vary = false) => ({ value, vary });
 /** A Cu doublet on a flat plate, as `GET /api/instrument` sends one. */
 const LAB = {
@@ -42,7 +45,7 @@ vi.mock("../api", async (original) => {
   return {
     ...real,
     api: {
-      params: async () => ({ parameters: ROWS, n_free: 0 }),
+      params: async () => ({ parameters: SERVED.rows, n_free: 0 }),
       structure: async () => ({ structure: { phases: [] }, sites: [], symmetry: [] }),
       symmetry: async () => ({ letters: [] }),
       instrument: async () => ({ instrument: LAB }),
@@ -69,6 +72,7 @@ afterEach(() => {
   if (app) unmount(app);
   app = null;
   document.body.innerHTML = "";
+  SERVED.rows = ROWS;
   patchInstrument.mockClear();
   patchParams.mockClear();
 });
@@ -236,6 +240,28 @@ describe("the Parameters Apply is one request (WP-2248)", () => {
                                           positions: { "phases.0.atoms.O1": { y: "0.4" } } });
     expect(Object.keys(panel.draft().edits)).toEqual(["phases.0.atoms.Ca1.x"]);
     expect(lines.some((l) => l.includes("0.6"))).toBe(false);
+  });
+
+  it("carries an edit made meanwhile onto the atom's new label (WP-2140)", async () => {
+    const lines: string[] = [];
+    let answer!: (value: any) => void;
+    patchParams.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const panel = await twoEdits(lines);
+    const names = { "phases.0.atoms.O1": { label: "O9" } };
+    panel.restoreDraft({ ...panel.draft(), atoms: names });
+    flushSync();
+    const done = panel.apply();
+    await settle();
+    panel.restoreDraft({ ...panel.draft(), edits: { "phases.0.atoms.O1.biso": "0.9" } });
+    flushSync();
+    // the answer's rows are named by the new label
+    const rows = ROWS.map((r) => ({ ...r, path: r.path.replace(".O1.", ".O9.") }));
+    SERVED.rows = rows;
+    answer({ parameters: rows, n_free: 0, changed: {
+      positions: { "phases.0.atoms.O1": { "phases.0.atoms.O1.dof.0": -0.2 } } } });
+    expect(await done).toBe(true);
+    expect(panel.draft()).toMatchObject({ edits: { "phases.0.atoms.O9.biso": "0.9" } });
+    expect(lines.find((l) => l.includes("phases.0.atoms.O1 to"))).toContain("[0.5, 0.5, 0.5]");
   });
 
   it("keeps every edit and echoes nothing when the PATCH is refused", async () => {
