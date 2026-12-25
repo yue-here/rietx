@@ -12,6 +12,7 @@ the package or a cached chromium is missing. That includes CI.
 
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
@@ -19,6 +20,7 @@ import pytest
 from rietx.gui import GuiSession
 from tests.test_gui_read_notes import RUTILE, WHOLE, ZIRCON, old_profile
 from tests.test_gui_server import _start, pattern_file  # noqa: F401 - a fixture
+from tests.test_project import _BARE
 
 playwright = pytest.importorskip("playwright")
 from playwright.sync_api import expect  # noqa: E402
@@ -27,7 +29,7 @@ from tests.test_gui_start_browser import browser  # noqa: E402, F401 - a fixture
 
 FILLED = "b: missing cell parameter taken from the space group"
 ANGLE = "β: lattice angle set to its symmetry value"
-RANGE = "Caglioti V: old parameter given its default range"
+RANGE = "Lorentzian X: old parameter left without a range"
 NONPOSITIVE = "Points with an error estimate of zero or below"
 
 
@@ -41,7 +43,12 @@ def files(tmp_path_factory, pattern_file):  # noqa: F811
     x, y, _ = lines[200].split()
     zero = [*lines[:200], f"{x} {y} 0.0", *lines[201:]]
     (root / "zero.xye").write_text("\n".join(zero) + "\n", encoding="utf-8")
+    # V gets its declared range back, which asks nothing of anyone; X lies
+    # outside its own, which is the warning
     old_profile(root / "cal.json")
+    doc = json.loads((root / "cal.json").read_text(encoding="utf-8"))
+    doc["instrument"]["profile"]["x"].update({**_BARE, "value": -0.1})
+    (root / "cal.json").write_text(json.dumps(doc), encoding="utf-8")
     return root
 
 
@@ -175,7 +182,8 @@ def test_several_notes_and_the_patterns_and_the_instruments(window, files, tmp_p
     expect(_count(page)).to_have_attribute("aria-label", "3 warnings")
     rows = "\n".join(_notes(page))
     for code in ("PATTERN_SIGMA_NONPOSITIVE", "CIF_CELL_ANGLE_CORRECTED",
-                 "DECLARED_RANGE_RESTORED", "CIF_SPECIES_NORMALISED"):
+                 "DECLARED_RANGE_NOT_RESTORED", "DECLARED_RANGE_RESTORED",
+                 "CIF_SPECIES_NORMALISED"):
         assert code in rows
 
 
@@ -221,8 +229,8 @@ def test_an_instrument_file_loaded_into_an_open_project(window, files, tmp_path)
     expect(page.get_by_text("Loaded cal.json")).to_be_visible()
     page.keyboard.press("Escape")
     expect(_count(page)).to_have_attribute("aria-label", "1 warning")
-    [row] = _notes(page)
-    assert "DECLARED_RANGE_RESTORED" in row
+    [row] = [n for n in _notes(page) if "DECLARED_RANGE_NOT_RESTORED" in n]
+    assert row
 
 
 def test_a_series_list_says_what_its_files_needed(window, files, tmp_path):

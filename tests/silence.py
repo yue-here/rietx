@@ -2553,7 +2553,7 @@ def _read_instprm(text: str) -> list:
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "bank.instprm"
         path.write_text("#GSAS-II instrument parameter file; do not add/delete items!\n"
-                        + text, encoding="utf-8")
+                        + text, encoding="utf-8", newline="\n")
         read_gsas2_instprm(path, diagnostics=found)
     return found
 
@@ -2831,7 +2831,7 @@ def _old_profile(x: float) -> list:
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc.pop("schema_version")
         doc["instrument"]["profile"]["x"].update({**_BARE, "value": x})
-        path.write_text(json.dumps(doc), encoding="utf-8")
+        path.write_text(json.dumps(doc), encoding="utf-8", newline="\n")
         rx.load_instrument_profile(path, diagnostics=found)
     return found
 
