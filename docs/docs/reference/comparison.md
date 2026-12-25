@@ -157,6 +157,9 @@ It accepts the action when the reduced χ² falls by more than `min_improvement`
 | `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, or when every parameter the action freed was already free or held in your fit |
 
 An action with no parameter paths, and a trial whose fit fails, come back rejected with the reason.
+So does an action that can free nothing here, because you fixed every parameter its patterns match or the model has none, and no trial runs.
+Where some of its patterns can free a parameter the trial runs, and the reason also names each pattern whose every match you fixed.
+A path that names one fixed parameter outright raises `ValueError`.
 A trial that stopped on its iteration budget and fell short of the rule comes back with `accepted` `None`, since more iterations could only lower its χ².
 A trial that diverged comes back rejected.
 A gain over your own fit that was itself short comes back `None` too, since the gain may be that fit continuing.

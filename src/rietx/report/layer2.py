@@ -31,6 +31,7 @@ this module made either.
 
 from __future__ import annotations
 
+import fnmatch
 import math
 from collections.abc import Collection
 from typing import get_args
@@ -697,7 +698,7 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
     before the maturity gate).  ``parameter_paths`` names the phase's March
     coefficient whether or not a ``preferred_orientation`` block is declared:
     the strategy veto marks the declared-and-planned case, and on an
-    undeclared phase ``predict_then_verify`` frees nothing and rolls back —
+    undeclared phase ``predict_then_verify`` runs no trial and says why —
     the rationale carries the axis and r so the agent knows what block to
     declare first.  A phase in ``harmonic_phases`` carries a
     spherical-harmonics texture, which excludes a March-Dollase block
@@ -1037,9 +1038,15 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     reduction required to accept.  Where a fit short of its optimum could
     flip that rule, ``accepted`` is ``None`` and ``reason`` names the fit
     (:func:`_judged`, WP-2220).
+
+    An action none of whose paths can be freed here runs no trial, and
+    ``reason`` says why for each: the caller fixed every match, or the model
+    has none.  Beside a path the trial did free, ``reason`` names the pattern
+    whose every match the caller fixed, as a plan's ``HOLD_BLOCKED_PLAN`` does.
+    A path naming one fixed parameter outright raises.
     """
     from ..refine import require_refinement
-    from .apply import tie_axial_ratios_for
+    from .apply import tie_axial_ratios_for, unreachable
 
     require_refinement(refinement, "predict_then_verify")
     if refinement.result_ is None:
@@ -1054,8 +1061,19 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     # a row the caller fixed is not freed by the trial, which honours the
     # settings it copies: a literal naming one is refused (WP-2341, A9)
     refinement._refuse_fixed_scan(action.parameter_paths, "a verify trial")
+    rows = refinement.parameters()
+    blocked = unreachable(action, {row.path: row.held_because for row in rows})
+    if len(blocked) == len(set(action.parameter_paths)):
+        return VerificationOutcome(
+            kind=action.kind, predicted_delta_chi2=action.expected_delta_chi2,
+            observed_delta_chi2=0.0, accepted=False,
+            reason="nothing was freed, so no trial ran: "
+                   + "; ".join(f"{glob}: {why}" for glob, why in blocked.items()))
+    left = "".join(f"; {glob}: {why}" for glob, why in blocked.items()
+                   if any(row.held and fnmatch.fnmatchcase(row.path, glob)
+                          for row in rows))
     restricted = refinement.result_
-    held = {row.path: row.value for row in refinement.parameters()}
+    held = {row.path: row.value for row in rows}
     # ``_trial`` is ``branch()`` where there is a history and a copy of the
     # models where there is none, so the caller's working state is never the
     # trial's (WP-2341, A9), and marks the tree as the package's, so its stage
@@ -1092,7 +1110,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
         kind=action.kind, predicted_delta_chi2=action.expected_delta_chi2,
         observed_delta_chi2=float(observed), accepted=accepted,
         reason=(f"χ² {before:.4g} → {after:.4g} "
-                f"({observed / abs(before):+.2%}); {verdict}"),
+                f"({observed / abs(before):+.2%}); {verdict}{left}"),
         comparison=comparison)
 
 

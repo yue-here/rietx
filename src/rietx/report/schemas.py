@@ -1516,8 +1516,8 @@ class VerificationOutcome(Base):
     ``accepted`` is the fractional χ² rule and nothing else.  ``comparison``
     rides beside it (WP-1417): the trial's ΔBIC at N_eff and each newly freed
     parameter's t-ratio, written by :func:`~rietx.report.predict_then_verify`
-    alone.  ``None`` when there was no trial fit, or when every parameter the
-    action freed was already free or held in the caller's fit.
+    alone.  ``None`` when there was no trial fit (``reason`` says why), or when
+    every parameter the action freed was already free or held in the caller's fit.
 
     **``accepted`` is ``None`` where the trial was not judged** (WP-2220,
     issue #1685).  A trial that stopped on its budget (``status``
