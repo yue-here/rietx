@@ -3199,8 +3199,10 @@ ROWS: tuple[Row, ...] = (
                   "radius, or say so when quoting them"),
         scope=("qpa",),
         evidence=("arithmetic: fires exactly when a particle radius was given and "
-                  "qpa.microabsorption_skipped says the Brindley correction could not run (a "
-                  "phase without a radius, or no attenuation entry at this wavelength); the "
+                  "qpa.microabsorption_skipped says the Brindley correction could not run: a "
+                  "phase with no weight fraction, a calibrated cell mass (PONKCS), which carries "
+                  "no composition and so no attenuation, a phase without a radius, or no "
+                  "wavelength, table or entry to read an attenuation from; the "
                   "fractions are then the uncorrected ones; gates nothing")),
     Row("MOMENT_ANGLE_FLAT_ROTATION", "code", tier=1, ambiguity=1, response="warning",
         responds=("read the named moment angles as conditional on the rotation left free, "
