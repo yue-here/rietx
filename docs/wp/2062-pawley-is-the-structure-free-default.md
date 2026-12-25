@@ -159,6 +159,10 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-12-24 (PR #2638): the absent LaB6 that kept 20 wt% on NAC (18th session, *The harm the judge
+  asked about*) is filed in [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md).** Reproduced
+  on `main` after PR #2606's merge, with its cause and options. Nothing is owed here, and the hold's rule
+  stays as Yue ruled it.
 - **2026-12-13, from WP-2352 (closed): two more texts now send a structure-free fit to
   Pawley.** SKILL.md §2's Pawley paragraph prefers it to Le Bail, and the manual's
   `reference/refinement.md` § Le Bail passes shows why: on a Lorentzian-rich synthetic
