@@ -512,14 +512,14 @@ def test_out_of_band_wavelength_is_refused():
     with pytest.raises(ValueError, match="outside the tabulated"):
         dispersion("Fe", 6.0)      # 2.07 keV, below the 3 keV floor
     with pytest.raises(ValueError, match="outside the tabulated"):
-        dispersion("Fe", 0.1)      # 124 keV, above the 70 keV ceiling
+        dispersion("Fe", 0.05)     # 248 keV, above the 200 keV ceiling
 
 
 def test_the_out_of_band_refusal_names_the_way_out():
     """The refusal says ``dispersion = None`` and what it costs (WP-1532).
 
-    Issue #661: an agent at 74 keV found the escape only in the
-    ``Dispersion`` docstring.  The cost stated is the true one: out of band
+    Issue #661: an agent at 74 keV, then out of band, found the escape only
+    in the ``Dispersion`` docstring.  The cost stated is the true one: out of band
     ``DISPERSION_NEGLECTED`` names the element and cannot size the neglect
     (WP-1532 review; it was silent there until WP-2005), so the message must
     not promise a size.  The check below pins that against an arm in band.
@@ -528,7 +528,7 @@ def test_the_out_of_band_refusal_names_the_way_out():
     from rietx.refine import _dispersion_diagnostics
 
     with pytest.raises(ValueError) as caught:
-        dispersion("Si", 0.1665)   # 74.5 keV, a PDF beamline
+        dispersion("Si", 0.05)     # 248 keV
     assert str(caught.value).endswith(OUT_OF_BAND_ESCAPE)
     assert "`instrument.source.dispersion = None`" in OUT_OF_BAND_ESCAPE
     assert "then names the elements and cannot size the neglect" in OUT_OF_BAND_ESCAPE
@@ -542,13 +542,13 @@ def test_the_out_of_band_refusal_names_the_way_out():
                        y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0),
                        biso=rx.Parameter(value=0.2))])])
     values = {}
-    for lam in (0.20, 0.1665):     # 62 keV in band, 74.5 keV out of band
+    for lam in (0.20, 0.05):       # 62 keV in band, 248 keV out of band
         ins = rx.Instrument.debye_scherrer(wavelength=lam)
         ins.source.dispersion = None
         (diag,) = _dispersion_diagnostics(tungsten, ins)
         assert diag.code == "DISPERSION_NEGLECTED"
         values[lam] = diag.value
-    assert values[0.20] > 0.0 and values[0.1665] is None
+    assert values[0.20] > 0.0 and values[0.05] is None
 
 
 def test_the_fullprof_pair_check_drops_the_way_out():
@@ -560,7 +560,7 @@ def test_the_fullprof_pair_check_drops_the_way_out():
     """
     from rietx.io.projects.fullprof import _dispersion_disagreement
 
-    why = _dispersion_disagreement("Si", 0.0, 0.0, 0.1665)
+    why = _dispersion_disagreement("Si", 0.0, 0.0, 0.05)
     assert "outside the tabulated" in why
     assert "dispersion = None" not in why
 
@@ -584,7 +584,7 @@ def test_the_fullprof_writer_does_not_advise_what_it_refuses():
             alpha=p(90.0), beta=p(90.0), gamma=p(90.0)),
         atoms=[rx.Atom(label="Si1", species="Si", x=p(0.125), y=p(0.125),
                        z=p(0.125), biso=p(0.5))])])
-    ins = rx.Instrument.debye_scherrer(wavelength=0.1665)     # 74.5 keV
+    ins = rx.Instrument.debye_scherrer(wavelength=0.05)       # 248 keV
     with pytest.raises(ValueError, match="outside the tabulated") as caught:
         fullprof.from_structure(silicon, instrument=ins)
     assert "dispersion = None" not in str(caught.value)
@@ -696,7 +696,7 @@ def _anodes():
 
 
 def test_every_anode_is_inside_the_tabulated_band():
-    """The bundled Cromer-Liberman extract spans 3-70 keV and *refuses*
+    """The Cromer-Liberman extract spans 3-70 keV and the table *refuses*
     out-of-band rather than extrapolating, so every shipped anode has to be
     asserted inside it, not assumed."""
     from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
@@ -871,12 +871,12 @@ def test_a_light_structure_at_short_wavelength_reports_its_small_change():
 
 
 def test_a_wavelength_off_the_table_is_said_and_never_blocks():
-    """At 74.5 keV the table holds nothing: the record names the elements, and
+    """At 248 keV the table holds nothing: the record names the elements, and
     points at the override, since `Dispersion()` alone is refused there."""
     import rietx as rx
     from rietx.refine import _dispersion_diagnostics
 
-    ins = rx.Instrument.debye_scherrer(wavelength=0.1665)   # outside 3-70 keV
+    ins = rx.Instrument.debye_scherrer(wavelength=0.05)     # outside 3-200 keV
     ins.source.dispersion = None
     (diag,) = _dispersion_diagnostics(_zincite_structure(), ins)
     assert "For Zn, O the table has no value" in diag.message

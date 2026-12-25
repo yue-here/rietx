@@ -110,7 +110,7 @@ import numpy as np
 
 from .. import _atom_paths
 from .._nearmiss import near_misses
-from ..crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
+from ..crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion, normalize_element
 from ..crystallography.lattice import cell_volume
 from ..model.forward import seed_phase_scales
 from ..model.profiles.caglioti import (
@@ -804,16 +804,13 @@ def _decline_dispersion_off_table(instrument: Instrument, structure: Structure,
     """Anomalous scattering, where the bundled table does not reach.
 
     ``Source.dispersion`` is on by default since v1.0 because species and λ are
-    all it needs — but the bundled Cromer-Liberman tabulation covers the 3-70
-    keV powder band, and a PDF-beamline recipe is outside it: λ = 0.1665 Å is
-    74.5 keV.  f′ and f″ are edge effects.  For a light element every edge sits
-    more than an order of magnitude below 74 keV (a K edge reaches 7.4 keV only
-    past Fe), so f → f₀ is the correct limit there.  The closer an element's K
-    edge climbs towards the beam, the worse the approximation: La's is 38.9
-    keV, and W's is 69.5 keV, 5 keV below the beam, where f′ and f″ are not
-    small.
-    Extrapolating the table past its band would still be wrong, so the reader
-    declines and says so.
+    all it needs.  The bundled table covers 3-200 keV and holds no value inside
+    the narrow interval around an absorption edge, so a recipe outside the one
+    or inside the other declines, and the message quotes which.  f = f0 biases
+    every scale, weight fraction and Biso read from the fit, and by most on an
+    edge, where f′ is largest, while the fit can still look good.  So the code
+    warns, and its message gives the ``Dispersion.overrides`` assignment that
+    restores the correction, naming every element the table has no value for.
 
     Declined **only** on the exception the table itself raises, and only for the
     species this structure actually has — a recipe inside the band keeps
@@ -822,18 +819,28 @@ def _decline_dispersion_off_table(instrument: Instrument, structure: Structure,
     if instrument.source.dispersion is None:
         return
     lam = instrument.source.lines[0].wavelength.value
-    species = sorted({a.species for ph in structure.phases for a in ph.atoms})
-    try:
-        for sym in species:
+    off: dict[str, str] = {}
+    for sym in sorted({normalize_element(a.species)
+                       for ph in structure.phases for a in ph.atoms}):
+        try:
             dispersion(sym, lam)
-    except ValueError as exc:
-        instrument.source.dispersion = None
-        diags.append(Diagnostic(
-            level="info", code="RECIPE_DISPERSION_DECLINED",
-            message=(
-                f"Anomalous scattering was declined and f = f0 is used: "
-                f"{str(exc).removesuffix(OUT_OF_BAND_ESCAPE)}."),
-            where=["instrument.source.dispersion"]))
+        except ValueError as exc:
+            # the table's sentence, less its advice: the message gives its own
+            off[sym] = str(exc).removesuffix(OUT_OF_BAND_ESCAPE).split("; ")[0]
+    if not off:
+        return
+    instrument.source.dispersion = None
+    pairs = ", ".join(f"\"{sym}\": (f', f'')" for sym in off)
+    diags.append(Diagnostic(
+        level="warning", code="RECIPE_DISPERSION_DECLINED",
+        message=(
+            f"Anomalous scattering is off and f = f0 is used for every "
+            f"element: {'; '.join(off.values())}. That biases each phase scale, "
+            f"weight fraction and Biso. To restore it, set "
+            f"recipe.instrument.source.dispersion = "
+            f"Dispersion(overrides={{{pairs}}}) with values measured or computed "
+            f"at this wavelength. The table serves every element not named."),
+        where=["instrument.source.dispersion"]))
 
 
 def _iparm(iparm: dict, key: str):

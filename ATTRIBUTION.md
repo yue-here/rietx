@@ -510,7 +510,24 @@ each with its licence text beside it.
   the Kissel & Pratt (1990) high-energy-limit correction. Modified for
   bundling: energy-trimmed to 3–70 keV (the file header documents the same).
   Cite Cromer & Liberman (1970, 1981) and Kissel & Pratt (1990).
-  **Deliberately not used:** the DABAX `f1f2_Chantler.dat` file, whose header
+- `src/rietx/data/f1f2_EPDL2025_high.dat` — f′, f″ at 70–200 keV (WP-1925),
+  **computed for rietx** from the photoelectric cross sections of EPDL2025
+  (D. E. Cullen, Evaluated Photon Data Library, Lawrence Livermore National
+  Laboratory; part of EPICS2025). The publisher's page
+  <https://nuclear.llnl.gov/EPICS/> states "The EPICS library is provided under
+  the terms of the Creative Commons license" and links
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (read 2026-12-25).
+  Changes: cross section to f″ by the optical theorem, then to f′ by a
+  subtracted Kramers-Kronig integral pinned to the Cromer-Liberman value at
+  70 keV. The script, the input's SHA-256 and the checks are in
+  `tools/anomalous_high_energy/`; the data file's header restates all of this,
+  and `LICENSE-3RD-PARTY.md` carries the notice in the wheel.
+  **Deliberately not used above 70 keV:** EPDL2025's own anomalous factors,
+  which miss its own cross section (La f″ by 50 %); `gemmi.cromer_liberman`
+  (f′ wrong by tens of electrons at the K edges of Z ≥ 79); and the EPDL97,
+  Kissel (RTAB) and Sasaki tables DABAX repackages, whose files state no
+  licence of their own. Kissel's values are quoted in a test as the reference.
+- **Not used for either range:** the DABAX `f1f2_Chantler.dat` file, whose header
   restricts use to the ESRF and which sits over a live NIST Standard Reference
   Data (SRD 66) copyright — SRD is the statutory exception to 17 U.S.C. §105,
   so it is *not* public domain and the DABAX repository's MIT grant cannot

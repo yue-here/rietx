@@ -1101,10 +1101,9 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
         block.set_pair("_geom_special_details", special)
 
 
-#: ``_atom_type_scat_dispersion_source`` for the bundled table and for a
-#: caller's measured pair (``Dispersion.overrides``).  Author and year, for
+#: ``_atom_type_scat_dispersion_source`` for a caller's measured pair
+#: (``Dispersion.overrides``).  Short, for
 #: :data:`~rietx.io.cif.blocks.SCAT_SOURCE_MAX`'s reason.
-_DISPERSION_SOURCE = "Cromer & Liberman (1981)"
 _DISPERSION_GIVEN = "given (Dispersion.overrides)"
 
 
@@ -1116,10 +1115,10 @@ def _dispersion(instrument: Instrument, phase) -> dict[str, tuple[float, float, 
     dictionary holds one pair per atom type, so a line whose pair differs (a Kβ
     line, WP-2416) is on ``RefinementResult.radiation`` and not in the file.  ``None`` where
     the fit applied no dispersion: a neutron source, or ``dispersion=None``.
-    Rounded to the four decimals the table states.  Cromer & Liberman (1970,
-    1981) for the table.
+    Rounded to the four decimals the table states, and
+    :func:`~rietx.crystallography.dispersion.table_source` names the table.
     """
-    from ..crystallography.dispersion import normalize_element, resolve
+    from ..crystallography.dispersion import normalize_element, resolve, table_source
 
     source = instrument.source
     if (source.kind in NEUTRON_SOURCE_KINDS or source.dispersion is None
@@ -1127,12 +1126,13 @@ def _dispersion(instrument: Instrument, phase) -> dict[str, tuple[float, float, 
         return None
     overrides = source.dispersion.overrides or {}
     species = [a.species for a in phase.atoms]
-    values = resolve(species, source.lines[0].wavelength.value, overrides)
+    wavelength = source.lines[0].wavelength.value
+    values = resolve(species, wavelength, overrides)
     # four decimals, the table's own precision: an interpolation has no su to
     # state, and its seventeen-digit repr pushed a type row past 80 columns
     return {sp: (round(f.real, 4), round(f.imag, 4),
                  _DISPERSION_GIVEN if normalize_element(sp) in overrides
-                 else _DISPERSION_SOURCE)
+                 else table_source(sp, wavelength))
             for sp, f in values.items()}
 
 

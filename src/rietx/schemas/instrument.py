@@ -868,6 +868,10 @@ class Dispersion(Base):
     weight fractions directly (measured: RMS error 2.26 → 0.69 wt % on the
     IUCr round robin).
 
+    ``table`` has one value: the Cromer-Liberman tabulation from 3 to 70 keV,
+    and from there to 200 keV a continuation rietx computed from EPDL2025
+    photoelectric cross sections and joined to it without a step (WP-1925).
+
     Set ``source.dispersion = None`` to decline it and reproduce the ≤ v0.6
     behaviour exactly — that is also the escape hatch when the table cannot
     answer, since a wavelength inside an absorption-edge interval raises

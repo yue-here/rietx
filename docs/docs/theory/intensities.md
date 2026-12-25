@@ -59,6 +59,34 @@ another Rietveld code attributable. The Kissel & Pratt high-energy-limit
 correction {cite}`kissel1990` is applied on top of it, and reaches −1.3 e at
 uranium.
 
+That tabulation ends at 70 keV. From there to 200 keV rietx uses values it
+computed itself from the photoelectric cross section
+$\sigma_\mathrm{ph}$ of EPDL2025, the 2025 release of the Evaluated Photon
+Data Library {cite}`cullen1997`:
+
+```{math}
+:label: int-dispersion-high
+
+f''(E) = \frac{\sigma_\mathrm{ph}(E)}{2 r_e \lambda},
+\qquad
+f'(E) = f'_\mathrm{CL}(E_0) + K(E) - K(E_0),
+\qquad
+K(E) = \frac{2}{\pi}\, \mathrm{P}\!\!\int_0^\infty
+\frac{\omega\, f''(\omega)}{E^2 - \omega^2}\, d\omega
+```
+
+{source}`rietx.crystallography.dispersion`
+
+The integral and its high-energy limit are in {cite}`kissel1995`. $r_e$ is the
+classical electron radius and $E_0$ = 70 keV. $f'_\mathrm{CL}(E_0)$ is the last
+Cromer-Liberman value. So $f'$ has no step at $E_0$ and keeps the same
+high-energy limit on both sides. The two sources' $f''$ differ there by at most
+0.05 e, at californium, and the first interval above $E_0$ takes the difference
+up. An independent S-matrix calculation {cite}`kissel2000` agrees to 1.1 % in
+$f''$. In $f'$ it agrees to 0.17 e up to uranium, more than 5 % in energy away
+from a K edge. No measured $f'$ or $f''$ above 70 keV has been compared, so the
+range is not yet validated.
+
 Absorption edges are never interpolated across, since $f''$ jumps by nearly an
 order of magnitude across one grid interval at the Fe K edge. A wavelength
 inside the interval that holds the edge is refused. The table's values are

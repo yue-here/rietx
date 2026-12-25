@@ -5532,10 +5532,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "RECIPE_DISPERSION_DECLINED": HelpEntry(
         title="Anomalous scattering was switched off",
         description=(
-            "The recipe's wavelength lies outside the energy range of the bundled "
-            "dispersion table, so the correction was turned off. The absorption edges of the "
-            "elements involved sit far below such energies, so it would be "
-            "negligible. The result is flagged as fitted with dispersion neglected."
+            "The bundled dispersion table has no value at the recipe's wavelength for one of "
+            "its elements, so the correction was turned off for all of them. The message says "
+            "whether the wavelength is outside the table's range or on that element's "
+            "absorption edge. Weight fractions and displacement parameters are biased without it, "
+            "most of all on an edge, and the fit can still look good. The message gives the "
+            "line that restores the correction from values you supply."
         ),
     ),
     "RECIPE_ENGINE_DEFAULT_DECLINED": HelpEntry(
