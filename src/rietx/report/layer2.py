@@ -287,6 +287,10 @@ def compare_freed(restricted, full) -> FreedComparison:
     freeing everything ``restricted`` frees and more.  A branch that ran one
     more stage is the usual shape.  No fit runs here.
 
+    Both χ² are read on the peak windows ``full`` ended on, so
+    ``chi2_restricted`` can differ by a few units from the χ² ``restricted``
+    reports on its own (:func:`_chi2_read_beside`).
+
     ΔBIC is :func:`delta_bic` at N/f², with f the restricted fit's
     ``esd_inflation`` (:func:`~rietx.optimize.statistics.effective_sample_size`),
     and the raw-N figure rides beside it.  Each freed parameter's t-ratio is
@@ -339,6 +343,41 @@ def compare_freed(restricted, full) -> FreedComparison:
                 "before comparing")
     held = {row.path: row.value for row in restricted.parameters()}
     return _freed_comparison(restricted.result_, held, full, restricted)
+
+
+def _chi2_read_beside(refinement, other) -> float:
+    """``refinement``'s χ² (Σwd²) at its answer, read on ``other``'s peak windows.
+
+    Two fits size their peak windows each at its own answer, and an edge one
+    channel apart puts a peak's height at the cut into one χ² and not the
+    other.  On synthetic pairs whose added parameter is truly zero, that alone
+    moved the difference by 0.1-1.5 rms and by up to 3.7 (#2648); read on one
+    fit's windows, the same pairs were 0.02-0.6 off, most under 0.2.  One
+    evaluation, no fit.  Structure-free intensities are extracted again there,
+    as a result's own are.
+
+    The result's own χ² where the windows already agree, and where either fit
+    has no compiled model on hand.
+    """
+    from ..model.forward import share_windows
+    from ..optimize.statistics import _chi2_absolute
+    from ..refine import _on_answer_windows
+
+    own = _chi2_absolute(refinement.result_.statistics)
+    model, answer = refinement._model, refinement._answer
+    if model is None or answer is None or other._model is None:
+        return own
+    shared = share_windows(model, other._model)
+    if shared is model:
+        return own
+    values, stage = answer["values"], refinement._answer_stage
+    shared, _ = _on_answer_windows(
+        model, shared, values,
+        lebail_cycles=0 if stage is None else stage.lebail_cycles,
+        lebail_tol=0.0 if stage is None else stage.lebail_tol,
+        extract=stage is not None)
+    wd = (shared.y_obs - np.asarray(shared.evaluate(values), dtype=np.float64)) / shared.sigma
+    return float(wd @ wd)
 
 
 def _stage_held(result: RefinementResult) -> list[str]:
@@ -482,13 +521,13 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
 
     freed = []
     for p in added:
-        start = held_at(p)
-        t = (None if start is None or not p.stderr
-             else (p.value - start) / p.stderr)
-        freed.append(FreedParameter(path=p.path, held_at=start, value=p.value,
+        was = held_at(p)
+        t = (None if was is None or not p.stderr
+             else (p.value - was) / p.stderr)
+        freed.append(FreedParameter(path=p.path, held_at=was, value=p.value,
                                     esd=p.stderr, t_ratio=t,
                                     at_bound=p.at_bound,
-                                    t_reason=t_reason(p, start)))
+                                    t_reason=t_reason(p, was)))
     for path in held_added:
         freed.append(FreedParameter(
             path=path, held_at=held_at(rows[path]), value=values[path],
@@ -497,7 +536,8 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     # ``Statistics.chi2`` is reduced, over N − P, and the two P differ by
     # n_added: its ratio would carry (N − P_f)/(N − P_r), about −n_added of
     # ΔBIC at raw N.  delta_bic wants the sums.
-    chi2_r, chi2_f = _chi2_absolute(rs), _chi2_absolute(fs)
+    # both on the fuller fit's windows (#2648)
+    chi2_r, chi2_f = _chi2_read_beside(start, full), _chi2_absolute(fs)
     n_eff = effective_sample_size(rs.n_points, rs.esd_inflation)
     ordered = _chi2_ordered(restricted, fr)
     short = _comparison_unconverged(

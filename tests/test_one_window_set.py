@@ -1,0 +1,194 @@
+"""Two fits rietx compares are read on one set of peak windows (#2648).
+
+A stage cuts each peak where 2 % of its area is left and freezes the cut at
+the widths it starts from.  A refit moves a width by a tenth of its esd, an
+edge crosses a channel, and χ² moves by a unit or more with no parameter
+added.  A trial therefore takes the windows of the fit it is read against, and
+``compare_freed`` reads the restricted answer on the fuller fit's.
+
+The patterns are simulated, two cubic phases with half-Lorentzian peaks, so the
+instrument's Lorentzian strain term Y is truly zero.  The reference is the same
+pair refitted with a closing stage on 0.1 % windows, where a cut drops too
+little to matter.
+"""
+
+import dataclasses
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.model.forward import compile_model, share_windows
+from rietx.report import compare_freed
+from rietx.schemas.plan import CLOSING_WINDOW_TOL
+from rietx.schemas.structure import Structure
+
+Y = "instrument.profile.y"
+FREE = ["phases.*.scale", "phases.*.cell.a", "instrument.background.*",
+        "instrument.zero_shift", "phases.*.atoms.*.biso",
+        "instrument.profile.w", "instrument.profile.x"]
+
+
+def _phase(name, a, atoms, scale):
+    phase = rx.Phase(name=name, space_group="F m -3 m", cell=rx.Cell.cubic(a), atoms=[
+        rx.Atom(label=el, species=el, x=rx.Parameter(value=v), y=rx.Parameter(value=v),
+                z=rx.Parameter(value=v), biso=rx.Parameter(value=0.5))
+        for el, v in atoms])
+    phase.scale.value = scale
+    return phase
+
+
+def _refinement(structure, instrument):
+    return rx.Refinement(structure.model_copy(deep=True),
+                         instrument.model_copy(deep=True), history=False)
+
+
+def _pair(seed):
+    """(refinement at a start a little off, its noisy pattern)."""
+    instrument = rx.Instrument.debye_scherrer(wavelength=1.5406)
+    profile = instrument.profile
+    profile.u.value = profile.v.value = profile.y.value = 0.0
+    profile.w.value, profile.x.value = 0.0045, 0.055
+    structure = Structure(phases=[
+        _phase("CeO2", 5.411, [("Ce", 0.0), ("O", 0.25)], 1.0),
+        _phase("NaCl", 5.64, [("Na", 0.0), ("Cl", 0.5)], 1.0)])
+    tt = np.arange(20.0, 120.0, 0.02)
+    instrument.background.coefficients[0].value = 0.0
+    for phase, top in zip(structure.phases, (1e4, 3e3), strict=True):
+        y = _refinement(Structure(phases=[phase]), instrument).predict(tt)
+        phase.scale.value = top / float(np.max(y))
+    instrument.background.coefficients[0].value = 200.0
+    y = np.asarray(_refinement(structure, instrument).predict(tt))
+    sigma = np.sqrt(y)
+    noise = np.random.default_rng(seed).normal(size=len(tt))
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=(y + sigma * noise).tolist(),
+                          sigma=sigma.tolist())
+    profile.w.value *= 1.1
+    profile.x.value *= 0.95
+    return _refinement(structure, instrument), data
+
+
+def _fit(ref, data, free, closing=None):
+    return ref.fit(data, telemetry=False, plan=rx.RefinementPlan(
+        stages=[rx.Stage("all", free)], closing_window_tol=closing))
+
+
+def _sum(result):
+    s = result.statistics
+    return s.chi2 * (s.n_points - s.n_free_parameters)
+
+
+def _windows(ref):
+    return [cp.win for cp in ref._model.phases]
+
+
+def test_share_windows_copies_the_cut_and_nothing_else():
+    ref, data = _pair(1)
+    narrow = compile_model(ref.structure, ref.instrument, data, window_area_tol=2e-2)
+    wide = compile_model(ref.structure, ref.instrument, data, window_area_tol=1e-3)
+    shared = share_windows(narrow, wide)
+    for got, want, was in zip(shared.phases, wide.phases, narrow.phases, strict=True):
+        assert np.array_equal(got.win, want.win) and not np.array_equal(was.win, want.win)
+    values = ref._working_table().decode(ref._working_table().x0())
+    assert np.array_equal(shared.evaluate(values), wide.evaluate(values))
+    # nothing to copy: the model itself, so an agreeing pair costs no evaluation
+    assert share_windows(wide, wide) is wide
+    # another grid has no window to give
+    cut = compile_model(ref.structure, ref.instrument, data, two_theta_limits=(30.0, 90.0))
+    assert share_windows(cut, wide) is cut
+
+
+def test_share_windows_pairs_reflections_by_index():
+    """A reflection the other model does not list keeps its own window."""
+    ref, data = _pair(1)
+    model = compile_model(ref.structure, ref.instrument, data, window_area_tol=2e-2)
+    other = compile_model(ref.structure, ref.instrument, data, window_area_tol=1e-3)
+    first = other.phases[0]
+    keep = np.arange(1, len(first.reflections.hkl))[::-1]
+    refl = dataclasses.replace(first.reflections, **{
+        f.name: getattr(first.reflections, f.name)[keep]
+        for f in dataclasses.fields(first.reflections)
+        if isinstance(getattr(first.reflections, f.name), np.ndarray)})
+    part = dataclasses.replace(first, reflections=refl, win=first.win[:, keep],
+                               fcj_n=first.fcj_n[:, keep])
+    other = dataclasses.replace(other, phases=[part, *other.phases[1:]])
+    got = share_windows(model, other).phases[0].win
+    assert np.array_equal(got[:, 0], model.phases[0].win[:, 0])
+    assert np.array_equal(got[:, 1:], first.win[:, 1:])
+
+
+def test_a_trial_is_solved_and_read_on_the_windows_of_its_fit():
+    ref, data = _pair(1)
+    _fit(ref, data, FREE)
+    own = _windows(ref)
+    trial = ref._trial(record=False)
+    trial.set_values({"instrument.profile.x": ref.instrument.profile.x.value * 1.05})
+    trial._run_refit(data, "refit")
+    assert all(np.array_equal(a, b) for a, b in zip(_windows(trial), own, strict=True))
+    # a second fit the caller runs sizes its own
+    again = _refinement(ref.structure, ref.instrument)
+    again.set_values({"instrument.profile.x": ref.instrument.profile.x.value * 1.05})
+    _fit(again, data, [p for p in FREE if not p.endswith(".x")])
+    assert not all(np.array_equal(a, b) for a, b in zip(_windows(again), own, strict=True))
+
+
+def test_a_trial_that_outgrows_the_windows_sizes_its_own():
+    ref, data = _pair(1)
+    _fit(ref, data, FREE)
+    own = _windows(ref)
+    trial = ref._trial(record=False)
+    trial._pin(["instrument.profile.x"])
+    trial.set_values({"instrument.profile.x": ref.instrument.profile.x.value * 12.0})
+    r = trial._run_refit(data, "refit")
+    assert r.stages[-1].window_refit_loss is not None
+    assert trial._answer_windows is None
+    assert not all(np.array_equal(a, b) for a, b in zip(_windows(trial), own, strict=True))
+
+
+def test_evaluate_after_a_hand_edit_sizes_its_own_windows():
+    """Only a trial is bound to a fit's windows, never the caller's evaluate()."""
+    ref, data = _pair(1)
+    _fit(ref, data, FREE)
+    ref.instrument.profile.x.value *= 2.0
+    edited = _sum(ref.evaluate(data))
+    assert edited == _sum(_refinement(ref.structure, ref.instrument).evaluate(data))
+
+
+@pytest.mark.slow
+def test_compare_freed_does_not_read_a_window_edge_as_a_parameter():
+    raw, read = [], []
+    for seed in range(1, 7):
+        fits = {}
+        for closing in (None, CLOSING_WINDOW_TOL):
+            less, data = _pair(seed)
+            more, _ = _pair(seed)
+            _fit(less, data, FREE, closing)
+            _fit(more, data, [*FREE, Y], closing)
+            fits[closing] = less, more
+        less, more = fits[CLOSING_WINDOW_TOL]
+        true = _sum(less.result_) - _sum(more.result_)
+        less, more = fits[None]
+        c = compare_freed(less, more)
+        assert c.chi2_full == pytest.approx(_sum(more.result_), rel=1e-12)
+        raw.append(_sum(less.result_) - _sum(more.result_) - true)
+        read.append(c.chi2_restricted - c.chi2_full - true)
+    print("raw", np.round(raw, 3), "read", np.round(read, 3))
+    assert np.max(np.abs(read)) < 0.25
+    assert np.max(np.abs(raw)) > 1.0          # what the shared windows remove
+
+
+@pytest.mark.slow
+def test_a_width_interval_ends_where_its_esd_says():
+    """The profile of a well-determined width is quadratic, so its 95 % ends
+    are 1.96 esd out.  On windows of their own the refits put them up to 0.6
+    esd off and found χ² below a converged fit's."""
+    for seed in (1, 2, 3):
+        ref, data = _pair(seed)
+        result = _fit(ref, data, FREE)
+        row = next(p for p in result.parameters if p.path == "instrument.profile.x")
+        interval = ref.profile_interval(data, row.path)
+        ends = [(interval.lower - row.value) / row.stderr,
+                (interval.upper - row.value) / row.stderr]
+        print(seed, np.round(ends, 3), interval.n_refits, interval.fit_is_minimum)
+        assert interval.fit_is_minimum
+        assert ends == pytest.approx([-1.96, 1.96], abs=0.2)
