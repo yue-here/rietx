@@ -585,6 +585,47 @@ The shift lead left it so on 2026-12-24, and Layer 1 has to be measured before i
 
 **Next.** `TextureAnalysis.detected` is left alone. It drives `refine_preferred_orientation`, so treating it alike removes that suggestion.
 
+### 2026-12-25 — what a reader does on seeing each fit code (ghostshift runner, branch `responses-fit-1225`)
+
+Base: stack 14 (`dd97a2071`). Windows, `[dev]`, loaded PC. All data is development data.
+
+**What it does.** 33 codes a fit raises had no declared response. 30 declare one now, and three went. No code's raised
+level changed. The settled table, with what was measured and the alternatives, is
+[2005-batch/rulings.md](2005-batch/rulings.md) § The fit codes' responses. `RESPONSE_BASELINE` goes from 128 to 95 names. What is
+left of the fit codes is `HUMP_TOO_NARROW` (Mike's, time of flight) and `PATTERN_DEAD_CHANNELS`. The readers' and
+importers' codes are another branch's (`responses-io-1225`).
+
+**How often each changed code fires**, over 225 distinct fits (the acceptance suites and the example scripts), before and after:
+
+| Code | Before | After |
+|---|---|---|
+| `EXTRA_PEAK_NO_INTENSITY` | 1 | gone; `FLOOR_HIT` fires there |
+| `FLAT_DIRECTION` | 48 | 43 |
+| `STAGE_MAX_ITER`, `COVARIANCE_UNAVAILABLE`, `ROUGHNESS_UNCONSTRAINED` | 0 | 0 |
+| every other code of the batch | | the same |
+
+`PHASE_UNCONSTRAINED`, `ORIGIN_NOT_FIXED` and most of the rest fired in none of them, so their silence pairs
+(`tests/silence.py`, 27 new) are the evidence that they fire at all.
+
+**What a caller who names a purpose sees.** On the eight standards (`tests/data/suite_alarms.json`) the warnings per fit fall from 3.3 to
+1.1 for fractions and for structures, 3.1 to 1.0 for a cell and 2.9 to 0.8 for phase identification. A code with no
+response counted under every purpose. The SRM 660c printout changes in one line: `RESOLUTION_NOT_POSITIVE` reads "warning under
+microstructure, calibration", where it read "under every purpose".
+
+**`PHASE_UNCONSTRAINED`'s advice** said "if they agree, take the phase out" without saying whose lines. It now says to look near
+the phase's own tick marks for peaks that no other phase explains. Peaks beside the ticks mean the cell or the zero shift is off.
+None mean the phase is absent or too weak.
+
+**Two reviews changed the result.** Both blind checks chose a warning for `PAWLEY_OFF_DATA_RIDGED`. Their brief did not say
+that `extracted_phase` and the Fourier maps leave those intensities out, which `generality-review` found, so it stays info. The
+same review found that `STAGE_MAX_ITER` went silent where a plan's `turn_off` keeps an earlier stage's value.
+`refine._answer_stages` now names those stages too.
+
+**A question for Mike.** A declared hump or extra peak now bears on fractions and structures. Should it bear on magnetic moments too
+(`purposes.PURPOSES["magnetic"]`)? The list was left alone. A distortion's `parent_cell.strain` belongs to no purpose either.
+
+**Gates** (Windows, `[dev]`, six processes): GATES
+
 ### 2026-12-24 (seventh) — four calls that were never the package's to make (ghostshift runner, branch `wp2004-our-call`)
 
 Base: stack 11 (`7b58ac4d4`). Windows, `[dev]`, loaded PC. Every data set below is development data.

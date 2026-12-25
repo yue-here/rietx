@@ -256,13 +256,13 @@ stop that went silent under a plan with `turn_off`. All were fixed. All data is 
 | `STAGE_MAX_ITER` | fires for the last stage, and for the stage that last solved a parameter the plan then fixed (`turn_off`) | 46 earlier stages of six standards cut to 1 or 3 iterations: the last stage converged every time; 40 moved no value by 0.01 esd, two moved one by more than 1 esd (`axial_sl` 2.3 on zincite, V 1.1 on fluorite) | every stage, as it was |
 | `FLAT_DIRECTION` | read at the answer alone; the advice to free the pair in different stages goes, since both are free at the answer | of 16 pairs flat in some stage of five standards: the two flat early only (zero against displacement on zincite and fluorite) read 0.996 and 0.998 at the answer, with finite esds | name the early stages |
 | `COVARIANCE_UNAVAILABLE` | on the result for the last stage alone; an earlier one stays on its node and stage report | none seen | every stage |
-| `EXTRA_PEAK_NO_INTENSITY` | gone; `FLOOR_HIT` on the peak's area says its centre is not measured either | fired once in 227 fits, beside `FLOOR_HIT` on the same path | keep both |
+| `EXTRA_PEAK_NO_INTENSITY` | gone; `FLOOR_HIT` on the peak's area says its centre is not measured either | fired once in 225 fits, beside `FLOOR_HIT` on the same path | keep both |
 | `HIGH_CORRELATION_OMITTED`, `FLAT_DIRECTION_OMITTED` | gone; the printed list closes with one plain line | written by the printout, about the printout | info codes |
-| `PAWLEY_OFF_DATA_RIDGED` | stays info | 8 of 227 fits, 6 of them example scripts. `extracted_phase` and the Fourier maps already leave these intensities out, so only a list copied by hand from the history carries them | a warning for a structure caller. Both checkers chose it, from a brief that lacked that fact |
+| `PAWLEY_OFF_DATA_RIDGED` | stays info | 8 of 225 fits, 6 of them example scripts. `extracted_phase` and the Fourier maps already leave these intensities out, so only a list copied by hand from the history carries them | a warning for a structure caller. Both checkers chose it, from a brief that lacked that fact |
 | `PHASE_UNCONSTRAINED` | stays a warning; its advice says to look near the phase's own tick marks for unexplained peaks | none; an absent phase has no peaks to compare | the old text |
 | `ROUGHNESS_UNCONSTRAINED` | fires only where the fit moved a or b | a block nobody freed has no column in the covariance | every block that is off |
 | `ORIGIN_NOT_FIXED`, `STEPHENS_STRAIN_NOT_POSITIVE` | `where` names the coordinates that slide, and the phase's scale | a purpose reads its level off these paths | the phase, the strain block |
-| `BISO_NEGATIVE` | stays a warning, held and imported values included | 2 of 227 fits | an info row within one esd of zero |
+| `BISO_NEGATIVE` | stays a warning, held and imported values included | 2 of 225 fits | an info row within one esd of zero |
 | the other 21 | the level each had | the counts are in WP-2004's handover | |
 
 **A code's `scope` counts beside its `where`.** Before, a scope was read only where `where` named no
