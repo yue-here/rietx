@@ -169,9 +169,10 @@ A refinement that has not been fitted raises `RuntimeError`.
 ### Trying a suggestion
 
 `rietx.report.predict_then_verify(ref, data, action)` frees a `SuggestedAction`'s paths in one stage and measures the result.
-It runs on a branch of the history, so a rejected action leaves the working state where it was.
-With the history disabled it runs on a copy.
+It runs on a branch of the history, or on a copy of the models when the history is disabled.
 It accepts the action when the reduced χ² falls by more than `min_improvement` of its value, 1 % by default.
+Your refinement keeps its own fit whatever the verdict.
+To make an accepted change, run the `ref.run_stage` call that ends the reason.
 
 | Field | Is |
 |---|---|
@@ -179,7 +180,7 @@ It accepts the action when the reduced χ² falls by more than `min_improvement`
 | `VerificationOutcome.predicted_delta_chi2` | the action's `expected_delta_chi2` |
 | `VerificationOutcome.observed_delta_chi2` | the fall in the reduced χ² the stage achieved |
 | `VerificationOutcome.accepted` | whether that fall passed the `min_improvement` rule; `None` where a fit short of its optimum could flip the rule, so the action was not judged |
-| `VerificationOutcome.reason` | the χ² before and after, as a sentence |
+| `VerificationOutcome.reason` | the χ² before and after and the verdict, as a sentence; on an accepted action, then the `ref.run_stage` call that makes the change |
 | `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, or when every parameter the action freed was already free or held in your fit |
 
 An action with no parameter paths, and a trial whose fit fails, come back rejected with the reason.
@@ -190,7 +191,7 @@ A trial that stopped on its iteration budget and fell short of the rule comes ba
 A trial that diverged comes back rejected.
 A gain over your own fit that was itself short comes back `None` too, since the gain may be that fit continuing.
 The reason then says which fit was short.
-On a synthetic LaB₆ fit with the cell 0.0005 Å off, verifying `refine_cell` predicted 16.16 and observed 16.31, with the reason `χ² 16.93 → 0.6239 (+96.31%); accepted`.
+On a synthetic LaB₆ fit with the cell 0.0005 Å off, verifying `refine_cell` predicted 16.16 and observed 16.31, with a reason that begins `χ² 16.93 → 0.6239 (+96.31%); accepted`.
 
 ## Where the improvement lives
 

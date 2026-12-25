@@ -319,7 +319,7 @@ def test_a_gain_over_a_short_caller_fit_is_not_judged(biso_pair):
     assert "not judged" in out.reason and "caller's fit" in out.reason
     # and on the converged caller the same action is judged, and passes
     out = predict_then_verify(ref, data, action)
-    assert out.accepted is True and out.reason.endswith("accepted")
+    assert out.accepted is True and "); accepted; " in out.reason
 
 
 PEAK = [f"instrument.extra_components.0.{n}" for n in ("area", "center", "fwhm")]

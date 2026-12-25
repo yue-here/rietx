@@ -1004,8 +1004,8 @@ class SuggestedAction(Base):
     misfit the linear model attributes inside the *gated* regions, while the
     refinement also moves regions that failed a gate and stretches no region entry
     covers (measured: 16.16 predicted against 16.30 observed for ``refine_cell``).
-    ``predict_then_verify`` in :mod:`.layer2` measures the real one and rolls back
-    if it disagrees.  ``vetoed_by`` is set when the staged plan already refines the
+    ``predict_then_verify`` in :mod:`.layer2` measures the real one on a trial
+    fit.  ``vetoed_by`` is set when the staged plan already refines the
     parameter, or when the refinement already frees it.
 
     ``execution`` is the recipe table's ``how`` (``report/apply.py``), stamped
@@ -1514,9 +1514,11 @@ class SplitLocalisation(Base):
 
 
 class VerificationOutcome(Base):
-    """Result of actually trying an action (predict-then-verify with rollback).
+    """What a trial of an action measured (:func:`~rietx.report.predict_then_verify`).
 
-    ``accepted`` is the fractional χ² rule and nothing else.  ``comparison``
+    ``accepted`` is the fractional χ² rule and nothing else.  The refinement
+    you passed keeps its own fit either way, and where ``accepted`` is ``True``
+    ``reason`` ends in the ``run_stage`` call that makes the change.  ``comparison``
     rides beside it (WP-1417): the trial's ΔBIC at N_eff and each newly freed
     parameter's t-ratio, written by :func:`~rietx.report.predict_then_verify`
     alone.  ``None`` when there was no trial fit (``reason`` says why), or when

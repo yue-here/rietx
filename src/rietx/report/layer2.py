@@ -16,8 +16,8 @@ out, and a predicted Δχ².  Three rules keep it honest:
    ``alternatives`` and confidence is capped.
 3. **Predict, then verify.**  ``expected_delta_chi2`` comes from a linear
    model and is optimistic by construction; :func:`predict_then_verify`
-   actually runs the stage and rolls back when the measured improvement does
-   not materialise, so a wrong suggestion costs time, not correctness.
+   actually runs the stage, on a trial of its own, and says whether the
+   improvement materialised, so a wrong suggestion costs time, not correctness.
 
 The actions carry no statistical test of their own.  Whether a freed
 parameter paid for itself is :func:`compare_freed`, which prices two fits'
@@ -1107,12 +1107,14 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
 
 def predict_then_verify(refinement, data, action: SuggestedAction, *,
                         min_improvement: float = 0.01) -> VerificationOutcome:
-    """Try an action on a branch, keep it only if χ² actually improves.
+    """Try an action on a trial fit and say whether χ² improves; ``refinement`` keeps its own fit.
 
-    Runs on a *branch* of the refinement history when one is available, so a
-    rejected action leaves no trace in the working state — the rollback is
-    structural, not a manual undo.  ``min_improvement`` is the fractional χ²
-    reduction required to accept.  Where a fit short of its optimum could
+    The trial runs on a branch of the refinement history, or on a copy of the
+    models where the history is disabled, so your working state and
+    ``refinement.result_`` stay as they were whatever the verdict (WP-2341, A9).
+    Where the action is accepted, ``reason`` ends in the ``run_stage`` call that
+    makes the same change to ``refinement``.  ``min_improvement`` is the
+    fractional χ² reduction required to accept.  Where a fit short of its optimum could
     flip that rule, ``accepted`` is ``None`` and ``reason`` names the fit
     (:func:`_judged`, WP-2220).
 
@@ -1182,14 +1184,34 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
                else comparison.chi2_ordered)
     accepted, short = _judged(passes, restricted.status, result.status, ordered,
                              names=("caller's", "trial"))
-    verdict = ("accepted" if accepted else "rolled back" if accepted is False
-               else f"rolled back, not judged: {short}")
+    verdict = ("accepted" if accepted else "rejected" if accepted is False
+               else f"not judged: {short}")
+    keep = ("" if not accepted else "; your refinement still holds its own fit. To keep "
+            f"the change, run {_kept_call(refinement, action)}")
     return VerificationOutcome(
         kind=action.kind, predicted_delta_chi2=action.expected_delta_chi2,
         observed_delta_chi2=float(observed), accepted=accepted,
         reason=(f"χ² {before:.4g} → {after:.4g} "
-                f"({observed / abs(before):+.2%}); {verdict}{left}"),
+                f"({observed / abs(before):+.2%}); {verdict}{left}{keep}"),
         comparison=comparison)
+
+
+def _kept_call(refinement, action: SuggestedAction) -> str:
+    """The ``run_stage`` line that runs the accepted trial's stage on the
+    caller's refinement: ``Refinement._run_refit``'s stage and settings,
+    rendered by ``NodeAction.api_call`` as the history renders a stage."""
+    from ..schemas.history import NodeAction
+    from ..strategy.staged import REFIT_CARRIES, refit_stage
+    from .apply import tie_axial_ratios_for
+
+    stage = refit_stage(refinement._answer_stage, f"apply:{action.kind}",
+                        action.parameter_paths,
+                        tie_axial_ratios=tie_axial_ratios_for(action.kind))
+    return NodeAction(
+        kind="stage", name=stage.name, turn_on=list(stage.turn_on),
+        max_iter=stage.max_iter, tie_axial_ratios=stage.tie_axial_ratios,
+        **{f: getattr(stage, f) for f in REFIT_CARRIES},
+        **refinement._plan_settings).api_call()
 
 
 def _judged(passes: bool, status_restricted: str, status_full: str,
