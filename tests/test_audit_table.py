@@ -140,6 +140,9 @@ def test_a_table_of_numbers_is_found_or_declared(monkeypatch):
     monkeypatch.setattr(_audit, "TABLES", {})
     stale = sorted(set(names) - _audit.constants().keys())
     assert not stale, f"TABLES names the walk does not find: {stale}"
+    monkeypatch.undo()
+    assert len(_audit.TABLES[_audit.UNPLACED]) <= 13, (
+        "a choice gets a row; this group holds what 2026-12-24 found and only shrinks")
 
 
 def test_every_record_field_is_an_action_row_or_declared_other():

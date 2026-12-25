@@ -325,8 +325,9 @@ def test_a_refit_builds_its_statistics_alone_and_the_profile_is_unchanged(
 # The domain claimed for ``PARAMETER_INTERVAL_XTOL``, ``_BRACKET_GROWTH``,
 # ``_CHI2_TOL`` and ``_MAX_REFITS``: a profile that rises away from the fit on
 # each side, whatever its shape and scale, whose refits each close at least a
-# fifth of what is left to fall.  The bar is 0.1 of the step (the row's esd), or
-# of the end's distance where that is smaller, ``tests/test_window_domain.py``'s.
+# fifth of what is left to fall.  The bar is 0.1 of the step (the row's esd) for
+# an end up to 1.96 steps out, and that share of the end's distance beyond it,
+# where the profile's own half-width is the wider.
 # The walk runs on closed-form profiles, so each end has an exact answer, then on
 # this module's fit, where a refit is a refit.
 

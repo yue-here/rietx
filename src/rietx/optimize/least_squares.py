@@ -175,8 +175,9 @@ NFEV_PER_ITERATION = 4
 #:
 #: TRF's third test, ``gtol``, is switched off.  It compares the gradient's
 #: largest element with an absolute number, so it moves with the intensity's
-#: units, and at the 1e-12 it had here it ended only a linear stage, one
-#: evaluation before this test ends it at the same answer.
+#: units, and at the 1e-12 it had here it ended a stage only where a row sat on
+#: its bound or the model was linear, on the answer ``ftol`` or this test ends
+#: it at, to the bit (WP-2017 group E).
 XTOL = 1e-12
 
 #: Paths whose whole effect on the pattern is a peak's **integrated

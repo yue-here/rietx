@@ -660,12 +660,16 @@ PARENT_STRAIN_PD_MARGIN = 1e-9
 #: caught in Å rather than left to reach the thousands.  It fired in none of
 #: WP-1523's 104 fits.
 #:
-#: Until 1.15 a stage also bounded an unseen phase's cell at a third of this,
-#: plus 0.05 Å.  The hold (WP-1301) came to hold every such column first, so
-#: that window bounded a free cell in none of 2 870 solves and was removed
-#: (WP-2017 group H).
+#: Until 1.15 a stage also bounded an unseen phase's cell at a third of this.
+#: The hold (WP-1301) holds such a column first, so that window bounded a free
+#: cell in none of the 3 060 solves counted and was removed (WP-2017 group H).
 CELL_SAFETY_FRACTION = 0.15
 CELL_SAFETY_ANGLE_DEG = 6.0
+
+#: Added to a length's side of that window, Å: TOPAS's own pad (Technical
+#: Reference Version 9 § 2.17, Table 2-1).  On a 10 Å cell the check fires at
+#: 1.55 Å and not at 1.50.
+CELL_SAFETY_PAD_A = 0.05
 
 
 def _cell_parameter_name(path: str) -> str | None:
@@ -690,12 +694,14 @@ def _cell_parameter_name(path: str) -> str | None:
 def cell_ran_away(name: str, start: float, value: float) -> bool:
     """Whether cell parameter ``name`` left its window about ``start``.
 
-    :data:`CELL_SAFETY_FRACTION` of a length and :data:`CELL_SAFETY_ANGLE_DEG`
-    of an angle, either way.  A value that is not a number has left it.
+    :data:`CELL_SAFETY_FRACTION` of a length plus :data:`CELL_SAFETY_PAD_A`, and
+    :data:`CELL_SAFETY_ANGLE_DEG` of an angle, either
+    way.  A value that is not a number has left it.
     """
     if name in ("alpha", "beta", "gamma"):
         return not abs(value - start) <= CELL_SAFETY_ANGLE_DEG
-    return not abs(value - start) <= CELL_SAFETY_FRACTION * abs(start)
+    return not abs(value - start) <= (
+        CELL_SAFETY_FRACTION * abs(start) + CELL_SAFETY_PAD_A)
 
 
 #: The sample strain terms this cap covers, in the units each one is stored in:
@@ -1394,7 +1400,6 @@ class ParameterTable:
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
         #: on the isotropic ray without rebuilding the symmetry basis
         self._strain_unit: dict[str, np.ndarray] = {}
-        #: phases whose cells take the default window this stage, or None for
         #: the stage's strain cap, or ``None`` for "no claim made" —
         #: see :meth:`freeze_strain_cap`
         self._strain_cap: float | None = None

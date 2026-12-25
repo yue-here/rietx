@@ -146,6 +146,9 @@ class Row:
 
 _PACKAGE = pathlib.Path(__file__).resolve().parent
 
+#: :data:`TABLES`' group of choices that still owe a row.  It only shrinks.
+UNPLACED = "a choice still without a row, listed for its area's owner (WP-2006)"
+
 #: The module-level containers of numbers that hold no choice of their own, by
 #: reason, each name under ``rietx.`` (WP-2006, 2026-12-24).  Everything else
 #: :func:`constants` finds has a row.  ``tests/test_audit_table.py`` fails a
@@ -154,9 +157,7 @@ TABLES: dict[str, tuple[str, ...]] = {
     "measured or published values, each cited where it stands": (
         "background.diagnostics._KBETA",
         "crystallography.atomic_volume.HOFMANN_VOLUMES",
-        "crystallography.magnetic.form_factor._ASSUMED_ION_SLJ",
         "crystallography.magnetic.form_factor._FITTED_RANGE",
-        "crystallography.magnetic.form_factor._G_REQUIRED_Z",
         "crystallography.magnetic.form_factor._ICSD_REPORTS",
         "crystallography.magnetic.form_factor._J0",
         "crystallography.magnetic.form_factor._J2",
@@ -173,7 +174,6 @@ TABLES: dict[str, tuple[str, ...]] = {
         "crystallography.representation.irreps._STANDARD_PRIMITIVE_BASIS",
         "crystallography.representation.subgroups._I3",
         "crystallography.representation.subgroups._IDENTITY",
-        "crystallography.satellites._TRIGONAL_POINTS",
         "crystallography.setting._I3",
         "crystallography.species._HYDROGEN_NUCLIDE_MASS_NUMBER",
         "crystallography.spherical_harmonics._C4Z",
@@ -258,7 +258,6 @@ TABLES: dict[str, tuple[str, ...]] = {
         "schemas.instrument.TCHZ_BOUNDS",               # ProfileTCHZ:u, v, w, x, y
         "schemas.instrument.TCHZ_DEFAULTS",
         "schemas.instrument._TCHZ_CEILING",
-        "strategy.staged.PARAMETER_FAMILY_ORDER",       # StageSpec's defaults
         "strategy.staged._EXTRA_COMPONENT_STAGE",
         "strategy.staged._ROUGHNESS_STAGE",             # ROUGHNESS_SEED
     ),
@@ -268,10 +267,16 @@ TABLES: dict[str, tuple[str, ...]] = {
         # {min, max, unit} an unbounded Parameter is spelled with
         "schemas.common.BARE_PARAMETER_ATTRS",
     ),
-    "a choice still without a row, listed for its area's owner (WP-2006)": (
+    "a choice tiered inside another row": (
+        "strategy.staged.PARAMETER_FAMILY_ORDER",       # Refinement.fit:plan
+    ),
+    UNPLACED: (
+        "crystallography.magnetic.form_factor._ASSUMED_ION_SLJ",
+        "crystallography.magnetic.form_factor._G_REQUIRED_Z",
         "crystallography.representation.order_parameter._SIMPLE",
         "crystallography.representation.subgroups._GENERIC_METRIC",
         "crystallography.representation.subgroups._PROBE_POINTS",
+        "crystallography.satellites._TRIGONAL_POINTS",
         "indexing.engines.SEARCH_PRESETS",
         "indexing.engines.SEARCH_PRESET_INFO",
         "indexing.extinction._FORMS1",
@@ -8708,7 +8713,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("A work estimate that only decides whether a call is split across the pool; "
                   "rows are disjoint and each computed whole in one chunk, and "
                   "tests/test_compiled_kernels.py::test_a_split_call_lands_on_the_inline_bits "
-                  "holds a split call bit-identical to the inline one.")),
+                  "(the four peak kernels) and ::test_many_columns_land_on_the_one_column_bits "
+                  "(accum) hold a split call bit-identical to the inline one.")),
     Row("rietx.model.compiled._NS_PER_IMAGE", "constant", tier="invariant", value=7.5,
         evidence=("A work estimate that only decides whether a call is split across the "
                   "pool; reflections and replicas are disjoint rows, and "
@@ -10223,7 +10229,9 @@ ROWS: tuple[Row, ...] = (
                   "for 240-400 more; 1e-10 and 1e-14 give the same answer inside 1e-6 esd, and 1e-8 "
                   "moved a cell held at a ceiling by 4.6e-5 esd. TRF's third test, gtol, compares a "
                   "gradient with an absolute number in the intensity's own units, so it is switched "
-                  "off: every answer stayed put and no plan had stopped on it. "
+                  "off. At 1e-12 it had ended four of group E's cpd-1a stages, each with its row on "
+                  "the bound; rerun without it on 2026-12-24 the four give the same value, esd and "
+                  "bound flag to the bit in the same evaluations, ending on ftol. "
                   "WP-2017 group E (2026-11-16), the same fits: reached on Si SRM 640c only, where XTOL"
                   " 1e-8 moves the zero shift 0.00032 plain esd at 0.94x the evaluations (re-run "
                   "2026-12-23), one more solve stopping on xtol; cpd-1a and corundum unreached "
@@ -10872,13 +10880,25 @@ ROWS: tuple[Row, ...] = (
                  "2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.params.vector.CELL_SAFETY_FRACTION", "constant", tier=3, value=0.15,
-        evidence=("thirty times TOPAS's 0.5 % per iteration (Tech Ref Version 9 § 2.17 Table 2-1); worst honest single-stage move 2.8e-4 over "
+        evidence=("thirty times TOPAS's 0.5 % per iteration (Tech Ref Version 9 § 2.17 "
+                  "Table 2-1; its 0.05 A pad is CELL_SAFETY_PAD_A); worst honest single-stage "
+                  "move 2.8e-4 over "
                   "WP-1110's 51 transitions; WP-1110's trigger: a visible phase sharing its cell "
                   "with a 2 % trace copy ran 4.16 -> 3803 A in one stage; fired in none of "
                   "WP-1523's 104 fits"),
         grounds=("A trigger for the reset only, set where no honest stage reaches (B8, ruled "
                  "2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.params.vector.CELL_SAFETY_PAD_A", "constant", tier=3, value=0.05,
+        evidence=("TOPAS Tech Ref Version 9 § 2.17 Table 2-1 (checked 2026-10-19): the 0.05 A pad "
+                  "on a, b, c. Until 2026-12-24 this was CELL_WINDOW_PAD_A, shared with the "
+                  "per-stage cell window, which WP-2017 group H removed; the trigger that puts a "
+                  "runaway cell back keeps it, so a 10 A cell is reset past 1.55 A of movement and "
+                  "a 4 A one past 0.65. The 1.5 A floor the two shared is gone: it "
+                  "could act only on a cell under 1.9 A"),
+        grounds=("Part of the reset's trigger, which no honest stage reaches (B8): the worst "
+                 "honest single-stage move is 2.8e-4 of the length. Tier 3 on 2026-10-20."),
+        approved="2026-10-20"),
     Row("rietx.params.vector.DISTORTION_DRIFT_TOL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the write-back stores what the affine rows compute, which a "
                   "numpy sum meets to ~1e-16 (docstring); refusing past it protects a "
@@ -11960,10 +11980,10 @@ ROWS: tuple[Row, ...] = (
                   "textures on four measured standards (corundum, SRM 660c, fluorite, zincite; "
                   "development data): limits 3, 8 and 20 name the same axes with the same r as 4 "
                   "on the nine planted at r 0.5-1.6. Failing case: corundum planted platy at r = 0.2 is "
-                  "called textured with no axis and no r at 4, and named (0 0 1) with r 0.1985 at "
-                  "8 (tests/test_texture_arm_planted.py::"
-                  "test_a_texture_past_the_r_range_is_seen_and_given_no_number); a limit of 2 "
-                  "misses that texture altogether"),
+                  "called textured with no axis and no r at 4 (tests/test_texture_arm_planted.py::"
+                  "test_a_texture_past_the_r_range_is_seen_and_given_no_number). The same sweep "
+                  "named it (0 0 1) with r 0.1985 at 8 and missed it at 2. No needle texture past "
+                  "r = 4 was tried"),
         grounds=("Report only: past the limit the report says texture and gives no r, so it "
                  "withholds a number and moves no fitted value; a March coefficient is refined on "
                  "its own bounds. Dissent: a refiner of strongly pressed plates, who gets the "
@@ -12005,29 +12025,46 @@ ROWS: tuple[Row, ...] = (
                   "(tests/test_qpa_multimodal.py::"
                   "test_the_reach_of_the_grid_decides_which_basins_are_seen). A basin past the "
                   "limit goes unseen"),
-        grounds=("A limit on how broad a phase the profile asks about; no fitted value moves. Half "
-                 "the span is the largest width at which the windows a stage froze still hold the "
-                 "peak. Dissent: a refiner who takes a line half as wide as the pattern for a "
-                 "background and not a phase, whom fwhm= serves."),
-        approved="2026-12-24", approved_by="checked"),
-    Row("rietx.schemas.fraction.FRACTION_PROFILE_FWHM_MIN", "constant", tier=1, value=0.01,
-        evidence=("numerical setting with a bounded error: the grid finds the basins, and refits "
-                  "between its points solve each end of the range to 1 % of the chi2 cut. 0.003 "
-                  "and 0.03 move the ends by at most 0.003 esd on every synthetic LaB6 + CaF2 fit "
-                  "with fit_admissible True (ten, 0.9-58 wt % CaF2, three width terms, two "
-                  "ranges, one of them with two basins; WP-2017 group O, 2026-12-24; tests/test_qpa_multimodal.py::"
-                  "test_the_grid_only_finds_the_basins). Where the profile reads fit_admissible "
-                  "False, the fit missed the lowest basin, the report says the range is not the "
-                  "fraction's, and the setting can move it")),
-    Row("rietx.schemas.fraction.FRACTION_PROFILE_N_FWHM", "constant", tier=1, value=11,
-        evidence=("numerical setting with a bounded error: the grid finds the basins, and refits "
-                  "between its points solve each end of the range to 1 % of the chi2 cut. 7, 16 "
-                  "and 33 widths move the ends by at most 0.003 esd on every synthetic LaB6 + CaF2 "
-                  "fit with fit_admissible True (ten, 0.9-58 wt % CaF2, three width terms, two "
-                  "ranges, one of them with two basins; WP-2017 group O, 2026-12-24; tests/test_qpa_multimodal.py::"
-                  "test_the_grid_only_finds_the_basins). Where the profile reads fit_admissible "
-                  "False, the fit missed the lowest basin, the report says the range is not the "
-                  "fraction's, and the setting can move it")),
+        grounds=("A limit on how broad a phase the profile asks about, so a test bounds its error "
+                 "on one-basin fits alone; no fitted value moves. At half the span the windows a "
+                 "stage froze still hold the peak; the measured margin runs to 0.7. Dissent: a "
+                 "refiner who takes a line half as wide as the pattern for a background and not a "
+                 "phase, whom fwhm= serves. Tier 3 under B10 option 2 (ruled 2026-10-19)."),
+        approved="2026-10-19"),
+    Row("rietx.schemas.fraction.FRACTION_PROFILE_FWHM_MIN", "constant", tier=3, value=0.01,
+        evidence=("the grid finds the basins, and refits "
+                  "between its points solve each end of the range to 1 % of the chi2 cut (WP-2017 "
+                  "group O, 2026-12-24). 0.003 and 0.03 move "
+                  "the ends by at most 0.003 esd on each of ten synthetic LaB6 + CaF2 fits whose "
+                  "profile reads fit_admissible True (0.9-58 wt % CaF2, three width terms, two "
+                  "ranges, one with two basins; four of them in tests/test_qpa_multimodal.py::"
+                  "test_the_grid_only_finds_the_basins), and changed that flag on none of thirteen. "
+                  "On the three that read False the fit missed the lowest basin and the setting "
+                  "moves the range by up to tens of esd. A grid that steps over a lower basin reads "
+                  "True as well, so the flag cannot vouch for the grid. The weighed cpd-1a mixture "
+                  "grades nothing here: its corundum profile finds chi2 1781 under the fit"),
+        grounds=("A numerical setting of the width grid, on the default path since the skill sends "
+                 "every agent to profile_fraction (B12's ruling); tier 3, since the test bounds its "
+                 "error on one family of synthetic mixtures alone (B10 option 2, ruled "
+                 "2026-10-19)."),
+        approved="2026-10-19"),
+    Row("rietx.schemas.fraction.FRACTION_PROFILE_N_FWHM", "constant", tier=3, value=11,
+        evidence=("the grid finds the basins, and refits "
+                  "between its points solve each end of the range to 1 % of the chi2 cut (WP-2017 "
+                  "group O, 2026-12-24). 7, 16 and 33 widths move "
+                  "the ends by at most 0.003 esd on each of ten synthetic LaB6 + CaF2 fits whose "
+                  "profile reads fit_admissible True (0.9-58 wt % CaF2, three width terms, two "
+                  "ranges, one with two basins; four of them in tests/test_qpa_multimodal.py::"
+                  "test_the_grid_only_finds_the_basins), and changed that flag on none of thirteen. "
+                  "On the three that read False the fit missed the lowest basin and the setting "
+                  "moves the range by up to tens of esd. A grid that steps over a lower basin reads "
+                  "True as well, so the flag cannot vouch for the grid. The weighed cpd-1a mixture "
+                  "grades nothing here: its corundum profile finds chi2 1781 under the fit"),
+        grounds=("A numerical setting of the width grid, on the default path since the skill sends "
+                 "every agent to profile_fraction (B12's ruling); tier 3, since the test bounds its "
+                 "error on one family of synthetic mixtures alone (B10 option 2, ruled "
+                 "2026-10-19)."),
+        approved="2026-10-19"),
     Row("rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION", "constant", value=0.9),
     Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", value=0.001),
     Row("rietx.schemas.indexing.MIN_LINES_CUBIC", "constant", tier=3, value=4,
@@ -12250,9 +12287,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.instrument._ZERO_BOUND", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: 1e-12 is the value under which a stored min meant no bound "
                   "before schema 0.46 (docstring)")),
-    Row("rietx.schemas.interval.PARAMETER_INTERVAL_BRACKET_GROWTH", "constant", tier=1,
+    Row("rietx.schemas.interval.PARAMETER_INTERVAL_BRACKET_GROWTH", "constant", tier=3,
         value=2.0,
-        evidence=("numerical setting with a domain test (tests/test_parameter_interval.py, its last "
+        evidence=("bounded where the profile crosses the cut once a side (tests/test_parameter_interval.py, its last "
                   "section): on closed-form profiles of five shapes (quadratic, a dead column's quartic, "
                   "stiffening, a counting likelihood, a kink) at five scales from 1e-3 to 100 of the "
                   "walk's step, each end lands within 2e-3 of the step of the exact root at growth "
@@ -12262,15 +12299,21 @@ ROWS: tuple[Row, ...] = (
                   "inside the bracket started from the far probe's basin. Since 2026-12-24 those "
                   "refits start from the fit: 1.5, 2 and 3 agree within 3e-4 on 14 rows of five "
                   "fits (Pnma seeds 0, 1 and 14, FAP, cpd-1a), and "
-                  "test_the_profile_does_not_depend_on_its_far_probe holds the failing case. "
-                  "Domain: a profile that crosses the cut once a side; with several crossings the "
-                  "growth can choose which one the bracket holds")),
+                  "test_the_profile_does_not_depend_on_its_far_probe holds that case. "
+                  "Failing case left: where window recompiles give a side several crossings, the "
+                  "growth can choose which one the bracket holds, and the end still reads threshold "
+                  "(the generality judge, 2026-10-23 and 2026-12-24)"),
+        grounds=("A numerical setting of the profile walk, on the default path since B2 option 2; "
+                 "tier 3, since the test bounds its error over one-crossing profiles alone and the "
+                 "walk cannot tell that it met another (B10 option 2, ruled 2026-10-19)."),
+        approved="2026-10-19"),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_CHI2_TOL", "constant", tier=1, value=0.01,
         evidence=("numerical setting with a domain test (tests/test_parameter_interval.py, its last "
                   "section): on closed-form profiles of five shapes (quadratic, a dead column's quartic, "
                   "stiffening, a counting likelihood, a kink) at five scales from 1e-3 to 100 of the "
-                  "walk's step, a refit called settled at 1 % of the cut leaves each end inside 0.1 "
-                  "of the step, down to refits that each close a fifth of what is left to fall; a "
+                  "walk's step, a refit called settled at 1 % of the cut leaves an end inside 0.1 "
+                  "of the step where the end is within 1.96 steps and inside 5 % of its distance "
+                  "beyond that, down to refits that each close a fifth of what is left to fall; a "
                   "minimum 1 % of the cut under the fit's chi2 moves an end by at most half a percent "
                   "of its distance on a quadratic, and inside the bar on all five; 0.003 and 0.03 hold "
                   "both rows of the LaB6 fixture. WP-2017 group O (2026-11-16): 0.003 and 0.03 moved no "
@@ -12285,25 +12328,20 @@ ROWS: tuple[Row, ...] = (
                   "test_the_refit_budget_gives_the_same_end_or_none). Until 2026-12-24 a budget that "
                   "ran out while a probe was still settling left that probe's chi2 to be read as the "
                   "profile's. The size: no side of WP-2017 group O's 14 rows spent more than 25 "
-                  "refits, and the caller can pass another")),
+                  "refits, and the caller can pass another. The co-sited moment interval stops at "
+                  "twice it and says refits")),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS", "constant", tier=3, value=4,
-        evidence=("fit and run_stage call profile_interval for the free modulus of each site with a "
-                  "moment angle the stationary test leaves out (WP-2060), 22-36 refits each on the "
-                  "two-site Pnma fixtures, and since WP-2354 for an angle on a free flat rotation alone"
-                  "; WP-2017 group O (2026-11-16, Linux x86_64): 14 rows on five fits, each with a "
-                  "noise twin (the two-site Pnma set at seeds 0, 1 and 14, Mn2's modulus and every "
-                  "angle the fit left out; FAP atoms.0.biso; cpd-1a zincite's scale and its lor_strain "
-                  "on 0), all inside the stated domain (one crossing a side, two reference runs "
-                  "agreeing to 3.2e-8 of the row's plain esd or half-width), the shipped ends within "
-                  "4.6e-4 of a reference at XTOL 1e-5, SETTLE_RUNS 8 and MAX_REFITS 200; a probe used "
-                  "all four runs on two rows (Pnma seed 14's two dof1 angles, both twins) and "
-                  "settled there, so 8 is bit-identical on all ten fits;"
-                  " 2 spent 736 refits against 786 and moved no end more than 1.2e-6. Since 2026-12-24 "
-                  "the profile interval has no cap of its own (it refits until chi2 stops falling, "
-                  "inside max_refits), so this is read by strategy.cosited_support alone"),
+        evidence=("read by strategy.cosited_support alone since 2026-12-24, when the profile interval "
+                  "lost its cap (it refits until chi2 stops falling, inside max_refits). Over the 93 "
+                  "points tests/test_magnetic_cosited_support.py settles (2026-12-24, Windows "
+                  "x86_64, synthetic two-site fixtures), 82 take two refits and 11 take three, so 8 is "
+                  "bit-identical and the cap was not reached. Past it a point keeps the lowest chi2 it "
+                  "saw, though that may still be falling. On the profile interval WP-2017 group O "
+                  "(2026-11-16) saw two of 14 rows use all four and settle there"),
         grounds=("A numerical setting, on the default path since B2 option 2 and since "
-                 "2026-12-24 of the co-sited moment test alone; tier 3 with a test bounding its error over the claimed domain "
-                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
+                 "2026-12-24 of the co-sited moment test alone; tier 3 with a test bounding its "
+                 "error over the claimed domain owed, tier 1 once it passes (B10 option 2, ruled "
+                 "2026-10-19). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received, third round (2026-10-19), "
                  "§ Rulings received, fourth round (2026-10-20)."),

@@ -41,6 +41,7 @@ from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
 from rietx.strategy.fraction_profile import (
     WIDTH_TERMS,
+    _solve_end,
     default_fwhm_grid,
     width_fwhm,
     width_value,
@@ -291,6 +292,20 @@ def test_the_reach_of_the_grid_decides_which_basins_are_seen(multimodal, monkeyp
     ref, _, data = multimodal
     assert _range_at(monkeypatch, ref, data)[1] > 0.5
     assert _range_at(monkeypatch, ref, data, FWHM_MAX_SPAN=0.3)[1] < 0.03
+
+
+def test_an_end_where_chi2_jumps_is_pinned_and_the_search_stops():
+    """χ² that jumps over the cut has no width on it.  The search closes on the
+    jump and stops."""
+    for height in (2.0, 1e3):
+        seen = []
+
+        def chi2(x, height=height):
+            seen.append(x)
+            return 0.1 if x < 0.7 else height
+        _solve_end(chi2, (0.3, 0.1), (1.5, height), 0.0, 1.0)
+        assert max(x for x in seen if x < 0.7) == pytest.approx(0.7, rel=1e-7)
+        assert len(seen) < 100, (height, len(seen))
 
 
 def test_the_profile_moves_nothing(multimodal, multimodal_profile):

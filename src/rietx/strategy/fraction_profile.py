@@ -75,10 +75,7 @@ from ..schemas.fraction import (
     FractionProfile,
     FractionProfilePoint,
 )
-from ..schemas.interval import (
-    PARAMETER_INTERVAL_CHI2_TOL,
-    PARAMETER_INTERVAL_MAX_REFITS,
-)
+from ..schemas.interval import PARAMETER_INTERVAL_CHI2_TOL
 from .staged import Stage
 
 #: The phase's isotropic width terms, in the order a default profile scans
@@ -133,7 +130,8 @@ def _solve_end(chi2: Callable[[float], float],
     :data:`~rietx.schemas.interval.PARAMETER_INTERVAL_CHI2_TOL` of the cut, so
     the range stays an inner bound.  The root is √Δχ²'s, linear in the width on
     a quadratic basin, by false position with the Illinois step (Dowell &
-    Jarratt, 1971, BIT 11, 168).
+    Jarratt, 1971, BIT 11, 168).  Where χ² jumps across the cut, no width is on
+    it, and the search ends with the jump pinned to 1e-9 of the width.
     """
     goal = math.sqrt(1.0 - 0.5 * PARAMETER_INTERVAL_CHI2_TOL)
 
@@ -144,12 +142,9 @@ def _solve_end(chi2: Callable[[float], float],
     d_in = inside[1] - best
     h_in, h_out = height(d_in), height(outside[1] - best)
     side = 0
-    for _ in range(PARAMETER_INTERVAL_MAX_REFITS):
-        if d_in >= (1.0 - PARAMETER_INTERVAL_CHI2_TOL) * cut:
-            return
+    while (d_in < (1.0 - PARAMETER_INTERVAL_CHI2_TOL) * cut
+           and not math.isclose(x_in, x_out)):
         x = x_in - h_in * (x_out - x_in) / (h_out - h_in)
-        if x in (x_in, x_out):      # the bracket is down to a float
-            return
         delta = chi2(x) - best
         if delta <= cut:
             x_in, d_in, h_in = x, delta, height(delta)
@@ -371,14 +366,15 @@ def profile_fraction(refinement, data, phase: int | str, *,
                 for a, b, c in zip(known, known[1:], known[2:]):
                     # the fit is at its own basin's bottom where it refined the width
                     at_bottom = b[1] == chi2_fit and axis in refinement._free_paths
-                    if b[1] < min(a[1], c[1]) and not at_bottom and not within(
-                            followed, axis, b[0]):
+                    # a shallower dip is refits that stopped short of each other,
+                    # on an axis the data do not see
+                    dip = min(a[1], c[1]) - b[1] > PARAMETER_INTERVAL_CHI2_TOL * cut
+                    if dip and not at_bottom and not within(followed, axis, b[0]):
                         followed.append((axis, a[0], c[0]))
                         with suppress(_Unmeasured):
                             minimize_scalar(
                                 measure(axis, b[0]), bounds=(a[0], c[0]), method="bounded",
-                                options={"xatol": PARAMETER_INTERVAL_CHI2_TOL * b[0],
-                                         "maxiter": PARAMETER_INTERVAL_MAX_REFITS})
+                                options={"xatol": PARAMETER_INTERVAL_CHI2_TOL * b[0]})
             lowest = min([chi2_fit, *(p.chi2 for p in points
                                       if p.weight_fraction is not None)])
             if lowest < best:

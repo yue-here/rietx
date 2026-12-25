@@ -152,9 +152,9 @@ def test_the_r_grid_only_brackets_the_minimum(key, axis, r, monkeypatch):
 
 
 @pytest.mark.xdist_group("texture_arm")
-def test_a_texture_past_the_r_range_is_seen_and_given_no_number(monkeypatch):
+def test_a_texture_past_the_r_range_is_seen_and_given_no_number():
     """``_R_GRID_LIMIT``: corundum platy at r = 0.2, past the range's 0.25, is
-    called textured with no axis and no r; a wider range names both."""
+    called textured with no axis and no r."""
     p = _Planted("corundum", (0, 0, 1), 0.2)
     assert p.row.detected and p.row.best_axis is None, p.row
     assert p.row.march_coefficient is None
