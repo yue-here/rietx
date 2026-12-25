@@ -8960,7 +8960,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StrainAnalysis.settled": HelpEntry(
         title="Width fits settled",
         description=(
-            "Whether the width fits behind the row reached their minima. False: one ran out "
+            "Whether the width fits behind the row met their stop, which aims at the second decimal "
+            "of `r2`. False: one ran out "
             "of steps or met a number that is not finite, so the numbers are where it stopped. `None` where too few "
             "reflections had intensity to read."
         ),

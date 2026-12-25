@@ -123,6 +123,19 @@ def test_the_width_fits_normal_matrix_is_the_same_in_blocks(monkeypatch):
                                        atol=1e-12 * np.abs(y).max())
 
 
+def test_a_phase_with_no_line_in_range_still_has_a_normal_matrix():
+    """Below brucite's first line, at 18.6°, no peak window reaches the data.
+    The report's height reading asks for the matrix all the same, so
+    ``Refinement.report`` on such a phase raised with a block sized on it."""
+    model, values = _brucite_model(10.0, 13.0)
+    drawn = strain_mod._Drawn(model, values, 0)
+    amp = np.ones(drawn.n_group)
+    omega = drawn.planes(drawn.current)
+    jtj, jtr, *_ = drawn.normal(omega, amp, None, drawn.residual(omega[0], amp))
+    assert not len(drawn.lay.i0) and not jtj.any() and not jtr.any()
+    assert len(texture_mod.analyse_texture(model, values)) == 1
+
+
 @pytest.mark.parametrize("rows", [1, 50])
 def test_the_blocked_texture_grid_reads_the_same(rows, monkeypatch):
     """Blocks of one r, and of 50 with a short last block of 21."""

@@ -876,6 +876,9 @@ def test_a_partition_divides_by_the_share_of_a_line_on_the_data():
     m, t = compile_model(s, ins, blank), ParameterTable(s, ins)
     values = t.decode(t.x0())
     drawn = m.evaluate(values).tolist()
+    hkls = [tuple(h) for h in m.phases[0].reflections.hkl.tolist()]
+    peaks = m.phase_peaks(0, values)[0]
+    centre, fwhm = (float(peaks[j][hkls.index((0, 0, 2))]) for j in (0, 1))
     intensity, share = {}, {}
     for edge in (None, 0.0, 0.5, 2.0):          # FWHM the centre is inside
         data = PatternData(two_theta=FAP_TT.tolist(), intensity=drawn)
@@ -888,9 +891,6 @@ def test_a_partition_divides_by_the_share_of_a_line_on_the_data():
         lines = lb._partition_terms(values, [0])[0]
         share[edge] = sum(float(ln.w_line * ln.mass[ln.first == k].sum()) for ln in lines)
         intensity[edge] = float(cp.hkl_intensity[k])
-        if edge is None:
-            peaks = lb.phase_peaks(0, values)[0]
-            centre, fwhm = float(peaks[0][k]), float(peaks[1][k])
     assert share[0.0] < 0.6 * share[None] and share[2.0] < 2e-3 * share[None], share
     for edge in (0.0, 0.5, 2.0):
         assert intensity[edge] == pytest.approx(intensity[None], rel=0.01), intensity
