@@ -32,9 +32,9 @@ from ..schemas.common import Diagnostic
 from .lattice import d_spacings, two_theta_deg
 
 #: ceiling on the (2h+1)(2k+1)(2l+1) enumeration grid ``generate_reflections``
-#: may allocate — ~30M points is ≈ 1 GB of transient int64, far above any
-#: physical powder problem (a 100 Å cell at d_min = 1 Å needs 8.1e6) and far
-#: below the PiB-scale grids a collapsed cell implies
+#: may allocate — ~30M points is ≈ 1 GB of transient int64.  A 100 Å
+#: cell at d_min = 1 Å needs 8.4e6, and a collapsed cell a PiB-scale grid.  Some
+#: real problems pass it: a 30 Å cell at d_min = 0.19 Å needs 3.2e7 (#2173)
 MAX_HKL_GRID_POINTS = 30_000_000
 
 #: How a caller gets past that ceiling, closing each refusal that quotes it.

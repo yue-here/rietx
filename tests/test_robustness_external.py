@@ -596,9 +596,8 @@ def test_a_bank_past_the_grid_limit_is_refused_in_flight_times():
 def test_the_grid_limit_clears_every_physical_cell():
     from rietx.crystallography.symmetry import MAX_HKL_GRID_POINTS, generate_reflections
 
-    # a 100 Å protein-scale cell at d_min ≈ 1 Å implies a 201³ grid — the
-    # refusal must sit far above any physical powder problem, so pin the
-    # limit against that arithmetic, and enumerate a small P1 cell for real
+    # a 100 Å protein-scale cell at d_min ≈ 1 Å implies a 201³ grid.  The
+    # refusal must sit above that.  A small P1 cell is enumerated for real
     assert 201 ** 3 < MAX_HKL_GRID_POINTS
     refl = generate_reflections("P 1", (25.0, 25.0, 25.0, 90.0, 90.0, 90.0),
                                 wavelength=1.5406, two_theta_max=40.0)

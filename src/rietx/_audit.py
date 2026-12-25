@@ -7681,7 +7681,7 @@ ROWS: tuple[Row, ...] = (
                   "under it) and ::test_a_collapsed_cell_is_refused_before_the_grid_is_"
                   "allocated. No pattern in the suite reaches it. Competent callers who "
                   "meet it: a 200 A cell (a protein or a large zeolite) at d_min 1 A needs "
-                  "6.4e7 points, and a 30 A cell at d_min 0.19 A, which a backscattering "
+                  "6.5e7 points, and a 30 A cell at d_min 0.19 A, which a backscattering "
                   "time-of-flight bank reaches, 3.2e7 (issue #2173). Both are refused"),
         grounds=("A memory bound whose failing side is a named refusal before "
                  "allocation, the shape of the approved caps "
