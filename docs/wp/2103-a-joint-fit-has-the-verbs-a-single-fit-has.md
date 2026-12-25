@@ -165,6 +165,11 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
     second hold on it that nothing cleared.
   - *The joint fit's own refusal.* A variable that a parametric equation reads stays, since
     the equation lasts as long as the fit.
+  - *Gates* (Windows, Python 3.12, `[dev]`, no jax or torch; the whole branch): joint, multi, tie,
+    variable, suggest, solver-bound and GSAS reader files with slow rows, 2766 passed, 195 skipped,
+    2 xfailed. Tree-wide, report, solver and Pawley files, fast rows: 4645 passed, 8 skipped, 1 xfailed
+    and 1 failed, the joint page 15 characters over its size cap. It was cut, and the manual, docs and
+    skill files then gave 381 passed, 1 skipped. The printout is unchanged against the stack.
 
 - **2026-12-23** — This WP is closed. Asking the one-call joint fit to refine everything at
   once now does that. Before, it accepted the request and refined in stages without a word.
