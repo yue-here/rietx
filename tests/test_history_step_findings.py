@@ -35,10 +35,8 @@ RUNS_ONLY = {
     "_guard_diagnostics": "on the node: the stage's guard",
     "_cell_runaway_diagnostic": "on the node: the values the solve left",
     "_non_finite_diagnostic": "on the node: why the solve stopped",
-    "_charge_not_stated_diagnostics": "fit alone states it; whether one stage and "
-                                      "a step do is the magnetic path's (#1075)",
-    "_held_moment_diagnostics": "fit alone states it; whether a step does is the "
-                                "magnetic path's (#1075)",
+    "_held_moment_diagnostics": "on a fit's last node: no stage of the plan frees "
+                                "a moment, which the plan alone says (#1075)",
 }
 
 #: What only a run can say, and a step stores (``_stage_run_diagnostics``,
