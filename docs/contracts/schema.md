@@ -1478,6 +1478,11 @@ history step was made under.  ``[]`` is nothing excluded and ``None`` a step tha
 not record them, which is every step written before the field.  An older build refuses
 a history holding the key.
 
+Also in 0.64 (WP-2140): ``RefinementState.settings`` is new, a ``StepSettings`` with the
+mode and the stored plan of the project a step was made in.  It is ``None`` outside a
+project and on every step written before the field.  An older build refuses a history
+holding the key.
+
 Also in 0.64 (WP-2003, #1556): ``SeriesStep.size_esd`` divides the step by the two
 patterns' combined esd, √(σ₁² + σ₂²), where it divided by the later pattern's alone.  It is
 ``None`` where either esd is missing.  The field and its type do not change, and a stored

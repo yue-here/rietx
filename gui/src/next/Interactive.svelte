@@ -32,7 +32,7 @@
    * the new value is no longer an edit.
    */
   import { type Say } from "./console";
-  import { py } from "../lib/py";
+  import { py, warned } from "../lib/py";
   import { untrack } from "svelte";
   import type { Curves } from "rxplot";
 
@@ -405,8 +405,10 @@
     if (!edits.size) return true;
     const went = edits, values = Object.fromEntries(went);
     sent = went;
+    let warnings: string[] = [];
     try {
       const landed: any = await api.patchParams({ values });
+      warnings = warned(landed);
       // the values as they now stand, so a slider put back from here on reads
       // against them and not against the ones the Apply replaced
       asks += 1;
@@ -420,6 +422,7 @@
       sent = null;
     }
     say("call", `ref.set_values(${py(values)})`);
+    for (const line of warnings) say("output", line);
     // a slider moved since the request went keeps its value, still pending
     edits = unsent(edits, went);
     error = "";

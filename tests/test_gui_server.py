@@ -4959,6 +4959,189 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "model"
 
 
+def test_deleting_an_atom_says_which_ties_and_restraints_went_with_it(
+        blank, tmp_path, pattern_file):
+    """The answer carries the library's sentences, one for the tie and one for
+    the restraint; both reached the server's stderr alone."""
+    import warnings
+
+    session, client = blank
+    project = _open(session, tmp_path / "gone.rex", pattern_file)
+    keep, lost = (a.label for a in project.refinement.structure.phases[0].atoms)
+    path = f"phases.0.atoms.{lost}.biso"
+    status, payload = client.patch("/api/params", {
+        "restraints": {path: {"target": 0.5, "sigma": 0.1}},
+        "ties": {f"phases.0.atoms.{keep}.biso": f"= {path}"}})
+    assert status == 200, payload
+    structure = client.get("/api/structure")[1]["structure"]
+    del structure["phases"][0]["atoms"][1]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")   # nothing leaks past the answer
+        status, payload = client.patch("/api/structure", {"structure": structure})
+    assert status == 200, payload
+    said = " ".join(payload["warnings"])
+    assert "restraint" in said and "the tie phases.0.atoms." in said, said
+
+
+def test_every_route_that_edits_the_model_answers_with_what_it_warned(
+        blank, tmp_path, pattern_file, monkeypatch):
+    """Each verb is made to warn, so a route that lost the sentence shows here
+    whichever edit would have raised one."""
+    import warnings
+
+    from rietx.refine import Refinement
+
+    session, client = blank
+    project = _open(session, tmp_path / "every.rex", pattern_file)
+    root = project.refinement._head_id
+    said = []
+
+    def warns(name):
+        verb = getattr(Refinement, name)
+
+        def wrapped(self, *args, **kw):
+            said.append(name)
+            warnings.warn("a sentence of the library's", UserWarning, stacklevel=2)
+            return verb(self, *args, **kw)
+        monkeypatch.setattr(Refinement, name, wrapped)
+
+    for name in ("edit", "set_values", "set_vary", "_move_to"):
+        warns(name)
+    model = client.get("/api/structure")[1]["structure"]
+    atom = "phases.0.atoms." + model["phases"][0]["atoms"][0]["label"]
+    text = client.get("/api/textdoc")[1]["text"]
+    typed = re.sub(r"(?m)^(\s*zero_shift\s+(?:@\s+)?)\S+", r"\g<1>0.0125", text)
+    assert typed != text
+    requests = [
+        ("PATCH", "/api/params", {"values": {"phases.0.scale": 1.5}}),
+        ("PUT", "/api/textdoc", {"text": typed}),
+        ("PATCH", "/api/structure", {"structure": model}),
+        ("POST", "/api/structure/aniso", {"path": atom, "on": True}),
+        ("PATCH", "/api/instrument",
+         {"instrument": client.get("/api/instrument")[1]["instrument"]}),
+        ("POST", "/api/structure/method", {"phase": 0, "method": "pawley"}),
+        ("POST", "/api/structure/symmetry", {"phase": 0, "space_group": "P 1"}),
+        ("POST", "/api/structure/position",
+         {"atom": "phases.0.atoms." + model["phases"][0]["atoms"][1]["label"],
+          "xyz": [0.21, 0.5, 0.5]}),
+        ("POST", "/api/history/checkout", {"node_id": root}),
+        ("POST", "/api/history/branch", {"node_id": root, "name": "again"}),
+    ]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for method, path, body in requests:
+            said.clear()
+            status, payload = client.request(method, path, body)
+            assert status == 200, (path, payload)
+            assert said, f"{path} called no verb"
+            assert payload.get("warnings") == ["a sentence of the library's"], path
+
+
+@pytest.mark.parametrize("ends", ["stopped", "failed"])
+def test_a_run_that_ended_early_draws_the_stages_it_kept(blank, tmp_path, pattern_file,
+                                                         monkeypatch, ends):
+    """The head stands at a finished stage and the answer stayed the one before
+    the run: none, or an older step's curve."""
+    session, client = blank
+    project = _open(session, tmp_path / "early.rex", pattern_file)
+    ref = project.refinement
+    record = type(ref)._record
+
+    def record_then_end(self, *args, **kw):
+        out = record(self, *args, **kw)
+        if len(self.history.nodes) == nodes + 2:
+            if ends == "failed":
+                raise RuntimeError("the third stage broke")
+            session._cancel.cancel()
+        return out
+
+    monkeypatch.setattr(type(ref), "_record", record_then_end)
+    for earlier in (False, True):
+        # once with no answer on hand, once with an older step's
+        root = project.history.root.id
+        if earlier:
+            assert client.post("/api/history/checkout", {"node_id": root})[0] == 200
+            assert client.get("/api/result")[1]["result"]["node_id"] == root
+        nodes = len(project.history.nodes)
+        client.post("/api/run", {"kind": "fit", "restart": True})
+        state = _wait_idle(client)
+        assert state["run"]["status"] == {"stopped": "cancelled"}.get(ends, ends)
+        head = ref._head_id
+        assert head != root and len(project.history.nodes) > nodes
+        status, payload = client.get("/api/result")
+        assert status == 200, payload
+        assert (payload["result"]["node_id"], payload["result"]["fitted"]) == (head, True)
+        assert payload["result"]["statistics"]["rwp"] == pytest.approx(
+            project.history[head].metrics.statistics.rwp, abs=1e-6)
+
+
+def test_every_call_the_text_tab_answers_with_is_python(blank, tmp_path, pattern_file):
+    """`p.doc.plan = rx.PlanSpec(…6 stage(s))` was prose; the call now gives
+    the plan, a preset by its name and an edited one whole."""
+    import ast
+
+    session, client = blank
+    project = _open(session, tmp_path / "calls.rex", pattern_file)
+
+    def put(old: str, new: str) -> list[str]:
+        text = client.get("/api/textdoc")[1]["text"]
+        typed = re.sub(old, new, text, count=1, flags=re.M)
+        assert typed != text, old
+        status, out = client.put("/api/textdoc", {"text": typed})
+        assert status == 200, out
+        for call in out["applied"]:
+            ast.parse(call)
+        return out["applied"]
+
+    assert put(r"^(\s*zero_shift\s+)(?:@\s+)?\S+", r"\1@ 0.0125")
+    for old, new in ((r"^plan \w+", "plan profile_only"),     # a preset, by its name
+                     (r"^closing \w+", "closing none")):   # one edited
+        [call] = [c for c in put(old, new) if c.startswith("p.doc.plan = ")]
+        given = eval(call.removeprefix("p.doc.plan = "), {"rx": rx})  # noqa: S307
+        assert given == project.doc.plan
+
+
+def test_a_run_whose_curve_cannot_be_drawn_still_ends(blank, tmp_path, pattern_file, monkeypatch):
+    """What broke the run can break the redraw after it, and a worker that died
+    there would leave the window running for good."""
+    session, client = blank
+    project = _open(session, tmp_path / "broken.rex", pattern_file)
+
+    def broken(*args, **kw):
+        raise ZeroDivisionError("both")
+
+    monkeypatch.setattr(type(project.refinement), "fit", broken)
+    monkeypatch.setattr(type(project.refinement), "_recompute_answer", broken)
+    client.post("/api/run", {"kind": "fit"})
+    assert _wait_idle(client, timeout=20)["run"]["status"] == "failed"
+
+
+def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_file):
+    """It said that no fit had been run in this session, right after one."""
+    session, client = blank
+    project = _open(session, tmp_path / "edited.rex", pattern_file)
+    first = client.get("/api/result")[1]["error"]
+    assert (first["code"], first["message"]) == (
+        "NO_RESULT", "no fit has been run up to this step. Run one first")
+    client.post("/api/run", {"kind": "stage", "stage": {
+        "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
+    _wait_idle(client)
+    fit = project.refinement._head_id
+    assert client.patch("/api/params", {"values": {"instrument.zero_shift": 0.01}})[0] == 200
+    for ask in (lambda: client.get("/api/result"), lambda: client.get("/api/report"),
+                lambda: client.post("/api/export/cif", {})):
+        status, refused = ask()
+        assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
+        assert refused["error"]["message"] == (
+            f"the model was edited after the last fit, step {fit}. Run a fit, "
+            f"or go back to step {fit} in the history")
+    # opened again at the fit's own step, whose curve nothing keeps
+    assert client.post("/api/history/checkout", {"node_id": fit})[0] == 200
+    assert client.post("/api/project/open", {"path": str(project.path)})[0] == 200
+    said = client.get("/api/result")[1]["error"]["message"]
+    assert said.startswith(f"the curve of step {fit}'s fit is not on hand")
+
+
 def test_a_glob_that_matches_nothing_reaches_the_console_once(blank, tmp_path,
                                                              pattern_file):
     """WP-2303's GUI channel: ``PATCH /api/params`` returns what the verbs
@@ -6867,9 +7050,9 @@ def test_removing_a_restrained_atom_drops_its_restraint_as_edit_does(
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     # the front end's removal: the atom goes, the restraint stays as written
     structure["phases"][0]["atoms"].pop(last)
-    with pytest.warns(UserWarning, match="restraint"):
-        status, payload = client.patch("/api/structure", {"structure": structure})
+    status, payload = client.patch("/api/structure", {"structure": structure})
     assert status == 200, payload
+    assert any("restraint" in line for line in payload["warnings"])
     assert session.project.refinement.structure.phases[0].restraints == []
     # a restraint on an atom it never had is refused, by edit's own check
     structure["phases"][0]["restraints"] = [TetherRestraint(

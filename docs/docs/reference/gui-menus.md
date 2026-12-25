@@ -154,8 +154,8 @@ Each button is one Python call, and the Console shows it:
 | `Run plan` | `p.fit(plan=p.doc.plan)` |
 
 `p.fit()` reads the refine flags stored in the model. After `Run plan` some
-parameters are ticked with no flag set, so the Console then writes the ticked
-parameters out in full, as `p.fit(plan=…)`.
+parameters are ticked with no flag set, so the Console then shows
+`p.fit(plan=rx.PlanSpec(stages=[...]))`. `Copy` writes the stages out.
 
 The arrow's list is [the plan menu](#the-plan-menu)'s, so you can choose a plan
 from any tab. `Edit this plan…` at its foot opens the Plan tab. Where a plan is
@@ -230,15 +230,15 @@ parameters`.
 
 ### A node you move to
 
-`Make current` in History draws the node it moves to, and so do `⌘Z` and `⇧⌘Z`. A
+`Restore` and `Make current` in History draw the node they move to, and so do `⌘Z` and `⇧⌘Z`. A
 node keeps its values and no curve, so the curve is computed again. That took about
 0.1 s on the shipped examples.
 
-`Make current` and `Branch from here…` also put back the excluded regions, the 2θ range
-and the fit mode the node was made under, and the next run uses them. The status bar
-and the Console say what changed, such as `Excluded regions put back: none.` The plan
-stays as it is. A node made by rietx 1.14 or earlier does not record its excluded
-regions, so the project's stay, and the line says so.
+`Restore`, `Make current` and `Branch from here…` also put back the excluded regions,
+the 2θ range, the fit mode and the plan the node was made under, and the next run uses
+them. The status bar and the Console say what changed, such as `Excluded regions put
+back: none.` A node made by rietx 1.14 or earlier records neither its excluded regions
+nor its plan. The project's stay, and the line says so for the regions.
 
 `⌘Z` takes back one thing at a time. Setting the range or a region is a step of its
 own. After you exclude a region and refine, the first `⌘Z` takes back the fit and
@@ -293,6 +293,10 @@ says how far those values are from the data. Once you apply another edit there, 
 curve on screen is one node behind, and the title gives the number of the node it
 was drawn for.
 
+After you apply an edit to a fit, from the Parameters tab or the Text tab, the fit stays
+on screen as the last fit. It no longer describes the model, so `Export` offers none of
+its files and the entry says which node the fit is. Run a fit, or go back to that node.
+
 At a node that only edited a value the same four files wait. To write a file that
 waits, refine from the node. Refining adds a node, and values may move slightly.
 
@@ -316,7 +320,7 @@ down.
 | `Nothing is ticked, so nothing was refined. Tick parameters, or press Run plan.` | nothing is ticked, in a Rietveld fit |
 | `Refined ticked, all at once: …` | the same, with `In stages` cleared |
 | `Ran plan, 6 stages: …` | the plan ran, with the same numbers |
-| `Stopped after 12.3 s. The model keeps the first 2 stages of 6.` | you stopped the run, and the stages that had finished stand |
+| `Stopped after 12.3 s. The model keeps the first 2 stages of 6.` | you stopped the run, and the stages that had finished stand. The graph draws the last of them |
 | `Refine ticked failed after 0.20 s: …` | the run raised an error, and its message follows |
 
 A Le Bail or Pawley run refines intensities that no parameter lists, so its

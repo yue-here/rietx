@@ -820,10 +820,9 @@ Two buttons sit on every row but the root:
 
 - `Compare` overlays that node's fit on the Pattern graph, recomputed at its
   own values, with its own legend entry. Press it again to take it off.
-- `Restore` loads that node's values as pending edits. Nothing changes until
-  `Apply`, and `Revert` drops them as it drops any edit. Where the node's model
-  differs from the working one (an atom added, a phase removed), Restore cannot
-  express the difference as values, says so, and offers `Make current`.
+- `Restore` goes back to that node whole, as `Make current` does. Its atoms and
+  phases, values, ties, holds, restraints and [settings](gui-menus.md#a-node-you-move-to)
+  come back, and an edit not yet applied stays pending.
 
 ### A node's menu
 
@@ -833,7 +832,7 @@ with the Python call on its second line, and the Console echoes the call.
 | Item | Does | Python |
 |---|---|---|
 | `Compare values…` | shows which values differ from the current state | `p.history.diff(…)` |
-| `Make current` | makes this node the working state now | `ref.checkout(…)` |
+| `Make current` | goes back to this node, as `Restore` does | `ref.checkout(…)` |
 | `Branch from here…` | starts a new lane from this node, under a name | `ref.branch(…)` |
 | `Name…` | names the node | `history.tag(…)` |
 | `Note…` | attaches a note | `history.annotate(…)` |
@@ -841,14 +840,12 @@ with the Python call on its second line, and the Console echoes the call.
 `Compare values…` opens the comparison beside the list. It reads the Rwp and
 the free count of both nodes, then one row per differing parameter: `Parameter`,
 the two values, `Δ` and `Δ %`. Each side is printed at its own family's number
-of decimal places, and the percentage is taken against the first value. A
-filter box narrows the rows, a menu at the top chooses the node compared
-against, and `×` goes back to the details. Only Rwp is coloured for direction:
-a parameter difference has no good direction. In a narrow window the comparison takes the list's place.
+of decimal places, and the percentage is taken against the first value. A renamed
+atom has a row under each label. A filter box narrows the rows, a menu at the top
+chooses the node compared against, and `×` goes back to the details. Only Rwp is
+coloured for direction. In a narrow window the comparison takes the list's place.
 
-`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). It also
-puts back the node's excluded regions, 2θ range and fit mode. The
-history is append-only, so exploring it cannot lose anything: making an old node
+The history is append-only, so exploring it cannot lose anything: making an old node
 current deletes nothing.
 
 ### When to branch
@@ -866,9 +863,8 @@ Branching turns that into an experiment you can run twice:
   told you something you can only see beside the other answer.
 - When the report could not separate two explanations, run a branch each and
   see whether they disagree about anything you care about.
-- Before anything irreversible in the model, such as a space-group change or a
-  replaced structure, because `Make current` restores the parameter count and
-  not only the values.
+- Before a large change to the model, such as a space-group change or a replaced
+  structure.
 
 ## Report
 

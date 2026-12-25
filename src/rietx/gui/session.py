@@ -2292,7 +2292,8 @@ class GuiSession:
         # too, or ⌘Z would take it back together with the edit before it
         before = store.snapshot(project) if touches_peaks else None
         try:
-            applied = td.apply(project, delta, peak_editor=editor)
+            applied, said = _warned(
+                lambda: td.apply(project, delta, peak_editor=editor))
         except ValueError as exc:
             # the verbs' own refusals (a tied path, a bound); ``set_values``
             # validates before writing, so nothing was applied
@@ -2302,6 +2303,7 @@ class GuiSession:
             self._peak_step(project, before)
         rendered = td.render(project)
         return {"valid": True, "applied": applied, "delta": delta.as_dict(),
+                "warnings": said,
                 "text": rendered, "revision": td.revision(rendered)}
 
     # ------------------------------------------------------------------
@@ -2430,11 +2432,11 @@ class GuiSession:
         candidate = symmetry.with_symbol(
             self._need_project().refinement.structure, phase,
             str(_need(body, "space_group")))
-        node = self._edit(structure=candidate,
-                          label=f"phase {phase}: space group "
-                                f"{answer['to'].get('xhm', '?')}")
+        node, said = self._edit(structure=candidate,
+                                label=f"phase {phase}: space group "
+                                      f"{answer['to'].get('xhm', '?')}")
         return {"node_id": node, "changed": True, "preview": answer,
-                **self.structure()}
+                "warnings": said, **self.structure()}
 
     def _preview(self, body: dict) -> dict:
         p = self._need_project()
@@ -2569,11 +2571,11 @@ class GuiSession:
                    else method_mod.conflict(structure, p.doc.mode))
         if refused:
             raise GuiError(refused, where=["mode"])
-        node = self._edit(structure=structure,
-                          label=body.get("label") or "structure edited",
-                          read=files.read)
+        node, said = self._edit(structure=structure,
+                                label=body.get("label") or "structure edited",
+                                read=files.read)
         self._plan_follows(p, was)
-        return {"node_id": node, **self.structure()}
+        return {"node_id": node, "warnings": said, **self.structure()}
 
     def structure_method(self, body: dict) -> dict:
         """Fit one phase by Rietveld or by Pawley (WP-2393).
@@ -2695,8 +2697,8 @@ class GuiSession:
         or geometry (WP-2369) has changed from ``was``, :meth:`_method_now`'s
         answer before it.
 
-        The plan is a setting, so no checkout restores it, and one expanded
-        for Pawley never frees a Rietveld phase's scale.  Returns the preset it
+        A plan expanded for Pawley never frees a Rietveld phase's scale, and a
+        step from before plans were recorded brings none back.  Returns the preset it
         now is, or ``None`` when the plan did not change.
         """
         mode, geometry = self._method_now(p)
@@ -2785,14 +2787,14 @@ class GuiSession:
 
         if arms and (arms[0] or arms[1] or arms[2] or arms[5]):
             rehearse(p.refinement, apply)
-        node = apply(p.refinement)
+        node, said = _warned(lambda: apply(p.refinement))
         plan = self._plan_follows(p, was)
         release, _, _, ended, tableless, hold, renamed = (
             arms or ([], [], [], [], False, [], {}))
         return {"node_id": node, "released": release, "freed": changed["freed"],
                 "fixed": changed["fixed"], "release_after": tableless,
                 "held": hold, "renamed": renamed, "plan": plan,
-                "ended": ended, **self.instrument()}
+                "ended": ended, "warnings": said, **self.instrument()}
 
     def structure_position(self, body: dict) -> dict:
         """Move one atom to a typed position (WP-1215).
@@ -2820,7 +2822,7 @@ class GuiSession:
             return {"node_id": None, "changed": False,
                     "nearest": moved["nearest"], **self.structure()}
         try:
-            p.refinement.set_values(moved["values"])
+            _, said = _warned(lambda: p.refinement.set_values(moved["values"]))
         except ValueError as exc:
             # a locked DOF, or a bound — the message travels intact, as it does
             # through `params_patch`
@@ -2828,7 +2830,7 @@ class GuiSession:
         # the values set, so the console can echo the call that repeats it
         return {"node_id": p.refinement._head_id, "changed": True,
                 "values": {k: float(v) for k, v in moved["values"].items()},
-                "nearest": moved["nearest"], **self.structure()}
+                "nearest": moved["nearest"], "warnings": said, **self.structure()}
 
     def structure_aniso(self, body: dict) -> dict:
         """Turn one atom's anisotropic ADP block on or off (WP-1014).
@@ -2878,14 +2880,16 @@ class GuiSession:
             atom.aniso = None
         else:
             return {"node_id": None, "changed": False, **self.structure()}
-        node = self._edit(structure=structure,
-                          label=f"{atom.label}: aniso {'on' if on else 'off'}")
-        return {"node_id": node, "changed": True, **self.structure()}
+        node, said = self._edit(structure=structure,
+                                label=f"{atom.label}: aniso {'on' if on else 'off'}")
+        return {"node_id": node, "changed": True, "warnings": said, **self.structure()}
 
     def _edit(self, *, structure: Structure | None = None,
               instrument: Instrument | None = None, label: str = "",
-              read: FilesRead | None = None) -> str | None:
-        """The one funnel every whole-model edit goes through.
+              read: FilesRead | None = None) -> tuple[str | None, list[str]]:
+        """The one funnel every whole-model edit goes through: its node, and
+        what the edit warned (:func:`_warned`), such as a tie it dropped with
+        its atom, for the answer's ``warnings``.
 
         The gate that used to live here is now in ``Refinement.edit`` itself
         (WP-1035), because nothing about it was a GUI concern: pydantic knows no
@@ -2897,8 +2901,9 @@ class GuiSession:
         form needs it to highlight the field.
         """
         self._require_idle()
-        return _edit_on(self._need_project().refinement, structure=structure,
-                        instrument=instrument, label=label, read=read)
+        ref = self._need_project().refinement
+        return _warned(lambda: _edit_on(ref, structure=structure,
+                                        instrument=instrument, label=label, read=read))
 
     # ------------------------------------------------------------------
     # run control
@@ -3514,6 +3519,7 @@ class GuiSession:
         """
         started = time.monotonic()
         token = self._cancel
+        before = None if self.project is None else self.project.refinement._head_id
         try:
             result = call(stream, token)
             finish = summarize(result, token)
@@ -3529,6 +3535,17 @@ class GuiSession:
                                 "message": f"{type(exc).__name__}: {exc}"}}
         finally:
             stream.close()
+        if (finish["status"] in ("cancelled", "failed") and before is not None
+                and self._run["kind"] in ("fit", "stage")):
+            # the stages it finished are steps, and the answer on hand is an
+            # earlier step's or none: draw the head, as going to it does.  Still
+            # on this thread, before the run reads as over and the page asks
+            ref = self.project.refinement
+            if ref._head_id != before or ref.result_ is None:
+                try:
+                    self._draw_head()
+                except Exception:  # noqa: BLE001 - what broke the run may break
+                    pass           # this too, and the run must still end
         with self._cond:
             self._run.update(finish)
             self._run["finished_utc"] = _utcnow()
@@ -4246,7 +4263,7 @@ class GuiSession:
         if convert:
             rehearse(ref, apply)
         n = len(p.history)
-        node = apply(ref)
+        node, said = _warned(lambda: apply(ref))
         if convert:
             self._mode_into_model(p, n)
         whole = "rietveld" if mode == "pawley" else mode
@@ -4257,7 +4274,7 @@ class GuiSession:
             p.save()
         sg = f", space_group={space_group!r}" if space_group else ""
         sg += f", mode={mode!r}" if "mode" in body else ""
-        return {"node_id": node, "mode": mode, "plan": plan,
+        return {"node_id": node, "mode": mode, "plan": plan, "warnings": said,
                 "api_call": f"session.adopt_candidate({index}{sg})",
                 **self.structure()}
 
@@ -5490,7 +5507,7 @@ class GuiSession:
         would have it read a step with no fit, and a run could start under the
         redraw.
 
-        The step's excluded regions, range and mode become the project's
+        The step's excluded regions, range, mode and plan become the project's
         (``Project._put_back``), and ``put_back`` is the line that says which
         changed.  ``settings: "keep"`` leaves them: ⌘Z takes back one thing at a
         time, and a change of a range or a region is a step of its own there.
@@ -5521,22 +5538,21 @@ class GuiSession:
         Two settings follow it (WP-2393): a stored preset is expanded for the
         method restored, whose name ``plan`` gives, and a whole-fit mode the
         restored model cannot be fitted under, such as Le Bail over a phase
-        marked Pawley, goes to ``"rietveld"``, which reads the marks.
+        marked Pawley, goes to ``"rietveld"``, which reads the marks.  A plan the
+        step has on record is already the one for its method.
         """
         self._require_idle()
         p = self._need_project()
         stood, was, stored = p.refinement._head_id, self._method_now(p), p.doc.plan
         had = p._settings_in_force()
         try:
-            p.refinement._move_to(node_id)
+            _, said = _warned(lambda: p.refinement._move_to(node_id))
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
         # before the mode is looked at: it records what the person had
         self._settings_follow(p, stood, p.refinement._head_id)
-        node, put_back, kept = p.history[p.refinement._head_id], "", []
-        if keep:
-            kept = _calls_setting(p._settings_in_force(), p._step_settings(node))
-        else:
+        node, put_back = p.history[p.refinement._head_id], ""
+        if not keep:
             put_back = p._put_back(node, had)
             if p._settings_in_force() != had:
                 p.save()
@@ -5544,8 +5560,18 @@ class GuiSession:
                 and method_mod.conflict(p.refinement.structure, p.doc.mode)):
             p.doc.mode = "rietveld"
             p.save()
-        self._plan_follows(p, was)
-        plan = (None if p.doc.plan == stored
+        if keep or node.state.settings is None:
+            self._plan_follows(p, was)
+        elif self._method_now(p) != was:
+            # the preset a switch to Pawley set aside is kept beside the plan,
+            # and is read off the plan this move leaves
+            back, p.doc.plan = p.doc.plan, stored
+            self._plan_follows(p, was)
+            p.doc.plan = back
+            p.save()
+        kept = (_calls_setting(p._settings_in_force(), p._step_settings(node),
+                               self._method_now(p)) if keep else [])
+        plan = (None if p.doc.plan == stored or p.doc.plan is None
                 else p.doc.plan.preset_name(*self._method_now(p)))
         # the model is no longer the one the last run left, so neither its
         # record nor its Rwp describes what is on screen (WP-2389)
@@ -5566,7 +5592,7 @@ class GuiSession:
             self._last_rwp = None
             self._cond.notify_all()
         return {"head": p.refinement._head_id, "plan": plan,
-                "put_back": put_back, "kept": kept}
+                "put_back": put_back, "kept": kept, "warnings": said}
 
     def _draw_head(self) -> None:
         """Compute the head's curve again, which no node keeps.
@@ -6615,11 +6641,26 @@ class GuiSession:
         p = self._need_project()
         result = p.refinement.result_  # read once: the worker swaps it wholesale
         if result is None:
-            raise GuiError("no fit has been run in this session yet (a reopened "
-                           "project resumes at its head, which carries state and "
-                           "metrics but no curves — run a stage to get a result)",
-                           code="NO_RESULT", status=409)
+            raise GuiError(self._why_no_answer(), code="NO_RESULT", status=409)
         return result
+
+    def _why_no_answer(self) -> str:
+        """Why no answer is on hand, naming the last fit where there was one.
+
+        An edit of the model drops the answer, which described the values before
+        it.  A reopened project has none either: a step keeps no curve.
+        """
+        p = self._need_project()
+        head = node = p.history[p.refinement._head_id]
+        while node.metrics.statistics is None and node.parent is not None:
+            node = p.history[node.parent]
+        if node.metrics.statistics is None:
+            return "no fit has been run up to this step. Run one first"
+        if node is head:
+            return (f"the curve of step {node.id}'s fit is not on hand, since a step "
+                    "keeps none. Run a fit first")
+        return (f"the model was edited after the last fit, step {node.id}. Run a fit, "
+                f"or go back to step {node.id} in the history")
 
     def _need_fit(self):
         """:meth:`_need_result`, refused where the curve on screen is no fit's.
@@ -6788,12 +6829,24 @@ def _step_content(node) -> str:
         exclude=_AFTER_COMMIT | {"id", "parents", "created_utc", "schema_version"})
 
 
-def _calls_setting(now: tuple, then: tuple) -> list[str]:
-    """The calls that set ``now``'s regions, range and mode over ``then``'s
-    (``Project._settings_in_force``), for the Console."""
+def _calls_setting(now: tuple, then: tuple, method: tuple) -> list[str]:
+    """The calls that set ``now``'s regions, range, mode and plan over
+    ``then``'s (``Project._settings_in_force``), for the Console.  ``method`` is
+    the mode and geometry a preset's name is read under."""
     calls = (f"p.set_excluded_regions({now[0]!r})", f"p.doc.two_theta_limits = {now[1]!r}",
-             f"p.doc.mode = {now[2]!r}")
+             f"p.doc.mode = {now[2]!r}", f"p.doc.plan = {_plan_as_python(now[3], method)}")
     return [call for call, a, b in zip(calls, now, then, strict=True) if a != b]
+
+
+def _plan_as_python(plan: PlanSpec | None, method: tuple) -> str:
+    """An expression that gives ``plan``: a preset by its name, any other whole."""
+    if plan is None:
+        return "None"
+    if name := plan.preset_name(*method):
+        return ("rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan("
+                f"{name!r}, {method[0]!r}, {method[1]!r}))")
+    return ("rx.PlanSpec.model_validate_json("
+            f"{plan.model_dump_json(exclude_defaults=True)!r})")
 
 
 def tree_payload(tree) -> dict:

@@ -213,8 +213,10 @@ too.
 
 The same echo prints in the Console when you click a control. Anything you did
 by pointing, you can look up as the call that did it. When a call warns, a
-`warning:` line under it says what Python would have printed. The usual case
-is a pattern that matches no parameter. A session of clicking
+`warning:` line under it says what Python would have printed. A pattern that
+matches no parameter is one case. Another is an atom deleted with a tie or a
+restraint on it, which go too. The status bar shows a model edit's warning for
+a few seconds. A session of clicking
 leaves a console you can read top to bottom as the script you could have
 written, and the objects it names are the ones [](../concepts/fit.md) and
 [](../guides/branch.md) describe. File › Export › `Console as a Python script`
