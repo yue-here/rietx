@@ -15,3 +15,6 @@
 - In the GUI's Background graph the **Terms** and **Stiffness** sliders take one arrow key
   after another. They lost the focus after the first. Keys pressed while an edit is on its
   way go as one edit.
+- A PNG saved or copied from the GUI's Pattern graph carries its axis titles, as the SVG
+  did. The SVG no longer cuts a long title on the difference axis, and the series Map no
+  longer cuts the label of its colour key.

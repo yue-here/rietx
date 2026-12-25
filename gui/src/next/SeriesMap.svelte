@@ -623,14 +623,17 @@
     // the colour key: in the corner the two profiles leave empty, else in a
     // strip under the map
     if (!wf) {
-      const kw = corner ? Math.min(Vw - 6, 150) : 130, kx = corner ? R + G : R - kw - 46;
+      const lo = diff ? `−${DIFF_LIMIT}` : "0", hi = diff ? `+${DIFF_LIMIT} esd` : countLabel(top);
+      const most = hi + (diff ? "" : " (log)");
+      // 46 px holds a short label, and a longer one moves the key left
+      const kw = corner ? Math.min(Vw - 6, 150) : 130;
+      const kx = corner ? R + G : Math.min(R - kw - 46, W - kw - 10 - Math.ceil(ctx.measureText(most).width));
       const ky = corner ? pB - 22 : H - 15;
       for (let k = 0; k < kw; k++) {
         const f = k / kw, rgb = diff ? diverging((f * 2 - 1) * DIFF_LIMIT, ground) : cividis(f);
         ctx.fillStyle = `rgb(${rgb.join(",")})`;
         ctx.fillRect(kx + k, ky, 1.2, 8);
       }
-      const lo = diff ? `−${DIFF_LIMIT}` : "0", hi = diff ? `+${DIFF_LIMIT} esd` : countLabel(top);
       ctx.fillStyle = tok("--muted");
       if (corner) {
         ctx.textAlign = "left";
@@ -643,7 +646,7 @@
         ctx.textAlign = "right";
         ctx.fillText(lo, kx - 6, ky + 8);
         ctx.textAlign = "left";
-        ctx.fillText(hi + (diff ? "" : " (log)"), kx + kw + 6, ky + 8);
+        ctx.fillText(most, kx + kw + 6, ky + 8);
       }
     }
   }

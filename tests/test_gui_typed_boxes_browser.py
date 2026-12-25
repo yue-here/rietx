@@ -11,7 +11,10 @@ That includes CI, where `gui/src/next/popoverBoxes.test.ts` holds the popover.
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
+
+from rietx.gui.session import GuiSession
 
 playwright = pytest.importorskip("playwright")
 
@@ -25,6 +28,7 @@ from tests.test_gui_inventory_browser import (  # noqa: E402
     _revert,
     _see,
     _serve,
+    _wait_idle,
     browser,  # noqa: F401 - the shared fixture
 )
 
@@ -323,6 +327,47 @@ def test_every_slider_takes_one_arrow_press_after_another(page, served):
         _revert(page)
     finally:
         assert client.patch("/api/instrument", {"instrument": before})[0] == 200
+
+
+def _save(page, what: str, path):
+    """Save the plot through its right-click menu, to ``path``."""
+    box = page.locator(".pattern .host .u-over").first.bounding_box()
+    page.mouse.click(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.3, button="right")
+    with page.expect_download(timeout=15_000) as got:
+        _item(page, what).first.click()
+    got.value.save_as(path)
+    return path
+
+
+def test_a_saved_pattern_keeps_its_axis_titles(browser, served, monkeypatch, tmp_path):  # noqa: F811
+    Image = pytest.importorskip("PIL.Image")
+    curves = GuiSession.result_curves
+
+    def assumed(self):
+        out = curves(self)
+        out.header["weighted"] = False  # the longest title: its σ is not the file's
+        return out
+
+    # the tests above edit the model, which leaves no fit to draw
+    assert served[1].post("/api/run", {"kind": "fit"})[0] == 200
+    _wait_idle(served[1], timeout=300)
+    monkeypatch.setattr(GuiSession, "result_curves", assumed)
+    page = _open(browser, served[0])
+    try:
+        svg = _save(page, "Save as SVG", tmp_path / "plot.svg").read_text(encoding="utf-8")
+        png = np.asarray(Image.open(_save(page, "Save as PNG", tmp_path / "plot.png")).convert("L"))
+    finally:
+        page.close()
+    assert "(obs−calc)/σ (Poisson σ)" in svg
+    assert svg.count('overflow="visible"') == 3  # one per pane, or the pane cuts the title
+    # the strip left of the tick labels holds the two y titles and nothing else
+    rows = np.flatnonzero((png[:, :18] < 140).any(axis=1))
+    runs = np.split(rows, np.flatnonzero(np.diff(rows) > 15) + 1)
+    assert len(runs) == 2, [(r[0], r[-1]) for r in runs]
+    intensity, residual = (run[-1] - run[0] for run in runs)
+    assert intensity > 70 and residual > 145, (intensity, residual)
+    # and the 2θ title sits under the tick labels
+    assert (png[-20:, png.shape[1] // 3:] < 140).any()
 
 
 def _select(page, two_theta: float, name: str):

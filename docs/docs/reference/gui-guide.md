@@ -182,8 +182,9 @@ so.
 
 Right-click the plot for `Copy image`, `Copy data`, `Save as PNG…` and
 `Save as SVG…`. Each takes the plot as it is now, at your zoom, and the
-pictures leave your hidden curves out. The PNG is at your screen's pixel
-density, and the SVG is redrawn as vectors for a figure you will edit.
+pictures leave your hidden curves out. They carry the axis titles, which the
+window leaves off. The PNG is at your screen's pixel density, and the SVG is
+redrawn as vectors for a figure you will edit.
 `Copy data` copies every channel in view as tab-separated columns:
 `two_theta`, `y_obs`, `excluded` (1 for an excluded channel), `y_calc`,
 `y_background`, and the difference the axis shows. File › Export offers the

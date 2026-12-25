@@ -37,7 +37,8 @@ vi.mock("./pattern", async (original) => ({
             },
             reset() {}, setHidden() {}, setResidual() {}, setY() {},
             redraw() {}, chi2Base: () => 0, onCursor: null, onSelect: null };
-    constructor() { chartMade = this; }
+    opts: any;
+    constructor(...a: any[]) { chartMade = this; this.opts = a[3]; }
     setCurves() {}
     update(o: unknown) { updates.push(o); }
     setPreview() {}
@@ -94,6 +95,19 @@ describe("File › Export › Pattern plot (row 36)", () => {
     await frames();
     expect(exportFigure).toHaveBeenCalledTimes(1);
     expect(exportFigure).toHaveBeenCalledWith("png", chartMade.fig, "pattern");
+  });
+
+  it("has its axis titles while the picture is made, and none on screen", async () => {
+    const props = await draw({ pictureAt: null });
+    const { titled, labels } = chartMade.opts;
+    const titles = () => [titled(), labels.y(), labels.resid()];
+    let during: unknown[] = [];
+    exportFigure.mockImplementationOnce(async () => { during = titles(); return "saved a PNG"; });
+    props.pictureAt = { seq: 1 };
+    flushSync();
+    await frames();
+    expect(during).toEqual([true, "intensity (√)", "(obs−calc)/σ"]);
+    expect(titles()).toEqual([false, "", ""]);
   });
 });
 

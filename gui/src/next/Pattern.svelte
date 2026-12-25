@@ -298,9 +298,9 @@
   const X_CHAR = 11 * 0.6;
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
   let rowTipTimer: ReturnType<typeof setTimeout> | undefined;
-  /** An SVG export redraws the panes from their spec, and a figure that
-   *  leaves the window keeps its axis titles: the label functions return them
-   *  only while one is being made. */
+  /** An export redraws the panes from their spec, and a figure that leaves
+   *  the window keeps its axis titles: the label functions return them only
+   *  while one is being made. */
   let exporting = false;
   let colors = $state.raw<ReturnType<typeof curveColors> | null>(null);
   let viewAt = $state<MenuAt | null>(null);
@@ -473,12 +473,12 @@
       if (xAxis) {
         xAxis.label = () => (exporting ? "2θ (°)" : "");
         // a tick label and its tick under a shown ‹ or › give way, on screen
-        // only: an exported figure has no buttons (`relabel`)
+        // only: an exported figure has no buttons
         const values = xAxis.values, ticks = xAxis.ticks?.filter;
         const covered = (u: any, splits: number[], rest: unknown[]): boolean[] => {
           const labels: unknown[] = values(u, splits, ...rest);
           const ends = spanned(), sc = u.scales.x;
-          if (exporting || wholeAxis || !ends || !sc) return splits.map(() => false);
+          if (exporting || !ends || !sc) return splits.map(() => false);
           return mod.panCovered(splits.map((v) => u.valToPos(v, "x")),
             labels.map((l) => (l == null ? 0 : String(l).length)), u.bbox.width / devicePixelRatio,
             { left: sc.min > ends[0] + 1e-9, right: sc.max < ends[1] - 1e-9 }, PAN_WIDTH, X_CHAR);
@@ -975,28 +975,13 @@
   }
 
   async function exportAs(what: ExportKind) {
-    exporting = what === "svg";
-    // a PNG and a copied image are the live canvases, which carry no ‹ ›:
-    // draw every tick label first, at once, so the capture inside this
-    // press sees them (Safari refuses a clipboard write after an await)
-    const live = what === "png" || what === "image";
-    if (live) relabel(true);
+    exporting = what !== "data";
     try {
       note = await exportFigure(what, chart?.fig ?? null, "pattern");
     } finally {
       exporting = false;
-      if (live) relabel(false);
     }
     setTimeout(() => (note = ""), 2500);
-  }
-
-  /** Draw the x axis with every tick label (`whole`), or with those under a
-   *  shown ‹ › given way, now rather than at the next frame. */
-  let wholeAxis = false;
-  function relabel(whole: boolean) {
-    wholeAxis = whole;
-    const u = chart?.fig.panes.ticks;
-    u?.batch?.(() => u.redraw(false, true));
   }
 
   /** The last picture request saved. One standing when the graph mounts is

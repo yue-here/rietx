@@ -452,7 +452,11 @@ def test_trends_and_map_save_and_copy_their_picture(browser, gui):
     """Task 16: a right-click on either graph offers Save image… and Copy
     image, as the Pattern and Structure graphs do. The picture is opaque and
     twice the page's pixels. Runs on the run the first test left."""
+    import io
     import struct
+
+    import numpy as np
+    from PIL import Image
 
     url, session = gui
     assert session.series()["has_result"], "the first test runs the series"
@@ -476,6 +480,9 @@ def test_trends_and_map_save_and_copy_their_picture(browser, gui):
         data = open(got.value.path(), "rb").read()
         wide, _ = struct.unpack(">II", data[16:24])
         assert wide >= 2 * canvas.bounding_box()["width"], wide
+        # no text runs off the right edge, as the Map's `150k (log)` did
+        edge = np.asarray(Image.open(io.BytesIO(data)).convert("L")).astype(int)[:, -3:]
+        assert np.ptp(edge) < 40, tab
         canvas.click(button="right")
         page.get_by_role("menuitem", name="Copy image").click()
         page.wait_for_function("n => window.copied.length === n", arg=1 + (tab == "Map"))
