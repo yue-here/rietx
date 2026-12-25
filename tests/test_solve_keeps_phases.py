@@ -281,9 +281,11 @@ def test_a_tie_outside_the_magnetic_phase_is_kept(with_impurity, formula):
     assert solution.verdict == "solved", solution.reason
     assert not [c for c in solution.caveats if "ties" in c]
     for trial in solution.trials:
-        # the solve's plan frees no variable, so what one drives stays put
-        assert trial._structure.phases[1].atoms[0].biso.value == pytest.approx(0.8)
+        # the variable refines in the stage that names the row it drives
         rows = {p.path: p.value for p in trial._result.parameters}
+        assert rows["vars.b"] != 0.4
+        assert trial._structure.phases[1].atoms[0].biso.value == pytest.approx(
+            2.0 * rows["vars.b"], abs=1e-12)
         assert rows["instrument.profile.x"] == pytest.approx(
             2.0 * rows["instrument.profile.u"])
 
@@ -299,12 +301,12 @@ def test_a_kept_tie_is_not_called_a_glob_that_freed_nothing(with_impurity):
 
 
 @pytest.mark.xdist_group("solve-keeps-phases")
-def test_a_kept_tie_whose_source_no_stage_frees_is_called_one(with_impurity):
-    """No stage of the built-in plan frees ``vars.w``, so the width stands still."""
+def test_a_kept_tie_whose_source_is_fixed_is_called_one(with_impurity):
+    """The caller fixed ``vars.w``, so the width stands still."""
     _ref, data = with_impurity
 
     def constrain(r):
-        r.add_variable("w", 0.05)
+        r.add_variable("w", 0.05, vary=False)
         r.tie("instrument.profile.x", "vars.w")
     solution = rx.solve_magnetic(_tied(data, constrain), data, **KW)
     assert [c for c in solution.caveats
