@@ -50,9 +50,8 @@ among them, :func:`_solve_end` refits until Δχ² sits on the cut.  Only what
 could change the answer is refitted: a dip already admissible is followed while
 it could lower the lowest χ², and an end is solved while it could widen the
 range by 0.25 % of itself, which on a parabola is the same 1 % of the cut.  The
-end reaching farthest goes first.  cpd-1a's corundum spent 80 refits on ends
-inside a range spanning 50 wt % (WP-2017, 2026-12-25).  Every one
-of those refits starts from an admissible refit beside it, or from the lowest
+end reaching farthest goes first (WP-2017, 2026-12-25).  Every one of those
+refits starts from an admissible refit beside it, or from the lowest
 of its dip, never from a probe past the cut, so it stays in the basin it
 measures.  A dip too shallow to reach the cut, judged from the slopes beside
 it, is not followed (:func:`_dip_can_reach`), and its points stay on the
@@ -72,7 +71,7 @@ A phase pinned tens of degrees wide leaves χ² thousands of cuts up and still
 creeping, for 400 evaluations over windows as wide as the pattern.  A refit
 that ended so is no start for the next width.  Where the pattern holds several
 basins at one width, the stop can decide which of them a refit ends in, as any
-change to the path can: cpd-1a's corundum pinned at 20° and 42° does.
+change to the path can: cpd-1a's corundum has such widths.
 
 **Read-only by construction**: every refit runs on a branch (or on a copy of
 the models where the caller disabled history), with ``telemetry=False``

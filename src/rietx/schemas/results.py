@@ -1802,8 +1802,8 @@ class StageResult(Base):
     #: shift reached :attr:`shift_over_esd_tol` of its esd, WP-2317) and
     #: ``max_nfev`` (the budget ran out).  A profile's refit also writes
     #: ``chi2_fall`` and ``chi2_out_of_reach`` (``optimize.lm.ProfileStop``);
-    #: no fit does, and ``FractionProfilePoint.status`` shows the second.  ``solver="trf"``
-    #: writes scipy's ``ftol``, ``xtol``, ``ftol+xtol`` and ``max_nfev``, and
+    #: no fit does, and ``FractionProfilePoint.status`` shows the second.
+    #: ``solver="trf"`` writes scipy's ``ftol``, ``xtol``, ``ftol+xtol`` and ``max_nfev``, and
     #: until 1.15 ``gtol``.  A model that stopped being finite writes
     #: ``non_finite_residual`` or ``non_finite_jacobian`` (WP-2048).  The
     #: status follows from it: ``max_nfev`` and ``chi2_out_of_reach`` are

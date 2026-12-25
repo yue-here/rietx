@@ -187,8 +187,8 @@ def test_rosenbrock(start):
 
 
 @pytest.mark.parametrize("tol", [1e-2, 1e-4, 1e-6])
-def test_a_profile_stop_leaves_no_more_than_its_tolerance(tol):
-    """``ProfileStop.tol`` is what S may still fall (WP-2017), read off the
+def test_a_profile_stop_leaves_about_its_tolerance(tol):
+    """``ProfileStop.tol`` is what S may still fall (WP-2017), estimated from the
     undamped step, and a looser one never costs more evaluations."""
     residual, jacobian, _ = _exponential_problem()
     x0 = np.array([1.0, -0.2, 0.0])

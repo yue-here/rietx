@@ -303,9 +303,9 @@ the refit ends once
 
 with $A$ the normal matrix and $b$ the downhill gradient. MINUIT stops its fits on the
 same quantity {cite}`james1975`. By the Cauchy-Schwarz inequality, what is left to
-fall can then move no fraction by more than $\epsilon$ of its esd, and
+fall within its basin can then move no fraction by more than $\epsilon$ of its esd, and
 $\epsilon$ = {{ FRACTION_PROFILE_STOP_ESD }}. A refit also ends when the rest of
-its evaluations, at the rate $\chi^2$ was falling, could not bring it under the cut.
+its evaluations, at the rate $\chi^2$ fell over the last hundred, could not bring it under the cut.
 Its status is then `chi2_out_of_reach`, and its $\chi^2$ is an upper bound.
 
 Each refit holds what the fit held. Where the fit held the instrument's Y

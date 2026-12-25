@@ -10408,22 +10408,6 @@ ROWS: tuple[Row, ...] = (
                  "maintainer closed the row at tier 3 on a named synthetic case (ruled 2026-11-05): "
                  "tests/test_slow_descent.py."),
         approved="2026-11-05"),
-    Row("rietx.optimize.lm._REACH_WINDOW", "constant", tier=3, value=20,
-        evidence=("WP-2017, 2026-12-25: read by a fraction profile's refits alone, never by a fit. "
-                  "With no refit given up, both ends of cpd-1a's zincite range are the same to six "
-                  "digits and the profile takes 2.9 times as long; a window of 100 takes 1.7 times. "
-                  "On four synthetic LaB6 + CaF2 fits the ends hold within 0.02 esd with none given "
-                  "up (tests/test_qpa_multimodal.py::test_where_a_refit_stops_moves_no_end). "
-                  "tests/test_slow_descent.py stops a synthetic crawl on it and lets a rescue run. "
-                  "Forms without a window of their own were tried and lose refits that come under "
-                  "the cut (lm.ProfileStop.out_of_reach)"),
-        grounds=("It decides when a refit that looks unable to reach the cut stops spending "
-                 "evaluations, by carrying its last rate over the rest of the budget. Its width is "
-                 "then read as outside the range and its point says chi2_out_of_reach. Failing case: "
-                 "a refit that crawls and then falls under the cut. cpd-1a's corundum has some where "
-                 "its phase is a hump under the background: pinned at a gauss_strain width of 29.8 "
-                 "degrees, a refit stopped at 101 evaluations would have come 16 under its ceiling "
-                 "at 276. A twentieth of a default stage's 400 evaluations.")),
     Row("rietx.optimize.lm._SLOW_DESCENT_HORIZON", "constant", tier=3, value=300,
         evidence=("WP-1334: the evaluations the slow-descent rule projects over, the rest of "
                   "a default 400-evaluation stage after its first window; a count so the "
@@ -10436,7 +10420,9 @@ ROWS: tuple[Row, ...] = (
                   "stage's 400, and the first point the rule is read, so no stage converging "
                   "inside test_budget_and_tolerance_invariance's asserted 4x margin (largest "
                   "measured use 49 of 400 on the shipped schedule) can reach it; such fits "
-                  "are bit-identical with the rule on"),
+                  "are bit-identical with the rule on. Since 2026-12-25, after the approval, "
+                  "lm.ProfileStop.out_of_reach reads it too, inside a fraction profile's "
+                  "refits and in no fit"),
         grounds=("Sets where the slow-descent rule can act; rietx's own, tier 3 with "
                  "SLOW_DESCENT_ESD."),
         approved="2026-11-03"),
@@ -12087,19 +12073,22 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-19"),
     Row("rietx.schemas.fraction.FRACTION_PROFILE_STOP_ESD", "constant", tier=3, value=0.01,
         evidence=("inside one basin at fixed windows, chi2 still t above its minimum moves no "
-                  "linear function of the parameters by more than sqrt(t/(chi2_red f2)) of its esd "
-                  "(Cauchy-Schwarz), and t is read off the Gauss-Newton step as MINUIT's stop reads "
-                  "it (James & Roos, 1975, Comput. Phys. Commun. 10, 343). 1e-4 leaves both ends of "
+                  "linear function of the parameters, and a weight fraction to first order, by "
+                  "more than sqrt(t/(chi2_red f2)) of its esd (Cauchy-Schwarz), and t is estimated "
+                  "from the Gauss-Newton step as MINUIT's stop estimates it (James & Roos, 1975, "
+                  "Comput. Phys. Commun. 10, 343). 1e-4 leaves both ends of "
                   "the range within 0.02 esd on four synthetic LaB6 + CaF2 fits "
                   "(tests/test_qpa_multimodal.py::test_where_a_refit_stops_moves_no_end), "
-                  "and with a reach window of 40 within 0.001 and 0.004 esd on cpd-1a's zincite "
+                  "and, together with a wider give-up window, within 0.001 and 0.004 esd on cpd-1a's zincite "
                   "and fluorite"),
         grounds=("Where a refit stops, rietx's own number, settled by Claude under Rule 5 "
                  "(Direction, arithmetic accuracy: an error is read in the quantity's esd, and a "
                  "hundredth of one is below what a quoted fraction shows). It gates no warning and "
                  "no action a fit takes. Tier 3, since the proof covers one basin. "
-                 "Failing case: cpd-1a's corundum pinned at 20 and 42 degrees has several, and the "
-                 "stop can decide which a refit ends in: at 1e-4 its profile found chi2 27 lower.")),
+                 "Failing case: cpd-1a's corundum, whose chi2 has several basins at one width, so "
+                 "the stop can decide which a refit ends in, and a finer one is not reliably "
+                 "lower. Its profile reads fit_admissible False either way."),
+        approved="2026-12-25", approved_by="checked"),
     Row("rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION", "constant", value=0.9),
     Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", value=0.001),
     Row("rietx.schemas.indexing.MIN_LINES_CUBIC", "constant", tier=3, value=4,

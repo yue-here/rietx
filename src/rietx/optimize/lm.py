@@ -205,12 +205,6 @@ _SLOW_DESCENT_WINDOW = 100
 #: stage's budget after its first window, 400 − 100.  A count for the same
 #: reason as the window, so the rule does not depend on ``max_iter``.
 _SLOW_DESCENT_HORIZON = 300
-#: How many residual evaluations a profile refit's rate of fall is read over
-#: before :meth:`ProfileStop.out_of_reach` may end it.  It decides cost: 10 and
-#: 40 leave a fraction range's ends where they are
-#: (``tests/test_qpa_multimodal.py``).
-#: *(Chosen: WP-2017, 2026-12-25 — 20, a twentieth of a default stage's 400.)*
-_REACH_WINDOW = 20
 #: relative floor on the *predicted* decrease −Δθᵀb.  Below this the step
 #: cannot be measured against S in fp64 (S is a sum of ~10⁴ squares, so its
 #: own resolution is ~1e-16·S), and a "failed" step is then a measurement
@@ -493,9 +487,11 @@ class ProfileStop:
     def out_of_reach(self, r: np.ndarray, accepted_at: list[int],
                      accepted_s: list[float], n_fev: int, max_nfev: int) -> bool:
         """Whether the rest of the budget, at the rate S fell over the last
-        :data:`_REACH_WINDOW` evaluations, would leave the data's χ² above
-        :attr:`ceiling`.  A refit that falls faster later is the case it
-        misses, as :data:`SLOW_DESCENT_ESD`'s is.
+        :data:`_SLOW_DESCENT_WINDOW` evaluations, would leave the data's χ²
+        above :attr:`ceiling`.  The window is the slow-descent rule's, which
+        reads the same rate.  A refit that falls faster later is the case it
+        misses, as that rule does: pinned at a ``gauss_strain`` width of 29.8°,
+        cpd-1a's corundum is given up and would have come under the cut.
 
         Forms without a window of their own were measured on cpd-1a's profiles
         and left (WP-2017, 2026-12-25).  The Gauss-Newton model's minimum over
@@ -503,14 +499,15 @@ class ProfileStop:
         under the cut: a model at one point does not see the next basin.  The
         later half of the evaluations so far read the rate while λ was still
         settling, and ended ``tests/test_slow_descent.py``'s rescue at its
-        fifth.  The slow-descent rule's own window of 100 took 1.7 times as
-        long on zincite, and no rule 2.9 times.
+        fifth.  A window of 20 took 0.6 of the time on zincite, with the same
+        ends, and gave up more of corundum's refits that come under the cut.
+        No rule took 1.7 times as long.
         """
-        start = n_fev - _REACH_WINDOW
+        start = n_fev - _SLOW_DESCENT_WINDOW
         if start < 1 or not np.isfinite(self.ceiling):
             return False
         i = bisect.bisect_right(accepted_at, start) - 1
-        rate = (accepted_s[i] - accepted_s[-1]) / _REACH_WINDOW
+        rate = (accepted_s[i] - accepted_s[-1]) / _SLOW_DESCENT_WINDOW
         data = r[:self.n_data]
         return float(data @ data) - rate * (max_nfev - n_fev) > self.ceiling
 

@@ -384,7 +384,7 @@ def test_a_refit_that_did_not_finish_starts_no_other(control, monkeypatch):
     (WP-2017).  A window of three evaluations stops some here."""
     from rietx.optimize import lm
 
-    monkeypatch.setattr(lm, "_REACH_WINDOW", 3)
+    monkeypatch.setattr(lm, "_SLOW_DESCENT_WINDOW", 3)
     ref, _, data = control
     profile = ref.profile_fraction(data, "CaF2", fwhm=[0.0, 0.05, 2.0, 8.0, 30.0])
     unfinished = {p.node_id for p in profile.points
@@ -400,18 +400,15 @@ def test_a_refit_that_did_not_finish_starts_no_other(control, monkeypatch):
 @pytest.mark.slow
 @pytest.mark.parametrize(("scale", "hump"), GRID_CASES)
 def test_where_a_refit_stops_moves_no_end(scale, hump, monkeypatch):
-    """``FRACTION_PROFILE_STOP_ESD`` bounds what a refit leaves in a fraction,
-    and giving a refit up decides cost alone (WP-2017): both ends hold against
-    a stop a hundred times finer and against refits that are never given up."""
-    from rietx.optimize import lm
+    """``FRACTION_PROFILE_STOP_ESD`` bounds what a refit leaves in a fraction
+    (WP-2017): both ends hold against a stop a hundred times finer.  No refit
+    here is given up, so these fits say nothing about that rule."""
 
     ref, result, data = _fitted(scale, hump)
     esd = result.qpa.phases[1].weight_fraction_stderr
     shipped = _range_at(monkeypatch, ref, data)
     assert _range_at(monkeypatch, ref, data, STOP_ESD=1e-4) == pytest.approx(
         shipped, abs=0.02 * esd)
-    monkeypatch.setattr(lm.ProfileStop, "out_of_reach", lambda *a: False)
-    assert _range_at(monkeypatch, ref, data) == pytest.approx(shipped, abs=0.02 * esd)
 
 
 def test_the_profile_moves_nothing(multimodal, multimodal_profile):
