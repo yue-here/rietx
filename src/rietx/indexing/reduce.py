@@ -656,7 +656,8 @@ def _gauss_step(ratio: float) -> int:
     return int(np.rint(ratio))
 
 
-def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
+def conventional_setting(af: np.ndarray, system: str, centring: str = "P", *,
+                         c_asked: bool = False
                          ) -> tuple[tuple[int, int, int], ...] | None:
     """The change of basis to the conventional setting, or ``None`` if none is
     needed (WP-1923).
@@ -673,6 +674,9 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
     * **C**: the centring (a + b)/2 must survive, so a' = p·a + q·c needs q
       even, and a and c cannot be swapped.  The same alternation runs inside
       that group: c reduced against a, a against 2c.
+    * **I**: the centring (a + b + c)/2 survives a ↔ c and even steps, so c is
+      reduced against 2a, then a ≤ c (#2635).  β can stay far from 90° where
+      a + c is short; on C axes such a lattice is less oblique.
 
     Then β is made obtuse by a → −a, and b → ±b keeps the basis
     right-handed.  Both rules reproduce spglib's ``std_lattice``
@@ -690,6 +694,9 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
 
     * **monoclinic A**: the centring is (b + c)/2, so a ↔ c turns it into
       (a + b)/2, and the C reduction above runs from there.
+    * **monoclinic I**, with ``c_asked``: a + c for a turns the centring into
+      (a + b)/2.  I is a letter a caller asks for, so it is kept unless the
+      search asks for C too; one lattice is then named once, in C.
     * **orthorhombic A, B**: the centred face's two axes become a and b,
       shorter first, and the third becomes c with the sign that keeps the
       basis right-handed.  A C description is left as found.
@@ -699,7 +706,7 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
     """
     if system == "orthorhombic" and centring in _FACE_AXES:
         return _orthorhombic_to_c(af, centring)
-    if system != "monoclinic" or centring not in ("P", "C", "A"):
+    if system != "monoclinic" or centring not in ("P", "C", "A", "I"):
         return None
     from .qspace import gstar_from_af
     af = np.asarray(af, dtype=np.float64)
@@ -722,11 +729,15 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
 
     if centring == "A":
         apply(np.array([[0, 1], [1, 0]]))            # a ↔ c: A becomes C
+    if centring == "I" and c_asked:
+        apply(np.array([[1, 1], [0, 1]]))            # a ← a + c: I becomes C
+        centring = "C"
+    step = 2 if centring == "I" else 1               # of c along a
     for _ in range(_SETTING_STEPS):
-        k = _gauss_step(plane[0, 1] / plane[0, 0])
+        k = step * _gauss_step(plane[0, 1] / (step * plane[0, 0]))
         if k:
             apply(np.array([[1, 0], [-k, 1]]))       # c ← c − k·a
-        if centring == "P":
+        if centring in ("P", "I"):
             if plane[1, 1] < plane[0, 0] * (1.0 - _SETTING_TIE):
                 apply(np.array([[0, 1], [1, 0]]))    # swap a and c
                 continue
@@ -752,14 +763,18 @@ def conventional_setting(af: np.ndarray, system: str, centring: str = "P"
 _FACE_AXES = {"A": (1, 2), "B": (0, 2)}
 
 
-def conventional_centring(system: str, centring: str = "P") -> str:
+def conventional_centring(system: str, centring: str = "P", *,
+                          c_asked: bool = False) -> str:
     """The centring letter of a lattice in its conventional setting (#2635).
 
     The letter half of :func:`conventional_setting`: monoclinic A, and
     orthorhombic A and B, are C there, and every other letter is itself.  So
     those letters name the lattices C names, and a search for one is a search
-    for C (``SearchSpec.search_centrings``).
+    for C (``SearchSpec.search_centrings``).  Monoclinic I names them too, and
+    is C where the search asks for C as well (``c_asked``).
     """
+    if system == "monoclinic" and centring == "I" and c_asked:
+        return "C"
     if (system == "orthorhombic" and centring in _FACE_AXES
             or system == "monoclinic" and centring == "A"):
         return "C"

@@ -559,11 +559,19 @@ class SearchSpec:
         is C (``reduce.conventional_centring``).  All three letters therefore
         ask for the same lattices, and an engine searches them once, as C.
         Searched as A, the dichotomy's axis-swap prune lost those whose every
-        A description lay in the half it drops (#2635).
+        A description lay in the half it drops (#2635).  Monoclinic I names
+        those lattices too: asked for with C it is searched as C, and alone it
+        is searched and reported as I.
         """
-        from .reduce import conventional_centring
-        return tuple(dict.fromkeys(conventional_centring(system, letter)
+        return tuple(dict.fromkeys(self.searched_as(system, letter)
                                    for letter in self.centrings_for(system)))
+
+    def searched_as(self, system: str, letter: str) -> str:
+        """The letter an engine searches for one of :meth:`centrings_for`'s."""
+        from .reduce import conventional_centring
+        return conventional_centring(system, letter, c_asked=any(
+            conventional_centring(system, asked) == "C"
+            for asked in self.centrings_for(system)))
 
     @property
     def inliers(self) -> bool:
@@ -1759,7 +1767,8 @@ def to_cell_candidate(cand: EngineCandidate, peaks: PeakList, *,
 IDENTITY_CHANGE = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
 
 
-def conventional_fit(fit: CandidateFit, system: str, centring: str
+def conventional_fit(fit: CandidateFit, system: str, centring: str, *,
+                     c_asked: bool = False
                      ) -> tuple[CandidateFit, tuple[tuple[int, int, int], ...] | None]:
     """The fit re-set to its conventional setting, and the change of basis.
 
@@ -1769,7 +1778,7 @@ def conventional_fit(fit: CandidateFit, system: str, centring: str
     else is setting-invariant and kept: the residuals, the shift, χ²."""
     from .qspace import cell_esds, cell_from_af
     from .reduce import af_map, conventional_setting
-    change = conventional_setting(fit.af, system, centring)
+    change = conventional_setting(fit.af, system, centring, c_asked=c_asked)
     if change is None:
         return fit, None
     t = af_map(change)
@@ -1779,7 +1788,7 @@ def conventional_fit(fit: CandidateFit, system: str, centring: str
                    cell_esd=cell_esds(af, cov)), change
 
 
-def conventional_candidate(cand: EngineCandidate
+def conventional_candidate(cand: EngineCandidate, *, c_asked: bool = False
                            ) -> tuple[EngineCandidate,
                                       tuple[tuple[int, int, int], ...] | None]:
     """The candidate re-set to its conventional setting, and the change of basis.
@@ -1789,14 +1798,15 @@ def conventional_candidate(cand: EngineCandidate
     letter move together, because axes under another setting's letter are
     another lattice (#2635).  Where the fit has no setting to choose
     (``reduce.conventional_setting`` returns ``None``) the candidate comes back
-    as it is, in its own letter."""
+    as it is, in its own letter.  ``c_asked`` sets a monoclinic I one in C."""
     from .reduce import conventional_centring
-    fit, change = conventional_fit(cand.fit, cand.system, cand.centring)
+    fit, change = conventional_fit(cand.fit, cand.system, cand.centring,
+                                   c_asked=c_asked)
     if change is None:
         return cand, None
     hkl = np.asarray(cand.hkl) @ np.asarray(change, dtype=np.int64).T
     return replace(cand, fit=fit, hkl=hkl, centring=conventional_centring(
-        cand.system, cand.centring)), change
+        cand.system, cand.centring, c_asked=c_asked)), change
 
 
 def _volume_esd(fit: CandidateFit) -> float:

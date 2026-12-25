@@ -217,3 +217,122 @@ def test_a_prior_in_an_a_setting_still_seeds_the_random_search(
         max_volume=2000.0))
     assert any(abs(c.volume / cell_volume(*cell) - 1.0) < 2e-3
                for c in result.candidates)
+
+
+def _kept_letters(matrix) -> set[str]:
+    """The letters, of those a monoclinic cell can carry, that the new axes
+    carry where the old ones carried I: the centring vector, by its parities."""
+    # (a+b+c)/2 is a lattice vector t; its new coordinates are t·M⁻¹
+    t = np.array([0.5, 0.5, 0.5]) @ np.linalg.inv(np.asarray(matrix, float))
+    half = tuple(int(round(2 * v)) % 2 for v in t)
+    return {letter for letter, v in {"A": (0, 1, 1), "C": (1, 1, 0),
+                                     "I": (1, 1, 1)}.items() if v == half}
+
+
+def _i_cells(n: int) -> list[tuple]:
+    """Monoclinic I cells no engine would call reduced: a drawn cell under a
+    drawn word of the steps that keep (a + b + c)/2."""
+    rng = np.random.default_rng(2635)
+    steps = [np.array(m) for m in ([[0, 1], [1, 0]], [[1, 2], [0, 1]],
+                                   [[1, 0], [-2, 1]], [[-1, 0], [0, 1]])]
+    out = []
+    while len(out) < n:
+        a, c = rng.uniform(3.0, 16.0, 2)
+        beta = np.radians(rng.uniform(25.0, 155.0))
+        plane = np.array([[a, 0.0], [c * np.cos(beta), c * np.sin(beta)]])
+        for k in rng.integers(0, len(steps), rng.integers(0, 6)):
+            plane = steps[k] @ plane
+        la, lc = np.linalg.norm(plane, axis=1)
+        angle = np.degrees(np.arccos(plane[0] @ plane[1] / (la * lc)))
+        out.append((la, float(rng.uniform(4.0, 9.0)), lc, 90.0, angle, 90.0))
+    return out
+
+
+def test_a_monoclinic_i_cell_takes_its_shortest_axes_and_an_obtuse_angle():
+    """Against every integer change of (a, c) with entries up to 4: none that
+    keeps the centring I gives shorter axes.  The brute force knows nothing of
+    which steps are allowed; the parity of the centring vector tells it."""
+    from rietx.indexing.qspace import af_from_cell, cell_from_af
+    from rietx.indexing.reduce import af_map, conventional_setting
+
+    r = np.arange(-4, 5)
+    grid = np.stack(np.meshgrid(r, r, r, r, indexing="ij"), -1).reshape(-1, 2, 2)
+    grid = grid[np.abs(np.linalg.det(grid.astype(float)).round()) == 1]
+    keeps = np.array([_kept_letters([[p, 0, q], [0, 1, 0], [s, 0, t]]) == {"I"}
+                      for (p, q), (s, t) in grid])
+    assert 0 < keeps.sum() < len(grid)
+
+    moved = 0
+    for cell in _i_cells(200):
+        af = af_from_cell(cell)
+        change = conventional_setting(af, "monoclinic", "I")
+        moved += change is not None
+        new = af if change is None else af_map(change) @ af
+        if change is not None:
+            assert round(np.linalg.det(np.asarray(change))) == 1
+            assert _kept_letters(change) == {"I"}
+        a, _b, c, _al, beta, _ga = cell_from_af(new)
+        assert beta >= 90.0 - 1e-6 and a <= c * (1.0 + 1e-9)
+        assert conventional_setting(new, "monoclinic", "I") is None
+        cos = np.cos(np.radians(beta))
+        g = np.array([[a * a, a * c * cos], [a * c * cos, c * c]])
+        lengths = np.sort(np.sqrt(np.einsum("nij,jk,nik->ni", grid[keeps], g,
+                                            grid[keeps])), axis=1)
+        assert lengths[:, 0].min() >= a * (1.0 - 1e-9)
+        assert lengths.sum(axis=1).min() >= (a + c) * (1.0 - 1e-9)
+    assert moved > 100
+
+
+@pytest.mark.parametrize("cell", _settings("monoclinic"))
+def test_a_monoclinic_i_lattice_named_c_keeps_its_lines(cell):
+    """Where C is asked for as well, the I cell goes to C axes and takes the
+    letter with it."""
+    from rietx.indexing.engines import conventional_candidate
+
+    cand, peaks, q = _engine_candidate("monoclinic", "I", cell)
+    as_c, change = conventional_candidate(cand, c_asked=True)
+    assert as_c.centring == "C" and _kept_letters(change) == {"C"}
+    out = to_cell_candidate(as_c, peaks)
+    _assert_one_lattice(out.cell, "monoclinic", out.centring, q,
+                        cell_volume(*cell) / 2.0, 1e-7)
+    assert to_cell_candidate(cand, peaks).centring == "I"
+
+
+def test_monoclinic_i_is_searched_once_and_as_c_where_c_is_asked_too():
+    def letters(*asked):
+        return SearchSpec(centrings={"monoclinic": asked}
+                          ).search_centrings("monoclinic")
+
+    assert letters("I") == ("I",)
+    assert letters("P", "I") == ("P", "I")
+    assert letters("I", "C") == letters("C", "I") == ("C",)
+    assert letters("I", "P", "A") == ("C", "P")
+
+
+@pytest.mark.parametrize("cell", _settings("monoclinic"))
+def test_a_prior_in_an_i_setting_is_the_c_lattice_where_c_is_asked_too(
+        cell, monkeypatch):
+    """The stated I cell is checked as I and seeds the search of C.  The two
+    are one row, in C, with both finders."""
+    from rietx.indexing import svd
+    from rietx.indexing.consensus import consensus
+    from rietx.indexing.priors import build_prior_candidates
+    from rietx.indexing.quality import assess_peak_list
+
+    monkeypatch.setattr(svd, "volume_window", lambda *a, **k: (1.0, 0.0))
+    _hkl, q = _lines("monoclinic", "I", cell)
+    q = q[:30]
+    peaks = _peaks(q)
+    spec = SearchSpec(systems=("monoclinic",), prior_cells=(cell,),
+                      centrings={"monoclinic": ("I", "C")}, max_volume=2000.0)
+    (prior,), _reports = build_prior_candidates(peaks, spec,
+                                                assess_peak_list(peaks))
+    assert prior.centring == "C"
+    found = get_engine("svd")(peaks, spec=spec)
+    rows = [c for c in consensus([found], peaks, spec=spec,
+                                 priors=[prior]).candidates
+            if abs(c.volume / cell_volume(*cell) - 1.0) < 2e-3]
+    assert [(c.centring, set(c.found_by)) for c in rows] == [
+        ("C", {"prior", "svd"})]
+    _assert_one_lattice(rows[0].cell, "monoclinic", "C", q,
+                        cell_volume(*cell) / 2.0, 1e-5)

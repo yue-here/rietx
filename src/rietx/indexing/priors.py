@@ -43,6 +43,7 @@ from .engines import (
     EngineCandidate,
     SearchSpec,
     assign_lines,
+    conventional_candidate,
     effective_shift_allowance,
     indexes_the_search_lines,
     refine_with_shift,
@@ -52,7 +53,7 @@ from .engines import (
     trial_hkl,
 )
 from .qspace import af_from_cell, refine_candidate, sigma_effective
-from .reduce import af_map, conventional_centring, conventional_setting
+from .reduce import af_map, conventional_setting
 
 # The finder name a prior-confirmed candidate carries in ``found_by`` —
 # imported for this module's own use; the one public spelling is
@@ -176,11 +177,11 @@ def prior_seed_afs(spec: SearchSpec, system: str, centring: str
         if system not in cell_systems(cell):
             continue
         for letter in spec.centrings_for(system):
-            if conventional_centring(system, letter) != centring:
+            if spec.searched_as(system, letter) != centring:
                 continue
             af = af_from_cell(tuple(cell))
             change = (None if letter == centring
-                      else conventional_setting(af, system, letter))
+                      else conventional_setting(af, system, letter, c_asked=True))
             out.append(af if change is None else af_map(change) @ af)
     return out
 
@@ -295,6 +296,10 @@ def build_prior_candidates(peaks: PeakList, spec: SearchSpec, quality
                 f"{PRIOR_DRIFT_MAX:.0%} in volume, and the engines find a "
                 "cell that drifts further)")
         else:
+            if best.centring == "I" != spec.searched_as(best.system, "I"):
+                # C was asked for too: one lattice, named once, as the engines
+                # name it (#2635).  The report's label keeps the stated cell.
+                best, _change = conventional_candidate(best, c_asked=True)
             report.candidate = best
             out.append(best)
     return out, reports
