@@ -11373,7 +11373,16 @@ ROWS: tuple[Row, ...] = (
                  "row stays on the record; the level is one Hamilton tabulates, the use ours. "
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
-    Row("rietx.report.layer0.LAYER0_MATCH_TOL_DEG", "constant", value=0.08),
+    Row("rietx.report.layer0.LAYER0_MATCH_TOL_DEG", "constant", value=0.08,
+        evidence=("unaudited: no source, and its two readers differ. For the indexing count "
+                  "(PawleyValidation.unmatched_observed) Mike ruled on #1059 (2026-12-25) that "
+                  "the tolerance scales with wavelength inside the count and not here, and asked "
+                  "for a count on broad peaks at Mo or Ag Ka. Counted 2026-12-25: scaled as "
+                  "0.08 x lambda/1.5405, it separates a right cell from wrong ones on measured patterns at 0.17 to 0.70 "
+                  "A, broad CeO2 included, and misleads on a simulated Ag Ka pattern with 0.1 deg "
+                  "lines and an undeclared axial tail (S/L = H/L = 0.03: right cell 101, wrong "
+                  "121, 81 and 75; at 0.08, 19 against 69, 30 and 29). The count keeps 0.08 until "
+                  "Mike rules on these numbers (WP-2007). EXTRA_PEAK_ON_REFLECTION's use is unmeasured")),
     Row("rietx.report.layer0.LAYER0_PEAK_SIGMA", "constant", tier=3, value=5.0,
         evidence=("ours: the height came with the first report (2026-07) with no source, and no "
                   "record of another value tried. The shape of the test is SciPy's: a peak's prominence is its "
@@ -11408,16 +11417,23 @@ ROWS: tuple[Row, ...] = (
                  "the valley and the drawn peak of the flank test. A dissenter exists: a refiner "
                  "hunting a trace phase would list every maximum; build_report has "
                  "min_peak_sigma=, which lowers both bars. Nothing records the maxima left out; the "
-                 "residual itself is on the result. The satellite search, the indexing "
-                 "validation and solve_magnetic (its own literal 5.0) ask the height alone; those "
-                 "are Mike's and not ruled on here. A time-of-flight bank's list asks for both "
-                 "sides since 2026-12-24: Mike ruled that it takes the form of a scan's (issue "
-                 "#2584), and Claude read the bar as part of the form. That reading is put to Mike "
-                 "and unanswered, and the approval below covers the scan alone. On synthetic banks "
-                 "with a misfit the bar leaves out 10 % of the planted lines over 8 esds that "
-                 "height lists where the decay is slow (33 of 342), against 6 % (25 of 452) where "
-                 "the lines are symmetric and as wide; each keeps its region. On a hump it lists 4 "
-                 "to 8 rows where height lists 220 to 360. No measured bank was tested."),
+                 "residual itself is on the result. The satellite search and solve_magnetic (its "
+                 "own literal 5.0) ask the height alone; those are Mike's and not ruled on here. "
+                 "The indexing validation's count, PawleyValidation.unmatched_observed, asks the "
+                 "height alone: ruled by Mike on #1059, 2026-12-25, since the count compares "
+                 "candidates and height separates them better. A time-of-flight bank's list asks "
+                 "for both sides: ruled by Mike on #2584, 2026-12-25, on their own measurement of "
+                 "20 measured banks from five instruments. On the two published sets (POWGEN "
+                 "Mn3O4, 2 banks; WISH MnNdMnSbO6, 5 banks, Edinburgh DataShare 1408) it lists "
+                 "1885 of the 2009 planted foreign lines that height finds; every lost line but "
+                 "one sat beside a strong misfit, and by Mike's count each stays inside a listed "
+                 "region. Of the "
+                 "real magnetic lines, low-temperature data against the paramagnetic model, it "
+                 "lists 41 of 41 on WISH and 65 of 66 on POWGEN. On synthetic banks with a misfit "
+                 "it leaves out 10 % of the planted lines over 8 esds where the decay is slow (33 "
+                 "of 342), against 6 % (25 of 452) where the lines are symmetric and as wide. On a "
+                 "hump it lists 4 to 8 rows where height lists 220 to 360. The approval date is the "
+                 "scan's."),
         approved="2026-12-24"),
     Row("rietx.report.layer0.TOF_REGION_GAP_CHANNELS", "constant", tier=3, value=20.0,
         evidence=("ours, inherited and untested on a bank: lines and residual peaks at most "
@@ -12195,7 +12211,17 @@ ROWS: tuple[Row, ...] = (
                  "2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION", "constant", value=0.9),
-    Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", value=0.001),
+    Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", value=0.001,
+        evidence=("unaudited by ruling: Mike on #1059 (2026-12-25) keeps 1e-3 and leaves the row "
+                  "open, since no measurement picks the number and so far its cap has changed no "
+                  "grade. Mike's runs: 49 simulated lists, peaks 0.06 to 2 deg wide, went through "
+                  "the default search and six were over it; none of the 232 grades read moved, "
+                  "because every cell already carried another caveat. Of the 101 picked lists Mike "
+                  "holds, real and simulated, none is over it. It is unfair to a large cell: the "
+                  "first 40 lines of a simulated 6000 A^3 one read 1.4e-3 at sigma 0.01 deg "
+                  "(the table on #1059). The largest M20 a list can give "
+                  "is fairer there and would have capped one true cell ranked first. Taken up "
+                  "again when a real list holds a correct cell at medium by this caveat alone")),
     Row("rietx.schemas.indexing.MIN_LINES_CUBIC", "constant", tier=3, value=4,
         evidence=("four lines over cubic's one metric parameter leave three to check it, "
                   "and all four must fit. Synthetic four-line lists of a cubic P, F and I "
