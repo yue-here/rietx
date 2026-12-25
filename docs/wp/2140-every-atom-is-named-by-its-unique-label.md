@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — the six geometric restraint kinds name atoms by label; label paths (value restraints, ties, holds, globs, dot-paths) are next: one module now spells every atom path, and the switch is the next leg
+Milestone: unscheduled · Status: 🔄 2026-12-25 — atom paths, stored files, manual and GUI name atoms by label; next is deleting the renumbering code this makes dead (leg 3)
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -488,6 +488,50 @@ npm --prefix gui test
 - `docs/DESIGN.md` § Rules, rules 1 and 4.
 
 ## Handover log
+
+- **2026-12-25** — the switch, the second of three legs of label paths, by a ghostshift runner on
+  branch `label-switch-1225`, off `aa284d55b7` (stack 17). No PR.
+  *Done:* a parameter path names its atom by label: `phases.0.atoms.O1.biso`, where it was
+  `phases.0.atoms.3.biso`. A path or a glob from a caller that counts atoms is refused before any
+  work, and the message gives the label. Old histories, projects, `.rxt` files and GUI recovery
+  copies are read onto labels (`schemas.migrate.AtomNumbering`). `tests/test_stored_atom_places.py`
+  opens a project that 1.14.0 wrote and refits it to the same bits. The manual, the examples, the
+  skill, the help keys, the release notes and the GUI follow.
+  *Settled by Claude:* the six calls of § Design, built as written. Two more came up in the build.
+  (1) `project.json` is put on labels before the first step this build appends, since it is read
+  against the history's head (§ Design, Found). Alternative: write it when the project opens,
+  against the rule that opening writes nothing. (2) `solve_magnetic` refuses a plan that counts
+  atoms at the call. Each class's own fit refused it, so the answer read as every class refused.
+  Alternative: leave it in each class's `refusal`.
+  *Found by the tests and fixed:* the note on where a stationary moment angle points read its atom by
+  number, so a fit of a phase in a magnetic cell would have raised (`report.magnetic`). The scan in
+  `tests/test_atom_paths.py` had missed it and sees that form now.
+  *Names that move with the path:* a sorted list of paths orders atoms by label. A
+  `ParametricEquation` over a pattern of atoms names its members `B_La_biso`, once `B_0_biso`.
+  *Measured:* ([dev], Windows 11, cpython 3.12, worktree `.venv`, three to four workers.)
+  The whole fast suite: 25538 passed, 629 skipped, 35 xfailed and 32 failed. The page rows (26 browser
+  rows and the two of `test_gui_dist.py`) fail on the committed page, which main rebuilds.
+  `test_tutorials.py` waits for the two notebooks below. The rest were a manual page over its size cap, a test helper that
+  could not read an annotated type and one respelled label. Each passes now, and so do
+  `test_manual.py` and `test_manual_api.py` whole. Slow rows of the 46 touched files that have any: 240 passed,
+  13 skipped, 5 xfailed. `npm --prefix gui test`: 1334 passed.
+  The hash that pins the constant-wavelength parameter tables moved, and with each label put back to
+  its place it is the old hash. `tests.reader_output` against `aa284d55b7`: unchanged. CI's lint
+  steps and Vale pass. Over a scratch build of the page, all browser rows ran: 390 passed, 10 skipped
+  and 2 failed (`test_gui_agent_browser.py`). Those two wait for the page to have the focus and fail
+  on `aa284d55b7` too.
+  *Limits:* a GUI recovery copy that holds an old Text draft comes back as a stale draft. A project
+  written by an unreleased build of stack 17 with a value restraint refits in stages where it
+  refitted warm. A `RefinementResult`, a `SeriesResult` and an `events.jsonl` written before keep
+  their old names.
+  *Not done:* the committed page (`gui/src` changed, so main rebuilds it), and the notebooks
+  `02_simple_rietveld.ipynb` and `02b_steering_a_refinement.ipynb`, which `examples/tutorials/build.py`
+  rebuilds.
+  *Waits on Yue:* the version steps of saved plans and saved series (§ Design). They are this
+  branch's last commit, which can be dropped alone.
+  *Next:* leg 3. Delete what § Design lists as dead: the atom half of `twins`' renumbering and of
+  `_SeriesNumbering`, and the refusal of an edit that takes a named label away beside an arrival.
+  The renumbering record (§ Tasks) closes with it.
 
 - **2026-12-25** — the first of three legs of label paths, by a ghostshift runner on branch
   `label-paths-1225`, off `3ebc46309a` (stack 16). No PR.

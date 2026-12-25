@@ -1451,7 +1451,7 @@ def _flat_rotation_fires() -> list:
     """#1576 Q6: the azimuth left out of the stage's plan, so the polar angle
     slides along a rotation the powder cannot see and stops 27.84 deg from
     [111]."""
-    base = "phases.0.atoms.Rh.moment"
+    base = "phases.0.atoms.M.moment"
     return _flat_rotation_fit((1.5, 2.0, 3.0), f"{base}.dof0", f"{base}.dof1")
 
 

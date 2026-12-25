@@ -14,12 +14,8 @@ The table is rebuilt from the models at every stage boundary, so a row is never 
 ## Names
 
 A name is a dot-path that starts at `phases`, `instrument` or `vars`, the last for a variable you declared with `Refinement.add_variable`.
-An atom goes by its label: `phases.0.atoms.O1.biso` is the Biso of the atom whose `Atom.label` is `O1`, wherever it stands in the list.
-A number in the middle is a list index, counted from 0 in the order the model stores the list, so `phases.0.scale` is the first phase's scale.
-An atom's place, as in `phases.0.atoms.3.biso`, was its name up to release 1.14.
-A call or a plan that gives one is refused before any work, and the message gives the name with the label.
-A stored project, history or `.rxt` file that holds one is read onto labels.
-A `result.json` saved then keeps the names it was written with.
+An atom goes by its label: `phases.0.atoms.O1.biso` is the Biso of the atom labelled `O1`.
+Any other number in the middle is a list index, counted from 0.
 The same names, with `*` and `?` as wildcards, are what `Refinement.set_vary`, `Refinement.untie` and a stage's `turn_on` list take.
 
 A name never contains square brackets.
@@ -60,8 +56,6 @@ held = {row.path: row.held_because for row in rows if not row.refinable}
 assert held["phases.0.cell.b"] == "tied: = 1·phases.0.cell.a"
 assert held["phases.0.cell.alpha"] == "structurally fixed by symmetry or by the model"
 ```
-
-Two atoms and a default instrument make 41 rows, of which 24 could be freed.
 
 | Field | Type | Holds |
 |---|---|---|
@@ -148,7 +142,6 @@ A Le Bail phase must carry a dummy atom to exist at all, and that atom's `biso` 
 | `TieSpec.describe` | the right-hand side as text, such as `1·phases.0.cell.a`, or the formula as written |
 
 A symmetry tie and a tie you declared hold a row the same way, and `held_because` reads the same for both.
-`TieSpec.user` tells them apart.
 A symmetry tie is derived again from the space group every time the table is built, and nothing removes it.
 A tie you declared lives in the history, and `Refinement.untie` removes it.
 Symmetry outranks a tie of your own, so a coordinate refuses one.

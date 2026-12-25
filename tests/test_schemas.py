@@ -1144,6 +1144,8 @@ def _dummy_scalar(annotation: object, depth: int) -> object:
     if depth > 8:
         return None
     origin = typing.get_origin(annotation)
+    if origin is typing.Annotated:
+        return _dummy_scalar(typing.get_args(annotation)[0], depth + 1)
     if origin is typing.Literal:
         return typing.get_args(annotation)[0]
     if origin in (types.UnionType, typing.Union):
