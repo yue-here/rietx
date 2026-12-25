@@ -2205,6 +2205,23 @@ def _hump_silent() -> list:
     return _recipe_hump(100.0) + list(read_recipe(drx).diagnostics)
 
 
+def _recipe_wavelength(*angstrom: float) -> list:
+    """The LaB6 recipe's diagnostics at each wavelength."""
+    import json
+
+    from rietx.io.recipe import read_recipe
+
+    path = ROOT / "tests" / "data" / "powderline" / "example_LaB6" / "input.json"
+    found: list = []
+    for lam in angstrom:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        instrument = doc["payload"]["instrument"]
+        instrument["initialization"][0]["Lam"] = [lam, lam, False]
+        instrument["parameterization"]["wavelength"] = [lam, False, None, None]
+        found += read_recipe(doc).diagnostics
+    return found
+
+
 # ------------------------------------------------------------- the k-search
 
 
@@ -3624,6 +3641,11 @@ SILENCE: dict[str, Pair] = {
     "RECIPE_BACKGROUND_PEAK_DEGENERATE": Pair(
         functools.partial(_recipe_hump, None), _hump_silent,
         "tests/test_recipe.py::test_the_degenerate_hump_is_warned_about"),
+    # 248 keV is past the table's end; 74.5 keV and Cu Kα lie inside it
+    "RECIPE_DISPERSION_DECLINED": Pair(
+        functools.partial(_recipe_wavelength, 0.05),
+        functools.partial(_recipe_wavelength, 0.1665, 1.5406),
+        "tests/test_recipe.py::test_dispersion_is_declined_off_the_table_and_said"),
     "TOPAS_TOF_FLAG_HELD": Pair(
         functools.partial(_topas_tof_flags, "@"),
         functools.partial(_topas_tof_flags, "!"),
