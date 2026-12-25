@@ -175,10 +175,7 @@ def pattern_items(result, wavelength: float, pattern=None
     # fitted points alone, and the file's range and count still say what was
     # measured, so ``_pd_meas_number_of_points`` may exceed the loop's rows.
     # No step is written for a cut fit, the measured grid not being at hand.
-    # A joint result's own loop is pattern 0's, and so is its range (#1481).
-    record = None
-    if pattern is None:
-        record = (result.patterns[0] if result.patterns else result).fit_range
+    record = result.fit_range if pattern is None else None
     if record is not None:
         meas_n, (meas_lo, meas_hi) = record.n_file, record.file_range
     else:

@@ -14,7 +14,7 @@ import numpy as np
 from ..model.forward import _holding_planes
 from ..schemas.common import phase_modes
 from ..schemas.pattern import TOF_NOT_EVALUATED, PatternData
-from ..schemas.results import RefinementResult, require_two_theta_grid
+from ..schemas.results import RefinementResult, one_pattern, require_two_theta_grid
 from .apply import RECIPES, Recipe, describe_action, recipe, stage_for
 from .background import assess_background
 from .distortion import (
@@ -486,6 +486,7 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
     arms.  No ``StageReport`` field, action or summary line reads either, and
     they are more than half of what a report costs.
     """
+    result = one_pattern(result, "build_report()")
     if (model is not None and model.mode != "pawley"
             and (structure is None or instrument is None)):
         missing = " and ".join(name for name, arg in (("structure=", structure),

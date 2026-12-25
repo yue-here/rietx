@@ -43,7 +43,7 @@ from .._writer import ProjectInUseError
 from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coefficient
 from ..schemas.common import Diagnostic
 from ..schemas.instrument import Geometry
-from ..schemas.results import RefinementResult
+from ..schemas.results import RefinementResult, one_pattern
 from .schemas import (
     MIN_COEF_SIGNIFICANCE,
     TEXTURE_DELTA_BIC,
@@ -1360,6 +1360,7 @@ def estimate_delta_chi2(result: RefinementResult,
     number for the whole report, which ``build_report`` stamps on every action,
     so it ranks nothing — see :class:`~rietx.report.schemas.SuggestedAction`.
     """
+    result = one_pattern(result, "estimate_delta_chi2()")
     usable = [a for a in attributions if a.gates_passed]
     if not usable:
         return None

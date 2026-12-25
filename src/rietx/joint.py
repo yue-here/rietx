@@ -4542,8 +4542,9 @@ class JointRefinement:
             status=outcome.status, mode=models[0].mode,
             parameters=parameters, statistics=combined,
             stages=stage_results, diagnostics=diagnostics, provenance=provenance,
-            # top-level arrays mirror pattern 0 so .plot() and existing
-            # consumers keep working; the real per-pattern data is in patterns.
+            # top-level arrays mirror pattern 0, and the pooled statistics
+            # are not theirs, so every reader of one pattern takes
+            # for_pattern(h) (schemas.results.one_pattern refuses the pair)
             two_theta=per_pattern[0].two_theta, tof=per_pattern[0].tof,
             y_obs=per_pattern[0].y_obs,
             y_calc=per_pattern[0].y_calc, y_background=per_pattern[0].y_background,

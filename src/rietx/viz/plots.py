@@ -63,7 +63,7 @@ import numpy as np
 
 from .._about import DIST_NAME
 from ..schemas.pattern import WINDOW_KEYWORDS, fit_window
-from ..schemas.results import RefinementResult
+from ..schemas.results import RefinementResult, one_pattern
 from ..schemas.sequential import _rejected
 from ._page import DPI, FONT_SIZE, WIDTH, check_annotate
 from .theme import PHASE_COLOURS
@@ -1023,7 +1023,11 @@ def plot_result(result: RefinementResult, *,
     In axes of your own the names in the right-hand margin sit outside the
     axes, and a figure made with ``layout="constrained"`` leaves room for them.
     The rows of ticks are spaced for the axes' height at the call.
+
+    A joint result of several patterns is refused, because its own curves are
+    pattern 0's and its Rwp is pooled: plot ``result.for_pattern(h)``.
     """
+    result = one_pattern(result, "plot_result()")
     check_annotate(annotate)
     _check_ax(ax, plot_result, figsize=figsize, dpi=dpi, path=path)
     if ax is not None and (weighted or y_scale != "linear"):
@@ -1664,6 +1668,7 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
     8.5 in at 140 dpi when you set neither, not the other figures' page and
     resolution, since a model scales a larger image down.
     """
+    result = one_pattern(result, "plot_for_vlm()")
     hue = _palette(style)
     check_annotate(annotate)
     if path is not None and not str(path).lower().endswith(".png"):

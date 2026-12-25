@@ -354,8 +354,8 @@ def test_each_banks_view_plots_and_writes_its_cif(two_bank_fit, tmp_path):
         assert block.find_value("_diffrn_radiation_probe") == "neutron"
         assert all(gemmi.cif.as_string(v).startswith("Sears")
                    for v in block.find_loop("_atom_type_scat_source"))
-    # the joint result mirrors pattern 0, so its bare plot is that bank's
-    assert "flight" in result.plot().get_axes()[0].get_xlabel()
+    with pytest.raises(ValueError, match=r"for_pattern\(h\)"):
+        result.plot()
 
 
 def test_a_joint_fit_report_builds_per_bank(two_bank_fit):

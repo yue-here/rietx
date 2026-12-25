@@ -428,7 +428,9 @@ It gives no elapsed time, so two calls on a directory that has not changed print
 ## `rietx html`
 
 `rietx html` writes a saved `RefinementResult` as a standalone HTML page.
-It takes exactly two arguments, and anything else exits 2.
+It takes the saved result and the file to write.
+A joint fit of several patterns needs `--pattern N`, counting from 0, because a page draws one pattern.
+Without it the command exits 2 and lists the patterns with their Rwp.
 
 ```console
 $ rietx html result.json fit.html

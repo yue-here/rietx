@@ -111,6 +111,27 @@ def require_two_theta_grid(result, where: str) -> np.ndarray:
                       dtype=np.float64)
 
 
+def one_pattern(result: RefinementResult, where: str, *,
+                also: str = "") -> RefinementResult:
+    """``result`` as a reader of one pattern's curves and statistics takes it.
+
+    A joint result's own curves mirror pattern 0 and its statistics pool every
+    pattern, so read as they stand they put one pattern's curve under another
+    number.  Several patterns are refused, naming the view to pass; a joint
+    result of one pattern is that pattern's view, and a single fit is itself.
+    ``where`` names the entry point, and ``also`` what else the caller must
+    pass for that pattern.
+    """
+    n = len(getattr(result, "patterns", ()))
+    if n > 1:
+        raise ValueError(
+            f"{where} takes one pattern, and this result is a joint fit of {n}: "
+            "its own curves are pattern 0's and its Rwp is pooled over all of "
+            f"them. Pass result.for_pattern(h){also}, h from 0 to {n - 1}, once "
+            "per pattern.")
+    return result.for_pattern(0) if n else result
+
+
 def _x_of(result) -> np.ndarray:
     """Whichever abscissa is set, as float64 — empty where neither is.
 
