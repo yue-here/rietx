@@ -171,11 +171,11 @@ Which of them are systematically absent narrows the space group, and a powder pa
 ```text
 P 63 - - ΔBIC    -17.3  kept      3 space groups
 P - - -  ΔBIC     +0.0  kept     16 space groups
-P - c -  ΔBIC  +3576.6  refuted   5 space groups
-P - - c  ΔBIC  +4970.6  refuted   5 space groups
-P - c c  ΔBIC  +6903.7  refuted   2 space groups
-P 31 - - ΔBIC +10632.6  refuted  10 space groups
-P 61 - - ΔBIC +10632.6  refuted   4 space groups
+P - c -  ΔBIC  +3540.6  refuted   5 space groups
+P - - c  ΔBIC  +4958.3  refuted   5 space groups
+P - c c  ΔBIC  +6878.4  refuted   2 space groups
+P 31 - - ΔBIC +10609.8  refuted  10 space groups
+P 61 - - ΔBIC +10609.8  refuted   4 space groups
 best_or_none: None
 P 63 - - holds P 63, P 63/m, P 63 2 2
 ```

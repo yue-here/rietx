@@ -324,7 +324,7 @@ A screen that never computed a Z (cancelled, failed) does not say the density co
 
 ## On real data
 
-On the GSAS-II fluorapatite tutorial pattern over 15–90°, the screen enumerates seven classes and fits all seven in about three seconds.
+On the GSAS-II fluorapatite tutorial pattern over 15–90°, the screen enumerates seven classes and fits all seven in a few seconds.
 It ranks `P 63 - -` first, whose members are `P 63`, `P 63/m` and `P 63 2 2`, with one condition, `00l: l = 2n`; every other class but `P - - -` is refuted by named reflections.
 `best_or_none` returns `None`.
 The class rests on one testable absence, (0 0 5) at 68.0°, since (0 0 3) sits in a stronger neighbour's tail, and one line can move ΔBIC by ln N = 8.2 at most, under the bar of 2·ln N + 1 = 17.5.
@@ -333,13 +333,13 @@ The mirror and the twofold axes that separate the three members produce no absen
 Declared enantiopure, the same screen ranks `P 63 - -` first holding `P 63` and `P 63 2 2`.
 
 α-Al₂O₃ is certified `R -3 c`.
-On the round-robin corundum pattern over 20–90°, with the widths seeded from the peak list, the screen returns `R - c -` = {`R 3 c`, `R -3 c`} at ΔBIC −45.9, with six of its ten forbidden lines testable and all six absent: the certified group listed, never chosen, beside the non-centrosymmetric partner no counting time separates from it.
+On the round-robin corundum pattern over 20–90°, with the widths seeded from the peak list, the screen returns `R - c -` = {`R 3 c`, `R -3 c`} at ΔBIC −30.7, with four of its ten forbidden lines testable and all four absent: the certified group listed, never chosen, beside the non-centrosymmetric partner no counting time separates from it.
 `ExtinctionScreen.profile_rwp` reads 0.134 there.
-Over the whole 5–150° range with the round-robin instrument's declared widths it returns `R - c -` too, at ΔBIC −74.6 on nine testable lines, with `ExtinctionScreen.profile_rwp` 0.137.
+Over the whole 5–150° range it returns `R - c -` too, at ΔBIC −58.5 on seven testable lines, with `ExtinctionScreen.profile_rwp` 0.129.
 
 Read `ExtinctionScreen.profile_rwp` before believing a refutation anyway.
 Every class is fitted with the shared instrument frozen, so a poor shared fit is a poor screen, and the quiet-model rule bounds what a neighbour can do rather than what a wrong profile can.
-Before the screen's fits moved to Pawley, that 5–150° arm refuted the certified class at four positions and returned `R - - -`, whose members exclude `R -3 c`, at a shared-fit Rwp that did not tell it apart from the 20–90° arm.
+Before the screen's fits moved to Pawley, the 5–150° range with the round-robin instrument's declared widths refuted the certified class at four positions and returned `R - - -`, whose members exclude `R -3 c`, at a shared-fit Rwp that did not tell it apart from the 20–90° arm.
 Give the screen a range and a width law its profile fit can match, and read `ExtinctionScreen.profile_rwp` to check that it did.
 
 What to do with each answer, as a procedure, is the agent skill's §7e ([For agents](agents.md) says how to get it).

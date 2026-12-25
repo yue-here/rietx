@@ -1283,7 +1283,9 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     3750-point pattern), after **two** profile fits: the cell-free Pawley
     prefit and the shared one (a whole screen of the round-robin corundum over 3501 fitted
     points took 0.3 s, numpy, warm Apple-silicon Mac, 2026-12-02, as with the Le
-    Bail prefit; ``refine_cell=False`` skips the first).  ``max_classes`` caps it; the classes left
+    Bail prefit; ``refine_cell=False`` skips the first).  Those times precede
+    the class fits' closing stage (WP-1910), which makes a screen 1.4 to 4
+    times as long (119 s to 470 s on the lab PbSO₄ pattern's 130 fits).  ``max_classes`` caps it; the classes left
     unfitted are reported with ``screened=False`` and, because an unasked question
     must not read as a clean answer, :meth:`ExtinctionScreen.best_or_none` then
     abstains.
