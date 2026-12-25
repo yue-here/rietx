@@ -504,6 +504,24 @@ def test_the_units_gate_reads_a_spelling_of_the_phases_own_group_as_that_group(a
         wf.solve_structure(acr.cost, acr.phase, space_groups=["P 1 21/n 1", "P 21/n"], **kw)
 
 
+def test_a_spelling_of_the_phases_own_group_reuses_the_phase(acr, acr_run):
+    """Round 6, follow-up 2: ``_group_phase`` compares through ``_setting``, the key
+    the units gate reads, so ``"P 21/n"`` reuses the ``P 1 21/n 1`` phase instead of
+    copying it; another setting is still a copy in that setting.  A candidate built
+    under the short spelling carries it, as the records do, and is otherwise the
+    candidate built under the phase's own."""
+    assert acr.phase.space_group == GROUP
+    assert wf._group_phase(acr.phase, "P 21/n") is acr.phase
+    other = wf._group_phase(acr.phase, "P 1 21/c 1")
+    assert other is not acr.phase and other.space_group == "P 1 21/c 1"
+    res = acr_run[0]
+    layout, xyz = res.layouts[0], res.candidates[0].xyz
+    own = wf._candidate_structure(acr.phase, GROUP, layout, xyz).phases[0]
+    short = wf._candidate_structure(acr.phase, "P 21/n", layout, xyz).phases[0]
+    assert short.space_group == "P 21/n"
+    assert short.model_copy(update={"space_group": GROUP}) == own
+
+
 def test_equal_priors_fingerprint_alike(acr):
     """The spec fingerprint reads the priors by value: two equal priors whose
     ``cn`` was built in another order, or whose σ is a numpy float, resume
@@ -621,6 +639,30 @@ def test_rietx_watch_renders_a_recorded_runs_ladder(acr_run):
     assert {"solve_start", "stage_start", "solve_step", "stage_end", "solve_end"} <= kinds
 
 
+def test_rietx_events_names_a_solves_units(acr_run):
+    """#1262 round 2, follow-up: ``rietx events`` on a solve log counts the solve,
+    its units and its heartbeats from the log, and its line no longer reads
+    ``fits 0 (0 ended)``; the table names each unit."""
+    from rietx.history.aggregate import summarize_events
+
+    res, events, root = acr_run
+    (run,) = runs.discover(root)
+    summary = summarize_events(run.path)
+    (one,) = summary.runs
+    units = [r.unit for r in res.records] + [f"consensus:{GROUP}"]
+    assert (one.n_solves, one.n_solves_ended, one.solve_statuses) == (1, 1, {"done": 1})
+    assert one.n_solve_steps == sum(e["kind"] == "solve_step" for e in events)
+    assert one.n_fits == 0 and one.n_stage_ends == one.n_stage_starts == len(units)
+    assert [s.stage for s in one.stages] == units
+    text = str(summary)
+    assert "fits 0" not in text
+    assert (f"solves 1 (1 ended: done 1)   units {len(units)} ended ({len(units)} started)"
+            f"   heartbeats {one.n_solve_steps}") in text
+    assert "  unit " in text and "  stage " not in text
+    # no column or line that a solve's units cannot fill
+    assert "evals" not in text and "termination" not in text
+
+
 def test_a_stop_from_watch_returns_what_the_run_has(acr, tmp_path):
     """The run directory's stop request reaches the solve through the token
     ``runs.attach_cancel`` hands it: the run returns its best-so-far."""
@@ -675,20 +717,29 @@ def test_an_interrupted_run_resumes_byte_identical(acr, acr_run, tmp_path, unit,
 def test_a_throttled_checkpoint_resumes_to_the_same_answer(acr, acr_run, tmp_path):
     """``checkpoint_every_s`` throttles writes and decides nothing a unit computes:
     cut mid-seed at 3 600 s, resumed, every field but the spec (which holds the
-    throttle) equals the uninterrupted run's.  A throttled run may have no
-    checkpoint of the in-flight seed, which then restarts from sweep 0."""
+    throttle) equals the uninterrupted run's.  The stop writes past the throttle,
+    so the in-flight seed resumes from its last boundary (sweep 1 000), not from
+    sweep 0 (#1262 round 2, follow-up)."""
     def answer(res):
         return res.model_dump_json(exclude={"timings", "provenance", "resumed", "spec"})
     spec = dataclasses.replace(ACR_SPEC, checkpoint_every_s=3600.0)
     assert spec.checkpoint_every_s != ACR_SPEC.checkpoint_every_s
     ck = tmp_path / "throttled.ckpt"
     token = CancelToken()
-    cut = acr.solve(spec, checkpoint=ck, cancel=token,
-                    events=_cancel_at(token, f"seed:{GROUP}:s1", 1500))
+    target = f"seed:{GROUP}:s1"
+    cut = acr.solve(spec, checkpoint=ck, cancel=token, events=_cancel_at(token, target, 1500))
     assert cut.status == "cancelled" and cut.partial
-    again = acr.solve(spec, checkpoint=ck)
+    saved = json.loads(ck.read_text(encoding="utf-8"))
+    assert saved["current"] is not None and saved["current"]["unit"] == target
+    assert saved["current"]["state"]["done"] == 1000
+    events: list[dict] = []
+    again = acr.solve(spec, checkpoint=ck, events=events.append)
     assert again.resumed and again.status == "done"
     assert answer(again) == answer(acr_run[0])
+    # the resumed seed ran only its last 1 000 sweeps
+    steps = [e["data"]["sweep"] for e in events
+             if e["kind"] == "solve_step" and e["data"]["unit"] == target]
+    assert steps and min(steps) > 1000
 
 
 def test_a_finished_checkpoint_returns_the_run_without_running_it(acr, acr_run, tmp_path):

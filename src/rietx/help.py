@@ -8961,7 +8961,7 @@ SOLVE_FIELD_HELP: dict[str, HelpEntry] = {
     "checkpoint_every_s": HelpEntry(
         title="Checkpoint interval",
         description=("The shortest time between two checkpoint writes at the engine's "
-                     "boundaries; 0 writes at every one. A finished unit always writes. "
+                     "boundaries; 0 writes at every one. A finished unit and a stop always write. "
                      "Read only with a checkpoint path, and changes nothing the run "
                      "computes."),
         unit="s",
